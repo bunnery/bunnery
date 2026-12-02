@@ -176,6 +176,15 @@ export function routes(
           body: {
             id: operator.id,
             name: operator.name ?? null,
+            realActor:
+              operator.realActor === undefined
+                ? null
+                : {
+                    id: operator.realActor.id,
+                    ...(operator.realActor.name === undefined
+                      ? {}
+                      : { name: operator.realActor.name }),
+                  },
             roles:
               options.authorize === undefined
                 ? await plane.rolesOf(operator.id)
@@ -1250,6 +1259,7 @@ export function routes(
           direction: q.direction ?? "desc",
           ...(q.cursor === undefined ? {} : { cursor: q.cursor }),
           ...(q.actor === undefined ? {} : { actor: q.actor }),
+          ...(q.realActor === undefined ? {} : { realActor: q.realActor }),
           ...(q.action === undefined ? {} : { action: q.action }),
           ...(scopes === undefined ? {} : { scopes }),
           ...(q.since === undefined ? {} : { since: q.since }),

@@ -135,6 +135,7 @@ export function ruleTestRoutes(
     {
       method: "post",
       path: "/rules/test",
+      reads: true,
       summary:
         "What a service's effective policy (or with a scope's draft in its place) would decide for a described request, and why; nothing is counted, banned, written or stored",
       tag: "rules",
@@ -179,6 +180,7 @@ export function ruleTestRoutes(
     {
       method: "post",
       path: "/policies/:scope/impact",
+      reads: true,
       summary:
         "A scope's draft against its published policy over stored events: what would be refused, challenged or allowed differently, by rule and route (bounded; nothing stored)",
       tag: "policies",
@@ -203,6 +205,7 @@ export function ruleTestRoutes(
     {
       method: "post",
       path: "/approvals/:id/impact",
+      reads: true,
       summary:
         "An approval's policy change against the published policy over stored events, as a draft's estimate (bounded; nothing stored); a 404 for an approval that changes no policy",
       tag: "approvals",

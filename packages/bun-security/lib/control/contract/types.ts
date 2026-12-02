@@ -354,12 +354,22 @@ export interface ApprovalDto {
     "pending" | "review" | "approved" | "rejected" | "expired" | "stale";
   /** Who asked. */
   readonly author: string;
+  /** Who acted on the author's behalf when it opened (an admin impersonating them), recorded then; `null` when no one did, or on an approval opened before 3.4.0. */
+  readonly authorRealActor: {
+    readonly id: string;
+    readonly name?: string;
+  } | null;
   /** When. */
   readonly createdAt: number;
   /** When a pending approval expires (24 hours by default). */
   readonly expiresAt: number;
   /** Who decided, once decided. */
   readonly decidedBy: string | null;
+  /** Who acted on the decider's behalf, recorded when it was decided; `null` when no one did, before a decision, or on one decided before 3.4.0. */
+  readonly decidedByRealActor: {
+    readonly id: string;
+    readonly name?: string;
+  } | null;
   /** When. */
   readonly decidedAt: number | null;
   /** The decider's reason. */
@@ -414,6 +424,8 @@ export interface OperatorDto {
   readonly id: string;
   /** Their display name, when the host gave one. */
   readonly name: string | null;
+  /** The person acting on their behalf for this request (an admin impersonating them), from `authenticate`; `null` when it is the operator themselves. */
+  readonly realActor: { readonly id: string; readonly name?: string } | null;
   /** Their roles: from bindings, or `owners`. Empty under a host's own `authorize`. */
   readonly roles: readonly {
     readonly role: SecurityRole;
@@ -478,6 +490,8 @@ export interface AuditActorDto {
   readonly id: string;
   /** What kind of actor. */
   readonly kind: "operator" | "break-glass" | "agent" | "system";
+  /** The person acting on the operator's behalf (an admin impersonating them), when there was one; absent otherwise. */
+  readonly realActor?: { readonly id: string; readonly name?: string };
 }
 
 /** Where an intent's change was to land, so a missing "done" can be reconciled. */

@@ -9,7 +9,7 @@
 import type { SecurityPolicy, Security, Decision } from "../../lib/index";
 import type { SecurityStoreDriver } from "../../lib/store/index";
 import { SQL } from "bun";
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { createSecurity } from "../../lib/index";
 import {
   AUDIT_GENESIS_HASH,
@@ -455,6 +455,136 @@ if (await postgresAvailable()) {
       expect(() =>
         postgresStore({ url: POSTGRES_URL, pollIntervalMs: 0 }),
       ).toThrow("pollIntervalMs");
+    });
+  });
+
+  describe("postgres: the audit table's real_actor column, added on open (two-person-impersonation PR-T1)", () => {
+    /** An audit table under `prefix` with two entries, the first with a real actor, and no real_actor column, as 3.3 left it. */
+    async function oldAuditTable(prefix: string): Promise<void> {
+      const store = postgresStore({ url: POSTGRES_URL, prefix });
+      const first = {
+        hash: "a".repeat(64),
+        prevHash: AUDIT_GENESIS_HASH,
+        at: 1,
+        actor: "op_b",
+        action: "service.put",
+        scope: "global",
+        entry: {
+          actor: { id: "op_b", kind: "operator", realActor: { id: "op_x" } },
+        },
+      };
+      expect((await store.appendAudit(first, null)).ok).toBe(true);
+      const second = {
+        ...first,
+        hash: "b".repeat(64),
+        prevHash: first.hash,
+        at: 2,
+        entry: { actor: { id: "op_b", kind: "operator" } },
+      };
+      expect((await store.appendAudit(second, first.hash)).ok).toBe(true);
+      await store.close();
+      const sql = new SQL(POSTGRES_URL!);
+      await sql.unsafe(`DROP INDEX IF EXISTS ix_${prefix}audit_real_actor`);
+      await sql.unsafe(
+        `ALTER TABLE ${storeTables(prefix).audit} DROP COLUMN real_actor`,
+      );
+      await sql.close();
+    }
+
+    /** The audit table's columns and indexes under `prefix`. */
+    async function shapeOf(
+      prefix: string,
+    ): Promise<{ columns: string[]; indexes: string[] }> {
+      const sql = new SQL(POSTGRES_URL!);
+      const table = storeTables(prefix).audit;
+      const columns = (
+        (await sql`SELECT column_name FROM information_schema.columns WHERE table_name = ${table} ORDER BY column_name`) as {
+          column_name: string;
+        }[]
+      ).map((row) => row.column_name);
+      const indexes = (
+        (await sql`SELECT indexname FROM pg_indexes WHERE tablename = ${table} ORDER BY indexname`) as {
+          indexname: string;
+        }[]
+      ).map((row) => row.indexname);
+      await sql.close();
+      return { columns, indexes };
+    }
+
+    /** The real_actor info lines logged while `run` runs. */
+    async function infoLines(run: () => Promise<void>): Promise<string[]> {
+      const lines: string[] = [];
+      const spy = spyOn(console, "info").mockImplementation((line: unknown) => {
+        lines.push(String(line));
+      });
+      try {
+        await run();
+      } finally {
+        spy.mockRestore();
+      }
+      return lines.filter((line) => line.includes("real_actor"));
+    }
+
+    it("adds the column and its index on open, without syncSchema, fills it from each entry, and logs one line", async () => {
+      const prefix = prefixed();
+      await oldAuditTable(prefix);
+      expect((await shapeOf(prefix)).columns).not.toContain("real_actor");
+      const store = postgresStore({ url: POSTGRES_URL, prefix });
+      open.push(store);
+      const logged = await infoLines(async () => {
+        const page = await store.listAudit({ limit: 10, realActor: "op_x" });
+        expect(page.items.map((entry) => [entry.n, entry.realActor])).toEqual([
+          [1, "op_x"],
+        ]);
+      });
+      expect(logged).toHaveLength(1);
+      expect(
+        (await store.listAudit({ limit: 10 })).items.map(
+          (entry) => entry.realActor,
+        ),
+      ).toEqual(["op_x", ""]);
+      const shape = await shapeOf(prefix);
+      expect(shape.columns).toContain("real_actor");
+      expect(shape.indexes).toContain(`ix_${prefix}audit_real_actor`);
+      // Nothing left for syncSchema to do.
+      expect(await store.syncSchema!({ dryRun: true })).toEqual([]);
+    });
+
+    it("three stores opening the same old table at once all succeed", async () => {
+      const prefix = prefixed();
+      await oldAuditTable(prefix);
+      const stores = [1, 2, 3].map(() =>
+        postgresStore({ url: POSTGRES_URL, prefix }),
+      );
+      open.push(...stores);
+      let pages: Awaited<ReturnType<SecurityStoreDriver["listAudit"]>>[] = [];
+      const logged = await infoLines(async () => {
+        pages = await Promise.all(
+          stores.map((store) =>
+            store.listAudit({ limit: 10, realActor: "op_x" }),
+          ),
+        );
+      });
+      for (const page of pages) {
+        expect(page.items.map((entry) => entry.n)).toEqual([1]);
+      }
+      // One of them altered the table; the others found it done.
+      expect(logged).toHaveLength(1);
+    });
+
+    it("negative control: a table already at the new shape is left alone, with no line logged", async () => {
+      const prefix = prefixed();
+      const first = postgresStore({ url: POSTGRES_URL, prefix });
+      await first.listAudit({ limit: 1 });
+      await first.close();
+      const before = await shapeOf(prefix);
+      const store = postgresStore({ url: POSTGRES_URL, prefix });
+      open.push(store);
+      const logged = await infoLines(async () => {
+        await store.listAudit({ limit: 1 });
+      });
+      expect(logged).toEqual([]);
+      expect(await shapeOf(prefix)).toEqual(before);
     });
   });
 }

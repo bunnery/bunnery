@@ -241,6 +241,25 @@ break-glass session is the exception (the user's decision, 2026-12-02): it
 binds at once, alerted and audited as break-glass, because it exists to act
 alone in an emergency.
 
+**"A second operator" means a second person** (bun-security 3.4.0,
+[two-person-impersonation.md](../bun-auth/two-person-impersonation.md)).
+An operator from `authenticate` may carry a `realActor` (`{ id, name? }`):
+the person at the keyboard when it is not the operator, such as an admin
+impersonating them. A request's accountable people are the operator plus
+any `realActor`. The approval records `authorRealActor` when it opens and
+`decidedByRealActor` when it is decided (`null` when none), and a decision
+(approve, reject, or closing a review) is refused with `403 self_approval`
+when the decider's accountable people share anyone with the proposal's, in
+`"hook"` and `"approvals"` mode alike. The message names the overlap, not
+which side matched. An approval opened before 3.4.0 has no real actor
+recorded and is compared by its author alone. `onBehalfOf` says what an
+operator with a `realActor` may do: `"allow"` (the default) everything the
+operator may, under that check; `"read-only"` reads (and the three POSTs
+that change nothing: `/rules/test` and the two `impact` estimates), every
+change answered `403 acting_on_behalf`; `"refuse"` nothing, every request
+answered `403 acting_on_behalf`. Such a refusal is audited as
+`access.refused`. `GET /operators/me` returns `realActor` (or `null`).
+
 ---
 
 ## 6. The audit log
@@ -253,6 +272,41 @@ after, or a diff), every login of an operator to the CP, every agent key
 use that failed, every auto-ban **summary** per minute (individual auto-bans
 are events in the analytics store, not audit entries, or an attack would
 flood the audit log, §9), every rollback and every break-glass use.
+
+**The real actor** (3.4.0). An entry made with an operator's `realActor`
+carries it on its actor, `actor: { id, kind, realActor: { id, name? } }`;
+an entry without one has no `realActor` key, so entries written before
+3.4.0 hash as they did. The SQL stores keep its id in a nullable,
+indexed `real_actor` column (`["real_actor", "n"]`, like `actor`), which
+`GET /audit?realActor=<id>` filters on and the verify compares with the
+hashed body, as it does `actor`. A row whose `real_actor` is not filled yet
+is skipped by that comparison.
+
+**3.4.0 alters the audit table on first open.** A SQLite or Postgres audit
+table made before 3.4.0 has no `real_actor` column. Unlike other schema
+changes, which wait for `syncSchema`, the store adds it itself when it
+opens, because without it the audit filter would miss the real actor and an
+older table would refuse every open until someone ran a sync: the user's
+decision (2026-12-02) was to add it automatically. It is made safe to do
+unasked:
+
+- the column is nullable, so neither engine rewrites the table (an
+  `ADD COLUMN` takes a brief lock), and the index is built `CONCURRENTLY` on
+  Postgres;
+- on Postgres, processes opening at once take a session advisory lock (the
+  prefix's key with `:upgrade`, tried every 100 ms rather than waited on,
+  since a waiting statement's snapshot would stall the holder's concurrent
+  index build where the deadlock detector cannot see it), so one alters the
+  table and the others find it done; a column or index another process
+  added counts as done, and an index a crashed build left invalid is
+  rebuilt;
+- the fill reads each row's hashed body in batches of 500 and updates one
+  row per statement, so no long lock is held, and runs on every open, so a
+  row an older process wrote after the column arrived is filled by the next
+  open;
+- the verify keeps passing during and after the fill: a row not filled yet
+  is skipped by the column comparison;
+- the store logs one `info` line when it alters the table.
 
 ### 6.2 Tamper evidence [D]
 

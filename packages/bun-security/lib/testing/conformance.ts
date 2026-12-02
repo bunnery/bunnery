@@ -1374,6 +1374,65 @@ export async function runSecurityStoreConformance(
         });
       });
 
+      test("lists a real actor's entries by its id, reports it on each record, the cursor bound to it", async () => {
+        await withStore(factory, async (store) => {
+          let head: string | null = null;
+          // The real actor behind the operator, as the control plane records it.
+          const reals = ["op_x", "", "op_x", "op_y", "op_x"];
+          for (let k = 1; k <= reals.length; k++) {
+            const input = auditInput(head ?? AUDIT_GENESIS_HASH, k);
+            const real = reals[k - 1]!;
+            const entry =
+              real === ""
+                ? { k, actor: { id: `op_${k}`, kind: "operator" } }
+                : {
+                    k,
+                    actor: {
+                      id: `op_${k}`,
+                      kind: "operator",
+                      realActor: { id: real, name: "Real" },
+                    },
+                  };
+            expect(
+              await store.appendAudit({ ...input, entry }, head),
+            ).toMatchObject({ ok: true });
+            head = input.hash;
+          }
+          const all = await store.listAudit({ limit: 10 });
+          for (const record of all.items) {
+            // A store may leave it out (it then cannot filter); one that keeps it keeps it right.
+            if (record.realActor !== undefined) {
+              expect(record.realActor).toBe(reals[record.n - 1]!);
+            }
+          }
+          const first = await store.listAudit({ limit: 2, realActor: "op_x" });
+          expect(first.items.map((entry) => entry.n)).toEqual([1, 3]);
+          const rest = await store.listAudit({
+            limit: 2,
+            realActor: "op_x",
+            cursor: first.next!,
+          });
+          expect(rest.items.map((entry) => entry.n)).toEqual([5]);
+          expect(
+            (await store.listAudit({ limit: 10, realActor: "op_y" })).items.map(
+              (entry) => entry.n,
+            ),
+          ).toEqual([4]);
+          // The operator's own id is not a real actor.
+          expect(
+            (await store.listAudit({ limit: 10, realActor: "op_2" })).items,
+          ).toEqual([]);
+          expect(
+            await rejects(() =>
+              store.listAudit({ limit: 2, cursor: first.next! }),
+            ),
+          ).toBe(true);
+          expect(
+            await rejects(() => store.listAudit({ limit: 2, realActor: "" })),
+          ).toBe(true);
+        });
+      });
+
       test(`racing appenders never fork it (${raceSize} rounds)`, async () => {
         await withStore(factory, async (store) => {
           let head: string | null = null;

@@ -321,6 +321,12 @@ export const RollbackBody: Schema<RollbackInput> = s.object({
   emergency: s.optional(s.boolean()),
 });
 
+/** Someone acting on an operator's behalf (an admin impersonating them). */
+const RealActor = s.object({
+  id: s.string(),
+  name: s.optional(s.string()),
+});
+
 /** An approval. */
 export const Approval: Schema<ApprovalDto> = s.object({
   id: s.string(),
@@ -343,9 +349,11 @@ export const Approval: Schema<ApprovalDto> = s.object({
     "stale",
   ]),
   author: s.string(),
+  authorRealActor: s.nullable(RealActor),
   createdAt: s.int({ min: 0 }),
   expiresAt: s.int({ min: 0 }),
   decidedBy: s.nullable(s.string()),
+  decidedByRealActor: s.nullable(RealActor),
   decidedAt: s.nullable(s.int({ min: 0 })),
   reason: s.nullable(s.string()),
   dangerous: s.array(s.string(), 10_000),
@@ -420,6 +428,7 @@ export const BindingBody: Schema<RoleBindingInput> = s.object({
 export const Me: Schema<OperatorDto> = s.object({
   id: s.string(),
   name: s.nullable(s.string()),
+  realActor: s.nullable(RealActor),
   roles: s.array(
     s.object({
       role: s.enum(SECURITY_ROLES),
@@ -492,6 +501,14 @@ export const AuditQuery = s.query({
   ),
   actor: s.optional(
     s.string({ min: 1, max: 200, description: "only this operator's entries" }),
+  ),
+  realActor: s.optional(
+    s.string({
+      min: 1,
+      max: 200,
+      description:
+        "only entries made by this person on an operator's behalf (an admin impersonating them)",
+    }),
   ),
   action: s.optional(
     s.string({

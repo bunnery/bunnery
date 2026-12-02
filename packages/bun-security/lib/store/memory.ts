@@ -70,6 +70,7 @@ import {
 } from "./analytics";
 import {
   auditCursor,
+  auditRealActorOf,
   auditTargetOf,
   auditPosition,
   bundleEtag,
@@ -473,7 +474,13 @@ export function memoryStore(
         return Object.freeze({ ok: false, head: auditHead });
       }
       const n = (auditHead?.n ?? 0) + 1;
-      audit.push(Object.freeze({ ...entry, n }));
+      audit.push(
+        Object.freeze({
+          ...entry,
+          n,
+          realActor: auditRealActorOf(entry.entry),
+        }),
+      );
       auditHead = Object.freeze({ n, hash: entry.hash });
       return Object.freeze({
         ok: true,
@@ -487,7 +494,13 @@ export function memoryStore(
       const head = auditHead;
       const entry = checkAuditInput(make(head), head?.hash ?? null);
       const n = (head?.n ?? 0) + 1;
-      audit.push(Object.freeze({ ...entry, n }));
+      audit.push(
+        Object.freeze({
+          ...entry,
+          n,
+          realActor: auditRealActorOf(entry.entry),
+        }),
+      );
       auditHead = Object.freeze({ n, hash: entry.hash });
       return Object.freeze({
         n,
@@ -515,7 +528,8 @@ export function memoryStore(
           (f.until < 0 || entry.at < f.until) &&
           (f.fromN < 0 || entry.n >= f.fromN) &&
           (f.toN < 0 || entry.n <= f.toN) &&
-          (f.target === "" || auditTargetOf(entry.entry) === f.target),
+          (f.target === "" || auditTargetOf(entry.entry) === f.target) &&
+          (f.realActor === "" || entry.realActor === f.realActor),
       );
       if (desc) matching.reverse();
       const rest =

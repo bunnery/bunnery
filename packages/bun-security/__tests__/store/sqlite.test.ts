@@ -10,7 +10,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
-import { afterAll, describe, expect, it } from "bun:test";
+import { afterAll, describe, expect, it, spyOn } from "bun:test";
 import { ConfigError } from "@kingsleyweb/bun-common";
 import {
   AUDIT_GENESIS_HASH,
@@ -245,5 +245,155 @@ describe("the bans table's filter columns (PR-U3)", () => {
     await dry.syncSchema!({ dryRun: true }).catch(() => undefined);
     await expect(dry.listBans({ limit: 1 })).rejects.toThrow("syncSchema");
     await dry.close();
+  });
+});
+
+describe("the audit table's real_actor column, added on open (two-person-impersonation PR-T1)", () => {
+  /** A store file whose audit table has two entries, the first with a real actor, and no real_actor column, as 3.3 left it. */
+  async function oldAuditFile(): Promise<string> {
+    const path = fresh();
+    const store = sqliteStore({ path, codec: sealing });
+    const first = {
+      hash: "a".repeat(64),
+      prevHash: AUDIT_GENESIS_HASH,
+      at: 1,
+      actor: "op_b",
+      action: "service.put",
+      scope: "global",
+      entry: {
+        actor: { id: "op_b", kind: "operator", realActor: { id: "op_x" } },
+      },
+    };
+    expect((await store.appendAudit(first, null)).ok).toBe(true);
+    const second = {
+      ...first,
+      hash: "b".repeat(64),
+      prevHash: first.hash,
+      at: 2,
+      entry: { actor: { id: "op_b", kind: "operator" } },
+    };
+    expect((await store.appendAudit(second, first.hash)).ok).toBe(true);
+    await store.close();
+    const sql = new SQL(`sqlite://${path}`);
+    const { audit } = storeTables(DEFAULT_STORE_PREFIX);
+    await sql.unsafe(`DROP INDEX ix_${DEFAULT_STORE_PREFIX}audit_real_actor`);
+    await sql.unsafe(`ALTER TABLE ${audit} DROP COLUMN real_actor`);
+    await sql.close();
+    return path;
+  }
+
+  /** The audit table's columns and indexes in the file at `path`. */
+  async function shapeOf(
+    path: string,
+  ): Promise<{ columns: string[]; indexes: string[] }> {
+    const sql = new SQL(`sqlite://${path}`);
+    const { audit } = storeTables(DEFAULT_STORE_PREFIX);
+    const columns = (
+      (await sql.unsafe(`PRAGMA table_info(${audit})`)) as { name: string }[]
+    ).map((row) => row.name);
+    const indexes = (
+      (await sql.unsafe(`PRAGMA index_list(${audit})`)) as { name: string }[]
+    ).map((row) => row.name);
+    await sql.close();
+    return { columns, indexes };
+  }
+
+  /** The info lines the store logs while `run` runs. */
+  async function infoLines(run: () => Promise<void>): Promise<string[]> {
+    const lines: string[] = [];
+    const spy = spyOn(console, "info").mockImplementation((line: unknown) => {
+      lines.push(String(line));
+    });
+    try {
+      await run();
+    } finally {
+      spy.mockRestore();
+    }
+    return lines.filter((line) => line.includes("real_actor"));
+  }
+
+  it("adds the column and its index on open, without syncSchema, fills it from each entry, and logs one line", async () => {
+    const path = await oldAuditFile();
+    expect((await shapeOf(path)).columns).not.toContain("real_actor");
+    const store = sqliteStore({ path, codec: sealing });
+    const logged = await infoLines(async () => {
+      const page = await store.listAudit({ limit: 10, realActor: "op_x" });
+      expect(page.items.map((entry) => [entry.n, entry.realActor])).toEqual([
+        [1, "op_x"],
+      ]);
+    });
+    expect(logged).toHaveLength(1);
+    expect(
+      (await store.listAudit({ limit: 10 })).items.map(
+        (entry) => entry.realActor,
+      ),
+    ).toEqual(["op_x", ""]);
+    await store.close();
+    const shape = await shapeOf(path);
+    expect(shape.columns).toContain("real_actor");
+    expect(shape.indexes).toContain(
+      `ix_${DEFAULT_STORE_PREFIX}audit_real_actor`,
+    );
+  });
+
+  it("two stores opening the same old file at once both succeed (a column or index the other added counts as done)", async () => {
+    const path = await oldAuditFile();
+    const a = sqliteStore({ path, codec: sealing });
+    const b = sqliteStore({ path, codec: sealing });
+    const [pa, pb] = await Promise.all([
+      a.listAudit({ limit: 10, realActor: "op_x" }),
+      b.listAudit({ limit: 10, realActor: "op_x" }),
+    ]);
+    expect(pa.items.map((entry) => entry.n)).toEqual([1]);
+    expect(pb.items.map((entry) => entry.n)).toEqual([1]);
+    await a.close();
+    await b.close();
+  });
+
+  it("a row not filled yet reads as unknown (no realActor), and the next open fills it", async () => {
+    const path = fresh();
+    const store = sqliteStore({ path, codec: sealing });
+    await store.appendAudit(
+      {
+        hash: "c".repeat(64),
+        prevHash: AUDIT_GENESIS_HASH,
+        at: 1,
+        actor: "op_b",
+        action: "service.put",
+        scope: "global",
+        entry: {
+          actor: { id: "op_b", kind: "operator", realActor: { id: "op_x" } },
+        },
+      },
+      null,
+    );
+    // As an older process would have written it: the column left null.
+    const sql = new SQL(`sqlite://${path}`);
+    const { audit } = storeTables(DEFAULT_STORE_PREFIX);
+    await sql.unsafe(`UPDATE ${audit} SET real_actor = NULL`);
+    await sql.close();
+    const [record] = (await store.listAudit({ limit: 1 })).items;
+    expect(record.realActor).toBeUndefined();
+    await store.close();
+    const reopened = sqliteStore({ path, codec: sealing });
+    expect((await reopened.listAudit({ limit: 1 })).items[0].realActor).toBe(
+      "op_x",
+    );
+    await reopened.close();
+  });
+
+  it("negative control: a table already at the new shape is left alone, with no line logged", async () => {
+    const path = fresh();
+    const first = sqliteStore({ path, codec: sealing });
+    await first.listAudit({ limit: 1 });
+    await first.close();
+    const before = await shapeOf(path);
+    const store = sqliteStore({ path, codec: sealing });
+    const logged = await infoLines(async () => {
+      await store.listAudit({ limit: 1 });
+    });
+    expect(logged).toEqual([]);
+    await store.close();
+    expect(await shapeOf(path)).toEqual(before);
   });
 });

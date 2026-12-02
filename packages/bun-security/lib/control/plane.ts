@@ -171,9 +171,13 @@ interface ApprovalBody {
   scope: PolicyScopeId;
   status: ApprovalDto["status"];
   author: string;
+  /** Who acted on the author's behalf when it opened; absent on an approval opened before 3.4.0. */
+  authorRealActor?: RecordedRealActor | null;
   createdAt: number;
   expiresAt: number;
   decidedBy: string | null;
+  /** Who acted on the decider's behalf; absent on an approval decided before 3.4.0. */
+  decidedByRealActor?: RecordedRealActor | null;
   decidedAt: number | null;
   reason: string | null;
   dangerous: string[];
@@ -221,6 +225,18 @@ function badCursor(error: unknown): unknown {
         "the cursor does not belong to this list",
       )
     : error;
+}
+
+/** A real actor as an approval records it (`ApprovalDto.authorRealActor`'s shape). */
+type RecordedRealActor = NonNullable<ApprovalDto["authorRealActor"]>;
+
+/** The operator's real actor as an approval records it (a copy), or `null`. */
+function realActorOf(operator: Operator): RecordedRealActor | null {
+  const real = operator.realActor;
+  if (real === undefined) return null;
+  return real.name === undefined
+    ? { id: real.id }
+    : { id: real.id, name: real.name };
 }
 
 /** A short random id with `prefix`. */
@@ -1460,6 +1476,7 @@ export class ControlPlane {
           action,
           scope,
           author: operator.id,
+          authorRealActor: realActorOf(operator),
           status: "pending",
           dangerous: dangerous.length > 0 ? dangerous : [STEP_UP_UNAVAILABLE],
           summary: {
@@ -1529,6 +1546,7 @@ export class ControlPlane {
         action,
         scope,
         author: operator.id,
+        authorRealActor: realActorOf(operator),
         status: "review",
         dangerous,
         summary: {
@@ -1566,9 +1584,11 @@ export class ControlPlane {
       scope: body.scope,
       status,
       author: body.author,
+      authorRealActor: body.authorRealActor ?? null,
       createdAt: body.createdAt,
       expiresAt: body.expiresAt,
       decidedBy: body.decidedBy,
+      decidedByRealActor: body.decidedByRealActor ?? null,
       decidedAt: body.decidedAt,
       reason: body.reason,
       dangerous: body.dangerous,
@@ -1581,7 +1601,12 @@ export class ControlPlane {
   async #openApprovalNow(
     input: Omit<
       ApprovalBody,
-      "createdAt" | "expiresAt" | "decidedBy" | "decidedAt" | "reason"
+      | "createdAt"
+      | "expiresAt"
+      | "decidedBy"
+      | "decidedByRealActor"
+      | "decidedAt"
+      | "reason"
     >,
     id: string,
   ): Promise<ApprovalDto> {
@@ -1591,6 +1616,7 @@ export class ControlPlane {
       createdAt: now,
       expiresAt: now + this.options.approvalTtlMs,
       decidedBy: null,
+      decidedByRealActor: null,
       decidedAt: null,
       reason: null,
     };
@@ -1617,6 +1643,7 @@ export class ControlPlane {
       action,
       scope,
       author: operator.id,
+      authorRealActor: realActorOf(operator),
       status: "pending",
       dangerous: [...dangerous],
       summary,
@@ -1714,11 +1741,28 @@ export class ControlPlane {
         { current: approval },
       );
     }
-    if (approval.author === operator.id) {
+    // The accountable people on each side: the operator and whoever acted
+    // on their behalf. An approval opened before 3.4.0 has no real actor
+    // recorded, and is compared by its author alone.
+    const proposers = new Set([
+      approval.author,
+      ...(approval.authorRealActor === null
+        ? []
+        : [approval.authorRealActor.id]),
+    ]);
+    const shared = [
+      ...new Set(
+        [operator.id, operator.realActor?.id].filter(
+          (person): person is string =>
+            person !== undefined && proposers.has(person),
+        ),
+      ),
+    ];
+    if (shared.length > 0) {
       throw new ApiProblem(
         403,
         "self_approval",
-        "an approval is decided by an operator other than its author",
+        `an approval is decided by someone other than who proposed it: ${shared.map((person) => `"${person}"`).join(" and ")} took part in both`,
       );
     }
     if (doc.revision !== revision)
@@ -1740,6 +1784,7 @@ export class ControlPlane {
       ...body,
       status,
       decidedBy: operator.id,
+      decidedByRealActor: realActorOf(operator),
       decidedAt: this.options.now(),
       reason: reason ?? null,
     };
@@ -2839,7 +2884,12 @@ export class ControlPlane {
   async #openApproval(
     input: Omit<
       ApprovalBody,
-      "createdAt" | "expiresAt" | "decidedBy" | "decidedAt" | "reason"
+      | "createdAt"
+      | "expiresAt"
+      | "decidedBy"
+      | "decidedByRealActor"
+      | "decidedAt"
+      | "reason"
     >,
   ): Promise<ApprovalDto> {
     const id = newId("ap");

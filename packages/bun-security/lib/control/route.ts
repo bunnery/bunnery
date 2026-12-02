@@ -90,6 +90,8 @@ export interface RouteSpec<P, Q, B> {
   readonly problems?: readonly number[];
   /** Taken without an operator (the break-glass login); the CSRF check still applies. */
   readonly public?: boolean;
+  /** A `post` that changes nothing (a rule test, an impact estimate): taken under `onBehalfOf: "read-only"` like a read. */
+  readonly reads?: boolean;
   /** Handles it. */
   readonly handle: (context: RouteContext<P, Q, B>) => Promise<RouteAnswer>;
 }
@@ -102,6 +104,18 @@ const BREAK_GLASS_SESSIONS = new WeakMap<Operator, number>();
 
 /** The methods that change something. */
 const MUTATIONS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+/** Whether `value` is a well-formed `Operator.realActor`. */
+function isRealActor(value: unknown): value is Operator["realActor"] {
+  if (typeof value !== "object" || value === null) return false;
+  const { id, name } = value as { id?: unknown; name?: unknown };
+  return (
+    typeof id === "string" &&
+    id.length > 0 &&
+    id.length <= 200 &&
+    (name === undefined || typeof name === "string")
+  );
+}
 
 /** Sends `problem`. */
 export function sendProblem(res: BunResponse, problem: ApiProblem): void {
@@ -167,6 +181,14 @@ export function addRoute<P, Q, B>(
       );
       return;
     }
+    if (operator?.realActor !== undefined && !isRealActor(operator.realActor)) {
+      next(
+        new TypeError(
+          "bun-security api: authenticate() returned an operator whose realActor is not { id: string (1 to 200 characters); name?: string }",
+        ),
+      );
+      return;
+    }
     if (operator !== null) OPERATORS.set(req.request, operator);
     if (MUTATIONS.has(req.method) && options.csrf !== false) {
       const refusal = csrf?.check(req);
@@ -205,6 +227,7 @@ export function addRoute<P, Q, B>(
   const handler: RouterHandler = async (req, res, next) => {
     const operator = OPERATORS.get(req.request) ?? { id: "anonymous" };
     const breakGlassAt = BREAK_GLASS_SESSIONS.get(operator);
+    const realActor = operator.realActor;
     const audit: AuditRequestContext = {
       actor: {
         id: operator.id,
@@ -214,6 +237,17 @@ export function addRoute<P, Q, B>(
             : spec.public === true
               ? "system"
               : "operator",
+        // Only when present, so an entry without one hashes as before.
+        ...(realActor === undefined
+          ? {}
+          : {
+              realActor: {
+                id: realActor.id,
+                ...(realActor.name === undefined
+                  ? {}
+                  : { name: realActor.name }),
+              },
+            }),
       },
       address: req.ip ?? null,
       sessionId: operator.sessionId ?? null,
@@ -269,6 +303,21 @@ export function addRoute<P, Q, B>(
       },
     };
     try {
+      if (
+        realActor !== undefined &&
+        (options.onBehalfOf === "refuse" ||
+          (options.onBehalfOf === "read-only" &&
+            MUTATIONS.has(req.method) &&
+            spec.reads !== true))
+      ) {
+        throw new ApiProblem(
+          403,
+          "acting_on_behalf",
+          options.onBehalfOf === "refuse"
+            ? "this API is not open to someone acting on another operator's behalf"
+            : "someone acting on another operator's behalf may only read",
+        );
+      }
       const answer = await auditContext.run(
         audit,
         async () => await spec.handle(context),
@@ -285,7 +334,9 @@ export function addRoute<P, Q, B>(
     } catch (error) {
       if (
         error instanceof ApiProblem &&
-        (error.code === "forbidden" || error.code === "step_up_required") &&
+        (error.code === "forbidden" ||
+          error.code === "step_up_required" ||
+          error.code === "acting_on_behalf") &&
         OPERATORS.has(req.request)
       ) {
         // A signed-in operator refused (a permission, a step-up): in the chain.

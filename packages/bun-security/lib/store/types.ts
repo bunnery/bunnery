@@ -225,6 +225,14 @@ export interface AuditInput {
 export interface AuditRecord extends AuditInput {
   /** Its number: 1 for the first, one more for each after, never reused. */
   readonly n: number;
+  /**
+   * The id of the real actor behind the operator (the entry's
+   * `actor.realActor.id`, as the store keeps it for the `realActor`
+   * filter), or `""` for none. Outside the hash chain: the audit's verify
+   * compares it with the hashed body, as it does `actor`. A store that does
+   * not keep it leaves it out, and the comparison is skipped.
+   */
+  readonly realActor?: string;
 }
 
 /** The audit chain's head. */
@@ -272,6 +280,8 @@ export interface AuditQuery {
   readonly direction?: "asc" | "desc";
   /** Only entries by this actor. */
   readonly actor?: string;
+  /** Only entries made with this real actor behind the operator (an admin impersonating them): the entry's `actor.realActor.id`. */
+  readonly realActor?: string;
   /** Only entries of this action. */
   readonly action?: string;
   /** Only entries on this scope. */
