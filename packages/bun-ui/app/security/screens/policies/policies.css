@@ -1,14 +1,4 @@
 /* The policy screens' few styles; the frame, width and controls are the kit's. */
-.policy-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin: var(--space-3) 0;
-}
-
-.policy-bar-actions,
 .policy-row-actions {
   display: flex;
   flex-wrap: wrap;
@@ -20,7 +10,26 @@
 .policy-tab-body {
   display: grid;
   gap: var(--space-4);
-  margin-top: var(--space-3);
+}
+
+/* A layer's fields: one column, two from 1280px (the section nav takes a
+   quarter of the width from 1024px), a group or a wide control across both. */
+.policy-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+@media (min-width: 1280px) {
+  .policy-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.policy-fields > .policy-group,
+.policy-fields > .policy-field-wide {
+  grid-column: 1 / -1;
 }
 
 .policy-group {
@@ -33,9 +42,26 @@
   border-radius: var(--radius-sm);
 }
 
+/* A field: its label and where its value comes from (the chip, with
+   Override or Reset) on one row, the control and its help under them. */
 .policy-field {
   display: grid;
-  gap: var(--space-1);
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-2);
+  align-items: center;
+}
+
+.policy-field > .field {
+  display: contents;
+}
+
+.policy-field > .field > * {
+  grid-column: 1 / -1;
+}
+
+.policy-field > .field > .field-label {
+  grid-column: 1;
+  grid-row: 1;
 }
 
 .policy-field[data-state="inherited"] .input,
@@ -50,6 +76,33 @@
   gap: var(--space-2);
   font-size: var(--text-sm);
   color: var(--text-muted);
+}
+
+/* A field's origin sits on its label's row, at the end. */
+.policy-field > .policy-origin {
+  grid-column: 2;
+  grid-row: 1;
+  justify-content: flex-end;
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+}
+
+/* Where the value comes from: set here, inherited from a scope (a link), or
+   the built-in default. */
+.policy-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25em;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+}
+
+.policy-chip[data-state="own"] {
+  border-color: var(--info-text);
+  color: var(--info-text);
+  background: var(--info-bg);
 }
 
 .policy-locked {

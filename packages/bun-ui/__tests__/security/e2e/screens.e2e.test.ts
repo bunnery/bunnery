@@ -48,6 +48,32 @@ const CHROME_CANDIDATES = [
 const chromePath = CHROME_CANDIDATES.find((path) => existsSync(path));
 
 /** The desktop width measured. */
+/** What the policy editor's layout test measures (layout PR 5d). */
+interface PolicyEditorBox {
+  /** The section nav is a column left of the section, their tops level. */
+  navBeside: boolean;
+  /** The threshold number input's width, px. */
+  number: number;
+  /** The origin chip is on the label's line. */
+  chipOnLabelRow: boolean;
+  /** The action bar is `position: sticky`. */
+  barSticky: boolean;
+  /** The action bar's foot is inside the window. */
+  barInView: boolean;
+}
+
+/** What the rule test's layout test measures (layout PR 5d). */
+interface RuleTestBox {
+  /** Method and Path share a row. */
+  pair: boolean;
+  /** The method input's width, px. */
+  method: number;
+  /** Test is inside the window. */
+  runInView: boolean;
+  /** The page is taller than the window. */
+  longer: boolean;
+}
+
 const WIDTH = 1440;
 
 /** The longest subject the panel shows: a full IPv6 address. */
@@ -157,7 +183,9 @@ describe.skipIf(chromePath === undefined)(
     }
 
     beforeAll(async () => {
-      api = await memorySecurityApi({ basePath: "/sec-api" });
+      // Alerts on, for their tab strip (the one left in the UI since the
+      // policy editor's layers became a section nav, PR 5d).
+      api = await memorySecurityApi({ basePath: "/sec-api", alerts: {} });
       app = new BunHttpAdapter();
       app.use(api.basePath, api.router);
       const ui = createSecurityUi(
@@ -302,7 +330,8 @@ describe.skipIf(chromePath === undefined)(
     }, 60_000);
 
     it("a tab strip never scrolls vertically; negative control: the old negative margin is caught", async () => {
-      await view!.navigate(`${origin}/security/policies?scope=global`);
+      // The alerts' tabs (the policy editor's layers are a section nav since PR 5d).
+      await view!.navigate(`${origin}/security/alerts?scope=global`);
       await waitFor(".tabs-list .tab");
       const overflow = await view!.evaluate<number[]>(TAB_OVERFLOW);
       expect(overflow.length).toBeGreaterThan(0);
@@ -394,6 +423,111 @@ describe.skipIf(chromePath === undefined)(
           "document.documentElement.scrollWidth <= window.innerWidth",
         ),
       ).toBe(true);
+    }, 60_000);
+
+    it("the policy editor: its layers a column beside the form, a number sized to its value, its origin a chip on the label's row, its actions in a bar kept in view; negative controls", async () => {
+      await view!.navigate(
+        `${origin}/security/policies?scope=service:web&tab=identity`,
+      );
+      await waitFor(
+        '[data-testid="origin-trustCheck.threshold"]',
+        "Inherited from Global",
+      );
+      const measure = `(() => {
+        const rect = (selector) => document.querySelector(selector).getBoundingClientRect();
+        const nav = rect(".section-nav"), body = rect(".section-nav-body");
+        const field = document.querySelector('[data-testid="field-trustCheck.threshold"]');
+        const label = field.querySelector(".field-label").getBoundingClientRect();
+        const chip = rect('[data-testid="origin-trustCheck.threshold"]');
+        const bar = document.querySelector('[data-testid="policy-bar"]');
+        return {
+          navBeside: nav.right <= body.left && Math.abs(nav.top - body.top) < 2,
+          number: Math.round(rect('[data-testid="control-trustCheck.threshold"]').width),
+          chipOnLabelRow: Math.abs((chip.top + chip.bottom) / 2 - (label.top + label.bottom) / 2) < 12,
+          barSticky: getComputedStyle(bar).position === "sticky",
+          barInView: bar.getBoundingClientRect().bottom <= window.innerHeight + 1,
+        };
+      })()`;
+      const box = await view!.evaluate<PolicyEditorBox>(measure);
+      expect(box).toEqual({
+        navBeside: true,
+        number: expect.any(Number),
+        chipOnLabelRow: true,
+        barSticky: true,
+        barInView: true,
+      });
+      // About 12 characters of text, not the cell's 500 px or more.
+      expect(box.number).toBeLessThan(160);
+      // Without the kit's classes: the nav above, the number its cell's
+      // width, the chip under the control, the bar where the page ends.
+      await view!.evaluate(`(() => {
+        document.querySelector(".section-nav-layout").className = "";
+        document.querySelector('[data-testid="control-trustCheck.threshold"]').classList.remove("input--sm");
+        document.querySelector('[data-testid="field-trustCheck.threshold"]').className = "";
+        document.querySelector('[data-testid="policy-bar"]').className = "";
+      })()`);
+      const planted = await view!.evaluate<PolicyEditorBox>(measure);
+      expect(planted.navBeside).toBe(false);
+      expect(planted.number).toBeGreaterThan(160);
+      expect(planted.chipOnLabelRow).toBe(false);
+      expect(planted.barSticky).toBe(false);
+    }, 60_000);
+
+    it("the rule test's form: two fields a row, short ones sized to their value, Test kept in view at the window's bottom; negative control: the bare form", async () => {
+      await view!.navigate(`${origin}/security/rules/test?scope=service:web`);
+      await waitFor('[data-testid="test-run"]');
+      const measure = `(() => {
+        const rect = (id) => document.querySelector('[data-testid="' + id + '"]').getBoundingClientRect();
+        const method = rect("test-method"), path = rect("test-path"), run = rect("test-run");
+        return {
+          pair: Math.abs(method.top - path.top) < 2 && path.left > method.right,
+          method: Math.round(method.width),
+          runInView: run.bottom <= window.innerHeight && run.top >= 0,
+          longer: document.documentElement.scrollHeight > window.innerHeight,
+        };
+      })()`;
+      const box = await view!.evaluate<RuleTestBox>(measure);
+      // The form is longer than the window, so Test is in view only because
+      // its bar sticks.
+      expect(box.longer).toBe(true);
+      expect(box.pair).toBe(true);
+      expect(box.method).toBeLessThan(160);
+      expect(box.runInView).toBe(true);
+      await view!.evaluate(`(() => {
+        for (const grid of document.querySelectorAll(".rule-test-form .form-grid")) grid.className = "";
+        document.querySelector(".rule-test-form .action-bar").className = "";
+      })()`);
+      const planted = await view!.evaluate<RuleTestBox>(measure);
+      expect(planted.pair).toBe(false);
+      expect(planted.runInView).toBe(false);
+    }, 60_000);
+
+    it("with a sticky action bar on the page, toasts open at the top, clear of its buttons; negative control: at the bottom they cover Test", async () => {
+      await view!.navigate(`${origin}/security/rules/test?scope=service:web`);
+      await waitFor('[data-testid="test-run"]');
+      // The viewport is empty until a toast shows, so a stand-in toast gives
+      // it a size.
+      const measure = `(() => {
+        const viewport = document.querySelector(".toast-viewport");
+        if (!viewport.querySelector("[data-stand-in]")) {
+          const toast = document.createElement("p");
+          toast.dataset.standIn = "";
+          toast.className = "toast";
+          toast.textContent = "Saved";
+          viewport.append(toast);
+        }
+        const v = viewport.getBoundingClientRect();
+        const run = document.querySelector('[data-testid="test-run"]').getBoundingClientRect();
+        return v.bottom <= run.top || v.top >= run.bottom || v.right <= run.left;
+      })()`;
+      expect(await view!.evaluate<boolean>(measure)).toBe(true);
+      // The toasts' place before PR 5d, at the bottom: over Test.
+      await view!.evaluate(`(() => {
+        const viewport = document.querySelector(".toast-viewport");
+        viewport.style.top = "auto";
+        viewport.style.bottom = "var(--space-4)";
+      })()`);
+      expect(await view!.evaluate<boolean>(measure)).toBe(false);
     }, 60_000);
   },
 );

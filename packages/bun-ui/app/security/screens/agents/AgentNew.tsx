@@ -6,6 +6,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "../../../kit/components/Button";
+import { Card } from "../../../kit/components/Card";
+import { PageHeader } from "../../../kit/components/PageHeader";
 import { dataOf } from "../../api/client";
 import { isApiError } from "../../api/errors";
 import { SecretOnce } from "../../components/SecretOnce";
@@ -81,10 +83,17 @@ export function AgentNew({ scope }: AgentNewProps) {
       className="screen"
       data-testid="agent-new"
     >
-      <p>
-        <Link to={`/agents?${scopeQuery}`}>Agents</Link>
-      </p>
-      <h1 className="screen-title">New agent</h1>
+      <PageHeader
+        breadcrumb={[
+          <Link
+            key="agents"
+            to={`/agents?${scopeQuery}`}
+          >
+            Agents
+          </Link>,
+        ]}
+        title="New agent"
+      />
       {made !== null ? (
         <>
           <SecretOnce
@@ -101,65 +110,72 @@ export function AgentNew({ scope }: AgentNewProps) {
         </>
       ) : (
         <form
-          className="filters"
           aria-label="New agent"
           onSubmit={(event) => {
             event.preventDefault();
             void submit();
           }}
         >
-          <label>
-            Service{" "}
-            <input
-              placeholder="e.g. checkout"
-              className="input"
-              list="agent-services"
-              value={service}
-              required
-              data-testid="agent-service"
-              onChange={(e) => setService(e.target.value)}
-            />
-            <datalist id="agent-services">
-              {(services.data?.items ?? []).map((item) => (
-                <option
-                  key={item.id}
-                  value={item.id}
-                >
-                  {item.name}
-                </option>
-              ))}
-            </datalist>
-          </label>
-          <label>
-            Id (optional){" "}
-            <input
-              placeholder="e.g. checkout-eu-1"
-              className="input"
-              value={id}
-              data-testid="agent-id"
-              onChange={(e) => setId(e.target.value)}
-            />
-          </label>
-          <label>
-            Name (optional){" "}
-            <input
-              placeholder="e.g. Checkout, eu-west-1"
-              className="input"
-              value={name}
-              data-testid="agent-name"
-              onChange={(e) => setName(e.target.value)}
-            />
-          </label>
-          <Button
-            type="submit"
-            size="sm"
-            variant="primary"
-            disabled={busy}
-            data-testid="agent-create"
-          >
-            {busy ? "Making…" : "Make the key"}
-          </Button>
-          {error === null ? null : <p role="alert">{error}</p>}
+          <Card title="Its key">
+            <div className="form-grid">
+              <label className="field">
+                <span className="field-label">Service</span>
+                <input
+                  placeholder="e.g. checkout"
+                  className="input"
+                  list="agent-services"
+                  value={service}
+                  required
+                  data-testid="agent-service"
+                  onChange={(e) => setService(e.target.value)}
+                />
+                <datalist id="agent-services">
+                  {(services.data?.items ?? []).map((item) => (
+                    <option
+                      key={item.id}
+                      value={item.id}
+                    >
+                      {item.name}
+                    </option>
+                  ))}
+                </datalist>
+              </label>
+              <label className="field">
+                <span className="field-label">Id (optional)</span>
+                <input
+                  placeholder="e.g. checkout-eu-1"
+                  className="input"
+                  value={id}
+                  data-testid="agent-id"
+                  onChange={(e) => setId(e.target.value)}
+                />
+              </label>
+              <label className="field">
+                <span className="field-label">Name (optional)</span>
+                <input
+                  placeholder="e.g. Checkout, eu-west-1"
+                  className="input"
+                  value={name}
+                  data-testid="agent-name"
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </label>
+            </div>
+          </Card>
+          <div className="action-bar">
+            {error === null ? null : <p role="alert">{error}</p>}
+            <div className="action-bar-actions">
+              <Button
+                type="submit"
+                size="sm"
+                variant="primary"
+                disabled={busy}
+                data-testid="agent-create"
+              >
+                {busy ? "Making…" : "Make the key"}
+              </Button>
+            </div>
+          </div>
         </form>
       )}
     </div>

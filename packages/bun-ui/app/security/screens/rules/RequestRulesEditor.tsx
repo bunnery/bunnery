@@ -182,7 +182,7 @@ export function RequestRulesEditor({
               {error}
             </p>
           )}
-          <div className="filters-actions">
+          <div className="policy-row-actions">
             <Button
               size="sm"
               variant="primary"

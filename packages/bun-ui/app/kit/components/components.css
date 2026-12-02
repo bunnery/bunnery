@@ -178,6 +178,13 @@
   pointer-events: none;
 }
 
+/* A page with a sticky action bar (layout PR 5d): toasts open at the top,
+   under the header, so none lies over the bar's buttons. */
+body:has(.action-bar) .toast-viewport {
+  top: calc(var(--header-height) + var(--space-4));
+  bottom: auto;
+}
+
 .toast-list {
   margin: 0;
   padding: 0;
@@ -958,4 +965,117 @@ kbd {
 /* A field across both columns: a textarea, a long list, the actions. */
 .form-grid > .form-grid-wide {
   grid-column: 1 / -1;
+}
+
+/* ---- Intrinsic input widths: a field sized to what it holds ----
+   `.input` fills its cell; a number, a code or a short select does not
+   need 600 px. `--sm` holds about 12 characters (a count, a duration, a
+   country), `--md` about 24 (a choice from a list, a name). */
+.input.input--sm {
+  max-width: calc(12ch + 2 * var(--space-3) + 2px);
+}
+
+.input.input--md {
+  max-width: calc(24ch + 2 * var(--space-3) + 2px);
+}
+
+/* ---- Section nav (SectionNav.tsx): a long form's sections ----
+   From 1024px a column of links (3 of 12) beside the section (9 of 12),
+   kept in view; narrower, the links wrap above it. */
+.section-nav-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.section-nav ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.section-nav-link {
+  display: flex;
+  align-items: center;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-size: var(--text-sm);
+  text-decoration: none;
+}
+
+.section-nav-link:hover {
+  background: var(--surface-2);
+}
+
+.section-nav-link[aria-current="page"] {
+  background: var(--info-bg);
+  color: var(--info-text);
+  font-weight: 600;
+}
+
+.section-nav-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+@media (min-width: 1024px) {
+  .section-nav-layout {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 9fr);
+  }
+
+  .section-nav {
+    position: sticky;
+    top: calc(var(--header-height) + var(--space-4));
+  }
+
+  .section-nav ul {
+    flex-direction: column;
+    flex-wrap: nowrap;
+  }
+}
+
+@media (pointer: coarse), (max-width: 767.98px) {
+  .section-nav-link {
+    min-height: 44px;
+  }
+}
+
+/* ---- Action bar: a form's or an editor's actions, kept in view ----
+   Sticks to the bottom of the window while the form scrolls above it, and
+   sits in place once the form's end is reached. What it says (the
+   draft's state) goes first, its buttons in `.action-bar-actions`. */
+.action-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.action-bar > p {
+  margin: 0;
+}
+
+.action-bar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
 }

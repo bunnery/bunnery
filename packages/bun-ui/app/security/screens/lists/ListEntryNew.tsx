@@ -18,6 +18,7 @@ import type { EntryField, EntryInput, InputKind } from "./validate";
 import type { EnteredAccount } from "./policy";
 import { useState } from "react";
 import { Button } from "../../../kit/components/Button";
+import { Card } from "../../../kit/components/Card";
 import { ConfirmDialog } from "../../../kit/components/ConfirmDialog";
 import { Field } from "../../../kit/components/Field";
 import {
@@ -26,6 +27,7 @@ import {
   Select,
   TextInput,
 } from "../../../kit/components/inputs";
+import { PageHeader } from "../../../kit/components/PageHeader";
 import { Spinner } from "../../../kit/components/Spinner";
 import { isApiError } from "../../api/errors";
 import { ErrorView } from "../../components/ErrorView";
@@ -146,7 +148,17 @@ function EntryForm({ scope }: ListEntryNewProps) {
         className="screen lists-new"
         data-testid="lists-new-saved"
       >
-        <h1 className="screen-title">Entry added to the draft</h1>
+        <PageHeader
+          breadcrumb={[
+            <Link
+              key="lists"
+              to={listsHref}
+            >
+              Lists
+            </Link>,
+          ]}
+          title="Entry added to the draft"
+        />
         <p>
           The entry is in the draft of {scopeLabel(scope)}. It applies once the
           draft is published.
@@ -178,11 +190,18 @@ function EntryForm({ scope }: ListEntryNewProps) {
       className="screen lists-new"
       data-testid="lists-new"
     >
-      <h1 className="screen-title">Add a list entry: {scopeLabel(scope)}</h1>
-      <p className="muted">
-        The entry goes into the scope&apos;s draft; nothing applies until the
-        draft is published.
-      </p>
+      <PageHeader
+        breadcrumb={[
+          <Link
+            key="lists"
+            to={listsHref}
+          >
+            Lists
+          </Link>,
+        ]}
+        title={`Add a list entry: ${scopeLabel(scope)}`}
+        description="The entry goes into the scope's draft; nothing applies until the draft is published."
+      />
       {conflict ? (
         <div
           className="problem-banner"
@@ -213,172 +232,180 @@ function EntryForm({ scope }: ListEntryNewProps) {
         </div>
       ) : null}
       <form
-        className="lists-form"
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
           submit();
         }}
       >
-        <Field
-          label="Kind"
-          error={problems.kind}
-          required
-        >
-          <Select<InputKind | "">
-            placeholder="Choose a kind"
-            value={kind}
-            options={[
-              ...(kind === ""
-                ? [{ value: "" as const, label: "Choose…" }]
-                : []),
-              ...INPUT_KINDS.map((value) => ({
-                value,
-                label: INPUT_KIND_LABELS[value],
-              })),
-            ]}
-            onChange={(value) => set("kind", value)}
-            data-testid="lists-new-kind"
-          />
-        </Field>
-        <Field
-          label="Value"
-          error={problems.value}
-          hint={
-            kind === "user" || kind === "apiKey"
-              ? "The control plane stores only its key, and shows this id back once, when the draft is saved."
-              : kind === "userHash" || kind === "apiKeyHash"
-                ? "32 lower-case hex characters, as the events and bans show it."
-                : kind === "country"
-                  ? "ISO 3166-1 alpha-2, upper case (KP)."
-                  : kind === "asn"
-                    ? "An autonomous system number (13335)."
-                    : "An IPv4 or IPv6 address, or a CIDR range."
-          }
-          required
-        >
-          <TextInput
-            placeholder="e.g. 203.0.113.0/24"
-            value={input.value}
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(value) =>
-              set("value", kind === "country" ? value.toUpperCase() : value)
-            }
-            data-testid="lists-new-value"
-          />
-        </Field>
-        <Field
-          label="Action"
-          error={problems.action}
-          hint={
-            kind === "country"
-              ? "A whole country cannot be allowed (the policy refuses it): allow its addresses or ASNs instead."
-              : "challenge falls back to block until a challenge provider is configured; drop closes the connection with no answer."
-          }
-          required
-        >
-          <Select<ListAction | "">
-            placeholder="Choose an action"
-            value={input.action}
-            options={[
-              ...(input.action === ""
-                ? [{ value: "" as const, label: "Choose…" }]
-                : []),
-              ...actions.map((value) => ({ value })),
-            ]}
-            onChange={(value) => set("action", value)}
-            data-testid="lists-new-action"
-          />
-        </Field>
-        {input.action === "allow" ? (
-          <Checkbox
-            checked={input.override}
-            onChange={(value) => set("override", value)}
-            label="Override"
-            hint="Win over a block in the same scope."
-            data-testid="lists-new-override"
-          />
-        ) : null}
-        <Checkbox
-          checked={input.locked}
-          onChange={(value) => set("locked", value)}
-          label="Locked"
-          hint="Lower scopes cannot override it."
-          data-testid="lists-new-locked"
-        />
-        <Field
-          label="Paths"
-          error={problems.paths}
-          hint="Route prefixes it applies to, separated by commas; every path when empty."
-        >
-          <TextInput
-            value={input.paths}
-            placeholder="/login, /api/auth"
-            onChange={(value) => set("paths", value)}
-            data-testid="lists-new-paths"
-          />
-        </Field>
-        <Field
-          label="Expires"
-          error={problems.expiresAt}
-          hint="Never when empty."
-        >
-          <DateTimeInput
-            value={expiresMs}
-            onChange={(value) => {
-              setExpiresMs(value);
-              setProblems(({ expiresAt: _gone, ...rest }) => rest);
-            }}
-            onProblem={setExpiryProblem}
-            data-testid="lists-new-expires"
-          />
-        </Field>
-        <Field
-          label="Reason"
-          error={problems.reason}
-          hint="For operators; never sent to the client."
-        >
-          <TextInput
-            placeholder="e.g. Partner's office range"
-            value={input.reason}
-            maxLength={MAX_REASON}
-            onChange={(value) => set("reason", value)}
-            data-testid="lists-new-reason"
-          />
-        </Field>
-        <Field
-          label="Mode"
-          error={problems.mode}
-          hint="dryRun records what it would do; off disables it."
-        >
-          <Select<ListMode | "">
-            placeholder="Choose a mode"
-            value={input.mode}
-            options={[
-              { value: "", label: "enforce (default)" },
-              ...LIST_MODES.filter((mode) => mode !== "enforce").map(
-                (value) => ({ value }),
-              ),
-            ]}
-            onChange={(value) => set("mode", value)}
-            data-testid="lists-new-mode"
-          />
-        </Field>
-        <div className="lists-actions">
-          <Button
-            type="submit"
-            variant="primary"
-            data-testid="lists-new-submit"
-          >
-            Add to the draft
-          </Button>
-          <Link
-            className="btn btn-secondary"
-            to={listsHref}
-          >
-            Cancel
-          </Link>
+        <Card title="The entry">
+          <div className="form-grid">
+            <Field
+              label="Kind"
+              error={problems.kind}
+              required
+            >
+              <Select<InputKind | "">
+                placeholder="Choose a kind"
+                value={kind}
+                options={[
+                  ...(kind === ""
+                    ? [{ value: "" as const, label: "Choose…" }]
+                    : []),
+                  ...INPUT_KINDS.map((value) => ({
+                    value,
+                    label: INPUT_KIND_LABELS[value],
+                  })),
+                ]}
+                onChange={(value) => set("kind", value)}
+                className="input--md"
+                data-testid="lists-new-kind"
+              />
+            </Field>
+            <Field
+              label="Value"
+              error={problems.value}
+              hint={
+                kind === "user" || kind === "apiKey"
+                  ? "The control plane stores only its key, and shows this id back once, when the draft is saved."
+                  : kind === "userHash" || kind === "apiKeyHash"
+                    ? "32 lower-case hex characters, as the events and bans show it."
+                    : kind === "country"
+                      ? "ISO 3166-1 alpha-2, upper case (KP)."
+                      : kind === "asn"
+                        ? "An autonomous system number (13335)."
+                        : "An IPv4 or IPv6 address, or a CIDR range."
+              }
+              required
+            >
+              <TextInput
+                placeholder="e.g. 203.0.113.0/24"
+                value={input.value}
+                autoComplete="off"
+                spellCheck={false}
+                onChange={(value) =>
+                  set("value", kind === "country" ? value.toUpperCase() : value)
+                }
+                data-testid="lists-new-value"
+              />
+            </Field>
+            <Field
+              label="Action"
+              error={problems.action}
+              hint={
+                kind === "country"
+                  ? "A whole country cannot be allowed (the policy refuses it): allow its addresses or ASNs instead."
+                  : "challenge falls back to block until a challenge provider is configured; drop closes the connection with no answer."
+              }
+              required
+            >
+              <Select<ListAction | "">
+                placeholder="Choose an action"
+                value={input.action}
+                options={[
+                  ...(input.action === ""
+                    ? [{ value: "" as const, label: "Choose…" }]
+                    : []),
+                  ...actions.map((value) => ({ value })),
+                ]}
+                onChange={(value) => set("action", value)}
+                className="input--md"
+                data-testid="lists-new-action"
+              />
+            </Field>
+            {input.action === "allow" ? (
+              <Checkbox
+                checked={input.override}
+                onChange={(value) => set("override", value)}
+                label="Override"
+                hint="Win over a block in the same scope."
+                data-testid="lists-new-override"
+              />
+            ) : null}
+            <Checkbox
+              checked={input.locked}
+              onChange={(value) => set("locked", value)}
+              label="Locked"
+              hint="Lower scopes cannot override it."
+              data-testid="lists-new-locked"
+            />
+            <Field
+              label="Paths"
+              error={problems.paths}
+              hint="Route prefixes it applies to, separated by commas; every path when empty."
+            >
+              <TextInput
+                value={input.paths}
+                placeholder="/login, /api/auth"
+                onChange={(value) => set("paths", value)}
+                data-testid="lists-new-paths"
+              />
+            </Field>
+            <Field
+              label="Expires"
+              error={problems.expiresAt}
+              hint="Never when empty."
+            >
+              <DateTimeInput
+                value={expiresMs}
+                onChange={(value) => {
+                  setExpiresMs(value);
+                  setProblems(({ expiresAt: _gone, ...rest }) => rest);
+                }}
+                onProblem={setExpiryProblem}
+                data-testid="lists-new-expires"
+              />
+            </Field>
+            <Field
+              label="Reason"
+              error={problems.reason}
+              hint="For operators; never sent to the client."
+            >
+              <TextInput
+                placeholder="e.g. Partner's office range"
+                value={input.reason}
+                maxLength={MAX_REASON}
+                onChange={(value) => set("reason", value)}
+                data-testid="lists-new-reason"
+              />
+            </Field>
+            <Field
+              label="Mode"
+              error={problems.mode}
+              hint="dryRun records what it would do; off disables it."
+            >
+              <Select<ListMode | "">
+                placeholder="Choose a mode"
+                value={input.mode}
+                options={[
+                  { value: "", label: "enforce (default)" },
+                  ...LIST_MODES.filter((mode) => mode !== "enforce").map(
+                    (value) => ({ value }),
+                  ),
+                ]}
+                onChange={(value) => set("mode", value)}
+                className="input--md"
+                data-testid="lists-new-mode"
+              />
+            </Field>
+          </div>
+        </Card>
+        <div className="action-bar">
+          <div className="action-bar-actions">
+            <Link
+              className="btn btn-secondary"
+              to={listsHref}
+            >
+              Cancel
+            </Link>
+            <Button
+              type="submit"
+              variant="primary"
+              data-testid="lists-new-submit"
+            >
+              Add to the draft
+            </Button>
+          </div>
         </div>
       </form>
       <ConfirmDialog

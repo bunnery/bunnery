@@ -15,7 +15,9 @@ import type { BanDto } from "./banQueries";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "../../../kit/components/Button";
+import { Card } from "../../../kit/components/Card";
 import { Field } from "../../../kit/components/Field";
+import { PageHeader } from "../../../kit/components/PageHeader";
 import { TextInput } from "../../../kit/components/inputs";
 import { dataOf } from "../../api/client";
 import { isApiError } from "../../api/errors";
@@ -106,7 +108,17 @@ export function BanNew({ scope }: BanNewProps) {
         className="screen"
         data-testid="ban-created"
       >
-        <h1 className="screen-title">Ban written</h1>
+        <PageHeader
+          breadcrumb={[
+            <Link
+              key="bans"
+              to={`/bans?scope=${encodeURIComponent(scope)}`}
+            >
+              Bans
+            </Link>,
+          ]}
+          title="Ban written"
+        />
         <p>
           <Subject
             kind={created.subject.type}
@@ -147,121 +159,144 @@ export function BanNew({ scope }: BanNewProps) {
         void submit();
       }}
     >
-      <h1 className="screen-title">New ban on {scopeLabel(scope)}</h1>
-      <Field label="Subject">
-        {(control) => (
-          <select
-            data-always-set
-            {...control}
-            className="input"
-            value={field}
-            data-testid="ban-field"
-            onChange={(event) => {
-              setField(event.target.value as SubjectField);
-              setValue("");
-            }}
+      <PageHeader
+        breadcrumb={[
+          <Link
+            key="bans"
+            to={`/bans?scope=${encodeURIComponent(scope)}`}
           >
-            {(Object.keys(FIELD_LABELS) as SubjectField[]).map((name) => (
-              <option
-                key={name}
-                value={name}
+            Bans
+          </Link>,
+        ]}
+        title={`New ban on ${scopeLabel(scope)}`}
+      />
+      <Card title="The ban">
+        <div className="form-grid">
+          <Field label="Subject">
+            {(control) => (
+              <select
+                data-always-set
+                {...control}
+                className="input input--md"
+                value={field}
+                data-testid="ban-field"
+                onChange={(event) => {
+                  setField(event.target.value as SubjectField);
+                  setValue("");
+                }}
               >
-                {FIELD_LABELS[name]}
-              </option>
-            ))}
-          </select>
-        )}
-      </Field>
-      <Field
-        label={FIELD_LABELS[field]}
-        required
-        error={
-          value !== "" && !validSubject(field, value) ? "Not valid." : undefined
-        }
-      >
-        <TextInput
-          placeholder="e.g. 203.0.113.7 or 198.51.100.0/24"
-          value={value}
-          onChange={setValue}
-          data-testid="ban-value"
-        />
-      </Field>
-      {ownAddress ? (
-        <p
-          role="alert"
-          className="warning"
-          data-testid="ban-own-address"
-        >
-          This covers your own address ({myAddress}): banning it may lock you
-          out of the services under {scopeLabel(scope)}.
-        </p>
-      ) : null}
-      <Field label="Action">
-        {(control) => (
-          <select
-            data-always-set
-            {...control}
-            className="input"
-            value={action}
-            data-testid="ban-action"
-            onChange={(e) => setAction(e.target.value as "ban" | "challenge")}
-          >
-            <option value="ban">Ban</option>
-            <option value="challenge">Challenge</option>
-          </select>
-        )}
-      </Field>
-      <Field label="How long">
-        {(control) => (
-          <select
-            data-always-set
-            {...control}
-            className="input"
-            value={duration}
-            data-testid="ban-duration"
-            onChange={(e) =>
-              setDuration(e.target.value as (typeof DURATIONS)[number])
+                {(Object.keys(FIELD_LABELS) as SubjectField[]).map((name) => (
+                  <option
+                    key={name}
+                    value={name}
+                  >
+                    {FIELD_LABELS[name]}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+          <Field
+            label={FIELD_LABELS[field]}
+            required
+            error={
+              value !== "" && !validSubject(field, value)
+                ? "Not valid."
+                : undefined
             }
           >
-            {DURATIONS.map((option) => (
-              <option
-                key={option}
-                value={option}
+            <TextInput
+              placeholder="e.g. 203.0.113.7 or 198.51.100.0/24"
+              value={value}
+              onChange={setValue}
+              data-testid="ban-value"
+            />
+          </Field>
+          {ownAddress ? (
+            <p
+              role="alert"
+              className="warning form-grid-wide"
+              data-testid="ban-own-address"
+            >
+              This covers your own address ({myAddress}): banning it may lock
+              you out of the services under {scopeLabel(scope)}.
+            </p>
+          ) : null}
+          <Field label="Action">
+            {(control) => (
+              <select
+                data-always-set
+                {...control}
+                className="input input--md"
+                value={action}
+                data-testid="ban-action"
+                onChange={(e) =>
+                  setAction(e.target.value as "ban" | "challenge")
+                }
               >
-                {option === "permanent" ? "Until lifted" : option}
-              </option>
-            ))}
-          </select>
+                <option value="ban">Ban</option>
+                <option value="challenge">Challenge</option>
+              </select>
+            )}
+          </Field>
+          <Field label="How long">
+            {(control) => (
+              <select
+                data-always-set
+                {...control}
+                className="input input--md"
+                value={duration}
+                data-testid="ban-duration"
+                onChange={(e) =>
+                  setDuration(e.target.value as (typeof DURATIONS)[number])
+                }
+              >
+                {DURATIONS.map((option) => (
+                  <option
+                    key={option}
+                    value={option}
+                  >
+                    {option === "permanent" ? "Until lifted" : option}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+          <Field
+            label="Reason (operators only)"
+            required
+            className="form-grid-wide"
+          >
+            <TextInput
+              placeholder="e.g. Credential stuffing from this range"
+              value={reason}
+              onChange={setReason}
+              data-testid="ban-reason"
+              maxLength={500}
+            />
+          </Field>
+        </div>
+      </Card>
+      <div className="action-bar">
+        {error === null ? null : (
+          <p
+            role="alert"
+            data-testid="ban-error"
+          >
+            {error}
+          </p>
         )}
-      </Field>
-      <Field
-        label="Reason (operators only)"
-        required
-      >
-        <TextInput
-          placeholder="e.g. Credential stuffing from this range"
-          value={reason}
-          onChange={setReason}
-          data-testid="ban-reason"
-          maxLength={500}
-        />
-      </Field>
-      {error === null ? null : (
-        <p
-          role="alert"
-          data-testid="ban-error"
-        >
-          {error}
-        </p>
-      )}
-      <Button
-        type="submit"
-        variant="primary"
-        disabled={!valid || busy}
-        data-testid="ban-submit"
-      >
-        Ban
-      </Button>
+        <div className="action-bar-actions">
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={!valid || busy}
+            data-testid="ban-submit"
+          >
+            Ban
+          </Button>
+        </div>
+      </div>
     </form>
   );
 }

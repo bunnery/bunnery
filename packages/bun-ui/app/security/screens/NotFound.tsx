@@ -1,4 +1,5 @@
 /** A path under the mount that is no screen. */
+import { PageHeader } from "../../kit/components/PageHeader";
 import { Link } from "../router";
 
 /** See the module's description. */
@@ -8,7 +9,7 @@ export function NotFound() {
       className="screen"
       data-testid="not-found"
     >
-      <h1 className="screen-title">Not found</h1>
+      <PageHeader title="Not found" />
       <p>
         There is no screen here. <Link to="/">Go to the analytics page</Link>.
       </p>

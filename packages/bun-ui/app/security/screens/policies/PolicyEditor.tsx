@@ -1,5 +1,8 @@
 /**
- * `/policies` (ui.md §3): a scope's policy editor. One tab per layer, each
+ * `/policies` (ui.md §3): a scope's policy editor. One section per layer
+ * (the kit's SectionNav: a column of links beside the form from 1024 px,
+ * layout PR 5d), the actions in a sticky action bar at the foot of the
+ * section's column (so it never covers the nav's links), each
  * field showing what is set here, what is inherited and from where, and
  * what a scope above locked (the published effective policy's `origins` and
  * `locked`, PR-AN2). Edits collect as unsaved changes over the draft (else
@@ -27,7 +30,8 @@ import { ConfirmDialog } from "../../../kit/components/ConfirmDialog";
 import { JsonEditor } from "../../../kit/components/JsonEditor";
 import { ProblemBanner } from "../../../kit/components/ProblemBanner";
 import { Spinner } from "../../../kit/components/Spinner";
-import { UrlTabs } from "../../../kit/components/Tabs";
+import { PageHeader } from "../../../kit/components/PageHeader";
+import { SectionNav } from "../../../kit/components/SectionNav";
 import { useToast } from "../../../kit/components/toast";
 import { dataOf } from "../../api/client";
 import { isApiError } from "../../api/errors";
@@ -439,86 +443,18 @@ export function PolicyEditor({ scope }: PolicyEditorProps) {
         className="screen policy-editor"
         data-testid="policy-editor"
       >
-        <div className="screen-header">
-          <h1 className="screen-title">Policy: {scopeLabel(scope)}</h1>
-          <div className="screen-actions">
+        <PageHeader
+          title={`Policy: ${scopeLabel(scope)}`}
+          actions={
             <Link
+              className="btn btn-secondary btn-sm"
               to={`/policies/versions?${scopeQuery}`}
               data-testid="versions-link"
             >
               Versions
             </Link>
-          </div>
-        </div>
-        <div
-          className="policy-bar"
-          data-testid="policy-bar"
-        >
-          <p data-testid="policy-source">
-            {draft !== null
-              ? `Editing the draft (revision ${draft.revision}${head === null ? ", nothing published yet" : `, over published version ${head.number}`}).`
-              : head !== null
-                ? `Editing published version ${head.number}: a save makes a draft.`
-                : "Nothing published yet: a save makes the first draft."}{" "}
-            {dryRun > 0
-              ? `${dryRun.toLocaleString("en")} item(s) in dry run.`
-              : ""}
-          </p>
-          <div className="policy-bar-actions">
-            {dirty ? (
-              <span
-                className="badge"
-                data-testid="policy-unsaved"
-              >
-                Unsaved changes
-              </span>
-            ) : null}
-            {canDraft && dirty ? (
-              <>
-                <Button
-                  variant="primary"
-                  size="sm"
-                  data-testid="policy-save"
-                  disabled={saving}
-                  onClick={() => void saveEdits()}
-                >
-                  {saving ? "Saving…" : "Save draft"}
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  data-testid="policy-forget"
-                  onClick={() => {
-                    setEdits(null);
-                    setIssues([]);
-                  }}
-                >
-                  Forget changes
-                </Button>
-              </>
-            ) : null}
-            {canDraft && draft !== null && !dirty ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                data-testid="policy-discard"
-                onClick={() => setDiscardOpen(true)}
-              >
-                Discard draft
-              </Button>
-            ) : null}
-            {canPublish && draft !== null && !dirty ? (
-              <Button
-                variant="primary"
-                size="sm"
-                data-testid="policy-publish"
-                onClick={() => setPublishOpen(true)}
-              >
-                Publish…
-              </Button>
-            ) : null}
-          </div>
-        </div>
+          }
+        />
         {conflict === null ? null : (
           <div
             className="notice"
@@ -599,17 +535,91 @@ export function PolicyEditor({ scope }: PolicyEditorProps) {
             )}
           </Card>
         )}
-        <UrlTabs
+        <SectionNav
           param="tab"
           defaultValue={POLICY_TABS[0].id}
           label="Policy layers"
-          tabs={POLICY_TABS.map((tab) => ({ value: tab.id, label: tab.label }))}
-        />
-        <TabBody
-          jsonTabs={jsonTabs}
-          setJsonTabs={setJsonTabs}
-          content={content}
-        />
+          testId="policy-sections"
+          items={POLICY_TABS.map((tab) => ({
+            value: tab.id,
+            label: tab.label,
+          }))}
+        >
+          <TabBody
+            jsonTabs={jsonTabs}
+            setJsonTabs={setJsonTabs}
+            content={content}
+          />
+          <div
+            className="action-bar"
+            data-testid="policy-bar"
+          >
+            <p data-testid="policy-source">
+              {draft !== null
+                ? `Editing the draft (revision ${draft.revision}${head === null ? ", nothing published yet" : `, over published version ${head.number}`}).`
+                : head !== null
+                  ? `Editing published version ${head.number}: a save makes a draft.`
+                  : "Nothing published yet: a save makes the first draft."}{" "}
+              {dryRun > 0
+                ? `${dryRun.toLocaleString("en")} item(s) in dry run.`
+                : ""}
+            </p>
+            <div className="action-bar-actions">
+              {dirty ? (
+                <span
+                  className="badge"
+                  data-testid="policy-unsaved"
+                >
+                  Unsaved changes
+                </span>
+              ) : null}
+              {canDraft && dirty ? (
+                <>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    data-testid="policy-save"
+                    disabled={saving}
+                    onClick={() => void saveEdits()}
+                  >
+                    {saving ? "Saving…" : "Save draft"}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    data-testid="policy-forget"
+                    onClick={() => {
+                      setEdits(null);
+                      setIssues([]);
+                    }}
+                  >
+                    Forget changes
+                  </Button>
+                </>
+              ) : null}
+              {canDraft && draft !== null && !dirty ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  data-testid="policy-discard"
+                  onClick={() => setDiscardOpen(true)}
+                >
+                  Discard draft
+                </Button>
+              ) : null}
+              {canPublish && draft !== null && !dirty ? (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  data-testid="policy-publish"
+                  onClick={() => setPublishOpen(true)}
+                >
+                  Publish…
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        </SectionNav>
         <PublishDialog
           open={publishOpen}
           onClose={() => setPublishOpen(false)}
@@ -667,7 +677,7 @@ export function PolicyEditor({ scope }: PolicyEditorProps) {
   );
 }
 
-/** The selected tab's body, with its switch to JSON. */
+/** The selected layer's body, with its switch to JSON (inside the section nav's section). */
 function TabBody({
   jsonTabs,
   setJsonTabs,
@@ -681,11 +691,7 @@ function TabBody({
   const tab = tabOf(new URLSearchParams(location.search).get("tab"));
   const json = jsonTabs.has(tab.id);
   return (
-    <div
-      className="policy-tab-body"
-      role="tabpanel"
-      aria-label={tab.label}
-    >
+    <div className="policy-tab-body">
       {tab.kind === "json" ? null : (
         <Button
           size="sm"

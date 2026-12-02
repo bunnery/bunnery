@@ -1,17 +1,20 @@
 /**
  * The kit's page components (layout PR 3): `PageHeader`, `Toolbar`,
  * `StatStrip`, `DetailLayout`, and the `Table`'s empty state, card labels
- * and column priorities. What they look like at each width is measured in
+ * and column priorities; and `SectionNav` (layout PR 5d). What they look like at each width is measured in
  * Chrome (`__tests__/kit/e2e/frame.e2e.test.ts`): happy-dom has no layout.
  */
 import { describe, expect, it } from "bun:test";
 import { DetailLayout } from "../../../../app/kit/components/DetailLayout";
 import { EmptyState } from "../../../../app/kit/components/EmptyState";
 import { PageHeader } from "../../../../app/kit/components/PageHeader";
+import { SectionNav } from "../../../../app/kit/components/SectionNav";
 import { StatStrip } from "../../../../app/kit/components/StatStrip";
 import { Table } from "../../../../app/kit/components/Table";
 import { labelColumns } from "../../../../app/kit/components/tableColumns";
 import { Toolbar } from "../../../../app/kit/components/Toolbar";
+import type { NavigateOptions } from "../../../../app/kit/routing";
+import { RouterContext } from "../../../../app/kit/routing";
 import { expectAbsent, expectNone } from "../../../harness/assert";
 import { act, fireEvent, page, render, setupDom } from "../dom";
 
@@ -244,5 +247,93 @@ describe("DetailLayout", () => {
     const layout = document.querySelector(".detail-layout")!;
     expect(layout.hasAttribute("data-side")).toBe(false);
     expect(layout.children).toHaveLength(1);
+  });
+});
+
+/** A router over a fixed location that records each navigation. */
+function fakeRouter(search: string) {
+  const navigations: { to: string; options?: NavigateOptions }[] = [];
+  const value = {
+    basePath: "/app",
+    location: { path: "/policies", search },
+    navigate: (to: string, options?: NavigateOptions) => {
+      navigations.push(options === undefined ? { to } : { to, options });
+    },
+    href: (to: string) => `/app${to}`,
+  };
+  return { value, navigations };
+}
+
+/** Three sections, as a long form names them. */
+const SECTIONS = [
+  { value: "general", label: "General" },
+  { value: "limits", label: "Rate limits" },
+  { value: "rules", label: "Request rules" },
+] as const;
+
+describe("SectionNav", () => {
+  it("links each section in the URL, the other parameters kept and the default left out; the selected one is current and names the body", () => {
+    const { value } = fakeRouter("?scope=global&tab=limits");
+    render(
+      <RouterContext value={value}>
+        <SectionNav
+          items={SECTIONS}
+          param="tab"
+          defaultValue="general"
+          label="Policy layers"
+          testId="sections"
+        >
+          <p>The limits</p>
+        </SectionNav>
+      </RouterContext>,
+    );
+    const nav = page().getByRole("navigation", { name: "Policy layers" });
+    const links = [...nav.querySelectorAll("a")];
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "/app/policies?scope=global",
+      "/app/policies?scope=global&tab=limits",
+      "/app/policies?scope=global&tab=rules",
+    ]);
+    expect(links.map((link) => link.getAttribute("aria-current"))).toEqual([
+      null,
+      "page",
+      null,
+    ]);
+    const body = page().getByRole("region", { name: "Rate limits" });
+    expect(body.textContent).toBe("The limits");
+    // The nav comes first, so reading and tab order go nav, then the section.
+    expect(
+      [...page().getByTestId("sections").children].map((el) => el.className),
+    ).toEqual(["section-nav", "section-nav-body"]);
+  });
+
+  it("selects the default when the parameter names no section, and a click replaces the history entry", () => {
+    const { value, navigations } = fakeRouter("?tab=nope");
+    render(
+      <RouterContext value={value}>
+        <SectionNav
+          items={SECTIONS}
+          param="tab"
+          defaultValue="general"
+          label="Policy layers"
+        >
+          <p>General</p>
+        </SectionNav>
+      </RouterContext>,
+    );
+    expect(
+      page()
+        .getByRole("link", { name: "General" })
+        .getAttribute("aria-current"),
+    ).toBe("page");
+    fireEvent.click(page().getByRole("link", { name: "Request rules" }));
+    expect(navigations).toEqual([
+      { to: "/policies?tab=rules", options: { replace: true } },
+    ]);
+    // A modified click is the browser's (a new tab), not a navigation here.
+    fireEvent.click(page().getByRole("link", { name: "Rate limits" }), {
+      ctrlKey: true,
+    });
+    expect(navigations).toHaveLength(1);
   });
 });

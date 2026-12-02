@@ -75,6 +75,13 @@ stay in view as the record scrolls. Narrower, the status and actions come
 first. A diff's before and after values wrap rather than hide the after
 column.
 
+A form (a new ban, list entry, agent, service or rule, a rule test) is a
+card of fields: labels on top, two columns from 1024 px, a long field
+(headers, hosts, labels) across both, and a short field sized to what it
+holds (a number or a country about 12 characters wide, a choice about 24).
+Its buttons sit in a bar that stays at the bottom of the window while the
+form scrolls.
+
 - **Analytics** (`/`), the landing screen: the scope's panels over a time range, picked in the
   header: 1h, 24h, 7d or 30d at one press, and under **Other…** the last
   15 minutes, the last 6 hours or a custom span (`?range=` in the URL, the
@@ -115,29 +122,33 @@ column.
   a link to its policy; **New group**, **Edit** (its name, parent and
   labels; a parent cannot be the group itself or one under it) and
   **Delete**, each at the revision read.
-- **Policies** (`/policies`): the scope's policy editor, a tab per layer
-  (General, Identity and trust, Lists, Crawlers, Connections, Rate limits,
+- **Policies** (`/policies`): the scope's policy editor, a section per
+  layer, listed in a column beside the form from 1024 px and above it
+  narrower (General, Identity and trust, Lists, Crawlers, Connections, Rate limits,
   Counted rules and ladder, Request shape, Request rules, Deception, Bot
-  signals, Sign-in, API keys) and the whole policy as JSON. Each field says
-  whether it is **set here** (with **Reset to inherited**), **inherited
-  from** a scope (a link to it, with **Override**), or at its default; a
+  signals, Sign-in, API keys) and the whole policy as JSON. A chip on each
+  field's label row says whether it is **Set here** (with **Reset to
+  inherited**), **Inherited from** a scope (a link to it, with
+  **Override**), or at its **Default**; a
   limit, counted rule or rule a scope above locked is greyed, **Locked by**
   that scope, with no override. Rate limits, counted rules, rules, the
   ladder and the crawler allowance are tables and forms of their own; the
   simple sections are forms made from the policy's JSON Schema (the API's
-  OpenAPI document); a list of objects or a map is JSON; and every tab can
-  switch to **Edit as JSON**. Changes collect as unsaved changes over the
+  OpenAPI document), two columns from 1280 px; a list of objects or a map
+  is JSON; and every section can switch to **Edit as JSON**. Changes
+  collect as unsaved changes over the
   draft (else the published version): **Save draft** (a `422`'s issues show
   on their fields; someone else's save since is shown with **Reload**),
   **Forget changes**, **Discard draft**, and **Publish…** (the publish
   dialog the lists screen uses: an impact estimate, a typed confirmation for a dangerous change, a step-up,
-  or an approval). The draft's changes against the published version are
-  listed above the tabs, and for a group's or global's draft, what it does to
+  or an approval), in a bar that stays at the bottom of the window with
+  what is being edited. The draft's changes against the published version
+  are listed above the sections, and for a group's or global's draft, what it does to
   each service under it: each one's effective policy as published against
   with the draft (at most 200 services; a service the draft would not
   compile for says why; one you may not read is named as skipped). It
   shares the impact estimate's budget (6 a minute): past it, a notice with
-  **Try again**. The **Crawlers** tab lists the conflicts the
+  **Try again**. The **Crawlers** section lists the conflicts the
   services' agents report (an allowed crawler's published range covered by
   a refusing entry or a manual ban), which the publish dialog repeats: they
   are the published policy's, since only the agents hold the ranges, so a
@@ -146,7 +157,7 @@ column.
   requests, 404s, 429s from its own limit and the probe and honeypot hits
   its allowance lifted over the last 24 hours, and the spoofed claimants
   under the crawler each claimed.
-  The **Request rules** tab holds the rule editor (the Rules screen's,
+  The **Request rules** section holds the rule editor (the Rules screen's,
   embedded here):
   each of the scope's rules edited in place with the matcher builder and
   saved with the rest of the draft, the inherited ones read-only with their
@@ -216,7 +227,8 @@ column.
   check, and a refused one is not saved). A save writes the scope's draft
   at the revision read; a draft changed meanwhile is read again. **Remove**,
   **Publish** and **Discard** act on the draft as on the Lists screen.
-- **Test a request** (`/rules/test`): a request described in a form, or
+- **Test a request** (`/rules/test`): a request described in a form (the
+  request, where it comes from, who is calling, what to assume), or
   pasted as a raw HTTP request or a `curl` command, with the socket peer,
   the service's trust-proxy setting, the caller's identity, and what to
   assume of the address (country, ASN, classes) and the counters ("as if
@@ -347,7 +359,7 @@ operator may not use is absent, not disabled.
 | Policies: Override, Reset to inherited, Turn off here, New limit (and the other tables' New), Edit as JSON's changes, Save draft, Forget changes, Discard draft | `policy:draft` on the scope |
 | Policies: Publish…, Versions' Roll back to this | `policy:publish` on the scope (a step-up, or an approval under two-person approvals) |
 | Policies: Estimate impact (in the publish dialog), Request rules' Test a request link | `rules:test` on the scope |
-| Policies: Crawlers' conflicts (in the tab and the publish dialog) | `agents:read` on global |
+| Policies: Crawlers' conflicts (in the section and the publish dialog) | `agents:read` on global |
 | Policies: Crawlers' traffic and spoofed claimants | `analytics:read` on the scope |
 | Policies: what a draft does to each service | `policy:read` on the scope, and on each service shown |
 | Bans (nav and route), the list, a ban's detail | `bans:read` on the scope |

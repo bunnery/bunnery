@@ -7,14 +7,19 @@
  * with bun-security's release. Changes go through the scope's draft
  * (U3's pieces): **New rule** and **Edit** open the editor, **Remove**
  * saves the draft without the rule, **Publish** and **Discard** act on the
- * draft. **Test a request** runs one through the effective policy.
+ * draft. **Test a request** runs one through the effective policy. Laid
+ * out on the kit's grid (layout PR 5d): the scope's rules (8 of 12) beside
+ * the managed probe set (4), the inherited rules under them.
  */
-import { Table } from "../../../kit/components/Table";
 import { useState } from "react";
 import { Badge } from "../../../kit/components/Badge";
 import { Button } from "../../../kit/components/Button";
+import { Card } from "../../../kit/components/Card";
 import { ConfirmDialog } from "../../../kit/components/ConfirmDialog";
+import { EmptyState } from "../../../kit/components/EmptyState";
+import { PageHeader } from "../../../kit/components/PageHeader";
 import { Spinner } from "../../../kit/components/Spinner";
+import { Table } from "../../../kit/components/Table";
 import { useToast } from "../../../kit/components/toast";
 import { isApiError } from "../../api/errors";
 import { ErrorView } from "../../components/ErrorView";
@@ -142,27 +147,33 @@ export function RulesScreen({ scope }: RulesScreenProps) {
       className="screen"
       data-testid="rules"
     >
-      <div className="screen-header">
-        <h1 className="screen-title">Request rules: {scopeLabel(scope)}</h1>
-        <div className="screen-actions">
-          {canTest ? (
-            <Link
-              to={`/rules/test?${scopeQuery}`}
-              data-testid="rules-test-link"
-            >
-              Test a request
-            </Link>
-          ) : null}
-          {canDraft ? (
-            <Link
-              to={`/rules/new?${scopeQuery}`}
-              data-testid="new-rule"
-            >
-              New rule
-            </Link>
-          ) : null}
-        </div>
-      </div>
+      <PageHeader
+        title={`Request rules: ${scopeLabel(scope)}`}
+        actions={
+          canTest || canDraft ? (
+            <>
+              {canTest ? (
+                <Link
+                  className="btn btn-secondary btn-sm"
+                  to={`/rules/test?${scopeQuery}`}
+                  data-testid="rules-test-link"
+                >
+                  Test a request
+                </Link>
+              ) : null}
+              {canDraft ? (
+                <Link
+                  className="btn btn-primary btn-sm"
+                  to={`/rules/new?${scopeQuery}`}
+                  data-testid="new-rule"
+                >
+                  New rule
+                </Link>
+              ) : null}
+            </>
+          ) : undefined
+        }
+      />
       {draft === null ? null : (
         <div
           className="notice"
@@ -211,132 +222,151 @@ export function RulesScreen({ scope }: RulesScreenProps) {
         </p>
       )}
       {problem === null ? null : <p role="alert">{problem}</p>}
-      <h2>This scope's rules</h2>
-      {data.own.length === 0 ? (
-        <p data-testid="rules-own-empty">No rule of its own.</p>
-      ) : (
-        <Table
-          label="This scope's rules"
-          testId="rules-own"
-        >
-          <thead>
-            <tr>
-              <th scope="col">Rule</th>
-              <th scope="col">Mode</th>
-              <th scope="col">A hit</th>
-              <th scope="col">Hits (24 h)</th>
-              <th scope="col">Would block (24 h, dry run)</th>
-              <th scope="col">Draft</th>
-              {canDraft ? <th scope="col">Change</th> : null}
-            </tr>
-          </thead>
-          <tbody>
-            {data.own.map((rule) => {
-              const id = String(rule.id);
-              const state = stateOf(rule);
-              return (
-                <tr
-                  key={id}
-                  data-testid="rule-row"
-                >
-                  <td>
-                    <code>{id}</code>
-                    {rule.locked === true ? (
-                      <>
-                        {" "}
-                        <Badge tone="info">locked below</Badge>
-                      </>
-                    ) : null}
-                  </td>
-                  <td>
-                    <Mode mode={rule.mode} />
-                  </td>
-                  <td>
-                    {typeof rule.action === "string" ? rule.action : "block"}
-                  </td>
-                  <td>{count(hitsOf(id)?.hits)}</td>
-                  <td>{count(hitsOf(id)?.wouldBlock)}</td>
-                  <td>{state ?? "—"}</td>
-                  {canDraft ? (
-                    <td>
-                      <Link
-                        to={`/rules/edit/${encodeURIComponent(id)}?${scopeQuery}`}
-                        data-testid={`rule-edit-${id}`}
-                      >
-                        Edit
-                      </Link>{" "}
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        data-testid={`rule-remove-${id}`}
-                        onClick={() => setRemoving(rule)}
-                      >
-                        Remove
-                      </Button>
-                    </td>
-                  ) : null}
-                </tr>
-              );
-            })}
-          </tbody>
-        </Table>
-      )}
-      {data.inherited.length === 0 ? null : (
-        <>
-          <h2>Inherited</h2>
-          <Table
-            label="Inherited rules"
-            testId="rules-inherited"
-          >
-            <thead>
-              <tr>
-                <th scope="col">Rule</th>
-                <th scope="col">From</th>
-                <th scope="col">Mode</th>
-                <th scope="col">A hit</th>
-                <th scope="col">Hits (24 h)</th>
-                <th scope="col">Would block (24 h, dry run)</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.inherited.map(({ rule, origin, locked }) => {
-                const id = String(rule.id);
-                return (
-                  <tr
-                    key={id}
-                    data-testid="rule-inherited-row"
-                  >
-                    <td>
-                      <code>{id}</code>
-                      {locked ? (
-                        <>
-                          {" "}
-                          <Badge tone="info">locked</Badge>
-                        </>
-                      ) : null}
-                    </td>
-                    <td>{scopeLabel(origin)}</td>
-                    <td>
-                      <Mode mode={rule.mode} />
-                    </td>
-                    <td>
-                      {typeof rule.action === "string" ? rule.action : "block"}
-                    </td>
-                    <td>{count(hitsOf(id)?.hits)}</td>
-                    <td>{count(hitsOf(id)?.wouldBlock)}</td>
+      <div className="grid-12">
+        <div className="span-8">
+          <Card title="This scope's rules">
+            {data.own.length === 0 ? (
+              <div data-testid="rules-own-empty">
+                <EmptyState
+                  title="No rule of its own."
+                  description="It runs the rules it inherits and the managed probe set."
+                />
+              </div>
+            ) : (
+              <Table
+                label="This scope's rules"
+                testId="rules-own"
+              >
+                <thead>
+                  <tr>
+                    <th scope="col">Rule</th>
+                    <th scope="col">Mode</th>
+                    <th scope="col">A hit</th>
+                    <th scope="col">Hits (24 h)</th>
+                    <th scope="col">Would block (24 h, dry run)</th>
+                    <th scope="col">Draft</th>
+                    {canDraft ? <th scope="col">Change</th> : null}
                   </tr>
-                );
-              })}
-            </tbody>
-          </Table>
-        </>
-      )}
-      <h2>The managed probe set</h2>
-      <p data-testid="rules-managed">
-        {managedText(data.managed)} It ships with bun-security {meta.version}:
-        its probes of <code>.env</code>, VCS folders, WordPress and other admin
-        paths, scanner agents and malformed headers change only with a release.
-      </p>
+                </thead>
+                <tbody>
+                  {data.own.map((rule) => {
+                    const id = String(rule.id);
+                    const state = stateOf(rule);
+                    return (
+                      <tr
+                        key={id}
+                        data-testid="rule-row"
+                      >
+                        <td>
+                          <code>{id}</code>
+                          {rule.locked === true ? (
+                            <>
+                              {" "}
+                              <Badge tone="info">locked below</Badge>
+                            </>
+                          ) : null}
+                        </td>
+                        <td>
+                          <Mode mode={rule.mode} />
+                        </td>
+                        <td>
+                          {typeof rule.action === "string"
+                            ? rule.action
+                            : "block"}
+                        </td>
+                        <td>{count(hitsOf(id)?.hits)}</td>
+                        <td>{count(hitsOf(id)?.wouldBlock)}</td>
+                        <td>{state ?? "—"}</td>
+                        {canDraft ? (
+                          <td>
+                            <Link
+                              to={`/rules/edit/${encodeURIComponent(id)}?${scopeQuery}`}
+                              data-testid={`rule-edit-${id}`}
+                            >
+                              Edit
+                            </Link>{" "}
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              data-testid={`rule-remove-${id}`}
+                              onClick={() => setRemoving(rule)}
+                            >
+                              Remove
+                            </Button>
+                          </td>
+                        ) : null}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </Table>
+            )}
+          </Card>
+        </div>
+        <div className="span-4">
+          <Card title="The managed probe set">
+            <p data-testid="rules-managed">
+              {managedText(data.managed)} It ships with bun-security{" "}
+              {meta.version}: its probes of <code>.env</code>, VCS folders,
+              WordPress and other admin paths, scanner agents and malformed
+              headers change only with a release.
+            </p>
+          </Card>
+        </div>
+        {data.inherited.length === 0 ? null : (
+          <div className="span-12">
+            <Card title="Inherited">
+              <Table
+                label="Inherited rules"
+                testId="rules-inherited"
+              >
+                <thead>
+                  <tr>
+                    <th scope="col">Rule</th>
+                    <th scope="col">From</th>
+                    <th scope="col">Mode</th>
+                    <th scope="col">A hit</th>
+                    <th scope="col">Hits (24 h)</th>
+                    <th scope="col">Would block (24 h, dry run)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.inherited.map(({ rule, origin, locked }) => {
+                    const id = String(rule.id);
+                    return (
+                      <tr
+                        key={id}
+                        data-testid="rule-inherited-row"
+                      >
+                        <td>
+                          <code>{id}</code>
+                          {locked ? (
+                            <>
+                              {" "}
+                              <Badge tone="info">locked</Badge>
+                            </>
+                          ) : null}
+                        </td>
+                        <td>{scopeLabel(origin)}</td>
+                        <td>
+                          <Mode mode={rule.mode} />
+                        </td>
+                        <td>
+                          {typeof rule.action === "string"
+                            ? rule.action
+                            : "block"}
+                        </td>
+                        <td>{count(hitsOf(id)?.hits)}</td>
+                        <td>{count(hitsOf(id)?.wouldBlock)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </Table>
+            </Card>
+          </div>
+        )}
+      </div>
       <PublishDialog
         open={publishOpen}
         onClose={() => setPublishOpen(false)}
