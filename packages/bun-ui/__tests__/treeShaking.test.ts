@@ -70,7 +70,7 @@ const APP = `import { isApiError } from "${MANIFEST.name}/docs/embed";\nexport c
 
 /** One rule from each screen's stylesheet. */
 const CSS = {
-  http: ".http-docs-title",
+  http: ".http-docs-layout",
   schema: ".schema-tree",
   ws: ".ws-docs",
 };

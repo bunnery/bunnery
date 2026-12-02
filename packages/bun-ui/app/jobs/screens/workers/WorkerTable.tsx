@@ -400,8 +400,11 @@ export function WorkerTable({
               key={`${worker.queue}/${worker.id}`}
               data-testid={`worker-row-${worker.id}`}
             >
-              <th scope="row">
-                <code>{worker.id}</code>
+              <th
+                scope="row"
+                className="worker-id"
+              >
+                <code title={worker.id}>{worker.id}</code>
                 {linkKeys && worker.key !== undefined && (
                   <div className="worker-key">
                     <Link
@@ -423,7 +426,14 @@ export function WorkerTable({
                   )}
                 </td>
               )}
-              {showHost && <td>{worker.host ?? "—"}</td>}
+              {showHost && (
+                <td
+                  className="worker-host"
+                  title={worker.host}
+                >
+                  {worker.host ?? "—"}
+                </td>
+              )}
               {showHost && <td className="num">{worker.pid ?? "—"}</td>}
               <td>
                 <StateCell worker={worker} />

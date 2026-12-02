@@ -9,6 +9,9 @@
  * innerWidth`; a failure names the elements that stick out past the right
  * edge, outermost first, so the fix is findable.
  *
+ * At 1440px, a laptop, the jobs and workers tables are tables and fit their
+ * region without scrolling sideways (with a negative control).
+ *
  * Skips visibly without Chrome (`BUN_CHROME_PATH` overrides the search).
  */
 import type { JobsApi } from "@kingsleyweb/bun-jobs";
@@ -37,6 +40,35 @@ const WIDTH = 360;
 
 /** The queue the screens show, with a long name to stress the header. */
 const QUEUE = "transactional-emails-eu-west";
+
+/** The wide viewport checked: a laptop, where the tables are tables. */
+const WIDE = 1440;
+
+/** The queue the wide tables show. */
+const WIDE_QUEUE = "receipts-eu-west";
+
+/** A job id longer than its column, to stress the jobs table. */
+const LONG_JOB_ID =
+  "receipt/2026-12/eu-west/customer-000123456789/order-000987654321";
+
+/** A failure longer than its column. */
+const LONG_FAILURE =
+  "SMTP 550 5.1.1 the recipient's mailbox is unavailable: the remote server refused the message after DATA";
+
+/** A worker key longer than its column. */
+const WORKER_KEY = "billing.receipts.send-receipts-eu-west-primary";
+
+/** One table region at {@link WIDE}: whether it is drawn as cards, and its scroll and client widths. */
+interface TableFit {
+  /** The region's accessible name. */
+  label: string;
+  /** Whether its rows are cards rather than table rows. */
+  cards: boolean;
+  /** Its scroll width. */
+  scroll: number;
+  /** Its client width. */
+  client: number;
+}
 
 /** Page-side: resolves `true` once `selector` exists, `false` after `ms`. */
 function waitForSelector(selector: string, ms: number): string {
@@ -300,5 +332,140 @@ describe.skipIf(chromePath === undefined)(
         true,
       );
     }, 30_000);
+
+    /**
+     * At 1440px, a laptop, the jobs and workers tables are drawn as tables
+     * and fit their region: the Id column (and a job's failure, a worker's
+     * id and host) give way, cut with an ellipsis, and a worker's actions
+     * stack in one narrow column. Long values are seeded on purpose.
+     */
+    describe(`at ${WIDE}px, the jobs and workers tables fit without scrolling sideways`, () => {
+      let wide: Bun.WebView | undefined;
+      let wideProfile: ReturnType<typeof chromeProfile> | undefined;
+      let worker:
+        | { close: (options?: { timeout?: number }) => Promise<void> }
+        | undefined;
+
+      beforeAll(async () => {
+        const queue = jobs.queue(WIDE_QUEUE);
+        await queue.add(
+          "send-receipt",
+          { to: "a@example.com" },
+          { jobId: LONG_JOB_ID, attempts: 1 },
+        );
+        for (let index = 0; index < 3; index++) {
+          await queue.add("send-receipt", { index }, { attempts: 1 });
+        }
+        const running = jobs.worker(
+          WIDE_QUEUE,
+          async () => {
+            throw new Error(LONG_FAILURE);
+          },
+          { key: WORKER_KEY },
+        );
+        worker = running;
+        void running.run();
+        const deadline = Date.now() + 15_000;
+        while ((await queue.count()).dead < 4) {
+          if (Date.now() > deadline) {
+            throw new Error("the seeded jobs never failed");
+          }
+          await Bun.sleep(50);
+        }
+        wideProfile = chromeProfile("responsive-wide");
+        wide = new Bun.WebView({
+          backend: {
+            type: "chrome",
+            url: false,
+            path: chromePath,
+            argv: ["--use-gl=disabled"],
+          },
+          dataStore: wideProfile.dataStore,
+          width: WIDE,
+          height: 900,
+          console: (type, ...args) => {
+            pageConsole.push(`${type}: ${args.map(String).join(" ")}`);
+          },
+        });
+      }, 60_000);
+
+      afterAll(async () => {
+        wide?.close();
+        await wideProfile?.remove();
+        await worker?.close({ timeout: 1_000 });
+      }, 30_000);
+
+      /** Opens `path` at {@link WIDE}, waits for `ready`, and measures every table region (after `plant`, page-side code run first). */
+      async function tables(path: string, ready: string, plant = "") {
+        await wide!.navigate(`${origin}/jobs${path}`);
+        const shown = await wide!.evaluate<boolean>(
+          waitForSelector(ready, 15_000),
+        );
+        if (!shown) {
+          throw new Error(
+            `${path}: ${ready} never appeared; page console:\n${pageConsole.join("\n")}`,
+          );
+        }
+        return wide!.evaluate<TableFit[]>(`(() => {
+          ${plant}
+          return [...document.querySelectorAll(".table-wrap")].map((wrap) => ({
+            label: wrap.getAttribute("aria-label") ?? "",
+            cards: getComputedStyle(wrap.querySelector("tr")).display !== "table-row",
+            scroll: wrap.scrollWidth,
+            client: wrap.clientWidth,
+          }));
+        })()`);
+      }
+
+      /** Fails naming every table region that scrolls sideways. */
+      function expectFits(path: string, fits: TableFit[]) {
+        expect(fits.length).toBeGreaterThan(0);
+        const scrolling = fits.filter(
+          (fit) => fit.cards || fit.scroll > fit.client,
+        );
+        if (scrolling.length > 0) {
+          throw new Error(
+            `${path}: ${scrolling.map((fit) => `"${fit.label}" ${fit.cards ? "is cards" : `scrolls (${fit.scroll}px in ${fit.client}px)`}`).join("; ")}`,
+          );
+        }
+      }
+
+      it("a queue's jobs table fits; a long id is cut, whole in its title and its link's name", async () => {
+        const path = `/queues/${WIDE_QUEUE}`;
+        expectFits(
+          path,
+          await tables(path, `[data-testid="job-row-${LONG_JOB_ID}"]`),
+        );
+        const link = await wide!.evaluate<{
+          name: string;
+          title: string;
+          href: string;
+          cut: boolean;
+        }>(
+          `(() => { const link = document.querySelector('[data-testid="job-row-${LONG_JOB_ID}"] .job-id a'); return { name: link.textContent, title: link.title, href: link.getAttribute("href"), cut: link.scrollWidth > link.clientWidth }; })()`,
+        );
+        expect(link.name).toBe(LONG_JOB_ID);
+        expect(link.title).toBe(LONG_JOB_ID);
+        expect(link.href).toContain(encodeURIComponent(LONG_JOB_ID));
+        expect(link.cut).toBe(true);
+      }, 30_000);
+
+      it("the Workers list and a worker's instances fit, with the actions column", async () => {
+        const row = '[data-testid^="worker-row-"] .worker-actions';
+        expectFits("/workers", await tables("/workers", row));
+        const path = `/workers/${WIDE_QUEUE}/${encodeURIComponent(WORKER_KEY)}`;
+        expectFits(path, await tables(path, row));
+      }, 30_000);
+
+      it("negative control: an Id column that does not give way is caught", async () => {
+        const path = `/queues/${WIDE_QUEUE}`;
+        const fits = await tables(
+          path,
+          `[data-testid="job-row-${LONG_JOB_ID}"]`,
+          `for (const cell of document.querySelectorAll(".job-id, .job-failure")) { cell.style.maxWidth = "none"; }`,
+        );
+        expect(() => expectFits(path, fits)).toThrow(/scrolls/);
+      }, 30_000);
+    });
   },
 );

@@ -1040,6 +1040,11 @@ gzipped) when M5 was built.
   workers table's Host, Pid, Completed, Failed, Memory, Started and
   Heartbeat; a queue's repeatables' Runs and Data; and the Summoning
   table's Last outcome and Budget left.
+- **Wide screens.** At 1440 px the jobs and workers tables fit without
+  scrolling sideways. A job's id, its failure, and a worker's id, key and
+  host are cut with an ellipsis rather than widening the table: each shows
+  in full on hover (its title), and a job's id link keeps the whole id as
+  its accessible name. A worker's actions stack in one narrow column.
 
 ## Testing without a socket
 

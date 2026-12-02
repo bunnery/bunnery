@@ -723,16 +723,26 @@ export function JobRows({
                   scope="row"
                   className="job-id"
                 >
-                  {linkJobs ? (
-                    <Link to={jobPath(queue, job.id)}>{job.id}</Link>
-                  ) : (
-                    job.id
-                  )}
-                  <CopyButton
-                    text={job.id}
-                    label="Copy"
-                    ariaLabel={`Copy job id ${job.id}`}
-                  />
+                  {/* The id is cut with an ellipsis when the column is
+                      narrow: its title shows it whole on hover, and its
+                      text (the link's accessible name) stays whole. */}
+                  <span>
+                    {linkJobs ? (
+                      <Link
+                        to={jobPath(queue, job.id)}
+                        title={job.id}
+                      >
+                        {job.id}
+                      </Link>
+                    ) : (
+                      <span title={job.id}>{job.id}</span>
+                    )}
+                    <CopyButton
+                      text={job.id}
+                      label="Copy"
+                      ariaLabel={`Copy job id ${job.id}`}
+                    />
+                  </span>
                 </th>
                 <td>{displayText(job.name)}</td>
                 <td>
