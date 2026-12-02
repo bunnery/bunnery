@@ -110,7 +110,15 @@ describe("package.json exports", () => {
   });
 
   it("gives every area its own subpath", () => {
-    for (const area of ["serve", "sql", "password"]) {
+    for (const area of [
+      "serve",
+      "sql",
+      "password",
+      "authorize",
+      "authorize/jobs",
+      "authorize/security",
+      "authorize/ui",
+    ]) {
       for (const key of [`./${area}`, `./lib/${area}`]) {
         expect(manifest.exports[key]).toEqual({
           "@kingsleyweb/source": `./lib/${area}/index.ts`,
@@ -168,22 +176,46 @@ describe("this package's dependencies", () => {
     expect(manifest.peerDependenciesMeta["better-auth"]).toBeUndefined();
   });
 
-  it("keeps bun-node's packages optional peers, which nothing imports statically", async () => {
-    for (const peer of ["@kingsleyweb/bun-security", "@kingsleyweb/bun-sql"]) {
+  it("keeps bun-node's packages optional peers, and never loads bun-jobs or bun-security statically", async () => {
+    for (const peer of [
+      "@kingsleyweb/bun-jobs",
+      "@kingsleyweb/bun-security",
+      "@kingsleyweb/bun-sql",
+    ]) {
       expect(manifest.peerDependencies[peer]).toBe("workspace:^");
       expect(manifest.peerDependenciesMeta[peer]?.optional).toBe(true);
     }
-    // bun-security is only probed, lazily, by name (lib/limiter.ts).
+    // bun-security is only probed, lazily, by name (lib/limiter.ts), and
+    // `./authorize` imports bun-jobs' and bun-security's types only. Bun's
+    // transpiler lists the imports left after type-only ones are erased.
+    const transpiler = new Bun.Transpiler({ loader: "ts" });
+    const loadsPeer = (source: string) =>
+      transpiler
+        .scanImports(source)
+        .some((found) =>
+          /^@kingsleyweb\/bun-(?:jobs|security)(?:\/|$)/.test(found.path),
+        );
     for await (const file of new Bun.Glob("**/*.ts").scan(join(ROOT, "lib"))) {
       const source = await Bun.file(join(ROOT, "lib", file)).text();
-      expect({
+      expect({ file, imports: loadsPeer(source) }).toEqual({
         file,
-        imports: /from\s+["']@kingsleyweb\/bun-security/.test(source),
-      }).toEqual({ file, imports: false });
+        imports: false,
+      });
     }
+    // Negative control: a value import is seen, a type-only one is not.
+    expect(
+      loadsPeer(
+        'import { createJobsApi } from "@kingsleyweb/bun-jobs";\nexport const x = createJobsApi;',
+      ),
+    ).toBe(true);
+    expect(
+      loadsPeer(
+        'import type { JobsApiAuthorize } from "@kingsleyweb/bun-jobs";\nexport type X = JobsApiAuthorize;',
+      ),
+    ).toBe(false);
   });
 
-  it("checks the root, ./serve and ./password in a consumer with no optional peer", () => {
+  it("checks the root, ./serve, ./password and ./authorize/ui in a consumer with no optional peer", () => {
     for (const entry of checkConfig.entries ?? []) {
       if (
         entry.spelling === "@kingsleyweb/bun-auth" ||
@@ -191,10 +223,32 @@ describe("this package's dependencies", () => {
         entry.spelling.startsWith("@kingsleyweb/bun-auth/lib/serve") ||
         entry.spelling.startsWith("@kingsleyweb/bun-auth/password") ||
         entry.spelling.startsWith("@kingsleyweb/bun-auth/lib/password") ||
+        entry.spelling.startsWith("@kingsleyweb/bun-auth/authorize/ui") ||
+        entry.spelling.startsWith("@kingsleyweb/bun-auth/lib/authorize/ui") ||
         entry.spelling === "@kingsleyweb/bun-auth/lib"
       ) {
         expect(entry.peers ?? []).toEqual([]);
       }
+    }
+  });
+
+  it("scopes ./authorize's optional peers to the entries that need their types", () => {
+    const peersOf = (spelling: string) =>
+      checkConfig.entries?.find((entry) => entry.spelling === spelling)?.peers;
+    for (const prefix of [
+      "@kingsleyweb/bun-auth",
+      "@kingsleyweb/bun-auth/lib",
+    ]) {
+      expect(peersOf(`${prefix}/authorize`)).toEqual([
+        "@kingsleyweb/bun-jobs",
+        "@kingsleyweb/bun-security",
+      ]);
+      expect(peersOf(`${prefix}/authorize/jobs`)).toEqual([
+        "@kingsleyweb/bun-jobs",
+      ]);
+      expect(peersOf(`${prefix}/authorize/security`)).toEqual([
+        "@kingsleyweb/bun-security",
+      ]);
     }
   });
 });

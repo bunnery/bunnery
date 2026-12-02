@@ -66,6 +66,46 @@
       "types": "./dts/password/index.d.ts",
       "default": "./lib/password/index.ts"
     },
+    "./authorize": {
+      "@kingsleyweb/source": "./lib/authorize/index.ts",
+      "types": "./dts/authorize/index.d.ts",
+      "default": "./lib/authorize/index.ts"
+    },
+    "./lib/authorize": {
+      "@kingsleyweb/source": "./lib/authorize/index.ts",
+      "types": "./dts/authorize/index.d.ts",
+      "default": "./lib/authorize/index.ts"
+    },
+    "./authorize/jobs": {
+      "@kingsleyweb/source": "./lib/authorize/jobs/index.ts",
+      "types": "./dts/authorize/jobs/index.d.ts",
+      "default": "./lib/authorize/jobs/index.ts"
+    },
+    "./lib/authorize/jobs": {
+      "@kingsleyweb/source": "./lib/authorize/jobs/index.ts",
+      "types": "./dts/authorize/jobs/index.d.ts",
+      "default": "./lib/authorize/jobs/index.ts"
+    },
+    "./authorize/security": {
+      "@kingsleyweb/source": "./lib/authorize/security/index.ts",
+      "types": "./dts/authorize/security/index.d.ts",
+      "default": "./lib/authorize/security/index.ts"
+    },
+    "./lib/authorize/security": {
+      "@kingsleyweb/source": "./lib/authorize/security/index.ts",
+      "types": "./dts/authorize/security/index.d.ts",
+      "default": "./lib/authorize/security/index.ts"
+    },
+    "./authorize/ui": {
+      "@kingsleyweb/source": "./lib/authorize/ui/index.ts",
+      "types": "./dts/authorize/ui/index.d.ts",
+      "default": "./lib/authorize/ui/index.ts"
+    },
+    "./lib/authorize/ui": {
+      "@kingsleyweb/source": "./lib/authorize/ui/index.ts",
+      "types": "./dts/authorize/ui/index.d.ts",
+      "default": "./lib/authorize/ui/index.ts"
+    },
     "./lib/*.ts": {
       "@kingsleyweb/source": "./lib/*.ts",
       "types": "./dts/*.d.ts",
@@ -117,6 +157,7 @@
   },
   "peerDependencies": {
     "@better-auth/core": ">=1.7.0 <2",
+    "@kingsleyweb/bun-jobs": "workspace:^",
     "@kingsleyweb/bun-security": "workspace:^",
     "@kingsleyweb/bun-sql": "workspace:^",
     "@types/bun": ">=1.4.2",
@@ -124,6 +165,9 @@
     "typescript": "^5.9.3 || ^6.0.0"
   },
   "peerDependenciesMeta": {
+    "@kingsleyweb/bun-jobs": {
+      "optional": true
+    },
     "@kingsleyweb/bun-security": {
       "optional": true
     },
@@ -140,8 +184,10 @@
   "devDependencies": {
     "@better-auth/core": "1.7.27",
     "@better-auth/test-utils": "1.7.27",
+    "@kingsleyweb/bun-jobs": "workspace:^",
     "@kingsleyweb/bun-security": "workspace:^",
     "@kingsleyweb/bun-sql": "workspace:^",
+    "@kingsleyweb/bun-ui": "workspace:^",
     "@types/bun": "catalog:",
     "better-auth": "1.7.27",
     "bun-types": "catalog:",
