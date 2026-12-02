@@ -425,6 +425,16 @@ created within `maxAge` of now. A sign-in that needed two factors or a
 passkey creates a new session (assumed from the plugins' flow), so a fresh
 session is a recent proof.
 
+**An impersonation session does not pass by default**
+(kingsloob1/bun-node#929). The admin plugin's `/admin/impersonate-user`
+creates a new session belonging to the impersonated user, with
+`impersonatedBy` set to the admin: it is the operator's, and fresh, yet
+nobody proved the operator's credentials to make it. `verify` fails any
+session with `impersonatedBy` set; the admin's own fresh session still
+passes a step-up as the admin. `allowImpersonation: true` (named by the
+user, 2026-12-02) lets an impersonation session pass by `maxAge` like any
+other.
+
 **`factors` was dropped (the user's decision, 2026-12-02).** The plan
 had `factors: ["two-factor", "passkey"]` also require that the session came
 from one of them, which needs a field the plugins' hooks write. Whether 1.7
@@ -610,6 +620,7 @@ A2 to A8 can run side by side once A1 lands.
 | **Added in PR-A1, approved by the user (2026-11-26):** the type `ServeServer` (what `withAuth` needs of the server `Bun.serve` passes: `requestIP`) | `./serve` |
 | `authOperator(auth, options)`, `sessionStepUp(auth, { maxAge, challenge })` (`factors` dropped, 2026-12-02: better-auth 1.7 records no factor on a session, E17; adding it later is non-breaking), `authSignInProfiles(auth, options)`, `authRateLimitStorage(cache, options)` | `./security` |
 | **Added in PR-A4, approved by the user (2026-12-02):** the types `AuthOperator` (`{ id, name?, sessionId? }`, bun-security's `Operator` shape) and `AuthOperatorOptions` (`name?: (user) => string \| undefined`, default the user's name, else e-mail); `SessionStepUpOptions` (`maxAge`: a bun-common `Duration`; `challenge`) and `SessionStepUp` (bun-security's `StepUpHook` shape); `AuthSignInProfilesOptions` (`basePath?`, `routes?`: path → profile or `false`), `AuthSignInProfiles` (what it returns: `router`, `identify(req)`, `routes`), `SignInIdentity` (`{ username?, destination? }`), `SignInProfileName` (`"login" \| "mfa" \| "otp" \| "reset" \| "signup"`) and the constant `DEFAULT_SIGN_IN_PROFILES`; `AuthRateLimitStorageOptions` (`namespace?`, `expiryMargin?`), `AuthRateLimitStorage` (better-auth's `customStorage`: `consume`) and the constant `DEFAULT_RATE_LIMIT_NAMESPACE` (`"bun-auth-rate-limit"`). `@kingsleyweb/bun-cache` becomes an optional peer (for `authRateLimitStorage`); `./security` imports neither bun-security nor bun-cache at load, so it is checked in a consumer with no optional peer | `./security` |
+| **Added for kingsloob1/bun-node#929, named by the user (2026-12-02):** `SessionStepUpOptions.allowImpersonation` (`boolean`, default `false`: a session with `impersonatedBy` set fails `verify`) | `./security` |
 | `authorizeJobsApi(auth, rules)`, `authorizeUi(auth, rules)`, `authorizeSecurityApi(auth, rules, { scopes? })`, `roleRules(...)`; type `AuthRule` | `./authorize` |
 | Added in PR-A5, approved by the user (2026-11-26): Entries `./authorize/jobs` (`authorizeJobsApi`; bun-jobs' types), `./authorize/security` (`authorizeSecurityApi`; bun-security's types) and `./authorize/ui` (`authorizeUi`; no peer), each also under `./lib/`, beside the `./authorize` barrel, so each optional peer is scoped to the entry that needs it. `roleRules(grants, { organization? })`. `authorizeSecurityApi` returns `{ authenticate, authorize }`, to spread into `createSecurityApi`'s options: its `authorize` gets the operator, not the request, so it reads the session `authenticate` kept (type `SecurityApiAuth`). Types `AuthRuleOrganization`, `AnyPermission` (`"*"`), `AuthorizeAuth` (what the helpers read of a `betterAuth()` instance), `AuthSubject`, `AuthMembership`, `AuthorizeSecurityApiOptions`, `UiAuthorizer`, `UiAuthorizeDecision`, `UiAuthorizeRequestContext` | `./authorize`, `./authorize/*` |
 | `bunSqlAdapter({ sql \| url, adapter?, prefix? })` | `./sql` |

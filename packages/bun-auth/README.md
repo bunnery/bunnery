@@ -455,7 +455,10 @@ session id, never its token), and a request without a session is `null`.
 when the request carries the operator's session (the same session when the
 operator names one) created within `maxAge`; an older one is answered
 `401` with `challenge`'s URL, where the app signs the user in again, which
-makes a new session.
+makes a new session. A session the admin plugin made to impersonate the
+operator (`impersonatedBy` set) does not pass, however fresh: the admin
+proved their own credentials, not the operator's. `allowImpersonation: true`
+lets it pass by `maxAge` like any other session.
 
 ```ts
 import { authOperator, sessionStepUp } from "@kingsleyweb/bun-auth/security";

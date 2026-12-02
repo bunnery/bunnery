@@ -26,11 +26,18 @@ export interface SessionStepUpOptions {
    * control plane answers when the session is older. Required.
    */
   readonly challenge: (req: BunRequest) => string;
+  /**
+   * Whether a session better-auth's admin plugin made to impersonate the
+   * operator (`impersonatedBy` set) can pass, by `maxAge` like any other.
+   * Default `false`: such a session is fresh, but the admin proved their own
+   * credentials to make it, not the operator's.
+   */
+  readonly allowImpersonation?: boolean;
 }
 
 /** The step-up hook: the shape of bun-security's `StepUpHook`, so it is `createSecurityApi`'s `stepUp` as it is. */
 export interface SessionStepUp {
-  /** Whether the request's session belongs to `operator` and was created within `maxAge`. */
+  /** Whether the request's session belongs to `operator`, was created within `maxAge`, and (unless `allowImpersonation`) is not an impersonation (`impersonatedBy` set by better-auth's admin plugin). */
   readonly verify: (
     req: BunRequest,
     operator: {
@@ -58,7 +65,10 @@ function createdAtMs(value: unknown): number {
  * holds when the request carries a session of the operator's (the same
  * session, when the operator names one) created within `maxAge`. An older
  * session is answered with `challenge`'s URL, where the app signs the user
- * in again, which makes a new session.
+ * in again, which makes a new session. A session the admin plugin made to
+ * impersonate the operator (`impersonatedBy` set) does not hold, however
+ * fresh (the admin proved their own credentials, not the operator's),
+ * unless `allowImpersonation` is `true`.
  *
  * ```ts
  * stepUp: sessionStepUp(auth, { maxAge: "10m", challenge: (req) => `/sign-in?return=${encodeURIComponent(req.originalUrl)}` }),
@@ -86,14 +96,32 @@ export function sessionStepUp(
       `${where}: challenge is required: a function answering the URL where the operator signs in again`,
     );
   }
-  const { challenge } = options;
+  const { challenge, allowImpersonation = false } = options;
+  if (typeof allowImpersonation !== "boolean") {
+    throw new ConfigError(`${where}: allowImpersonation must be a boolean`, {
+      allowImpersonation,
+    });
+  }
   return {
     async verify(req, operator) {
       const found = await resolveSession(auth, req);
       if (found === null) return false;
       const user = found.user as { id?: unknown };
-      const session = found.session as { id?: unknown; createdAt?: unknown };
+      const session = found.session as {
+        id?: unknown;
+        createdAt?: unknown;
+        impersonatedBy?: unknown;
+      };
       if (user.id !== operator.id) return false;
+      // An admin plugin impersonation session is the operator's and fresh,
+      // but nobody proved the operator's credentials to make it.
+      if (
+        !allowImpersonation &&
+        session.impersonatedBy != null &&
+        session.impersonatedBy !== ""
+      ) {
+        return false;
+      }
       if (
         operator.sessionId !== undefined &&
         session.id !== operator.sessionId
