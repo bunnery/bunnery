@@ -17,7 +17,8 @@
  * better-auth options and migrations the next relies on. Under
  * `bun test --randomize` it fails on better-auth's own memory adapter too
  * (59 and 44 of 468 with seeds 41854 and 54053; 468 of 468 in file order).
- * An order check runs the other files in `__tests__/sql/`; these run in order.
+ * So the order check, `bun run test:seeded` (`scripts/test-seeded.ts`),
+ * shuffles every other test file and runs these in file order.
  */
 import type { SQL } from "bun";
 import type { BetterAuthOptions } from "better-auth";
