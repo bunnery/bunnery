@@ -84,7 +84,7 @@ export function AgentNew({ scope }: AgentNewProps) {
       <p>
         <Link to={`/agents?${scopeQuery}`}>Agents</Link>
       </p>
-      <h1>New agent</h1>
+      <h1 className="screen-title">New agent</h1>
       {made !== null ? (
         <>
           <SecretOnce

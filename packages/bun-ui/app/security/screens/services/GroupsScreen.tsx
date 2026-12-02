@@ -359,7 +359,7 @@ export function GroupsScreen() {
       data-testid="groups"
     >
       <div className="screen-header">
-        <h1>Groups</h1>
+        <h1 className="screen-title">Groups</h1>
         <div className="screen-actions">
           {canWrite ? (
             <Button

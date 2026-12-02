@@ -440,7 +440,7 @@ export function PolicyEditor({ scope }: PolicyEditorProps) {
         data-testid="policy-editor"
       >
         <div className="screen-header">
-          <h1>Policy: {scopeLabel(scope)}</h1>
+          <h1 className="screen-title">Policy: {scopeLabel(scope)}</h1>
           <div className="screen-actions">
             <Link
               to={`/policies/versions?${scopeQuery}`}

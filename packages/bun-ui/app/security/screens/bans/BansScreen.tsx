@@ -100,7 +100,7 @@ export function BansScreen({ scope }: BansScreenProps) {
       data-testid="bans"
     >
       <div className="screen-header">
-        <h1>Bans: {scopeLabel(scope)}</h1>
+        <h1 className="screen-title">Bans: {scopeLabel(scope)}</h1>
         <div className="screen-actions">
           {canAnalytics ? (
             <Link to={`/bans/auto?${scopeQuery}`}>Automatic bans</Link>

@@ -93,7 +93,7 @@ export function EventsScreen({ scope }: EventsScreenProps) {
       className="screen"
       data-testid="events"
     >
-      <h1>Events: {scopeLabel(scope)}</h1>
+      <h1 className="screen-title">Events: {scopeLabel(scope)}</h1>
       <EventFiltersForm
         // A new URL (back/forward, Clear) starts the form again from it.
         key={searchWith("", filters)}

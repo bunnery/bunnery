@@ -73,7 +73,7 @@ export function RuleEdit({ scope }: RuleEditProps) {
       data-testid="rule-edit"
     >
       {back}
-      <h1>
+      <h1 className="screen-title">
         {previous === null
           ? "New request rule"
           : `Rule “${String(previous.id)}”`}

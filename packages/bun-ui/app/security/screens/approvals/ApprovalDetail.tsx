@@ -161,12 +161,12 @@ function ApprovalView({ approval }: { approval: ApprovalDto }) {
   };
   return (
     <>
-      <h1>
+      <h1 className="screen-title">
         {ACTIONS[approval.action]}: {scopeLabel(approval.scope)}{" "}
         <Badge tone={status.tone}>{status.label}</Badge>
       </h1>
       <dl
-        className="key-value"
+        className="kv kv-grid"
         data-testid="approval-facts"
       >
         <dt>Asked by</dt>

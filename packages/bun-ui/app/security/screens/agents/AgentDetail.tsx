@@ -107,7 +107,7 @@ export function AgentDetail({ scope }: AgentDetailProps) {
       data-testid="agent-detail"
     >
       {back}
-      <h1>
+      <h1 className="screen-title">
         {data.name} <Badge tone={status.tone}>{status.label}</Badge>
       </h1>
       {secret === null ? null : (
@@ -119,7 +119,7 @@ export function AgentDetail({ scope }: AgentDetailProps) {
         />
       )}
       <dl
-        className="key-value"
+        className="kv kv-grid"
         data-testid="agent-facts"
       >
         <dt>Id</dt>
@@ -156,7 +156,7 @@ export function AgentDetail({ scope }: AgentDetailProps) {
           data-testid="agent-health"
         >
           <h2>What it reported</h2>
-          <dl className="key-value">
+          <dl className="kv kv-grid">
             <dt>Agent version</dt>
             <dd>{reported.agentVersion}</dd>
             <dt>Bundle</dt>

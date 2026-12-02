@@ -287,7 +287,7 @@ function ListsView({ scope }: ListsScreenProps) {
       data-testid="lists"
     >
       <div className="lists-header">
-        <h1>
+        <h1 className="screen-title">
           Lists: {scopeLabel(scope)}{" "}
           {draft === null ? null : (
             <Badge

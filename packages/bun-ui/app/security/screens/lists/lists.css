@@ -40,8 +40,12 @@
   opacity: 1;
 }
 
-.lists-reason {
+/* A reason wraps inside its cell: `.table td` is `nowrap`, and a long reason
+   ran under the row's Remove button. */
+.table td.lists-reason {
+  min-width: 12rem;
   max-width: 20rem;
+  white-space: normal;
   overflow-wrap: anywhere;
 }
 

@@ -143,7 +143,7 @@ export function RulesScreen({ scope }: RulesScreenProps) {
       data-testid="rules"
     >
       <div className="screen-header">
-        <h1>Request rules: {scopeLabel(scope)}</h1>
+        <h1 className="screen-title">Request rules: {scopeLabel(scope)}</h1>
         <div className="screen-actions">
           {canTest ? (
             <Link

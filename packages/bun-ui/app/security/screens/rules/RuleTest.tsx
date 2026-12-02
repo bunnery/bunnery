@@ -237,7 +237,7 @@ export function RuleTest({ scope }: RuleTestProps) {
           Request rules
         </Link>
       </p>
-      <h1>Test a request</h1>
+      <h1 className="screen-title">Test a request</h1>
       <p className="muted">
         Nothing is counted, banned or kept: the control plane runs the request
         through the policy and forgets it.
