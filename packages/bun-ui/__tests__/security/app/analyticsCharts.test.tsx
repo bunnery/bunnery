@@ -394,8 +394,9 @@ describe("the sparklines and the ban timeline", () => {
     const columns = [...spark.querySelectorAll(".sparkline-bar")];
     expect(columns).toHaveLength(1);
     expectAbsent(spark.querySelector(".sparkline-primary"), "a line");
-    // A slot each for the range's 24 or 25 hours, the column in T0's: the
-    // third from the newest (T0 is two hours before this one).
+    // A slot each for the range's 24 or 25 hours, the column in T0's: two
+    // hours before this one when the fixtures loaded, three if the hour has
+    // turned since (a serial run that crosses an hour).
     const width = Number(spark.getAttribute("width"));
     // A column is its slot less a 1 px gap.
     const slots = Math.round(
@@ -403,7 +404,10 @@ describe("the sparklines and the ban timeline", () => {
     );
     expect(slots === 24 || slots === 25).toBe(true);
     const x = Number(columns[0].getAttribute("x"));
-    expect(Math.round((x - 2) / ((width - 4) / slots))).toBe(slots - 3);
+    const hoursBack = (Math.floor(Date.now() / H) * H - T0) / H;
+    expect(Math.round((x - 2) / ((width - 4) / slots))).toBe(
+      slots - 1 - hoursBack,
+    );
   });
 
   it("an offender's refusals by hour, one busy hour: one full-height column in that hour's slot", async () => {

@@ -11,8 +11,16 @@
  * host router owns history and the UI hands it every navigation through
  * `onNavigate`); `shell` is the UI's (`none`, `tabs`, `full`). The page
  * keeps what the tests read on `window.__host`: the mounted handle, the
- * sockets and live streams the UI opened, the navigations it handed over,
- * CSP violations.
+ * sockets and live streams the UI opened (each stream with its signal and
+ * the status it was answered with), the navigations it handed over, CSP
+ * violations.
+ *
+ * Like any host that keeps a page in Chrome's back/forward cache, it
+ * unmounts the UI when the page is hidden (`pagehide`) and mounts it again
+ * if the page comes back (`pageshow`): a left page would otherwise keep its
+ * live stream, and its session on the API, for as long as Chrome keeps the
+ * page, and the API allows an operator 5 (measured: a left security page
+ * held its session for 25 s and more; none with the cache off).
  */
 import type { DocsUi } from "../../../lib/docs/types";
 import type { JobsUi } from "../../../lib/jobs/types";
@@ -112,8 +120,13 @@ window.WebSocket = class extends NativeSocket {
 };
 const nativeFetch = window.fetch.bind(window);
 window.fetch = (input, init = {}) => {
-  if (String(input).includes("/live")) host.streams.push(init.signal ?? null);
-  return nativeFetch(input, init);
+  const sent = nativeFetch(input, init);
+  if (String(input).includes("/live")) {
+    const stream = { signal: init.signal ?? null, status: null };
+    host.streams.push(stream);
+    sent.then((response) => { stream.status = response.status; }, () => { stream.status = 0; });
+  }
+  return sent;
 };
 const modules = {};
 const kindOf = (path) => {
@@ -186,6 +199,10 @@ document.getElementById("host-theme").addEventListener("click", () => {
 });
 host.mount = () => mount(kindOf(location.pathname));
 host.unmount = unmount;
+addEventListener("pagehide", () => unmount());
+addEventListener("pageshow", (event) => {
+  if (event.persisted) void show(location.pathname);
+});
 if (new URLSearchParams(location.search).has("nomount")) {
   markMenu();
   host.ready = true;
