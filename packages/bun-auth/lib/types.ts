@@ -95,7 +95,8 @@ export interface BunAuthOptions {
   clientIpHeader?: string;
   /**
    * Log a warning (once each) for a setting that hides errors, trusts a
-   * forgeable address, loses the body's bytes or counts a sign-in twice.
+   * forgeable address, loses the body's bytes, counts a sign-in twice or
+   * lets one admin impersonate another (a chain hides the first admin).
    * Default `true`. Errors are logged either way.
    */
   warn?: boolean;

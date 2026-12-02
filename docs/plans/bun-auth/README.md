@@ -415,7 +415,18 @@ Q13.
 `authOperator(auth, { name? })` is `createSecurityApi`'s `authenticate`:
 - the session's user becomes the `Operator` (`id` = the user id,
   `sessionId` = the session id, never the token);
-- a request without a session is `null`.
+- a request without a session is `null`;
+- on an impersonation session (the admin plugin's `impersonatedBy` set),
+  `realActor` is the admin: `{ id, name? }`, the name by the same rule as
+  the operator's, from `(await auth.$context).internalAdapter.findUserById`,
+  left out when the user is not found. The lookup runs only on such a
+  session. bun-security's two-person check compares it
+  ([two-person-impersonation.md](two-person-impersonation.md), PR-T3).
+- At mount, bun-auth warns (`impersonation-chain`) when the admin plugin
+  lets an admin impersonate another admin (`allowImpersonatingAdmins: true`,
+  a role granting `impersonate-admins`, or `adminUserIds`, which holds every
+  permission): a chain names only the last admin as `realActor`. It only
+  warns, and never changes the app's configuration.
 
 `securityUi` and `jobsUi` use the same session through their `authorize`
 ([§9](#9-authorize-for-the-jobs-and-security-apis-and-uis)).
