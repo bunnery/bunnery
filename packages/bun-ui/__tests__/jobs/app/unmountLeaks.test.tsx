@@ -67,7 +67,7 @@ import {
 } from "./fixtures";
 import { assertReleased, HandleLedger, nativeSleep } from "./handleLedger";
 import { AWKWARD_ID, jobApiPath, jobFixture, jobMeta } from "./job/fixtures";
-import { hello } from "./live/fakes";
+import { hello, queueEvent } from "./live/fakes";
 import { mockFetch } from "./mockFetch";
 import { providerFixture, providerList } from "./providers/fixtures";
 import {
@@ -939,6 +939,81 @@ async function caught(
   }
   return undefined;
 }
+
+/** Dispatches a `pagehide` or `pageshow` on the window, as the browser does around its back/forward cache. */
+async function pageTransition(
+  type: "pagehide" | "pageshow",
+  persisted: boolean,
+): Promise<void> {
+  const event = new Event(type);
+  Object.defineProperty(event, "persisted", { value: persisted });
+  await act(async () => {
+    window.dispatchEvent(event);
+  });
+  await flush();
+}
+
+/** The window's `pagehide` and `pageshow` listeners (only the live provider adds them), open or not. */
+function pageListeners(): Handle[] {
+  return ledger.opened(
+    "listener",
+    (handle) =>
+      handle.detail === "window pagehide" ||
+      handle.detail === "window pageshow",
+  );
+}
+
+describe("the back/forward cache (#959)", () => {
+  leakCase(
+    "pagehide gives the socket back; a restored pageshow resumes it; unmount removes both listeners",
+    async () => {
+      const { queryClient } = mountLive(<GoodHold />);
+      const first = await goLive();
+      expect(first.held.has("queue/good")).toBe(true);
+      await act(async () => first.receive(queueEvent(3, ["queue/good"])));
+      // StrictMode added and removed one pair: one of each is open now.
+      expect(
+        pageListeners()
+          .filter((handle) => handle.open)
+          .map((handle) => handle.detail)
+          .sort(),
+      ).toEqual(["window pagehide", "window pageshow"]);
+
+      // Hidden: the socket is closed normally, and nothing reconnects.
+      await pageTransition("pagehide", true);
+      expect(first.closedWith).toBe(1000);
+      await act(async () => nativeSleep(50));
+      expect(ledger.sockets.at(-1)).toBe(first);
+
+      // A pageshow that is not a restore starts nothing.
+      await pageTransition("pageshow", false);
+      expect(ledger.sockets.at(-1)).toBe(first);
+
+      // Restored: a new socket, whose first subscribe resumes the held channel.
+      await pageTransition("pageshow", true);
+      await eventually(() => {
+        if (ledger.sockets.at(-1) === first) {
+          throw new Error("no socket after the restore");
+        }
+      });
+      const second = ledger.sockets.at(-1)!;
+      await act(async () => {
+        second.open();
+        second.receive(hello());
+      });
+      await flush();
+      const subscribe = second.ops("subscribe")[0];
+      expect(subscribe.channels).toContain("queue/good");
+      expect(subscribe.resume).toEqual({ epoch: "e1", afterSeq: 3 });
+
+      await unmountAndAssert(queryClient);
+      expect(second.closedWith).toBe(1000);
+      expect(pageListeners().map((handle) => handle.closedBy)).toEqual(
+        pageListeners().map(() => "removed"),
+      );
+    },
+  );
+});
 
 describe("negative controls: a planted leak is caught", () => {
   for (const [plant, kind] of KINDS) {

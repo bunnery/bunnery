@@ -25,6 +25,14 @@ export interface LiveProviderProps {
  * with the reason. The client is built during render (it has no side
  * effects) and started and stopped in an effect, so StrictMode's
  * mount–unmount–mount stops it and starts it again.
+ *
+ * A page the browser hides (`pagehide`) stops the client at once, so a page
+ * kept in the back/forward cache does not hold one of the API's connections
+ * until the browser evicts it (#959). Stopping keeps the holders and where
+ * the stream was, so the same page restored from that cache (a `pageshow`
+ * with `persisted`) starts it again, re-subscribing the held channels and
+ * resuming after the last event it saw. A client already stopped or refused
+ * when the page was hidden is left as it was.
  */
 export function LiveProvider({ children, options }: LiveProviderProps) {
   const meta = useMeta();
@@ -79,7 +87,31 @@ export function LiveProvider({ children, options }: LiveProviderProps) {
       return;
     }
     client.start();
-    return () => client.stop();
+    // Stopped by `pagehide`, so `pageshow` starts it again; stopped
+    // synchronously, since the page may be frozen before React renders again.
+    let hidden = false;
+    const hide = () => {
+      const { state } = client.getSnapshot();
+      if (state === "off" || state === "refused") {
+        return;
+      }
+      hidden = true;
+      client.stop();
+    };
+    const show = (event: PageTransitionEvent) => {
+      if (!event.persisted || !hidden) {
+        return;
+      }
+      hidden = false;
+      client.start();
+    };
+    addEventListener("pagehide", hide);
+    addEventListener("pageshow", show);
+    return () => {
+      removeEventListener("pagehide", hide);
+      removeEventListener("pageshow", show);
+      client.stop();
+    };
   }, [client]);
 
   const value = useMemo(
