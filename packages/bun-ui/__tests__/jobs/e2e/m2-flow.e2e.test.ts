@@ -207,13 +207,14 @@ describe.skipIf(chromePath === undefined)(
       });
     }, 60_000);
 
+    // Closing Chrome can outlast bun:test's 5 s default on a loaded machine.
     afterAll(async () => {
       view?.close();
       await profile?.remove();
       await app?.close();
       await api?.close();
       await jobs?.close();
-    });
+    }, 30_000);
 
     it("pauses the queue from its screen", async () => {
       await view!.navigate(`${origin}/jobs/queues/${QUEUE}`);

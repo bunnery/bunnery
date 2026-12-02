@@ -315,11 +315,12 @@ describe.skipIf(chromePath === undefined)(
       });
     }, 120_000);
 
+    // Closing Chrome can outlast bun:test's 5 s default on a loaded machine.
     afterAll(async () => {
       view?.close();
       await profile?.remove();
       await server?.stop(true);
-    });
+    }, 30_000);
 
     /** Opens `path` and evaluates `script` there once its stylesheets loaded. */
     async function read<T>(path: string, script: string): Promise<T> {

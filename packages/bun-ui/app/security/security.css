@@ -115,7 +115,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
-  margin: 1rem 0;
+  margin: 0;
 }
 
 .warning {
@@ -210,4 +210,36 @@
     min-height: 44px;
     min-width: 44px;
   }
+}
+
+/*
+ * An audit entry's before and after (screens/audit/AuditEntry.tsx): side by
+ * side from 1024 px, stacked below it.
+ */
+.audit-before-after {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+@media (min-width: 1024px) {
+  .audit-before-after {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/*
+ * A diff's changes (components/ChangesTable.tsx): the cells wrap, anywhere
+ * in a long JSON value, so the table fits its column instead of hiding
+ * the after values behind a sideways scroll.
+ */
+.table.changes-table td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 8rem;
+}
+
+.table.changes-table code {
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }

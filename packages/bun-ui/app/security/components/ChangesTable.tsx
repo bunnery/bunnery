@@ -1,4 +1,9 @@
-/** A diff's changes as a table (a policy diff, an audit entry's): where, before, after. */
+/**
+ * A diff's changes as a table (a policy diff, an audit entry's): where,
+ * before, after. Its cells wrap (the `changes-table` class): a value is
+ * one JSON line, often longer than the column, and a table that scrolled
+ * sideways would hide the after column behind its before.
+ */
 import { Table } from "../../kit/components/Table";
 
 /** One change. */
@@ -36,6 +41,7 @@ export function ChangesTable({
     <Table
       label={label}
       testId={testId}
+      className="changes-table"
     >
       <thead>
         <tr>

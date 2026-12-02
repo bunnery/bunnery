@@ -165,13 +165,14 @@ describe.skipIf(chromePath === undefined)(
       });
     }, 60_000);
 
+    // Closing Chrome can outlast bun:test's 5 s default on a loaded machine.
     afterAll(async () => {
       view?.close();
       await profile?.remove();
       await app?.close();
       await api?.close();
       await jobs?.close();
-    });
+    }, 30_000);
 
     /** Opens `path`, waits for `ready`, and asserts nothing scrolls the page sideways. */
     async function expectNoSidewaysScroll(path: string, ready: string) {

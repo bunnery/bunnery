@@ -255,6 +255,7 @@ beforeAll(async () => {
   });
 }, 120_000);
 
+// Closing Chrome can outlast bun:test's 5 s default on a loaded machine.
 afterAll(async () => {
   view?.close();
   await demo?.stop();
@@ -263,7 +264,7 @@ afterAll(async () => {
   for (const dir of [profile, demoData]) {
     if (dir !== undefined) rmSync(dir, { recursive: true, force: true });
   }
-});
+}, 30_000);
 
 describe(`the security UI's step-up through the sign-in page${chromePath === undefined ? " — SKIPPED: no Chrome found (set BUN_CHROME_PATH)" : ""}`, () => {
   it.skipIf(chromePath === undefined)(

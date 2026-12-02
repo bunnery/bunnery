@@ -62,19 +62,18 @@ const SHELL = "shell";
  * Today's failures, by screen, check and widths, measured on develop
  * 78342aa8 before the layout PRs and shrunk by PR 2 (the rail and the
  * drawer) and PR 3 (column priorities, card mode below 720 px, 44 px touch
- * targets and 14 px text on phones) and PR 5a (the analytics grid, where
- * the agents' panel takes the whole row). One is left: the approval's
- * change table, whose before and after values are long lines. Each must
- * still fail:
- * a change that fixes one fails this test until its entry (or width) is
- * removed here. A failing screen's report ends with what it fails now, in
- * this list's form.
+ * targets and 14 px text on phones), PR 5a (the analytics grid, where
+ * the agents' panel takes the whole row) and PR 5c (the detail pages, whose
+ * change tables wrap their long values), which cleared the last. A failure
+ * listed here must still fail: a change that fixes one fails this test
+ * until its entry (or width) is removed here. A failing screen's report
+ * ends with what it fails now, in this list's form.
  */
 const KNOWN_FAILURES: readonly (readonly [
   screen: string,
   check: ResponsiveCheck,
   widths: readonly Width[],
-])[] = [["/approvals/:approval", "table-hidden", [768, 1024, 1280, 1440]]];
+])[] = [];
 
 /** `screen@width:check`, the key a failure is known by. */
 const key = (screen: string, width: number, check: ResponsiveCheck) =>

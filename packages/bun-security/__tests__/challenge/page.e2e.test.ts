@@ -171,12 +171,13 @@ describe.skipIf(skipReason !== undefined)(
       });
     }, 60_000);
 
+    // Closing Chrome can outlast bun:test's 5 s default on a loaded machine.
     afterAll(async () => {
       view?.close();
       await server?.stop(true);
       if (profile !== undefined)
         rmSync(profile, { recursive: true, force: true });
-    });
+    }, 30_000);
 
     /** Navigates to `url`, waits for the app's page, and returns its text. */
     async function landOn(url: string): Promise<string> {

@@ -130,6 +130,7 @@ describe.skipIf(chromePath === undefined)(
       });
     }, 60_000);
 
+    // Closing Chrome can outlast bun:test's 5 s default on a loaded machine.
     afterAll(async () => {
       view?.close();
       await server?.stop(true);
@@ -140,7 +141,7 @@ describe.skipIf(chromePath === undefined)(
         await Bun.sleep(300);
         if (!existsSync(profile)) profile = undefined;
       }
-    });
+    }, 30_000);
 
     it("a saved cache restores after a navigation, stored as the PersistedClient itself", async () => {
       const value = { id: "42", name: "Ada", at: "2026-01-01" };

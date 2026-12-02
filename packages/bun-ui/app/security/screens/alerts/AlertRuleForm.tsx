@@ -3,12 +3,16 @@
  * to make it): its id (when new), title, scope, severity, what it watches
  * (the condition's fields by kind), its channels and whether it is on.
  * Read-only without `alerts:write` on the rule's scope; **Delete** with it.
- * A rule changed elsewhere meanwhile is a `409`, said so.
+ * A rule changed elsewhere meanwhile is a `409`, said so. Laid out on the
+ * kit's DetailLayout (layout PR 5c): the form in the main column; a rule
+ * that exists has its status and Delete in the side.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "../../../kit/components/Button";
+import { Card } from "../../../kit/components/Card";
 import { ConfirmDialog } from "../../../kit/components/ConfirmDialog";
+import { DetailLayout } from "../../../kit/components/DetailLayout";
 import { Spinner } from "../../../kit/components/Spinner";
 import { dataOf } from "../../api/client";
 import { isApiError } from "../../api/errors";
@@ -17,7 +21,7 @@ import { useSecurityClient } from "../../context";
 import { useScopeCan } from "../../meta/useScopeCan";
 import { Link } from "../../router";
 import { useNavigate } from "../../routing";
-import { isScope } from "../../scope/scope";
+import { isScope, scopeLabel } from "../../scope/scope";
 import type { AlertRuleDto } from "./alertQueries";
 import { alertKeys, ruleCondition } from "./alertQueries";
 import type { ConditionFields, ConditionType } from "./conditionForm";
@@ -185,8 +189,8 @@ function RuleEditor({
     }
   };
   const field = (label: string, key: TextField, example: string) => (
-    <label>
-      {label}{" "}
+    <label className="field">
+      <span className="field-label">{label}</span>
       <input
         className="input"
         value={fields[key]}
@@ -203,229 +207,269 @@ function RuleEditor({
       {field("Dimensions", "dims", "e.g. action=block, rule=ladder")}
     </>
   );
-  return (
-    <>
-      <h2>{rule === null ? "New alert rule" : rule.title}</h2>
-      <form
-        className="filters"
-        aria-label="Alert rule"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void save();
-        }}
-      >
-        {rule === null ? (
-          <label>
-            Id{" "}
-            <input
-              placeholder="e.g. ban-storm"
-              className="input"
-              value={id}
-              required
-              data-testid="rule-id"
-              onChange={(e) => setId(e.target.value)}
-            />
-          </label>
-        ) : null}
-        <label>
-          Title{" "}
-          <input
-            placeholder="e.g. Ban storm on checkout"
-            className="input"
-            value={title}
-            disabled={!canWrite}
-            data-testid="rule-title"
-            onChange={(e) => setTitle(e.target.value)}
-          />
-        </label>
-        <label>
-          Scope{" "}
-          <input
-            placeholder="e.g. global, group:payments or service:checkout"
-            className="input"
-            value={ruleScope}
-            disabled={!canWrite}
-            data-testid="rule-scope"
-            onChange={(e) => setRuleScope(e.target.value.trim())}
-          />
-        </label>
-        <label>
-          Severity{" "}
-          <select
-            data-always-set
-            className="input"
-            value={severity}
-            disabled={!canWrite}
-            data-testid="rule-severity"
-            onChange={(e) =>
-              setSeverity(e.target.value as "info" | "warning" | "critical")
-            }
-          >
-            <option value="info">Info</option>
-            <option value="warning">Warning</option>
-            <option value="critical">Critical</option>
-          </select>
-        </label>
-        <label>
-          Watches{" "}
-          <select
-            data-always-set
-            className="input"
-            value={fields.type}
-            disabled={!canWrite}
-            data-testid="condition-type"
-            onChange={(e) =>
-              setFields((old) => ({
-                ...old,
-                type: e.target.value as ConditionType,
-              }))
-            }
-          >
-            {CONDITION_TYPES.map((type) => (
-              <option
-                key={type}
-                value={type}
-              >
-                {CONDITION_LABELS[type]}
-              </option>
-            ))}
-          </select>
-        </label>
-        {fields.type === "threshold" || fields.type === "rate" ? (
-          <>
-            {metricFields}
-            {field("Window (minutes)", "windowMinutes", "e.g. 5")}
-            {field(
-              fields.type === "rate" ? "Per minute" : "Total",
-              "value",
-              fields.type === "rate" ? "e.g. 120" : "e.g. 500",
-            )}
-            {fields.type === "threshold" ? (
-              <>
-                {field("Each value of (optional)", "groupBy", "e.g. rule")}
-                {field("Starting with (optional)", "prefix", "e.g. canary:")}
-              </>
-            ) : null}
-          </>
-        ) : null}
-        {fields.type === "baseline" ? (
-          <>
-            {metricFields}
-            {field("Out of metric", "totalMetric", "e.g. requests")}
-            {field("Out of dimensions", "totalDims", "e.g. action=allow")}
-            {field("Window (minutes)", "windowMinutes", "e.g. 5")}
-            {field("Days of history", "baselineDays", "e.g. 7")}
-            {field("Times its usual share", "factor", "e.g. 3")}
-            {field("At least counted", "minimum", "e.g. 100")}
-          </>
-        ) : null}
-        {fields.type === "sustained" ? (
-          <>
-            {metricFields}
-            {field("Hours in a row (1–168)", "hours", "e.g. 6")}
-            {field("Each value of (optional)", "groupBy", "e.g. crawler")}
-          </>
-        ) : null}
-        {fields.type === "banStorm" ? (
-          <>
-            {field("Window (minutes)", "windowMinutes", "e.g. 5")}
-            {field("Bans", "value", "e.g. 50")}
-            <label>
-              Source{" "}
-              <select
-                className="input"
-                value={fields.source}
-                disabled={!canWrite}
-                data-testid="condition-source"
-                onChange={(e) =>
-                  set("source", e.target.value as "" | "auto" | "manual")
-                }
-              >
-                <option value="">Any</option>
-                <option value="auto">Automatic</option>
-                <option value="manual">Manual</option>
-              </select>
-            </label>
-          </>
-        ) : null}
-        {fields.type === "agentSilent"
-          ? field("Silent for (minutes)", "afterMinutes", "e.g. 10")
-          : null}
-        {fields.type === "agentWarning" ? (
-          <>
-            {field(
-              "Warning kinds (* for any)",
-              "kinds",
-              "e.g. store.down, trust.misconfigured",
-            )}
-            {field(
-              "Heartbeat at most (minutes, optional)",
-              "maxAgeMinutes",
-              "e.g. 5",
-            )}
-          </>
-        ) : null}
-        <fieldset disabled={!canWrite}>
-          <legend>Channels</legend>
-          {(choices.data?.items ?? []).length === 0 ? (
-            <p className="muted">
-              No channel to send to (the alert is still raised and logged).
-            </p>
-          ) : (
-            (choices.data?.items ?? []).map((channel) => (
-              <label key={channel.id}>
-                <input
-                  type="checkbox"
-                  checked={channels.includes(channel.id)}
-                  data-testid={`rule-channel-${channel.id}`}
-                  onChange={(e) =>
-                    setChannels((old) =>
-                      e.target.checked
-                        ? [...old, channel.id]
-                        : old.filter((item) => item !== channel.id),
-                    )
-                  }
-                />{" "}
-                {channel.name} ({channel.type})
-              </label>
-            ))
-          )}
-        </fieldset>
-        <label>
-          <input
-            type="checkbox"
-            checked={enabled}
-            disabled={!canWrite}
-            data-testid="rule-enabled"
-            onChange={(e) => setEnabled(e.target.checked)}
-          />{" "}
-          On
-        </label>
+  // The side column, for a rule that exists: what it is now, and Delete.
+  const side =
+    rule === null ? null : (
+      <Card title="Status">
+        <dl
+          className="kv kv-grid"
+          data-testid="rule-status"
+        >
+          <dt>State</dt>
+          <dd>{rule.enabled ? "On" : "Off"}</dd>
+          <dt>Severity</dt>
+          <dd>{rule.severity}</dd>
+          <dt>Scope</dt>
+          <dd>{scopeLabel(rule.scope)}</dd>
+          <dt>Channels</dt>
+          <dd>
+            {rule.channels.length === 0 ? "none" : rule.channels.join(", ")}
+          </dd>
+        </dl>
         {canWrite ? (
-          <div className="filters-actions">
+          <div className="ban-actions">
             <Button
-              type="submit"
               size="sm"
-              variant="primary"
-              disabled={busy}
-              data-testid="rule-save"
+              variant="danger"
+              data-testid="rule-delete"
+              onClick={() => setDeleting(true)}
             >
-              {busy ? "Saving…" : rule === null ? "Make the rule" : "Save"}
+              Delete
             </Button>
-            {rule === null ? null : (
-              <Button
-                size="sm"
-                variant="danger"
-                data-testid="rule-delete"
-                onClick={() => setDeleting(true)}
-              >
-                Delete
-              </Button>
-            )}
           </div>
         ) : null}
-        {error === null ? null : <p role="alert">{error}</p>}
-      </form>
+      </Card>
+    );
+  return (
+    <>
+      <DetailLayout {...(side === null ? {} : { side })}>
+        <Card title={rule === null ? "New alert rule" : rule.title}>
+          <form
+            className="form-grid"
+            aria-label="Alert rule"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void save();
+            }}
+          >
+            {rule === null ? (
+              <label className="field">
+                <span className="field-label">Id</span>
+                <input
+                  placeholder="e.g. ban-storm"
+                  className="input"
+                  value={id}
+                  required
+                  data-testid="rule-id"
+                  onChange={(e) => setId(e.target.value)}
+                />
+              </label>
+            ) : null}
+            <label className="field">
+              <span className="field-label">Title</span>
+              <input
+                placeholder="e.g. Ban storm on checkout"
+                className="input"
+                value={title}
+                disabled={!canWrite}
+                data-testid="rule-title"
+                onChange={(e) => setTitle(e.target.value)}
+              />
+            </label>
+            <label className="field">
+              <span className="field-label">Scope</span>
+              <input
+                placeholder="e.g. global, group:payments or service:checkout"
+                className="input"
+                value={ruleScope}
+                disabled={!canWrite}
+                data-testid="rule-scope"
+                onChange={(e) => setRuleScope(e.target.value.trim())}
+              />
+            </label>
+            <label className="field">
+              <span className="field-label">Severity</span>
+              <select
+                data-always-set
+                className="input"
+                value={severity}
+                disabled={!canWrite}
+                data-testid="rule-severity"
+                onChange={(e) =>
+                  setSeverity(e.target.value as "info" | "warning" | "critical")
+                }
+              >
+                <option value="info">Info</option>
+                <option value="warning">Warning</option>
+                <option value="critical">Critical</option>
+              </select>
+            </label>
+            <label className="field">
+              <span className="field-label">Watches</span>
+              <select
+                data-always-set
+                className="input"
+                value={fields.type}
+                disabled={!canWrite}
+                data-testid="condition-type"
+                onChange={(e) =>
+                  setFields((old) => ({
+                    ...old,
+                    type: e.target.value as ConditionType,
+                  }))
+                }
+              >
+                {CONDITION_TYPES.map((type) => (
+                  <option
+                    key={type}
+                    value={type}
+                  >
+                    {CONDITION_LABELS[type]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {fields.type === "threshold" || fields.type === "rate" ? (
+              <>
+                {metricFields}
+                {field("Window (minutes)", "windowMinutes", "e.g. 5")}
+                {field(
+                  fields.type === "rate" ? "Per minute" : "Total",
+                  "value",
+                  fields.type === "rate" ? "e.g. 120" : "e.g. 500",
+                )}
+                {fields.type === "threshold" ? (
+                  <>
+                    {field("Each value of (optional)", "groupBy", "e.g. rule")}
+                    {field(
+                      "Starting with (optional)",
+                      "prefix",
+                      "e.g. canary:",
+                    )}
+                  </>
+                ) : null}
+              </>
+            ) : null}
+            {fields.type === "baseline" ? (
+              <>
+                {metricFields}
+                {field("Out of metric", "totalMetric", "e.g. requests")}
+                {field("Out of dimensions", "totalDims", "e.g. action=allow")}
+                {field("Window (minutes)", "windowMinutes", "e.g. 5")}
+                {field("Days of history", "baselineDays", "e.g. 7")}
+                {field("Times its usual share", "factor", "e.g. 3")}
+                {field("At least counted", "minimum", "e.g. 100")}
+              </>
+            ) : null}
+            {fields.type === "sustained" ? (
+              <>
+                {metricFields}
+                {field("Hours in a row (1–168)", "hours", "e.g. 6")}
+                {field("Each value of (optional)", "groupBy", "e.g. crawler")}
+              </>
+            ) : null}
+            {fields.type === "banStorm" ? (
+              <>
+                {field("Window (minutes)", "windowMinutes", "e.g. 5")}
+                {field("Bans", "value", "e.g. 50")}
+                <label className="field">
+                  <span className="field-label">Source</span>
+                  <select
+                    className="input"
+                    value={fields.source}
+                    disabled={!canWrite}
+                    data-testid="condition-source"
+                    onChange={(e) =>
+                      set("source", e.target.value as "" | "auto" | "manual")
+                    }
+                  >
+                    <option value="">Any</option>
+                    <option value="auto">Automatic</option>
+                    <option value="manual">Manual</option>
+                  </select>
+                </label>
+              </>
+            ) : null}
+            {fields.type === "agentSilent"
+              ? field("Silent for (minutes)", "afterMinutes", "e.g. 10")
+              : null}
+            {fields.type === "agentWarning" ? (
+              <>
+                {field(
+                  "Warning kinds (* for any)",
+                  "kinds",
+                  "e.g. store.down, trust.misconfigured",
+                )}
+                {field(
+                  "Heartbeat at most (minutes, optional)",
+                  "maxAgeMinutes",
+                  "e.g. 5",
+                )}
+              </>
+            ) : null}
+            <fieldset
+              className="form-grid-wide"
+              disabled={!canWrite}
+            >
+              <legend>Channels</legend>
+              {(choices.data?.items ?? []).length === 0 ? (
+                <p className="muted">
+                  No channel to send to (the alert is still raised and logged).
+                </p>
+              ) : (
+                (choices.data?.items ?? []).map((channel) => (
+                  <label key={channel.id}>
+                    <input
+                      type="checkbox"
+                      checked={channels.includes(channel.id)}
+                      data-testid={`rule-channel-${channel.id}`}
+                      onChange={(e) =>
+                        setChannels((old) =>
+                          e.target.checked
+                            ? [...old, channel.id]
+                            : old.filter((item) => item !== channel.id),
+                        )
+                      }
+                    />{" "}
+                    {channel.name} ({channel.type})
+                  </label>
+                ))
+              )}
+            </fieldset>
+            <label className="form-grid-wide">
+              <input
+                type="checkbox"
+                checked={enabled}
+                disabled={!canWrite}
+                data-testid="rule-enabled"
+                onChange={(e) => setEnabled(e.target.checked)}
+              />{" "}
+              On
+            </label>
+            {canWrite ? (
+              <div className="form-grid-wide ban-actions">
+                <Button
+                  type="submit"
+                  size="sm"
+                  variant="primary"
+                  disabled={busy}
+                  data-testid="rule-save"
+                >
+                  {busy ? "Saving…" : rule === null ? "Make the rule" : "Save"}
+                </Button>
+              </div>
+            ) : null}
+            {error === null ? null : (
+              <p
+                className="form-grid-wide"
+                role="alert"
+              >
+                {error}
+              </p>
+            )}
+          </form>
+        </Card>
+      </DetailLayout>
       {rule !== null && canWrite ? (
         <ConfirmDialog
           open={deleting}

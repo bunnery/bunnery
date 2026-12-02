@@ -168,11 +168,12 @@ describe.skipIf(chromePath === undefined)(
       }
     }, 180_000);
 
+    // Closing Chrome can outlast bun:test's 5 s default on a loaded machine.
     afterAll(async () => {
       for (const view of views.values()) view.close();
       for (const profile of profiles) await profile.remove();
       await host?.close();
-    });
+    }, 30_000);
 
     /** A view of `width`: one tab per width, in the one Chrome Bun spawns. */
     function view(width: number): Bun.WebView {
