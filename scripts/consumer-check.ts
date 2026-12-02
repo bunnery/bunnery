@@ -110,6 +110,14 @@ export interface EntryConfig {
    * same field.
    */
   peers?: string[];
+  /**
+   * Extra `lib` entries for this entry's cells alone, on top of the
+   * package's {@link CheckConfig.consumerLib}: for an entry whose optional
+   * peer's declarations need a lib the package's other entries do not (e.g.
+   * bun-nest's `./auth`, whose peer bun-auth brings better-auth and its
+   * `HeadersInit`/`JsonWebKey`, `["DOM"]`). Default none.
+   */
+  consumerLib?: string[];
 }
 
 /** `<package>/consumer-check.json`. */
@@ -660,6 +668,19 @@ export interface CheckOptions {
   columns?: string[];
 }
 
+/** Refuses a `consumerLib` (package-wide or an entry's) that is not a list of lib names. */
+function assertLibList(value: unknown, where: string): void {
+  if (
+    value !== undefined &&
+    (!Array.isArray(value) ||
+      value.some((lib) => typeof lib !== "string" || lib === ""))
+  ) {
+    throw new TypeError(
+      `consumer-check.json: ${where} must be a list of lib names`,
+    );
+  }
+}
+
 /**
  * Packs, installs and checks one package: steps 1 to 5 of the header, with
  * nothing printed but each consumer's install time and nothing decided. The
@@ -672,14 +693,9 @@ export async function runCheck(options: CheckOptions): Promise<RunResult> {
   const config = JSON.parse(
     readFileSync(join(packageDir, "consumer-check.json"), "utf8"),
   ) as CheckConfig;
-  if (
-    config.consumerLib !== undefined &&
-    (!Array.isArray(config.consumerLib) ||
-      config.consumerLib.some((lib) => typeof lib !== "string" || lib === ""))
-  ) {
-    throw new TypeError(
-      "consumer-check.json: consumerLib must be a list of lib names",
-    );
+  assertLibList(config.consumerLib, "consumerLib");
+  for (const entry of config.entries) {
+    assertLibList(entry.consumerLib, `${entry.spelling}: consumerLib`);
   }
   const manifest = JSON.parse(
     readFileSync(join(packageDir, "package.json"), "utf8"),
@@ -797,11 +813,10 @@ export async function runCheck(options: CheckOptions): Promise<RunResult> {
           join(dir, tsconfig),
           JSON.stringify(
             {
-              compilerOptions: columnCompilerOptions(
-                column,
-                skipLibCheck,
-                config.consumerLib,
-              ),
+              compilerOptions: columnCompilerOptions(column, skipLibCheck, [
+                ...(config.consumerLib ?? []),
+                ...(entry.consumerLib ?? []),
+              ]),
               files: [probe],
             },
             null,
