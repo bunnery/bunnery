@@ -29,6 +29,13 @@ code {
   font-size: 0.92em;
 }
 
+/* A phone-sized window: code is no smaller than the 14 px floor. */
+@media (max-width: 767.98px) {
+  code {
+    font-size: max(0.875rem, 0.92em);
+  }
+}
+
 :focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
@@ -686,6 +693,102 @@ code {
   font-variant-numeric: tabular-nums;
 }
 
+/*
+ * Column priorities: a column whose header cell has data-priority="3" hides
+ * below 1280 px, "2" below 1024 px (the kit's Table copies the header's
+ * priority onto the column's cells). Priority 1, or none, always shows.
+ */
+@media (max-width: 1279.98px) {
+  .table [data-priority="3"] {
+    display: none;
+  }
+}
+
+@media (max-width: 1023.98px) {
+  .table [data-priority="2"] {
+    display: none;
+  }
+}
+
+/*
+ * Card mode: below 720 px the kit's Table shows each row as a card, its
+ * cells as label and value pairs (each cell's data-label is its column's
+ * header, which the Table copies). The first cell is the card's title.
+ */
+@media (max-width: 719.98px) {
+  .table-wrap[data-cards] {
+    max-height: none;
+    overflow: visible;
+    border: 0;
+  }
+
+  .table-wrap[data-cards] .table,
+  .table-wrap[data-cards] tbody,
+  .table-wrap[data-cards] tr {
+    display: block;
+  }
+
+  .table-wrap[data-cards] thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .table-wrap[data-cards] tbody tr {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    margin-bottom: var(--space-3);
+    padding: var(--space-3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+  }
+
+  .table-wrap[data-cards] tbody :is(td, th) {
+    display: grid;
+    grid-template-columns: minmax(6rem, 38%) minmax(0, 1fr);
+    gap: var(--space-2);
+    height: auto;
+    padding: 0;
+    border: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: left;
+  }
+
+  .table-wrap[data-cards] tbody :is(td, th)::before {
+    content: attr(data-label);
+    color: var(--text-muted);
+    font-weight: 600;
+  }
+
+  /* The title: the first cell, alone on its line. */
+  .table-wrap[data-cards] tbody :is(td, th):first-child {
+    display: block;
+    font-weight: 600;
+  }
+
+  .table-wrap[data-cards] tbody :is(td, th):first-child::before,
+  .table-wrap[data-cards] tbody :is(td, th)[data-label=""]::before {
+    content: none;
+  }
+
+  .table-wrap[data-cards] tbody :is(td, th)[data-label=""] {
+    display: block;
+  }
+
+  /* A card shows the essentials: priority 2 and 3 columns stay hidden. */
+  .table-wrap[data-cards] [data-priority="2"],
+  .table-wrap[data-cards] [data-priority="3"] {
+    display: none;
+  }
+}
+
 /* Dimmed by colour alone: an opacity on top would take it below 4.5:1. */
 .table .zero {
   color: var(--text-muted);
@@ -1177,4 +1280,60 @@ code {
 /* The queue filter, under the Queues card's title and above its table. */
 .queues-search {
   margin-bottom: var(--space-3);
+}
+
+/* ---- Touch: a coarse pointer, or a phone-sized window ----
+   Every control is at least 44 × 44 px (WCAG 2.5.5), small buttons too. */
+@media (pointer: coarse), (max-width: 767.98px) {
+  .btn,
+  .input,
+  .tab,
+  .app-tab,
+  .app-brand,
+  .app-nav-link,
+  .checkbox,
+  .json-toggle,
+  select,
+  summary {
+    min-height: 44px;
+  }
+
+  /* A checkbox or radio is reached by its label: the one around it, or
+     the kit Checkbox's beside it. */
+  label:has(> input[type="checkbox"]),
+  label:has(> input[type="radio"]),
+  .checkbox > label {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  /* Actions in the kit's bars, and tree toggles, are whole targets. */
+  .page-header-actions > a[href],
+  .toolbar-actions > a[href] {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .json-toggle {
+    min-width: 44px;
+  }
+
+  .btn,
+  .tab,
+  .app-tab {
+    min-width: 44px;
+    justify-content: center;
+  }
+
+  .btn-sm {
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .app-brand {
+    display: inline-flex;
+    align-items: center;
+  }
 }

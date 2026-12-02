@@ -1,9 +1,9 @@
 /**
  * End-to-end, responsive: the real app in headless Chrome (`Bun.WebView`)
- * at 360px wide — a small phone — never scrolls the PAGE sideways. Wide
- * content (the queue and jobs tables, the docs' code) must scroll inside its
- * own container instead. happy-dom has no layout, so only a browser can
- * check this.
+ * at 360px wide — a small phone — never scrolls the PAGE sideways. A kit
+ * table is drawn as cards there (one card per row, below 720px), and other
+ * wide content (the docs' code) scrolls inside its own container. happy-dom
+ * has no layout, so only a browser can check this.
  *
  * Each screen is measured with `document.scrollingElement.scrollWidth <=
  * innerWidth`; a failure names the elements that stick out past the right
@@ -197,16 +197,23 @@ describe.skipIf(chromePath === undefined)(
       await expectNoSidewaysScroll("/", `[data-testid="queue-row-${QUEUE}"]`);
     }, 30_000);
 
-    it("a queue screen fits: its jobs table scrolls in its own container", async () => {
+    it("a queue screen fits: its jobs table is cards, as wide as the phone", async () => {
       await expectNoSidewaysScroll(
         `/queues/${QUEUE}`,
         '[data-testid^="job-row-"]',
       );
-      // The table is wider than the phone, and scrolls inside its region.
-      const table = await view!.evaluate<{ scroll: number; client: number }>(
-        `(() => { const wrap = document.querySelector(".table-wrap"); return { scroll: wrap.scrollWidth, client: wrap.clientWidth }; })()`,
+      // Each row is a card, and the table needs no sideways scroll at all.
+      const table = await view!.evaluate<{
+        cards: boolean;
+        row: string;
+        scroll: number;
+        client: number;
+      }>(
+        `(() => { const wrap = document.querySelector(".table-wrap"); const row = wrap.querySelector('[data-testid^="job-row-"]'); return { cards: wrap.hasAttribute("data-cards"), row: getComputedStyle(row).display, scroll: wrap.scrollWidth, client: wrap.clientWidth }; })()`,
       );
-      expect(table.scroll).toBeGreaterThan(table.client);
+      expect(table.cards).toBe(true);
+      expect(table.row).not.toBe("table-row");
+      expect(table.scroll).toBeLessThanOrEqual(table.client);
     }, 30_000);
 
     it("the HTTP docs fit, on the index and on an operation", async () => {

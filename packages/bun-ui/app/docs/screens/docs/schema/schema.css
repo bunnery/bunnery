@@ -135,3 +135,13 @@
   text-transform: uppercase;
   letter-spacing: 0.03em;
 }
+
+/* A coarse pointer or a phone-sized window: a schema link is a 44 px target. */
+@media (pointer: coarse), (max-width: 767.98px) {
+  .schema-ref-link {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

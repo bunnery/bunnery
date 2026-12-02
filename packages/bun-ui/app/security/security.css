@@ -23,7 +23,7 @@
 
 .subject-kind {
   color: var(--text-muted);
-  font-size: 0.8125rem;
+  font-size: var(--text-sm);
 }
 
 .subject-value {
@@ -186,4 +186,18 @@
 .app-nav-tools .scope-picker .input {
   flex: 1 1 100%;
   min-width: 0;
+}
+
+/* A coarse pointer or a phone-sized window: the screens' action links and
+   the services nav are 44 px tall targets (the kit's "Touch" rule). */
+@media (pointer: coarse), (max-width: 767.98px) {
+  .screen-actions > a[href],
+  .screen > a[href],
+  .services-nav a[href],
+  .groups-node > a[href] {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    min-width: 44px;
+  }
 }

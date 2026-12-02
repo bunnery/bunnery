@@ -434,6 +434,33 @@ flow fills a gap a wide cell left with a later narrow one. Below 1024px the
 wide spans (6, 8, 9) fill the row and the narrow ones (3, 4) take half;
 below 768px every cell fills the row.
 
+**Tables on narrow windows.** A kit table's column may carry a priority,
+`data-priority="2"` or `"3"` on its header cell: priority 3 columns hide
+below 1280px and priority 2 below 1024px, so the columns that name a row
+stay in view and the table does not scroll sideways. Below 720px a table
+becomes cards: one card per row, each cell's value beside its column's name
+(copied from the header as `data-label`, or the cell's own `data-label`),
+the first cell the card's title, priority 2 and 3 cells left out. A table
+whose rows cannot be read that way opts out (`data-cards` absent: it scrolls
+sideways in its own box, as before).
+
+**Forms.** `.form-grid` sets a form's fields in one column, two from
+1024px; a field that needs the whole row (a long list, a text area) takes
+`.form-grid-wide`.
+
+**Touch and phone text.** With a coarse pointer, or in a window under
+768px, every control (buttons, inputs, selects, tabs, nav links, a
+checkbox's or radio's label, a link in a screen's actions) is at least
+44 by 44px, and the small text sizes (`--text-xs`, `--text-sm`, inline
+`code`) are at least 14px. The desktop sizes are unchanged.
+
+These styles come with new class names: `.page-header`, `.toolbar`,
+`.stat-strip`, `.detail-layout` and `.form-grid`, with their `-*` parts. A
+mounted UI's stylesheet stays inside its element
+([Mounting a UI in your page](#mounting-a-ui-in-your-page)), but a host
+stylesheet that styles one of those names on the whole page reaches into the
+UI too.
+
 ## Frame and sections
 
 `shell` decides how much of its own frame a UI draws. Every UI takes it,

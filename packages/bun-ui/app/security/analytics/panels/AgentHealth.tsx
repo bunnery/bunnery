@@ -36,10 +36,30 @@ export function AgentHealth() {
                 <th scope="col">Agent</th>
                 <th scope="col">Service</th>
                 <th scope="col">State</th>
-                <th scope="col">Last seen</th>
-                <th scope="col">Bundle</th>
-                <th scope="col">Events dropped</th>
-                <th scope="col">Store</th>
+                <th
+                  scope="col"
+                  data-priority="2"
+                >
+                  Last seen
+                </th>
+                <th
+                  scope="col"
+                  data-priority="3"
+                >
+                  Bundle
+                </th>
+                <th
+                  scope="col"
+                  data-priority="3"
+                >
+                  Events dropped
+                </th>
+                <th
+                  scope="col"
+                  data-priority="3"
+                >
+                  Store
+                </th>
               </tr>
             </thead>
             <tbody>

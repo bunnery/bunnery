@@ -1,0 +1,69 @@
+import type { ReactNode } from "react";
+import { Fragment } from "react";
+
+/** Props of {@link PageHeader}. */
+export interface PageHeaderProps {
+  /** The screen's title: its one level-1 heading. */
+  title: ReactNode;
+  /**
+   * The way back up, outermost first, each a link (the UI's own `Link`):
+   * drawn in a "Breadcrumb" nav before the title, separated by "/".
+   */
+  breadcrumb?: readonly ReactNode[];
+  /** Status beside the title: badges, a count. */
+  badges?: ReactNode;
+  /** One line under the title saying what the screen is for. */
+  description?: ReactNode;
+  /** The screen's actions, at the right (below on a phone): one primary, the rest secondary. */
+  actions?: ReactNode;
+  /** A `data-testid` on the header. */
+  testId?: string;
+}
+
+/**
+ * A screen's header: breadcrumb, title with its status, a one-line
+ * description, and the actions at the right. Inside the screen's `.screen`.
+ */
+export function PageHeader({
+  title,
+  breadcrumb,
+  badges,
+  description,
+  actions,
+  testId,
+}: PageHeaderProps) {
+  return (
+    <header
+      className="page-header"
+      {...(testId === undefined ? {} : { "data-testid": testId })}
+    >
+      {breadcrumb !== undefined && breadcrumb.length > 0 && (
+        <nav
+          aria-label="Breadcrumb"
+          className="page-header-breadcrumb"
+        >
+          {breadcrumb.map((crumb, index) => (
+            // The crumbs are a fixed path, so their place is their identity.
+            // eslint-disable-next-line react/no-array-index-key
+            <Fragment key={index}>
+              {crumb}
+              <span aria-hidden="true"> / </span>
+            </Fragment>
+          ))}
+        </nav>
+      )}
+      <div className="page-header-main">
+        <div className="page-header-heading">
+          <h1 className="screen-title">{title}</h1>
+          {badges}
+        </div>
+        {actions !== undefined && (
+          <div className="page-header-actions">{actions}</div>
+        )}
+      </div>
+      {description !== undefined && (
+        <p className="page-header-description">{description}</p>
+      )}
+    </header>
+  );
+}
