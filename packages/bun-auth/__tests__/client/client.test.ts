@@ -9,6 +9,7 @@
  * through the client's own `headers` and `fetch` options.
  */
 import type { Client } from "@kingsleyweb/bun-client";
+import { UnexpectedStatusError } from "@kingsleyweb/bun-client";
 import { BunHttpAdapter, createTestLogger } from "@kingsleyweb/bun-common";
 import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { mountAuth } from "../../lib";
@@ -212,6 +213,87 @@ describe("the credentials mode", () => {
     expect(await credentialsSent(() => client.get("/get-session"))).toEqual([
       "same-origin",
     ]);
+  });
+});
+
+describe("an answer's status, with and without the manifest (#915)", () => {
+  /** A fetch that answers every request with `status`. */
+  const answer = (status: number) => async () =>
+    Response.json({ message: "no" }, { status });
+
+  it("without the manifest, an error status is { ok: false }, declared or not", async () => {
+    for (const status of [401, 418]) {
+      const client = createAuthClient<Routes>({
+        baseUrl: BASE,
+        fetch: answer(status),
+        retry: false,
+      });
+      const result = await client.get("/get-session");
+      expect(result).toMatchObject({
+        ok: false,
+        status,
+        error: { message: "no" },
+      });
+    }
+  });
+
+  it("without the manifest, op has no operations", () => {
+    const client = createAuthClient<Routes>({ baseUrl: BASE, retry: false });
+    expect(() => client.op.signOut({ body: {} })).toThrow(
+      'No operation "signOut"',
+    );
+  });
+
+  it("with the manifest, a declared error status is { ok: false }", async () => {
+    const client = createAuthClient<Routes>({
+      baseUrl: BASE,
+      manifest,
+      fetch: answer(401),
+      retry: false,
+    });
+    expect(await client.get("/get-session")).toMatchObject({
+      ok: false,
+      status: 401,
+    });
+  });
+
+  it("with the manifest, an undeclared status throws UnexpectedStatusError (the control: without it, the same 418 is returned)", async () => {
+    const client = createAuthClient<Routes>({
+      baseUrl: BASE,
+      manifest,
+      fetch: answer(418),
+      retry: false,
+    });
+    const thrown: unknown = await client
+      .get("/get-session")
+      .catch((e: unknown) => e);
+    expect(thrown).toBeInstanceOf(UnexpectedStatusError);
+    expect(thrown).toMatchObject({ status: 418, key: "GET /get-session" });
+  });
+
+  it('with the manifest and undeclaredStatus: "result", an undeclared status is { ok: false }', async () => {
+    const client = createAuthClient<Routes>({
+      baseUrl: BASE,
+      manifest,
+      fetch: answer(418),
+      retry: false,
+    });
+    expect(
+      await client.get("/get-session", { undeclaredStatus: "result" }),
+    ).toMatchObject({ ok: false, status: 418 });
+  });
+
+  it("with throwOnError and no manifest, an error status throws HttpError", async () => {
+    const client = createAuthClient<Routes, { throwOnError: true }>({
+      baseUrl: BASE,
+      throwOnError: true,
+      fetch: answer(401),
+      retry: false,
+    });
+    await expect(client.get("/get-session")).rejects.toMatchObject({
+      name: "HttpError",
+      status: 401,
+    });
   });
 });
 

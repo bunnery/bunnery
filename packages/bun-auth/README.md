@@ -412,8 +412,16 @@ await authClient.op.signOut({ body: {} });             // by operation name
   the page's origin with credentials and list it in better-auth's
   `trustedOrigins`.
 - **`manifest`**, from the generated module, carries each route's declared
-  statuses (without it, every answer but a `2xx` is undeclared and throws
-  bun-client's `UnexpectedStatusError`) and the operation names `op` calls.
+  statuses and the operation names `op` calls. An answer comes back as
+  `{ ok: true, status, data }` for a `2xx` and `{ ok: false, status, error }`
+  otherwise, never thrown (a wrong password is `{ ok: false, status: 401 }`).
+  With the manifest, a status the route does not declare throws bun-client's
+  `UnexpectedStatusError` (its default `undeclaredStatus: "throw"`;
+  `undeclaredStatus: "result"` returns it as `{ ok: false }` instead).
+  Without it, no route has a manifest entry, so no status is checked and
+  every answer is returned that way, and `op` has no operations (a call
+  throws bun-client's `ClientError`). With `throwOnError: true` an error
+  status throws `HttpError`, with or without the manifest.
 - Every other option is bun-client's `createClient`'s, passed through:
   `fetch`, `headers`, `middleware`, `retry`, `timeout`, `throwOnError`
   (`createAuthClient<Routes, { throwOnError: true }>({ …, throwOnError: true })`).
