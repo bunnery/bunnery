@@ -52,6 +52,16 @@ const BOUND = 4096;
 /** The most `./serve`'s one-export app may weigh: measured 12,429 bytes. */
 const SERVE_BOUND = 16_384;
 
+/**
+ * The most `./client`'s one-export app may weigh, built for a browser with
+ * bun-client inlined: measured 35,804 bytes, of which bun-client's
+ * `createClient` alone is 35,390.
+ */
+const CLIENT_BOUND = 49_152;
+
+/** The most `createAuthClient` may add to bun-client's `createClient`: measured 414 bytes. */
+const CLIENT_OVERHEAD = 1024;
+
 /** Text from the mount module (its `webRequest()` hand-over), unrelated to `requireSession`. */
 const UNRELATED = "webRequest";
 
@@ -66,6 +76,12 @@ const APP = `import { requireSession } from "${MANIFEST.name}";\nexport const gu
 
 /** The one-export app of `./serve`. */
 const SERVE_APP = `import { withAuth } from "${MANIFEST.name}/serve";\nexport const wrap = withAuth;\n`;
+
+/** The one-export app of `./client`. */
+const CLIENT_APP = `import { createAuthClient } from "${MANIFEST.name}/client";\nexport const make = createAuthClient;\n`;
+
+/** The same app over bun-client's `createClient`, what `createAuthClient` wraps. */
+const BARE_CLIENT_APP = `import { createClient } from "@kingsleyweb/bun-client";\nexport const make = createClient;\n`;
 
 /** Scratch space under `node_modules`, so dependencies resolve from it. */
 const WORK = (() => {
@@ -114,13 +130,17 @@ function copyPackage(sideEffects: unknown, plant = false): string {
   return dir;
 }
 
-/** Bundles `code`, written in `dir`, minified for Bun. */
-async function bundle(dir: string, code: string): Promise<string> {
+/** Bundles `code`, written in `dir`, minified for `target` (Bun by default). */
+async function bundle(
+  dir: string,
+  code: string,
+  target: "bun" | "browser" = "bun",
+): Promise<string> {
   const entry = join(dir, `app-${apps++}.ts`);
   writeFileSync(entry, code);
   const result = await Bun.build({
     entrypoints: [entry],
-    target: "bun",
+    target,
     format: "esm",
     minify: true,
     throw: false,
@@ -177,6 +197,21 @@ describe("one export in a bundle", () => {
     expect(code).toContain("x-bun-auth-client-ip");
     expect(code).not.toContain(SESSION_TEXT);
     expect(code.length).toBeLessThanOrEqual(SERVE_BOUND);
+  });
+
+  it("./client's createAuthClient, for a browser, leaves out every server module", async () => {
+    const code = await bundle(
+      copyPackage(MANIFEST.sideEffects),
+      CLIENT_APP,
+      "browser",
+    );
+    expect(code).toContain("createAuthClient()");
+    expect(code).not.toContain(SESSION_TEXT);
+    expect(code).not.toContain("x-bun-auth-client-ip");
+    expect(code).not.toContain(UNRELATED);
+    expect(code.length).toBeLessThanOrEqual(CLIENT_BOUND);
+    const bare = await bundle(WORK, BARE_CLIENT_APP, "browser");
+    expect(code.length - bare.length).toBeLessThanOrEqual(CLIENT_OVERHEAD);
   });
 
   it("drops a planted effect in an unused module with the field", async () => {
