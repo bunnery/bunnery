@@ -578,9 +578,14 @@ async function outcome(url: string, init?: RequestInit): Promise<Outcome> {
 async function bootReplies(
   adapter: BunHttpAdapter | ExpressAdapter,
 ): Promise<{ app: INestApplication; base: string }> {
-  const app = await NestFactory.create(RepliesModule, adapter as never, {
-    logger: false,
-  });
+  // `AbstractHttpAdapter`, not `never`: from Nest 12.6 `create`'s first
+  // overload infers its application type from the adapter, and `never` made
+  // the application `never` too (#905).
+  const app = await NestFactory.create(
+    RepliesModule,
+    adapter as AbstractHttpAdapter,
+    { logger: false },
+  );
   (
     app as unknown as {
       useBodyParser: (type: string, options: object) => unknown;
