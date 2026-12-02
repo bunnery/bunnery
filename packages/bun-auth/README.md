@@ -41,9 +41,12 @@ bun-auth never changes the app's better-auth configuration. It reads it.
 
 ## Requirements
 
-Bun 1.4.2 or later; Bun only. `better-auth` `>=1.7.6 <2` and
+Bun 1.4.2 or later; Bun only. `better-auth` `>=1.7.8 <2` and
 `@better-auth/core` (the same range) are required peers: the app's own
-install. 1.7.6 is the first release with what `./sql` and `./password` use. Its one runtime dependency is `@kingsleyweb/bun-common`.
+install. 1.7.6 is the first release with what `./sql` and `./password` use,
+and 1.7.8 the first whose own declarations type-check with the admin and
+organization plugins under `skipLibCheck: false` (1.7.6 and 1.7.7 report
+`TS2536` inside better-auth). Its one runtime dependency is `@kingsleyweb/bun-common`.
 `@kingsleyweb/bun-jobs`, `@kingsleyweb/bun-security`, `@kingsleyweb/bun-sql`
 and `@kingsleyweb/bun-client` are optional peers, each needed only by the
 entry that names it. The one browser entry, `./client`, needs only bun-client.

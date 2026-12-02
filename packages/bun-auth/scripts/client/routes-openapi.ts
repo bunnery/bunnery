@@ -20,8 +20,7 @@
  */
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
-import { admin, organization } from "better-auth/plugins";
-import { openAPI } from "better-auth/plugins/open-api";
+import { admin, openAPI, organization } from "better-auth/plugins";
 
 /** Builds the document `generate --module` reads: `{ openapi }`. */
 export default async function routesOpenApi() {

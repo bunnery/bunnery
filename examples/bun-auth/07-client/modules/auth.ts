@@ -6,8 +6,7 @@
  */
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
-import { admin } from "better-auth/plugins";
-import { openAPI } from "better-auth/plugins/open-api";
+import { admin, openAPI } from "better-auth/plugins";
 import { sharedOptions } from "../../shared/auth";
 
 /** A better-auth instance with the admin and open-api plugins, on a fresh memory database. */

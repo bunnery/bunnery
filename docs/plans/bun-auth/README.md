@@ -204,11 +204,20 @@ matrix's first floor column found that `./password` imports
 `modelKey` on the adapter's arguments (first in 1.7.6). 1.7.0 gave 6 type
 errors, 1.7.5 gave 5, and 1.7.6 none. The range was raised, with no code guards.
 
+**Raised to `>=1.7.8 <2` (the user's decision, 2026-12-02, #919).** The
+matrix (PR-A8) then type-checked better-auth's own declarations with
+`admin()` and `organization()` and `skipLibCheck` off: 1.7.6 and 1.7.7 report
+`TS2536` in `plugins/organization/routes/crud-members.d.mts`, fixed in 1.7.8;
+1.7.8 through 1.7.27 are clean. In the same change `openAPI` is imported from
+`better-auth/plugins` (every release from 1.7.6), not
+`better-auth/plugins/open-api`, which is exported only from 1.7.10.
+
 ## 3. The package
 
 `@kingsleyweb/bun-auth`, published from this repository with the recipe in
 CLAUDE.md ("Packaging types"). It has:
-- `better-auth` as a **required peer**, `>=1.7.6 <2` (`>=1.7.0` until #911);
+- `better-auth` as a **required peer**, `>=1.7.8 <2` (`>=1.7.0` until #911,
+  `>=1.7.6` until #919: 1.7.6 and 1.7.7 fail their own type check);
 - `@kingsleyweb/bun-common` as its one runtime dependency;
 - bun-security, bun-sql, bun-jobs and bun-ui as **optional peers**, each
   scoped to the entry that needs it (bun-ui's per-entry peers pattern,
@@ -531,7 +540,7 @@ The server entries are Bun-only and need none of this.
 | Column | When |
 |---|---|
 | the lock (`latest`, 1.7.x) | every gate |
-| 1.7.6 (the floor, [§2](#2-what-better-auth-is-on-bun); 1.7.0 until #911) | every PR touching bun-auth |
+| 1.7.8 (the floor, [§2](#2-what-better-auth-is-on-bun); 1.7.0 until #911, 1.7.6 until #919) | every PR touching bun-auth |
 | the current `beta` (1.8.0-beta.10 today) | once per merge window; advisory until it is `latest` |
 | a new minor | when it ships, before the lock moves |
 
@@ -611,7 +620,9 @@ Each has a recommendation; **the user accepted all fourteen recommendations (202
    `better-auth >=1.7.0 <2`? *Recommended:* yes. 1.7 is `latest` and brings
    the `open-api` plugin; a 2.0 is reviewed when it ships. *Amended
    2026-12-02 (#911):* the floor is 1.7.6, the first release with every
-   API bun-auth uses.
+   API bun-auth uses. *Amended again 2026-12-02 (#919):* the floor is 1.7.8,
+   the first whose own declarations type-check with the admin and
+   organization plugins and `skipLibCheck` off (1.7.6 and 1.7.7: `TS2536`).
 2. **The body hand-over.** Add `req.webRequest()` to bun-common (PR-A0),
    rather than require `deferBody` or rebuild the request inside bun-auth?
    *Recommended:* yes. It is the only way that is both exact and independent
@@ -645,8 +656,9 @@ Each has a recommendation; **the user accepted all fourteen recommendations (202
 10. **Telemetry.** Document it and change nothing? *Recommended:* yes. It is
     off by default and needs an endpoint even when enabled (E2).
 11. **The version matrix.** 1.7.0 floor, the lock, and the beta as an
-    advisory column? *Recommended:* yes. (The floor column is 1.7.6 since
-    #911.)
+    advisory column? *Recommended:* yes. (The floor column was 1.7.6 from
+    #911, and is 1.7.8 since #919, whose 1.7.6 and 1.7.7 fail their own
+    type check.)
 12. **bun-nest's `./auth`.** In bun-nest with bun-auth as an optional peer,
     as `./security` and `./jobs` are? *Recommended:* yes.
 13. **A pre-generated client map.** Ship one for the default plugin set, as

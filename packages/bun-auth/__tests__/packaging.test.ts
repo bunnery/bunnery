@@ -172,11 +172,14 @@ describe("this package's dependencies", () => {
     });
   });
 
-  it("needs better-auth and @better-auth/core as required peers, >=1.7.6 <2 (plan Q1, #911)", () => {
-    // 1.7.6 is the first with `modelKey` (./sql); 1.7.2 the first with
+  it("needs better-auth and @better-auth/core as required peers, >=1.7.8 <2 (plan Q1, #911, #919)", () => {
+    // 1.7.8 is the first whose own declarations type-check with admin() and
+    // organization() under skipLibCheck: false (1.7.6 and 1.7.7: TS2536 in
+    // plugins/organization/routes/crud-members.d.mts). 1.7.6 is the first
+    // with `modelKey` (./sql); 1.7.2 the first with
     // `tryGetCurrentAuthEndpointContext` (./password).
     for (const peer of ["better-auth", "@better-auth/core"]) {
-      expect(manifest.peerDependencies[peer]).toBe(">=1.7.6 <2");
+      expect(manifest.peerDependencies[peer]).toBe(">=1.7.8 <2");
       expect(manifest.peerDependenciesMeta[peer]).toBeUndefined();
     }
   });
