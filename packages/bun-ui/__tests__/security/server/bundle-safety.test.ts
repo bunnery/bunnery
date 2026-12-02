@@ -3,7 +3,8 @@
  * reaches bun-security only through `./control/contract` (types and
  * constants), never the API, the store or `node:*`. Built for real,
  * unminified; a negative control proves the markers catch a value import of
- * the server side.
+ * the server side. The step-up page (#937) talks to its handler over HTTP
+ * only: nothing of bun-auth or better-auth reaches the bundle either.
  */
 import { join } from "node:path";
 import { describe, expect, it } from "bun:test";
@@ -19,6 +20,10 @@ const SERVER_MARKERS: readonly RegExp[] = [
   /\bConfigError\b/,
   /\bcreateSecurityApi\b/,
   /\bmemoryStore\b/,
+  /@kingsleyweb\/bun-auth/,
+  /\bbetter-auth\b/,
+  /\bbetterAuth\b/,
+  /\bsessionStepUp\b/,
 ];
 
 /** The markers found in `code`. */
@@ -41,6 +46,8 @@ describe("the security app's bundle", () => {
       .join("\n");
     expect(code.length).toBeGreaterThan(0);
     expect(code.includes("bun-security-ui-config")).toBe(true);
+    // The step-up page is in the bundle: what it must not carry is checked.
+    expect(code.includes("bun-security:step-up")).toBe(true);
     expect(serverMarkersIn(code)).toEqual([]);
   }, 60_000);
 
@@ -60,5 +67,21 @@ describe("the security app's bundle", () => {
       await Promise.all(result.outputs.map((output) => output.text()))
     ).join("\n");
     expect(serverMarkersIn(code).length).toBeGreaterThan(0);
+  }, 60_000);
+
+  it("negative control: a value import of bun-auth is caught", async () => {
+    const result = await Bun.build({
+      entrypoints: [join(import.meta.dir, "fixtures", "pkg", "auth-import.ts")],
+      target: "browser",
+      throw: false,
+    });
+    // It builds: the markers, not a failed build, are what catch it.
+    expect(result.success).toBe(true);
+    const code = (
+      await Promise.all(result.outputs.map((output) => output.text()))
+    ).join("\n");
+    expect(
+      serverMarkersIn(code).filter((marker) => /auth/i.test(marker)),
+    ).not.toEqual([]);
   }, 60_000);
 });

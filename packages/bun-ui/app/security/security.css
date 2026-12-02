@@ -21,6 +21,27 @@
   color: var(--danger-text);
 }
 
+/* The step-up page (#937): a form in the kit's narrow screen. */
+.step-up-form {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.step-up-form p {
+  margin: 0;
+}
+
+.step-up-error {
+  margin: 0;
+  color: var(--danger-text);
+}
+
+.step-up-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 .subject-kind {
   color: var(--text-muted);
   font-size: var(--text-sm);

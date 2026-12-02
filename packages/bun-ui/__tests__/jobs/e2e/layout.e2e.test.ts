@@ -16,6 +16,9 @@
  *   alignment, as on a narrow screen.
  * - `density`: a table row is 32px tall by default ("compact") and 40px with
  *   "comfortable".
+ * - the security UI's step-up page (#937), which has no nav: its narrow
+ *   screen (720px) sits left, centred or right in the main area, as any
+ *   screen does.
  *
  * The UI list is the rule's check: a new UI is added here, and one that
  * sets its own width or place instead of the kit's fails it.
@@ -27,6 +30,7 @@ import { existsSync } from "node:fs";
 import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
 import { BunJobs, createJobsApi, MemoryDriver } from "@kingsleyweb/bun-jobs";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { expectAbsent } from "../../harness/assert";
 import { DEFAULT_ENTRY as DOCS_ENTRY } from "../../../lib/docs/assets";
 import { createDocsUi } from "../../../lib/docs/docsUi";
 import { DEFAULT_ENTRY as JOBS_ENTRY } from "../../../lib/jobs/assets";
@@ -260,6 +264,9 @@ describe.skipIf(chromePath === undefined)(
             basePath: path,
             dev: true,
             logger: noopLogger,
+            // The step-up page is measured too; its handler is not needed
+            // for that (the page draws its frame whatever `/state` answers).
+            stepUp: { endpoint: "/layout-step-up" },
             ...(layout === undefined ? {} : { layout }),
           },
           { entry: SECURITY_ENTRY },
@@ -457,6 +464,50 @@ describe.skipIf(chromePath === undefined)(
         expect(
           Math.abs(result.brand!.left - (blockLeft + PAD)),
         ).toBeLessThanOrEqual(1);
+      }, 30_000);
+    });
+
+    describe("securityUi()'s step-up page: no nav, the kit's frame", () => {
+      /** The page is drawn once its screen renders, in any phase. */
+      const STEP_UP_READY = '[data-testid="step-up"] .screen';
+
+      it("centres its narrow screen by default, 720px wide, with no nav", async () => {
+        const result = await measure(
+          `${SECURITY_CASES.default.path}/step-up`,
+          STEP_UP_READY,
+        );
+        expectAbsent(result.nav, "a nav");
+        expect(result.screen.width).toBe(720);
+        const { left, right } = gaps(result);
+        expect(left).toBeGreaterThan(400);
+        expect(Math.abs(left - right)).toBeLessThanOrEqual(1);
+      }, 30_000);
+
+      it("puts it at the left with align: left, at the right with align: right", async () => {
+        const left = await measure(
+          `${SECURITY_CASES.left.path}/step-up`,
+          STEP_UP_READY,
+        );
+        expect(gaps(left).left).toBe(0);
+        expect(left.screen.left).toBe(PAD);
+        const right = await measure(
+          `${SECURITY_CASES.right.path}/step-up`,
+          STEP_UP_READY,
+        );
+        expect(gaps(right).right).toBe(0);
+        expect(right.screen.right).toBe(right.page - PAD);
+      }, 30_000);
+
+      it("in page scope, starts where the app's block starts, as the app's main area does", async () => {
+        const result = await measure(
+          `${SECURITY_CASES.pageCenter.path}/step-up`,
+          STEP_UP_READY,
+        );
+        const blockLeft = (result.page - (NAV + 1400 + 2 * PAD)) / 2;
+        expect(
+          Math.abs(result.screen.left - (blockLeft + PAD)),
+        ).toBeLessThanOrEqual(1);
+        expect(result.screen.width).toBe(720);
       }, 30_000);
     });
 

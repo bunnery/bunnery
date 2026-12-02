@@ -41,7 +41,16 @@ export const SCREENS = [
   "/alerts/deliveries",
   "/alerts/dead-letters",
   "/api",
+  // The step-up page (#937): no frame, over the harness's fake handler.
+  "/step-up",
 ] as const;
+
+/**
+ * The screens served without the app's frame (no nav, no banner): the
+ * step-up page, a popup of its own. The a11y check asks them for one `main`
+ * and one `h1`, not for the frame's landmarks.
+ */
+export const FRAMELESS: readonly string[] = ["/step-up"];
 
 /** The seeded ids a screen's path names (`:ban`, `:approval`, `:rule`, `:channel`). */
 export type ScreenIds = Record<string, string>;

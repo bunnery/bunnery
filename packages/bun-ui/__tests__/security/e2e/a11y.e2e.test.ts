@@ -7,7 +7,9 @@
  * theme, a visible focus indicator on every control the Tab key reaches (in
  * document order, no positive `tabindex`), and no sideways scroll at 375 px
  * and at 1440 px. The negative control plants one problem of each kind and
- * requires each to be found; the dialog cases are keyboard only.
+ * requires each to be found; the dialog cases are keyboard only. The
+ * step-up page (#937) has no frame, so it is not asked for a nav or a
+ * banner; a control below shows the frame's checks still run on it.
  *
  * Skips visibly when no Chrome is found (`BUN_CHROME_PATH`).
  */
@@ -21,7 +23,16 @@ import {
   PLANT,
 } from "./a11yChecks";
 import { chromePath, DIALOG, startHost, suiteName } from "./harness";
-import { screenPath, SCREENS, seedScreens, showScreen } from "./screens";
+import {
+  FRAMELESS,
+  screenPath,
+  SCREENS,
+  seedScreens,
+  showScreen,
+} from "./screens";
+
+/** The frame's landmarks, which a frameless screen has none of. */
+const FRAME_LANDMARKS = ["landmark: no nav", "landmark: no banner (header)"];
 
 /** How many Tab presses each screen's focus walk takes at most. */
 const TABS = 30;
@@ -85,7 +96,12 @@ describe.skipIf(chromePath === undefined)(
         const problems: string[] = [];
         host.at(1440);
         await show(pathOf(screen));
-        problems.push(...(await host.evaluate<string[]>(CHECK_STRUCTURE)));
+        problems.push(
+          ...(await host.evaluate<string[]>(CHECK_STRUCTURE)).filter(
+            (line) =>
+              !(FRAMELESS.includes(screen) && FRAME_LANDMARKS.includes(line)),
+          ),
+        );
         for (const theme of ["light", "dark"] as const) {
           await host.evaluate(
             `document.documentElement.setAttribute("data-theme", "${theme}")`,
@@ -162,6 +178,19 @@ describe.skipIf(chromePath === undefined)(
       );
       const focused = await host.evaluate<{ visible: boolean }>(FOCUSED);
       expect(focused.visible).toBe(false);
+    }, 60_000);
+
+    it("the step-up page is checked without the frame's landmarks only: the rest still run on it", async () => {
+      host.at(1440);
+      await show("/step-up");
+      const structure = await host.evaluate<string[]>(CHECK_STRUCTURE);
+      // What the filter takes out is really there, and nothing else is.
+      expect(structure.sort()).toEqual([...FRAME_LANDMARKS].sort());
+      await host.evaluate(PLANT);
+      const planted = await host.evaluate<string[]>(CHECK_STRUCTURE);
+      expect(
+        planted.some((line) => line.startsWith("placeholder: none on input")),
+      ).toBe(true);
     }, 60_000);
 
     it("a dialog opens, traps focus and closes from the keyboard alone, giving focus back", async () => {

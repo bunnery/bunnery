@@ -139,8 +139,9 @@ API's (a `ConfigError`), while the API's may sit under the UI's (the UI's
 router leaves the API's paths to it). With the API elsewhere, name it:
 `securityUi({ apiUrl: "https://sec.example.com/api", breakGlass: true })`.
 
-`securityUi(options)` returns `{ router, basePath, config }`; `config` is
-the exact `SecurityUiConfig` the page receives. It checks every option when
+`securityUi(options)` returns `{ router, basePath, config, stepUpUrl }`;
+`config` is the exact `SecurityUiConfig` the page receives, and `stepUpUrl`
+the UI's step-up page (`<basePath>/step-up`) when `stepUp` is set. It checks every option when
 called and throws bun-common's `ConfigError` for anything unusable.
 
 | Option | Default | Notes |
@@ -148,6 +149,7 @@ called and throws bun-common's `ConfigError` for anything unusable.
 | `api` | — | The `createSecurityApi` result: its `basePath` and whether it has a break-glass account are read from it. Exactly one of `api` and `apiUrl` is required. |
 | `apiUrl` | — | An API in another process or origin: a same-origin path or an `http(s)://` URL; a URL's origin is added to the CSP's `connect-src`. |
 | `breakGlass` | `false` | With `apiUrl`: whether that API has a break-glass account (the sign-in form is offered only then). |
+| `stepUp` | none | `{ endpoint }`: serve the UI's own step-up page at `stepUpUrl`, over a step-up handler at `endpoint` on this origin (bun-auth's `stepUpHandler()`); a URL on another origin is a `ConfigError`. Name `stepUpUrl` as the API's challenge ([guide](guides/security.md#the-step-up-page)). |
 | `basePath` | `"/security"` | Absolute, not `"/"`. It must not equal or sit under the API's `basePath`. |
 | `title` | `"Security"` | Page title and brand text. |
 | `csrfHeader` | `"x-bun-security-csrf"` | The header every change carries, as the API's (`/meta` reports the real one once signed in). |

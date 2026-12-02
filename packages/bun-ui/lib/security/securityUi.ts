@@ -51,6 +51,65 @@ export const DEFAULT_TITLE = "Security";
 const fail: ConfigFail = (message, context) =>
   new ConfigError(message, context);
 
+/** The step-up page's path under the UI's `basePath`. */
+const STEP_UP_PAGE = "/step-up";
+
+/**
+ * The `stepUp` option, checked: `null` without it, else the handler's
+ * same-origin base path (not under the UI's own, whose catch-all would
+ * answer its `GET /state`) and the page's path.
+ */
+function resolveStepUp(
+  value: unknown,
+  basePath: string,
+  apiPath: string | undefined,
+): SecurityUiConfig["stepUp"] {
+  if (value === undefined) {
+    return null;
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw fail("stepUp must be an object: { endpoint }", { stepUp: value });
+  }
+  const unknown = Object.keys(value).filter((key) => key !== "endpoint");
+  if (unknown.length > 0) {
+    throw fail(
+      `stepUp has no option ${unknown.map((key) => `"${key}"`).join(", ")}`,
+      {
+        stepUp: value,
+      },
+    );
+  }
+  const { endpoint } = value as { endpoint?: unknown };
+  if (
+    typeof endpoint === "string" &&
+    (endpoint.startsWith("//") || /^[a-z][a-z\d+.-]*:/i.test(endpoint))
+  ) {
+    throw fail(
+      'stepUp.endpoint must be on the UI\'s own origin: an absolute path such as "/api/auth-step-up", not a URL',
+      { endpoint },
+    );
+  }
+  if (typeof endpoint === "string" && /[?#]/.test(endpoint)) {
+    throw fail("stepUp.endpoint may not carry a query or a fragment", {
+      endpoint,
+    });
+  }
+  const path = normalizeMountPath(endpoint, "stepUp.endpoint", "handler", fail);
+  if (isWithinPath(path, basePath)) {
+    throw fail(
+      `stepUp.endpoint ${path} may not equal or sit under the UI's basePath ${basePath}: the UI would answer its requests`,
+      { endpoint: path, basePath },
+    );
+  }
+  if (apiPath !== undefined && isWithinPath(path, apiPath)) {
+    throw fail(
+      `stepUp.endpoint ${path} may not equal or sit under the API's basePath ${apiPath}`,
+      { endpoint: path, apiBasePath: apiPath },
+    );
+  }
+  return { endpoint: path, page: `${basePath}${STEP_UP_PAGE}` };
+}
+
 /** Its problems' `type` is the API's: `urn:bun-security:problem:<code>`. */
 const sendProblem = problemSender("urn:bun-security:problem:");
 
@@ -123,6 +182,7 @@ export function createSecurityUi(
     throw fail("csrfHeader must be a header name", { csrfHeader });
   }
   const theme = resolveThemeInput(options.theme, fail);
+  const stepUp = resolveStepUp(options.stepUp, basePath, target.apiPath);
   const config = freezeConfig<SecurityUiConfig>({
     version: 1,
     title,
@@ -140,6 +200,7 @@ export function createSecurityUi(
     layout: resolveLayout(options.layout, fail),
     shell: resolveShell(options.shell, fail),
     unauthorized: resolveUnauthorized(options.unauthorized, basePath, fail),
+    stepUp,
   });
 
   const logger = resolveLogger(options.logger).child({
@@ -182,7 +243,12 @@ export function createSecurityUi(
     authorize: options.authorize,
     unauthorized: config.unauthorized,
   });
-  const ui = Object.freeze({ router, basePath, config });
+  const ui = Object.freeze({
+    router,
+    basePath,
+    config,
+    stepUpUrl: stepUp?.page,
+  });
   mountSources.set(ui, loadAssets);
   return ui;
 }
