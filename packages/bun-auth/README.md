@@ -683,8 +683,19 @@ bun run check          # bun check
 bun run lint           # bun lint
 bun run format:check   # bun fmt --check
 bun run test           # type-check the tests, then run them in parallel
+bun run test:seeded    # the order check: the files shuffled with a seed, serially
 bun run check:client   # the ./client tests' route map is what better-auth generates today
 ```
+
+`bun run test` runs each file in a fresh global (`--parallel` implies
+`--isolate`), so it cannot see one file leaking state into another.
+`bun run test:seeded` (`scripts/test-seeded.ts`) is the check for that: it
+type-checks once, then runs every test file in one serial
+`bun test --randomize --seed=N`, except better-auth's conformance kit
+(below), which it runs afterwards in file order. It prints the seed it
+picked; `bun run test:seeded --seed N` reproduces a run. The database URLs
+below are passed through, so with them set the database suites take part in
+both runs.
 
 `./client`'s tests are typed by a map generated from the tests' own instance
 (`scripts/client/routes-openapi.ts`, written to
@@ -697,8 +708,11 @@ each server whose URL is set: `BUN_AUTH_TEST_{POSTGRES,MYSQL,MARIADB}_URL`,
 falling back to bun-jobs' `BUN_JOBS_TEST_*_URL` (`bun
 scripts/setup-databases.ts --print-env`). An unset URL skips visibly; a set
 URL whose server cannot be reached fails. Each run's tables have a prefix of
-their own and are dropped by name. The kit depends on test order, so a
-`--randomize` order check leaves out `__tests__/sql/conformance.*`.
+their own and are dropped by name. The kit depends on test order (each group
+of its cases sets up what the next relies on), so shuffled it fails on every
+engine, and on better-auth's own memory adapter too: `test:seeded` leaves
+`__tests__/sql/conformance.*` out of its shuffled run and runs them in file
+order.
 
 The other tests run a real `betterAuth()` on better-auth's memory adapter, mounted
 on bun-common's adapter under its default body options, `deferBody` and
