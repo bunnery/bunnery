@@ -24,7 +24,7 @@ import type {
 // `node16` consumer reads this specifier verbatim in the shipped declaration.
 import type { HttpArgumentsHost } from "@nestjs/common/interfaces/index.js";
 import type { Observable } from "rxjs";
-import type { MulterModuleOptions } from "./MulterModule";
+import type { MulterModuleOptions, NonMultipartPolicy } from "./MulterModule";
 import { createRequire } from "node:module";
 import {
   isString,
@@ -69,6 +69,57 @@ export const getMultipartRequest = (ctx: HttpArgumentsHost) => {
 
   return req;
 };
+
+/**
+ * Whether a request's `Content-Type` names a multipart media type
+ * (`multipart/*`), as multer asks `type-is` before reading a body. A request
+ * with none, or another type, is not multipart.
+ */
+function isMultipartMediaType(contentType: unknown): boolean {
+  if (!isString(contentType)) return false;
+  const mediaType = contentType.split(";", 1)[0].trim().toLowerCase();
+  return mediaType.startsWith("multipart/");
+}
+
+/**
+ * The multipart request an interceptor reads, or `undefined` when `policy`
+ * is `"pass"` and the request is not multipart, so the interceptor hands it
+ * to the handler untouched (#882). Anything multipart goes through
+ * {@link getMultipartRequest}, which refuses one it cannot read.
+ */
+function multipartRequestFor(
+  ctx: HttpArgumentsHost,
+  policy: NonMultipartPolicy,
+): BunMultipartRequest | undefined {
+  if (policy === "pass") {
+    const req = ctx.getRequest<BunMultipartRequest>();
+    if (!isMultipartMediaType(req.headersObj.get("content-type"))) {
+      return undefined;
+    }
+  }
+  return getMultipartRequest(ctx);
+}
+
+/**
+ * The {@link NonMultipartPolicy} of the merged options: the interceptor's
+ * own, else the module's, else `"reject"`.
+ *
+ * @throws {TypeError} for a value that is neither, so a typo fails the
+ *   bootstrap rather than a request.
+ */
+function resolveNonMultipart(
+  moduleOptions: MulterModuleOptions | undefined,
+  localOptions: MulterModuleOptions | undefined,
+): NonMultipartPolicy {
+  const policy: unknown =
+    localOptions?.nonMultipart ?? moduleOptions?.nonMultipart ?? "reject";
+  if (policy !== "reject" && policy !== "pass") {
+    throw new TypeError(
+      `nonMultipart must be "reject" or "pass", got ${JSON.stringify(policy)}`,
+    );
+  }
+  return policy;
+}
 
 /** busboy's missing-boundary message, which platform-express answers `400` as it is. */
 const BUSBOY_BOUNDARY_NOT_FOUND = "Multipart: Boundary not found";
@@ -363,6 +414,8 @@ export function mergeUploadOptions(
   localOptions: MulterModuleOptions = {},
 ): UploadOptions {
   const merged: Record<string, unknown> = { ...moduleOptions, ...localOptions };
+  // The interceptor's own, not an upload option (resolveNonMultipart).
+  delete merged.nonMultipart;
   if (
     nestMergesLimits() &&
     isPlainObject(moduleOptions.limits) &&
@@ -404,7 +457,9 @@ export function mergeUploadOptions(
  * than as parameter decorators: Bun drops those when the working directory's
  * tsconfig does not enable them (oven-sh/bun#28605).
  */
-function injectModuleOptions(target: Type<NestInterceptor>): void {
+function injectModuleOptions(
+  target: Type<NestInterceptor<unknown, unknown>>,
+): void {
   Optional()(target, undefined, 0);
   Inject(MULTER_MODULE_OPTIONS)(target, undefined, 0);
 }
@@ -504,16 +559,20 @@ function handleUpload(
  */
 export function AnyFilesInterceptor(
   options?: MulterModuleOptions,
-): Type<NestInterceptor> {
-  class MixinInterceptor implements NestInterceptor {
+): Type<NestInterceptor<unknown, unknown>> {
+  class MixinInterceptor implements NestInterceptor<unknown, unknown> {
     /** The merged options, their storage built. */
     private readonly options: TransFormedUploadOptions;
+
+    /** What it does with a request that is not multipart. */
+    private readonly nonMultipart: NonMultipartPolicy;
 
     /** @param moduleOptions The module-level options, when a `MulterModule` provides them. */
     constructor(moduleOptions?: MulterModuleOptions) {
       this.options = transformUploadOptions(
         mergeUploadOptions(moduleOptions, options),
       );
+      this.nonMultipart = resolveNonMultipart(moduleOptions, options);
     }
 
     async intercept(
@@ -521,7 +580,8 @@ export function AnyFilesInterceptor(
       next: CallHandler,
     ): Promise<Observable<unknown>> {
       const ctx = context.switchToHttp();
-      const req = getMultipartRequest(ctx);
+      const req = multipartRequestFor(ctx, this.nonMultipart);
+      if (req === undefined) return next.handle();
 
       const { body, files, removeAll } = await readUpload(() =>
         handleMultipartAnyFiles(req, this.options),
@@ -551,10 +611,13 @@ export function AnyFilesInterceptor(
 export function FileFieldsInterceptor(
   uploadFields: UploadField[],
   options?: MulterModuleOptions,
-): Type<NestInterceptor> {
-  class MixinInterceptor implements NestInterceptor {
+): Type<NestInterceptor<unknown, unknown>> {
+  class MixinInterceptor implements NestInterceptor<unknown, unknown> {
     /** The merged options, their storage built. */
     private readonly options: TransFormedUploadOptions;
+
+    /** What it does with a request that is not multipart. */
+    private readonly nonMultipart: NonMultipartPolicy;
 
     /** `uploadFields` by name, with each one's `maxCount`. */
     private readonly fieldsMap: Map<string, UploadFieldMapEntry>;
@@ -564,6 +627,7 @@ export function FileFieldsInterceptor(
       this.options = transformUploadOptions(
         mergeUploadOptions(moduleOptions, options),
       );
+      this.nonMultipart = resolveNonMultipart(moduleOptions, options);
       this.fieldsMap = uploadFieldsToMap(uploadFields);
     }
 
@@ -572,7 +636,8 @@ export function FileFieldsInterceptor(
       next: CallHandler,
     ): Promise<Observable<unknown>> {
       const ctx = context.switchToHttp();
-      const req = getMultipartRequest(ctx);
+      const req = multipartRequestFor(ctx, this.nonMultipart);
+      if (req === undefined) return next.handle();
 
       const { body, files, removeAll } = await readUpload(() =>
         handleMultipartFileFields(req, this.fieldsMap, this.options),
@@ -601,16 +666,20 @@ export function FileFieldsInterceptor(
 export function FileInterceptor(
   fieldname: string,
   options?: MulterModuleOptions,
-): Type<NestInterceptor> {
-  class MixinInterceptor implements NestInterceptor {
+): Type<NestInterceptor<unknown, unknown>> {
+  class MixinInterceptor implements NestInterceptor<unknown, unknown> {
     /** The merged options, their storage built. */
     private readonly options: TransFormedUploadOptions;
+
+    /** What it does with a request that is not multipart. */
+    private readonly nonMultipart: NonMultipartPolicy;
 
     /** @param moduleOptions The module-level options, when a `MulterModule` provides them. */
     constructor(moduleOptions?: MulterModuleOptions) {
       this.options = transformUploadOptions(
         mergeUploadOptions(moduleOptions, options),
       );
+      this.nonMultipart = resolveNonMultipart(moduleOptions, options);
     }
 
     async intercept(
@@ -618,7 +687,8 @@ export function FileInterceptor(
       next: CallHandler,
     ): Promise<Observable<unknown>> {
       const ctx = context.switchToHttp();
-      const req = getMultipartRequest(ctx);
+      const req = multipartRequestFor(ctx, this.nonMultipart);
+      if (req === undefined) return next.handle();
 
       const { file, body, removeAll } = await readUpload(() =>
         handleMultipartSingleFile(req, fieldname, this.options),
@@ -649,16 +719,20 @@ export function FilesInterceptor(
   fieldname: string,
   maxCount = 1,
   options?: MulterModuleOptions,
-): Type<NestInterceptor> {
-  class MixinInterceptor implements NestInterceptor {
+): Type<NestInterceptor<unknown, unknown>> {
+  class MixinInterceptor implements NestInterceptor<unknown, unknown> {
     /** The merged options, their storage built. */
     private readonly options: TransFormedUploadOptions;
+
+    /** What it does with a request that is not multipart. */
+    private readonly nonMultipart: NonMultipartPolicy;
 
     /** @param moduleOptions The module-level options, when a `MulterModule` provides them. */
     constructor(moduleOptions?: MulterModuleOptions) {
       this.options = transformUploadOptions(
         mergeUploadOptions(moduleOptions, options),
       );
+      this.nonMultipart = resolveNonMultipart(moduleOptions, options);
     }
 
     async intercept(
@@ -666,7 +740,8 @@ export function FilesInterceptor(
       next: CallHandler,
     ): Promise<Observable<unknown>> {
       const ctx = context.switchToHttp();
-      const req = getMultipartRequest(ctx);
+      const req = multipartRequestFor(ctx, this.nonMultipart);
+      if (req === undefined) return next.handle();
 
       const { body, files, removeAll } = await readUpload(() =>
         handleMultipartMultipleFiles(req, fieldname, maxCount, this.options),
@@ -693,16 +768,20 @@ export function FilesInterceptor(
  */
 export function NoFilesInterceptor(
   options?: MulterModuleOptions,
-): Type<NestInterceptor> {
-  class MixinInterceptor implements NestInterceptor {
+): Type<NestInterceptor<unknown, unknown>> {
+  class MixinInterceptor implements NestInterceptor<unknown, unknown> {
     /** The merged options, their storage built. */
     private readonly options: TransFormedUploadOptions;
+
+    /** What it does with a request that is not multipart. */
+    private readonly nonMultipart: NonMultipartPolicy;
 
     /** @param moduleOptions The module-level options, when a `MulterModule` provides them. */
     constructor(moduleOptions?: MulterModuleOptions) {
       this.options = transformUploadOptions(
         mergeUploadOptions(moduleOptions, options),
       );
+      this.nonMultipart = resolveNonMultipart(moduleOptions, options);
     }
 
     async intercept(
@@ -710,7 +789,8 @@ export function NoFilesInterceptor(
       next: CallHandler,
     ): Promise<Observable<unknown>> {
       const ctx = context.switchToHttp();
-      const req = getMultipartRequest(ctx);
+      const req = multipartRequestFor(ctx, this.nonMultipart);
+      if (req === undefined) return next.handle();
 
       const { body, removeAll } = await readUpload(() =>
         handleNoFiles(req, this.options),
