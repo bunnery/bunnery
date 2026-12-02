@@ -1,4 +1,4 @@
-/** The providers every screen reads: the query cache, the config, the client, the router, meta. */
+/** The providers every screen reads: the query cache, the config, the client, the router, meta; and the step-up notice. */
 import type { QueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { UnauthorizedRedirect } from "@kingsleyweb/bun-ui/docs/embed/unauthorized";
@@ -13,6 +13,7 @@ import {
   watchAuthFailures,
 } from "@kingsleyweb/bun-ui/docs/embed/unauthorized";
 import { ToastProvider } from "../kit/components/ToastProvider";
+import { StepUpNotice } from "./components/StepUpNotice";
 import { SecurityClientContext, UiConfigContext } from "./context";
 import { MetaProvider } from "./meta/MetaProvider";
 import { RouterProvider } from "./router";
@@ -66,6 +67,7 @@ export function AppProviders({
               >
                 <MetaProvider>{children}</MetaProvider>
               </RouterProvider>
+              <StepUpNotice />
             </ToastProvider>
           </SecurityClientContext>
         </UnauthorizedRedirectContext>

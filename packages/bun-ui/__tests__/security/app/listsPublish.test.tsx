@@ -140,17 +140,52 @@ describe("publish", () => {
     ]);
   });
 
-  it("a popup closed without the message retries nothing: the step-up error stands in the dialog", async () => {
+  it("a popup closed without the message is said so; reopened from the notice and confirmed, the publish is retried once", async () => {
+    const popup = { closed: false };
+    const opened = fakePopup(popup);
+    const { api, dialog } = await openPublish({ publish: steppedUp });
+    confirm(dialog);
+    await page().findByText(
+      "Confirm it's you in the window that opened.",
+      {},
+      LOADED,
+    );
+    popup.closed = true;
+    await page().findByText(
+      "The confirmation window was closed before you confirmed.",
+      {},
+      LOADED,
+    );
+    expect(publishes(api.calls).length).toBe(1);
+    popup.closed = false;
+    fireEvent.click(page().getByRole("button", { name: "Reopen the window" }));
+    expect(opened.length).toBe(2);
+    stepUpMessage("http://localhost", true);
+    await page().findByText("Published version 4", {}, LOADED);
+    expect(publishes(api.calls).length).toBe(2);
+    expectAbsent(page().queryByTestId("step-up-notice"), "the notice");
+  });
+
+  it("a step-up cancelled from the notice retries nothing: the dialog says it wasn't confirmed, naming no URL", async () => {
     const popup = { closed: false };
     fakePopup(popup);
     const { api, dialog } = await openPublish({ publish: steppedUp });
     confirm(dialog);
-    await waitFor(() => expect(publishes(api.calls).length).toBe(1));
+    await page().findByTestId("step-up-notice", {}, LOADED);
     popup.closed = true;
-    expect(
-      (await within(dialog).findByRole("alert", {}, LOADED)).textContent,
-    ).toContain("step_up_required");
+    await page().findByText(
+      "The confirmation window was closed before you confirmed.",
+      {},
+      LOADED,
+    );
+    fireEvent.click(page().getByTestId("step-up-cancel"));
+    const alert = await within(dialog).findByRole("alert", {}, LOADED);
+    expect(alert.textContent).toContain("Not confirmed");
+    expect(alert.textContent).toContain("step_up_required");
+    expect(alert.textContent).not.toContain("/auth/step-up");
+    expect(alert.textContent).not.toContain("stepUpUrl");
     expect(publishes(api.calls).length).toBe(1);
+    expectAbsent(page().queryByTestId("step-up-notice"), "the notice");
   });
 
   it("a 202 shows the approval opened instead of a new version", async () => {

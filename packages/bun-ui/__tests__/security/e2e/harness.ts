@@ -62,6 +62,13 @@ window.opener && window.opener.postMessage({ type: "bun-security:step-up", ok: t
 setTimeout(() => window.close(), 50);
 </script>`;
 
+/** A step-up page the operator closes before confirming: it posts nothing. */
+const CLOSED_STEP_UP_PAGE = `<!doctype html><meta charset="utf-8"><title>Step-up</title>
+<p>Closing.</p>
+<script>
+setTimeout(() => window.close(), 50);
+</script>`;
+
 /** A call's answer, or a throw naming it when its status is not `2xx`. */
 export function ok<T extends { status: number; body: any }>(
   answer: T,
@@ -104,6 +111,8 @@ export interface Host {
   readonly hook: HookCall[];
   /** The step-ups taken so far. */
   readonly stepUps: () => number;
+  /** Makes the next `count` step-up pages close without confirming, as an operator closing the window does. */
+  readonly closeStepUps: (count: number) => void;
   /** The page's console so far. */
   readonly console: string[];
   /** An operator's call to the API (server-side, as `op`; `stepped`: with a fresh step-up). */
@@ -169,6 +178,7 @@ export async function startHost(
 ): Promise<Host> {
   const used = new Set<string>();
   let stepUps = 0;
+  let closing = 0;
   const artefacts = mkdtempSync(join(tmpdir(), "bun-ui-sec-e2e-art-"));
   const api = await memorySecurityApi({
     basePath: "/sec-api",
@@ -202,10 +212,12 @@ export async function startHost(
   const app = new BunHttpAdapter(0, { logger: noopLogger });
   app.use(api.basePath, api.router);
   app.get("/step-up", (_req, res) => {
+    const closes = closing > 0;
+    if (closes) closing--;
     res
       .status(200)
       .set("content-type", "text/html; charset=utf-8")
-      .send(STEP_UP_PAGE);
+      .send(closes ? CLOSED_STEP_UP_PAGE : STEP_UP_PAGE);
   });
   // A plain page of the host's, to set cookies on before the app loads.
   app.get("/blank", (_req, res) => {
@@ -315,6 +327,9 @@ export async function startHost(
     },
     hook,
     stepUps: () => stepUps,
+    closeStepUps: (count) => {
+      closing = count;
+    },
     console: pageConsole,
     call,
     as: async (op) => {

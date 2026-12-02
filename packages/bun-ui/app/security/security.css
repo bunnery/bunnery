@@ -171,3 +171,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* The step-up notice's one line (components/StepUpNotice.tsx). */
+.step-up-notice {
+  margin: 0;
+  font-size: var(--text-md);
+}

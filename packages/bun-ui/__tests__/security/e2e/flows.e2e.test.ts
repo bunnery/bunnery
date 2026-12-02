@@ -436,5 +436,36 @@ describe.skipIf(chromePath === undefined)(
       );
       expect(JSON.stringify(head.body.policy.lists)).toContain("203.0.113.66");
     }, 90_000);
+
+    it("a step-up window closed before confirming is said so; reopened from the notice, the publish goes through", async () => {
+      await host.open("/lists/new?scope=global", '[data-testid="lists-new"]');
+      await host.fill('[data-testid="lists-new-value"]', "203.0.113.67");
+      await host.pick('[data-testid="lists-new-action"]', "block");
+      await host.fill('[data-testid="lists-new-reason"]', "scanner");
+      await host.click('[data-testid="lists-new-submit"]');
+      await host.clickButton("Add to the draft", DIALOG);
+      await host.waitFor('[data-testid="lists-new-saved"]');
+      await host.open("/lists?scope=global", '[data-testid="lists-publish"]');
+      await host.click('[data-testid="lists-publish"]');
+      const before = host.stepUps();
+      host.closeStepUps(1);
+      await host.clickButton("Publish", DIALOG);
+      await host.waitFor(
+        '[data-testid="step-up-notice"][data-phase="closed"]',
+        "The confirmation window was closed before you confirmed.",
+      );
+      // The step-up page's URL is not shown to the operator.
+      expect(
+        await host.evaluate<string>("document.body.innerText"),
+      ).not.toContain("/step-up");
+      expect(host.stepUps()).toBe(before);
+      await host.click('[data-testid="step-up-open"]');
+      await host.waitFor("body", "Published version");
+      await host.waitGone('[data-testid="step-up-notice"]');
+      expect(host.stepUps()).toBe(before + 1);
+      expect(JSON.stringify(await headPolicy(host, "global"))).toContain(
+        "203.0.113.67",
+      );
+    }, 90_000);
   },
 );
