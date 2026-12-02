@@ -32,6 +32,7 @@ bun-auth never changes the app's better-auth configuration. It reads it.
 - [A plain Bun.serve](#a-plain-bunserve)
 - [A SQL database](#a-sql-database)
 - [Passwords on Bun.password](#passwords-on-bunpassword)
+- [Authorizing the jobs and security APIs and UIs](#authorizing-the-jobs-and-security-apis-and-uis)
 - [Warnings](#warnings)
 - [Errors](#errors)
 - [Telemetry](#telemetry)
@@ -42,7 +43,8 @@ bun-auth never changes the app's better-auth configuration. It reads it.
 Bun 1.4.2 or later; Bun only. `better-auth` `>=1.7.0 <2` and
 `@better-auth/core` (the same range) are required peers: the app's own
 install. Its one runtime dependency is `@kingsleyweb/bun-common`.
-`@kingsleyweb/bun-security` and `@kingsleyweb/bun-sql` are optional peers.
+`@kingsleyweb/bun-jobs`, `@kingsleyweb/bun-security` and `@kingsleyweb/bun-sql`
+are optional peers, each needed only by the entry that names it.
 
 ```bash
 bun add @kingsleyweb/bun-auth better-auth
@@ -69,10 +71,14 @@ its `consumer-check.json`).
 | `@kingsleyweb/bun-auth` | `mountAuth`, `authHandler`, `sessionMiddleware`, `requireSession`, `getAuthSession`, `DEFAULT_CLIENT_IP_HEADER`; the types `AuthInstance`, `AuthSession`, `AuthRequest`, `BunAuthOptions`, `RequireSessionOptions` |
 | `@kingsleyweb/bun-auth/serve` | `withAuth` for a plain `Bun.serve`; the type `ServeServer` |
 | `@kingsleyweb/bun-auth/password` | `bunPassword`, better-auth's password hashing on `Bun.password`, and `isBunPasswordHash`; the types `BunPasswordOptions`, `BunPasswordAlgorithm`, `BunPasswordHooks`, `LegacyHashEvent` |
+| `@kingsleyweb/bun-auth/authorize` | `authorizeJobsApi`, `authorizeUi`, `authorizeSecurityApi`, `roleRules`, and their types (`AuthRule`, …): every helper below, so its types name both bun-jobs and bun-security |
+| `@kingsleyweb/bun-auth/authorize/jobs` | `authorizeJobsApi` for bun-jobs' `createJobsApi` (bun-jobs' types) |
+| `@kingsleyweb/bun-auth/authorize/security` | `authorizeSecurityApi` for bun-security's `createSecurityApi` (bun-security's types) |
+| `@kingsleyweb/bun-auth/authorize/ui` | `authorizeUi` for bun-ui's `jobsUi()`, `securityUi()` and `docsUi()` (no optional peer) |
 | `@kingsleyweb/bun-auth/sql` | `bunSqlAdapter`, better-auth's database adapter on bun-sql (an optional peer this entry needs); the types `BunSqlAdapter`, `BunSqlAdapterOptions`, `AuthSchemaChange` |
 
 Each is also under `./lib/` (`@kingsleyweb/bun-auth/lib/serve`). Later
-entries (`./security`, `./authorize`, `./client`) are
+entries (`./security`, `./client`) are
 described in the plan and added as they land.
 
 ## Quick start
@@ -298,6 +304,56 @@ better-auth hands the hook only the hash and the password, so `onLegacyHash`
 finds the account through better-auth's endpoint context
 (`@better-auth/core/context`); called outside a better-auth request, the
 event has no user and `rehash()` does nothing.
+
+## Authorizing the jobs and security APIs and UIs
+
+The `authorize` callbacks of bun-jobs' management API, bun-ui's UIs and
+bun-security's control plane, decided from the request's better-auth session:
+the user's roles (the admin plugin's `user.role`, comma-separated for several)
+and organisation memberships (the organization plugin's `member` rows, in any
+organisation, not only the active one).
+
+```ts
+import { authorizeJobsApi, authorizeSecurityApi, authorizeUi, roleRules } from "@kingsleyweb/bun-auth/authorize";
+
+const rules = [
+  ...roleRules({ admin: ["*"], support: ["queues.list", "queues.read", "jobs.read"] }),
+  ...roleRules({ owner: ["queues.list"] }, { organization: { slug: "acme" } }),
+];
+const api = createJobsApi({ jobs, basePath: "/admin/jobs-api", authorize: authorizeJobsApi(auth, rules) });
+const ui = jobsUi({ api, basePath: "/admin/jobs", authorize: authorizeUi(auth, rules) });
+
+const security = createSecurityApi({
+  ...authorizeSecurityApi(auth, roleRules({ admin: ["*"] }), { scopes: { acme: ["group:acme"] } }),
+  store, signing, audit, bans,
+});
+```
+
+- **Rules.** An `AuthRule` grants its `allow` list (permission names, or
+  `"*"`) to the users it names: `roles` (one of them) and `organization`
+  (`{ id?, slug?, roles? }`: a membership there, with one of the member
+  roles when given). A rule naming neither grants every signed-in user.
+  `roleRules(grants, { organization? })` makes one rule per role.
+- **`authorizeJobsApi(auth, rules)`** is bun-jobs' `JobsApiAuthorize`:
+  `401` without a session, `403` when no rule grants the request's `action`
+  (`queues.read`, `jobs.retry`, …). An HTTP request's session is read once
+  however often the API asks; a WebSocket's is read on every call.
+- **`authorizeUi(auth, rules)`** is a UI's `authorize` (`jobsUi`,
+  `securityUi`, `docsUi`): `401` without a session, `403` unless some rule
+  applies to the user. A UI serves only its page; its API guards the data.
+- **`authorizeSecurityApi(auth, rules, { scopes? })`** returns
+  `{ authenticate, authorize }` to spread into `createSecurityApi`: its
+  `authorize` is given the operator, not the request, so `authenticate`
+  reads the session and keeps it with the operator it returns. A rule
+  naming an organisation grants only on the scopes `scopes` maps it to (by
+  id or slug; `global` covers every scope); without `scopes`, everywhere.
+- A rule naming an organisation on an instance without the organization
+  plugin, or a rule allowing nothing, throws bun-common's `ConfigError`.
+
+bun-jobs and bun-security are imported as types only: nothing of them loads
+at run time. `./authorize/jobs`, `./authorize/security` and
+`./authorize/ui` each need only their own package's types (`./authorize/ui`
+none), and `./authorize` needs both.
 
 ## Warnings
 

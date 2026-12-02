@@ -3,7 +3,9 @@
   "workspaceDependencies": [
     "packages/bun-contract",
     "packages/bun-common",
-    "packages/bun-sql"
+    "packages/bun-sql",
+    "packages/bun-jobs",
+    "packages/bun-security"
   ],
   "consumerDependencies": ["better-auth@1.7.27", "@better-auth/core@1.7.27"],
   "consumerLib": ["DOM"],
@@ -75,6 +77,81 @@
       "spelling": "@kingsleyweb/bun-auth/lib/password",
       "values": ["bunPassword"],
       "types": ["LegacyHashEvent"]
+    },
+    {
+      "$comment": "The authorize barrel: every helper, so its declarations name both bun-jobs' and bun-security's types (optional peers, types only; nothing of them loads at run time). Checked in a consumer with exactly those two.",
+      "spelling": "@kingsleyweb/bun-auth/authorize",
+      "peers": ["@kingsleyweb/bun-jobs", "@kingsleyweb/bun-security"],
+      "values": [
+        "authorizeJobsApi",
+        "authorizeUi",
+        "authorizeSecurityApi",
+        "roleRules"
+      ],
+      "types": [
+        "AuthRule",
+        "AuthRuleOrganization",
+        "AnyPermission",
+        "AuthorizeAuth",
+        "AuthSubject",
+        "AuthMembership",
+        "AuthorizeSecurityApiOptions",
+        "SecurityApiAuth",
+        "UiAuthorizer",
+        "UiAuthorizeDecision",
+        "UiAuthorizeRequestContext"
+      ],
+      "snippet": "import { betterAuth } from \"better-auth\";\nimport { admin, organization } from \"better-auth/plugins\";\nconst auth = betterAuth({ emailAndPassword: { enabled: true }, plugins: [admin(), organization()] });\nconst rules: t.AuthRule<\"queues.read\" | \"services:read\">[] = m.roleRules({ admin: [\"*\"] });\nconst ui: t.UiAuthorizer = m.authorizeUi(auth, rules);\nconst security: t.SecurityApiAuth = m.authorizeSecurityApi(auth, m.roleRules({ admin: [\"services:read\"] }), { scopes: { acme: [\"global\"] } });\nexport type _ruleNotAny = Expect<IsAny<t.AuthRule>>;\nexport const _a = [ui, security, m.authorizeJobsApi(auth, m.roleRules({ support: [\"queues.read\"] }))];"
+    },
+    {
+      "spelling": "@kingsleyweb/bun-auth/lib/authorize",
+      "peers": ["@kingsleyweb/bun-jobs", "@kingsleyweb/bun-security"],
+      "values": ["authorizeUi", "roleRules"],
+      "types": ["AuthRule"]
+    },
+    {
+      "$comment": "bun-jobs' createJobsApi authorize alone: needs bun-jobs' types only.",
+      "spelling": "@kingsleyweb/bun-auth/authorize/jobs",
+      "peers": ["@kingsleyweb/bun-jobs"],
+      "values": ["authorizeJobsApi"],
+      "types": [],
+      "snippet": "import { betterAuth } from \"better-auth\";\nimport type { JobsApiAuthorize } from \"@kingsleyweb/bun-jobs\";\nconst auth = betterAuth({ emailAndPassword: { enabled: true } });\nconst authorize: JobsApiAuthorize = m.authorizeJobsApi(auth, [{ allow: [\"queues.read\"], roles: [\"support\"] }]);\nexport const _j = authorize;"
+    },
+    {
+      "spelling": "@kingsleyweb/bun-auth/lib/authorize/jobs",
+      "peers": ["@kingsleyweb/bun-jobs"],
+      "values": ["authorizeJobsApi"],
+      "types": []
+    },
+    {
+      "$comment": "bun-security's createSecurityApi authenticate and authorize alone: needs bun-security's types only.",
+      "spelling": "@kingsleyweb/bun-auth/authorize/security",
+      "peers": ["@kingsleyweb/bun-security"],
+      "values": ["authorizeSecurityApi"],
+      "types": ["AuthorizeSecurityApiOptions", "SecurityApiAuth"],
+      "snippet": "import { betterAuth } from \"better-auth\";\nimport type { SecurityApiOptions } from \"@kingsleyweb/bun-security/control\";\nconst auth = betterAuth({ emailAndPassword: { enabled: true } });\nconst pair: Pick<SecurityApiOptions, \"authenticate\" | \"authorize\"> = m.authorizeSecurityApi(auth, [{ allow: [\"services:read\"], roles: [\"admin\"] }]);\nexport type _pairNotAny = Expect<IsAny<t.SecurityApiAuth>>;\nexport const _s = pair;"
+    },
+    {
+      "spelling": "@kingsleyweb/bun-auth/lib/authorize/security",
+      "peers": ["@kingsleyweb/bun-security"],
+      "values": ["authorizeSecurityApi"],
+      "types": ["SecurityApiAuth"]
+    },
+    {
+      "$comment": "A bun-ui UI's authorize: typed on bun-common alone, so checked in a consumer with no optional peer (the repository's tests check it against bun-ui's JobsUiAuthorize, SecurityUiAuthorize and DocsUiAuthorize).",
+      "spelling": "@kingsleyweb/bun-auth/authorize/ui",
+      "values": ["authorizeUi"],
+      "types": [
+        "UiAuthorizer",
+        "UiAuthorizeDecision",
+        "UiAuthorizeRequestContext"
+      ],
+      "snippet": "import { betterAuth } from \"better-auth\";\nconst auth = betterAuth({ emailAndPassword: { enabled: true } });\nconst authorize: t.UiAuthorizer = m.authorizeUi(auth, [{ allow: [\"*\"], roles: [\"admin\"] }]);\nexport type _uiNotAny = Expect<IsAny<t.UiAuthorizer>>;\nexport const _u = authorize;"
+    },
+    {
+      "spelling": "@kingsleyweb/bun-auth/lib/authorize/ui",
+      "values": ["authorizeUi"],
+      "types": ["UiAuthorizer"]
     }
   ]
 }
