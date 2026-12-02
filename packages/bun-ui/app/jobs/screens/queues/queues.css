@@ -56,19 +56,54 @@
   text-align: center;
 }
 
+/*
+ * A job's id, then its copy button. The id is cut with an ellipsis rather
+ * than widening the table: its title has it whole, and its text stays the
+ * link's accessible name.
+ */
 .job-id {
+  font-family: var(--font-mono);
+  font-weight: normal;
+}
+
+.job-id > span {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  font-family: var(--font-mono);
-  font-weight: normal;
-  max-width: 22rem;
+  min-width: 0;
 }
 
-.job-id a {
+.job-id > span > :first-child {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.job-id .copy-button {
+  flex: none;
+}
+
+/*
+ * As a table (720 px and wider; narrower, each row is a card), the id
+ * column sets no minimum of its own beyond a few characters: it takes what
+ * the other columns leave, up to its whole width, so the table fits its
+ * region instead of scrolling sideways.
+ */
+@media (min-width: 720px) {
+  .table .job-id {
+    width: 25%;
+    min-width: 8rem;
+    max-width: 0;
+  }
+
+  /* The failure preview gives way the same way, cut with an ellipsis (its title has it whole). */
+  .table .job-failure {
+    min-width: 6rem;
+    max-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 
 /*
@@ -92,7 +127,6 @@
 }
 
 .job-failure {
-  max-width: 24rem;
   color: var(--text-muted);
   overflow-wrap: anywhere;
 }

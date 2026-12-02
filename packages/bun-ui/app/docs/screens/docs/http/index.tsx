@@ -10,6 +10,7 @@ import { Card } from "../../../../kit/components/Card";
 import { CopyButton } from "../../../../kit/components/CopyButton";
 import { Dialog } from "../../../../kit/components/Dialog";
 import { EmptyState } from "../../../../kit/components/EmptyState";
+import { PageHeader } from "../../../../kit/components/PageHeader";
 import {
   DocsClientContext,
   useDocsFetch,
@@ -40,7 +41,7 @@ function operationHref(operationId: string, query: string, base = ""): string {
   return `${base}/http/${encodeURIComponent(operationId)}${search}`;
 }
 
-/** The document's title, version, description and servers. */
+/** The document's description and servers (its title, format and version are the page header's). */
 function InfoHeader({
   info,
   serverBase,
@@ -54,10 +55,6 @@ function InfoHeader({
   const origin = typeof window === "undefined" ? "" : window.location.origin;
   return (
     <Card className="http-info">
-      <div className="http-info-line">
-        <Badge tone="accent">{`OpenAPI ${info.openapi}`}</Badge>
-        {info.version && <Badge tone="neutral">{`v${info.version}`}</Badge>}
-      </div>
       {info.description && (
         <div className="http-description">
           <Prose text={info.description} />
@@ -336,9 +333,16 @@ export function HttpReference({
       className="screen http-docs"
       data-testid="http-docs"
     >
-      <div className="http-docs-title">
-        <h1 className="screen-title">{info.title}</h1>
-      </div>
+      <PageHeader
+        title={info.title}
+        badges={
+          <>
+            <Badge tone="accent">{`OpenAPI ${info.openapi}`}</Badge>
+            {info.version && <Badge tone="neutral">{`v${info.version}`}</Badge>}
+          </>
+        }
+        description="HTTP API"
+      />
       <div className="http-docs-layout">
         <Sidebar
           groups={visible}

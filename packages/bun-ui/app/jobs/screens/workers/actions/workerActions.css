@@ -7,6 +7,13 @@
   gap: var(--space-1);
 }
 
+/* In a table's Actions column: one compact stack, every button as wide as the widest. */
+.table .worker-actions {
+  display: inline-grid;
+  grid-auto-flow: row;
+  justify-items: stretch;
+}
+
 .worker-actions-hint {
   display: inline-block;
   max-width: 24rem;

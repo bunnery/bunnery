@@ -30,6 +30,39 @@
   font-size: var(--text-sm);
 }
 
+/*
+ * A worker's incarnation id and stable key, and its host: cut with an
+ * ellipsis rather than widening the table (each keeps its whole value in
+ * its title, and the key link its accessible name).
+ */
+.worker-id > code,
+.worker-id .worker-key,
+.worker-host {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.worker-id > code {
+  display: block;
+}
+
+/*
+ * As a table (720 px and wider; narrower, each row is a card), the id and
+ * host columns set no minimum beyond a few characters: they take what the
+ * other columns leave, so the table fits its region.
+ */
+@media (min-width: 720px) {
+  .table .worker-id {
+    min-width: 8rem;
+    max-width: 0;
+  }
+
+  .table .worker-host {
+    min-width: 5rem;
+    max-width: 0;
+  }
+}
+
 /* A worker's stable key, under its incarnation id, linking to its page. */
 .worker-key {
   margin-top: var(--space-1);

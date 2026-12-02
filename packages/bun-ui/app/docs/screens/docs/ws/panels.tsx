@@ -8,6 +8,7 @@ import type { WsDoc, WsLimits } from "./model";
 import { Badge } from "../../../../kit/components/Badge";
 import { Card } from "../../../../kit/components/Card";
 import { KeyValue } from "../../../../kit/components/KeyValue";
+import { PageHeader } from "../../../../kit/components/PageHeader";
 import { Table } from "../../../../kit/components/Table";
 import { formatNumber } from "../../../format";
 import { Prose } from "../schema";
@@ -416,25 +417,27 @@ export function RefusalsPanel({ doc }: { doc: WsDoc }) {
 /** The document's header: title, version and description. */
 export function DocHeader({ doc }: { doc: WsDoc }) {
   return (
-    <header className="ws-header">
-      <h1 className="screen-title">
-        {doc.title}{" "}
-        {doc.version && (
-          <Badge
-            tone="neutral"
-            title="info.version"
-          >
-            v{doc.version}
-          </Badge>
-        )}
-      </h1>
-      <p className="muted ws-kicker">WebSocket API (AsyncAPI 3.0)</p>
+    <>
+      <PageHeader
+        title={doc.title}
+        badges={
+          doc.version && (
+            <Badge
+              tone="neutral"
+              title="info.version"
+            >
+              v{doc.version}
+            </Badge>
+          )
+        }
+        description="WebSocket API (AsyncAPI 3.0)"
+      />
       {doc.description && (
         <details className="ws-description">
           <summary>About this socket</summary>
           <Prose text={doc.description} />
         </details>
       )}
-    </header>
+    </>
   );
 }

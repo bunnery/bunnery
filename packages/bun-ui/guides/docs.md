@@ -115,6 +115,17 @@ The WebSocket reference's "try it" links and permission markers of
 the jobs UI's Events console are jobs-specific and are not part
 of this standalone viewer.
 
+## The page
+
+Each reference opens with the kit's page header, the one every bun-ui UI
+uses: the document's title (the page's one `h1`), its format and version as
+badges, and "HTTP API" or "WebSocket API (AsyncAPI 3.0)" under it; the
+description and servers follow. Its tables (the WebSocket reference's
+security schemes, limits, close codes, upgrade refusals and channel
+parameters) are the kit's, so below 720 px each row is a card. None of them
+hides a column on a narrower screen, since every column is part of the
+reference. The page sits in the kit's frame (the `layout` option).
+
 ## Mounting it in your own page
 
 `mountDocsUi()` from `@kingsleyweb/bun-ui/docs/mount` shows the docs viewer in your
