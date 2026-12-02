@@ -3,7 +3,9 @@
  * subscribed to the scope's readable topics (and the analytics panels'
  * `overview` and `events` while they are mounted, PR-U2); an event
  * refetches the screen's data, coalesced; a refusal falls back to polling,
- * said in the badge.
+ * said in the badge. The stream reads its own answers (#955): a 429, a 503
+ * or a lost connection reconnects and goes live; a 401 or 403 ends it. A
+ * hidden page gives the stream back and a restored one resumes it (#956).
  */
 import type { MockCall } from "./mockApi";
 import { describe, expect, it } from "bun:test";
@@ -47,6 +49,9 @@ function topicsOf(call: MockCall | undefined): string[] {
     .filter(([key]) => key === "topics" || /^topics\[\d+\]$/.test(key))
     .map(([, value]) => value);
 }
+
+/** How long a reconnect may take: the first retry waits up to 1 s (`initialMs`, jittered, or a 1 s `Retry-After`). */
+const RECONNECTED = { timeout: 4_000 } as const;
 
 /** The `GET /bans` calls so far. */
 function banReads(calls: readonly MockCall[]): number {
@@ -125,4 +130,102 @@ describe("the live stream", () => {
       LOADED,
     );
   });
+});
+
+describe("the live stream reads its own answers (#955)", () => {
+  /**
+   * Renders the analytics screen with the stream for its full topic set (the
+   * panels' `events` and `overview` included, the last stream it opens)
+   * answered by `first` once, then by an open stream; waits for that stream
+   * to go live and for an event to refetch the bans. Returns the time
+   * between the refused request and the retry, in ms.
+   */
+  async function reconnectsAfter(
+    first: () => Response | never,
+  ): Promise<number> {
+    let stream = eventStream();
+    let full = 0;
+    const at: number[] = [];
+    const { api } = renderApp({
+      live: true,
+      routes: {
+        "GET /live": (call) => {
+          if (topicsOf(call).some((topic) => topic.startsWith("events:"))) {
+            full += 1;
+            at.push(performance.now());
+            if (full === 1) return first();
+          }
+          stream = eventStream();
+          return stream.response;
+        },
+      },
+    });
+    await page().findByTestId("analytics", {}, LOADED);
+    await waitFor(() => expect(full).toBe(2), RECONNECTED);
+    await page().findByText("Live", {}, LOADED);
+    await waitFor(() => expect(banReads(api.calls)).toBeGreaterThan(0), LOADED);
+    const before = banReads(api.calls);
+    stream.send("ban", { id: "b1" }, "e1:1");
+    await waitFor(() => expect(banReads(api.calls)).toBe(before + 1), LOADED);
+    stream.end();
+    return at[1] - at[0];
+  }
+
+  it("a 429 waits for its Retry-After, reconnects and receives an event", async () => {
+    const waited = await reconnectsAfter(
+      () =>
+        new Response(JSON.stringify({ status: 429, code: "rate_limited" }), {
+          status: 429,
+          headers: {
+            "content-type": "application/problem+json",
+            "retry-after": "1",
+          },
+        }),
+    );
+    // Its 1 s, not the backoff's jittered 0.5 to 1 s.
+    expect(waited).toBeGreaterThanOrEqual(950);
+  });
+
+  it("a 503 reconnects with backoff and receives an event", async () => {
+    await reconnectsAfter(
+      () =>
+        new Response(JSON.stringify({ status: 503, code: "unavailable" }), {
+          status: 503,
+          headers: { "content-type": "application/problem+json" },
+        }),
+    );
+  });
+
+  it("a network failure reconnects and receives an event", async () => {
+    await reconnectsAfter(() => {
+      throw new TypeError("Failed to fetch");
+    });
+  });
+
+  for (const status of [401, 403]) {
+    it(`a ${status} still ends it: no second request, and the badge says refused`, async () => {
+      const { api } = renderApp({
+        live: true,
+        routes: { "GET /live": problem(status, "refused") },
+      });
+      await page().findByTestId("analytics", {}, LOADED);
+      const badge = await page().findByText("Polling 15s", {}, LOADED);
+      await waitFor(
+        () =>
+          expect(
+            badge.closest("[title]")?.getAttribute("title") ?? "",
+          ).toContain("refused"),
+        LOADED,
+      );
+      // One request per topic set the panels asked for, never a retry of one.
+      const sets = new Set(
+        api.calls
+          .filter((call) => call.path === "/live")
+          .map((call) => topicsOf(call).join(",")),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+      const lives = api.calls.filter((call) => call.path === "/live");
+      expect(lives.length).toBe(sets.size);
+    });
+  }
 });

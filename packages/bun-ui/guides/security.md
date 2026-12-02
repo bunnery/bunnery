@@ -424,6 +424,20 @@ header's badge says **Live**, **Connecting…**, **Reconnecting…**, or
 **Polling 15s** when the stream is refused or off: the screen then refreshes
 every 15 seconds.
 
+- **What reconnects and what ends it.** A `429` (the API allows an operator
+  5 live connections) waits for its `Retry-After`; a `5xx` or a lost
+  connection waits 1 second, doubling up to 30, jittered. Each reconnects
+  and the badge reads **Reconnecting…** meanwhile, with the status in its
+  title. A `401` or `403` ends the stream: **Polling 15s**, "refused".
+- **A page the browser hides gives its stream back.** On `pagehide` (the
+  operator follows a link out, or the browser keeps the page in its
+  back/forward cache) the stream closes at once, and with it the
+  operator's live connection on the API, so pages left behind never use up
+  the 5. A page restored from that cache (`pageshow`) opens it again for
+  the same topics, resuming with `Last-Event-ID` after the last event it
+  saw. Mounted in your page with `mountSecurityUi()`, the UI does this
+  itself; nothing to call.
+
 ## Step-up
 
 An action the API answers `401 step_up_required` opens the problem's

@@ -637,7 +637,10 @@ the UI's own page needs are accepted and ignored.
 - **Keyboard shortcuts** act only when the key is pressed inside the UI.
 - **The live updates** of the security UI read through `headers()`; the jobs
   UI's are a WebSocket, which cannot carry headers, so it authenticates by
-  cookie.
+  cookie. The security UI's stream reconnects after a `429`, a `5xx` or a
+  lost connection, and gives its connection back when the page is hidden
+  (`pagehide`, the back/forward cache), reopening it when the page comes
+  back ([Live updates](guides/security.md#live-updates)).
 - **React is bundled in** (any page, React or not, any React version).
 - **Your bundler owns its splitting.** The module's lazy screens are plain
   `import()`s, with no preload table of the package's own: re-bundled, your
