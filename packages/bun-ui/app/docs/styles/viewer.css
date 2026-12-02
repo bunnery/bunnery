@@ -2,5 +2,5 @@
    `.app-main` gives its screens. Its own rule beside the kit's base styles
    (`app/kit/styles/base.css`), imported right after them. */
 .docs-viewer {
-  padding: var(--space-5);
+  padding: var(--gutter);
 }

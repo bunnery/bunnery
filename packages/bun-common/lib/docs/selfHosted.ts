@@ -94,6 +94,12 @@ export interface SelfHostedLayout {
   scope?: "content" | "page";
   /** The content's width cap in CSS pixels, an integer of at least 320. Default: 1400. */
   maxWidth?: number;
+  /**
+   * How tightly tables and lists are set: `"compact"` (default, 32 px rows)
+   * or `"comfortable"` (40 px). Needs the first bun-ui after 3.3.0; an
+   * older one refuses it as an unknown key.
+   */
+  density?: "compact" | "comfortable";
 }
 
 /** A viewer page's own options (the `{ name, ...options }` pass-through). */
@@ -202,6 +208,8 @@ interface HostedLayout {
   readonly scope: "content" | "page";
   /** The width cap in CSS pixels. */
   readonly maxWidth: number;
+  /** How tightly tables and lists are set; absent from a bun-ui without it. */
+  readonly density?: "compact" | "comfortable";
 }
 
 /** A checked theme (the peer's `ResolvedUiTheme`, mirrored). */

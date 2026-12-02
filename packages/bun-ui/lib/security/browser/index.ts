@@ -7,6 +7,7 @@ export type { SecurityUiConfig, UiTheme } from "./config";
 export { SECURITY_UI_CONFIG_ELEMENT_ID } from "./config";
 export type {
   UiAlign,
+  UiDensity,
   UiLayout,
   UiLayoutScope,
 } from "../../kit/browser/shared";

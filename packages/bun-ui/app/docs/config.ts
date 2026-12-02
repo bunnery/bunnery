@@ -61,10 +61,17 @@ export function parseDocsUiConfig(value: unknown): DocsUiConfig {
   }
   // Missing in a shell from a host that mirrors the config without it (an
   // older bun-common's docsRouter): the default layout.
-  const layout = value.layout === undefined ? DEFAULT_UI_LAYOUT : value.layout;
+  // A layout from before `density` (an older server, or a host mirroring the
+  // config without it): compact, the default.
+  const layout =
+    value.layout === undefined
+      ? DEFAULT_UI_LAYOUT
+      : isRecord(value.layout) && value.layout.density === undefined
+        ? { ...value.layout, density: DEFAULT_UI_LAYOUT.density }
+        : value.layout;
   if (!isUiLayout(layout)) {
     throw new DocsUiConfigError(
-      `The UI configuration's "layout" must be { align, scope, maxWidth }.`,
+      `The UI configuration's "layout" must be { align, scope, maxWidth, density }.`,
     );
   }
   // Missing in a shell from before the option existed, or from a host that

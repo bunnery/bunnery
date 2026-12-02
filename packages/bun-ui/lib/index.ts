@@ -22,6 +22,7 @@ export {
 } from "./kit/browser/shared";
 export type {
   UiAlign,
+  UiDensity,
   UiColorToken,
   UiLayout,
   UiLayoutOptions,

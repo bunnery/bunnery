@@ -12,6 +12,7 @@ export {
 } from "./config";
 export type {
   UiAlign,
+  UiDensity,
   UiLayout,
   UiLayoutScope,
 } from "../../kit/browser/shared";

@@ -156,6 +156,7 @@ export function configLayout(options: MountOptions): UiLayout {
     scope: layout.scope,
     maxWidth:
       layout.maxWidth === "none" ? DEFAULT_UI_LAYOUT.maxWidth : layout.maxWidth,
+    density: layout.density,
   };
 }
 

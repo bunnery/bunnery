@@ -3581,8 +3581,11 @@ app.use(
   `"light"` or `"dark"`, or `{ mode?, light?, dark? }` with your own colours
   by token, which needs bun-ui 3.2.0 or later; see bun-ui's
   [Colour themes](https://github.com/kingsloob1/bun-node/tree/develop/packages/bun-ui#colour-themes)),
-  `layout` (`{ align?, scope?, maxWidth? }`: where the content sits on a wide
-  screen, centred by default; needs bun-ui 3.3.0 or later, see bun-ui's
+  `layout` (`{ align?, scope?, maxWidth?, density? }`: where the content sits
+  on a wide screen, centred by default, and how tightly tables are set,
+  `"compact"` by default or `"comfortable"`; needs bun-ui 3.3.0 or later,
+  and `density` the first bun-ui after 3.3.0, which an older one refuses as
+  an unknown key; see bun-ui's
   [Layout](https://github.com/kingsloob1/bun-node/tree/develop/packages/bun-ui#layout)),
   `extensions` (the extension prefixes it reads) and
   `csrfHeader` (the header its try-it panel adds on mutations, or `false`).

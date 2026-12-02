@@ -15,6 +15,8 @@ import type { ReactNode } from "react";
 import type { Section } from "./nav";
 import { useUiConfig } from "../context";
 import { LiveStatus } from "../live/LiveStatus";
+import { AppNav, MenuButton, NavLabel } from "../../kit/components/AppNav";
+import { useNavDrawer } from "../../kit/hooks/useNavDrawer";
 import { FrameBar } from "../../kit/components/FrameBar";
 import { Link } from "../router";
 import { ScopePicker } from "../scope/ScopePicker";
@@ -104,6 +106,38 @@ export function Layout({ nav, query, children }: LayoutProps) {
       </div>
     );
   }
+  return <FullShell {...{ nav, query, children }} />;
+}
+
+/** Each section's icon in the nav: SVG path data in a 24 × 24 box (the kit's `NavIcon`). */
+const SECTION_ICONS: Record<Section["id"], string> = {
+  analytics: "M3 20h18 M6 20v-7 M11 20V5 M16 20v-10",
+  services: "M4 4h16v6H4z M4 14h16v6H4z M8 7h.01 M8 17h.01",
+  policies: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z",
+  rules: "M3 5h18l-7 8v6l-4-2v-4z",
+  lists: "M9 6h12 M9 12h12 M9 18h12 M4 6h.01 M4 12h.01 M4 18h.01",
+  bans: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M5.6 5.6l12.8 12.8",
+  events: "M3 12h4l3-8 4 16 3-8h4",
+  audit: "M7 3h8l4 4v14H7z M15 3v4h4 M10 12h6 M10 16h6",
+  approvals: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M8 12l3 3 5-6",
+  agents:
+    "M7 7h10v10H7z M10 3v4 M14 3v4 M10 17v4 M14 17v4 M3 10h4 M3 14h4 M17 10h4 M17 14h4",
+  alerts: "M6 16v-5a6 6 0 1 1 12 0v5l2 2H4z M10 20a2 2 0 0 0 4 0",
+  api: "M4 5h6a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4z M20 5h-6a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h6z",
+};
+
+/** The full shell: the header, and the side nav (a rail, or a drawer on a phone, `AppNav`). */
+function FullShell({ nav, query, children }: LayoutProps) {
+  const config = useUiConfig();
+  const drawer = useNavDrawer();
+  // On a phone the scope and the theme move into the drawer; the header
+  // keeps the brand, the operator and the live status on one row.
+  const tools = (
+    <>
+      <ScopePicker />
+      <ThemeToggle />
+    </>
+  );
   return (
     <div
       className="app"
@@ -112,25 +146,27 @@ export function Layout({ nav, query, children }: LayoutProps) {
     >
       <SkipLink />
       <header className="app-header">
+        <MenuButton drawer={drawer} />
         <Link
           to={`/${query}`}
           className="app-brand"
         >
           {config.title}
         </Link>
-        <ScopePicker />
+        {!drawer.phone && <ScopePicker />}
         <div className="app-header-end">
           <OperatorBadge />
           <BreakGlassBadge />
           <LiveStatus />
-          <ThemeToggle />
+          {!drawer.phone && <ThemeToggle />}
         </div>
       </header>
       <div className="app-body">
-        <nav
-          className="app-nav"
-          aria-label="Sections"
-          data-testid="nav"
+        <AppNav
+          drawer={drawer}
+          label="Sections"
+          testId="nav"
+          tools={drawer.phone ? tools : undefined}
         >
           <ul>
             {nav.map((section) => (
@@ -139,13 +175,16 @@ export function Layout({ nav, query, children }: LayoutProps) {
                   to={`${section.path}${query}`}
                   activeMatch={section.path === "/" ? "exact" : "prefix"}
                   className="app-nav-link"
+                  title={section.label}
                 >
-                  {section.label}
+                  <NavLabel icon={SECTION_ICONS[section.id]}>
+                    {section.label}
+                  </NavLabel>
                 </Link>
               </li>
             ))}
           </ul>
-        </nav>
+        </AppNav>
         <Main>{children}</Main>
       </div>
     </div>

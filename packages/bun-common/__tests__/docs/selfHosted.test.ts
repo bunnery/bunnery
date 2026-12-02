@@ -110,7 +110,12 @@ describe("the self-hosted viewer", () => {
       csrfHeader: "x-csrf",
       extensions: ["x-acme"],
       theme: "dark",
-      layout: { align: "center", scope: "content", maxWidth: 1400 },
+      layout: {
+        align: "center",
+        scope: "content",
+        maxWidth: 1400,
+        density: "compact",
+      },
     });
   });
 
@@ -321,7 +326,7 @@ describe("the self-hosted viewer", () => {
     const root = mounted({
       openapi: {
         name: "self-hosted",
-        layout: { align: "right", maxWidth: 1100 },
+        layout: { align: "right", maxWidth: 1100, density: "comfortable" },
       },
       asyncapi: "self-hosted",
     });
@@ -330,6 +335,7 @@ describe("the self-hosted viewer", () => {
       align: "right",
       scope: "content",
       maxWidth: 1100,
+      density: "comfortable",
     });
     // Nothing served for it: no stylesheet, the same strict CSP.
     expect(html).not.toContain("theme-");
@@ -341,6 +347,7 @@ describe("the self-hosted viewer", () => {
       align: "center",
       scope: "content",
       maxWidth: 1400,
+      density: "compact",
     });
   });
 

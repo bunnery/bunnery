@@ -21,6 +21,7 @@ export {
 export type { DocsUiConfig, DocsUiTheme } from "./browser/config";
 export type {
   UiAlign,
+  UiDensity,
   UiColorToken,
   UiLayout,
   UiLayoutOptions,

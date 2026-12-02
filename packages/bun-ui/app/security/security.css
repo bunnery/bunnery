@@ -177,3 +177,13 @@
   margin: 0;
   font-size: var(--text-md);
 }
+
+/* In the nav drawer on a phone (the kit's AppNav), the scope picker stacks. */
+.app-nav-tools .scope-picker {
+  flex-wrap: wrap;
+}
+
+.app-nav-tools .scope-picker .input {
+  flex: 1 1 100%;
+  min-width: 0;
+}

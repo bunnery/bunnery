@@ -48,6 +48,7 @@ for (const [name, make, shellOf, ConfigError] of UIS) {
         align: "center",
         scope: "content",
         maxWidth: 1400,
+        density: "compact",
       });
       const { shell } = await shellOf(ui.router, "/");
       expect((shell.config as { layout: unknown }).layout).toEqual(
@@ -61,6 +62,7 @@ for (const [name, make, shellOf, ConfigError] of UIS) {
         align: "right",
         scope: "page",
         maxWidth: 1400,
+        density: "compact",
       });
       expect(Object.isFrozen(ui.config.layout)).toBe(true);
       const { shell } = await shellOf(ui.router, "/");
@@ -68,13 +70,30 @@ for (const [name, make, shellOf, ConfigError] of UIS) {
         align: "right",
         scope: "page",
         maxWidth: 1400,
+        density: "compact",
       });
+    });
+
+    it('takes density "comfortable" and hands it to the browser', async () => {
+      const ui = make({ layout: { density: "comfortable" } });
+      expect(ui.config.layout).toEqual({
+        align: "center",
+        scope: "content",
+        maxWidth: 1400,
+        density: "comfortable",
+      });
+      const { shell } = await shellOf(ui.router, "/");
+      expect(
+        (shell.config as { layout: { density: string } }).layout.density,
+      ).toBe("comfortable");
     });
 
     it("adds no stylesheet and leaves the CSP as it is (control: no layout)", async () => {
       const plain = await shellOf(make().router, "/");
       const laid = await shellOf(
-        make({ layout: { align: "left", maxWidth: 900 } }).router,
+        make({
+          layout: { align: "left", maxWidth: 900, density: "comfortable" },
+        }).router,
         "/",
       );
       expect(laid.shell.styles).toEqual(plain.shell.styles);
@@ -93,6 +112,7 @@ for (const [name, make, shellOf, ConfigError] of UIS) {
         [{ scope: "nav" }, "layout.scope must be"],
         [{ maxWidth: 100 }, "layout.maxWidth must be"],
         [{ width: 1200 }, 'layout: unknown key "width"'],
+        [{ density: "cosy" }, "layout.density must be"],
       ] as const) {
         expect(() => make({ layout })).toThrow(ConfigError);
         expect(() => make({ layout })).toThrow(message);

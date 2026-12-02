@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
+import type { NavDrawer } from "../../kit/hooks/useNavDrawer";
 import type { NavItem } from "./nav";
+import { AppNav, MenuButton, NavLabel } from "../../kit/components/AppNav";
+import { useNavDrawer } from "../../kit/hooks/useNavDrawer";
 import { Chip } from "../../kit/components/Badge";
 import { FrameBar } from "../../kit/components/FrameBar";
 import { useUiConfig } from "../context";
@@ -17,58 +20,99 @@ export interface LayoutProps {
   children: ReactNode;
 }
 
-/** The header: brand, namespace/driver/mode chips, live status, theme toggle. */
-export function Header() {
-  const config = useUiConfig();
+/** The namespace, driver and mode chips. */
+function Chips() {
   const meta = useMeta();
   return (
+    <div
+      className="app-chips"
+      aria-label="API"
+    >
+      <Chip
+        label="namespace"
+        value={meta.namespace}
+      />
+      <Chip
+        label="driver"
+        value={meta.driver.name}
+      />
+      <Chip
+        label="mode"
+        value={meta.mode}
+      />
+      {meta.readOnly && (
+        <Chip
+          label="read-only"
+          value="yes"
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * The header: the menu button (phones), brand, namespace/driver/mode chips,
+ * live status, theme toggle. On a phone the chips and the theme move into
+ * the nav drawer, so the header stays one 56 px row.
+ */
+export function Header({ drawer }: { drawer: NavDrawer }) {
+  const config = useUiConfig();
+  return (
     <header className="app-header">
+      <MenuButton drawer={drawer} />
       <Link
         to="/"
         className="app-brand"
       >
         {config.title}
       </Link>
-      <div
-        className="app-chips"
-        aria-label="API"
-      >
-        <Chip
-          label="namespace"
-          value={meta.namespace}
-        />
-        <Chip
-          label="driver"
-          value={meta.driver.name}
-        />
-        <Chip
-          label="mode"
-          value={meta.mode}
-        />
-        {meta.readOnly && (
-          <Chip
-            label="read-only"
-            value="yes"
-          />
-        )}
-      </div>
+      {!drawer.phone && <Chips />}
       <div className="app-header-end">
         <LiveStatus />
-        <ThemeToggle />
+        {!drawer.phone && <ThemeToggle />}
       </div>
     </header>
   );
 }
 
-/** The section nav. */
-export function Sidebar({ nav }: { nav: readonly NavItem[] }) {
+/** Each top-level section's icon in the nav: SVG path data in a 24 × 24 box (the kit's `NavIcon`). */
+const SECTION_ICONS: Partial<Record<NavItem["id"], string>> = {
+  overview: "M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z",
+  queues: "M3 13l3-8h12l3 8v6H3z M3 13h5l1 2h6l1-2h5",
+  workers:
+    "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2.1 2.1 M16.9 16.9 19 19 M5 19l2.1-2.1 M16.9 7.1 19 5",
+  summoning: "M13 2 4 14h7l-1 8 9-12h-7z",
+  providers: "M7 18h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 9.5 4.3 4.3 0 0 0 7 18z",
+  runners: "M7 4l13 8-13 8z",
+  events: "M3 12h4l3-8 4 16 3-8h4",
+  docs: "M4 5h6a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4z M20 5h-6a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h6z",
+};
+
+/** The section nav: a rail, or a drawer on a phone (the kit's `AppNav`). */
+export function Sidebar({
+  nav,
+  drawer,
+}: {
+  /** The entries the caller can use. */
+  nav: readonly NavItem[];
+  /** The drawer the nav is on a phone. */
+  drawer: NavDrawer;
+}) {
   return (
-    <nav
-      className="app-nav"
-      aria-label="Sections"
+    <AppNav
+      drawer={drawer}
+      label="Sections"
+      tools={
+        drawer.phone ? (
+          <>
+            <Chips />
+            <ThemeToggle />
+          </>
+        ) : undefined
+      }
     >
       <NavList items={nav} />
-    </nav>
+    </AppNav>
   );
 }
 
@@ -94,8 +138,11 @@ function NavList({
             to={item.to}
             activeMatch={item.children?.length ? "exact" : "prefix"}
             className="app-nav-link"
+            title={item.label}
           >
-            {item.label}
+            <NavLabel icon={nested ? undefined : SECTION_ICONS[item.id]}>
+              {item.label}
+            </NavLabel>
           </Link>
           {item.children?.length ? (
             <NavList
@@ -155,23 +202,7 @@ function Main({ children }: { children: ReactNode }) {
  */
 export function Layout({ nav, children }: LayoutProps) {
   const { shell } = useUiConfig();
-  if (shell === "full") {
-    return (
-      <div
-        className="app"
-        data-shell="full"
-        data-testid="app-ready"
-      >
-        <SkipLink />
-        <Header />
-        <div className="app-body">
-          <Sidebar nav={nav} />
-          <Main>{children}</Main>
-        </div>
-        <KeyboardShortcuts />
-      </div>
-    );
-  }
+  if (shell === "full") return <FullShell nav={nav}>{children}</FullShell>;
   return (
     <div
       className="app"
@@ -198,6 +229,29 @@ export function Layout({ nav, children }: LayoutProps) {
         </>
       )}
       <Main>{children}</Main>
+      <KeyboardShortcuts />
+    </div>
+  );
+}
+
+/** The full shell: skip link, header, the section nav and the screen. */
+function FullShell({ nav, children }: LayoutProps) {
+  const drawer = useNavDrawer();
+  return (
+    <div
+      className="app"
+      data-shell="full"
+      data-testid="app-ready"
+    >
+      <SkipLink />
+      <Header drawer={drawer} />
+      <div className="app-body">
+        <Sidebar
+          nav={nav}
+          drawer={drawer}
+        />
+        <Main>{children}</Main>
+      </div>
       <KeyboardShortcuts />
     </div>
   );

@@ -9,6 +9,7 @@
 import type { RouterHandler } from "@kingsleyweb/bun-common";
 import type {
   UiAlign,
+  UiDensity,
   UiLayout,
   UiLayoutScope,
   UiTheme,
@@ -82,7 +83,7 @@ export function resolveTheme(value: unknown, fail: ConfigFail): UiTheme {
 }
 
 /** The keys of the `layout` option, in the order its messages list them. */
-const LAYOUT_KEYS = ["align", "scope", "maxWidth"] as const;
+const LAYOUT_KEYS = ["align", "scope", "maxWidth", "density"] as const;
 
 /** Every `layout.align`. */
 const ALIGNS: readonly UiAlign[] = ["left", "center", "right"];
@@ -90,9 +91,12 @@ const ALIGNS: readonly UiAlign[] = ["left", "center", "right"];
 /** Every `layout.scope`. */
 const SCOPES: readonly UiLayoutScope[] = ["content", "page"];
 
+/** Every `layout.density`. */
+const DENSITIES: readonly UiDensity[] = ["compact", "comfortable"];
+
 /**
  * Validates the `layout` option (#785): unset, or an object of `align`,
- * `scope` and `maxWidth`, each defaulting to {@link DEFAULT_UI_LAYOUT}'s when
+ * `scope`, `maxWidth` and `density`, each defaulting to {@link DEFAULT_UI_LAYOUT}'s when
  * left out (`undefined`; an explicit `null` is refused).
  * `what` names the option in the message (bun-common's self-hosted viewer
  * prefixes its document's name).
@@ -104,9 +108,12 @@ export function resolveLayout(
 ): UiLayout {
   if (value === undefined) return { ...DEFAULT_UI_LAYOUT };
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw fail(`${what} must be an object of { align?, scope?, maxWidth? }`, {
-      value,
-    });
+    throw fail(
+      `${what} must be an object of { align?, scope?, maxWidth?, density? }`,
+      {
+        value,
+      },
+    );
   }
   const given = value as Record<string, unknown>;
   const unknown = Object.keys(given).filter(
@@ -144,10 +151,18 @@ export function resolveLayout(
       { value: given.maxWidth },
     );
   }
+  const density =
+    given.density === undefined ? DEFAULT_UI_LAYOUT.density : given.density;
+  if (!DENSITIES.includes(density as UiDensity)) {
+    throw fail(`${what}.density must be "compact" or "comfortable"`, {
+      value: given.density,
+    });
+  }
   return {
     align: align as UiAlign,
     scope: scope as UiLayoutScope,
     maxWidth,
+    density: density as UiDensity,
   };
 }
 
