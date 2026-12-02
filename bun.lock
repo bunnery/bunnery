@@ -26,6 +26,7 @@
       "devDependencies": {
         "@better-auth/core": "1.7.27",
         "@better-auth/test-utils": "1.7.27",
+        "@kingsleyweb/bun-cache": "workspace:^",
         "@kingsleyweb/bun-client": "workspace:^",
         "@kingsleyweb/bun-jobs": "workspace:^",
         "@kingsleyweb/bun-security": "workspace:^",
@@ -38,6 +39,7 @@
       },
       "peerDependencies": {
         "@better-auth/core": ">=1.7.8 <2",
+        "@kingsleyweb/bun-cache": "workspace:^",
         "@kingsleyweb/bun-client": "workspace:^",
         "@kingsleyweb/bun-jobs": "workspace:^",
         "@kingsleyweb/bun-security": "workspace:^",
@@ -47,6 +49,7 @@
         "typescript": "^5.9.3 || ^6.0.0",
       },
       "optionalPeers": [
+        "@kingsleyweb/bun-cache",
         "@kingsleyweb/bun-client",
         "@kingsleyweb/bun-jobs",
         "@kingsleyweb/bun-security",
