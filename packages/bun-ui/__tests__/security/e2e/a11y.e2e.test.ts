@@ -20,45 +20,11 @@ import {
   FOCUSED,
   PLANT,
 } from "./a11yChecks";
-import { chromePath, DIALOG, ok, startHost, suiteName } from "./harness";
+import { chromePath, DIALOG, startHost, suiteName } from "./harness";
+import { screenPath, SCREENS, seedScreens, showScreen } from "./screens";
 
 /** How many Tab presses each screen's focus walk takes at most. */
 const TABS = 30;
-
-/** Every screen, by path (`:ban`, `:approval`, `:rule` and `:channel` filled in once seeded). */
-const SCREENS = [
-  "/",
-  "/services",
-  "/services/new",
-  "/groups",
-  "/policies?scope=global",
-  "/policies/versions?scope=global",
-  "/rules?scope=global",
-  "/rules/new?scope=global",
-  "/rules/test?scope=service%3Acheckout",
-  "/lists?scope=global",
-  "/lists/new?scope=global",
-  "/bans",
-  "/bans/new",
-  "/bans/:ban",
-  "/bans/auto",
-  "/events",
-  "/audit",
-  "/audit/1",
-  "/approvals",
-  "/approvals/:approval",
-  "/agents",
-  "/agents/new",
-  "/agents/checkout-1",
-  "/alerts",
-  "/alerts/rules",
-  "/alerts/rules/:rule",
-  "/alerts/channels",
-  "/alerts/channels/:channel",
-  "/alerts/deliveries",
-  "/alerts/dead-letters",
-  "/api",
-] as const;
 
 describe.skipIf(chromePath === undefined)(
   suiteName("security UI accessibility and layout in Chrome"),
@@ -67,24 +33,10 @@ describe.skipIf(chromePath === undefined)(
     const ids: Record<string, string> = {};
 
     /** A screen's path with the seeded ids. */
-    const pathOf = (screen: string) =>
-      screen.replace(
-        /:(ban|approval|rule|channel)\b/,
-        (_, key: string) => ids[key]!,
-      );
+    const pathOf = (screen: string) => screenPath(screen, ids);
 
-    /** Opens `path` and waits for its heading, then for its reads to settle. */
-    async function show(path: string) {
-      await host.open(path, "main h1");
-      await host.evaluate(`new Promise((resolve) => {
-        const deadline = Date.now() + 5000;
-        const check = () => {
-          if (!document.querySelector("main .spinner, main [aria-busy=true]") || Date.now() > deadline) return resolve(true);
-          setTimeout(check, 50);
-        };
-        setTimeout(check, 150);
-      })`);
-    }
+    /** Opens `path` and lets it settle. */
+    const show = (path: string) => showScreen(host, path);
 
     /** The focus walk: Tab through the screen, each stop's indicator and order. */
     async function walkFocus(): Promise<string[]> {
@@ -121,146 +73,7 @@ describe.skipIf(chromePath === undefined)(
           [375, 812],
         ],
       });
-      const { call } = host;
-      ok(
-        await call("POST", "/groups", { id: "payments", name: "Payments" }),
-        "seed 1",
-      );
-      ok(
-        await call(
-          "POST",
-          "/services",
-          {
-            id: "checkout",
-            name: "Checkout",
-            groups: ["payments"],
-          },
-          "alice",
-          true,
-        ),
-        "seed 2",
-      );
-      ok(
-        await call("PUT", "/policies/global/draft", {
-          policy: {
-            lists: [
-              { ip: "198.51.100.0/24", action: "block", reason: "scanners" },
-            ],
-            requestRules: {
-              rules: [
-                {
-                  id: "no-admin",
-                  when: { path: { prefix: "/admin" } },
-                  action: "block",
-                  mode: "dryRun",
-                },
-              ],
-            },
-          },
-          revision: null,
-        }),
-        "seed 3",
-      );
-      ok(
-        await call(
-          "POST",
-          "/policies/global/publish",
-          { expectedHead: null },
-          "alice",
-          true,
-        ),
-        "seed 4",
-      );
-      // A dangerous change waits for the other operator: an approval.
-      const head = ok(await call("GET", "/policies/global"), "seed 5").body.head
-        .id;
-      ok(
-        await call("PUT", "/policies/global/draft", {
-          policy: {
-            lists: [
-              { ip: "203.0.113.0/24", action: "allow", reason: "partner" },
-            ],
-          },
-          revision: null,
-        }),
-        "seed 6",
-      );
-      const opened = ok(
-        await call(
-          "POST",
-          "/policies/global/publish",
-          { expectedHead: head },
-          "alice",
-          true,
-        ),
-        "seed 7",
-      );
-      ids.approval = opened.body.id;
-      const ban = ok(
-        await call("POST", "/bans", {
-          ip: "192.0.2.44",
-          reason: "credential stuffing",
-        }),
-        "seed 8",
-      );
-      ids.ban = ban.body.ban?.id ?? ban.body.id;
-      ok(
-        await call(
-          "POST",
-          "/agents",
-          { id: "checkout-1", service: "checkout" },
-          "alice",
-          true,
-        ),
-        "seed 9",
-      );
-      const channel = ok(
-        await call(
-          "POST",
-          "/alerts/channels",
-          {
-            id: "ops",
-            name: "Ops",
-            type: "webhook",
-            url: `${host.origin}/hook`,
-          },
-          "alice",
-          true,
-        ),
-        "seed 10",
-      );
-      ids.channel = channel.body.channel.id;
-      ok(
-        await call("PUT", "/alerts/rules/storm", {
-          title: "Ban storm",
-          scope: "global",
-          severity: "warning",
-          condition: { type: "banStorm", windowMs: 600_000, value: 50 },
-          channels: ["ops"],
-          revision: null,
-        }),
-        "seed 11",
-      );
-      ids.rule = "storm";
-      await host.api.plane.store.appendEvents!("seed", [
-        {
-          id: "ev1",
-          at: Date.now() - 60_000,
-          service: "checkout",
-          action: "block",
-          route: "GET /admin",
-          subjects: { ip: "192.0.2.44" },
-          sample: {
-            method: "GET",
-            path: "/admin",
-            headers: { "user-agent": "curl" },
-          },
-        },
-      ]);
-      for (const [key, value] of Object.entries(ids)) {
-        if (typeof value !== "string" || value === "")
-          throw new Error(`no seeded ${key}`);
-      }
+      Object.assign(ids, await seedScreens(host));
     }, 120_000);
 
     afterAll(async () => {
