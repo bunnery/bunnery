@@ -289,6 +289,38 @@ function isAnyObject(type: TsType): boolean {
   );
 }
 
+/**
+ * Whether `type` names a component's type anywhere inside it: a `ref` with no
+ * type arguments, the only kind {@link convertRef} makes (every other `ref`
+ * here is `Record<…>`). Such a type, under a component's alias, may lead back
+ * to that alias.
+ */
+function namesComponent(type: TsType): boolean {
+  switch (type.kind) {
+    case "ref":
+      return type.args === undefined
+        ? true
+        : type.args.some((arg) => namesComponent(arg));
+    case "object":
+      return (
+        type.members.some((member) => namesComponent(member.type)) ||
+        (type.index !== undefined && namesComponent(type.index))
+      );
+    case "array":
+      return namesComponent(type.element);
+    case "tuple":
+      return (
+        type.elements.some((element) => namesComponent(element)) ||
+        (type.rest !== undefined && namesComponent(type.rest))
+      );
+    case "union":
+    case "intersection":
+      return type.members.some((member) => namesComponent(member));
+    default:
+      return false;
+  }
+}
+
 /** A `$ref`: a component's name, or the pointed-at schema inlined. */
 function convertRef(ref: string, walk: Walk, at: string): TsType {
   const component = componentOf(ref);
@@ -490,8 +522,13 @@ function convertObject(
       : { kind: "ref", name: "Record", args: [keyword("string"), UNKNOWN] };
   }
   const values = union(extra);
+  // `Record<string, …>`, unless its values name a component: a component's
+  // alias may then refer to itself through it, which TypeScript rejects as
+  // circular (TS2456, #902), where an index signature is allowed.
   if (members.length === 0)
-    return { kind: "ref", name: "Record", args: [keyword("string"), values] };
+    return namesComponent(values)
+      ? { kind: "object", members: [], index: values }
+      : { kind: "ref", name: "Record", args: [keyword("string"), values] };
   // Every named property must fit the index signature, so the signature
   // admits their types too (and `undefined` for an optional one).
   const index = union([

@@ -12429,8 +12429,12 @@ export interface Routes {
         group: string;
         policyVersions: string[];
         policy: SecurityPolicy;
-        origins: Record<string, Schema12>;
-        locked: Record<string, Schema12>;
+        origins: {
+          [key: string]: Schema12;
+        };
+        locked: {
+          [key: string]: Schema12;
+        };
       };
       400: {
         type: string;
@@ -19700,8 +19704,12 @@ export interface Routes {
         service: string;
         policyVersions: string[];
         policy: SecurityPolicy;
-        origins: Record<string, Schema12>;
-        locked: Record<string, Schema12>;
+        origins: {
+          [key: string]: Schema12;
+        };
+        locked: {
+          [key: string]: Schema12;
+        };
       };
       400: {
         type: string;

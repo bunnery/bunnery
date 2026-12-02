@@ -95,6 +95,46 @@ describe("keywords that make a type", () => {
       { type: "object", patternProperties: { "^x": { type: "boolean" } } },
       "Record<string, boolean>",
     ],
+    // Values naming a component: an index signature, which a component's
+    // alias may recurse through where `Record<…>` is circular (TS2456, #902).
+    [
+      {
+        type: "object",
+        additionalProperties: { $ref: "#/components/schemas/Node" },
+      },
+      "{\n  [key: string]: Node;\n}",
+    ],
+    [
+      {
+        type: "object",
+        additionalProperties: {
+          type: "array",
+          items: { $ref: "#/components/schemas/User" },
+        },
+      },
+      "{\n  [key: string]: User[];\n}",
+    ],
+    [
+      {
+        type: "object",
+        patternProperties: {
+          "^x": {
+            anyOf: [{ $ref: "#/components/schemas/Node" }, { type: "null" }],
+          },
+        },
+      },
+      "{\n  [key: string]: Node | null;\n}",
+    ],
+    [
+      {
+        type: "object",
+        additionalProperties: {
+          type: "object",
+          additionalProperties: { type: "number" },
+        },
+      },
+      "Record<string, Record<string, number>>",
+    ],
     [
       {
         type: "object",

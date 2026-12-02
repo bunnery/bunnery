@@ -479,7 +479,7 @@ export const manifest = {
 | `type: [a, b]`, or `nullable: true` (3.0) | `A \| B`, `T \| null` |
 | `enum`, `const` | a union of literals, a literal |
 | `properties` with `required` | an object, optional keys with `?`; a `required` key with no schema is `unknown` |
-| `additionalProperties`/`patternProperties` | `Record<string, T>`; beside properties, an index signature admitting theirs too |
+| `additionalProperties`/`patternProperties` | `Record<string, T>`, or `{ [key: string]: T }` when `T` names a component, so a component can recur through it (`Record` would be circular, TS2456); beside properties, an index signature admitting theirs too |
 | `additionalProperties: false`, alone | `Record<string, never>` |
 | `type: object`, alone | `Record<string, unknown>` |
 | `items` | `T[]`; none is `unknown[]` |

@@ -347,8 +347,32 @@
           "labels": {
             "type": "object",
             "additionalProperties": { "type": "string" }
+          },
+          "extra": { "$ref": "#/components/schemas/Json" },
+          "subtrees": {
+            "type": "object",
+            "additionalProperties": { "$ref": "#/components/schemas/Tree" }
           }
         }
+      },
+      "Json": {
+        "description": "Any JSON value, as zod's `z.json()` emits it (#902).",
+        "anyOf": [
+          { "type": "string" },
+          { "type": "number" },
+          { "type": "boolean" },
+          { "type": "null" },
+          { "type": "array", "items": { "$ref": "#/components/schemas/Json" } },
+          {
+            "type": "object",
+            "additionalProperties": { "$ref": "#/components/schemas/Json" }
+          }
+        ]
+      },
+      "Index": {
+        "description": "A map of itself (#902).",
+        "type": "object",
+        "additionalProperties": { "$ref": "#/components/schemas/Index" }
       },
       "Pet": {
         "allOf": [
