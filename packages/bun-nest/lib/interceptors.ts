@@ -330,8 +330,45 @@ function nestMergesLimits(): boolean {
   );
 }
 
-/** `require` from this file, for the one capability probe below. */
+/** `require` from this file, for the capability probes below. */
 const requireFromHere = createRequire(import.meta.url);
+
+/** Whether the installed Nest drops a route's nil upload options; read once. */
+let dropsNilUploadOptions: boolean | undefined;
+
+/**
+ * Whether the installed Nest's platform-express drops a route's upload
+ * option that is `null` or `undefined` before merging it over the module's
+ * (`withoutNil` in `mergeMulterOptions`): 11.2.10 and later at the top level,
+ * 12.5.0 and later inside `limits` too (#894). That lives in platform-express,
+ * which these interceptors replace, so it is told apart by what the core
+ * shipped beside it in both releases, never by a version string:
+ * `@nestjs/core/helpers/assert-enhancer.js`, which 11.2.9 and 12.4.2 lack.
+ * Inside `limits` it applies only where `limits` is merged key by key, Nest
+ * 12 ({@link nestMergesLimits}), so 12.0–12.4 and 11 keep a nil limit.
+ */
+export function nestDropsNilUploadOptions(): boolean {
+  if (dropsNilUploadOptions === undefined) {
+    try {
+      const helpers = requireFromHere(
+        "@nestjs/core/helpers/assert-enhancer.js",
+      ) as { assertEnhancer?: unknown };
+      dropsNilUploadOptions = typeof helpers.assertEnhancer === "function";
+    } catch {
+      dropsNilUploadOptions = false;
+    }
+  }
+  return dropsNilUploadOptions;
+}
+
+/** `options` without its `null` and `undefined` values, as platform-express's `withoutNil`. */
+function withoutNil<T extends object>(options: T): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(options).filter(
+      ([, value]) => value !== null && value !== undefined,
+    ),
+  ) as Partial<T>;
+}
 
 /** The installed Nest's `isRejectedByPipes`; `null` once known to be absent. */
 let rejectedByPipes: ((request: unknown) => boolean) | null | undefined;
@@ -390,7 +427,10 @@ export function nestRouteDestReplacesStorage(): boolean {
  * interceptor's own, as `@nestjs/platform-express`'s `mergeMulterOptions`
  * (`multer/multer.utils.js`) does on the installed Nest:
  *
- * - every key of the interceptor's options wins over the module's;
+ * - every key of the interceptor's options wins over the module's; from
+ *   Nest 11.2.10 and 12.5.0 one set to `null` or `undefined` keeps the
+ *   module's, inside `limits` too on 12.5.0 and later
+ *   ({@link nestDropsNilUploadOptions});
  * - on Nest 12, `limits` is merged key by key when both sides give a plain
  *   object (nestjs/nest #17818), so a route's `fileSize` keeps the module's
  *   `files`. On Nest 11 the route's `limits` replaces the module's whole, as
@@ -413,7 +453,12 @@ export function mergeUploadOptions(
   moduleOptions: MulterModuleOptions = {},
   localOptions: MulterModuleOptions = {},
 ): UploadOptions {
-  const merged: Record<string, unknown> = { ...moduleOptions, ...localOptions };
+  // From 11.2.10 and 12.5.0 a route's nil option keeps the module's (#894).
+  const dropNil = nestDropsNilUploadOptions();
+  const merged: Record<string, unknown> = {
+    ...moduleOptions,
+    ...(dropNil ? withoutNil(localOptions) : localOptions),
+  };
   // The interceptor's own, not an upload option (resolveNonMultipart).
   delete merged.nonMultipart;
   if (
@@ -421,7 +466,10 @@ export function mergeUploadOptions(
     isPlainObject(moduleOptions.limits) &&
     isPlainObject(localOptions.limits)
   ) {
-    merged.limits = { ...moduleOptions.limits, ...localOptions.limits };
+    merged.limits = {
+      ...moduleOptions.limits,
+      ...(dropNil ? withoutNil(localOptions.limits) : localOptions.limits),
+    };
   }
   const local = localOptions as {
     dest?: unknown;

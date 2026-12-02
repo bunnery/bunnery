@@ -21,6 +21,7 @@ import {
   FilesInterceptor,
   getMultipartRequest,
   mergeUploadOptions,
+  nestDropsNilUploadOptions,
   nestIsRejectedByPipes,
   nestRouteDestReplacesStorage,
   NoFilesInterceptor,
@@ -434,14 +435,69 @@ describe("mergeUploadOptions: module-level options under the interceptor's, as p
     );
   });
 
-  it("keeps the module's limits when the interceptor gives none, and drops them when it gives `undefined` (a spread)", () => {
+  it("keeps the module's limits when the interceptor gives none; `undefined` drops them before Nest 11.2.10 and 12.5.0 (a spread), keeps them after (#894)", () => {
     expect(
       mergeUploadOptions({ limits: { files: 1 } }, { inflate: false }).limits,
     ).toEqual({ files: 1 });
     expect(
       mergeUploadOptions({ limits: { files: 1 } }, { limits: undefined })
         .limits,
-    ).toBeUndefined();
+    ).toEqual(nestDropsNilUploadOptions() ? { files: 1 } : undefined);
+  });
+
+  it("treats a route's nil option as platform-express on the installed Nest does (#894)", () => {
+    const utils = createRequire(import.meta.url)(
+      "@nestjs/platform-express/multer/multer/multer.utils.js",
+    ) as {
+      mergeMulterOptions?: (
+        a: Record<string, unknown>,
+        b: Record<string, unknown>,
+      ) => Record<string, unknown>;
+    };
+    // The gate reads the core; platform-express's own merge is the reference.
+    const reference = utils.mergeMulterOptions;
+    if (reference !== undefined) {
+      expect(nestDropsNilUploadOptions()).toBe(
+        reference({ dest: "/srv/uploads" }, { dest: undefined }).dest ===
+          "/srv/uploads",
+      );
+    }
+    const module = {
+      dest: "/srv/uploads",
+      limits: { files: 1, fileSize: 100 },
+    };
+    for (const local of [
+      { dest: undefined, limits: { fileSize: undefined } },
+      { dest: null, limits: { fileSize: null, files: 2 } },
+      { limits: undefined },
+    ]) {
+      const { storageType, ...ours }: Record<string, unknown> = {
+        ...mergeUploadOptions(module, local as never),
+      };
+      const expected = reference?.(module, local) ?? { ...module, ...local };
+      // Nest 12.0.0–12.0.3 merge shallowly in platform-express, key by key here.
+      if (reference || !NEST_12) {
+        expect([local, ours]).toEqual([local, expected]);
+      }
+      // Where the module's dest survives, the upload goes to disk.
+      expect(storageType).toBe(
+        ours.dest === "/srv/uploads" ? "disk" : "memory",
+      );
+    }
+  });
+
+  it("strips nonMultipart (#882) and treats a route's nil option as above (#894), together", () => {
+    const merged: Record<string, unknown> = {
+      ...mergeUploadOptions(
+        { dest: "/srv/uploads", nonMultipart: "pass" },
+        { dest: undefined, nonMultipart: undefined, preservePath: true },
+      ),
+    };
+    expect("nonMultipart" in merged).toBe(false);
+    expect(merged.preservePath).toBe(true);
+    expect(merged.dest).toBe(
+      nestDropsNilUploadOptions() ? "/srv/uploads" : undefined,
+    );
   });
 
   it("matches platform-express's own mergeMulterOptions where the installed one has it", () => {
