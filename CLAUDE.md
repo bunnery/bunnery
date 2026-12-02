@@ -490,7 +490,8 @@ hand tests a constructor these examples never use, and it looks broken when it
 is not.
 
 The repo's own tooling in the root `scripts/` (`typecheck.ts`,
-`setup-databases.ts`, `consumer-check.ts`, `nest-matrix.ts`, `reformat.ts`,
+`setup-databases.ts`, `consumer-check.ts`, `nest-matrix.ts`,
+`better-auth-matrix.ts`, `reformat.ts`,
 the release's `publish.ts`, `pack-guard.ts` and `changelog.ts`, and the heavy-run
 wrapper `heavy-run.sh`, `heavy-queue.sh` and `install-heavy-run.ts`) belongs to
 no package, so it has its own lint config and its own tests; after touching one,
@@ -672,6 +673,47 @@ then had no timeout, where three had one in 2 of 2 rounds before. Its
 idle-timeout control failed 2 of those 25 suites with `ECONNRESET` until it
 moved from `idleTimeout: 1` to `5`: a value of 1 to 4 cuts at Bun's next 4 s
 tick, which can be milliseconds after the connection opens (oven-sh/bun#46211).
+
+### better-auth versions
+
+bun-auth takes `better-auth >=1.7.8 <2` as a required peer (plan
+`docs/plans/bun-auth/` Q1, Q11).
+better-auth versions other than the lock's run as columns of
+`scripts/better-auth-matrix.ts` (plan §12), shaped like the Nest matrix:
+
+| Column | When |
+|---|---|
+| the lock (1.7.27) | every gate: it is develop's lock and the repo itself |
+| 1.7.8 (the floor) | every PR touching bun-auth |
+| the current `beta` (1.8.0-beta.12 on 2026-12-02) | once per merge window; advisory until it is `latest` |
+| a new minor | when it ships, before the lock moves |
+
+```bash
+bun scripts/better-auth-matrix.ts --prepare 1.7.8     # direct: copy, pin, install, assert
+HEAVY_TICKET=<session>-better-auth-matrix /tmp/claude-1000/bun-node-heavy-run.sh \
+  nice -n 10 timeout 1800 bun scripts/better-auth-matrix.ts --run 1.7.8 > <log> 2>&1
+```
+
+A copy lives at `../_scratch/bun-node/better-auth-matrix/<version>/`, beside
+the checkout (`--dir` or `BETTER_AUTH_MATRIX_DIR`, never under a dot segment).
+`--prepare` pins `better-auth` and every `@better-auth/*` package (released
+in lockstep) in every manifest that names one, widens their peer ranges for
+the install (outside a range the hoisted linker nests duplicate copies:
+measured, 2 `better-auth` and 9 `@better-auth/core` for `1.8.0-beta.12`) and
+puts the published ranges back after it, pins bun-auth's consumer-check
+consumer to the column, installs, and asserts that
+`@kingsleyweb/*` resolve inside the copy and that one `better-auth` and one
+`@better-auth/core` are installed, at the column. When bun-auth has a
+`gen:client` script (PR-A7) it then regenerates the `./client` tests' route
+map from the column's better-auth, since the committed map is the lock's.
+`--run` runs bun-auth's suite, a bare `bun --check` in bun-auth, bun-nest's
+`./auth` tests (the files in `packages/bun-nest/__tests__` that import
+bun-auth, better-auth or `./authFixtures`, reported as skipped on a base
+without them) and bun-auth's consumer-check (its work in
+`<base>/cc-<version>/`), one line per check with counts, full output in
+`<copy>/matrix-logs/`. `--dry-run` prints the plan, `--list` the copies.
+Every `--run` is heavy: bun-auth's consumer-check runs many `tsc` processes
+at once.
 
 ### The compute-provider template
 
