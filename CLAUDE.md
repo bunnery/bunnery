@@ -70,7 +70,7 @@ published packages under `packages/`:
   bun-common is its one runtime dependency, `mongodb` an optional peer.
 - **`@kingsleyweb/bun-auth`** — better-auth on bun-node
   ([plan](docs/plans/bun-auth/README.md)): the app's own `betterAuth()`
-  instance (a required peer, `>=1.7.6 <2`) mounted on bun-common by
+  instance (a required peer, `>=1.7.8 <2`) mounted on bun-common by
   `mountAuth`/`authHandler` with the body handed over by `req.webRequest()`
   and the client's address in `x-bun-auth-client-ip`, or on a plain
   `Bun.serve` by `./serve`'s `withAuth`; `sessionMiddleware`,
