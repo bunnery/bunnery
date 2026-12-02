@@ -15,9 +15,8 @@
  * signed-out session's cookie is refused; and the summon board without the
  * internal credential fails with the API's 401.
  *
- * A step-up keeps the tab signed in until its code is in: its password
- * answer leaves the session's cookies alone, where a plain sign-in's
- * expires them (the control), and it refuses another operator's address.
+ * The security UI's step-up is not this page's: `step-up.e2e.test.ts` and
+ * `security.test.ts` cover it, over bun-auth's `stepUpHandler`.
  */
 import type { Server } from "bun";
 import type { JobsApiAction } from "@kingsleyweb/bun-jobs";
@@ -47,8 +46,6 @@ import {
   playgroundUnauthorized,
   SIGN_IN_PATH,
   SIGN_OUT_PATH,
-  STEP_UP_MESSAGE_TYPE,
-  STEP_UP_PARAM,
 } from "./sign-in";
 import { totpCode } from "./totp";
 
@@ -122,9 +119,9 @@ function cookieAfter(response: Response, cookie = ""): string {
   return [...jar.values()].join("; ");
 }
 
-/** The query the sign-in forms carry: `returnTo`, and the step-up flag. */
-function queryOf(returnTo: string, stepUp: boolean): string {
-  return `returnTo=${encodeURIComponent(returnTo)}${stepUp ? `&${STEP_UP_PARAM}=1` : ""}`;
+/** The query the sign-in forms carry: `returnTo`. */
+function queryOf(returnTo: string): string {
+  return `returnTo=${encodeURIComponent(returnTo)}`;
 }
 
 /** Submits the sign-in form (with `cookie`, the browser's cookies: none by default). */
@@ -132,60 +129,48 @@ function submit(
   email: string,
   password: string,
   returnTo = "/jobs/queues",
-  stepUp = false,
   cookie = "",
 ) {
-  return app.fetch(
-    `${ORIGIN}${SIGN_IN_PATH}/submit?${queryOf(returnTo, stepUp)}`,
-    {
-      method: "POST",
-      // Not loopback: better-auth records 127.0.0.1 under `bun test` when it
-      // finds no address, so only another address shows the header at work.
-      remoteAddress: "198.51.100.7",
-      headers: {
-        origin: ORIGIN,
-        ...(cookie === "" ? {} : { cookie }),
-        "content-type": "application/x-www-form-urlencoded",
-      },
-      body: new URLSearchParams({ email, password }).toString(),
+  return app.fetch(`${ORIGIN}${SIGN_IN_PATH}/submit?${queryOf(returnTo)}`, {
+    method: "POST",
+    // Not loopback: better-auth records 127.0.0.1 under `bun test` when it
+    // finds no address, so only another address shows the header at work.
+    remoteAddress: "198.51.100.7",
+    headers: {
+      origin: ORIGIN,
+      ...(cookie === "" ? {} : { cookie }),
+      "content-type": "application/x-www-form-urlencoded",
     },
-  );
+    body: new URLSearchParams({ email, password }).toString(),
+  });
 }
 
 /** Submits the code form, with the cookie the password form set. */
-function verify(
-  cookie: string,
-  code: string,
-  returnTo = "/jobs/queues",
-  stepUp = false,
-) {
-  return app.fetch(
-    `${ORIGIN}${SIGN_IN_PATH}/totp?${queryOf(returnTo, stepUp)}`,
-    {
-      method: "POST",
-      remoteAddress: "198.51.100.7",
-      headers: {
-        origin: ORIGIN,
-        cookie,
-        "content-type": "application/x-www-form-urlencoded",
-      },
-      body: new URLSearchParams({ code }).toString(),
+function verify(cookie: string, code: string, returnTo = "/jobs/queues") {
+  return app.fetch(`${ORIGIN}${SIGN_IN_PATH}/totp?${queryOf(returnTo)}`, {
+    method: "POST",
+    remoteAddress: "198.51.100.7",
+    headers: {
+      origin: ORIGIN,
+      cookie,
+      "content-type": "application/x-www-form-urlencoded",
     },
-  );
+    body: new URLSearchParams({ code }).toString(),
+  });
 }
 
 /** The password form, then the code form: the last answer and the browser's cookie after it. */
 async function signIn(
   email: string,
-  options: { returnTo?: string; stepUp?: boolean; code?: string } = {},
+  options: { returnTo?: string; code?: string } = {},
 ) {
-  const { returnTo = "/jobs/queues", stepUp = false } = options;
-  const first = await submit(email, OPERATOR_PASSWORD, returnTo, stepUp);
+  const { returnTo = "/jobs/queues" } = options;
+  const first = await submit(email, OPERATOR_PASSWORD, returnTo);
   expect(first.status).toBe(200);
   expect(await first.text()).toContain('id="verify-code"');
   const half = cookieAfter(first);
   const code = options.code ?? totpCode(playgroundAuth.totpUri(email));
-  const second = await verify(half, code, returnTo, stepUp);
+  const second = await verify(half, code, returnTo);
   return { response: second, cookie: cookieAfter(second, half) };
 }
 
@@ -302,102 +287,6 @@ describe("the sign-in page", () => {
       const { response } = await signIn(OPERATORS[1].email, { returnTo });
       expect(response.headers.get("location")).toBe("/jobs");
     }
-  });
-
-  it("a step-up ends on a page that tells the security UI and closes", async () => {
-    const page = await app.fetch(
-      `${ORIGIN}${SIGN_IN_PATH}?${queryOf("/security", true)}`,
-    );
-    expect(await page.text()).toContain("Confirm it is you");
-    const before = await signedIn(OPERATORS[0].email);
-    const { response, cookie } = await signIn(OPERATORS[0].email, {
-      returnTo: "/security",
-      stepUp: true,
-    });
-    const html = await response.text();
-    expect(response.status).toBe(200);
-    expect(html).toContain(`type: "${STEP_UP_MESSAGE_TYPE}", ok: true`);
-    expect(html).toContain("location.origin");
-    expect(html).toContain("window.close()");
-    // A new session: the step-up's fresh one.
-    const [old, fresh] = await Promise.all([session(before), session(cookie)]);
-    expect(fresh?.user.email).toBe(OPERATORS[0].email);
-    expect(fresh?.session).not.toEqual(old?.session);
-  });
-
-  it("a step-up's password answer leaves the session's cookies alone; its code replaces them", async () => {
-    const before = await signedIn(OPERATORS[0].email);
-    const first = await submit(
-      OPERATORS[0].email,
-      OPERATOR_PASSWORD,
-      "/security",
-      true,
-      before,
-    );
-    expect(first.status).toBe(200);
-    expect(await first.text()).toContain('id="verify-code"');
-    const names = first.headers
-      .getSetCookie()
-      .map((line) => line.slice(0, line.indexOf("=")));
-    expect(names.some((name) => name.includes("two_factor"))).toBe(true);
-    expect(names.some((name) => name.includes("session"))).toBe(false);
-    // Halfway, the tab is still signed in, on its old session.
-    const half = cookieAfter(first, before);
-    const midway = await session(half);
-    expect(midway?.user.email).toBe(OPERATORS[0].email);
-    const second = await verify(
-      half,
-      totpCode(playgroundAuth.totpUri(OPERATORS[0].email)),
-      "/security",
-      true,
-    );
-    expect(second.status).toBe(200);
-    const after = await session(cookieAfter(second, half));
-    expect(after?.user.email).toBe(OPERATORS[0].email);
-    expect(after?.session).not.toEqual(midway?.session);
-  });
-
-  it("negative control: a plain sign-in's password answer expires the session cookie", async () => {
-    const before = await signedIn(OPERATORS[0].email);
-    const first = await submit(
-      OPERATORS[0].email,
-      OPERATOR_PASSWORD,
-      "/security",
-      false,
-      before,
-    );
-    expect(first.status).toBe(200);
-    expect(await session(cookieAfter(first, before))).toBeNull();
-  });
-
-  it("a step-up is the signed-in operator's: their address is filled in, another is refused and sets no cookie", async () => {
-    const before = await signedIn(OPERATORS[0].email);
-    const form = await app.fetch(
-      `${ORIGIN}${SIGN_IN_PATH}?${queryOf("/security", true)}`,
-      { headers: { cookie: before } },
-    );
-    expect(await form.text()).toContain(`value="${OPERATORS[0].email}"`);
-    const other = await submit(
-      OPERATORS[1].email,
-      OPERATOR_PASSWORD,
-      "/security",
-      true,
-      before,
-    );
-    expect(other.status).toBe(401);
-    expect(await other.text()).toContain(
-      `Step up as ${OPERATORS[0].email}, who is signed in.`,
-    );
-    expect(other.headers.getSetCookie()).toEqual([]);
-    expect((await session(before))?.user.email).toBe(OPERATORS[0].email);
-  });
-
-  it("negative control: without the flag, signing in redirects instead", async () => {
-    const { response } = await signIn(OPERATORS[0].email, {
-      returnTo: "/security",
-    });
-    expect(response.status).toBe(303);
-    expect(await response.text()).not.toContain(STEP_UP_MESSAGE_TYPE);
   });
 
   it("refuses the internal operator with the operators' password", async () => {

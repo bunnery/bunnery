@@ -1,19 +1,24 @@
 /**
  * The security UI's step-up, end to end in headless Chrome (`Bun.WebView`),
- * through the playground's own sign-in page in a real popup: the admin is
- * signed in with a password and a TOTP code, the session ages past
+ * as the playground wires it: the UI's own step-up page in a real popup,
+ * over bun-auth's `stepUpHandler` (`security.ts`). The admin is signed in
+ * with a password and a TOTP code, the session ages past
  * `STEP_UP_MAX_AGE`, and a bulk lift of two bans asks for a step-up. The
- * popup opens on `/playground/sign-in?step-up=1`, the password goes in,
- * then the code, and the lift is retried and done.
+ * popup opens on `/security/step-up` (`ui.stepUpUrl`), the password goes
+ * in, then the code, and the lift is retried and done.
  *
- * What it guards: the main tab stays signed in all the way through. With
- * better-auth's two-factor plugin a password sign-in that still needs its
- * code expires the session cookie it answers with; forwarded to the
- * browser, that cookie signed the main tab out halfway through the step-up
- * (its next read was a `401`, and the UI sent it to the sign-in page), so
- * the lift was never retried. Negative control: with the sign-in page
- * forwarding every cookie again, the read in the middle is a `401` and the
- * lift never lands.
+ * What it guards: the main tab stays signed in all the way through, and
+ * the session the code makes is the one the retried change runs on. Two
+ * negative controls, each a cookie rule of the handler switched off through
+ * its `@internal` seams (`createStepUpHandler`, planted ahead of the
+ * demo's handler at the same path):
+ *
+ * - **the session's cookies forwarded at the password step**: better-auth
+ *   expires them there, so the main tab is signed out halfway (its read in
+ *   the middle a `401`);
+ * - **the session's cookies sent at the code step**: better-auth then
+ *   checks the code against the old session and makes no new one, so the
+ *   retried lift is still refused and never lands.
  *
  * Skips visibly with no Chrome (`BUN_CHROME_PATH` points at one).
  *
@@ -24,8 +29,11 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
+import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
 import { BunHttpAdapter, getPort } from "@kingsleyweb/bun-common";
-import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it } from "bun:test";
+import type { StepUpHandlerInternals } from "@kingsleyweb/bun-auth/lib/security/stepUpHandler";
+import { createStepUpHandler } from "@kingsleyweb/bun-auth/lib/security/stepUpHandler";
 import type { PlaygroundAuth } from "./auth";
 import type { SecurityDemo } from "./security";
 import { createPlaygroundAuth, OPERATOR_PASSWORD, OPERATORS } from "./auth";
@@ -64,13 +72,28 @@ function dataDir(prefix: string): string {
   return mkdtempSync(join(parent, prefix));
 }
 
-let app: BunHttpAdapter;
-let demo: SecurityDemo;
+/** Where `security.ts` mounts the step-up handler (bun-auth's default). */
+const STEP_UP_ROUTES = "/api/auth-step-up";
+
+let app: BunHttpAdapter | undefined;
+let demo: SecurityDemo | undefined;
 let playgroundAuth: PlaygroundAuth;
 let origin: string;
-let view: Bun.WebView;
-let profile: string;
-let demoData: string;
+let view: Bun.WebView | undefined;
+let profile: string | undefined;
+let demoData: string | undefined;
+
+/** The browser of the current test. */
+function browser(): Bun.WebView {
+  if (view === undefined) throw new Error("no browser: start() first");
+  return view;
+}
+
+/** The adapter of the current test. */
+function host(): BunHttpAdapter {
+  if (app === undefined) throw new Error("no host: start() first");
+  return app;
+}
 
 /**
  * Waits until the page's `check` (an expression) is truthy, at most `ms`;
@@ -82,7 +105,7 @@ async function pageUntil(check: string, ms = 20_000): Promise<boolean> {
   while (Date.now() < deadline) {
     try {
       if (
-        await view.evaluate<boolean>(
+        await browser().evaluate<boolean>(
           `(() => { try { return Boolean(${check}); } catch { return false; } })()`,
         )
       )
@@ -98,7 +121,7 @@ async function pageUntil(check: string, ms = 20_000): Promise<boolean> {
 /** Waits for `check`, failing with what the page shows when it never holds. */
 async function waitFor(check: string, what: string, ms = 20_000) {
   if (!(await pageUntil(check, ms))) {
-    const shown = await view.evaluate<string>(
+    const shown = await browser().evaluate<string>(
       `(() => {
         const dialog = document.querySelector("dialog[open],[role=dialog],[role=alertdialog]");
         const popup = window.__stepUpPopup;
@@ -109,7 +132,9 @@ async function waitFor(check: string, what: string, ms = 20_000) {
         return "dialog: " + (dialog ? dialog.innerText.slice(0, 400) : "none") + " | " + state + " | page: " + (document.body ? document.body.innerText.slice(0, 300) : "");
       })()`,
     );
-    throw new Error(`${what} never happened at ${view.url}\nshown: ${shown}`);
+    throw new Error(
+      `${what} never happened at ${browser().url}\nshown: ${shown}`,
+    );
   }
 }
 
@@ -119,13 +144,13 @@ async function click(selector: string) {
     `document.querySelector(${JSON.stringify(selector)})`,
     selector,
   );
-  const at = await view.evaluate<{ x: number; y: number }>(`(() => {
+  const at = await browser().evaluate<{ x: number; y: number }>(`(() => {
     const el = document.querySelector(${JSON.stringify(selector)});
     el.scrollIntoView({ block: "center" });
     const r = el.getBoundingClientRect();
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   })()`);
-  await view.click(at.x, at.y);
+  await browser().click(at.x, at.y);
 }
 
 /** Clicks the enabled button whose text is `name`, as a person would. */
@@ -140,8 +165,8 @@ async function clickButton(name: string) {
     return null;
   })()`;
   await waitFor(`${find} !== null`, `the button “${name}”`);
-  const at = await view.evaluate<{ x: number; y: number }>(find);
-  await view.click(at.x, at.y);
+  const at = await browser().evaluate<{ x: number; y: number }>(find);
+  await browser().click(at.x, at.y);
 }
 
 /** Fills a form of the page (`doc` an expression for its document) and submits it. */
@@ -168,7 +193,7 @@ async function call(
   cookie: string,
   body?: unknown,
 ) {
-  const response = await app.fetch(`${origin}${SECURITY_API_BASE}${path}`, {
+  const response = await host().fetch(`${origin}${SECURITY_API_BASE}${path}`, {
     method,
     headers: {
       "content-type": "application/json",
@@ -187,7 +212,7 @@ async function call(
 /** Signs the admin in server-side (password, then code): the session cookie. */
 async function serverSignIn(): Promise<string> {
   const post = (action: string, fields: Record<string, string>, cookie = "") =>
-    app.fetch(`${origin}${SIGN_IN_PATH}/${action}?returnTo=%2Fsecurity`, {
+    host().fetch(`${origin}${SIGN_IN_PATH}/${action}?returnTo=%2Fsecurity`, {
       method: "POST",
       headers: {
         origin,
@@ -225,13 +250,27 @@ async function age(minutes: number): Promise<void> {
   }
 }
 
-beforeAll(async () => {
-  if (chromePath === undefined) return;
+/**
+ * A playground host as `index.ts` wires the security demo, listening, and a
+ * fresh Chrome profile. With `planted`, the step-up routes are answered by
+ * bun-auth's handler with those seams on, mounted ahead of the demo's own
+ * at the same path, so it answers first.
+ */
+async function start(planted?: StepUpHandlerInternals): Promise<void> {
   const port = await getPort();
   origin = `http://127.0.0.1:${port}`;
   playgroundAuth = createPlaygroundAuth({ origin });
   await playgroundAuth.seed();
   app = new BunHttpAdapter(0, { logger: () => {} });
+  if (planted !== undefined) {
+    const shadow = createStepUpHandler(
+      playgroundAuth.auth,
+      { clientIpHeader: DEFAULT_CLIENT_IP_HEADER },
+      planted,
+    );
+    expect(shadow.basePath).toBe(STEP_UP_ROUTES);
+    app.use(shadow.basePath, shadow.router);
+  }
   demoData = dataDir("step-up-e2e-");
   demo = await mountSecurityDemo(app, {
     intervalMs: 0,
@@ -253,10 +292,10 @@ beforeAll(async () => {
     width: 1280,
     height: 900,
   });
-}, 120_000);
+}
 
 // Closing Chrome can outlast bun:test's 5 s default on a loaded machine.
-afterAll(async () => {
+afterEach(async () => {
   view?.close();
   await demo?.stop();
   await app?.close();
@@ -264,118 +303,206 @@ afterAll(async () => {
   for (const dir of [profile, demoData]) {
     if (dir !== undefined) rmSync(dir, { recursive: true, force: true });
   }
+  view = undefined;
+  demo = undefined;
+  app = undefined;
+  profile = undefined;
+  demoData = undefined;
 }, 30_000);
 
-describe(`the security UI's step-up through the sign-in page${chromePath === undefined ? " — SKIPPED: no Chrome found (set BUN_CHROME_PATH)" : ""}`, () => {
+/** Page-side, in the opener: types `value` into the popup's `selector`, as React sees typing. */
+function popupFill(selector: string, value: string): string {
+  return `(() => {
+    const popup = ${POPUP};
+    const input = popup.document.querySelector(${JSON.stringify(selector)});
+    const set = Object.getOwnPropertyDescriptor(popup.HTMLInputElement.prototype, "value").set;
+    set.call(input, ${JSON.stringify(value)});
+    input.dispatchEvent(new popup.Event("input", { bubbles: true }));
+    return true;
+  })()`;
+}
+
+/** Page-side, in the opener: clicks the popup's enabled button named `name`, once it has one. */
+function popupButton(name: string): string {
+  return `(() => {
+    const button = [...${POPUP}.document.querySelectorAll("button")]
+      .find((el) => el.textContent.trim() === ${JSON.stringify(name)} && !el.disabled);
+    if (!button) return false;
+    button.click();
+    return true;
+  })()`;
+}
+
+/** What one step-up showed, from the main tab and the server. */
+interface StepUpRun {
+  /** The status of the main tab's read while the popup asks for the code. */
+  midway: number;
+  /** The main tab's path at that moment. */
+  midwayPath: string;
+  /** Whether the lift's outcome said both bans were lifted. */
+  lifted: boolean;
+  /** Whether the popup had closed by then. */
+  popupClosed: boolean;
+  /** The bans still active afterwards. */
+  active: unknown[];
+}
+
+/**
+ * Signs the admin in in the browser, bans two addresses, ages the session
+ * and lifts the bans: the step-up popup's password, then its code. Waits
+ * up to `liftMs` for the lift to land. With `stopMidway`, ends once the
+ * popup asks for the code, after the main tab's read.
+ */
+async function runStepUp(
+  liftMs: number,
+  stopMidway = false,
+): Promise<StepUpRun> {
+  // Signed in in the browser, through the sign-in page: password, then code.
+  await browser().navigate(
+    `${origin}${SIGN_IN_PATH}?returnTo=${encodeURIComponent(`${SECURITY_UI_BASE}/bans`)}`,
+  );
+  await browser().evaluate(
+    submitForm("document", { email: ADMIN, password: OPERATOR_PASSWORD }),
+  );
+  await waitFor(
+    `document.querySelector('input[name="code"]')`,
+    "the code form",
+  );
+  await browser().evaluate(
+    submitForm("document", { code: totpCode(playgroundAuth.totpUri(ADMIN)) }),
+  );
+  await waitFor(
+    `location.pathname === ${JSON.stringify(`${SECURITY_UI_BASE}/bans`)} && document.querySelector('[data-testid="bans"]')`,
+    "the bans screen",
+  );
+  // Two bans to lift, made by a fresh session of the admin's own.
+  const fresh = await serverSignIn();
+  for (const ip of BANNED) {
+    const made = await call("POST", "/bans", fresh, {
+      scope: "global",
+      ip,
+      reason: "step-up e2e",
+    });
+    expect(made.status).toBe(201);
+  }
+  // Every session ages past the step-up's five minutes.
+  await age(6);
+  await browser().navigate(
+    `${origin}${SECURITY_UI_BASE}/bans?search=${encodeURIComponent(FILTER)}`,
+  );
+  await waitFor(
+    `document.querySelectorAll('[data-testid="ban-row"]').length === 2`,
+    "the two bans",
+  );
+  // Keep the popup's handle, as the UI's own `window.open` call gets it.
+  await browser().evaluate(`(() => {
+    const open = window.open;
+    window.open = function (...args) {
+      ${POPUP} = open.apply(window, args);
+      return ${POPUP};
+    };
+    return true;
+  })()`);
+  await click('[data-testid="bulk-lift-open"]');
+  await waitFor(
+    `document.querySelector('[data-testid="bulk-lift-count"]')?.textContent.includes("2 active bans")`,
+    "the dry-run count",
+  );
+  await clickButton("Lift 2 bans");
+  // The UI's step-up page opens in the popup: the password first.
+  await waitFor(
+    `${POPUP} && !${POPUP}.closed && ${POPUP}.document.querySelector('[data-testid="step-up-password"]')`,
+    "the step-up popup",
+  );
+  expect(await browser().evaluate<string>(`${POPUP}.location.pathname`)).toBe(
+    `${SECURITY_UI_BASE}/step-up`,
+  );
+  await browser().evaluate(
+    popupFill('[data-testid="step-up-password"]', OPERATOR_PASSWORD),
+  );
+  await waitFor(popupButton("Continue"), "the popup's Continue");
+  await waitFor(
+    `${POPUP}.document.querySelector('[data-testid="step-up-code"]')`,
+    "the popup's code form",
+  );
+  // Halfway: is the main tab still signed in, and still on its screen?
+  const midway = await browser().evaluate<number>(
+    `fetch(${JSON.stringify(`${SECURITY_API_BASE}/operators/me`)}, { headers: { "x-bun-security-csrf": "1" } }).then((r) => r.status)`,
+  );
+  const midwayPath = await browser().evaluate<string>("location.pathname");
+  if (stopMidway) {
+    return {
+      midway,
+      midwayPath,
+      lifted: false,
+      popupClosed: false,
+      active: [],
+    };
+  }
+  // The code: the popup tells the UI and closes, and the lift is retried.
+  await browser().evaluate(
+    popupFill(
+      '[data-testid="step-up-code"]',
+      totpCode(playgroundAuth.totpUri(ADMIN)),
+    ),
+  );
+  await waitFor(popupButton("Confirm"), "the popup's Confirm");
+  const lifted = await pageUntil(
+    `document.querySelector('[data-testid="bulk-lift-outcome"]')?.textContent.includes("Lifted 2 bans")`,
+    liftMs,
+  );
+  const popupClosed = await browser().evaluate<boolean>(
+    `!${POPUP} || ${POPUP}.closed`,
+  );
+  const after = await serverSignIn();
+  const left = await call(
+    "GET",
+    `/bans?active=true&search=${encodeURIComponent(FILTER)}`,
+    after,
+  );
+  expect(left.status).toBe(200);
+  return {
+    midway,
+    midwayPath,
+    lifted,
+    popupClosed,
+    active: left.body.items as unknown[],
+  };
+}
+
+describe(`the security UI's step-up page over stepUpHandler${chromePath === undefined ? " — SKIPPED: no Chrome found (set BUN_CHROME_PATH)" : ""}`, () => {
   it.skipIf(chromePath === undefined)(
     "completes the change in a popup, and the main tab stays signed in throughout",
     async () => {
-      // Signed in in the browser, through the page: password, then code.
-      await view.navigate(
-        `${origin}${SIGN_IN_PATH}?returnTo=${encodeURIComponent(`${SECURITY_UI_BASE}/bans`)}`,
-      );
-      await view.evaluate(
-        submitForm("document", { email: ADMIN, password: OPERATOR_PASSWORD }),
-      );
-      await waitFor(
-        `document.querySelector('input[name="code"]')`,
-        "the code form",
-      );
-      await view.evaluate(
-        submitForm("document", {
-          code: totpCode(playgroundAuth.totpUri(ADMIN)),
-        }),
-      );
-      await waitFor(
-        `location.pathname === ${JSON.stringify(`${SECURITY_UI_BASE}/bans`)} && document.querySelector('[data-testid="bans"]')`,
-        "the bans screen",
-      );
-      // Two bans to lift, made by a fresh session of the admin's own.
-      const fresh = await serverSignIn();
-      for (const ip of BANNED) {
-        const made = await call("POST", "/bans", fresh, {
-          scope: "global",
-          ip,
-          reason: "step-up e2e",
-        });
-        expect(made.status).toBe(201);
-      }
-      // Both found by the filter the screen uses, and in force.
-      const before = await call(
-        "GET",
-        `/bans?active=true&search=${encodeURIComponent(FILTER)}`,
-        fresh,
-      );
-      expect((before.body.items as unknown[]).length).toBe(2);
-      // Every session ages past the step-up's five minutes.
-      await age(6);
-      await view.navigate(
-        `${origin}${SECURITY_UI_BASE}/bans?search=${encodeURIComponent(FILTER)}`,
-      );
-      await waitFor(
-        `document.querySelectorAll('[data-testid="ban-row"]').length === 2`,
-        "the two bans",
-      );
-      // Keep the popup's handle, as the UI's own `window.open` call gets it.
-      await view.evaluate(`(() => {
-        const open = window.open;
-        window.open = function (...args) {
-          ${POPUP} = open.apply(window, args);
-          return ${POPUP};
-        };
-        return true;
-      })()`);
-      await click('[data-testid="bulk-lift-open"]');
-      await waitFor(
-        `document.querySelector('[data-testid="bulk-lift-count"]')?.textContent.includes("2 active bans")`,
-        "the dry-run count",
-      );
-      await clickButton("Lift 2 bans");
-      // The step-up page opens in the popup: the password first.
-      await waitFor(
-        `${POPUP} && !${POPUP}.closed && ${POPUP}.document.readyState === "complete" && ${POPUP}.document.querySelector('input[name="password"]')`,
-        "the step-up popup",
-      );
-      expect(await view.evaluate<string>(`${POPUP}.location.pathname`)).toBe(
-        SIGN_IN_PATH,
-      );
-      await view.evaluate(
-        submitForm(`${POPUP}.document`, {
-          email: ADMIN,
-          password: OPERATOR_PASSWORD,
-        }),
-      );
-      await waitFor(
-        `${POPUP}.document.readyState === "complete" && ${POPUP}.document.querySelector('input[name="code"]')`,
-        "the popup's code form",
-      );
-      // Halfway: the main tab is still signed in, and still on its screen.
-      const midway = await view.evaluate<number>(
-        `fetch(${JSON.stringify(`${SECURITY_API_BASE}/operators/me`)}, { headers: { "x-bun-security-csrf": "1" } }).then((r) => r.status)`,
-      );
-      expect(midway).toBe(200);
-      expect(await view.evaluate<string>("location.pathname")).toBe(
-        `${SECURITY_UI_BASE}/bans`,
-      );
-      // The code: the popup tells the UI and closes, and the lift is retried.
-      await view.evaluate(
-        submitForm(`${POPUP}.document`, {
-          code: totpCode(playgroundAuth.totpUri(ADMIN)),
-        }),
-      );
-      await waitFor(
-        `document.querySelector('[data-testid="bulk-lift-outcome"]')?.textContent.includes("Lifted 2 bans")`,
-        "the lift's outcome",
-      );
-      expect(await view.evaluate<boolean>(`${POPUP}.closed`)).toBe(true);
-      const after = await serverSignIn();
-      const active = await call(
-        "GET",
-        `/bans?active=true&search=${encodeURIComponent(FILTER)}`,
-        after,
-      );
-      expect(active.status).toBe(200);
-      expect(active.body.items).toEqual([]);
+      await start();
+      const run = await runStepUp(20_000);
+      expect(run.midway).toBe(200);
+      expect(run.midwayPath).toBe(`${SECURITY_UI_BASE}/bans`);
+      expect(run.lifted).toBe(true);
+      expect(run.popupClosed).toBe(true);
+      expect(run.active).toEqual([]);
+    },
+    120_000,
+  );
+
+  it.skipIf(chromePath === undefined)(
+    "negative control: the session's cookies forwarded at the password step sign the main tab out halfway",
+    async () => {
+      await start({ forwardSessionCookies: true });
+      const run = await runStepUp(0, true);
+      expect(run.midway).toBe(401);
+    },
+    120_000,
+  );
+
+  it.skipIf(chromePath === undefined)(
+    "negative control: the session's cookies sent at the code step make no new session, and the lift never lands",
+    async () => {
+      await start({ sendSessionCookies: true });
+      const run = await runStepUp(8000);
+      expect(run.midway).toBe(200);
+      expect(run.lifted).toBe(false);
+      expect(run.active).toHaveLength(2);
     },
     120_000,
   );

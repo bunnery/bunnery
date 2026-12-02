@@ -556,15 +556,20 @@ per request; it has no default. bun-ui's security UI serves such a page
 routes `stepUpHandler(auth)` mounts:
 
 ```ts
+import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
 import { sessionStepUp, stepUpHandler } from "@kingsleyweb/bun-auth/security";
 
-const stepUp = stepUpHandler(auth); // basePath "/api/auth-step-up"
+// mountAuth's clientIpHeader (here its default), so better-auth's limiter counts each client apart
+const stepUp = stepUpHandler(auth, { clientIpHeader: DEFAULT_CLIENT_IP_HEADER }); // basePath "/api/auth-step-up"
 app.use(stepUp.basePath, stepUp.router);
 
-createSecurityApi({
+let stepUpPage: string | undefined; // ui.stepUpUrl, once the UI is made from the API
+const api = createSecurityApi({
   // ...
-  stepUp: sessionStepUp(auth, { maxAge: "10m", factors: [["password", "totp"]], challenge: "/security/step-up" }),
+  stepUp: sessionStepUp(auth, { maxAge: "10m", factors: [["password", "totp"]], challenge: () => stepUpPage! }),
 });
+const ui = securityUi({ api, stepUp: { endpoint: stepUp.basePath } }); // bun-ui
+stepUpPage = ui.stepUpUrl; // "/security/step-up"
 ```
 
 | Route (under `basePath`) | Body | Answer |

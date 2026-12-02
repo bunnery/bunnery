@@ -10,10 +10,11 @@
  * signed in with a password and a TOTP code, and a guarded change needs a
  * session made within `STEP_UP_MAX_AGE` with both factors
  * (`sessionFactors()` records them); an older one, or one missing the code,
- * is asked to step up, and the sign-in page's step-up makes a new one.
- * Negative controls: signed out, every surface refuses; the viewer reads and
- * changes nothing; the aged session is still refused after the step-up made
- * a new one; the same fresh session passes once both factors are on it.
+ * is asked to step up at the UI's own step-up page, whose calls to
+ * bun-auth's `stepUpHandler` make a new one. Negative controls: signed
+ * out, every surface refuses; the viewer reads and changes nothing; the
+ * aged session is revoked once the step-up made a new one; the same fresh
+ * session passes once both factors are on it.
  *
  * ```bash
  * cd playground && bun test security.test.ts
@@ -31,7 +32,7 @@ import {
   OPERATOR_PASSWORD,
   OPERATORS,
 } from "./auth";
-import { mountSignIn, SIGN_IN_PATH, STEP_UP_MESSAGE_TYPE } from "./sign-in";
+import { mountSignIn, SIGN_IN_PATH } from "./sign-in";
 import { totpCode } from "./totp";
 import {
   LOOP_KINDS,
@@ -372,6 +373,9 @@ describe("closed by default", () => {
   });
 });
 
+/** Where `security.ts` mounts bun-auth's `stepUpHandler` (its default). */
+const STEP_UP_ROUTES = "/api/auth-step-up";
+
 /** What a role binding past the step-up answers: an approval opened. */
 const PASSED = 202;
 
@@ -396,7 +400,8 @@ describe("step-up", () => {
     const stale = await bind(fresh);
     expect(stale.status).toBe(401);
     expect(stale.body.code).toBe("step_up_required");
-    expect(stale.body.stepUpUrl).toBe(`${SIGN_IN_PATH}?step-up=1`);
+    // The challenge is the UI's own step-up page.
+    expect(stale.body.stepUpUrl).toBe(`${SECURITY_UI_BASE}/step-up`);
     // The aged session still reads: step-up guards changes, not the screens.
     expect((await call("GET", "/policies/global", fresh)).status).toBe(200);
   });
@@ -428,20 +433,44 @@ describe("step-up", () => {
     ).toEqual(["password", "totp"]);
   });
 
-  it("the sign-in page's step-up makes a new session that passes, and tells the UI", async () => {
-    await age(OPERATORS[0].email, 6);
+  it("the UI's step-up page, over stepUpHandler, makes a new session that passes; the old one is revoked", async () => {
     const old = (await signIn(OPERATORS[0].email)).cookie;
     await age(OPERATORS[0].email, 6);
     expect((await bind(old)).status).toBe(401);
-    const { response, cookie } = await signIn(
-      OPERATORS[0].email,
-      "returnTo=%2Fsecurity&step-up=1",
+    // The page is the UI's, and its configuration names the handler.
+    const page = await app.fetch(`${ORIGIN}${SECURITY_UI_BASE}/step-up`, {
+      headers: { cookie: old },
+    });
+    expect(page.status).toBe(200);
+    expect(await page.text()).toContain(
+      `"stepUp":{"endpoint":"${STEP_UP_ROUTES}","page":"${SECURITY_UI_BASE}/step-up"}`,
     );
-    expect(response.status).toBe(200);
-    expect(await response.text()).toContain(STEP_UP_MESSAGE_TYPE);
-    expect((await bind(cookie)).status).toBe(PASSED);
-    // Negative control: the old session is still not a recent one.
-    expect((await bind(old)).status).toBe(401);
+    /** A call to the handler, as the page makes it. */
+    const post = (path: string, body: unknown, cookie: string) =>
+      app.fetch(`${ORIGIN}${STEP_UP_ROUTES}${path}`, {
+        method: "POST",
+        headers: { origin: ORIGIN, cookie, "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    const password = await post(
+      "/password",
+      { password: OPERATOR_PASSWORD },
+      old,
+    );
+    expect(password.status).toBe(200);
+    expect(await password.json()).toEqual({ next: "totp", methods: ["totp"] });
+    // Halfway, the tab still reads on its old session.
+    const half = cookieAfter(password, old);
+    expect((await call("GET", "/policies/global", half)).status).toBe(200);
+    const code = await post(
+      "/totp",
+      { code: totpCode(playgroundAuth.totpUri(OPERATORS[0].email)) },
+      half,
+    );
+    expect(code.status).toBe(200);
+    expect((await bind(cookieAfter(code, half))).status).toBe(PASSED);
+    // Negative control: the old session is gone, not merely too old.
+    expect((await call("GET", "/policies/global", old)).status).toBe(401);
   });
 });
 
