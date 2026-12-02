@@ -19,7 +19,10 @@
  *   gives the root `--bun-ui-rem: 24px`, and the UI's text 1.5 times the
  *   size it has at 16 px.
  * - **Teardown**: `unmount()` leaves no root, closes the UI's sockets and
- *   live streams; a second mount works and tears down as cleanly.
+ *   live streams; a second mount works and tears down as cleanly. A live
+ *   request the API refused is not counted as a stream, and a stream left
+ *   open is (the negative control). Each case's page has the API's live
+ *   budget to itself: the host unmounts a page it leaves (`hostShell.ts`).
  * - No CSP violation and no console error anywhere.
  *
  * Skips visibly without Chrome (`BUN_CHROME_PATH` overrides the search).
@@ -34,6 +37,15 @@ import {
 } from "../../security/e2e/a11yChecks";
 import { chromePath } from "../../security/e2e/harness";
 import { HOST_SHELLS, HOST_UIS, startHostShell } from "./hostShell";
+
+/**
+ * Page-side: how many of the page's live streams are still open: not
+ * aborted (or sent without a signal, which nothing can abort), and either
+ * still connecting or answered 200. A request the API refused (a 429) is
+ * not a stream.
+ */
+const OPEN_STREAMS =
+  "window.__host.streams.filter((s) => (s.signal === null || !s.signal.aborted) && (s.status === null || s.status === 200)).length";
 
 /** Each UI's first screen inside the mount, and a second one its menu reaches. */
 const SCREENS: Record<
@@ -445,35 +457,64 @@ describe.skipIf(chromePath === undefined)(
     });
 
     describe("teardown", () => {
+      /** What an unmount left, read 300 ms after it. */
+      interface Left {
+        /** Elements left in the host's content area. */
+        children: number;
+        /** The UI's WebSockets not closing or closed. */
+        sockets: number;
+        /** The UI's live streams still open ({@link OPEN_STREAMS}). */
+        streams: number;
+        /** Every socket and live request the page made. */
+        opened: number;
+      }
+
+      /** Unmounts the UI in `at` and reads what is left. */
+      async function unmountAndRead(at: Bun.WebView): Promise<Left> {
+        await at.evaluate("window.__host.unmount()");
+        expect(await gone(at, "[data-bun-ui]")).toBe(true);
+        return JSON.parse(
+          await at.evaluate<string>(`new Promise((resolve) => setTimeout(() => resolve(JSON.stringify({
+            children: document.getElementById("content").children.length,
+            sockets: window.__host.sockets.filter((s) => s.readyState < 2).length,
+            streams: ${OPEN_STREAMS},
+            opened: window.__host.sockets.length + window.__host.streams.length,
+          })), 300))`),
+        ) as Left;
+      }
+
+      /** Waits until a live stream in `at` is open (answered 200, not aborted), or fails with every stream's status. */
+      async function expectLiveOpen(at: Bun.WebView, what: string) {
+        const open = await at.evaluate<boolean>(`new Promise((resolve) => {
+          const deadline = Date.now() + 3_000;
+          const check = () => {
+            if (window.__host.streams.some((s) => s.status === 200 && !s.signal?.aborted)) return resolve(true);
+            if (Date.now() > deadline) return resolve(false);
+            setTimeout(check, 50);
+          };
+          check();
+        })`);
+        if (!open) {
+          const statuses = await at.evaluate<string>(
+            "JSON.stringify(window.__host.streams.map((s) => s.status))",
+          );
+          throw new Error(
+            `${what}: no live stream opened; the /live requests were answered ${statuses}`,
+          );
+        }
+      }
+
       for (const ui of HOST_UIS) {
         it(`${ui}: unmount leaves no root and closes its streams; a remount works and tears down as cleanly`, async () => {
           const at = view(1440);
           const ready = `[data-bun-ui="${ui}"] ${SCREENS[ui].first}`;
           await open(at, `/page-none/${ui}/`, ready);
-          if (ui === "security") {
-            // Control: mounted, its live stream is open.
-            expect(
-              await at.evaluate<number>(
-                "window.__host.streams.filter((s) => s !== null && !s.aborted).length",
-              ),
-            ).toBeGreaterThan(0);
-          }
           for (let round = 0; round < 2; round++) {
-            await at.evaluate("window.__host.unmount()");
-            expect(await gone(at, "[data-bun-ui]")).toBe(true);
-            const left = JSON.parse(
-              await at.evaluate<string>(`new Promise((resolve) => setTimeout(() => resolve(JSON.stringify({
-                children: document.getElementById("content").children.length,
-                sockets: window.__host.sockets.filter((s) => s.readyState < 2).length,
-                streams: window.__host.streams.filter((s) => s !== null && !s.aborted).length,
-                opened: window.__host.sockets.length + window.__host.streams.length,
-              })), 300))`),
-            ) as {
-              children: number;
-              sockets: number;
-              streams: number;
-              opened: number;
-            };
+            // Control: mounted, the security UI's live stream is open (a
+            // refused request, a 429 past the operator's 5, is not).
+            if (ui === "security")
+              await expectLiveOpen(at, `round ${round + 1}`);
+            const left = await unmountAndRead(at);
             expect(left).toEqual({
               ...left,
               children: 0,
@@ -490,6 +531,28 @@ describe.skipIf(chromePath === undefined)(
           expect((await state(at)).violations).toEqual([]);
         });
       }
+
+      it("negative control: a live stream left open after the unmount is counted", async () => {
+        const at = view(1440);
+        await open(
+          at,
+          "/page-none/security/",
+          `[data-bun-ui="security"] ${SCREENS.security.first}`,
+        );
+        await expectLiveOpen(at, "the control");
+        // A stream nothing closes, opened through the page's fetch as the
+        // UI's are.
+        await at.evaluate(`(() => {
+          window.__leak = new AbortController();
+          void fetch("/sec-api/live", { signal: window.__leak.signal }).catch(() => {});
+        })()`);
+        try {
+          const left = await unmountAndRead(at);
+          expect(left.streams).toBe(1);
+        } finally {
+          await at.evaluate("window.__leak.abort()");
+        }
+      });
     });
 
     it("logged no console error", () => {
