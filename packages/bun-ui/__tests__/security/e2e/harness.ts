@@ -27,6 +27,7 @@
  * Skips visibly when no Chrome is found (`BUN_CHROME_PATH` overrides the
  * search).
  */
+import type { RouterHandler } from "@kingsleyweb/bun-common";
 import type { SecurityApi } from "@kingsleyweb/bun-security/control";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -189,6 +190,8 @@ export async function startHost(
      * UI's step-up page over the fake handler.
      */
     challenge?: "host" | "ui";
+    /** A handler run before the API's on its requests (a test holding one back, say). */
+    beforeApi?: RouterHandler;
   } = {},
 ): Promise<Host> {
   const used = new Set<string>();
@@ -226,6 +229,7 @@ export async function startHost(
   });
   const hook: HookCall[] = [];
   const app = new BunHttpAdapter(0, { logger: noopLogger });
+  if (options.beforeApi !== undefined) app.use(api.basePath, options.beforeApi);
   app.use(api.basePath, api.router);
   let origin = "";
   const stepUpHandler = mountFakeStepUp(app, "/fake-step-up", () => origin);

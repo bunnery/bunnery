@@ -436,8 +436,17 @@ every 15 seconds.
   operator's live connection on the API, so pages left behind never use up
   the 5. A page restored from that cache (`pageshow`) opens it again for
   the same topics, resuming with `Last-Event-ID` after the last event it
-  saw. Mounted in your page with `mountSecurityUi()`, the UI does this
-  itself; nothing to call.
+  saw (or, before any, after where the stream subscribed). Mounted in your
+  page with `mountSecurityUi()`, the UI does this itself; nothing to call.
+- **A change of topics loses nothing.** A screen that asks for more (the
+  analytics panels' `overview` and `events`, the events list) or a change
+  of scope opens a new stream for the new set, resuming with
+  `Last-Event-ID` from where the last one was: what was published while
+  the two swapped is replayed, so a ban or a policy change in that moment
+  still refreshes the screen. A replayed message is applied once, and a
+  topic the new stream adds replays nothing from before it was asked for
+  (the screen reads its data fresh). When the API no longer holds the
+  resume point, its `gap` refetches the screen.
 
 ## Step-up
 

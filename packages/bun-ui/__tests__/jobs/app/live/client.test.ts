@@ -380,6 +380,70 @@ describe("events", () => {
   });
 });
 
+describe("a channel held throughout a change of subscriptions loses nothing (#963)", () => {
+  it("events on a held channel are delivered while another channel's subscribe is unanswered", async () => {
+    const { client, socket } = await connected();
+    const held = recorder();
+    client.hold({ channels: ["queue/emails"], ...held.callbacks });
+    await settle();
+    socket.ackAll();
+    socket.receive(queueEvent(1, ["queue/emails"], "completed", { id: "1" }));
+    // A screen asks for another channel: one subscribe frame (for it
+    // alone), unanswered.
+    const added = recorder();
+    const other = client.hold({ channels: ["runners"], ...added.callbacks });
+    await settle();
+    expect(socket.ops("subscribe").map((op) => op.channels)).toEqual([
+      ["runners"],
+    ]);
+    expectNone(socket.ops("unsubscribe"));
+    socket.receive(queueEvent(2, ["queue/emails"], "completed", { id: "2" }));
+    socket.ackAll();
+    socket.receive(queueEvent(3, ["queue/emails"], "completed", { id: "3" }));
+    // And released again: the held channel is never unsubscribed.
+    other.release();
+    await settle();
+    expect(socket.ops("unsubscribe").map((op) => op.channels)).toEqual([
+      ["runners"],
+    ]);
+    socket.receive(queueEvent(4, ["queue/emails"], "completed", { id: "4" }));
+    expect(held.events.map((event) => event.id)).toEqual(["1", "2", "3", "4"]);
+  });
+
+  it("events on a shared channel are delivered while its re-subscribe (a wider filter) is unanswered", async () => {
+    const { client, socket } = await connected();
+    const channel = liveChannels.queue("emails");
+    const first = recorder();
+    client.hold({
+      channels: [channel],
+      events: ["completed"],
+      ...first.callbacks,
+    });
+    await settle();
+    socket.ackAll();
+    const second = recorder();
+    client.hold({
+      channels: [channel],
+      events: ["added"],
+      ...second.callbacks,
+    });
+    await settle();
+    // A re-subscribe of the same channel with the merged filter; never an
+    // unsubscribe.
+    expect(socket.ops("subscribe").map((op) => op.events)).toEqual([
+      ["added", "completed"],
+    ]);
+    expectNone(socket.ops("unsubscribe"));
+    // Before the re-subscribe is answered, under the old filter.
+    socket.receive(queueEvent(1, [channel], "completed", { id: "1" }));
+    socket.ackAll();
+    socket.receive(queueEvent(2, [channel], "completed", { id: "2" }));
+    socket.receive(queueEvent(3, [channel], "added", { id: "3" }));
+    expect(first.events.map((event) => event.id)).toEqual(["1", "2"]);
+    expect(second.events.map((event) => event.id)).toEqual(["3"]);
+  });
+});
+
 describe("gaps", () => {
   it("routes a gap to the holders of its channels, or to all without channels", async () => {
     const { client, socket } = await connected();

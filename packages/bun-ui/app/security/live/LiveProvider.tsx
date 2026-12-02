@@ -20,12 +20,21 @@
  * live session on the API (an operator holds at most 5); a page restored
  * from that cache (`pageshow` with `persisted`) opens it again, resuming
  * after the last event it saw (`Last-Event-ID`).
+ *
+ * A new topic set (a screen asks for `events`, the scope changes) opens a
+ * new stream the same way: resuming from where the old one was, so what
+ * was published while they swapped arrives (#963). The cursor is the
+ * stream's last event id, or where the hub was when it subscribed (its
+ * `subscribed` message) before any event. `gate.ts` keeps a replayed
+ * message from being applied twice, and a topic new to the stream from
+ * replaying what predates it.
  */
 import type { ClientMiddleware } from "@kingsleyweb/bun-client";
 import type { ReactNode } from "react";
 import { sse } from "@kingsleyweb/bun-client/sse";
 import { useQueryClient } from "@tanstack/react-query";
 import { use, useEffect, useMemo, useRef, useState } from "react";
+import type { LiveGate } from "./gate";
 import { useSecurityClient } from "../context";
 import { useCanFn } from "../meta/hooks";
 import type {
@@ -44,6 +53,7 @@ import {
   LiveOptionsContext,
   LiveStatusContext,
 } from "./context";
+import { keepMarks, liveGate } from "./gate";
 
 /** The events that change what a screen shows (invalidating its queries). */
 const CHANGES = new Set<LiveMessageName>([
@@ -81,6 +91,10 @@ export function LiveProvider({ scope, children }: LiveProviderProps) {
   const can = useCanFn();
   // Screens' listeners, and the extra topics they want while mounted.
   const listeners = useRef(new Map<LiveMessageName, Set<LiveListener>>());
+  // Per topic, up to where its messages are applied, across streams (gate.ts).
+  const marks = useRef(new Map<string, { epoch: string; seq: number }>());
+  // Where the last stream was when it closed: the next one resumes there.
+  const cursor = useRef("");
   // How many mounted screens want each extra topic (PR-U2 adds `overview`).
   const [wanted, setWanted] = useState<ReadonlyMap<LiveTopicKind, number>>(
     () => new Map(),
@@ -177,8 +191,15 @@ export function LiveProvider({ scope, children }: LiveProviderProps) {
     };
     /** Opens a stream for `key`, resuming after `lastEventId` when given; returns it with its closer. */
     const open = (lastEventId?: string) => {
+      const keyTopics = key.split(",");
+      keepMarks(marks.current, keyTopics);
+      const gate: LiveGate = liveGate(
+        marks.current,
+        keyTopics,
+        lastEventId !== undefined && lastEventId !== "",
+      );
       const stream = sse(api.client, "GET /live", {
-        query: { topics: key.split(",") },
+        query: { topics: keyTopics },
         reconnect: { initialMs: 1_000, maxMs: 30_000 },
         fatalStatuses: [401, 403],
         validate: false,
@@ -187,36 +208,50 @@ export function LiveProvider({ scope, children }: LiveProviderProps) {
           ? {}
           : { lastEventId }),
       });
-      const offs = MESSAGES.map((name) =>
-        stream.on(name, (data: unknown) => {
-          if (CHANGES.has(name)) invalidate();
-          for (const listener of listeners.current.get(name) ?? []) {
-            try {
-              listener(data);
-            } catch {
-              // A screen's listener never breaks the stream.
-            }
+      /** Hands a message to the screens' listeners (and invalidates for a change). */
+      const dispatch = (name: LiveMessageName, data: unknown) => {
+        if (CHANGES.has(name)) invalidate();
+        for (const listener of listeners.current.get(name) ?? []) {
+          try {
+            listener(data);
+          } catch {
+            // A screen's listener never breaks the stream.
           }
-        }),
-      );
+        }
+      };
+      const offs = [
+        stream.on("subscribed", (data: unknown) => gate.subscribed(data)),
+        ...MESSAGES.map((name) =>
+          stream.on(name, (data: unknown) => {
+            if (name === "$gap") {
+              gate.gap(data);
+              dispatch(name, data);
+              return;
+            }
+            gate.message(data, () => dispatch(name, data));
+          }),
+        ),
+      ];
       // A stream closed here (a hidden page, an unmount) ends cleanly; a
       // refusal (a 401 or 403) rejects.
       stream.closed.catch(() => set("refused"));
       return {
         stream,
+        /** Where the stream is: its last event id, else where it subscribed. */
+        at: () => stream.lastEventId || gate.subscribedAt(),
         close: () => {
           for (const off of offs) off();
           stream.close();
         },
       };
     };
-    let current: ReturnType<typeof open> | undefined = open();
+    // A new topic set resumes where the last stream was (#963).
+    let current: ReturnType<typeof open> | undefined = open(cursor.current);
     // Hidden: give the stream back now, synchronously, before the browser
     // freezes the page (a React update would not run first).
-    let resumeFrom = "";
     const hide = () => {
       if (current === undefined) return;
-      resumeFrom = current.stream.lastEventId;
+      cursor.current = current.at();
       current.close();
       current = undefined;
       connected = false;
@@ -224,13 +259,14 @@ export function LiveProvider({ scope, children }: LiveProviderProps) {
     };
     const show = (event: PageTransitionEvent) => {
       if (!event.persisted || current !== undefined) return;
-      current = open(resumeFrom);
+      current = open(cursor.current);
     };
     addEventListener("pagehide", hide);
     addEventListener("pageshow", show);
     return () => {
       removeEventListener("pagehide", hide);
       removeEventListener("pageshow", show);
+      if (current !== undefined) cursor.current = current.at();
       current?.close();
       current = undefined;
       if (timer !== undefined) clearTimeout(timer);

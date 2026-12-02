@@ -6,10 +6,13 @@
  * said in the badge. The stream reads its own answers (#955): a 429, a 503
  * or a lost connection reconnects and goes live; a 401 or 403 ends it. A
  * hidden page gives the stream back and a restored one resumes it (#956).
+ * A new topic set resumes where the last stream was, and a replay is
+ * applied once (#963).
  */
 import type { MockCall } from "./mockApi";
 import { describe, expect, it } from "bun:test";
-import { LOADED, page, setupDom, waitFor } from "./dom";
+import { act, LOADED, page, setupDom, waitFor } from "./dom";
+import { eventFixture } from "./eventsFixtures";
 import { defaultRoutes, problem } from "./mockApi";
 import { renderApp } from "./renderApp";
 
@@ -229,3 +232,199 @@ describe("the live stream reads its own answers (#955)", () => {
     });
   }
 });
+
+/** Every `/live` stream opened, with the call that opened it. */
+function streams() {
+  const opened: (ReturnType<typeof eventStream> & { call: MockCall })[] = [];
+  return {
+    opened,
+    route: (call: MockCall) => {
+      const stream = eventStream();
+      opened.push({ ...stream, call });
+      return stream.response;
+    },
+    /** The stream asking for `topic`, opened last. */
+    asking: (topic: string) =>
+      opened.findLast((stream) => topicsOf(stream.call).includes(topic)),
+  };
+}
+
+/** Goes to `path` under the UI, as a link does. */
+async function go(path: string): Promise<void> {
+  await act(async () => {
+    window.history.pushState(null, "", `/security${path}`);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+}
+
+/** The hub's `subscribed` message for `topics` at `seq`. */
+function subscribed(topics: string[], seq: number) {
+  return { topics, refused: [], epoch: "e1", seq };
+}
+
+const FRAME = ["bans:global", "policy:global"];
+
+describe("a new topic set resumes where the last stream was (#963)", () => {
+  it("from the last stream's subscribed message, when it saw no event", async () => {
+    const live = streams();
+    const { api } = renderApp({
+      live: true,
+      path: "/bans?scope=global",
+      routes: { "GET /live": live.route },
+    });
+    await page().findByText("Live", {}, LOADED);
+    const first = live.asking("bans:global")!;
+    expect(first.call.headers.get("last-event-id")).toBe(null);
+    first.send("subscribed", subscribed(FRAME, 5));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await go("/events?scope=global");
+    await waitFor(
+      () => expect(live.asking("events:global")).toBeDefined(),
+      LOADED,
+    );
+    expect(
+      live.asking("events:global")!.call.headers.get("last-event-id"),
+    ).toBe("e1:5");
+    expect(api.calls.filter((call) => call.path === "/live").length).toBe(
+      live.opened.length,
+    );
+  });
+
+  it("from the last event it saw; the replayed event is not applied again, and one from before a new topic was asked for is not counted", async () => {
+    const live = streams();
+    const { api } = renderApp({
+      live: true,
+      path: "/bans?scope=global",
+      routes: {
+        "GET /live": live.route,
+        "GET /analytics/events": { body: { items: [] } },
+      },
+    });
+    await page().findByText("Live", {}, LOADED);
+    const first = live.asking("bans:global")!;
+    first.send("subscribed", subscribed(FRAME, 5));
+    await waitFor(() => expect(banReads(api.calls)).toBeGreaterThan(0), LOADED);
+    const before = banReads(api.calls);
+    const ban = {
+      topic: "bans:global",
+      epoch: "e1",
+      seq: 7,
+      ban: { id: "b1" },
+    };
+    first.send("ban", ban, "e1:7");
+    await waitFor(() => expect(banReads(api.calls)).toBe(before + 1), LOADED);
+
+    await go("/events?scope=global");
+    await waitFor(
+      () => expect(live.asking("events:global")).toBeDefined(),
+      LOADED,
+    );
+    const second = live.asking("events:global")!;
+    expect(second.call.headers.get("last-event-id")).toBe("e1:7");
+    await page().findByText("Live", {}, LOADED);
+    // What the hub replays after e1:7: an event on the topic the events list
+    // just asked for, from before it asked (its first read has it).
+    second.send(
+      "event",
+      {
+        topic: "events:global",
+        epoch: "e1",
+        seq: 8,
+        event: eventFixture({ id: "ev-before" }),
+      },
+      "e1:8",
+    );
+    second.send("subscribed", subscribed([...FRAME, "events:global"], 9));
+    // A replay of the ban already applied (a reconnection resumes from an
+    // earlier id than the screens have seen): not applied again.
+    second.send("ban", ban, "e1:7");
+    // Then a live event: counted.
+    second.send(
+      "event",
+      {
+        topic: "events:global",
+        epoch: "e1",
+        seq: 10,
+        event: eventFixture({ id: "ev-live" }),
+      },
+      "e1:10",
+    );
+    const chip = await page().findByTestId("events-new", {}, LOADED);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(chip.textContent).toBe("1 new — show");
+    // Back on the bans: the next stream resumes after the live event.
+    await go("/bans?scope=global");
+    await page().findByText("Live", {}, LOADED);
+    const third = live.opened.at(-1)!;
+    expect(third.call.headers.get("last-event-id")).toBe("e1:10");
+  });
+
+  it("restored from the back/forward cache: resumes from subscribed, applies a replay once, and a gap refetches", async () => {
+    const live = streams();
+    const { api } = renderApp({
+      live: true,
+      path: "/bans?scope=global",
+      routes: { "GET /live": live.route },
+    });
+    await page().findByText("Live", {}, LOADED);
+    const first = live.asking("bans:global")!;
+    first.send("subscribed", subscribed(FRAME, 5));
+    await waitFor(() => expect(banReads(api.calls)).toBeGreaterThan(0), LOADED);
+    const ban = (seq: number) => ({
+      topic: "bans:global",
+      epoch: "e1",
+      seq,
+      ban: { id: `b${seq}` },
+    });
+    first.send("ban", ban(7), "e1:7");
+    await waitFor(() => expect(banReads(api.calls)).toBe(2), LOADED);
+    // Hidden and restored: the restored stream resumes after e1:7.
+    await act(async () => {
+      window.dispatchEvent(pageTransition("pagehide", true));
+      window.dispatchEvent(pageTransition("pageshow", true));
+    });
+    await waitFor(() => expect(live.opened.length).toBe(2), LOADED);
+    const restored = live.opened[1];
+    expect(restored.call.headers.get("last-event-id")).toBe("e1:7");
+    await page().findByText("Live", {}, LOADED);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    const settled = banReads(api.calls);
+    // The same ban again (a hub resuming from an earlier point): not applied.
+    restored.send("ban", ban(7), "e1:7");
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(banReads(api.calls)).toBe(settled);
+    restored.send("ban", ban(8), "e1:8");
+    await waitFor(() => expect(banReads(api.calls)).toBe(settled + 1), LOADED);
+    // The hub no longer holds the resume point: a gap, and the screen reads again.
+    restored.send("gap", { reason: "resume", epoch: "e1", seq: 40 });
+    await waitFor(() => expect(banReads(api.calls)).toBe(settled + 2), LOADED);
+  });
+
+  it("restored with no event seen: resumes from where the stream subscribed", async () => {
+    const live = streams();
+    renderApp({
+      live: true,
+      path: "/bans?scope=global",
+      routes: { "GET /live": live.route },
+    });
+    await page().findByText("Live", {}, LOADED);
+    live.asking("bans:global")!.send("subscribed", subscribed(FRAME, 5));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await act(async () => {
+      window.dispatchEvent(pageTransition("pagehide", true));
+      window.dispatchEvent(pageTransition("pageshow", true));
+    });
+    await waitFor(() => expect(live.opened.length).toBe(2), LOADED);
+    expect(live.opened[1].call.headers.get("last-event-id")).toBe("e1:5");
+  });
+});
+
+/** A `pagehide` or `pageshow` event, `persisted` as given. */
+function pageTransition(
+  type: "pagehide" | "pageshow",
+  persisted: boolean,
+): Event {
+  const event = new Event(type);
+  Object.defineProperty(event, "persisted", { value: persisted });
+  return event;
+}
