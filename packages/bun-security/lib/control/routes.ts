@@ -19,6 +19,7 @@ import {
 import { diffPolicies } from "./merge";
 import { parseAddress } from "../ip/address";
 import { ApiProblem } from "./problems";
+import { breakGlassOperators } from "./audit/context";
 import * as A from "./analyticsSchemas";
 import { analyticsRoutes } from "./analyticsRoutes";
 import { alertRoutes } from "./alertRoutes";
@@ -74,6 +75,10 @@ export const LIVE_EVENTS = sse({
   "breakGlass.used": A.LiveControl,
   "ban.changed": A.LiveControl,
 });
+
+/** Why a role binding waits for a second operator under two-person approvals. */
+const ROLE_BINDING_NEEDS_SECOND_OPERATOR =
+  "a role binding: under two-person approvals a second operator approves it";
 
 /** Every route. */
 export function routes(
@@ -874,6 +879,29 @@ export function routes(
       handle: async ({ plane, require, body, operator, stepUp }) => {
         const input = body as Infer<typeof S.BindingBody>;
         await require("roles:write", input.scope);
+        // Under two-person approvals a binding always waits for a second
+        // operator, step-up or not: otherwise one owner could bind a second
+        // identity of their own and approve their own changes with it
+        // (#932). The author still proves their step-up first where a hook
+        // is set. A break-glass session binds at once, as before: it exists
+        // to act alone in an emergency, and is alerted and audited as such.
+        if (
+          options.approvals === "two-person" &&
+          !breakGlassOperators.has(operator)
+        ) {
+          await stepUp();
+          return {
+            status: 202,
+            body: await plane.requestApproval(
+              "roleBinding.create",
+              input.scope,
+              operator,
+              { kind: "roleBinding.create", input },
+              { ...input },
+              [ROLE_BINDING_NEEDS_SECOND_OPERATOR],
+            ),
+          };
+        }
         return await guarded(
           stepUp,
           async () => ({

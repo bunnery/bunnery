@@ -233,7 +233,13 @@ operator with the permission (not the author) to approve it within 24 h.
 Without it, the UI asks the author to type the scope's name to confirm
 (the GitHub repository-deletion pattern). Emergencies: an `emergency` flag
 publishes at once and opens a mandatory review the second operator must
-close; every use is alerted.
+close; every use is alerted. Under `approvals: "two-person"` a **role
+binding** is always an approval too, with or without a step-up hook (the
+author steps up first where one is set), so one owner cannot bind a second
+identity of their own and approve with it (#932, fixed 2026-12-02). A
+break-glass session is the exception (the user's decision, 2026-12-02): it
+binds at once, alerted and audited as break-glass, because it exists to act
+alone in an emergency.
 
 ---
 

@@ -98,6 +98,10 @@ const REPAIR_LIMIT = 100;
 /** How long a repair's claim holds before another instance may take it. */
 const CLAIM_TTL_MS = 60_000;
 
+/** Why an approval opened in place of a step-up: no hook is configured. */
+const STEP_UP_UNAVAILABLE =
+  "step-up unavailable: a second operator approves instead";
+
 /** Whether a bundle's `policyVersions` are `wanted`, in any order. */
 function sameVersions(have: unknown, wanted: readonly string[]): boolean {
   if (!Array.isArray(have) || have.length !== wanted.length) return false;
@@ -1457,10 +1461,7 @@ export class ControlPlane {
           scope,
           author: operator.id,
           status: "pending",
-          dangerous:
-            dangerous.length > 0
-              ? dangerous
-              : ["step-up unavailable: a second operator approves instead"],
+          dangerous: dangerous.length > 0 ? dangerous : [STEP_UP_UNAVAILABLE],
           summary: {
             message: request.message ?? null,
             ...(action === "policy.rollback" ? { rollback: true } : {}),
@@ -1610,13 +1611,14 @@ export class ControlPlane {
     operator: Operator,
     payload: ApprovalPayload,
     summary: JsonObject,
+    dangerous: readonly string[] = [STEP_UP_UNAVAILABLE],
   ): Promise<ApprovalDto> {
     return await this.#openApproval({
       action,
       scope,
       author: operator.id,
       status: "pending",
-      dangerous: ["step-up unavailable: a second operator approves instead"],
+      dangerous: [...dangerous],
       summary,
       payload,
     });
@@ -2858,13 +2860,18 @@ export class ControlPlane {
     );
   }
 
-  /** Opens an approval for a guarded change (no step-up hook). Audited. */
+  /**
+   * Opens an approval for a guarded change: with no step-up hook, or a role
+   * binding under two-person approvals. Audited. `dangerous` says why it
+   * needs a second operator; default, that no step-up hook is configured.
+   */
   async requestApproval(
     action: ApprovalDto["action"],
     scope: PolicyScopeId,
     operator: Operator,
     payload: ApprovalPayload,
     summary: JsonObject,
+    dangerous?: readonly string[],
   ): Promise<ApprovalDto> {
     return await this.#requestApprovalNow(
       action,
@@ -2872,6 +2879,7 @@ export class ControlPlane {
       operator,
       payload,
       summary,
+      dangerous,
     );
   }
 

@@ -1377,6 +1377,12 @@ const admin = await secureAdmin({ port: 9443, api }); // 127.0.0.1 unless told o
   `stepUp.challenge`'s URL otherwise). Without a hook, `approvals:
   "two-person"` makes each of them an approval; `allowWithoutStepUp: true`
   runs without either. With none of the three, `createSecurityApi` throws.
+  Under `approvals: "two-person"`, a role binding is always an approval,
+  hook or not (its author steps up first where a hook is set): otherwise one
+  owner could bind a second identity of their own and approve their own
+  changes with it. A break-glass session is the exception: it binds at once,
+  as before, alerted and audited as break-glass, since it exists to act
+  alone in an emergency.
 - **Who may do what**: `authenticate` is required. The built-in roles
   (`viewer`, `analyst`, `operator`, `admin`, `owner`) are bound per scope in
   the store (`/role-bindings`), a binding on a group covering its services,
