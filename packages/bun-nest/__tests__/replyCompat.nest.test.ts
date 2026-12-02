@@ -919,8 +919,29 @@ describe("the charset table is the one Express reads", () => {
  * `SyntaxError` without a 400 status unmapped); `"older"`, a core older than
  * both (no `getHttpErrorMessage`, and a `mapExternalException` that maps
  * every `SyntaxError`).
+ *
+ * A stand-in cannot hide a module: on a core that ships
+ * {@link CORE_HAS_ASSERT_ENHANCER}, a stand-in with Nest 12's `mapException`
+ * reads as 12.5.0 or later (#895).
  */
 type CoreStandIn = "12.3" | "11.2.10" | "older";
+
+/**
+ * Whether the installed core ships `@nestjs/core/helpers/assert-enhancer.js`
+ * (11.2.10 and later, 12.5.0 and later): beside Nest 12's `mapException`, what
+ * the adapter reads as 12.5.0, whose platform-express maps a `SyntaxError` or
+ * `URIError` only when its `status` is 400 (#895).
+ */
+const CORE_HAS_ASSERT_ENHANCER = (() => {
+  try {
+    const helpers = createRequire(import.meta.url)(
+      "@nestjs/core/helpers/assert-enhancer.js",
+    ) as { assertEnhancer?: unknown };
+    return typeof helpers.assertEnhancer === "function";
+  } catch {
+    return false;
+  }
+})();
 
 /** A `mapExternalException` as Nest 11 before 11.2.10 has it: every `SyntaxError` mapped. */
 function mapsEverySyntaxError(error: unknown): unknown {
@@ -1029,10 +1050,32 @@ describe("the adapter's read of the core", () => {
 
     it("keeps the cause of a bad-JSON or bad-path error on every version", () => {
       for (const adapter of [newer, older]) {
-        const error = new SyntaxError("bad json");
+        // As bun-common's body parser throws it: a 400 status on every version.
+        const error = Object.assign(new SyntaxError("bad json"), {
+          status: 400,
+        });
         const mapped = adapter.mapException(error) as HttpException;
         expect(mapped.getStatus()).toBe(400);
         expect((mapped as { cause?: unknown }).cause).toBe(error);
+      }
+    });
+
+    it("from 12.5.0, leaves a SyntaxError without a 400 status unmapped (#895)", () => {
+      const hasNest12Map =
+        typeof (AbstractHttpAdapter.prototype as { mapException?: unknown })
+          .mapException === "function";
+      for (const [adapter, reads12_5] of [
+        [newer, CORE_HAS_ASSERT_ENHANCER],
+        [older, CORE_HAS_ASSERT_ENHANCER && hasNest12Map],
+      ] as const) {
+        const error = new SyntaxError("thrown by server code");
+        const mapped = adapter.mapException(error);
+        if (reads12_5) {
+          expect(mapped).toBe(error);
+        } else {
+          expect((mapped as HttpException).getStatus()).toBe(400);
+          expect((mapped as { cause?: unknown }).cause).toBe(error);
+        }
       }
     });
   });

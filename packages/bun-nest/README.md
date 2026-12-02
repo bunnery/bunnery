@@ -239,8 +239,9 @@ What changes for an application on this adapter when it moves to Nest 12:
 - **The adapter maps errors raised outside a route.** Nest 12 moved this
   mapping from its core into each adapter, as `mapException`. An unparsable
   JSON body (`SyntaxError`) and an undecodable path parameter (`URIError`)
-  stay a `400` with Nest's JSON body, as on 11. Any other error passes
-  through unchanged.
+  stay a `400` with Nest's JSON body, as on 11. From 12.5.0, as
+  platform-express, only one whose `status` is 400 (a parser's): one from
+  server code is a generic 500. Any other error passes through unchanged.
 - **WebSocket exceptions keep this adapter's packet format.** Nest 12's
   exception filter writes platform-ws's `{ event, data }` frame to a native
   socket. For this adapter's own clients, the frame goes through the
@@ -329,7 +330,7 @@ What differs by release, and what the adapter reads to tell:
 | `@Sse()` data that is a number or a boolean | breaks the stream (a falsy one dropped before 11.1.29) | breaks the stream | breaks the stream | stringified | — |
 | 404 outside the prefix | Nest's JSON | Nest's JSON | HTML | HTML | `mapException` (1) |
 | Errors outside a route mapped by | the core | the core | the adapter | the adapter | — |
-| A `SyntaxError` or `URIError` without a `status` of 400 (a middleware's `next(err)`) | 400, its message | 400, its message; 500 from 11.2.10 | 400, its message | 400, its message | — (on 11 the core maps it) |
+| A `SyntaxError` or `URIError` without a `status` of 400 (a middleware's `next(err)`) | 400, its message | 400, its message; 500 from 11.2.10 | 400, its message | 400, its message; 500 from 12.5.0 | on 12, (1) and `assert-enhancer` (7); on 11 the core maps it |
 | A falsy status | skipped | skipped | applied | applied | `mapException` (1) |
 | `MEDIA_TYPE` version | 1st parameter | 1st parameter | any parameter | any, unquoted | (1), `isRejectedByPipes` (2) |
 | `MulterModule` `limits` | replaced | replaced | merged | merged | `mapException` (1) |
@@ -370,6 +371,11 @@ What differs by release, and what the adapter reads to tell:
    when the adapter is built: from 11.2.10 it leaves a `SyntaxError` without
    a `status` of 400 unmapped, which the core shipped beside platform-express's
    hiding of a returned `Error`. Nest 12 has no such method.
+7. `@nestjs/core/helpers/assert-enhancer.js`, added in 12.5.0 (and 11.2.10),
+   asked when the adapter is built: from 12.5.0 platform-express maps a
+   `SyntaxError` or `URIError` to a `400` only when its `status` is 400 (a
+   parser's), leaving one from server code, whose message may hold internal
+   details, to the generic 500 (#895).
 
 A dash means the adapter reads nothing: the core calls what it needs
 (`getRouteMatchingOptions()` for `exclude()`), and an older core never calls

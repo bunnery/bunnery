@@ -186,6 +186,32 @@ function coreIsAtLeast12_3(): boolean {
 }
 
 /**
+ * Whether the installed Nest is 12.5.0 or later, whose platform-express maps
+ * a `SyntaxError` or `URIError` to a `400` only when its `status` is 400, as
+ * body-parser and Express set it (#895): one without it comes from server
+ * code and its message may hold internal details, so it is left unmapped and
+ * answered as a generic 500. That lives in platform-express, which this
+ * adapter replaces, so it is told apart by what the core shipped beside it,
+ * never by a version string: `@nestjs/core/helpers/assert-enhancer.js`
+ * (12.5.0; 12.0–12.4 lack it), with Nest 12's own `mapException` (see
+ * {@link coreScopesNotFoundToPrefix}), since 11.2.10 has the module too. A
+ * core this cannot ask reads as `false`.
+ */
+function coreIsAtLeast12_5(): boolean {
+  if (!coreScopesNotFoundToPrefix()) {
+    return false;
+  }
+  try {
+    const helpers = requireFromHere(
+      "@nestjs/core/helpers/assert-enhancer.js",
+    ) as { assertEnhancer?: unknown };
+    return typeof helpers.assertEnhancer === "function";
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Whether the installed Nest 11 is one whose platform-express hides a replied
  * `Error`'s properties: 11.2.10 backported 12.3's
  * `body instanceof Error && response.statusCode >= 400` to platform-express,
@@ -1299,6 +1325,12 @@ export class BunHttpAdapter<
    * {@link mapException} (see {@link coreIsAtLeast12_3}); read once.
    */
   readonly #atLeast12_3 = coreIsAtLeast12_3();
+  /**
+   * Whether this Nest's platform-express maps only a `status: 400`
+   * `SyntaxError` or `URIError` in {@link mapException} (12.5.0 and later,
+   * see {@link coreIsAtLeast12_5}); read once.
+   */
+  readonly #atLeast12_5 = coreIsAtLeast12_5();
   /**
    * Whether this Nest's platform-express hides a replied `Error`'s
    * properties in {@link reply} (12.3.0 and later, 11.2.10 and later; see
@@ -3617,7 +3649,9 @@ export class BunHttpAdapter<
    * `next(err)`) before Nest's exception filters see it, as
    * `@nestjs/platform-express` does: a `SyntaxError` (unparsable JSON) or a
    * `URIError` (bad percent-encoding) becomes a `BadRequestException` with
-   * its message and the error as its `cause` (Express from 12.4.1). From Nest
+   * its message and the error as its `cause` (Express from 12.4.1); from
+   * Nest 12.5.0 only one whose `status` is 400 (a parser's), so one from
+   * server code stays a generic 500 (#895). From Nest
    * 12.3.0, a client error in `http-errors`' shape (`status`, `statusCode`,
    * `expose`: an over-limit body, an unsupported encoding, a static file's
    * `404`) becomes an `HttpException` with its status and that `cause`, so a
@@ -3632,7 +3666,12 @@ export class BunHttpAdapter<
    * `AbstractHttpAdapter` has no such member.
    */
   public mapException(error: unknown): unknown {
-    if (error instanceof SyntaxError || error instanceof URIError) {
+    if (
+      (error instanceof SyntaxError || error instanceof URIError) &&
+      // From Nest 12.5.0, only a parser's (status 400): one from server code
+      // stays unmapped, a generic 500 that keeps its message (#895).
+      (!this.#atLeast12_5 || (error as { status?: unknown }).status === 400)
+    ) {
       // The description, spelled out: Nest 11 loses its default to any options.
       return new BadRequestException(error.message, {
         cause: error,

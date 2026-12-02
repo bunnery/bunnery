@@ -17,6 +17,7 @@
  */
 import type { INestApplication, MiddlewareConsumer } from "@nestjs/common";
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -26,6 +27,7 @@ import {
   Post,
 } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
+import { ExpressAdapter } from "@nestjs/platform-express";
 import { RoutesResolver } from "@nestjs/core/router/routes-resolver.js";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { BunHttpAdapter } from "../lib";
@@ -111,6 +113,27 @@ const CORE_LEAVES_UNMARKED_SYNTAX_ERRORS = (() => {
     ) === probe
   );
 })();
+
+/**
+ * Whether the installed platform-express's adapter leaves a `SyntaxError`
+ * without a `status` of 400 unmapped (Nest 12.5.0 and later, #895): asked of
+ * its own `mapException`, the reference bun-nest's adapter follows.
+ */
+const EXPRESS_LEAVES_UNMARKED_SYNTAX_ERRORS = (() => {
+  const map = (ExpressAdapter.prototype as { mapException?: unknown })
+    .mapException;
+  if (typeof map !== "function") {
+    return false;
+  }
+  const probe = new SyntaxError("probe");
+  return (
+    (map as (this: object, error: unknown) => unknown).call({}, probe) === probe
+  );
+})();
+
+/** Whether a status-less `SyntaxError` or `URIError` from server code is a generic 500 on the installed Nest. */
+const UNMARKED_ARE_500 =
+  CORE_LEAVES_UNMARKED_SYNTAX_ERRORS || EXPRESS_LEAVES_UNMARKED_SYNTAX_ERRORS;
 
 /** Nest's built-in filter's answer to an error it does not know. */
 const INTERNAL_ERROR = { statusCode: 500, message: "Internal server error" };
@@ -201,19 +224,45 @@ describe("bun-nest: a SyntaxError or URIError outside a route's handler", () => 
     }
   });
 
-  it(`is ${CORE_LEAVES_UNMARKED_SYNTAX_ERRORS ? "a generic 500 (Nest 11.2.10 and later)" : "a 400, with the error's message,"} for a middleware's next(err) without a status`, async () => {
+  it(`is ${UNMARKED_ARE_500 ? "a generic 500 (Nest 11.2.10 and later, 12.5.0 and later)" : "a 400, with the error's message,"} for a middleware's next(err) without a status`, async () => {
     for (const [path, message] of [
       ["/mw/syntax", "bad syntax from middleware"],
       ["/mw/uri", "bad uri from middleware"],
     ] as const) {
       const res = await built.fetch(path);
       expect([res.status, await res.json()]).toEqual(
-        CORE_LEAVES_UNMARKED_SYNTAX_ERRORS
-          ? [500, INTERNAL_ERROR]
-          : [400, badRequest(message)],
+        UNMARKED_ARE_500 ? [500, INTERNAL_ERROR] : [400, badRequest(message)],
       );
     }
     const ok = await built.fetch("/mw/fine");
     expect([ok.status, await ok.json()]).toEqual([200, { kind: "fine" }]);
+  });
+});
+
+describe("BunHttpAdapter.mapException against platform-express's (#895)", () => {
+  it("maps a SyntaxError or URIError as the installed ExpressAdapter does, with or without a status of 400", () => {
+    const ours = new BunHttpAdapter(0);
+    const theirs = ExpressAdapter.prototype as {
+      mapException?: (error: unknown) => unknown;
+    };
+    // Nest 11's ExpressAdapter has no mapException: its core maps instead.
+    if (typeof theirs.mapException !== "function") return;
+    const outcome = (mapped: unknown, error: Error) =>
+      mapped === error
+        ? "unmapped"
+        : mapped instanceof BadRequestException
+          ? `400 ${mapped.message}`
+          : "other";
+    for (const make of [
+      () => new SyntaxError("from a view"),
+      () => new URIError("from a middleware"),
+      () => Object.assign(new SyntaxError("bad json"), { status: 400 }),
+      () => Object.assign(new URIError("bad param"), { status: 400 }),
+    ]) {
+      const error = make();
+      expect([error.message, outcome(ours.mapException(error), error)]).toEqual(
+        [error.message, outcome(theirs.mapException.call({}, error), error)],
+      );
+    }
   });
 });
