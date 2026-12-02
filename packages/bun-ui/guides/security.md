@@ -77,7 +77,12 @@ server-sent events, so `connect-src` allows no `ws(s)` origin.
   identifier patterns, agent health and IP-intel sources. Each panel loads
   on its own and fails on its own; one a deployment does not record says
   so. Every chart is an image with a text summary and a **Table** button
-  that shows the same data as a table.
+  that shows the same data as a table. A chart over time has one bucket per
+  step of the range's tier (a minute up to 6 hours, an hour up to 14 days,
+  a day beyond), an empty one at 0. A range reaching past the last closed
+  hour reads its older hours (and days) from the rollups, so run
+  `analyticsMaintenance(store).start()` (`@kingsleyweb/bun-security/analytics`)
+  beside the control plane: without it those buckets stay empty.
 - **Services** (`/services`, `/services/new`, `/services/:id`): every
   service a page at a time, with its groups, environment and topology, its
   agents' health (their states, the bundle version they enforce against

@@ -54,3 +54,22 @@ export function heatStep(value: number, max: number): number {
   if (value <= 0 || max <= 0) return 0;
   return Math.min(4, Math.max(1, Math.ceil((value / max) * 4)));
 }
+
+/**
+ * The start of every bucket `width` ms wide that `[from, to)` touches,
+ * oldest first: the first aligned down to `width`, as a counter read aligns
+ * its `from`. A chart draws these, a bucket with no point at 0, so a range's
+ * gaps and a lone busy bucket read as they are. Nothing for an empty range
+ * or a width that is not positive.
+ */
+export function bucketStarts(
+  from: number,
+  to: number,
+  width: number,
+): number[] {
+  const starts: number[] = [];
+  if (!(width > 0) || !(to > from)) return starts;
+  for (let at = Math.floor(from / width) * width; at < to; at += width)
+    starts.push(at);
+  return starts;
+}

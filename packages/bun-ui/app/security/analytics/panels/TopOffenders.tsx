@@ -1,7 +1,8 @@
 /**
  * Top offenders (ui.md §7, PR-U2): the most refused subjects of a kind, the
  * address (or /64) by default; a user, username or API key (their keys)
- * with `events:read`. Each row: the refusals, an hourly sparkline, an
+ * with `events:read`. Each row: the refusals, an hourly sparkline (every
+ * hour of the range, one with no refusal at 0, #933), an
  * address's highest offence score, whether a ban is in force, and links to
  * U3's ban and allow-list forms, pre-filled (their link contract, §17.37).
  */
@@ -18,7 +19,7 @@ import { Subject } from "../../components/Subject";
 import { SUBJECT_LABELS } from "../../components/subjects";
 import { Link } from "../../router";
 import { banFormPath, listFormPath } from "../../screens/events/prefill";
-import { readScores, readSeries, readTop } from "../api";
+import { rangeBuckets, readScores, readSeries, readTop } from "../api";
 import { useAnalyticsView } from "../context";
 import { Panel } from "../Panel";
 import { ANALYTICS_RANGE } from "../range";
@@ -159,8 +160,22 @@ export function TopOffenders({
             <tbody>
               {rows.map((row, index) => {
                 const subject = row.dims.subject ?? "";
+                const read = sparks[index];
+                const hourly = new Map<number, number>();
+                for (const point of read?.data?.points ?? [])
+                  hourly.set(
+                    point.at,
+                    (hourly.get(point.at) ?? 0) + point.value,
+                  );
                 const spark =
-                  sparks[index]?.data?.points.map((point) => point.value) ?? [];
+                  read?.data === undefined
+                    ? []
+                    : rangeBuckets(
+                        range,
+                        "hour",
+                        read.dataUpdatedAt,
+                        hourly.keys(),
+                      ).map((at) => hourly.get(at) ?? 0);
                 return (
                   <tr key={subject}>
                     <td className="offenders-subject">
