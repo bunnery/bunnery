@@ -23,12 +23,30 @@ export const MULTER_MODULE_OPTIONS = "MULTER_MODULE_OPTIONS";
 export const MULTER_MODULE_ID = "MULTER_MODULE_ID";
 
 /**
+ * What an upload interceptor does with a request that is not multipart
+ * (#882): `"reject"` answers `400` "Not a multipart request"; `"pass"` lets
+ * it through untouched, as multer does, so the handler runs with no file
+ * (`@UploadedFile()` is `undefined`) and the body the adapter parsed.
+ */
+export type NonMultipartPolicy = "reject" | "pass";
+
+/**
  * Upload options as a module registers them, or as an interceptor takes them
  * beside the module's: every key optional, `storageType` included. They are
  * merged into one {@link UploadOptions} per interceptor (`mergeUploadOptions`
  * in `interceptors.ts`).
  */
-export type MulterModuleOptions = Partial<UploadOptions>;
+export type MulterModuleOptions = Partial<UploadOptions> & {
+  /**
+   * What the interceptor does with a request that is not multipart (no
+   * body, JSON, a form): `"reject"` (default) answers `400` "Not a multipart
+   * request"; `"pass"` runs the handler with no file and the body as the
+   * adapter parsed it, as platform-express (multer) does. A request that is
+   * multipart but malformed (no boundary) is refused either way. The
+   * interceptor's own value wins over the module's.
+   */
+  nonMultipart?: NonMultipartPolicy;
+};
 
 /** A class that builds the module-level upload options, for `registerAsync`'s `useClass`/`useExisting`. */
 export interface MulterOptionsFactory {

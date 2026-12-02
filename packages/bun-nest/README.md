@@ -1608,6 +1608,23 @@ export class AvatarsController {
 - A request that is not `multipart/form-data` is rejected with
   `BadRequestException("Not a multipart request")`. `getMultipartRequest(ctx)`
   performs that check and is exported for custom interceptors.
+- **`nonMultipart: "pass"`** (in an interceptor's options or the module's)
+  lets a request that is not multipart (JSON, a urlencoded form, no body)
+  through untouched, as platform-express's multer does: the handler runs,
+  `@UploadedFile()` is `undefined` (`@UploadedFiles()` an empty array) and
+  `@Body()` is what the adapter parsed. So one route can take JSON, or
+  multipart with an optional file:
+
+  ```ts
+  @Post("apply")
+  @UseInterceptors(FileInterceptor("payslip", { nonMultipart: "pass", limits: { fileSize: 5 * 1024 * 1024 } }))
+  apply(@UploadedFile() payslip: StorageFile | undefined, @Body() body: ApplyDto) {}
+  ```
+
+  A multipart request it cannot read (no boundary) is still a `400`. The
+  default is `"reject"`, as before; the route's value wins over the module's.
+- Each factory answers `Type<NestInterceptor<unknown, unknown>>`, so an
+  interceptor of your own can hold one and delegate to it without an `any`.
 - After the handler's result is emitted, the storage's `removeAll()` runs. For
   memory storage (`removeAfter` defaults to `true`) that releases the file
   buffers, so read a buffer inside the handler. Disk files are kept unless

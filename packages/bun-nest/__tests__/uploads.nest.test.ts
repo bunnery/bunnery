@@ -26,6 +26,7 @@ import { join } from "node:path";
 import { MemoryStorage } from "@kingsleyweb/bun-common";
 import {
   BadRequestException,
+  Body,
   Controller,
   Injectable,
   MaxFileSizeValidator,
@@ -471,5 +472,61 @@ describe("Nest 12.2.0's upload changes, gated on the installed Nest", () => {
       body: { type: NEST_12_2 ? "disk" : "memory" },
     });
     expect(readdirSync(dest).length).toBe(NEST_12_2 ? 1 : 0);
+  });
+});
+
+/** One route, its file optional: JSON without one, multipart with one (#882). */
+@Controller("apply")
+class ApplyController {
+  @Post("pass")
+  @UseInterceptors(FileInterceptor("payslip", { nonMultipart: "pass" }))
+  pass(
+    @UploadedFile() file: { originalFilename: string } | undefined,
+    @Body() body: Record<string, unknown>,
+  ) {
+    return { file: file?.originalFilename ?? null, name: body.name ?? null };
+  }
+
+  @Post("reject")
+  @UseInterceptors(FileInterceptor("payslip"))
+  reject(@UploadedFile() file: unknown) {
+    return { file: file === undefined ? null : "some" };
+  }
+}
+
+@Module({ controllers: [ApplyController] })
+class ApplyModule {}
+
+describe("nonMultipart through Nest and the adapter (#882)", () => {
+  it('"pass" answers JSON with no file, and multipart with its file, on one route', async () => {
+    await boot(ApplyModule);
+    const json = await adapter!.fetch("/apply/pass", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "ada" }),
+    });
+    expect(json.status).toBe(201);
+    expect(await json.json()).toEqual({ file: null, name: "ada" });
+
+    const multipart = new FormData();
+    multipart.set("name", "ada");
+    multipart.set("payslip", new Blob(["%PDF"]), "payslip.pdf");
+    expect(await post("/apply/pass", multipart)).toEqual({
+      status: 201,
+      body: { file: "payslip.pdf", name: "ada" },
+    });
+  });
+
+  it("the default still answers JSON 400 Not a multipart request", async () => {
+    await boot(ApplyModule);
+    const json = await adapter!.fetch("/apply/reject", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "ada" }),
+    });
+    expect(json.status).toBe(400);
+    expect(((await json.json()) as { message: string }).message).toBe(
+      "Not a multipart request",
+    );
   });
 });

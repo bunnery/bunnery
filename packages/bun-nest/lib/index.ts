@@ -95,6 +95,7 @@ export {
   MulterModule,
   type MulterModuleAsyncOptions,
   type MulterModuleOptions,
+  type NonMultipartPolicy,
   type MulterOptionsFactory,
 } from "./MulterModule";
 export {
