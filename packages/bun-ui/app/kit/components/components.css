@@ -721,3 +721,241 @@ kbd {
 .range-picker > .field {
   min-width: 0;
 }
+
+/* ---- Page header (PageHeader.tsx) ---- */
+.page-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.page-header-breadcrumb {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.page-header-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.page-header-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.page-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.page-header-description {
+  margin: 0;
+  max-width: 72ch;
+  color: var(--text-muted);
+}
+
+/* ---- Toolbar (Toolbar.tsx) ---- */
+.toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.toolbar-bar,
+.toolbar-filters,
+.toolbar-actions,
+.toolbar-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+
+.toolbar-search {
+  flex: 1 1 16rem;
+  min-width: 0;
+  max-width: 28rem;
+}
+
+.toolbar-actions {
+  margin-left: auto;
+}
+
+.toolbar-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.toolbar-panel[hidden] {
+  display: none;
+}
+
+/* On a phone the panel's filters stack, each the panel's width. */
+@media (max-width: 767.98px) {
+  .toolbar-search {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .toolbar-panel {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* ---- Stat strip (StatStrip.tsx): 6 across from 1280px, 3 from 480px, 2 below ---- */
+.stat-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+}
+
+@media (min-width: 480px) {
+  .stat-strip {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1280px) {
+  .stat-strip {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  /* Fewer than six figures share the row rather than leave a gap. */
+  .stat-strip[data-count="1"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stat-strip[data-count="2"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stat-strip[data-count="3"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .stat-strip[data-count="4"] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .stat-strip[data-count="5"] {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+.stat-strip-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.stat-strip-label {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.stat-strip-value {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.stat-strip-value-success {
+  color: var(--success-text);
+}
+
+.stat-strip-value-warning {
+  color: var(--warning-text);
+}
+
+.stat-strip-value-danger {
+  color: var(--danger-text);
+}
+
+.stat-strip-hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+/* ---- Detail layout (DetailLayout.tsx): 8/4 from 1024px, one column below ---- */
+.detail-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.detail-layout-main,
+.detail-layout-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+@media (min-width: 1024px) {
+  .detail-layout[data-side] {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+
+  .detail-layout[data-side] .detail-layout-main {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .detail-layout-side {
+    grid-column: 2;
+    grid-row: 1;
+    position: sticky;
+    top: calc(var(--header-height) + var(--space-4));
+  }
+}
+
+/* ---- Form grid: labels on top, two columns from 1024px ---- */
+.form-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+@media (min-width: 1024px) {
+  .form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* A field across both columns: a textarea, a long list, the actions. */
+.form-grid > .form-grid-wide {
+  grid-column: 1 / -1;
+}

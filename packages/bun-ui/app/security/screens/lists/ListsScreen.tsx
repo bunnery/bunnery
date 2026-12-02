@@ -548,12 +548,42 @@ function ListsView({ scope }: ListsScreenProps) {
               <tr>
                 <th scope="col">Subject</th>
                 <th scope="col">Action</th>
-                <th scope="col">Override</th>
-                <th scope="col">Locked</th>
-                <th scope="col">Mode</th>
-                <th scope="col">Paths</th>
-                <th scope="col">Origin</th>
-                <th scope="col">Expires</th>
+                <th
+                  scope="col"
+                  data-priority="2"
+                >
+                  Override
+                </th>
+                <th
+                  scope="col"
+                  data-priority="3"
+                >
+                  Locked
+                </th>
+                <th
+                  scope="col"
+                  data-priority="2"
+                >
+                  Mode
+                </th>
+                <th
+                  scope="col"
+                  data-priority="3"
+                >
+                  Paths
+                </th>
+                <th
+                  scope="col"
+                  data-priority="3"
+                >
+                  Origin
+                </th>
+                <th
+                  scope="col"
+                  data-priority="2"
+                >
+                  Expires
+                </th>
                 <th scope="col">Reason</th>
                 {canDraft ? (
                   <th scope="col">

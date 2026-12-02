@@ -403,3 +403,11 @@
   overflow-x: auto;
   white-space: pre-wrap;
 }
+
+/* A coarse pointer or a phone-sized window: each operation is a 44 px target. */
+@media (pointer: coarse), (max-width: 767.98px) {
+  .http-op-link {
+    align-items: center;
+    min-height: 44px;
+  }
+}

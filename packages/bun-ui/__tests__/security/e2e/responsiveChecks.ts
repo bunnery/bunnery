@@ -17,7 +17,8 @@
  * - **`nav`**: a link of the app's navigation sits outside the nav's box,
  *   so it is hidden until the nav is scrolled.
  * - **`obscured`**: something else is on top of a control's centre, so a
- *   tap there misses it.
+ *   tap there misses it. A control scrolled out of its own scrolling box
+ *   (a sidebar's list) is clipped, not covered, and is not counted.
  */
 import { DESCRIBE, VISIBLE } from "./a11yChecks";
 
@@ -175,6 +176,16 @@ export function checkResponsive(checks: readonly ResponsiveCheck[]): string {
       if (r.width <= 2 || r.height <= 2) continue;
       const x = r.left + r.width / 2, y = r.top + r.height / 2;
       if (y < top + 2 || y > vh - 2 || x < 0 || x > vw) continue;
+      // Scrolled out of its own scrolling box (a sidebar's list): clipped,
+      // not covered; scrolling that box brings it back.
+      let clipped = false;
+      for (let at = el.parentElement; at && at !== document.body; at = at.parentElement) {
+        const style = getComputedStyle(at);
+        if (!/(auto|scroll|hidden|clip)/.test(style.overflowX + style.overflowY)) continue;
+        const c = box(at);
+        if (x < c.left || x > c.right || y < c.top || y > c.bottom) { clipped = true; break; }
+      }
+      if (clipped) continue;
       const hit = document.elementFromPoint(x, y);
       if (!hit || hit === el || el.contains(hit) || hit.contains(el)) continue;
       if (el.labels && [...el.labels].some((label) => label === hit || label.contains(hit))) continue;

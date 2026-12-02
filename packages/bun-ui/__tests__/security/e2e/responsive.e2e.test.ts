@@ -61,9 +61,11 @@ const SHELL = "shell";
 /**
  * Today's failures, by screen, check and widths, measured on develop
  * 78342aa8 before the layout PRs and shrunk by PR 2 (the rail and the
- * drawer): tables hiding columns, phone touch targets and text, and the API
- * reference's operation links sitting under its header block at 320 to
- * 768 px. Each must still fail:
+ * drawer) and PR 3 (column priorities, card mode below 720 px, 44 px touch
+ * targets and 14 px text on phones). Two are left: the overview's agents
+ * panel, half the analytics grid's width from 1280 px (the grid is PR 5's),
+ * and the approval's change table, whose before and after values are long
+ * lines. Each must still fail:
  * a change that fixes one fails this test until its entry (or width) is
  * removed here. A failing screen's report ends with what it fails now, in
  * this list's form.
@@ -73,89 +75,8 @@ const KNOWN_FAILURES: readonly (readonly [
   check: ResponsiveCheck,
   widths: readonly Width[],
 ])[] = [
-  // 1024: the rail leaves the analytics grid room for two columns, so the
-  // agents panel is half as wide (its table's priorities are PR 3's).
-  ["/", "table-hidden", [320, 375, 414, 1024, 1280, 1440, 1920, 2560]],
-  ["/", "touch-target", [320, 375, 414]],
-  ["/", "text-size", [320, 375, 414]],
-  ["/services", "table-hidden", [320, 375, 414, 768]],
-  ["/services", "touch-target", [320, 375, 414]],
-  ["/services", "text-size", [320, 375, 414]],
-  ["/services/new", "touch-target", [320, 375, 414]],
-  ["/services/new", "text-size", [320, 375, 414]],
-  ["/groups", "touch-target", [320, 375, 414]],
-  ["/groups", "text-size", [320, 375, 414]],
-  ["/policies?scope=global", "touch-target", [320, 375, 414]],
-  ["/policies?scope=global", "text-size", [320, 375, 414]],
-  ["/policies/versions?scope=global", "table-hidden", [320, 375, 414]],
-  ["/policies/versions?scope=global", "touch-target", [320, 375, 414]],
-  ["/policies/versions?scope=global", "text-size", [320, 375, 414]],
-  ["/rules?scope=global", "touch-target", [320, 375, 414]],
-  ["/rules?scope=global", "text-size", [320, 375, 414]],
-  ["/rules/new?scope=global", "touch-target", [320, 375, 414]],
-  ["/rules/new?scope=global", "text-size", [320, 375, 414]],
-  ["/rules/test?scope=service%3Acheckout", "touch-target", [320, 375, 414]],
-  ["/rules/test?scope=service%3Acheckout", "text-size", [320, 375, 414]],
-  ["/lists?scope=global", "table-hidden", [320, 375, 414, 768, 1024]],
-  ["/lists?scope=global", "touch-target", [320, 375, 414]],
-  ["/lists?scope=global", "text-size", [320, 375, 414]],
-  ["/lists/new?scope=global", "touch-target", [320, 375, 414]],
-  ["/lists/new?scope=global", "text-size", [320, 375, 414]],
-  ["/bans", "table-hidden", [320, 375, 414, 768]],
-  ["/bans", "touch-target", [320, 375, 414]],
-  ["/bans", "text-size", [320, 375, 414]],
-  ["/bans/new", "touch-target", [320, 375, 414]],
-  ["/bans/new", "text-size", [320, 375, 414]],
-  ["/bans/:ban", "touch-target", [320, 375, 414]],
-  ["/bans/:ban", "text-size", [320, 375, 414]],
-  ["/bans/auto", "touch-target", [320, 375, 414]],
-  ["/bans/auto", "text-size", [320, 375, 414]],
-  ["/events", "table-hidden", [320, 375, 414, 768, 1024]],
-  ["/events", "touch-target", [320, 375, 414]],
-  ["/events", "text-size", [320, 375, 414]],
-  ["/audit", "table-hidden", [320, 375, 414]],
-  ["/audit", "touch-target", [320, 375, 414]],
-  ["/audit", "text-size", [320, 375, 414]],
-  ["/audit/1", "touch-target", [320, 375, 414]],
-  ["/audit/1", "text-size", [320, 375, 414]],
-  ["/approvals", "table-hidden", [320, 375, 414]],
-  ["/approvals", "touch-target", [320, 375, 414]],
-  ["/approvals", "text-size", [320, 375, 414]],
-  [
-    "/approvals/:approval",
-    "table-hidden",
-    [320, 375, 414, 768, 1024, 1280, 1440],
-  ],
-  ["/approvals/:approval", "touch-target", [320, 375, 414]],
-  ["/approvals/:approval", "text-size", [320, 375, 414]],
-  ["/agents", "table-hidden", [320, 375, 414]],
-  ["/agents", "touch-target", [320, 375, 414]],
-  ["/agents", "text-size", [320, 375, 414]],
-  ["/agents/new", "touch-target", [320, 375, 414]],
-  ["/agents/new", "text-size", [320, 375, 414]],
-  ["/agents/checkout-1", "touch-target", [320, 375, 414]],
-  ["/agents/checkout-1", "text-size", [320, 375, 414]],
-  ["/alerts", "touch-target", [320, 375, 414]],
-  ["/alerts", "text-size", [320, 375, 414]],
-  ["/alerts/rules", "table-hidden", [320, 375, 414]],
-  ["/alerts/rules", "touch-target", [320, 375, 414]],
-  ["/alerts/rules", "text-size", [320, 375, 414]],
-  ["/alerts/rules/:rule", "touch-target", [320, 375, 414]],
-  ["/alerts/rules/:rule", "text-size", [320, 375, 414]],
-  ["/alerts/channels", "table-hidden", [320, 375, 414]],
-  ["/alerts/channels", "touch-target", [320, 375, 414]],
-  ["/alerts/channels", "text-size", [320, 375, 414]],
-  ["/alerts/channels/:channel", "touch-target", [320, 375, 414]],
-  ["/alerts/channels/:channel", "text-size", [320, 375, 414]],
-  ["/alerts/deliveries", "table-hidden", [320, 375, 414]],
-  ["/alerts/deliveries", "touch-target", [320, 375, 414]],
-  ["/alerts/deliveries", "text-size", [320, 375, 414]],
-  ["/alerts/dead-letters", "table-hidden", [320, 375, 414]],
-  ["/alerts/dead-letters", "touch-target", [320, 375, 414]],
-  ["/alerts/dead-letters", "text-size", [320, 375, 414]],
-  ["/api", "touch-target", [320, 375, 414]],
-  ["/api", "text-size", [320, 375, 414]],
-  ["/api", "obscured", [320, 375, 414, 768]],
+  ["/", "table-hidden", [1280, 1440, 1920, 2560]],
+  ["/approvals/:approval", "table-hidden", [768, 1024, 1280, 1440]],
 ];
 
 /** `screen@width:check`, the key a failure is known by. */

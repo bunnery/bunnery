@@ -256,12 +256,32 @@ export function BansScreen({ scope }: BansScreenProps) {
               <tr>
                 <th scope="col">Subject</th>
                 <th scope="col">Action</th>
-                <th scope="col">Reason</th>
-                <th scope="col">Source</th>
-                <th scope="col">Started</th>
+                <th
+                  scope="col"
+                  data-priority="2"
+                >
+                  Reason
+                </th>
+                <th
+                  scope="col"
+                  data-priority="3"
+                >
+                  Source
+                </th>
+                <th
+                  scope="col"
+                  data-priority="3"
+                >
+                  Started
+                </th>
                 <th scope="col">Ends</th>
                 <th scope="col">State</th>
-                <th scope="col">Writes</th>
+                <th
+                  scope="col"
+                  data-priority="3"
+                >
+                  Writes
+                </th>
               </tr>
             </thead>
             <tbody>

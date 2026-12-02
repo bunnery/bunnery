@@ -84,14 +84,44 @@ export function EventsTable({
         <tr>
           <th scope="col">Time</th>
           <th scope="col">Service</th>
-          <th scope="col">Route</th>
+          <th
+            scope="col"
+            data-priority="2"
+          >
+            Route
+          </th>
           <th scope="col">Action</th>
-          <th scope="col">Rule</th>
+          <th
+            scope="col"
+            data-priority="2"
+          >
+            Rule
+          </th>
           <th scope="col">Subjects</th>
-          <th scope="col">Country / ASN</th>
-          <th scope="col">Status</th>
-          <th scope="col">Latency</th>
-          <th scope="col">Dry run</th>
+          <th
+            scope="col"
+            data-priority="3"
+          >
+            Country / ASN
+          </th>
+          <th
+            scope="col"
+            data-priority="3"
+          >
+            Status
+          </th>
+          <th
+            scope="col"
+            data-priority="3"
+          >
+            Latency
+          </th>
+          <th
+            scope="col"
+            data-priority="3"
+          >
+            Dry run
+          </th>
           {extra === undefined ? null : <th scope="col">{extra.header}</th>}
         </tr>
       </thead>

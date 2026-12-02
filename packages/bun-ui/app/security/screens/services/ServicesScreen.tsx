@@ -150,13 +150,40 @@ export function ServicesScreen() {
               <thead>
                 <tr>
                   <th scope="col">Service</th>
-                  <th scope="col">Groups</th>
-                  <th scope="col">Environment</th>
-                  <th scope="col">Topology</th>
-                  {can("agents:read") ? <th scope="col">Agents</th> : null}
+                  <th
+                    scope="col"
+                    data-priority="2"
+                  >
+                    Groups
+                  </th>
+                  <th
+                    scope="col"
+                    data-priority="3"
+                  >
+                    Environment
+                  </th>
+                  <th
+                    scope="col"
+                    data-priority="3"
+                  >
+                    Topology
+                  </th>
+                  {can("agents:read") ? (
+                    <th
+                      scope="col"
+                      data-priority="3"
+                    >
+                      Agents
+                    </th>
+                  ) : null}
                   {can("analytics:read") ? (
                     <>
-                      <th scope="col">Requests/min</th>
+                      <th
+                        scope="col"
+                        data-priority="2"
+                      >
+                        Requests/min
+                      </th>
                       <th scope="col">Blocked</th>
                     </>
                   ) : null}

@@ -16,6 +16,9 @@
  *   wide spans fill the row and narrow ones take half below 1024 px; every
  *   cell fills the row below 768 px.
  * - `.screen--narrow` is 720 px wide, `.screen--full` the whole main area.
+ * - The page components' styles (layout PR 3): a kit table's column
+ *   priorities and card mode, the phone's 44 px controls and 14 px text,
+ *   the stat strip's columns, the detail layout and the form grid.
  *
  * One Chrome view, resized between widths. Skips visibly without Chrome
  * (`BUN_CHROME_PATH` overrides the search).
@@ -170,6 +173,94 @@ function waitForSelector(selector: string, ms: number): string {
     check();
   })`;
 }
+
+/**
+ * Page-side: puts `html` in the screen, runs `measure` (a function body
+ * over `root`, the inserted element) and removes it again.
+ */
+function inScreen(html: string, measure: string): string {
+  return `(() => {
+    const root = document.createElement("div");
+    root.innerHTML = ${JSON.stringify(html)};
+    document.querySelector(".screen").append(root);
+    try {
+      return (() => { ${measure} })();
+    } finally {
+      root.remove();
+    }
+  })()`;
+}
+
+/** A kit table as the Table component draws it: cards on, labels and priorities copied. */
+const KIT_TABLE = `<div class="table-wrap" data-cards role="region" aria-label="Pets" tabindex="0">
+  <table class="table"><caption class="visually-hidden">Pets</caption>
+    <thead><tr><th>Name</th><th data-priority="2">Kind</th><th data-priority="3">Age</th><th>Owner</th></tr></thead>
+    <tbody>
+      <tr><td data-label="Name">rex</td><td data-label="Kind" data-priority="2">dog</td><td data-label="Age" data-priority="3">3</td><td data-label="Owner">a-very-long-owner-name-that-would-not-fit</td></tr>
+      <tr><td data-label="Name">tom</td><td data-label="Kind" data-priority="2">cat</td><td data-label="Age" data-priority="3">5</td><td data-label="Owner">b</td></tr>
+    </tbody>
+  </table>
+</div>`;
+
+/** Page-side: which of the kit table's columns show, whether it is in cards, and whether it fits. */
+const TABLE_STATE = `
+  const wrap = root.querySelector(".table-wrap");
+  const table = root.querySelector("table");
+  const row = table.querySelector("tbody tr");
+  const shown = [...row.cells].filter((cell) => getComputedStyle(cell).display !== "none").map((cell) => cell.dataset.label);
+  return {
+    shown,
+    cards: getComputedStyle(row).display !== "table-row",
+    label: getComputedStyle(row.cells[3], "::before").content,
+    fits: table.scrollWidth <= wrap.clientWidth + 1,
+  };
+`;
+
+/** Page-side: the smallest control height and text size among the kit's controls and small text. */
+const PHONE_SIZES = `
+  const heights = [...root.querySelectorAll("button, select, input:not([type=checkbox]), .checkbox > label")].map((el) => Math.round(el.getBoundingClientRect().height));
+  const widths = [...root.querySelectorAll("button")].map((el) => Math.round(el.getBoundingClientRect().width));
+  const sizes = [...root.querySelectorAll(".badge, .field-hint, code, .btn-sm")].map((el) => parseFloat(getComputedStyle(el).fontSize));
+  return { minHeight: Math.min(...heights), minWidth: Math.min(...widths), minText: Math.min(...sizes) };
+`;
+
+/** The controls and small text {@link PHONE_SIZES} measures. */
+const CONTROLS = `<button class="btn btn-sm" type="button">x</button>
+<select class="input"><option>a</option></select>
+<input class="input" aria-label="name" placeholder="e.g. x">
+<div class="checkbox"><input id="kit-cb" type="checkbox"><label for="kit-cb">On</label></div>
+<span class="badge">Live</span><p class="field-hint">hint</p><code>abc</code>`;
+
+/** Page-side: the stat strip's columns, as the number of items on its first row. */
+const STAT_COLUMNS = `
+  const items = [...root.querySelectorAll(".stat-strip-item")];
+  const top = items[0].getBoundingClientRect().top;
+  return items.filter((item) => Math.abs(item.getBoundingClientRect().top - top) < 2).length;
+`;
+
+/** A six-figure stat strip, as StatStrip draws it. */
+const STAT_STRIP = `<dl class="stat-strip" data-count="6">${Array.from(
+  { length: 6 },
+  (_, index) =>
+    `<div class="stat-strip-item"><dt class="stat-strip-label">Figure ${index}</dt><dd class="stat-strip-value">${index}</dd></div>`,
+).join("")}</dl>`;
+
+/** A detail layout with a side, and a form grid with a wide field. */
+const DETAIL_AND_FORM = `<div class="detail-layout" data-side><aside class="detail-layout-side">side</aside><div class="detail-layout-main">main</div></div>
+<div class="form-grid"><div class="field">a</div><div class="field">b</div><div class="field form-grid-wide">wide</div></div>`;
+
+/** Page-side: the detail layout's columns and the form grid's. */
+const DETAIL_STATE = `
+  const side = root.querySelector(".detail-layout-side").getBoundingClientRect();
+  const main = root.querySelector(".detail-layout-main").getBoundingClientRect();
+  const [a, b, wide] = [...root.querySelectorAll(".form-grid > *")].map((el) => el.getBoundingClientRect());
+  return {
+    sideBeside: Math.abs(side.top - main.top) < 2 && side.left > main.left,
+    sideRatio: Math.round((main.width / side.width) * 10) / 10,
+    formPair: Math.abs(a.top - b.top) < 2,
+    wideFull: Math.round(wide.width) >= Math.round(b.right - a.left) - 1,
+  };
+`;
 
 /** Page-side: waits two frames and the drawer's 160 ms slide. */
 const SETTLE = `new Promise((resolve) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))), 220))`;
@@ -448,6 +539,87 @@ describe.skipIf(chromePath === undefined)(
           screenWith("screen"),
         );
         expect(plain.width).toBe(1400);
+      }, 60_000);
+    });
+
+    describe("the kit's page components (jobsUi())", () => {
+      const [ui] = UIS as readonly [FrameUi];
+
+      it("a table shows every column at 1440 px, hides priority 3 below 1280 and 2 below 1024, and is cards below 720", async () => {
+        const at = async (width: number) => {
+          await open(ui, width);
+          return view!.evaluate<{
+            shown: string[];
+            cards: boolean;
+            label: string;
+            fits: boolean;
+          }>(inScreen(KIT_TABLE, TABLE_STATE));
+        };
+        const wide = await at(1440);
+        expect(wide.shown).toEqual(["Name", "Kind", "Age", "Owner"]);
+        expect(wide.cards).toBe(false);
+        expect((await at(1024)).shown).toEqual(["Name", "Kind", "Owner"]);
+        expect((await at(800)).shown).toEqual(["Name", "Owner"]);
+        const phone = await at(375);
+        expect(phone.cards).toBe(true);
+        expect(phone.shown).toEqual(["Name", "Owner"]);
+        // The cell's label is drawn before its value.
+        expect(phone.label).toBe('"Owner"');
+        expect(phone.fits).toBe(true);
+      }, 60_000);
+
+      it("on a phone, controls are 44 px and no small text is under 14 px (control: not at 1440 px)", async () => {
+        await open(ui, 375);
+        const phone = await view!.evaluate<{
+          minHeight: number;
+          minWidth: number;
+          minText: number;
+        }>(inScreen(CONTROLS, PHONE_SIZES));
+        expect(phone.minHeight).toBeGreaterThanOrEqual(44);
+        expect(phone.minWidth).toBeGreaterThanOrEqual(44);
+        expect(phone.minText).toBeGreaterThanOrEqual(14);
+        await open(ui, 1440);
+        const desk = await view!.evaluate<{
+          minHeight: number;
+          minText: number;
+        }>(inScreen(CONTROLS, PHONE_SIZES));
+        expect(desk.minHeight).toBeLessThan(44);
+        expect(desk.minText).toBeLessThan(14);
+      }, 60_000);
+
+      it("a stat strip is six across at 1440 px, three at 768 px, two at 375 px", async () => {
+        for (const [width, columns] of [
+          [1440, 6],
+          [768, 3],
+          [375, 2],
+        ] as const) {
+          await open(ui, width);
+          expect(
+            await view!.evaluate<number>(inScreen(STAT_STRIP, STAT_COLUMNS)),
+          ).toBe(columns);
+        }
+      }, 60_000);
+
+      it("a detail layout is 8/4 and a form grid two columns at 1440 px; one column each at 768 px", async () => {
+        await open(ui, 1440);
+        const wide = await view!.evaluate<{
+          sideBeside: boolean;
+          sideRatio: number;
+          formPair: boolean;
+          wideFull: boolean;
+        }>(inScreen(DETAIL_AND_FORM, DETAIL_STATE));
+        expect(wide.sideBeside).toBe(true);
+        expect(wide.sideRatio).toBeGreaterThanOrEqual(1.9);
+        expect(wide.sideRatio).toBeLessThanOrEqual(2.1);
+        expect(wide.formPair).toBe(true);
+        expect(wide.wideFull).toBe(true);
+        await open(ui, 768);
+        const narrow = await view!.evaluate<{
+          sideBeside: boolean;
+          formPair: boolean;
+        }>(inScreen(DETAIL_AND_FORM, DETAIL_STATE));
+        expect(narrow.sideBeside).toBe(false);
+        expect(narrow.formPair).toBe(false);
       }, 60_000);
     });
   },
