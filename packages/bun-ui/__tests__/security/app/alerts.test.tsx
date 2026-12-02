@@ -160,7 +160,7 @@ describe("the rules", () => {
     });
   });
 
-  it("a rule's page: the form in the main column, its status and Delete in the side; a new rule has no side", async () => {
+  it("a rule's page: the form in the main column, its status in the side, Save and Delete in the action bar; a new rule has no side", async () => {
     renderApp({ path: "/alerts/rules/storm", routes: alertsRoutes() });
     const status = await page().findByTestId("rule-status", {}, LOADED);
     expect(status.textContent).toContain("On");
@@ -168,12 +168,14 @@ describe("the rules", () => {
     const form = page().getByTestId("alert-rule-form");
     const side = form.querySelector(".detail-layout-side");
     expect(side?.contains(status)).toBe(true);
-    expect(side?.contains(page().getByTestId("rule-delete"))).toBe(true);
-    expect(
-      form
-        .querySelector(".detail-layout-main")
-        ?.contains(page().getByTestId("rule-save")),
-    ).toBe(true);
+    // Save and Delete in the sticky action bar under the form (layout PR 7).
+    const bar = form.querySelector(".detail-layout-main .action-bar");
+    expect(bar?.contains(page().getByTestId("rule-delete"))).toBe(true);
+    expect(bar?.contains(page().getByTestId("rule-save"))).toBe(true);
+    expect(side?.contains(page().getByTestId("rule-delete"))).toBe(false);
+    // Outside the form, Save still submits it.
+    const save = page().getByTestId<HTMLButtonElement>("rule-save");
+    expect(save.form).toBe(page().getByRole("form", { name: "Alert rule" }));
   });
 
   it("a new rule's page has no side column", async () => {
@@ -305,14 +307,19 @@ describe("the channels", () => {
     ).toContain("test message is queued");
   });
 
-  it("a channel's page: where it sends and its actions in the side, the form in the main column", async () => {
+  it("a channel's page: where it sends, Send a test and Rotate in the side; Save and Delete in the action bar under the form", async () => {
     renderApp({ path: "/alerts/channels/ops", routes: alertsRoutes() });
     const facts = await page().findByTestId("channel-facts", {}, LOADED);
     expect(facts.textContent).toContain("https://hooks.example.com");
     const form = page().getByTestId("alert-channel-form");
     const side = form.querySelector(".detail-layout-side");
-    for (const id of ["channel-test", "channel-rotate", "channel-delete"])
+    for (const id of ["channel-test", "channel-rotate"])
       expect(side?.contains(page().getByTestId(id))).toBe(true);
+    const bar = form.querySelector(".detail-layout-main .action-bar");
+    for (const id of ["channel-save", "channel-delete"])
+      expect(bar?.contains(page().getByTestId(id))).toBe(true);
+    const save = page().getByTestId<HTMLButtonElement>("channel-save");
+    expect(save.form).toBe(page().getByRole("form", { name: "Channel" }));
     expect(
       form
         .querySelector(".detail-layout-main")

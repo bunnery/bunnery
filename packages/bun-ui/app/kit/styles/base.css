@@ -1098,6 +1098,10 @@ code {
   stroke: var(--state-completed);
 }
 
+.sparkline-bar {
+  fill: var(--state-completed);
+}
+
 .sparkline-secondary {
   stroke: var(--state-failed);
   opacity: 0.8;

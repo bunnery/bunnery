@@ -1,22 +1,23 @@
 /**
- * Traffic over time (ui.md §7, PR-U2): requests by action, stacked, at the
+ * Traffic over time (ui.md §7, PR-U2): requests by action, stacked in a
+ * column per bucket with axes (layout PR 7), at the
  * range's tier, with the dry run's would-block as a dashed line; while the
  * range ends now, the live overview's per-second counts are added to the
  * newest bucket as they arrive. Every bucket of the range is drawn and
  * listed, one with no traffic at 0 (#933).
  */
-import type { StackedPoint } from "../../../kit/charts/StackedArea";
+import type { StackedBarsPoint } from "../../../kit/charts/StackedBars";
 import { useState } from "react";
 import { ChartFrame } from "../../../kit/charts/ChartFrame";
 import { formatCount, formatTime } from "../../../kit/charts/chart";
-import { StackedArea } from "../../../kit/charts/StackedArea";
+import { StackedBars } from "../../../kit/charts/StackedBars";
 import type { LiveOverviewDto } from "@kingsleyweb/bun-security/control/contract";
 import { useLiveMessages, useLiveTopic } from "../../live/hooks";
 import { rangeBuckets, readSeries } from "../api";
 import { ACTION_SERIES, actionGroup, REFUSING } from "../actions";
 import { useAnalyticsView } from "../context";
 import { Panel } from "../Panel";
-import { endsNow } from "../range";
+import { endsNow, TIER_MS } from "../range";
 import { usePanelQuery } from "../usePanelQuery";
 
 /** The dry run's line. */
@@ -83,7 +84,7 @@ export function Traffic() {
           buckets.set(point.at, values);
         }
         // Every bucket of the range, the read's, an empty one at 0 (#933).
-        const points: StackedPoint[] = rangeBuckets(
+        const points: StackedBarsPoint[] = rangeBuckets(
           range,
           requests.data!.tier,
           requests.dataUpdatedAt,
@@ -102,12 +103,12 @@ export function Traffic() {
           (sum, series) => sum + total(series.key),
           0,
         );
-        const requestsAt = (point: StackedPoint) =>
+        const requestsAt = (point: StackedBarsPoint) =>
           ACTION_SERIES.reduce(
             (sum, series) => sum + (point.values[series.key] ?? 0),
             0,
           );
-        const busiest = points.reduce<StackedPoint | undefined>(
+        const busiest = points.reduce<StackedBarsPoint | undefined>(
           (best, point) =>
             best === undefined || requestsAt(point) > requestsAt(best)
               ? point
@@ -134,9 +135,10 @@ export function Traffic() {
             empty={points.length === 0 || (all === 0 && total(DRY.key) === 0)}
             testId="traffic-chart"
           >
-            <StackedArea
+            <StackedBars
               series={ACTION_SERIES}
               points={points}
+              bucketMs={TIER_MS[requests.data!.tier]}
               overlay={DRY}
             />
           </ChartFrame>

@@ -125,6 +125,7 @@ export function RuleHits() {
                     <Sparkline
                       values={buckets.map((at) => row.trend.get(at) ?? 0)}
                       label={`${row.rule}: hits over the range`}
+                      variant="bars"
                     />
                   </td>
                 </tr>

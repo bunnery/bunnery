@@ -48,6 +48,50 @@ const CHROME_CANDIDATES = [
 const chromePath = CHROME_CANDIDATES.find((path) => existsSync(path));
 
 /** The desktop width measured. */
+/** What the traffic chart's test measures (layout PR 7). */
+interface ChartBox {
+  /** The widest column, px. */
+  widest: number;
+  /** How many columns are drawn. */
+  columns: number;
+  /** An axis label's rendered height scale: its font size as drawn, px. */
+  fontPx: number;
+  /** Pairs of time labels whose boxes overlap. */
+  overlaps: number;
+  /** Labels and columns that reach past the chart's box. */
+  outside: number;
+  /** The value axis's labels. */
+  ticks: number;
+  /** The time axis's labels. */
+  times: number;
+}
+
+/** Measures the traffic chart (see {@link ChartBox}). */
+const MEASURE_TRAFFIC = `(() => {
+  const chart = document.querySelector('[data-testid="traffic-chart"]');
+  const svg = chart.querySelector("svg");
+  const frame = chart.querySelector(".chart-body").getBoundingClientRect();
+  const columns = [...svg.querySelectorAll(".chart-column")].filter((c) => c.childElementCount > 0);
+  const widest = Math.max(0, ...columns.map((c) => c.getBoundingClientRect().width));
+  const ticks = [...svg.querySelectorAll(".chart-tick")];
+  const values = ticks.filter((t) => t.getAttribute("text-anchor") === "end" && t.getAttribute("dominant-baseline") === "middle");
+  const times = ticks.filter((t) => !values.includes(t));
+  // A label's drawn size against its font size: its box height scaled by
+  // the svg's own scale, rounded (11px text in an unscaled svg reads 11).
+  const m = svg.getScreenCTM();
+  const fontPx = Math.round(parseFloat(getComputedStyle(values[0]).fontSize) * Math.sqrt(Math.abs(m.a * m.d)));
+  const boxes = times.map((t) => t.getBoundingClientRect());
+  let overlaps = 0;
+  for (let i = 0; i < boxes.length; i++)
+    for (let j = i + 1; j < boxes.length; j++)
+      if (boxes[i].left < boxes[j].right && boxes[j].left < boxes[i].right) overlaps++;
+  const outside = [...ticks, ...columns].filter((el) => {
+    const r = el.getBoundingClientRect();
+    return r.left < frame.left - 1 || r.right > frame.right + 1;
+  }).length;
+  return { widest: Math.round(widest * 10) / 10, columns: columns.length, fontPx, overlaps, outside, ticks: values.length, times: times.length };
+})()`;
+
 /** What the policy editor's layout test measures (layout PR 5d). */
 interface PolicyEditorBox {
   /** The section nav is a column left of the section, their tops level. */
@@ -328,6 +372,49 @@ describe.skipIf(chromePath === undefined)(
       expect(beside).toBe(true);
       await view!.resize(WIDTH, 900);
     }, 60_000);
+
+    for (const width of [375, WIDTH] as const) {
+      it(`the traffic chart at ${width}px: columns at most 24px wide, unstretched 11px axis text, time labels apart, nothing past its box; negative controls`, async () => {
+        await view!.resize(width, 900);
+        await view!.navigate(`${origin}/security`);
+        await waitFor('[data-testid="traffic-chart"] .chart-column path');
+        const box = await view!.evaluate<ChartBox>(MEASURE_TRAFFIC);
+        expect(box).toEqual({
+          widest: expect.any(Number),
+          columns: expect.any(Number),
+          fontPx: 11,
+          overlaps: 0,
+          outside: 0,
+          ticks: expect.any(Number),
+          times: expect.any(Number),
+        });
+        expect(box.columns).toBeGreaterThan(0);
+        expect(box.widest).toBeGreaterThan(0);
+        expect(box.widest).toBeLessThanOrEqual(24);
+        expect(box.ticks).toBeGreaterThanOrEqual(2);
+        expect(box.times).toBeGreaterThanOrEqual(2);
+        // The old way, a viewBox stretched to the box: the text is scaled.
+        await view!.evaluate(`(() => {
+          const svg = document.querySelector('[data-testid="traffic-chart"] svg');
+          svg.setAttribute("viewBox", "0 0 " + svg.width.baseVal.value / 2 + " " + svg.height.baseVal.value);
+          svg.setAttribute("preserveAspectRatio", "none");
+        })()`);
+        expect(
+          (await view!.evaluate<ChartBox>(MEASURE_TRAFFIC)).fontPx,
+        ).not.toBe(11);
+        // Time labels set on one another are caught.
+        await view!.navigate(`${origin}/security`);
+        await waitFor('[data-testid="traffic-chart"] .chart-column path');
+        await view!.evaluate(`(() => {
+          const times = [...document.querySelectorAll('[data-testid="traffic-chart"] .chart-tick')].filter((t) => t.getAttribute("text-anchor") !== "end");
+          for (const t of times) t.setAttribute("x", times[0].getAttribute("x"));
+        })()`);
+        expect(
+          (await view!.evaluate<ChartBox>(MEASURE_TRAFFIC)).overlaps,
+        ).toBeGreaterThan(0);
+        await view!.resize(WIDTH, 900);
+      }, 60_000);
+    }
 
     it("a tab strip never scrolls vertically; negative control: the old negative margin is caught", async () => {
       // The alerts' tabs (the policy editor's layers are a section nav since PR 5d).
