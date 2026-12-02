@@ -109,7 +109,6 @@ export function TopOffenders({
       testId="panel-offenders"
       // A row holds a full IPv6 address, a sparkline, a score, the ban state
       // and two links: in one grid column it overflowed (PR-U4).
-      className="analytics-wide"
       states={[
         top,
         ...(kind === "ip" ? [scores] : []),

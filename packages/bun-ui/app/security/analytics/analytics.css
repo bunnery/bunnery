@@ -1,28 +1,120 @@
 /* The analytics page (PR-U2): a grid of panels inside the kit's page frame (no width of its own). */
 
-.analytics-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--space-3);
+/* The headline's figure strip, above the panels. */
+.analytics > [data-testid="panel-headline"] {
   margin-bottom: var(--space-4);
-}
-
-.analytics-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
-  gap: var(--space-4);
 }
 
 .analytics-panel {
   min-width: 0;
 }
 
-.analytics-wide {
-  grid-column: 1 / -1;
+/* The 8/4 rows (Traffic and Outcome mix, Top offenders and the activity
+   feed) need 1600px: under it the wide panel takes the row and the narrow
+   ones pair up (6/6), the dense flow putting the feed beside Outcome mix. */
+@media (max-width: 1599.98px) {
+  .analytics-grid.grid-12 > .span-8 {
+    grid-column: span 12;
+  }
+
+  .analytics-grid.grid-12 > .span-4 {
+    grid-column: span 6;
+  }
 }
 
+@media (max-width: 767.98px) {
+  .analytics-grid.grid-12 > .span-4 {
+    grid-column: span 12;
+  }
+}
+
+/* The range: four segments joined in one bar, then "Other…". */
+.range-segments {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.range-segments-bar {
+  display: inline-flex;
+}
+
+.range-segments-bar > .btn {
+  border-radius: 0;
+}
+
+.range-segments-bar > .btn + .btn {
+  margin-left: -1px;
+}
+
+.range-segments-bar > .btn:first-child {
+  border-top-left-radius: var(--radius);
+  border-bottom-left-radius: var(--radius);
+}
+
+.range-segments-bar > .btn:last-child {
+  border-top-right-radius: var(--radius);
+  border-bottom-right-radius: var(--radius);
+}
+
+.range-segments-bar > .btn:focus-visible {
+  position: relative;
+  z-index: 1;
+}
+
+/* The activity feed: one compact entry per decision. */
+.feed-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 32rem;
+  overflow-y: auto;
+}
+
+.feed-item {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+  min-width: 0;
+}
+
+.feed-item:last-child {
+  border-bottom: 0;
+}
+
+.feed-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+/* A coarse pointer or a phone-sized window: the time link is a 44 px target. */
+@media (pointer: coarse), (max-width: 767.98px) {
+  .feed-item-head > a[href] {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
+
+.feed-item-subject {
+  overflow-wrap: anywhere;
+}
+
+.feed-item-where {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+/* A panel's own figures (credential stuffing). */
 .headline {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));

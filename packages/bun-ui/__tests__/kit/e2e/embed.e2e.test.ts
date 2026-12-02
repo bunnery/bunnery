@@ -52,7 +52,9 @@ const SCREENS: Record<
     },
   },
   security: {
-    first: '[data-testid="analytics"]',
+    // Once a panel's card is drawn: the page's header holds only its title
+    // and the range's buttons, too little to compare styles on.
+    first: '[data-testid="analytics"]:has(.card-title)',
     second: { path: "/bans", label: "Bans", ready: '[data-testid="bans"]' },
   },
   docs: { first: ".screen.http-docs", second: null },

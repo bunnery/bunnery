@@ -4,7 +4,9 @@
  * a viewer's carry no account subject and never a sample), the last 200
  * kept. It pauses while the pointer or focus is on it, counting what
  * arrived ("N new"), and resumes on leaving. Each row opens the event in
- * U3's detail view (`/events/:id`).
+ * U3's detail view (`/events/:id`). A compact list beside the top
+ * offenders (layout PR 5a), not a table: each decision is its time, its
+ * action, its subject and where it happened.
  */
 import type {
   LiveEventMessageDto,
@@ -12,17 +14,29 @@ import type {
 } from "@kingsleyweb/bun-security/control/contract";
 import { useRef, useState } from "react";
 import { Button } from "../../../kit/components/Button";
-import { Table } from "../../../kit/components/Table";
+import type { BadgeTone } from "../../../kit/components/Badge";
+import { Badge } from "../../../kit/components/Badge";
 import { formatTime } from "../../../kit/charts/chart";
 import { dataOf } from "../../api/client";
 import { useLiveMessages, useLiveTopic } from "../../live/hooks";
 import { Subject } from "../../components/Subject";
 import { Link } from "../../router";
+import { actionGroup } from "../actions";
 import { Panel } from "../Panel";
 import { usePanelQuery } from "../usePanelQuery";
 
 /** An event as the feed shows it. */
 type FeedEvent = LiveEventMessageDto["event"];
+
+/** A badge's tone per action group. */
+const ACTION_TONE: Readonly<Record<ReturnType<typeof actionGroup>, BadgeTone>> =
+  {
+    allow: "success",
+    log: "neutral",
+    delay: "warning",
+    challenge: "info",
+    block: "danger",
+  };
 
 /** The most events the feed keeps. */
 const FEED_LIMIT = 200;
@@ -92,7 +106,6 @@ export function ActivityFeed() {
       title="Activity"
       testId="panel-feed"
       states={[initial]}
-      className="analytics-wide"
       actions={
         held.length > 0 ? (
           <Button
@@ -134,39 +147,39 @@ export function ActivityFeed() {
                 {more} more decisions arrived too fast to list.
               </p>
             ) : null}
-            <Table label="Latest decisions">
-              <thead>
-                <tr>
-                  <th scope="col">Time</th>
-                  <th scope="col">Subject</th>
-                  <th scope="col">Service</th>
-                  <th scope="col">Route</th>
-                  <th scope="col">Rule</th>
-                  <th scope="col">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {events.map((event) => (
-                  <tr
-                    key={event.id}
-                    data-testid="feed-row"
-                  >
-                    <td>
-                      <Link to={`/events/${encodeURIComponent(event.id)}`}>
-                        {formatTime(event.at)}
-                      </Link>
-                    </td>
-                    <td>
-                      <SubjectCell event={event} />
-                    </td>
-                    <td>{event.service}</td>
-                    <td className="mono">{event.route ?? "—"}</td>
-                    <td className="mono">{event.rule ?? "—"}</td>
-                    <td>{event.action}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
+            <ol
+              className="feed-list"
+              aria-label="Latest decisions"
+            >
+              {events.map((event) => (
+                <li
+                  key={event.id}
+                  className="feed-item"
+                  data-testid="feed-row"
+                >
+                  <div className="feed-item-head">
+                    <Link to={`/events/${encodeURIComponent(event.id)}`}>
+                      {formatTime(event.at)}
+                    </Link>
+                    <Badge tone={ACTION_TONE[actionGroup(event.action)]}>
+                      {event.action}
+                    </Badge>
+                  </div>
+                  <div className="feed-item-subject">
+                    <SubjectCell event={event} />
+                  </div>
+                  <div className="feed-item-where">
+                    <span>{event.service}</span>
+                    {event.route === undefined ? null : (
+                      <span className="mono">{event.route}</span>
+                    )}
+                    {event.rule === undefined ? null : (
+                      <span className="mono">{event.rule}</span>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ol>
           </div>
         );
       }}

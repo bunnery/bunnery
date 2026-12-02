@@ -48,7 +48,6 @@ export function RuleHits() {
       title="Per-rule hits"
       testId="panel-rules"
       states={[series, reports]}
-      className="analytics-wide"
     >
       {() => {
         const rows = new Map<string, RuleRow>();
