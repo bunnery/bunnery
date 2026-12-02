@@ -18,6 +18,8 @@ import { bunPassword, isBunPasswordHash } from "../../lib/password";
 
 const BASE = "http://localhost:3000";
 const PASSWORD = "correct horse battery staple";
+/** argon2id (Bun.password's default) is slow by design and starves under load: 5 s timed out at a load of ~43. */
+const ARGON2_TIMEOUT = 30_000;
 const WRONG = "incorrect horse battery staple";
 
 /** A memory database better-auth's adapter can share between instances. */
@@ -93,48 +95,62 @@ function userIdOf(db: Database, email: string): string {
 }
 
 describe("hashes", () => {
-  test("new hashes are Bun.password's: argon2id by default, bcrypt when asked", async () => {
-    expect(await bunPassword().hash(PASSWORD)).toStartWith("$argon2id$");
-    expect(
-      await bunPassword({ algorithm: { algorithm: "bcrypt", cost: 4 } }).hash(
-        PASSWORD,
-      ),
-    ).toMatch(/^\$2[aby]\$04\$/);
-  });
+  test(
+    "new hashes are Bun.password's: argon2id by default, bcrypt when asked",
+    async () => {
+      expect(await bunPassword().hash(PASSWORD)).toStartWith("$argon2id$");
+      expect(
+        await bunPassword({ algorithm: { algorithm: "bcrypt", cost: 4 } }).hash(
+          PASSWORD,
+        ),
+      ).toMatch(/^\$2[aby]\$04\$/);
+    },
+    ARGON2_TIMEOUT,
+  );
 
-  test("recognises Bun.password's formats and not better-auth's scrypt", async () => {
-    expect(isBunPasswordHash(await Bun.password.hash(PASSWORD))).toBe(true);
-    expect(
-      isBunPasswordHash(await Bun.password.hash(PASSWORD, "argon2i")),
-    ).toBe(true);
-    expect(
-      isBunPasswordHash(
-        await Bun.password.hash(PASSWORD, { algorithm: "bcrypt", cost: 4 }),
-      ),
-    ).toBe(true);
-    expect(isBunPasswordHash(await hashPassword(PASSWORD))).toBe(false);
-  });
+  test(
+    "recognises Bun.password's formats and not better-auth's scrypt",
+    async () => {
+      expect(isBunPasswordHash(await Bun.password.hash(PASSWORD))).toBe(true);
+      expect(
+        isBunPasswordHash(await Bun.password.hash(PASSWORD, "argon2i")),
+      ).toBe(true);
+      expect(
+        isBunPasswordHash(
+          await Bun.password.hash(PASSWORD, { algorithm: "bcrypt", cost: 4 }),
+        ),
+      ).toBe(true);
+      expect(isBunPasswordHash(await hashPassword(PASSWORD))).toBe(false);
+    },
+    ARGON2_TIMEOUT,
+  );
 
-  test("verifies both kinds outside an endpoint; the legacy event has no account to rehash", async () => {
-    const events: LegacyHashEvent[] = [];
-    const hooks = bunPassword({
-      onLegacyHash: (event) => void events.push(event),
-    });
-    const bun = await hooks.hash(PASSWORD);
-    const scrypt = await hashPassword(PASSWORD);
-    expect(await hooks.verify({ hash: bun, password: PASSWORD })).toBe(true);
-    expect(await hooks.verify({ hash: bun, password: WRONG })).toBe(false);
-    expect(await hooks.verify({ hash: scrypt, password: WRONG })).toBe(false);
-    expect(events).toHaveLength(0);
-    expect(await hooks.verify({ hash: scrypt, password: PASSWORD })).toBe(true);
-    expect(events).toHaveLength(1);
-    expect(events[0]).toMatchObject({
-      userId: null,
-      accountId: null,
-      hash: scrypt,
-    });
-    expect(await events[0].rehash()).toBe(false);
-  });
+  test(
+    "verifies both kinds outside an endpoint; the legacy event has no account to rehash",
+    async () => {
+      const events: LegacyHashEvent[] = [];
+      const hooks = bunPassword({
+        onLegacyHash: (event) => void events.push(event),
+      });
+      const bun = await hooks.hash(PASSWORD);
+      const scrypt = await hashPassword(PASSWORD);
+      expect(await hooks.verify({ hash: bun, password: PASSWORD })).toBe(true);
+      expect(await hooks.verify({ hash: bun, password: WRONG })).toBe(false);
+      expect(await hooks.verify({ hash: scrypt, password: WRONG })).toBe(false);
+      expect(events).toHaveLength(0);
+      expect(await hooks.verify({ hash: scrypt, password: PASSWORD })).toBe(
+        true,
+      );
+      expect(events).toHaveLength(1);
+      expect(events[0]).toMatchObject({
+        userId: null,
+        accountId: null,
+        hash: scrypt,
+      });
+      expect(await events[0].rehash()).toBe(false);
+    },
+    ARGON2_TIMEOUT,
+  );
 
   test("negative control: Bun.password.verify alone throws on better-auth's scrypt hash", async () => {
     const scrypt = await hashPassword(PASSWORD);
@@ -146,14 +162,18 @@ describe("hashes", () => {
 });
 
 describe("with better-auth", () => {
-  test("sign-up stores a Bun.password hash; sign-in takes the password and refuses a wrong one", async () => {
-    const db = database();
-    const auth = makeAuth(db, bunPassword());
-    const email = await signUp(auth);
-    expect(storedHash(db, email)).toStartWith("$argon2id$");
-    expect(await signIn(auth, email, PASSWORD)).toBe(200);
-    expect(await signIn(auth, email, WRONG)).toBe(401);
-  });
+  test(
+    "sign-up stores a Bun.password hash; sign-in takes the password and refuses a wrong one",
+    async () => {
+      const db = database();
+      const auth = makeAuth(db, bunPassword());
+      const email = await signUp(auth);
+      expect(storedHash(db, email)).toStartWith("$argon2id$");
+      expect(await signIn(auth, email, PASSWORD)).toBe(200);
+      expect(await signIn(auth, email, WRONG)).toBe(401);
+    },
+    ARGON2_TIMEOUT,
+  );
 
   test("negative control: without bunPassword, better-auth stores its own scrypt hash", async () => {
     const db = database();
@@ -188,27 +208,31 @@ describe("with better-auth", () => {
     expect(events).toHaveLength(2);
   });
 
-  test("rehash() moves the user to a Bun.password hash; later sign-ins no longer report it", async () => {
-    const db = database();
-    const email = await signUp(makeAuth(db));
-    let calls = 0;
-    const auth = makeAuth(
-      db,
-      bunPassword({
-        onLegacyHash: async ({ rehash }) => {
-          calls++;
-          expect(await rehash()).toBe(true);
-        },
-      }),
-    );
-    expect(await signIn(auth, email, PASSWORD)).toBe(200);
-    expect(calls).toBe(1);
-    expect(storedHash(db, email)).toStartWith("$argon2id$");
+  test(
+    "rehash() moves the user to a Bun.password hash; later sign-ins no longer report it",
+    async () => {
+      const db = database();
+      const email = await signUp(makeAuth(db));
+      let calls = 0;
+      const auth = makeAuth(
+        db,
+        bunPassword({
+          onLegacyHash: async ({ rehash }) => {
+            calls++;
+            expect(await rehash()).toBe(true);
+          },
+        }),
+      );
+      expect(await signIn(auth, email, PASSWORD)).toBe(200);
+      expect(calls).toBe(1);
+      expect(storedHash(db, email)).toStartWith("$argon2id$");
 
-    expect(await signIn(auth, email, PASSWORD)).toBe(200);
-    expect(await signIn(auth, email, WRONG)).toBe(401);
-    expect(calls).toBe(1);
-  });
+      expect(await signIn(auth, email, PASSWORD)).toBe(200);
+      expect(await signIn(auth, email, WRONG)).toBe(401);
+      expect(calls).toBe(1);
+    },
+    ARGON2_TIMEOUT,
+  );
 
   test("an onLegacyHash that throws does not fail the sign-in", async () => {
     const db = database();
