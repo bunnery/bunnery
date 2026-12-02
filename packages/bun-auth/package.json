@@ -214,6 +214,7 @@
   },
   "devDependencies": {
     "@better-auth/core": "1.7.27",
+    "@better-auth/passkey": "1.7.27",
     "@better-auth/test-utils": "1.7.27",
     "@kingsleyweb/bun-cache": "workspace:^",
     "@kingsleyweb/bun-client": "workspace:^",

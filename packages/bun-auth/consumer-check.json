@@ -176,6 +176,7 @@
       "values": [
         "authOperator",
         "sessionStepUp",
+        "sessionFactors",
         "authSignInProfiles",
         "authRateLimitStorage",
         "DEFAULT_SIGN_IN_PROFILES",
@@ -186,6 +187,8 @@
         "AuthOperatorOptions",
         "SessionStepUp",
         "SessionStepUpOptions",
+        "AuthFactor",
+        "SessionFactorsOptions",
         "AuthSignInProfiles",
         "AuthSignInProfilesOptions",
         "SignInIdentity",
@@ -193,12 +196,12 @@
         "AuthRateLimitStorage",
         "AuthRateLimitStorageOptions"
       ],
-      "snippet": "import { betterAuth } from \"better-auth\";\nconst auth = betterAuth({ emailAndPassword: { enabled: true } });\nconst authenticate: (req: import(\"@kingsleyweb/bun-common\").BunRequest) => Promise<t.AuthOperator | null> = m.authOperator(auth, { name: (user) => user.email });\nconst stepUp: t.SessionStepUp = m.sessionStepUp(auth, { maxAge: \"10m\", challenge: () => \"/sign-in\" });\nconst options: t.AuthSignInProfilesOptions = { routes: { \"/sign-in/phone-number\": \"login\" } };\nconst profiles: (a: typeof auth, o: t.AuthSignInProfilesOptions) => t.AuthSignInProfiles = m.authSignInProfiles;\nconst storage: (cache: object) => t.AuthRateLimitStorage = m.authRateLimitStorage;\nbetterAuth({ rateLimit: { customStorage: undefined as unknown as t.AuthRateLimitStorage } });\nconst name: t.SignInProfileName | undefined = m.DEFAULT_SIGN_IN_PROFILES[\"/sign-in/email\"];\nexport type _operatorNotAny = Expect<IsAny<t.AuthOperator>>;\nexport const _s = [authenticate, stepUp, options, profiles, storage, name, m.DEFAULT_RATE_LIMIT_NAMESPACE];"
+      "snippet": "import { betterAuth } from \"better-auth\";\nconst auth = betterAuth({ emailAndPassword: { enabled: true } });\nconst authenticate: (req: import(\"@kingsleyweb/bun-common\").BunRequest) => Promise<t.AuthOperator | null> = m.authOperator(auth, { name: (user) => user.email });\nconst stepUp: t.SessionStepUp = m.sessionStepUp(auth, { maxAge: \"10m\", challenge: () => \"/sign-in\" });\nconst options: t.AuthSignInProfilesOptions = { routes: { \"/sign-in/phone-number\": \"login\" } };\nconst profiles: (a: typeof auth, o: t.AuthSignInProfilesOptions) => t.AuthSignInProfiles = m.authSignInProfiles;\nconst storage: (cache: object) => t.AuthRateLimitStorage = m.authRateLimitStorage;\nbetterAuth({ rateLimit: { customStorage: undefined as unknown as t.AuthRateLimitStorage } });\nconst name: t.SignInProfileName | undefined = m.DEFAULT_SIGN_IN_PROFILES[\"/sign-in/email\"];\nexport type _operatorNotAny = Expect<IsAny<t.AuthOperator>>;\nconst withFactors = betterAuth({ emailAndPassword: { enabled: true }, plugins: [m.sessionFactors({ resolve: (ctx) => (ctx.path === \"/sign-in/badge\" ? [\"passkey\"] : undefined) })] });\nconst recorded: string[] | null | undefined = (null as unknown as typeof withFactors.$Infer.Session).session.authFactors;\nconst factored: t.SessionStepUp = m.sessionStepUp(withFactors, { maxAge: \"10m\", challenge: () => \"/sign-in\", factors: [[\"password\", \"totp\"], \"passkey\"] });\nconst factor: t.AuthFactor = \"backup-code\";\nconst factorOptions: t.SessionFactorsOptions = {};\nexport type _factorNotAny = Expect<IsAny<t.AuthFactor>>;\nexport const _s = [authenticate, stepUp, options, profiles, storage, name, m.DEFAULT_RATE_LIMIT_NAMESPACE, recorded, factored, factor, factorOptions];"
     },
     {
       "spelling": "@kingsleyweb/bun-auth/lib/security",
-      "values": ["authOperator", "authRateLimitStorage"],
-      "types": ["AuthOperator"]
+      "values": ["authOperator", "authRateLimitStorage", "sessionFactors"],
+      "types": ["AuthOperator", "AuthFactor"]
     }
   ]
 }

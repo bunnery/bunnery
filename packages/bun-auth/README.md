@@ -83,7 +83,7 @@ its `consumer-check.json`).
 | `@kingsleyweb/bun-auth/authorize/ui` | `authorizeUi` for bun-ui's `jobsUi()`, `securityUi()` and `docsUi()` (no optional peer) |
 | `@kingsleyweb/bun-auth/sql` | `bunSqlAdapter`, better-auth's database adapter on bun-sql (an optional peer this entry needs); the types `BunSqlAdapter`, `BunSqlAdapterOptions`, `AuthSchemaChange` |
 | `@kingsleyweb/bun-auth/client` | `createAuthClient`, a typed client for the app's better-auth routes on bun-client (an optional peer this entry needs); the types `AuthClientOptions`, `AuthRoutes`. Browser-safe |
-| `@kingsleyweb/bun-auth/security` | `authOperator`, `sessionStepUp`, `authSignInProfiles`, `authRateLimitStorage`, `DEFAULT_SIGN_IN_PROFILES`, `DEFAULT_RATE_LIMIT_NAMESPACE`; their option and result types. Loads without bun-security and bun-cache: `authSignInProfiles` needs bun-security, `authRateLimitStorage` bun-cache, each required when called |
+| `@kingsleyweb/bun-auth/security` | `authOperator`, `sessionStepUp`, `sessionFactors`, `authSignInProfiles`, `authRateLimitStorage`, `DEFAULT_SIGN_IN_PROFILES`, `DEFAULT_RATE_LIMIT_NAMESPACE`; their option and result types. Loads without bun-security and bun-cache: `authSignInProfiles` needs bun-security, `authRateLimitStorage` bun-cache, each required when called |
 
 Each is also under `./lib/` (`@kingsleyweb/bun-auth/lib/serve`).
 
@@ -476,10 +476,62 @@ const api = createSecurityApi({
 app.use(api.basePath, api.router);
 ```
 
-Step-up rests on the session's age alone. It cannot require that the
-session came from a second factor: better-auth 1.7 records nothing on a
-session about how it was made, and a session from a two-factor sign-in has
-the same fields as a password one (measured on 1.7.27).
+**Which factors made the session.** By default step-up rests on the
+session's age alone: better-auth 1.7 records nothing on a session about how
+it was made (a session from a two-factor sign-in has the same fields as a
+password one). Add `sessionFactors()` to the app's better-auth `plugins` and
+each new session records the factors that made it, in the session field
+`authFactors` (a string array). `sessionStepUp`'s `factors` then requires
+them:
+
+```ts
+import { betterAuth } from "better-auth";
+import { twoFactor } from "better-auth/plugins";
+import { sessionFactors, sessionStepUp } from "@kingsleyweb/bun-auth/security";
+
+const auth = betterAuth({ /* … */ plugins: [twoFactor(), sessionFactors()] });
+
+// createSecurityApi({ ..., stepUp })
+const stepUp = sessionStepUp(auth, {
+  maxAge: "10m",
+  // a password and a TOTP code, or a passkey
+  factors: [["password", "totp"], "passkey"],
+  challenge: () => "/sign-in?step-up=1",
+});
+```
+
+Any one entry passing is enough: a factor (`"passkey"`) needs that factor,
+an array (`["password", "totp"]`) needs all of its factors. A session with
+nothing recorded fails (one made before the plugin was added, say, or an
+admin's impersonation session, even with `allowImpersonation`), and
+`factors` without the plugin in `plugins` is a `ConfigError` at start-up.
+The plugin adds one column to the session table: run your migration, or
+`syncSchema` with `./sql`, after adding it.
+
+| The sign-in | Records |
+|---|---|
+| e-mail, username or phone-number and password; sign-up; change-password with `revokeOtherSessions` | `password` |
+| a password sign-in finished with two-factor's TOTP, OTP or a backup code | `password` and `totp`, `otp` or `backup-code` |
+| the first TOTP code while signed in, which turns two-factor on | `totp` |
+| a passkey (`@better-auth/passkey`) | `passkey` |
+| a social or generic OAuth provider | `social` |
+| a magic link, an e-mail OTP, an SMS code | `magic-link`, `email-otp`, `phone-otp` |
+| anything else: verify-email's automatic sign-in, anonymous, admin impersonation, a passkey registration that makes a session, two-factor's disable, a session made outside a request | nothing |
+
+A sign-in of your own maps its endpoint with `resolve`:
+`sessionFactors({ resolve: (ctx) => ctx.path === "/sign-in/badge" ? ["passkey"] : undefined })`
+(`undefined` falls back to the table above). The field cannot be set by a
+client: `/update-session` and `auth.api.updateSession` refuse it.
+
+A session never gains a factor: a code verified while signed in makes no new
+session. So a user who signed in with a password alone meets a TOTP
+requirement by signing in again, password then code, at `challenge`'s URL.
+
+> **A device trusted for two-factor skips the code.** better-auth's
+> `trustDevice` lets a later sign-in on that device pass with the password
+> alone, and the session records `password` only. An operator signing in
+> there can never meet a `totp` requirement. Where step-up asks for a second
+> factor, don't offer "trust this device" to operators.
 
 **Sign-in protection.** `authSignInProfiles(auth)` marks better-auth's
 sign-in routes with bun-security's route profiles, so its login defences
