@@ -830,6 +830,17 @@ subscribes only while its own read is allowed, and on the queue, job and
 runner screens only once that queue's or runner's own permissions have
 answered.
 
+A page the browser hides (`pagehide`: the reader navigated away, and the
+browser may keep the page in its back/forward cache) closes the socket at
+once, so a page left in that cache does not hold one of the API's
+connections (`maxConnections`) until the browser evicts it. When the
+browser brings the same page back (a `pageshow` with `persisted`), the app
+connects again, subscribes to the channels its screens still hold, and
+resumes after the last event it saw, as it does after any reconnect: what
+it missed is replayed, or a `gap` refetches. The shell is served
+`no-store`, which keeps Chrome from caching the page today; this does not
+depend on that.
+
 | Screen | Channel | Events | Refetches |
 |---|---|---|---|
 | Overview | `queues` | every event that moves a job (not `progress`, `duplicate`, `throttled` or `debounced`) | the totals and the queue table |

@@ -640,7 +640,9 @@ the UI's own page needs are accepted and ignored.
   cookie. The security UI's stream reconnects after a `429`, a `5xx` or a
   lost connection, and gives its connection back when the page is hidden
   (`pagehide`, the back/forward cache), reopening it when the page comes
-  back ([Live updates](guides/security.md#live-updates)).
+  back ([Live updates](guides/security.md#live-updates)). The jobs UI's
+  socket does the same: closed on `pagehide`, reconnected and resumed when
+  the page comes back ([Refreshing](guides/jobs.md#refreshing)).
 - **React is bundled in** (any page, React or not, any React version).
 - **Your bundler owns its splitting.** The module's lazy screens are plain
   `import()`s, with no preload table of the package's own: re-bundled, your
