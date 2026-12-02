@@ -4,7 +4,7 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: 59ec44a70c3cfb3b
+ * typesHash: 4d1538b873411f78
  *
  * Warnings:
  * - GET /agent/artefacts/:sha256: no response is declared; typed `{ 200: unknown }`
@@ -23,7 +23,7 @@ import type { RouteManifest } from "@kingsleyweb/bun-client";
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@kingsleyweb/bun-client/persist`).
  */
-export const typesHash = "59ec44a70c3cfb3b";
+export const typesHash = "4d1538b873411f78";
 
 /** letters, digits, _, . and - */
 export type Schema1 = string;
@@ -32,6 +32,11 @@ export type Schema1 = string;
 export type Schema12 = string;
 
 export interface Schema13 {
+  id: string;
+  name?: string;
+}
+
+export interface Schema14 {
   id: string;
   scope: string;
   subject: {
@@ -62,14 +67,19 @@ export interface Schema13 {
   step?: number;
 }
 
-export type Schema14 = string;
-
 export type Schema15 = string;
 
-export type Schema16 =
+export type Schema16 = string;
+
+export type Schema17 =
   "allow" | "log" | "tag" | "delay" | "challenge" | "block" | "ban" | "drop";
 
-export type Schema17 = "allow" | "challenge" | "refuse";
+export type Schema18 = "allow" | "challenge" | "refuse";
+
+export interface Schema2 {
+  id: string;
+  name?: string;
+}
 
 /** A bun-security policy (control-plane.md §2): a scope's own is partial, layered over the scopes above it; nothing is required. The shape only: securityPolicySchema checks the rest. */
 export interface SecurityPolicy {
@@ -1203,6 +1213,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -1238,6 +1249,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -1273,6 +1285,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -1308,6 +1321,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -1417,6 +1431,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -1452,6 +1467,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -1487,6 +1503,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -1522,6 +1539,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -1557,6 +1575,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -1592,6 +1611,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -1694,6 +1714,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -1729,6 +1750,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -1764,6 +1786,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -1799,6 +1822,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -1834,6 +1858,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -1939,6 +1964,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -1974,6 +2000,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -2009,6 +2036,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -2044,6 +2072,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -2079,6 +2108,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -2114,6 +2144,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -2223,6 +2254,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -2258,6 +2290,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -2293,6 +2326,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -2328,6 +2362,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -2363,6 +2398,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -2398,6 +2434,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -2468,6 +2505,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -2503,6 +2541,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -2538,6 +2577,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -2573,6 +2613,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -2648,6 +2689,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -2683,6 +2725,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -2718,6 +2761,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -2753,6 +2797,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -2788,6 +2833,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -2850,6 +2896,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -2885,6 +2932,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -2920,6 +2968,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -2955,6 +3004,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -2990,6 +3040,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -3063,6 +3114,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -3098,6 +3150,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -3133,6 +3186,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -3168,6 +3222,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -3203,6 +3258,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -3238,6 +3294,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -3290,6 +3347,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -3325,6 +3383,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -3360,6 +3419,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -3395,6 +3455,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -3430,6 +3491,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -3465,6 +3527,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -3534,6 +3597,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -3569,6 +3633,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -3604,6 +3669,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -3639,6 +3705,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -3674,6 +3741,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -3709,6 +3777,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -3758,6 +3827,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -3793,6 +3863,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -3828,6 +3899,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -3863,6 +3935,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -3898,6 +3971,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -3964,6 +4038,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -3999,6 +4074,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -4034,6 +4110,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -4069,6 +4146,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -4117,6 +4195,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -4152,6 +4231,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -4187,6 +4267,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -4222,6 +4303,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -4257,6 +4339,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -4323,6 +4406,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -4358,6 +4442,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -4393,6 +4478,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -4428,6 +4514,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -4481,6 +4568,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -4516,6 +4604,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -4551,6 +4640,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -4586,6 +4676,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -4654,6 +4745,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -4689,6 +4781,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -4724,6 +4817,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -4759,6 +4853,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -4819,6 +4914,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -4854,6 +4950,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -4889,6 +4986,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -4924,6 +5022,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -4959,6 +5058,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -5041,6 +5141,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -5076,6 +5177,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -5111,6 +5213,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -5146,6 +5249,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -5181,6 +5285,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -5216,6 +5321,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -5268,6 +5374,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -5303,6 +5410,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -5338,6 +5446,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -5373,6 +5482,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -5408,6 +5518,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -5443,6 +5554,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -5507,6 +5619,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -5542,6 +5655,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -5577,6 +5691,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -5612,6 +5727,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -5646,23 +5762,23 @@ export interface Routes {
       to: number;
       /** the tier read (default by the range) */
       tier?: "minute" | "hour" | "day";
-      action?: Schema14;
-      route?: Schema14;
-      rule?: Schema14;
-      country?: Schema14;
-      asn?: Schema14;
+      action?: Schema15;
+      route?: Schema15;
+      rule?: Schema15;
+      country?: Schema15;
+      asn?: Schema15;
       /** a subject metric's kind */
       kind?: "ip" | "user" | "username" | "apiKey";
-      subject?: Schema14;
+      subject?: Schema15;
       /** a rule's dry run */
       dryRun?: "true" | "false";
-      class?: Schema14;
-      le?: Schema14;
-      what?: Schema14;
-      reason?: Schema14;
-      cap?: Schema14;
-      outcome?: Schema14;
-      pattern?: Schema14;
+      class?: Schema15;
+      le?: Schema15;
+      what?: Schema15;
+      reason?: Schema15;
+      cap?: Schema15;
+      outcome?: Schema15;
+      pattern?: Schema15;
     };
     headers: Record<never, never>;
     body: undefined;
@@ -5689,6 +5805,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -5724,6 +5841,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -5759,6 +5877,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -5794,6 +5913,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -5829,6 +5949,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -5865,17 +5986,17 @@ export interface Routes {
       from?: number;
       /** only events before (ms) */
       to?: number;
-      action?: Schema14;
-      rule?: Schema14;
-      route?: Schema14;
-      ip?: Schema14;
-      country?: Schema14;
+      action?: Schema15;
+      rule?: Schema15;
+      route?: Schema15;
+      ip?: Schema15;
+      country?: Schema15;
       asn?: number;
       /** dry-run hits only, or enforced only */
       dryRun?: boolean;
-      user?: Schema14;
-      username?: Schema14;
-      apiKey?: Schema14;
+      user?: Schema15;
+      username?: Schema15;
+      apiKey?: Schema15;
     };
     headers: Record<never, never>;
     body: undefined;
@@ -5928,6 +6049,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -5963,6 +6085,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -5998,6 +6121,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -6033,6 +6157,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -6068,6 +6193,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -6142,6 +6268,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -6177,6 +6304,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -6212,6 +6340,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -6247,6 +6376,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -6282,6 +6412,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -6344,6 +6475,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -6379,6 +6511,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -6414,6 +6547,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -6449,6 +6583,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -6484,6 +6619,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -6520,23 +6656,23 @@ export interface Routes {
       tier?: "minute" | "hour" | "day";
       /** one point per service as well (PR-AN; at most 1,000 services) */
       groupBy?: "service";
-      action?: Schema14;
-      route?: Schema14;
-      rule?: Schema14;
-      country?: Schema14;
-      asn?: Schema14;
+      action?: Schema15;
+      route?: Schema15;
+      rule?: Schema15;
+      country?: Schema15;
+      asn?: Schema15;
       /** a subject metric's kind */
       kind?: "ip" | "user" | "username" | "apiKey";
-      subject?: Schema14;
+      subject?: Schema15;
       /** a rule's dry run */
       dryRun?: "true" | "false";
-      class?: Schema14;
-      le?: Schema14;
-      what?: Schema14;
-      reason?: Schema14;
-      cap?: Schema14;
-      outcome?: Schema14;
-      pattern?: Schema14;
+      class?: Schema15;
+      le?: Schema15;
+      what?: Schema15;
+      reason?: Schema15;
+      cap?: Schema15;
+      outcome?: Schema15;
+      pattern?: Schema15;
     };
     headers: Record<never, never>;
     body: undefined;
@@ -6569,6 +6705,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -6604,6 +6741,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -6639,6 +6777,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -6674,6 +6813,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -6709,6 +6849,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -6745,23 +6886,23 @@ export interface Routes {
       tier?: "minute" | "hour" | "day";
       /** how many (default 10, at most 100) */
       limit?: number;
-      action?: Schema14;
-      route?: Schema14;
-      rule?: Schema14;
-      country?: Schema14;
-      asn?: Schema14;
+      action?: Schema15;
+      route?: Schema15;
+      rule?: Schema15;
+      country?: Schema15;
+      asn?: Schema15;
       /** a subject metric's kind */
       kind?: "ip" | "user" | "username" | "apiKey";
-      subject?: Schema14;
+      subject?: Schema15;
       /** a rule's dry run */
       dryRun?: "true" | "false";
-      class?: Schema14;
-      le?: Schema14;
-      what?: Schema14;
-      reason?: Schema14;
-      cap?: Schema14;
-      outcome?: Schema14;
-      pattern?: Schema14;
+      class?: Schema15;
+      le?: Schema15;
+      what?: Schema15;
+      reason?: Schema15;
+      cap?: Schema15;
+      outcome?: Schema15;
+      pattern?: Schema15;
     };
     headers: Record<never, never>;
     body: undefined;
@@ -6790,6 +6931,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -6825,6 +6967,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -6860,6 +7003,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -6895,6 +7039,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -6930,6 +7075,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -6983,9 +7129,11 @@ export interface Routes {
             | "expired"
             | "stale";
           author: string;
+          authorRealActor: Schema13 | null;
           createdAt: number;
           expiresAt: number;
           decidedBy: string | null;
+          decidedByRealActor: Schema13 | null;
           decidedAt: number | null;
           reason: string | null;
           dangerous: string[];
@@ -7014,6 +7162,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -7049,6 +7198,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -7084,6 +7234,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -7119,6 +7270,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -7164,9 +7316,11 @@ export interface Routes {
         status:
           "pending" | "review" | "approved" | "rejected" | "expired" | "stale";
         author: string;
+        authorRealActor: Schema13 | null;
         createdAt: number;
         expiresAt: number;
         decidedBy: string | null;
+        decidedByRealActor: Schema13 | null;
         decidedAt: number | null;
         reason: string | null;
         dangerous: string[];
@@ -7192,6 +7346,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -7227,6 +7382,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -7262,6 +7418,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -7297,6 +7454,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -7332,6 +7490,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -7386,9 +7545,11 @@ export interface Routes {
             | "expired"
             | "stale";
           author: string;
+          authorRealActor: Schema13 | null;
           createdAt: number;
           expiresAt: number;
           decidedBy: string | null;
+          decidedByRealActor: Schema13 | null;
           decidedAt: number | null;
           reason: string | null;
           dangerous: string[];
@@ -7417,6 +7578,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -7452,6 +7614,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -7487,6 +7650,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -7522,6 +7686,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -7557,6 +7722,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -7592,6 +7758,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -7651,6 +7818,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -7686,6 +7854,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -7721,6 +7890,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -7756,6 +7926,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -7791,6 +7962,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -7848,8 +8020,8 @@ export interface Routes {
           rates: number[];
         };
         transitions: {
-          from: Schema17;
-          to: Schema17;
+          from: Schema18;
+          to: Schema18;
           count: number;
         }[];
         rules: {
@@ -7887,6 +8059,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -7922,6 +8095,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -7957,6 +8131,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -7992,6 +8167,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -8027,6 +8203,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -8062,6 +8239,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -8116,9 +8294,11 @@ export interface Routes {
             | "expired"
             | "stale";
           author: string;
+          authorRealActor: Schema13 | null;
           createdAt: number;
           expiresAt: number;
           decidedBy: string | null;
+          decidedByRealActor: Schema13 | null;
           decidedAt: number | null;
           reason: string | null;
           dangerous: string[];
@@ -8147,6 +8327,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -8182,6 +8363,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -8217,6 +8399,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -8252,6 +8435,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -8287,6 +8471,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -8322,6 +8507,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -8364,6 +8550,8 @@ export interface Routes {
       direction?: "asc" | "desc";
       /** only this operator's entries */
       actor?: string;
+      /** only entries made by this person on an operator's behalf (an admin impersonating them) */
+      realActor?: string;
       /** only this action (service.put) */
       action?: string;
       /** global, group:<id> or service:<id> */
@@ -8411,6 +8599,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -8446,6 +8635,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -8481,6 +8671,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -8516,6 +8707,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -8577,6 +8769,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -8612,6 +8805,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -8647,6 +8841,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -8682,6 +8877,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -8717,6 +8913,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -8778,6 +8975,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -8813,6 +9011,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -8848,6 +9047,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -8883,6 +9083,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -8934,6 +9135,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -8969,6 +9171,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -9004,6 +9207,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -9039,6 +9243,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -9114,6 +9319,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -9149,6 +9355,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -9184,6 +9391,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -9219,6 +9427,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -9316,6 +9525,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -9351,6 +9561,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -9386,6 +9597,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -9421,6 +9633,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -9510,6 +9723,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -9545,6 +9759,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -9580,6 +9795,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -9615,6 +9831,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -9650,6 +9867,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -9681,7 +9899,7 @@ export interface Routes {
     body: undefined;
     responses: {
       200: {
-        ban: Schema13;
+        ban: Schema14;
         history: {
           n: number;
           at: number;
@@ -9724,7 +9942,7 @@ export interface Routes {
         }[];
         hitsSince?: number;
         hitsSinceCapped?: boolean;
-        otherBans: Schema13[];
+        otherBans: Schema14[];
         /** the escalation ladder's step: absent until agents report their engines' bans */
         ladderStep?: number;
       };
@@ -9746,6 +9964,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -9781,6 +10000,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -9816,6 +10036,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -9851,6 +10072,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -9886,6 +10108,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -9966,6 +10189,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -10001,6 +10225,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -10036,6 +10261,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -10071,6 +10297,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -10106,6 +10333,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -10141,6 +10369,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -10219,6 +10448,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -10254,6 +10484,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -10289,6 +10520,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -10324,6 +10556,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -10359,6 +10592,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -10394,6 +10628,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -10472,6 +10707,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -10507,6 +10743,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -10542,6 +10779,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -10577,6 +10815,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -10612,6 +10851,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -10647,6 +10887,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -10707,9 +10948,11 @@ export interface Routes {
         status:
           "pending" | "review" | "approved" | "rejected" | "expired" | "stale";
         author: string;
+        authorRealActor: Schema13 | null;
         createdAt: number;
         expiresAt: number;
         decidedBy: string | null;
+        decidedByRealActor: Schema13 | null;
         decidedAt: number | null;
         reason: string | null;
         dangerous: string[];
@@ -10735,6 +10978,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -10770,6 +11014,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -10805,6 +11050,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -10840,6 +11086,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -10875,6 +11122,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -10931,6 +11179,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -10966,6 +11215,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -11001,6 +11251,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -11036,6 +11287,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -11071,6 +11323,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -11123,6 +11376,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -11158,6 +11412,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -11193,6 +11448,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -11228,6 +11484,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -11263,6 +11520,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -11325,6 +11583,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -11360,6 +11619,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -11395,6 +11655,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -11430,6 +11691,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -11489,6 +11751,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -11524,6 +11787,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -11559,6 +11823,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -11594,6 +11859,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -11629,6 +11895,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -11664,6 +11931,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -11699,6 +11967,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -11755,6 +12024,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -11790,6 +12060,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -11825,6 +12096,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -11860,6 +12132,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -11895,6 +12168,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -11957,6 +12231,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -11992,6 +12267,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -12027,6 +12303,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -12062,6 +12339,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -12097,6 +12375,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -12132,6 +12411,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -12167,6 +12447,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -12219,6 +12500,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -12254,6 +12536,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -12289,6 +12572,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -12324,6 +12608,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -12359,6 +12644,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -12394,6 +12680,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -12454,6 +12741,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -12489,6 +12777,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -12524,6 +12813,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -12559,6 +12849,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -12594,6 +12885,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -12629,6 +12921,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -12679,6 +12972,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -12714,6 +13008,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -12749,6 +13044,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -12784,6 +13080,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -12819,6 +13116,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -13076,6 +13374,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -13111,6 +13410,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -13146,6 +13446,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -13181,6 +13482,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -13259,6 +13561,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -13294,6 +13597,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -13329,6 +13633,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -13364,6 +13669,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -13399,6 +13705,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -13439,6 +13746,10 @@ export interface Routes {
       200: {
         id: string;
         name: string | null;
+        realActor: {
+          id: string;
+          name?: string;
+        } | null;
         roles: {
           role: "viewer" | "analyst" | "operator" | "admin" | "owner";
           /** global, group:<id> or service:<id> */
@@ -13465,6 +13776,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -13500,6 +13812,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -13535,6 +13848,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -13570,6 +13884,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -13640,6 +13955,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -13675,6 +13991,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -13710,6 +14027,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -13745,6 +14063,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -13780,6 +14099,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -13844,6 +14164,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -13879,6 +14200,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -13914,6 +14236,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -13949,6 +14272,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -13984,6 +14308,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -14049,6 +14374,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -14084,6 +14410,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -14119,6 +14446,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -14154,6 +14482,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -14189,6 +14518,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -14224,6 +14554,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -14259,6 +14590,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -14311,6 +14643,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -14346,6 +14679,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -14381,6 +14715,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -14416,6 +14751,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -14451,6 +14787,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -14486,6 +14823,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -14557,6 +14895,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -14592,6 +14931,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -14627,6 +14967,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -14662,6 +15003,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -14697,6 +15039,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -14732,6 +15075,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -14789,8 +15133,8 @@ export interface Routes {
           rates: number[];
         };
         transitions: {
-          from: Schema17;
-          to: Schema17;
+          from: Schema18;
+          to: Schema18;
           count: number;
         }[];
         rules: {
@@ -14828,6 +15172,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -14863,6 +15208,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -14898,6 +15244,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -14933,6 +15280,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -14968,6 +15316,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -15003,6 +15352,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -15073,9 +15423,11 @@ export interface Routes {
             | "expired"
             | "stale";
           author: string;
+          authorRealActor: Schema2 | null;
           createdAt: number;
           expiresAt: number;
           decidedBy: string | null;
+          decidedByRealActor: Schema2 | null;
           decidedAt: number | null;
           reason: string | null;
           dangerous: string[];
@@ -15099,9 +15451,11 @@ export interface Routes {
         status:
           "pending" | "review" | "approved" | "rejected" | "expired" | "stale";
         author: string;
+        authorRealActor: Schema13 | null;
         createdAt: number;
         expiresAt: number;
         decidedBy: string | null;
+        decidedByRealActor: Schema13 | null;
         decidedAt: number | null;
         reason: string | null;
         dangerous: string[];
@@ -15127,6 +15481,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -15162,6 +15517,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -15197,6 +15553,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -15232,6 +15589,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -15267,6 +15625,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -15302,6 +15661,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -15337,6 +15697,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -15372,6 +15733,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -15443,9 +15805,11 @@ export interface Routes {
             | "expired"
             | "stale";
           author: string;
+          authorRealActor: Schema2 | null;
           createdAt: number;
           expiresAt: number;
           decidedBy: string | null;
+          decidedByRealActor: Schema2 | null;
           decidedAt: number | null;
           reason: string | null;
           dangerous: string[];
@@ -15469,9 +15833,11 @@ export interface Routes {
         status:
           "pending" | "review" | "approved" | "rejected" | "expired" | "stale";
         author: string;
+        authorRealActor: Schema13 | null;
         createdAt: number;
         expiresAt: number;
         decidedBy: string | null;
+        decidedByRealActor: Schema13 | null;
         decidedAt: number | null;
         reason: string | null;
         dangerous: string[];
@@ -15497,6 +15863,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -15532,6 +15899,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -15567,6 +15935,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -15602,6 +15971,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -15637,6 +16007,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -15672,6 +16043,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -15707,6 +16079,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -15742,6 +16115,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -15810,6 +16184,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -15845,6 +16220,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -15880,6 +16256,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -15915,6 +16292,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -15950,6 +16328,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -16010,6 +16389,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -16045,6 +16425,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -16080,6 +16461,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -16115,6 +16497,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -16150,6 +16533,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -16214,6 +16598,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -16249,6 +16634,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -16284,6 +16670,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -16319,6 +16706,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -16376,9 +16764,11 @@ export interface Routes {
         status:
           "pending" | "review" | "approved" | "rejected" | "expired" | "stale";
         author: string;
+        authorRealActor: Schema13 | null;
         createdAt: number;
         expiresAt: number;
         decidedBy: string | null;
+        decidedByRealActor: Schema13 | null;
         decidedAt: number | null;
         reason: string | null;
         dangerous: string[];
@@ -16404,6 +16794,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -16439,6 +16830,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -16474,6 +16866,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -16509,6 +16902,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -16544,6 +16938,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -16592,9 +16987,11 @@ export interface Routes {
         status:
           "pending" | "review" | "approved" | "rejected" | "expired" | "stale";
         author: string;
+        authorRealActor: Schema13 | null;
         createdAt: number;
         expiresAt: number;
         decidedBy: string | null;
+        decidedByRealActor: Schema13 | null;
         decidedAt: number | null;
         reason: string | null;
         dangerous: string[];
@@ -16621,6 +17018,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -16656,6 +17054,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -16691,6 +17090,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -16726,6 +17126,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -16761,6 +17162,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -16796,6 +17198,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -16836,14 +17239,14 @@ export interface Routes {
       trustProxy?: unknown;
       clientIpHeader?: string;
       identity?: {
-        user?: Schema15;
-        session?: Schema15;
-        tenant?: Schema15;
-        apiKey?: Schema15;
+        user?: Schema16;
+        session?: Schema16;
+        tenant?: Schema16;
+        apiKey?: Schema16;
         apiKeyPlan?: string;
         scopes?: string[];
-        username?: Schema15;
-        destination?: Schema15;
+        username?: Schema16;
+        destination?: Schema16;
       };
       routeKey?: string;
       profile?: string;
@@ -16866,7 +17269,7 @@ export interface Routes {
         };
         at: number;
         decision: {
-          action: Schema16;
+          action: Schema17;
           status?: number;
           code?: string;
           delayMs?: number;
@@ -16874,8 +17277,8 @@ export interface Routes {
           hits: {
             layer: string;
             rule: string;
-            action: Schema16;
-            wouldHaveBeen?: Schema16;
+            action: Schema17;
+            wouldHaveBeen?: Schema17;
             reason?: string;
           }[];
           tags: string[];
@@ -16931,6 +17334,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -16966,6 +17370,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -17001,6 +17406,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -17036,6 +17442,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -17071,6 +17478,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -17106,6 +17514,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -17141,6 +17550,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -17205,6 +17615,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -17240,6 +17651,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -17275,6 +17687,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -17310,6 +17723,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -17370,9 +17784,11 @@ export interface Routes {
         status:
           "pending" | "review" | "approved" | "rejected" | "expired" | "stale";
         author: string;
+        authorRealActor: Schema13 | null;
         createdAt: number;
         expiresAt: number;
         decidedBy: string | null;
+        decidedByRealActor: Schema13 | null;
         decidedAt: number | null;
         reason: string | null;
         dangerous: string[];
@@ -17398,6 +17814,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -17433,6 +17850,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -17468,6 +17886,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -17503,6 +17922,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -17538,6 +17958,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -17573,6 +17994,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -17631,6 +18053,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -17666,6 +18089,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -17701,6 +18125,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -17736,6 +18161,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -17771,6 +18197,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -17834,9 +18261,11 @@ export interface Routes {
         status:
           "pending" | "review" | "approved" | "rejected" | "expired" | "stale";
         author: string;
+        authorRealActor: Schema13 | null;
         createdAt: number;
         expiresAt: number;
         decidedBy: string | null;
+        decidedByRealActor: Schema13 | null;
         decidedAt: number | null;
         reason: string | null;
         dangerous: string[];
@@ -17862,6 +18291,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -17897,6 +18327,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -17932,6 +18363,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -17967,6 +18399,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -18002,6 +18435,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -18037,6 +18471,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -18072,6 +18507,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -18120,9 +18556,11 @@ export interface Routes {
         status:
           "pending" | "review" | "approved" | "rejected" | "expired" | "stale";
         author: string;
+        authorRealActor: Schema13 | null;
         createdAt: number;
         expiresAt: number;
         decidedBy: string | null;
+        decidedByRealActor: Schema13 | null;
         decidedAt: number | null;
         reason: string | null;
         dangerous: string[];
@@ -18149,6 +18587,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -18184,6 +18623,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -18219,6 +18659,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -18254,6 +18695,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -18289,6 +18731,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -18324,6 +18767,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -18390,6 +18834,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -18425,6 +18870,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -18460,6 +18906,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -18495,6 +18942,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -18562,6 +19010,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -18597,6 +19046,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -18632,6 +19082,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -18667,6 +19118,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -18702,6 +19154,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -18737,6 +19190,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -18772,6 +19226,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -18832,6 +19287,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -18867,6 +19323,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -18902,6 +19359,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -18937,6 +19395,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -18972,6 +19431,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -19042,6 +19502,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -19077,6 +19538,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -19112,6 +19574,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -19147,6 +19610,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -19182,6 +19646,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -19217,6 +19682,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -19252,6 +19718,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -19304,6 +19771,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -19339,6 +19807,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -19374,6 +19843,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -19409,6 +19879,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -19444,6 +19915,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -19479,6 +19951,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -19529,6 +20002,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -19564,6 +20038,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -19599,6 +20074,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -19634,6 +20110,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -19669,6 +20146,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -19729,6 +20207,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -19764,6 +20243,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -19799,6 +20279,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -19834,6 +20315,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -19869,6 +20351,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"
@@ -19904,6 +20387,7 @@ export interface Routes {
           | "approval_required"
           | "approval_closed"
           | "self_approval"
+          | "acting_on_behalf"
           | "not_modified"
           | "audit_unavailable"
           | "break_glass_locked"

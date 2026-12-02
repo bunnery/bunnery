@@ -452,6 +452,8 @@ export interface ResolvedAuditQuery {
     readonly toN: number;
     /** The target, `<kind>:<id>`, or `""` for any. */
     readonly target: string;
+    /** The real actor's id, or `""` for any. */
+    readonly realActor: string;
   };
 }
 
@@ -470,6 +472,27 @@ export function auditTargetOf(entry: unknown): string {
   return typeof kind === "string" && typeof id === "string"
     ? `${kind}:${id}`.slice(0, 400)
     : "";
+}
+
+/**
+ * The id of an audit entry's real actor, from the entry's
+ * `actor.realActor.id` (the person behind the operator, an admin
+ * impersonating them); `""` for an entry without one.
+ */
+export function auditRealActorOf(entry: unknown): string {
+  const actor =
+    typeof entry === "object" && entry !== null
+      ? (entry as { actor?: unknown }).actor
+      : undefined;
+  const real =
+    typeof actor === "object" && actor !== null
+      ? (actor as { realActor?: unknown }).realActor
+      : undefined;
+  const id =
+    typeof real === "object" && real !== null
+      ? (real as { id?: unknown }).id
+      : undefined;
+  return typeof id === "string" ? id.slice(0, 200) : "";
 }
 
 /** Checks an audit query. */
@@ -513,11 +536,22 @@ export function resolveAuditQuery(query: AuditQuery): ResolvedAuditQuery {
       "security store: an audit query's target must be 1 to 400 characters",
     );
   }
+  if (
+    query.realActor !== undefined &&
+    (typeof query.realActor !== "string" ||
+      query.realActor === "" ||
+      query.realActor.length > 200)
+  ) {
+    throw new ConfigError(
+      "security store: an audit query's realActor must be 1 to 200 characters",
+    );
+  }
   return {
     limit: base.limit,
     cursor: base.cursor,
     direction: base.direction,
     filter: {
+      realActor: query.realActor ?? "",
       actor: query.actor ?? "",
       action: query.action ?? "",
       scope: query.scope ?? "",
@@ -549,6 +583,8 @@ function auditWalk(query: ResolvedAuditQuery): string[] {
     String(f.fromN),
     String(f.toN),
     f.target,
+    // Only when set, so a cursor from before the filter still reads.
+    ...(f.realActor === "" ? [] : [`realActor:${f.realActor}`]),
   ];
 }
 

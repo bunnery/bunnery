@@ -30,7 +30,7 @@ import type { CheckpointSink } from "./sinks";
 import type { AuditSigner } from "./keys";
 import { createHash } from "node:crypto";
 import { canonicalJson } from "../../bundle/bundle";
-import { AUDIT_GENESIS_HASH } from "../../store/shared";
+import { AUDIT_GENESIS_HASH, auditRealActorOf } from "../../store/shared";
 import { ApiProblem } from "../problems";
 import { currentAuditContext } from "./context";
 import { checkpointValid, signCheckpoint } from "./keys";
@@ -547,14 +547,18 @@ export class AuditLog {
         record.action === entry.action &&
         record.scope === entry.scope &&
         record.actor ===
-          ((entry.actor as AuditActorDto | undefined)?.id ?? "system");
+          ((entry.actor as AuditActorDto | undefined)?.id ?? "system") &&
+        // A store that keeps the real actor's column keeps it right; one
+        // that does not (or a row not filled yet) reports none.
+        (record.realActor === undefined ||
+          record.realActor === auditRealActorOf(entry));
       if (auditHash(record.prevHash, entry) !== record.hash || !columnsAgree) {
         problems.push({
           n: record.n,
           reason: "hash-mismatch",
           detail: columnsAgree
             ? `entry ${record.n} does not match its hash: edited`
-            : `entry ${record.n}'s columns (time, actor, action or scope) disagree with its hashed body: edited`,
+            : `entry ${record.n}'s columns (time, actor, real actor, action or scope) disagree with its hashed body: edited`,
         });
       }
       hashes.set(record.n, record.hash);

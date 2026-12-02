@@ -167,6 +167,31 @@ export function postgresInit(
         prefix,
       ]);
     },
+    // The online schema upgrade on open (the audit's real_actor column) runs
+    // under a session lock of its own (the prefix's key with `:upgrade`),
+    // held on a connection of its own (outside the pool, which may have one
+    // connection). A waiter tries for it every 100 ms rather than blocking
+    // in `pg_advisory_lock`: a blocked statement holds a snapshot, which the
+    // holder's `CREATE INDEX CONCURRENTLY` waits out, and the two would wait
+    // on each other where Postgres' deadlock detector cannot see it.
+    upgradeLock: async (_sql, work) => {
+      const held = openSqlClient("postgres", input, "postgresStore()", {
+        max: 1,
+      });
+      try {
+        for (;;) {
+          const [row] = (await held.unsafe(
+            "SELECT pg_try_advisory_lock($1, hashtext($2)) AS got",
+            [ADVISORY_LOCK_CLASS, `${prefix}:upgrade`],
+          )) as { got: boolean }[];
+          if (row?.got === true) break;
+          await Bun.sleep(100);
+        }
+        return await work(); // Closing the connection releases the lock.
+      } finally {
+        await held.close();
+      }
+    },
     // The analytics writes take a lock of their own (the prefix's key with
     // `:analytics`), apart from the change feed's: counters added in
     // parallel share it, a rollup moving its watermark holds it alone.

@@ -58,11 +58,13 @@ import type {
   CounterQuery,
   DistinctCount,
 } from "./types";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError, createLogger } from "@kingsleyweb/bun-common";
 import {
   createSchema,
   keysetAfter,
   readColumns,
+  renderColumn,
+  renderIndex,
   resolveSyncOptions,
   syncSqlSchema,
 } from "@kingsleyweb/bun-sql";
@@ -86,6 +88,7 @@ import {
 } from "./analytics";
 import {
   auditCursor,
+  auditRealActorOf,
   auditTargetOf,
   auditPosition,
   bundleEtag,
@@ -255,6 +258,12 @@ export function storeSchema(
           // target's history; outside the hash chain, derived from the
           // entry (null on a row written before it, until `syncSchema`).
           { name: "target", type: idType },
+          // The real actor's id behind the operator (`actor.realActor.id`,
+          // `""` for none), for the realActor filter; outside the hash
+          // chain, derived from the entry and compared with it by the
+          // audit's verify (null on a row written before it, until
+          // `syncSchema`).
+          { name: "real_actor", type: idType },
         ],
       },
       {
@@ -429,6 +438,11 @@ export function storeSchema(
         columns: ["target", "n"],
       },
       {
+        name: `ix_${prefix}audit_real_actor`,
+        table: audit,
+        columns: ["real_actor", "n"],
+      },
+      {
         name: `ix_${prefix}audit_actor`,
         table: audit,
         columns: ["actor", "n"],
@@ -497,6 +511,13 @@ export interface SqlSecurityStoreInit {
    * advisory lock). Absent where the engine has one writer (SQLite).
    */
   readonly serialize?: (tx: SQL) => Promise<void>;
+  /**
+   * Runs `work` while holding a lock every process of this store takes for
+   * an online schema upgrade (Postgres: a session advisory lock on a
+   * reserved connection, so two `CREATE INDEX CONCURRENTLY` cannot deadlock
+   * each other). Absent where the engine has one writer (SQLite).
+   */
+  readonly upgradeLock?: <T>(sql: SQL, work: () => Promise<T>) => Promise<T>;
   /**
    * Runs in the transaction after each change row, with its sequence number:
    * where Postgres notifies the feed's listeners (delivered on commit).
@@ -567,6 +588,8 @@ interface AuditRow {
   at: number | bigint;
   /** Who. */
   actor: string;
+  /** The real actor's id (`""` for none; null on a row from before the column, until `syncSchema`). */
+  real_actor: string | null;
   /** What. */
   action: string;
   /** Where. */
@@ -845,7 +868,128 @@ export function sqlSecurityStore(
     }
   };
 
-  /** `syncSchema`: the schema's changes, then the bans' filter columns and the audit targets filled in (not on a dry run). */
+  /** Fills the audit table's `real_actor` of rows written before it (null), from each entry; how many. */
+  const backfillAuditRealActors = async (sql: SQL): Promise<number> => {
+    let filled = 0;
+    for (;;) {
+      const rows = (await sql.unsafe(
+        `SELECT n, entry FROM ${tables.audit} WHERE real_actor IS NULL ORDER BY n LIMIT 500`,
+      )) as { n: number | bigint | string; entry: unknown }[];
+      if (rows.length === 0) return filled;
+      for (const row of rows) {
+        const n = Number(row.n);
+        const entry = codec.open(dialect.jsonOut(row.entry, null), {
+          field: "doc",
+          kind: "audit",
+          id: String(n),
+        });
+        const p = new Params(dialect);
+        await sql.unsafe(
+          `UPDATE ${tables.audit} SET real_actor = ${p.bind(auditRealActorOf(entry))} WHERE n = ${p.bind(n)}`,
+          p.values,
+        );
+        filled++;
+      }
+    }
+  };
+
+  /**
+   * An audit table from before its `real_actor` column (3.4.0) gets it on
+   * open, with no `syncSchema`: the column (nullable, so neither engine
+   * rewrites the table), its index (`CONCURRENTLY` on Postgres), then the
+   * rows filled from each entry's hashed body in batches of 500, one row
+   * per statement, so no long lock is held. The alteration runs under
+   * `upgradeLock` and re-reads the table first, so processes opening at
+   * once alter it once; a column or index another process added counts as
+   * done, and an index a crashed build left invalid (Postgres) is rebuilt.
+   * The fill runs on every open, so a row an older process wrote after the
+   * column arrived is filled by the next one. Until a row is filled its
+   * column reads as unknown, which the audit's verify skips.
+   */
+  const ensureAuditRealActor = async (
+    sql: SQL,
+    existed: boolean,
+  ): Promise<void> => {
+    if (!existed) return; // A new table: created whole.
+    const indexName = `ix_${init.prefix}audit_real_actor`;
+    /** What the table has now. */
+    const state = async (): Promise<{
+      column: boolean;
+      index: "valid" | "invalid" | "missing";
+    }> => {
+      const columns =
+        (await readColumns(backend(sql), dialect, [tables.audit])).get(
+          tables.audit,
+        ) ?? [];
+      const indexes = (await sql.unsafe(dialect.describeIndexes(tables.audit), [
+        tables.audit,
+      ])) as { name: unknown }[];
+      let index: "valid" | "invalid" | "missing" = indexes.some(
+        (row) => String(row.name) === indexName,
+      )
+        ? "valid"
+        : "missing";
+      if (index === "valid" && dialect.name === "postgres") {
+        const [row] = (await sql.unsafe(
+          `SELECT i.indisvalid AS valid FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
+            WHERE c.relname = $1 AND c.relnamespace = ANY (SELECT oid FROM pg_namespace WHERE nspname = ANY (current_schemas(false)))`,
+          [indexName],
+        )) as { valid: boolean }[];
+        if (row !== undefined && !row.valid) index = "invalid";
+      }
+      return {
+        column: columns.some(
+          (column) => column.name.toLowerCase() === "real_actor",
+        ),
+        index,
+      };
+    };
+    const before = await state();
+    if (!before.column || before.index !== "valid") {
+      const alter = async (): Promise<void> => {
+        const now = await state();
+        if (now.column && now.index === "valid") return; // Another process did it.
+        if (!now.column) {
+          const table = definition.tables.find((t) => t.name === tables.audit)!;
+          const column = table.columns.find((c) => c.name === "real_actor")!;
+          try {
+            await sql.unsafe(
+              dialect.addColumn(tables.audit, renderColumn(column)),
+            );
+          } catch (error) {
+            // Another process (one without the lock) added it first: done.
+            if (!(await state()).column) throw error;
+          }
+        }
+        if (now.index === "invalid") {
+          await sql.unsafe(dialect.dropIndex(indexName, tables.audit));
+        }
+        if (now.index !== "valid") {
+          const index = definition.indexes.find((i) => i.name === indexName)!;
+          try {
+            await sql.unsafe(renderIndex(index, dialect, true));
+          } catch (error) {
+            if (
+              !dialect.isDuplicateIndex(error) &&
+              !dialect.isConcurrentCreate(error)
+            ) {
+              throw error;
+            }
+          }
+        }
+        createLogger({ name: "bun-security store" }).info(
+          `security store: added the audit table's real_actor column and its index (${tables.audit}), filling it from each entry`,
+          { table: tables.audit, column: "real_actor" },
+        );
+      };
+      await (init.upgradeLock === undefined
+        ? alter()
+        : init.upgradeLock(sql, alter));
+    }
+    await backfillAuditRealActors(sql);
+  };
+
+  /** `syncSchema`: the schema's changes, then the bans' filter columns and the audit's targets and real actors filled in (not on a dry run). */
   const sync = async (
     sql: SQL,
     options: SchemaSyncOptions | boolean | undefined,
@@ -860,6 +1004,7 @@ export function sqlSecurityStore(
     if (!resolved.dryRun) {
       await backfillBans(sql);
       await backfillAuditTargets(sql);
+      await backfillAuditRealActors(sql);
     }
     return changes;
   };
@@ -910,6 +1055,7 @@ export function sqlSecurityStore(
           }
         }
       }
+      await ensureAuditRealActor(sql, existing.has(tables.audit));
       return sql;
     } catch (error) {
       await sql.close().catch(() => undefined);
@@ -1051,11 +1197,11 @@ export function sqlSecurityStore(
     }
     const q = new Params(dialect);
     await tx.unsafe(
-      `INSERT INTO ${tables.audit} (n, prev_hash, hash, at, actor, action, scope, entry, target)
+      `INSERT INTO ${tables.audit} (n, prev_hash, hash, at, actor, action, scope, entry, target, real_actor)
        VALUES (${q.bind(n)}, ${q.bind(entry.prevHash)}, ${q.bind(entry.hash)}, ${q.bind(entry.at)},
                ${q.bind(entry.actor)}, ${q.bind(entry.action)}, ${q.bind(entry.scope)},
                ${q.bind(dialect.jsonIn(codec.seal(entry.entry, { field: "doc", kind: "audit", id: String(n) })))},
-               ${q.bind(auditTargetOf(entry.entry))})`,
+               ${q.bind(auditTargetOf(entry.entry))}, ${q.bind(auditRealActorOf(entry.entry))})`,
       q.values,
     );
     return Object.freeze({
@@ -1748,10 +1894,11 @@ export function sqlSecurityStore(
       if (f.fromN >= 0) where.push(`n >= ${p.bind(f.fromN)}`);
       if (f.toN >= 0) where.push(`n <= ${p.bind(f.toN)}`);
       if (f.target !== "") where.push(`target = ${p.bind(f.target)}`);
+      if (f.realActor !== "") where.push(`real_actor = ${p.bind(f.realActor)}`);
       if (after !== undefined)
         where.push(`n ${desc ? "<" : ">"} ${p.bind(after)}`);
       const rows = (await sql.unsafe(
-        `SELECT n, prev_hash, hash, at, actor, action, scope, entry FROM ${tables.audit}
+        `SELECT n, prev_hash, hash, at, actor, real_actor, action, scope, entry FROM ${tables.audit}
           ${where.length === 0 ? "" : `WHERE ${where.join(" AND ")}`}
           ORDER BY n ${desc ? "DESC" : "ASC"}
           LIMIT ${resolved.limit + 1}`,
@@ -1764,6 +1911,8 @@ export function sqlSecurityStore(
           hash: row.hash,
           at: Number(row.at),
           actor: row.actor,
+          // Null until the open's fill reaches the row: unknown, left out.
+          ...(row.real_actor === null ? {} : { realActor: row.real_actor }),
           action: row.action,
           scope: row.scope,
           entry: codec.open(dialect.jsonOut(row.entry, null), {

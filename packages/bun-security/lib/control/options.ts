@@ -32,6 +32,20 @@ export interface Operator {
   readonly name?: string;
   /** The host's session id, recorded in audit entries (never a secret: an id, not the cookie). */
   readonly sessionId?: string;
+  /**
+   * The person at the keyboard when it is not the operator: an admin
+   * impersonating them, a support tool, delegated access. Permissions stay
+   * the operator's; it is recorded on every audit entry and approval made
+   * with the request, a decision is refused when it shares anyone with the
+   * proposal's operator or real actor, and `onBehalfOf` says what such a
+   * request may do.
+   */
+  readonly realActor?: {
+    /** The real actor's stable id. */
+    readonly id: string;
+    /** Their display name. */
+    readonly name?: string;
+  };
 }
 
 /** What a permission is checked on: a scope. */
@@ -82,6 +96,15 @@ export interface SecurityApiOptions {
   readonly approvals?: "off" | "two-person";
   /** How long an approval waits before it expires. Default `"24h"`. */
   readonly approvalTtl?: Duration;
+  /**
+   * What an operator with a `realActor` (someone acting on their behalf)
+   * may do: `"allow"` everything the operator may, under the two-person
+   * check (a decision is refused when the proposal's and the decider's
+   * operators and real actors overlap); `"read-only"` reads only, every
+   * change answered `403 acting_on_behalf`; `"refuse"` nothing, every
+   * request answered `403 acting_on_behalf`. Default `"allow"`.
+   */
+  readonly onBehalfOf?: "allow" | "read-only" | "refuse";
   /** The bundle signer: an Ed25519 key, or a KMS hook. Required. */
   readonly signing: BundleSigner;
   /** How long a bundle is valid before an EP warns. Default `"7d"`. */
@@ -202,6 +225,8 @@ export interface ResolvedSecurityApiOptions {
   readonly approvals: "off" | "two-person";
   /** In milliseconds. */
   readonly approvalTtlMs: number;
+  /** What an operator with a `realActor` may do. */
+  readonly onBehalfOf: "allow" | "read-only" | "refuse";
   /** The signer. */
   readonly signer: ResolvedSigner;
   /** In milliseconds. */
@@ -323,6 +348,17 @@ export function resolveOptions(
       'createSecurityApi(): destructive changes need a step-up hook (stepUp), or approvals: "two-person"; allowWithoutStepUp: true runs without either',
     );
   }
+  const onBehalfOf = options.onBehalfOf ?? "allow";
+  if (
+    onBehalfOf !== "allow" &&
+    onBehalfOf !== "read-only" &&
+    onBehalfOf !== "refuse"
+  ) {
+    throw new ConfigError(
+      'createSecurityApi(): onBehalfOf must be "allow", "read-only" or "refuse"',
+      { onBehalfOf },
+    );
+  }
   const basePath = `/${(options.basePath ?? "/security/api").replaceAll(/^\/+|\/+$/g, "")}`;
   if (basePath === "/") {
     throw new ConfigError("createSecurityApi(): basePath must not be the root");
@@ -350,6 +386,7 @@ export function resolveOptions(
     stepUp: options.stepUp,
     guard,
     approvals,
+    onBehalfOf,
     approvalTtlMs: toDurationMs(
       options.approvalTtl ?? "24h",
       "createSecurityApi(): approvalTtl",

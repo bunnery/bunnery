@@ -1165,6 +1165,19 @@ const { changes, head } = await store.changesSince(0n, 100);
 | `memoryStore()` | no | one | pushed | tests, examples, one process |
 | `sqliteStore({ path })` | yes | several on one host (WAL) | polled | bun-sql's SQLite dialect; `syncSchema` on connect or by call; a `codec` encodes every body at rest ([sealing secrets](#sealing-secrets-at-rest)) |
 | `postgresStore({ url })` | yes | several, on several hosts | pushed (`LISTEN`/`NOTIFY`; polled while `LISTEN` cannot be set up) | bun-sql's Postgres dialect; writers take a per-store advisory lock so the change sequence commits in order and no reader skips a change; ids listed by code point whatever the database's locale; `syncSchema` and `codec` as SQLite's |
+
+**3.4.0 alters the audit table on first open.** The audit gained a
+`real_actor` column (the id of whoever acted on an operator's behalf, for
+`GET /audit?realActor=` and the chain check). A SQLite or Postgres audit
+table made before 3.4.0 gets it when the store opens, without `syncSchema`,
+so an upgrade needs no step of its own and no open is refused: a nullable
+`ADD COLUMN` (no table rewrite, a brief lock), its index (`CONCURRENTLY` on
+Postgres), then the existing rows filled from each entry's hashed body,
+500 rows a batch and one row per statement, so no long lock is held. Several
+processes opening at once alter it once (on Postgres they take an advisory
+lock; a column or index another added counts as done), the audit's verify
+passes throughout (a row not filled yet is skipped by the column check),
+and the store logs one `info` line when it alters the table.
 | `policyFile(path)` | the file | one | pushed (file watching) | read-only: one policy, every write refused |
 
 - **Optimistic concurrency.** Every `put` names the revision it read (`null`:
@@ -1372,6 +1385,25 @@ const admin = await secureAdmin({ port: 9443, api }); // 127.0.0.1 unless told o
   never the scope's draft, which may have moved on; `approvals:read` and
   `policy:read`) and `POST /approvals/:id/impact` (its impact estimate;
   `rules:test` and `policy:read`).
+- **Someone acting on an operator's behalf** (3.4.0): `authenticate` may
+  return the operator with a `realActor` (`{ id, name? }`), the person at
+  the keyboard when it is not the operator, such as an admin impersonating
+  them (bun-auth's `authOperator` fills it from better-auth's
+  `impersonatedBy`). Permissions stay the operator's.
+  - **"A second operator" is a second person.** An approval records
+    `authorRealActor` and `decidedByRealActor` (`null` when none). A
+    decision (approve, reject, or closing a review) is refused with
+    `403 self_approval` when the decider and the proposal share anyone among
+    their operators and real actors, in both modes. An approval opened
+    before 3.4.0 is compared by its author alone.
+  - **`onBehalfOf`** says what such a request may do: `"allow"` (the
+    default) everything the operator may, under that check; `"read-only"`
+    reads only (plus `POST /rules/test` and the two `impact` estimates, which
+    change nothing), every change answered `403 acting_on_behalf`;
+    `"refuse"` nothing, every request answered `403 acting_on_behalf`. A
+    refusal is audited as `access.refused`.
+  - `GET /operators/me` returns `realActor` (or `null`), and every audit
+    entry made with one carries it on its actor (`actor.realActor`).
 - **Step-up**: publishing, rollback, identities and role bindings need the
   host's fresh second factor (`stepUp.verify`; a `401` with
   `stepUp.challenge`'s URL otherwise). Without a hook, `approvals:
@@ -1453,11 +1485,12 @@ and after or the policy's diff).
   entry vouched for by nothing), `checkpoint-signature` (forged) or
   `checkpoint-mismatch`. A failure alerts `audit.verifyFailed`. Run it on a
   schedule.
-- **Refusals**: a signed-in operator refused for a permission or a step-up
-  is recorded (`access.refused`, with the permission, scope, route and
+- **Refusals**: a signed-in operator refused for a permission, a step-up
+  or `onBehalfOf` is recorded (`access.refused`, with the permission, scope, route and
   target). Unauthenticated and cross-site requests are only logged, so
   anonymous traffic cannot grow the chain.
-- **Reading**: `GET /audit` (filters `actor`, `action`, `scope` (a group
+- **Reading**: `GET /audit` (filters `actor`, `realActor` (entries made by
+  that person on an operator's behalf), `action`, `scope` (a group
   includes its descendant groups and their services, as a role binding
   does), `since`, `until`; cursor pages), `/audit/:n` and `/audit/checkpoints` need
   `audit:read` (analyst and up); `GET /audit/export` (JSON Lines, itself

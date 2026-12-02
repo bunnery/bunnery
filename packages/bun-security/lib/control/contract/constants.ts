@@ -124,6 +124,7 @@ export const SECURITY_API_ERROR_CODES = /* @__PURE__ */ Object.freeze([
   "approval_required",
   "approval_closed",
   "self_approval",
+  "acting_on_behalf",
   "not_modified",
   "audit_unavailable",
   "break_glass_locked",

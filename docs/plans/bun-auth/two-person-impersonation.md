@@ -184,8 +184,17 @@ check. So the fix is in the comparison itself, not in step-up.
     `actor.realActor.id`.
     - The chain check compares it with the body, as it does `actor`.
     - The audit query gains a `realActor` filter.
-    - The memory store and `sqliteStore` / `postgresStore` gain it; the
-      schema sync adds the column to an existing table (non-blocking).
+    - The memory store and `sqliteStore` / `postgresStore` gain it.
+    - **3.4.0 alters the audit table on first open** (the user's decision,
+      2026-12-02): a table made before it gets the column, its index and
+      the rows filled when the store opens, with no `syncSchema` and no
+      refusal, so an upgrade needs no step of its own. It is a nullable
+      `ADD COLUMN` (no rewrite), the index `CONCURRENTLY` on Postgres, the
+      fill in batches of 500 one row per statement; processes opening at
+      once alter it once (a Postgres advisory lock, tried rather than
+      waited on); a column or index another process added counts as done;
+      the verify skips a row not filled yet; one `info` line is logged.
+      control-plane.md §6.1 has the details.
 - **`/operators/me`** returns `realActor`, so the UI can say who is acting.
 - **The generated map.** bun-ui's `app/security/api/routes.gen.ts` is
   regenerated (`bun run gen:client`) in the same PR, per the repo's rule
@@ -262,7 +271,10 @@ Agent 1 builds PR-T1 and PR-T3.
   entries from before the change still verify. A planted mismatch between
   `real_actor` and the body fails the verify. The `realActor` filter
   returns the admin's entries only.
-- **T1, the schema sync.** It adds `real_actor` to a table made before it.
+- **T1, the upgrade.** Opening a store on a table made before 3.4.0 adds
+  `real_actor` and fills it, on SQLite and Postgres, with stores opening
+  at once; the control is a table already at the new shape, left alone
+  with no line logged.
 - **T3.** Runs on better-auth's real `admin` plugin: `impersonate-user`,
   then `stop-impersonating`. Covers forward, reverse and twice, and the
   start-up warning with and without `allowImpersonatingAdmins`.
@@ -279,6 +291,9 @@ Approved by the user, 2026-12-02:
 | `ApprovalDto.authorRealActor`, `ApprovalDto.decidedByRealActor` | bun-security contract | the real actors, recorded at request time; `null` when none |
 | `AuditActorDto.realActor` | bun-security contract | the same, on an audit entry's actor |
 | `AuthOperator.realActor` | bun-auth `./security` | mirrors `Operator.realActor`, filled from `impersonatedBy` |
+| `OperatorDto.realActor` | bun-security contract | `{ id; name? } \| null`: `GET /operators/me`'s real actor (approved 2026-12-02, with the rows below) |
+| `AuditQuery.realActor`, `GET /audit?realActor=` | bun-security `./store`, the API | only entries made with that real actor |
+| `AuditRecord.realActor` | bun-security `./store` | optional: the record's `real_actor` column, for the verify's comparison |
 
 `self_approval` keeps its code.
 
