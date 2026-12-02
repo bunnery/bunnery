@@ -404,6 +404,11 @@ statement itself with quoted identifiers.
   on a table with no index left in its definition (better-auth's `user`). The
   adapter reads those tables' indexes itself.
 
+Both are fixed in bun-sql (#897, #898), and the adapter's workarounds are
+removed: a bare path (absolute, or relative from `./`) opening a SQLite file is
+a unit test, and the drifted-table test reports the stale index dropped once.
+Each fails with its bun-sql fix reverted (measured, 2026-12-02).
+
 **The suites** (`packages/bun-auth/__tests__/sql/`), the counts in the PR-A6
 report: the kit on each engine; a real `betterAuth()` round trip (sign-up,
 session, sign-out, sign-in; a two-factor backup code redeemed by six

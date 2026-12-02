@@ -125,9 +125,10 @@ export const auth = betterAuth({
 - **SQLite is one connection**: every statement runs under one lock per
   client, a transaction holds it throughout, and a statement from inside the
   transaction's async context runs on.
-- **Two bun-sql bugs**, worked around in the adapter: kingsloob1/bun-node#886
-  (a bare SQLite path opens a Postgres client) and kingsloob1/bun-node#888
-  (a stale `ix_` index survives on a table with no index left).
+- **Two bun-sql bugs**, worked around in the adapter until bun-sql fixed
+  them: kingsloob1/bun-node#886 (a bare SQLite path opens a Postgres client)
+  and kingsloob1/bun-node#888 (a stale `ix_` index survives on a table with
+  no index left). Both workarounds are gone since the fixes (#897, #898).
 
 ## Estimate
 

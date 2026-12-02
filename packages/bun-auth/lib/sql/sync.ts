@@ -217,12 +217,7 @@ export async function syncAuthSchema(
     }
 
     for (const table of existing) {
-      // bun-sql reads the indexes only of a table with a plain index still
-      // defined, so on one with none left (better-auth's `user`) a stale
-      // `ix_` index is never dropped: kingsloob1/bun-node#888. Read them here
-      // for those tables; remove once that is fixed.
-      const unread = table.indexes.length === 0;
-      if (table.uniques.length === 0 && !unread) {
+      if (table.uniques.length === 0) {
         continue;
       }
       const rows = await backend.all<{ name: string }>(
@@ -230,22 +225,6 @@ export async function syncAuthSchema(
         [table.name],
       );
       const have = new Set(rows.map((row) => String(row.name)));
-      if (unread) {
-        for (const name of have) {
-          if (name.startsWith("ix_")) {
-            changes.push({
-              kind: "drop-index",
-              table: table.name,
-              target: name,
-              statement: dialect.dropIndex(name, q(table.name)),
-              reason:
-                "the driver no longer defines it, and it costs a write per row",
-              blocking: false,
-              applied: false,
-            });
-          }
-        }
-      }
       for (const index of table.uniques) {
         if (!have.has(index.name)) {
           changes.push({

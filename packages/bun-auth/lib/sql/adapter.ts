@@ -744,26 +744,6 @@ function runnerFor(context: Context, client: SQL): SchemaRunner {
   };
 }
 
-/**
- * A SQLite URL Bun opens as SQLite: a bare path (`/data/auth.sqlite`,
- * `./auth.sqlite`) becomes `file:<path>`; anything with a scheme, and
- * `:memory:`, is left as it is.
- *
- * Workaround for kingsloob1/bun-node#886: bun-sql's `detectAdapter` reads a
- * bare path as SQLite, but `openSqlClient("sqlite", { url })` passes only the
- * URL to Bun, which opens a scheme-less URL as Postgres. Remove once that is
- * fixed.
- */
-function sqliteFileUrl(
-  engine: SqlAdapter,
-  url: string | undefined,
-): string | undefined {
-  if (engine !== "sqlite" || url === undefined || url === ":memory:") {
-    return url;
-  }
-  return /^[a-z][\d+.a-z-]*:/i.test(url) ? url : `file:${url}`;
-}
-
 /** Reads the engine of a client from its options, as Bun records it. */
 function engineOfClient(sql: SQL): SqlAdapter | undefined {
   const adapter = (sql as unknown as { options?: { adapter?: unknown } })
@@ -805,13 +785,12 @@ export function bunSqlAdapter(options: BunSqlAdapterOptions): BunSqlAdapter {
         })());
   const dialect = dialectFor(engine);
   const owned = options.sql === undefined;
-  const url = sqliteFileUrl(engine, options.url);
   const client =
     options.sql ??
     openSqlClient(
       engine,
       {
-        ...(url === undefined ? {} : { url }),
+        ...(options.url === undefined ? {} : { url: options.url }),
         ...(options.connection === undefined
           ? {}
           : { connection: options.connection }),

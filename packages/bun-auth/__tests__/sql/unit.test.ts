@@ -5,7 +5,11 @@
  */
 import type { CleanedWhere } from "better-auth/adapters";
 import type { AuthSchemaChange } from "../../lib/sql";
+import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
+import { rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, relative } from "node:path";
 import { ConfigError } from "@kingsleyweb/bun-common/lib/errors";
 import { dialectFor } from "@kingsleyweb/bun-sql/dialect";
 import { getAuthTables } from "better-auth/db";
@@ -14,6 +18,7 @@ import { indexName, quoteIdentifier } from "../../lib/sql/identifiers";
 import { buildAuthSchema } from "../../lib/sql/schema";
 import { renderScript } from "../../lib/sql/sync";
 import { compileWhere, createBinder } from "../../lib/sql/where";
+import { runPrefix } from "./helpers";
 
 /** A cleaned `where` clause with better-auth's defaults filled in. */
 function clause(
@@ -318,6 +323,42 @@ describe("options", () => {
       const adapter = bunSqlAdapter({ url });
       expect(adapter.engine).toBe(engine);
       await adapter.close();
+    }
+  });
+
+  // A bare path (absolute, or relative from `./`) names a SQLite file, with no adapter
+  // given. Bun reads a URL with no scheme as Postgres, so this needs bun-sql
+  // to open the client with the SQLite adapter named (kingsloob1/bun-node#886,
+  // fixed there; bun-auth no longer rewrites the path to `file:` itself).
+  test("opens a bare file path as a SQLite file, absolute or relative", async () => {
+    const absolute = join(tmpdir(), `${runPrefix()}bare.sqlite`);
+    const files = [
+      absolute,
+      join(tmpdir(), `${runPrefix()}bare-relative.sqlite`),
+    ];
+    try {
+      for (const url of [absolute, `./${relative(process.cwd(), files[1]!)}`]) {
+        const adapter = bunSqlAdapter({ url });
+        expect(adapter.engine).toBe("sqlite");
+        await adapter.syncSchema({});
+        await adapter.close();
+      }
+      for (const file of files) {
+        const db = new Database(file, { readonly: true });
+        const tables = db
+          .query<{ name: string }, []>(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'user'",
+          )
+          .all();
+        db.close();
+        expect(tables.map((row) => row.name)).toEqual(["user"]);
+      }
+    } finally {
+      for (const file of files) {
+        for (const suffix of ["", "-wal", "-shm"]) {
+          rmSync(`${file}${suffix}`, { force: true });
+        }
+      }
     }
   });
 });
