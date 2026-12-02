@@ -132,6 +132,25 @@ describe("an agent", () => {
     );
   });
 
+  it("lays out on the kit's DetailLayout: the actions in the side, the facts and the heartbeat in the main column", async () => {
+    renderApp({ path: "/agents/a1", routes: agentsRoutes([agent("a1")]) });
+    const facts = await page().findByTestId("agent-facts", {}, LOADED);
+    const rotate = await page().findByTestId("agent-rotate", {}, LOADED);
+    const detail = page().getByTestId("agent-detail");
+    expect(detail.querySelector(".detail-layout-side")?.contains(rotate)).toBe(
+      true,
+    );
+    const main = detail.querySelector(".detail-layout-main");
+    expect(main?.contains(facts)).toBe(true);
+    expect(main?.contains(page().getByTestId("agent-health"))).toBe(true);
+    expect(
+      page()
+        .getByRole("navigation", { name: "Breadcrumb" })
+        .querySelector("a")
+        ?.getAttribute("href"),
+    ).toBe("/security/agents?scope=global");
+  });
+
   it("rotates through a step-up and shows the new secret once, with the old one's expiry", async () => {
     let rotated = 0;
     const { api } = renderApp({

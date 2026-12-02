@@ -67,6 +67,14 @@ with the search and the filters used most; the rest wait behind
 filter is behind that button. A list with nothing to show says why, with
 its main action when you may take it.
 
+A record's own page (a ban, an agent, an audit entry, an approval, an
+alert rule or channel) has a header with a link back to its list, then,
+from 1024 px, two columns: the record (its facts, its history and what is
+related to it, each a card) and beside it its status and actions, which
+stay in view as the record scrolls. Narrower, the status and actions come
+first. A diff's before and after values wrap rather than hide the after
+column.
+
 - **Analytics** (`/`), the landing screen: the scope's panels over a time range, picked in the
   header: 1h, 24h, 7d or 30d at one press, and under **Other…** the last
   15 minutes, the last 6 hours or a custom span (`?range=` in the URL, the
@@ -174,8 +182,9 @@ its main action when you may take it.
   automatic ban shows its rule and, for the ladder's, its step. Lifting one
   lifts it on the service's engines too.
 - **A ban** (`/bans/:id`): its subject (with its country and ASN when
-  known), state and writes; its history (the audit entries on it); the
-  subject's events that led to it and its hits since; its bans in other
+  known), state and writes; its history (the audit entries on it, or "No
+  changes yet."); the subject's events that led to it, as a table, and its
+  hits since; its bans in other
   scopes; the escalation ladder's step for a ladder ban; and, with
   `bans:write` on its scope, **Extend**, **Make
   permanent**, **Widen to the /24** (or /64) and **Lift**. Extending works

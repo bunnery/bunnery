@@ -4,12 +4,20 @@
  * led to it (a link into the events list) and its hits since; its bans in
  * other scopes; and, with `bans:write` on its scope, extend, make
  * permanent, widen to the /24 or /64, and lift. The escalation ladder's
- * step shows once agents report their engines' bans.
+ * step shows once agents report their engines' bans. Laid out on the kit's
+ * DetailLayout (layout PR 5c): the facts, the history ("No changes yet"
+ * when there is none) and what led to it as a table in the main column;
+ * the actions and the other scopes' bans in the side column.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { Badge } from "../../../kit/components/Badge";
 import { Button } from "../../../kit/components/Button";
+import { Card } from "../../../kit/components/Card";
+import { DetailLayout } from "../../../kit/components/DetailLayout";
+import { PageHeader } from "../../../kit/components/PageHeader";
 import { Spinner } from "../../../kit/components/Spinner";
+import { Table } from "../../../kit/components/Table";
 import { dataOf } from "../../api/client";
 import { isApiError } from "../../api/errors";
 import { queryKeys } from "../../api/keys";
@@ -121,238 +129,335 @@ export function BanDetail({ scope }: BanDetailProps) {
       className="screen"
       data-testid="ban-detail"
     >
-      <p>
-        <Link to={`/bans?${scopeQuery}`}>Bans</Link>
-      </p>
-      <h1 className="screen-title">
-        <Subject
-          kind={ban.subject.type}
-          value={ban.subject.value}
-          {...(ban.country === undefined ? {} : { country: ban.country })}
-          {...(ban.asn === undefined ? {} : { asn: ban.asn })}
-        />
-      </h1>
-      <dl
-        className="kv kv-grid"
-        data-testid="ban-facts"
+      <PageHeader
+        breadcrumb={[
+          <Link
+            key="bans"
+            to={`/bans?${scopeQuery}`}
+          >
+            Bans
+          </Link>,
+        ]}
+        title={
+          <Subject
+            kind={ban.subject.type}
+            value={ban.subject.value}
+            {...(ban.country === undefined ? {} : { country: ban.country })}
+            {...(ban.asn === undefined ? {} : { asn: ban.asn })}
+          />
+        }
+        badges={
+          <Badge tone={ban.active ? "danger" : "neutral"}>
+            {ban.active
+              ? "In force"
+              : ban.liftedAt === null
+                ? "Expired"
+                : "Lifted"}
+          </Badge>
+        }
+      />
+      <DetailLayout
+        {...(message === null &&
+        !(canWrite && ban.active) &&
+        otherBans.length === 0
+          ? {}
+          : {
+              side: (
+                <>
+                  {message === null ? null : (
+                    <p
+                      role="status"
+                      data-testid="ban-message"
+                    >
+                      {message}
+                    </p>
+                  )}
+                  {canWrite && ban.active ? (
+                    <Card title="Actions">
+                      <div
+                        className="ban-actions"
+                        data-testid="ban-actions"
+                      >
+                        <label>
+                          Extend to{" "}
+                          <select
+                            data-always-set
+                            className="input"
+                            value={extension}
+                            data-testid="ban-extension"
+                            onChange={(e) =>
+                              setExtension(
+                                e.target.value as (typeof EXTENSIONS)[number],
+                              )
+                            }
+                          >
+                            {EXTENSIONS.map((option) => (
+                              <option
+                                key={option}
+                                value={option}
+                              >
+                                {option} from now
+                              </option>
+                            ))}
+                          </select>
+                        </label>{" "}
+                        <Button
+                          size="sm"
+                          disabled={busy}
+                          data-testid="ban-extend"
+                          onClick={() =>
+                            void act(
+                              () =>
+                                dataOf(
+                                  client.post("/bans/:id/extend", {
+                                    params: { id },
+                                    body: { duration: extension },
+                                  }),
+                                ),
+                              "Extended.",
+                            )
+                          }
+                        >
+                          Extend
+                        </Button>{" "}
+                        {ban.expiresAt === null ? null : (
+                          <Button
+                            size="sm"
+                            disabled={busy}
+                            data-testid="ban-permanent"
+                            onClick={() =>
+                              void act(
+                                () =>
+                                  dataOf(
+                                    client.post("/bans/:id/extend", {
+                                      params: { id },
+                                      body: { duration: null },
+                                    }),
+                                  ),
+                                "Made permanent.",
+                              )
+                            }
+                          >
+                            Make permanent
+                          </Button>
+                        )}{" "}
+                        {ban.subject.type === "ip" ? (
+                          <Button
+                            size="sm"
+                            disabled={busy}
+                            data-testid="ban-widen"
+                            onClick={() =>
+                              void act(async () => {
+                                const range = await dataOf(
+                                  client.post("/bans/:id/widen", {
+                                    params: { id },
+                                  }),
+                                );
+                                navigate(
+                                  `/bans/${encodeURIComponent(range.id)}?${scopeQuery}`,
+                                );
+                              }, "Widened.")
+                            }
+                          >
+                            Widen to the{" "}
+                            {ban.subject.value.includes(":") ? "/64" : "/24"}
+                          </Button>
+                        ) : null}{" "}
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          disabled={busy}
+                          data-testid="ban-lift"
+                          onClick={() =>
+                            void act(
+                              () =>
+                                dataOf(
+                                  client.post("/bans/:id/lift", {
+                                    params: { id },
+                                  }),
+                                ),
+                              "Lifted.",
+                            )
+                          }
+                        >
+                          Lift
+                        </Button>
+                      </div>
+                    </Card>
+                  ) : null}
+                  {otherBans.length === 0 ? null : (
+                    <Card title="Bans in other scopes">
+                      <ul data-testid="ban-others">
+                        {otherBans.map((other) => (
+                          <li key={other.id}>
+                            <Link
+                              to={`/bans/${encodeURIComponent(other.id)}?${scopeQuery}`}
+                            >
+                              {scopeLabel(other.scope)}:{" "}
+                              {other.active ? "in force" : "not in force"}
+                            </Link>
+                          </li>
+                        ))}
+                      </ul>
+                    </Card>
+                  )}
+                </>
+              ),
+            })}
       >
-        <dt>Scope</dt>
-        <dd>{scopeLabel(ban.scope)}</dd>
-        <dt>State</dt>
-        <dd data-testid="ban-state">
-          {ban.active
-            ? "In force"
-            : ban.liftedAt === null
-              ? "Expired"
-              : "Lifted"}
-        </dd>
-        <dt>Action</dt>
-        <dd>{ban.action}</dd>
-        <dt>Reason</dt>
-        <dd>{ban.reason}</dd>
-        <dt>Source</dt>
-        <dd>
-          {ban.source}
-          {ban.rule === undefined ? "" : ` (rule ${ban.rule})`}
-        </dd>
-        <dt>Started</dt>
-        <dd>
-          {when(ban.createdAt)}
-          {ban.createdBy === undefined ? "" : ` by ${ban.createdBy}`}
-        </dd>
-        <dt>Ends</dt>
-        <dd data-testid="ban-ends">
-          {ban.expiresAt === null ? "Permanent" : when(ban.expiresAt)}
-        </dd>
-        {ban.liftedAt === null ? null : (
-          <>
-            <dt>Lifted</dt>
+        <Card title="Facts">
+          <dl
+            className="kv kv-grid"
+            data-testid="ban-facts"
+          >
+            <dt>Scope</dt>
+            <dd>{scopeLabel(ban.scope)}</dd>
+            <dt>State</dt>
+            <dd data-testid="ban-state">
+              {ban.active
+                ? "In force"
+                : ban.liftedAt === null
+                  ? "Expired"
+                  : "Lifted"}
+            </dd>
+            <dt>Action</dt>
+            <dd>{ban.action}</dd>
+            <dt>Reason</dt>
+            <dd>{ban.reason}</dd>
+            <dt>Source</dt>
             <dd>
-              {when(ban.liftedAt)}
-              {ban.liftedBy === undefined ? "" : ` by ${ban.liftedBy}`}
+              {ban.source}
+              {ban.rule === undefined ? "" : ` (rule ${ban.rule})`}
             </dd>
-          </>
-        )}
-        <dt>Writes</dt>
-        <dd>{ban.count}</dd>
-        {ladderStep === undefined ? null : (
-          <>
-            <dt>Ladder step</dt>
-            <dd data-testid="ban-ladder">{ladderStep}</dd>
-          </>
-        )}
-        {hitsSince === undefined ? null : (
-          <>
-            <dt>Hits since</dt>
-            <dd data-testid="ban-hits">
-              {hitsSince.toLocaleString()}
-              {hitsSinceCapped === true ? "+" : ""}
+            <dt>Started</dt>
+            <dd>
+              {when(ban.createdAt)}
+              {ban.createdBy === undefined ? "" : ` by ${ban.createdBy}`}
             </dd>
-          </>
-        )}
-      </dl>
-      {canWrite && ban.active ? (
-        <div
-          className="ban-actions"
-          data-testid="ban-actions"
-        >
-          <label>
-            Extend to{" "}
-            <select
-              data-always-set
-              className="input"
-              value={extension}
-              data-testid="ban-extension"
-              onChange={(e) =>
-                setExtension(e.target.value as (typeof EXTENSIONS)[number])
-              }
+            <dt>Ends</dt>
+            <dd data-testid="ban-ends">
+              {ban.expiresAt === null ? "Permanent" : when(ban.expiresAt)}
+            </dd>
+            {ban.liftedAt === null ? null : (
+              <>
+                <dt>Lifted</dt>
+                <dd>
+                  {when(ban.liftedAt)}
+                  {ban.liftedBy === undefined ? "" : ` by ${ban.liftedBy}`}
+                </dd>
+              </>
+            )}
+            <dt>Writes</dt>
+            <dd>{ban.count}</dd>
+            {ladderStep === undefined ? null : (
+              <>
+                <dt>Ladder step</dt>
+                <dd data-testid="ban-ladder">{ladderStep}</dd>
+              </>
+            )}
+            {hitsSince === undefined ? null : (
+              <>
+                <dt>Hits since</dt>
+                <dd data-testid="ban-hits">
+                  {hitsSince.toLocaleString()}
+                  {hitsSinceCapped === true ? "+" : ""}
+                </dd>
+              </>
+            )}
+          </dl>
+        </Card>
+        <Card title="History">
+          {history.length === 0 ? (
+            <p
+              className="muted"
+              data-testid="ban-history"
             >
-              {EXTENSIONS.map((option) => (
-                <option
-                  key={option}
-                  value={option}
-                >
-                  {option} from now
-                </option>
+              No changes yet.
+            </p>
+          ) : (
+            <ol
+              className="ban-history"
+              data-testid="ban-history"
+            >
+              {history.map((entry) => (
+                <li key={entry.n}>
+                  {when(entry.at)}: {entry.action} by {entry.actor}
+                  {entry.status === undefined ? "" : ` (${entry.status})`}
+                </li>
               ))}
-            </select>
-          </label>{" "}
-          <Button
-            size="sm"
-            disabled={busy}
-            data-testid="ban-extend"
-            onClick={() =>
-              void act(
-                () =>
-                  dataOf(
-                    client.post("/bans/:id/extend", {
-                      params: { id },
-                      body: { duration: extension },
-                    }),
-                  ),
-                "Extended.",
-              )
-            }
-          >
-            Extend
-          </Button>{" "}
-          {ban.expiresAt === null ? null : (
-            <Button
-              size="sm"
-              disabled={busy}
-              data-testid="ban-permanent"
-              onClick={() =>
-                void act(
-                  () =>
-                    dataOf(
-                      client.post("/bans/:id/extend", {
-                        params: { id },
-                        body: { duration: null },
-                      }),
-                    ),
-                  "Made permanent.",
-                )
-              }
-            >
-              Make permanent
-            </Button>
-          )}{" "}
-          {ban.subject.type === "ip" ? (
-            <Button
-              size="sm"
-              disabled={busy}
-              data-testid="ban-widen"
-              onClick={() =>
-                void act(async () => {
-                  const range = await dataOf(
-                    client.post("/bans/:id/widen", { params: { id } }),
-                  );
-                  navigate(
-                    `/bans/${encodeURIComponent(range.id)}?${scopeQuery}`,
-                  );
-                }, "Widened.")
-              }
-            >
-              Widen to the {ban.subject.value.includes(":") ? "/64" : "/24"}
-            </Button>
-          ) : null}{" "}
-          <Button
-            size="sm"
-            variant="danger"
-            disabled={busy}
-            data-testid="ban-lift"
-            onClick={() =>
-              void act(
-                () => dataOf(client.post("/bans/:id/lift", { params: { id } })),
-                "Lifted.",
-              )
-            }
-          >
-            Lift
-          </Button>
-        </div>
-      ) : null}
-      {message === null ? null : (
-        <p
-          role="status"
-          data-testid="ban-message"
-        >
-          {message}
-        </p>
-      )}
-      <h2>History</h2>
-      <ol
-        className="ban-history"
-        data-testid="ban-history"
-      >
-        {history.map((entry) => (
-          <li key={entry.n}>
-            {when(entry.at)}: {entry.action} by {entry.actor}
-            {entry.status === undefined ? "" : ` (${entry.status})`}
-          </li>
-        ))}
-      </ol>
-      {historyTruncated ? (
-        <p className="muted">Older entries are in the audit log.</p>
-      ) : null}
-      {events === undefined ? null : (
-        <>
-          <h2>What led to it</h2>
-          <ul data-testid="ban-events">
-            {events.map((event) => (
-              <li key={event.id}>
-                <Link
-                  to={`/events/${encodeURIComponent(event.id)}?${scopeQuery}`}
-                >
-                  {when(event.at)} · {event.service} · {event.action}
-                  {event.route === undefined ? "" : ` · ${event.route}`}
-                  {event.rule === undefined ? "" : ` · ${event.rule}`}
-                </Link>
-              </li>
-            ))}
-          </ul>
-          {eventsLink === undefined ? null : (
-            <Link to={eventsLink}>All the subject's events before it</Link>
+            </ol>
           )}
-        </>
-      )}
-      {otherBans.length === 0 ? null : (
-        <>
-          <h2>Bans in other scopes</h2>
-          <ul data-testid="ban-others">
-            {otherBans.map((other) => (
-              <li key={other.id}>
-                <Link
-                  to={`/bans/${encodeURIComponent(other.id)}?${scopeQuery}`}
-                >
-                  {scopeLabel(other.scope)}:{" "}
-                  {other.active ? "in force" : "not in force"}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
+          {historyTruncated ? (
+            <p className="muted">Older entries are in the audit log.</p>
+          ) : null}
+        </Card>
+        {events === undefined ? null : (
+          <Card
+            title="What led to it"
+            {...(eventsLink === undefined
+              ? {}
+              : {
+                  actions: (
+                    <Link to={eventsLink}>
+                      All the subject's events before it
+                    </Link>
+                  ),
+                })}
+          >
+            <Table
+              label="What led to it"
+              testId="ban-events"
+              empty={
+                events.length === 0 ? (
+                  <p
+                    className="muted"
+                    data-testid="ban-events"
+                  >
+                    No stored event of the subject before it.
+                  </p>
+                ) : undefined
+              }
+            >
+              <thead>
+                <tr>
+                  <th scope="col">When</th>
+                  <th scope="col">Service</th>
+                  <th scope="col">Action</th>
+                  <th
+                    scope="col"
+                    data-priority="2"
+                  >
+                    Route
+                  </th>
+                  <th
+                    scope="col"
+                    data-priority="3"
+                  >
+                    Rule
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {events.map((event) => (
+                  <tr key={event.id}>
+                    <td>
+                      <Link
+                        to={`/events/${encodeURIComponent(event.id)}?${scopeQuery}`}
+                      >
+                        {when(event.at)}
+                      </Link>
+                    </td>
+                    <td>{event.service}</td>
+                    <td>{event.action}</td>
+                    <td className="mono">{event.route ?? "—"}</td>
+                    <td className="mono">{event.rule ?? "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          </Card>
+        )}
+      </DetailLayout>
     </div>
   );
 }

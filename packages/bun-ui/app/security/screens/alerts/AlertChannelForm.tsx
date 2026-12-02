@@ -3,12 +3,17 @@
  * it posts (scheme and host) and takes a new URL only when one is typed. A
  * webhook's signing secret is shown once, when the channel is made and
  * when it is rotated (a step-up). **Send a test** queues a test message;
- * **Delete** removes it (rules naming it keep raising, unsent to it).
+ * **Delete** removes it (rules naming it keep raising, unsent to it). Laid
+ * out on the kit's DetailLayout (layout PR 5c): the form in the main
+ * column; a channel that exists has where it sends and its actions in the
+ * side.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "../../../kit/components/Button";
+import { Card } from "../../../kit/components/Card";
 import { ConfirmDialog } from "../../../kit/components/ConfirmDialog";
+import { DetailLayout } from "../../../kit/components/DetailLayout";
 import { Spinner } from "../../../kit/components/Spinner";
 import { dataOf } from "../../api/client";
 import { isApiError } from "../../api/errors";
@@ -218,194 +223,235 @@ function ChannelEditor({
         "A test message is queued: the delivery log shows how it went.",
       );
     }, "The test was not sent");
-  return (
+  // What the last action came to: beside the side column's actions for a
+  // channel that exists, under the form for a new one.
+  const messages = (
     <>
-      <h2>{channel === null ? "New channel" : channel.name}</h2>
-      {secret === null ? null : (
-        <SecretOnce
-          label="The webhook's signing secret"
-          secret={secret}
-          use="Verify the webhook's signatures with it"
-          onDone={() => {
-            setSecret(null);
-            if (channel === null) navigate(`/alerts/channels?${scopeQuery}`);
-          }}
-        />
+      {error === null ? null : <p role="alert">{error}</p>}
+      {status === null ? null : (
+        <p
+          role="status"
+          data-testid="channel-status"
+        >
+          {status}
+        </p>
       )}
-      <form
-        className="filters"
-        aria-label="Channel"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (name.trim() === "") {
-            setError("Give the channel a name.");
-            return;
-          }
-          void save();
-        }}
-      >
-        {channel === null ? (
-          <>
-            <label>
-              Id{" "}
-              <input
-                placeholder="e.g. ops-pager"
-                className="input"
-                value={id}
-                required
-                data-testid="channel-id"
-                onChange={(e) => setId(e.target.value)}
-              />
-            </label>
-            <label>
-              Type{" "}
-              <select
-                data-always-set
-                className="input"
-                value={type}
-                data-testid="channel-type"
-                onChange={(e) =>
-                  setType(e.target.value as AlertChannelDto["type"])
-                }
-              >
-                {(["webhook", "slack", "email"] as const).map((item) => (
-                  <option
-                    key={item}
-                    value={item}
-                  >
-                    {CHANNEL_TYPES[item]}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </>
-        ) : (
-          <p>{CHANNEL_TYPES[channel.type]}</p>
-        )}
-        <label>
-          Name{" "}
-          <input
-            placeholder="e.g. Ops pager"
-            className="input"
-            value={name}
-            disabled={!canWrite}
-            data-testid="channel-name"
-            onChange={(e) => setName(e.target.value)}
-          />
-        </label>
-        {type === "email" ? (
-          <label>
-            Addresses (commas){" "}
-            <input
-              placeholder="e.g. ops@example.com, security@example.com"
-              className="input"
-              value={to}
-              disabled={!canWrite}
-              data-testid="channel-to"
-              onChange={(e) => setTo(e.target.value)}
-            />
-          </label>
-        ) : (
-          <label>
-            {channel === null
-              ? "URL"
-              : `URL (now ${channel.url ?? "?"}; type a new one to change it)`}{" "}
-            <input
-              placeholder="e.g. https://hooks.example.com/alerts"
-              className="input"
-              type="url"
-              value={url}
-              disabled={!canWrite}
-              autoComplete="off"
-              data-testid="channel-url"
-              onChange={(e) => setUrl(e.target.value)}
-            />
-          </label>
-        )}
-        <label>
-          Also receives the control plane's alerts (kinds, commas; * for all){" "}
-          <input
-            placeholder="e.g. breakGlass.login, agent.offline (or *)"
-            className="input"
-            value={kinds}
-            disabled={!canWrite}
-            data-testid="channel-kinds"
-            onChange={(e) => setKinds(e.target.value)}
-          />
-        </label>
-        <label>
-          Least severity{" "}
-          <select
-            className="input"
-            value={minSeverity}
-            disabled={!canWrite}
-            data-testid="channel-min-severity"
-            onChange={(e) =>
-              setMinSeverity(
-                e.target.value as "" | "info" | "warning" | "critical",
-              )
-            }
-          >
-            <option value="">Any</option>
-            <option value="info">Info</option>
-            <option value="warning">Warning</option>
-            <option value="critical">Critical</option>
-          </select>
-        </label>
+    </>
+  );
+  // The side column, for a channel that exists: where it sends, and its
+  // actions.
+  const side =
+    channel === null ? null : (
+      <Card title="Status">
+        <dl
+          className="kv kv-grid"
+          data-testid="channel-facts"
+        >
+          <dt>Type</dt>
+          <dd>{CHANNEL_TYPES[channel.type]}</dd>
+          <dt>Sends to</dt>
+          <dd>
+            <code>
+              {channel.type === "email"
+                ? (channel.to ?? []).join(", ")
+                : (channel.url ?? "?")}
+            </code>
+          </dd>
+        </dl>
         {canWrite ? (
-          <div className="filters-actions">
+          <div className="ban-actions">
             <Button
-              type="submit"
               size="sm"
-              variant="primary"
               disabled={busy}
-              data-testid="channel-save"
+              data-testid="channel-test"
+              onClick={() => void test()}
             >
-              {channel === null ? "Make the channel" : "Save"}
+              Send a test
             </Button>
-            {channel === null ? null : (
-              <>
-                <Button
-                  size="sm"
-                  disabled={busy}
-                  data-testid="channel-test"
-                  onClick={() => void test()}
-                >
-                  Send a test
-                </Button>
-                {channel.type === "webhook" ? (
-                  <Button
-                    size="sm"
-                    disabled={busy}
-                    data-testid="channel-rotate"
-                    onClick={() => void rotate()}
-                  >
-                    Rotate the signing secret
-                  </Button>
-                ) : null}
-                <Button
-                  size="sm"
-                  variant="danger"
-                  disabled={busy}
-                  data-testid="channel-delete"
-                  onClick={() => setDeleting(true)}
-                >
-                  Delete
-                </Button>
-              </>
-            )}
+            {channel.type === "webhook" ? (
+              <Button
+                size="sm"
+                disabled={busy}
+                data-testid="channel-rotate"
+                onClick={() => void rotate()}
+              >
+                Rotate the signing secret
+              </Button>
+            ) : null}
+            <Button
+              size="sm"
+              variant="danger"
+              disabled={busy}
+              data-testid="channel-delete"
+              onClick={() => setDeleting(true)}
+            >
+              Delete
+            </Button>
           </div>
         ) : null}
-        {error === null ? null : <p role="alert">{error}</p>}
-        {status === null ? null : (
-          <p
-            role="status"
-            data-testid="channel-status"
+        {messages}
+      </Card>
+    );
+  return (
+    <>
+      <DetailLayout {...(side === null ? {} : { side })}>
+        <Card title={channel === null ? "New channel" : channel.name}>
+          {secret === null ? null : (
+            <SecretOnce
+              label="The webhook's signing secret"
+              secret={secret}
+              use="Verify the webhook's signatures with it"
+              onDone={() => {
+                setSecret(null);
+                if (channel === null)
+                  navigate(`/alerts/channels?${scopeQuery}`);
+              }}
+            />
+          )}
+          <form
+            className="form-grid"
+            aria-label="Channel"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (name.trim() === "") {
+                setError("Give the channel a name.");
+                return;
+              }
+              void save();
+            }}
           >
-            {status}
-          </p>
-        )}
-      </form>
+            {channel === null ? (
+              <>
+                <label className="field">
+                  <span className="field-label">Id</span>
+                  <input
+                    placeholder="e.g. ops-pager"
+                    className="input"
+                    value={id}
+                    required
+                    data-testid="channel-id"
+                    onChange={(e) => setId(e.target.value)}
+                  />
+                </label>
+                <label className="field">
+                  <span className="field-label">Type</span>
+                  <select
+                    data-always-set
+                    className="input"
+                    value={type}
+                    data-testid="channel-type"
+                    onChange={(e) =>
+                      setType(e.target.value as AlertChannelDto["type"])
+                    }
+                  >
+                    {(["webhook", "slack", "email"] as const).map((item) => (
+                      <option
+                        key={item}
+                        value={item}
+                      >
+                        {CHANNEL_TYPES[item]}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            ) : (
+              <p className="form-grid-wide">{CHANNEL_TYPES[channel.type]}</p>
+            )}
+            <label className="field">
+              <span className="field-label">Name</span>
+              <input
+                placeholder="e.g. Ops pager"
+                className="input"
+                value={name}
+                disabled={!canWrite}
+                data-testid="channel-name"
+                onChange={(e) => setName(e.target.value)}
+              />
+            </label>
+            {type === "email" ? (
+              <label className="field">
+                <span className="field-label">Addresses (commas)</span>
+                <input
+                  placeholder="e.g. ops@example.com, security@example.com"
+                  className="input"
+                  value={to}
+                  disabled={!canWrite}
+                  data-testid="channel-to"
+                  onChange={(e) => setTo(e.target.value)}
+                />
+              </label>
+            ) : (
+              <label className="field">
+                <span className="field-label">
+                  {channel === null
+                    ? "URL"
+                    : `URL (now ${channel.url ?? "?"}; type a new one to change it)`}
+                </span>
+                <input
+                  placeholder="e.g. https://hooks.example.com/alerts"
+                  className="input"
+                  type="url"
+                  value={url}
+                  disabled={!canWrite}
+                  autoComplete="off"
+                  data-testid="channel-url"
+                  onChange={(e) => setUrl(e.target.value)}
+                />
+              </label>
+            )}
+            <label className="field">
+              <span className="field-label">
+                Also receives the control plane's alerts (kinds, commas; * for
+                all)
+              </span>
+              <input
+                placeholder="e.g. breakGlass.login, agent.offline (or *)"
+                className="input"
+                value={kinds}
+                disabled={!canWrite}
+                data-testid="channel-kinds"
+                onChange={(e) => setKinds(e.target.value)}
+              />
+            </label>
+            <label className="field">
+              <span className="field-label">Least severity</span>
+              <select
+                className="input"
+                value={minSeverity}
+                disabled={!canWrite}
+                data-testid="channel-min-severity"
+                onChange={(e) =>
+                  setMinSeverity(
+                    e.target.value as "" | "info" | "warning" | "critical",
+                  )
+                }
+              >
+                <option value="">Any</option>
+                <option value="info">Info</option>
+                <option value="warning">Warning</option>
+                <option value="critical">Critical</option>
+              </select>
+            </label>
+            {canWrite ? (
+              <div className="form-grid-wide ban-actions">
+                <Button
+                  type="submit"
+                  size="sm"
+                  variant="primary"
+                  disabled={busy}
+                  data-testid="channel-save"
+                >
+                  {channel === null ? "Make the channel" : "Save"}
+                </Button>
+              </div>
+            ) : null}
+            {channel === null ? (
+              <div className="form-grid-wide">{messages}</div>
+            ) : null}
+          </form>
+        </Card>
+      </DetailLayout>
       {channel !== null && canWrite ? (
         <ConfirmDialog
           open={deleting}

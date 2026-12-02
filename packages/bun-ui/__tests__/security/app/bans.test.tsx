@@ -619,6 +619,38 @@ describe("a ban's detail", () => {
     });
   });
 
+  it("lays out on the kit's DetailLayout: the actions in the side, the record in the main column; an empty history says so", async () => {
+    renderApp({
+      path: "/bans/b1",
+      routes: {
+        "GET /bans/:id": {
+          body: detail({ history: [], events: [], otherBans: [] }),
+        },
+      },
+    });
+    const detailPage = await page().findByTestId("ban-detail", {}, LOADED);
+    // The breadcrumb leads back to the list, keeping the scope.
+    expect(
+      page()
+        .getByRole("navigation", { name: "Breadcrumb" })
+        .querySelector("a")
+        ?.getAttribute("href"),
+    ).toBe("/security/bans?scope=global");
+    expect(page().getByTestId("ban-history").textContent).toBe(
+      "No changes yet.",
+    );
+    expect(page().getByTestId("ban-events").textContent).toContain(
+      "No stored event of the subject before it.",
+    );
+    expectAbsent(page().queryByTestId("ban-others"), "the other scopes' bans");
+    const actions = await page().findByTestId("ban-actions", {}, LOADED);
+    const side = detailPage.querySelector(".detail-layout-side");
+    const main = detailPage.querySelector(".detail-layout-main");
+    expect(side?.contains(actions)).toBe(true);
+    expect(main?.contains(page().getByTestId("ban-facts"))).toBe(true);
+    expect(main?.contains(page().getByTestId("ban-history"))).toBe(true);
+  });
+
   it("offers no action without bans:write on the ban's scope, and shows the ladder step once reported", async () => {
     renderApp({
       path: "/bans/b1",

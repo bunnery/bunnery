@@ -10,13 +10,18 @@
  * request: not its author, nor whoever acted for either of them (an admin
  * impersonating an operator, "B (by X)"), which the control plane refuses
  * as self-approval; the screen says why instead. Approving carries the
- * change out, behind the change's step-up.
+ * change out, behind the change's step-up. Laid out on the kit's
+ * DetailLayout (layout PR 5c): the facts and the change in the main
+ * column, the decision in the side.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Badge } from "../../../kit/components/Badge";
 import { Button } from "../../../kit/components/Button";
+import { Card } from "../../../kit/components/Card";
+import { DetailLayout } from "../../../kit/components/DetailLayout";
 import { JsonView } from "../../../kit/components/JsonView";
+import { PageHeader } from "../../../kit/components/PageHeader";
 import { Spinner } from "../../../kit/components/Spinner";
 import { dataOf } from "../../api/client";
 import { isApiError } from "../../api/errors";
@@ -84,14 +89,24 @@ export function ApprovalDetail({ scope }: ApprovalDetailProps) {
       className="screen"
       data-testid="approval-detail"
     >
-      {back}
-      <ApprovalView approval={approval.data} />
+      <ApprovalView
+        approval={approval.data}
+        scope={scope}
+      />
     </div>
   );
 }
 
 /** The approval read. */
-function ApprovalView({ approval }: { approval: ApprovalDto }) {
+function ApprovalView({
+  approval,
+  scope,
+}: {
+  /** The approval. */
+  approval: ApprovalDto;
+  /** The scope on screen (the breadcrumb keeps it). */
+  scope: string;
+}) {
   const { client } = useSecurityClient();
   const queryClient = useQueryClient();
   const me = useMe();
@@ -167,108 +182,8 @@ function ApprovalView({ approval }: { approval: ApprovalDto }) {
       setBusy(false);
     }
   };
-  return (
+  const decisionParts = (
     <>
-      <h1 className="screen-title">
-        {ACTIONS[approval.action]}: {scopeLabel(approval.scope)}{" "}
-        <Badge tone={status.tone}>{status.label}</Badge>
-      </h1>
-      <dl
-        className="kv kv-grid"
-        data-testid="approval-facts"
-      >
-        <dt>Asked by</dt>
-        <dd data-testid="approval-author">
-          {actorLabel(approval.author, approval.authorRealActor)}
-          {author ? " (you: another operator decides)" : ""}
-        </dd>
-        <dt>Asked</dt>
-        <dd>{when(approval.createdAt)}</dd>
-        <dt>Expires</dt>
-        <dd>{when(approval.expiresAt)}</dd>
-        {approval.decidedBy === null ? null : (
-          <>
-            <dt>Decided</dt>
-            <dd data-testid="approval-decided">
-              by {actorLabel(approval.decidedBy, approval.decidedByRealActor)},{" "}
-              {when(approval.decidedAt)}
-              {approval.reason === null ? "" : `: “${approval.reason}”`}
-            </dd>
-          </>
-        )}
-      </dl>
-      {approval.dangerous.length === 0 ? null : (
-        <section aria-label="Why it needs an approval">
-          <h2>Why it needs an approval</h2>
-          <ul data-testid="approval-dangerous">
-            {approval.dangerous.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {policy ? (
-        <section aria-label="The change">
-          <h2>The change</h2>
-          {diff.isError ? (
-            <ErrorView
-              error={diff.error}
-              title="The change could not be read"
-            />
-          ) : diff.data === undefined ? (
-            <Spinner label="Reading the change" />
-          ) : diff.data.changes.length === 0 ? (
-            <p data-testid="approval-no-change">It changes nothing.</p>
-          ) : (
-            <>
-              <p className="muted">
-                Against{" "}
-                {diff.data.from === "none"
-                  ? "no published policy"
-                  : `version ${diff.data.from}`}
-                .
-              </p>
-              <ChangesTable
-                changes={diff.data.changes}
-                testId="approval-diff"
-              />
-            </>
-          )}
-          {can("rules:test") ? (
-            <div>
-              <Button
-                size="sm"
-                data-testid="approval-impact"
-                disabled={impact.isPending}
-                onClick={() => impact.mutate()}
-              >
-                {impact.isPending ? "Estimating…" : "Estimate impact"}
-              </Button>
-              {impact.isError ? (
-                <ErrorView
-                  error={impact.error}
-                  title="The estimate failed"
-                />
-              ) : null}
-              {impact.data === undefined ? null : (
-                <ImpactSummary
-                  impact={impact.data}
-                  testId="approval-impact-summary"
-                />
-              )}
-            </div>
-          ) : null}
-        </section>
-      ) : (
-        <section aria-label="The change">
-          <h2>The change</h2>
-          <JsonView
-            value={approval.summary}
-            label="Summary"
-            expandDepth={2}
-          />
-        </section>
-      )}
       {isOpen(approval) && shared !== null && !author ? (
         <p
           className="muted"
@@ -280,12 +195,12 @@ function ApprovalView({ approval }: { approval: ApprovalDto }) {
       ) : null}
       {mayDecide ? (
         <form
-          className="filters"
+          className="form-grid"
           aria-label="Decide"
           onSubmit={(event) => event.preventDefault()}
         >
-          <label>
-            Reason (optional){" "}
+          <label className="field form-grid-wide">
+            <span className="field-label">Reason (optional)</span>
             <input
               placeholder="e.g. Checked the diff with the payments team"
               className="input"
@@ -295,7 +210,7 @@ function ApprovalView({ approval }: { approval: ApprovalDto }) {
               onChange={(e) => setReason(e.target.value)}
             />
           </label>
-          <div className="filters-actions">
+          <div className="form-grid-wide ban-actions">
             <Button
               size="sm"
               variant="primary"
@@ -327,6 +242,128 @@ function ApprovalView({ approval }: { approval: ApprovalDto }) {
           {outcome}
         </p>
       )}
+    </>
+  );
+  // The side column: the decision, and why this operator cannot make it,
+  // or what it came to; none on an approval nobody here acts on.
+  const decision =
+    mayDecide ||
+    outcome !== null ||
+    (isOpen(approval) && shared !== null && !author) ? (
+      <Card title="Decision">{decisionParts}</Card>
+    ) : null;
+  return (
+    <>
+      <PageHeader
+        breadcrumb={[
+          <Link
+            key="approvals"
+            to={`/approvals?scope=${encodeURIComponent(scope)}`}
+          >
+            Approvals
+          </Link>,
+        ]}
+        title={`${ACTIONS[approval.action]}: ${scopeLabel(approval.scope)}`}
+        badges={<Badge tone={status.tone}>{status.label}</Badge>}
+      />
+      <DetailLayout {...(decision === null ? {} : { side: decision })}>
+        <Card title="Facts">
+          <dl
+            className="kv kv-grid"
+            data-testid="approval-facts"
+          >
+            <dt>Asked by</dt>
+            <dd data-testid="approval-author">
+              {actorLabel(approval.author, approval.authorRealActor)}
+              {author ? " (you: another operator decides)" : ""}
+            </dd>
+            <dt>Asked</dt>
+            <dd>{when(approval.createdAt)}</dd>
+            <dt>Expires</dt>
+            <dd>{when(approval.expiresAt)}</dd>
+            {approval.decidedBy === null ? null : (
+              <>
+                <dt>Decided</dt>
+                <dd data-testid="approval-decided">
+                  by{" "}
+                  {actorLabel(approval.decidedBy, approval.decidedByRealActor)},{" "}
+                  {when(approval.decidedAt)}
+                  {approval.reason === null ? "" : `: “${approval.reason}”`}
+                </dd>
+              </>
+            )}
+          </dl>
+        </Card>
+        {approval.dangerous.length === 0 ? null : (
+          <Card title="Why it needs an approval">
+            <ul data-testid="approval-dangerous">
+              {approval.dangerous.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </Card>
+        )}
+        {policy ? (
+          <Card title="The change">
+            {diff.isError ? (
+              <ErrorView
+                error={diff.error}
+                title="The change could not be read"
+              />
+            ) : diff.data === undefined ? (
+              <Spinner label="Reading the change" />
+            ) : diff.data.changes.length === 0 ? (
+              <p data-testid="approval-no-change">It changes nothing.</p>
+            ) : (
+              <>
+                <p className="muted">
+                  Against{" "}
+                  {diff.data.from === "none"
+                    ? "no published policy"
+                    : `version ${diff.data.from}`}
+                  .
+                </p>
+                <ChangesTable
+                  changes={diff.data.changes}
+                  testId="approval-diff"
+                />
+              </>
+            )}
+            {can("rules:test") ? (
+              <div>
+                <Button
+                  size="sm"
+                  data-testid="approval-impact"
+                  disabled={impact.isPending}
+                  onClick={() => impact.mutate()}
+                >
+                  {impact.isPending ? "Estimating…" : "Estimate impact"}
+                </Button>
+                {impact.isError ? (
+                  <ErrorView
+                    error={impact.error}
+                    title="The estimate failed"
+                  />
+                ) : null}
+                {impact.data === undefined ? null : (
+                  <ImpactSummary
+                    impact={impact.data}
+                    testId="approval-impact-summary"
+                  />
+                )}
+              </div>
+            ) : null}
+          </Card>
+        ) : (
+          <Card title="The change">
+            <JsonView
+              value={approval.summary}
+              label="Summary"
+              expandDepth={2}
+            />
+          </Card>
+        )}
+      </DetailLayout>
     </>
   );
 }

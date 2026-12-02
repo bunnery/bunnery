@@ -208,6 +208,24 @@ describe("the audit log", () => {
       "limits[id=x].limit",
     );
     expect(page().getByTestId("audit-entry-before-after")).toBeTruthy();
+    // One column (an entry has no actions), every part a card, the change
+    // table's values wrapping rather than hiding a column.
+    expect(detail.querySelector(".detail-layout-main")).toBeTruthy();
+    expectAbsent(
+      detail.querySelector(".detail-layout-side"),
+      "the side column",
+    );
+    expect(
+      page()
+        .getByTestId("audit-entry-diff")
+        .classList.contains("changes-table"),
+    ).toBe(true);
+    expect(
+      page()
+        .getByRole("navigation", { name: "Breadcrumb" })
+        .querySelector("a")
+        ?.getAttribute("href"),
+    ).toBe("/security/audit?scope=global");
   });
 
   it("exports through a step-up, retried once; the file is saved", async () => {

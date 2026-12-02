@@ -5,15 +5,19 @@
  * its IP feeds and the ban reports it dropped. With `agents:write` on its
  * service: **Rotate** (a step-up; the new secret shown once, the old one
  * accepted until the agent first uses the new one, or 24 hours) and
- * **Revoke** (at once).
+ * **Revoke** (at once). Laid out on the kit's DetailLayout (layout PR 5c):
+ * the facts and the heartbeat in the main column, the actions in the side.
  */
-import { Table } from "../../../kit/components/Table";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Badge } from "../../../kit/components/Badge";
 import { Button } from "../../../kit/components/Button";
+import { Card } from "../../../kit/components/Card";
 import { ConfirmDialog } from "../../../kit/components/ConfirmDialog";
+import { DetailLayout } from "../../../kit/components/DetailLayout";
+import { PageHeader } from "../../../kit/components/PageHeader";
 import { Spinner } from "../../../kit/components/Spinner";
+import { Table } from "../../../kit/components/Table";
 import { dataOf } from "../../api/client";
 import { isApiError } from "../../api/errors";
 import { ErrorView } from "../../components/ErrorView";
@@ -106,10 +110,18 @@ export function AgentDetail({ scope }: AgentDetailProps) {
       className="screen"
       data-testid="agent-detail"
     >
-      {back}
-      <h1 className="screen-title">
-        {data.name} <Badge tone={status.tone}>{status.label}</Badge>
-      </h1>
+      <PageHeader
+        breadcrumb={[
+          <Link
+            key="agents"
+            to={`/agents?scope=${encodeURIComponent(scope)}`}
+          >
+            Agents
+          </Link>,
+        ]}
+        title={data.name}
+        badges={<Badge tone={status.tone}>{status.label}</Badge>}
+      />
       {secret === null ? null : (
         <SecretOnce
           label="The agent's new secret"
@@ -118,147 +130,163 @@ export function AgentDetail({ scope }: AgentDetailProps) {
           onDone={() => setSecret(null)}
         />
       )}
-      <dl
-        className="kv kv-grid"
-        data-testid="agent-facts"
+      <DetailLayout
+        {...(!canWrite && message === null
+          ? {}
+          : {
+              side: (
+                <>
+                  {canWrite ? (
+                    <Card title="Actions">
+                      <div className="ban-actions">
+                        <Button
+                          size="sm"
+                          data-testid="agent-rotate"
+                          disabled={busy}
+                          onClick={() => void rotate()}
+                        >
+                          Rotate its secret
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          data-testid="agent-revoke"
+                          disabled={busy}
+                          onClick={() => setRevoking(true)}
+                        >
+                          Revoke
+                        </Button>
+                      </div>
+                    </Card>
+                  ) : null}
+                  {message === null ? null : <p role="alert">{message}</p>}
+                </>
+              ),
+            })}
       >
-        <dt>Id</dt>
-        <dd>
-          <code>{data.id}</code>
-        </dd>
-        <dt>Service</dt>
-        <dd>{data.service}</dd>
-        <dt>Key made</dt>
-        <dd>
-          {when(data.createdAt)} by {data.createdBy}
-        </dd>
-        <dt>Rotated</dt>
-        <dd>
-          {data.rotatedAt === null ? "never" : when(data.rotatedAt)}
-          {data.previousAcceptedUntil === null
-            ? null
-            : `; the old secret is accepted until ${when(data.previousAcceptedUntil)} or its first use of the new one`}
-        </dd>
-        {data.revokedAt === null ? null : (
-          <>
-            <dt>Revoked</dt>
-            <dd>{when(data.revokedAt)}</dd>
-          </>
-        )}
-        <dt>Last heartbeat</dt>
-        <dd>{when(data.lastSeen)}</dd>
-      </dl>
-      {reported === null ? (
-        <p data-testid="agent-unreported">No heartbeat yet.</p>
-      ) : (
-        <section
-          aria-label="Health"
-          data-testid="agent-health"
-        >
-          <h2>What it reported</h2>
-          <dl className="kv kv-grid">
-            <dt>Agent version</dt>
-            <dd>{reported.agentVersion}</dd>
-            <dt>Bundle</dt>
+        <Card title="Facts">
+          <dl
+            className="kv kv-grid"
+            data-testid="agent-facts"
+          >
+            <dt>Id</dt>
             <dd>
-              {reported.bundleVersion === null
-                ? "none (on its host's own policy)"
-                : `version ${reported.bundleVersion}, verified with key ${reported.bundleKeyId ?? "?"}`}
-              {reported.bundleExpired ? " — expired, still enforced" : ""}
+              <code>{data.id}</code>
             </dd>
-            <dt>Bans held</dt>
+            <dt>Service</dt>
+            <dd>{data.service}</dd>
+            <dt>Key made</dt>
             <dd>
-              {reported.banCount.toLocaleString()} (sequence {reported.banSeq})
+              {when(data.createdAt)} by {data.createdBy}
             </dd>
-            <dt>Signatures</dt>
-            <dd>{reported.health === "ok" ? "OK" : "Failing"}</dd>
-            {reported.lastError === undefined ? null : (
+            <dt>Rotated</dt>
+            <dd>
+              {data.rotatedAt === null ? "never" : when(data.rotatedAt)}
+              {data.previousAcceptedUntil === null
+                ? null
+                : `; the old secret is accepted until ${when(data.previousAcceptedUntil)} or its first use of the new one`}
+            </dd>
+            {data.revokedAt === null ? null : (
               <>
-                <dt>Last error</dt>
-                <dd>{reported.lastError}</dd>
+                <dt>Revoked</dt>
+                <dd>{when(data.revokedAt)}</dd>
               </>
             )}
-            <dt>Ban reports dropped</dt>
-            <dd data-testid="agent-bans-dropped">
-              {reported.bansDropped === undefined
-                ? "not reported (an older agent)"
-                : reported.bansDropped === 0
-                  ? "none since its previous heartbeat"
-                  : `${reported.bansDropped.toLocaleString()} since its previous heartbeat (past its cap, or unsendable); its engine still enforces them`}
-            </dd>
+            <dt>Last heartbeat</dt>
+            <dd>{when(data.lastSeen)}</dd>
           </dl>
-          <h3>Warnings</h3>
-          {(reported.warnings ?? []).length === 0 ? (
-            <p data-testid="agent-warnings-none">None in force.</p>
-          ) : (
-            <ul
-              className="health-list"
-              data-testid="agent-warnings"
-            >
-              {(reported.warnings ?? []).map((warning) => (
-                <li key={warning.kind}>
-                  <code>{warning.kind}</code> since {when(warning.since)}
-                  {warning.share === undefined
-                    ? ""
-                    : `, ${Math.round(warning.share * 100)}% of requests`}
-                </li>
-              ))}
-            </ul>
-          )}
-          <h3>IP feeds</h3>
-          {(reported.intel?.feeds ?? []).length === 0 ? (
-            <p data-testid="agent-feeds-none">None configured.</p>
-          ) : (
-            <Table
-              label="IP feeds"
-              testId="agent-feeds"
-            >
-              <thead>
-                <tr>
-                  <th scope="col">Feed</th>
-                  <th scope="col">Entries</th>
-                  <th scope="col">Refreshed</th>
-                  <th scope="col">Last tried</th>
-                  <th scope="col">Last failure</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(reported.intel?.feeds ?? []).map((feed) => (
-                  <tr key={feed.id}>
-                    <td>{feed.id}</td>
-                    <td>{feed.size.toLocaleString()}</td>
-                    <td>{when(feed.refreshedAt)}</td>
-                    <td>{when(feed.attemptedAt)}</td>
-                    <td>{feed.error ?? "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
-          )}
-        </section>
-      )}
-      {canWrite ? (
-        <div className="ban-actions">
-          <Button
-            size="sm"
-            data-testid="agent-rotate"
-            disabled={busy}
-            onClick={() => void rotate()}
-          >
-            Rotate its secret
-          </Button>
-          <Button
-            size="sm"
-            variant="danger"
-            data-testid="agent-revoke"
-            disabled={busy}
-            onClick={() => setRevoking(true)}
-          >
-            Revoke
-          </Button>
-        </div>
-      ) : null}
-      {message === null ? null : <p role="alert">{message}</p>}
+        </Card>
+        {reported === null ? (
+          <Card title="What it reported">
+            <p data-testid="agent-unreported">No heartbeat yet.</p>
+          </Card>
+        ) : (
+          <div data-testid="agent-health">
+            <Card title="What it reported">
+              <dl className="kv kv-grid">
+                <dt>Agent version</dt>
+                <dd>{reported.agentVersion}</dd>
+                <dt>Bundle</dt>
+                <dd>
+                  {reported.bundleVersion === null
+                    ? "none (on its host's own policy)"
+                    : `version ${reported.bundleVersion}, verified with key ${reported.bundleKeyId ?? "?"}`}
+                  {reported.bundleExpired ? " — expired, still enforced" : ""}
+                </dd>
+                <dt>Bans held</dt>
+                <dd>
+                  {reported.banCount.toLocaleString()} (sequence{" "}
+                  {reported.banSeq})
+                </dd>
+                <dt>Signatures</dt>
+                <dd>{reported.health === "ok" ? "OK" : "Failing"}</dd>
+                {reported.lastError === undefined ? null : (
+                  <>
+                    <dt>Last error</dt>
+                    <dd>{reported.lastError}</dd>
+                  </>
+                )}
+                <dt>Ban reports dropped</dt>
+                <dd data-testid="agent-bans-dropped">
+                  {reported.bansDropped === undefined
+                    ? "not reported (an older agent)"
+                    : reported.bansDropped === 0
+                      ? "none since its previous heartbeat"
+                      : `${reported.bansDropped.toLocaleString()} since its previous heartbeat (past its cap, or unsendable); its engine still enforces them`}
+                </dd>
+              </dl>
+              <h3>Warnings</h3>
+              {(reported.warnings ?? []).length === 0 ? (
+                <p data-testid="agent-warnings-none">None in force.</p>
+              ) : (
+                <ul
+                  className="health-list"
+                  data-testid="agent-warnings"
+                >
+                  {(reported.warnings ?? []).map((warning) => (
+                    <li key={warning.kind}>
+                      <code>{warning.kind}</code> since {when(warning.since)}
+                      {warning.share === undefined
+                        ? ""
+                        : `, ${Math.round(warning.share * 100)}% of requests`}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <h3>IP feeds</h3>
+              {(reported.intel?.feeds ?? []).length === 0 ? (
+                <p data-testid="agent-feeds-none">None configured.</p>
+              ) : (
+                <Table
+                  label="IP feeds"
+                  testId="agent-feeds"
+                >
+                  <thead>
+                    <tr>
+                      <th scope="col">Feed</th>
+                      <th scope="col">Entries</th>
+                      <th scope="col">Refreshed</th>
+                      <th scope="col">Last tried</th>
+                      <th scope="col">Last failure</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(reported.intel?.feeds ?? []).map((feed) => (
+                      <tr key={feed.id}>
+                        <td>{feed.id}</td>
+                        <td>{feed.size.toLocaleString()}</td>
+                        <td>{when(feed.refreshedAt)}</td>
+                        <td>{when(feed.attemptedAt)}</td>
+                        <td>{feed.error ?? "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </Table>
+              )}
+            </Card>
+          </div>
+        )}
+      </DetailLayout>
       {canWrite ? (
         <ConfirmDialog
           open={revoking}

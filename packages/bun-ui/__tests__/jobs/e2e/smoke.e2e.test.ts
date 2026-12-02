@@ -164,13 +164,14 @@ describe.skipIf(skipReason !== undefined)(
       });
     }, 60_000);
 
+    // Closing Chrome can outlast bun:test's 5 s default on a loaded machine.
     afterAll(async () => {
       view?.close();
       await profile?.remove();
       await app?.close();
       await api?.close();
       await jobs?.close();
-    });
+    }, 30_000);
 
     it("boots the app under the CSP with no violations", async () => {
       await view!.navigate(`${origin}/jobs`);

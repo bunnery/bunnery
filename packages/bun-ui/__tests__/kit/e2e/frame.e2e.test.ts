@@ -331,6 +331,7 @@ describe.skipIf(chromePath === undefined)(
       });
     }, 120_000);
 
+    // Closing Chrome can outlast bun:test's 5 s default on a loaded machine.
     afterAll(async () => {
       view?.close();
       await profile?.remove();
@@ -339,7 +340,7 @@ describe.skipIf(chromePath === undefined)(
       await jobs?.close();
       securityApi?.live.close();
       securityApi?.close();
-    });
+    }, 30_000);
 
     /** Opens a UI at a width (navigating first: oven-sh/bun#49900) and waits for its screen. */
     async function open(ui: FrameUi, width: number): Promise<void> {

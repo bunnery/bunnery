@@ -160,6 +160,33 @@ describe("the rules", () => {
     });
   });
 
+  it("a rule's page: the form in the main column, its status and Delete in the side; a new rule has no side", async () => {
+    renderApp({ path: "/alerts/rules/storm", routes: alertsRoutes() });
+    const status = await page().findByTestId("rule-status", {}, LOADED);
+    expect(status.textContent).toContain("On");
+    expect(status.textContent).toContain("ops");
+    const form = page().getByTestId("alert-rule-form");
+    const side = form.querySelector(".detail-layout-side");
+    expect(side?.contains(status)).toBe(true);
+    expect(side?.contains(page().getByTestId("rule-delete"))).toBe(true);
+    expect(
+      form
+        .querySelector(".detail-layout-main")
+        ?.contains(page().getByTestId("rule-save")),
+    ).toBe(true);
+  });
+
+  it("a new rule's page has no side column", async () => {
+    renderApp({ path: "/alerts/rules/new", routes: alertsRoutes() });
+    await page().findByTestId("rule-id", {}, LOADED);
+    expectAbsent(
+      page()
+        .getByTestId("alert-rule-form")
+        .querySelector(".detail-layout-side"),
+      "the side column",
+    );
+  });
+
   it("refuses a form it cannot send, and says when the rule changed meanwhile", async () => {
     const { api } = renderApp({
       path: "/alerts/rules/storm",
@@ -276,6 +303,21 @@ describe("the channels", () => {
     expect(
       (await page().findByTestId("channel-status", {}, LOADED)).textContent,
     ).toContain("test message is queued");
+  });
+
+  it("a channel's page: where it sends and its actions in the side, the form in the main column", async () => {
+    renderApp({ path: "/alerts/channels/ops", routes: alertsRoutes() });
+    const facts = await page().findByTestId("channel-facts", {}, LOADED);
+    expect(facts.textContent).toContain("https://hooks.example.com");
+    const form = page().getByTestId("alert-channel-form");
+    const side = form.querySelector(".detail-layout-side");
+    for (const id of ["channel-test", "channel-rotate", "channel-delete"])
+      expect(side?.contains(page().getByTestId(id))).toBe(true);
+    expect(
+      form
+        .querySelector(".detail-layout-main")
+        ?.contains(page().getByTestId("channel-name")),
+    ).toBe(true);
   });
 });
 

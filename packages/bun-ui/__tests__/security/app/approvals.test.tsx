@@ -135,6 +135,28 @@ describe("a policy change", () => {
     });
   });
 
+  it("lays out on the kit's DetailLayout: the decision in the side, the change in the main column; none for the author", async () => {
+    renderApp({
+      path: "/approvals/ap1",
+      routes: approvalsRoutes([approval("ap1")]),
+    });
+    const diff = await page().findByTestId("approval-diff", {}, LOADED);
+    const detail = page().getByTestId("approval-detail");
+    const approve = await page().findByTestId("approval-approve", {}, LOADED);
+    expect(detail.querySelector(".detail-layout-side")?.contains(approve)).toBe(
+      true,
+    );
+    expect(detail.querySelector(".detail-layout-main")?.contains(diff)).toBe(
+      true,
+    );
+    expect(
+      page()
+        .getByRole("navigation", { name: "Breadcrumb" })
+        .querySelector("a")
+        ?.getAttribute("href"),
+    ).toBe("/security/approvals?scope=global");
+  });
+
   it("says when the approved change was stale", async () => {
     renderApp({
       path: "/approvals/ap1",
@@ -217,6 +239,13 @@ describe("who may decide", () => {
     );
     expectAbsent(page().queryByTestId("approval-approve"), "approve");
     expectAbsent(page().queryByTestId("approval-reject"), "reject");
+    // Nothing to decide here: one column, no side.
+    expectAbsent(
+      page()
+        .getByTestId("approval-detail")
+        .querySelector(".detail-layout-side"),
+      "the side column",
+    );
   });
 
   it("not without the change's permission on its scope (and no estimate without rules:test); the control: with them", async () => {
