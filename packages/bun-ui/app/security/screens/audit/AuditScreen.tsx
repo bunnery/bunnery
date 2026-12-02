@@ -1,8 +1,10 @@
 /**
  * The audit log (ui.md §8, control-plane.md §6): every entry, newest first,
  * a page at a time with the cursor trail in the URL, filtered by actor,
- * action, time and (off `global`) the scope on screen; each entry opens
- * its detail. Beside it, the chain's state and, with `audit:export`, the
+ * the person acting for them (`realActor`: an admin impersonating an
+ * operator), action, time and (off `global`) the scope on screen; an entry
+ * made on an operator's behalf reads "B (by X)"; each entry opens its
+ * detail. Beside it, the chain's state and, with `audit:export`, the
  * export (JSON Lines of the filter's time range, behind a step-up).
  */
 import { Table } from "../../../kit/components/Table";
@@ -11,6 +13,7 @@ import { useState } from "react";
 import { Button } from "../../../kit/components/Button";
 import { dataOf } from "../../api/client";
 import { errorFromResponse, isApiError } from "../../api/errors";
+import { actorLabel, realActorOf } from "../../components/actor";
 import { download } from "../../components/download";
 import { ErrorView } from "../../components/ErrorView";
 import { UrlPager } from "../../components/UrlPager";
@@ -146,6 +149,21 @@ export function AuditScreen({ scope }: AuditScreenProps) {
           />
         </label>
         <label>
+          Real actor{" "}
+          <input
+            placeholder="e.g. the admin who acted for them"
+            title="Only entries made by this person on an operator's behalf (an admin impersonating them, say)"
+            className="input"
+            defaultValue={filters.realActor}
+            data-testid="filter-real-actor"
+            onBlur={(e) => set("realActor", e.target.value.trim())}
+            onKeyDown={(e) => {
+              if (e.key === "Enter")
+                set("realActor", e.currentTarget.value.trim());
+            }}
+          />
+        </label>
+        <label>
           Action{" "}
           <input
             className="input"
@@ -233,7 +251,9 @@ export function AuditScreen({ scope }: AuditScreenProps) {
                     </Link>
                   </td>
                   <td>{when(entry.at)}</td>
-                  <td>{entry.actor}</td>
+                  <td data-testid="audit-actor">
+                    {actorLabel(entry.actor, realActorOf(entry.entry))}
+                  </td>
                   <td>{entry.action}</td>
                   <td>{scopeLabel(entry.scope)}</td>
                   <td>{phaseOf(entry)}</td>

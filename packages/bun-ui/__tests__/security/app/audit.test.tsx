@@ -4,6 +4,11 @@
  * checkpoint and its verification on demand (intact, and broken with its
  * problems), an entry's detail (its diff, its before and after), and the
  * export behind a step-up (absent without `audit:export`).
+ *
+ * Real actors (PR-T2): an entry made on an operator's behalf reads
+ * "B (by X)" in the list and its detail, and the `realActor` filter goes
+ * into the URL and the request; the controls: an entry without one reads
+ * its operator alone, and no filter sends none.
  */
 import type { MockCall, MockHandler, MockReply } from "./mockApi";
 import { describe, expect, it, spyOn } from "bun:test";
@@ -283,5 +288,63 @@ describe("the audit log", () => {
       "the agents section",
     );
     expect(page().getByRole("link", { name: "Audit" })).toBeTruthy();
+  });
+});
+
+describe("real actors", () => {
+  /** An entry made by `realActor` on alice's behalf. */
+  const onBehalf = (n: number) =>
+    entry(n, {
+      entry: {
+        actor: {
+          id: "alice",
+          kind: "operator",
+          realActor: { id: "xavier", name: "Xavier" },
+        },
+      },
+    });
+
+  it("the list says who acted for the operator; an entry without one reads the operator alone", async () => {
+    renderApp({
+      path: "/audit",
+      routes: auditRoutes([onBehalf(2), entry(1)]),
+    });
+    await page().findAllByTestId("audit-row", {}, LOADED);
+    expect(
+      page()
+        .getAllByTestId("audit-actor")
+        .map((cell) => cell.textContent),
+    ).toEqual(["alice (by Xavier)", "alice"]);
+  });
+
+  it("an entry's detail says it too", async () => {
+    renderApp({
+      path: "/audit/2",
+      routes: auditRoutes([], { "GET /audit/:n": { body: onBehalf(2) } }),
+    });
+    expect(
+      (await page().findByTestId("audit-entry-actor", {}, LOADED)).textContent,
+    ).toBe("alice (by Xavier)");
+  });
+
+  it("the real-actor filter goes into the URL and the request; the control: none is sent without it", async () => {
+    const { api } = renderApp({
+      path: "/audit",
+      routes: auditRoutes([onBehalf(1)]),
+    });
+    await page().findAllByTestId("audit-row", {}, LOADED);
+    expect(listCalls(api.calls)[0]!.query.has("realActor")).toBe(false);
+    const field = page().getByTestId("filter-real-actor");
+    expect(field.getAttribute("placeholder")).toBeTruthy();
+    fireEvent.change(field, { target: { value: "xavier" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    await waitFor(() =>
+      expect(listCalls(api.calls).at(-1)!.query.get("realActor")).toBe(
+        "xavier",
+      ),
+    );
+    expect(new URLSearchParams(window.location.search).get("realActor")).toBe(
+      "xavier",
+    );
   });
 });

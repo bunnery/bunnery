@@ -6,8 +6,11 @@
  * moved on) and, with `rules:test`, its impact estimate on demand
  * (`POST /approvals/:id/impact`); for any other change, its summary.
  * **Approve** and **Reject**, with a reason, are offered to an operator
- * who may make the change on its scope and is not its author; approving
- * carries the change out, behind the change's step-up.
+ * who may make the change on its scope and shares no person with its
+ * request: not its author, nor whoever acted for either of them (an admin
+ * impersonating an operator, "B (by X)"), which the control plane refuses
+ * as self-approval; the screen says why instead. Approving carries the
+ * change out, behind the change's step-up.
  */
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -17,6 +20,7 @@ import { JsonView } from "../../../kit/components/JsonView";
 import { Spinner } from "../../../kit/components/Spinner";
 import { dataOf } from "../../api/client";
 import { isApiError } from "../../api/errors";
+import { actorLabel, personName } from "../../components/actor";
 import { ChangesTable } from "../../components/ChangesTable";
 import { ErrorView } from "../../components/ErrorView";
 import { ImpactSummary } from "../../components/ImpactSummary";
@@ -35,6 +39,7 @@ import {
   changesPolicy,
   decidingPermission,
   isOpen,
+  sharedPerson,
   STATUSES,
 } from "./approvalQueries";
 
@@ -119,8 +124,11 @@ function ApprovalView({ approval }: { approval: ApprovalDto }) {
   });
   const status = STATUSES[approval.status];
   const author = approval.author === me.id;
+  // Anyone behind both this session and the request: the API would refuse
+  // the decision as self-approval.
+  const shared = sharedPerson(me, approval);
   const mayDecide =
-    isOpen(approval) && !author && can(decidingPermission(approval));
+    isOpen(approval) && shared === null && can(decidingPermission(approval));
   const decide = async (approve: boolean) => {
     setBusy(true);
     setOutcome(null);
@@ -170,8 +178,8 @@ function ApprovalView({ approval }: { approval: ApprovalDto }) {
         data-testid="approval-facts"
       >
         <dt>Asked by</dt>
-        <dd>
-          {approval.author}
+        <dd data-testid="approval-author">
+          {actorLabel(approval.author, approval.authorRealActor)}
           {author ? " (you: another operator decides)" : ""}
         </dd>
         <dt>Asked</dt>
@@ -181,8 +189,9 @@ function ApprovalView({ approval }: { approval: ApprovalDto }) {
         {approval.decidedBy === null ? null : (
           <>
             <dt>Decided</dt>
-            <dd>
-              by {approval.decidedBy}, {when(approval.decidedAt)}
+            <dd data-testid="approval-decided">
+              by {actorLabel(approval.decidedBy, approval.decidedByRealActor)},{" "}
+              {when(approval.decidedAt)}
               {approval.reason === null ? "" : `: “${approval.reason}”`}
             </dd>
           </>
@@ -260,6 +269,15 @@ function ApprovalView({ approval }: { approval: ApprovalDto }) {
           />
         </section>
       )}
+      {isOpen(approval) && shared !== null && !author ? (
+        <p
+          className="muted"
+          data-testid="approval-overlap"
+        >
+          Another operator decides: {personName(shared)} is behind both this
+          request and your session.
+        </p>
+      ) : null}
       {mayDecide ? (
         <form
           className="filters"

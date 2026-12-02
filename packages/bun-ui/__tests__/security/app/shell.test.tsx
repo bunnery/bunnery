@@ -153,6 +153,59 @@ describe("shell", () => {
   });
 });
 
+describe("the operator badge (PR-T2)", () => {
+  it("every shell names who is signed in, the operator alone", async () => {
+    for (const shell of ["full", "tabs", "none"] as const) {
+      const { view } = renderApp({ config: { shell } });
+      const badge = await page().findByTestId("operator-badge", {}, LOADED);
+      expect(badge.textContent).toBe("Operator");
+      expect(badge.querySelector("[title]")?.getAttribute("title")).toBe(
+        "Signed in as Operator",
+      );
+      view.unmount();
+    }
+  });
+
+  it('while someone acts for the operator, every shell says so: "Operator (by Xavier)"', async () => {
+    for (const shell of ["full", "tabs", "none"] as const) {
+      const { view } = renderApp({
+        config: { shell },
+        routes: defaultRoutes({ realActor: { id: "xavier", name: "Xavier" } }),
+      });
+      const badge = await page().findByTestId("operator-badge", {}, LOADED);
+      expect(badge.textContent).toBe("Operator (by Xavier)");
+      expect(badge.querySelector("[title]")?.getAttribute("title")).toContain(
+        "You are Xavier, acting for Operator",
+      );
+      view.unmount();
+    }
+  });
+
+  it("a break-glass session shows its own badge alone; the control: without one, the operator's", async () => {
+    window.sessionStorage.setItem(
+      BREAK_GLASS_STORAGE_KEY,
+      JSON.stringify({
+        token: "bg-token",
+        expiresAt: Date.now() + 60_000,
+        header: "x-bun-security-break-glass",
+      }),
+    );
+    try {
+      const { view } = renderApp({ config: { breakGlass: true } });
+      await page().findByTestId("break-glass-session", {}, LOADED);
+      expectAbsent(page().queryByTestId("operator-badge"));
+      view.unmount();
+    } finally {
+      window.sessionStorage.removeItem(BREAK_GLASS_STORAGE_KEY);
+    }
+    renderApp({ config: { breakGlass: true } });
+    expect(
+      (await page().findByTestId("operator-badge", {}, LOADED)).textContent,
+    ).toBe("Operator");
+    expectAbsent(page().queryByTestId("break-glass-session"));
+  });
+});
+
 describe("readUiConfig: shell", () => {
   /** Reads `config` back from a page's config element. */
   function read(config: object) {

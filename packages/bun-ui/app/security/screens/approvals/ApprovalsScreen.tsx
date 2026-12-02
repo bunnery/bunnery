@@ -1,13 +1,15 @@
 /**
  * The approvals (ui.md §8, control-plane.md §5.4): every approval, newest
- * first, a page at a time — what it would do, where, who asked, when it
- * expires and where it stands; each opens its detail. Read again every
+ * first, a page at a time — what it would do, where, who asked (and who
+ * acted for them: "B (by X)"), when it expires and where it stands; each
+ * opens its detail. Read again every
  * 15 seconds.
  */
 import { Table } from "../../../kit/components/Table";
 import { useQuery } from "@tanstack/react-query";
 import { Badge } from "../../../kit/components/Badge";
 import { dataOf } from "../../api/client";
+import { actorLabel } from "../../components/actor";
 import { ErrorView } from "../../components/ErrorView";
 import { UrlPager } from "../../components/UrlPager";
 import { useUrlCursor } from "../../components/urlCursor";
@@ -88,7 +90,9 @@ export function ApprovalsScreen({ scope }: ApprovalsScreenProps) {
                       </Link>
                     </td>
                     <td>{scopeLabel(approval.scope)}</td>
-                    <td>{approval.author}</td>
+                    <td data-testid="approval-author">
+                      {actorLabel(approval.author, approval.authorRealActor)}
+                    </td>
                     <td>{when(approval.createdAt)}</td>
                     <td>{when(approval.expiresAt)}</td>
                     <td>

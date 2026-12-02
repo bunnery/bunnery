@@ -52,7 +52,7 @@ is read from the API.
 | `authorize` | none | Guards the shell and the assets, as every bun-ui UI's. The API checks every call itself whatever this says. |
 | `unauthorized` | none | Where the browser goes for a `401` (the kit's option, as the jobs UI's). |
 | `theme`, `layout` | `"system"`, centred 1400px | The kit's: the theme, and where the content sits on a wide screen. |
-| `shell` | `"full"` | The kit's: `"full"` the header and side nav; `"tabs"` a compact bar of the sections, the scope picker, the break-glass badge and the live badge; `"none"` the screen under a thin bar of the scope picker and the break-glass badge. The sections are `SECURITY_SECTIONS` (`/security/browser`). See [Frame and sections](../README.md#frame-and-sections). |
+| `shell` | `"full"` | The kit's: `"full"` the header and side nav; `"tabs"` a compact bar of the sections, the scope picker, the operator badge, the break-glass badge and the live badge; `"none"` the screen under a thin bar of the scope picker, the operator badge and the break-glass badge. The sections are `SECURITY_SECTIONS` (`/security/browser`). See [Frame and sections](../README.md#frame-and-sections). |
 | `middleware`, `dev`, `logger` | | As every bun-ui UI's. |
 
 The page's CSP is the kit's strict nonce policy. The live updates are
@@ -203,21 +203,33 @@ server-sent events, so `connect-src` allows no `ws(s)` origin.
   every step, and what the test could not evaluate. Nothing is counted,
   banned or kept.
 - **Audit** (`/audit`, `/audit/:n`): the audit log, newest first, filtered
-  by actor, action, time and (off `global`) the scope on screen; the latest
+  by actor, real actor (the person who acted on an operator's behalf),
+  action, time and (off `global`) the scope on screen; an entry made on an
+  operator's behalf reads "B (by X)" in the list and its detail; the latest
   signed checkpoint, and **Verify the chain** (every hash recomputed, the
   first problem first, the external sinks, intents with no done entry); an
   entry's changes, its state before and after, and the entry as hashed.
   **Export (JSON Lines)** downloads the filter's time range behind a
   step-up; the export is itself an audit entry.
 - **Approvals** (`/approvals`, `/approvals/:id`): every approval with what
-  it would do, where, who asked, when it expires and where it stands. A
+  it would do, where, who asked ("B (by X)" when someone acted for them),
+  when it expires and where it stands. A
   policy change shows its own diff (the policy it would publish against the
   version it expects, not the scope's draft, which may have moved on) and,
   on demand, its impact estimate; another change shows its summary.
   **Approve** (or **Close the review** for an emergency publish) and
   **Reject**, with a reason, are offered to an operator who may make the
-  change on its scope and did not ask for it; approving carries the change
-  out, behind its step-up.
+  change on its scope and shares no person with the request: not its
+  author, and not someone who acted for either of them (the API refuses
+  that decision as self-approval, and the screen says why); approving
+  carries the change out, behind its step-up.
+- **Who is signed in.** The header names the operator
+  (`GET /operators/me`) in every `shell`, and while a person acts on their
+  behalf (`realActor`: an admin impersonating them, a support tool) reads
+  "B (by X)", with a title saying who is at the keyboard. A long name is
+  cut with an ellipsis rather than widening the header, and read whole in
+  the title. During a break-glass session the break-glass badge stands in
+  for it.
 - **Agents** (`/agents`, `/agents/new`, `/agents/:id`): every agent's state
   (OK, late, offline, signature failing, revoked, never seen), last
   heartbeat, the bundle version and signing key it last verified, the bans
@@ -345,7 +357,7 @@ operator may not use is absent, not disabled.
 | Approvals (nav and route), the list, an approval | `approvals:read` on the scope |
 | An approval: its diff | `approvals:read` and `policy:read` on its scope |
 | An approval: Estimate impact | `rules:test` on its scope |
-| An approval: Approve, Reject, Close the review | the change's permission on its scope (`policy:publish`, `roles:write`, `identities:write` or `bans:write`), and not its author |
+| An approval: Approve, Reject, Close the review | the change's permission on its scope (`policy:publish`, `roles:write`, `identities:write` or `bans:write`), and no person shared with the request: not its author, nor whoever acted for the author or acts for you |
 | Agents (nav and route), the list, an agent | `agents:read` on the scope (the API reads it on `global`) |
 | Agents: New agent | `agents:write` on the scope (the API checks the service's; a step-up) |
 | An agent: Rotate, Revoke | `agents:write` on its service |

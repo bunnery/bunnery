@@ -2,12 +2,14 @@
  * The app frame, the kit's (the user's rule: a UI never sets its own page
  * width), as the config's `shell` asks (embedding.md §2, §12 item 7).
  * `"full"`: the header with the title, the scope picker, the live badge, the
+ * operator badge (who is signed in, and who acts for them), the
  * break-glass session and the theme; the section nav (only the sections
  * the operator may use on the scope); the screen in `<main>`. `"tabs"`: the
  * kit's compact bar, the sections as tabs and the scope picker, break-glass
  * badge and live badge, above the screen. `"none"`: the screen under a thin
- * bar of the scope picker and the break-glass badge, so the operator can
- * change scope and always sees an elevated session.
+ * bar of the scope picker, the operator badge and the break-glass badge,
+ * so the operator can change scope and always sees who is signed in and an
+ * elevated or borrowed session.
  */
 import type { ReactNode } from "react";
 import type { Section } from "./nav";
@@ -17,6 +19,7 @@ import { FrameBar } from "../../kit/components/FrameBar";
 import { Link } from "../router";
 import { ScopePicker } from "../scope/ScopePicker";
 import { BreakGlassBadge } from "./BreakGlassBadge";
+import { OperatorBadge } from "./OperatorBadge";
 import { ThemeToggle } from "./ThemeToggle";
 
 /** Props of {@link Layout}. */
@@ -91,6 +94,7 @@ export function Layout({ nav, query, children }: LayoutProps) {
           controls={
             <>
               <ScopePicker />
+              <OperatorBadge />
               <BreakGlassBadge />
               {config.shell === "tabs" && <LiveStatus />}
             </>
@@ -116,6 +120,7 @@ export function Layout({ nav, query, children }: LayoutProps) {
         </Link>
         <ScopePicker />
         <div className="app-header-end">
+          <OperatorBadge />
           <BreakGlassBadge />
           <LiveStatus />
           <ThemeToggle />

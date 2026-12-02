@@ -148,3 +148,26 @@
 .kv code {
   overflow-wrap: anywhere;
 }
+
+/*
+ * The operator badge (layout/OperatorBadge.tsx): shrinks before the header
+ * grows, so a long name never pushes it wider than the screen; the badge's
+ * title holds the whole name.
+ */
+.operator-badge {
+  display: inline-flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 20rem;
+}
+
+.operator-badge > .badge {
+  min-width: 0;
+}
+
+.operator-badge-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

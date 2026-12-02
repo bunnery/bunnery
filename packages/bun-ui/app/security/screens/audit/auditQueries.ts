@@ -17,6 +17,8 @@ export type AuditCheckpointDto =
 export interface AuditFilters {
   /** One operator's entries, or empty. */
   readonly actor: string;
+  /** The entries made by this person on an operator's behalf (`realActor`), or empty. */
+  readonly realActor: string;
   /** One action (`policy.publish`), or empty. */
   readonly action: string;
   /** Entries at or after, epoch ms. */
@@ -31,6 +33,7 @@ export interface AuditFilters {
 export function auditFiltersOf(params: URLSearchParams): AuditFilters {
   return {
     actor: params.get("actor") ?? "",
+    realActor: params.get("realActor") ?? "",
     action: params.get("action") ?? "",
     since: numberParam(params, "since"),
     until: numberParam(params, "until"),
@@ -45,6 +48,7 @@ export function auditQuery(
 ): {
   scope?: string;
   actor?: string;
+  realActor?: string;
   action?: string;
   since?: number;
   until?: number;
@@ -53,6 +57,9 @@ export function auditQuery(
   return {
     ...(scope === "global" ? {} : { scope }),
     ...(filters.actor.trim() === "" ? {} : { actor: filters.actor.trim() }),
+    ...(filters.realActor.trim() === ""
+      ? {}
+      : { realActor: filters.realActor.trim() }),
     ...(filters.action.trim() === "" ? {} : { action: filters.action.trim() }),
     ...(filters.since === undefined ? {} : { since: filters.since }),
     ...(filters.until === undefined ? {} : { until: filters.until }),
