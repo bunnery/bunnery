@@ -73,9 +73,12 @@ from 1024 px, two columns: the record (its facts, its history and what is
 related to it, each a card) and beside it its status and actions, which
 stay in view as the record scrolls. Narrower, the status and actions come
 first. A diff's before and after values wrap rather than hide the after
-column.
+column. An alert rule's or channel's Save and Delete sit in the form's bar
+(below); its status, and a channel's **Send a test** and **Rotate**, stay
+beside it.
 
-A form (a new ban, list entry, agent, service or rule, a rule test) is a
+A form (a new ban, list entry, agent, service or rule, a rule test, an
+alert rule or channel) is a
 card of fields: labels on top, two columns from 1024 px, a long field
 (headers, hosts, labels) across both, and a short field sized to what it
 holds (a number or a country about 12 characters wide, a choice about 24).
@@ -89,13 +92,16 @@ form scrolls.
   A range ending now refreshes as it goes, and the traffic chart and the
   activity feed follow the live stream. The panels: headline totals (a
   strip of figures above the others),
-  traffic over time (stacked by action, with the dry run's would-block),
-  the outcome mix (by action and by status class), top offenders (with an
-  hourly sparkline, an address's highest offence score, its ban state, and
+  traffic over time (a column per bucket of the range, stacked by action,
+  over a value axis of round steps and a time axis whose labels name the
+  day where it changes; the busiest bucket's total on its column; hovering
+  a column shows its counts; the dry run's would-block as a dashed line
+  when there is any), the outcome mix (by action and by status class), top
+  offenders (with a column per hour of their refusals, an address's highest offence score, its ban state, and
   links to the ban and allow-list forms), the activity feed (paused while
   hovered or focused, "N new" while paused, each row opening the event),
   per-rule hits (hits, blocks, would-blocks, false positives; sortable, with
-  a trend), services and routes (with each service's p95 decision latency),
+  a trend, a column per bucket), services and routes (with each service's p95 decision latency),
   geography and ASN (tables), the ban timeline, sign-in figures (the failure
   ratio against the same hours of the seven days before, successes after
   failures, the most usernames tried from one address in a minute),

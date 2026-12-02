@@ -1,5 +1,9 @@
-/** A tiny inline line chart, shared by every UI (moved from the jobs app, PR-U2). */
-import { SPARK_PAD, sparkPoints } from "./sparkPoints";
+/**
+ * A tiny inline chart, shared by every UI (moved from the jobs app, PR-U2):
+ * a line, or (layout PR 7) a column per value, for a sparse series whose
+ * few non-zero buckets a line draws as a lone tick.
+ */
+import { SPARK_PAD, sparkBars, sparkPoints } from "./sparkPoints";
 
 /** Props of {@link Sparkline}. */
 export interface SparklineProps {
@@ -13,6 +17,12 @@ export interface SparklineProps {
   width?: number;
   /** Height in CSS pixels. Defaults to `28`. */
   height?: number;
+  /**
+   * `"line"` (the default) joins the values; `"bars"` draws a column per
+   * value, nothing for a 0, so a sparse series shows each busy bucket
+   * (`secondary` is drawn only as a line).
+   */
+  variant?: "line" | "bars";
 }
 
 /** A tiny inline line chart; decorative detail, with a text label for assistive tech. */
@@ -22,6 +32,7 @@ export function Sparkline({
   label,
   width = 120,
   height = 28,
+  variant = "line",
 }: SparklineProps) {
   const max = Math.max(1, ...values, ...(secondary ?? []));
   return (
@@ -47,10 +58,23 @@ export function Sparkline({
           points={sparkPoints(secondary, max, width, height)}
         />
       )}
-      <polyline
-        className="sparkline-primary"
-        points={sparkPoints(values, max, width, height)}
-      />
+      {variant === "bars" ? (
+        sparkBars(values, max, width, height).map((bar) => (
+          <rect
+            key={bar.index}
+            className="sparkline-bar"
+            x={bar.x}
+            y={bar.y}
+            width={bar.width}
+            height={bar.height}
+          />
+        ))
+      ) : (
+        <polyline
+          className="sparkline-primary"
+          points={sparkPoints(values, max, width, height)}
+        />
+      )}
     </svg>
   );
 }

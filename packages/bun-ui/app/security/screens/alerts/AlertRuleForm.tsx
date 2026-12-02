@@ -5,10 +5,12 @@
  * Read-only without `alerts:write` on the rule's scope; **Delete** with it.
  * A rule changed elsewhere meanwhile is a `409`, said so. Laid out on the
  * kit's DetailLayout (layout PR 5c): the form in the main column; a rule
- * that exists has its status and Delete in the side.
+ * that exists has its status in the side. Save (and Delete, for a rule that
+ * exists) sit in the sticky action bar under the form (layout PR 7), as on
+ * every other form.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "../../../kit/components/Button";
 import { Card } from "../../../kit/components/Card";
 import { ConfirmDialog } from "../../../kit/components/ConfirmDialog";
@@ -207,7 +209,9 @@ function RuleEditor({
       {field("Dimensions", "dims", "e.g. action=block, rule=ladder")}
     </>
   );
-  // The side column, for a rule that exists: what it is now, and Delete.
+  /** The form's id: the action bar's Save, outside it, submits it. */
+  const formId = useId();
+  // The side column, for a rule that exists: what it is now.
   const side =
     rule === null ? null : (
       <Card title="Status">
@@ -226,18 +230,6 @@ function RuleEditor({
             {rule.channels.length === 0 ? "none" : rule.channels.join(", ")}
           </dd>
         </dl>
-        {canWrite ? (
-          <div className="ban-actions">
-            <Button
-              size="sm"
-              variant="danger"
-              data-testid="rule-delete"
-              onClick={() => setDeleting(true)}
-            >
-              Delete
-            </Button>
-          </div>
-        ) : null}
       </Card>
     );
   return (
@@ -245,6 +237,7 @@ function RuleEditor({
       <DetailLayout {...(side === null ? {} : { side })}>
         <Card title={rule === null ? "New alert rule" : rule.title}>
           <form
+            id={formId}
             className="form-grid"
             aria-label="Alert rule"
             onSubmit={(event) => {
@@ -446,19 +439,6 @@ function RuleEditor({
               />{" "}
               On
             </label>
-            {canWrite ? (
-              <div className="form-grid-wide ban-actions">
-                <Button
-                  type="submit"
-                  size="sm"
-                  variant="primary"
-                  disabled={busy}
-                  data-testid="rule-save"
-                >
-                  {busy ? "Saving…" : rule === null ? "Make the rule" : "Save"}
-                </Button>
-              </div>
-            ) : null}
             {error === null ? null : (
               <p
                 className="form-grid-wide"
@@ -469,6 +449,32 @@ function RuleEditor({
             )}
           </form>
         </Card>
+        {canWrite ? (
+          <div className="action-bar">
+            {rule === null ? null : (
+              <Button
+                size="sm"
+                variant="danger"
+                data-testid="rule-delete"
+                onClick={() => setDeleting(true)}
+              >
+                Delete
+              </Button>
+            )}
+            <div className="action-bar-actions">
+              <Button
+                type="submit"
+                form={formId}
+                size="sm"
+                variant="primary"
+                disabled={busy}
+                data-testid="rule-save"
+              >
+                {busy ? "Saving…" : rule === null ? "Make the rule" : "Save"}
+              </Button>
+            </div>
+          </div>
+        ) : null}
       </DetailLayout>
       {rule !== null && canWrite ? (
         <ConfirmDialog

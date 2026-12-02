@@ -28,3 +28,48 @@ export function sparkPoints(
     })
     .join(" ");
 }
+
+/** One column of a bar sparkline. */
+export interface SparkBar {
+  /** The value's index in the series. */
+  readonly index: number;
+  /** Its left edge. */
+  readonly x: number;
+  /** Its top. */
+  readonly y: number;
+  /** Its width. */
+  readonly width: number;
+  /** Its height (at least 1, so a small value still shows). */
+  readonly height: number;
+}
+
+/**
+ * A bar sparkline's columns (layout PR 7): one slot per value across the
+ * box, a column in each non-zero one, apart by a 1 px gap where the slot
+ * has room for it; a 0 draws nothing.
+ */
+export function sparkBars(
+  values: readonly number[],
+  max: number,
+  width: number,
+  height: number,
+): SparkBar[] {
+  if (values.length === 0 || !(max > 0)) return [];
+  const innerW = width - SPARK_PAD * 2;
+  const innerH = height - SPARK_PAD * 2;
+  const slot = innerW / values.length;
+  const barW = Math.max(0.5, slot > 2 ? slot - 1 : slot);
+  const bars: SparkBar[] = [];
+  values.forEach((value, index) => {
+    if (!(value > 0)) return;
+    const h = Math.max(1, (value / max) * innerH);
+    bars.push({
+      index,
+      x: Number((SPARK_PAD + index * slot).toFixed(1)),
+      y: Number((SPARK_PAD + innerH - h).toFixed(1)),
+      width: Number(barW.toFixed(1)),
+      height: Number(h.toFixed(1)),
+    });
+  });
+  return bars;
+}

@@ -73,3 +73,84 @@ export function bucketStarts(
     starts.push(at);
   return starts;
 }
+
+/**
+ * A value axis's ticks from 0 to at least `max` (layout PR 7): equal steps
+ * of 1, 2 or 5 × 10ⁿ (whole numbers, as counts are), at most `count`
+ * intervals, the last at or above `max`. Nothing to draw (`max` 0 or less)
+ * still gets an axis, `[0, 1]`.
+ */
+export function niceTicks(max: number, count = 4): number[] {
+  if (!(max > 0)) return [0, 1];
+  const rough = max / Math.max(1, count);
+  const magnitude = 10 ** Math.floor(Math.log10(rough));
+  let step = 10 * magnitude;
+  for (const multiple of [1, 2, 5]) {
+    if (multiple * magnitude >= rough) {
+      step = multiple * magnitude;
+      break;
+    }
+  }
+  step = Math.max(1, step);
+  const top = Math.ceil(max / step) * step;
+  const ticks: number[] = [];
+  for (let at = 0; at <= top; at += step) ticks.push(at);
+  return ticks;
+}
+
+/**
+ * A value axis's label (layout PR 7): in full while the axis stays under
+ * 10,000 (`2,500`), compact on an axis that reaches it (`25K`), so one
+ * axis has one style. `top` is the axis's last tick.
+ */
+export function formatAxisCount(value: number, top: number): string {
+  return top < 10_000
+    ? formatCount(value)
+    : new Intl.NumberFormat(undefined, {
+        notation: "compact",
+        maximumFractionDigits: 1,
+      }).format(value);
+}
+
+/**
+ * A time axis's label for the bucket starting `at` (layout PR 7): the day
+ * for day buckets (`Dec 2`); for finer ones the clock time (`8 PM`, or
+ * `8:05 PM` for minutes), with the day in front only where it changes from
+ * the `previous` label's (and on the first), so a long range still says
+ * which day each hour is without repeating it on every label.
+ */
+export function formatAxisTime(
+  at: number,
+  bucketMs: number,
+  previous?: number,
+): string {
+  const date = new Date(at);
+  const day = date.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+  });
+  if (bucketMs >= 86_400_000) return day;
+  const time = date.toLocaleTimeString(
+    undefined,
+    bucketMs >= 3_600_000
+      ? { hour: "numeric" }
+      : { hour: "numeric", minute: "2-digit" },
+  );
+  return previous === undefined ||
+    new Date(previous).toDateString() !== date.toDateString()
+    ? `${day}, ${time}`
+    : time;
+}
+
+/**
+ * Which of `count` buckets a time axis labels, at most `most` of them
+ * (layout PR 7): every `step`-th from the first, so the labels are evenly
+ * spaced and never crowd. None for no bucket.
+ */
+export function axisTickIndexes(count: number, most: number): number[] {
+  if (count <= 0) return [];
+  const step = Math.max(1, Math.ceil(count / Math.max(1, most)));
+  const indexes: number[] = [];
+  for (let index = 0; index < count; index += step) indexes.push(index);
+  return indexes;
+}

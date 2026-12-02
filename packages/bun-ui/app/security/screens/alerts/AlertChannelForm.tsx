@@ -5,11 +5,12 @@
  * when it is rotated (a step-up). **Send a test** queues a test message;
  * **Delete** removes it (rules naming it keep raising, unsent to it). Laid
  * out on the kit's DetailLayout (layout PR 5c): the form in the main
- * column; a channel that exists has where it sends and its actions in the
- * side.
+ * column; a channel that exists has where it sends, Send a test and Rotate
+ * in the side. Save (and Delete, for a channel that exists) sit in the
+ * sticky action bar under the form (layout PR 7), as on every other form.
  */
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "../../../kit/components/Button";
 import { Card } from "../../../kit/components/Card";
 import { ConfirmDialog } from "../../../kit/components/ConfirmDialog";
@@ -238,8 +239,10 @@ function ChannelEditor({
       )}
     </>
   );
+  /** The form's id: the action bar's Save, outside it, submits it. */
+  const formId = useId();
   // The side column, for a channel that exists: where it sends, and its
-  // actions.
+  // other actions.
   const side =
     channel === null ? null : (
       <Card title="Status">
@@ -278,15 +281,6 @@ function ChannelEditor({
                 Rotate the signing secret
               </Button>
             ) : null}
-            <Button
-              size="sm"
-              variant="danger"
-              disabled={busy}
-              data-testid="channel-delete"
-              onClick={() => setDeleting(true)}
-            >
-              Delete
-            </Button>
           </div>
         ) : null}
         {messages}
@@ -309,6 +303,7 @@ function ChannelEditor({
             />
           )}
           <form
+            id={formId}
             className="form-grid"
             aria-label="Channel"
             onSubmit={(event) => {
@@ -433,24 +428,38 @@ function ChannelEditor({
                 <option value="critical">Critical</option>
               </select>
             </label>
-            {canWrite ? (
-              <div className="form-grid-wide ban-actions">
-                <Button
-                  type="submit"
-                  size="sm"
-                  variant="primary"
-                  disabled={busy}
-                  data-testid="channel-save"
-                >
-                  {channel === null ? "Make the channel" : "Save"}
-                </Button>
-              </div>
-            ) : null}
             {channel === null ? (
               <div className="form-grid-wide">{messages}</div>
             ) : null}
           </form>
         </Card>
+        {canWrite ? (
+          <div className="action-bar">
+            {channel === null ? null : (
+              <Button
+                size="sm"
+                variant="danger"
+                disabled={busy}
+                data-testid="channel-delete"
+                onClick={() => setDeleting(true)}
+              >
+                Delete
+              </Button>
+            )}
+            <div className="action-bar-actions">
+              <Button
+                type="submit"
+                form={formId}
+                size="sm"
+                variant="primary"
+                disabled={busy}
+                data-testid="channel-save"
+              >
+                {channel === null ? "Make the channel" : "Save"}
+              </Button>
+            </div>
+          </div>
+        ) : null}
       </DetailLayout>
       {channel !== null && canWrite ? (
         <ConfirmDialog

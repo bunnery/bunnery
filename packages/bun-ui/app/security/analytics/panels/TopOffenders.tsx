@@ -188,6 +188,7 @@ export function TopOffenders({
                       <Sparkline
                         values={spark}
                         label={`${subject}: refusals by hour`}
+                        variant="bars"
                       />
                     </td>
                     {kind === "ip" ? (

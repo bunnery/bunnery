@@ -1,16 +1,22 @@
 /**
- * The analytics page's charts over time (#933): every bucket of the range is
- * drawn and listed, an empty one at 0, and a lone bucket is drawn visibly.
- * The kit's StackedArea and sparkline with 0, 1, 2, gapped and many points;
- * the traffic chart, the per-rule and top offenders' sparklines and the ban
- * timeline over a range with one busy bucket. Each asserts the marks drawn
- * (a polygon's area, a polyline's distinct x, the heat cells), with
- * controls on the measures themselves.
+ * The analytics page's charts over time (#933, layout PR 7): every bucket
+ * of the range is drawn and listed, an empty one at 0, and a lone bucket is
+ * drawn visibly. The axis helpers; the kit's StackedBars (columns, axes,
+ * the busiest total) and sparkline (line and bars) with 0, 1, 2, gapped and
+ * many points; the traffic chart, the per-rule and top offenders'
+ * sparklines and the ban timeline over a range with one busy bucket. Each
+ * asserts the marks drawn (a column's size, a polyline's distinct x, the
+ * heat cells), with controls on the measures themselves.
  */
 import { describe, expect, it } from "bun:test";
-import { bucketStarts } from "../../../app/kit/charts/chart";
-import { sparkPoints } from "../../../app/kit/charts/sparkPoints";
-import { StackedArea } from "../../../app/kit/charts/StackedArea";
+import {
+  axisTickIndexes,
+  bucketStarts,
+  formatAxisCount,
+  niceTicks,
+} from "../../../app/kit/charts/chart";
+import { sparkBars, sparkPoints } from "../../../app/kit/charts/sparkPoints";
+import { StackedBars } from "../../../app/kit/charts/StackedBars";
 import { rangeBuckets } from "../../../app/security/analytics/api";
 import { expectAbsent } from "../../harness/assert";
 import {
@@ -38,46 +44,54 @@ function vertices(points: string | null): [number, number][] {
     .map((pair) => pair.split(",").map(Number) as [number, number]);
 }
 
-/** A polygon's area (the shoelace formula): 0 for a sliver nothing shows of. */
-function area(points: string | null): number {
-  const v = vertices(points);
-  let twice = 0;
-  for (let i = 0; i < v.length; i++) {
-    const [x1, y1] = v[i]!;
-    const [x2, y2] = v[(i + 1) % v.length]!;
-    twice += x1 * y2 - x2 * y1;
-  }
-  return Math.abs(twice) / 2;
-}
-
 /** How many distinct x a polyline has: under 2, it draws nothing. */
 function distinctX(points: string | null): number {
   return new Set(vertices(points).map(([x]) => x)).size;
 }
 
-/** The series every StackedArea case draws. */
+/** The series every StackedBars case draws. */
 const SERIES = [
   { key: "allow", label: "Allowed", tone: "allow" },
   { key: "block", label: "Blocked", tone: "block" },
 ] as const;
 
-/** Renders a StackedArea; its allowed layer's polygon and the overlay's polyline. */
-function stacked(points: { at: number; values: Record<string, number> }[]) {
+/** A mark's box: a rect's attributes, or a path's extent from its numbers. */
+function boxOf(mark: Element): { x: number; y: number; w: number; h: number } {
+  if (mark.tagName.toLowerCase() === "rect")
+    return {
+      x: Number(mark.getAttribute("x")),
+      y: Number(mark.getAttribute("y")),
+      w: Number(mark.getAttribute("width")),
+      h: Number(mark.getAttribute("height")),
+    };
+  const numbers = (mark.getAttribute("d") ?? "")
+    .match(/-?\d+(?:\.\d+)?/g)!
+    .map(Number);
+  // M x,y+h V y+r Q x,y x+r,y H x+w-r Q x+w,y x+w,y+r V y+h Z
+  const [x, bottom] = [numbers[0], numbers[1]];
+  const yTop = numbers[4];
+  const right = numbers[10];
+  return { x, y: yTop, w: right - x, h: bottom - yTop };
+}
+
+/** Renders a StackedBars; its columns (each a list of its marks), and the svg. */
+function bars(
+  points: { at: number; values: Record<string, number> }[],
+  bucketMs = H,
+) {
   const { container } = render(
-    <StackedArea
+    <StackedBars
       series={SERIES}
       points={points}
+      bucketMs={bucketMs}
       overlay={{ key: "dry", label: "Dry", tone: "dryrun" }}
     />,
   );
   const svg = container.querySelector("svg")!;
   return {
-    allow: svg
-      .querySelector(".chart-area.chart-tone-allow")!
-      .getAttribute("points"),
-    block: svg
-      .querySelector(".chart-area.chart-tone-block")!
-      .getAttribute("points"),
+    columns: [...svg.querySelectorAll(".chart-column")].map((column) => [
+      ...column.querySelectorAll(".chart-bar"),
+    ]),
     overlay:
       svg.querySelector(".chart-overlay")?.getAttribute("points") ?? null,
     svg,
@@ -85,12 +99,40 @@ function stacked(points: { at: number; values: Record<string, number> }[]) {
 }
 
 describe("the measures (controls)", () => {
-  it("a zero-width polygon has no area and a one-point line one x; a real one has both", () => {
-    // The shape the old StackedArea drew for one bucket (#933).
-    expect(area("320.0,4.0 320.0,176.0")).toBe(0);
+  it("a one-point line has one x and a real one two; a path's box is read from its numbers", () => {
+    // The line the old sparkline drew for one bucket (#933).
     expect(distinctX("320.0,4.0 320.0,176.0")).toBe(1);
-    expect(area("4,4 636,4 636,176 4,176")).toBeGreaterThan(0);
     expect(distinctX("4,4 636,4")).toBe(2);
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute(
+      "d",
+      "M10.0,50.0 V24.0 Q10.0,20.0 14.0,20.0 H26.0 Q30.0,20.0 30.0,24.0 V50.0 Z",
+    );
+    expect(boxOf(path)).toEqual({ x: 10, y: 20, w: 20, h: 30 });
+  });
+});
+
+describe("the axis helpers", () => {
+  it("round ticks from 0 past the largest value, at most four steps; an empty axis still has one", () => {
+    expect(niceTicks(0)).toEqual([0, 1]);
+    expect(niceTicks(3)).toEqual([0, 1, 2, 3]);
+    expect(niceTicks(4)).toEqual([0, 1, 2, 3, 4]);
+    expect(niceTicks(15)).toEqual([0, 5, 10, 15]);
+    expect(niceTicks(13_791)).toEqual([0, 5000, 10_000, 15_000]);
+    expect(niceTicks(0.4)).toEqual([0, 1]);
+  });
+
+  it("labels in full under 10,000, compact on an axis that reaches it", () => {
+    expect(formatAxisCount(2500, 5000)).toBe((2500).toLocaleString());
+    expect(formatAxisCount(25_000, 30_000)).toBe(
+      new Intl.NumberFormat(undefined, { notation: "compact" }).format(25_000),
+    );
+  });
+
+  it("labels evenly spaced buckets, never more than asked", () => {
+    expect(axisTickIndexes(25, 6)).toEqual([0, 5, 10, 15, 20]);
+    expect(axisTickIndexes(3, 10)).toEqual([0, 1, 2]);
+    expect(axisTickIndexes(0, 10)).toEqual([]);
   });
 });
 
@@ -123,56 +165,85 @@ describe("bucketStarts and rangeBuckets", () => {
   });
 });
 
-describe("StackedArea", () => {
-  it("draws nothing to stack for no point", () => {
-    const { allow, overlay } = stacked([]);
-    expect(area(allow)).toBe(0);
-    expect(vertices(overlay)).toEqual([]);
+describe("StackedBars", () => {
+  it("draws no column for no point, and still draws its axis", () => {
+    const { columns, svg } = bars([]);
+    expect(columns).toEqual([]);
+    expectAbsent(svg.querySelector(".chart-overlay"), "the overlay line");
+    expect(svg.querySelector(".chart-axis")).toBeTruthy();
   });
 
-  it("draws one bucket across the whole width (#933)", () => {
-    const { allow, block, overlay } = stacked([
+  it("draws one bucket as a visible column, its overlay across the width (#933)", () => {
+    const { columns, overlay, svg } = bars([
       { at: T0, values: { allow: 13_791, block: 4_236, dry: 859 } },
     ]);
-    expect(area(allow)).toBeGreaterThan(0);
-    expect(area(block)).toBeGreaterThan(0);
-    expect(distinctX(allow)).toBe(2);
+    expect(columns).toHaveLength(1);
+    const [allow, block] = columns[0].map(boxOf);
+    expect(allow.w).toBeGreaterThan(0);
+    expect(allow.w).toBeLessThanOrEqual(24);
+    expect(allow.h).toBeGreaterThan(0);
+    expect(block.h).toBeGreaterThan(0);
+    // Stacked: the blocked segment sits on the allowed one.
+    expect(block.y).toBeLessThan(allow.y);
     expect(distinctX(overlay)).toBe(2);
+    expect(svg.querySelector("[data-busiest]")!.textContent).toBe(
+      (18_027).toLocaleString(),
+    );
   });
 
-  it("draws two buckets, each layer from edge to edge", () => {
-    const { allow, overlay } = stacked([
-      { at: T0, values: { allow: 10, dry: 1 } },
-      { at: T0 + H, values: { allow: 4, dry: 2 } },
+  it("rounds only a column's top segment", () => {
+    const { columns } = bars([{ at: T0, values: { allow: 10, block: 5 } }]);
+    expect(columns[0].map((mark) => mark.tagName.toLowerCase())).toEqual([
+      "rect",
+      "path",
     ]);
-    expect(area(allow)).toBeGreaterThan(0);
-    expect(distinctX(overlay)).toBe(2);
   });
 
-  it("a gap's zero bucket takes the stack to the baseline there", () => {
-    const { allow, svg } = stacked([
+  it("a gap's zero bucket draws nothing there; its neighbours draw", () => {
+    const { columns } = bars([
       { at: T0, values: { allow: 10 } },
       { at: T0 + H, values: {} },
-      { at: T0 + 2 * H, values: { allow: 10 } },
+      { at: T0 + 2 * H, values: { allow: 4 } },
     ]);
-    const baseline = Number(
-      svg.querySelector(".chart-axis")!.getAttribute("y1"),
-    );
-    // The top edge: the first three vertices; the middle one is on the baseline.
-    const top = vertices(allow).slice(0, 3);
-    expect(top[1]![1]).toBe(baseline);
-    expect(top[0]![1]).toBeLessThan(baseline);
-    expect(top[2]![1]).toBeLessThan(baseline);
+    expect(columns.map((marks) => marks.length)).toEqual([1, 0, 1]);
+    // The taller column is the busier one.
+    expect(boxOf(columns[0][0]).h).toBeGreaterThan(boxOf(columns[2][0]).h);
   });
 
-  it("draws many buckets, one vertex per bucket on each edge", () => {
+  it("draws many buckets, a column slot and a hover target each, the axes labelled", () => {
     const points = Array.from({ length: 25 }, (_, index) => ({
       at: T0 + index * H,
       values: { allow: index % 3 },
     }));
-    const { allow } = stacked(points);
-    expect(vertices(allow)).toHaveLength(50);
-    expect(area(allow)).toBeGreaterThan(0);
+    const { columns, svg } = bars(points);
+    expect(columns).toHaveLength(25);
+    expect(columns.filter((marks) => marks.length > 0)).toHaveLength(16);
+    const hits = svg.querySelectorAll(".chart-hit");
+    expect(hits).toHaveLength(25);
+    expect(hits[1].querySelector("title")!.textContent).toContain(
+      "1 allowed, 0 blocked; 0 dry",
+    );
+    // The value axis: 0, 1, 2, its gridlines above 0.
+    const ticks = [...svg.querySelectorAll(".chart-tick")].map(
+      (tick) => tick.textContent,
+    );
+    expect(ticks.slice(0, 3)).toEqual(["0", "1", "2"]);
+    expect(svg.querySelectorAll(".chart-grid")).toHaveLength(2);
+    // The time axis: some buckets labelled, never all 25 at this width.
+    const times = ticks.slice(3);
+    expect(times.length).toBeGreaterThan(1);
+    expect(times.length).toBeLessThan(25);
+  });
+});
+
+describe("sparkBars", () => {
+  it("a column per non-zero value, nothing for a 0 or an empty series", () => {
+    const columns = sparkBars([0, 5, 0, 10], 10, 104, 24);
+    expect(columns.map((bar) => bar.index)).toEqual([1, 3]);
+    expect(columns[1].height).toBeGreaterThan(columns[0].height);
+    expect(columns[0].width).toBeGreaterThan(0);
+    expect(sparkBars([], 10, 104, 24)).toEqual([]);
+    expect(sparkBars([0, 0], 0, 104, 24)).toEqual([]);
   });
 });
 
@@ -200,24 +271,27 @@ async function tableRows(chart: HTMLElement): Promise<string[][]> {
 }
 
 describe("the traffic chart", () => {
-  it("one busy hour in a 24-hour range: every hour drawn and listed, the busy one a spike (#933)", async () => {
+  it("one busy hour in a 24-hour range: every hour a slot and a row, the busy one a column with its total (#933)", async () => {
     renderApp();
     const chart = await page().findByTestId("traffic-chart", {}, LOADED);
     const svg = within(chart).getByRole("img").querySelector("svg")!;
-    const allow = svg
-      .querySelector(".chart-tone-allow")!
-      .getAttribute("points");
-    expect(area(allow)).toBeGreaterThan(0);
-    // One vertex a bucket on each edge: the range's 24 or 25 touched hours.
-    const buckets = vertices(allow).length / 2;
+    // A column slot a bucket: the range's 24 or 25 touched hours.
+    const columns = [...svg.querySelectorAll(".chart-column")];
+    const buckets = columns.length;
     expect(buckets === 24 || buckets === 25).toBe(true);
+    const drawn = columns.filter((column) => column.childElementCount > 0);
+    expect(drawn).toHaveLength(1);
+    expect(
+      boxOf(drawn[0].querySelector(".chart-tone-allow")!).h,
+    ).toBeGreaterThan(0);
+    expect(svg.querySelector("[data-busiest]")!.textContent).toBe("15");
     expect(chart.textContent).toContain("15 requests: 12 allowed");
     expect(chart.textContent).toContain(`The busiest hour of ${buckets}:`);
     const rows = await tableRows(chart);
     expect(rows).toHaveLength(buckets);
     const busy = rows.filter((row) => row[1] !== "0");
     expect(busy).toHaveLength(1);
-    expect(busy[0]!.slice(1, 6)).toEqual(["12", "0", "0", "0", "3"]);
+    expect(busy[0].slice(1, 6)).toEqual(["12", "0", "0", "0", "3"]);
   });
 
   it("two hours, and two with a gap between: the gap's hours listed at 0", async () => {
@@ -248,7 +322,7 @@ describe("the traffic chart", () => {
     );
   });
 
-  it("many hours: one row and one vertex each", async () => {
+  it("many hours: one row and one column slot each", async () => {
     renderApp({
       routes: analyticsRoutes({
         series: {
@@ -262,15 +336,16 @@ describe("the traffic chart", () => {
     });
     const chart = await page().findByTestId("traffic-chart", {}, LOADED);
     const svg = within(chart).getByRole("img").querySelector("svg")!;
-    const buckets =
-      vertices(svg.querySelector(".chart-tone-allow")!.getAttribute("points"))
-        .length / 2;
+    const columns = [...svg.querySelectorAll(".chart-column")];
+    expect(
+      columns.filter((column) => column.childElementCount > 0),
+    ).toHaveLength(20);
     const rows = await tableRows(chart);
-    expect(rows).toHaveLength(buckets);
+    expect(rows).toHaveLength(columns.length);
     expect(rows.filter((row) => row[1] !== "0")).toHaveLength(20);
   });
 
-  it("a range one bucket wide draws its one bucket as a band", async () => {
+  it("a range one bucket wide draws its one bucket as a visible column", async () => {
     renderApp({
       path: `/?range=${T0}-${T0 + 60_000}`,
       routes: analyticsRoutes({
@@ -279,11 +354,11 @@ describe("the traffic chart", () => {
     });
     const chart = await page().findByTestId("traffic-chart", {}, LOADED);
     const svg = within(chart).getByRole("img").querySelector("svg")!;
-    const allow = svg
-      .querySelector(".chart-tone-allow")!
-      .getAttribute("points");
-    expect(area(allow)).toBeGreaterThan(0);
-    expect(distinctX(allow)).toBe(2);
+    const columns = svg.querySelectorAll(".chart-column");
+    expect(columns).toHaveLength(1);
+    const box = boxOf(columns[0].querySelector(".chart-tone-allow")!);
+    expect(box.w).toBeGreaterThan(0);
+    expect(box.h).toBeGreaterThan(0);
     expect(await tableRows(chart)).toHaveLength(1);
   });
 
@@ -299,7 +374,7 @@ describe("the traffic chart", () => {
 });
 
 describe("the sparklines and the ban timeline", () => {
-  it("a rule's trend over one busy hour is a line over every hour of the range", async () => {
+  it("a rule's trend over one busy hour is one column, in that hour's slot of the range (layout PR 7)", async () => {
     renderApp({
       routes: analyticsRoutes({
         series: {
@@ -311,21 +386,27 @@ describe("the sparklines and the ban timeline", () => {
       }),
     });
     const panel = await page().findByTestId("panel-rules", {}, LOADED);
-    const line = (
-      await within(panel).findByRole(
-        "img",
-        { name: "rule:a: hits over the range" },
-        LOADED,
-      )
-    )
-      .querySelector(".sparkline-primary")!
-      .getAttribute("points");
-    const count = vertices(line).length;
-    expect(count === 24 || count === 25).toBe(true);
-    expect(distinctX(line)).toBe(count);
+    const spark = await within(panel).findByRole(
+      "img",
+      { name: "rule:a: hits over the range" },
+      LOADED,
+    );
+    const columns = [...spark.querySelectorAll(".sparkline-bar")];
+    expect(columns).toHaveLength(1);
+    expectAbsent(spark.querySelector(".sparkline-primary"), "a line");
+    // A slot each for the range's 24 or 25 hours, the column in T0's: the
+    // third from the newest (T0 is two hours before this one).
+    const width = Number(spark.getAttribute("width"));
+    // A column is its slot less a 1 px gap.
+    const slots = Math.round(
+      (width - 4) / (Number(columns[0].getAttribute("width")) + 1),
+    );
+    expect(slots === 24 || slots === 25).toBe(true);
+    const x = Number(columns[0].getAttribute("x"));
+    expect(Math.round((x - 2) / ((width - 4) / slots))).toBe(slots - 3);
   });
 
-  it("an offender's refusals by hour, one busy hour, over every hour of the range", async () => {
+  it("an offender's refusals by hour, one busy hour: one full-height column in that hour's slot", async () => {
     renderApp({
       routes: analyticsRoutes({
         series: {
@@ -347,16 +428,14 @@ describe("the sparklines and the ban timeline", () => {
       LOADED,
     );
     await within(panel).findByText("203.0.113.7", {}, LOADED);
-    const read = () =>
-      vertices(
-        spark.querySelector(".sparkline-primary")!.getAttribute("points"),
-      );
-    await waitFor(() => expect(read().length).toBeGreaterThan(1), LOADED);
-    const count = read().length;
-    expect(count === 24 || count === 25).toBe(true);
-    // One peak: the busy hour at the top, every other on the baseline.
-    const ys = read().map(([, y]) => y);
-    expect(ys.filter((y) => y === Math.min(...ys))).toHaveLength(1);
+    const read = () => [...spark.querySelectorAll(".sparkline-bar")];
+    await waitFor(() => expect(read()).toHaveLength(1), LOADED);
+    const column = read()[0];
+    // The busiest value reaches the top of the box (2 px padding each side).
+    expect(Number(column.getAttribute("y"))).toBe(2);
+    expect(Number(column.getAttribute("height"))).toBe(
+      Number(spark.getAttribute("height")) - 4,
+    );
   });
 
   it("the ban timeline has a cell and a row for every hour, the busy one shaded", async () => {
@@ -374,7 +453,7 @@ describe("the sparklines and the ban timeline", () => {
     });
     const chart = await page().findByTestId("bans-chart", {}, LOADED);
     const strips = within(chart).getByRole("img").querySelectorAll("svg");
-    const made = [...strips[0]!.querySelectorAll("rect")];
+    const made = [...strips[0].querySelectorAll("rect")];
     expect(made.length === 24 || made.length === 25).toBe(true);
     expect(
       made.filter((cell) => !cell.classList.contains("heat-0")),
@@ -382,7 +461,7 @@ describe("the sparklines and the ban timeline", () => {
     const rows = await tableRows(chart);
     expect(rows).toHaveLength(made.length);
     expect(rows.filter((row) => row[1] !== "0")).toEqual([
-      [rows.find((row) => row[1] !== "0")![0]!, "2", "1"],
+      [rows.find((row) => row[1] !== "0")![0], "2", "1"],
     ]);
   });
 });

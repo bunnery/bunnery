@@ -68,12 +68,6 @@
   stroke-width: 1;
 }
 
-.chart-area {
-  fill: var(--chart-color);
-  stroke: var(--surface);
-  stroke-width: 0.5;
-}
-
 .chart-overlay {
   fill: none;
   stroke: var(--chart-color);
@@ -83,6 +77,54 @@
 
 .chart-bar {
   fill: var(--chart-color);
+}
+
+/* StackedBars (layout PR 7): drawn in real pixels, so the SVG takes the
+   width it was drawn for and the box clips nothing. The segments and the
+   columns are apart by a 2 px surface gap: each mark's 1 px surface stroke,
+   painted under its fill's edge. */
+.chart-bars {
+  width: 100%;
+  min-width: 0;
+}
+
+.chart-svg-axes {
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.chart-bars .chart-bar {
+  stroke: var(--surface);
+  stroke-width: 2;
+  paint-order: stroke;
+}
+
+.chart-grid {
+  stroke: var(--border);
+  stroke-width: 1;
+  shape-rendering: crispEdges;
+}
+
+.chart-tick,
+.chart-label {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  fill: var(--text-muted);
+}
+
+.chart-label {
+  font-weight: 600;
+  fill: var(--text);
+}
+
+.chart-hit {
+  fill: transparent;
+}
+
+.chart-hit:hover {
+  fill: var(--text);
+  fill-opacity: 0.06;
 }
 
 .chart-tone-allow {
