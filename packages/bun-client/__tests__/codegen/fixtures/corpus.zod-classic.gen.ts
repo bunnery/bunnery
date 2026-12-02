@@ -4,7 +4,7 @@
  * lazily: `createClient<Routes>({ schemas: () => import("<this module>") })`.
  * Do not edit; regenerate it, and run the same command with `--check` in CI.
  *
- * typesHash: d76bb040a5195d54
+ * typesHash: b0c383d71b5a1d45
  *
  * Not checked:
  * - components.schemas.Pet allOf[1].notString: `not` cannot be checked; not checked
@@ -19,6 +19,23 @@ import type { Routes } from "./corpus.gen";
 
 export const _2fa: z.ZodType = z.boolean();
 
+export const Index: z.ZodType = z.record(
+  z.string(),
+  z.lazy(() => Index),
+);
+
+export const Json: z.ZodType = z.union([
+  z.string(),
+  z.number(),
+  z.boolean(),
+  z.null(),
+  z.array(z.lazy(() => Json)),
+  z.record(
+    z.string(),
+    z.lazy(() => Json),
+  ),
+]);
+
 export const Tree: z.ZodType = z.looseObject({
   id: z.string(),
   children: z.array(z.lazy(() => Tree)),
@@ -29,6 +46,8 @@ export const Tree: z.ZodType = z.looseObject({
 export const Meta: z.ZodType = z.looseObject({
   owner: z.optional(Tree),
   labels: z.optional(z.record(z.string(), z.string())),
+  extra: z.optional(Json),
+  subtrees: z.optional(z.record(z.string(), Tree)),
 });
 
 export const Named: z.ZodType = z.looseObject({

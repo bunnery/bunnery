@@ -4,7 +4,7 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: d76bb040a5195d54
+ * typesHash: b0c383d71b5a1d45
  *
  * Warnings:
  * - GET /nothing: no response is declared; typed `{ 200: unknown }`
@@ -23,13 +23,33 @@ import type { RouteManifest } from "@kingsleyweb/bun-client";
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@kingsleyweb/bun-client/persist`).
  */
-export const typesHash = "d76bb040a5195d54";
+export const typesHash = "b0c383d71b5a1d45";
 
 export type _2fa = boolean;
+
+/** A map of itself (#902). */
+export interface Index {
+  [key: string]: Index;
+}
+
+/** Any JSON value, as zod's `z.json()` emits it (#902). */
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | Json[]
+  | {
+      [key: string]: Json;
+    };
 
 export interface Meta {
   owner?: Tree;
   labels?: Record<string, string>;
+  extra?: Json;
+  subtrees?: {
+    [key: string]: Tree;
+  };
 }
 
 export interface Named {

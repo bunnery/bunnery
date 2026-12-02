@@ -331,7 +331,9 @@ export interface JobFlow {
   children: JobRef[];
   pending: number;
   values: Record<string, unknown>;
-  failures: Record<string, Error>;
+  failures: {
+    [key: string]: Error;
+  };
   recorded: boolean;
 }
 
