@@ -162,7 +162,8 @@ describe("ErrorView", () => {
 describe("Sparkline", () => {
   it("scales points into the box, oldest on the left, highest at the top", () => {
     expect(sparkPoints([0, 10], 10, 104, 24)).toBe("2.0,22.0 102.0,2.0");
-    expect(sparkPoints([5], 10, 104, 24)).toBe("52.0,12.0");
+    // One value is a level line across the box: one point draws nothing (#933).
+    expect(sparkPoints([5], 10, 104, 24)).toBe("2.0,12.0 102.0,12.0");
     expect(sparkPoints([], 10, 104, 24)).toBe("");
     expect(sparkPoints([0, 0], 0, 104, 24)).toBe("2.0,22.0 102.0,22.0");
   });

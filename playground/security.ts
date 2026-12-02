@@ -46,6 +46,7 @@ import { connectAgent } from "@kingsleyweb/bun-security/agent";
 import type { SecurityAgent } from "@kingsleyweb/bun-security/agent";
 import {
   analyticsHook,
+  analyticsMaintenance,
   analyticsSignalHook,
   createAnalyticsRecorder,
   createEventRing,
@@ -176,9 +177,9 @@ export interface SecurityDemo {
   readonly emails: () => readonly DemoEmail[];
   /** Runs one tick of the loop now (whatever the interval). */
   readonly tick: () => Promise<void>;
-  /** Starts the loop's timer (no-op at interval 0). */
+  /** Starts the loop's timer (no-op at interval 0) and the analytics rollups (every minute). */
   readonly start: () => void;
-  /** Stops the loop, the agents, the engines and the control plane, and removes the data. */
+  /** Stops the loop, the rollups, the agents, the engines and the control plane, and removes the data. */
   readonly stop: () => Promise<void>;
 }
 
@@ -398,8 +399,12 @@ export async function mountSecurityDemo(
   const bundleKey = generateKeyPairSync("ed25519");
   const auditKey = generateKeyPairSync("ed25519");
   const emails: DemoEmail[] = [];
+  const store = memoryStore();
+  // The rollups: without them the hour and day tiers stay empty, and the
+  // analytics page's 24-hour range shows this hour alone (#933).
+  const maintenance = analyticsMaintenance(store, { interval: "1m" });
   const api = createSecurityApi({
-    store: memoryStore(),
+    store,
     authenticate: (req) => {
       const id = req.request.headers.get(OPERATOR_HEADER) ?? "playground";
       return { id, name: id === "playground" ? "Playground" : "Reviewer" };
@@ -926,11 +931,15 @@ export async function mountSecurityDemo(
     figures: () => figures,
     emails: () => emails,
     tick,
-    start: schedule,
+    start: () => {
+      maintenance.start();
+      schedule();
+    },
     stop: async () => {
       stopped = true;
       if (timer !== undefined) clearTimeout(timer);
       await running;
+      await maintenance.stop();
       for (const instance of instances) {
         await instance.agent.close();
         instance.security.close();

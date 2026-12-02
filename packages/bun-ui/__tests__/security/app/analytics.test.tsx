@@ -180,7 +180,9 @@ describe("accessible charts", () => {
     expect(chart.textContent).toContain("3 blocked");
     fireEvent.click(within(chart).getByRole("button", { name: "Table" }));
     const table = await within(chart).findByRole("table", {}, LOADED);
-    expect(within(table).getAllByRole("row")).toHaveLength(2);
+    // A row for each hour the 24-hour range touches, the empty ones at 0 (#933).
+    const rows = within(table).getAllByRole("row").length - 1;
+    expect(rows === 24 || rows === 25).toBe(true);
     expect(table.textContent).toContain("Blocked");
     // The control: the image is gone while the table shows.
     expectAbsent(within(chart).queryByRole("img"), "the chart image");
@@ -336,18 +338,24 @@ describe("a panel's read keeps to itself", () => {
 });
 
 describe("reading the current hour", () => {
-  it("a range into the current hour reads it at the minute tier, the closed hours (and days) at theirs", () => {
+  it("a range into the current hour reads it and the hour before at the minute tier, the older hours (and days) at theirs", () => {
     const H = 3_600_000;
     const now = 10 * 24 * H + 5 * H + 1_234;
-    const hour = 10 * 24 * H + 5 * H;
+    // The last closed hour (and day) is not rolled up until its grace and the next pass (#933).
+    const hour = 10 * 24 * H + 4 * H;
     expect(segments(now - 24 * H, now, "hour", now)).toEqual([
       { from: now - 24 * H, to: hour, tier: "hour" },
       { from: hour, to: now, tier: "minute" },
     ]);
     expect(segments(now - 30 * 24 * H, now, "day", now)).toEqual([
-      { from: now - 30 * 24 * H, to: 10 * 24 * H, tier: "day" },
-      { from: 10 * 24 * H, to: hour, tier: "hour" },
+      { from: now - 30 * 24 * H, to: 9 * 24 * H, tier: "day" },
+      { from: 9 * 24 * H, to: hour, tier: "hour" },
       { from: hour, to: now, tier: "minute" },
+    ]);
+    // A range ending inside the last closed hour reads that part at the minute tier.
+    expect(segments(now - 24 * H, hour + 30 * 60_000, "hour", now)).toEqual([
+      { from: now - 24 * H, to: hour, tier: "hour" },
+      { from: hour, to: hour + 30 * 60_000, tier: "minute" },
     ]);
     // The controls: a range ending before this hour is read whole at its tier; a minute range as it is.
     expect(segments(0, 2 * H, "hour", now)).toEqual([

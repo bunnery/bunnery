@@ -1,7 +1,11 @@
 /**
  * Series stacked over time (PR-U2), drawn in SVG: each point's values add
  * up, bottom to top in series order. A dashed `overlay` series (a dry run's
- * would-block) is drawn as a line on top, not stacked.
+ * would-block) is drawn as a line on top, not stacked. A lone point is drawn
+ * across the whole width, as the one bucket the range holds (#933: placed
+ * at one x, every layer had no width and nothing showed). The caller passes
+ * every bucket of its range, an empty one at 0 (`bucketStarts`), so a gap
+ * reads as a gap rather than as a slope across it.
  */
 import type { ChartSeries } from "./chart";
 
@@ -33,11 +37,13 @@ const PAD = 4;
 /** See the module's description. */
 export function StackedArea({
   series,
-  points,
+  points: given,
   overlay,
   width = 640,
   height = 180,
 }: StackedAreaProps) {
+  // One point is drawn as two, at either edge: a band, not a zero-width sliver.
+  const points = given.length === 1 ? [given[0]!, given[0]!] : given;
   const totals = points.map((point) =>
     series.reduce((sum, item) => sum + (point.values[item.key] ?? 0), 0),
   );

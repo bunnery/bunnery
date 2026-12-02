@@ -1,14 +1,16 @@
 /**
  * Per-rule hits (ui.md §7, PR-U2): each rule's hits, blocks, dry-run
- * would-blocks and false-positive reports, sortable, with its trend. A rule
- * id naming an account comes redacted for a viewer (the server's).
+ * would-blocks and false-positive reports, sortable, with its trend over
+ * every bucket of the range (one with no hit at 0, #933). A rule id naming
+ * an account comes redacted for a viewer (the server's).
  */
 import { useState } from "react";
 import { Table } from "../../../kit/components/Table";
 import { formatCount } from "../../../kit/charts/chart";
 import { Sparkline } from "../../../kit/charts/Sparkline";
-import { readSeries, readTop } from "../api";
+import { rangeBuckets, readSeries, readTop } from "../api";
 import { REFUSING } from "../actions";
+import { useAnalyticsView } from "../context";
 import { Panel } from "../Panel";
 import { usePanelQuery } from "../usePanelQuery";
 
@@ -35,6 +37,7 @@ const COLUMNS: readonly [SortKey, string][] = [
 
 /** See the module's description. */
 export function RuleHits() {
+  const { range } = useAnalyticsView();
   const series = usePanelQuery("rules.series", (c) => readSeries(c, "rules"));
   const reports = usePanelQuery("rules.fp", (c) =>
     readTop(c, "rules.false-positive", {}, 100),
@@ -75,9 +78,12 @@ export function RuleHits() {
         }
         for (const report of reports.data!.rows)
           of(report.dims.rule ?? "(none)").falsePositives += report.value;
-        const buckets = [
-          ...new Set(series.data!.points.map((point) => point.at)),
-        ].sort((a, b) => a - b);
+        const buckets = rangeBuckets(
+          range,
+          series.data!.tier,
+          series.dataUpdatedAt,
+          series.data!.points.map((point) => point.at),
+        );
         const sorted = [...rows.values()].sort(
           (a, b) => b[sort] - a[sort] || a.rule.localeCompare(b.rule),
         );

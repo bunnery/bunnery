@@ -7,6 +7,7 @@
 import type { Routes } from "../api/routes.gen";
 import type { SecurityClient } from "../api/client";
 import type { AnalyticsRange, Tier } from "./range";
+import { bucketStarts } from "../../kit/charts/chart";
 import { rangeBounds } from "../../kit/range";
 import { dataOf } from "../api/client";
 import { TIER_MS, tierOf } from "./range";
@@ -62,6 +63,25 @@ export function window(range: AnalyticsRange, now = Date.now()) {
   return { ...rangeBounds(range, now), tier: tierOf(range, now) };
 }
 
+/**
+ * The buckets a chart of `range` at `tier` draws, oldest first: every
+ * bucket of the range's bounds at `now` (the read's time, so they are the
+ * read's), and any other a point names (`seen`: a read made a moment
+ * later). A chart gives each one with no point the value 0 (#933: the
+ * series is sparse, one point per bucket with counts).
+ */
+export function rangeBuckets(
+  range: AnalyticsRange,
+  tier: Tier,
+  now: number,
+  seen: Iterable<number> = [],
+): number[] {
+  const { from, to } = rangeBounds(range, now);
+  const starts = new Set(bucketStarts(from, to, TIER_MS[tier]));
+  for (const at of seen) starts.add(at);
+  return [...starts].sort((a, b) => a - b);
+}
+
 /** A part of a range read at one tier. */
 export interface Segment {
   /** Its start, epoch ms. */
@@ -74,10 +94,13 @@ export interface Segment {
 
 /**
  * The parts a range is read in. A coarse tier holds a bucket only once it
- * has ended and the rollup ran (README §8.3), so the part of a range inside
- * the current hour (and day) is read at the finer tiers that hold it: a
- * 24-hour range is its closed hours at the hour tier and this hour at the
- * minute tier.
+ * has ended and the rollup ran (README §8.3), and a rollup takes a bucket
+ * only after its grace, at its next pass (`analyticsMaintenance`: 5 minutes
+ * each by default). So the part of a range inside the current hour **and
+ * the hour before** (and the current day and the day before) is read at the
+ * finer tiers that hold it: a 24-hour range is its hours up to the last one
+ * closed at the hour tier, and the last closed hour and this one at the
+ * minute tier (#933: the last closed hour read empty until its rollup).
  */
 export function segments(
   from: number,
@@ -86,8 +109,8 @@ export function segments(
   now = Date.now(),
 ): Segment[] {
   if (tier === "minute") return [{ from, to, tier }];
-  const hour = Math.floor(now / TIER_MS.hour) * TIER_MS.hour;
-  const day = Math.floor(now / TIER_MS.day) * TIER_MS.day;
+  const hour = Math.floor(now / TIER_MS.hour) * TIER_MS.hour - TIER_MS.hour;
+  const day = Math.floor(now / TIER_MS.day) * TIER_MS.day - TIER_MS.day;
   const cuts: Segment[] = [];
   let start = from;
   const push = (end: number, at: Tier) => {
