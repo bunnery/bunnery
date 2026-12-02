@@ -92,8 +92,8 @@ call it and throws a `ConfigError` for anything unusable.
 | `unauthorized` | `{ redirectTo, returnParam?, statuses? }` | off | Sends the browser to a sign-in page (or any page) when the caller is not authorized, instead of leaving it on screens that report a 401. `redirectTo` is a path (`"/login"`) or an `http(s)` URL; `returnParam` (`"returnTo"`; `false` for none) carries the page the user was on; `statuses` is `[401]`, add `403` to redirect on that too. See [Sending the browser to sign in](#sending-the-browser-to-sign-in). |
 | `middleware` | `RouterHandler[]` | `[]` | Runs before `authorize` on the `GET`/`HEAD` requests the UI answers. An error it raises goes to the host's error handling. |
 | `theme` | `"system" \| "light" \| "dark" \| { mode?, light?, dark? }` | `"system"` | The initial colour scheme, or an object that also sets colours by token: `{ mode: "system", light: { accent: "#0f766e" }, dark: { accent: "#2dd4bf" } }`. Values are `#rgb` or `#rrggbb`; a pair below WCAG AA is a startup warning. See [Colour themes](../README.md#colour-themes). |
-| `layout` | `{ align?, scope?, maxWidth? }` | centred, `"content"`, 1400 | Where the content sits on a screen wider than `maxWidth`: `align` `"center"`, `"left"` (the layout before 3.3.0) or `"right"`; `scope` `"content"` (the screen moves, the side nav stays at the edge) or `"page"` (the nav and the screen move together); `maxWidth` in CSS pixels, at least 320. See [Layout](../README.md#layout). |
-| `shell` | `"full" \| "tabs" \| "none"` | `"full"` | How much of its own frame the UI draws: `"full"` the header and side nav; `"tabs"` a compact bar of the sections and the live status; `"none"` the screen alone, for a page whose own menu is the nav (built from `JOBS_SECTIONS`). The keyboard shortcuts work in every mode. See [Frame and sections](../README.md#frame-and-sections). |
+| `layout` | `{ align?, scope?, maxWidth?, density? }` | centred, `"content"`, 1400, `"compact"` | Where the content sits on a screen wider than `maxWidth`: `align` `"center"`, `"left"` (the layout before 3.3.0) or `"right"`; `scope` `"content"` (the screen moves, the side nav stays at the edge) or `"page"` (the nav and the screen move together); `maxWidth` in CSS pixels, at least 320; `density` `"compact"` (32px table rows) or `"comfortable"` (40px). See [Layout](../README.md#layout). |
+| `shell` | `"full" \| "tabs" \| "none"` | `"full"` | How much of its own frame the UI draws: `"full"` the header and side nav (a rail from 768 to 1279px, a drawer behind a menu button below 768px); `"tabs"` a compact bar of the sections and the live status; `"none"` the screen alone, for a page whose own menu is the nav (built from `JOBS_SECTIONS`). The keyboard shortcuts work in every mode. See [Frame and sections](../README.md#frame-and-sections). |
 | `dev` | `boolean` | unset | Unset: serve `dist/jobs/` if it is there, otherwise build in memory on the first request (once per process, logged once). `true`: always build from `app/jobs/` (in the repo only: the package does not ship it). `false`: require `dist/jobs/`, or `jobsUi()` throws. |
 | `logger` | `LoggerLike` | console | Anything that bun-common's `resolveLogger` accepts. |
 
@@ -1108,6 +1108,12 @@ page's content area (`apiBase, basePath`, plus the kit's options: `shell`,
 `onUnauthorized`). See [Mounting a UI in your
 page](../README.md#mounting-a-ui-in-your-page); `jobsUiMountTags(ui)` gives
 the tags for a page without a bundler.
+
+With `shell: "full"`, the UI's side nav follows the window's width, not
+your area's: an icon rail (56px) from 768 to 1279px, and below 768px a
+drawer behind a menu button in the UI's header, drawn over your whole page
+with a backdrop while open. The default `shell: "none"` draws no nav. See
+[Frame and sections](../README.md#frame-and-sections).
 
 ### Styling it when mounted
 

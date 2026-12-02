@@ -30,6 +30,7 @@ export type {
 export type { JobsUiConfig, JobsUiSections, UiTheme } from "./browser/config";
 export type {
   UiAlign,
+  UiDensity,
   UiColorToken,
   UiLayout,
   UiLayoutOptions,

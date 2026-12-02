@@ -81,9 +81,30 @@ code {
   align-items: center;
   gap: var(--space-2) var(--space-4);
   min-height: var(--header-height);
-  padding: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--gutter);
   background: var(--surface);
   border-bottom: 1px solid var(--border);
+}
+
+/* The menu button opens the nav drawer, on a phone only ("Nav: rail and drawer"). */
+.app-menu-button {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin-left: calc(-1 * var(--space-2));
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.app-menu-button:hover {
+  background: var(--surface-2);
 }
 
 .app-brand {
@@ -116,6 +137,10 @@ code {
 
 .app-nav {
   flex: 0 0 var(--nav-width);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
   padding: var(--space-4) var(--space-2);
   border-right: 1px solid var(--border);
   background: var(--surface);
@@ -131,12 +156,64 @@ code {
 }
 
 .app-nav-link {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-sm);
   color: var(--text);
   text-decoration: none;
   white-space: nowrap;
+}
+
+.app-nav-icon {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.app-nav-link[aria-current="page"] .app-nav-icon {
+  color: inherit;
+}
+
+.app-nav-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The rail's expand toggle, at the nav's top; shown on the rail only. */
+.app-nav-expand {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.app-nav-expand:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+/* The UI's header tools, at the drawer's top on a phone. */
+.app-nav-tools {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-3);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.app-nav-backdrop {
+  display: none;
 }
 
 .app-nav .app-nav-sub {
@@ -161,7 +238,7 @@ code {
 .app-main {
   flex: 1;
   min-width: 0;
-  padding: var(--space-5);
+  padding: var(--gutter);
 }
 
 .app-main:focus {
@@ -235,9 +312,79 @@ code {
   margin-inline: auto;
 }
 
+/* A form or a single record: a readable measure, never wider than the cap. */
+.screen--narrow {
+  max-width: min(720px, var(--content-max-width));
+}
+
+/* A wide table or a chart wall: the whole main area, whatever the cap. */
+.screen--full {
+  max-width: none;
+}
+
 .screen-title {
   margin: 0;
   font-size: var(--text-xl);
+}
+
+/* ---- Grid: twelve columns; a cell takes a span-N class (12 without) ----
+   Dense flow fills a gap a wide cell left with a later narrow one. Below
+   1024 px the wide spans (6, 8, 9) fill the row and the narrow ones (3, 4)
+   take half; below 768 px every cell fills the row. */
+.grid-12 {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-flow: row dense;
+  gap: var(--space-4);
+}
+
+.grid-12 > * {
+  grid-column: span 12;
+  min-width: 0;
+}
+
+.grid-12 > .span-3 {
+  grid-column: span 3;
+}
+
+.grid-12 > .span-4 {
+  grid-column: span 4;
+}
+
+.grid-12 > .span-6 {
+  grid-column: span 6;
+}
+
+.grid-12 > .span-8 {
+  grid-column: span 8;
+}
+
+.grid-12 > .span-9 {
+  grid-column: span 9;
+}
+
+.grid-12 > .span-12 {
+  grid-column: span 12;
+}
+
+@media (max-width: 1023.98px) {
+  .grid-12 > .span-6,
+  .grid-12 > .span-8,
+  .grid-12 > .span-9 {
+    grid-column: span 12;
+  }
+
+  .grid-12 > .span-3,
+  .grid-12 > .span-4 {
+    grid-column: span 6;
+  }
+}
+
+@media (max-width: 767.98px) {
+  .grid-12 > .span-3,
+  .grid-12 > .span-4 {
+    grid-column: span 12;
+  }
 }
 
 .bootstrap-screen {
@@ -290,22 +437,27 @@ code {
 
 :root[data-layout-scope="page"] .app-header {
   padding-inline: max(
-    var(--space-4),
-    calc((100% - var(--page-max-width)) / 2 + var(--space-4))
+    var(--gutter),
+    calc((100% - var(--page-max-width)) / 2 + var(--gutter))
   );
 }
 
 :root[data-layout-scope="page"][data-align="left"] .app-header {
-  padding-inline: var(--space-4)
-    max(var(--space-4), calc(100% - var(--page-max-width) + var(--space-4)));
+  padding-inline: var(--gutter)
+    max(var(--gutter), calc(100% - var(--page-max-width) + var(--gutter)));
 }
 
 :root[data-layout-scope="page"][data-align="right"] .app-header {
   padding-inline: max(
-      var(--space-4),
-      calc(100% - var(--page-max-width) + var(--space-4))
+      var(--gutter),
+      calc(100% - var(--page-max-width) + var(--gutter))
     )
-    var(--space-4);
+    var(--gutter);
+}
+
+/* ---- Density: the `layout` option's, as each table row's height ---- */
+:root[data-density="comfortable"] {
+  --row-height: 40px;
 }
 
 /* ---- Components ---- */
@@ -508,7 +660,9 @@ code {
 
 .table th,
 .table td {
-  padding: var(--space-2) var(--space-3);
+  /* A minimum: a cell holding a button grows its row. */
+  height: var(--row-height);
+  padding: var(--space-1) var(--space-3);
   border-bottom: 1px solid var(--border);
   text-align: left;
   vertical-align: middle;
@@ -858,50 +1012,122 @@ code {
   background: var(--border);
 }
 
-/* ---- Narrow screens: the nav becomes a scrolling row under the header ---- */
-@media (max-width: 720px) {
-  .app-body {
-    flex-direction: column;
+/* ---- Nav: rail and drawer (app/kit/components/AppNav.tsx) ----
+   1280 px and up: the full nav. 768 to 1279: an icon rail, the labels
+   kept for screen readers and as tooltips, the foot's toggle widening it.
+   Below 768: a drawer behind the header's menu button, over the page. */
+@media (min-width: 768px) and (max-width: 1279.98px) {
+  :root {
+    --nav-width: var(--nav-rail-width);
   }
 
   .app-nav {
-    flex: none;
-    padding: var(--space-2);
-    border-right: 0;
-    border-bottom: 1px solid var(--border);
-    overflow-x: auto;
+    align-items: center;
+    padding-inline: var(--space-1);
   }
 
-  .app-nav ul {
-    flex-direction: row;
+  .app-nav-expand {
+    display: inline-flex;
   }
 
-  /* A parent and its children sit on the one row. */
-  .app-nav li {
-    display: flex;
-    gap: var(--space-1);
+  .app-nav:not([data-expanded="true"]) .app-nav-link {
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
   }
 
-  .app-nav .app-nav-sub {
-    margin-top: 0;
-    padding-left: 0;
+  .app-nav:not([data-expanded="true"]) .app-nav-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
   }
 
-  .app-main {
-    padding: var(--space-4);
+  /* The rail shows the top level; expanded, the sub-entries too. */
+  .app-nav:not([data-expanded="true"]) .app-nav-sub {
+    display: none;
   }
 
+  .app-nav[data-expanded="true"] {
+    flex-basis: 200px;
+    align-items: stretch;
+    padding-inline: var(--space-2);
+  }
+
+  .app-nav[data-expanded="true"] .app-nav-expand {
+    align-self: flex-end;
+  }
+}
+
+@media (max-width: 767.98px) {
   .app-header {
-    position: static;
-    padding: var(--space-2) var(--space-4);
+    flex-wrap: nowrap;
+    gap: var(--space-2);
+    height: var(--header-height);
+    padding-block: 0;
   }
 
-  .app-header-end {
-    margin-left: 0;
-    width: 100%;
-    justify-content: space-between;
+  .app-menu-button {
+    display: inline-flex;
   }
 
+  .app-brand {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .app-nav {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 20;
+    width: min(300px, 85vw);
+    padding: var(--space-4) var(--space-3);
+    overflow-y: auto;
+    border-right: 1px solid var(--border);
+    box-shadow: var(--shadow);
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition:
+      transform 160ms ease-out,
+      visibility 0s linear 160ms;
+  }
+
+  .app-nav[data-open="true"] {
+    transform: none;
+    visibility: visible;
+    transition: transform 160ms ease-out;
+  }
+
+  .app-nav-link {
+    min-height: 44px;
+  }
+
+  .app-nav-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 19;
+    background: rgb(16 24 40 / 40%);
+  }
+}
+
+@media (max-width: 767.98px) and (prefers-reduced-motion: reduce) {
+  .app-nav,
+  .app-nav[data-open="true"] {
+    transition: none;
+  }
+}
+
+/* ---- Narrow screens ---- */
+@media (max-width: 720px) {
   .live-status {
     min-width: 0;
     overflow: hidden;

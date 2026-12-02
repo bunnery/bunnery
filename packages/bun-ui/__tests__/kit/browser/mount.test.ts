@@ -57,6 +57,7 @@ describe("resolveMountLayout", () => {
       align: "left",
       scope: "content",
       maxWidth: "none",
+      density: "compact",
     });
     expect(Object.isFrozen(DEFAULT_MOUNT_LAYOUT)).toBe(true);
     expect(resolveMountLayout()).toEqual({ ...DEFAULT_MOUNT_LAYOUT });
@@ -68,12 +69,21 @@ describe("resolveMountLayout", () => {
       align: "center",
       scope: "content",
       maxWidth: "none",
+      density: "compact",
     });
     expect(resolveMountLayout({ maxWidth: 960, scope: "page" })).toEqual({
       align: "left",
       scope: "page",
       maxWidth: 960,
+      density: "compact",
     });
+  });
+
+  it('takes a density, "compact" by default', () => {
+    expect(resolveMountLayout({ density: "comfortable" }).density).toBe(
+      "comfortable",
+    );
+    expect(resolveMountLayout({ align: "center" }).density).toBe("compact");
   });
 
   it("refuses what the shell's layout option refuses, naming the field", () => {
@@ -83,6 +93,8 @@ describe("resolveMountLayout", () => {
       [{ maxWidth: 100 }, "layout.maxWidth"],
       [{ maxWidth: 960.5 }, "layout.maxWidth"],
       [{ maxWidth: "auto" }, "layout.maxWidth"],
+      [{ density: "cosy" }, "layout.density"],
+      [{ density: 40 }, "layout.density"],
       [null, "layout must be an object"],
       ["wide", "layout must be an object"],
     ];

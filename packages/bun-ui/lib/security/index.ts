@@ -23,6 +23,7 @@ export type { SecurityUiConfig } from "./browser/config";
 export { SECURITY_UI_CONFIG_ELEMENT_ID } from "./browser/config";
 export type {
   UiAlign,
+  UiDensity,
   UiColorToken,
   UiLayout,
   UiLayoutOptions,

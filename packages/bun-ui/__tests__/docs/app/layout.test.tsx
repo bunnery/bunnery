@@ -31,16 +31,22 @@ describe("parseDocsUiConfig: layout", () => {
       align: "center",
       scope: "content",
       maxWidth: 1400,
+      density: "compact",
     });
   });
 
   it("keeps a valid one and refuses a malformed one", () => {
-    const layout = { align: "right", scope: "content", maxWidth: 800 } as const;
+    const layout = {
+      align: "right",
+      scope: "content",
+      maxWidth: 800,
+      density: "compact",
+    } as const;
     expect(parseDocsUiConfig(viewerConfig({ layout })).layout).toEqual(layout);
     for (const bad of [
       null,
       "left",
-      { align: "left", scope: "content", maxWidth: 10 },
+      { align: "left", scope: "content", maxWidth: 10, density: "compact" },
     ]) {
       expect(() =>
         parseDocsUiConfig({ ...viewerConfig(), layout: bad }),
@@ -60,7 +66,12 @@ describe("boot", () => {
     script.id = DOCS_UI_CONFIG_ELEMENT_ID;
     script.textContent = JSON.stringify(
       viewerConfig({
-        layout: { align: "right", scope: "content", maxWidth: 1100 },
+        layout: {
+          align: "right",
+          scope: "content",
+          maxWidth: 1100,
+          density: "compact",
+        },
       }),
     );
     const container = document.createElement("div");

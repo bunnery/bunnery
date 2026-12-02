@@ -2,6 +2,7 @@
 import type { SecurityUiConfig } from "../../lib/security/browser/config.ts";
 import { SECURITY_UI_CONFIG_ELEMENT_ID } from "../../lib/security/browser/config.ts";
 import { DEFAULT_PAGE_SHELL, isUiShell } from "../../lib/kit/browser/mount.ts";
+import { DEFAULT_UI_LAYOUT } from "../../lib/kit/browser/shared.ts";
 
 /**
  * The config in `doc`'s config element; throws when it is missing, not this
@@ -26,5 +27,10 @@ export function readUiConfig(doc: Document = document): SecurityUiConfig {
       `the page's configuration's "shell" must be "full", "tabs" or "none"`,
     );
   }
-  return { ...config, shell };
+  // A layout from before `density` (an older server): compact, the default.
+  const layout = {
+    ...config.layout,
+    density: config.layout?.density ?? DEFAULT_UI_LAYOUT.density,
+  };
+  return { ...config, shell, layout };
 }

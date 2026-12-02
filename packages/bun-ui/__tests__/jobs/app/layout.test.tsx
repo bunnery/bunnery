@@ -29,25 +29,34 @@ function resetRoot(): void {
   const root = document.documentElement;
   delete root.dataset.align;
   delete root.dataset.layoutScope;
+  delete root.dataset.density;
   root.style.removeProperty(CONTENT_MAX_WIDTH_PROPERTY);
 }
 
 afterEach(resetRoot);
 
 describe("applyLayout", () => {
-  it("sets data-align, data-layout-scope and the width cap on the root", () => {
+  it("sets data-align, data-layout-scope, data-density and the width cap on the root", () => {
     const root = document.documentElement;
-    applyLayout({ align: "right", scope: "page", maxWidth: 1200 }, root);
+    applyLayout(
+      { align: "right", scope: "page", maxWidth: 1200, density: "comfortable" },
+      root,
+    );
     expect(root.dataset.align).toBe("right");
+    expect(root.dataset.density).toBe("comfortable");
     expect(root.dataset.layoutScope).toBe("page");
     expect(root.getAttribute("data-layout-scope")).toBe("page");
     expect(root.style.getPropertyValue(CONTENT_MAX_WIDTH_PROPERTY)).toBe(
       "1200px",
     );
 
-    applyLayout({ align: "center", scope: "content", maxWidth: 1400 }, root);
+    applyLayout(
+      { align: "center", scope: "content", maxWidth: 1400, density: "compact" },
+      root,
+    );
     expect(root.dataset.align).toBe("center");
     expect(root.dataset.layoutScope).toBe("content");
+    expect(root.dataset.density).toBe("compact");
     expect(root.style.getPropertyValue(CONTENT_MAX_WIDTH_PROPERTY)).toBe(
       "1400px",
     );
@@ -57,7 +66,10 @@ describe("applyLayout", () => {
 describe("applyLayout on a mount element (embedding.md §6)", () => {
   it("sets the same attributes on the element, none on <html>", () => {
     const element = document.createElement("div");
-    applyLayout({ align: "left", scope: "content", maxWidth: 960 }, element);
+    applyLayout(
+      { align: "left", scope: "content", maxWidth: 960, density: "compact" },
+      element,
+    );
     expect(element.dataset.align).toBe("left");
     expect(element.style.getPropertyValue(CONTENT_MAX_WIDTH_PROPERTY)).toBe(
       "960px",
@@ -67,7 +79,10 @@ describe("applyLayout on a mount element (embedding.md §6)", () => {
 
   it('takes maxWidth "none": no cap, the host\'s area decides', () => {
     const element = document.createElement("div");
-    applyLayout({ align: "left", scope: "content", maxWidth: "none" }, element);
+    applyLayout(
+      { align: "left", scope: "content", maxWidth: "none", density: "compact" },
+      element,
+    );
     expect(element.style.getPropertyValue(CONTENT_MAX_WIDTH_PROPERTY)).toBe(
       "none",
     );
@@ -77,10 +92,14 @@ describe("applyLayout on a mount element (embedding.md §6)", () => {
     const element = document.createElement("div");
     element.dataset.host = "kept";
     element.style.setProperty("--accent", "#123456");
-    applyLayout({ align: "right", scope: "page", maxWidth: 1200 }, element);
+    applyLayout(
+      { align: "right", scope: "page", maxWidth: 1200, density: "compact" },
+      element,
+    );
     clearLayout(element);
     expectUndefined(element.dataset.align, "data-align");
     expectUndefined(element.dataset.layoutScope, "data-layout-scope");
+    expectUndefined(element.dataset.density, "data-density");
     expect(element.style.getPropertyValue(CONTENT_MAX_WIDTH_PROPERTY)).toBe("");
     expect(element.dataset.host).toBe("kept");
     expect(element.style.getPropertyValue("--accent")).toBe("#123456");
@@ -94,17 +113,32 @@ describe("parseUiConfig: layout", () => {
       align: "center",
       scope: "content",
       maxWidth: 1400,
+      density: "compact",
+    });
+  });
+
+  it("reads a layout from before density (an older server) as compact", () => {
+    const layout = { align: "left", scope: "page", maxWidth: 900 } as const;
+    expect(parseUiConfig({ ...uiConfig(), layout }).layout).toEqual({
+      ...layout,
+      density: "compact",
     });
   });
 
   it("keeps a valid one and refuses a malformed one", () => {
-    const layout = { align: "left", scope: "page", maxWidth: 900 } as const;
+    const layout = {
+      align: "left",
+      scope: "page",
+      maxWidth: 900,
+      density: "compact",
+    } as const;
     expect(parseUiConfig(uiConfig({ layout })).layout).toEqual(layout);
     for (const bad of [
       null,
       "center",
-      { align: "middle", scope: "content", maxWidth: 1400 },
+      { align: "middle", scope: "content", maxWidth: 1400, density: "compact" },
       { align: "center", scope: "content" },
+      { align: "center", scope: "content", maxWidth: 1400, density: "cosy" },
     ]) {
       expect(() => parseUiConfig({ ...uiConfig(), layout: bad })).toThrow(
         UiConfigError,
@@ -122,7 +156,14 @@ describe("boot", () => {
     script.type = "application/json";
     script.id = JOBS_UI_CONFIG_ELEMENT_ID;
     script.textContent = JSON.stringify(
-      uiConfig({ layout: { align: "left", scope: "page", maxWidth: 1000 } }),
+      uiConfig({
+        layout: {
+          align: "left",
+          scope: "page",
+          maxWidth: 1000,
+          density: "comfortable",
+        },
+      }),
     );
     const container = document.createElement("div");
     container.id = "root";
@@ -139,6 +180,7 @@ describe("boot", () => {
       const html = document.documentElement;
       expect(html.dataset.align).toBe("left");
       expect(html.dataset.layoutScope).toBe("page");
+      expect(html.dataset.density).toBe("comfortable");
       expect(html.style.getPropertyValue(CONTENT_MAX_WIDTH_PROPERTY)).toBe(
         "1000px",
       );

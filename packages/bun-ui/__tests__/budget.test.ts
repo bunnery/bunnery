@@ -72,6 +72,14 @@ interface BundleBudget {
  *   With PR-U3 (2026-11-18): entry 306.4 KiB (98.1 KiB gzipped), the
  *   largest chunk the reference at 45.7 KiB; the bans, lists and events
  *   screens are lazy chunks of 7 to 22 KiB. The limits stay.
+ * - Entry, raised 2026-12-02 (the layout PR 2, Bun 1.4.5-canary.1):
+ *   measured 327.3 KiB (105.5 KiB gzipped), up from 323.8 KiB (104.0 KiB
+ *   gzipped) on develop b910a389, past the old 327 / 105 KiB. Why it grew:
+ *   the kit's frame (the nav rail and drawer: `AppNav`, its two hooks and
+ *   the frame's icons) and the security UI's section icons, all drawn at
+ *   first paint. Each UI carries only its own icons. The jobs entry grew
+ *   the same way, 333.6 to 337.0 KiB (107.9 to 109.3 KiB gzipped), within
+ *   its limits.
  */
 const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   jobs: {
@@ -82,8 +90,8 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     lazy: true,
   },
   security: {
-    entryBytes: 327 * 1024,
-    entryGzipBytes: 105 * 1024,
+    entryBytes: 340 * 1024,
+    entryGzipBytes: 110 * 1024,
     chunkBytes: 61 * 1024,
     chunkGzipBytes: 21 * 1024,
     lazy: true,

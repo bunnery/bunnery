@@ -41,6 +41,7 @@ describe("resolveLayout", () => {
       align: "center",
       scope: "content",
       maxWidth: 1400,
+      density: "compact",
     });
     expect(resolveLayout(undefined, fail)).toEqual(DEFAULT_UI_LAYOUT);
     expect(resolveLayout({}, fail)).toEqual(DEFAULT_UI_LAYOUT);
@@ -54,16 +55,19 @@ describe("resolveLayout", () => {
       align: "left",
       scope: "content",
       maxWidth: 1400,
+      density: "compact",
     });
     expect(resolveLayout({ align: "right", scope: "page" }, fail)).toEqual({
       align: "right",
       scope: "page",
       maxWidth: 1400,
+      density: "compact",
     });
     expect(resolveLayout({ maxWidth: 1200 }, fail)).toEqual({
       align: "center",
       scope: "content",
       maxWidth: 1200,
+      density: "compact",
     });
     expect(resolveLayout({ maxWidth: MIN_UI_MAX_WIDTH }, fail).maxWidth).toBe(
       320,
@@ -75,17 +79,17 @@ describe("resolveLayout", () => {
       const error = thrown(() => resolveLayout(value, fail));
       expect(error).toBeInstanceOf(TestUiError);
       expect((error as Error).message).toBe(
-        "layout must be an object of { align?, scope?, maxWidth? }",
+        "layout must be an object of { align?, scope?, maxWidth?, density? }",
       );
     }
   });
 
   it("names unknown keys and the known ones", () => {
     expect(() => resolveLayout({ width: 1200 }, fail)).toThrow(
-      'layout: unknown key "width" (known: align, scope, maxWidth)',
+      'layout: unknown key "width" (known: align, scope, maxWidth, density)',
     );
     expect(() => resolveLayout({ a: 1, b: 2 }, fail)).toThrow(
-      'layout: unknown keys "a", "b" (known: align, scope, maxWidth)',
+      'layout: unknown keys "a", "b" (known: align, scope, maxWidth, density)',
     );
   });
 
@@ -102,6 +106,22 @@ describe("resolveLayout", () => {
       expect(() => resolveLayout({ scope }, fail)).toThrow(
         'layout.scope must be "content" or "page"',
       );
+    }
+  });
+
+  it('takes a density of "compact" or "comfortable", and refuses any other', () => {
+    expect(resolveLayout({ density: "comfortable" }, fail)).toEqual({
+      ...DEFAULT_UI_LAYOUT,
+      density: "comfortable",
+    });
+    expect(resolveLayout({ density: "compact" }, fail).density).toBe("compact");
+    for (const density of ["cosy", "COMPACT", 32, null, true]) {
+      const error = thrown(() => resolveLayout({ density }, fail));
+      expect(error).toBeInstanceOf(TestUiError);
+      expect((error as Error).message).toBe(
+        'layout.density must be "compact" or "comfortable"',
+      );
+      expect((error as TestUiError).context).toEqual({ value: density });
     }
   });
 
@@ -137,9 +157,13 @@ describe("isUiLayout", () => {
   it("accepts every resolved layout", () => {
     for (const align of ["left", "center", "right"] as const) {
       for (const scope of ["content", "page"] as const) {
-        expect(
-          isUiLayout(resolveLayout({ align, scope, maxWidth: 900 }, fail)),
-        ).toBe(true);
+        for (const density of ["compact", "comfortable"] as const) {
+          expect(
+            isUiLayout(
+              resolveLayout({ align, scope, maxWidth: 900, density }, fail),
+            ),
+          ).toBe(true);
+        }
       }
     }
   });
@@ -156,6 +180,8 @@ describe("isUiLayout", () => {
       { align: "center", scope: "content", maxWidth: 100 },
       { align: "center", scope: "content", maxWidth: "1400" },
       { align: "center", scope: "content", maxWidth: 1400.5 },
+      { align: "center", scope: "content", maxWidth: 1400 },
+      { align: "center", scope: "content", maxWidth: 1400, density: "cosy" },
     ]) {
       expect(isUiLayout(value)).toBe(false);
     }

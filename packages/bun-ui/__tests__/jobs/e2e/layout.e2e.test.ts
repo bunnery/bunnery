@@ -14,6 +14,8 @@
  *   or right in the window, and the header's brand lines up with it.
  * - a cap wider than the screen: the content fills its area whatever the
  *   alignment, as on a narrow screen.
+ * - `density`: a table row is 32px tall by default ("compact") and 40px with
+ *   "comfortable".
  *
  * The UI list is the rule's check: a new UI is added here, and one that
  * sets its own width or place instead of the kit's fails it.
@@ -49,9 +51,12 @@ const chromePath = CHROME_CANDIDATES.find((path) => existsSync(path));
 /** The viewport: an extra-large screen. */
 const WIDTH = 2560;
 
-/** The side nav's width (`--nav-width`) and the main area's padding (`--space-5`). */
+/**
+ * The side nav's width (`--nav-width`) and the main area's padding, which is
+ * also the header's (`--gutter`: `clamp(16px, 2vw, 32px)`, 32 at this width).
+ */
 const NAV = 200;
-const PAD = 24;
+const PAD = 32;
 
 /** A small OpenAPI document for the docs viewer. */
 const DOCUMENT = {
@@ -93,6 +98,10 @@ const JOBS_CASES = {
   },
   narrowCap: { path: "/jobs-cap-1000", layout: { maxWidth: 1000 } },
   wideCap: { path: "/jobs-cap-4000", layout: { maxWidth: 4000 } },
+  comfortable: {
+    path: "/jobs-comfortable",
+    layout: { density: "comfortable" },
+  },
 } satisfies Record<string, Case>;
 
 /** The docs viewer's cases: no side nav, so "page" looks as "content" does. */
@@ -109,6 +118,7 @@ const SECURITY_CASES = {
   default: { path: "/sec-default", layout: undefined },
   right: { path: "/sec-content-right", layout: { align: "right" } },
   pageCenter: { path: "/sec-page-center", layout: { scope: "page" } },
+  comfortable: { path: "/sec-comfortable", layout: { density: "comfortable" } },
 } satisfies Record<string, Case>;
 
 /** A rectangle, rounded to whole pixels. */
@@ -158,6 +168,20 @@ const MEASURE = `(() => {
     nav: box(document.querySelector(".app-nav")),
     brand: box(document.querySelector(".app-brand")),
   };
+})()`;
+
+/**
+ * Page-side: the height of a row of a kit table put in the screen, and of
+ * one whose cell holds a taller control (a row's height is a minimum).
+ */
+const ROW_HEIGHTS = `(() => {
+  const screen = document.querySelector(".screen");
+  const wrap = document.createElement("div");
+  wrap.innerHTML = '<table class="table"><tbody><tr><td>a</td></tr><tr><td><button class="btn">go</button></td></tr></tbody></table>';
+  screen.append(wrap);
+  const rows = [...wrap.querySelectorAll("tr")].map((row) => Math.round(row.getBoundingClientRect().height));
+  wrap.remove();
+  return rows;
 })()`;
 
 /** Page-side: resolves `true` once `selector` exists, `false` after `ms`. */
@@ -374,14 +398,14 @@ describe.skipIf(chromePath === undefined)(
         near(result.nav!.left, blockLeft);
         near(result.screen.left, blockLeft + NAV + PAD);
         expect(result.screen.width).toBe(1400);
-        near(result.brand!.left, blockLeft + 16);
+        near(result.brand!.left, blockLeft + PAD);
       }, 30_000);
 
       it("puts the block at the left edge with align: left", async () => {
         const result = await measure(JOBS_CASES.pageLeft.path, JOBS_READY);
         expect(result.nav!.left).toBe(0);
         expect(result.screen.left).toBe(NAV + PAD);
-        expect(result.brand!.left).toBe(16);
+        expect(result.brand!.left).toBe(PAD);
       }, 30_000);
 
       it("puts the block at the right edge with align: right", async () => {
@@ -389,7 +413,7 @@ describe.skipIf(chromePath === undefined)(
         const blockLeft = result.page - BLOCK;
         expect(result.nav!.left).toBe(blockLeft);
         expect(result.screen.right).toBe(result.page - PAD);
-        expect(result.brand!.left).toBe(blockLeft + 16);
+        expect(result.brand!.left).toBe(blockLeft + PAD);
       }, 30_000);
     });
 
@@ -430,9 +454,27 @@ describe.skipIf(chromePath === undefined)(
           Math.abs(result.screen.left - (blockLeft + NAV + PAD)),
         ).toBeLessThanOrEqual(1);
         expect(
-          Math.abs(result.brand!.left - (blockLeft + 16)),
+          Math.abs(result.brand!.left - (blockLeft + PAD)),
         ).toBeLessThanOrEqual(1);
       }, 30_000);
+    });
+
+    describe("density: a table row's height, in both UIs with the kit's tables", () => {
+      it('is 32px by default ("compact") and 40px with "comfortable"', async () => {
+        for (const [compact, comfortable, ready] of [
+          [JOBS_CASES.contentDefault, JOBS_CASES.comfortable, JOBS_READY],
+          [SECURITY_CASES.default, SECURITY_CASES.comfortable, SECURITY_READY],
+        ] as const) {
+          await measure(compact.path, ready);
+          const [plain] = await view!.evaluate<number[]>(ROW_HEIGHTS);
+          expect(plain).toBe(32);
+          await measure(comfortable.path, ready);
+          const [roomy, control] = await view!.evaluate<number[]>(ROW_HEIGHTS);
+          expect(roomy).toBe(40);
+          // A minimum, not a clip: a taller cell still fits.
+          expect(control).toBeGreaterThanOrEqual(40);
+        }
+      }, 60_000);
     });
 
     describe("docsUi(): the viewer's screen", () => {

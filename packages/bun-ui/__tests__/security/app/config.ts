@@ -19,7 +19,12 @@ export function securityConfig(
     },
     live: { path: "/security/api/live" },
     theme: "system",
-    layout: { align: "center", scope: "content", maxWidth: 1400 },
+    layout: {
+      align: "center",
+      scope: "content",
+      maxWidth: 1400,
+      density: "compact",
+    },
     shell: "full",
     unauthorized: null,
     ...overrides,

@@ -60,9 +60,10 @@ const SHELL = "shell";
 
 /**
  * Today's failures, by screen, check and widths, measured on develop
- * 78342aa8 before the layout PRs: tables hiding columns, phone touch
- * targets and text, the phone nav, and the API reference's operation links
- * sitting under its header block at 375 to 768 px. Each must still fail:
+ * 78342aa8 before the layout PRs and shrunk by PR 2 (the rail and the
+ * drawer): tables hiding columns, phone touch targets and text, and the API
+ * reference's operation links sitting under its header block at 320 to
+ * 768 px. Each must still fail:
  * a change that fixes one fails this test until its entry (or width) is
  * removed here. A failing screen's report ends with what it fails now, in
  * this list's form.
@@ -72,11 +73,12 @@ const KNOWN_FAILURES: readonly (readonly [
   check: ResponsiveCheck,
   widths: readonly Width[],
 ])[] = [
-  ["shell", "nav", [320, 375, 414]],
-  ["/", "table-hidden", [320, 375, 414, 768, 1280, 1440, 1920, 2560]],
+  // 1024: the rail leaves the analytics grid room for two columns, so the
+  // agents panel is half as wide (its table's priorities are PR 3's).
+  ["/", "table-hidden", [320, 375, 414, 1024, 1280, 1440, 1920, 2560]],
   ["/", "touch-target", [320, 375, 414]],
   ["/", "text-size", [320, 375, 414]],
-  ["/services", "table-hidden", [320, 375, 414, 768, 1024]],
+  ["/services", "table-hidden", [320, 375, 414, 768]],
   ["/services", "touch-target", [320, 375, 414]],
   ["/services", "text-size", [320, 375, 414]],
   ["/services/new", "touch-target", [320, 375, 414]],
@@ -85,7 +87,7 @@ const KNOWN_FAILURES: readonly (readonly [
   ["/groups", "text-size", [320, 375, 414]],
   ["/policies?scope=global", "touch-target", [320, 375, 414]],
   ["/policies?scope=global", "text-size", [320, 375, 414]],
-  ["/policies/versions?scope=global", "table-hidden", [320, 375, 414, 768]],
+  ["/policies/versions?scope=global", "table-hidden", [320, 375, 414]],
   ["/policies/versions?scope=global", "touch-target", [320, 375, 414]],
   ["/policies/versions?scope=global", "text-size", [320, 375, 414]],
   ["/rules?scope=global", "touch-target", [320, 375, 414]],
@@ -99,7 +101,7 @@ const KNOWN_FAILURES: readonly (readonly [
   ["/lists?scope=global", "text-size", [320, 375, 414]],
   ["/lists/new?scope=global", "touch-target", [320, 375, 414]],
   ["/lists/new?scope=global", "text-size", [320, 375, 414]],
-  ["/bans", "table-hidden", [320, 375, 414, 768, 1024]],
+  ["/bans", "table-hidden", [320, 375, 414, 768]],
   ["/bans", "touch-target", [320, 375, 414]],
   ["/bans", "text-size", [320, 375, 414]],
   ["/bans/new", "touch-target", [320, 375, 414]],
@@ -111,12 +113,12 @@ const KNOWN_FAILURES: readonly (readonly [
   ["/events", "table-hidden", [320, 375, 414, 768, 1024]],
   ["/events", "touch-target", [320, 375, 414]],
   ["/events", "text-size", [320, 375, 414]],
-  ["/audit", "table-hidden", [320, 375, 414, 768]],
+  ["/audit", "table-hidden", [320, 375, 414]],
   ["/audit", "touch-target", [320, 375, 414]],
   ["/audit", "text-size", [320, 375, 414]],
   ["/audit/1", "touch-target", [320, 375, 414]],
   ["/audit/1", "text-size", [320, 375, 414]],
-  ["/approvals", "table-hidden", [320, 375, 414, 768]],
+  ["/approvals", "table-hidden", [320, 375, 414]],
   ["/approvals", "touch-target", [320, 375, 414]],
   ["/approvals", "text-size", [320, 375, 414]],
   [
@@ -126,7 +128,7 @@ const KNOWN_FAILURES: readonly (readonly [
   ],
   ["/approvals/:approval", "touch-target", [320, 375, 414]],
   ["/approvals/:approval", "text-size", [320, 375, 414]],
-  ["/agents", "table-hidden", [320, 375, 414, 768]],
+  ["/agents", "table-hidden", [320, 375, 414]],
   ["/agents", "touch-target", [320, 375, 414]],
   ["/agents", "text-size", [320, 375, 414]],
   ["/agents/new", "touch-target", [320, 375, 414]],
@@ -135,7 +137,7 @@ const KNOWN_FAILURES: readonly (readonly [
   ["/agents/checkout-1", "text-size", [320, 375, 414]],
   ["/alerts", "touch-target", [320, 375, 414]],
   ["/alerts", "text-size", [320, 375, 414]],
-  ["/alerts/rules", "table-hidden", [320, 375, 414, 768]],
+  ["/alerts/rules", "table-hidden", [320, 375, 414]],
   ["/alerts/rules", "touch-target", [320, 375, 414]],
   ["/alerts/rules", "text-size", [320, 375, 414]],
   ["/alerts/rules/:rule", "touch-target", [320, 375, 414]],
@@ -153,7 +155,7 @@ const KNOWN_FAILURES: readonly (readonly [
   ["/alerts/dead-letters", "text-size", [320, 375, 414]],
   ["/api", "touch-target", [320, 375, 414]],
   ["/api", "text-size", [320, 375, 414]],
-  ["/api", "obscured", [375, 414, 768]],
+  ["/api", "obscured", [320, 375, 414, 768]],
 ];
 
 /** `screen@width:check`, the key a failure is known by. */
@@ -227,6 +229,21 @@ describe.skipIf(chromePath === undefined)(
         throw new Error(`the view is ${inner} px wide, not ${width}`);
     }
 
+    /**
+     * Opens the nav drawer when the frame has one (below 768 px: the menu
+     * button is shown), so the nav check sees its links; resolves whether
+     * it did.
+     */
+    async function openDrawer(): Promise<boolean> {
+      return host.evaluate<boolean>(`(async () => {
+        const menu = document.querySelector(".app-menu-button");
+        if (!menu || getComputedStyle(menu).display === "none") return false;
+        if (menu.getAttribute("aria-expanded") !== "true") menu.click();
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        return true;
+      })()`);
+    }
+
     beforeAll(async () => {
       host = await startHost("responsive", { sizes: [[1440, 900]] });
       Object.assign(ids, await seedScreens(host));
@@ -266,6 +283,8 @@ describe.skipIf(chromePath === undefined)(
       const observed = new Map<Width, readonly ResponsiveFinding[]>();
       for (const [width] of SIZES) {
         await at(width, "/services");
+        // Below 768 px the nav is a drawer: its links are checked open.
+        await openDrawer();
         observed.set(
           width,
           await host.evaluate<ResponsiveFinding[]>(checkResponsive(["nav"])),
@@ -311,6 +330,19 @@ describe.skipIf(chromePath === undefined)(
         const after = await host.evaluate<ResponsiveFinding[]>(
           checkResponsive(RESPONSIVE_CHECKS),
         );
+        // On a phone the nav's plant is seen with the drawer open, as the
+        // shell's nav case checks it.
+        if (await openDrawer()) {
+          const nav = await host.evaluate<ResponsiveFinding[]>(
+            checkResponsive(["nav"]),
+          );
+          after.splice(
+            0,
+            after.length,
+            ...after.filter((each) => each.check !== "nav"),
+            ...nav,
+          );
+        }
         const missed = RESPONSIVE_CHECKS.filter((check) => {
           const finding = after.find((each) => each.check === check);
           return (

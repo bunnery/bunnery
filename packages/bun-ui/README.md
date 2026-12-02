@@ -395,6 +395,7 @@ embeds follow the jobs UI's:
 jobsUi({ api, layout: { align: "center" } });                 // the default
 jobsUi({ api, layout: { align: "right", scope: "page" } });
 docsUi({ document: "/api/openapi.json", layout: { align: "left", maxWidth: 1200 } });
+securityUi({ api, layout: { density: "comfortable" } });       // 40px table rows
 ```
 
 - **`align`**: `"center"` (the default), `"left"` or `"right"`.
@@ -407,15 +408,31 @@ docsUi({ document: "/api/openapi.json", layout: { align: "left", maxWidth: 1200 
   The docs viewer has no side nav, so both look the same there.
 - **`maxWidth`**: the content's width cap in CSS pixels, a whole number of
   at least 320. Default 1400. With `scope: "page"` the block is the nav's
-  200px, the cap and the main area's padding.
+  width, the cap and the main area's padding.
+- **`density`**: how tightly tables and lists are set. `"compact"` (the
+  default) gives 32px table rows, `"comfortable"` 40px. A row's height is a
+  minimum: a cell holding a button still fits.
+- **The padding around the content is fluid**: 16px on a phone, 2% of the
+  window between, 32px from a 1600px window up (the kit's `--gutter`). The
+  header's items line up with it.
 - **A narrower screen looks the same** whatever the alignment: the content
   fills it, as before.
-- **Checked when the UI is created.** An unknown key, an `align` or `scope`
-  outside those values, or a `maxWidth` that is not a whole number of at
-  least 320 throws the UI's `ConfigError`.
+- **Checked when the UI is created.** An unknown key, an `align`, `scope` or
+  `density` outside those values, or a `maxWidth` that is not a whole number
+  of at least 320 throws the UI's `ConfigError`.
 - **The CSP is unchanged.** The page applies it from its config before the
-  first render (two attributes on `<html>` and one custom property); no
+  first render (three attributes on `<html>` and one custom property); no
   inline style is served.
+
+**Screen widths and the grid.** Inside the frame, a screen is the `.screen`
+class, capped at `maxWidth`. Two modifiers change the cap for one screen:
+`.screen--narrow` (a form or a single record, at most 720px) and
+`.screen--full` (a wide table or a wall of charts, the whole main area).
+`.grid-12` lays cells on twelve columns: a cell takes `span-3`, `span-4`,
+`span-6`, `span-8`, `span-9` or `span-12` (12 without one), and the dense
+flow fills a gap a wide cell left with a later narrow one. Below 1024px the
+wide spans (6, 8, 9) fill the row and the narrow ones (3, 4) take half;
+below 768px every cell fills the row.
 
 ## Frame and sections
 
@@ -428,8 +445,20 @@ securityUi({ api, shell: "tabs" });  // a compact bar of the sections above the 
 jobsUi({ api, shell: "none" });      // the screen alone: the page's own menu is the nav
 ```
 
-- **`"full"`** is the frame as before: the header (brand, chips, live
-  status, theme toggle) and the side nav.
+- **`"full"`** is the header (brand, chips, live status, theme toggle) and
+  the side nav, which follows the window's width:
+  - **1280px and wider**: the nav at its full 200px, an icon beside each
+    label.
+  - **768 to 1279px**: an icon rail, 56px wide. Each label stays the link's
+    name for screen readers and shows as its tooltip; the toggle at the
+    rail's top widens it to the full nav, and back. The jobs UI's API docs
+    pages (HTTP, WebSocket) show when it is widened.
+  - **Below 768px**: a one-row 56px header with a menu button. The nav is a
+    drawer over the page, closed until the button opens it; the header's
+    tools that do not fit a phone's row (the security UI's scope picker, the
+    jobs UI's chips, the theme toggle) sit at the drawer's top. Escape, the
+    backdrop or following a link closes it, and Escape gives focus back to
+    the menu button.
 - **`"tabs"`** draws one compact bar: the sections the caller may use, as
   tabs, and the UI's working controls (the security UI's scope picker,
   break-glass badge and live status; the jobs UI's live status). No brand,
@@ -587,6 +616,13 @@ the UI's own page needs are accepted and ignored.
   `import()`s, with no preload table of the package's own: re-bundled, your
   output names only its own chunk files (#880). Loaded from the UI's router
   instead, a screen's chunks are found as the browser reads them.
+- **With `shell: "full"`, the side nav follows the window, not your
+  area** ([Frame and sections](#frame-and-sections)): from 768 to 1279px it
+  is a 56px icon rail, and below 768px it is a drawer behind a menu button
+  in the UI's header, drawn `position: fixed` over your whole page (with a
+  backdrop) while open. A host that puts the UI in a narrow column of a
+  wide page gets the rail or the full nav, whatever the column's width; the
+  default `shell: "none"` draws no nav, so your own menu is unaffected.
 - **Give it a plain element**, not a `<main>`: the UI renders its own
   `<main>` landmark and its screen's `<h1>`, so your page keeps its own
   header and navigation landmarks beside them, as in the [host-shell

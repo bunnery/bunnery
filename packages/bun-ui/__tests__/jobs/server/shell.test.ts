@@ -95,7 +95,12 @@ describe("the shell", () => {
       docs: null,
       sections: { manage: true, docs: true },
       theme: "dark",
-      layout: { align: "right", scope: "content", maxWidth: 1200 },
+      layout: {
+        align: "right",
+        scope: "content",
+        maxWidth: 1200,
+        density: "compact",
+      },
       unauthorized: null,
       shell: "full",
     });

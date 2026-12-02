@@ -12,8 +12,8 @@ import type { UiLayout } from "../../lib/kit/browser/shared.ts";
 export const CONTENT_MAX_WIDTH_PROPERTY = "--content-max-width";
 
 /**
- * Applies a layout to the UI's root: `data-align` and `data-layout-scope` on
- * it, and the width cap as {@link CONTENT_MAX_WIDTH_PROPERTY} (`none` for a
+ * Applies a layout to the UI's root: `data-align`, `data-layout-scope` and
+ * `data-density` on it, and the width cap as {@link CONTENT_MAX_WIDTH_PROPERTY} (`none` for a
  * mounted UI's `maxWidth: "none"`). The root is the document's element in a
  * shell page and the mount element when mounted (embedding.md §6). Setting
  * a property from script is allowed under the UIs' CSP, which refuses only
@@ -25,6 +25,7 @@ export function applyLayout(
 ): void {
   root.dataset.align = layout.align;
   root.dataset.layoutScope = layout.scope;
+  root.dataset.density = layout.density;
   root.style.setProperty(
     CONTENT_MAX_WIDTH_PROPERTY,
     layout.maxWidth === "none" ? "none" : `${layout.maxWidth}px`,
@@ -38,5 +39,6 @@ export function applyLayout(
 export function clearLayout(root: HTMLElement): void {
   delete root.dataset.align;
   delete root.dataset.layoutScope;
+  delete root.dataset.density;
   root.style.removeProperty(CONTENT_MAX_WIDTH_PROPERTY);
 }

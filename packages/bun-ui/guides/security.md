@@ -51,8 +51,8 @@ is read from the API.
 | `csrfHeader` | `"x-bun-security-csrf"` | The header every change carries (the API's default). |
 | `authorize` | none | Guards the shell and the assets, as every bun-ui UI's. The API checks every call itself whatever this says. |
 | `unauthorized` | none | Where the browser goes for a `401` (the kit's option, as the jobs UI's). |
-| `theme`, `layout` | `"system"`, centred 1400px | The kit's: the theme, and where the content sits on a wide screen. |
-| `shell` | `"full"` | The kit's: `"full"` the header and side nav; `"tabs"` a compact bar of the sections, the scope picker, the operator badge, the break-glass badge and the live badge; `"none"` the screen under a thin bar of the scope picker, the operator badge and the break-glass badge. The sections are `SECURITY_SECTIONS` (`/security/browser`). See [Frame and sections](../README.md#frame-and-sections). |
+| `theme`, `layout` | `"system"`, centred 1400px, compact | The kit's: the theme, where the content sits on a wide screen, and how tightly tables are set (`density`). |
+| `shell` | `"full"` | The kit's: `"full"` the header and side nav (a rail from 768 to 1279px, a drawer behind a menu button below 768px); `"tabs"` a compact bar of the sections, the scope picker, the operator badge, the break-glass badge and the live badge; `"none"` the screen under a thin bar of the scope picker, the operator badge and the break-glass badge. The sections are `SECURITY_SECTIONS` (`/security/browser`). See [Frame and sections](../README.md#frame-and-sections). |
 | `middleware`, `dev`, `logger` | | As every bun-ui UI's. |
 
 The page's CSP is the kit's strict nonce policy. The live updates are
@@ -438,6 +438,12 @@ draft changed meanwhile, bans, lists, rules and testing a request, a second
 operator's approval, agents, alert channels and rules, paging events while
 they arrive) run end to end in `flows.e2e.test.ts`.
 
+The side nav is the kit's: the full nav from 1280 px, an icon rail from 768
+to 1279 px, and below 768 px a drawer behind the header's menu button, with
+the scope picker and the theme toggle at its top so the header stays one
+56 px row ([Frame and sections](../README.md#frame-and-sections)).
+`responsive.e2e.test.ts` checks every screen at nine widths, 320 to 2560 px.
+
 ## Mounting it in your own page
 
 `mountSecurityUi()` from `@kingsleyweb/bun-ui/security/mount` shows the security UI in your
@@ -446,6 +452,12 @@ page's content area (`apiBase, basePath`, plus the kit's options: `shell`,
 `onUnauthorized`). See [Mounting a UI in your
 page](../README.md#mounting-a-ui-in-your-page); `securityUiMountTags(ui)` gives
 the tags for a page without a bundler.
+
+With `shell: "full"`, the UI's side nav follows the window's width, not
+your area's: an icon rail (56px) from 768 to 1279px, and below 768px a
+drawer behind a menu button in the UI's header, drawn over your whole page
+with a backdrop while open. The default `shell: "none"` draws no nav. See
+[Frame and sections](../README.md#frame-and-sections).
 
 ## Styling it when mounted
 

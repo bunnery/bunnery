@@ -7,6 +7,7 @@
  */
 import type {
   UiAlign,
+  UiDensity,
   UiLayoutOptions,
   UiLayoutScope,
   UiTheme,
@@ -80,6 +81,8 @@ export interface MountLayout {
   scope: UiLayoutScope;
   /** The content's width cap in CSS pixels, or `"none"`. */
   maxWidth: number | "none";
+  /** How tightly tables and lists are set. */
+  density: UiDensity;
 }
 
 /** The layout a mounted UI has when `layout` is unset, or a field of it is (embedding.md §6). */
@@ -87,6 +90,7 @@ export const DEFAULT_MOUNT_LAYOUT: Readonly<MountLayout> = Object.freeze({
   align: "left",
   scope: "content",
   maxWidth: "none",
+  density: "compact",
 });
 
 /**
@@ -98,7 +102,7 @@ export function resolveMountLayout(options?: MountLayoutOptions): MountLayout {
   if (options === undefined) return { ...DEFAULT_MOUNT_LAYOUT };
   if (typeof options !== "object" || options === null) {
     throw new TypeError(
-      "layout must be an object of { align?, scope?, maxWidth? }",
+      "layout must be an object of { align?, scope?, maxWidth?, density? }",
     );
   }
   const align = options.align ?? DEFAULT_MOUNT_LAYOUT.align;
@@ -118,7 +122,11 @@ export function resolveMountLayout(options?: MountLayoutOptions): MountLayout {
       `layout.maxWidth must be "none" or an integer of at least ${MIN_UI_MAX_WIDTH}`,
     );
   }
-  return { align, scope, maxWidth };
+  const density = options.density ?? DEFAULT_MOUNT_LAYOUT.density;
+  if (density !== "compact" && density !== "comfortable") {
+    throw new TypeError(`layout.density must be "compact" or "comfortable"`);
+  }
+  return { align, scope, maxWidth, density };
 }
 
 /**

@@ -105,7 +105,12 @@ describe("the shell", () => {
       csrfHeader: null,
       extensions: ["x-bun-common", "x-bun-jobs"],
       theme: "dark",
-      layout: { align: "center", scope: "page", maxWidth: 1400 },
+      layout: {
+        align: "center",
+        scope: "page",
+        maxWidth: 1400,
+        density: "compact",
+      },
       unauthorized: null,
       shell: "full",
     });

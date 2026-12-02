@@ -114,7 +114,12 @@ describe("the config", () => {
       },
       live: { path: "/security/api/live" },
       theme: "system",
-      layout: { align: "center", scope: "content", maxWidth: 1400 },
+      layout: {
+        align: "center",
+        scope: "content",
+        maxWidth: 1400,
+        density: "compact",
+      },
       unauthorized: null,
       shell: "full",
     });
@@ -159,6 +164,7 @@ describe("the config", () => {
       align: "left",
       scope: "content",
       maxWidth: 1200,
+      density: "compact",
     });
     expectConfigError(
       () => fixtureSecurityUi({ theme: "pink" as never }),

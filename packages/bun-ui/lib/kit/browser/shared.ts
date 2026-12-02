@@ -84,6 +84,12 @@ export type UiAlign = "left" | "center" | "right";
 export type UiLayoutScope = "content" | "page";
 
 /**
+ * How tightly tables and lists are set: `"compact"` rows are 32 px tall,
+ * `"comfortable"` ones 40 px.
+ */
+export type UiDensity = "compact" | "comfortable";
+
+/**
  * The `layout` option (`jobsUi()`, `securityUi()`, `docsUi()`, bun-common's `docsRouter`
  * `"self-hosted"` viewer): where the content sits on a wide screen. Every
  * field is optional.
@@ -98,6 +104,8 @@ export interface UiLayoutOptions {
    * {@link MIN_UI_MAX_WIDTH}. Default: {@link DEFAULT_UI_LAYOUT}'s, 1400.
    */
   maxWidth?: number;
+  /** How tightly tables and lists are set: 32 px rows or 40 px. Default: `"compact"`. */
+  density?: UiDensity;
 }
 
 /** {@link UiLayoutOptions} once checked: every field set. Part of each UI's browser config. */
@@ -108,6 +116,8 @@ export interface UiLayout {
   scope: UiLayoutScope;
   /** The content's width cap in CSS pixels. */
   maxWidth: number;
+  /** How tightly tables and lists are set. */
+  density: UiDensity;
 }
 
 /** The layout a UI has when the `layout` option is unset, or a field of it is. */
@@ -115,6 +125,7 @@ export const DEFAULT_UI_LAYOUT: Readonly<UiLayout> = Object.freeze({
   align: "center",
   scope: "content",
   maxWidth: 1400,
+  density: "compact",
 });
 
 /** The narrowest `maxWidth` the `layout` option takes, in CSS pixels: a small phone's width. */
@@ -133,7 +144,8 @@ export function isUiLayout(value: unknown): value is UiLayout {
       layout.align === "right") &&
     (layout.scope === "content" || layout.scope === "page") &&
     Number.isInteger(layout.maxWidth) &&
-    (layout.maxWidth as number) >= MIN_UI_MAX_WIDTH
+    (layout.maxWidth as number) >= MIN_UI_MAX_WIDTH &&
+    (layout.density === "compact" || layout.density === "comfortable")
   );
 }
 
