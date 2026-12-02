@@ -1731,7 +1731,10 @@ export class UploadsModule {}
 Each interceptor merges the module's options under its own
 (`mergeUploadOptions`, platform-express's `mergeMulterOptions`):
 
-- The interceptor's keys win.
+- The interceptor's keys win. On Nest 11.2.10 and later, and 12.5.0 and
+  later, one set to `null` or `undefined` (an unset config value) keeps the
+  module's, as platform-express does; on 12.5.0 and later inside `limits`
+  too. Before those, it replaces the module's.
 - On Nest 12, `limits` is merged key by key, so a route's `fileSize` keeps the
   module's `files`. On Nest 11 the route's `limits` replaces the module's
   whole, as platform-express 11 does. (platform-express merges key by key from
