@@ -118,6 +118,7 @@ describe("package.json exports", () => {
       "authorize/jobs",
       "authorize/security",
       "authorize/ui",
+      "client",
     ]) {
       for (const key of [`./${area}`, `./lib/${area}`]) {
         expect(manifest.exports[key]).toEqual({
@@ -217,6 +218,35 @@ describe("this package's dependencies", () => {
         'import type { JobsApiAuthorize } from "@kingsleyweb/bun-jobs";\nexport type X = JobsApiAuthorize;',
       ),
     ).toBe(false);
+  });
+
+  it("keeps bun-client an optional peer that only ./client imports (plan §3)", async () => {
+    const peer = "@kingsleyweb/bun-client";
+    expect(manifest.peerDependencies[peer]).toBe("workspace:^");
+    expect(manifest.peerDependenciesMeta[peer]?.optional).toBe(true);
+    const importers: string[] = [];
+    for await (const file of new Bun.Glob("**/*.ts").scan(join(ROOT, "lib"))) {
+      const source = await Bun.file(join(ROOT, "lib", file)).text();
+      if (/from\s+["']@kingsleyweb\/bun-client/.test(source)) {
+        importers.push(file);
+      }
+    }
+    expect(importers).toEqual(["client/client.ts"]);
+  });
+
+  it("checks ./client as a browser entry, in a consumer with bun-client alone", () => {
+    const client = (checkConfig.entries ?? []).filter((entry) =>
+      /^@kingsleyweb\/bun-auth\/(?:lib\/)?client$/.test(entry.spelling),
+    );
+    expect(client.map((entry) => entry.spelling).sort()).toEqual([
+      "@kingsleyweb/bun-auth/client",
+      "@kingsleyweb/bun-auth/lib/client",
+    ]);
+    for (const entry of client) {
+      expect(entry.peers).toEqual(["@kingsleyweb/bun-client"]);
+      // `browser` is consumer-check.ts's field, beyond the build's CheckConfig.
+      expect((entry as { browser?: boolean }).browser).toBe(true);
+    }
   });
 
   it("checks the root, ./serve, ./password and ./authorize/ui in a consumer with no optional peer", () => {

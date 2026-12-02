@@ -5,7 +5,8 @@
     "packages/bun-common",
     "packages/bun-sql",
     "packages/bun-jobs",
-    "packages/bun-security"
+    "packages/bun-security",
+    "packages/bun-client"
   ],
   "consumerDependencies": ["better-auth@1.7.27", "@better-auth/core@1.7.27"],
   "consumerLib": ["DOM"],
@@ -152,6 +153,22 @@
       "spelling": "@kingsleyweb/bun-auth/lib/authorize/ui",
       "values": ["authorizeUi"],
       "types": ["UiAuthorizer"]
+    },
+    {
+      "$comment": "The typed client for the app's better-auth routes, on bun-client (an optional peer this entry needs). The package's one browser entry: checked under the browser column too, in a consumer with bun-client installed and no other optional peer. The route map is the app's (bun-auth ships none, plan Q13), so the snippet declares a small one in the generated shape. AuthClientOptions needs the map as a type argument, so its not-any probe is in the snippet.",
+      "spelling": "@kingsleyweb/bun-auth/client",
+      "peers": ["@kingsleyweb/bun-client"],
+      "browser": true,
+      "values": ["createAuthClient"],
+      "types": ["AuthRoutes"],
+      "snippet": "interface User { id: string; email: string }\ninterface Routes {\n  \"GET /get-session\": { operationId: \"getSession\"; params: Record<never, never>; query: Record<never, never>; headers: Record<never, never>; body: undefined; responses: { 200: { user: User } | null; 401: { message: string } } };\n  \"POST /sign-in/email\": { operationId: \"signInEmail\"; params: Record<never, never>; query: Record<never, never>; headers: Record<never, never>; body: { email: string; password: string }; responses: { 200: { token: string; user: User }; 401: { message: string } } };\n}\nconst options: t.AuthClientOptions<Routes> = { baseUrl: \"/api/auth\", manifest: { \"GET /get-session\": { operationId: \"getSession\", statuses: [200, 401] }, \"POST /sign-in/email\": { operationId: \"signInEmail\", statuses: [200, 401] } } };\nconst client = m.createAuthClient<Routes>(options);\nexport async function signIn(): Promise<string | undefined> {\n  const result = await client.post(\"/sign-in/email\", { body: { email: \"a@example.test\", password: \"secret\" } });\n  return result.ok ? result.data.user.email : undefined;\n}\nexport const _routes: Routes extends t.AuthRoutes<Routes> ? true : false = true;\nexport type _clientNotAny = Expect<IsAny<typeof client>>;\nexport type _optionsNotAny = Expect<IsAny<t.AuthClientOptions<Routes>>>;"
+    },
+    {
+      "spelling": "@kingsleyweb/bun-auth/lib/client",
+      "peers": ["@kingsleyweb/bun-client"],
+      "browser": true,
+      "values": ["createAuthClient"],
+      "types": ["AuthRoutes"]
     }
   ]
 }

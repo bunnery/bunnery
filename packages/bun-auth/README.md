@@ -33,6 +33,7 @@ bun-auth never changes the app's better-auth configuration. It reads it.
 - [A SQL database](#a-sql-database)
 - [Passwords on Bun.password](#passwords-on-bunpassword)
 - [Authorizing the jobs and security APIs and UIs](#authorizing-the-jobs-and-security-apis-and-uis)
+- [A typed client](#a-typed-client)
 - [Warnings](#warnings)
 - [Errors](#errors)
 - [Telemetry](#telemetry)
@@ -43,8 +44,9 @@ bun-auth never changes the app's better-auth configuration. It reads it.
 Bun 1.4.2 or later; Bun only. `better-auth` `>=1.7.6 <2` and
 `@better-auth/core` (the same range) are required peers: the app's own
 install. 1.7.6 is the first release with what `./sql` and `./password` use. Its one runtime dependency is `@kingsleyweb/bun-common`.
-`@kingsleyweb/bun-jobs`, `@kingsleyweb/bun-security` and `@kingsleyweb/bun-sql`
-are optional peers, each needed only by the entry that names it.
+`@kingsleyweb/bun-jobs`, `@kingsleyweb/bun-security`, `@kingsleyweb/bun-sql`
+and `@kingsleyweb/bun-client` are optional peers, each needed only by the
+entry that names it. The one browser entry, `./client`, needs only bun-client.
 
 ```bash
 bun add @kingsleyweb/bun-auth better-auth
@@ -76,9 +78,10 @@ its `consumer-check.json`).
 | `@kingsleyweb/bun-auth/authorize/security` | `authorizeSecurityApi` for bun-security's `createSecurityApi` (bun-security's types) |
 | `@kingsleyweb/bun-auth/authorize/ui` | `authorizeUi` for bun-ui's `jobsUi()`, `securityUi()` and `docsUi()` (no optional peer) |
 | `@kingsleyweb/bun-auth/sql` | `bunSqlAdapter`, better-auth's database adapter on bun-sql (an optional peer this entry needs); the types `BunSqlAdapter`, `BunSqlAdapterOptions`, `AuthSchemaChange` |
+| `@kingsleyweb/bun-auth/client` | `createAuthClient`, a typed client for the app's better-auth routes on bun-client (an optional peer this entry needs); the types `AuthClientOptions`, `AuthRoutes`. Browser-safe |
 
 Each is also under `./lib/` (`@kingsleyweb/bun-auth/lib/serve`). Later
-entries (`./security`, `./client`) are
+entries (`./security`) are
 described in the plan and added as they land.
 
 ## Quick start
@@ -355,6 +358,75 @@ at run time. `./authorize/jobs`, `./authorize/security` and
 `./authorize/ui` each need only their own package's types (`./authorize/ui`
 none), and `./authorize` needs both.
 
+## A typed client
+
+`./client` calls the app's better-auth routes through
+[bun-client](../bun-client/README.md), typed by a route map generated from the
+app's own instance, so the routes, bodies and answers are those of the app's
+plugin set. bun-auth ships no map of its own: one map for every app would
+type routes an app does not serve.
+
+**1. A module that builds the document.** better-auth's `open-api` plugin
+documents the instance's routes; the module's default export resolves
+`{ openapi }`:
+
+```ts
+// auth-openapi.ts: server code, never bundled for the browser
+import { auth } from "./auth"; // the app's betterAuth({ plugins: [..., openAPI()] })
+
+export default async function authOpenApi() {
+  return { openapi: await auth.api.generateOpenAPISchema() };
+}
+```
+
+**2. Generate the map**, and check it in CI as the instance changes:
+
+```bash
+bun-client generate --module auth-openapi.ts --out src/auth.gen.ts
+bun-client generate --module auth-openapi.ts --out src/auth.gen.ts --check
+```
+
+**3. The client**, in the browser:
+
+```ts
+import { createAuthClient } from "@kingsleyweb/bun-auth/client";
+import { manifest, type Routes } from "./auth.gen";
+
+const authClient = createAuthClient<Routes>({ baseUrl: "/api/auth", manifest });
+
+const signedIn = await authClient.post("/sign-in/email", {
+  body: { email, password },
+});
+if (!signedIn.ok) showError(signedIn.status, signedIn.error.message);
+
+const session = await authClient.get("/get-session"); // data: { session, user } | null
+await authClient.op.signOut({ body: {} });             // by operation name
+```
+
+- **`baseUrl`** (required) is better-auth's base URL: its base path
+  (`basePath`, `/api/auth` by default) on the page's origin, or on another
+  (`"https://auth.example.com/api/auth"`). The map's routes are relative to
+  it. Trailing slashes are dropped.
+- **`credentials`** defaults to `"include"`, so the session cookie goes with
+  every request, cross-origin too. A cross-origin auth server must then allow
+  the page's origin with credentials and list it in better-auth's
+  `trustedOrigins`.
+- **`manifest`**, from the generated module, carries each route's declared
+  statuses (without it, every answer but a `2xx` is undeclared and throws
+  bun-client's `UnexpectedStatusError`) and the operation names `op` calls.
+- Every other option is bun-client's `createClient`'s, passed through:
+  `fetch`, `headers`, `middleware`, `retry`, `timeout`, `throwOnError`
+  (`createAuthClient<Routes, { throwOnError: true }>({ …, throwOnError: true })`).
+- **`AuthRoutes`** is what the map must be: a bun-client route map with
+  better-auth's session route, `"GET /get-session"`. A map generated from
+  another API is a compile error.
+
+`./client` is the package's one browser entry: ESM, named exports, nothing
+run at load, and nothing in its import graph but bun-client (no `node:*`,
+`bun` or better-auth). The package's tests walk its imports, build it for a
+browser and look for server code, and bound its bundle: `createAuthClient`
+adds about 400 bytes to bun-client's `createClient`.
+
 ## Warnings
 
 Each is logged at most once per mount, with a `warning` field naming it:
@@ -395,7 +467,13 @@ bun run check          # bun check
 bun run lint           # bun lint
 bun run format:check   # bun fmt --check
 bun run test           # type-check the tests, then run them in parallel
+bun run check:client   # the ./client tests' route map is what better-auth generates today
 ```
+
+`./client`'s tests are typed by a map generated from the tests' own instance
+(`scripts/client/routes-openapi.ts`, written to
+`__tests__/client/routes.gen.ts`). A better-auth upgrade that changes a route
+makes it stale: `bun run gen:client` rewrites it.
 
 `./sql`'s suites run better-auth's own adapter conformance kit
 (`@better-auth/test-utils/adapter`) and a real `betterAuth()` on SQLite and on
