@@ -42,6 +42,11 @@
       "types": "./dts/security/index.d.ts",
       "default": "./lib/security/index.ts"
     },
+    "./auth": {
+      "@kingsleyweb/source": "./lib/auth/index.ts",
+      "types": "./dts/auth/index.d.ts",
+      "default": "./lib/auth/index.ts"
+    },
     "./jobs": {
       "@kingsleyweb/source": "./lib/jobs/index.ts",
       "types": "./dts/jobs/index.d.ts",
@@ -71,6 +76,11 @@
       "@kingsleyweb/source": "./lib/security/index.ts",
       "types": "./dts/security/index.d.ts",
       "default": "./lib/security/index.ts"
+    },
+    "./lib/auth": {
+      "@kingsleyweb/source": "./lib/auth/index.ts",
+      "types": "./dts/auth/index.d.ts",
+      "default": "./lib/auth/index.ts"
     },
     "./lib/jobs": {
       "@kingsleyweb/source": "./lib/jobs/index.ts",
@@ -135,6 +145,7 @@
     "format:check": "bun fmt --check"
   },
   "peerDependencies": {
+    "@kingsleyweb/bun-auth": "workspace:^",
     "@kingsleyweb/bun-cache": "workspace:^",
     "@kingsleyweb/bun-jobs": "workspace:^",
     "@kingsleyweb/bun-security": "workspace:^",
@@ -148,6 +159,9 @@
     "typescript": "^5.9.3 || ^6.0.0"
   },
   "peerDependenciesMeta": {
+    "@kingsleyweb/bun-auth": {
+      "optional": true
+    },
     "@kingsleyweb/bun-cache": {
       "optional": true
     },
@@ -177,6 +191,8 @@
     "@kingsleyweb/bun-common": "workspace:^"
   },
   "devDependencies": {
+    "@better-auth/core": "1.7.27",
+    "@kingsleyweb/bun-auth": "workspace:^",
     "@kingsleyweb/bun-cache": "workspace:^",
     "@kingsleyweb/bun-client": "workspace:^",
     "@kingsleyweb/bun-jobs": "workspace:^",
@@ -195,6 +211,7 @@
     "@types/bun": "catalog:",
     "@types/cookie-parser": "^1.4.10",
     "@types/supertest": "catalog:",
+    "better-auth": "1.7.27",
     "bun-types": "catalog:",
     "class-transformer": "0.5.1",
     "class-validator": "0.15.1",

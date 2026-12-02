@@ -1,6 +1,6 @@
 # bun-auth: better-auth on bun-node — plan
 
-Status: **approved by the user (2026-11-20)**: the names in §15 and the recommendations of all fourteen questions in §16. PR-A0 (`req.webRequest()`) is merged (#887); PR-A1 (the package, `.` and `./serve`) is built; its added names in §15 were approved by the user (2026-11-26). Written 2026-11-20 against `develop` at
+Status: **approved by the user (2026-11-20)**: the names in §15 and the recommendations of all fourteen questions in §16. PR-A0 (`req.webRequest()`) is merged (#887); PR-A1 (the package, `.` and `./serve`) is merged (#891); its added names in §15 were approved by the user (2026-11-26). PR-A2 (bun-nest `./auth`) is built. Written 2026-11-20 against `develop` at
 `52082313`, Bun 1.4.5-canary.1+862278db7 on linux-x64, with better-auth
 1.7.27 (`latest`), 1.6.35 (`release-1.6`) and 1.8.0-beta.10 (`beta`).
 
@@ -598,6 +598,8 @@ A2 to A8 can run side by side once A1 lands.
 | `req.webRequest()` | bun-common `BunRequest` |
 | `webRequestSource(request)`; type `WebRequestSource` (`"original" \| "retained" \| "decoded" \| "parsed" \| "none"`): added in PR-A0, approved by the user (2026-11-26) | bun-common `.` |
 | `AuthModule.forRoot({ auth, global? })`, `AuthGuard`, `@Session()`, `@CurrentUser()`, `@AllowAnonymous()`, `@RequireRoles(...)`, `@InjectAuth()`, the `AUTH` token | bun-nest `./auth` |
+| Added in PR-A2, approved by the user (2026-12-02): the type `AuthModuleOptions<A>` (`forRoot`'s options: `auth`, `global` (Nest's module `global`, default `true`), and bun-auth's `BunAuthOptions` passed on to `mountAuth`) | bun-nest `./auth` |
+| Added in PR-A2, approved by the user (2026-12-02): `sessionRefusal(session, options)` and the type `SessionRefusal` (`{ status, code, title, detail }`), the checks of `requireSession` shared with bun-nest's `AuthGuard`; exported from `lib/session.ts` only (`@kingsleyweb/bun-auth/lib/session`), not from `.`; and consumer-check.json's per-entry `consumerLib` (repository tooling, for bun-nest's `./auth`) | bun-auth `./lib/session` |
 | `scripts/better-auth-matrix.ts` (`--prepare`, `--run`, `--list`, `--dir`) | repository |
 | `examples/bun-auth/` | repository |
 

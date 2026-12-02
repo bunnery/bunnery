@@ -95,14 +95,77 @@ export function sessionMiddleware(auth: AuthInstance): RouterHandler {
   };
 }
 
+/**
+ * Why a request's session does not pass {@link requireSession}'s checks: the
+ * status, code, title and detail its refusal carries. Shared with bun-nest's
+ * `AuthGuard`, which raises the same refusals as Nest exceptions.
+ */
+export interface SessionRefusal {
+  /** `401` without a session, `403` without a role or the organization. */
+  readonly status: 401 | 403;
+  /** `UNAUTHORIZED` or `FORBIDDEN`. */
+  readonly code: "UNAUTHORIZED" | "FORBIDDEN";
+  /** The status's title. */
+  readonly title: "Unauthorized" | "Forbidden";
+  /** What was missing, without naming the role or organization. */
+  readonly detail: string;
+}
+
+/**
+ * The refusal {@link requireSession} answers for `session` under `options`,
+ * or `undefined` when it passes: no session is `401`; a user with none of
+ * `roles` (better-auth admin's `user.role`, one or several separated by
+ * commas), or a session without the `organization` active, is `403`. The
+ * options are not checked here; `requireSession` checks them at creation.
+ */
+export function sessionRefusal(
+  session: AuthSession | null,
+  options?: RequireSessionOptions,
+): SessionRefusal | undefined {
+  if (session === null) {
+    return {
+      status: 401,
+      code: "UNAUTHORIZED",
+      title: "Unauthorized",
+      detail: "A session is required.",
+    };
+  }
+  const roles = options?.roles;
+  if (roles !== undefined) {
+    const held = rolesOf(session.user);
+    if (!roles.some((role) => held.includes(role))) {
+      return {
+        status: 403,
+        code: "FORBIDDEN",
+        title: "Forbidden",
+        detail: "The signed-in user does not have a role this route requires.",
+      };
+    }
+  }
+  const organization = options?.organization;
+  if (organization !== undefined) {
+    const active = (session.session as { activeOrganizationId?: unknown })
+      .activeOrganizationId;
+    const allowed =
+      organization === true
+        ? typeof active === "string" && active !== ""
+        : active === organization;
+    if (!allowed) {
+      return {
+        status: 403,
+        code: "FORBIDDEN",
+        title: "Forbidden",
+        detail:
+          "The session does not have the organization this route requires active.",
+      };
+    }
+  }
+  return undefined;
+}
+
 /** Sends a problem+json refusal in bun-common's error style. */
-function refuse(
-  res: BunResponse,
-  status: 401 | 403,
-  code: string,
-  title: string,
-  detail: string,
-): void {
+function refuse(res: BunResponse, refusal: SessionRefusal): void {
+  const { status, code, title, detail } = refusal;
   if (res.headersSent) return;
   res.status(status);
   res.setHeader("Content-Type", "application/problem+json");
@@ -185,8 +248,10 @@ export function requireSession(
 ): RouterHandler {
   assertAuthInstance(auth, "requireSession()");
   checkRequireOptions(options);
-  const roles = options?.roles;
-  const organization = options?.organization;
+  const checks: RequireSessionOptions = {
+    roles: options?.roles,
+    organization: options?.organization,
+  };
   return async (req: BunRequest, res: BunResponse, next: NextFunction) => {
     let session: AuthSession | null;
     try {
@@ -195,46 +260,10 @@ export function requireSession(
       next(error as Error);
       return;
     }
-    if (session === null) {
-      refuse(
-        res,
-        401,
-        "UNAUTHORIZED",
-        "Unauthorized",
-        "A session is required.",
-      );
+    const refusal = sessionRefusal(session, checks);
+    if (refusal !== undefined) {
+      refuse(res, refusal);
       return;
-    }
-    if (roles !== undefined) {
-      const held = rolesOf(session.user);
-      if (!roles.some((role) => held.includes(role))) {
-        refuse(
-          res,
-          403,
-          "FORBIDDEN",
-          "Forbidden",
-          "The signed-in user does not have a role this route requires.",
-        );
-        return;
-      }
-    }
-    if (organization !== undefined) {
-      const active = (session.session as { activeOrganizationId?: unknown })
-        .activeOrganizationId;
-      const allowed =
-        organization === true
-          ? typeof active === "string" && active !== ""
-          : active === organization;
-      if (!allowed) {
-        refuse(
-          res,
-          403,
-          "FORBIDDEN",
-          "Forbidden",
-          "The session does not have the organization this route requires active.",
-        );
-        return;
-      }
     }
     next();
   };
