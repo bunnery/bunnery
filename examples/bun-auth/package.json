@@ -1,0 +1,13 @@
+{
+  "name": "bun-node-examples-bun-auth",
+  "type": "module",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Runnable, commented examples for @kingsleyweb/bun-auth: better-auth on Bun.serve and bun-common, its database on bun-sql and its passwords on Bun.password",
+  "scripts": {
+    "all": "bun run-all.ts",
+    "lint": "bun lint",
+    "format": "bun fmt",
+    "format:check": "bun fmt --check"
+  }
+}
