@@ -13,7 +13,10 @@ re-exports it.
 Everything below marked **measured** was run on this machine for this plan.
 The spikes and their numbers are in [`evidence/`](evidence/README.md) (E1 to
 E14). Everything marked **assumed** was not run. A sub-plan,
-[`sql-adapter.md`](sql-adapter.md), covers the bun-sql database adapter.
+[`sql-adapter.md`](sql-adapter.md), covers the bun-sql database adapter. A
+follow-up, [`two-person-impersonation.md`](two-person-impersonation.md),
+plans two-person approval under the `admin` plugin's impersonation
+(decided 2026-12-02).
 
 ## Contents
 
