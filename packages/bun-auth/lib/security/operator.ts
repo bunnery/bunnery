@@ -19,13 +19,30 @@ export interface AuthOperator {
   readonly name?: string;
   /** The better-auth session's id (an id, never the session token), recorded in bun-security's audit entries. */
   readonly sessionId?: string;
+  /**
+   * The admin impersonating the user, on a session the admin plugin's
+   * `impersonate-user` made (`impersonatedBy`): their user id, and their
+   * display name by the same rule as `name` (left out when the user is not
+   * found). bun-security records it on the audit and approvals, and refuses a
+   * decision it shares with the proposal. Absent on an ordinary session. A
+   * chained impersonation (an admin impersonating another admin, then a
+   * user) names only the last admin.
+   */
+  readonly realActor?: {
+    /** The impersonating admin's user id. */
+    readonly id: string;
+    /** Their display name. */
+    readonly name?: string;
+  };
 }
 
 /** Options for {@link authOperator}. */
 export interface AuthOperatorOptions<A extends AuthInstance = AuthInstance> {
   /**
    * The operator's display name, from the session's user. Default: the
-   * user's `name`, else their `email`; an empty string leaves it out.
+   * user's `name`, else their `email`; an empty string leaves it out. On an
+   * impersonation session it names the impersonating admin's `realActor`
+   * too, from the admin's user.
    */
   readonly name?: (user: AuthSession<A>["user"]) => string | undefined;
 }
@@ -38,6 +55,17 @@ interface Named {
   readonly name?: unknown;
   /** The user's e-mail address. */
   readonly email?: unknown;
+  /** The admin impersonating the session's user (the admin plugin's session field). */
+  readonly impersonatedBy?: unknown;
+}
+
+/** What `authOperator` reads of better-auth's resolved context: the user lookup. */
+interface UserLookup {
+  /** better-auth's internal adapter. */
+  readonly internalAdapter?: {
+    /** A user by id, or `null`. */
+    readonly findUserById?: (id: string) => Promise<unknown>;
+  };
 }
 
 /** The default display name: the user's name, else their e-mail address. */
@@ -74,14 +102,33 @@ export function authOperator<A extends AuthInstance>(
     const user = found.user as Named;
     const session = found.session as Named;
     if (typeof user.id !== "string" || user.id === "") return null;
-    const name =
-      options.name === undefined ? defaultName(user) : options.name(found.user);
+    const nameOf = (named: Named): string | undefined => {
+      const name =
+        options.name === undefined ? defaultName(named) : options.name(named);
+      return typeof name === "string" && name !== "" ? name : undefined;
+    };
+    const name = nameOf(user);
+    const by = session.impersonatedBy;
+    let realActor: AuthOperator["realActor"];
+    if (typeof by === "string" && by !== "") {
+      // Only on an impersonation session: an ordinary request costs nothing more.
+      const context = (await auth.$context) as unknown as UserLookup;
+      const admin = (await context.internalAdapter?.findUserById?.(by)) as
+        Named | null | undefined;
+      const adminName =
+        admin === null || admin === undefined ? undefined : nameOf(admin);
+      realActor = {
+        id: by,
+        ...(adminName === undefined ? {} : { name: adminName }),
+      };
+    }
     return {
       id: user.id,
-      ...(typeof name === "string" && name !== "" ? { name } : {}),
+      ...(name === undefined ? {} : { name }),
       ...(typeof session.id === "string" && session.id !== ""
         ? { sessionId: session.id }
         : {}),
+      ...(realActor === undefined ? {} : { realActor }),
     };
   };
 }

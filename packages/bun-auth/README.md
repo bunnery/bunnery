@@ -460,6 +460,23 @@ operator (`impersonatedBy` set) does not pass, however fresh: the admin
 proved their own credentials, not the operator's. `allowImpersonation: true`
 lets it pass by `maxAge` like any other session.
 
+**Impersonation and two-person approval.** On a session the admin plugin
+made to impersonate the operator, `authOperator` adds `realActor`: the
+admin's user id, and their name by the same rule as the operator's (left out
+when the admin's user is not found; looked up only on such a session, so an
+ordinary request costs nothing more). bun-security 3.4.0 records it on every
+audit entry and approval made with the request, refuses an approval decided
+by anyone who took part in proposing it (so an admin cannot propose as
+themselves and approve while impersonating, or the reverse, or impersonate
+two operators), and limits such requests with `onBehalfOf`. After
+`stop-impersonating` the approval still names the admin: it was recorded
+when it opened. **A chain hides the first admin**: when one admin may
+impersonate another (`allowImpersonatingAdmins: true`, a role granting
+`impersonate-admins`, or an `adminUserIds` entry, which holds every
+permission), admin X impersonating admin Y and then a user leaves
+`impersonatedBy` set to Y, so `realActor` names Y and the check cannot see
+X. bun-auth warns about that at mount (`impersonation-chain`, below).
+
 ```ts
 import { authOperator, sessionStepUp } from "@kingsleyweb/bun-auth/security";
 import { createSecurityApi } from "@kingsleyweb/bun-security/control";
@@ -634,6 +651,7 @@ Each is logged at most once per mount, with a `warning` field naming it:
 | `error-handling` | `onAPIError.throw` is not `true`. At mount. |
 | `client-address` | better-auth reads the client's address from a header other than bun-auth's (its default `x-forwarded-for` included), and IP tracking is on. At mount. |
 | `body-bytes` | The adapter reads bodies without keeping their bytes (`retainBuffer: false` without `deferBody`): at mount for `mountAuth` on an adapter, else at the first request whose body arrives rebuilt from its parsed value. |
+| `impersonation-chain` | The admin plugin lets an admin impersonate another admin (`allowImpersonatingAdmins: true`, a role granting `impersonate-admins`, or `adminUserIds` set), so a chained impersonation names only the last admin as `authOperator`'s `realActor`. At mount. |
 | `rate-limit` | better-auth's own limiter is on (`rateLimit.enabled`, or production by default) and bun-security, or a bun-common `throttle()` ahead of the mount, also counted the request: a sign-in is counted twice by two rules. At the first such request. |
 
 For the last, bun-auth loads bun-security lazily, only when better-auth's

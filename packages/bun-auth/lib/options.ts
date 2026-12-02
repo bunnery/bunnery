@@ -19,7 +19,11 @@ const HEADER_NAME = /^[!#$%&'*+.^`|~\w-]+$/;
 
 /** The kinds of warning bun-auth logs, each at most once per mount. */
 export type WarningKind =
-  "error-handling" | "client-address" | "body-bytes" | "rate-limit";
+  | "error-handling"
+  | "client-address"
+  | "body-bytes"
+  | "rate-limit"
+  | "impersonation-chain";
 
 /** {@link BunAuthOptions}, resolved. */
 export interface ResolvedAuthOptions {
@@ -165,6 +169,74 @@ export function configurationWarnings(
         { ipAddressHeaders: headers, expected: options.clientIpHeader },
       ]);
     }
+  }
+  const chain = impersonationChain(auth);
+  if (chain.length > 0) {
+    found.push([
+      "impersonation-chain",
+      `bun-auth: the admin plugin lets an admin impersonate another admin ` +
+        `(${chain.join("; ")}). In a chained impersonation (admin X ` +
+        `impersonates admin Y, then a user) better-auth records only Y as ` +
+        `impersonatedBy, so authOperator's realActor names Y and ` +
+        `bun-security's two-person check cannot see X. Leave ` +
+        `allowImpersonatingAdmins off and no role granting ` +
+        `impersonate-admins unless you need it.`,
+      { allowedBy: chain },
+    ]);
+  }
+  return found;
+}
+
+/** The admin plugin's options, as far as the chain warning reads them. */
+interface AdminPluginOptions {
+  /** better-auth's switch letting any impersonator impersonate an admin. */
+  readonly allowImpersonatingAdmins?: unknown;
+  /** User ids the plugin treats as admins with every permission. */
+  readonly adminUserIds?: unknown;
+  /** The access-control roles, by name. */
+  readonly roles?: unknown;
+}
+
+/** A better-auth access-control role: whether it grants a request. */
+interface AccessRole {
+  /** better-auth's check of a set of permissions. */
+  readonly authorize?: (request: Record<string, string[]>) => unknown;
+}
+
+/**
+ * What in the admin plugin's options lets one admin impersonate another
+ * (better-auth's `impersonate-user` checks `allowImpersonatingAdmins`, then
+ * the caller's `impersonate-admins` permission, which every `adminUserIds`
+ * entry holds): one line each, empty when nothing does or the plugin is
+ * absent. The default roles do not grant it.
+ */
+function impersonationChain(auth: AuthInstance): string[] {
+  const plugins = (auth.options.plugins ?? []) as readonly {
+    readonly id?: unknown;
+    readonly options?: unknown;
+  }[];
+  const admin = plugins.find((plugin) => plugin.id === "admin");
+  if (admin === undefined) return [];
+  const opts = (admin.options ?? {}) as AdminPluginOptions;
+  const found: string[] = [];
+  if (opts.allowImpersonatingAdmins === true) {
+    found.push("allowImpersonatingAdmins: true");
+  }
+  if (typeof opts.roles === "object" && opts.roles !== null) {
+    for (const [name, role] of Object.entries(
+      opts.roles as Record<string, AccessRole>,
+    )) {
+      const granted = role?.authorize?.({ user: ["impersonate-admins"] }) as
+        { success?: unknown } | undefined;
+      if (granted?.success === true) {
+        found.push(`the role "${name}" grants impersonate-admins`);
+      }
+    }
+  }
+  if (Array.isArray(opts.adminUserIds) && opts.adminUserIds.length > 0) {
+    found.push(
+      "adminUserIds hold every permission, impersonate-admins included",
+    );
   }
   return found;
 }
