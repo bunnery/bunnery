@@ -398,9 +398,18 @@ window.close();
 ```
 
 The UI accepts the message only from the step-up page's origin, and then
-runs the action **once** more. A popup closed without the message (cancelled
-or failed), a message with `ok: false`, or a blocked popup retries nothing:
-the action's `step_up_required` error stands.
+runs the action **once** more.
+
+While the popup is open, a **Confirm it's you** notice says so ("Confirm it's
+you in the window that opened.") and offers to reopen the window or cancel.
+When the popup was blocked, was closed before the page signalled, or the page
+posted `ok: false`, the notice says which, in plain words, and offers to open
+the window again: the click that opens it is the operator's own, so a pop-up
+blocker lets it through. Several actions waiting for the same step-up share
+one window. **Cancel** (or Escape) closes the popup and retries nothing: the
+action fails with a "Not confirmed" problem (`step_up_required`) that does
+not show the step-up page's URL. So does an action the API still answers
+`step_up_required` after the page signalled `ok`.
 
 ## Break-glass sign-in
 
