@@ -13,11 +13,13 @@
  *
  * The previous tag is `git describe --tags --abbrev=0`, or the highest `v*`
  * tag when none is reachable. Merge commits are skipped, but a commit a
- * merge brought in links that merge's PR (`Merge pull request #123`), as does
- * a subject ending `(#123)`. Subjects are read as Conventional Commits and
- * grouped by type — Breaking (a `!:` or a `BREAKING CHANGE:` footer),
- * Features, Fixes, Performance, Docs, Other — and, inside each, by scope
- * (`feat(bun-client): …` under bun-client).
+ * merge brought in links that merge's PR (`Merge pull request #123`); only a
+ * commit no merge brought in (a squash or rebase merge) links the `(#123)` its
+ * subject ends with, since here that number is usually the issue it closes.
+ * Subjects are read as Conventional Commits and grouped by type — Breaking
+ * (a `!:` or a `BREAKING CHANGE:` footer), Features, Fixes, Performance,
+ * Docs, Other — and, inside each, by scope (`feat(bun-client): …` under
+ * bun-client).
  *
  * An entry already in the file is refused. `--force` replaces one this
  * script wrote ({@link GENERATED_MARK}); a hand-written entry
@@ -66,7 +68,7 @@ export interface Commit {
   subject: string;
   /** Its body (the message after the subject). */
   body: string;
-  /** The PR that brought it in, from its subject or its merge, if any. */
+  /** The PR that brought it in: its merge's, else its subject's `(#123)`, if any. */
   pr?: number;
 }
 
@@ -307,9 +309,10 @@ export function previousTag(cwd: string): string | undefined {
 
 /**
  * The non-merge commits in `from..to` (all of `to` without `from`), newest
- * first, each with the PR that brought it in: its own `(#123)`, else the
- * oldest merge in the range whose subject names a PR and whose second
- * parent's side holds it.
+ * first, each with the PR that brought it in: the oldest merge in the range
+ * whose subject names a PR and whose second parent's side holds it, else its
+ * own subject's `(#123)` (a squash or rebase merge). The merge wins, because a
+ * subject's `(#123)` is often the issue the commit closes (#924).
  */
 export function collectCommits(
   cwd: string,
@@ -331,9 +334,10 @@ export function collectCommits(
       if (pr !== undefined) merges.push({ hash, parents: ps, pr });
       continue;
     }
-    commits.push({ hash, subject, body: body ?? "", pr: prOf(subject) });
+    commits.push({ hash, subject, body: body ?? "" });
   }
   const byHash = new Map(commits.map((c) => [c.hash, c]));
+  // Oldest merge first, so a commit links the PR that first brought it in.
   for (const merge of merges.reverse()) {
     const side = git(cwd, [
       "rev-list",
@@ -346,6 +350,7 @@ export function collectCommits(
       if (c && c.pr === undefined) c.pr = merge.pr;
     }
   }
+  for (const c of commits) c.pr ??= prOf(c.subject);
   return commits;
 }
 

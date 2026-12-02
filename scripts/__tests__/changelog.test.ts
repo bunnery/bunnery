@@ -108,6 +108,53 @@ describe("collectCommits and renderEntry", () => {
     expect(byText["docs: the release flow"]).toBeUndefined();
   });
 
+  it("links the PR that merged a commit, not the issue its subject closes (#924)", () => {
+    const repo3 = mkdtempSync(join(scratch, "repo-"));
+    git(repo3, "init", "-q", "-b", "main");
+    commit(repo3, "chore: initial");
+    git(repo3, "tag", "v1.0.0");
+    // The real shape: the subject names the issue it closes (#5); PR #7 merges it.
+    git(repo3, "checkout", "-q", "-b", "fix/thing");
+    commit(repo3, "fix(pkg): the thing works again (#5)");
+    git(repo3, "checkout", "-q", "main");
+    git(
+      repo3,
+      "merge",
+      "-q",
+      "--no-ff",
+      "fix/thing",
+      "-m",
+      "Merge pull request #7 from owner/fix/thing",
+    );
+    // Controls: no merge brought these in, so the subject's number stands.
+    // A squash merge, where GitHub appends the PR's own number:
+    commit(repo3, "fix(pkg): squashed (#9)");
+    // A merge that names no PR:
+    git(repo3, "checkout", "-q", "-b", "local");
+    commit(repo3, "fix(pkg): merged locally (#11)");
+    git(repo3, "checkout", "-q", "main");
+    git(repo3, "merge", "-q", "--no-ff", "local", "-m", "Merge branch 'local'");
+
+    const commits = collectCommits(repo3, "v1.0.0");
+    const byText = Object.fromEntries(commits.map((c) => [c.subject, c.pr]));
+    expect(byText).toEqual({
+      "fix(pkg): the thing works again (#5)": 7,
+      "fix(pkg): squashed (#9)": 9,
+      "fix(pkg): merged locally (#11)": 11,
+    });
+    const entry = renderEntry({
+      version: "1.0.1",
+      date: "2026-12-02",
+      from: "v1.0.0",
+      commits,
+      repo: "https://github.com/owner/repo",
+    });
+    expect(entry).toContain(
+      "  - the thing works again ([#7](https://github.com/owner/repo/pull/7))",
+    );
+    expect(entry).not.toContain("/pull/5)");
+  });
+
   it("groups by type, then by scope, oldest first, with PR links", () => {
     const entry = renderEntry({
       version: "1.1.0",
