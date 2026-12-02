@@ -10,6 +10,7 @@ import { Button } from "../../../kit/components/Button";
 import { Card } from "../../../kit/components/Card";
 import { EmptyState } from "../../../kit/components/EmptyState";
 import { ErrorView } from "../../components/ErrorView";
+import { PageHeader } from "../../../kit/components/PageHeader";
 import { RelativeTime } from "../../components/RelativeTime";
 import { Spinner } from "../../../kit/components/Spinner";
 import { UrlTabs } from "../../../kit/components/Tabs";
@@ -107,55 +108,60 @@ export function QueueScreen() {
       className="screen queue-screen"
       data-testid="queue-screen"
     >
-      <nav
-        aria-label="Breadcrumb"
-        className="breadcrumb"
-      >
-        <Link to="/queues">Queues</Link>
-        <span aria-hidden="true"> / </span>
-      </nav>
-      <header className="queue-header">
-        <div className="queue-heading">
-          <h1 className="screen-title">{queue}</h1>
-          {detail.data?.paused && <Badge tone="warning">Paused</Badge>}
-          {total !== undefined && (
-            <span
-              className="queue-total"
-              data-testid="queue-total"
-            >
-              {formatNumber(total)} jobs
-            </span>
-          )}
-          {counts.dataUpdatedAt > 0 && (
-            <span className="muted queue-updated">
-              Updated <RelativeTime value={counts.dataUpdatedAt} />
-            </span>
-          )}
-        </div>
-        <div className="queue-toolbar">
-          {canAdd && (
-            <Button
-              ref={addButtonRef}
-              variant="primary"
-              onClick={() => setAdding(true)}
-            >
-              Add job
-            </Button>
-          )}
-          {canAddFlow && (
-            <Button
-              ref={addFlowButtonRef}
-              onClick={() => setAddingFlow(true)}
-            >
-              Add flow
-            </Button>
-          )}
-          <QueueActions
-            queue={queue}
-            paused={detail.data?.paused}
-          />
-        </div>
-      </header>
+      <PageHeader
+        breadcrumb={[
+          <Link
+            key="queues"
+            to="/queues"
+          >
+            Queues
+          </Link>,
+        ]}
+        title={queue}
+        badges={
+          <>
+            {detail.data?.paused && <Badge tone="warning">Paused</Badge>}
+            {total !== undefined && (
+              <span
+                className="queue-total"
+                data-testid="queue-total"
+              >
+                {formatNumber(total)} jobs
+              </span>
+            )}
+            {counts.dataUpdatedAt > 0 && (
+              <span className="muted queue-updated">
+                Updated <RelativeTime value={counts.dataUpdatedAt} />
+              </span>
+            )}
+          </>
+        }
+        actions={
+          <div className="queue-toolbar">
+            {canAdd && (
+              <Button
+                ref={addButtonRef}
+                variant="primary"
+                onClick={() => setAdding(true)}
+              >
+                Add job
+              </Button>
+            )}
+            {canAddFlow && (
+              <Button
+                ref={addFlowButtonRef}
+                onClick={() => setAddingFlow(true)}
+              >
+                Add flow
+              </Button>
+            )}
+            <QueueActions
+              queue={queue}
+              paused={detail.data?.paused}
+            />
+          </div>
+        }
+      />
       {canAdd && (
         <AddJobDialog
           queue={queue}

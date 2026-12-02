@@ -31,6 +31,7 @@ import { queryKeys } from "../api/queryKeys";
 import { Badge } from "../../kit/components/Badge";
 import { Card } from "../../kit/components/Card";
 import { EmptyState } from "../../kit/components/EmptyState";
+import { PageHeader } from "../../kit/components/PageHeader";
 import { ErrorView } from "../components/ErrorView";
 import { Checkbox } from "../../kit/components/inputs";
 import { Pager } from "../../kit/components/Pager";
@@ -346,6 +347,17 @@ export interface QueueDemandColumn {
 const DEMAND_COLUMN_HINT =
   "Work a worker could claim now: waiting, due now and stalled; 0 while the queue is paused. What a scaler polls. ≥ marks a lower bound, ≈ an approximate figure. Open a queue's Demand panel for the rest.";
 
+/**
+ * The state columns that give way on a narrower screen (the kit's column
+ * priorities): waiting, active, failed and dead always show, as does the
+ * total.
+ */
+const STATE_COLUMN_PRIORITY: Partial<Record<JobState, "2" | "3">> = {
+  delayed: "2",
+  completed: "2",
+  "waiting-children": "3",
+};
+
 /** Queues with their per-state counts. */
 export function QueueTable({
   items,
@@ -364,6 +376,9 @@ export function QueueTable({
               key={state}
               scope="col"
               className="num"
+              {...(STATE_COLUMN_PRIORITY[state] === undefined
+                ? {}
+                : { "data-priority": STATE_COLUMN_PRIORITY[state] })}
             >
               <StateBadge state={state} />
             </th>
@@ -378,12 +393,20 @@ export function QueueTable({
             <th
               scope="col"
               className="num"
+              data-priority="2"
               title={DEMAND_COLUMN_HINT}
             >
               Demand
             </th>
           )}
-          {withSparklines && <th scope="col">Throughput</th>}
+          {withSparklines && (
+            <th
+              scope="col"
+              data-priority="3"
+            >
+              Throughput
+            </th>
+          )}
         </tr>
       </thead>
       <tbody>
@@ -772,26 +795,28 @@ export function OverviewScreen() {
       className="screen"
       data-testid="overview"
     >
-      <div className="overview-header">
-        <h1 className="screen-title">Overview</h1>
-        <div className="overview-range">
-          {applyToPage && (
-            <RangePicker
-              range={pageRange}
-              onChange={setPageRange}
-              label="Range for every section"
-              maxSpan={maxSpan}
+      <PageHeader
+        title="Overview"
+        actions={
+          <div className="overview-range">
+            {applyToPage && (
+              <RangePicker
+                range={pageRange}
+                onChange={setPageRange}
+                label="Range for every section"
+                maxSpan={maxSpan}
+              />
+            )}
+            <Checkbox
+              className="range-scope"
+              checked={applyToPage}
+              onChange={setApplyToPage}
+              label="Apply date filter to page"
+              hint="One range for every section, so the numbers are comparable. Off: each section has its own."
             />
-          )}
-          <Checkbox
-            className="range-scope"
-            checked={applyToPage}
-            onChange={setApplyToPage}
-            label="Apply date filter to page"
-            hint="One range for every section, so the numbers are comparable. Off: each section has its own."
-          />
-        </div>
-      </div>
+          </div>
+        }
+      />
       {canMetrics && (
         <SummaryCard {...section(jobsRange, setJobsRange, "Jobs range")} />
       )}

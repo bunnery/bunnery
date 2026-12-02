@@ -1022,8 +1022,24 @@ gzipped) when M5 was built.
   state colours.
 - **Structure.** Every screen has one `h1`, no skipped heading level, the
   landmarks, and a name on every control, button, link and table.
-- **Narrow screens.** At 360px no screen scrolls sideways: wide tables scroll
-  inside their own region instead.
+- **Page layout.** Every screen opens with the kit's page header: its title
+  (the one `h1`), its status and its actions, and on a detail screen a
+  breadcrumb back (Queues on a queue's screen, Queues and the queue on a
+  job's, Workers on a worker page, Runners on a runner's). On a job's and a
+  runner's screen the summary sits in a side column from 1024 px, kept in
+  view while the rest scrolls, and comes first below that. The search and
+  filter rows of Queues, Runners, Workers and the jobs tables (a queue's,
+  and a worker page's) are the kit's toolbar: below 768 px only the search
+  stays in the row, and the other filters move behind a "Filters" button
+  that counts the ones set.
+- **Narrow screens.** At 360px no screen scrolls sideways: below 720 px a
+  table's rows are cards. The less needed columns give way first, below
+  1280 px and then 1024 px: a queue table's Delayed, Completed and
+  Waiting-children counts, Demand and Throughput; a jobs table's Attempts,
+  Priority, Created, Processed, Processed by, Finished and Failure; a
+  workers table's Host, Pid, Completed, Failed, Memory, Started and
+  Heartbeat; a queue's repeatables' Runs and Data; and the Summoning
+  table's Last outcome and Budget left.
 
 ## Testing without a socket
 

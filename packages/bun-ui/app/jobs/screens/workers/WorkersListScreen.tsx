@@ -18,7 +18,9 @@ import { EmptyState } from "../../../kit/components/EmptyState";
 import { ErrorView } from "../../components/ErrorView";
 import { Field } from "../../../kit/components/Field";
 import { Select } from "../../../kit/components/inputs";
+import { PageHeader } from "../../../kit/components/PageHeader";
 import { Spinner } from "../../../kit/components/Spinner";
+import { Toolbar } from "../../../kit/components/Toolbar";
 import { useApiClient } from "../../context";
 import { plural } from "../../format";
 import { SEARCH_SHORTCUT } from "../../layout/shortcuts";
@@ -231,7 +233,7 @@ export function WorkersListScreen() {
   if (!canList) {
     return (
       <div className="screen">
-        <h1 className="screen-title">Workers</h1>
+        <PageHeader title="Workers" />
         <EmptyState
           title="Nothing to show"
           description="You may not list workers on this API."
@@ -262,76 +264,83 @@ export function WorkersListScreen() {
       className="screen"
       data-testid="workers-list"
     >
-      <h1 className="screen-title">Workers</h1>
-      {/*
-       * A ROW, never a bare child of the column-flex `.screen`: there a
-       * `.search`'s `flex: 0 1 260px` is a height, and the box grew 260px
-       * tall. `__tests__/app/workers/filters.test.tsx` pins both.
-       */}
-      <div
-        className="worker-filters"
-        role="search"
-        aria-label="Filter workers"
-        data-testid="worker-filters"
-      >
-        <div className="search">
-          <label
-            htmlFor={filterId}
-            className="visually-hidden"
-          >
-            Filter workers by id, queue or host
-          </label>
-          <input
-            id={filterId}
-            type="search"
-            className="input"
-            placeholder="Filter workers"
-            {...SEARCH_SHORTCUT}
-            value={filter}
-            maxLength={200}
-            onChange={(event) => update({ search: event.target.value })}
-          />
-        </div>
-        <FilterSelect
-          label="Queue"
-          any="Any queue"
-          value={filters.queue}
-          choices={distinctValues(live, "queue")}
-          onChange={setFilter("queue")}
-        />
-        <FilterSelect
-          label="Service"
-          any="Any service"
-          value={filters.service}
-          choices={distinctValues(live, "service")}
-          onChange={setFilter("service")}
-        />
-        {hostsShown && (
-          <FilterSelect
-            label="Host"
-            any="Any host"
-            value={filters.host}
-            choices={distinctValues(live, "host")}
-            onChange={setFilter("host")}
-          />
-        )}
-        <FilterSelect
-          label="State"
-          any="Any state"
-          value={filters.state}
-          choices={WORKER_STATES}
-          onChange={setFilter("state")}
-          labelOf={(state) => STATE_LABELS[state as WorkerState]}
-        />
-        {filtered && (
-          <Button
-            size="sm"
-            onClick={clearFilters}
-          >
-            Clear filters
-          </Button>
-        )}
-      </div>
+      <PageHeader title="Workers" />
+      <Toolbar
+        label="Filter workers"
+        testId="worker-filters"
+        activeCount={
+          WORKER_FILTER_PARAMS.filter(
+            (name) => filters[name] !== "" && (name !== "host" || hostsShown),
+          ).length
+        }
+        search={
+          <div className="search">
+            <label
+              htmlFor={filterId}
+              className="visually-hidden"
+            >
+              Filter workers by id, queue or host
+            </label>
+            <input
+              id={filterId}
+              type="search"
+              className="input"
+              placeholder="Filter workers"
+              {...SEARCH_SHORTCUT}
+              value={filter}
+              maxLength={200}
+              onChange={(event) => update({ search: event.target.value })}
+            />
+          </div>
+        }
+        filters={
+          <>
+            <FilterSelect
+              label="Queue"
+              any="Any queue"
+              value={filters.queue}
+              choices={distinctValues(live, "queue")}
+              onChange={setFilter("queue")}
+            />
+            <FilterSelect
+              label="Service"
+              any="Any service"
+              value={filters.service}
+              choices={distinctValues(live, "service")}
+              onChange={setFilter("service")}
+            />
+            {hostsShown && (
+              <FilterSelect
+                label="Host"
+                any="Any host"
+                value={filters.host}
+                choices={distinctValues(live, "host")}
+                onChange={setFilter("host")}
+              />
+            )}
+            <FilterSelect
+              label="State"
+              any="Any state"
+              value={filters.state}
+              choices={WORKER_STATES}
+              onChange={setFilter("state")}
+              labelOf={(state) => STATE_LABELS[state as WorkerState]}
+            />
+          </>
+        }
+        {...(filtered
+          ? {
+              actions: (
+                <Button
+                  size="sm"
+                  onClick={clearFilters}
+                >
+                  Clear filters
+                </Button>
+              ),
+            }
+          : {})}
+      />
       {filters.host !== "" && hostKnown && !hostsShown && (
         <p
           className="notice"

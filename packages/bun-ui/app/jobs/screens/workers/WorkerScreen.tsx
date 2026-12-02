@@ -6,6 +6,7 @@ import { Card } from "../../../kit/components/Card";
 import { EmptyState } from "../../../kit/components/EmptyState";
 import { ErrorView } from "../../components/ErrorView";
 import { KeyValue } from "../../../kit/components/KeyValue";
+import { PageHeader } from "../../../kit/components/PageHeader";
 import { Spinner } from "../../../kit/components/Spinner";
 import { useApiClient } from "../../context";
 import { plural } from "../../format";
@@ -80,10 +81,26 @@ export function WorkerScreen() {
     enabled: canList,
   });
 
+  const crumbs = [
+    <Link
+      key="workers"
+      to="/workers"
+    >
+      Workers
+    </Link>,
+  ];
   if (!canList) {
     return (
       <div className="screen">
-        <h1 className="screen-title">{key}</h1>
+        <PageHeader
+          breadcrumb={crumbs}
+          title={
+            <>
+              <span className="visually-hidden">Worker </span>
+              {key}
+            </>
+          }
+        />
         <EmptyState
           title="Instances hidden"
           description="You may not list workers on this queue, so its instances and configuration are not shown."
@@ -128,11 +145,16 @@ export function WorkerScreen() {
       className="screen"
       data-testid="worker-screen"
     >
+      <PageHeader
+        breadcrumb={crumbs}
+        title={
+          <>
+            <span className="visually-hidden">Worker </span>
+            {key}
+          </>
+        }
+      />
       <div className="worker-header">
-        <h1 className="screen-title">
-          <span className="visually-hidden">Worker </span>
-          {key}
-        </h1>
         <KeyValue
           className="worker-header-facts"
           items={[

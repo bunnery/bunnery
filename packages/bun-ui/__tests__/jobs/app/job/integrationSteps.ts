@@ -21,8 +21,10 @@ export interface AddJobInput {
 
 /** What the job screen showed. */
 export interface JobScreenView {
-  /** The heading: the job's name and state. */
+  /** The heading: the job's name. */
   heading: string;
+  /** The state badge beside the heading, as labelled ("Retrying" for `failed`). */
+  state: string;
   /** The id shown. */
   id: string;
   /** The Priority summary row. */

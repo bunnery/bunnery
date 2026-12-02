@@ -1,11 +1,14 @@
+import type { ReactNode } from "react";
 import type { RunnerInfoDto, RunnerStatsDto } from "../../api/types";
 import { useQuery } from "@tanstack/react-query";
 import { getRunner, getRunnerStats, runnerKeys } from "../../api/runners";
 import { Badge } from "../../../kit/components/Badge";
 import { Card } from "../../../kit/components/Card";
+import { DetailLayout } from "../../../kit/components/DetailLayout";
 import { EmptyState } from "../../../kit/components/EmptyState";
 import { ErrorView } from "../../components/ErrorView";
 import { KeyValue } from "../../../kit/components/KeyValue";
+import { PageHeader } from "../../../kit/components/PageHeader";
 import { ProblemBanner } from "../../components/ProblemBanner";
 import { RelativeTime } from "../../components/RelativeTime";
 import { Spinner } from "../../../kit/components/Spinner";
@@ -237,6 +240,8 @@ function RunnerDetail({
   runner,
   stats,
   historyEnabled,
+  breadcrumb,
+  banner,
 }: {
   /** The runner. */
   runner: RunnerInfoDto;
@@ -244,45 +249,50 @@ function RunnerDetail({
   stats: RunnerStatsDto;
   /** Whether the history may be read (the scoped `runners.read`, settled). */
   historyEnabled: boolean;
+  /** The crumbs above the title: the runners. */
+  breadcrumb: readonly ReactNode[];
+  /** A refresh failure, under the header. */
+  banner: ReactNode;
 }) {
   const activeRuns = runner.local?.activeRuns ?? [];
   return (
     <>
-      <header className="runner-header">
-        <div className="runner-heading">
-          <h1 className="screen-title runner-title">
-            {/* Defence in depth: `getRunner`'s shape guard already refuses a
-                runner whose name is not a string, so the "(invalid)" fallback
-                is unreachable here. In practice only the unguarded list cells
-                show it. */}
-            {displayText(runner.name)}
-          </h1>
-          <span
-            className="runner-badges"
-            data-testid="runner-status"
-          >
-            {runnerBadges(runner).map((badge) => (
-              <Badge
-                key={badge.label}
-                tone={badge.tone}
-                title={badge.hint}
-              >
-                {badge.label}
-              </Badge>
-            ))}
-            {!runner.isLocal && <Badge tone="neutral">Other process</Badge>}
-          </span>
-          {runner.name !== runner.id && (
-            <code
-              className="runner-id muted"
-              data-testid="runner-id"
+      <PageHeader
+        breadcrumb={breadcrumb}
+        // Defence in depth: `getRunner`'s shape guard already refuses a
+        // runner whose name is not a string, so the "(invalid)" fallback is
+        // unreachable here. In practice only the unguarded list cells show it.
+        title={displayText(runner.name)}
+        badges={
+          <>
+            <span
+              className="runner-badges"
+              data-testid="runner-status"
             >
-              {runner.id}
-            </code>
-          )}
-        </div>
-        <RunnerActions runner={runner} />
-      </header>
+              {runnerBadges(runner).map((badge) => (
+                <Badge
+                  key={badge.label}
+                  tone={badge.tone}
+                  title={badge.hint}
+                >
+                  {badge.label}
+                </Badge>
+              ))}
+              {!runner.isLocal && <Badge tone="neutral">Other process</Badge>}
+            </span>
+            {runner.name !== runner.id && (
+              <code
+                className="runner-id muted"
+                data-testid="runner-id"
+              >
+                {runner.id}
+              </code>
+            )}
+          </>
+        }
+        actions={<RunnerActions runner={runner} />}
+      />
+      {banner}
 
       {!runner.isLocal && (
         <p
@@ -294,51 +304,55 @@ function RunnerDetail({
         </p>
       )}
 
-      <Card title="Summary">
-        <RunnerSummary runner={runner} />
-      </Card>
+      <DetailLayout
+        side={
+          <Card title="Summary">
+            <RunnerSummary runner={runner} />
+          </Card>
+        }
+      >
+        <Card title="Stats">
+          <RunnerStatsTiles stats={stats} />
+        </Card>
 
-      <Card title="Stats">
-        <RunnerStatsTiles stats={stats} />
-      </Card>
+        {runner.local && (
+          <Card title="Active runs">
+            {activeRuns.length === 0 ? (
+              <p
+                className="muted"
+                data-testid="no-active-runs"
+              >
+                Nothing is running in this process.
+              </p>
+            ) : (
+              <ul
+                className="run-list"
+                aria-label="Active runs"
+              >
+                {activeRuns.map((run) => (
+                  <li key={run.runId}>
+                    <RunRecordDetails run={run} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        )}
 
-      {runner.local && (
-        <Card title="Active runs">
-          {activeRuns.length === 0 ? (
-            <p
-              className="muted"
-              data-testid="no-active-runs"
-            >
-              Nothing is running in this process.
-            </p>
+        <Card title="Last run">
+          {runner.lastRun ? (
+            <RunRecordDetails run={runner.lastRun} />
           ) : (
-            <ul
-              className="run-list"
-              aria-label="Active runs"
-            >
-              {activeRuns.map((run) => (
-                <li key={run.runId}>
-                  <RunRecordDetails run={run} />
-                </li>
-              ))}
-            </ul>
+            <p className="muted">This runner has not run yet.</p>
           )}
         </Card>
-      )}
 
-      <Card title="Last run">
-        {runner.lastRun ? (
-          <RunRecordDetails run={runner.lastRun} />
-        ) : (
-          <p className="muted">This runner has not run yet.</p>
-        )}
-      </Card>
-
-      <RunnerHistory
-        runner={runner.id}
-        enabled={historyEnabled}
-        info={runner}
-      />
+        <RunnerHistory
+          runner={runner.id}
+          enabled={historyEnabled}
+          info={runner}
+        />
+      </DetailLayout>
     </>
   );
 }
@@ -394,37 +408,44 @@ export function RunnerScreen() {
   if (isRunnerNotFound(detail.error)) {
     return <RunnerNotFound id={id} />;
   }
+  const breadcrumb = (
+    <Link
+      key="runners"
+      to="/runners"
+    >
+      Runners
+    </Link>
+  );
   return (
     <div
       className="screen runner-screen"
       data-testid="runner-screen"
     >
-      <nav
-        className="breadcrumb"
-        aria-label="Breadcrumb"
-      >
-        <ol>
-          <li>
-            <Link to="/runners">Runners</Link>
-          </li>
-          <li aria-current="page">{id}</li>
-        </ol>
-      </nav>
+      {detail.data ? null : (
+        <nav
+          aria-label="Breadcrumb"
+          className="page-header-breadcrumb"
+        >
+          {breadcrumb}
+          <span aria-hidden="true"> / </span>
+        </nav>
+      )}
       {detail.data ? (
-        <>
-          {detail.isError && (
-            <ProblemBanner
-              error={detail.error}
-              title="Could not refresh this runner"
-              onRetry={() => void detail.refetch()}
-            />
-          )}
-          <RunnerDetail
-            runner={detail.data}
-            stats={stats.data ?? detail.data.stats}
-            historyEnabled={allowed}
-          />
-        </>
+        <RunnerDetail
+          runner={detail.data}
+          stats={stats.data ?? detail.data.stats}
+          historyEnabled={allowed}
+          breadcrumb={[breadcrumb]}
+          banner={
+            detail.isError && (
+              <ProblemBanner
+                error={detail.error}
+                title="Could not refresh this runner"
+                onRetry={() => void detail.refetch()}
+              />
+            )
+          }
+        />
       ) : detail.isError ? (
         <ErrorView
           headingLevel={1}

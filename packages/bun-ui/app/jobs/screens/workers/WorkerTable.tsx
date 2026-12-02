@@ -325,11 +325,19 @@ export function WorkerTable({
           <tr>
             <th scope="col">Worker</th>
             {showQueue && <th scope="col">Queue</th>}
-            {showHost && <th scope="col">Host</th>}
+            {showHost && (
+              <th
+                scope="col"
+                data-priority="2"
+              >
+                Host
+              </th>
+            )}
             {showHost && (
               <th
                 scope="col"
                 className="num"
+                data-priority="3"
               >
                 Pid
               </th>
@@ -345,6 +353,7 @@ export function WorkerTable({
               <th
                 scope="col"
                 className="num"
+                data-priority="3"
                 title="Jobs this incarnation completed since it started; a restart starts it again."
               >
                 Completed
@@ -354,6 +363,7 @@ export function WorkerTable({
               <th
                 scope="col"
                 className="num"
+                data-priority="3"
                 title="Attempts this incarnation failed since it started; a restart starts it again."
               >
                 Failed
@@ -363,13 +373,24 @@ export function WorkerTable({
               <th
                 scope="col"
                 className="num"
+                data-priority="3"
                 title={MEMORY_HINT}
               >
                 Memory
               </th>
             )}
-            <th scope="col">Started</th>
-            <th scope="col">Heartbeat</th>
+            <th
+              scope="col"
+              data-priority="3"
+            >
+              Started
+            </th>
+            <th
+              scope="col"
+              data-priority="2"
+            >
+              Heartbeat
+            </th>
             {showActions && <th scope="col">Actions</th>}
           </tr>
         </thead>

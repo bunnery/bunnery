@@ -255,16 +255,21 @@ describe("the Workers page's filters", () => {
 });
 
 describe("the filter row's layout", () => {
-  it("puts the search inside the filter row, never straight in the column-flex .screen", async () => {
+  it("puts the search in the kit toolbar's bar, never straight in the column-flex .screen", async () => {
     const { screen } = await open();
+    const toolbar = within(screen).getByTestId("worker-filters");
+    expect(toolbar.classList.contains("toolbar")).toBe(true);
     const search = within(screen).getByRole("searchbox").closest(".search")!;
-    expect(search.parentElement?.classList.contains("worker-filters")).toBe(
+    expect(search.parentElement?.classList.contains("toolbar-search")).toBe(
       true,
     );
+    expect(
+      search.parentElement?.parentElement?.classList.contains("toolbar-bar"),
+    ).toBe(true);
     expect(search.parentElement?.classList.contains("screen")).toBe(false);
   });
 
-  it("lays the filter row out as a row", async () => {
+  it("lays the toolbar's bar out as a row", async () => {
     const css = await Bun.file(
       join(
         import.meta.dir,
@@ -273,15 +278,14 @@ describe("the filter row's layout", () => {
         "..",
         "..",
         "app",
-        "jobs",
-        "screens",
-        "workers",
-        "workers.css",
+        "kit",
+        "components",
+        "components.css",
       ),
     ).text();
-    const rule = /\.worker-filters\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    const rule = /\.toolbar-bar,[^{]*\{([^}]*)\}/.exec(css)?.[1] ?? "";
     // In a column, `.search`'s `flex: 0 1 260px` would be a height again.
     expect(rule).toMatch(/display:\s*flex;/);
-    expect(rule).toMatch(/flex-direction:\s*row;/);
+    expect(rule).not.toMatch(/flex-direction:\s*column/);
   });
 });

@@ -149,10 +149,16 @@ export function RepeatablesPanel({
             <th
               scope="col"
               className="num"
+              data-priority="3"
             >
               Runs
             </th>
-            <th scope="col">Data</th>
+            <th
+              scope="col"
+              data-priority="2"
+            >
+              Data
+            </th>
             {hasActions && (
               <th scope="col">
                 <span className="visually-hidden">Actions</span>

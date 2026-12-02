@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { listSummonControllers, summonKeys } from "../../api/summon";
 import { Badge } from "../../../kit/components/Badge";
 import { EmptyState } from "../../../kit/components/EmptyState";
+import { PageHeader } from "../../../kit/components/PageHeader";
 import { ErrorView } from "../../components/ErrorView";
 import { RelativeTime } from "../../components/RelativeTime";
 import { Spinner } from "../../../kit/components/Spinner";
@@ -63,7 +64,7 @@ export function SummoningScreen() {
       className="screen"
       data-testid="summoning-screen"
     >
-      <h1 className="screen-title">Summoning</h1>
+      <PageHeader title="Summoning" />
       {!canList ? (
         <EmptyState
           title="Nothing to show"
@@ -96,8 +97,18 @@ export function SummoningScreen() {
               <th scope="col">Queue</th>
               <th scope="col">Summoner</th>
               <th scope="col">Readiness</th>
-              <th scope="col">Last outcome</th>
-              <th scope="col">Budget left</th>
+              <th
+                scope="col"
+                data-priority="2"
+              >
+                Last outcome
+              </th>
+              <th
+                scope="col"
+                data-priority="3"
+              >
+                Budget left
+              </th>
             </tr>
           </thead>
           <tbody>

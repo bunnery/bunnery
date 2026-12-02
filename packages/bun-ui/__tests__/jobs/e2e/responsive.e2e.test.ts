@@ -104,6 +104,8 @@ describe.skipIf(chromePath === undefined)(
     /** The Chrome profile this suite owns, deleted with the view. */
     let profile: ReturnType<typeof chromeProfile> | undefined;
     const pageConsole: string[] = [];
+    /** The id of one seeded job, for its screen. */
+    let jobId = "";
 
     beforeAll(async () => {
       jobs = new BunJobs({
@@ -134,9 +136,10 @@ describe.skipIf(chromePath === undefined)(
 
       const queue = jobs.queue(QUEUE);
       for (let index = 0; index < 3; index++) {
-        await queue.add("send-a-rather-long-job-name", {
+        const job = await queue.add("send-a-rather-long-job-name", {
           to: `someone-${index}@example.com`,
         });
+        jobId = job.id;
       }
 
       expect((await fetch(`${origin}/jobs`)).status).toBe(200);
@@ -215,6 +218,52 @@ describe.skipIf(chromePath === undefined)(
       expect(table.cards).toBe(true);
       expect(table.row).not.toBe("table-row");
       expect(table.scroll).toBeLessThanOrEqual(table.client);
+      // The state tabs keep their width and scroll as a strip: no label is
+      // squeezed into the next one.
+      const squeezed = await view!.evaluate<string[]>(
+        `[...document.querySelectorAll('[role="tablist"][aria-label="Job states"] [role="tab"]')].filter((tab) => tab.scrollWidth > tab.clientWidth + 1).map((tab) => tab.textContent)`,
+      );
+      expect(squeezed).toEqual([]);
+    }, 30_000);
+
+    it("a queue's job filters fold behind the toolbar's Filters button", async () => {
+      await expectNoSidewaysScroll(
+        `/queues/${QUEUE}`,
+        '[data-testid^="job-row-"]',
+      );
+      const bar = await view!.evaluate<{
+        search: boolean;
+        names: boolean;
+        open: string | null;
+      }>(
+        `(() => { const bar = document.querySelector('form[aria-label="Filter jobs"]'); const names = [...bar.querySelectorAll("label")].find((label) => label.textContent === "Names"); return { search: !!bar.querySelector(".toolbar-search input[type=search]"), names: !!names && names.closest('[data-testid="toolbar-panel"]') !== null && names.closest('[data-testid="toolbar-panel"]').hidden, open: bar.querySelector('[data-testid="toolbar-more"]')?.getAttribute("aria-expanded") ?? null }; })()`,
+      );
+      // The search stays in the bar; Names waits in the closed panel.
+      expect(bar).toEqual({ search: true, names: true, open: "false" });
+    }, 30_000);
+
+    // Runners are not routed in this suite's `mode: "jobs"`.
+    it("the Queues and Workers lists fit", async () => {
+      await expectNoSidewaysScroll(
+        "/queues",
+        `[data-testid="queue-row-${QUEUE}"]`,
+      );
+      await expectNoSidewaysScroll(
+        "/workers",
+        '[data-testid="worker-filters"]',
+      );
+    }, 30_000);
+
+    it("a job screen fits, its summary first", async () => {
+      await expectNoSidewaysScroll(
+        `/queues/${QUEUE}/jobs/${encodeURIComponent(jobId)}`,
+        '[data-testid="job-id"]',
+      );
+      // One column on a phone: the side (the summary) above the record.
+      const order = await view!.evaluate<{ side: number; main: number }>(
+        `(() => ({ side: document.querySelector(".detail-layout-side").getBoundingClientRect().top, main: document.querySelector(".detail-layout-main").getBoundingClientRect().top }))()`,
+      );
+      expect(order.side).toBeLessThan(order.main);
     }, 30_000);
 
     it("the HTTP docs fit, on the index and on an operation", async () => {

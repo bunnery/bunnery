@@ -1249,21 +1249,7 @@ code {
   }
 }
 
-/* The Overview's title row: the heading left, the range control right. */
-.overview-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin-bottom: var(--space-4);
-}
-
-.overview-header .screen-title {
-  margin: 0;
-}
-
-/* The range control and its toggle, stacked at the right of the title row. */
+/* The Overview's range control and its toggle, stacked in the page header's actions. */
 .overview-range {
   display: flex;
   flex-direction: column;

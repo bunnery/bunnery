@@ -10,6 +10,7 @@ import { Badge } from "../../../kit/components/Badge";
 import { Button } from "../../../kit/components/Button";
 import { Card } from "../../../kit/components/Card";
 import { EmptyState } from "../../../kit/components/EmptyState";
+import { PageHeader } from "../../../kit/components/PageHeader";
 import { ErrorView } from "../../components/ErrorView";
 import { JsonView } from "../../../kit/components/JsonView";
 import { KeyValue } from "../../../kit/components/KeyValue";
@@ -55,7 +56,7 @@ export function ProvidersScreen() {
       className="screen"
       data-testid="providers-screen"
     >
-      <h1 className="screen-title">Providers</h1>
+      <PageHeader title="Providers" />
       {!canRead ? (
         <EmptyState
           title="Nothing to show"
