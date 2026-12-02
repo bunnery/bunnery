@@ -6,6 +6,15 @@
  * automatic bans the agents report, an alert firing, a crawler conflict in
  * a heartbeat), and its stop leaving nothing running.
  *
+ * Closed by default: its operators are the playground's better-auth users,
+ * signed in with a password and a TOTP code, and a guarded change needs a
+ * session made within `STEP_UP_MAX_AGE` with both factors
+ * (`sessionFactors()` records them); an older one, or one missing the code,
+ * is asked to step up, and the sign-in page's step-up makes a new one.
+ * Negative controls: signed out, every surface refuses; the viewer reads and
+ * changes nothing; the aged session is still refused after the step-up made
+ * a new one; the same fresh session passes once both factors are on it.
+ *
  * ```bash
  * cd playground && bun test security.test.ts
  * ```
@@ -14,7 +23,16 @@ import { mkdirSync, mkdtempSync } from "node:fs";
 import { join } from "node:path";
 import { BunHttpAdapter } from "@kingsleyweb/bun-common";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import type { PlaygroundAuth } from "./auth";
 import type { SecurityDemo } from "./security";
+import {
+  createPlaygroundAuth,
+  INTERNAL_OPERATORS,
+  OPERATOR_PASSWORD,
+  OPERATORS,
+} from "./auth";
+import { mountSignIn, SIGN_IN_PATH, STEP_UP_MESSAGE_TYPE } from "./sign-in";
+import { totpCode } from "./totp";
 import {
   LOOP_KINDS,
   mountSecurityDemo,
@@ -30,15 +48,127 @@ function dataDir(): string {
   return mkdtempSync(join(parent, "security-test-"));
 }
 
+/** The origin better-auth trusts; requests go through the adapter's `fetch()` with it. */
+const ORIGIN = "http://localhost:4000";
+
 let app: BunHttpAdapter;
 let demo: SecurityDemo;
 let origin: string;
+let playgroundAuth: PlaygroundAuth;
+/** The admin's session cookie, signed in with a password and a code. */
+let admin: string;
+/** The viewer's session cookie. */
+let viewer: string;
 
-/** A read of the control plane, as the browser's operator. */
+/** The `Cookie` header a browser sends back after `response`, merged over `cookie`. */
+function cookieAfter(response: Response, cookie = ""): string {
+  const jar = new Map(
+    cookie
+      .split("; ")
+      .filter(Boolean)
+      .map((pair) => [pair.split("=")[0], pair] as const),
+  );
+  for (const line of response.headers.getSetCookie()) {
+    const pair = line.split(";")[0];
+    const name = pair.split("=")[0];
+    if (/max-age=0/i.test(line) || pair.endsWith("=")) jar.delete(name);
+    else jar.set(name, pair);
+  }
+  return [...jar.values()].join("; ");
+}
+
+/** Posts a sign-in page form (`submit` or `totp`) with `cookie`. */
+function form(
+  action: "submit" | "totp",
+  query: string,
+  fields: Record<string, string>,
+  cookie = "",
+) {
+  return app.fetch(`${ORIGIN}${SIGN_IN_PATH}/${action}?${query}`, {
+    method: "POST",
+    headers: {
+      origin: ORIGIN,
+      cookie,
+      "content-type": "application/x-www-form-urlencoded",
+    },
+    body: new URLSearchParams(fields).toString(),
+  });
+}
+
+/** Signs `email` in through the sign-in page (password, then code): the last answer and the cookie. */
+async function signIn(email: string, query = "returnTo=%2Fsecurity") {
+  const first = await form("submit", query, {
+    email,
+    password: OPERATOR_PASSWORD,
+  });
+  expect(first.status).toBe(200);
+  const half = cookieAfter(first);
+  const second = await form(
+    "totp",
+    query,
+    { code: totpCode(playgroundAuth.totpUri(email)) },
+    half,
+  );
+  return { response: second, cookie: cookieAfter(second, half) };
+}
+
+/** A call to the control plane as `cookie` (none: signed out). */
+async function call(
+  method: string,
+  path: string,
+  cookie?: string,
+  body?: unknown,
+) {
+  const response = await app.fetch(`${ORIGIN}${SECURITY_API_BASE}${path}`, {
+    method,
+    headers: {
+      "content-type": "application/json",
+      "x-bun-security-csrf": "1",
+      ...(cookie === undefined ? {} : { cookie }),
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const text = await response.text();
+  return {
+    status: response.status,
+    body: (text === "" ? {} : JSON.parse(text)) as Record<string, unknown>,
+  };
+}
+
+/** A read of the control plane, as the admin. */
 async function read(path: string): Promise<Record<string, unknown>> {
-  const response = await fetch(`${origin}${SECURITY_API_BASE}${path}`);
-  expect(response.status).toBe(200);
-  return (await response.json()) as Record<string, unknown>;
+  const answer = await call("GET", path, admin);
+  expect(answer.status).toBe(200);
+  return answer.body;
+}
+
+/** Makes every session of `email` `minutes` older, as if signed in that long ago. */
+async function age(email: string, minutes: number): Promise<void> {
+  const context = await playgroundAuth.auth.$context;
+  const userId = playgroundAuth.userId(email);
+  for (const session of await context.internalAdapter.listSessions(userId)) {
+    await context.internalAdapter.updateSession(session.token, {
+      createdAt: new Date(session.createdAt.getTime() - minutes * 60_000),
+    });
+  }
+}
+
+/** The admin's newest session's token and the factors recorded on it. */
+async function newestSession(
+  email: string,
+): Promise<{ token: string; factors: unknown }> {
+  const context = await playgroundAuth.auth.$context;
+  const sessions = await context.internalAdapter.listSessions(
+    playgroundAuth.userId(email),
+  );
+  const newest = sessions.toSorted(
+    (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
+  )[0];
+  if (newest === undefined) throw new Error(`${email} has no session`);
+  return {
+    token: newest.token,
+    factors: (newest as Record<string, unknown>).authFactors,
+  };
 }
 
 /** Waits until `check` holds, at most `ms`. */
@@ -55,13 +185,20 @@ async function until(
 }
 
 beforeAll(async () => {
+  playgroundAuth = createPlaygroundAuth({ origin: ORIGIN });
+  await playgroundAuth.seed();
   app = new BunHttpAdapter(0, { logger: () => {} });
   demo = await mountSecurityDemo(app, {
     intervalMs: 0,
     dataDir: dataDir(),
+    auth: playgroundAuth,
   });
+  playgroundAuth.mount(app);
+  mountSignIn(app, SECURITY_UI_BASE, playgroundAuth);
   const server = await app.listen(0, "127.0.0.1");
   origin = `http://127.0.0.1:${server.port}`;
+  admin = (await signIn(OPERATORS[0].email)).cookie;
+  viewer = (await signIn(OPERATORS[1].email)).cookie;
   // Thirty ticks: every cadence of the loop comes round at least once.
   for (let i = 0; i < 30; i++) await demo.tick();
 }, 120_000);
@@ -69,14 +206,18 @@ beforeAll(async () => {
 afterAll(async () => {
   await demo?.stop();
   await app?.close();
+  await playgroundAuth?.stop();
 });
 
 describe("the security demo", () => {
-  it("listens on port 0 and serves the UI and its own page", async () => {
+  it("listens on port 0 and serves the UI and its own page to an operator", async () => {
     expect(Number(new URL(origin).port)).toBeGreaterThan(0);
-    expect((await fetch(`${origin}${SECURITY_UI_BASE}`)).status).toBe(200);
+    const headers = { cookie: admin };
+    expect(
+      (await fetch(`${origin}${SECURITY_UI_BASE}`, { headers })).status,
+    ).toBe(200);
     const status = (await (
-      await fetch(`${origin}${SECURITY_DEMO_BASE}/status`)
+      await fetch(`${origin}${SECURITY_DEMO_BASE}/status`, { headers })
     ).json()) as {
       tick: number;
     };
@@ -115,7 +256,9 @@ describe("the security demo", () => {
     }[];
     const pending = approvals.filter((a) => a.status === "pending");
     expect(pending).toHaveLength(1);
-    expect(pending[0]?.author).toBe("reviewer");
+    expect(pending[0]?.author).toBe(
+      playgroundAuth.userId(INTERNAL_OPERATORS["security-reviewer"]),
+    );
   });
 
   it("sends every kind of traffic, and the engines refuse the attacks", () => {
@@ -177,12 +320,138 @@ describe("the security demo", () => {
   }, 30_000);
 });
 
+describe("closed by default", () => {
+  it("signed out: the API is a 401, the UI and the demo's page send you to sign in", async () => {
+    expect((await call("GET", "/meta")).status).toBe(401);
+    const ui = await app.fetch(`${ORIGIN}${SECURITY_UI_BASE}`, {
+      headers: { accept: "text/html" },
+    });
+    expect(ui.status).toBe(303);
+    expect(ui.headers.get("location")).toStartWith(`${SIGN_IN_PATH}?`);
+    const page = await app.fetch(`${ORIGIN}${SECURITY_DEMO_BASE}`);
+    expect(page.status).toBe(303);
+    expect(page.headers.get("location")).toStartWith(`${SIGN_IN_PATH}?`);
+    expect(
+      (await app.fetch(`${ORIGIN}${SECURITY_DEMO_BASE}/status`)).status,
+    ).toBe(401);
+  });
+
+  it("the viewer reads every screen and changes nothing", async () => {
+    expect((await call("GET", "/policies/global", viewer)).status).toBe(200);
+    expect((await call("GET", "/approvals", viewer)).status).toBe(200);
+    const me = (await call("GET", "/operators/me", viewer)).body as {
+      roles: { role: string; scope: string }[];
+    };
+    expect(me.roles).toContainEqual(
+      expect.objectContaining({ role: "viewer", scope: "global" }),
+    );
+    expect(me.roles.every((binding) => binding.role === "viewer")).toBe(true);
+    const group = await call("POST", "/groups", viewer, {
+      id: "viewer-group",
+      name: "Viewer's group",
+    });
+    expect(group.status).toBe(403);
+  });
+
+  it("a user with no operator role is a 403", async () => {
+    const response = await app.fetch(`${ORIGIN}/api/auth/sign-up/email`, {
+      method: "POST",
+      headers: { origin: ORIGIN, "content-type": "application/json" },
+      body: JSON.stringify({
+        email: "stranger@example.test",
+        password: OPERATOR_PASSWORD,
+        name: "Stranger",
+      }),
+    });
+    expect((await call("GET", "/meta", cookieAfter(response))).status).toBe(
+      200,
+    );
+    expect(
+      (await call("GET", "/policies/global", cookieAfter(response))).status,
+    ).toBe(403);
+  });
+});
+
+/** What a role binding past the step-up answers: an approval opened. */
+const PASSED = 202;
+
+describe("step-up", () => {
+  /**
+   * A guarded change: binding the viewer a role on a group. Under the
+   * demo's two-person approvals a binding that passes the step-up opens an
+   * approval for a second operator (`202`, bun-security #932); one that
+   * does not is a `401`.
+   */
+  const bind = (cookie: string) =>
+    call("POST", "/role-bindings", cookie, {
+      operator: playgroundAuth.userId(OPERATORS[1].email),
+      role: "viewer",
+      scope: "group:storefront",
+    });
+
+  it("a fresh session makes a guarded change; an aged one is asked to step up", async () => {
+    const fresh = (await signIn(OPERATORS[0].email)).cookie;
+    expect((await bind(fresh)).status).toBe(PASSED);
+    await age(OPERATORS[0].email, 6);
+    const stale = await bind(fresh);
+    expect(stale.status).toBe(401);
+    expect(stale.body.code).toBe("step_up_required");
+    expect(stale.body.stepUpUrl).toBe(`${SIGN_IN_PATH}?step-up=1`);
+    // The aged session still reads: step-up guards changes, not the screens.
+    expect((await call("GET", "/policies/global", fresh)).status).toBe(200);
+  });
+
+  it("a session records its password and its code; a fresh one missing the code is asked to step up", async () => {
+    const fresh = (await signIn(OPERATORS[0].email)).cookie;
+    const made = await newestSession(OPERATORS[0].email);
+    expect(made.factors).toEqual(["password", "totp"]);
+    const context = await playgroundAuth.auth.$context;
+    await context.internalAdapter.updateSession(made.token, {
+      authFactors: ["password"],
+    });
+    const refused = await bind(fresh);
+    expect([refused.status, refused.body.code]).toEqual([
+      401,
+      "step_up_required",
+    ]);
+    // Negative control: the same fresh session with both factors passes.
+    await context.internalAdapter.updateSession(made.token, {
+      authFactors: ["password", "totp"],
+    });
+    expect((await bind(fresh)).status).toBe(PASSED);
+  });
+
+  it("the internal operators' sessions carry both factors too", async () => {
+    await playgroundAuth.internalHeaders("security-seed");
+    expect(
+      (await newestSession(INTERNAL_OPERATORS["security-seed"])).factors,
+    ).toEqual(["password", "totp"]);
+  });
+
+  it("the sign-in page's step-up makes a new session that passes, and tells the UI", async () => {
+    await age(OPERATORS[0].email, 6);
+    const old = (await signIn(OPERATORS[0].email)).cookie;
+    await age(OPERATORS[0].email, 6);
+    expect((await bind(old)).status).toBe(401);
+    const { response, cookie } = await signIn(
+      OPERATORS[0].email,
+      "returnTo=%2Fsecurity&step-up=1",
+    );
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain(STEP_UP_MESSAGE_TYPE);
+    expect((await bind(cookie)).status).toBe(PASSED);
+    // Negative control: the old session is still not a recent one.
+    expect((await bind(old)).status).toBe(401);
+  });
+});
+
 describe("stopping", () => {
   it("stops cleanly: no timer or socket keeps the process alive", async () => {
     const local = new BunHttpAdapter(0, { logger: () => {} });
     const second = await mountSecurityDemo(local, {
       intervalMs: 50,
       dataDir: dataDir(),
+      auth: playgroundAuth,
     });
     second.start();
     await new Promise((resolve) => setTimeout(resolve, 300));

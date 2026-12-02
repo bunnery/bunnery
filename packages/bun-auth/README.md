@@ -501,7 +501,11 @@ const stepUp = sessionStepUp(auth, {
 ```
 
 Any one entry passing is enough: a factor (`"passkey"`) needs that factor,
-an array (`["password", "totp"]`) needs all of its factors. A session with
+an array (`["password", "totp"]`) needs all of its factors. So `factors` is
+a list of alternatives, and "all of" is an array inside it: to require a
+password **and** a TOTP code, write `factors: [["password", "totp"]]`.
+`factors: ["password", "totp"]` is two alternatives, and a session made
+with the password alone passes it. A session with
 nothing recorded fails (one made before the plugin was added, say, or an
 admin's impersonation session, even with `allowImpersonation`), and
 `factors` without the plugin in `plugins` is a `ConfigError` at start-up.
@@ -526,6 +530,28 @@ client: `/update-session` and `auth.api.updateSession` refuse it.
 A session never gains a factor: a code verified while signed in makes no new
 session. So a user who signed in with a password alone meets a TOTP
 requirement by signing in again, password then code, at `challenge`'s URL.
+
+**The step-up page.** `challenge`'s URL is the app's own page, usually
+opened in a popup that shares the signed-in tab's cookies, and two
+better-auth behaviours get in the way of a sign-in there with two-factor
+on:
+
+- **Don't forward the password step's cookie expiry.** When a password
+  still needs its code, better-auth answers by expiring the session cookie
+  (and setting its two-factor cookie). Passed on to the browser, that signs
+  the tab that asked out before the code is in: its next request is a
+  `401`, and the change is never retried. Forward only the cookies that are
+  not the session's at that step (`(await auth.$context).authCookies` names
+  them).
+- **Verify the code without the old session's cookie.** Given a session,
+  better-auth checks the code against that session and makes no new one, so
+  the old session stays too old and the step-up never passes. Call
+  `auth.api.verifyTOTP` (or the OTP or backup-code verify) with the session's
+  cookies left out of the request's `Cookie`; its answer sets the new
+  session's cookie, which replaces the old one in the browser.
+
+Refuse a different user on that page too, or a step-up can switch the tab to
+someone else.
 
 > **A device trusted for two-factor skips the code.** better-auth's
 > `trustDevice` lets a later sign-in on that device pass with the password

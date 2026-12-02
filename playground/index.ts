@@ -14,11 +14,12 @@
  * cd playground && bun run dev                    # restart on file changes
  * ```
  *
- * See README.md for what is where. The jobs API, the jobs UI and the docs
- * viewers are closed until you sign in (`/playground/sign-in`, the seeded
- * operators in the banner): `admin` may do everything, the opt-ins (`Add job`,
- * `Edit`) included, so it must never be exposed beyond your machine. It
- * listens on 127.0.0.1 only.
+ * See README.md for what is where. The jobs API, the jobs UI, the docs
+ * viewers and the security demo are closed until you sign in
+ * (`/playground/sign-in`: the seeded operators' password and a TOTP code,
+ * their `otpauth://` URIs in the banner): `admin` may do everything, the
+ * opt-ins (`Add job`, `Edit`) included, so it must never be exposed beyond
+ * your machine. It listens on 127.0.0.1 only.
  */
 import "reflect-metadata";
 import { join } from "node:path";
@@ -68,6 +69,7 @@ import {
   createPlaygroundAuth,
   OPERATOR_PASSWORD,
   OPERATORS,
+  STEP_UP_MAX_AGE,
 } from "./auth";
 import { playgroundOpenApi } from "./docs";
 import { startMailer } from "./mailer";
@@ -229,6 +231,9 @@ const securityDemo = await mountSecurityDemo(app, {
   ...(theme === undefined ? {} : { theme }),
   ...(layout === undefined ? {} : { layout }),
   logger: uiLogger,
+  // Closed by default: the playground's operators, signed in with a TOTP
+  // code, and sessionStepUp for its guarded changes (security.ts).
+  auth: playgroundAuth,
 });
 // The validated chat channel (bun-validate V8, chat.ts): one `ws()` call —
 // `app.ws(chat.path, chat.checks(), chat.handler(…), chat.options(…))` — at
@@ -455,8 +460,8 @@ bun-node playground (${playgroundBackend()} driver)
   Shared unit   ${origin}${ui.basePath}/queues/ingest (uploads: ingest, captions, search-index; controller on the ${summoning.sharedUnitHost === "mailer" ? "mailer context, so this API shows it read-only" : "main context"})
   Units/faults  ${origin}${summoning.basePath}
   API           ${origin}${api.basePath}/meta
-  Sign in       ${origin}${SIGN_IN_PATH}  (better-auth at ${origin}${AUTH_BASE}; the jobs UI, its API and the docs viewers need a session)
-${OPERATORS.map((operator) => `                ${operator.email}  password ${OPERATOR_PASSWORD}  (${operator.role}: ${operator.role === "admin" ? "everything" : "read-only"})`).join("\n")}
+  Sign in       ${origin}${SIGN_IN_PATH}  (better-auth at ${origin}${AUTH_BASE}; the jobs UI, its API, the docs viewers and the security demo need a session; password, then a TOTP code)
+${OPERATORS.map((operator) => `                ${operator.email}  password ${OPERATOR_PASSWORD}  (${operator.role}: ${operator.role === "admin" ? "everything" : "read-only"})\n                  TOTP (scan in an authenticator app; new each start): ${playgroundAuth.totpUri(operator.email)}`).join("\n")}
   Sign out      ${origin}${SIGN_OUT_PATH}  (unauthorized: the UI then sends you to /playground/sign-in?returnTo=…; ${SIGN_OUT_PATH}?stay=1 to sign out from another tab, then click anything in the UI)
   API reference ${origin}/playground/docs  (docsRouter: the adapter's live OpenAPI document + a Redoc page; the chat channel's AsyncAPI document at /playground/docs/asyncapi.json, its viewer at /playground/docs/asyncapi)
   Self-hosted  ${origin}/playground/api-docs  (bun-ui/docs: the same OpenAPI document, bundled viewer, no CDN)  ·  events: ${origin}/playground/ws-docs
@@ -466,7 +471,7 @@ ${OPERATORS.map((operator) => `                ${operator.email}  password ${OPE
   Cache report  ${origin}/playground/cache/report  (PR-C1's getOrSet demo: a 250 ms report, cached 10 s + 30 s stale — fire ten at once, one build)
   Typed client  ${origin}${CLIENT_BASE}  (bun-client: the generated route map beside its OpenAPI document, live typed calls, validation, the query layer; devTypes() for bun-client watch${typedClient.dev.token === undefined ? " — off under NODE_ENV=production" : ""})
   Throttle      ${origin}/playground/throttle  (throttle(): 5 requests per 30 s, RateLimit headers, then a 429 with Retry-After — try curl -i in a loop)
-  Security      ${origin}${securityDemo.uiBase}  (bun-security: the control plane's UI over three demo services and their agents; the attacker loop's figures and the alert emails at ${origin}${SECURITY_DEMO_BASE}; the API at ${origin}${SECURITY_API_BASE}/meta)
+  Security      ${origin}${securityDemo.uiBase}  (bun-security: the control plane's UI over three demo services and their agents, its operators the users above, a change asking for a sign-in within ${String(STEP_UP_MAX_AGE)} (password and code) in a popup; the attacker loop's figures and the alert emails at ${origin}${SECURITY_DEMO_BASE}; the API at ${origin}${SECURITY_API_BASE}/meta)
   Host shell    ${origin}${EMBED_BASE}  (bun-ui's mount functions: the jobs UI, the security UI and the docs viewer in a page of its own, its menu built from their sections; pick the shell, switch the theme, unmount and mount again)
   Chat channel  ws://localhost:${server.port}/playground/chat/lobby?name=ada  (V8's defineChannel: {"type":"say","data":{"text":"hi"}}; a bad room is a 400)
 

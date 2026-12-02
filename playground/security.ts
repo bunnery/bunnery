@@ -6,9 +6,19 @@
  *
  * - **The control plane** at `/security-api`, on an in-memory store, with
  *   agents, alerts (an email channel whose messages this demo keeps, shown
- *   at `/playground/security`) and two-person approvals. Two operators:
- *   `playground` (the browser, every request) and `reviewer` (the seed's
- *   second pair of eyes, named by the `x-demo-operator` header).
+ *   at `/playground/security`) and two-person approvals. Closed by default:
+ *   its operators are the playground's better-auth users (`auth.ts`),
+ *   through bun-auth's `./security`. `authOperator` is its `authenticate`;
+ *   `admin@playground.test` and the seed's two internal operators are its
+ *   owners, and `viewer@playground.test` is bound its `viewer` role.
+ * - **Step-up**: `sessionStepUp` is its `stepUp`, so a guarded change
+ *   (publishing, a role binding, …) needs a session signed in with a
+ *   password and a TOTP code (`factors`, from `sessionFactors()`) within
+ *   `STEP_UP_MAX_AGE`; any other is answered `401 step_up_required`, and
+ *   the UI opens the sign-in page in a popup
+ *   (`/playground/sign-in?step-up=1`), where the password and a TOTP code
+ *   make a new session and the popup tells the UI so. The tab that asked
+ *   stays signed in meanwhile, on its old session, until the code is in.
  * - **The UI** at `/security`, built from the source (`dev: true`), in the
  *   playground's theme and layout.
  * - **The services**: `shop` (two instances, two agents) and `accounts` in
@@ -30,9 +40,11 @@
  *   abuse. The counted rule and the ladder turn the scans into bans the
  *   agents report, and the alert rules fire on them.
  *
- * Everything is allowed to anyone who can reach the playground: never
- * expose it (it listens on 127.0.0.1 only).
+ * The UI, the API and the demo's own page answer only a signed-in
+ * operator. Never expose the playground all the same (it listens on
+ * 127.0.0.1 only, and its operators' password is in its banner).
  */
+import type { PlaygroundAuth } from "./auth";
 import { generateKeyPairSync } from "node:crypto";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -73,6 +85,9 @@ import {
 } from "@kingsleyweb/bun-security/testing";
 import type { Attack } from "@kingsleyweb/bun-security/testing";
 import { securityUi } from "@kingsleyweb/bun-ui/security";
+import { authOperator, sessionStepUp } from "@kingsleyweb/bun-auth/security";
+import { INTERNAL_OPERATORS, OPERATORS, STEP_UP_MAX_AGE } from "./auth";
+import { playgroundUnauthorized, SIGN_IN_PATH, STEP_UP_PARAM } from "./sign-in";
 import type {
   SecurityUi,
   SecurityUiOptions,
@@ -87,8 +102,8 @@ export const SECURITY_UI_BASE = "/security";
 /** The demo's own page: the loop's figures and the alert emails. */
 export const SECURITY_DEMO_BASE = "/playground/security";
 
-/** The header naming a demo operator other than the browser's. */
-const OPERATOR_HEADER = "x-demo-operator";
+/** Who the seed's control-plane calls are made as: one internal operator publishes, another approves. */
+type SeedOperator = "security-seed" | "security-reviewer";
 
 /** The fleet's keying secret: the engines' `secret` and the control plane's `bans.secret`. */
 const FLEET_SECRET = "playground-security-demo-fleet-secret-0123456789";
@@ -161,6 +176,12 @@ export interface SecurityDemoOptions {
   readonly layout?: SecurityUiOptions["layout"];
   /** The UI's logger. Default silent. */
   readonly logger?: LoggerLike;
+  /**
+   * The playground's better-auth (`createPlaygroundAuth`, seeded): its
+   * users are the control plane's operators, its sessions their sign-in
+   * and their step-up.
+   */
+  readonly auth: PlaygroundAuth;
 }
 
 /** The mounted demo. */
@@ -399,19 +420,30 @@ export async function mountSecurityDemo(
   const bundleKey = generateKeyPairSync("ed25519");
   const auditKey = generateKeyPairSync("ed25519");
   const emails: DemoEmail[] = [];
+  const { auth } = options.auth;
+  const [adminOperator, viewerOperator] = OPERATORS;
   const store = memoryStore();
   // The rollups: without them the hour and day tiers stay empty, and the
   // analytics page's 24-hour range shows this hour alone (#933).
   const maintenance = analyticsMaintenance(store, { interval: "1m" });
   const api = createSecurityApi({
     store,
-    authenticate: (req) => {
-      const id = req.request.headers.get(OPERATOR_HEADER) ?? "playground";
-      return { id, name: id === "playground" ? "Playground" : "Reviewer" };
-    },
-    owners: ["playground", "reviewer"],
-    // Every operator here is always freshly stepped up: the playground allows everything.
-    stepUp: { verify: () => true, challenge: () => SECURITY_DEMO_BASE },
+    // The session's user is the operator; no session is a 401.
+    authenticate: authOperator(auth),
+    owners: [
+      options.auth.userId(adminOperator.email),
+      options.auth.userId(INTERNAL_OPERATORS["security-seed"]),
+      options.auth.userId(INTERNAL_OPERATORS["security-reviewer"]),
+    ],
+    // A guarded change needs a session signed in within STEP_UP_MAX_AGE,
+    // with a password and a TOTP code: the factors sessionFactors() records
+    // on the session (auth.ts). An older session, or one made another way
+    // (an admin's impersonation, say), is asked to step up.
+    stepUp: sessionStepUp(auth, {
+      maxAge: STEP_UP_MAX_AGE,
+      factors: [["password", "totp"]],
+      challenge: () => `${SIGN_IN_PATH}?${STEP_UP_PARAM}=1`,
+    }),
     approvals: "two-person",
     signing: { keyId: "sk_demo", privateKey: bundleKey.privateKey },
     audit: {
@@ -446,25 +478,28 @@ export async function mountSecurityDemo(
     basePath: SECURITY_UI_BASE,
     title: "bun-node playground: security",
     dev: true,
+    // Closed by default: the shell and the bundle only for a signed-in operator.
+    authorize: options.auth.uiAuthorize,
+    unauthorized: playgroundUnauthorized,
     logger: options.logger ?? noopLogger,
     ...(options.theme === undefined ? {} : { theme: options.theme }),
     ...(options.layout === undefined ? {} : { layout: options.layout }),
   });
   app.use(ui.basePath, ui.router);
 
-  /** A call to the control plane through the adapter's `fetch()`, as `operator`. */
+  /** A call to the control plane through the adapter's `fetch()`, as one of the seed's internal operators. */
   const call = async (
     method: string,
     path: string,
     body?: unknown,
-    operator = "playground",
+    operator: SeedOperator = "security-seed",
   ): Promise<Answer> => {
     const response = await app.fetch(`${api.basePath}${path}`, {
       method,
       headers: {
         "content-type": "application/json",
         "x-bun-security-csrf": "1",
-        [OPERATOR_HEADER]: operator,
+        ...(await options.auth.internalHeaders(operator)),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
@@ -515,7 +550,7 @@ export async function mountSecurityDemo(
           "POST",
           `/approvals/${approval.id}/approve`,
           { revision: approval.revision, reason: "the playground's seed" },
-          "reviewer",
+          "security-reviewer",
         ),
         [200],
         `the ${scope} approval`,
@@ -692,11 +727,38 @@ export async function mountSecurityDemo(
       });
     }
   }
+  // The viewer reads every screen and changes nothing: the built-in
+  // `viewer` role on every scope.
+  {
+    const bound = expect(
+      await call("POST", "/role-bindings", {
+        operator: options.auth.userId(viewerOperator.email),
+        role: "viewer",
+        scope: "global",
+      }),
+      [201, 202],
+      "the viewer's role",
+    );
+    if (bound.status === 202) {
+      const approval = bound.body as { id: string; revision: number };
+      expect(
+        await call(
+          "POST",
+          `/approvals/${approval.id}/approve`,
+          { revision: approval.revision, reason: "the playground's seed" },
+          "security-reviewer",
+        ),
+        [200],
+        "the viewer's role approval",
+      );
+    }
+  }
   // One dangerous change left waiting for a second operator: the reviewer
   // turns the dry-run rule on, for the browser's operator to approve.
   {
-    const read = (await call("GET", "/policies/global", undefined, "reviewer"))
-      .body as {
+    const read = (
+      await call("GET", "/policies/global", undefined, "security-reviewer")
+    ).body as {
       draft: { revision: number } | null;
       head: { id: string } | null;
     };
@@ -712,7 +774,7 @@ export async function mountSecurityDemo(
         "PUT",
         "/policies/global/draft",
         { policy: enforced, revision: read.draft?.revision ?? null },
-        "reviewer",
+        "security-reviewer",
       ),
       [200],
       "the waiting change's draft",
@@ -725,7 +787,7 @@ export async function mountSecurityDemo(
           expectedHead: read.head?.id ?? null,
           message: "enforce the admin-paths rule (waiting for your approval)",
         },
-        "reviewer",
+        "security-reviewer",
       ),
       [202],
       "the waiting change",
@@ -903,11 +965,26 @@ export async function mountSecurityDemo(
     }, intervalMs);
   };
 
+  /** Whether `req` carries a better-auth session: the demo's own page is closed by default too. */
+  const signedIn = async (req: BunRequest): Promise<boolean> =>
+    (await auth.api.getSession({ headers: req.request.headers })) !== null;
+
   // The demo's own page: the loop's figures and the alert emails kept.
-  app.get(`${SECURITY_DEMO_BASE}/status`, (_req, res) =>
-    res.json({ tick: tickNumber, figures, emails }),
-  );
-  app.get(SECURITY_DEMO_BASE, (_req, res) => {
+  app.get(`${SECURITY_DEMO_BASE}/status`, async (req, res) => {
+    if (!(await signedIn(req))) {
+      res.status(401).json({ error: "sign in first" });
+      return;
+    }
+    res.json({ tick: tickNumber, figures, emails });
+  });
+  app.get(SECURITY_DEMO_BASE, async (req, res) => {
+    if (!(await signedIn(req))) {
+      res.redirect(
+        303,
+        `${SIGN_IN_PATH}?returnTo=${encodeURIComponent(SECURITY_DEMO_BASE)}`,
+      );
+      return;
+    }
     const rows = LOOP_KINDS.map(
       (kind) =>
         `<tr><th scope="row">${kind}</th><td>${figures[kind].runs}</td><td>${figures[kind].requests}</td><td>${figures[kind].refused}</td></tr>`,
