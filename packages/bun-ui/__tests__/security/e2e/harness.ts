@@ -7,7 +7,8 @@
  * The host is what a real one would be:
  *
  * - **Operators** come from an `op` cookie (`alice` by default; `bob` is the
- *   second operator an approval needs), both owners on `global`.
+ *   second operator an approval needs), both owners on `global`; a `name`
+ *   cookie names the operator (else the id, capitalised).
  * - **Step-up** is the host's own page, `/step-up`: it sets a one-time
  *   `stepped` cookie, posts `bun-security:step-up` to the opener and closes,
  *   as `stepUp.ts` documents; the API's `stepUp.verify` takes each value
@@ -175,8 +176,14 @@ export async function startHost(
     allowWithoutStepUp: undefined,
     approvals: "two-person",
     authenticate: (req) => {
-      const op = cookieOf(req.request.headers.get("cookie"), "op") ?? "alice";
-      return { id: op, name: op[0]!.toUpperCase() + op.slice(1) };
+      const cookie = req.request.headers.get("cookie");
+      const op = cookieOf(cookie, "op") ?? "alice";
+      // A `name` cookie names the operator (a long name, for the header).
+      const name = cookieOf(cookie, "name");
+      return {
+        id: op,
+        name: name === undefined ? op[0]!.toUpperCase() + op.slice(1) : name,
+      };
     },
     stepUp: {
       verify: (req) => {

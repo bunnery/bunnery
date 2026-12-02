@@ -1,5 +1,6 @@
 /**
- * One audit entry (ui.md §8): who, what, where and when, its place in the
+ * One audit entry (ui.md §8): who (and who acted for them, "B (by X)"),
+ * what, where and when, its place in the
  * chain (its hash and the one before), its reconciled status, and what it
  * changed: the state before and after side by side, or the diff it holds,
  * then the rest of the entry as it was hashed.
@@ -10,6 +11,7 @@ import { Spinner } from "../../../kit/components/Spinner";
 import { dataOf } from "../../api/client";
 import type { ChangeRow } from "../../components/ChangesTable";
 import { ChangesTable } from "../../components/ChangesTable";
+import { actorLabel, realActorOf } from "../../components/actor";
 import { ErrorView } from "../../components/ErrorView";
 import { when } from "../../components/urlParams";
 import { useSecurityClient } from "../../context";
@@ -98,7 +100,9 @@ export function AuditEntry({ scope }: AuditEntryProps) {
         <dt>When</dt>
         <dd>{when(data.at)}</dd>
         <dt>Actor</dt>
-        <dd>{data.actor}</dd>
+        <dd data-testid="audit-entry-actor">
+          {actorLabel(data.actor, realActorOf(data.entry))}
+        </dd>
         <dt>Scope</dt>
         <dd>{scopeLabel(data.scope)}</dd>
         <dt>Phase</dt>

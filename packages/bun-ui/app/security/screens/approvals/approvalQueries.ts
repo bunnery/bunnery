@@ -2,6 +2,7 @@
 import type { SecurityApiPermission } from "@kingsleyweb/bun-security/control/contract";
 import type { BadgeTone } from "../../../kit/components/Badge";
 import type { Routes } from "../../api/routes.gen";
+import type { RealActor } from "../../components/actor";
 
 /** An approval as the API returns it. */
 export type ApprovalDto =
@@ -63,4 +64,36 @@ export function decidingPermission(
 /** Whether an approval may still be decided. */
 export function isOpen(approval: ApprovalDto): boolean {
   return approval.status === "pending" || approval.status === "review";
+}
+
+/** Who is behind a session or a request: the operator, and the person acting for them. */
+interface Behind {
+  /** The operator's id. */
+  readonly id: string;
+  /** The operator's name, when known. */
+  readonly name?: string | null;
+  /** The person acting on the operator's behalf, or `null`. */
+  readonly realActor?: RealActor | null;
+}
+
+/**
+ * The person behind both the session on screen (`me`) and `approval`'s
+ * request, when there is one: the control plane refuses that decision
+ * (`403 self_approval`), so the screen does not offer it. Either side's
+ * operator or real actor counts. An approval opened before real actors were
+ * recorded compares its author alone.
+ */
+export function sharedPerson(
+  me: Behind,
+  approval: ApprovalDto,
+): RealActor | null {
+  const theirs = new Set([approval.author]);
+  const real = approval.authorRealActor as RealActor | null | undefined;
+  if (real !== null && real !== undefined) theirs.add(real.id);
+  const mine: RealActor[] = [
+    typeof me.name === "string" ? { id: me.id, name: me.name } : { id: me.id },
+  ];
+  if (me.realActor !== null && me.realActor !== undefined)
+    mine.push(me.realActor);
+  return mine.find((person) => theirs.has(person.id)) ?? null;
 }

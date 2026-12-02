@@ -4,6 +4,12 @@
  * another change's summary; approve and reject with a reason (behind a
  * step-up), never offered to the author, nor to an operator who may not
  * make the change on its scope; a stale outcome said so.
+ *
+ * Real actors (PR-T2): a request made on an operator's behalf reads
+ * "B (by X)" in the list and the detail, and a decision is not offered when
+ * the session on screen and the request share a person, either side's
+ * operator or real actor, with the reason said; the control: a different
+ * real actor may decide.
  */
 import type { MockCall, MockHandler, MockReply } from "./mockApi";
 import { describe, expect, it } from "bun:test";
@@ -24,7 +30,9 @@ function approval(id: string, over: Record<string, unknown> = {}) {
     author: "alice",
     createdAt: 1_000,
     expiresAt: 90_000_000,
+    authorRealActor: null,
     decidedBy: null,
+    decidedByRealActor: null,
     decidedAt: null,
     reason: null,
     dangerous: ["service checkout: limits[id=x]: from dry run to enforced"],
@@ -180,23 +188,23 @@ describe("another change", () => {
   });
 });
 
-describe("who may decide", () => {
-  /** Waits until the approval scope's permissions have answered and rendered. */
-  async function settled(api: { calls: MockCall[] }) {
-    await waitFor(() =>
-      expect(
-        api.calls.some(
-          (c) =>
-            c.path === "/meta/permissions" &&
-            c.query.get("scope") === "group:payments",
-        ),
-      ).toBe(true),
-    );
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-  }
+/** Waits until the approval scope's permissions have answered and rendered. */
+async function settled(api: { calls: MockCall[] }) {
+  await waitFor(() =>
+    expect(
+      api.calls.some(
+        (c) =>
+          c.path === "/meta/permissions" &&
+          c.query.get("scope") === "group:payments",
+      ),
+    ).toBe(true),
+  );
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+}
 
+describe("who may decide", () => {
   it("never the author", async () => {
     const { api } = renderApp({
       path: "/approvals/ap1",
@@ -241,5 +249,89 @@ describe("who may decide", () => {
       }
       view.unmount();
     }
+  });
+});
+
+describe("real actors", () => {
+  /** Xavier, an admin, acting for an operator. */
+  const XAVIER = { id: "xavier", name: "Xavier" };
+
+  it("the list and the detail say who acted for the author and the decider", async () => {
+    const asked = approval("ap1", { authorRealActor: XAVIER });
+    const decided = approval("ap2", {
+      status: "approved",
+      decidedBy: "bob",
+      decidedByRealActor: { id: "yan" },
+      decidedAt: 2_000,
+    });
+    const { view } = renderApp({
+      path: "/approvals",
+      routes: approvalsRoutes([asked, decided]),
+    });
+    const authors = await page().findAllByTestId("approval-author", {}, LOADED);
+    expect(authors.map((cell) => cell.textContent)).toEqual([
+      "alice (by Xavier)",
+      "alice",
+    ]);
+    view.unmount();
+    renderApp({
+      path: "/approvals/ap2",
+      routes: approvalsRoutes([asked, decided]),
+    });
+    expect(
+      (await page().findByTestId("approval-decided", {}, LOADED)).textContent,
+    ).toContain("by bob (by yan)");
+    expect(page().getByTestId("approval-author").textContent).toBe("alice");
+  });
+
+  /** Renders `ap1` with `item`'s real actor, the session on screen acting through `realActor`. */
+  async function decidable(
+    item: ReturnType<typeof approval>,
+    realActor: { id: string; name?: string } | null,
+  ) {
+    const rendered = renderApp({
+      path: "/approvals/ap1",
+      routes: {
+        ...defaultRoutes({ realActor }),
+        ...approvalsRoutes([item]),
+      },
+    });
+    await page().findByTestId("approval-diff", {}, LOADED);
+    await settled(rendered.api);
+    return rendered;
+  }
+
+  it("not offered when the same admin acted for the author and acts for you, saying why", async () => {
+    const { view } = await decidable(
+      approval("ap1", { authorRealActor: XAVIER }),
+      XAVIER,
+    );
+    expectAbsent(page().queryByTestId("approval-approve"), "approve");
+    expectAbsent(page().queryByTestId("approval-reject"), "reject");
+    expect(page().getByTestId("approval-overlap").textContent).toContain(
+      "Xavier is behind both this request and your session",
+    );
+    view.unmount();
+  });
+
+  it("not offered when the one who asked is acting for you, nor when you acted for the author", async () => {
+    const { view } = await decidable(approval("ap1", { author: "xavier" }), {
+      id: "xavier",
+    });
+    expectAbsent(page().queryByTestId("approval-approve"), "approve");
+    view.unmount();
+    await decidable(approval("ap1", { authorRealActor: { id: "op" } }), null);
+    expectAbsent(page().queryByTestId("approval-approve"), "approve");
+    expect(page().getByTestId("approval-overlap").textContent).toContain(
+      "Operator is behind both",
+    );
+  });
+
+  it("the control: a different admin acting for you may decide", async () => {
+    await decidable(approval("ap1", { authorRealActor: XAVIER }), {
+      id: "yan",
+    });
+    expect(page().getByTestId("approval-approve")).toBeTruthy();
+    expectAbsent(page().queryByTestId("approval-overlap"), "the reason");
   });
 });

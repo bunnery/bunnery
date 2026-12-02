@@ -197,6 +197,8 @@ export function defaultRoutes(
     roles?: Routes["GET /operators/me"]["responses"][200]["roles"];
     /** The client address `/operators/me` reports. Default `null`. */
     address?: string | null;
+    /** The person acting on the operator's behalf that `/operators/me` reports. Default `null`. */
+    realActor?: Routes["GET /operators/me"]["responses"][200]["realActor"];
   } = {},
 ): Record<string, MockHandler | MockReply> {
   const table = options.permissions;
@@ -218,6 +220,7 @@ export function defaultRoutes(
       body: {
         id: "op",
         name: "Operator",
+        realActor: options.realActor ?? null,
         roles: options.roles ?? [
           { role: "owner", scope: "global", source: "owners" },
         ],
