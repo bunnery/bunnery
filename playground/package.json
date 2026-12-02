@@ -14,6 +14,7 @@
     "check:client": "bun-client generate --module typed-client-api.ts --out typed-client-api.gen.ts --zod typed-client-api.zod.gen.ts --check",
     "test:security": "bun test security.test.ts",
     "test:embed": "bun test embed.test.ts",
-    "test:sign-in": "bun test sign-in.test.ts"
+    "test:sign-in": "bun test sign-in.test.ts",
+    "test:step-up": "bun test step-up.e2e.test.ts"
   }
 }

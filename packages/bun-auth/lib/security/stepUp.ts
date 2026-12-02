@@ -44,11 +44,14 @@ export interface SessionStepUpOptions {
    * `sessionFactors()` plugin (required in `auth.options.plugins` when this
    * is set). Any one entry passing is enough: a factor (`"passkey"`) needs
    * that factor, an array (`["password", "totp"]`) needs all of its factors.
-   * A session with none recorded fails. Default: none asked, the session's
-   * age alone decides.
+   * So "all of" is an array inside the list: a password **and** a TOTP code
+   * is `[["password", "totp"]]`, while `["password", "totp"]` is two
+   * alternatives, either of which passes alone. A session with none
+   * recorded fails. Default: none asked, the session's age alone decides.
    *
    * ```ts
-   * factors: [["password", "totp"], "passkey"]
+   * factors: [["password", "totp"]]              // a password and a TOTP code
+   * factors: [["password", "totp"], "passkey"]   // that, or a passkey
    * ```
    */
   readonly factors?: readonly (AuthFactor | readonly AuthFactor[])[];
