@@ -18,6 +18,8 @@ import { Badge } from "../../../kit/components/Badge";
 import { Button } from "../../../kit/components/Button";
 import { ConfirmDialog } from "../../../kit/components/ConfirmDialog";
 import { EmptyState } from "../../../kit/components/EmptyState";
+import { PageHeader } from "../../../kit/components/PageHeader";
+import { Toolbar } from "../../../kit/components/Toolbar";
 import { Field } from "../../../kit/components/Field";
 import { Select, TextInput } from "../../../kit/components/inputs";
 import { Pager } from "../../../kit/components/Pager";
@@ -286,44 +288,48 @@ function ListsView({ scope }: ListsScreenProps) {
       className="screen lists-screen"
       data-testid="lists"
     >
-      <div className="lists-header">
-        <h1 className="screen-title">
-          Lists: {scopeLabel(scope)}{" "}
-          {draft === null ? null : (
+      <PageHeader
+        title={`Lists: ${scopeLabel(scope)}`}
+        badges={
+          draft === null ? null : (
             <Badge
               tone="warning"
               testId="lists-draft-badge"
             >
               Draft
             </Badge>
-          )}
-        </h1>
-        <div className="lists-actions">
-          {canDraft ? (
-            <Link
-              className="btn btn-primary"
-              to={`/lists/new?scope=${encodeURIComponent(scope)}`}
-              data-testid="lists-add"
-            >
-              Add entry
-            </Link>
-          ) : null}
-          {canDraft ? (
+          )
+        }
+        actions={
+          <>
             <Button
-              onClick={() => setImportOpen(true)}
-              data-testid="lists-import"
+              size="sm"
+              onClick={exportCsv}
+              data-testid="lists-export"
             >
-              Import CSV
+              Export CSV
             </Button>
-          ) : null}
-          <Button
-            onClick={exportCsv}
-            data-testid="lists-export"
-          >
-            Export CSV
-          </Button>
-        </div>
-      </div>
+            {canDraft ? (
+              <Button
+                size="sm"
+                onClick={() => setImportOpen(true)}
+                data-testid="lists-import"
+              >
+                Import CSV
+              </Button>
+            ) : null}
+            {canDraft ? (
+              <Link
+                className="btn btn-primary btn-sm"
+                to={`/lists/new?scope=${encodeURIComponent(scope)}`}
+                data-testid="lists-add"
+              >
+                Add entry
+              </Link>
+            ) : null}
+          </>
+        }
+      />
 
       <div
         className="lists-draft-bar notice"
@@ -470,67 +476,78 @@ function ListsView({ scope }: ListsScreenProps) {
         />
       )}
 
-      <div
-        className="lists-filters"
-        role="search"
-      >
-        <Field label="Search by value">
-          <TextInput
-            type="search"
-            value={filters.q}
-            placeholder="203.0.113.7, a key, KP, 13335"
-            onChange={(value) => setFilter("q", value)}
-            data-testid="lists-search"
-          />
-        </Field>
-        <Field label="Kind">
-          <Select
-            placeholder="Choose a kind"
-            value={filters.kind}
-            options={[
-              { value: "", label: "Any kind" },
-              ...Object.entries(KIND_LABELS).map(([value, label]) => ({
-                value,
-                label,
-              })),
-            ]}
-            onChange={(value) => setFilter("kind", value)}
-            data-testid="lists-filter-kind"
-          />
-        </Field>
-        <Field label="Action">
-          <Select
-            placeholder="Choose an action"
-            value={filters.action}
-            options={[
-              { value: "", label: "Any action" },
-              ...LIST_ACTIONS.map((value) => ({ value })),
-            ]}
-            onChange={(value) => setFilter("action", value)}
-            data-testid="lists-filter-action"
-          />
-        </Field>
-        <Field label="Expiry">
-          <Select
-            placeholder="Choose an expiry"
-            value={filters.expiry}
-            options={EXPIRY_OPTIONS}
-            onChange={(value) => setFilter("expiry", value)}
-            data-testid="lists-filter-expiry"
-          />
-        </Field>
-        {serviceOf(scope) === null && groupOf(scope) === null ? null : (
-          <Field label="Origin">
-            <Select
-              placeholder="Choose an origin"
-              value={filters.origin}
-              options={ORIGIN_OPTIONS}
-              onChange={(value) => setFilter("origin", value)}
-              data-testid="lists-filter-origin"
-            />
-          </Field>
-        )}
-      </div>
+      <Toolbar
+        label="Filters"
+        search={
+          <>
+            <Field label="Search by value">
+              <TextInput
+                type="search"
+                value={filters.q}
+                placeholder="203.0.113.7, a key, KP, 13335"
+                onChange={(value) => setFilter("q", value)}
+                data-testid="lists-search"
+              />
+            </Field>
+          </>
+        }
+        filters={
+          <>
+            <Field label="Kind">
+              <Select
+                placeholder="Choose a kind"
+                value={filters.kind}
+                options={[
+                  { value: "", label: "Any kind" },
+                  ...Object.entries(KIND_LABELS).map(([value, label]) => ({
+                    value,
+                    label,
+                  })),
+                ]}
+                onChange={(value) => setFilter("kind", value)}
+                data-testid="lists-filter-kind"
+              />
+            </Field>
+            <Field label="Action">
+              <Select
+                placeholder="Choose an action"
+                value={filters.action}
+                options={[
+                  { value: "", label: "Any action" },
+                  ...LIST_ACTIONS.map((value) => ({ value })),
+                ]}
+                onChange={(value) => setFilter("action", value)}
+                data-testid="lists-filter-action"
+              />
+            </Field>
+            <Field label="Expiry">
+              <Select
+                placeholder="Choose an expiry"
+                value={filters.expiry}
+                options={EXPIRY_OPTIONS}
+                onChange={(value) => setFilter("expiry", value)}
+                data-testid="lists-filter-expiry"
+              />
+            </Field>
+          </>
+        }
+        {...(serviceOf(scope) === null && groupOf(scope) === null
+          ? {}
+          : {
+              more: (
+                <Field label="Origin">
+                  <Select
+                    placeholder="Choose an origin"
+                    value={filters.origin}
+                    options={ORIGIN_OPTIONS}
+                    onChange={(value) => setFilter("origin", value)}
+                    data-testid="lists-filter-origin"
+                  />
+                </Field>
+              ),
+              activeCount: filters.origin === "" ? 0 : 1,
+            })}
+      />
 
       {rows.length === 0 ? (
         <EmptyState
@@ -540,6 +557,18 @@ function ListsView({ scope }: ListsScreenProps) {
               ? "This scope lists no address, account, country or ASN."
               : "Change the filters or the search."
           }
+          {...(canDraft && everything.length === 0
+            ? {
+                action: (
+                  <Link
+                    className="btn btn-secondary btn-sm"
+                    to={`/lists/new?scope=${encodeURIComponent(scope)}`}
+                  >
+                    Add entry
+                  </Link>
+                ),
+              }
+            : {})}
         />
       ) : (
         <>

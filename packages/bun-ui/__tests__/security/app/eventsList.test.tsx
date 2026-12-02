@@ -227,6 +227,37 @@ describe("the events list", () => {
     expectAbsent(page().queryByTestId("filters-clear"));
   });
 
+  it("searches by address and keeps time and action in the bar; the rest behind Filters, counted", async () => {
+    renderApp({
+      path: "/events?scope=global&rule=rule%3Ax&country=NG",
+      routes: {
+        ...defaultRoutes(),
+        "GET /analytics/events": pagedEvents(PAGES),
+      },
+    });
+    const form = await page().findByTestId("events-filters", {}, LOADED);
+    const panel = within(form).getByTestId("toolbar-panel");
+    for (const id of [
+      "filter-ip",
+      "filter-from",
+      "filter-to",
+      "filter-action",
+      "filters-apply",
+    ])
+      expect(panel.contains(page().getByTestId(id))).toBe(false);
+    for (const id of [
+      "filter-rule",
+      "filter-route",
+      "filter-country",
+      "filter-asn",
+      "filter-dryRun",
+    ])
+      expect(panel.contains(page().getByTestId(id))).toBe(true);
+    expect(
+      within(form).getByRole("button", { name: "Filters (2)" }),
+    ).toBeTruthy();
+  });
+
   it("offers the account-key filters only with events:read", async () => {
     renderApp({
       path: "/events?scope=global",

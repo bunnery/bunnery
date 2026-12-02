@@ -14,9 +14,11 @@ import { useState } from "react";
 import { Button } from "../../../kit/components/Button";
 import { ConfirmDialog } from "../../../kit/components/ConfirmDialog";
 import { Dialog } from "../../../kit/components/Dialog";
+import { EmptyState } from "../../../kit/components/EmptyState";
 import { Field } from "../../../kit/components/Field";
 import { Select, TextInput } from "../../../kit/components/inputs";
 import { JsonEditor } from "../../../kit/components/JsonEditor";
+import { PageHeader } from "../../../kit/components/PageHeader";
 import { ProblemBanner } from "../../../kit/components/ProblemBanner";
 import { Spinner } from "../../../kit/components/Spinner";
 import { useToast } from "../../../kit/components/toast";
@@ -358,20 +360,23 @@ export function GroupsScreen() {
       className="screen"
       data-testid="groups"
     >
-      <div className="screen-header">
-        <h1 className="screen-title">Groups</h1>
-        <div className="screen-actions">
-          {canWrite ? (
-            <Button
-              size="sm"
-              data-testid="new-group"
-              onClick={() => setEditing({ kind: "new" })}
-            >
-              New group
-            </Button>
-          ) : null}
-        </div>
-      </div>
+      <PageHeader
+        title="Groups"
+        {...(canWrite
+          ? {
+              actions: (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  data-testid="new-group"
+                  onClick={() => setEditing({ kind: "new" })}
+                >
+                  New group
+                </Button>
+              ),
+            }
+          : {})}
+      />
       <ServicesNav current="groups" />
       {conflict ? (
         <div
@@ -394,7 +399,12 @@ export function GroupsScreen() {
         </div>
       ) : null}
       {all.length === 0 ? (
-        <p data-testid="groups-empty">No group yet.</p>
+        <div data-testid="groups-empty">
+          <EmptyState
+            title="No group yet."
+            description="A group gives several services one policy layer between global and each service."
+          />
+        </div>
       ) : (
         <Branch
           nodes={roots}

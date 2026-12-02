@@ -60,6 +60,13 @@ server-sent events, so `connect-src` allows no `ws(s)` origin.
 
 ## Screens
 
+Every list screen is laid out the same way: a header with the screen's
+title and its actions (the main one last, as a primary button), then a bar
+with the search and the filters used most; the rest wait behind
+**Filters**, which counts the ones set ("Filters (2)"). On a phone every
+filter is behind that button. A list with nothing to show says why, with
+its main action when you may take it.
+
 - **Analytics** (`/`), the landing screen: the scope's panels over a time range, picked in the
   header: 1h, 24h, 7d or 30d at one press, and under **Other…** the last
   15 minutes, the last 6 hours or a custom span (`?range=` in the URL, the
@@ -144,8 +151,10 @@ server-sent events, so `connect-src` allows no `ws(s)` origin.
   (addresses and ranges, users, API keys, countries, ASNs), from its draft
   when there is one, else its published version, with the entries a
   service or group inherits from the scopes above shown read-only (and
-  locked ones marked). Filter by kind, action and expiry; search by value
-  (an address finds the ranges holding it). Changes collect in the draft:
+  locked ones marked). Filter by kind, action and expiry (and, on a
+  service or group, by origin, behind **Filters**); search by value (an
+  address finds the ranges holding it). The draft's state stays in view in
+  a bar under the header as the list scrolls. Changes collect in the draft:
   **Save draft**, **Discard draft**, then **Publish** (an impact estimate
   first if you like; a dangerous change asks you to type the scope's name
   and lists why; a step-up, or an approval). **Import CSV** (up to 10,000
@@ -153,8 +162,9 @@ server-sent events, so `connect-src` allows no `ws(s)` origin.
   entry is keyed by the control plane on save: what you typed is shown
   once, then only its key.
 - **Bans** (`/bans`): the control plane's bans on the scope and under it,
-  filtered by state, subject kind, source, rule and subject (an address
-  finds the ranges holding it), sorted by start or end, a page at a time.
+  filtered by state and source in the bar, and by subject kind and rule
+  behind **Filters**, searched by subject (an address finds the ranges
+  holding it), sorted by start or end, a page at a time.
   A new ban never moves the page: it is counted in an **N new — show**
   chip. **Lift matching…** lifts every active ban the filter matches,
   after a count ("1,204 active bans match"), behind a step-up or, under
@@ -177,8 +187,10 @@ server-sent events, so `connect-src` allows no `ws(s)` origin.
   sees it).
 - **Automatic bans** (`/bans/auto`): the engines' bans as the events show
   them, by rule, each with **Make a fleet ban**.
-- **Events** (`/events`, `/events/:id`): every stored event, filtered,
-  paginated, with an **N new — show** chip, and an event's detail with its
+- **Events** (`/events`, `/events/:id`): every stored event, searched by
+  address, filtered by time and action in the bar and by rule, route,
+  country, ASN, dry run and the account keys behind **Filters** (applied
+  together with **Apply**), paginated, with an **N new — show** chip, and an event's detail with its
   redacted request.
 - **Rules** (`/rules`, `/rules/new`, `/rules/edit/:id`): the scope's request
   rules (its draft's when there is one, else its published version's), each

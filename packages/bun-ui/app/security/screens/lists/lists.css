@@ -1,12 +1,4 @@
 /* The lists screens' few styles; the frame, width and controls are the kit's. */
-.lists-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
 .lists-actions,
 .lists-bar-actions {
   display: flex;
@@ -14,20 +6,23 @@
   gap: 0.5rem;
 }
 
+/* The draft's state: a slim bar that stays in view under the app header
+   while the list scrolls (layout PR 5b). */
 .lists-draft-bar {
+  position: sticky;
+  top: var(--header-height);
+  z-index: 4;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
-  margin: 1rem 0;
+  gap: var(--space-2) var(--space-3);
+  margin: 0 0 var(--space-4);
+  padding-block: var(--space-2);
 }
 
-.lists-filters {
-  display: grid;
-  gap: 0.75rem;
-  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
-  margin: 1rem 0;
+.lists-draft-bar > p {
+  margin: 0;
 }
 
 .lists-row-removing td {

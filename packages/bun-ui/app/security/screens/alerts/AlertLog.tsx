@@ -5,7 +5,9 @@
  * channel. With `alerts:write`, a dead letter is **Replayed** (queued
  * again).
  */
+import { EmptyState } from "../../../kit/components/EmptyState";
 import { Table } from "../../../kit/components/Table";
+import { Toolbar } from "../../../kit/components/Toolbar";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Badge } from "../../../kit/components/Badge";
@@ -24,25 +26,25 @@ import { alertKeys } from "./alertQueries";
 function ChannelFilter() {
   const { params, set } = useUrlParams();
   return (
-    <form
-      className="filters"
-      aria-label="Filters"
-      onSubmit={(event) => event.preventDefault()}
-    >
-      <label>
-        Channel{" "}
-        <input
-          placeholder="e.g. ops-pager"
-          className="input"
-          defaultValue={params.get("channel") ?? ""}
-          data-testid="filter-channel"
-          onBlur={(e) => set("channel", e.target.value.trim())}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") set("channel", e.currentTarget.value.trim());
-          }}
-        />
-      </label>
-    </form>
+    <Toolbar
+      label="Filters"
+      search={
+        <label>
+          Channel{" "}
+          <input
+            placeholder="e.g. ops-pager"
+            className="input"
+            defaultValue={params.get("channel") ?? ""}
+            data-testid="filter-channel"
+            onBlur={(e) => set("channel", e.target.value.trim())}
+            onKeyDown={(e) => {
+              if (e.key === "Enter")
+                set("channel", e.currentTarget.value.trim());
+            }}
+          />
+        </label>
+      }
+    />
   );
 }
 
@@ -103,7 +105,19 @@ export function Deliveries() {
         />
       ) : (
         <>
-          <Table label="Delivery log">
+          <Table
+            label="Delivery log"
+            empty={
+              page.data !== undefined && page.data.items.length === 0 ? (
+                <div data-testid="deliveries-empty">
+                  <EmptyState
+                    title="No delivery yet."
+                    description="No alert has been sent to a channel yet."
+                  />
+                </div>
+              ) : undefined
+            }
+          >
             <thead>
               <tr>
                 <th scope="col">When</th>
@@ -134,9 +148,6 @@ export function Deliveries() {
               ))}
             </tbody>
           </Table>
-          {page.data !== undefined && page.data.items.length === 0 ? (
-            <p data-testid="deliveries-empty">No delivery yet.</p>
-          ) : null}
           <UrlPager
             position={position}
             page={page.data}
@@ -211,7 +222,19 @@ export function DeadLetters() {
         />
       ) : (
         <>
-          <Table label="Dead letters">
+          <Table
+            label="Dead letters"
+            empty={
+              page.data !== undefined && page.data.items.length === 0 ? (
+                <div data-testid="dead-letters-empty">
+                  <EmptyState
+                    title="No dead letter."
+                    description="No alert has been given up on: each reached its channel or is still being retried."
+                  />
+                </div>
+              ) : undefined
+            }
+          >
             <thead>
               <tr>
                 <th scope="col">Died</th>
@@ -250,9 +273,6 @@ export function DeadLetters() {
               ))}
             </tbody>
           </Table>
-          {page.data !== undefined && page.data.items.length === 0 ? (
-            <p data-testid="dead-letters-empty">No dead letter.</p>
-          ) : null}
           <UrlPager
             position={position}
             page={page.data}

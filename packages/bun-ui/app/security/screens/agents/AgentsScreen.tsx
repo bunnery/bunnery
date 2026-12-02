@@ -6,9 +6,11 @@
  * ban reports dropped). With `agents:write`, **New agent** makes a key for
  * a service, its secret shown once.
  */
-import { Table } from "../../../kit/components/Table";
 import { useQuery } from "@tanstack/react-query";
 import { Badge } from "../../../kit/components/Badge";
+import { EmptyState } from "../../../kit/components/EmptyState";
+import { PageHeader } from "../../../kit/components/PageHeader";
+import { Table } from "../../../kit/components/Table";
 import { dataOf } from "../../api/client";
 import { ErrorView } from "../../components/ErrorView";
 import { UrlPager } from "../../components/UrlPager";
@@ -52,19 +54,22 @@ export function AgentsScreen({ scope }: AgentsScreenProps) {
       className="screen"
       data-testid="agents"
     >
-      <div className="screen-header">
-        <h1 className="screen-title">Agents</h1>
-        {canWrite ? (
-          <div className="screen-actions">
-            <Link
-              to={`/agents/new?${scopeQuery}`}
-              data-testid="new-agent"
-            >
-              New agent
-            </Link>
-          </div>
-        ) : null}
-      </div>
+      <PageHeader
+        title="Agents"
+        {...(canWrite
+          ? {
+              actions: (
+                <Link
+                  className="btn btn-primary btn-sm"
+                  to={`/agents/new?${scopeQuery}`}
+                  data-testid="new-agent"
+                >
+                  New agent
+                </Link>
+              ),
+            }
+          : {})}
+      />
       {page.isError ? (
         notConfigured(page.error) ? (
           <p data-testid="agents-off">
@@ -83,16 +88,58 @@ export function AgentsScreen({ scope }: AgentsScreenProps) {
           <Table
             label="Agents"
             testId="agents-table"
+            empty={
+              page.data !== undefined && page.data.items.length === 0 ? (
+                <div data-testid="agents-empty">
+                  <EmptyState
+                    title="No agent yet."
+                    description="An agent runs beside a service, takes its signed policy bundle and reports what it decided."
+                    {...(canWrite
+                      ? {
+                          action: (
+                            <Link
+                              className="btn btn-secondary btn-sm"
+                              to={`/agents/new?${scopeQuery}`}
+                            >
+                              New agent
+                            </Link>
+                          ),
+                        }
+                      : {})}
+                  />
+                </div>
+              ) : undefined
+            }
           >
             <thead>
               <tr>
                 <th scope="col">Agent</th>
                 <th scope="col">Service</th>
                 <th scope="col">State</th>
-                <th scope="col">Last heartbeat</th>
-                <th scope="col">Bundle</th>
-                <th scope="col">Bans held</th>
-                <th scope="col">Reported</th>
+                <th
+                  scope="col"
+                  data-priority="2"
+                >
+                  Last heartbeat
+                </th>
+                <th
+                  scope="col"
+                  data-priority="3"
+                >
+                  Bundle
+                </th>
+                <th
+                  scope="col"
+                  data-priority="3"
+                >
+                  Bans held
+                </th>
+                <th
+                  scope="col"
+                  data-priority="2"
+                >
+                  Reported
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -149,9 +196,6 @@ export function AgentsScreen({ scope }: AgentsScreenProps) {
               })}
             </tbody>
           </Table>
-          {page.data !== undefined && page.data.items.length === 0 ? (
-            <p data-testid="agents-empty">No agent yet.</p>
-          ) : null}
           <UrlPager
             position={position}
             page={page.data}

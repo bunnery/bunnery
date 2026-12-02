@@ -5,9 +5,11 @@
  * opens its detail. Read again every
  * 15 seconds.
  */
-import { Table } from "../../../kit/components/Table";
 import { useQuery } from "@tanstack/react-query";
 import { Badge } from "../../../kit/components/Badge";
+import { EmptyState } from "../../../kit/components/EmptyState";
+import { PageHeader } from "../../../kit/components/PageHeader";
+import { Table } from "../../../kit/components/Table";
 import { dataOf } from "../../api/client";
 import { actorLabel } from "../../components/actor";
 import { ErrorView } from "../../components/ErrorView";
@@ -51,7 +53,10 @@ export function ApprovalsScreen({ scope }: ApprovalsScreenProps) {
       className="screen"
       data-testid="approvals"
     >
-      <h1 className="screen-title">Approvals</h1>
+      <PageHeader
+        title="Approvals"
+        description="Changes that need a second person: each waits here until another operator approves or rejects it, or it expires."
+      />
       {page.isError ? (
         <ErrorView
           error={page.error}
@@ -63,14 +68,39 @@ export function ApprovalsScreen({ scope }: ApprovalsScreenProps) {
           <Table
             label="Approvals"
             testId="approvals-table"
+            empty={
+              page.data !== undefined && page.data.items.length === 0 ? (
+                <div data-testid="approvals-empty">
+                  <EmptyState
+                    title="No approval."
+                    description="No change on this scope has asked for a second person."
+                  />
+                </div>
+              ) : undefined
+            }
           >
             <thead>
               <tr>
                 <th scope="col">Change</th>
-                <th scope="col">Scope</th>
+                <th
+                  scope="col"
+                  data-priority="2"
+                >
+                  Scope
+                </th>
                 <th scope="col">Asked by</th>
-                <th scope="col">Asked</th>
-                <th scope="col">Expires</th>
+                <th
+                  scope="col"
+                  data-priority="3"
+                >
+                  Asked
+                </th>
+                <th
+                  scope="col"
+                  data-priority="3"
+                >
+                  Expires
+                </th>
                 <th scope="col">State</th>
               </tr>
             </thead>
@@ -103,9 +133,6 @@ export function ApprovalsScreen({ scope }: ApprovalsScreenProps) {
               })}
             </tbody>
           </Table>
-          {page.data !== undefined && page.data.items.length === 0 ? (
-            <p data-testid="approvals-empty">No approval.</p>
-          ) : null}
           <UrlPager
             position={position}
             page={page.data}

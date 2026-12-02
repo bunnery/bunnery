@@ -16,6 +16,7 @@
 import type { EventFilters } from "./eventFilters";
 import { useQuery } from "@tanstack/react-query";
 import { EmptyState } from "../../../kit/components/EmptyState";
+import { PageHeader } from "../../../kit/components/PageHeader";
 import { Spinner } from "../../../kit/components/Spinner";
 import { dataOf } from "../../api/client";
 import { ErrorView } from "../../components/ErrorView";
@@ -93,7 +94,7 @@ export function EventsScreen({ scope }: EventsScreenProps) {
       className="screen"
       data-testid="events"
     >
-      <h1 className="screen-title">Events: {scopeLabel(scope)}</h1>
+      <PageHeader title={`Events: ${scopeLabel(scope)}`} />
       <EventFiltersForm
         // A new URL (back/forward, Clear) starts the form again from it.
         key={searchWith("", filters)}
