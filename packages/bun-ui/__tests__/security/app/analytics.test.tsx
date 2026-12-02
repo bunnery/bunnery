@@ -452,10 +452,14 @@ describe("the activity feed", () => {
     });
     const panel = await page().findByTestId("panel-feed", {}, LOADED);
     await page().findByText("Live", {}, LOADED);
+    // Each message its own place in the hub's order, as the real hub sends:
+    // the live gate applies a topic's message once, so a repeated seq is a
+    // replay and is dropped (#963).
+    let seq = 0;
     const event = (id: string, ip: string) => ({
       topic: "events:global",
       epoch: "e",
-      seq: 1,
+      seq: ++seq,
       event: {
         id,
         at: T0,
