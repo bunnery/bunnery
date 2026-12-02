@@ -7,13 +7,18 @@
  * with no side effect. The result: the decision, every rule that matched,
  * how the client was resolved and through which hops, the keys it counts
  * against, the crawler verdict, every step in order, and what the test
- * could not evaluate. The control plane keeps nothing of it.
+ * could not evaluate. The control plane keeps nothing of it. The form is
+ * four cards of form grid (the request, where it comes from, who is
+ * calling, what to assume), short fields sized to what they hold, with
+ * **Test** in a sticky action bar (layout PR 5d).
  */
-import { Table } from "../../../kit/components/Table";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Badge } from "../../../kit/components/Badge";
 import { Button } from "../../../kit/components/Button";
+import { Card } from "../../../kit/components/Card";
+import { PageHeader } from "../../../kit/components/PageHeader";
+import { Table } from "../../../kit/components/Table";
 import { dataOf } from "../../api/client";
 import type { Routes } from "../../api/routes.gen";
 import { ErrorView } from "../../components/ErrorView";
@@ -187,11 +192,12 @@ export function RuleTest({ scope }: RuleTestProps) {
     label: string,
     key: Exclude<keyof TestForm, "useDraft" | "trust">,
     example: string,
+    size?: "sm" | "md",
   ) => (
-    <label>
-      {label}{" "}
+    <label className="field">
+      <span className="field-label">{label}</span>
       <input
-        className="input"
+        className={size === undefined ? "input" : `input input--${size}`}
         value={form[key]}
         data-testid={`test-${key}`}
         placeholder={example}
@@ -232,148 +238,188 @@ export function RuleTest({ scope }: RuleTestProps) {
       className="screen"
       data-testid="rule-test"
     >
-      <p>
-        <Link to={`/rules?scope=${encodeURIComponent(scope)}`}>
-          Request rules
-        </Link>
-      </p>
-      <h1 className="screen-title">Test a request</h1>
-      <p className="muted">
-        Nothing is counted, banned or kept: the control plane runs the request
-        through the policy and forgets it.
-      </p>
-      <section aria-label="Paste a request">
-        <label>
-          Paste a raw HTTP request or a curl command{" "}
-          <textarea
-            placeholder="curl -X POST 'https://shop.example/login' -H 'User-Agent: sqlmap'"
-            className="input"
-            rows={4}
-            value={paste}
-            data-testid="test-paste"
-            onChange={(e) => setPaste(e.target.value)}
-          />
-        </label>
-        <Button
-          size="sm"
-          data-testid="test-read-paste"
-          onClick={readPaste}
-        >
-          Fill the form from it
-        </Button>
-      </section>
+      <PageHeader
+        breadcrumb={[
+          <Link
+            key="rules"
+            to={`/rules?scope=${encodeURIComponent(scope)}`}
+          >
+            Request rules
+          </Link>,
+        ]}
+        title="Test a request"
+        description="Nothing is counted, banned or kept: the control plane runs the request through the policy and forgets it."
+      />
+      <Card title="Paste a request">
+        <div className="form-grid">
+          <label className="field form-grid-wide">
+            <span className="field-label">
+              Paste a raw HTTP request or a curl command
+            </span>
+            <textarea
+              placeholder="curl -X POST 'https://shop.example/login' -H 'User-Agent: sqlmap'"
+              className="input"
+              rows={4}
+              value={paste}
+              data-testid="test-paste"
+              onChange={(e) => setPaste(e.target.value)}
+            />
+          </label>
+          <div className="form-grid-wide">
+            <Button
+              size="sm"
+              data-testid="test-read-paste"
+              onClick={readPaste}
+            >
+              Fill the form from it
+            </Button>
+          </div>
+        </div>
+      </Card>
       <form
-        className="filters"
+        className="rule-test-form"
         aria-label="The request"
         onSubmit={(event) => {
           event.preventDefault();
           run();
         }}
       >
-        <label>
-          Service{" "}
-          <input
-            placeholder="e.g. checkout"
-            className="input"
-            list="test-services"
-            value={form.service}
-            data-testid="test-service"
-            onChange={(e) => set("service", e.target.value)}
-          />
-          <datalist id="test-services">
-            {(services.data?.items ?? []).map((item) => (
-              <option
-                key={item.id}
-                value={item.id}
+        <Card title="The request">
+          <div className="form-grid">
+            <label className="field">
+              <span className="field-label">Service</span>
+              <input
+                placeholder="e.g. checkout"
+                className="input"
+                list="test-services"
+                value={form.service}
+                data-testid="test-service"
+                onChange={(e) => set("service", e.target.value)}
               />
-            ))}
-          </datalist>
-        </label>
-        <label>
-          <input
-            type="checkbox"
-            checked={form.useDraft}
-            data-testid="test-use-draft"
-            onChange={(e) => set("useDraft", e.target.checked)}
-          />{" "}
-          With {scopeLabel(scope)}'s draft in place of its published policy
-        </label>
-        {field("Method", "method", "e.g. GET")}
-        {field("Path and query", "path", "e.g. /login?next=/")}
-        <label>
-          Headers (Name: value, one a line){" "}
-          <textarea
-            placeholder={
-              "User-Agent: Mozilla/5.0\nX-Forwarded-For: 203.0.113.7"
-            }
-            className="input"
-            rows={4}
-            value={form.headers}
-            data-testid="test-headers"
-            onChange={(e) => set("headers", e.target.value)}
-          />
-        </label>
-        {field("Socket peer", "peer", "e.g. 10.0.0.2")}
-        <label>
-          The service trusts proxies{" "}
-          <select
-            data-always-set
-            className="input"
-            value={form.trust}
-            data-testid="test-trust"
-            onChange={(e) => set("trust", e.target.value as TestForm["trust"])}
-          >
-            <option value="off">No (the default)</option>
-            <option value="on">Yes, every hop</option>
-            <option value="hops">A number of hops</option>
-            <option value="ranges">Proxies in these ranges</option>
-          </select>
-        </label>
-        {form.trust === "hops" || form.trust === "ranges"
-          ? field(
-              form.trust === "hops" ? "Hops" : "Ranges",
-              "trustValue",
-              form.trust === "hops"
-                ? "e.g. 1"
-                : "e.g. 10.0.0.0/8, 172.16.0.0/12",
-            )
-          : null}
-        {field(
-          "Client-IP header (optional)",
-          "clientIpHeader",
-          "e.g. cf-connecting-ip",
-        )}
-        {field("User id", "user", "e.g. u_8812")}
-        {field("API key id", "apiKey", "e.g. key_live_42")}
-        {field("Tenant", "tenant", "e.g. acme")}
-        {field("Session", "session", "e.g. sess_1f2e")}
-        {field("Route", "routeKey", "e.g. POST /login")}
-        {field("Profile", "profile", "e.g. login")}
-        {field("Assume country", "country", "e.g. DE")}
-        {field("Assume ASN", "asn", "e.g. 64500")}
-        {field("Assume classes", "classes", "e.g. tor, hosting")}
-        {field("Assume offence score", "score", "e.g. 8")}
-        <label>
-          Assume limits have counted (limit=count, one a line){" "}
-          <textarea
-            placeholder="per-ip=299"
-            className="input"
-            rows={2}
-            value={form.limits}
-            data-testid="test-limits"
-            onChange={(e) => set("limits", e.target.value)}
-          />
-        </label>
-        <div className="filters-actions">
-          <Button
-            type="submit"
-            size="sm"
-            variant="primary"
-            disabled={test.isPending}
-            data-testid="test-run"
-          >
-            {test.isPending ? "Testing…" : "Test"}
-          </Button>
+              <datalist id="test-services">
+                {(services.data?.items ?? []).map((item) => (
+                  <option
+                    key={item.id}
+                    value={item.id}
+                  />
+                ))}
+              </datalist>
+            </label>
+            <label className="form-grid-wide">
+              <input
+                type="checkbox"
+                checked={form.useDraft}
+                data-testid="test-use-draft"
+                onChange={(e) => set("useDraft", e.target.checked)}
+              />{" "}
+              With {scopeLabel(scope)}'s draft in place of its published policy
+            </label>
+            {field("Method", "method", "e.g. GET", "sm")}
+            {field("Path and query", "path", "e.g. /login?next=/")}
+            <label className="field form-grid-wide">
+              <span className="field-label">
+                Headers (Name: value, one a line)
+              </span>
+              <textarea
+                placeholder={
+                  "User-Agent: Mozilla/5.0\nX-Forwarded-For: 203.0.113.7"
+                }
+                className="input"
+                rows={4}
+                value={form.headers}
+                data-testid="test-headers"
+                onChange={(e) => set("headers", e.target.value)}
+              />
+            </label>
+          </div>
+        </Card>
+        <Card title="Where it comes from">
+          <div className="form-grid">
+            {field("Socket peer", "peer", "e.g. 10.0.0.2", "md")}
+            <label className="field">
+              <span className="field-label">The service trusts proxies</span>
+              <select
+                data-always-set
+                className="input input--md"
+                value={form.trust}
+                data-testid="test-trust"
+                onChange={(e) =>
+                  set("trust", e.target.value as TestForm["trust"])
+                }
+              >
+                <option value="off">No (the default)</option>
+                <option value="on">Yes, every hop</option>
+                <option value="hops">A number of hops</option>
+                <option value="ranges">Proxies in these ranges</option>
+              </select>
+            </label>
+            {form.trust === "hops" || form.trust === "ranges"
+              ? field(
+                  form.trust === "hops" ? "Hops" : "Ranges",
+                  "trustValue",
+                  form.trust === "hops"
+                    ? "e.g. 1"
+                    : "e.g. 10.0.0.0/8, 172.16.0.0/12",
+                  form.trust === "hops" ? "sm" : undefined,
+                )
+              : null}
+            {field(
+              "Client-IP header (optional)",
+              "clientIpHeader",
+              "e.g. cf-connecting-ip",
+            )}
+          </div>
+        </Card>
+        <Card title="Who is calling">
+          <div className="form-grid">
+            {field("User id", "user", "e.g. u_8812")}
+            {field("API key id", "apiKey", "e.g. key_live_42")}
+            {field("Tenant", "tenant", "e.g. acme")}
+            {field("Session", "session", "e.g. sess_1f2e")}
+            {field("Route", "routeKey", "e.g. POST /login")}
+            {field("Profile", "profile", "e.g. login")}
+          </div>
+        </Card>
+        <Card title="What to assume">
+          <div className="form-grid">
+            {field("Assume country", "country", "e.g. DE", "sm")}
+            {field("Assume ASN", "asn", "e.g. 64500", "sm")}
+            {field("Assume classes", "classes", "e.g. tor, hosting")}
+            {field("Assume offence score", "score", "e.g. 8", "sm")}
+            <label className="field form-grid-wide">
+              <span className="field-label">
+                Assume limits have counted (limit=count, one a line)
+              </span>
+              <textarea
+                placeholder="per-ip=299"
+                className="input"
+                rows={2}
+                value={form.limits}
+                data-testid="test-limits"
+                onChange={(e) => set("limits", e.target.value)}
+              />
+            </label>
+          </div>
+        </Card>
+        <div className="action-bar">
+          <p className="muted">
+            Runs through{" "}
+            {form.useDraft
+              ? `${scopeLabel(scope)}'s draft`
+              : "the published policy"}
+            .
+          </p>
+          <div className="action-bar-actions">
+            <Button
+              type="submit"
+              size="sm"
+              variant="primary"
+              disabled={test.isPending}
+              data-testid="test-run"
+            >
+              {test.isPending ? "Testing…" : "Test"}
+            </Button>
+          </div>
         </div>
       </form>
       {error === null ? null : (

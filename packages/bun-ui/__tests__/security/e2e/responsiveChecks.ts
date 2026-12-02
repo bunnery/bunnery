@@ -18,7 +18,10 @@
  *   so it is hidden until the nav is scrolled.
  * - **`obscured`**: something else is on top of a control's centre, so a
  *   tap there misses it. A control scrolled out of its own scrolling box
- *   (a sidebar's list) is clipped, not covered, and is not counted.
+ *   (a sidebar's list) is clipped, not covered, and is not counted; nor is
+ *   one under the sticky header or under a form's sticky action bar while
+ *   it is stuck to the window's bottom (`.action-bar`, layout PR 5d):
+ *   scrolling brings either out, as the bar is meant to stay in view.
  */
 import { DESCRIBE, VISIBLE } from "./a11yChecks";
 
@@ -169,6 +172,11 @@ export function checkResponsive(checks: readonly ResponsiveCheck[]): string {
     const failed = [];
     const header = document.querySelector(".app-header");
     const top = header && /sticky|fixed/.test(getComputedStyle(header).position) ? box(header).bottom : 0;
+    // A sticky action bar stuck to the window's bottom: a control it
+    // covers is reached by scrolling, as one under the header is.
+    const stuck = [...document.querySelectorAll(".action-bar")].filter(
+      (bar) => getComputedStyle(bar).position === "sticky" && box(bar).bottom >= vh - 2,
+    );
     const dialog = document.querySelector("dialog[open]");
     for (const el of controls()) {
       if (dialog && !dialog.contains(el)) continue;
@@ -189,6 +197,7 @@ export function checkResponsive(checks: readonly ResponsiveCheck[]): string {
       const hit = document.elementFromPoint(x, y);
       if (!hit || hit === el || el.contains(hit) || hit.contains(el)) continue;
       if (el.labels && [...el.labels].some((label) => label === hit || label.contains(hit))) continue;
+      if (stuck.some((bar) => bar.contains(hit) && !bar.contains(el))) continue;
       note(failed, el, describe(el).slice(0, 50) + " under " + describe(hit).slice(0, 50));
     }
     report("obscured", failed);

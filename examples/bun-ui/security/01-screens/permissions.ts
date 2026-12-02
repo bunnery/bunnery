@@ -127,7 +127,7 @@ const GATES: Readonly<Record<string, "nav" | "ui" | Probe>> = {
   },
   "Policies: Estimate impact (in the publish dialog), Request rules' Test a request link":
     "ui",
-  "Policies: Crawlers' conflicts (in the tab and the publish dialog)": "ui",
+  "Policies: Crawlers' conflicts (in the section and the publish dialog)": "ui",
   "Policies: Crawlers' traffic and spoofed claimants": "ui",
   "Bans (nav and route), the list, a ban's detail": "nav",
   "Bans: New ban, Lift matching…, the New ban form": {

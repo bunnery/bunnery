@@ -4,6 +4,7 @@
  * permission it needs, with the scope picker still in the header.
  */
 import { scopeLabel } from "../scope/scope";
+import { PageHeader } from "../../kit/components/PageHeader";
 
 /** Props of {@link NoAccess}. */
 export interface NoAccessProps {
@@ -22,7 +23,7 @@ export function NoAccess({ section, scope, needs }: NoAccessProps) {
       className="screen"
       data-testid="no-access"
     >
-      <h1 className="screen-title">No access</h1>
+      <PageHeader title="No access" />
       <p>
         {scope === null
           ? `You may not read any scope, so ${section} has nothing to show. Ask an owner for a role.`

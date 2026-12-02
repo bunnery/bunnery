@@ -6,10 +6,13 @@
  * `ruleJson` turns it into the policy's JSON), so each caller adapts it:
  * {@link RuleEditorForm} saves one rule into the scope's draft (the rules
  * screen), and `RequestRulesEditor` edits the whole list for U4's policy
- * editor, through its `set`.
+ * editor, through its `set`. Its fields are a form grid, short ones sized
+ * to what they hold, and the form's Save and Cancel sit in a sticky action
+ * bar (layout PR 5d).
  */
 import { useState } from "react";
 import { Button } from "../../../kit/components/Button";
+import { Card } from "../../../kit/components/Card";
 import type { RuleForm, RuleJson } from "./ruleModel";
 import { MatcherBuilder } from "./MatcherBuilder";
 import {
@@ -62,9 +65,9 @@ export function RuleEditor({
       className="rule-editor"
       data-testid="rule-editor"
     >
-      <div className="filters">
-        <label>
-          Id{" "}
+      <div className="form-grid">
+        <label className="field">
+          <span className="field-label">Id</span>
           <input
             placeholder="e.g. block-wp-login"
             className="input"
@@ -75,11 +78,11 @@ export function RuleEditor({
             onChange={(e) => set("id", e.target.value)}
           />
         </label>
-        <label>
-          A hit{" "}
+        <label className="field">
+          <span className="field-label">A hit</span>
           <select
             data-always-set
-            className="input"
+            className="input input--md"
             value={form.action}
             disabled={disabled}
             data-testid="rule-action"
@@ -97,11 +100,11 @@ export function RuleEditor({
             ))}
           </select>
         </label>
-        <label>
-          Mode{" "}
+        <label className="field">
+          <span className="field-label">Mode</span>
           <select
             data-always-set
-            className="input"
+            className="input input--md"
             value={form.mode}
             disabled={disabled}
             data-testid="rule-mode"
@@ -117,10 +120,10 @@ export function RuleEditor({
             ))}
           </select>
         </label>
-        <label>
-          Weight (0–100){" "}
+        <label className="field">
+          <span className="field-label">Weight (0–100)</span>
           <input
-            className="input"
+            className="input input--sm"
             inputMode="decimal"
             value={form.weight}
             disabled={disabled}
@@ -131,10 +134,10 @@ export function RuleEditor({
         </label>
         {form.action === "log" ? null : (
           <>
-            <label>
-              Status{" "}
+            <label className="field">
+              <span className="field-label">Status</span>
               <input
-                className="input"
+                className="input input--sm"
                 inputMode="numeric"
                 value={form.status}
                 disabled={disabled}
@@ -143,10 +146,10 @@ export function RuleEditor({
                 onChange={(e) => set("status", e.target.value)}
               />
             </label>
-            <label>
-              Problem code{" "}
+            <label className="field">
+              <span className="field-label">Problem code</span>
               <input
-                className="input"
+                className="input input--md"
                 value={form.code}
                 disabled={disabled}
                 placeholder={form.action === "ban" ? "banned" : "blocked"}
@@ -158,10 +161,10 @@ export function RuleEditor({
         )}
         {form.action === "ban" ? (
           <>
-            <label>
-              Ban for{" "}
+            <label className="field">
+              <span className="field-label">Ban for</span>
               <input
-                className="input"
+                className="input input--md"
                 value={form.duration === "lifted" ? "" : form.duration}
                 disabled={disabled || form.duration === "lifted"}
                 placeholder="the ladder's length"
@@ -183,8 +186,8 @@ export function RuleEditor({
             </label>
           </>
         ) : null}
-        <label>
-          Verified crawlers{" "}
+        <label className="field">
+          <span className="field-label">Verified crawlers</span>
           <select
             className="input"
             value={form.crawlers}
@@ -277,12 +280,14 @@ export function RuleEditorForm({
         void submit();
       }}
     >
-      <RuleEditor
-        value={form}
-        onChange={setForm}
-        canLock={canLock}
-        disabled={disabled}
-      />
+      <Card title="The rule">
+        <RuleEditor
+          value={form}
+          onChange={setForm}
+          canLock={canLock}
+          disabled={disabled}
+        />
+      </Card>
       {error === null ? null : (
         <p
           role="alert"
@@ -292,24 +297,26 @@ export function RuleEditorForm({
         </p>
       )}
       {disabled ? null : (
-        <div className="filters-actions">
-          <Button
-            type="submit"
-            size="sm"
-            variant="primary"
-            disabled={busy}
-            data-testid="rule-save"
-          >
-            {busy ? "Saving…" : "Save to the draft"}
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            data-testid="rule-cancel"
-            onClick={onCancel}
-          >
-            Cancel
-          </Button>
+        <div className="action-bar">
+          <div className="action-bar-actions">
+            <Button
+              type="submit"
+              size="sm"
+              variant="primary"
+              disabled={busy}
+              data-testid="rule-save"
+            >
+              {busy ? "Saving…" : "Save to the draft"}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              data-testid="rule-cancel"
+              onClick={onCancel}
+            >
+              Cancel
+            </Button>
+          </div>
         </div>
       )}
     </form>

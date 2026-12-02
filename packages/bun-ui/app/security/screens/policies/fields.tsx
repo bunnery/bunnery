@@ -4,7 +4,8 @@
  * inherited, read-only with "inherited from …" naming the scope (a link to
  * its editor) and **Override**; or not set anywhere, the default. A locked
  * item a scope above locked is read-only and greyed, "locked by …", with no
- * override (`LockedNote`).
+ * override (`LockedNote`). Where a field's value comes from is a small
+ * chip on its label's row (layout PR 5d), not a line under every field.
  */
 import type { Control, SchemaNode } from "./schema";
 import type { PolicyPath } from "./paths";
@@ -37,6 +38,18 @@ export function LockedNote({ by, testId }: { by: string; testId?: string }) {
     </span>
   );
 }
+
+/**
+ * The kinds of control that take the form's whole row: a list, a set of
+ * choices, JSON, a section that can be off. A number, a text or a select
+ * takes one cell of the two.
+ */
+const WIDE_CONTROLS: ReadonlySet<Control["kind"]> = new Set([
+  "lines",
+  "choices",
+  "json",
+  "orFalse",
+]);
 
 /** Props of {@link InheritedField}. */
 export interface InheritedFieldProps {
@@ -77,7 +90,11 @@ export function InheritedField({
         : defaultValue;
   return (
     <div
-      className="policy-field"
+      className={
+        WIDE_CONTROLS.has(control.kind)
+          ? "policy-field policy-field-wide"
+          : "policy-field"
+      }
       data-testid={`field-${id}`}
       data-state={state.kind}
     >
@@ -95,20 +112,29 @@ export function InheritedField({
           onChange={(value) => editor.set(path, value)}
         />
       </Field>
-      <div
-        className="policy-origin"
-        data-testid={`origin-${id}`}
-      >
+      <div className="policy-origin">
+        <span
+          className="policy-chip"
+          data-state={state.kind}
+          data-testid={`origin-${id}`}
+          {...(state.kind === "own" && state.inherited !== undefined
+            ? {
+                title: `Over ${JSON.stringify(state.inherited.value)} from ${scopeLabel(state.inherited.origin)}`,
+              }
+            : {})}
+        >
+          {state.kind === "own" ? (
+            "Set here"
+          ) : state.kind === "inherited" ? (
+            <>
+              Inherited from <ScopeLink scope={state.origin} />
+            </>
+          ) : (
+            "Default"
+          )}
+        </span>
         {state.kind === "own" ? (
           <>
-            <span>Set here</span>
-            {state.inherited === undefined ? null : (
-              <span className="muted">
-                {" "}
-                (over {JSON.stringify(state.inherited.value)} from{" "}
-                <ScopeLink scope={state.inherited.origin} />)
-              </span>
-            )}
             {editor.canEdit ? (
               <Button
                 size="sm"
@@ -124,9 +150,6 @@ export function InheritedField({
           </>
         ) : state.kind === "inherited" ? (
           <>
-            <span>
-              Inherited from <ScopeLink scope={state.origin} />
-            </span>
             {editor.canEdit ? (
               <Button
                 size="sm"
@@ -138,9 +161,7 @@ export function InheritedField({
               </Button>
             ) : null}
           </>
-        ) : (
-          <span className="muted">Default</span>
-        )}
+        ) : null}
       </div>
     </div>
   );
@@ -164,7 +185,7 @@ export function SchemaFields({ node, path, skip = [] }: SchemaFieldsProps) {
   const editor = usePolicyEditor();
   const properties = propertiesOf(node) ?? {};
   return (
-    <>
+    <div className="policy-fields">
       {Object.entries(properties)
         .filter(([key]) => !skip.includes(key))
         .map(([key, child]) => {
@@ -222,6 +243,6 @@ export function SchemaFields({ node, path, skip = [] }: SchemaFieldsProps) {
             </fieldset>
           );
         })}
-    </>
+    </div>
   );
 }

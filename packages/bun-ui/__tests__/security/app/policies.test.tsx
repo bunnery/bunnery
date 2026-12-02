@@ -86,6 +86,63 @@ describe("inheritance", () => {
     );
   });
 
+  it("says where a value comes from in a chip on the field's label row: set here (over what, in its title), inherited, or the default", async () => {
+    const { routes } = serviceFake();
+    await openEditor("scope=service:checkout&tab=identity", routes);
+    for (const [path, state, text] of [
+      ["trustCheck.threshold", "inherited", "Inherited from Global"],
+      ["trustCheck.minRequests", "own", "Set here"],
+      ["trustCheck.window", "default", "Default"],
+    ] as const) {
+      const chip = page().getByTestId(`origin-${path}`);
+      expect(chip.classList.contains("policy-chip")).toBe(true);
+      expect(chip.getAttribute("data-state")).toBe(state);
+      expect(chip.textContent).toBe(text);
+      // The chip's row is the field's own, beside its label (the CSS puts
+      // them on one line), never a line under the control.
+      expect(chip.parentElement?.parentElement).toBe(field(path));
+    }
+    // A number is sized to what it holds, a duration and a select wider.
+    expect(
+      page()
+        .getByTestId("control-trustCheck.threshold")
+        .classList.contains("input--sm"),
+    ).toBe(true);
+    expect(
+      page()
+        .getByTestId("control-trustCheck.window")
+        .classList.contains("input--md"),
+    ).toBe(true);
+  });
+
+  it("lists the layers in a section nav: links that keep the scope, the open one current", async () => {
+    const { routes } = serviceFake();
+    await openEditor("scope=service:checkout&tab=identity", routes);
+    const nav = page().getByRole("navigation", { name: "Policy layers" });
+    const current = nav.querySelector('[aria-current="page"]');
+    expect(current?.textContent).toBe("Identity and trust (L2)");
+    expect(
+      within(nav)
+        .getByRole("link", { name: "Rate limits (L9)" })
+        .getAttribute("href"),
+    ).toBe("/security/policies?scope=service%3Acheckout&tab=limits");
+    expect(
+      page().getByRole("region", { name: "Identity and trust (L2)" }),
+    ).toBeTruthy();
+    expectAbsent(
+      page().queryByRole("tablist", { name: "Policy layers" }),
+      "the old tab strip",
+    );
+    // The actions sit in the kit's action bar, at the foot of the section's
+    // column (beside the nav, never over its links).
+    const bar = page().getByTestId("policy-bar");
+    expect(bar.classList.contains("action-bar")).toBe(true);
+    expect(
+      page().getByRole("region", { name: "Identity and trust (L2)" })
+        .lastElementChild,
+    ).toBe(bar);
+  });
+
   it("Override copies the inherited value here; Reset to inherited drops it; the save carries exactly that", async () => {
     const { routes } = serviceFake();
     const { api } = await openEditor(
@@ -184,7 +241,7 @@ describe("inheritance", () => {
       page().getByTestId<HTMLInputElement>("control-trustCheck.minRequests")
         .disabled,
     ).toBe(true);
-    fireEvent.click(page().getByRole("tab", { name: "Rate limits (L9)" }));
+    fireEvent.click(page().getByRole("link", { name: "Rate limits (L9)" }));
     await page().findByTestId("tab-limits", {}, LOADED);
     expectAbsent(page().queryByTestId("item-off-per-route"), "Turn off");
     expectAbsent(page().queryByTestId("policy-save"), "Save draft");

@@ -111,6 +111,24 @@ describe("the rules list", () => {
     expect(managed).toContain("bun-security 3.3.0");
   });
 
+  it("lays out the own rules beside the managed probe set, each a card; the page's actions in its header", async () => {
+    const { routes } = groupApi();
+    renderApp({ path: AT, routes });
+    await page().findAllByTestId("rule-row", {}, LOADED);
+    const grid = page().getByTestId("rules").querySelector(".grid-12");
+    expect([...(grid?.children ?? [])].map((cell) => cell.className)).toEqual([
+      "span-8",
+      "span-4",
+      "span-12",
+    ]);
+    expect(
+      page().getByRole("region", { name: "The managed probe set" }).textContent,
+    ).toContain("bun-security 3.3.0");
+    expect(
+      page().getByTestId("new-rule").closest(".page-header-actions"),
+    ).toBeTruthy();
+  });
+
   it("the control: an inherited rule the effective policy does not lock shows no lock", async () => {
     const { routes } = groupApi({
       "GET /groups/:id/effective": {
@@ -480,6 +498,29 @@ describe("test a request", () => {
       trustProxy: true,
       assume: { limits: { "per-ip": 299 } },
     });
+  });
+
+  it("is four cards of form grid, short fields sized to what they hold, Test in the action bar", async () => {
+    renderApp({ path: "/rules/test?scope=service%3Acheckout" });
+    const run = await page().findByTestId("test-run", {}, LOADED);
+    expect(run.closest(".action-bar")).toBeTruthy();
+    const form = page().getByRole("form", { name: "The request" });
+    expect(
+      [...form.querySelectorAll(".card-title")].map(
+        (title) => title.textContent,
+      ),
+    ).toEqual([
+      "The request",
+      "Where it comes from",
+      "Who is calling",
+      "What to assume",
+    ]);
+    for (const id of ["test-method", "test-country", "test-asn", "test-score"])
+      expect(page().getByTestId(id).classList.contains("input--sm")).toBe(true);
+    expect(
+      page().getByTestId("test-headers").closest(".form-grid-wide"),
+    ).toBeTruthy();
+    expectAbsent(form.closest(".filters"), "the old filter row");
   });
 
   it("refuses a form it cannot send, before asking", async () => {

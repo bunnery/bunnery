@@ -5,7 +5,8 @@
  * section that can be off, and the JSON editor for the rest. Each takes
  * the value and reports the next one; an emptied control reports
  * `undefined` (not set). Used by the generated forms and the hand-built
- * row editors alike.
+ * row editors alike. A number is sized to about 12 characters
+ * (`input--sm`), a select and a duration to about 24 (`input--md`).
  */
 import type { Control } from "./schema";
 import { useState } from "react";
@@ -79,6 +80,7 @@ export function FieldControl(props: FieldControlProps) {
       ];
       return (
         <Select
+          className="input--md"
           placeholder="Choose a value"
           aria-label={label}
           data-testid={testId}
@@ -114,6 +116,7 @@ export function FieldControl(props: FieldControlProps) {
     case "number":
       return (
         <NumberInput
+          className="input--sm"
           aria-label={label}
           data-testid={testId}
           disabled={disabled}
@@ -143,10 +146,11 @@ export function FieldControl(props: FieldControlProps) {
     case "duration":
       return (
         <TextInput
+          className="input--md"
           aria-label={label}
           data-testid={testId}
           disabled={disabled}
-          placeholder='e.g. 5m (a duration with its unit: "30s", "5m", "1h")'
+          placeholder="e.g. 5m, 30s or 1h"
           value={durationText(value)}
           onChange={(next) => onChange(next.trim() === "" ? undefined : next)}
         />

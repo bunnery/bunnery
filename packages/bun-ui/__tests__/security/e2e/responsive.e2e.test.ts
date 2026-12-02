@@ -281,5 +281,49 @@ describe.skipIf(chromePath === undefined)(
         ).toEqual([]);
       }, 60_000);
     }
+
+    it("a control under a form's action bar, stuck to the window's bottom, is not counted as covered; negative control: anything else on it is", async () => {
+      await at(1440, "/rules/test?scope=service%3Acheckout");
+      /** The controls whose centre the stuck bar covers (the exemption's subjects). */
+      const underBar = `(() => {
+        const bar = document.querySelector(".action-bar");
+        const b = bar.getBoundingClientRect();
+        if (getComputedStyle(bar).position !== "sticky" || b.bottom < innerHeight - 2) return -1;
+        return [...document.querySelectorAll("main input, main select, main textarea, main button")].filter((el) => {
+          if (bar.contains(el)) return false;
+          const r = el.getBoundingClientRect();
+          const y = r.top + r.height / 2;
+          return y > b.top && y < b.bottom;
+        }).length;
+      })()`;
+      // The form is longer than the window: scrolled so the bar, stuck,
+      // lies over the next control below it.
+      await host.evaluate(`(() => {
+        const b = document.querySelector(".action-bar").getBoundingClientRect();
+        const next = [...document.querySelectorAll("main input, main textarea, main select")]
+          .map((el) => el.getBoundingClientRect())
+          .find((r) => r.top + r.height / 2 > b.top);
+        window.scrollBy(0, next.top + next.height / 2 - (b.top + b.bottom) / 2);
+        return true;
+      })()`);
+      expect(await host.evaluate<number>(underBar)).toBeGreaterThan(0);
+      const obscured = async () =>
+        (
+          await host.evaluate<ResponsiveFinding[]>(
+            checkResponsive(["obscured"]),
+          )
+        ).flatMap((finding) => finding.examples);
+      expect(await obscured()).toEqual([]);
+      // The same band covered by something that is not the bar is reported.
+      await host.evaluate(`(() => {
+        const cover = document.createElement("div");
+        cover.dataset.planted = "";
+        for (const [key, value] of Object.entries({ position: "fixed", left: "0", right: "0", bottom: "0", height: "120px", zIndex: "50" }))
+          cover.style[key] = value;
+        document.body.append(cover);
+        return true;
+      })()`);
+      expect((await obscured()).length).toBeGreaterThan(0);
+    }, 60_000);
   },
 );

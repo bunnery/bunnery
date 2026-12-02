@@ -13,10 +13,12 @@ import type { ServiceDto } from "./queries";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "../../../kit/components/Button";
+import { Card } from "../../../kit/components/Card";
 import { ConfirmDialog } from "../../../kit/components/ConfirmDialog";
 import { Field } from "../../../kit/components/Field";
 import { Checkbox, Select, TextInput } from "../../../kit/components/inputs";
 import { JsonEditor } from "../../../kit/components/JsonEditor";
+import { PageHeader } from "../../../kit/components/PageHeader";
 import { ProblemBanner } from "../../../kit/components/ProblemBanner";
 import { Spinner } from "../../../kit/components/Spinner";
 import { useToast } from "../../../kit/components/toast";
@@ -183,20 +185,31 @@ function ServiceFormView({
       className="screen"
       data-testid="service-form"
     >
-      <div className="screen-header">
-        <h1 className="screen-title">
-          {service === undefined ? "New service" : `Service ${service.name}`}
-        </h1>
-        {service === undefined ? null : (
-          <div className="screen-actions">
-            <Link
-              to={`/policies?${SCOPE_PARAM}=${encodeURIComponent(`service:${service.id}`)}`}
-            >
-              Its policy
-            </Link>
-          </div>
-        )}
-      </div>
+      <PageHeader
+        breadcrumb={[
+          <Link
+            key="services"
+            to="/services"
+          >
+            Services
+          </Link>,
+        ]}
+        title={
+          service === undefined ? "New service" : `Service ${service.name}`
+        }
+        {...(service === undefined
+          ? {}
+          : {
+              actions: (
+                <Link
+                  className="btn btn-secondary btn-sm"
+                  to={`/policies?${SCOPE_PARAM}=${encodeURIComponent(`service:${service.id}`)}`}
+                >
+                  Its policy
+                </Link>
+              ),
+            })}
+      />
       <ServicesNav current="services" />
       {conflict ? (
         <div
@@ -228,141 +241,153 @@ function ServiceFormView({
         />
       )}
       <form
-        className="services-form"
         onSubmit={(event) => {
           event.preventDefault();
           void save();
         }}
       >
-        {service === undefined ? (
-          <Field
-            label="Id"
-            hint="Letters, digits, _, . and -; made up from the name when empty."
-          >
-            <TextInput
-              placeholder="e.g. checkout-api"
-              data-testid="service-id"
-              disabled={!canWrite}
-              value={draft.id}
-              onChange={(value) => set({ id: value })}
-            />
-          </Field>
-        ) : null}
-        <Field
-          label="Name"
-          required
-        >
-          <TextInput
-            placeholder="e.g. Checkout API"
-            data-testid="service-name"
-            disabled={!canWrite}
-            value={draft.name}
-            onChange={(value) => set({ name: value })}
-          />
-        </Field>
-        <fieldset data-testid="service-groups">
-          <legend>Groups</legend>
-          {allGroups.length === 0 ? (
-            <p className="muted">No group yet.</p>
-          ) : (
-            allGroups.map((group) => (
-              <Checkbox
-                key={group.id}
-                label={`${group.name} (${group.id})`}
-                disabled={!canWrite}
-                checked={draft.groups.includes(group.id)}
-                onChange={(checked) =>
-                  set({
-                    groups: checked
-                      ? [...draft.groups, group.id]
-                      : draft.groups.filter((g) => g !== group.id),
-                  })
-                }
-              />
-            ))
-          )}
-        </fieldset>
-        <Field label="Environment">
-          <TextInput
-            placeholder="e.g. production"
-            data-testid="service-environment"
-            disabled={!canWrite}
-            value={draft.environment}
-            onChange={(value) => set({ environment: value })}
-          />
-        </Field>
-        <Field
-          label="Hosts"
-          hint="One per line."
-        >
-          {(control) => (
-            <textarea
-              placeholder={"checkout.example.com\napi.checkout.example.com"}
-              {...control}
-              className="input"
-              rows={3}
-              data-testid="service-hosts"
-              disabled={!canWrite}
-              value={draft.hosts}
-              onChange={(event) => set({ hosts: event.target.value })}
-            />
-          )}
-        </Field>
-        <Field
-          label="Topology"
-          hint="a: one process; b: several processes, one store; c: several hosts with agents (topologies.md)."
-        >
-          <Select
-            alwaysSet
-            data-testid="service-topology"
-            disabled={!canWrite}
-            options={[
-              { value: "a", label: "a" },
-              { value: "b", label: "b" },
-              { value: "c", label: "c" },
-            ]}
-            value={draft.topology}
-            onChange={(value) => set({ topology: value })}
-          />
-        </Field>
-        <Field
-          label="Labels"
-          hint="A JSON object of strings."
-          {...(labels === null ? { error: "must be a JSON object" } : {})}
-        >
-          <JsonEditor
-            placeholder='{ "team": "payments", "tier": "1" }'
-            value={draft.labels}
-            rows={4}
-            readOnly={!canWrite}
-            onChange={(state) => set({ labels: state.text })}
-          />
-        </Field>
-        <Checkbox
-          label="Publishing asks for a step-up"
-          disabled={!canWrite}
-          checked={draft.requireStepUp}
-          onChange={(checked) => set({ requireStepUp: checked })}
-        />
-        {canWrite ? (
-          <div className="screen-actions">
-            <Button
-              type="submit"
-              variant="primary"
-              data-testid="service-save"
-              disabled={saving || draft.name.trim() === "" || labels === null}
-            >
-              {saving ? "Saving…" : service === undefined ? "Create" : "Save"}
-            </Button>
-            {service === undefined ? null : (
-              <Button
-                variant="danger"
-                data-testid="service-delete"
-                onClick={() => setDeleting(true)}
+        <Card title="The service">
+          <div className="form-grid">
+            {service === undefined ? (
+              <Field
+                label="Id"
+                hint="Letters, digits, _, . and -; made up from the name when empty."
               >
-                Delete…
+                <TextInput
+                  placeholder="e.g. checkout-api"
+                  data-testid="service-id"
+                  disabled={!canWrite}
+                  value={draft.id}
+                  onChange={(value) => set({ id: value })}
+                />
+              </Field>
+            ) : null}
+            <Field
+              label="Name"
+              required
+            >
+              <TextInput
+                placeholder="e.g. Checkout API"
+                data-testid="service-name"
+                disabled={!canWrite}
+                value={draft.name}
+                onChange={(value) => set({ name: value })}
+              />
+            </Field>
+            <fieldset
+              className="form-grid-wide"
+              data-testid="service-groups"
+            >
+              <legend>Groups</legend>
+              {allGroups.length === 0 ? (
+                <p className="muted">No group yet.</p>
+              ) : (
+                allGroups.map((group) => (
+                  <Checkbox
+                    key={group.id}
+                    label={`${group.name} (${group.id})`}
+                    disabled={!canWrite}
+                    checked={draft.groups.includes(group.id)}
+                    onChange={(checked) =>
+                      set({
+                        groups: checked
+                          ? [...draft.groups, group.id]
+                          : draft.groups.filter((g) => g !== group.id),
+                      })
+                    }
+                  />
+                ))
+              )}
+            </fieldset>
+            <Field label="Environment">
+              <TextInput
+                placeholder="e.g. production"
+                data-testid="service-environment"
+                disabled={!canWrite}
+                value={draft.environment}
+                onChange={(value) => set({ environment: value })}
+              />
+            </Field>
+            <Field
+              label="Hosts"
+              hint="One per line."
+              className="form-grid-wide"
+            >
+              {(control) => (
+                <textarea
+                  placeholder={"checkout.example.com\napi.checkout.example.com"}
+                  {...control}
+                  className="input"
+                  rows={3}
+                  data-testid="service-hosts"
+                  disabled={!canWrite}
+                  value={draft.hosts}
+                  onChange={(event) => set({ hosts: event.target.value })}
+                />
+              )}
+            </Field>
+            <Field
+              label="Topology"
+              hint="a: one process; b: several processes, one store; c: several hosts with agents (topologies.md)."
+            >
+              <Select
+                alwaysSet
+                className="input--sm"
+                data-testid="service-topology"
+                disabled={!canWrite}
+                options={[
+                  { value: "a", label: "a" },
+                  { value: "b", label: "b" },
+                  { value: "c", label: "c" },
+                ]}
+                value={draft.topology}
+                onChange={(value) => set({ topology: value })}
+              />
+            </Field>
+            <Field
+              label="Labels"
+              hint="A JSON object of strings."
+              className="form-grid-wide"
+              {...(labels === null ? { error: "must be a JSON object" } : {})}
+            >
+              <JsonEditor
+                placeholder='{ "team": "payments", "tier": "1" }'
+                value={draft.labels}
+                rows={4}
+                readOnly={!canWrite}
+                onChange={(state) => set({ labels: state.text })}
+              />
+            </Field>
+            <Checkbox
+              className="form-grid-wide"
+              label="Publishing asks for a step-up"
+              disabled={!canWrite}
+              checked={draft.requireStepUp}
+              onChange={(checked) => set({ requireStepUp: checked })}
+            />
+          </div>
+        </Card>
+        {canWrite ? (
+          <div className="action-bar">
+            <div className="action-bar-actions">
+              <Button
+                type="submit"
+                variant="primary"
+                data-testid="service-save"
+                disabled={saving || draft.name.trim() === "" || labels === null}
+              >
+                {saving ? "Saving…" : service === undefined ? "Create" : "Save"}
               </Button>
-            )}
+              {service === undefined ? null : (
+                <Button
+                  variant="danger"
+                  data-testid="service-delete"
+                  onClick={() => setDeleting(true)}
+                >
+                  Delete…
+                </Button>
+              )}
+            </div>
           </div>
         ) : null}
       </form>

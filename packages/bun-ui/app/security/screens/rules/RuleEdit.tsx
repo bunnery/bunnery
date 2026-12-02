@@ -5,6 +5,7 @@
  * meanwhile is said so and read again. A rule inherited from above is not
  * this scope's to change here.
  */
+import { PageHeader } from "../../../kit/components/PageHeader";
 import { Spinner } from "../../../kit/components/Spinner";
 import { useToast } from "../../../kit/components/toast";
 import { isApiError } from "../../api/errors";
@@ -72,13 +73,17 @@ export function RuleEdit({ scope }: RuleEditProps) {
       className="screen"
       data-testid="rule-edit"
     >
-      {back}
-      <h1 className="screen-title">
-        {previous === null
-          ? "New request rule"
-          : `Rule “${String(previous.id)}”`}
-        : {scopeLabel(scope)}
-      </h1>
+      <PageHeader
+        breadcrumb={[
+          <Link
+            key="rules"
+            to={`/rules?${scopeQuery}`}
+          >
+            Request rules
+          </Link>,
+        ]}
+        title={`${previous === null ? "New request rule" : `Rule “${String(previous.id)}”`}: ${scopeLabel(scope)}`}
+      />
       <RuleEditorForm
         rule={previous}
         canLock={!scope.startsWith("service:")}

@@ -14,6 +14,7 @@ import { useState } from "react";
 import { Button } from "../../../kit/components/Button";
 import { Card } from "../../../kit/components/Card";
 import { Checkbox } from "../../../kit/components/inputs";
+import { PageHeader } from "../../../kit/components/PageHeader";
 import { ProblemBanner } from "../../../kit/components/ProblemBanner";
 import { Spinner } from "../../../kit/components/Spinner";
 import { Table } from "../../../kit/components/Table";
@@ -153,14 +154,17 @@ export function VersionsScreen({ scope }: VersionsScreenProps) {
       className="screen"
       data-testid="versions"
     >
-      <div className="screen-header">
-        <h1 className="screen-title">Versions: {scopeLabel(scope)}</h1>
-        <div className="screen-actions">
-          <Link to={`/policies?${SCOPE_PARAM}=${encodeURIComponent(scope)}`}>
+      <PageHeader
+        breadcrumb={[
+          <Link
+            key="policy"
+            to={`/policies?${SCOPE_PARAM}=${encodeURIComponent(scope)}`}
+          >
             The policy editor
-          </Link>
-        </div>
-      </div>
+          </Link>,
+        ]}
+        title={`Versions: ${scopeLabel(scope)}`}
+      />
       {conflict ? (
         <div
           className="notice"
