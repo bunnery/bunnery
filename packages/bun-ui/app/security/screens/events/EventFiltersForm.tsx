@@ -4,9 +4,10 @@
  * on the same list. Typing changes nothing until "Apply" (a list read per
  * keystroke would page an operator through half-typed filters). The
  * account-key filters are offered only to an operator who may read
- * accounts (`events:read`): filtering by an account is reading it.
+ * accounts (`events:read`): filtering by an account is reading it. The
+ * kit's toolbar (layout PR 5b): the address as its search, the time range
+ * and the action in the bar, the rest behind "Filters".
  */
-import type { FormEvent } from "react";
 import type { EventFilters, FilterField } from "./eventFilters";
 import { useState } from "react";
 import { Button } from "../../../kit/components/Button";
@@ -17,6 +18,7 @@ import {
   Select,
   TextInput,
 } from "../../../kit/components/inputs";
+import { Toolbar } from "../../../kit/components/Toolbar";
 import { Link } from "../../router";
 import { EVENT_ACTIONS } from "./eventFilters";
 
@@ -64,8 +66,7 @@ export function EventFiltersForm({
     timeProblems.from !== undefined ||
     timeProblems.to !== undefined ||
     rangeWrong;
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const submit = () => {
     if (blocked) return;
     onApply({
       ...draft,
@@ -89,182 +90,224 @@ export function EventFiltersForm({
       ? []
       : [{ value: draft.action }]),
   ];
+  const timeField = offered.has("time") ? (
+    <>
+      <Field
+        label="From"
+        error={timeProblems.from}
+      >
+        <DateTimeInput
+          value={draft.from}
+          onChange={(value) => set("from", value)}
+          onProblem={(problem) =>
+            setTimeProblems((current) => ({ ...current, from: problem }))
+          }
+          data-testid="filter-from"
+        />
+      </Field>
+      <Field
+        label="To"
+        error={
+          timeProblems.to ??
+          (rangeWrong ? "The end must be after the start" : undefined)
+        }
+      >
+        <DateTimeInput
+          value={draft.to}
+          onChange={(value) => set("to", value)}
+          onProblem={(problem) =>
+            setTimeProblems((current) => ({ ...current, to: problem }))
+          }
+          data-testid="filter-to"
+        />
+      </Field>
+    </>
+  ) : null;
+  const actionField = offered.has("action") ? (
+    <Field label="Action">
+      <Select
+        placeholder="Choose an action"
+        options={actionOptions}
+        value={draft.action}
+        onChange={(value) => set("action", value)}
+        data-testid="filter-action"
+      />
+    </Field>
+  ) : null;
+  const ruleField = offered.has("rule") ? (
+    <Field label="Rule">
+      <TextInput
+        placeholder="e.g. rule:no-admin"
+        value={draft.rule}
+        onChange={(value) => set("rule", value)}
+        data-testid="filter-rule"
+      />
+    </Field>
+  ) : null;
+  const routeField = offered.has("route") ? (
+    <Field label="Route">
+      <TextInput
+        value={draft.route}
+        onChange={(value) => set("route", value)}
+        placeholder="POST /login"
+        data-testid="filter-route"
+      />
+    </Field>
+  ) : null;
+  const ipField = offered.has("ip") ? (
+    <Field label="Address">
+      <TextInput
+        placeholder="e.g. 203.0.113.7 or 198.51.100.0/24"
+        value={draft.ip}
+        onChange={(value) => set("ip", value)}
+        data-testid="filter-ip"
+      />
+    </Field>
+  ) : null;
+  const countryField = offered.has("country") ? (
+    <Field label="Country">
+      <TextInput
+        value={draft.country}
+        onChange={(value) => set("country", value)}
+        placeholder="NG"
+        maxLength={2}
+        data-testid="filter-country"
+      />
+    </Field>
+  ) : null;
+  const asnField = offered.has("asn") ? (
+    <Field label="ASN">
+      <NumberInput
+        placeholder="e.g. 64500"
+        value={draft.asn}
+        onChange={(value) =>
+          set(
+            "asn",
+            value === undefined || !Number.isInteger(value) || value < 0
+              ? undefined
+              : value,
+          )
+        }
+        min={0}
+        data-testid="filter-asn"
+      />
+    </Field>
+  ) : null;
+  const dryRunField = offered.has("dryRun") ? (
+    <Field label="Dry run">
+      <Select<DryRunChoice>
+        placeholder="Choose dry run or enforced"
+        options={[
+          { value: "", label: "Both" },
+          { value: "true", label: "Dry run only" },
+          { value: "false", label: "Enforced only" },
+        ]}
+        value={
+          draft.dryRun === undefined ? "" : draft.dryRun ? "true" : "false"
+        }
+        onChange={(value) =>
+          set("dryRun", value === "" ? undefined : value === "true")
+        }
+        data-testid="filter-dryRun"
+      />
+    </Field>
+  ) : null;
+  const accountsField =
+    offered.has("accounts") && canFilterAccounts ? (
+      <>
+        <Field label="User key">
+          <TextInput
+            placeholder="e.g. 9f86d081884c7d659a2feaa0c55ad015"
+            value={draft.user}
+            onChange={(value) => set("user", value)}
+            data-testid="filter-user"
+          />
+        </Field>
+        <Field label="API key key">
+          <TextInput
+            placeholder="e.g. 9f86d081884c7d659a2feaa0c55ad015"
+            value={draft.apiKey}
+            onChange={(value) => set("apiKey", value)}
+            data-testid="filter-apiKey"
+          />
+        </Field>
+        <Field label="Username key">
+          <TextInput
+            placeholder="e.g. 9f86d081884c7d659a2feaa0c55ad015"
+            value={draft.username}
+            onChange={(value) => set("username", value)}
+            data-testid="filter-username"
+          />
+        </Field>
+      </>
+    ) : null;
+  // The address is the search; time and action sit in the bar, the rest
+  // behind "Filters" (a form offering one more field keeps it in the bar).
+  const moreFields = (
+    <>
+      {ruleField}
+      {routeField}
+      {countryField}
+      {asnField}
+      {dryRunField}
+      {accountsField}
+    </>
+  );
+  const offeredMore = [
+    ruleField,
+    routeField,
+    countryField,
+    asnField,
+    dryRunField,
+    accountsField,
+  ].filter((field) => field !== null).length;
+  const activeCount =
+    [
+      filters.rule,
+      filters.route,
+      filters.country,
+      filters.user,
+      filters.apiKey,
+      filters.username,
+    ].filter((value) => value !== "").length +
+    (filters.asn === undefined ? 0 : 1) +
+    (filters.dryRun === undefined ? 0 : 1);
+  const inlineMore = offeredMore <= 1;
   return (
-    <form
-      className="filters events-filters"
-      aria-label="Filters"
-      data-testid="events-filters"
+    <Toolbar
+      label="Filters"
+      testId="events-filters"
       onSubmit={submit}
-    >
-      {offered.has("time") ? (
+      {...(ipField === null ? {} : { search: ipField })}
+      filters={
         <>
-          <Field
-            label="From"
-            error={timeProblems.from}
-          >
-            <DateTimeInput
-              value={draft.from}
-              onChange={(value) => set("from", value)}
-              onProblem={(problem) =>
-                setTimeProblems((current) => ({ ...current, from: problem }))
-              }
-              data-testid="filter-from"
-            />
-          </Field>
-          <Field
-            label="To"
-            error={
-              timeProblems.to ??
-              (rangeWrong ? "The end must be after the start" : undefined)
-            }
-          >
-            <DateTimeInput
-              value={draft.to}
-              onChange={(value) => set("to", value)}
-              onProblem={(problem) =>
-                setTimeProblems((current) => ({ ...current, to: problem }))
-              }
-              data-testid="filter-to"
-            />
-          </Field>
+          {timeField}
+          {actionField}
+          {inlineMore ? moreFields : null}
         </>
-      ) : null}
-      {offered.has("action") ? (
-        <Field label="Action">
-          <Select
-            placeholder="Choose an action"
-            options={actionOptions}
-            value={draft.action}
-            onChange={(value) => set("action", value)}
-            data-testid="filter-action"
-          />
-        </Field>
-      ) : null}
-      {offered.has("rule") ? (
-        <Field label="Rule">
-          <TextInput
-            placeholder="e.g. rule:no-admin"
-            value={draft.rule}
-            onChange={(value) => set("rule", value)}
-            data-testid="filter-rule"
-          />
-        </Field>
-      ) : null}
-      {offered.has("route") ? (
-        <Field label="Route">
-          <TextInput
-            value={draft.route}
-            onChange={(value) => set("route", value)}
-            placeholder="POST /login"
-            data-testid="filter-route"
-          />
-        </Field>
-      ) : null}
-      {offered.has("ip") ? (
-        <Field label="Address">
-          <TextInput
-            placeholder="e.g. 203.0.113.7 or 198.51.100.0/24"
-            value={draft.ip}
-            onChange={(value) => set("ip", value)}
-            data-testid="filter-ip"
-          />
-        </Field>
-      ) : null}
-      {offered.has("country") ? (
-        <Field label="Country">
-          <TextInput
-            value={draft.country}
-            onChange={(value) => set("country", value)}
-            placeholder="NG"
-            maxLength={2}
-            data-testid="filter-country"
-          />
-        </Field>
-      ) : null}
-      {offered.has("asn") ? (
-        <Field label="ASN">
-          <NumberInput
-            placeholder="e.g. 64500"
-            value={draft.asn}
-            onChange={(value) =>
-              set(
-                "asn",
-                value === undefined || !Number.isInteger(value) || value < 0
-                  ? undefined
-                  : value,
-              )
-            }
-            min={0}
-            data-testid="filter-asn"
-          />
-        </Field>
-      ) : null}
-      {offered.has("dryRun") ? (
-        <Field label="Dry run">
-          <Select<DryRunChoice>
-            placeholder="Choose dry run or enforced"
-            options={[
-              { value: "", label: "Both" },
-              { value: "true", label: "Dry run only" },
-              { value: "false", label: "Enforced only" },
-            ]}
-            value={
-              draft.dryRun === undefined ? "" : draft.dryRun ? "true" : "false"
-            }
-            onChange={(value) =>
-              set("dryRun", value === "" ? undefined : value === "true")
-            }
-            data-testid="filter-dryRun"
-          />
-        </Field>
-      ) : null}
-      {offered.has("accounts") && canFilterAccounts ? (
+      }
+      {...(inlineMore ? {} : { more: moreFields, activeCount })}
+      actions={
         <>
-          <Field label="User key">
-            <TextInput
-              placeholder="e.g. 9f86d081884c7d659a2feaa0c55ad015"
-              value={draft.user}
-              onChange={(value) => set("user", value)}
-              data-testid="filter-user"
-            />
-          </Field>
-          <Field label="API key key">
-            <TextInput
-              placeholder="e.g. 9f86d081884c7d659a2feaa0c55ad015"
-              value={draft.apiKey}
-              onChange={(value) => set("apiKey", value)}
-              data-testid="filter-apiKey"
-            />
-          </Field>
-          <Field label="Username key">
-            <TextInput
-              placeholder="e.g. 9f86d081884c7d659a2feaa0c55ad015"
-              value={draft.username}
-              onChange={(value) => set("username", value)}
-              data-testid="filter-username"
-            />
-          </Field>
-        </>
-      ) : null}
-      <div className="filters-actions">
-        <Button
-          type="submit"
-          variant="primary"
-          size="sm"
-          disabled={blocked}
-          data-testid="filters-apply"
-        >
-          Apply
-        </Button>
-        {clearTo === undefined ? null : (
-          <Link
-            to={clearTo}
-            data-testid="filters-clear"
+          <Button
+            type="submit"
+            variant="primary"
+            size="sm"
+            disabled={blocked}
+            data-testid="filters-apply"
           >
-            Clear filters
-          </Link>
-        )}
-      </div>
-    </form>
+            Apply
+          </Button>
+          {clearTo === undefined ? null : (
+            <Link
+              to={clearTo}
+              data-testid="filters-clear"
+            >
+              Clear filters
+            </Link>
+          )}
+        </>
+      }
+    />
   );
 }

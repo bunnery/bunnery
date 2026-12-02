@@ -10,7 +10,7 @@
 import type { MockCall } from "./mockApi";
 import { describe, expect, it } from "bun:test";
 import { expectAbsent } from "../../harness/assert";
-import { act, fireEvent, LOADED, page, setupDom, waitFor } from "./dom";
+import { act, fireEvent, LOADED, page, setupDom, waitFor, within } from "./dom";
 import { defaultRoutes, problem } from "./mockApi";
 import { renderApp } from "./renderApp";
 
@@ -226,6 +226,38 @@ describe("the bans list", () => {
       expectAbsent(page().queryByTestId("new-bans"), "the chip"),
     );
     stream.end();
+  });
+
+  it("keeps state and source in the bar and the rest behind Filters, which counts the set ones", async () => {
+    renderApp({
+      path: "/bans?rule=ladder",
+      routes: bansRoutes([ban("b1")]),
+    });
+    await page().findAllByTestId("ban-row", {}, LOADED);
+    const bar = within(page().getByRole("group", { name: "Filters" }));
+    const more = bar.getByRole("button", { name: "Filters (1)" });
+    const panel = page().getByTestId("toolbar-panel");
+    expect(panel.hidden).toBe(true);
+    // In the bar: the search, state and source.
+    for (const id of ["filter-search", "filter-state", "filter-source"])
+      expect(panel.contains(page().getByTestId(id))).toBe(false);
+    // Behind Filters: kind, rule and order, the one set filter counted.
+    for (const id of ["filter-kind", "filter-rule", "filter-sort"])
+      expect(panel.contains(page().getByTestId(id))).toBe(true);
+    fireEvent.click(more);
+    expect(panel.hidden).toBe(false);
+    expect(more.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("says why the list is empty, with New ban when the operator may ban", async () => {
+    renderApp({ path: "/bans", routes: bansRoutes([]) });
+    const empty = await page().findByTestId("bans-empty", {}, LOADED);
+    expect(empty.textContent).toContain("No ban matches.");
+    expect(
+      within(empty).getByRole("link", { name: "New ban" }).getAttribute("href"),
+    ).toBe("/security/bans/new?scope=global");
+    // The table, header and all, gives way to it.
+    expectAbsent(page().queryByTestId("bans-table"), "the table");
   });
 
   it("offers no new ban and no bulk lift without bans:write", async () => {

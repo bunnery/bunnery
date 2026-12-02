@@ -10,6 +10,8 @@
  * form and its policy editor; **New service** with `services:write`.
  */
 import { useQueries, useQuery } from "@tanstack/react-query";
+import { EmptyState } from "../../../kit/components/EmptyState";
+import { PageHeader } from "../../../kit/components/PageHeader";
 import { Table } from "../../../kit/components/Table";
 import { ANALYTICS_KEY } from "../../analytics/usePanelQuery";
 import { readAgents, readSeries } from "../../analytics/api";
@@ -123,19 +125,22 @@ export function ServicesScreen() {
       className="screen"
       data-testid="services"
     >
-      <div className="screen-header">
-        <h1 className="screen-title">Services</h1>
-        <div className="screen-actions">
-          {canWrite ? (
-            <Link
-              to="/services/new"
-              data-testid="new-service"
-            >
-              New service
-            </Link>
-          ) : null}
-        </div>
-      </div>
+      <PageHeader
+        title="Services"
+        {...(canWrite
+          ? {
+              actions: (
+                <Link
+                  className="btn btn-primary btn-sm"
+                  to="/services/new"
+                  data-testid="new-service"
+                >
+                  New service
+                </Link>
+              ),
+            }
+          : {})}
+      />
       <ServicesNav current="services" />
       {page.isError ? (
         <ErrorView
@@ -146,7 +151,31 @@ export function ServicesScreen() {
       ) : (
         <>
           <div data-testid="services-table">
-            <Table label="Services">
+            <Table
+              label="Services"
+              empty={
+                page.data !== undefined && rows.length === 0 ? (
+                  <div data-testid="services-empty">
+                    <EmptyState
+                      title="No service yet."
+                      description="A service is an application whose agents report here and take its policy."
+                      {...(canWrite
+                        ? {
+                            action: (
+                              <Link
+                                className="btn btn-secondary btn-sm"
+                                to="/services/new"
+                              >
+                                New service
+                              </Link>
+                            ),
+                          }
+                        : {})}
+                    />
+                  </div>
+                ) : undefined
+              }
+            >
               <thead>
                 <tr>
                   <th scope="col">Service</th>
@@ -288,9 +317,6 @@ export function ServicesScreen() {
               </tbody>
             </Table>
           </div>
-          {page.data !== undefined && rows.length === 0 ? (
-            <p data-testid="services-empty">No service yet.</p>
-          ) : null}
           <UrlPager
             position={position}
             page={page.data}

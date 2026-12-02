@@ -120,6 +120,8 @@ describe("the automatic bans", () => {
     // The form offers only the rule and the time range.
     expectAbsent(page().queryByLabelText("Action"));
     expectAbsent(page().queryByLabelText("Address"));
+    // One field beyond the time range: it stays in the bar, no Filters button.
+    expectAbsent(page().queryByTestId("toolbar-more"), "the Filters button");
     fireEvent.click(
       within(page().getByTestId("auto-bans-rules")).getByRole("link", {
         name: "login-ladder",

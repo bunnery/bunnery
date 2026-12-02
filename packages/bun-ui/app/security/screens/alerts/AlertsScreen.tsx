@@ -12,6 +12,7 @@ import { dataOf } from "../../api/client";
 import { useSecurityClient } from "../../context";
 import { notConfigured } from "../agents/agentQueries";
 import { alertKeys } from "./alertQueries";
+import { PageHeader } from "../../../kit/components/PageHeader";
 import { Tabs } from "../../../kit/components/Tabs";
 import { useGlobalCanFn } from "../../meta/hooks";
 import { useRouter } from "../../routing";
@@ -73,7 +74,7 @@ export function AlertsScreen({ scope }: AlertsScreenProps) {
         className="screen"
         data-testid="alerts"
       >
-        <h1 className="screen-title">Alerts: {scopeLabel(scope)}</h1>
+        <PageHeader title={`Alerts: ${scopeLabel(scope)}`} />
         <p data-testid="alerts-off">
           This control plane runs no alerting (its <code>alerts</code> option is
           not set).
@@ -110,7 +111,7 @@ export function AlertsScreen({ scope }: AlertsScreenProps) {
       className="screen"
       data-testid="alerts"
     >
-      <h1 className="screen-title">Alerts: {scopeLabel(scope)}</h1>
+      <PageHeader title={`Alerts: ${scopeLabel(scope)}`} />
       <Tabs
         label="Alerts"
         tabs={tabs.map((item) => ({ value: item.value, label: item.label }))}

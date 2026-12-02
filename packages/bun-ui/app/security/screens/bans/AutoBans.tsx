@@ -14,6 +14,7 @@
 import type { EventDto, EventFilters } from "../events/eventFilters";
 import { useQuery } from "@tanstack/react-query";
 import { EmptyState } from "../../../kit/components/EmptyState";
+import { PageHeader } from "../../../kit/components/PageHeader";
 import { Spinner } from "../../../kit/components/Spinner";
 import { dataOf } from "../../api/client";
 import { ErrorView } from "../../components/ErrorView";
@@ -130,10 +131,10 @@ function AutoBansList({ scope }: AutoBansProps) {
       className="screen"
       data-testid="auto-bans"
     >
-      <h1 className="screen-title">Automatic bans: {scopeLabel(scope)}</h1>
-      <p className="muted">
-        The bans the engines made by themselves, as their events report them.
-      </p>
+      <PageHeader
+        title={`Automatic bans: ${scopeLabel(scope)}`}
+        description="The bans the engines made by themselves, as their events report them."
+      />
       <EventFiltersForm
         key={searchWith("", filters)}
         filters={filters}

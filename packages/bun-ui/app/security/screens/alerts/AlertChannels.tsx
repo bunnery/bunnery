@@ -4,7 +4,9 @@
  * and host only: the URL is write-only) and which of the control plane's
  * own alerts it receives. With `alerts:write` on `global`, **New channel**.
  */
+import { EmptyState } from "../../../kit/components/EmptyState";
 import { Table } from "../../../kit/components/Table";
+import { Toolbar } from "../../../kit/components/Toolbar";
 import { useQuery } from "@tanstack/react-query";
 import { dataOf } from "../../api/client";
 import { ErrorView } from "../../components/ErrorView";
@@ -42,14 +44,18 @@ export function AlertChannels({ scope }: { scope: string }) {
       data-testid="alerts-channels"
     >
       {can("alerts:write") ? (
-        <p>
-          <Link
-            to={`/alerts/channels/new?${scopeQuery}`}
-            data-testid="new-alert-channel"
-          >
-            New channel
-          </Link>
-        </p>
+        <Toolbar
+          label="Channel actions"
+          actions={
+            <Link
+              className="btn btn-primary btn-sm"
+              to={`/alerts/channels/new?${scopeQuery}`}
+              data-testid="new-alert-channel"
+            >
+              New channel
+            </Link>
+          }
+        />
       ) : null}
       {page.isError ? (
         <ErrorView
@@ -59,7 +65,19 @@ export function AlertChannels({ scope }: { scope: string }) {
         />
       ) : (
         <>
-          <Table label="Channels">
+          <Table
+            label="Channels"
+            empty={
+              page.data !== undefined && page.data.items.length === 0 ? (
+                <div data-testid="alert-channels-empty">
+                  <EmptyState
+                    title="No channel."
+                    description="A channel is where the alert rules send their alerts."
+                  />
+                </div>
+              ) : undefined
+            }
+          >
             <thead>
               <tr>
                 <th scope="col">Channel</th>
@@ -92,9 +110,6 @@ export function AlertChannels({ scope }: { scope: string }) {
               ))}
             </tbody>
           </Table>
-          {page.data !== undefined && page.data.items.length === 0 ? (
-            <p data-testid="alert-channels-empty">No channel.</p>
-          ) : null}
           <UrlPager
             position={position}
             page={page.data}

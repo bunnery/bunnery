@@ -3,7 +3,9 @@
  * title, scope, severity, what it watches, its channels, on or off. With
  * `alerts:write` on the scope on screen, **New rule**.
  */
+import { EmptyState } from "../../../kit/components/EmptyState";
 import { Table } from "../../../kit/components/Table";
+import { Toolbar } from "../../../kit/components/Toolbar";
 import { useQuery } from "@tanstack/react-query";
 import { Badge } from "../../../kit/components/Badge";
 import { dataOf } from "../../api/client";
@@ -44,14 +46,18 @@ export function AlertRules({ scope }: { scope: string }) {
       data-testid="alerts-rules"
     >
       {canWrite ? (
-        <p>
-          <Link
-            to={`/alerts/rules/new?${scopeQuery}`}
-            data-testid="new-alert-rule"
-          >
-            New rule
-          </Link>
-        </p>
+        <Toolbar
+          label="Alert rule actions"
+          actions={
+            <Link
+              className="btn btn-primary btn-sm"
+              to={`/alerts/rules/new?${scopeQuery}`}
+              data-testid="new-alert-rule"
+            >
+              New rule
+            </Link>
+          }
+        />
       ) : null}
       {page.isError ? (
         <ErrorView
@@ -61,7 +67,19 @@ export function AlertRules({ scope }: { scope: string }) {
         />
       ) : (
         <>
-          <Table label="Alert rules">
+          <Table
+            label="Alert rules"
+            empty={
+              page.data !== undefined && page.data.items.length === 0 ? (
+                <div data-testid="alert-rules-empty">
+                  <EmptyState
+                    title="No alert rule."
+                    description="An alert rule watches a figure and tells its channels when the figure crosses its line."
+                  />
+                </div>
+              ) : undefined
+            }
+          >
             <thead>
               <tr>
                 <th scope="col">Rule</th>
@@ -98,9 +116,6 @@ export function AlertRules({ scope }: { scope: string }) {
               ))}
             </tbody>
           </Table>
-          {page.data !== undefined && page.data.items.length === 0 ? (
-            <p data-testid="alert-rules-empty">No alert rule.</p>
-          ) : null}
           <UrlPager
             position={position}
             page={page.data}

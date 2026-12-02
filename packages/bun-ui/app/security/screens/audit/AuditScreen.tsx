@@ -7,10 +7,13 @@
  * detail. Beside it, the chain's state and, with `audit:export`, the
  * export (JSON Lines of the filter's time range, behind a step-up).
  */
-import { Table } from "../../../kit/components/Table";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "../../../kit/components/Button";
+import { EmptyState } from "../../../kit/components/EmptyState";
+import { PageHeader } from "../../../kit/components/PageHeader";
+import { Table } from "../../../kit/components/Table";
+import { Toolbar } from "../../../kit/components/Toolbar";
 import { dataOf } from "../../api/client";
 import { errorFromResponse, isApiError } from "../../api/errors";
 import { actorLabel, realActorOf } from "../../components/actor";
@@ -104,23 +107,23 @@ export function AuditScreen({ scope }: AuditScreenProps) {
       className="screen"
       data-testid="audit"
     >
-      <div className="screen-header">
-        <h1 className="screen-title">
-          Audit: {scope === "global" ? "every scope" : scopeLabel(scope)}
-        </h1>
-        {canExport ? (
-          <div className="screen-actions">
-            <Button
-              size="sm"
-              data-testid="audit-export"
-              disabled={exporting}
-              onClick={() => void exportLog()}
-            >
-              {exporting ? "Exporting…" : "Export (JSON Lines)"}
-            </Button>
-          </div>
-        ) : null}
-      </div>
+      <PageHeader
+        title={`Audit: ${scope === "global" ? "every scope" : scopeLabel(scope)}`}
+        {...(canExport
+          ? {
+              actions: (
+                <Button
+                  size="sm"
+                  data-testid="audit-export"
+                  disabled={exporting}
+                  onClick={() => void exportLog()}
+                >
+                  {exporting ? "Exporting…" : "Export (JSON Lines)"}
+                </Button>
+              ),
+            }
+          : {})}
+      />
       {exported === null ? null : (
         <p
           role="status"
@@ -130,93 +133,107 @@ export function AuditScreen({ scope }: AuditScreenProps) {
         </p>
       )}
       <AuditVerify />
-      <form
-        className="filters"
-        aria-label="Filters"
-        onSubmit={(event) => event.preventDefault()}
-      >
-        <label>
-          Actor{" "}
-          <input
-            placeholder="e.g. alice"
-            className="input"
-            defaultValue={filters.actor}
-            data-testid="filter-actor"
-            onBlur={(e) => set("actor", e.target.value.trim())}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") set("actor", e.currentTarget.value.trim());
-            }}
-          />
-        </label>
-        <label>
-          Real actor{" "}
-          <input
-            placeholder="e.g. the admin who acted for them"
-            title="Only entries made by this person on an operator's behalf (an admin impersonating them, say)"
-            className="input"
-            defaultValue={filters.realActor}
-            data-testid="filter-real-actor"
-            onBlur={(e) => set("realActor", e.target.value.trim())}
-            onKeyDown={(e) => {
-              if (e.key === "Enter")
-                set("realActor", e.currentTarget.value.trim());
-            }}
-          />
-        </label>
-        <label>
-          Action{" "}
-          <input
-            className="input"
-            placeholder="policy.publish"
-            defaultValue={filters.action}
-            data-testid="filter-action"
-            onBlur={(e) => set("action", e.target.value.trim())}
-            onKeyDown={(e) => {
-              if (e.key === "Enter")
-                set("action", e.currentTarget.value.trim());
-            }}
-          />
-        </label>
-        <label>
-          From{" "}
-          <input
-            className="input"
-            type="datetime-local"
-            value={toLocalInput(filters.since)}
-            data-testid="filter-since"
-            onChange={(e) =>
-              set("since", String(fromLocalInput(e.target.value) ?? ""))
-            }
-          />
-        </label>
-        <label>
-          To{" "}
-          <input
-            className="input"
-            type="datetime-local"
-            value={toLocalInput(filters.until)}
-            data-testid="filter-until"
-            onChange={(e) =>
-              set("until", String(fromLocalInput(e.target.value) ?? ""))
-            }
-          />
-        </label>
-        <label>
-          Order{" "}
-          <select
-            data-always-set
-            className="input"
-            value={filters.direction}
-            data-testid="filter-direction"
-            onChange={(e) =>
-              set("direction", e.target.value === "asc" ? "asc" : "")
-            }
-          >
-            <option value="desc">Newest first</option>
-            <option value="asc">Oldest first</option>
-          </select>
-        </label>
-      </form>
+      <Toolbar
+        label="Filters"
+        search={
+          <>
+            <label>
+              Actor{" "}
+              <input
+                placeholder="e.g. alice"
+                className="input"
+                defaultValue={filters.actor}
+                data-testid="filter-actor"
+                onBlur={(e) => set("actor", e.target.value.trim())}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter")
+                    set("actor", e.currentTarget.value.trim());
+                }}
+              />
+            </label>
+          </>
+        }
+        filters={
+          <>
+            <label>
+              Action{" "}
+              <input
+                className="input"
+                placeholder="policy.publish"
+                defaultValue={filters.action}
+                data-testid="filter-action"
+                onBlur={(e) => set("action", e.target.value.trim())}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter")
+                    set("action", e.currentTarget.value.trim());
+                }}
+              />
+            </label>
+            <label>
+              From{" "}
+              <input
+                className="input"
+                type="datetime-local"
+                value={toLocalInput(filters.since)}
+                data-testid="filter-since"
+                onChange={(e) =>
+                  set("since", String(fromLocalInput(e.target.value) ?? ""))
+                }
+              />
+            </label>
+            <label>
+              To{" "}
+              <input
+                className="input"
+                type="datetime-local"
+                value={toLocalInput(filters.until)}
+                data-testid="filter-until"
+                onChange={(e) =>
+                  set("until", String(fromLocalInput(e.target.value) ?? ""))
+                }
+              />
+            </label>
+          </>
+        }
+        more={
+          <>
+            <label>
+              Real actor{" "}
+              <input
+                placeholder="e.g. the admin who acted for them"
+                title="Only entries made by this person on an operator's behalf (an admin impersonating them, say)"
+                className="input"
+                defaultValue={filters.realActor}
+                data-testid="filter-real-actor"
+                onBlur={(e) => set("realActor", e.target.value.trim())}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter")
+                    set("realActor", e.currentTarget.value.trim());
+                }}
+              />
+            </label>
+            <label>
+              Order{" "}
+              <select
+                data-always-set
+                className="input"
+                value={filters.direction}
+                data-testid="filter-direction"
+                onChange={(e) =>
+                  set("direction", e.target.value === "asc" ? "asc" : "")
+                }
+              >
+                <option value="desc">Newest first</option>
+                <option value="asc">Oldest first</option>
+              </select>
+            </label>
+          </>
+        }
+        activeCount={
+          (filters.realActor === "" ? 0 : 1) +
+          (filters.direction === "asc" ? 1 : 0)
+        }
+      />
       {page.isError ? (
         <ErrorView
           error={page.error}
@@ -228,6 +245,16 @@ export function AuditScreen({ scope }: AuditScreenProps) {
           <Table
             label="Audit entries"
             testId="audit-table"
+            empty={
+              page.data !== undefined && page.data.items.length === 0 ? (
+                <div data-testid="audit-empty">
+                  <EmptyState
+                    title="No entry matches."
+                    description="No audit entry matches these filters."
+                  />
+                </div>
+              ) : undefined
+            }
           >
             <thead>
               <tr>
@@ -235,8 +262,18 @@ export function AuditScreen({ scope }: AuditScreenProps) {
                 <th scope="col">When</th>
                 <th scope="col">Actor</th>
                 <th scope="col">Action</th>
-                <th scope="col">Scope</th>
-                <th scope="col">Phase</th>
+                <th
+                  scope="col"
+                  data-priority="2"
+                >
+                  Scope
+                </th>
+                <th
+                  scope="col"
+                  data-priority="3"
+                >
+                  Phase
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -261,9 +298,6 @@ export function AuditScreen({ scope }: AuditScreenProps) {
               ))}
             </tbody>
           </Table>
-          {page.data !== undefined && page.data.items.length === 0 ? (
-            <p data-testid="audit-empty">No entry matches.</p>
-          ) : null}
           <UrlPager
             position={position}
             page={page.data}

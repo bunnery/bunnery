@@ -3,6 +3,7 @@
  * its rule's condition stops holding), for the rules the operator may
  * read; polled.
  */
+import { EmptyState } from "../../../kit/components/EmptyState";
 import { Table } from "../../../kit/components/Table";
 import { useQuery } from "@tanstack/react-query";
 import { dataOf } from "../../api/client";
@@ -41,7 +42,12 @@ export function OpenAlerts({ scope }: { scope: string }) {
         condition stops holding.
       </p>
       {open.data !== undefined && items.length === 0 ? (
-        <p data-testid="alerts-open-none">No alert is open.</p>
+        <div data-testid="alerts-open-none">
+          <EmptyState
+            title="No alert is open."
+            description="No rule's condition holds on this instance now."
+          />
+        </div>
       ) : (
         <Table label="Open alerts">
           <thead>

@@ -5,12 +5,17 @@
  * automatic once agents report their engines' bans), rule and subject (an
  * address finds the ranges holding it), sorted by start or end. Live: a new
  * ban never moves the page; it is counted in an "N new — show" chip.
+ * The kit's page header and toolbar (layout PR 5b): the search, State and
+ * Source inline, the rest behind "Filters".
  */
-import { Table } from "../../../kit/components/Table";
 import type { BanDto, BanFilters } from "./banQueries";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Button } from "../../../kit/components/Button";
+import { EmptyState } from "../../../kit/components/EmptyState";
+import { PageHeader } from "../../../kit/components/PageHeader";
+import { Table } from "../../../kit/components/Table";
+import { Toolbar } from "../../../kit/components/Toolbar";
 import { dataOf } from "../../api/client";
 import { ErrorView } from "../../components/ErrorView";
 import { Subject } from "../../components/Subject";
@@ -99,131 +104,151 @@ export function BansScreen({ scope }: BansScreenProps) {
       className="screen"
       data-testid="bans"
     >
-      <div className="screen-header">
-        <h1 className="screen-title">Bans: {scopeLabel(scope)}</h1>
-        <div className="screen-actions">
-          {canAnalytics ? (
-            <Link to={`/bans/auto?${scopeQuery}`}>Automatic bans</Link>
-          ) : null}
-          {canWrite ? (
-            <>
+      <PageHeader
+        title={`Bans: ${scopeLabel(scope)}`}
+        actions={
+          <>
+            {canAnalytics ? (
               <Link
-                to={`/bans/new?${scopeQuery}`}
-                data-testid="new-ban"
+                className="btn btn-secondary btn-sm"
+                to={`/bans/auto?${scopeQuery}`}
               >
-                New ban
+                Automatic bans
               </Link>
-              <Button
-                variant="danger"
-                size="sm"
-                data-testid="bulk-lift-open"
-                onClick={() => setLifting(true)}
-              >
-                Lift matching…
-              </Button>
-            </>
-          ) : null}
-        </div>
-      </div>
-      <form
-        className="filters"
-        aria-label="Filters"
-        onSubmit={(event) => event.preventDefault()}
-      >
-        <label>
-          State{" "}
-          <select
-            data-always-set
-            className="input"
-            value={filters.state}
-            onChange={(e) => setFilter("state", e.target.value)}
-            data-testid="filter-state"
-          >
-            <option value="active">In force</option>
-            <option value="past">Lifted or expired</option>
-            <option value="all">All</option>
-          </select>
-        </label>
-        <label>
-          Subject{" "}
-          <select
-            className="input"
-            value={filters.kind}
-            onChange={(e) => setFilter("kind", e.target.value)}
-            data-testid="filter-kind"
-          >
-            <option value="">Any</option>
-            <option value="ip">Address</option>
-            <option value="cidr">Range</option>
-            <option value="user">User key</option>
-            <option value="apiKey">API key key</option>
-          </select>
-        </label>
-        <label>
-          Source{" "}
-          <select
-            className="input"
-            value={filters.source}
-            onChange={(e) => setFilter("source", e.target.value)}
-            data-testid="filter-source"
-          >
-            <option value="">Any</option>
-            <option value="manual">Manual</option>
-            {autoExists.data === true || filters.source === "auto" ? (
-              <option value="auto">Automatic</option>
             ) : null}
-          </select>
-        </label>
-        <label>
-          Rule{" "}
-          <input
-            placeholder="e.g. ladder or counted:login"
-            className="input"
-            defaultValue={filters.rule}
-            data-testid="filter-rule"
-            onBlur={(e) => setFilter("rule", e.target.value.trim())}
-          />
-        </label>
-        <label>
-          Search{" "}
-          <input
-            className="input"
-            type="search"
-            placeholder="Address, range or account key"
-            defaultValue={filters.search}
-            data-testid="filter-search"
-            onKeyDown={(e) => {
-              if (e.key === "Enter")
-                setFilter("search", e.currentTarget.value.trim());
-            }}
-          />
-        </label>
-        <label>
-          Order{" "}
-          <select
-            data-always-set
-            className="input"
-            value={`${filters.sort}:${filters.direction}`}
-            data-testid="filter-sort"
-            onChange={(e) => {
-              const [sort, direction] = e.target.value.split(":") as [
-                string,
-                string,
-              ];
-              const params = new URLSearchParams(location.search);
-              params.set("sort", sort);
-              params.set("direction", direction);
-              params.delete(PAGE_PARAM);
-              navigate(`${location.path ?? "/bans"}?${params.toString()}`);
-            }}
-          >
-            <option value="created:desc">Newest first</option>
-            <option value="created:asc">Oldest first</option>
-            <option value="expires:asc">Ending soonest</option>
-            <option value="expires:desc">Ending latest</option>
-          </select>
-        </label>
-      </form>
+            {canWrite ? (
+              <>
+                <Button
+                  variant="danger"
+                  size="sm"
+                  data-testid="bulk-lift-open"
+                  onClick={() => setLifting(true)}
+                >
+                  Lift matching…
+                </Button>
+                <Link
+                  className="btn btn-primary btn-sm"
+                  to={`/bans/new?${scopeQuery}`}
+                  data-testid="new-ban"
+                >
+                  New ban
+                </Link>
+              </>
+            ) : null}
+          </>
+        }
+      />
+      <Toolbar
+        label="Filters"
+        search={
+          <>
+            <label>
+              Search{" "}
+              <input
+                className="input"
+                type="search"
+                placeholder="Address, range or account key"
+                defaultValue={filters.search}
+                data-testid="filter-search"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter")
+                    setFilter("search", e.currentTarget.value.trim());
+                }}
+              />
+            </label>
+          </>
+        }
+        filters={
+          <>
+            <label>
+              State{" "}
+              <select
+                data-always-set
+                className="input"
+                value={filters.state}
+                onChange={(e) => setFilter("state", e.target.value)}
+                data-testid="filter-state"
+              >
+                <option value="active">In force</option>
+                <option value="past">Lifted or expired</option>
+                <option value="all">All</option>
+              </select>
+            </label>
+            <label>
+              Source{" "}
+              <select
+                className="input"
+                value={filters.source}
+                onChange={(e) => setFilter("source", e.target.value)}
+                data-testid="filter-source"
+              >
+                <option value="">Any</option>
+                <option value="manual">Manual</option>
+                {autoExists.data === true || filters.source === "auto" ? (
+                  <option value="auto">Automatic</option>
+                ) : null}
+              </select>
+            </label>
+          </>
+        }
+        more={
+          <>
+            <label>
+              Subject{" "}
+              <select
+                className="input"
+                value={filters.kind}
+                onChange={(e) => setFilter("kind", e.target.value)}
+                data-testid="filter-kind"
+              >
+                <option value="">Any</option>
+                <option value="ip">Address</option>
+                <option value="cidr">Range</option>
+                <option value="user">User key</option>
+                <option value="apiKey">API key key</option>
+              </select>
+            </label>
+            <label>
+              Rule{" "}
+              <input
+                placeholder="e.g. ladder or counted:login"
+                className="input"
+                defaultValue={filters.rule}
+                data-testid="filter-rule"
+                onBlur={(e) => setFilter("rule", e.target.value.trim())}
+              />
+            </label>
+            <label>
+              Order{" "}
+              <select
+                data-always-set
+                className="input"
+                value={`${filters.sort}:${filters.direction}`}
+                data-testid="filter-sort"
+                onChange={(e) => {
+                  const [sort, direction] = e.target.value.split(":") as [
+                    string,
+                    string,
+                  ];
+                  const params = new URLSearchParams(location.search);
+                  params.set("sort", sort);
+                  params.set("direction", direction);
+                  params.delete(PAGE_PARAM);
+                  navigate(`${location.path ?? "/bans"}?${params.toString()}`);
+                }}
+              >
+                <option value="created:desc">Newest first</option>
+                <option value="created:asc">Oldest first</option>
+                <option value="expires:asc">Ending soonest</option>
+                <option value="expires:desc">Ending latest</option>
+              </select>
+            </label>
+          </>
+        }
+        activeCount={
+          (filters.kind === "" ? 0 : 1) + (filters.rule === "" ? 0 : 1)
+        }
+      />
       {fresh.count > 0 ? (
         <Button
           size="sm"
@@ -251,6 +276,32 @@ export function BansScreen({ scope }: BansScreenProps) {
           <Table
             label="Bans"
             testId="bans-table"
+            empty={
+              page.data !== undefined && page.data.items.length === 0 ? (
+                <div data-testid="bans-empty">
+                  <EmptyState
+                    title="No ban matches."
+                    description={
+                      filters.state === "active"
+                        ? "Nothing is banned in force here with these filters."
+                        : "No ban, lifted or not, matches these filters."
+                    }
+                    {...(canWrite
+                      ? {
+                          action: (
+                            <Link
+                              className="btn btn-secondary btn-sm"
+                              to={`/bans/new?${scopeQuery}`}
+                            >
+                              New ban
+                            </Link>
+                          ),
+                        }
+                      : {})}
+                  />
+                </div>
+              ) : undefined
+            }
           >
             <thead>
               <tr>
@@ -326,9 +377,6 @@ export function BansScreen({ scope }: BansScreenProps) {
               ))}
             </tbody>
           </Table>
-          {page.data !== undefined && page.data.items.length === 0 ? (
-            <p data-testid="bans-empty">No ban matches.</p>
-          ) : null}
           <UrlPager
             position={position}
             page={page.data}
