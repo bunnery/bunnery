@@ -197,11 +197,18 @@ hashes are stored and verified. But better-auth's default hash is scrypt in a
 and the current beta ([§12](#12-the-better-auth-version-matrix), Q11). 1.6
 lacks the `open-api` plugin the typed client rests on.
 
+**Raised to `>=1.7.6 <2` (the user's decision, 2026-12-02, #911).** The
+matrix's first floor column found that `./password` imports
+`tryGetCurrentAuthEndpointContext` from `@better-auth/core/context` (first in
+1.7.2; on 1.7.0 and 1.7.1 the module throws at load) and `./sql` reads
+`modelKey` on the adapter's arguments (first in 1.7.6). 1.7.0 gave 6 type
+errors, 1.7.5 gave 5, and 1.7.6 none. The range was raised, with no code guards.
+
 ## 3. The package
 
 `@kingsleyweb/bun-auth`, published from this repository with the recipe in
 CLAUDE.md ("Packaging types"). It has:
-- `better-auth` as a **required peer**, `>=1.7.0 <2`;
+- `better-auth` as a **required peer**, `>=1.7.6 <2` (`>=1.7.0` until #911);
 - `@kingsleyweb/bun-common` as its one runtime dependency;
 - bun-security, bun-sql, bun-jobs and bun-ui as **optional peers**, each
   scoped to the entry that needs it (bun-ui's per-entry peers pattern,
@@ -524,7 +531,7 @@ The server entries are Bun-only and need none of this.
 | Column | When |
 |---|---|
 | the lock (`latest`, 1.7.x) | every gate |
-| 1.7.0 (the floor) | every PR touching bun-auth |
+| 1.7.6 (the floor, [§2](#2-what-better-auth-is-on-bun); 1.7.0 until #911) | every PR touching bun-auth |
 | the current `beta` (1.8.0-beta.10 today) | once per merge window; advisory until it is `latest` |
 | a new minor | when it ships, before the lock moves |
 
@@ -599,7 +606,9 @@ Each has a recommendation; **the user accepted all fourteen recommendations (202
 
 1. **The name and the peer range.** `@kingsleyweb/bun-auth`, peer
    `better-auth >=1.7.0 <2`? *Recommended:* yes. 1.7 is `latest` and brings
-   the `open-api` plugin; a 2.0 is reviewed when it ships.
+   the `open-api` plugin; a 2.0 is reviewed when it ships. *Amended
+   2026-12-02 (#911):* the floor is 1.7.6, the first release with every
+   API bun-auth uses.
 2. **The body hand-over.** Add `req.webRequest()` to bun-common (PR-A0),
    rather than require `deferBody` or rebuild the request inside bun-auth?
    *Recommended:* yes. It is the only way that is both exact and independent
@@ -633,7 +642,8 @@ Each has a recommendation; **the user accepted all fourteen recommendations (202
 10. **Telemetry.** Document it and change nothing? *Recommended:* yes. It is
     off by default and needs an endpoint even when enabled (E2).
 11. **The version matrix.** 1.7.0 floor, the lock, and the beta as an
-    advisory column? *Recommended:* yes.
+    advisory column? *Recommended:* yes. (The floor column is 1.7.6 since
+    #911.)
 12. **bun-nest's `./auth`.** In bun-nest with bun-auth as an optional peer,
     as `./security` and `./jobs` are? *Recommended:* yes.
 13. **A pre-generated client map.** Ship one for the default plugin set, as
