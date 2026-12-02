@@ -119,6 +119,7 @@ describe("package.json exports", () => {
       "authorize/security",
       "authorize/ui",
       "client",
+      "security",
     ]) {
       for (const key of [`./${area}`, `./lib/${area}`]) {
         expect(manifest.exports[key]).toEqual({
@@ -184,24 +185,27 @@ describe("this package's dependencies", () => {
     }
   });
 
-  it("keeps bun-node's packages optional peers, and never loads bun-jobs or bun-security statically", async () => {
+  it("keeps bun-node's packages optional peers, and never loads bun-jobs, bun-security or bun-cache statically", async () => {
     for (const peer of [
       "@kingsleyweb/bun-jobs",
       "@kingsleyweb/bun-security",
       "@kingsleyweb/bun-sql",
+      "@kingsleyweb/bun-cache",
     ]) {
       expect(manifest.peerDependencies[peer]).toBe("workspace:^");
       expect(manifest.peerDependenciesMeta[peer]?.optional).toBe(true);
     }
     // bun-security is only probed, lazily, by name (lib/limiter.ts), and
-    // `./authorize` imports bun-jobs' and bun-security's types only. Bun's
+    // `./authorize` imports bun-jobs' and bun-security's types only;
+    // `./security` requires bun-security and bun-cache by name when called
+    // (lib/security/load.ts). Bun's
     // transpiler lists the imports left after type-only ones are erased.
     const transpiler = new Bun.Transpiler({ loader: "ts" });
     const loadsPeer = (source: string) =>
       transpiler
         .scanImports(source)
         .some((found) =>
-          /^@kingsleyweb\/bun-(?:jobs|security)(?:\/|$)/.test(found.path),
+          /^@kingsleyweb\/bun-(?:jobs|security|cache)(?:\/|$)/.test(found.path),
         );
     for await (const file of new Bun.Glob("**/*.ts").scan(join(ROOT, "lib"))) {
       const source = await Bun.file(join(ROOT, "lib", file)).text();
@@ -221,6 +225,17 @@ describe("this package's dependencies", () => {
         'import type { JobsApiAuthorize } from "@kingsleyweb/bun-jobs";\nexport type X = JobsApiAuthorize;',
       ),
     ).toBe(false);
+  });
+
+  it("keeps ./security free of bun-security and bun-cache, types included, so it is checked with no optional peer", async () => {
+    const glob = new Bun.Glob("**/*.ts");
+    for await (const file of glob.scan(join(ROOT, "lib", "security"))) {
+      const source = await Bun.file(join(ROOT, "lib", "security", file)).text();
+      expect({
+        file,
+        imports: /from\s+["']@kingsleyweb\/bun-(?:security|cache)/.test(source),
+      }).toEqual({ file, imports: false });
+    }
   });
 
   it("keeps bun-client an optional peer that only ./client imports (plan §3)", async () => {
@@ -252,7 +267,7 @@ describe("this package's dependencies", () => {
     }
   });
 
-  it("checks the root, ./serve, ./password and ./authorize/ui in a consumer with no optional peer", () => {
+  it("checks the root, ./serve, ./password, ./authorize/ui and ./security in a consumer with no optional peer", () => {
     for (const entry of checkConfig.entries ?? []) {
       if (
         entry.spelling === "@kingsleyweb/bun-auth" ||
@@ -262,6 +277,8 @@ describe("this package's dependencies", () => {
         entry.spelling.startsWith("@kingsleyweb/bun-auth/lib/password") ||
         entry.spelling.startsWith("@kingsleyweb/bun-auth/authorize/ui") ||
         entry.spelling.startsWith("@kingsleyweb/bun-auth/lib/authorize/ui") ||
+        entry.spelling.startsWith("@kingsleyweb/bun-auth/security") ||
+        entry.spelling.startsWith("@kingsleyweb/bun-auth/lib/security") ||
         entry.spelling === "@kingsleyweb/bun-auth/lib"
       ) {
         expect(entry.peers ?? []).toEqual([]);

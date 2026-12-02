@@ -32,6 +32,7 @@ bun-auth never changes the app's better-auth configuration. It reads it.
 - [A plain Bun.serve](#a-plain-bunserve)
 - [A SQL database](#a-sql-database)
 - [Passwords on Bun.password](#passwords-on-bunpassword)
+- [bun-security and bun-cache](#bun-security-and-bun-cache)
 - [Authorizing the jobs and security APIs and UIs](#authorizing-the-jobs-and-security-apis-and-uis)
 - [A typed client](#a-typed-client)
 - [Warnings](#warnings)
@@ -47,9 +48,9 @@ install. 1.7.6 is the first release with what `./sql` and `./password` use,
 and 1.7.8 the first whose own declarations type-check with the admin and
 organization plugins under `skipLibCheck: false` (1.7.6 and 1.7.7 report
 `TS2536` inside better-auth). Its one runtime dependency is `@kingsleyweb/bun-common`.
-`@kingsleyweb/bun-jobs`, `@kingsleyweb/bun-security`, `@kingsleyweb/bun-sql`
-and `@kingsleyweb/bun-client` are optional peers, each needed only by the
-entry that names it. The one browser entry, `./client`, needs only bun-client.
+`@kingsleyweb/bun-jobs`, `@kingsleyweb/bun-security`, `@kingsleyweb/bun-sql`,
+`@kingsleyweb/bun-client` and `@kingsleyweb/bun-cache` are optional peers, each
+needed only by the entry that names it. The one browser entry, `./client`, needs only bun-client.
 
 ```bash
 bun add @kingsleyweb/bun-auth better-auth
@@ -82,10 +83,9 @@ its `consumer-check.json`).
 | `@kingsleyweb/bun-auth/authorize/ui` | `authorizeUi` for bun-ui's `jobsUi()`, `securityUi()` and `docsUi()` (no optional peer) |
 | `@kingsleyweb/bun-auth/sql` | `bunSqlAdapter`, better-auth's database adapter on bun-sql (an optional peer this entry needs); the types `BunSqlAdapter`, `BunSqlAdapterOptions`, `AuthSchemaChange` |
 | `@kingsleyweb/bun-auth/client` | `createAuthClient`, a typed client for the app's better-auth routes on bun-client (an optional peer this entry needs); the types `AuthClientOptions`, `AuthRoutes`. Browser-safe |
+| `@kingsleyweb/bun-auth/security` | `authOperator`, `sessionStepUp`, `authSignInProfiles`, `authRateLimitStorage`, `DEFAULT_SIGN_IN_PROFILES`, `DEFAULT_RATE_LIMIT_NAMESPACE`; their option and result types. Loads without bun-security and bun-cache: `authSignInProfiles` needs bun-security, `authRateLimitStorage` bun-cache, each required when called |
 
-Each is also under `./lib/` (`@kingsleyweb/bun-auth/lib/serve`). Later
-entries (`./security`) are
-described in the plan and added as they land.
+Each is also under `./lib/` (`@kingsleyweb/bun-auth/lib/serve`).
 
 ## Quick start
 
@@ -437,6 +437,112 @@ run at load, and nothing in its import graph but bun-client (no `node:*`,
 `bun` or better-auth). The package's tests walk its imports, build it for a
 browser and look for server code, and bound its bundle: `createAuthClient`
 adds about 400 bytes to bun-client's `createClient`.
+
+## bun-security and bun-cache
+
+`@kingsleyweb/bun-auth/security` puts better-auth beside
+[bun-security](../bun-security/README.md) and
+[bun-cache](../bun-cache/README.md). Nothing in it imports either at load:
+`authSignInProfiles` requires bun-security and `authRateLimitStorage`
+bun-cache when called (a `ConfigError` naming the package when it is not
+installed), and its types are bun-auth's own, shaped as theirs.
+
+**The security API's operator and step-up.** `authOperator(auth)` is
+`createSecurityApi`'s `authenticate`: the session's user is the operator
+(`id` the user id, `name` the user's name or e-mail address, `sessionId` the
+session id, never its token), and a request without a session is `null`.
+`sessionStepUp(auth, { maxAge, challenge })` is its `stepUp`: `verify` holds
+when the request carries the operator's session (the same session when the
+operator names one) created within `maxAge`; an older one is answered
+`401` with `challenge`'s URL, where the app signs the user in again, which
+makes a new session.
+
+```ts
+import { authOperator, sessionStepUp } from "@kingsleyweb/bun-auth/security";
+import { createSecurityApi } from "@kingsleyweb/bun-security/control";
+
+const api = createSecurityApi({
+  store,
+  authenticate: authOperator(auth),
+  owners: [adminUserId],
+  stepUp: sessionStepUp(auth, { maxAge: "10m", challenge: () => "/sign-in?step-up=1" }),
+  signing,
+  audit,
+  basePath: "/admin/security-api",
+});
+app.use(api.basePath, api.router);
+```
+
+Step-up rests on the session's age alone. It cannot require that the
+session came from a second factor: better-auth 1.7 records nothing on a
+session about how it was made, and a session from a two-factor sign-in has
+the same fields as a password one (measured on 1.7.27).
+
+**Sign-in protection.** `authSignInProfiles(auth)` marks better-auth's
+sign-in routes with bun-security's route profiles, so its login defences
+(per attempted username, device cookies, credential stuffing, password
+spraying) count better-auth's sign-ins:
+
+| Route (under the base path) | Profile | `identify()` gives |
+|---|---|---|
+| `/sign-in/email`, `/sign-in/username`, `/sign-in/phone-number` | `login` | `username`: the body's `username`, else `email`, else `phoneNumber` |
+| `/two-factor/verify-totp`, `/two-factor/verify-otp`, `/two-factor/verify-backup-code` | `mfa` | the same, when the body has one |
+| `/email-otp/send-verification-otp`, `/phone-number/send-otp` | `otp` | `destination`: the body's `email`, else `phoneNumber` |
+| `/request-password-reset` | `reset` | `destination`: the body's `email` |
+
+Only the routes the instance serves (its plugins) are marked; `routes` adds,
+changes or removes one (`{ "/phone-number/request-password-reset": "reset", "/sign-in/username": false }`),
+and `basePath` follows `mountAuth`'s. It returns `{ router, identify, routes }`:
+mount `router` on the router bun-security is installed on (marker routes that
+only call `next()`; better-auth still answers), and give `identify` to
+`createSecurity`. It reads the body through `req.webRequest()`, so
+better-auth still gets it. better-auth answers a wrong password and a missing
+account alike (`401`), which bun-security counts as a failure with nothing
+more.
+
+```ts
+import { authSignInProfiles } from "@kingsleyweb/bun-auth/security";
+
+const signIn = authSignInProfiles(auth);
+const security = createSecurity<BunRequest>({
+  policy,
+  secret: process.env.SECURITY_SECRET,
+  identify: async (req) => ({ ...(await signIn.identify(req)) }),
+});
+await installSecurity(app, security);
+app.use(signIn.router);
+mountAuth(app, auth);
+```
+
+With bun-security installed it owns rate limits: set better-auth's
+`rateLimit: { enabled: false }` (bun-auth warns when both count a request,
+and never changes the setting itself).
+
+**better-auth's limiter on bun-cache.** Without bun-security,
+`authRateLimitStorage(cache)` is better-auth's `rateLimit.customStorage` on a
+bun-cache `Cache`, so the count holds across every process and instance on
+the cache's backend instead of one process's memory:
+
+```ts
+import { createCache, redisDriver } from "@kingsleyweb/bun-cache";
+import { authRateLimitStorage } from "@kingsleyweb/bun-auth/security";
+
+const cache = createCache({ driver: redisDriver({ url: process.env.REDIS_URL }) });
+export const auth = betterAuth({
+  rateLimit: { enabled: true, customStorage: authRateLimitStorage(cache) },
+});
+```
+
+- Each request is one atomic increment of a counter per key and window
+  (bun-cache's `cacheThrottleStore`), so a cache whose driver cannot count
+  atomically is refused with a `ConfigError`.
+- Windows are fixed and aligned to the clock, where better-auth's memory
+  store starts one at a key's first request; processes sharing a backend need
+  synchronised clocks. A refused request is counted too.
+- The counters live in the cache's `bun-auth-rate-limit` namespace
+  (`namespace` changes it); `expiryMargin` is `cacheThrottleStore`'s.
+- A failed increment throws, and better-auth answers the request with its
+  error.
 
 ## Warnings
 

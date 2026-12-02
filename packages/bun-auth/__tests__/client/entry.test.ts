@@ -43,6 +43,11 @@ const SQL = [
 ];
 const PASSWORD = ["@better-auth/core", "better-auth", "bun"];
 const CLIENT = ["@kingsleyweb/bun-client"];
+/**
+ * `./security` requires bun-security and bun-cache by name when its functions
+ * are called (`lib/security/load.ts`, through `node:module`), never at load.
+ */
+const SECURITY = ["@kingsleyweb/bun-common", "better-auth", "node:module"];
 /** `./authorize*` import bun-jobs and bun-security as types only: nothing of them at run time. */
 const AUTHORIZE = ["@kingsleyweb/bun-common"];
 
@@ -64,6 +69,8 @@ const ALLOWED: Record<string, readonly string[]> = {
   "./lib/authorize/security": AUTHORIZE,
   "./authorize/ui": AUTHORIZE,
   "./lib/authorize/ui": AUTHORIZE,
+  "./security": SECURITY,
+  "./lib/security": SECURITY,
   "./client": CLIENT,
   "./lib/client": CLIENT,
 };
