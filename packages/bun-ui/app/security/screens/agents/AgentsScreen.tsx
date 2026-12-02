@@ -53,7 +53,7 @@ export function AgentsScreen({ scope }: AgentsScreenProps) {
       data-testid="agents"
     >
       <div className="screen-header">
-        <h1>Agents</h1>
+        <h1 className="screen-title">Agents</h1>
         {canWrite ? (
           <div className="screen-actions">
             <Link

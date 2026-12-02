@@ -154,7 +154,7 @@ export function VersionsScreen({ scope }: VersionsScreenProps) {
       data-testid="versions"
     >
       <div className="screen-header">
-        <h1>Versions: {scopeLabel(scope)}</h1>
+        <h1 className="screen-title">Versions: {scopeLabel(scope)}</h1>
         <div className="screen-actions">
           <Link to={`/policies?${SCOPE_PARAM}=${encodeURIComponent(scope)}`}>
             The policy editor

@@ -73,7 +73,7 @@ export function AlertsScreen({ scope }: AlertsScreenProps) {
         className="screen"
         data-testid="alerts"
       >
-        <h1>Alerts: {scopeLabel(scope)}</h1>
+        <h1 className="screen-title">Alerts: {scopeLabel(scope)}</h1>
         <p data-testid="alerts-off">
           This control plane runs no alerting (its <code>alerts</code> option is
           not set).
@@ -110,7 +110,7 @@ export function AlertsScreen({ scope }: AlertsScreenProps) {
       className="screen"
       data-testid="alerts"
     >
-      <h1>Alerts: {scopeLabel(scope)}</h1>
+      <h1 className="screen-title">Alerts: {scopeLabel(scope)}</h1>
       <Tabs
         label="Alerts"
         tabs={tabs.map((item) => ({ value: item.value, label: item.label }))}

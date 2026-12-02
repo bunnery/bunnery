@@ -54,7 +54,7 @@ export function AnalyticsScreen({ scope }: AnalyticsScreenProps) {
       data-testid="analytics"
     >
       <div className="analytics-head">
-        <h1>Analytics: {scopeLabel(scope)}</h1>
+        <h1 className="screen-title">Analytics: {scopeLabel(scope)}</h1>
         <RangePicker
           model={ANALYTICS_RANGE}
           range={range}

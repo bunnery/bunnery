@@ -22,7 +22,7 @@ export function NoAccess({ section, scope, needs }: NoAccessProps) {
       className="screen"
       data-testid="no-access"
     >
-      <h1>No access</h1>
+      <h1 className="screen-title">No access</h1>
       <p>
         {scope === null
           ? `You may not read any scope, so ${section} has nothing to show. Ask an owner for a role.`

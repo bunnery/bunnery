@@ -184,7 +184,7 @@ function ServiceFormView({
       data-testid="service-form"
     >
       <div className="screen-header">
-        <h1>
+        <h1 className="screen-title">
           {service === undefined ? "New service" : `Service ${service.name}`}
         </h1>
         {service === undefined ? null : (

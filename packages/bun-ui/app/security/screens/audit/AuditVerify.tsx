@@ -49,75 +49,81 @@ export function AuditVerify() {
       aria-label="The chain"
       data-testid="audit-chain"
     >
-      <h2>The chain</h2>
-      <p data-testid="audit-checkpoint">
-        {checkpoint.data === undefined
-          ? "Reading the latest checkpoint…"
-          : checkpoint.data === null
-            ? "No checkpoint signed yet."
-            : `Latest checkpoint: entry ${checkpoint.data.n}, signed ${when(checkpoint.data.at)} with key ${checkpoint.data.keyId}.`}
-      </p>
-      <Button
-        size="sm"
-        data-testid="audit-verify"
-        disabled={verify.isFetching}
-        onClick={() => {
-          if (asked) void verify.refetch();
-          else setAsked(true);
-        }}
-      >
-        {verify.isFetching ? "Verifying…" : "Verify the chain"}
-      </Button>
-      {verify.isError ? (
-        <ErrorView
-          error={verify.error}
-          title="The chain could not be verified"
-        />
-      ) : null}
-      {result === undefined ? null : (
-        <div data-testid="audit-verdict">
-          <p>
-            {result.ok ? (
-              <Badge tone="success">Intact</Badge>
-            ) : (
-              <Badge tone="danger">Broken</Badge>
-            )}{" "}
-            {result.checked.toLocaleString()} entries checked
-            {result.first === null
-              ? ""
-              : ` (${result.first} to ${result.last ?? result.first})`}
-            , {result.checkpoints.checked.toLocaleString()} checkpoints.
-          </p>
-          <p>{EXTERNAL[result.external] ?? result.external}</p>
-          {result.problems.length === 0 ? null : (
-            <ul data-testid="audit-problems">
-              {result.problems.map((problem, index) => (
-                <li key={`${problem.n}-${index}`}>
-                  Entry {problem.n}: {problem.reason}, {problem.detail}
-                  {problem.source === undefined
-                    ? ""
-                    : ` (checkpoint from ${problem.source})`}
-                </li>
-              ))}
-            </ul>
-          )}
-          {result.unconfirmed.length === 0 ? null : (
-            <>
-              <h3>Intents with no done entry</h3>
-              <ul data-testid="audit-unconfirmed">
-                {result.unconfirmed.map((item) => (
-                  <li key={item.n}>
-                    Entry {item.n}, {item.action} on {item.scope}:{" "}
-                    {item.status === "completed-unconfirmed"
-                      ? "the change is there"
-                      : "the change was not applied"}
+      <div className="card-header">
+        <h2 className="card-title">The chain</h2>
+        <div className="card-actions">
+          <Button
+            size="sm"
+            data-testid="audit-verify"
+            disabled={verify.isFetching}
+            onClick={() => {
+              if (asked) void verify.refetch();
+              else setAsked(true);
+            }}
+          >
+            {verify.isFetching ? "Verifying…" : "Verify the chain"}
+          </Button>
+        </div>
+      </div>
+      <div className="card-body">
+        <p data-testid="audit-checkpoint">
+          {checkpoint.data === undefined
+            ? "Reading the latest checkpoint…"
+            : checkpoint.data === null
+              ? "No checkpoint signed yet."
+              : `Latest checkpoint: entry ${checkpoint.data.n}, signed ${when(checkpoint.data.at)} with key ${checkpoint.data.keyId}.`}
+        </p>
+        {verify.isError ? (
+          <ErrorView
+            error={verify.error}
+            title="The chain could not be verified"
+          />
+        ) : null}
+        {result === undefined ? null : (
+          <div data-testid="audit-verdict">
+            <p>
+              {result.ok ? (
+                <Badge tone="success">Intact</Badge>
+              ) : (
+                <Badge tone="danger">Broken</Badge>
+              )}{" "}
+              {result.checked.toLocaleString()} entries checked
+              {result.first === null
+                ? ""
+                : ` (${result.first} to ${result.last ?? result.first})`}
+              , {result.checkpoints.checked.toLocaleString()} checkpoints.
+            </p>
+            <p>{EXTERNAL[result.external] ?? result.external}</p>
+            {result.problems.length === 0 ? null : (
+              <ul data-testid="audit-problems">
+                {result.problems.map((problem, index) => (
+                  <li key={`${problem.n}-${index}`}>
+                    Entry {problem.n}: {problem.reason}, {problem.detail}
+                    {problem.source === undefined
+                      ? ""
+                      : ` (checkpoint from ${problem.source})`}
                   </li>
                 ))}
               </ul>
-            </>
-          )}
-        </div>
-      )}
+            )}
+            {result.unconfirmed.length === 0 ? null : (
+              <>
+                <h3>Intents with no done entry</h3>
+                <ul data-testid="audit-unconfirmed">
+                  {result.unconfirmed.map((item) => (
+                    <li key={item.n}>
+                      Entry {item.n}, {item.action} on {item.scope}:{" "}
+                      {item.status === "completed-unconfirmed"
+                        ? "the change is there"
+                        : "the change was not applied"}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+        )}
+      </div>
     </section>
   );
 }

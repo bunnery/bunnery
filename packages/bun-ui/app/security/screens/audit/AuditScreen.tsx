@@ -102,7 +102,9 @@ export function AuditScreen({ scope }: AuditScreenProps) {
       data-testid="audit"
     >
       <div className="screen-header">
-        <h1>Audit: {scope === "global" ? "every scope" : scopeLabel(scope)}</h1>
+        <h1 className="screen-title">
+          Audit: {scope === "global" ? "every scope" : scopeLabel(scope)}
+        </h1>
         {canExport ? (
           <div className="screen-actions">
             <Button

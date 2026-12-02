@@ -124,7 +124,7 @@ export function BanDetail({ scope }: BanDetailProps) {
       <p>
         <Link to={`/bans?${scopeQuery}`}>Bans</Link>
       </p>
-      <h1>
+      <h1 className="screen-title">
         <Subject
           kind={ban.subject.type}
           value={ban.subject.value}
@@ -133,7 +133,7 @@ export function BanDetail({ scope }: BanDetailProps) {
         />
       </h1>
       <dl
-        className="key-value"
+        className="kv kv-grid"
         data-testid="ban-facts"
       >
         <dt>Scope</dt>

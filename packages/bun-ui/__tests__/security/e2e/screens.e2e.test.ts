@@ -12,6 +12,13 @@
  * "Banned" and its links clipped the Ban column at the panel's edge
  * ("Banne"). A table either fits its panel or scrolls inside its own
  * region; it never spills over the panel's edge, where the card clips it.
+ * - **The kit's frame, measured** (the layout audit's PR 1): a tab strip
+ *   never scrolls vertically (a 1px overflow showed scroll arrows on every
+ *   strip); a list entry's long reason wraps inside its cell instead of
+ *   running under the row's Remove button; a detail page's facts are a
+ *   label/value grid, not the browser's indented `dl`; the audit chain's
+ *   card has a padded body. Each with a negative control that puts the old
+ *   style back and must be caught.
  * Over the REAL app and a real `createSecurityApi()`, in headless Chrome
  * through `Bun.WebView`.
  *
@@ -45,6 +52,30 @@ const WIDTH = 1440;
 
 /** The longest subject the panel shows: a full IPv6 address. */
 const LONG_IP = "2001:db8:ffff:ffff:ffff:ffff:ffff:ff01";
+
+/** A list entry's reason long enough to wrap at a desktop width. */
+const LONG_REASON =
+  "an old scraper range that also covers a search crawler's addresses, kept while the crawler conflict is looked into";
+
+/** Page-side: every tab strip's vertical overflow, px (0 when none). */
+const TAB_OVERFLOW = `[...document.querySelectorAll(".tabs-list")].map((list) => list.scrollHeight - list.clientHeight)`;
+
+/** Page-side: how far each list entry's reason runs past its own cell, px (0 when it wraps inside). */
+const REASON_SPILL = `[...document.querySelectorAll("td.lists-reason")].map((cell) => {
+  const range = document.createRange();
+  range.selectNodeContents(cell);
+  return Math.max(0, Math.round(range.getBoundingClientRect().right - cell.getBoundingClientRect().right));
+})`;
+
+/** Page-side: each fact of the list `selector` names: whether its label and value share a row, and the value's margin. */
+function factsOf(selector: string): string {
+  return `[...document.querySelectorAll(${JSON.stringify(`${selector} > dt`)})].map((dt) => {
+    const dd = dt.nextElementSibling;
+    const a = dt.getBoundingClientRect();
+    const b = dd.getBoundingClientRect();
+    return { sameRow: Math.abs(a.top - b.top) < 4, ddIndent: Math.round(b.left - a.left), ddMargin: parseFloat(getComputedStyle(dd).marginLeft) };
+  })`;
+}
 
 /** One table's measurement. */
 interface TableBox {
@@ -108,6 +139,8 @@ describe.skipIf(chromePath === undefined)(
     let origin: string;
     let view: Bun.WebView | undefined;
     let profile: ReturnType<typeof chromeProfile> | undefined;
+    /** The seeded ban's id. */
+    let banId = "";
     const pageConsole: string[] = [];
 
     /** Waits for `selector`, or fails with the page's console. */
@@ -188,6 +221,9 @@ describe.skipIf(chromePath === undefined)(
               { id: "scanners", limit: 100, window: "1m", locked: true },
             ],
             trustCheck: { threshold: 0.7 },
+            lists: [
+              { ip: "198.51.100.0/24", action: "block", reason: LONG_REASON },
+            ],
           },
           revision: null,
         }),
@@ -204,6 +240,12 @@ describe.skipIf(chromePath === undefined)(
         throw new Error(
           `the ban was refused: ${banned.status} ${await banned.text()}`,
         );
+      const ban = (await banned.json()) as {
+        id?: string;
+        ban?: { id: string };
+      };
+      banId = ban.ban?.id ?? ban.id ?? "";
+      if (banId === "") throw new Error("the ban answered no id");
       profile = chromeProfile("security-layout");
       view = new Bun.WebView({
         backend: {
@@ -240,6 +282,76 @@ describe.skipIf(chromePath === undefined)(
       // Top offenders fits whole at a desktop width: its Ban column is not
       // hidden behind a scroll (overlay scrollbars hide that it scrolls).
       expect(offenders).toMatchObject({ scrolls: false, clipped: 0, spill: 0 });
+    }, 60_000);
+
+    it("a tab strip never scrolls vertically; negative control: the old negative margin is caught", async () => {
+      await view!.navigate(`${origin}/security/policies?scope=global`);
+      await waitFor(".tabs-list .tab");
+      const overflow = await view!.evaluate<number[]>(TAB_OVERFLOW);
+      expect(overflow.length).toBeGreaterThan(0);
+      expect(overflow.filter((px) => px > 0)).toEqual([]);
+      // The style before the fix: a tab pulled 1px over the strip's edge.
+      await view!.evaluate(`(() => {
+        for (const tab of document.querySelectorAll(".tab")) tab.style.marginBottom = "-1px";
+        for (const list of document.querySelectorAll(".tabs-list")) list.style.overflowY = "auto";
+      })()`);
+      const planted = await view!.evaluate<number[]>(TAB_OVERFLOW);
+      expect(planted.some((px) => px > 0)).toBe(true);
+    }, 60_000);
+
+    it("a list entry's long reason wraps inside its cell; negative control: nowrap is caught", async () => {
+      await view!.navigate(`${origin}/security/lists?scope=global`);
+      await waitFor("td.lists-reason", "an old scraper range");
+      expect(await view!.evaluate<number[]>(REASON_SPILL)).toEqual([0]);
+      await view!.evaluate(
+        `document.querySelector("td.lists-reason").style.whiteSpace = "nowrap"`,
+      );
+      const planted = await view!.evaluate<number[]>(REASON_SPILL);
+      expect(planted[0]!).toBeGreaterThan(0);
+    }, 60_000);
+
+    it("a detail page's facts are a label/value grid; negative control: the browser's dl is caught", async () => {
+      await view!.navigate(
+        `${origin}/security/bans/${encodeURIComponent(banId)}`,
+      );
+      await waitFor('[data-testid="ban-facts"] dd');
+      const facts = await view!.evaluate<
+        { sameRow: boolean; ddIndent: number; ddMargin: number }[]
+      >(factsOf('[data-testid="ban-facts"]'));
+      expect(facts.length).toBeGreaterThan(3);
+      expect(
+        facts.filter((fact) => !fact.sameRow || fact.ddMargin !== 0),
+      ).toEqual([]);
+      // Without the kit's classes: the browser's dl, each value under its label.
+      await view!.evaluate(
+        `document.querySelector('[data-testid="ban-facts"]').className = ""`,
+      );
+      const planted = await view!.evaluate<
+        { sameRow: boolean; ddIndent: number; ddMargin: number }[]
+      >(factsOf('[data-testid="ban-facts"]'));
+      expect(planted.every((fact) => !fact.sameRow && fact.ddMargin > 0)).toBe(
+        true,
+      );
+    }, 60_000);
+
+    it("the audit chain is a card with a header and a padded body; negative control: the bare card is caught", async () => {
+      await view!.navigate(`${origin}/security/audit`);
+      await waitFor('[data-testid="audit-checkpoint"]');
+      const inset = `(() => {
+        const card = document.querySelector('[data-testid="audit-chain"]').getBoundingClientRect();
+        const text = document.querySelector('[data-testid="audit-checkpoint"]').getBoundingClientRect();
+        return Math.round(text.left - card.left);
+      })()`;
+      expect(await view!.evaluate<number>(inset)).toBeGreaterThanOrEqual(12);
+      expect(
+        await view!.evaluate<boolean>(
+          `document.querySelector('[data-testid="audit-chain"] .card-header [data-testid="audit-verify"]') !== null`,
+        ),
+      ).toBe(true);
+      await view!.evaluate(
+        `document.querySelector('[data-testid="audit-chain"] .card-body').className = ""`,
+      );
+      expect(await view!.evaluate<number>(inset)).toBeLessThan(12);
     }, 60_000);
 
     it("the policy editor reads the real schema and a service's locks and origins", async () => {

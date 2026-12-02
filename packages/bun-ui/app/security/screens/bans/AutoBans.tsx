@@ -130,7 +130,7 @@ function AutoBansList({ scope }: AutoBansProps) {
       className="screen"
       data-testid="auto-bans"
     >
-      <h1>Automatic bans: {scopeLabel(scope)}</h1>
+      <h1 className="screen-title">Automatic bans: {scopeLabel(scope)}</h1>
       <p className="muted">
         The bans the engines made by themselves, as their events report them.
       </p>

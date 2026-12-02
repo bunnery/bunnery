@@ -7,7 +7,7 @@
 
 .scope-picker-label {
   font-size: 0.875rem;
-  color: var(--color-text-muted, inherit);
+  color: var(--text-muted);
 }
 
 .break-glass-form {
@@ -18,11 +18,11 @@
 }
 
 .break-glass-error {
-  color: var(--color-danger, inherit);
+  color: var(--danger-text);
 }
 
 .subject-kind {
-  color: var(--color-text-muted, inherit);
+  color: var(--text-muted);
   font-size: 0.8125rem;
 }
 
@@ -31,7 +31,7 @@
 }
 
 .subject-facts {
-  color: var(--color-text-muted, inherit);
+  color: var(--text-muted);
 }
 
 .screen-header {
@@ -109,7 +109,7 @@
 }
 
 .warning {
-  color: var(--color-warning, inherit);
+  color: var(--warning-text);
 }
 
 .matcher-node {
@@ -145,6 +145,6 @@
 /* PR-U6: a long value (a hash, a policy path, JSON) wraps rather than
    pushing the page sideways. */
 .table code,
-.key-value code {
+.kv code {
   overflow-wrap: anywhere;
 }

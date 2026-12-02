@@ -106,7 +106,7 @@ export function BanNew({ scope }: BanNewProps) {
         className="screen"
         data-testid="ban-created"
       >
-        <h1>Ban written</h1>
+        <h1 className="screen-title">Ban written</h1>
         <p>
           <Subject
             kind={created.subject.type}
@@ -147,7 +147,7 @@ export function BanNew({ scope }: BanNewProps) {
         void submit();
       }}
     >
-      <h1>New ban on {scopeLabel(scope)}</h1>
+      <h1 className="screen-title">New ban on {scopeLabel(scope)}</h1>
       <Field label="Subject">
         {(control) => (
           <select

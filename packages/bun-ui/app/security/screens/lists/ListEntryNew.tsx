@@ -146,7 +146,7 @@ function EntryForm({ scope }: ListEntryNewProps) {
         className="screen lists-new"
         data-testid="lists-new-saved"
       >
-        <h1>Entry added to the draft</h1>
+        <h1 className="screen-title">Entry added to the draft</h1>
         <p>
           The entry is in the draft of {scopeLabel(scope)}. It applies once the
           draft is published.
@@ -178,7 +178,7 @@ function EntryForm({ scope }: ListEntryNewProps) {
       className="screen lists-new"
       data-testid="lists-new"
     >
-      <h1>Add a list entry: {scopeLabel(scope)}</h1>
+      <h1 className="screen-title">Add a list entry: {scopeLabel(scope)}</h1>
       <p className="muted">
         The entry goes into the scope&apos;s draft; nothing applies until the
         draft is published.

@@ -88,11 +88,11 @@ export function AuditEntry({ scope }: AuditEntryProps) {
       data-testid="audit-entry"
     >
       {back}
-      <h1>
+      <h1 className="screen-title">
         Entry {data.n}: {data.action}
       </h1>
       <dl
-        className="key-value"
+        className="kv kv-grid"
         data-testid="audit-entry-facts"
       >
         <dt>When</dt>

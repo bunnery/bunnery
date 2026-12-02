@@ -124,7 +124,7 @@ export function ServicesScreen() {
       data-testid="services"
     >
       <div className="screen-header">
-        <h1>Services</h1>
+        <h1 className="screen-title">Services</h1>
         <div className="screen-actions">
           {canWrite ? (
             <Link

@@ -49,7 +49,7 @@ export function ApprovalsScreen({ scope }: ApprovalsScreenProps) {
       className="screen"
       data-testid="approvals"
     >
-      <h1>Approvals</h1>
+      <h1 className="screen-title">Approvals</h1>
       {page.isError ? (
         <ErrorView
           error={page.error}
