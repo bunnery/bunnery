@@ -282,6 +282,23 @@ describe.skipIf(chromePath === undefined)(
       // Top offenders fits whole at a desktop width: its Ban column is not
       // hidden behind a scroll (overlay scrollbars hide that it scrolls).
       expect(offenders).toMatchObject({ scrolls: false, clipped: 0, spill: 0 });
+      // From 1600px it sits beside the activity feed (8 of 12 columns), and
+      // still fits whole there.
+      await view!.resize(1920, 900);
+      await view!.navigate(`${origin}/security`);
+      await waitFor('[data-testid="panel-offenders"] table', "Banned");
+      const wide = await view!.evaluate<TableBox[]>(MEASURE_TABLES);
+      expect(wide.filter((t) => t.spill > 0 || t.clipped > 0)).toEqual([]);
+      expect(wide.find((t) => t.panel === "panel-offenders")).toMatchObject({
+        scrolls: false,
+        clipped: 0,
+        spill: 0,
+      });
+      const beside = await view!.evaluate<boolean>(
+        `(() => { const a = document.querySelector('[data-testid="panel-offenders"]').getBoundingClientRect(); const b = document.querySelector('[data-testid="panel-feed"]').getBoundingClientRect(); return Math.abs(a.top - b.top) < 2 && b.left > a.right; })()`,
+      );
+      expect(beside).toBe(true);
+      await view!.resize(WIDTH, 900);
     }, 60_000);
 
     it("a tab strip never scrolls vertically; negative control: the old negative margin is caught", async () => {

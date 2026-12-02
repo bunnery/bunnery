@@ -2,6 +2,8 @@
  * An analytics panel's frame (PR-U2): a card with its title, and its read's
  * state: a spinner while loading, the error (with a retry) when it failed,
  * "not recorded here" when the deployment does not keep it (a 404).
+ * Unframed, it draws no card: the content stands alone under the title as
+ * an accessible name (the headline's figure strip).
  */
 import type { ReactNode } from "react";
 import { Card } from "../../kit/components/Card";
@@ -33,6 +35,8 @@ export interface PanelProps {
   children: () => ReactNode;
   /** Extra class names. */
   className?: string;
+  /** Whether it is drawn in a card with its title. Default `true`. */
+  framed?: boolean;
 }
 
 /** See the module's description. */
@@ -43,6 +47,7 @@ export function Panel({
   actions,
   children,
   className,
+  framed = true,
 }: PanelProps) {
   const failed = states.find(
     (state) => state.error !== null && state.error !== undefined,
@@ -67,6 +72,16 @@ export function Panel({
   } else {
     body = children();
   }
+  if (!framed)
+    return (
+      <section
+        className={`analytics-panel ${className ?? ""}`}
+        aria-label={title}
+        data-testid={testId}
+      >
+        {body}
+      </section>
+    );
   return (
     <div
       className={`analytics-panel ${className ?? ""}`}

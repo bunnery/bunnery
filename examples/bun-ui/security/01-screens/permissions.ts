@@ -59,7 +59,7 @@ const GATES: Readonly<Record<string, "nav" | "ui" | Probe>> = {
     path: `/analytics/series?metric=requests&from=0&to=${Date.now()}`,
     needs: "analytics:read",
   },
-  "Analytics: headline's ban tiles, ban timeline, top offenders' ban state": {
+  "Analytics: headline's ban figure, ban timeline, top offenders' ban state": {
     method: "GET",
     path: `/analytics/bans?from=0&to=${Date.now()}`,
     needs: "bans:read",

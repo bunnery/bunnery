@@ -126,8 +126,18 @@ describe("the range", () => {
     expect(reads(api.calls, "/analytics/series")[0]!.query.get("tier")).toBe(
       "hour",
     );
+    const bar = within(page().getByRole("group", { name: "Analytics range" }));
+    // 24 hours is the pressed segment; the other presets wait behind "Other…".
+    expect(
+      bar.getByRole("button", { name: "24h" }).getAttribute("aria-pressed"),
+    ).toBe("true");
+    expectAbsent(
+      bar.queryByRole("combobox"),
+      "the picker before Other is pressed",
+    );
+    fireEvent.click(bar.getByRole("button", { name: "Other…" }));
     const picker = within(
-      page().getByRole("group", { name: "Analytics range" }),
+      page().getByRole("group", { name: "Other analytics range" }),
     );
     fireEvent.change(picker.getByRole("combobox"), {
       target: { value: "900" },
@@ -144,6 +154,44 @@ describe("the range", () => {
         ),
       ).toBe(true),
     );
+  });
+
+  it("a segment applies its preset at once and is the pressed one", async () => {
+    const { api } = renderApp();
+    await page().findByTestId("panel-traffic", {}, LOADED);
+    const bar = within(page().getByRole("group", { name: "Analytics range" }));
+    fireEvent.click(bar.getByRole("button", { name: "30d" }));
+    await waitFor(() =>
+      expect(new URLSearchParams(window.location.search).get("range")).toBe(
+        "2592000s",
+      ),
+    );
+    expect(
+      bar.getByRole("button", { name: "30d" }).getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(
+      bar.getByRole("button", { name: "24h" }).getAttribute("aria-pressed"),
+    ).toBe("false");
+    await waitFor(() =>
+      expect(
+        reads(api.calls, "/analytics/series").some(
+          (call) => call.query.get("tier") === "day",
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it("a range no segment shows opens with Other… pressed and the picker on it", async () => {
+    renderApp({ path: "/?range=21600s" });
+    await page().findByTestId("panel-traffic", {}, LOADED);
+    const bar = within(page().getByRole("group", { name: "Analytics range" }));
+    expect(
+      bar.getByRole("button", { name: "Other…" }).getAttribute("aria-pressed"),
+    ).toBe("true");
+    const picker = within(
+      page().getByRole("group", { name: "Other analytics range" }),
+    );
+    expect(picker.getByRole<HTMLSelectElement>("combobox").value).toBe("21600");
   });
 
   it("a custom range from the URL is read as given, at the day tier past 14 days", async () => {

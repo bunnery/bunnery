@@ -60,10 +60,13 @@ server-sent events, so `connect-src` allows no `ws(s)` origin.
 
 ## Screens
 
-- **Analytics** (`/`), the landing screen: the scope's panels over a time range (the last 15 minutes to
-  30 days, or a custom span; `?range=` in the URL, the default 24 hours).
+- **Analytics** (`/`), the landing screen: the scope's panels over a time range, picked in the
+  header: 1h, 24h, 7d or 30d at one press, and under **Other…** the last
+  15 minutes, the last 6 hours or a custom span (`?range=` in the URL, the
+  default 24 hours).
   A range ending now refreshes as it goes, and the traffic chart and the
-  activity feed follow the live stream. The panels: headline totals,
+  activity feed follow the live stream. The panels: headline totals (a
+  strip of figures above the others),
   traffic over time (stacked by action, with the dry run's would-block),
   the outcome mix (by action and by status class), top offenders (with an
   hourly sparkline, an address's highest offence score, its ban state, and
@@ -300,7 +303,7 @@ operator may not use is absent, not disabled.
 |---|---|
 | Analytics (nav and route) | `analytics:read` on the scope |
 | Analytics: every panel but those below | `analytics:read` on the scope |
-| Analytics: headline's ban tiles, ban timeline, top offenders' ban state | `bans:read` on the scope |
+| Analytics: headline's ban figure, ban timeline, top offenders' ban state | `bans:read` on the scope |
 | Analytics: top offenders by user, username or API key | `events:read` on the scope |
 | Analytics: top offenders' Ban link | `bans:write` on the scope |
 | Analytics: top offenders' Allow link | `policy:draft` on the scope |

@@ -4,9 +4,15 @@
  * chunk in its own error boundary, each shown only with its read
  * permission (account subjects per event, never a sample: the server's
  * rules, CP5 and PR-AN). A range ending now refreshes as it goes.
+ *
+ * Laid out on the kit's twelve columns (layout PR 5a): the headline's
+ * figures as a strip, then from 1600px Traffic (8) beside Outcome mix (4)
+ * and Top offenders (8) beside the Activity feed (4) (under 1600px the wide
+ * two take the row and the narrow two pair up), the other panels in pairs
+ * (6/6), and the agents' panel across the row, where its table fits.
  */
 import type { ReactNode } from "react";
-import { RangePicker } from "../../kit/components/RangePicker";
+import { PageHeader } from "../../kit/components/PageHeader";
 import { ScreenErrorBoundary } from "../components/ScreenErrorBoundary";
 import { useCan, useGlobalCanFn } from "../meta/hooks";
 import { scopeLabel } from "../scope/scope";
@@ -27,6 +33,7 @@ import {
   TrafficPanel,
 } from "./lazy";
 import { ANALYTICS_RANGE } from "./range";
+import { RangeSegments } from "./RangeSegments";
 import { useRange } from "./useRange";
 import "./analytics.css";
 
@@ -45,28 +52,32 @@ export function AnalyticsScreen({ scope }: AnalyticsScreenProps) {
   const canAllow = useCan("policy:draft");
   const canAgents = useGlobalCanFn()("agents:read");
   const key = `${scope}|${ANALYTICS_RANGE.writeRange(range) ?? ""}`;
-  const boxed = (node: ReactNode) => (
-    <ScreenErrorBoundary resetKey={key}>{node}</ScreenErrorBoundary>
+  const boxed = (node: ReactNode, span?: 4 | 6 | 8) => (
+    <div className={span === undefined ? undefined : `span-${span}`}>
+      <ScreenErrorBoundary resetKey={key}>{node}</ScreenErrorBoundary>
+    </div>
   );
   return (
     <div
       className="screen analytics"
       data-testid="analytics"
     >
-      <div className="analytics-head">
-        <h1 className="screen-title">Analytics: {scopeLabel(scope)}</h1>
-        <RangePicker
-          model={ANALYTICS_RANGE}
-          range={range}
-          onChange={setRange}
-          label="Analytics range"
-        />
-      </div>
+      <PageHeader
+        title={`Analytics: ${scopeLabel(scope)}`}
+        actions={
+          <RangeSegments
+            range={range}
+            onChange={setRange}
+          />
+        }
+      />
       <AnalyticsViewContext value={{ scope, range }}>
-        <div className="analytics-grid">
-          {boxed(<HeadlinePanel canBans={canBans} />)}
-          {boxed(<TrafficPanel />)}
-          {boxed(<OutcomeMixPanel />)}
+        <ScreenErrorBoundary resetKey={key}>
+          <HeadlinePanel canBans={canBans} />
+        </ScreenErrorBoundary>
+        <div className="analytics-grid grid-12">
+          {boxed(<TrafficPanel />, 8)}
+          {boxed(<OutcomeMixPanel />, 4)}
           {boxed(
             <TopOffendersPanel
               canAccounts={canAccounts}
@@ -74,16 +85,17 @@ export function AnalyticsScreen({ scope }: AnalyticsScreenProps) {
               canBan={canBan}
               canAllow={canAllow}
             />,
+            8,
           )}
-          {boxed(<ActivityFeedPanel />)}
-          {boxed(<RuleHitsPanel />)}
-          {boxed(<ServicesRoutesPanel />)}
-          {boxed(<GeographyPanel />)}
-          {canBans ? boxed(<BanTimelinePanel />) : null}
-          {boxed(<CredentialStuffingPanel />)}
-          {boxed(<PatternsPanel />)}
+          {boxed(<ActivityFeedPanel />, 4)}
+          {boxed(<RuleHitsPanel />, 6)}
+          {boxed(<ServicesRoutesPanel />, 6)}
+          {boxed(<GeographyPanel />, 6)}
+          {canBans ? boxed(<BanTimelinePanel />, 6) : null}
+          {boxed(<CredentialStuffingPanel />, 6)}
+          {boxed(<PatternsPanel />, 6)}
           {canAgents ? boxed(<AgentHealthPanel />) : null}
-          {canAgents ? boxed(<IntelSourcesPanel />) : null}
+          {canAgents ? boxed(<IntelSourcesPanel />, 6) : null}
         </div>
       </AnalyticsViewContext>
     </div>

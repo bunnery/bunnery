@@ -23,6 +23,8 @@ export interface PageHeaderProps {
 /**
  * A screen's header: breadcrumb, title with its status, a one-line
  * description, and the actions at the right. Inside the screen's `.screen`.
+ * A `<div>`, not a `<header>`: the page's one banner is the app header,
+ * and a mounted UI or a "tabs" shell may have no `<main>` around it.
  */
 export function PageHeader({
   title,
@@ -33,7 +35,7 @@ export function PageHeader({
   testId,
 }: PageHeaderProps) {
   return (
-    <header
+    <div
       className="page-header"
       {...(testId === undefined ? {} : { "data-testid": testId })}
     >
@@ -64,6 +66,6 @@ export function PageHeader({
       {description !== undefined && (
         <p className="page-header-description">{description}</p>
       )}
-    </header>
+    </div>
   );
 }

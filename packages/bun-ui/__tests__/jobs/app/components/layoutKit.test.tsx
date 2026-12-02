@@ -12,7 +12,7 @@ import { StatStrip } from "../../../../app/kit/components/StatStrip";
 import { Table } from "../../../../app/kit/components/Table";
 import { labelColumns } from "../../../../app/kit/components/tableColumns";
 import { Toolbar } from "../../../../app/kit/components/Toolbar";
-import { expectAbsent } from "../../../harness/assert";
+import { expectAbsent, expectNone } from "../../../harness/assert";
 import { act, fireEvent, page, render, setupDom } from "../dom";
 
 setupDom();
@@ -143,6 +143,8 @@ describe("PageHeader", () => {
     expect(page().getByText("Expired")).toBeTruthy();
     expect(page().getByText("Banned by the probe-scan rule.")).toBeTruthy();
     expect(page().getByRole("button", { name: "Lift" })).toBeTruthy();
+    // No landmark of its own: the page's one banner is the app header.
+    expectNone(page().queryAllByRole("banner"), "banners");
   });
 
   it("draws only the title when given nothing else", () => {

@@ -67,7 +67,6 @@ export function Traffic() {
       title="Traffic over time"
       testId="panel-traffic"
       states={[requests, dry]}
-      className="analytics-wide"
     >
       {() => {
         const buckets = new Map<number, Record<string, number>>();
