@@ -171,9 +171,13 @@ describe("this package's dependencies", () => {
     });
   });
 
-  it("needs better-auth as a required peer, >=1.7.0 <2 (plan Q1)", () => {
-    expect(manifest.peerDependencies["better-auth"]).toBe(">=1.7.0 <2");
-    expect(manifest.peerDependenciesMeta["better-auth"]).toBeUndefined();
+  it("needs better-auth and @better-auth/core as required peers, >=1.7.6 <2 (plan Q1, #911)", () => {
+    // 1.7.6 is the first with `modelKey` (./sql); 1.7.2 the first with
+    // `tryGetCurrentAuthEndpointContext` (./password).
+    for (const peer of ["better-auth", "@better-auth/core"]) {
+      expect(manifest.peerDependencies[peer]).toBe(">=1.7.6 <2");
+      expect(manifest.peerDependenciesMeta[peer]).toBeUndefined();
+    }
   });
 
   it("keeps bun-node's packages optional peers, and never loads bun-jobs or bun-security statically", async () => {
