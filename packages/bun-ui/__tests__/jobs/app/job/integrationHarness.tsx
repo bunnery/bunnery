@@ -58,6 +58,9 @@ async function readJobScreen(): Promise<JobScreenView> {
   const priority = row?.querySelector("dd")?.textContent;
   return {
     heading: heading.textContent ?? "",
+    state:
+      heading.closest(".page-header-heading")?.querySelector(".state-badge")
+        ?.textContent ?? "",
     id: page().getByTestId("job-id").textContent ?? "",
     priority: priority ?? "",
   };

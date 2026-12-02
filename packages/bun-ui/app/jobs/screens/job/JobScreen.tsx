@@ -1,8 +1,8 @@
-import type { SyntheticEvent } from "react";
+import type { ReactNode, SyntheticEvent } from "react";
 import type { ApiError } from "../../api/errors";
 import type { JobDto, JobWorkerDto } from "../../api/types";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { isApiError } from "../../api/errors";
 import {
   DEFAULT_JOB_INCLUDE,
@@ -13,10 +13,12 @@ import {
 import { workerPath } from "../../api/workers";
 import { Card } from "../../../kit/components/Card";
 import { CopyButton } from "../../../kit/components/CopyButton";
+import { DetailLayout } from "../../../kit/components/DetailLayout";
 import { EmptyState } from "../../../kit/components/EmptyState";
 import { ErrorView } from "../../components/ErrorView";
 import { JsonView } from "../../../kit/components/JsonView";
 import { KeyValue } from "../../../kit/components/KeyValue";
+import { PageHeader } from "../../../kit/components/PageHeader";
 import { ProblemBanner } from "../../components/ProblemBanner";
 import { RelativeTime } from "../../components/RelativeTime";
 import { Spinner } from "../../../kit/components/Spinner";
@@ -329,8 +331,18 @@ export function JobHidden({ queue, detail }: JobHiddenProps) {
   );
 }
 
-/** The loaded job: header, actions and every section. */
-function JobDetail({ job }: { job: JobDto }) {
+/** Props of {@link JobDetail}. */
+interface JobDetailProps {
+  /** The loaded job. */
+  job: JobDto;
+  /** The crumbs above the title: the queues, then the job's queue. */
+  breadcrumb: readonly ReactNode[];
+  /** A refresh failure, under the header. */
+  banner: ReactNode;
+}
+
+/** The loaded job: header, actions, the summary at the side and every section. */
+function JobDetail({ job, breadcrumb, banner }: JobDetailProps) {
   const canLogs = useCan("jobs.logs");
   const logsFeature = useFeature("logs");
   const showReturn =
@@ -338,17 +350,15 @@ function JobDetail({ job }: { job: JobDto }) {
     (job.state === "completed" || job.returnValue !== null);
   return (
     <>
-      <header className="job-header">
-        <div className="job-heading">
-          <h1 className="screen-title job-title">
-            {/* Defence in depth: `getJob`'s shape guard already refuses a job
-                whose name is not a string, so the "(invalid)" fallback is
-                unreachable here. In practice only the unguarded list cells
-                show it. */}
-            <span className="job-name">{displayText(job.name)}</span>
-            <StateBadge state={job.state} />
-          </h1>
-          <p className="job-id-line">
+      <PageHeader
+        breadcrumb={breadcrumb}
+        // Defence in depth: `getJob`'s shape guard already refuses a job
+        // whose name is not a string, so the "(invalid)" fallback is
+        // unreachable here. In practice only the unguarded list cells show it.
+        title={<span className="job-name">{displayText(job.name)}</span>}
+        badges={<StateBadge state={job.state} />}
+        description={
+          <span className="job-id-line">
             <span className="muted">Id</span>
             <code
               className="job-id"
@@ -361,67 +371,71 @@ function JobDetail({ job }: { job: JobDto }) {
               ariaLabel="Copy job id"
               size="sm"
             />
-          </p>
-        </div>
-        <JobActions job={job} />
-      </header>
+          </span>
+        }
+        actions={<JobActions job={job} />}
+      />
+      {banner}
+      <DetailLayout
+        side={
+          <Card title="Summary">
+            <JobSummary job={job} />
+          </Card>
+        }
+      >
+        {job.failedReason && (
+          <Card title="Failure">
+            <ErrorDetails
+              error={job.failedReason}
+              label="Failure"
+            />
+            <JobStacktraces
+              queue={job.queue}
+              id={job.id}
+            />
+          </Card>
+        )}
 
-      <Card title="Summary">
-        <JobSummary job={job} />
-      </Card>
+        <Card title="Data">
+          {job.data === undefined ? (
+            <p className="muted">Not included in this response.</p>
+          ) : (
+            <JsonView
+              value={job.data}
+              label="Job data"
+            />
+          )}
+        </Card>
 
-      {job.failedReason && (
-        <Card title="Failure">
-          <ErrorDetails
-            error={job.failedReason}
-            label="Failure"
-          />
-          <JobStacktraces
+        {showReturn && (
+          <Card title="Return value">
+            <JsonView
+              value={job.returnValue}
+              label="Return value"
+            />
+          </Card>
+        )}
+
+        {job.flow && <JobFlow job={job} />}
+
+        {logsFeature && canLogs && (
+          <JobLogs
             queue={job.queue}
             id={job.id}
-          />
-        </Card>
-      )}
-
-      <Card title="Data">
-        {job.data === undefined ? (
-          <p className="muted">Not included in this response.</p>
-        ) : (
-          <JsonView
-            value={job.data}
-            label="Job data"
+            state={job.state}
           />
         )}
-      </Card>
 
-      {showReturn && (
-        <Card title="Return value">
-          <JsonView
-            value={job.returnValue}
-            label="Return value"
-          />
-        </Card>
-      )}
-
-      {job.flow && <JobFlow job={job} />}
-
-      {logsFeature && canLogs && (
-        <JobLogs
-          queue={job.queue}
-          id={job.id}
-          state={job.state}
-        />
-      )}
-
-      {job.opts && (
-        <Card title="Options">
-          <JsonView
-            value={job.opts}
-            label="Job options"
-            expandDepth={1}
-          />
-        </Card>
-      )}
+        {job.opts && (
+          <Card title="Options">
+            <JsonView
+              value={job.opts}
+              label="Job options"
+              expandDepth={1}
+            />
+          </Card>
+        )}
+      </DetailLayout>
     </>
   );
 }
@@ -479,36 +493,54 @@ export function JobScreen() {
       />
     );
   }
+  const breadcrumb = [
+    <Link
+      key="queues"
+      to="/queues"
+    >
+      Queues
+    </Link>,
+    <Link
+      key="queue"
+      to={queueScreenPath(queue)}
+    >
+      {queue}
+    </Link>,
+  ];
   return (
     <div
       className="screen job-screen"
       data-testid="job-screen"
     >
-      <nav
-        className="breadcrumb"
-        aria-label="Breadcrumb"
-      >
-        <ol>
-          <li>
-            <Link to="/queues">Queues</Link>
-          </li>
-          <li>
-            <Link to={queueScreenPath(queue)}>{queue}</Link>
-          </li>
-          <li aria-current="page">Job</li>
-        </ol>
-      </nav>
+      {job.data ? null : (
+        <nav
+          aria-label="Breadcrumb"
+          className="page-header-breadcrumb"
+        >
+          {breadcrumb.map((crumb, index) => (
+            // The crumbs are a fixed path, so their place is their identity.
+            // eslint-disable-next-line react/no-array-index-key
+            <Fragment key={index}>
+              {crumb}
+              <span aria-hidden="true"> / </span>
+            </Fragment>
+          ))}
+        </nav>
+      )}
       {job.data ? (
-        <>
-          {job.isError && (
-            <ProblemBanner
-              error={job.error}
-              title="Could not refresh this job"
-              onRetry={() => void job.refetch()}
-            />
-          )}
-          <JobDetail job={job.data} />
-        </>
+        <JobDetail
+          job={job.data}
+          breadcrumb={breadcrumb}
+          banner={
+            job.isError && (
+              <ProblemBanner
+                error={job.error}
+                title="Could not refresh this job"
+                onRetry={() => void job.refetch()}
+              />
+            )
+          }
+        />
       ) : job.isError ? (
         <ErrorView
           error={job.error}

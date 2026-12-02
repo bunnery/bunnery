@@ -90,7 +90,7 @@
  *   pager until the row ids it belongs to are the ones on screen.
  * - **Hooks to drive it by:** `data-testid` `job-row-<id>`, the section
  *   `[aria-label="Jobs"]`, the pager `nav.pager[aria-label="Job pages"]`, the
- *   filters `form.jobs-filters` and the tabs
+ *   filters `form[aria-label="Filter jobs"]` (the kit's toolbar) and the tabs
  *   `[role="tablist"][aria-label="Job states"]`.
  *
  * **Two hosts, on purpose.** The main one runs on `EXAMPLE_DRIVER` (memory by
@@ -521,7 +521,7 @@ const JOBS = 'section[aria-label="Jobs"]';
 /** The jobs table's pager. */
 const PAGER = 'nav.pager[aria-label="Job pages"]';
 /** The filters form. */
-const FILTERS = "form.jobs-filters";
+const FILTERS = 'form[aria-label="Filter jobs"]';
 
 /**
  * Page-side: the job-row ids on screen, in order, once `ready(ids)` holds (a

@@ -1,4 +1,4 @@
-import type { FormEvent, ReactNode } from "react";
+import type { ReactNode } from "react";
 import type { JobListFilters } from "../../api/queues";
 import type {
   BulkPromoteResultDto,
@@ -34,6 +34,7 @@ import { RelativeTime } from "../../components/RelativeTime";
 import { Spinner } from "../../../kit/components/Spinner";
 import { StateBadge } from "../../components/StateBadge";
 import { Table } from "../../../kit/components/Table";
+import { Toolbar } from "../../../kit/components/Toolbar";
 import { UrlTabs } from "../../../kit/components/Tabs";
 import { useToast } from "../../../kit/components/toast";
 import { useApiClient } from "../../context";
@@ -303,81 +304,90 @@ export function JobFiltersBar({
   const nameId = useId();
   const searchId = useId();
   const orderId = useId();
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const submit = () => {
     const list = splitList(names);
     onApply({
       name: list.length > 0 ? list.join(",") : null,
       search: search.trim() || null,
     });
   };
+  const activeCount =
+    (filters.names.length > 0 ? 1 : 0) +
+    (filters.order === "asc" ? 1 : 0) +
+    (onTotal && filters.total ? 1 : 0);
   return (
-    <form
-      className="jobs-filters"
-      role="search"
-      aria-label="Filter jobs"
+    <Toolbar
+      label="Filter jobs"
       onSubmit={submit}
-    >
-      <span className="jobs-filter">
-        <label htmlFor={nameId}>Names</label>
-        <TextInput
-          id={nameId}
-          value={names}
-          onChange={setNames}
-          placeholder="exact, comma-separated"
-          maxLength={2000}
-        />
-      </span>
-      <span className="jobs-filter">
-        <label htmlFor={searchId}>Search</label>
-        <TextInput
-          id={searchId}
-          type="search"
-          value={search}
-          onChange={setSearch}
-          placeholder="id or name contains"
-          {...SEARCH_SHORTCUT}
-          maxLength={512}
-          title={
-            searchIndexed
-              ? undefined
-              : "This backend has no search index: the API scans the queue."
-          }
-        />
-      </span>
-      <Button
-        type="submit"
-        size="sm"
-      >
-        Apply
-      </Button>
-      <span className="jobs-filter">
-        <label htmlFor={orderId}>Order</label>
-        <Select
-          alwaysSet
-          id={orderId}
-          options={[
-            { value: "desc", label: "Newest first" },
-            { value: "asc", label: "Oldest first" },
-          ]}
-          value={filters.order}
-          onChange={onOrder}
-        />
-      </span>
-      {onTotal && (
-        <Checkbox
-          checked={filters.total}
-          onChange={onTotal}
-          label="Count total"
-          hint={
-            createdOrder && filters.total
-              ? "While counting, a one-state tab keeps its own order, not creation order."
-              : undefined
-          }
-          className="jobs-total"
-        />
-      )}
-    </form>
+      activeCount={activeCount}
+      search={
+        <span className="jobs-filter">
+          <label htmlFor={searchId}>Search</label>
+          <TextInput
+            id={searchId}
+            type="search"
+            value={search}
+            onChange={setSearch}
+            placeholder="id or name contains"
+            {...SEARCH_SHORTCUT}
+            maxLength={512}
+            title={
+              searchIndexed
+                ? undefined
+                : "This backend has no search index: the API scans the queue."
+            }
+          />
+        </span>
+      }
+      filters={
+        <>
+          <span className="jobs-filter">
+            <label htmlFor={nameId}>Names</label>
+            <TextInput
+              id={nameId}
+              value={names}
+              onChange={setNames}
+              placeholder="exact, comma-separated"
+              maxLength={2000}
+            />
+          </span>
+          <span className="jobs-filter">
+            <label htmlFor={orderId}>Order</label>
+            <Select
+              alwaysSet
+              id={orderId}
+              options={[
+                { value: "desc", label: "Newest first" },
+                { value: "asc", label: "Oldest first" },
+              ]}
+              value={filters.order}
+              onChange={onOrder}
+            />
+          </span>
+          {onTotal && (
+            <Checkbox
+              checked={filters.total}
+              onChange={onTotal}
+              label="Count total"
+              hint={
+                createdOrder && filters.total
+                  ? "While counting, a one-state tab keeps its own order, not creation order."
+                  : undefined
+              }
+              className="jobs-total"
+            />
+          )}
+        </>
+      }
+      actions={
+        <Button
+          type="submit"
+          size="sm"
+        >
+          Apply
+        </Button>
+      }
+    />
   );
 }
 
@@ -640,29 +650,52 @@ export function JobRows({
             <th
               scope="col"
               className="num"
+              data-priority="2"
             >
               Attempts
             </th>
             <th
               scope="col"
               className="num"
+              data-priority="3"
             >
               Priority
             </th>
-            <th scope="col">Created</th>
-            <th scope="col">Processed</th>
+            <th
+              scope="col"
+              data-priority="3"
+            >
+              Created
+            </th>
+            <th
+              scope="col"
+              data-priority="3"
+            >
+              Processed
+            </th>
             {showProcessedBy && (
               <th
                 scope="col"
                 className="job-processed-by-col"
+                data-priority="3"
                 title="The worker that ran the job's last attempt"
                 data-testid="jobs-processed-by-header"
               >
                 Processed by
               </th>
             )}
-            <th scope="col">Finished</th>
-            <th scope="col">Failure</th>
+            <th
+              scope="col"
+              data-priority="2"
+            >
+              Finished
+            </th>
+            <th
+              scope="col"
+              data-priority="2"
+            >
+              Failure
+            </th>
           </tr>
         </thead>
         <tbody>

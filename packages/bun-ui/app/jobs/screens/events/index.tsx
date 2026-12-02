@@ -26,6 +26,7 @@ import { Badge } from "../../../kit/components/Badge";
 import { Button } from "../../../kit/components/Button";
 import { Card } from "../../../kit/components/Card";
 import { EmptyState } from "../../../kit/components/EmptyState";
+import { PageHeader } from "../../../kit/components/PageHeader";
 import { Field } from "../../../kit/components/Field";
 import { Checkbox, Select, TextInput } from "../../../kit/components/inputs";
 import { JsonView } from "../../../kit/components/JsonView";
@@ -684,7 +685,7 @@ export function EventsScreen() {
       className="screen events-screen"
       data-testid="events-screen"
     >
-      <h1 className="screen-title">Events</h1>
+      <PageHeader title="Events" />
       <Card
         title="Subscription"
         className="events-controls"

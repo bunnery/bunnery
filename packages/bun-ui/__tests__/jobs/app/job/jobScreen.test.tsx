@@ -61,10 +61,11 @@ describe("the job screen", () => {
     it(`renders a ${state} job`, async () => {
       const job = jobFixture(state);
       await renderJobScreen(job, { handlers: sideHandlers() });
-      const title = await heading();
-      expect(title).toContain("send-welcome");
+      // The name alone: the state sits beside it in the page header.
+      expect(await heading()).toBe("send-welcome");
       const badge = page()
         .getByRole("heading", { level: 1 })
+        .closest(".page-header-heading")!
         .querySelector(".state-badge");
       expect(badge?.className).toContain(`state-${state}`);
       // The label: `failed` reads "Retrying", titled with what it means.
@@ -385,9 +386,10 @@ describe("the job screen", () => {
     state = "completed";
     await advance(5_000);
     expect(reads()).toBe(3);
-    expect(page().getByRole("heading", { level: 1 }).textContent).toContain(
-      "Completed",
-    );
+    // The header's state badge, beside the title.
+    expect(
+      document.querySelector(".page-header-heading .state-badge")?.textContent,
+    ).toBe("Completed");
     await advance(15_000);
     expect(reads()).toBe(3);
   });

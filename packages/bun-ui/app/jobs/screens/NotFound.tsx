@@ -1,4 +1,5 @@
 import { EmptyState } from "../../kit/components/EmptyState";
+import { PageHeader } from "../../kit/components/PageHeader";
 import { Link } from "../router";
 
 /** The 404 screen: an unknown path, or a screen this caller cannot use. */
@@ -8,7 +9,7 @@ export function NotFoundScreen() {
       className="screen"
       data-testid="not-found"
     >
-      <h1 className="screen-title">Page not found</h1>
+      <PageHeader title="Page not found" />
       <EmptyState
         title="There is nothing here"
         description="The page does not exist, or this API does not offer it to you."

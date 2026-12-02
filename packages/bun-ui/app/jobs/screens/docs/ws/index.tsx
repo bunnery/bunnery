@@ -12,6 +12,7 @@ import { WsReference } from "@kingsleyweb/bun-ui/docs/embed";
 import { docsKeys, getAsyncApiDocument } from "../../../api/docs";
 import { Card } from "../../../../kit/components/Card";
 import { EmptyState } from "../../../../kit/components/EmptyState";
+import { PageHeader } from "../../../../kit/components/PageHeader";
 import { ErrorView } from "../../../components/ErrorView";
 import { Spinner } from "../../../../kit/components/Spinner";
 import { useApiClient } from "../../../context";
@@ -46,7 +47,7 @@ export function WsDocsScreen() {
   if (path === undefined) {
     body = (
       <>
-        <h1 className="screen-title">WebSocket API</h1>
+        <PageHeader title="WebSocket API" />
         <EmptyState
           title="This API has no live-events socket"
           description="There is no AsyncAPI document to show: the API was created without its WebSocket, so the screens refresh by polling over HTTP."
@@ -69,7 +70,7 @@ export function WsDocsScreen() {
   } else if (document.error) {
     body = (
       <>
-        <h1 className="screen-title">WebSocket API</h1>
+        <PageHeader title="WebSocket API" />
         <ErrorView
           error={document.error}
           title="Could not load the AsyncAPI document"
@@ -80,7 +81,7 @@ export function WsDocsScreen() {
   } else {
     body = (
       <>
-        <h1 className="screen-title">WebSocket API</h1>
+        <PageHeader title="WebSocket API" />
         <Card>
           <Spinner
             label="Loading the AsyncAPI document"

@@ -146,7 +146,7 @@ describe("the job UI against a real createJobsApi", () => {
     await waitingJob("emails", id);
     const view = await ui.openJob("emails", id);
     expect(view.heading).toContain("send-welcome");
-    expect(view.heading).toContain("Waiting");
+    expect(view.state).toBe("Waiting");
     expect(view.id).toBe(id);
 
     const updated = await ui.updatePriority(7);
@@ -161,7 +161,7 @@ describe("the job UI against a real createJobsApi", () => {
     expect(before?.attemptsMade).toBe(1);
 
     const view = await ui.openJob("billing", "invoice 9");
-    expect(view.heading).toContain("Retrying");
+    expect(view.state).toBe("Retrying");
     await ui.retry();
     const after = await jobs.queue("billing").getJob("invoice 9");
     expect(after?.state).toBe("waiting");
@@ -180,14 +180,14 @@ describe("the job UI against a real createJobsApi", () => {
     const id = "welcome/fail 4";
     await waitingJob("emails", id);
     const view = await ui.openJob("emails", id);
-    expect(view.heading).toContain("Waiting");
+    expect(view.state).toBe("Waiting");
     const toast = await ui.fail("customer cancelled", id);
     expect(toast).toContain("Job failed");
     const after = await jobs.queue("emails").getJob(id);
     expect(after?.state).toBe("dead");
     expect(after?.failedReason?.message).toBe("customer cancelled");
     // Read afresh, the screen shows it dead.
-    expect((await ui.openJob("emails", id)).heading).toContain("Dead");
+    expect((await ui.openJob("emails", id)).state).toBe("Dead");
   });
 
   it("disables then enables a real repeat series, reading `disabled` back", async () => {

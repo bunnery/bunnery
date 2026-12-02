@@ -1,11 +1,12 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useDeferredValue, useId } from "react";
 import { listQueuesPage, queueKeys } from "../../api/queues";
-import { Card } from "../../../kit/components/Card";
 import { EmptyState } from "../../../kit/components/EmptyState";
 import { ErrorView } from "../../components/ErrorView";
+import { PageHeader } from "../../../kit/components/PageHeader";
 import { Pager } from "../../../kit/components/Pager";
 import { Spinner } from "../../../kit/components/Spinner";
+import { Toolbar } from "../../../kit/components/Toolbar";
 import { useApiClient } from "../../context";
 import { SEARCH_SHORTCUT } from "../../layout/shortcuts";
 import { useCan, useMeta } from "../../meta/hooks";
@@ -48,7 +49,7 @@ export function QueuesListScreen() {
   if (!canList) {
     return (
       <div className="screen">
-        <h1 className="screen-title">Queues</h1>
+        <PageHeader title="Queues" />
         <EmptyState
           title="Nothing to show"
           description="You may not list queues on this API."
@@ -62,10 +63,10 @@ export function QueuesListScreen() {
       className="screen"
       data-testid="queues-list"
     >
-      <h1 className="screen-title">Queues</h1>
-      <Card
-        title="Queues"
-        actions={
+      <PageHeader title="Queues" />
+      <Toolbar
+        label="Queue search"
+        search={
           <div className="search">
             <label
               htmlFor={searchId}
@@ -87,7 +88,8 @@ export function QueuesListScreen() {
             />
           </div>
         }
-      >
+      />
+      <>
         {queues.isPending ? (
           <Spinner
             label="Loading queues"
@@ -134,7 +136,7 @@ export function QueuesListScreen() {
             />
           </>
         )}
-      </Card>
+      </>
     </div>
   );
 }

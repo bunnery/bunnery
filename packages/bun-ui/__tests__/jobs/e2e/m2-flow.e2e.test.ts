@@ -230,7 +230,7 @@ describe.skipIf(chromePath === undefined)(
       // must still apply (they ship in the entry stylesheet).
       expect(
         await view!.evaluate<string>(
-          `getComputedStyle(document.querySelector(".queue-header")).display`,
+          `getComputedStyle(document.querySelector(".queue-toolbar")).display`,
         ),
       ).toBe("flex");
       expect(

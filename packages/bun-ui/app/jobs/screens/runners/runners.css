@@ -33,32 +33,6 @@
   font-size: var(--text-sm);
 }
 
-.runner-screen {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-.runner-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
-.runner-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-2) var(--space-3);
-  min-width: 0;
-}
-
-.runner-title {
-  overflow-wrap: anywhere;
-}
-
 .runner-badges {
   display: inline-flex;
   flex-wrap: wrap;

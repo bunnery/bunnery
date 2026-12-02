@@ -3,12 +3,13 @@ import { useQuery } from "@tanstack/react-query";
 import { useDeferredValue, useId } from "react";
 import { listRunners, runnerKeys, runnerPath } from "../../api/runners";
 import { Badge } from "../../../kit/components/Badge";
-import { Card } from "../../../kit/components/Card";
+import { PageHeader } from "../../../kit/components/PageHeader";
 import { EmptyState } from "../../../kit/components/EmptyState";
 import { ErrorView } from "../../components/ErrorView";
 import { Pager } from "../../../kit/components/Pager";
 import { Spinner } from "../../../kit/components/Spinner";
 import { Table } from "../../../kit/components/Table";
+import { Toolbar } from "../../../kit/components/Toolbar";
 import { clientWindow } from "../../../kit/components/useClientPage";
 import { useApiClient } from "../../context";
 import { plural } from "../../format";
@@ -121,7 +122,7 @@ export function RunnersListScreen() {
   if (!canList) {
     return (
       <div className="screen">
-        <h1 className="screen-title">Runners</h1>
+        <PageHeader title="Runners" />
         <EmptyState
           title="Nothing to show"
           description="You may not list runners on this API."
@@ -146,10 +147,10 @@ export function RunnersListScreen() {
       className="screen"
       data-testid="runners-list"
     >
-      <h1 className="screen-title">Runners</h1>
-      <Card
-        title="Runners"
-        actions={
+      <PageHeader title="Runners" />
+      <Toolbar
+        label="Runner search"
+        search={
           <div className="search">
             <label
               htmlFor={filterId}
@@ -171,7 +172,8 @@ export function RunnersListScreen() {
             />
           </div>
         }
-      >
+      />
+      <>
         {runners.isPending ? (
           <Spinner
             label="Loading runners"
@@ -250,7 +252,7 @@ export function RunnersListScreen() {
             </p>
           </>
         )}
-      </Card>
+      </>
     </div>
   );
 }

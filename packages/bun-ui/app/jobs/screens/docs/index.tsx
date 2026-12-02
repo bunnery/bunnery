@@ -5,6 +5,7 @@
  */
 import { Card } from "../../../kit/components/Card";
 import { EmptyState } from "../../../kit/components/EmptyState";
+import { PageHeader } from "../../../kit/components/PageHeader";
 import { useMeta } from "../../meta/hooks";
 import { Link } from "../../router";
 
@@ -19,7 +20,7 @@ export function DocsHomeScreen() {
       className="screen"
       data-testid="docs-home"
     >
-      <h1 className="screen-title">API docs</h1>
+      <PageHeader title="API docs" />
       {docs === null ? (
         <EmptyState
           title="No documentation"
