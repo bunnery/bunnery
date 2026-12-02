@@ -1,0 +1,37 @@
+/**
+ * `@kingsleyweb/bun-auth/security`: better-auth beside bun-security and
+ * bun-cache (`docs/plans/bun-auth/README.md` §8).
+ *
+ * - `authOperator(auth)`: `createSecurityApi`'s `authenticate`, the session's
+ *   user as the operator.
+ * - `sessionStepUp(auth, { maxAge, challenge })`: its `stepUp`, a session
+ *   created within `maxAge`.
+ * - `authSignInProfiles(auth)`: better-auth's sign-in routes marked with
+ *   bun-security's profiles, and the attempted username for `identify`.
+ * - `authRateLimitStorage(cache)`: better-auth's own limiter counted on
+ *   bun-cache, for an app without bun-security.
+ *
+ * Bun only. Nothing here imports bun-security or bun-cache at load: each is
+ * required when the function that needs it is called
+ * (`authSignInProfiles` bun-security, `authRateLimitStorage` bun-cache), and
+ * the types are bun-auth's own, shaped as theirs.
+ */
+export { authOperator } from "./operator";
+export type { AuthOperator, AuthOperatorOptions } from "./operator";
+export {
+  authRateLimitStorage,
+  DEFAULT_RATE_LIMIT_NAMESPACE,
+} from "./rateLimit";
+export type {
+  AuthRateLimitStorage,
+  AuthRateLimitStorageOptions,
+} from "./rateLimit";
+export { authSignInProfiles, DEFAULT_SIGN_IN_PROFILES } from "./signIn";
+export type {
+  AuthSignInProfiles,
+  AuthSignInProfilesOptions,
+  SignInIdentity,
+  SignInProfileName,
+} from "./signIn";
+export { sessionStepUp } from "./stepUp";
+export type { SessionStepUp, SessionStepUpOptions } from "./stepUp";

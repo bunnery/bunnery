@@ -169,6 +169,36 @@
       "browser": true,
       "values": ["createAuthClient"],
       "types": ["AuthRoutes"]
+    },
+    {
+      "$comment": "better-auth beside bun-security and bun-cache. Neither is imported at load (each is required when the function needing it is called) and the types are bun-auth's own, so it is checked in a consumer with no optional peer.",
+      "spelling": "@kingsleyweb/bun-auth/security",
+      "values": [
+        "authOperator",
+        "sessionStepUp",
+        "authSignInProfiles",
+        "authRateLimitStorage",
+        "DEFAULT_SIGN_IN_PROFILES",
+        "DEFAULT_RATE_LIMIT_NAMESPACE"
+      ],
+      "types": [
+        "AuthOperator",
+        "AuthOperatorOptions",
+        "SessionStepUp",
+        "SessionStepUpOptions",
+        "AuthSignInProfiles",
+        "AuthSignInProfilesOptions",
+        "SignInIdentity",
+        "SignInProfileName",
+        "AuthRateLimitStorage",
+        "AuthRateLimitStorageOptions"
+      ],
+      "snippet": "import { betterAuth } from \"better-auth\";\nconst auth = betterAuth({ emailAndPassword: { enabled: true } });\nconst authenticate: (req: import(\"@kingsleyweb/bun-common\").BunRequest) => Promise<t.AuthOperator | null> = m.authOperator(auth, { name: (user) => user.email });\nconst stepUp: t.SessionStepUp = m.sessionStepUp(auth, { maxAge: \"10m\", challenge: () => \"/sign-in\" });\nconst options: t.AuthSignInProfilesOptions = { routes: { \"/sign-in/phone-number\": \"login\" } };\nconst profiles: (a: typeof auth, o: t.AuthSignInProfilesOptions) => t.AuthSignInProfiles = m.authSignInProfiles;\nconst storage: (cache: object) => t.AuthRateLimitStorage = m.authRateLimitStorage;\nbetterAuth({ rateLimit: { customStorage: undefined as unknown as t.AuthRateLimitStorage } });\nconst name: t.SignInProfileName | undefined = m.DEFAULT_SIGN_IN_PROFILES[\"/sign-in/email\"];\nexport type _operatorNotAny = Expect<IsAny<t.AuthOperator>>;\nexport const _s = [authenticate, stepUp, options, profiles, storage, name, m.DEFAULT_RATE_LIMIT_NAMESPACE];"
+    },
+    {
+      "spelling": "@kingsleyweb/bun-auth/lib/security",
+      "values": ["authOperator", "authRateLimitStorage"],
+      "types": ["AuthOperator"]
     }
   ]
 }

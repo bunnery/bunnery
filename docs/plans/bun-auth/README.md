@@ -425,20 +425,33 @@ created within `maxAge` of now. A sign-in that needed two factors or a
 passkey creates a new session (assumed from the plugins' flow), so a fresh
 session is a recent proof.
 
-With `factors: ["two-factor", "passkey"]` it also requires that the session
-came from one of them. That needs a field the plugins' hooks write. Whether
-1.7 records it without a custom `databaseHooks.session.create` is
-**assumed unknown**; PR-A4 measures it. `challenge` names the app's
+**`factors` was dropped (the user's decision, 2026-12-02).** The plan
+had `factors: ["two-factor", "passkey"]` also require that the session came
+from one of them, which needs a field the plugins' hooks write. Whether 1.7
+records it without a custom `databaseHooks.session.create` was **assumed
+unknown**; PR-A4 measured it: **it does not** (1.7.27, the `twoFactor`
+plugin: a TOTP sign-in's session has the same fields as a password one,
+E17). So `sessionStepUp` has no `factors` option and step-up rests on
+`maxAge` alone. Adding `factors` later, once better-auth records a factor or
+bun-auth ships a way to record it, is a new optional option: non-breaking.
+The passkey plugin (a separate package) was not measured. `challenge` names the app's
 re-authentication page.
 
 ### 8.3 Sign-in protection on better-auth's routes
 
 `authSignInProfiles(auth)` marks better-auth's sign-in routes with bun-security's
 `securityProfile("login")`:
-- `/sign-in/email`, `/sign-in/username`, the two-factor verify routes as
-  `mfa`, and the email-OTP send as `otp`;
-- `identify()` reads `username` from the body, through `req.webRequest()`
-  ([§4.1](#41-the-body-measured-e5)), so better-auth still gets the body.
+- `/sign-in/email`, `/sign-in/username` and `/sign-in/phone-number` as
+  `login`, the two-factor verify routes as `mfa`, the e-mail and
+  phone-number OTP sends (`/email-otp/send-verification-otp`,
+  `/phone-number/send-otp`) as `otp`, and `/request-password-reset` as
+  `reset` (bun-security's built-in profile, whose presets key on
+  `destination`); each only when the instance serves it (the user's
+  decision, 2026-12-02, for the phone-number and reset routes);
+- `identify()` reads `username` (on `login` and `mfa` routes) or
+  `destination` (on `otp` and `reset` routes) from the body, through
+  `req.webRequest()` ([§4.1](#41-the-body-measured-e5)), so better-auth
+  still gets the body.
 
 **Measured (E13):** better-auth answers a wrong password and a missing
 account alike: `401` with the same body (`INVALID_EMAIL_OR_PASSWORD`) and
@@ -595,7 +608,8 @@ A2 to A8 can run side by side once A1 lands.
 | `withAuth(auth, fetch, options)` | `./serve` |
 | **Added in PR-A1, approved by the user (2026-11-26):** `BunAuthOptions.logger` (any `LoggerLike`; default the router's for `mountAuth`, bun-common's console logger otherwise), the type `AuthInstance` (what bun-auth reads of a `betterAuth()` instance, the constraint of `AuthSession<A>`/`AuthRequest<A>`), the constant `DEFAULT_CLIENT_IP_HEADER` (`"x-bun-auth-client-ip"`, for the app's `ipAddressHeaders`); `requireSession`'s `organization` takes an organization id or `true` (any active one); `AuthRequest`'s `session` and `user` are optional, so a route handler can declare its request as one | `.` |
 | **Added in PR-A1, approved by the user (2026-11-26):** the type `ServeServer` (what `withAuth` needs of the server `Bun.serve` passes: `requestIP`) | `./serve` |
-| `authOperator(auth, options)`, `sessionStepUp(auth, { maxAge, factors?, challenge })`, `authSignInProfiles(auth, options)`, `authRateLimitStorage(cache, options)` | `./security` |
+| `authOperator(auth, options)`, `sessionStepUp(auth, { maxAge, challenge })` (`factors` dropped, 2026-12-02: better-auth 1.7 records no factor on a session, E17; adding it later is non-breaking), `authSignInProfiles(auth, options)`, `authRateLimitStorage(cache, options)` | `./security` |
+| **Added in PR-A4, approved by the user (2026-12-02):** the types `AuthOperator` (`{ id, name?, sessionId? }`, bun-security's `Operator` shape) and `AuthOperatorOptions` (`name?: (user) => string \| undefined`, default the user's name, else e-mail); `SessionStepUpOptions` (`maxAge`: a bun-common `Duration`; `challenge`) and `SessionStepUp` (bun-security's `StepUpHook` shape); `AuthSignInProfilesOptions` (`basePath?`, `routes?`: path → profile or `false`), `AuthSignInProfiles` (what it returns: `router`, `identify(req)`, `routes`), `SignInIdentity` (`{ username?, destination? }`), `SignInProfileName` (`"login" \| "mfa" \| "otp" \| "reset" \| "signup"`) and the constant `DEFAULT_SIGN_IN_PROFILES`; `AuthRateLimitStorageOptions` (`namespace?`, `expiryMargin?`), `AuthRateLimitStorage` (better-auth's `customStorage`: `consume`) and the constant `DEFAULT_RATE_LIMIT_NAMESPACE` (`"bun-auth-rate-limit"`). `@kingsleyweb/bun-cache` becomes an optional peer (for `authRateLimitStorage`); `./security` imports neither bun-security nor bun-cache at load, so it is checked in a consumer with no optional peer | `./security` |
 | `authorizeJobsApi(auth, rules)`, `authorizeUi(auth, rules)`, `authorizeSecurityApi(auth, rules, { scopes? })`, `roleRules(...)`; type `AuthRule` | `./authorize` |
 | Added in PR-A5, approved by the user (2026-11-26): Entries `./authorize/jobs` (`authorizeJobsApi`; bun-jobs' types), `./authorize/security` (`authorizeSecurityApi`; bun-security's types) and `./authorize/ui` (`authorizeUi`; no peer), each also under `./lib/`, beside the `./authorize` barrel, so each optional peer is scoped to the entry that needs it. `roleRules(grants, { organization? })`. `authorizeSecurityApi` returns `{ authenticate, authorize }`, to spread into `createSecurityApi`'s options: its `authorize` gets the operator, not the request, so it reads the session `authenticate` kept (type `SecurityApiAuth`). Types `AuthRuleOrganization`, `AnyPermission` (`"*"`), `AuthorizeAuth` (what the helpers read of a `betterAuth()` instance), `AuthSubject`, `AuthMembership`, `AuthorizeSecurityApiOptions`, `UiAuthorizer`, `UiAuthorizeDecision`, `UiAuthorizeRequestContext` | `./authorize`, `./authorize/*` |
 | `bunSqlAdapter({ sql \| url, adapter?, prefix? })` | `./sql` |

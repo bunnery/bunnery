@@ -418,3 +418,29 @@ native joins); the schema from empty to a sync with no change, from a drifted
 table, as a dry run, as better-auth's CLI script and with `syncSchema: true`;
 `consumeOne` and a guarded `incrementOne` against eight racers, each with a
 read-then-write negative control.
+
+## E17. Does a session record its second factor? (PR-A4, 1.7.27)
+
+Measured 2026-12-02 on Bun 1.4.5-canary.1+862278db7, better-auth 1.7.27 with
+the `twoFactor` plugin on the memory adapter (a single-file spike: sign up,
+enable TOTP with `/two-factor/enable` and a first `/two-factor/verify-totp`,
+sign in, which answers `{"twoFactorRedirect":true,"twoFactorMethods":["totp"]}`,
+then `/two-factor/verify-totp` with a code from `@better-auth/utils/otp`):
+
+| Session | Fields |
+|---|---|
+| made by the TOTP sign-in (one new row) | `createdAt, expiresAt, id, ipAddress, token, updatedAt, userAgent, userId` |
+| made by a password sign-up, no second factor | the same |
+| `auth.api.getSession()`'s `session` | the same |
+
+The plugin's verify calls `internalAdapter.createSession(userId, dontRememberMe)`
+with nothing about the factor; the user row gains `twoFactorEnabled` only.
+So nothing on a session says it came from a second factor, and
+`sessionStepUp`'s `factors` cannot be checked without the app recording it
+itself (a `databaseHooks.session.create` hook and an extra session field):
+PR-A4 has no `factors` option (dropped, the user's decision of 2026-12-02). The passkey plugin (`@better-auth/passkey`, a
+separate package) was not installed or measured.
+
+`@better-auth/core`'s `BetterAuthRateLimitStorage` is `consume(key, { window, max })`
+in 1.7.0, 1.7.10 and 1.7.27 (the declarations read from each tarball), so
+`authRateLimitStorage` implements that one shape across the peer range.

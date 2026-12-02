@@ -76,10 +76,24 @@ published packages under `packages/`:
   `Bun.serve` by `./serve`'s `withAuth`; `sessionMiddleware`,
   `requireSession` and `getAuthSession` put the session typed from the
   instance on the request. It never changes the app's better-auth
-  configuration, only warns. Being built in PRs A1 to A9 (`./sql`,
-  `./password`, `./security`, `./authorize`, `./client` land as they come).
-  Bun only; bun-common is its one runtime dependency, bun-security and
-  bun-sql optional peers.
+  configuration, only warns. Its other entries:
+  - `./password`: `bunPassword`, better-auth's password hashing on
+    `Bun.password`;
+  - `./sql`: `bunSqlAdapter`, better-auth's database adapter on bun-sql;
+  - `./authorize` (and `/jobs`, `/security`, `/ui`): the `authorize`
+    callbacks of `createJobsApi`, `createSecurityApi` and bun-ui's UIs,
+    decided from the session's roles and organisation memberships
+    (`roleRules`);
+  - `./client`: `createAuthClient`, a typed client for the app's
+    better-auth routes on bun-client (browser-safe);
+  - `./security`: `authOperator` and `sessionStepUp` for
+    `createSecurityApi`, `authSignInProfiles` (better-auth's sign-in routes
+    under bun-security's route profiles) and `authRateLimitStorage`
+    (better-auth's limiter on bun-cache).
+
+  bun-nest's `./auth` puts it on Nest. Bun only; bun-common is its one
+  runtime dependency; bun-security, bun-sql, bun-jobs, bun-client and
+  bun-cache are optional peers, each needed only by the entry that names it.
 
 Each package: `lib/` source, `__tests__/` (bun:test), a `bun check`
 typecheck (`bun run check`), and `bun lint` plus `bun fmt --check` against
