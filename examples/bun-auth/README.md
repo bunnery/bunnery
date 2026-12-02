@@ -2,9 +2,10 @@
 
 Runnable examples for [`@kingsleyweb/bun-auth`](../../packages/bun-auth):
 better-auth on a plain `Bun.serve`, on bun-common's `BunHttpAdapter` and on a
-Nest app (bun-nest's `AuthModule`), the jobs API and UI authorized from its
-session, its database on bun-sql, a typed client generated from the instance,
-and its passwords on `Bun.password`.
+Nest app (bun-nest's `AuthModule`), bun-security's control plane and login
+defences and bun-cache's counters beside it, the jobs API and UI authorized
+from its session, its database on bun-sql, a typed client generated from the
+instance, and its passwords on `Bun.password`.
 
 Each file is a script. Its opening comment says what it shows and how to run
 it; its output narrates what happened, and the `✓` lines are assertions (a
@@ -28,13 +29,13 @@ adapter's socket-free `fetch()`, better-auth's own `handler`, or a server on
 | `01-serve` | `with-auth.ts` — `withAuth` on a real `Bun.serve` (port 0, localhost): sign-up through better-auth's route, the app's own routes reading the session, and the session's `ipAddress` being the socket peer while a client-sent `x-bun-auth-client-ip` is replaced (the negative control, `auth.handler` called directly, records the forged address) |
 | `02-common` | `mount-auth.ts` — `mountAuth` on `BunHttpAdapter` behind `cors()` and `trustProxy: "loopback"`: the preflight answered for the app's origin only, the session recording the forwarded client, `requireSession` answering `401` problem+json without a session and `403` without the `admin` role, then `200`, and `getAuthSession` reading the role with no second lookup |
 | `03-nest` | `auth-module.ts` — a Nest app on bun-nest's `BunHttpAdapter` with `AuthModule.forRoot({ auth })` from `@kingsleyweb/bun-nest/auth` and `AuthGuard` as `APP_GUARD`, run through the adapter's `fetch()`; the app is in `modules/`, one role per file: `401` without a session, `@AllowAnonymous()` on a public route (`@CurrentUser()` `null` there), sign-up through better-auth's own route (answered ahead of the guard), `@CurrentUser()` and `@Session()`, `@RequireRoles("admin")` (`403` for a user, `200` for an admin), and `@InjectAuth()` calling the admin plugin's `listUsers`; the negative control, the same app without the guard, answers `500` where it answered `401` |
+| `04-security` | `control-plane.ts` — bun-security's control plane (`createSecurityApi`) gated by better-auth: `authOperator(auth)` as `authenticate` (`401` signed out, `200` for the owner, `403` for a signed-in user with no operator role) and `sessionStepUp(auth, { maxAge: "10m", challenge })` as `stepUp`: a policy publishes on a new session, an eleven-minute-old one is answered `401 step_up_required` with the challenge's URL, and a fresh sign-in publishes; the negative control, the aged cookie, is still asked to step up |
+| `04-security` | `sign-in-profiles.ts` — `authSignInProfiles(auth)` under `installSecurity`, with better-auth's limiter off: a `login` limit per address and attempted account refuses the third wrong password for one account (`429`) while another account still signs in; the negative control, without `signIn.router`, never refuses |
+| `04-security` | `rate-limit-storage.ts` — `authRateLimitStorage(cache)` as better-auth's `rateLimit.customStorage` on a bun-cache `Cache`: two instances on one cache share the count (the third sign-in is a `429`); the negative control, two caches, counts each alone |
 | `05-authorize` | `jobs-by-role.ts` — `./authorize` on a real `createJobsApi` and `jobsUi()`, with better-auth's admin and organization plugins: `roleRules` granting admins everything, support two actions and acme's owners the queue list; the API answering `401` to nobody, `200` or `403` by role and by action (support may list queues, not workers), acme's owner allowed where a plain member of acme is refused (the negative control), and the UI's page let through for any user a rule names |
 | `06-sql` | `adapter.ts` — `bunSqlAdapter` on SQLite (a temporary file) and on each server engine whose URL is set: a dry run planning better-auth's four tables, `syncSchema` creating them, a second dry run finding nothing to do, and a sign-up, a refused wrong password and a sign-in on the database (drops exactly the tables it created) |
 | `07-client` | `typed-client.ts` — `createAuthClient` against better-auth mounted with `mountAuth` on a real socket (port 0, localhost), typed by `modules/auth.gen.ts`, the route map `bun-client generate --module` builds from this instance's `open-api` document (`modules/auth-openapi.ts`; `bun run gen:client` rewrites it, `bun run check:client` fails while it is stale): sign-up, a wrong password answered as `{ ok: false, status: 401 }`, sign-in, the session read with the admin plugin's `role` typed, sign-out by operation name (`op.signOut`), and a route the instance does not serve refused at compile time; the negative control, a client without the `manifest`, has no operation names |
 | `08-password` | `legacy-rehash.ts` — `bunPassword`: a user better-auth hashed with its own scrypt (which `Bun.password.verify` alone refuses) signing in, a wrong password refused without an `onLegacyHash` call, `rehash()` moving the user to argon2id, and a new user hashed on `Bun.password` from the start |
-
-Coming with the PR that adds its entry (plan §13): `04-security`
-(`./security`, PR-A4).
 
 ## Servers
 

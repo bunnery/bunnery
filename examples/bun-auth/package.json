@@ -3,7 +3,7 @@
   "type": "module",
   "version": "0.0.0",
   "private": true,
-  "description": "Runnable, commented examples for @kingsleyweb/bun-auth: better-auth on Bun.serve, bun-common and Nest, its database on bun-sql and its passwords on Bun.password",
+  "description": "Runnable, commented examples for @kingsleyweb/bun-auth: better-auth on Bun.serve, bun-common and Nest, beside bun-security and bun-cache, its database on bun-sql and its passwords on Bun.password",
   "scripts": {
     "all": "bun run-all.ts",
     "lint": "bun lint",
