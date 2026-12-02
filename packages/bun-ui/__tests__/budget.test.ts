@@ -160,6 +160,60 @@ for (const [ui, budget] of Object.entries(BUNDLE_BUDGETS)) {
   });
 }
 
+/**
+ * The security UI's step-up page (#937), a row of its own: a page opened in
+ * a popup, which loads the entry and then only this chunk (no frame, no
+ * `/meta`, no live stream). It must stay out of the entry, so the rest of
+ * the app never pays for it, and stay small. Found by a sentence only the
+ * page carries. Set 2026-12-02 (Bun 1.4.5-canary.1), about 10% above what
+ * was measured: 8.1 KiB (3.1 KiB gzipped), the page, its wording and its
+ * handler client; the kit's form pieces come from the entry.
+ */
+const STEP_UP_PAGE_BUDGET = {
+  /** The chunk, minified. */
+  chunkBytes: 9 * 1024,
+  /** The chunk, gzipped. */
+  chunkGzipBytes: 3.5 * 1024,
+} as const;
+
+/** A sentence only the step-up page's code carries. */
+const STEP_UP_PAGE_MARKER = "That code isn't right, or it has expired";
+
+const stepUpAssets = await buildAssets({ entry: uiEntry("security") });
+/** The security build's scripts carrying the step-up page's marker. */
+const holdingStepUp = [...stepUpAssets.files.values()].filter(
+  (file) =>
+    file.name.endsWith(".js") &&
+    new TextDecoder().decode(file.body).includes(STEP_UP_PAGE_MARKER),
+);
+
+describe("the security step-up page's chunk", () => {
+  const assets = stepUpAssets;
+  const holding = holdingStepUp;
+
+  it("is one lazy chunk, not in the entry", () => {
+    expect(holding.map((file) => file.name === assets.entry.js)).toEqual([
+      false,
+    ]);
+  });
+
+  it(`stays within ${kib(STEP_UP_PAGE_BUDGET.chunkBytes)} (${kib(STEP_UP_PAGE_BUDGET.chunkGzipBytes)} gzipped)`, () => {
+    const over = holding
+      .map((file) => ({
+        name: file.name,
+        size: file.size,
+        gzip: Bun.gzipSync(file.body).byteLength,
+      }))
+      .filter(
+        (file) =>
+          file.size > STEP_UP_PAGE_BUDGET.chunkBytes ||
+          file.gzip > STEP_UP_PAGE_BUDGET.chunkGzipBytes,
+      )
+      .map((file) => `${file.name}: ${kib(file.size)}, gzip ${kib(file.gzip)}`);
+    expect(over).toEqual([]);
+  });
+});
+
 describe("the budget rows", () => {
   it("name every UI with an app entry (`app/<ui>/main.tsx`)", () => {
     const uis = [

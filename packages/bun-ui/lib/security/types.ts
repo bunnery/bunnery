@@ -25,6 +25,22 @@ export type SecurityUiAuthorize = (
   context: SecurityUiAuthorizeContext,
 ) => unknown;
 
+/**
+ * The step-up page (`<basePath>/step-up`): a page of this UI, without its
+ * frame, that confirms the signed-in operator again (a password, then a code
+ * from an authenticator app) over a step-up handler's HTTP routes, then
+ * tells the window that opened it (`{ type: "bun-security:step-up", ok: true }`)
+ * and closes. bun-auth's `stepUpHandler` serves those routes.
+ */
+export interface SecurityUiStepUpOptions {
+  /**
+   * The step-up handler's base path, on this UI's origin (an absolute path
+   * such as `"/api/auth-step-up"`; a URL is refused). Not under the UI's
+   * `basePath`, whose catch-all would answer it.
+   */
+  endpoint: string;
+}
+
 /** The options every form of `securityUi()` takes. */
 export interface SecurityUiBaseOptions {
   /** Absolute path the UI is mounted at; not under the API's. Default `"/security"`. */
@@ -55,6 +71,11 @@ export interface SecurityUiBaseOptions {
    * the UI in its own page passes it to the mount function instead.
    */
   shell?: UiShell;
+  /**
+   * Serves the step-up page at `<basePath>/step-up` ({@link SecurityUi.stepUpUrl}),
+   * over the step-up handler at `endpoint`. Omitted: no step-up page.
+   */
+  stepUp?: SecurityUiStepUpOptions;
   /** Where the bundle comes from: unset, `dist/` when present else built in memory; `true` always build; `false` require `dist/`. */
   dev?: boolean;
   /** Logger, or anything `resolveLogger` accepts. */
@@ -92,4 +113,9 @@ export interface SecurityUi {
   readonly basePath: string;
   /** The configuration the app is given. */
   readonly config: SecurityUiConfig;
+  /**
+   * The step-up page's path (`"<basePath>/step-up"`), for bun-auth's
+   * `sessionStepUp({ challenge })`; `undefined` without the `stepUp` option.
+   */
+  readonly stepUpUrl: string | undefined;
 }

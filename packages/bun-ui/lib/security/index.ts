@@ -17,6 +17,7 @@ export type {
   SecurityUiAuthorizeContext,
   SecurityUiBaseOptions,
   SecurityUiOptions,
+  SecurityUiStepUpOptions,
   SecurityUiUrlOptions,
 } from "./types";
 export type { SecurityUiConfig } from "./browser/config";

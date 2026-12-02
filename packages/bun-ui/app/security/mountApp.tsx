@@ -70,6 +70,8 @@ export function mountConfig(
     layout: configLayout(options),
     shell,
     unauthorized: options.unauthorized ?? null,
+    // The step-up page is served by `securityUi()`'s router, not mounted.
+    stepUp: null,
   };
 }
 

@@ -46,6 +46,7 @@ is read from the API.
 | `api` | — | A `createSecurityApi()` result. Its `basePath`, its CSRF header and whether it has a break-glass account come from it. One of `api` and `apiUrl`. |
 | `apiUrl` | — | The API's base, a path or an absolute `http(s)` URL. A cross-origin one is added to the page's `connect-src`. |
 | `breakGlass` | `false` | With `apiUrl`: whether the API has a break-glass account (with `api`, read from it). The sign-in view offers the break-glass form only when it is true. |
+| `stepUp` | none | `{ endpoint }`: serve the UI's own step-up page at `<basePath>/step-up` (`ui.stepUpUrl`), over a step-up handler on this origin, such as bun-auth's `stepUpHandler()`. `endpoint` is the handler's base path (`"/api/auth-step-up"`), never a URL on another origin, and not under the UI's or the API's `basePath`. See [The step-up page](#the-step-up-page). |
 | `basePath` | `"/security"` | Where the UI is mounted. |
 | `title` | `"Security"` | The page title. |
 | `csrfHeader` | `"x-bun-security-csrf"` | The header every change carries (the API's default). |
@@ -467,6 +468,46 @@ action fails with a "Not confirmed" problem (`step_up_required`) that does
 not show the step-up page's URL. So does an action the API still answers
 `step_up_required` after the page signalled `ok`.
 
+### The step-up page
+
+With `stepUp: { endpoint }`, the UI serves a step-up page of its own at
+`<basePath>/step-up`, given back as `ui.stepUpUrl`. Name it as the API's
+challenge, so the popup above opens it:
+
+```ts
+import { sessionStepUp, stepUpHandler } from "@kingsleyweb/bun-auth/security";
+
+const handler = stepUpHandler(auth); // basePath "/api/auth-step-up"
+const api = createSecurityApi({
+  // ...
+  stepUp: sessionStepUp(auth, { maxAge: "10m", factors: [["password", "totp"]], challenge: "/admin/security/step-up" }),
+  basePath: "/admin/security-api",
+});
+const ui = securityUi({ api, basePath: "/admin/security", stepUp: { endpoint: handler.basePath } });
+// ui.stepUpUrl === "/admin/security/step-up", the challenge above
+app.use(handler.basePath, handler.router);
+app.use(api.basePath, api.router);
+app.use(ui.basePath, ui.router);
+```
+
+The page asks for the operator's password, then, when two-factor sign-in is
+on, the 6-digit code from the authenticator app. It calls the handler at
+`endpoint` (`GET /state`, `POST /password`, `POST /totp`, JSON and the
+browser's cookies); bun-ui takes no dependency on bun-auth or better-auth,
+only on that HTTP contract. Once confirmed, it posts `{ type:
+"bun-security:step-up", ok: true }` to the window that opened it, at its own
+origin, and closes. It posts `ok: false` only when the check cannot be done
+here: no session in this browser, or no authenticator app set up. Opened
+without an opener, it says "Confirmed. You can close this window and go
+back to the change." A wrong password or code, an expired challenge, a
+locked account and too many tries (with the wait, from `Retry-After`) are
+each said in plain words, and **Cancel** just closes the window.
+
+The page is served by the kit's shell behind the UI's own `middleware` and
+`authorize`, under the same CSP (`connect-src 'self'` reaches the handler).
+It has no frame: no nav, no header, no `/meta` and no live stream. Its code
+is a chunk of its own, loaded only on that path.
+
 ## Break-glass sign-in
 
 When the API has a break-glass account, the **Sign in required** view (a
@@ -489,7 +530,8 @@ light and the dark theme; a visible focus indicator on every control the
 Tab key reaches, in document order; and no sideways scroll at 375 px and
 1440 px (a wide table scrolls inside its own labelled region). A dialog
 opens, keeps focus and closes from the keyboard alone, giving focus back to
-what opened it. The flows an operator runs (publishing behind a step-up, a
+what opened it. The step-up page has no frame, so it is checked for one
+`main` and one `h1` but no nav or banner. The flows an operator runs (publishing behind a step-up, a
 draft changed meanwhile, bans, lists, rules and testing a request, a second
 operator's approval, agents, alert channels and rules, paging events while
 they arrive) run end to end in `flows.e2e.test.ts`.

@@ -15,6 +15,11 @@
  *   once, so every step-up is a fresh one.
  * - **Two-person approvals** are on: a dangerous change waits for the other
  *   operator.
+ * - **The UI's step-up page** (`/security/step-up`, #937) runs over a fake
+ *   step-up handler at `/fake-step-up` (`fakeStepUp.ts`), which answers the
+ *   handler's HTTP contract with no better-auth and sets the same `stepped`
+ *   cookie once confirmed. The API names it as its challenge when the host
+ *   is started with `challenge: "ui"`.
  * - **Agents** are served (an ephemeral store is allowed), and **alerts**
  *   deliver in process; `/hook` is a loopback webhook that records what it
  *   receives.
@@ -30,7 +35,9 @@ import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
 import { DEFAULT_ENTRY } from "../../../lib/security/assets";
 import { createSecurityUi } from "../../../lib/security/securityUi";
 import { chromeProfile } from "../../jobs/e2e/profile";
+import type { FakeStepUp } from "./fakeStepUp";
 import { memorySecurityApi } from "../server/helpers";
+import { mountFakeStepUp } from "./fakeStepUp";
 
 /** Where Chrome may be, in search order. */
 const CHROME_CANDIDATES = [
@@ -111,6 +118,8 @@ export interface Host {
   readonly hook: HookCall[];
   /** The step-ups taken so far. */
   readonly stepUps: () => number;
+  /** The fake step-up handler behind the UI's step-up page. */
+  readonly stepUpHandler: FakeStepUp;
   /** Makes the next `count` step-up pages close without confirming, as an operator closing the window does. */
   readonly closeStepUps: (count: number) => void;
   /** The page's console so far. */
@@ -174,6 +183,12 @@ export async function startHost(
   options: {
     /** The viewport sizes, one view each (the first is active). Default 1280 × 900. */
     sizes?: readonly (readonly [number, number])[];
+    /**
+     * The page the API's `401 step_up_required` names: `"host"` (the
+     * default) the host's own `/step-up`, which confirms at once; `"ui"` the
+     * UI's step-up page over the fake handler.
+     */
+    challenge?: "host" | "ui";
   } = {},
 ): Promise<Host> {
   const used = new Set<string>();
@@ -203,7 +218,8 @@ export async function startHost(
         stepUps++;
         return true;
       },
-      challenge: () => "/step-up",
+      challenge: () =>
+        options.challenge === "ui" ? "/security/step-up" : "/step-up",
     },
     agents: { allowEphemeralStore: true, artefacts: { dir: artefacts } },
     alerts: {},
@@ -211,6 +227,8 @@ export async function startHost(
   const hook: HookCall[] = [];
   const app = new BunHttpAdapter(0, { logger: noopLogger });
   app.use(api.basePath, api.router);
+  let origin = "";
+  const stepUpHandler = mountFakeStepUp(app, "/fake-step-up", () => origin);
   app.get("/step-up", (_req, res) => {
     const closes = closing > 0;
     if (closes) closing--;
@@ -246,6 +264,7 @@ export async function startHost(
       api,
       basePath: "/security",
       title: "Security e2e",
+      stepUp: { endpoint: stepUpHandler.endpoint },
       dev: true,
       logger: noopLogger,
     },
@@ -253,7 +272,7 @@ export async function startHost(
   );
   app.use(ui.basePath, ui.router);
   const server = await app.listen(0);
-  const origin = `http://127.0.0.1:${server.port}`;
+  origin = `http://127.0.0.1:${server.port}`;
   const warm = await fetch(`${origin}/security`);
   if (warm.status !== 200) throw new Error(`the shell answered ${warm.status}`);
   const pageConsole: string[] = [];
@@ -326,6 +345,7 @@ export async function startHost(
       view = views[index]!;
     },
     hook,
+    stepUpHandler,
     stepUps: () => stepUps,
     closeStepUps: (count) => {
       closing = count;

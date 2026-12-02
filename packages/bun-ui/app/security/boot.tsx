@@ -1,4 +1,7 @@
-/** Starts the security app: reads the config, applies theme and layout, renders. */
+/**
+ * Starts the security app: reads the config, applies theme and layout,
+ * renders; on the step-up page, that page alone (#937).
+ */
 import type { Root } from "react-dom/client";
 import type { SecurityUiConfig } from "../../lib/security/browser/config.ts";
 import type { SecurityClientOptions } from "./api/client";
@@ -46,6 +49,12 @@ function sessionStore(): Storage | null {
   }
 }
 
+/** Whether `doc` is the step-up page (`page`, with or without a trailing slash). */
+export function isStepUpPage(page: string, doc: Document): boolean {
+  const path = (doc.defaultView?.location.pathname ?? "").replace(/\/+$/, "");
+  return path === page;
+}
+
 /** See the module's description. */
 export function boot(options: BootOptions = {}): BootResult {
   const doc = options.doc ?? document;
@@ -61,6 +70,20 @@ export function boot(options: BootOptions = {}): BootResult {
   applyTheme(initialTheme(config.theme), doc.documentElement);
   applyLayout(config.layout, doc.documentElement);
   doc.title = config.title;
+  const stepUp = config.stepUp;
+  if (stepUp !== null && isStepUpPage(stepUp.page, doc)) {
+    // The step-up page alone, from its own chunk: no frame, no `/meta`, no
+    // live stream (#937).
+    const root = createRoot(container);
+    import("./screens/stepUp/render")
+      .then(({ renderStepUpPage }) => {
+        renderStepUpPage(root, config, stepUp, doc, options.client?.fetch);
+      })
+      .catch((error: unknown) => {
+        container.textContent = `The step-up page could not load: ${error instanceof Error ? error.message : String(error)}`;
+      });
+    return { config, root };
+  }
   const client = createSecurityClient(
     config,
     breakGlassStore(

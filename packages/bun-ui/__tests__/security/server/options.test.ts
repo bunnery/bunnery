@@ -122,6 +122,7 @@ describe("the config", () => {
       },
       unauthorized: null,
       shell: "full",
+      stepUp: null,
     });
     expect(Object.isFrozen(config)).toBe(true);
   });

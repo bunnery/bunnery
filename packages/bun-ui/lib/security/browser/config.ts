@@ -45,4 +45,18 @@ export interface SecurityUiConfig {
   shell: UiShell;
   /** Where an authorization failure sends the browser, or `null` when off. */
   unauthorized: UiUnauthorized | null;
+  /**
+   * The step-up page (the `stepUp` option), or `null` without it, when
+   * `<basePath>/step-up` is the app's not-found like any unknown path.
+   */
+  stepUp: {
+    /**
+     * The step-up handler's base path on this origin, no trailing slash
+     * (`"/api/auth-step-up"`): the page calls `GET <endpoint>/state`,
+     * `POST <endpoint>/password` and `POST <endpoint>/totp`.
+     */
+    endpoint: string;
+    /** The step-up page's path, `"<basePath>/step-up"` (`SecurityUi.stepUpUrl`). */
+    page: string;
+  } | null;
 }

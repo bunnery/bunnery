@@ -360,6 +360,7 @@
         "SecurityUiApiOptions",
         "SecurityUiUrlOptions",
         "SecurityUiBaseOptions",
+        "SecurityUiStepUpOptions",
         "SecurityUiAuthorize",
         "SecurityUiAuthorizeContext",
         "SecurityUiInternals",
@@ -378,7 +379,7 @@
         "UiMountTags",
         "UiMountTagsOptions"
       ],
-      "snippet": "const ui = m.securityUi({ apiUrl: \"/security-api\", basePath: \"/security\" });\nexport type _ui = Expect<IsAny<typeof ui>>;\nexport type _router = Expect<IsAny<typeof ui.router>>;\nconst _basePath: Equal<typeof ui.basePath, string> = true;\nconst _breakGlass: Equal<typeof ui.config.breakGlass, boolean> = true;\nexport type _api = Expect<IsAny<t.SecurityUiApiOptions[\"api\"]>>;"
+      "snippet": "const ui = m.securityUi({ apiUrl: \"/security-api\", basePath: \"/security\" });\nexport type _ui = Expect<IsAny<typeof ui>>;\nexport type _router = Expect<IsAny<typeof ui.router>>;\nconst _basePath: Equal<typeof ui.basePath, string> = true;\nconst _breakGlass: Equal<typeof ui.config.breakGlass, boolean> = true;\nconst _stepUpUrl: Equal<typeof ui.stepUpUrl, string | undefined> = true;\nconst _stepUp: Equal<t.SecurityUiStepUpOptions[\"endpoint\"], string> = true;\nexport type _api = Expect<IsAny<t.SecurityUiApiOptions[\"api\"]>>;"
     },
     {
       "spelling": "@kingsleyweb/bun-ui/lib/security",

@@ -32,5 +32,6 @@ export function readUiConfig(doc: Document = document): SecurityUiConfig {
     ...config.layout,
     density: config.layout?.density ?? DEFAULT_UI_LAYOUT.density,
   };
-  return { ...config, shell, layout };
+  // No `stepUp` (an older server): no step-up page.
+  return { ...config, shell, layout, stepUp: config.stepUp ?? null };
 }
