@@ -1,14 +1,19 @@
 {
-  "$comment": "Import spellings a consumer of @kingsleyweb/bun-nest writes, checked against the packed tarball by `bun scripts/consumer-check.ts packages/bun-nest` from the repo root. Every spelling here worked at some point; removing one hides a regression. An entry's `peers` names the optional peers it legitimately needs: it is checked in a consumer that has them, and every other entry in one that has none.",
+  "$comment": "Import spellings a consumer of @kingsleyweb/bun-nest writes, checked against the packed tarball by `bun scripts/consumer-check.ts packages/bun-nest` from the repo root. Every spelling here worked at some point; removing one hides a regression. An entry's `peers` names the optional peers it legitimately needs: it is checked in a consumer that has them, and every other entry in one that has none. `./auth`'s `consumerLib: [\"DOM\"]` is better-auth's (bun-auth's peer): its declarations name `HeadersInit` and `JsonWebKey`, which Bun's types do not declare globally (see bun-auth's README).",
   "workspaceDependencies": [
     "packages/bun-contract",
     "packages/bun-common",
     "packages/bun-jobs",
     "packages/bun-cache",
     "packages/bun-security",
-    "packages/bun-sql"
+    "packages/bun-sql",
+    "packages/bun-auth"
   ],
-  "consumerDependencies": ["@nestjs/terminus@^12.1.0"],
+  "consumerDependencies": [
+    "@nestjs/terminus@^12.1.0",
+    "better-auth@1.7.27",
+    "@better-auth/core@1.7.27"
+  ],
   "entries": [
     {
       "spelling": "@kingsleyweb/bun-nest",
@@ -372,6 +377,31 @@
       "peers": ["@kingsleyweb/bun-security"],
       "values": ["SecurityModule", "SecurityGuard"],
       "types": ["SecurityModuleOptions"]
+    },
+    {
+      "$comment": "better-auth on a Nest application (bun-auth plan §6). Needs bun-auth, an optional peer, and the app's own better-auth.",
+      "spelling": "@kingsleyweb/bun-nest/auth",
+      "peers": ["@kingsleyweb/bun-auth"],
+      "consumerLib": ["DOM"],
+      "values": [
+        "AuthModule",
+        "AuthGuard",
+        "Session",
+        "CurrentUser",
+        "AllowAnonymous",
+        "RequireRoles",
+        "InjectAuth",
+        "AUTH"
+      ],
+      "types": ["AuthModuleOptions"],
+      "snippet": "import { betterAuth } from \"better-auth\";\nconst auth = betterAuth({ emailAndPassword: { enabled: true } });\nexport type _forRoot = Expect<IsAny<ReturnType<typeof m.AuthModule.forRoot>>>;\nm.AuthModule.forRoot({ auth, global: false, basePath: \"/api/auth\", warn: false });\nconst _options: t.AuthModuleOptions<typeof auth> = { auth };\nexport type _authNotAny = Expect<IsAny<t.AuthModuleOptions<typeof auth>[\"auth\"]>>;\nconst _same: Equal<t.AuthModuleOptions<typeof auth>[\"auth\"], typeof auth> = true;\nm.RequireRoles(\"admin\", \"staff\");\nm.AllowAnonymous();\nm.InjectAuth();\nexport type _guard = Expect<IsAny<m.AuthGuard>>;\nconst _token: symbol = m.AUTH;\nexport const _a = [_options, _same, _token, m.Session, m.CurrentUser];"
+    },
+    {
+      "spelling": "@kingsleyweb/bun-nest/lib/auth",
+      "peers": ["@kingsleyweb/bun-auth"],
+      "consumerLib": ["DOM"],
+      "values": ["AuthModule", "AuthGuard"],
+      "types": ["AuthModuleOptions"]
     },
     {
       "spelling": "@kingsleyweb/bun-nest/lib/security/security.constants",

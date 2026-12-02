@@ -1336,7 +1336,10 @@ in the package `.gitignore`, and `./scripts/**/*` in its `tsconfig.json`
   own declarations name `HeadersInit` and `JsonWebKey`, which Bun's types do
   not declare globally (25 errors inside better-auth with `skipLibCheck` off,
   with or without bun-auth). Use it only for a lib the peer needs in every
-  app, and say so in the package's README.
+  app, and say so in the package's README. An entry takes its own
+  `consumerLib` too, added to that entry's cells alone, for an entry whose
+  optional peer needs the lib: bun-nest's `./auth` (bun-auth, so better-auth)
+  sets `["DOM"]` and its other entries are checked without it.
   bun-common: 92/92 cells OK on TS 6.0 and 5.9, against 34 OK on raw `.ts`.
   bun-ui's jobs entries: 44/44 OK on TS 6.0 (its browser-safe `lib/shared/config` also
   under `browser`), against 28 OK on raw `.ts` (before it became bun-ui).

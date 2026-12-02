@@ -2,6 +2,8 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -701,5 +703,105 @@ describe("runCheck: consumerLib", () => {
     await expect(
       runCheck({ packageDir: dir, work: join(root, "work-bad"), columns }),
     ).rejects.toThrow("consumerLib");
+  });
+});
+
+// An entry's own `consumerLib`: only the entry that reaches the DOM-typed
+// peer gets the lib, so the package's other entries are still checked
+// without it (bun-nest's `./auth` beside its root).
+describe("runCheck: an entry's consumerLib", () => {
+  const root = mkdtempSync(join(tmpdir(), "cc-entry-lib-"));
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
+  const peer = join(root, "peer");
+  writeTree(peer, {
+    "package.json": JSON.stringify({
+      name: "@fixture/dom-peer",
+      version: "1.0.0",
+      type: "module",
+      exports: { ".": { types: "./index.d.ts", default: "./index.js" } },
+    }),
+    "index.js": `export function send() {}\n`,
+    "index.d.ts": `export declare function send(headers: HeadersInit, key: JsonWebKey): void;\n`,
+  });
+  /** A package with a plain root and a `./dom` entry over the DOM-typed peer. */
+  function fixture(dir: string, domEntry: Partial<EntryConfig>): string {
+    writeTree(dir, {
+      "package.json": JSON.stringify({
+        name: "@fixture/split",
+        version: "1.0.0",
+        type: "module",
+        exports: {
+          ".": { types: "./index.d.ts", default: "./index.js" },
+          "./dom": { types: "./dom.d.ts", default: "./dom.js" },
+        },
+        peerDependencies: { "@fixture/dom-peer": "*" },
+      }),
+      "index.js": `export function plain() {}\n`,
+      "index.d.ts": `export declare function plain(): void;\n`,
+      "dom.js": `export { send } from "@fixture/dom-peer";\n`,
+      "dom.d.ts": `export { send } from "@fixture/dom-peer";\n`,
+      "consumer-check.json": JSON.stringify({
+        workspaceDependencies: [peer],
+        entries: [
+          { spelling: "@fixture/split", values: ["plain"] },
+          { spelling: "@fixture/split/dom", values: ["send"], ...domEntry },
+        ],
+      }),
+    });
+    return dir;
+  }
+  const columns = ["bundler/strict"];
+  /** The `lib` each spelling's strict bundler cell was checked with. */
+  function libsOf(work: string): Record<string, string[]> {
+    const dir = join(work, "consumer");
+    const libs: Record<string, string[]> = {};
+    for (const name of readdirSync(dir)) {
+      if (!name.endsWith(".bundler.strict.json")) continue;
+      const tsconfig = JSON.parse(readFileSync(join(dir, name), "utf8")) as {
+        compilerOptions: { lib: string[] };
+        files: string[];
+      };
+      const probe = readFileSync(join(dir, tsconfig.files[0] ?? ""), "utf8");
+      const spelling = /from "([^"]+)"/.exec(probe)?.[1] ?? name;
+      libs[spelling] = tsconfig.compilerOptions.lib;
+    }
+    return libs;
+  }
+
+  it("gives the lib to that entry's cells alone", async () => {
+    const work = join(root, "work-with");
+    const result = await runCheck({
+      packageDir: fixture(join(root, "with"), { consumerLib: ["DOM"] }),
+      work,
+      columns,
+    });
+    expect(result.cells.map((c) => `${c.spelling}:${c.status}`).sort()).toEqual(
+      ["@fixture/split/dom:OK", "@fixture/split:OK"],
+    );
+    expect(libsOf(work)).toEqual({
+      "@fixture/split": ["ESNext"],
+      "@fixture/split/dom": ["ESNext", "DOM"],
+    });
+    expect(failures(result).failed).toEqual([]);
+  }, 180_000);
+
+  it("negative control: without it the entry's strict cell fails inside the peer", async () => {
+    const result = await runCheck({
+      packageDir: fixture(join(root, "without"), {}),
+      work: join(root, "work-without"),
+      columns,
+    });
+    expect(result.cells.map((c) => `${c.spelling}:${c.status}`).sort()).toEqual(
+      ["@fixture/split/dom:LIB-ERRORS", "@fixture/split:OK"],
+    );
+  }, 180_000);
+
+  it("refuses an entry's consumerLib that is not a list of names", async () => {
+    const dir = fixture(join(root, "bad"), {
+      consumerLib: "DOM" as unknown as string[],
+    });
+    await expect(
+      runCheck({ packageDir: dir, work: join(root, "work-bad"), columns }),
+    ).rejects.toThrow("@fixture/split/dom: consumerLib");
   });
 });

@@ -144,6 +144,7 @@ Underneath, routing is
   - [Installing bun-cache is what makes the subpath compile](#installing-bun-cache-is-what-makes-the-subpath-compile)
 - [Throttling](#throttling)
 - [Request defence: `SecurityModule`](#request-defence-securitymodule)
+- [Authentication: `AuthModule`](#authentication-authmodule)
   - [Module options](#module-options)
   - [`@Throttle()` and `@SkipThrottle()`](#throttle-and-skipthrottle)
   - [The guard](#the-guard)
@@ -4710,6 +4711,84 @@ exception answers, an early refusal), not one the adapter's own error
 handling writes on a fresh response (an error in middleware or body
 parsing, outside Nest's exception zone).
 
+## Authentication: `AuthModule`
+
+`@kingsleyweb/bun-nest/auth` puts an app's own
+[better-auth](https://www.better-auth.com) instance on a Nest application
+served by `BunHttpAdapter`, through
+[`@kingsleyweb/bun-auth`](../bun-auth/README.md) (bun-auth plan §6).
+bun-auth is an optional peer, and better-auth the app's own: install both to
+use this subpath. An app that type-checks its dependencies
+(`skipLibCheck: false`) adds `"DOM"` to its `lib`, because better-auth's
+declarations name `HeadersInit` and `JsonWebKey`
+([bun-auth's README](../bun-auth/README.md) says more); the consumer check
+runs `./auth` that way (`consumerLib` on its entries), and bun-nest's other
+entries without it.
+
+```ts
+import { betterAuth } from "better-auth";
+import type { AuthSession } from "@kingsleyweb/bun-auth";
+import { AllowAnonymous, AuthGuard, AuthModule, CurrentUser, InjectAuth, RequireRoles, Session } from "@kingsleyweb/bun-nest/auth";
+
+export const auth = betterAuth({
+  database,
+  emailAndPassword: { enabled: true },
+  onAPIError: { throw: true },
+  advanced: { ipAddress: { ipAddressHeaders: ["x-bun-auth-client-ip"] } },
+});
+type AppSession = AuthSession<typeof auth>;
+
+@Module({
+  imports: [AuthModule.forRoot({ auth })],
+  providers: [{ provide: APP_GUARD, useClass: AuthGuard }],   // or @UseGuards(AuthGuard) per controller
+})
+export class AppModule {}
+
+@Controller()
+export class MeController {
+  constructor(@InjectAuth() private readonly betterAuth: typeof auth) {}
+
+  @Get("me") me(@CurrentUser() user: AppSession["user"]) { return user; }
+  @Get("session") session(@Session() found: AppSession) { return found.session; }
+  @Get("admin") @RequireRoles("admin") admin() { return "ok"; }
+  @Get("health") @AllowAnonymous() health() { return "up"; }
+}
+```
+
+- **`AuthModule.forRoot({ auth, global? })`** mounts better-auth on its base
+  path with bun-auth's `mountAuth`, on the adapter's router while Nest builds
+  the application. It runs ahead of Nest's body parsers, middleware, guards
+  and routes, with the body and the client's address handed over intact.
+  bun-auth's options (`basePath`, `clientIpHeader`, `warn`, `logger`) are
+  passed on to it. The module provides the instance as `AUTH`
+  (`@InjectAuth()`), and is global unless `global: false`. It never changes
+  the instance's configuration. An application served by another adapter is
+  refused with a `ConfigError` while it is created.
+- **`AuthGuard`** looks the session up once per request with better-auth's
+  `getSession`. It answers `401` (`UnauthorizedException`) without a session,
+  and `403` (`ForbiddenException`) when `@RequireRoles(...)` is on the handler
+  or its controller and the user has none of the roles. The handler's roles
+  win. Roles are better-auth admin plugin's `user.role`: one, or several
+  separated by commas. Apply it per controller with `@UseGuards(AuthGuard)`,
+  or on every route as `APP_GUARD`, with `@AllowAnonymous()` opening a public
+  route. better-auth's own routes need no exemption: they are answered
+  before Nest's guards run.
+- **`@Session()` and `@CurrentUser()`** read the session `AuthGuard` looked
+  up: `{ session, user }` and the user, which you type with
+  `AuthSession<typeof auth>`. On an `@AllowAnonymous()` handler they are
+  `null` without a session. On a handler the guard does not cover they throw
+  (a `500`): a request with no lookup is not the same as one without a
+  session.
+- **Gateways.** The session of a WebSocket connection is the one its
+  handshake carried. It is looked up from the upgrade request as the client
+  connects, once per connection, and bun-common copies its user to the
+  client's `data.user`. `@UseGuards(AuthGuard)` on a gateway refuses its
+  messages without a session, or without a required role, with a
+  `WsException` carrying `{ status, code, message }` (an `exception` event),
+  and `@Session()`/`@CurrentUser()` read the handshake's session there. A
+  global `APP_GUARD` reaches gateways on Nest 12 and not on Nest 11 (Nest's
+  own rule), so guard a gateway explicitly.
+
 ## Exported API
 
 Everything below is exported from the package root; see
@@ -4739,6 +4818,7 @@ Any `lib/` module is importable by path too (`@kingsleyweb/bun-nest/lib/<module>
 | Decorators | `UploadedFile`, `UploadedFiles` (Nest's own) |
 | [Typed clients](#typed-clients-documents-from-controllers) | `Describe`, `DevTypesModule`, `Invalidates`, `gatewayAsyncApi`; types `DevTypesModuleOptions`, `GatewayAsyncApiOptions` |
 | [Request defence](#request-defence-securitymodule) (subpath only) | `SecurityModule`, `SecurityGuard`, `SecurityService`, `SecurityProfile`, `SkipSecurity`, `InjectSecurity`, `SecurityRefusalException`, `BUN_SECURITY`, `BUN_SECURITY_OPTIONS`, `SECURITY_PROFILE_METADATA`, `SKIP_SECURITY_METADATA`, `SECURITY_SELF_TEST_PATH`; types `SecurityModuleOptions`, `SecurityModuleAsyncOptions`, `SecurityModuleSettings`, `SecuritySource`, `SecurityProfileMetadata` |
+| [Authentication](#authentication-authmodule) (subpath only) | `AuthModule`, `AuthGuard`, `Session`, `CurrentUser`, `AllowAnonymous`, `RequireRoles`, `InjectAuth`, `AUTH`; type `AuthModuleOptions` |
 | [Throttling](#throttling) | `BunThrottlerModule`, `BunThrottlerGuard`, `BunThrottlerService`, `BUN_THROTTLER_OPTIONS`, `Throttle`, `SkipThrottle`, `ThrottlerException`, `throttlerMessage`, `seconds`, `minutes`, `hours`, `days`, `weeks`; types `BunThrottlerModuleOptions`, `BunThrottlerModuleConfig`, `BunThrottlerModuleAsyncOptions`, `BunThrottlerOptions`, `BunThrottlerOptionsFactory`, `BunThrottlerLimitDetail`, `BunThrottlerGetTracker`, `BunThrottlerGenerateKey`, `ThrottleDecoratorOptions`, `Resolvable` |
 | [Validation](#validation) | `StandardSchemaPipe`, `SchemaDto`, `StandardValidationPipe`, `ValidationExceptionFilter`, `StandardValidationModule`, `StandardValidationException`, `Validate`, `Validated`, `ValidBody`, `ValidQuery`, `ValidParams`, `ValidHeaders`, `ValidCookies`, `ValidSignedCookies`, `reply`, `ResponseValidationInterceptor`; types `StandardValidationPipeOptions`, `ValidateSchemas` |
 | [Validated gateways](#validated-gateways-validatemessage-emits-typedsocket) | `ValidateMessage`, `Emits`; types `TypedSocket`, `EmitsEventMap`, `EmitsSchemas` |
