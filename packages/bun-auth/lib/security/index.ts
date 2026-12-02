@@ -8,6 +8,9 @@
  *   session created within `maxAge`, and made with `factors` when given.
  * - `sessionFactors()`: the better-auth plugin recording each session's
  *   factors, which `factors` reads.
+ * - `stepUpHandler(auth)`: the routes a step-up page calls to sign the
+ *   signed-in user in again (a password, then a TOTP code) without signing
+ *   the tab that asked out.
  * - `authSignInProfiles(auth)`: better-auth's sign-in routes marked with
  *   bun-security's profiles, and the attempted username for `identify`.
  * - `authRateLimitStorage(cache)`: better-auth's own limiter counted on
@@ -39,3 +42,5 @@ export { sessionFactors } from "./factors";
 export type { AuthFactor, SessionFactorsOptions } from "./factors";
 export { sessionStepUp } from "./stepUp";
 export type { SessionStepUp, SessionStepUpOptions } from "./stepUp";
+export { stepUpHandler } from "./stepUpHandler";
+export type { StepUpHandler, StepUpHandlerOptions } from "./stepUpHandler";

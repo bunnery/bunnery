@@ -491,6 +491,23 @@ factors asked for. A device trusted for two-factor skips the code and
 records `password` alone, so an operator there cannot meet a TOTP
 requirement: don't offer "trust this device" where step-up asks for one.
 
+**A ready-made step-up endpoint (kingsloob1/bun-node#937, decided
+2026-12-02).** With better-auth's two-factor plugin on, a hand-written
+step-up page goes wrong twice: the password step's answer expires the
+session cookie (signing the tab that asked out), and a code verified with
+the session's cookie makes no new session. `stepUpHandler(auth)` is the
+headless half of the fix (the page is bun-ui's security UI's): JSON routes
+that forward none of the session's cookies at the password step, send none
+to better-auth at the code step (`dont_remember` excepted, so a session not
+remembered stays so: measured, left out it became a 7-day one), take the
+e-mail from the session, revoke a session the code made for another user,
+strip `trust_device`, and call better-auth's own routes through
+`auth.handler` (better-auth's rate limiter does not see `auth.api` calls).
+`challenge` takes a plain string, so `sessionStepUp(auth, { maxAge,
+challenge: "/security/step-up" })` points at the UI's page. Password and
+TOTP first; OTP, backup codes, passkeys and `withAuth`/`AuthModule` options
+later.
+
 ### 8.3 Sign-in protection on better-auth's routes
 
 `authSignInProfiles(auth)` marks better-auth's sign-in routes with bun-security's
@@ -667,6 +684,7 @@ A2 to A8 can run side by side once A1 lands.
 | **Added in PR-A4, approved by the user (2026-12-02):** the types `AuthOperator` (`{ id, name?, sessionId? }`, bun-security's `Operator` shape) and `AuthOperatorOptions` (`name?: (user) => string \| undefined`, default the user's name, else e-mail); `SessionStepUpOptions` (`maxAge`: a bun-common `Duration`; `challenge`) and `SessionStepUp` (bun-security's `StepUpHook` shape); `AuthSignInProfilesOptions` (`basePath?`, `routes?`: path → profile or `false`), `AuthSignInProfiles` (what it returns: `router`, `identify(req)`, `routes`), `SignInIdentity` (`{ username?, destination? }`), `SignInProfileName` (`"login" \| "mfa" \| "otp" \| "reset" \| "signup"`) and the constant `DEFAULT_SIGN_IN_PROFILES`; `AuthRateLimitStorageOptions` (`namespace?`, `expiryMargin?`), `AuthRateLimitStorage` (better-auth's `customStorage`: `consume`) and the constant `DEFAULT_RATE_LIMIT_NAMESPACE` (`"bun-auth-rate-limit"`). `@kingsleyweb/bun-cache` becomes an optional peer (for `authRateLimitStorage`); `./security` imports neither bun-security nor bun-cache at load, so it is checked in a consumer with no optional peer | `./security` |
 | **Added for kingsloob1/bun-node#929, named by the user (2026-12-02):** `SessionStepUpOptions.allowImpersonation` (`boolean`, default `false`: a session with `impersonatedBy` set fails `verify`) | `./security` |
 | **Added in PR-A4b, approved by the user (2026-12-02):** `sessionFactors(options?)`, a better-auth plugin with the id `"bun-auth-session-factors"` recording on each new session the factors that made it, in the session field `authFactors` (`string[]`, `input: false`); its option `resolve(ctx)` (better-auth's endpoint context → the factors, or `undefined` for the built-in table) and the type `SessionFactorsOptions`; the type `AuthFactor` (`"password" \| "totp" \| "otp" \| "backup-code" \| "passkey" \| "social" \| "magic-link" \| "email-otp" \| "phone-otp"`); `SessionStepUpOptions.factors` (`readonly (AuthFactor \| readonly AuthFactor[])[]`: any entry passing is enough, an array entry needs all of its factors; fails closed on a session with none; a `ConfigError` without the plugin). `@better-auth/passkey` becomes a devDependency (the passkey tests), not a peer. No `SECOND_FACTORS` constant | `./security` |
+| **Added for kingsloob1/bun-node#937, decided by the user (2026-12-02, [the issue's decision](https://github.com/kingsloob1/bun-node/issues/937#issuecomment-7360205791)):** `stepUpHandler(auth, options?)` returning `{ router, basePath }`, types `StepUpHandler` and `StepUpHandlerOptions` (`basePath`, default `"/api/auth-step-up"`, not at or under better-auth's base path; `revokePrevious`, default `true`; `secondFactor`, `"when-enabled"` (default) or `"required"`; `trustedOrigins`, default better-auth's own; `logger`; and, decided after the build, `clientIpHeader`, `mountAuth`'s option of the same name and default, checked by the same resolver); its routes `GET /state`, `POST /password` `{ password }`, `POST /totp` `{ code }`, problem+json codes `UNAUTHORIZED`, `INVALID_CREDENTIALS`, `INVALID_CODE`, `CHALLENGE_EXPIRED`, `DIFFERENT_USER`, `FORBIDDEN_ORIGIN`, `UNSUPPORTED_MEDIA_TYPE`, `SECOND_FACTOR_NOT_SET_UP`, `TOO_MANY_ATTEMPTS`, `ACCOUNT_LOCKED`, `TOO_MANY_REQUESTS`; `SessionStepUpOptions.challenge` also takes a plain string (no default) | `./security` |
 | `authorizeJobsApi(auth, rules)`, `authorizeUi(auth, rules)`, `authorizeSecurityApi(auth, rules, { scopes? })`, `roleRules(...)`; type `AuthRule` | `./authorize` |
 | Added in PR-A5, approved by the user (2026-11-26): Entries `./authorize/jobs` (`authorizeJobsApi`; bun-jobs' types), `./authorize/security` (`authorizeSecurityApi`; bun-security's types) and `./authorize/ui` (`authorizeUi`; no peer), each also under `./lib/`, beside the `./authorize` barrel, so each optional peer is scoped to the entry that needs it. `roleRules(grants, { organization? })`. `authorizeSecurityApi` returns `{ authenticate, authorize }`, to spread into `createSecurityApi`'s options: its `authorize` gets the operator, not the request, so it reads the session `authenticate` kept (type `SecurityApiAuth`). Types `AuthRuleOrganization`, `AnyPermission` (`"*"`), `AuthorizeAuth` (what the helpers read of a `betterAuth()` instance), `AuthSubject`, `AuthMembership`, `AuthorizeSecurityApiOptions`, `UiAuthorizer`, `UiAuthorizeDecision`, `UiAuthorizeRequestContext` | `./authorize`, `./authorize/*` |
 | `bunSqlAdapter({ sql \| url, adapter?, prefix? })` | `./sql` |

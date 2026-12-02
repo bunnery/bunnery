@@ -29,9 +29,17 @@ export interface SessionStepUpOptions {
   readonly maxAge: Duration;
   /**
    * Where to send the operator to sign in again (a URL), for the `401` the
-   * control plane answers when the session is older. Required.
+   * control plane answers when the session is older: a URL, or a function
+   * answering one per request. Required; there is no default, since the page
+   * is the app's (bun-ui's security UI serves one at `ui.stepUpUrl`, over
+   * `stepUpHandler`'s routes).
+   *
+   * ```ts
+   * challenge: "/security/step-up"
+   * challenge: (req) => `/sign-in?return=${encodeURIComponent(req.originalUrl)}`
+   * ```
    */
-  readonly challenge: (req: BunRequest) => string;
+  readonly challenge: string | ((req: BunRequest) => string);
   /**
    * Whether a session better-auth's admin plugin made to impersonate the
    * operator (`impersonatedBy` set) can pass, by `maxAge` like any other.
@@ -98,6 +106,7 @@ function createdAtMs(value: unknown): number {
  * signed in another way meets the challenge by signing in again with them.
  *
  * ```ts
+ * stepUp: sessionStepUp(auth, { maxAge: "10m", challenge: "/security/step-up" }),
  * stepUp: sessionStepUp(auth, { maxAge: "10m", challenge: (req) => `/sign-in?return=${encodeURIComponent(req.originalUrl)}` }),
  * stepUp: sessionStepUp(auth, { maxAge: "10m", factors: [["password", "totp"], "passkey"], challenge }),
  * ```
@@ -119,12 +128,18 @@ export function sessionStepUp(
       maxAge: options.maxAge,
     });
   }
-  if (typeof options.challenge !== "function") {
+  const given = options.challenge;
+  if (
+    typeof given !== "function" &&
+    (typeof given !== "string" || given.trim() === "")
+  ) {
     throw new ConfigError(
-      `${where}: challenge is required: a function answering the URL where the operator signs in again`,
+      `${where}: challenge is required: the URL where the operator signs in again, or a function answering it`,
     );
   }
-  const { challenge, allowImpersonation = false } = options;
+  const challenge =
+    typeof given === "string" ? () => given : (req: BunRequest) => given(req);
+  const { allowImpersonation = false } = options;
   if (typeof allowImpersonation !== "boolean") {
     throw new ConfigError(`${where}: allowImpersonation must be a boolean`, {
       allowImpersonation,
