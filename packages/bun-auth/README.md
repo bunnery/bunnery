@@ -83,7 +83,7 @@ its `consumer-check.json`).
 | `@kingsleyweb/bun-auth/authorize/ui` | `authorizeUi` for bun-ui's `jobsUi()`, `securityUi()` and `docsUi()` (no optional peer) |
 | `@kingsleyweb/bun-auth/sql` | `bunSqlAdapter`, better-auth's database adapter on bun-sql (an optional peer this entry needs); the types `BunSqlAdapter`, `BunSqlAdapterOptions`, `AuthSchemaChange` |
 | `@kingsleyweb/bun-auth/client` | `createAuthClient`, a typed client for the app's better-auth routes on bun-client (an optional peer this entry needs); the types `AuthClientOptions`, `AuthRoutes`. Browser-safe |
-| `@kingsleyweb/bun-auth/security` | `authOperator`, `sessionStepUp`, `sessionFactors`, `authSignInProfiles`, `authRateLimitStorage`, `DEFAULT_SIGN_IN_PROFILES`, `DEFAULT_RATE_LIMIT_NAMESPACE`; their option and result types. Loads without bun-security and bun-cache: `authSignInProfiles` needs bun-security, `authRateLimitStorage` bun-cache, each required when called |
+| `@kingsleyweb/bun-auth/security` | `authOperator`, `sessionStepUp`, `sessionFactors`, `stepUpHandler`, `authSignInProfiles`, `authRateLimitStorage`, `DEFAULT_SIGN_IN_PROFILES`, `DEFAULT_RATE_LIMIT_NAMESPACE`; their option and result types. Loads without bun-security and bun-cache: `authSignInProfiles` needs bun-security, `authRateLimitStorage` bun-cache, each required when called |
 
 Each is also under `./lib/` (`@kingsleyweb/bun-auth/lib/serve`).
 
@@ -485,7 +485,7 @@ const api = createSecurityApi({
   store,
   authenticate: authOperator(auth),
   owners: [adminUserId],
-  stepUp: sessionStepUp(auth, { maxAge: "10m", challenge: () => "/sign-in?step-up=1" }),
+  stepUp: sessionStepUp(auth, { maxAge: "10m", challenge: "/security/step-up" }),
   signing,
   audit,
   basePath: "/admin/security-api",
@@ -548,27 +548,96 @@ A session never gains a factor: a code verified while signed in makes no new
 session. So a user who signed in with a password alone meets a TOTP
 requirement by signing in again, password then code, at `challenge`'s URL.
 
-**The step-up page.** `challenge`'s URL is the app's own page, usually
-opened in a popup that shares the signed-in tab's cookies, and two
-better-auth behaviours get in the way of a sign-in there with two-factor
-on:
+**The step-up page.** `challenge`'s URL is a page where the operator signs
+in again, usually opened in a popup that shares the signed-in tab's
+cookies. `challenge` is that URL as a string, or a function answering one
+per request; it has no default. bun-ui's security UI serves such a page
+(`securityUi({ stepUp: { endpoint } })`, at `ui.stepUpUrl`), over the
+routes `stepUpHandler(auth)` mounts:
 
-- **Don't forward the password step's cookie expiry.** When a password
-  still needs its code, better-auth answers by expiring the session cookie
-  (and setting its two-factor cookie). Passed on to the browser, that signs
-  the tab that asked out before the code is in: its next request is a
-  `401`, and the change is never retried. Forward only the cookies that are
-  not the session's at that step (`(await auth.$context).authCookies` names
-  them).
-- **Verify the code without the old session's cookie.** Given a session,
-  better-auth checks the code against that session and makes no new one, so
-  the old session stays too old and the step-up never passes. Call
-  `auth.api.verifyTOTP` (or the OTP or backup-code verify) with the session's
-  cookies left out of the request's `Cookie`; its answer sets the new
-  session's cookie, which replaces the old one in the browser.
+```ts
+import { sessionStepUp, stepUpHandler } from "@kingsleyweb/bun-auth/security";
 
-Refuse a different user on that page too, or a step-up can switch the tab to
-someone else.
+const stepUp = stepUpHandler(auth); // basePath "/api/auth-step-up"
+app.use(stepUp.basePath, stepUp.router);
+
+createSecurityApi({
+  // ...
+  stepUp: sessionStepUp(auth, { maxAge: "10m", factors: [["password", "totp"]], challenge: "/security/step-up" }),
+});
+```
+
+| Route (under `basePath`) | Body | Answer |
+|---|---|---|
+| `GET /state` | | `{ user: { id, email, name }, twoFactor, methods }`: who is signed in, and the second factors this handler can verify for them (`["totp"]`, or `[]`) |
+| `POST /password` | `{ password }` | `{ next: "totp", methods }` while a code is due; `{ ok: true }` for a user without two-factor |
+| `POST /totp` | `{ code }` | `{ ok: true }`: the new session's cookie is set |
+
+Refusals are `application/problem+json` (`type: "urn:bun-auth:error:<code>"`):
+
+| Code | Status | When |
+|---|---|---|
+| `UNAUTHORIZED` | 401 | no session: a step-up is for the signed-in user |
+| `INVALID_CREDENTIALS` | 401 | a wrong password |
+| `INVALID_CODE` | 401 | a wrong or expired code |
+| `CHALLENGE_EXPIRED` | 401 | a code with no password step waiting, or one older than two-factor's cookie (10 minutes by default): the password again |
+| `DIFFERENT_USER` | 403 | the code finished another user's sign-in: that session is revoked, nothing is set |
+| `FORBIDDEN_ORIGIN` | 403 | a `POST` without an `Origin`, or from one not trusted |
+| `UNSUPPORTED_MEDIA_TYPE` | 415 | a `POST` that is not `application/json` |
+| `SECOND_FACTOR_NOT_SET_UP` | 422 | `secondFactor: "required"` and the user has no TOTP (the session the password made is revoked), or the user's only second factor is one this handler does not verify yet |
+| `TOO_MANY_ATTEMPTS` | 429 | too many codes for one password step: the password again |
+| `ACCOUNT_LOCKED` | 429 | two-factor's account lockout after too many wrong codes |
+| `TOO_MANY_REQUESTS` | 429 | better-auth's rate limiter (`Retry-After` passed on) |
+
+A better-auth answer none of those covers (a `5xx`) goes to the app's error
+handlers. Its options:
+
+| Option | Default | |
+|---|---|---|
+| `basePath` | `"/api/auth-step-up"` | where `router` is mounted; not the root, and not at or under better-auth's base path, which its mount answers whole |
+| `revokePrevious` | `true` | revoke the session the request came with once the new one is made, so the replaced cookie cannot be replayed |
+| `secondFactor` | `"when-enabled"` | for a user without two-factor, `"when-enabled"` completes with the password alone (as a sign-in would; `factors` still decides), `"required"` refuses |
+| `trustedOrigins` | better-auth's own | the origins a `POST` may come from besides the request's own; given, it replaces better-auth's |
+| `clientIpHeader` | `x-bun-auth-client-ip` | the header it sets to the client's address on its calls to better-auth (a client's copy is replaced); `mountAuth`'s option, so give both the same value, the one named in `advanced.ipAddress.ipAddressHeaders` |
+| `logger` | bun-common's console logger | where a better-auth answer it hands to the error handlers is logged |
+
+What it does that a hand-written page has to get right, all measured on
+better-auth 1.7.27 (kingsloob1/bun-node#937):
+
+- **The password step forwards none of the session's cookies.** When a
+  password still needs its code, better-auth answers by expiring the
+  session cookie. Passed on, that signs the tab that asked out before the
+  code is in: its next request is a `401`, and the change is never retried.
+  Only the two-factor cookie is forwarded.
+- **The code goes to better-auth without the session's cookies.** Given a
+  session, better-auth checks the code against it and makes no new one, so
+  the old session stays too old. Without them it makes a new session
+  (`password` and `totp` with `sessionFactors()`), whose cookie replaces the
+  old one; the old session is revoked (`revokePrevious`). The
+  `dont_remember` cookie does go, so a session signed in without "remember
+  me" stays a browser-session cookie after the step-up (left out, it became
+  a 7-day one).
+- **The signed-in user only.** The password is checked against the
+  session's own e-mail address (there is no e-mail field), and a code that
+  finishes another user's sign-in (a two-factor cookie they left in the
+  browser) is refused, its session revoked.
+- **No device trust.** `trust_device` is neither sent nor set: a trusted
+  device skips the code, and its session would record `password` alone.
+- **better-auth's own routes.** It calls `/sign-in/email` and
+  `/two-factor/verify-totp` through `auth.handler`, so better-auth's rate
+  limiter (which `auth.api` calls skip), its origin check, its hooks and
+  `sessionFactors()` apply as to any sign-in. The client's address goes in
+  the `clientIpHeader` header, as `mountAuth` sends it, so the limiter
+  counts each client's attempts apart; with a header of the app's own,
+  give it to both (set on `mountAuth` alone, every step-up shares one
+  limit).
+- **Login CSRF.** A `POST` must be JSON, from the request's own origin or a
+  trusted one.
+
+Password and TOTP only, for now: OTP, backup codes and passkeys have no
+route yet, and neither `./serve`'s `withAuth` nor bun-nest's `AuthModule`
+mounts it: under Nest, mount the router on bun-nest's adapter,
+`app.getHttpAdapter().use(stepUp.basePath, stepUp.router)`.
 
 > **A device trusted for two-factor skips the code.** better-auth's
 > `trustDevice` lets a later sign-in on that device pass with the password
