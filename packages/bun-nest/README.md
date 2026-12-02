@@ -4839,6 +4839,7 @@ programs that assert what they show. The ones closest to this package:
 | [`examples/bun-jobs`](https://github.com/kingsloob1/bun-node/tree/develop/examples/bun-jobs) | Background work: queues, workers, scheduling, flow control, failures, the runner, every driver, integrations, plus option tours |
 | [`examples/bun-cache`](https://github.com/kingsloob1/bun-node/tree/develop/examples/bun-cache) | bun-cache's caches and drivers |
 | [`examples/bun-ui`](https://github.com/kingsloob1/bun-node/tree/develop/examples/bun-ui) | The jobs UI and the docs viewer |
+| [`examples/bun-auth`](https://github.com/kingsloob1/bun-node/tree/develop/examples/bun-auth) | better-auth through bun-auth; its `03-nest` is this package's [`AuthModule`](#authentication-authmodule), `AuthGuard` and decorators on a Nest app |
 
 [`examples/README.md`](https://github.com/kingsloob1/bun-node/blob/develop/examples/README.md)
 describes the conventions they share.
