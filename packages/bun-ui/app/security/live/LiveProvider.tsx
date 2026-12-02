@@ -10,6 +10,16 @@
  * scope's `events` (U3's events list, U2's activity feed) and `overview`
  * (U2's traffic chart) topics while they are mounted (`useLiveTopic`);
  * those messages never invalidate a query.
+ *
+ * The stream reads its own answers (the client's `failures` middleware
+ * leaves `GET /live` alone): a 429 (after its `Retry-After`), a 5xx or a
+ * lost connection reconnects, with backoff; a 401 or 403 ends it.
+ *
+ * A page the browser hides (`pagehide`, as it goes into the back/forward
+ * cache or away) gives its stream back at once, and with it the operator's
+ * live session on the API (an operator holds at most 5); a page restored
+ * from that cache (`pageshow` with `persisted`) opens it again, resuming
+ * after the last event it saw (`Last-Event-ID`).
  */
 import type { ClientMiddleware } from "@kingsleyweb/bun-client";
 import type { ReactNode } from "react";
@@ -159,32 +169,70 @@ export function LiveProvider({ scope, children }: LiveProviderProps) {
         set("live");
       } else if (response.status === 401 || response.status === 403) {
         set("refused", `the API answered ${response.status}`);
+      } else {
+        // A 429 or a 5xx: bun-client's `sse` waits and reconnects.
+        set("reconnecting", `the API answered ${response.status}`);
       }
       return response;
     };
-    const stream = sse(api.client, "GET /live", {
-      query: { topics: key.split(",") },
-      reconnect: { initialMs: 1_000, maxMs: 30_000 },
-      fatalStatuses: [401, 403],
-      validate: false,
-      middleware: [watch],
-    });
-    const offs = MESSAGES.map((name) =>
-      stream.on(name, (data: unknown) => {
-        if (CHANGES.has(name)) invalidate();
-        for (const listener of listeners.current.get(name) ?? []) {
-          try {
-            listener(data);
-          } catch {
-            // A screen's listener never breaks the stream.
+    /** Opens a stream for `key`, resuming after `lastEventId` when given; returns it with its closer. */
+    const open = (lastEventId?: string) => {
+      const stream = sse(api.client, "GET /live", {
+        query: { topics: key.split(",") },
+        reconnect: { initialMs: 1_000, maxMs: 30_000 },
+        fatalStatuses: [401, 403],
+        validate: false,
+        middleware: [watch],
+        ...(lastEventId === undefined || lastEventId === ""
+          ? {}
+          : { lastEventId }),
+      });
+      const offs = MESSAGES.map((name) =>
+        stream.on(name, (data: unknown) => {
+          if (CHANGES.has(name)) invalidate();
+          for (const listener of listeners.current.get(name) ?? []) {
+            try {
+              listener(data);
+            } catch {
+              // A screen's listener never breaks the stream.
+            }
           }
-        }
-      }),
-    );
-    stream.closed.catch(() => set("refused"));
+        }),
+      );
+      // A stream closed here (a hidden page, an unmount) ends cleanly; a
+      // refusal (a 401 or 403) rejects.
+      stream.closed.catch(() => set("refused"));
+      return {
+        stream,
+        close: () => {
+          for (const off of offs) off();
+          stream.close();
+        },
+      };
+    };
+    let current: ReturnType<typeof open> | undefined = open();
+    // Hidden: give the stream back now, synchronously, before the browser
+    // freezes the page (a React update would not run first).
+    let resumeFrom = "";
+    const hide = () => {
+      if (current === undefined) return;
+      resumeFrom = current.stream.lastEventId;
+      current.close();
+      current = undefined;
+      connected = false;
+      set("connecting");
+    };
+    const show = (event: PageTransitionEvent) => {
+      if (!event.persisted || current !== undefined) return;
+      current = open(resumeFrom);
+    };
+    addEventListener("pagehide", hide);
+    addEventListener("pageshow", show);
     return () => {
-      for (const off of offs) off();
-      stream.close();
+      removeEventListener("pagehide", hide);
+      removeEventListener("pageshow", show);
+      current?.close();
+      current = undefined;
       if (timer !== undefined) clearTimeout(timer);
     };
   }, [api, queryClient, key, disabled]);

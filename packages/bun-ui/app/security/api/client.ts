@@ -3,7 +3,8 @@
  * generated route map (`routes.gen.ts`, `bun run gen:client`), through one
  * `fetch` that adds what every call needs — the CSRF header on a mutation,
  * the break-glass token while a session lasts (and forgets it on a `401`) —
- * and turns every failure into this app's {@link ApiError}.
+ * and turns every failure into this app's {@link ApiError} (except the live
+ * stream's, which bun-client's `sse` reads to decide whether to reconnect).
  */
 import type { Client, ClientMiddleware } from "@kingsleyweb/bun-client";
 import type { SecurityUiConfig } from "../../../lib/security/browser/config.ts";
@@ -78,8 +79,14 @@ export function createSecurityClient(
     }
     return response;
   };
-  /** Every failed answer becomes an `ApiError`, thrown. */
-  const failures: ClientMiddleware = async (_ctx, next) => {
+  /**
+   * Every failed answer becomes an `ApiError`, thrown: except the live
+   * stream's (`GET /live`), which bun-client's `sse` reads itself, so a 429
+   * (honouring `Retry-After`), a 5xx or a lost connection reconnects and
+   * only its `fatalStatuses` end it.
+   */
+  const failures: ClientMiddleware = async (ctx, next) => {
+    if (ctx.key === "GET /live") return next();
     let response: Response;
     try {
       response = await next();
