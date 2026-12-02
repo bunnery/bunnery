@@ -444,3 +444,62 @@ separate package) was not installed or measured.
 `@better-auth/core`'s `BetterAuthRateLimitStorage` is `consume(key, { window, max })`
 in 1.7.0, 1.7.10 and 1.7.27 (the declarations read from each tarball), so
 `authRateLimitStorage` implements that one shape across the peer range.
+
+## E18. Recording a session's factors with a plugin (PR-A4b, 1.7.8 and 1.7.27)
+
+Measured 2026-12-02 on Bun 1.4.5-canary.1+862278db7. better-auth,
+`@better-auth/core` and `@better-auth/passkey` were installed at 1.7.8 and
+at 1.7.27, each into an empty directory, on the memory adapter. A candidate
+plugin was run through every flow below on both versions, and gave the same
+results line for line. The plugin declares a session field through
+`schema` (`input: false`, `required: false`, no `defaultValue`, because
+`createSession` spreads defaults after the fields it carries over) and
+returns `{ data: { authFactors } }` from `init()`'s
+`databaseHooks.session.create.before`. Returning `data` works on both
+versions. PR-A4b's tests (`__tests__/security/factors.test.ts`) repeat every
+row against the lock's 1.7.27.
+
+| Flow | The `session.create` calls the hook saw (`ctx.path`) | Final session's value |
+|---|---|---|
+| sign-up (autoSignIn), sign-in by e-mail or username | `/sign-up/email`, `/sign-in/email`, `/sign-in/username` | `password` |
+| `/two-factor/enable` (TOTP) | none: the session is rotated only by the first verify | unchanged |
+| the first `/two-factor/verify-totp` while signed in | `/two-factor/verify-totp`, with a session on the request, carrying the old row's `"password"` (a rotation) | `totp` |
+| a sign-in finished with TOTP, OTP or a backup code | `/sign-in/email` (an interim session, deleted in the same request by two-factor's after-hook), then `/two-factor/verify-*` with no session on the request | `password` and the second factor |
+| a sign-in on a device trusted for two-factor | `/sign-in/email`, kept | `password` |
+| `/two-factor/verify-totp` again on a signed-in session | none: 200 with the same session | unchanged |
+| `/passkey/verify-registration` with `createSession: true` (signed in) | `/passkey/verify-registration` | nothing |
+| `/passkey/verify-authentication` (a software authenticator: ES256, "none" attestation) | `/passkey/verify-authentication` | `passkey` |
+| Google's code flow, `/sign-in/social` with an ID token, a generic OAuth provider | `/callback/:id` (the route pattern, not `/callback/google`), `/sign-in/social`; generic OAuth registers its providers with the core routes (1.7 has no `/oauth2/callback/`) | `social` |
+| magic link, e-mail OTP, phone-number SMS code | `/magic-link/verify`, `/sign-in/email-otp`, `/phone-number/verify` | `magic-link`, `email-otp`, `phone-otp` |
+| verify-email with `autoSignInAfterVerification` | `/verify-email` | nothing (the user's decision: it fails closed) |
+| anonymous, admin impersonation | `/sign-in/anonymous`, `/admin/impersonate-user` | nothing |
+| change-password with `revokeOtherSessions` | `/change-password` | `password` |
+| `/two-factor/disable` | `/two-factor/disable`, carrying the old row's `"totp"` (a rotation) | nothing |
+| `internalAdapter.createSession()` outside a request | `ctx` is `null` | nothing |
+
+Only `/sign-in/email`, `/sign-in/username` and `/sign-in/phone-number` start a
+two-factor challenge in 1.7.8 and 1.7.27 (the two-factor plugin's
+`signInPaths`), all three password sign-ins, so a session a verify creates
+with no session on the request was made by a password and the code.
+
+**Nobody else sets or keeps the field.** Same on both versions, with the field
+as `string` and as `string[]`:
+- In the sign-up or sign-in body it is ignored.
+- A client's `/update-session` answers 400 `FIELD_NOT_ALLOWED`, and so does `auth.api.updateSession` on the server.
+- A refresh (`updateAge: 0`) moves `expiresAt` and keeps `createdAt` and the field.
+- The cookie cache carries the field, and a tampered cache cookie is not accepted.
+
+**Through `./sql`.** Tables were made without the plugin. With the plugin
+added, `syncSchema`'s dry run plans one `add-column` (`session.authFactors`),
+and a second sync plans nothing. A password sign-in and a TOTP sign-in store
+and read back `["password"]` and `["password", "totp"]`. Measured on SQLite,
+Postgres, MySQL and MariaDB (`__tests__/sql/factors.test.ts`).
+better-auth's adapter conformance kit (`@better-auth/test-utils` 1.7.27) then
+ran with the plugin added to every one of its configurations, through a
+temporary `overrideBetterAuthOptions` in `__tests__/sql/conformance.ts`, not
+committed. All 31 configurations' session tables had the column, and all
+1872 cases passed (468 on each engine).
+
+**Not measured:** one-tap, SIWE, device authorization, multi-session,
+secondary-storage sessions, and better-auth's other adapters (Kysely, Prisma,
+Drizzle, Mongo).

@@ -425,8 +425,8 @@ Q13.
 `sessionStepUp(auth, { maxAge: "10m", challenge: (req) => url })` is
 `createSecurityApi`'s `StepUpHook`. `verify` holds when the session was
 created within `maxAge` of now. A sign-in that needed two factors or a
-passkey creates a new session (assumed from the plugins' flow), so a fresh
-session is a recent proof.
+passkey creates a new session (measured, E18), so a fresh session is a
+recent proof.
 
 **An impersonation session does not pass by default**
 (kingsloob1/bun-node#929). The admin plugin's `/admin/impersonate-user`
@@ -438,17 +438,47 @@ passes a step-up as the admin. `allowImpersonation: true` (named by the
 user, 2026-12-02) lets an impersonation session pass by `maxAge` like any
 other.
 
-**`factors` was dropped (the user's decision, 2026-12-02).** The plan
+**`factors` was dropped from PR-A4 (the user's decision, 2026-12-02).** The plan
 had `factors: ["two-factor", "passkey"]` also require that the session came
 from one of them, which needs a field the plugins' hooks write. Whether 1.7
 records it without a custom `databaseHooks.session.create` was **assumed
 unknown**; PR-A4 measured it: **it does not** (1.7.27, the `twoFactor`
 plugin: a TOTP sign-in's session has the same fields as a password one,
-E17). So `sessionStepUp` has no `factors` option and step-up rests on
-`maxAge` alone. Adding `factors` later, once better-auth records a factor or
-bun-auth ships a way to record it, is a new optional option: non-breaking.
-The passkey plugin (a separate package) was not measured. `challenge` names the app's
-re-authentication page.
+E17). `challenge` names the app's re-authentication page.
+
+**PR-A4b adds it back, recorded by a plugin (approved by the user,
+2026-12-02).** `sessionFactors()` is a better-auth plugin the app adds to its
+own `plugins` (bun-auth never changes the app's configuration). It declares
+the session field `authFactors` (a string array, `input: false`) and fills it
+from `databaseHooks.session.create.before`, by the endpoint that creates the
+session, measured flow by flow on 1.7.8 and 1.7.27 (E18):
+
+| Sign-in | Recorded |
+|---|---|
+| e-mail, username or phone-number password; sign-up; change-password with `revokeOtherSessions` | `password` |
+| a password sign-in finished by `/two-factor/verify-totp`, `-otp` or `-backup-code` (the interim session is deleted; the verify creates the final one) | `password` and `totp`, `otp` or `backup-code` |
+| the first TOTP verify while signed in, which turns two-factor on (a rotation) | `totp` |
+| `@better-auth/passkey`'s `/passkey/verify-authentication` | `passkey` |
+| a social or generic OAuth provider's `/callback/:id`, `/sign-in/social` with an ID token | `social` |
+| `/magic-link/verify`, `/sign-in/email-otp`, `/phone-number/verify` | `magic-link`, `email-otp`, `phone-otp` |
+| verify-email's automatic sign-in, anonymous, admin impersonation, a passkey registration with `createSession`, two-factor's disable, `createSession` outside a request | nothing |
+
+The hook always writes the field: a rotation hands the old row's fields to
+it, and they would otherwise sit on a session whose `createdAt` is new. An
+app's own endpoint is mapped with `resolve(ctx)`. The field cannot be set by
+a client (`/update-session` and `auth.api.updateSession` answer
+`FIELD_NOT_ALLOWED`) and survives a refresh (E18).
+
+`sessionStepUp(auth, { maxAge, challenge, factors })` then also requires the
+recorded factors: any one entry passing is enough; a factor (`"passkey"`)
+needs that factor, an array (`["password", "totp"]`) needs all of its
+factors. A session with nothing recorded fails, and `factors` without the
+plugin in `auth.options.plugins` is a `ConfigError` at construction. A
+session never gains a factor (a code verified while signed in makes no new
+session), so the user meets the challenge by signing in again with the
+factors asked for. A device trusted for two-factor skips the code and
+records `password` alone, so an operator there cannot meet a TOTP
+requirement: don't offer "trust this device" where step-up asks for one.
 
 ### 8.3 Sign-in protection on better-auth's routes
 
@@ -605,6 +635,7 @@ The server entries are Bun-only and need none of this.
 | **PR-A7** | `./client`: the generated route map, `createAuthClient`, `check:client`, browser-safety and tree-shaking tests | A1 | ~2 d |
 | **PR-A8** | `scripts/better-auth-matrix.ts` and its columns in CLAUDE.md | A1 | ~1.5 d |
 | **PR-A9** | `examples/bun-auth/` and the playground's sign-in | A2 to A7 | ~3.5 d |
+| **PR-A4b** | `./security`: `sessionFactors()` and `sessionStepUp`'s `factors` (E18), approved by the user 2026-12-02 | A4 | ~1.5 d |
 | | **Total** | | **~24 d** |
 
 A2 to A8 can run side by side once A1 lands.
@@ -621,9 +652,10 @@ A2 to A8 can run side by side once A1 lands.
 | `withAuth(auth, fetch, options)` | `./serve` |
 | **Added in PR-A1, approved by the user (2026-11-26):** `BunAuthOptions.logger` (any `LoggerLike`; default the router's for `mountAuth`, bun-common's console logger otherwise), the type `AuthInstance` (what bun-auth reads of a `betterAuth()` instance, the constraint of `AuthSession<A>`/`AuthRequest<A>`), the constant `DEFAULT_CLIENT_IP_HEADER` (`"x-bun-auth-client-ip"`, for the app's `ipAddressHeaders`); `requireSession`'s `organization` takes an organization id or `true` (any active one); `AuthRequest`'s `session` and `user` are optional, so a route handler can declare its request as one | `.` |
 | **Added in PR-A1, approved by the user (2026-11-26):** the type `ServeServer` (what `withAuth` needs of the server `Bun.serve` passes: `requestIP`) | `./serve` |
-| `authOperator(auth, options)`, `sessionStepUp(auth, { maxAge, challenge })` (`factors` dropped, 2026-12-02: better-auth 1.7 records no factor on a session, E17; adding it later is non-breaking), `authSignInProfiles(auth, options)`, `authRateLimitStorage(cache, options)` | `./security` |
+| `authOperator(auth, options)`, `sessionStepUp(auth, { maxAge, challenge })` (`factors` dropped from PR-A4, 2026-12-02: better-auth 1.7 records no factor on a session, E17; added back by PR-A4b, below), `authSignInProfiles(auth, options)`, `authRateLimitStorage(cache, options)` | `./security` |
 | **Added in PR-A4, approved by the user (2026-12-02):** the types `AuthOperator` (`{ id, name?, sessionId? }`, bun-security's `Operator` shape) and `AuthOperatorOptions` (`name?: (user) => string \| undefined`, default the user's name, else e-mail); `SessionStepUpOptions` (`maxAge`: a bun-common `Duration`; `challenge`) and `SessionStepUp` (bun-security's `StepUpHook` shape); `AuthSignInProfilesOptions` (`basePath?`, `routes?`: path → profile or `false`), `AuthSignInProfiles` (what it returns: `router`, `identify(req)`, `routes`), `SignInIdentity` (`{ username?, destination? }`), `SignInProfileName` (`"login" \| "mfa" \| "otp" \| "reset" \| "signup"`) and the constant `DEFAULT_SIGN_IN_PROFILES`; `AuthRateLimitStorageOptions` (`namespace?`, `expiryMargin?`), `AuthRateLimitStorage` (better-auth's `customStorage`: `consume`) and the constant `DEFAULT_RATE_LIMIT_NAMESPACE` (`"bun-auth-rate-limit"`). `@kingsleyweb/bun-cache` becomes an optional peer (for `authRateLimitStorage`); `./security` imports neither bun-security nor bun-cache at load, so it is checked in a consumer with no optional peer | `./security` |
 | **Added for kingsloob1/bun-node#929, named by the user (2026-12-02):** `SessionStepUpOptions.allowImpersonation` (`boolean`, default `false`: a session with `impersonatedBy` set fails `verify`) | `./security` |
+| **Added in PR-A4b, approved by the user (2026-12-02):** `sessionFactors(options?)`, a better-auth plugin with the id `"bun-auth-session-factors"` recording on each new session the factors that made it, in the session field `authFactors` (`string[]`, `input: false`); its option `resolve(ctx)` (better-auth's endpoint context → the factors, or `undefined` for the built-in table) and the type `SessionFactorsOptions`; the type `AuthFactor` (`"password" \| "totp" \| "otp" \| "backup-code" \| "passkey" \| "social" \| "magic-link" \| "email-otp" \| "phone-otp"`); `SessionStepUpOptions.factors` (`readonly (AuthFactor \| readonly AuthFactor[])[]`: any entry passing is enough, an array entry needs all of its factors; fails closed on a session with none; a `ConfigError` without the plugin). `@better-auth/passkey` becomes a devDependency (the passkey tests), not a peer. No `SECOND_FACTORS` constant | `./security` |
 | `authorizeJobsApi(auth, rules)`, `authorizeUi(auth, rules)`, `authorizeSecurityApi(auth, rules, { scopes? })`, `roleRules(...)`; type `AuthRule` | `./authorize` |
 | Added in PR-A5, approved by the user (2026-11-26): Entries `./authorize/jobs` (`authorizeJobsApi`; bun-jobs' types), `./authorize/security` (`authorizeSecurityApi`; bun-security's types) and `./authorize/ui` (`authorizeUi`; no peer), each also under `./lib/`, beside the `./authorize` barrel, so each optional peer is scoped to the entry that needs it. `roleRules(grants, { organization? })`. `authorizeSecurityApi` returns `{ authenticate, authorize }`, to spread into `createSecurityApi`'s options: its `authorize` gets the operator, not the request, so it reads the session `authenticate` kept (type `SecurityApiAuth`). Types `AuthRuleOrganization`, `AnyPermission` (`"*"`), `AuthorizeAuth` (what the helpers read of a `betterAuth()` instance), `AuthSubject`, `AuthMembership`, `AuthorizeSecurityApiOptions`, `UiAuthorizer`, `UiAuthorizeDecision`, `UiAuthorizeRequestContext` | `./authorize`, `./authorize/*` |
 | `bunSqlAdapter({ sql \| url, adapter?, prefix? })` | `./sql` |

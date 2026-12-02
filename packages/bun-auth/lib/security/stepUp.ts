@@ -1,11 +1,10 @@
 /**
  * `sessionStepUp` (plan §8.2): bun-security's step-up from the better-auth
  * session's age. A sign-in makes a new session, so a session created within
- * `maxAge` is a recent proof of the user's credentials. It cannot ask which
- * factors made the session: better-auth 1.7 records none on it (a TOTP
- * sign-in's session has the same fields as a password one, plan evidence
- * E17), so there is no `factors` option yet; adding one later is
- * non-breaking.
+ * `maxAge` is a recent proof of the user's credentials. With `factors` it
+ * also asks which factors made the session: better-auth 1.7 records none
+ * (E17), so they come from bun-auth's `sessionFactors()` plugin (E18), which
+ * the app adds to its `plugins`; without it `factors` is refused.
  */
 import type { BunRequest, Duration } from "@kingsleyweb/bun-common";
 import { ConfigError } from "@kingsleyweb/bun-common/lib/errors";
@@ -13,6 +12,13 @@ import { toDurationMs } from "@kingsleyweb/bun-common/lib/utils/duration";
 import { assertAuthInstance } from "../options";
 import { resolveSession } from "../session";
 import type { AuthInstance } from "../types";
+import type { AuthFactor } from "./factors";
+import {
+  AUTH_FACTORS,
+  isAuthFactor,
+  recordedFactors,
+  SESSION_FACTORS_PLUGIN_ID,
+} from "./factors";
 
 /** Options for {@link sessionStepUp}. */
 export interface SessionStepUpOptions {
@@ -33,11 +39,24 @@ export interface SessionStepUpOptions {
    * credentials to make it, not the operator's.
    */
   readonly allowImpersonation?: boolean;
+  /**
+   * The factors the session must have been made with, recorded by the
+   * `sessionFactors()` plugin (required in `auth.options.plugins` when this
+   * is set). Any one entry passing is enough: a factor (`"passkey"`) needs
+   * that factor, an array (`["password", "totp"]`) needs all of its factors.
+   * A session with none recorded fails. Default: none asked, the session's
+   * age alone decides.
+   *
+   * ```ts
+   * factors: [["password", "totp"], "passkey"]
+   * ```
+   */
+  readonly factors?: readonly (AuthFactor | readonly AuthFactor[])[];
 }
 
 /** The step-up hook: the shape of bun-security's `StepUpHook`, so it is `createSecurityApi`'s `stepUp` as it is. */
 export interface SessionStepUp {
-  /** Whether the request's session belongs to `operator`, was created within `maxAge`, and (unless `allowImpersonation`) is not an impersonation (`impersonatedBy` set by better-auth's admin plugin). */
+  /** Whether the request's session belongs to `operator`, was created within `maxAge`, is not an impersonation (`impersonatedBy` set by better-auth's admin plugin) unless `allowImpersonation`, and, with `factors`, was made with them. */
   readonly verify: (
     req: BunRequest,
     operator: {
@@ -70,8 +89,14 @@ function createdAtMs(value: unknown): number {
  * fresh (the admin proved their own credentials, not the operator's),
  * unless `allowImpersonation` is `true`.
  *
+ * With `factors`, the session must also have been made with them, as the
+ * `sessionFactors()` plugin recorded. A session cannot gain a factor
+ * (verifying a code while signed in makes no new session), so a user who
+ * signed in another way meets the challenge by signing in again with them.
+ *
  * ```ts
  * stepUp: sessionStepUp(auth, { maxAge: "10m", challenge: (req) => `/sign-in?return=${encodeURIComponent(req.originalUrl)}` }),
+ * stepUp: sessionStepUp(auth, { maxAge: "10m", factors: [["password", "totp"], "passkey"], challenge }),
  * ```
  */
 export function sessionStepUp(
@@ -102,6 +127,7 @@ export function sessionStepUp(
       allowImpersonation,
     });
   }
+  const factors = factorsOption(auth, options.factors, where);
   return {
     async verify(req, operator) {
       const found = await resolveSession(auth, req);
@@ -130,8 +156,54 @@ export function sessionStepUp(
       }
       const created = createdAtMs(session.createdAt);
       if (Number.isNaN(created)) return false;
-      return Date.now() - created <= maxAge;
+      if (Date.now() - created > maxAge) return false;
+      if (factors === undefined) return true;
+      const recorded = recordedFactors(session);
+      if (recorded === null) return false;
+      return factors.some((entry) => entry.every((f) => recorded.has(f)));
     },
     challenge: (req) => challenge(req),
   };
+}
+
+/**
+ * `factors`, checked: each entry as the factors it needs together, or
+ * `undefined` when none are asked. Refuses an empty list or entry, a value
+ * that is not a factor, and an instance without the `sessionFactors()` plugin.
+ */
+function factorsOption(
+  auth: AuthInstance,
+  factors: SessionStepUpOptions["factors"],
+  where: string,
+): (readonly AuthFactor[])[] | undefined {
+  if (factors === undefined) return undefined;
+  if (!Array.isArray(factors) || factors.length === 0) {
+    throw new ConfigError(
+      `${where}: factors must be a non-empty array of factors, or of arrays of factors that are needed together`,
+      { factors },
+    );
+  }
+  const entries = factors.map((entry: unknown) => {
+    const group = Array.isArray(entry) ? (entry as unknown[]) : [entry];
+    if (group.length === 0 || !group.every(isAuthFactor)) {
+      throw new ConfigError(
+        `${where}: factors has ${JSON.stringify(entry)}; each entry is one of ${AUTH_FACTORS.join(", ")}, or a non-empty array of them`,
+        { factors },
+      );
+    }
+    return group;
+  });
+  const plugins = (auth.options as { plugins?: unknown }).plugins;
+  const installed =
+    Array.isArray(plugins) &&
+    plugins.some(
+      (plugin: unknown) =>
+        (plugin as { id?: unknown } | null)?.id === SESSION_FACTORS_PLUGIN_ID,
+    );
+  if (!installed) {
+    throw new ConfigError(
+      `${where}: factors needs the sessionFactors() plugin in the better-auth instance's plugins (from @kingsleyweb/bun-auth/security): better-auth records no factors on a session itself`,
+    );
+  }
+  return entries;
 }

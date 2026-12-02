@@ -10,6 +10,8 @@ import { BunHttpAdapter } from "@kingsleyweb/bun-common";
 import { betterAuth } from "better-auth";
 import type { AuthInstance, AuthRequest, AuthSession } from "../lib";
 import { getAuthSession, mountAuth, requireSession } from "../lib";
+import type { AuthFactor } from "../lib/security";
+import { sessionFactors, sessionStepUp } from "../lib/security";
 import { withAuth } from "../lib/serve";
 import type { AppAuth } from "./helpers";
 
@@ -65,3 +67,30 @@ export const _serve = Bun.serve({
   port: 0,
   fetch: withAuth(plain, () => new Response()),
 });
+
+// sessionFactors() puts its field on the session's type, as a string array…
+const withFactors = betterAuth({
+  emailAndPassword: { enabled: true },
+  plugins: [sessionFactors()],
+});
+export const _factors: Equal<
+  AuthSession<typeof withFactors>["session"]["authFactors"],
+  string[] | null | undefined
+> = true;
+// …and only with the plugin.
+// @ts-expect-error `authFactors` comes only with sessionFactors().
+export type _noFactors = AuthSession<typeof plain>["session"]["authFactors"];
+
+// sessionStepUp's factors takes factors, or arrays of them; nothing else.
+export const _stepUp = sessionStepUp(withFactors, {
+  maxAge: "10m",
+  challenge: () => "/sign-in",
+  factors: [["password", "totp"], "passkey"],
+});
+export const _badFactor = sessionStepUp(withFactors, {
+  maxAge: "10m",
+  challenge: () => "/sign-in",
+  // @ts-expect-error "sms" is not an AuthFactor.
+  factors: ["sms"],
+});
+export const _resolved: AuthFactor[] = ["password"];

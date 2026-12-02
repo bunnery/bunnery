@@ -4,8 +4,10 @@
  *
  * - `authOperator(auth)`: `createSecurityApi`'s `authenticate`, the session's
  *   user as the operator.
- * - `sessionStepUp(auth, { maxAge, challenge })`: its `stepUp`, a session
- *   created within `maxAge`.
+ * - `sessionStepUp(auth, { maxAge, challenge, factors })`: its `stepUp`, a
+ *   session created within `maxAge`, and made with `factors` when given.
+ * - `sessionFactors()`: the better-auth plugin recording each session's
+ *   factors, which `factors` reads.
  * - `authSignInProfiles(auth)`: better-auth's sign-in routes marked with
  *   bun-security's profiles, and the attempted username for `identify`.
  * - `authRateLimitStorage(cache)`: better-auth's own limiter counted on
@@ -33,5 +35,7 @@ export type {
   SignInIdentity,
   SignInProfileName,
 } from "./signIn";
+export { sessionFactors } from "./factors";
+export type { AuthFactor, SessionFactorsOptions } from "./factors";
 export { sessionStepUp } from "./stepUp";
 export type { SessionStepUp, SessionStepUpOptions } from "./stepUp";

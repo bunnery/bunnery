@@ -206,17 +206,17 @@ describe("sessionStepUp", () => {
     expect(answers).toEqual([false, false, false, false]);
   }, 30_000);
 
-  it("refuses a maxAge that is not a positive duration and a missing challenge; has no factors option (better-auth 1.7 records none on a session)", () => {
+  it("refuses a maxAge that is not a positive duration and a missing challenge (factors: factors.test.ts)", () => {
     const { auth } = makeAuthWithDb();
     const challenge = () => REAUTH;
     expect(() =>
       sessionStepUp(auth, {
         maxAge: "10m",
         challenge,
-        // @ts-expect-error -- `factors` was dropped (plan §8.2, E17).
+        // @ts-expect-error -- not a factor (plan §8.2, E18).
         factors: ["two-factor"],
       }),
-    ).not.toThrow();
+    ).toThrow(ConfigError);
     expect(() => sessionStepUp(auth, { maxAge: "0s", challenge })).toThrow(
       ConfigError,
     );

@@ -87,7 +87,8 @@ published packages under `packages/`:
   - `./client`: `createAuthClient`, a typed client for the app's
     better-auth routes on bun-client (browser-safe);
   - `./security`: `authOperator` and `sessionStepUp` for
-    `createSecurityApi`, `authSignInProfiles` (better-auth's sign-in routes
+    `createSecurityApi` (its `factors` read by the session's `authFactors`,
+    which the `sessionFactors()` better-auth plugin records), `authSignInProfiles` (better-auth's sign-in routes
     under bun-security's route profiles) and `authRateLimitStorage`
     (better-auth's limiter on bun-cache).
 
