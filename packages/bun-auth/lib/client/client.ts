@@ -87,9 +87,13 @@ export type AuthClientOptions<
  * plugin: `bun-client generate --module ./auth-openapi.ts --out auth.gen.ts`,
  * where the module's default export resolves
  * `{ openapi: await auth.api.generateOpenAPISchema() }`. Pass the generated
- * `manifest` too: it carries each route's declared statuses (without it
- * every answer but a `2xx` is undeclared) and its operation names
- * (`authClient.op.signInEmail(…)`).
+ * `manifest` too: it carries each route's declared statuses and its
+ * operation names (`authClient.op.signInEmail(…)`). An error status comes
+ * back as `{ ok: false, status, error }`, not thrown. With the manifest, a
+ * status the route does not declare throws bun-client's
+ * `UnexpectedStatusError` (unless `undeclaredStatus: "result"`); without
+ * it, no status is checked and `op` has no operations. `throwOnError: true`
+ * throws `HttpError` on an error status either way.
  *
  * @typeParam R The generated route map; it must be given.
  * @typeParam F As `createClient`'s second type argument.
