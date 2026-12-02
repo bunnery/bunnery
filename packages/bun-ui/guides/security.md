@@ -475,16 +475,19 @@ With `stepUp: { endpoint }`, the UI serves a step-up page of its own at
 challenge, so the popup above opens it:
 
 ```ts
+import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
 import { sessionStepUp, stepUpHandler } from "@kingsleyweb/bun-auth/security";
 
-const handler = stepUpHandler(auth); // basePath "/api/auth-step-up"
+// mountAuth's clientIpHeader (here its default), so better-auth's limiter counts each client apart
+const handler = stepUpHandler(auth, { clientIpHeader: DEFAULT_CLIENT_IP_HEADER }); // basePath "/api/auth-step-up"
+let stepUpPage: string | undefined; // ui.stepUpUrl, once the UI is made from the API
 const api = createSecurityApi({
   // ...
-  stepUp: sessionStepUp(auth, { maxAge: "10m", factors: [["password", "totp"]], challenge: "/admin/security/step-up" }),
+  stepUp: sessionStepUp(auth, { maxAge: "10m", factors: [["password", "totp"]], challenge: () => stepUpPage! }),
   basePath: "/admin/security-api",
 });
 const ui = securityUi({ api, basePath: "/admin/security", stepUp: { endpoint: handler.basePath } });
-// ui.stepUpUrl === "/admin/security/step-up", the challenge above
+stepUpPage = ui.stepUpUrl; // "/admin/security/step-up"
 app.use(handler.basePath, handler.router);
 app.use(api.basePath, api.router);
 app.use(ui.basePath, ui.router);

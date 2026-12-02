@@ -300,9 +300,16 @@ export function createPlaygroundAuth(options: PlaygroundAuthOptions) {
       }
       return { cookie: held.cookie };
     },
-    /** Mounts better-auth's routes at {@link AUTH_BASE} on `app`. */
+    /**
+     * Mounts better-auth's routes at {@link AUTH_BASE} on `app`, with the
+     * client's address in the header better-auth reads (the step-up
+     * handler, `security.ts`, uses the same one).
+     */
     mount(app: BunHttpAdapter): void {
-      mountAuth(app, auth, { basePath: AUTH_BASE });
+      mountAuth(app, auth, {
+        basePath: AUTH_BASE,
+        clientIpHeader: DEFAULT_CLIENT_IP_HEADER,
+      });
     },
     /** Closes the database. */
     async stop(): Promise<void> {

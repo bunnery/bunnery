@@ -506,7 +506,13 @@ strip `trust_device`, and call better-auth's own routes through
 `challenge` takes a plain string, so `sessionStepUp(auth, { maxAge,
 challenge: "/security/step-up" })` points at the UI's page. Password and
 TOTP first; OTP, backup codes, passkeys and `withAuth`/`AuthModule` options
-later.
+later. The playground runs on it (#937's last PR): its hand-written step-up
+on the sign-in page is gone; `security.ts` mounts the handler with
+`mountAuth`'s `clientIpHeader`, `securityUi({ stepUp: { endpoint } })`
+serves the page, and `sessionStepUp`'s `challenge` reads `ui.stepUpUrl`.
+`playground/step-up.e2e.test.ts` drives it in headless Chrome, its negative
+controls the two cookie rules switched off through the handler's
+`@internal` seams.
 
 ### 8.3 Sign-in protection on better-auth's routes
 

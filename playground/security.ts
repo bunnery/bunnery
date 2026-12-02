@@ -15,10 +15,12 @@
  *   (publishing, a role binding, …) needs a session signed in with a
  *   password and a TOTP code (`factors`, from `sessionFactors()`) within
  *   `STEP_UP_MAX_AGE`; any other is answered `401 step_up_required`, and
- *   the UI opens the sign-in page in a popup
- *   (`/playground/sign-in?step-up=1`), where the password and a TOTP code
- *   make a new session and the popup tells the UI so. The tab that asked
- *   stays signed in meanwhile, on its old session, until the code is in.
+ *   the UI opens its own step-up page in a popup (`/security/step-up`,
+ *   `ui.stepUpUrl`), where the password and a TOTP code make a new session
+ *   and the popup tells the UI so. The page calls bun-auth's
+ *   `stepUpHandler` (at `/api/auth-step-up`, on `mountAuth`'s
+ *   client-address header), which keeps the tab that asked signed in on its
+ *   old session until the code is in, then revokes it.
  * - **The UI** at `/security`, built from the source (`dev: true`), in the
  *   playground's theme and layout.
  * - **The services**: `shop` (two instances, two agents) and `accounts` in
@@ -85,9 +87,14 @@ import {
 } from "@kingsleyweb/bun-security/testing";
 import type { Attack } from "@kingsleyweb/bun-security/testing";
 import { securityUi } from "@kingsleyweb/bun-ui/security";
-import { authOperator, sessionStepUp } from "@kingsleyweb/bun-auth/security";
+import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
+import {
+  authOperator,
+  sessionStepUp,
+  stepUpHandler,
+} from "@kingsleyweb/bun-auth/security";
 import { INTERNAL_OPERATORS, OPERATORS, STEP_UP_MAX_AGE } from "./auth";
-import { playgroundUnauthorized, SIGN_IN_PATH, STEP_UP_PARAM } from "./sign-in";
+import { playgroundUnauthorized, SIGN_IN_PATH } from "./sign-in";
 import type {
   SecurityUi,
   SecurityUiOptions,
@@ -426,6 +433,16 @@ export async function mountSecurityDemo(
   // The rollups: without them the hour and day tiers stay empty, and the
   // analytics page's 24-hour range shows this hour alone (#933).
   const maintenance = analyticsMaintenance(store, { interval: "1m" });
+  // The routes the UI's step-up page calls, with the client's address in
+  // the header mountAuth uses (auth.ts), so better-auth's limiter counts
+  // each operator's attempts apart.
+  const stepUpRoutes = stepUpHandler(auth, {
+    clientIpHeader: DEFAULT_CLIENT_IP_HEADER,
+  });
+  app.use(stepUpRoutes.basePath, stepUpRoutes.router);
+  // The challenge is the UI's step-up page, `ui.stepUpUrl`: the UI is made
+  // from this API (below), so the page's address is read when a change asks.
+  let stepUpPage: string | undefined;
   const api = createSecurityApi({
     store,
     // The session's user is the operator; no session is a 401.
@@ -442,7 +459,7 @@ export async function mountSecurityDemo(
     stepUp: sessionStepUp(auth, {
       maxAge: STEP_UP_MAX_AGE,
       factors: [["password", "totp"]],
-      challenge: () => `${SIGN_IN_PATH}?${STEP_UP_PARAM}=1`,
+      challenge: () => stepUpPage!,
     }),
     approvals: "two-person",
     signing: { keyId: "sk_demo", privateKey: bundleKey.privateKey },
@@ -481,10 +498,13 @@ export async function mountSecurityDemo(
     // Closed by default: the shell and the bundle only for a signed-in operator.
     authorize: options.auth.uiAuthorize,
     unauthorized: playgroundUnauthorized,
+    // Its own step-up page, over the handler above.
+    stepUp: { endpoint: stepUpRoutes.basePath },
     logger: options.logger ?? noopLogger,
     ...(options.theme === undefined ? {} : { theme: options.theme }),
     ...(options.layout === undefined ? {} : { layout: options.layout }),
   });
+  stepUpPage = ui.stepUpUrl;
   app.use(ui.basePath, ui.router);
 
   /** A call to the control plane through the adapter's `fetch()`, as one of the seed's internal operators. */
