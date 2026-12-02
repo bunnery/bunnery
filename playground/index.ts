@@ -14,10 +14,11 @@
  * cd playground && bun run dev                    # restart on file changes
  * ```
  *
- * See README.md for what is where. Everything is allowed: this API's
- * `authorize` says yes to every action, the opt-ins (`Add job`, `Edit`)
- * included, so it must never be exposed beyond your machine. It listens on
- * 127.0.0.1 only.
+ * See README.md for what is where. The jobs API, the jobs UI and the docs
+ * viewers are closed until you sign in (`/playground/sign-in`, the seeded
+ * operators in the banner): `admin` may do everything, the opt-ins (`Add job`,
+ * `Edit`) included, so it must never be exposed beyond your machine. It
+ * listens on 127.0.0.1 only.
  */
 import "reflect-metadata";
 import { join } from "node:path";
@@ -62,14 +63,20 @@ import {
 } from "./backend";
 import { mountCacheDemo } from "./cache";
 import { mountChatChannel } from "./chat";
+import {
+  AUTH_BASE,
+  createPlaygroundAuth,
+  OPERATOR_PASSWORD,
+  OPERATORS,
+} from "./auth";
 import { playgroundOpenApi } from "./docs";
 import { startMailer } from "./mailer";
 import { startFlows } from "./flows";
 import { startRunners } from "./runners";
 import {
   mountSignIn,
-  playgroundAuthorize,
   playgroundUnauthorized,
+  SIGN_IN_PATH,
   SIGN_OUT_PATH,
 } from "./sign-in";
 import { startSimulation } from "./simulation";
@@ -139,12 +146,19 @@ const flows = await startFlows({
   logger: noopLogger,
 });
 
+// better-auth through bun-auth (auth.ts): the operators who may use the jobs
+// API, the jobs UI and the docs viewers, by role. Mounted at /api/auth below.
+const playgroundAuth = createPlaygroundAuth({
+  origin: `http://localhost:${port}`,
+});
+await playgroundAuth.seed();
+
 const api = createJobsApi({
   jobs,
   basePath: "/jobs-api",
-  // A real host decides from a session; the playground allows everything,
-  // until you sign out at /playground/sign-out (sign-in.ts): then 401.
-  authorize: playgroundAuthorize,
+  // Closed by default (auth.ts): 401 signed out; `admin` may do everything,
+  // `viewer` only read; any other signed-in user gets 403.
+  authorize: playgroundAuth.jobsApiAuthorize,
   // Every action, the opt-in `jobs.add` and `jobs.update` included.
   actions: [...JOBS_API_ACTIONS],
   // `Add job` accepts any name.
@@ -180,10 +194,10 @@ const ui = jobsUi({
   // which the consumer check runs) leaves one behind, so the playground then
   // served a stale snapshot and hid every UI change made after it.
   dev: true,
-  // Signed out (sign-in.ts), the page is a 401 for the shell and the API:
-  // unauthorized sends the browser to /playground/sign-in instead, with
+  // Signed out, the page is a 401 for the shell and the API: unauthorized
+  // sends the browser to /playground/sign-in instead (sign-in.ts), with
   // returnTo, from the shell (a 303) and from the app (its first refused read).
-  authorize: playgroundAuthorize,
+  authorize: playgroundAuth.uiAuthorize,
   unauthorized: playgroundUnauthorized,
 });
 
@@ -220,8 +234,10 @@ const securityDemo = await mountSecurityDemo(app, {
 // `app.ws(chat.path, chat.checks(), chat.handler(…), chat.options(…))` — at
 // `/playground/chat/:room`.
 mountChatChannel(app);
-// The pretend sign-in for unauthorized: /playground/sign-out, /playground/sign-in.
-mountSignIn(app, ui.basePath);
+// better-auth's routes at /api/auth (auth.ts), and the sign-in page for
+// unauthorized: /playground/sign-in, /playground/sign-out (sign-in.ts).
+playgroundAuth.mount(app);
+mountSignIn(app, ui.basePath, playgroundAuth);
 // A throttled route (bun-common's throttle()): five requests per 30 s per
 // client, with the IETF RateLimit headers, then a 429 with Retry-After.
 app
@@ -351,9 +367,9 @@ app.use(
 // bundles its own React app (nothing from a CDN, a strict self-only CSP),
 // serving each thunk's document itself at <basePath>/document.json. `dev`
 // rebuilds from the source on disk, for the same reason the jobs UI's does.
-// Both share the jobs UI's pretend session (sign-in.ts): signed out, a page
-// answers a 303 to /playground/sign-in, and a refused document read in an open
-// viewer sends the browser there too.
+// Both are authorized as the jobs UI is (auth.ts): signed out, a page answers
+// a 303 to /playground/sign-in, and a refused document read in an open viewer
+// sends the browser there too.
 const apiDocs = docsUi({
   document: openApiDocument,
   basePath: "/playground/api-docs",
@@ -361,7 +377,7 @@ const apiDocs = docsUi({
   ...(theme === undefined ? {} : { theme }),
   ...(layout === undefined ? {} : { layout }),
   dev: true,
-  authorize: playgroundAuthorize,
+  authorize: playgroundAuth.uiAuthorize,
   unauthorized: playgroundUnauthorized,
 });
 const wsDocs = docsUi({
@@ -376,7 +392,7 @@ const wsDocs = docsUi({
   ...(theme === undefined ? {} : { theme }),
   ...(layout === undefined ? {} : { layout }),
   dev: true,
-  authorize: playgroundAuthorize,
+  authorize: playgroundAuth.uiAuthorize,
   unauthorized: playgroundUnauthorized,
 });
 app.use(apiDocs.basePath, apiDocs.router);
@@ -417,7 +433,12 @@ const origin = `http://localhost:${server.port}`;
 // The bursts of jobs for the summoned queues; and the control page's view of
 // every queue's summon status, `GET /summon` read over loopback, so after
 // `listen` (the URL needs the port). A GET needs no CSRF header.
-await summoning.start(jobs, { summonList: `${origin}${api.basePath}/summon` });
+await summoning.start(jobs, {
+  summonList: `${origin}${api.basePath}/summon`,
+  // The API is closed: the board reads as the internal operator (auth.ts),
+  // whose session never leaves this process.
+  summonHeaders: () => playgroundAuth.internalHeaders(),
+});
 securityDemo.start();
 
 console.log(`
@@ -434,6 +455,8 @@ bun-node playground (${playgroundBackend()} driver)
   Shared unit   ${origin}${ui.basePath}/queues/ingest (uploads: ingest, captions, search-index; controller on the ${summoning.sharedUnitHost === "mailer" ? "mailer context, so this API shows it read-only" : "main context"})
   Units/faults  ${origin}${summoning.basePath}
   API           ${origin}${api.basePath}/meta
+  Sign in       ${origin}${SIGN_IN_PATH}  (better-auth at ${origin}${AUTH_BASE}; the jobs UI, its API and the docs viewers need a session)
+${OPERATORS.map((operator) => `                ${operator.email}  password ${OPERATOR_PASSWORD}  (${operator.role}: ${operator.role === "admin" ? "everything" : "read-only"})`).join("\n")}
   Sign out      ${origin}${SIGN_OUT_PATH}  (unauthorized: the UI then sends you to /playground/sign-in?returnTo=…; ${SIGN_OUT_PATH}?stay=1 to sign out from another tab, then click anything in the UI)
   API reference ${origin}/playground/docs  (docsRouter: the adapter's live OpenAPI document + a Redoc page; the chat channel's AsyncAPI document at /playground/docs/asyncapi.json, its viewer at /playground/docs/asyncapi)
   Self-hosted  ${origin}/playground/api-docs  (bun-ui/docs: the same OpenAPI document, bundled viewer, no CDN)  ·  events: ${origin}/playground/ws-docs
@@ -481,6 +504,7 @@ async function shutdown(): Promise<void> {
     await cacheDemo.stop();
     // Closes the API's cache and the dev endpoint, removing its token file.
     await typedClient.stop();
+    await playgroundAuth.stop();
     await api.close();
     await app.close();
     await jobs.close();

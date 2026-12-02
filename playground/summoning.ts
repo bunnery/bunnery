@@ -69,6 +69,12 @@ export interface StartOptions {
    * listens.
    */
   summonList: string;
+  /**
+   * The headers that read carries: the internal operator's session cookie
+   * (`auth.ts`), since the API answers no one signed out. Asked before every
+   * read; nothing a browser can obtain.
+   */
+  summonHeaders: () => Promise<Record<string, string>>;
 }
 
 /** The summoning world. */
@@ -591,10 +597,10 @@ export async function createSummoning(
     providers: [media, obinna, ledger, unbuilt, uploads, ...vaults, replicas],
     basePath: board.basePath,
     mount: (app) => board.mount(app),
-    start: async (jobs, { summonList }) => {
+    start: async (jobs, { summonList, summonHeaders }) => {
       // Before the memory driver's early return: its summon table is empty,
       // and says so, rather than "not attached".
-      board.attach(jobs, summonList, SUMMONED_QUEUES);
+      board.attach(jobs, summonList, SUMMONED_QUEUES, summonHeaders);
       if (summon === undefined) {
         return;
       }

@@ -233,6 +233,9 @@ export class UnitBoard {
   #jobs: BunJobs | undefined;
   /** The management API's `GET /summon` URL, read over loopback; set by {@link attach}. */
   #summonList: string | undefined;
+  /** The headers that read carries (the internal operator's session); set by {@link attach}. */
+  #summonHeaders: () => Promise<Record<string, string>> = () =>
+    Promise.resolve({});
   /** Every queue the `summon` option names: the ones a reset may ask about. */
   #summoned: readonly string[] = [];
 
@@ -519,9 +522,13 @@ export class UnitBoard {
     summonList: string,
     /** Every queue the `summon` option names: those a reset is asked about. */
     summoned: readonly string[],
+    /** The headers the read carries: a credential the API accepts, asked before every read. */
+    summonHeaders: () => Promise<Record<string, string>> = () =>
+      Promise.resolve({}),
   ): void {
     this.#jobs = jobs;
     this.#summonList = summonList;
+    this.#summonHeaders = summonHeaders;
     this.#summoned = [...summoned];
   }
 
@@ -544,7 +551,7 @@ export class UnitBoard {
 
   /**
    * `GET /summon` from the management API, over loopback, as any client would
-   * read it; or the fetch's error, which the page shows instead of the table.
+   * read it, with the credential {@link attach} was given; or the fetch's error, which the page shows instead of the table.
    */
   async summonStatus(): Promise<SummonListView> {
     if (this.#summonList === undefined) {
@@ -552,6 +559,7 @@ export class UnitBoard {
     }
     try {
       const response = await fetch(this.#summonList, {
+        headers: await this.#summonHeaders(),
         signal: AbortSignal.timeout(5_000),
       });
       if (!response.ok) {
