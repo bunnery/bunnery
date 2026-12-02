@@ -26,7 +26,7 @@
  */
 
 /** Page-side: a short description of an element, for a problem line. */
-const DESCRIBE = `(el) => {
+export const DESCRIBE = `(el) => {
   const id = el.id ? "#" + el.id : "";
   const test = el.getAttribute("data-testid") ? "[data-testid=" + el.getAttribute("data-testid") + "]" : "";
   const cls = !id && !test && typeof el.className === "string" && el.className.trim() !== "" ? "." + el.className.trim().split(/\\s+/).slice(0, 2).join(".") : "";
@@ -35,7 +35,7 @@ const DESCRIBE = `(el) => {
 }`;
 
 /** Page-side: whether an element is shown (laid out and not hidden). */
-const VISIBLE = `(el) => {
+export const VISIBLE = `(el) => {
   if (el.closest("[hidden],[aria-hidden=true]")) return false;
   const style = getComputedStyle(el);
   if (style.visibility === "hidden" || style.display === "none") return false;
