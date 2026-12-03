@@ -3,7 +3,13 @@ import { noopLogger } from "@kingsleyweb/bun-common";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { BunJobs, ConfigError, FileDriver, MemoryDriver } from "../lib/index";
 import { readRecurrence } from "../lib/shared/humanTime";
-import { makeJob, makeTmpDir, testNamespace, waitFor } from "./helpers";
+import {
+  FUTURE_YEAR,
+  makeJob,
+  makeTmpDir,
+  testNamespace,
+  waitFor,
+} from "./helpers";
 
 /**
  * Every way there is to create a job and put it on a queue.
@@ -256,7 +262,9 @@ for (const backend of backends) {
           "report",
           {},
           {
-            repeat: { every: "every 2 days from 1 dec 2026 until 31 dec 2026" },
+            repeat: {
+              every: `every 2 days from 1 dec ${FUTURE_YEAR} until 31 dec ${FUTURE_YEAR}`,
+            },
           },
         );
 
@@ -266,8 +274,8 @@ for (const backend of backends) {
           calendarDay(series.startAt),
           calendarDay(series.endAt),
         ];
-        expect(start).toEqual([2026, 12, 1]);
-        expect(end).toEqual([2026, 12, 31]);
+        expect(start).toEqual([FUTURE_YEAR, 12, 1]);
+        expect(end).toEqual([FUTURE_YEAR, 12, 31]);
         // The first occurrence is the start itself, not one interval after it.
         expect(job.runAt).toBe(series.startAt!);
       });
@@ -279,26 +287,28 @@ for (const backend of backends) {
           {
             repeat: {
               every: "1 hour",
-              startAt: "2nd december 2026",
-              endAt: "in 400 days",
+              startAt: `2nd december ${FUTURE_YEAR}`,
+              // Past the start on any day: 2 December next year is at most
+              // 23 months ahead.
+              endAt: "in 800 days",
             },
           },
         );
 
         const series = await seriesOf(job.repeatKey);
         const day = calendarDay(series.startAt);
-        expect(day).toEqual([2026, 12, 2]);
-        expect(series.endAt).toBeGreaterThan(Date.now() + 399 * 86_400_000);
+        expect(day).toEqual([FUTURE_YEAR, 12, 2]);
+        expect(series.endAt).toBeGreaterThan(Date.now() + 799 * 86_400_000);
       });
 
       it("an explicit repeat.startAt wins over a date inside the phrase", async () => {
-        const explicit = new Date(2027, 0, 5).getTime();
+        const explicit = new Date(FUTURE_YEAR + 1, 0, 5).getTime();
         const job = await queue.add(
           "report",
           {},
           {
             repeat: {
-              every: "every 2 weeks starting 1st december 2026",
+              every: `every 2 weeks starting 1st december ${FUTURE_YEAR}`,
               startAt: explicit,
             },
           },
@@ -308,7 +318,9 @@ for (const backend of backends) {
       });
 
       it("re-adding a phrase with a fixed start is the same series", async () => {
-        const repeat = { every: "every 2 weeks starting 1st december 2026" };
+        const repeat = {
+          every: `every 2 weeks starting 1st december ${FUTURE_YEAR}`,
+        };
         const first = await queue.add("report", {}, { repeat });
         const again = await queue.add("report", {}, { repeat });
 
@@ -324,7 +336,9 @@ for (const backend of backends) {
             name: "report",
             data: {},
             opts: {
-              repeat: { every: "every 3 days starting 2nd december 2026" },
+              repeat: {
+                every: `every 3 days starting 2nd december ${FUTURE_YEAR}`,
+              },
             },
           },
         ]);
@@ -332,7 +346,7 @@ for (const backend of backends) {
         const series = await seriesOf(added[1].repeatKey);
         expect(series.every).toBe(3 * 86_400_000);
         const day = calendarDay(series.startAt);
-        expect(day).toEqual([2026, 12, 2]);
+        expect(day).toEqual([FUTURE_YEAR, 12, 2]);
       });
 
       it("refuses a repeat.every it cannot read, naming the option", async () => {
@@ -493,11 +507,14 @@ for (const backend of backends) {
         expect(job.runAt).toBeLessThan(before + 1_260_000);
       });
 
-      it("on('2nd december 2026') reads a date phrase", async () => {
-        const job = await jobs.process("mail").on("2nd december 2026").start();
+      it("on('2nd december <next year>') reads a date phrase", async () => {
+        const job = await jobs
+          .process("mail")
+          .on(`2nd december ${FUTURE_YEAR}`)
+          .start();
 
         const day = calendarDay((await queue.getJob(job.id))?.runAt);
-        expect(day).toEqual([2026, 12, 2]);
+        expect(day).toEqual([FUTURE_YEAR, 12, 2]);
       });
     });
 
@@ -532,27 +549,29 @@ for (const backend of backends) {
         expect((await seriesOf(job.repeatKey)).cron).toBe("*/15 * * * *");
       });
 
-      it("every('every 2 weeks starting 1st december 2026') sets the start", async () => {
+      it("every('every 2 weeks starting 1st december <next year>') sets the start", async () => {
         const job = await jobs
           .schedule("report")
-          .every("every 2 weeks starting 1st december 2026")
+          .every(`every 2 weeks starting 1st december ${FUTURE_YEAR}`)
           .start();
 
         const series = await seriesOf(job.repeatKey);
         expect(series.every).toBe(14 * 86_400_000);
-        expect(calendarDay(series.startAt)).toEqual([2026, 12, 1]);
+        expect(calendarDay(series.startAt)).toEqual([FUTURE_YEAR, 12, 1]);
       });
 
-      it("every('every 2 days from 1 dec 2026 until 31 dec 2026') sets the window", async () => {
+      it("every('every 2 days from 1 dec <next year> until 31 dec <next year>') sets the window", async () => {
         const job = await jobs
           .schedule("report")
-          .every("every 2 days from 1 dec 2026 until 31 dec 2026")
+          .every(
+            `every 2 days from 1 dec ${FUTURE_YEAR} until 31 dec ${FUTURE_YEAR}`,
+          )
           .start();
 
         const series = await seriesOf(job.repeatKey);
         expect(series.every).toBe(2 * 86_400_000);
-        expect(calendarDay(series.startAt)).toEqual([2026, 12, 1]);
-        expect(calendarDay(series.endAt)).toEqual([2026, 12, 31]);
+        expect(calendarDay(series.startAt)).toEqual([FUTURE_YEAR, 12, 1]);
+        expect(calendarDay(series.endAt)).toEqual([FUTURE_YEAR, 12, 31]);
       });
 
       it("every('every day at 9am') is daily from the next 9am", async () => {
@@ -572,10 +591,10 @@ for (const backend of backends) {
       });
 
       it("an explicit startingAt wins over a date inside the phrase", async () => {
-        const explicit = new Date(2027, 0, 5).getTime();
+        const explicit = new Date(FUTURE_YEAR + 1, 0, 5).getTime();
         const job = await jobs
           .run("report")
-          .every("every 2 weeks starting 1st december 2026")
+          .every(`every 2 weeks starting 1st december ${FUTURE_YEAR}`)
           .startingAt(explicit)
           .start();
 
@@ -585,7 +604,9 @@ for (const backend of backends) {
       it("calling every() again replaces the schedule and its dates", async () => {
         const job = await jobs
           .run("report")
-          .every("every 2 days from 1 dec 2026 until 31 dec 2026")
+          .every(
+            `every 2 days from 1 dec ${FUTURE_YEAR} until 31 dec ${FUTURE_YEAR}`,
+          )
           .every(5_000)
           .start();
 
@@ -618,11 +639,11 @@ for (const backend of backends) {
         const job = await jobs
           .run("report")
           .every("1 day")
-          .startingAt("2nd december 2026")
+          .startingAt(`2nd december ${FUTURE_YEAR}`)
           .start();
 
         const day = calendarDay((await seriesOf(job.repeatKey)).startAt);
-        expect(day).toEqual([2026, 12, 2]);
+        expect(day).toEqual([FUTURE_YEAR, 12, 2]);
       });
 
       it("tz, catchUp and immediately", async () => {
@@ -717,7 +738,7 @@ for (const backend of backends) {
           .schedule("report")
           .withOptions({
             data: { list: "weekly" },
-            every: "every 2 weeks starting 1st december 2026",
+            every: `every 2 weeks starting 1st december ${FUTURE_YEAR}`,
             limit: 4,
             priority: 3,
             timeout: "1 minute",
@@ -735,7 +756,7 @@ for (const backend of backends) {
         const series = await seriesOf(job.repeatKey);
         expect(series.every).toBe(14 * 86_400_000);
         expect(series.limit).toBe(4);
-        expect(calendarDay(series.startAt)).toEqual([2026, 12, 1]);
+        expect(calendarDay(series.startAt)).toEqual([FUTURE_YEAR, 12, 1]);
       });
 
       it("in the raw JobOptions names", async () => {
@@ -759,11 +780,14 @@ for (const backend of backends) {
       it("with a date phrase", async () => {
         const job = await jobs
           .process("mail")
-          .withOptions({ on: "2nd december 2026", data: { year: 2026 } })
+          .withOptions({
+            on: `2nd december ${FUTURE_YEAR}`,
+            data: { year: FUTURE_YEAR },
+          })
           .start();
 
         const day = calendarDay((await queue.getJob(job.id))?.runAt);
-        expect(day).toEqual([2026, 12, 2]);
+        expect(day).toEqual([FUTURE_YEAR, 12, 2]);
       });
 
       it("mixed with the chain, the last word winning", async () => {

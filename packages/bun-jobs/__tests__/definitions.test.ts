@@ -1,7 +1,7 @@
 import { noopLogger } from "@kingsleyweb/bun-common";
 import { afterEach, describe, expect, it } from "bun:test";
 import { BunJobs, ConfigError, MemoryDriver } from "../lib/index";
-import { testNamespace, waitFor } from "./helpers";
+import { FUTURE_YEAR, testNamespace, waitFor } from "./helpers";
 
 /**
  * Jobs described by name, so one worker runs all of them.
@@ -205,10 +205,13 @@ describe("saying when in words", () => {
 
     // The case the optional peer exists for: natural language, which a
     // duration grammar cannot do and should not pretend to.
-    const job = await jobs.process("annual").on("2nd december 2026").start();
+    const job = await jobs
+      .process("annual")
+      .on(`2nd december ${FUTURE_YEAR}`)
+      .start();
 
     const at = new Date(job.runAt);
-    expect(at.getFullYear()).toBe(2026);
+    expect(at.getFullYear()).toBe(FUTURE_YEAR);
     expect(at.getMonth()).toBe(11);
     expect(at.getDate()).toBe(2);
     expect(job.state).toBe("delayed");
@@ -237,11 +240,11 @@ describe("saying when in words", () => {
     const job = await jobs
       .schedule("weekly")
       .every("2 weeks")
-      .on("1 january 2027")
+      .on(`1 january ${FUTURE_YEAR + 1}`)
       .start();
 
     expect(job.isRepeat).toBe(true);
-    expect(new Date(job.runAt).getFullYear()).toBe(2027);
+    expect(new Date(job.runAt).getFullYear()).toBe(FUTURE_YEAR + 1);
   }, 15_000);
 });
 
@@ -293,13 +296,16 @@ describe("withOptions", () => {
 
     const dated = await jobs
       .process("annual")
-      .withOptions({ on: "2nd december 2026", data: { year: 2026 } })
+      .withOptions({
+        on: `2nd december ${FUTURE_YEAR}`,
+        data: { year: FUTURE_YEAR },
+      })
       .start();
     const at = new Date(dated.runAt);
-    expect(at.getFullYear()).toBe(2026);
+    expect(at.getFullYear()).toBe(FUTURE_YEAR);
     expect(at.getMonth()).toBe(11);
     expect(at.getDate()).toBe(2);
-    expect(dated.data).toEqual({ year: 2026 });
+    expect(dated.data).toEqual({ year: FUTURE_YEAR });
 
     const cron = await jobs
       .run("annual")
