@@ -437,6 +437,11 @@ function packageOf(specifier: string): string {
  * from the registry, so the consumer checked a second, published copy. With
  * the ranges at an unpublished version the install fails instead; at a
  * published one (`^2.2.0`, until 3.0.0-rc.0) it passed with that copy.
+ *
+ * Every packed sibling is overridden for the same reason, even one this
+ * consumer must not depend on: bun-sql is an optional peer of bun-auth and a
+ * dependency of bun-jobs, so a consumer with bun-jobs alone still installs
+ * it. An override installs nothing by itself.
  */
 export function consumerManifest(options: {
   /** The package under test's name. */
@@ -445,6 +450,8 @@ export function consumerManifest(options: {
   tarball: string;
   /** Workspace siblings to install, name → `file:` spec of their tarball. */
   workspace: Record<string, string>;
+  /** Every packed sibling, name → `file:` spec, to override wherever one is installed; default `workspace`. */
+  packed?: Record<string, string>;
   /** Registry dependencies from `consumerDependencies`, name → range. */
   extra: Record<string, string>;
   /** The TypeScript range to install; `--typescript`, else `^6.0.3`. */
@@ -462,7 +469,7 @@ export function consumerManifest(options: {
       typescript: options.typescript ?? "^6.0.3",
       ...options.extra,
     },
-    overrides: { ...own, ...options.workspace },
+    overrides: { ...own, ...(options.packed ?? options.workspace) },
   };
 }
 
@@ -759,6 +766,7 @@ export async function runCheck(options: CheckOptions): Promise<RunResult> {
           name: manifest.name,
           tarball: main,
           workspace: withoutOtherPeers(siblings, optionalPeers, plan.peers),
+          packed: siblings,
           extra: withoutOtherPeers(extra, optionalPeers, plan.peers),
           typescript: options.typescript,
         }),

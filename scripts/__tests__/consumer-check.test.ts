@@ -287,6 +287,29 @@ describe("consumerManifest: the consumer's package.json", () => {
       "@scope/viewer": "file:/t/scope-viewer-3.0.0-rc.0.tgz",
     });
   });
+
+  it("overrides a packed sibling the consumer does not depend on, since another sibling may", () => {
+    // bun-sql: an optional peer of bun-auth, a dependency of bun-jobs. With no
+    // override, bun-jobs' `^3.4.0` was asked of npm before 3.4.0 was published.
+    const sql = { "@scope/sql": "file:/t/scope-sql-3.0.0.tgz" };
+    const jobs = { "@scope/jobs": "file:/t/scope-jobs-3.0.0.tgz" };
+    const { dependencies, overrides } = consumerManifest({
+      name: "@scope/core",
+      tarball: "/t/scope-core-3.0.0.tgz",
+      workspace: jobs,
+      packed: { ...jobs, ...sql },
+      extra: {},
+    }) as {
+      dependencies: Record<string, string>;
+      overrides: Record<string, string>;
+    };
+    expect(dependencies).not.toHaveProperty(["@scope/sql"]);
+    expect(overrides).toEqual({
+      "@scope/core": "file:/t/scope-core-3.0.0.tgz",
+      ...jobs,
+      ...sql,
+    });
+  });
 });
 
 describe("resolveWorkDir", () => {
