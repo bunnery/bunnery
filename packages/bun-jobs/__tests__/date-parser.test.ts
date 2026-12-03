@@ -18,7 +18,7 @@ import {
   parseWhen,
   readRecurrence,
 } from "../lib/shared/humanTime";
-import { testNamespace } from "./helpers";
+import { FUTURE_YEAR, testNamespace } from "./helpers";
 
 /**
  * A date parser of the consumer's own, in place of `chrono-node`.
@@ -27,10 +27,10 @@ import { testNamespace } from "./helpers";
  * see came from it: chrono would not read "payday" as anything.
  */
 
-/** When payday is, in these tests. */
-const PAYDAY = new Date(2026, 11, 25, 9, 0, 0);
+/** When payday is, in these tests: next year's, so always ahead (#969). */
+const PAYDAY = new Date(FUTURE_YEAR, 11, 25, 9, 0, 0);
 /** A second instant, for the end of a range. */
-const YEAR_END = new Date(2026, 11, 31, 17, 0, 0);
+const YEAR_END = new Date(FUTURE_YEAR, 11, 31, 17, 0, 0);
 
 /** A parser that reads "payday" and "year end", and nothing else. */
 function paydayParser(calls: string[] = []): DateParser {
@@ -311,7 +311,9 @@ describe("chrono-node, when it is the parser", () => {
     const job = await queue.add(
       "report",
       {},
-      { repeat: { every: "every 2 days starting 1st december 2026" } },
+      {
+        repeat: { every: `every 2 days starting 1st december ${FUTURE_YEAR}` },
+      },
     );
     expect(new Date(job.runAt).getDate()).toBe(1);
     await queue.close();
