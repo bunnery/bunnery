@@ -4,6 +4,185 @@ Every package under `packages/` is released together, at one version.
 Newest first. `bun scripts/changelog.ts <version>` writes an entry from the
 commits since the previous tag; `docs/releasing.md` is the whole flow.
 
+## 3.4.0 (2026-12-03)
+
+<!-- changelog: hand-written; scripts/changelog.ts never replaces it -->
+
+A minor release, and the first publish of **`@kingsleyweb/bun-auth`**: all
+ten packages at one version.
+
+- **bun-auth** puts [better-auth](https://www.better-auth.com) on bun-node,
+  with the app's own `betterAuth()` instance as a required peer
+  (`better-auth` and `@better-auth/core` `>=1.7.8 <2`). `mountAuth` hands
+  each request to it on bun-common with the body as received and the client
+  address bun-common resolved, and `withAuth` (`./serve`) does the same on a
+  plain `Bun.serve`. The session, typed from the instance, goes on the
+  request; `requireSession` answers `401`/`403` as problem+json; and
+  warnings name the settings that hide errors or trust a forgeable address.
+  Its entries:
+  - `./sql`, better-auth's database adapter on bun-sql, with a schema sync;
+  - `./password`, better-auth's password hashing on `Bun.password`, which
+    still verifies the scrypt hashes better-auth made and can move a user
+    to the new hash on sign-in;
+  - `./authorize`, the `authorize` callbacks of bun-jobs' management API,
+    bun-ui's UIs and bun-security's control plane, decided by role and
+    organisation membership;
+  - `./client`, a typed, browser-safe client for the app's better-auth
+    routes on bun-client, from a route map generated from the app's own
+    instance;
+  - `./security`, bun-security's control plane on better-auth:
+    `authOperator` (the session's user, and the admin behind an
+    impersonation as `realActor`), `sessionStepUp` (a fresh session; not an
+    impersonation unless `allowImpersonation`; with the `sessionFactors()`
+    plugin, the factors that made it), `stepUpHandler` (the routes a
+    step-up page calls), sign-in protection profiles and better-auth's rate
+    limiter on bun-cache.
+
+  bun-nest's `./auth` brings it to Nest: a module, a guard and decorators.
+- **bun-security**: under two-person approvals the second operator must be
+  a second person: `realActor` names who acts on an operator's behalf (an
+  admin impersonating them), and `onBehalfOf` can refuse or limit it. Two
+  things to know when upgrading:
+  - a SQLite or Postgres audit table from before 3.4.0 gets a `real_actor`
+    column, its index and a batched fill the first time it is opened;
+  - under two-person approvals, `POST /role-bindings` now opens an approval
+    (`202`) instead of binding at once. A break-glass session still binds at
+    once.
+- **bun-ui** has a new frame and the security UI is redesigned on it: a
+  fluid gutter, a 12-column grid, a nav rail and drawer, `layout.density`,
+  page headers, toolbars, detail layouts, column priorities and cards on
+  narrow screens. The jobs UI and the docs viewer use the same parts. The
+  security UI shows who is really acting, has its own step-up page
+  (`securityUi({ stepUp: { endpoint } })`, with `securityStepUpUrl(basePath)`
+  for its URL before the UI exists), and a live stream that reconnects after
+  a `429`, a `5xx` or a lost connection and loses nothing when its topics
+  change. Both UIs give their live connection back when the page goes into
+  the browser's back/forward cache, and resume it when the page returns.
+- **bun-ui now depends on bun-contract**, and **`ConfigError` lives in
+  `@kingsleyweb/bun-contract`** (its root and `lib/errors`). bun-common
+  re-exports the same class, so `instanceof ConfigError` holds whichever
+  package it is imported from.
+- bun-sql: quoted identifiers and unique indexes in table definitions.
+- bun-common: `req.webRequest()`, the request with its body as received;
+  the self-hosted docs viewer's `layout.density` needs bun-ui 3.4.0.
+- Fixes in bun-nest (Nest 11.2.10+ and 12.5+ behaviours: a returned
+  `Error`'s properties, a `SyntaxError` without status 400, upload options a
+  route passes as nil), bun-client (recursive JSON types in a generated
+  map), bun-sql (a stale index on a table with none left, SQLite for a bare
+  file path), bun-security (body errors answered as 4xx problems) and bun-ui
+  (a re-bundled mount module, analytics charts drawing every bucket).
+
+Changes since v3.3.0 ([compare](https://github.com/kingsloob1/bun-node/compare/v3.3.0...v3.4.0)).
+
+### Features
+
+- **bun-auth**
+  - the package, mountAuth and the session ([#891](https://github.com/kingsloob1/bun-node/pull/891))
+  - ./sql, better-auth's database on bun-sql ([#893](https://github.com/kingsloob1/bun-node/pull/893))
+  - ./password, better-auth's hashing on Bun.password ([#899](https://github.com/kingsloob1/bun-node/pull/899))
+  - ./authorize, the jobs API, the UIs and the security API by role and organisation ([#909](https://github.com/kingsloob1/bun-node/pull/909))
+  - ./client, a typed better-auth client on bun-client ([#913](https://github.com/kingsloob1/bun-node/pull/913))
+  - ./security, better-auth on bun-security and bun-cache ([#927](https://github.com/kingsloob1/bun-node/pull/927))
+  - step-up factors (sessionFactors plugin, sessionStepUp factors) ([#935](https://github.com/kingsloob1/bun-node/pull/935))
+  - authOperator names the impersonating admin (realActor) ([#940](https://github.com/kingsloob1/bun-node/pull/940))
+  - stepUpHandler, the step-up page's server half, and a string challenge for sessionStepUp ([#962](https://github.com/kingsloob1/bun-node/pull/962), for [#937](https://github.com/kingsloob1/bun-node/issues/937))
+- **bun-common**
+  - req.webRequest(), the request with its body as received ([#887](https://github.com/kingsloob1/bun-node/pull/887))
+- **bun-nest**
+  - let upload interceptors pass non-multipart requests through ([#903](https://github.com/kingsloob1/bun-node/pull/903))
+  - ./auth, better-auth through bun-auth in Nest ([#918](https://github.com/kingsloob1/bun-node/pull/918))
+- **bun-security**
+  - a second operator is a second person (realActor, onBehalfOf) ([#938](https://github.com/kingsloob1/bun-node/pull/938))
+- **bun-sql**
+  - quoted identifiers through createSchema and the sync, and unique indexes ([#900](https://github.com/kingsloob1/bun-node/pull/900))
+- **bun-ui**
+  - jobsSectionsFor, the jobs UI's served-sections rule for a host menu ([#901](https://github.com/kingsloob1/bun-node/pull/901))
+  - the security UI shows who is really acting (realActor) ([#943](https://github.com/kingsloob1/bun-node/pull/943))
+  - step-up notice: say what is happening, reopen a blocked or closed window ([#944](https://github.com/kingsloob1/bun-node/pull/944))
+  - kit frame: fluid gutter, 12-column grid, nav rail and drawer, layout.density ([#946](https://github.com/kingsloob1/bun-node/pull/946))
+  - kit page components, table priorities and cards, touch and phone text ([#947](https://github.com/kingsloob1/bun-node/pull/947))
+  - security analytics on the kit grid: page header, segmented range, figure strip, feed ([#948](https://github.com/kingsloob1/bun-node/pull/948))
+  - security list screens on the kit's page header, toolbar and empty state ([#949](https://github.com/kingsloob1/bun-node/pull/949))
+  - security detail pages on the kit's DetailLayout ([#950](https://github.com/kingsloob1/bun-node/pull/950))
+  - policy editor sections and forms on the kit's form grid and action bar ([#951](https://github.com/kingsloob1/bun-node/pull/951))
+  - stacked bar charts with axes, bar sparklines, and the alert forms' action bar ([#952](https://github.com/kingsloob1/bun-node/pull/952))
+  - the jobs UI on the kit's page header, toolbar, detail layout and column priorities ([#953](https://github.com/kingsloob1/bun-node/pull/953))
+  - the docs viewer on the kit's page header, and the jobs and workers tables fit at 1440 px ([#954](https://github.com/kingsloob1/bun-node/pull/954))
+  - the security UI's own step-up page, securityUi({ stepUp: { endpoint } }) ([#964](https://github.com/kingsloob1/bun-node/pull/964), for [#937](https://github.com/kingsloob1/bun-node/issues/937))
+  - securityStepUpUrl(basePath), the step-up page's URL before the UI exists; ConfigError moves to bun-contract (bun-common re-exports the same class) and bun-ui depends on bun-contract ([#968](https://github.com/kingsloob1/bun-node/pull/968), closes [#966](https://github.com/kingsloob1/bun-node/issues/966))
+- **examples**
+  - examples/bun-auth: withAuth, mountAuth, ./authorize, ./sql and ./password ([#914](https://github.com/kingsloob1/bun-node/pull/914))
+  - examples/bun-auth 07-client, the typed client from a generated map ([#916](https://github.com/kingsloob1/bun-node/pull/916))
+  - examples/bun-auth 03-nest: AuthModule, AuthGuard and the decorators on a Nest app ([#921](https://github.com/kingsloob1/bun-node/pull/921))
+  - examples/bun-auth 04-security: ./security on bun-security and bun-cache ([#928](https://github.com/kingsloob1/bun-node/pull/928))
+- **playground**
+  - sign in with better-auth, closed by default; the jobs UI and API by role ([#914](https://github.com/kingsloob1/bun-node/pull/914))
+  - sign in with a password and a code, and step up in a popup ([#939](https://github.com/kingsloob1/bun-node/pull/939))
+  - the security demo's step-up on bun-auth's stepUpHandler and the UI's own page ([#965](https://github.com/kingsloob1/bun-node/pull/965), closes [#937](https://github.com/kingsloob1/bun-node/issues/937))
+- **scripts**
+  - consumer-check's per-entry consumerLib ([#918](https://github.com/kingsloob1/bun-node/pull/918))
+  - better-auth-matrix.ts, bun-auth against the better-auth floor and beta ([#922](https://github.com/kingsloob1/bun-node/pull/922))
+
+### Fixes
+
+- **bun-auth**
+  - drop the ./sql workarounds bun-sql #897 and #898 made redundant ([#904](https://github.com/kingsloob1/bun-node/pull/904))
+  - require better-auth 1.7.8, the first release with every API it uses and declarations that check clean, and import openAPI from better-auth/plugins ([#912](https://github.com/kingsloob1/bun-node/pull/912), [#920](https://github.com/kingsloob1/bun-node/pull/920))
+  - sessionStepUp refuses impersonation sessions unless allowImpersonation ([#930](https://github.com/kingsloob1/bun-node/pull/930))
+- **bun-client**
+  - emit an index signature for a map whose values name a component, so recursive JSON types compile ([#910](https://github.com/kingsloob1/bun-node/pull/910))
+- **bun-nest**
+  - hide a returned Error's properties wherever the installed Nest does (11.2.10+) ([#896](https://github.com/kingsloob1/bun-node/pull/896))
+  - answer a SyntaxError without status 400 with 500 from Nest 12.5, like platform-express ([#906](https://github.com/kingsloob1/bun-node/pull/906))
+  - keep the module's upload options where a route passes nil, like platform-express 11.2.10+ and 12.5+ ([#908](https://github.com/kingsloob1/bun-node/pull/908))
+- **bun-security**
+  - answer the host's body errors as 413/400/415 problems, not 500 ([#890](https://github.com/kingsloob1/bun-node/pull/890))
+  - a role binding under two-person approvals needs a second operator ([#934](https://github.com/kingsloob1/bun-node/pull/934))
+- **bun-sql**
+  - sync drops a stale ix_ index on a table with no index left in its definition ([#898](https://github.com/kingsloob1/bun-node/pull/898))
+- **bun-sql,bun-jobs**
+  - open a SQLite client for a bare file path instead of Postgres ([#897](https://github.com/kingsloob1/bun-node/pull/897))
+- **bun-ui**
+  - build the mount module without Bun's chunk-preload runtime, so a re-bundling host requests no missing chunks ([#892](https://github.com/kingsloob1/bun-node/pull/892))
+  - security analytics time charts draw every bucket of the range ([#936](https://github.com/kingsloob1/bun-node/pull/936))
+  - kit and security layout fixes: titles, detail facts, tab strips, tokens ([#942](https://github.com/kingsloob1/bun-node/pull/942))
+  - the embed teardown test counts only its own live streams ([#957](https://github.com/kingsloob1/bun-node/pull/957))
+  - the security live stream reconnects after a 429, a 5xx or a lost connection, and gives its connection back when the page is hidden ([#958](https://github.com/kingsloob1/bun-node/pull/958), closes [#955](https://github.com/kingsloob1/bun-node/issues/955), [#956](https://github.com/kingsloob1/bun-node/issues/956))
+  - the jobs UI gives its live socket back when the page is hidden, and resumes it when the page comes back ([#961](https://github.com/kingsloob1/bun-node/pull/961), closes [#959](https://github.com/kingsloob1/bun-node/issues/959))
+  - the security UI's live stream resumes across a change of topics ([#967](https://github.com/kingsloob1/bun-node/pull/967), closes [#963](https://github.com/kingsloob1/bun-node/issues/963))
+- **scripts**
+  - setup-databases --recreate rebuilds a container behind its spec, keeping its data ([#884](https://github.com/kingsloob1/bun-node/pull/884))
+  - changelog.ts links the merging PR, not a closed issue's number ([#925](https://github.com/kingsloob1/bun-node/pull/925))
+
+### Docs
+
+- **bun-auth**
+  - ./client's manifest: an error status is { ok: false }; only an undeclared one throws, and only with the manifest ([#917](https://github.com/kingsloob1/bun-node/pull/917))
+- **examples**
+  - bun-auth impersonation under two-person approval ([#941](https://github.com/kingsloob1/bun-node/pull/941))
+- **plans**
+  - bun-auth, a bun-node wrapper around better-auth ([#879](https://github.com/kingsloob1/bun-node/pull/879))
+  - bun-auth two-person approval under impersonation, decided ([#931](https://github.com/kingsloob1/bun-node/pull/931))
+
+### Other
+
+- add @kingsleyweb/bun-auth to the workspaces ([#891](https://github.com/kingsloob1/bun-node/pull/891))
+- lock bun-auth and better-auth for bun-nest's ./auth ([#918](https://github.com/kingsloob1/bun-node/pull/918))
+- **bun-auth**
+  - lock bun-jobs and bun-ui for ./authorize ([#909](https://github.com/kingsloob1/bun-node/pull/909))
+  - lock bun-client for ./client ([#913](https://github.com/kingsloob1/bun-node/pull/913))
+  - lock the better-auth peers at >=1.7.8 ([#912](https://github.com/kingsloob1/bun-node/pull/912), [#920](https://github.com/kingsloob1/bun-node/pull/920))
+  - give the argon2id password tests a 30 s timeout ([#923](https://github.com/kingsloob1/bun-node/pull/923))
+  - lock bun-cache as an optional peer ([#927](https://github.com/kingsloob1/bun-node/pull/927))
+  - lock @better-auth/passkey devDependency ([#935](https://github.com/kingsloob1/bun-node/pull/935))
+  - a test:seeded order check that runs the conformance kit in file order ([#960](https://github.com/kingsloob1/bun-node/pull/960), closes [#926](https://github.com/kingsloob1/bun-node/issues/926))
+- **bun-jobs**
+  - date phrases name next year, so the tests pass on any day ([#970](https://github.com/kingsloob1/bun-node/pull/970), closes [#969](https://github.com/kingsloob1/bun-node/issues/969))
+- **bun-nest**
+  - type the replyCompat adapter cast so the suite checks on Nest 12.6+ ([#907](https://github.com/kingsloob1/bun-node/pull/907))
+- **bun-ui**
+  - responsive guard for the security UI at nine widths ([#945](https://github.com/kingsloob1/bun-node/pull/945))
+
 ## 3.3.0 (2026-11-19)
 
 <!-- changelog: hand-written; scripts/changelog.ts never replaces it -->

@@ -1419,10 +1419,16 @@ const NEST_12 =
 describe("BunHttpAdapter.mapException (Nest 12's exception layer calls it)", () => {
   const adapter = new BunHttpAdapter();
 
-  it("maps a SyntaxError or URIError to a BadRequestException with its message, as Express", () => {
+  // With the `status` body-parser and Express set. What one without it maps to
+  // depends on the installed Nest (12.5 leaves it): bodyParseErrors.nest.test.ts.
+  it("maps a SyntaxError or URIError with a status of 400 to a BadRequestException with its message, as Express", () => {
     for (const error of [
-      new SyntaxError("Unexpected end of JSON input"),
-      new URIError("Failed to decode param '%FF'"),
+      Object.assign(new SyntaxError("Unexpected end of JSON input"), {
+        status: 400,
+      }),
+      Object.assign(new URIError("Failed to decode param '%FF'"), {
+        status: 400,
+      }),
     ]) {
       const mapped = adapter.mapException(error);
       expect(mapped).toBeInstanceOf(BadRequestException);

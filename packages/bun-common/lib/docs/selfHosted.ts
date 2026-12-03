@@ -96,7 +96,7 @@ export interface SelfHostedLayout {
   maxWidth?: number;
   /**
    * How tightly tables and lists are set: `"compact"` (default, 32 px rows)
-   * or `"comfortable"` (40 px). Needs the first bun-ui after 3.3.0; an
+   * or `"comfortable"` (40 px). Needs bun-ui 3.4.0 or later; an
    * older one refuses it as an unknown key.
    */
   density?: "compact" | "comfortable";

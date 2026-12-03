@@ -1,7 +1,7 @@
 {
   "name": "@kingsleyweb/bun-auth",
   "type": "module",
-  "version": "3.3.0",
+  "version": "3.4.0",
   "private": false,
   "description": "better-auth on bun-node: mount an app's own betterAuth() instance on bun-common or a plain Bun.serve with the request body and the resolved client address handed over intact, the session typed from that instance on the request, a guard answering 401 and 403 as problem+json, warnings for the settings that hide errors or trust a forgeable address, and a typed browser client for the app's better-auth routes on bun-client",
   "author": "okafor obinna <kingsloob1@gmail.com>",
