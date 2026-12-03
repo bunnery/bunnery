@@ -25,7 +25,7 @@ it and the test that guards it.
 | [`bun install` resolves a `file:` dependency's devDependencies, so `catalog:` and `workspace:` there fail outside the workspace](./file-dependency-resolves-dev-dependencies.md) | 1.4.4-canary.1 | [#22879](https://github.com/oven-sh/bun/issues/22879) (feature request; our case [commented](https://github.com/oven-sh/bun/issues/22879#issuecomment-6712639232)) | documented only: CLAUDE.md, the compute-provider template (frozen installs) |
 | [CommonJS packages imported from an ES module are evaluated out of order](./cjs-imports-evaluated-out-of-order.md) | 1.4.3, 1.4.5-canary.1 | [#49614](https://github.com/oven-sh/bun/issues/49614) | `examples/bun-nest/07-validation/standard-validation.ts`; bun-nest's gateway validation tests |
 | [`Request#credentials` always reads `"include"`, ignoring the init and the `same-origin` default](./request-credentials-ignored.md) | 1.2.2 to 1.4.5-canary.1 | [#49880](https://github.com/oven-sh/bun/issues/49880) (first reported as [#17052](https://github.com/oven-sh/bun/issues/17052)) | bun-auth's `./client` credentials test |
-| [`Bun.WebView#resize()` rejects on a Chrome view that has not navigated](./webview-resize-before-navigate.md) | 1.4.5-canary.1 | [#49900](https://github.com/oven-sh/bun/issues/49900) | bun-ui's responsive e2e (`responsive.e2e.test.ts`) |
+| [`Bun.WebView#resize()` rejects on a Chrome view that has not navigated](./webview-resize-before-navigate.md) | 1.4.5-canary.1 | [#49900](https://github.com/oven-sh/bun/issues/49900) | bun-ui's responsive e2e (`responsive.e2e.test.ts`) and the security layout e2e (`screens.e2e.test.ts`) |
 
 Found earlier, while planning native routes, and filed upstream; their
 reproductions live with that plan's evidence

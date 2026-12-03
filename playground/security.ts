@@ -86,7 +86,7 @@ import {
   staticCrawlerResolver,
 } from "@kingsleyweb/bun-security/testing";
 import type { Attack } from "@kingsleyweb/bun-security/testing";
-import { securityUi } from "@kingsleyweb/bun-ui/security";
+import { securityStepUpUrl, securityUi } from "@kingsleyweb/bun-ui/security";
 import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
 import {
   authOperator,
@@ -440,9 +440,6 @@ export async function mountSecurityDemo(
     clientIpHeader: DEFAULT_CLIENT_IP_HEADER,
   });
   app.use(stepUpRoutes.basePath, stepUpRoutes.router);
-  // The challenge is the UI's step-up page, `ui.stepUpUrl`: the UI is made
-  // from this API (below), so the page's address is read when a change asks.
-  let stepUpPage: string | undefined;
   const api = createSecurityApi({
     store,
     // The session's user is the operator; no session is a 401.
@@ -459,7 +456,9 @@ export async function mountSecurityDemo(
     stepUp: sessionStepUp(auth, {
       maxAge: STEP_UP_MAX_AGE,
       factors: [["password", "totp"]],
-      challenge: () => stepUpPage!,
+      // The UI's own step-up page (`ui.stepUpUrl`, below), known before the
+      // UI is made from this API.
+      challenge: securityStepUpUrl(SECURITY_UI_BASE),
     }),
     approvals: "two-person",
     signing: { keyId: "sk_demo", privateKey: bundleKey.privateKey },
@@ -504,7 +503,6 @@ export async function mountSecurityDemo(
     ...(options.theme === undefined ? {} : { theme: options.theme }),
     ...(options.layout === undefined ? {} : { layout: options.layout }),
   });
-  stepUpPage = ui.stepUpUrl;
   app.use(ui.basePath, ui.router);
 
   /** A call to the control plane through the adapter's `fetch()`, as one of the seed's internal operators. */

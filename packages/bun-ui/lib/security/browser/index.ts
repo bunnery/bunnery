@@ -1,7 +1,8 @@
 /**
  * `@kingsleyweb/bun-ui/security/browser`: the security UI's browser-safe
  * configuration contract, for a host that renders its own shell or reads
- * the config.
+ * the config, and the step-up page's URL ({@link securityStepUpUrl}) for a
+ * host's browser code that links to it.
  */
 export type { SecurityUiConfig, UiTheme } from "./config";
 export { SECURITY_UI_CONFIG_ELEMENT_ID } from "./config";
@@ -38,3 +39,4 @@ export type { UiSection } from "../../kit/browser/sections";
 export { sectionsFor } from "../../kit/browser/sections";
 export type { SecuritySection, SecuritySectionPermission } from "./sections";
 export { SECURITY_SECTIONS } from "./sections";
+export { securityStepUpUrl } from "../stepUpUrl";

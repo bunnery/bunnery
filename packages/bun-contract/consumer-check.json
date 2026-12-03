@@ -15,6 +15,7 @@
         "documented",
         "recordOf",
         "ContractError",
+        "ConfigError",
         "channelContract",
         "channelErrorFrame",
         "wsTransport"
@@ -40,7 +41,12 @@
         "StandardJSONSchemaV1"
       ],
       "browser": true,
-      "snippet": "const transport = m.defineTransport({ name: \"t\", inbound: { parts: [\"data\"] } });\nconst c = transport.contract({ inbound: {} });\nconst g = m.createReceiver(c, \"inbound\");\nexport type _guardNotAny = Expect<IsAny<ReturnType<typeof g>>>;\nexport type _entryNotAny = Expect<IsAny<t.ContractEntry[\"encoding\"]>>;\nexport type _receivedNotAny = Expect<IsAny<t.Received<typeof c, \"inbound\">>>;\nexport type _sentNotAny = Expect<IsAny<t.Sent<typeof c, \"inbound\">>>;\nexport type _outcomeNotAny = Expect<IsAny<t.StandardOutcome<number>>>;\nexport const _logger: t.ContractLoggerLike = { warn: (_m: string) => {}, error: (_m: string) => {} };\nexport const _sink: t.ContractLoggerLike = (e: t.ContractLogEvent) => void e.message;\nconst g2 = m.createReceiver(c, \"inbound\", { policy: \"warn\", logger: _sink });\nexport type _g2NotAny = Expect<IsAny<typeof g2>>;\n// @ts-expect-error a logger needs warn and error\nm.createReceiver(c, \"inbound\", { logger: { warn: () => {} } });"
+      "snippet": "const transport = m.defineTransport({ name: \"t\", inbound: { parts: [\"data\"] } });\nconst c = transport.contract({ inbound: {} });\nconst g = m.createReceiver(c, \"inbound\");\nexport type _guardNotAny = Expect<IsAny<ReturnType<typeof g>>>;\nexport type _entryNotAny = Expect<IsAny<t.ContractEntry[\"encoding\"]>>;\nexport type _receivedNotAny = Expect<IsAny<t.Received<typeof c, \"inbound\">>>;\nexport type _sentNotAny = Expect<IsAny<t.Sent<typeof c, \"inbound\">>>;\nexport type _outcomeNotAny = Expect<IsAny<t.StandardOutcome<number>>>;\nexport const _logger: t.ContractLoggerLike = { warn: (_m: string) => {}, error: (_m: string) => {} };\nexport const _sink: t.ContractLoggerLike = (e: t.ContractLogEvent) => void e.message;\nconst g2 = m.createReceiver(c, \"inbound\", { policy: \"warn\", logger: _sink });\nexport type _g2NotAny = Expect<IsAny<typeof g2>>;\n// @ts-expect-error a logger needs warn and error\nm.createReceiver(c, \"inbound\", { logger: { warn: () => {} } });\nexport const _configError: Error = new m.ConfigError(\"bad option\", { option: \"x\" });\nconst _details: Equal<m.ConfigError[\"details\"], Record<string, unknown> | undefined> = true;"
+    },
+    {
+      "spelling": "@kingsleyweb/bun-contract/lib/errors",
+      "values": ["ConfigError"],
+      "browser": true
     },
     {
       "spelling": "@kingsleyweb/bun-contract/lib",

@@ -333,6 +333,10 @@ describe.skipIf(chromePath === undefined)(
           pageConsole.push(`${type}: ${args.map(String).join(" ")}`);
         },
       });
+      // A Chrome view that has not navigated cannot be resized yet
+      // (oven-sh/bun#49900, docs/bun-bugs/webview-resize-before-navigate.md):
+      // under --randomize a test that resizes first can run first.
+      await view.navigate(`${origin}/security`);
     }, 120_000);
 
     afterAll(async () => {

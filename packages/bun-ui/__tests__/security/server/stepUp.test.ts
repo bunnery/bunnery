@@ -1,12 +1,19 @@
 /**
  * The step-up page's server side (#937): the `stepUp` option (a same-origin
- * handler path, bun-common's `ConfigError` otherwise), the config it adds,
+ * handler path, `ConfigError` otherwise), the config it adds,
  * `ui.stepUpUrl`, and the page's route — the kit's shell at
  * `<basePath>/step-up`, under its CSP (no inline script, `connect-src
  * 'self'`, which covers the handler), behind the UI's own guards.
+ *
+ * `securityStepUpUrl(basePath)` (#966) is `ui.stepUpUrl` known before the UI
+ * exists: equal for every `basePath`, refusing what `securityUi()` refuses
+ * with the same `ConfigError`.
  */
 import { BunRouter, ConfigError } from "@kingsleyweb/bun-common";
 import { afterAll, describe, expect, it } from "bun:test";
+import { ConfigError as ContractConfigError } from "@kingsleyweb/bun-contract";
+import { securityStepUpUrl } from "../../../lib/security";
+import { securityStepUpUrl as browserStepUpUrl } from "../../../lib/security/browser";
 import {
   closeSecurityApis,
   cspNonce,
@@ -131,6 +138,66 @@ describe("the stepUp option", () => {
       () => fixtureSecurityUi({ stepUp: {} as never }),
       /stepUp\.endpoint must be an absolute path/,
     );
+  });
+});
+
+/** What `fn` throws (fails when it throws nothing). */
+function thrown(fn: () => unknown): ConfigError {
+  try {
+    fn();
+  } catch (error) {
+    expect(error).toBeInstanceOf(ConfigError);
+    return error as ConfigError;
+  }
+  throw new Error("expected a ConfigError, nothing was thrown");
+}
+
+describe("securityStepUpUrl", () => {
+  const stepUp = { endpoint: "/api/auth-step-up" };
+  /** Root-level, nested, trailing slashes, every segment character the kit allows. */
+  const BASES = [
+    "/security",
+    "/admin/security",
+    "/admin/security/",
+    "/a/b/c//",
+    "/ops~1/sec_ui.v-2",
+  ];
+
+  it("is ui.stepUpUrl, for every basePath", () => {
+    for (const basePath of BASES) {
+      const ui = fixtureSecurityUi({ basePath, stepUp });
+      expect(securityStepUpUrl(basePath)).toBe(ui.stepUpUrl!);
+    }
+    expect(securityStepUpUrl("/admin/security/")).toBe(
+      "/admin/security/step-up",
+    );
+  });
+
+  it("negative control: another basePath, or the path joined by hand, is not it", () => {
+    const ui = fixtureSecurityUi({ basePath: "/admin/security/", stepUp });
+    expect(securityStepUpUrl("/admin/sec")).not.toBe(ui.stepUpUrl!);
+    // Unnormalised, a trailing slash drifts from the UI's own.
+    expect(`${"/admin/security/"}/step-up`).not.toBe(ui.stepUpUrl!);
+  });
+
+  it("refuses what securityUi() refuses, with the same ConfigError", () => {
+    for (const basePath of ["", "security", "/", "///", "/a/../b", "/a b"]) {
+      const fromUi = thrown(() => fixtureSecurityUi({ basePath, stepUp }));
+      const fromHelper = thrown(() => securityStepUpUrl(basePath));
+      expect(fromHelper.message).toBe(fromUi.message);
+      expect(fromHelper.details).toEqual(fromUi.details);
+    }
+    expect(
+      thrown(() => securityStepUpUrl(1 as unknown as string)).message,
+    ).toBe('basePath must be an absolute path starting with "/"');
+  });
+
+  it("is the same function from /security/browser, throwing the one ConfigError", () => {
+    expect(browserStepUpUrl).toBe(securityStepUpUrl);
+    // bun-contract's class, which bun-common re-exports: both checks hold.
+    const error = thrown(() => browserStepUpUrl("security"));
+    expect(error).toBeInstanceOf(ContractConfigError);
+    expect(ContractConfigError).toBe(ConfigError);
   });
 });
 

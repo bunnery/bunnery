@@ -67,7 +67,12 @@ describe("one export of ./envelope in a browser bundle", () => {
   it("negative control: a side effect planted in signing.ts fails the check", async () => {
     const copy = join(WORK, "planted");
     cpSync(join(LIB, "envelope"), join(copy, "envelope"), { recursive: true });
-    cpSync(join(LIB, "errors.ts"), join(copy, "errors.ts"));
+    // `lib/errors.ts` re-exports bun-contract's `ConfigError` (#966), which a
+    // copy outside the repository cannot resolve: the copy takes the class.
+    cpSync(
+      resolve(LIB, "../../bun-contract/lib/errors.ts"),
+      join(copy, "errors.ts"),
+    );
     const signing = join(copy, "envelope/signing.ts");
     writeFileSync(
       signing,

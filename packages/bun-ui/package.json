@@ -231,7 +231,8 @@
     }
   },
   "dependencies": {
-    "@kingsleyweb/bun-common": "workspace:^"
+    "@kingsleyweb/bun-common": "workspace:^",
+    "@kingsleyweb/bun-contract": "workspace:^"
   },
   "devDependencies": {
     "@happy-dom/global-registrator": "catalog:",

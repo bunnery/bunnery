@@ -12,8 +12,8 @@ the host installs neither and has no build step.
 | `@kingsleyweb/bun-ui/jobs` | `jobsUi()`: the management UI for the `@kingsleyweb/bun-jobs` management API. [Guide](guides/jobs.md) | `@kingsleyweb/bun-jobs` |
 | `@kingsleyweb/bun-ui/jobs/browser` | the jobs UI's browser-safe config contract (`JobsUiConfig`, `JOBS_UI_CONFIG_ELEMENT_ID`, …) | nothing |
 | `@kingsleyweb/bun-ui/jobs/mount`, `/jobs/mount.css` | `mountJobsUi()`: the jobs UI in your own page's layout, prebuilt with React bundled in ([Mounting a UI in your page](#mounting-a-ui-in-your-page)) | nothing |
-| `@kingsleyweb/bun-ui/security` | `securityUi()`: the management UI for `@kingsleyweb/bun-security`'s control plane. [Guide](guides/security.md) | `@kingsleyweb/bun-security` |
-| `@kingsleyweb/bun-ui/security/browser` | the security UI's browser-safe config contract (`SecurityUiConfig`, `SECURITY_UI_CONFIG_ELEMENT_ID`, …) | nothing |
+| `@kingsleyweb/bun-ui/security` | `securityUi()`: the management UI for `@kingsleyweb/bun-security`'s control plane, and `securityStepUpUrl(basePath)`, its step-up page's address before the UI is made. [Guide](guides/security.md) | `@kingsleyweb/bun-security` |
+| `@kingsleyweb/bun-ui/security/browser` | the security UI's browser-safe config contract (`SecurityUiConfig`, `SECURITY_UI_CONFIG_ELEMENT_ID`, …), and `securityStepUpUrl(basePath)` for a host's browser code | nothing |
 | `@kingsleyweb/bun-ui/security/mount`, `/security/mount.css` | `mountSecurityUi()`: the security UI in your own page's layout, prebuilt with React bundled in ([Mounting a UI in your page](#mounting-a-ui-in-your-page)) | nothing |
 | `@kingsleyweb/bun-ui/docs` | `docsUi()`: a self-hosted viewer for one OpenAPI 3.1 or AsyncAPI 3.0 document. [Guide](guides/docs.md) | nothing |
 | `@kingsleyweb/bun-ui/docs/browser` | the docs viewer's browser-safe config contract and the `unauthorized` helpers | nothing |
@@ -55,7 +55,8 @@ bun add @kingsleyweb/bun-ui @kingsleyweb/bun-jobs       # for /jobs
 bun add @kingsleyweb/bun-ui @kingsleyweb/bun-security   # for /security
 ```
 
-Requires Bun >= 1.4.2. `@kingsleyweb/bun-common` is a dependency and is
+Requires Bun >= 1.4.2. `@kingsleyweb/bun-common` and `@kingsleyweb/bun-contract`
+(the browser-safe core bun-common is built on) are dependencies and are
 installed with it; `@kingsleyweb/bun-jobs`, `@kingsleyweb/bun-security` and
 `@types/bun` (>= 1.4.2) are optional peers. Bun runs the shipped TypeScript source in `lib/`; your type
 checker reads the built declarations in `dts/`, which describe `lib/` only,
@@ -297,7 +298,10 @@ reading the injected config) may import them:
   of the `<script type="application/json">` the shell inlines the config
   in), and `JOBS_SECTIONS`.
 - **`@kingsleyweb/bun-ui/security/browser`**: `SecurityUiConfig`,
-  `SECURITY_UI_CONFIG_ELEMENT_ID` and `SECURITY_SECTIONS`.
+  `SECURITY_UI_CONFIG_ELEMENT_ID`, `SECURITY_SECTIONS`, and
+  `securityStepUpUrl(basePath)`, the step-up page's address, for a host's
+  browser code that links to it (the same function `/security` exports; it
+  throws bun-contract's `ConfigError`, the class bun-common re-exports).
 - **Every `/<ui>/browser` entry** also carries the kit's frame and mount
   contract: `UiSection` and `sectionsFor` ([Frame and
   sections](#frame-and-sections)); `UiShell`, `UI_SHELLS`,

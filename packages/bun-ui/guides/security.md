@@ -481,25 +481,40 @@ not show the step-up page's URL. So does an action the API still answers
 
 With `stepUp: { endpoint }`, the UI serves a step-up page of its own at
 `<basePath>/step-up`, given back as `ui.stepUpUrl`. Name it as the API's
-challenge, so the popup above opens it:
+challenge, so the popup above opens it. The API is made before the UI, so
+take the address from `securityStepUpUrl(basePath)`, which normalises
+`basePath` as `securityUi()` does and always equals `ui.stepUpUrl`:
 
 ```ts
 import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
 import { sessionStepUp, stepUpHandler } from "@kingsleyweb/bun-auth/security";
+import { securityStepUpUrl, securityUi } from "@kingsleyweb/bun-ui/security";
 
 // mountAuth's clientIpHeader (here its default), so better-auth's limiter counts each client apart
 const handler = stepUpHandler(auth, { clientIpHeader: DEFAULT_CLIENT_IP_HEADER }); // basePath "/api/auth-step-up"
-let stepUpPage: string | undefined; // ui.stepUpUrl, once the UI is made from the API
 const api = createSecurityApi({
   // ...
-  stepUp: sessionStepUp(auth, { maxAge: "10m", factors: [["password", "totp"]], challenge: () => stepUpPage! }),
+  stepUp: sessionStepUp(auth, { maxAge: "10m", factors: [["password", "totp"]], challenge: securityStepUpUrl("/admin/security") }),
   basePath: "/admin/security-api",
 });
 const ui = securityUi({ api, basePath: "/admin/security", stepUp: { endpoint: handler.basePath } });
-stepUpPage = ui.stepUpUrl; // "/admin/security/step-up"
+// ui.stepUpUrl === "/admin/security/step-up", the challenge above
 app.use(handler.basePath, handler.router);
 app.use(api.basePath, api.router);
 app.use(ui.basePath, ui.router);
+```
+
+A host app's browser code that links to the page (a "confirm it's you"
+button of its own, say) takes the same function from the browser entry,
+`@kingsleyweb/bun-ui/security/browser`, which loads no server code: about
+750 bytes in a minified bundle. A bad `basePath` throws the same
+`ConfigError` there as on the server (the class is bun-contract's, which
+bun-common re-exports).
+
+```ts
+import { securityStepUpUrl } from "@kingsleyweb/bun-ui/security/browser";
+
+window.open(securityStepUpUrl("/admin/security"), "step-up", "popup");
 ```
 
 The page asks for the operator's password, then, when two-factor sign-in is

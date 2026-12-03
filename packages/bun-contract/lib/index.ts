@@ -15,7 +15,9 @@
  * Only the names approved for the entry are exported here: bun-validate's
  * plan §9, the types a transport author needs to name (the user's choice of
  * 2026-10-21), and the logger and Standard Schema types an option or a
- * schema is written in. The remaining helpers stay internal, reachable only
+ * schema is written in, and `ConfigError` (moved from bun-common for a
+ * browser entry to throw, kingsloob1/bun-node#966; bun-common re-exports the
+ * same class). The remaining helpers stay internal, reachable only
  * by deep import (`@kingsleyweb/bun-contract/lib/<module>`).
  */
 export {
@@ -30,6 +32,7 @@ export {
   createSender,
   type Guard,
 } from "./guard";
+export { ConfigError } from "./errors";
 export { validateStandard } from "./issues";
 export {
   type AnyContract,

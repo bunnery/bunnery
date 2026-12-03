@@ -10,6 +10,7 @@ export {
   securityUi,
 } from "./securityUi";
 export type { SecurityUiInternals } from "./securityUi";
+export { securityStepUpUrl } from "./stepUpUrl";
 export type {
   SecurityUi,
   SecurityUiApiOptions,
