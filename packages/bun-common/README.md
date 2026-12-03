@@ -3584,7 +3584,7 @@ app.use(
   `layout` (`{ align?, scope?, maxWidth?, density? }`: where the content sits
   on a wide screen, centred by default, and how tightly tables are set,
   `"compact"` by default or `"comfortable"`; needs bun-ui 3.3.0 or later,
-  and `density` the first bun-ui after 3.3.0, which an older one refuses as
+  and `density` bun-ui 3.4.0 or later, which an older one refuses as
   an unknown key; see bun-ui's
   [Layout](https://github.com/kingsloob1/bun-node/tree/develop/packages/bun-ui#layout)),
   `extensions` (the extension prefixes it reads) and
