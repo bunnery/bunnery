@@ -352,7 +352,8 @@
         "DEFAULT_BASE_PATH",
         "DEFAULT_TITLE",
         "SECURITY_UI_CONFIG_ELEMENT_ID",
-        "securityUiMountTags"
+        "securityUiMountTags",
+        "securityStepUpUrl"
       ],
       "types": [
         "SecurityUi",
@@ -379,7 +380,7 @@
         "UiMountTags",
         "UiMountTagsOptions"
       ],
-      "snippet": "const ui = m.securityUi({ apiUrl: \"/security-api\", basePath: \"/security\" });\nexport type _ui = Expect<IsAny<typeof ui>>;\nexport type _router = Expect<IsAny<typeof ui.router>>;\nconst _basePath: Equal<typeof ui.basePath, string> = true;\nconst _breakGlass: Equal<typeof ui.config.breakGlass, boolean> = true;\nconst _stepUpUrl: Equal<typeof ui.stepUpUrl, string | undefined> = true;\nconst _stepUp: Equal<t.SecurityUiStepUpOptions[\"endpoint\"], string> = true;\nexport type _api = Expect<IsAny<t.SecurityUiApiOptions[\"api\"]>>;"
+      "snippet": "const ui = m.securityUi({ apiUrl: \"/security-api\", basePath: \"/security\" });\nexport type _ui = Expect<IsAny<typeof ui>>;\nexport type _router = Expect<IsAny<typeof ui.router>>;\nconst _basePath: Equal<typeof ui.basePath, string> = true;\nconst _breakGlass: Equal<typeof ui.config.breakGlass, boolean> = true;\nconst _stepUpUrl: Equal<typeof ui.stepUpUrl, string | undefined> = true;\nconst _stepUp: Equal<t.SecurityUiStepUpOptions[\"endpoint\"], string> = true;\nexport type _api = Expect<IsAny<t.SecurityUiApiOptions[\"api\"]>>;\nconst stepUpPage: string = m.securityStepUpUrl(\"/admin/security\");\nconst _stepUpPage: Equal<typeof m.securityStepUpUrl, (basePath: string) => string> = true;\nconst _sameAsUi: Equal<typeof stepUpPage, NonNullable<typeof ui.stepUpUrl>> = true;"
     },
     {
       "spelling": "@kingsleyweb/bun-ui/lib/security",
@@ -420,7 +421,8 @@
         "UI_SHELLS",
         "DEFAULT_MOUNT_SHELL",
         "DEFAULT_PAGE_SHELL",
-        "DEFAULT_MOUNT_LAYOUT"
+        "DEFAULT_MOUNT_LAYOUT",
+        "securityStepUpUrl"
       ],
       "types": [
         "SecurityUiConfig",
@@ -442,7 +444,8 @@
         "MountLayoutOptions",
         "HostColorScheme"
       ],
-      "browser": true
+      "browser": true,
+      "snippet": "const stepUpPage: string = m.securityStepUpUrl(\"/admin/security\");\nexport type _stepUpPage = Expect<IsAny<typeof stepUpPage>>;\nconst _stepUpUrl: Equal<typeof m.securityStepUpUrl, (basePath: string) => string> = true;"
     },
     {
       "spelling": "@kingsleyweb/bun-ui/security/mount",

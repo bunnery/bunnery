@@ -509,7 +509,9 @@ TOTP first; OTP, backup codes, passkeys and `withAuth`/`AuthModule` options
 later. The playground runs on it (#937's last PR): its hand-written step-up
 on the sign-in page is gone; `security.ts` mounts the handler with
 `mountAuth`'s `clientIpHeader`, `securityUi({ stepUp: { endpoint } })`
-serves the page, and `sessionStepUp`'s `challenge` reads `ui.stepUpUrl`.
+serves the page, and `sessionStepUp`'s `challenge` is bun-ui's
+`securityStepUpUrl(basePath)` (#966), which equals `ui.stepUpUrl` and is
+known before the UI is made from the API.
 `playground/step-up.e2e.test.ts` drives it in headless Chrome, its negative
 controls the two cookie rules switched off through the handler's
 `@internal` seams.

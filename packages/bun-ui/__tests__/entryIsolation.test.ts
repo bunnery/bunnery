@@ -24,11 +24,22 @@ const JOBS = ["@kingsleyweb/bun-common", "@kingsleyweb/bun-jobs"] as const;
 /** The docs viewer's server entries: bun-common alone (no peer). */
 const DOCS = ["@kingsleyweb/bun-common"] as const;
 
-/** The security UI's server entries: bun-common, and its own domain package (its contract's constants). */
+/**
+ * The security UI's server entries: bun-common, bun-contract (the
+ * `ConfigError` `securityStepUpUrl` throws, #966), and its own domain package
+ * (its contract's constants).
+ */
 const SECURITY = [
   "@kingsleyweb/bun-common",
+  "@kingsleyweb/bun-contract",
   "@kingsleyweb/bun-security",
 ] as const;
+
+/**
+ * The security UI's browser entries: bun-contract alone, for the
+ * `ConfigError` `securityStepUpUrl` throws (bun-common re-exports the class).
+ */
+const SECURITY_BROWSER = ["@kingsleyweb/bun-contract"] as const;
 
 /** The `@kingsleyweb/*` packages each entry may load at run time. */
 const ALLOWED: Record<string, readonly string[]> = {
@@ -45,8 +56,10 @@ const ALLOWED: Record<string, readonly string[]> = {
   "./lib/docs/browser": [],
   "./security": SECURITY,
   "./lib/security": SECURITY,
-  "./security/browser": [],
-  "./lib/security/browser": [],
+  // bun-contract's `ConfigError`, which `securityStepUpUrl` throws (#966):
+  // the dependency-free core, browser-safe; bun-common stays out.
+  "./security/browser": SECURITY_BROWSER,
+  "./lib/security/browser": SECURITY_BROWSER,
   "./docs/embed": [],
   "./docs/embed/routing": [],
   "./docs/embed/router": [],
@@ -228,6 +241,30 @@ describe("entry isolation", () => {
       `exports["./jobs/mount"] loads @kingsleyweb/bun-common`,
       `exports["./jobs/mount"] (browser-safe) loads node:path`,
     ]);
+  });
+
+  it("reaches bun-contract from ./security/browser, so its row is in use", () => {
+    for (const key of ["./security/browser", "./lib/security/browser"]) {
+      const file = ENTRIES.find(([entry]) => entry === key)![1];
+      expect(reach(file).has("@kingsleyweb/bun-contract")).toBe(true);
+    }
+  });
+
+  // The negative control for the security browser rows: bun-contract is
+  // allowed there, bun-common (which `/security` loads) is not.
+  it("negative control: names bun-common reached from ./security/browser", () => {
+    const browser = ENTRIES.find(([key]) => key === "./security/browser")![1];
+    const planted = (path: string) =>
+      readFileSync(path, "utf8") +
+      (path === browser
+        ? `\nimport "@kingsleyweb/bun-common/lib/errors";\n`
+        : "");
+    for (const key of ["./security/browser", "./lib/security/browser"]) {
+      const file = ENTRIES.find(([entry]) => entry === key)![1];
+      expect(problems(key, reach(file, planted))).toEqual([
+        `exports["${key}"] loads @kingsleyweb/bun-common`,
+      ]);
+    }
   });
 
   it("names a Node built-in reached from a browser entry", () => {

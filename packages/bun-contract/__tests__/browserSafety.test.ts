@@ -76,6 +76,7 @@ describe("the package in a browser bundle", () => {
     expect(modules).toEqual([
       "lib/channel.ts",
       "lib/describe.ts",
+      "lib/errors.ts",
       "lib/guard.ts",
       "lib/index.ts",
       "lib/issues.ts",

@@ -558,18 +558,18 @@ routes `stepUpHandler(auth)` mounts:
 ```ts
 import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
 import { sessionStepUp, stepUpHandler } from "@kingsleyweb/bun-auth/security";
+import { securityStepUpUrl, securityUi } from "@kingsleyweb/bun-ui/security";
 
 // mountAuth's clientIpHeader (here its default), so better-auth's limiter counts each client apart
 const stepUp = stepUpHandler(auth, { clientIpHeader: DEFAULT_CLIENT_IP_HEADER }); // basePath "/api/auth-step-up"
 app.use(stepUp.basePath, stepUp.router);
 
-let stepUpPage: string | undefined; // ui.stepUpUrl, once the UI is made from the API
+// bun-ui's security UI at /security: its step-up page's address, known before the UI is made
 const api = createSecurityApi({
   // ...
-  stepUp: sessionStepUp(auth, { maxAge: "10m", factors: [["password", "totp"]], challenge: () => stepUpPage! }),
+  stepUp: sessionStepUp(auth, { maxAge: "10m", factors: [["password", "totp"]], challenge: securityStepUpUrl("/security") }),
 });
-const ui = securityUi({ api, stepUp: { endpoint: stepUp.basePath } }); // bun-ui
-stepUpPage = ui.stepUpUrl; // "/security/step-up"
+const ui = securityUi({ api, basePath: "/security", stepUp: { endpoint: stepUp.basePath } }); // ui.stepUpUrl: the same
 ```
 
 | Route (under `basePath`) | Body | Answer |

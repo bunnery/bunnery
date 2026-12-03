@@ -377,3 +377,70 @@ describe("the listed effects survive tree shaking", () => {
     expect(js).not.toContain(BOOT);
   });
 });
+
+/**
+ * `securityStepUpUrl` (#966) is pure and browser-safe, so the browser entry
+ * `/security/browser` exports it: a browser app importing it from there gets
+ * the kit's path rule and bun-contract's `ConfigError` (the class bun-common
+ * re-exports), nothing else of the entry or of bun-contract. Measured 753
+ * bytes from `/security/browser` and from the module's own `./lib/*`
+ * spelling alike (2026-12-03, Bun 1.4.5-canary.1+862278db7). `/security`
+ * itself is the server entry (`securityUi()`, bun-common's root): the
+ * negative control, the same export from it, fails a browser build on
+ * bun-common's `node:` imports.
+ */
+describe("securityStepUpUrl in a browser bundle", () => {
+  /** An app taking the step-up page's URL from `spelling`. */
+  const stepUpApp = (spelling: string) =>
+    `import { securityStepUpUrl } from "${MANIFEST.name}/${spelling}";\nexport const page = securityStepUpUrl("/admin/security/");\n`;
+  /** Text no browser module of this export may carry. */
+  const SERVER = [
+    "node:",
+    "bun:",
+    "BunRouter",
+    "createSecurityApi",
+    "securityUi",
+  ];
+  /** The most its JavaScript may weigh (measured: 753 bytes, from either spelling). */
+  const STEP_UP_BOUND = 1024;
+
+  /** What is wrong with the app's JavaScript; empty when nothing is. */
+  function stepUpProblems(js: string): string[] {
+    const found = SERVER.filter((text) => js.includes(text)).map(
+      (text) => `contains ${text}`,
+    );
+    if (js.length > STEP_UP_BOUND) {
+      found.push(`${js.length} bytes, over ${STEP_UP_BOUND}`);
+    }
+    if (!js.includes("/step-up")) found.push("no /step-up");
+    if (!js.includes('"ConfigError"')) found.push("no ConfigError");
+    return found;
+  }
+
+  it("from /security/browser, weighs the path rule and ConfigError, and nothing server-only", async () => {
+    const { js } = await bundle(WORK, stepUpApp("security/browser"));
+    expect(stepUpProblems(js)).toEqual([]);
+  });
+
+  it("is the same from a copy of the package as published", async () => {
+    const { js } = await bundle(
+      copyPackage(MANIFEST.sideEffects).app,
+      stepUpApp("security/browser"),
+    );
+    expect(stepUpProblems(js)).toEqual([]);
+  });
+
+  it("is the same from the module's own spelling", async () => {
+    const { js } = await bundle(WORK, stepUpApp("lib/security/stepUpUrl"));
+    expect(stepUpProblems(js)).toEqual([]);
+  });
+
+  it("negative control: from the server entry /security, the browser build fails", async () => {
+    const error = await bundle(WORK, stepUpApp("security")).then(
+      () => null,
+      (failure: unknown) => failure,
+    );
+    expect(error).toBeInstanceOf(AggregateError);
+    expect(String((error as AggregateError).errors)).toContain("node:");
+  });
+});

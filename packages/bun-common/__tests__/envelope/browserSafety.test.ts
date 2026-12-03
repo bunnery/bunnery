@@ -57,6 +57,8 @@ describe("the envelope subpath in a browser bundle", () => {
     );
     expect(result.success).toBe(true);
     expect(modules).toEqual([
+      // `ConfigError`, which `errors.ts` re-exports from bun-contract (#966).
+      "../../bun-contract/lib/errors.ts",
       "envelope/index.ts",
       "envelope/mac.ts",
       "envelope/nonce.ts",

@@ -16,7 +16,9 @@
  *   own `authorize`, under the same nonce CSP; its configuration carries
  *   `stepUp: { endpoint, page }`, which the page reads to call the handler.
  * - **The challenge.** The API answers an action behind a step-up (the
- *   audit export, here) `401` with `stepUpUrl`: here `ui.stepUpUrl`.
+ *   audit export, here) `401` with `stepUpUrl`: here the UI's page, from
+ *   `securityStepUpUrl(basePath)`, which the API takes before the UI exists
+ *   and which equals `ui.stepUpUrl` (normalised as `securityUi()` does).
  */
 import { generateKeyPairSync } from "node:crypto";
 import { BunHttpAdapter, ConfigError } from "@kingsleyweb/bun-common";
@@ -24,6 +26,7 @@ import { createSecurityApi } from "@kingsleyweb/bun-security/control";
 import { memoryStore } from "@kingsleyweb/bun-security/store";
 import {
   SECURITY_UI_CONFIG_ELEMENT_ID,
+  securityStepUpUrl,
   securityUi,
 } from "@kingsleyweb/bun-ui/security";
 import type { SecurityUiConfig } from "@kingsleyweb/bun-ui/security";
@@ -36,6 +39,8 @@ title("securityUi({ stepUp }): the UI's own step-up page");
 const BASE_PATH = "/admin/security";
 /** Where bun-auth's `stepUpHandler(auth)` mounts by default. */
 const ENDPOINT = "/api/auth-step-up";
+/** The page's address, before the API and the UI are made. */
+const STEP_UP_PAGE = securityStepUpUrl(BASE_PATH);
 
 const api = createSecurityApi({
   store: memoryStore(),
@@ -48,7 +53,7 @@ const api = createSecurityApi({
   // Every change needs a fresh confirmation; the page is the challenge.
   stepUp: {
     verify: () => false,
-    challenge: () => `${BASE_PATH}/step-up`,
+    challenge: () => STEP_UP_PAGE,
   },
   signing: {
     keyId: "sk_example",
@@ -77,6 +82,35 @@ const ui = securityUi({
 step("the option: the page's address, and the handler's in the config");
 
 checkEqual("ui.stepUpUrl", ui.stepUpUrl, `${BASE_PATH}/step-up`);
+checkEqual(
+  "securityStepUpUrl(basePath): the same, known before the UI",
+  STEP_UP_PAGE,
+  ui.stepUpUrl,
+);
+checkEqual(
+  "a trailing slash normalised as securityUi() does",
+  [
+    securityStepUpUrl(`${BASE_PATH}/`),
+    securityUi({
+      api,
+      basePath: `${BASE_PATH}/`,
+      stepUp: { endpoint: ENDPOINT },
+      logger: () => {},
+    }).stepUpUrl,
+  ],
+  [`${BASE_PATH}/step-up`, `${BASE_PATH}/step-up`],
+);
+let refusedBase = "(accepted)";
+try {
+  securityStepUpUrl("admin/security");
+} catch (error) {
+  refusedBase = error instanceof ConfigError ? error.message : String(error);
+}
+check(
+  "a basePath securityUi() refuses: the same ConfigError",
+  refusedBase === 'basePath must be an absolute path starting with "/"',
+  refusedBase,
+);
 checkEqual("ui.config.stepUp", ui.config.stepUp, {
   endpoint: ENDPOINT,
   page: `${BASE_PATH}/step-up`,

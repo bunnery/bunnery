@@ -89,6 +89,7 @@ describe("the contract subpath in a browser bundle", () => {
     expect(modules).toEqual([
       "bun-contract:channel.ts",
       "bun-contract:describe.ts",
+      "bun-contract:errors.ts",
       "bun-contract:guard.ts",
       "bun-contract:index.ts",
       "bun-contract:issues.ts",

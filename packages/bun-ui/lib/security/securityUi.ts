@@ -37,6 +37,7 @@ import { resolveThemeInput, themedAssets } from "../kit/theme";
 import { resolveUnauthorized } from "../kit/unauthorized";
 import { DEFAULT_DIST_DIR, DEFAULT_ENTRY, resolveAssetSource } from "./assets";
 import { createShellRenderer } from "./shell";
+import { normalizeBasePath, securityStepUpUrl } from "./stepUpUrl";
 
 /** Each SecurityUi's bundle loader, for {@link securityUiMountTags}. */
 const mountSources = new WeakMap<object, () => Promise<UiAssets>>();
@@ -50,9 +51,6 @@ export const DEFAULT_TITLE = "Security";
 /** Every option error is bun-common's `ConfigError`, as bun-security throws. */
 const fail: ConfigFail = (message, context) =>
   new ConfigError(message, context);
-
-/** The step-up page's path under the UI's `basePath`. */
-const STEP_UP_PAGE = "/step-up";
 
 /**
  * The `stepUp` option, checked: `null` without it, else the handler's
@@ -107,7 +105,7 @@ function resolveStepUp(
       { endpoint: path, apiBasePath: apiPath },
     );
   }
-  return { endpoint: path, page: `${basePath}${STEP_UP_PAGE}` };
+  return { endpoint: path, page: securityStepUpUrl(basePath) };
 }
 
 /** Its problems' `type` is the API's: `urn:bun-security:problem:<code>`. */
@@ -154,12 +152,7 @@ export function createSecurityUi(
       breakGlass: options.breakGlass,
     });
   }
-  const basePath = normalizeMountPath(
-    options.basePath ?? DEFAULT_BASE_PATH,
-    "basePath",
-    "UI",
-    fail,
-  );
+  const basePath = normalizeBasePath(options.basePath ?? DEFAULT_BASE_PATH);
   const target: ResolvedApiTarget = api
     ? { apiBase: api.basePath, apiPath: api.basePath, apiOrigin: undefined }
     : resolveApiTarget(options.apiUrl, fail);

@@ -137,13 +137,14 @@ From `@kingsleyweb/bun-contract` (and `/lib`):
 | Guards | `createReceiver`, `createSender`, `ContractError`, `validateStandard` |
 | Reading contracts | `describeContract`, `mergeContracts`, `documented`, `recordOf` |
 | Channels | `channelContract`, `channelErrorFrame`, `wsTransport` |
+| Errors | `ConfigError`: an option is missing, malformed or contradictory (`message`, and `details`, the offending values). bun-common re-exports the same class from its root and `lib/errors`, so `instanceof` holds across both; bun-ui's browser helpers throw it without loading bun-common |
 | Types | `Contract`, `ContractDef`, `GuardOptions`, `Guard`, `Policy`, `Received`, `Sent`, `WireInput`, `ValidationIssue`, `IssueContext`, `ContractEntry`, `ContractDescription`, the `Channel*` types and the rest of the model |
 | Logging types | `ContractLogger`, `ContractLoggerLike`, `ContractLogSink`, `ContractLogEvent` |
 | Standard Schema | `StandardSchemaV1`, `StandardTypedV1`, `StandardJSONSchemaV1` (vendored, types only) |
 
 Every module is also reachable by deep import,
 `@kingsleyweb/bun-contract/lib/<module>` (`guard`, `model`, `http`, `sse`,
-`channel`, `logger`, `standardSchema`, …), for the internal helpers the root
+`channel`, `logger`, `errors`, `standardSchema`, …), for the internal helpers the root
 does not export; bun-common's `lib/contract/<module>` paths re-export the
 same modules.
 

@@ -34,7 +34,10 @@ describe("placeholders", () => {
       findings.map((f) => `${f.file}:${f.line} ${f.element} has no ${f.lacks}`),
       "fields without a placeholder",
     );
-  });
+    // TypeScript's parser over every app file is CPU-bound: 1.4–2.4 s alone,
+    // and over bun:test's 5 s on a loaded machine (a 16-worker run beside
+    // other heavy jobs, 2026-12-03), so it gets the bundling tests' 30 s.
+  }, 30_000);
 
   it("negative control: a field of each kind without one is found; the kinds that take none are not", () => {
     const source = `
