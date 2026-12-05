@@ -43,6 +43,7 @@ import { MulterModule as ExpressMulterModule } from "@nestjs/platform-express";
 import { afterAll, afterEach, describe, expect, it } from "bun:test";
 import { BunHttpAdapter } from "../lib/BunHttpAdapter";
 import {
+  AnyFilesInterceptor,
   FileInterceptor,
   FilesInterceptor,
   nestIsRejectedByPipes,
@@ -104,12 +105,13 @@ async function settledCount(
 let app: INestApplication | undefined;
 let adapter: BunHttpAdapter | undefined;
 
-/** Boots `module` on a fresh adapter, without a socket. */
+/** Boots `module` on a fresh adapter (or `withAdapter`), without a socket. */
 async function boot(
   module: new () => object,
   moduleIdGeneratorAlgorithm?: "deep-hash" | "reference",
+  withAdapter: BunHttpAdapter = new BunHttpAdapter(),
 ): Promise<BunHttpAdapter> {
-  adapter = new BunHttpAdapter();
+  adapter = withAdapter;
   app = await NestFactory.create(module, adapter, {
     logger: false,
     abortOnError: false,
@@ -277,6 +279,68 @@ describe("module-level upload options", () => {
       });
     },
   );
+});
+
+/** Uploads on `f`, under the adapter's multipart `limits` (#1014). */
+@Controller("a")
+class AdapterLimitsController {
+  @Post("none")
+  @UseInterceptors(AnyFilesInterceptor())
+  none(@UploadedFiles() files: unknown[]) {
+    return { count: files.length };
+  }
+
+  @Post("other")
+  @UseInterceptors(AnyFilesInterceptor({ limits: { fieldSize: 1000 } }))
+  other(@UploadedFiles() files: unknown[]) {
+    return { count: files.length };
+  }
+
+  @Post("same")
+  @UseInterceptors(FilesInterceptor("f", 5, { limits: { files: 3 } }))
+  same(@UploadedFiles() files: unknown[]) {
+    return { count: files.length };
+  }
+}
+
+@Module({ controllers: [AdapterLimitsController] })
+class AdapterLimitsModule {}
+
+describe("the adapter's multipart limits under an interceptor's (#1014)", () => {
+  /** An adapter that parses multipart with `limits: { files: 1 }`. */
+  const limitedAdapter = () =>
+    new BunHttpAdapter(0, {
+      request: {
+        parseBody: {
+          contentTypes: { multipart: { opts: { limits: { files: 1 } } } },
+        },
+      },
+    });
+  const twoFiles = () => form(["f", "1", "1.txt"], ["f", "2", "2.txt"]);
+
+  it("an interceptor without limits keeps the adapter's", async () => {
+    await boot(AdapterLimitsModule, undefined, limitedAdapter());
+    expect(outcome(await post("/a/none", twoFiles()))).toEqual({
+      status: 400,
+      message: "Too many files",
+    });
+  });
+
+  it("an interceptor's other limits merge over the adapter's, key by key", async () => {
+    await boot(AdapterLimitsModule, undefined, limitedAdapter());
+    expect(outcome(await post("/a/other", twoFiles()))).toEqual({
+      status: 400,
+      message: "Too many files",
+    });
+  });
+
+  it("a limit the interceptor sets replaces the adapter's", async () => {
+    await boot(AdapterLimitsModule, undefined, limitedAdapter());
+    expect(outcome(await post("/a/same", twoFiles()))).toEqual({
+      status: 201,
+      count: 2,
+    });
+  });
 });
 
 describe("a storage without storageType is refused at bootstrap", () => {
