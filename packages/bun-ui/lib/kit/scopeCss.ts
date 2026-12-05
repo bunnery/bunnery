@@ -41,8 +41,9 @@
  *   `font-size: medium`; 16px until it does. Media queries keep `rem`, which
  *   there means the browser's default size anyway.
  * - `@font-face` and the other at-rules without selectors are kept as they
- *   are; `@media`, `@supports`, `@container` and `@layer` blocks are scoped
- *   inside. `@charset` and `@import` stay first, where CSS requires them.
+ *   are; `@media`, `@supports`, `@container`, `@layer` and
+ *   `@starting-style` (an element's first style, for a transition in) blocks
+ *   are scoped inside. `@charset` and `@import` stay first, where CSS requires them.
  *
  * Internal to the kit: `buildAssets` runs it over a UI's built entry
  * stylesheet. It reads CSS as the bundler writes it (no nesting: Bun lowers
@@ -113,6 +114,7 @@ const GROUPING = new Set([
   "layer",
   "scope",
   "document",
+  "starting-style",
 ]);
 
 /** At-rules that must precede every other rule, so stay ahead of the guard. */

@@ -126,6 +126,17 @@ describe("scopeStylesheet", () => {
     );
   });
 
+  it("scopes inside @starting-style, nested in @media or not (a transition's first frame)", () => {
+    expect(
+      scopeStylesheet(
+        "@starting-style{.dialog[open]{opacity:0}}@media (prefers-reduced-motion:no-preference){@starting-style{.d[open]::backdrop{opacity:0}}}",
+        "jobs",
+      ),
+    ).toBe(
+      `${guard}@starting-style{${root} .dialog[open]{opacity:0}}@media (prefers-reduced-motion:no-preference){@starting-style{${root} .d[open]::backdrop{opacity:0}}}`,
+    );
+  });
+
   it("does not split a selector list inside :is(), :not() or an attribute", () => {
     expect(scopeStylesheet('.a:is(.b,.c),[data-x="1,2"] .d{a:b}', "jobs")).toBe(
       `${guard}${root} .a:is(.b,.c),${root} [data-x="1,2"] .d{a:b}`,
