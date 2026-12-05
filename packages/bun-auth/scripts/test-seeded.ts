@@ -17,7 +17,9 @@
  * it fails on every engine, and on better-auth's own memory adapter too
  * (#926; measured on seed 860350107: 99 of 468 on SQLite, 73 on Postgres, 90
  * on MySQL, 88 on MariaDB). So those files run in a second, plain `bun test`,
- * in file order, and every other file is shuffled.
+ * in file order, and every other file is shuffled. Asked upstream as
+ * better-auth/better-auth#13111: once the kit's groups set up their own
+ * options, this split can go.
  *
  * ```bash
  * bun scripts/test-seeded.ts            # a fresh seed, printed first
