@@ -30,7 +30,7 @@
  * directory's `tsconfig.json` (oven-sh/bun#28605): run this from
  * `examples/bun-nest`.
  */
-import type { BunRequest, BunResponse } from "@kingsleyweb/bun-common";
+import type { BunRequest, BunResponse } from "@kingsleyweb/bun-nest";
 import type { ExecutionContext, INestApplication } from "@nestjs/common";
 import {
   BunHttpAdapter,

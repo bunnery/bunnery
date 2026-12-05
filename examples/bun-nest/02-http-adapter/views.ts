@@ -31,7 +31,8 @@
  * - `HEAD` to a `@Render()` route answers the rendered page's headers,
  *   `Content-Length` included, without the body.
  */
-import type { BunResponse, ViewEngine } from "@kingsleyweb/bun-common";
+import type { ViewEngine } from "@kingsleyweb/bun-common";
+import type { BunResponse } from "@kingsleyweb/bun-nest";
 import type { MiddlewareConsumer, NestModule } from "@nestjs/common";
 import type { NestApplication } from "@nestjs/core";
 import { Buffer } from "node:buffer";

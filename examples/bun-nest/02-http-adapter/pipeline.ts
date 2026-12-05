@@ -34,11 +34,10 @@
  *     real socket.
  */
 import type {
-  BunRequest,
-  BunResponse,
   JsonValue,
   RouterErrorMiddlewareHandler,
 } from "@kingsleyweb/bun-common";
+import type { BunRequest, BunResponse } from "@kingsleyweb/bun-nest";
 import type {
   ArgumentMetadata,
   ArgumentsHost,

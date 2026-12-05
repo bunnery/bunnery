@@ -22,13 +22,13 @@ A browser sends a form with files as **multipart** data: one request in several 
 
 ## Try it
 
-Make a project. bun-common is there for the file's type, `StorageFile`:
+Make a project. The file's type, `StorageFile`, comes from bun-nest too:
 
 ```sh title="Terminal"
 mkdir my-app
 cd my-app
 bun init -y
-bun add @kingsleyweb/bun-nest @kingsleyweb/bun-common
+bun add @kingsleyweb/bun-nest
 bun add @nestjs/common @nestjs/core
 bun add reflect-metadata rxjs
 ```
@@ -69,7 +69,7 @@ export interface SavedAvatar {
 The controller:
 
 ```ts title="avatars.controller.ts" from="examples/docs/nest/uploads/avatars.controller.ts"
-import type { StorageFile } from "@kingsleyweb/bun-common";
+import type { StorageFile } from "@kingsleyweb/bun-nest";
 import type { SavedAvatar } from "./avatars.interface";
 import { FileInterceptor, UploadedFile } from "@kingsleyweb/bun-nest";
 import {

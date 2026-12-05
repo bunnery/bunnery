@@ -45,7 +45,8 @@
  * Each check below is asserted with `shared/check.ts`; a failed one fails the
  * script.
  */
-import type { BunRequest, ThrottleStore } from "@kingsleyweb/bun-common";
+import type { ThrottleStore } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@kingsleyweb/bun-nest";
 import type {
   ExecutionContext,
   INestApplication,

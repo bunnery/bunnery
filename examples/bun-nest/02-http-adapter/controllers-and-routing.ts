@@ -47,12 +47,8 @@
  *   used to express is a pipe: here `FourDigitYearPipe` answers 400 for
  *   anything but four digits.
  */
-import type {
-  BunRequest,
-  BunResponse,
-  JsonValue,
-  ViewEngine,
-} from "@kingsleyweb/bun-common";
+import type { JsonValue, ViewEngine } from "@kingsleyweb/bun-common";
+import type { BunRequest, BunResponse } from "@kingsleyweb/bun-nest";
 import type { MessageEvent, PipeTransform } from "@nestjs/common";
 import { Buffer } from "node:buffer";
 import { mkdtemp, rm } from "node:fs/promises";

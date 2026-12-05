@@ -1,4 +1,4 @@
-import type { StorageFile } from "@kingsleyweb/bun-common";
+import type { StorageFile } from "@kingsleyweb/bun-nest";
 import type { SavedAvatar } from "./avatars.interface";
 import { FileInterceptor, UploadedFile } from "@kingsleyweb/bun-nest";
 import {

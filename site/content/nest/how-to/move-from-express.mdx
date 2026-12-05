@@ -8,13 +8,13 @@ Your NestJS app runs on Express today, through `@nestjs/platform-express`. This 
 
 ## 1. Swap the packages
 
-In your app's folder, add bun-nest and bun-common, and remove the Express adapter:
+In your app's folder, add bun-nest, and remove the Express adapter:
 
 ```sh title="Terminal"
 mkdir my-app
 cd my-app
 bun init -y
-bun add @kingsleyweb/bun-nest @kingsleyweb/bun-common
+bun add @kingsleyweb/bun-nest
 bun add @nestjs/common @nestjs/core
 bun add reflect-metadata rxjs
 ```
@@ -44,19 +44,19 @@ Bun runs TypeScript as it is, so `nest build`, `tsc` and the `dist` folder are n
 
 Search your code for each import on the left:
 
-| On Express                                                    | On Bun                                                        |
-| ------------------------------------------------------------- | ------------------------------------------------------------- |
-| `FileInterceptor` and friends from `@nestjs/platform-express` | the same names from `@kingsleyweb/bun-nest`                   |
-| `MulterModule` from `@nestjs/platform-express`                | `MulterModule` from `@kingsleyweb/bun-nest`                   |
-| `Express.Multer.File`                                         | `StorageFile` from `@kingsleyweb/bun-common`                  |
-| `Request` and `Response` from `express`                       | `BunRequest` and `BunResponse` from `@kingsleyweb/bun-common` |
-| `NestExpressApplication`                                      | remove it: call `useStaticAssets()` on the adapter            |
-| `new IoAdapter(app)` or `new WsAdapter(app)`                  | `adapter.webSocketAdapter`                                    |
+| On Express                                                    | On Bun                                                      |
+| ------------------------------------------------------------- | ----------------------------------------------------------- |
+| `FileInterceptor` and friends from `@nestjs/platform-express` | the same names from `@kingsleyweb/bun-nest`                 |
+| `MulterModule` from `@nestjs/platform-express`                | `MulterModule` from `@kingsleyweb/bun-nest`                 |
+| `Express.Multer.File`                                         | `StorageFile` from `@kingsleyweb/bun-nest`                  |
+| `Request` and `Response` from `express`                       | `BunRequest` and `BunResponse` from `@kingsleyweb/bun-nest` |
+| `NestExpressApplication`                                      | remove it: call `useStaticAssets()` on the adapter          |
+| `new IoAdapter(app)` or `new WsAdapter(app)`                  | `adapter.webSocketAdapter`                                  |
 
 A controller after the change. It reads a cookie from the request and takes an upload, as it did on Express:
 
 ```ts title="profile.controller.ts" from="examples/docs/nest/how-to/move-from-express/profile.controller.ts"
-import type { BunRequest, StorageFile } from "@kingsleyweb/bun-common";
+import type { BunRequest, StorageFile } from "@kingsleyweb/bun-nest";
 import { FileInterceptor, UploadedFile } from "@kingsleyweb/bun-nest";
 import { Controller, Get, Post, Req, UseInterceptors } from "@nestjs/common";
 

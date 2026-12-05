@@ -25,7 +25,7 @@
  *   `acceptUndecodableBody()` marker for a bun-common route:
  *   `examples/bun-common/04-request/undecodable-bodies.ts`.
  */
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@kingsleyweb/bun-nest";
 import type {
   CanActivate,
   ExecutionContext,

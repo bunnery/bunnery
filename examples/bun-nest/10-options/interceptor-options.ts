@@ -34,15 +34,15 @@
  *   version, for the checks that sat out. More in
  *   `03-file-uploads/module-options.ts`.
  */
+import type { JsonValue } from "@kingsleyweb/bun-common";
 import type {
   BunRequest,
   BunResponse,
   DiskStorageFile,
-  JsonValue,
   MemoryStorageFile,
   StorageFile,
   UploadOptions,
-} from "@kingsleyweb/bun-common";
+} from "@kingsleyweb/bun-nest";
 import type {
   ArgumentsHost,
   ExceptionFilter,

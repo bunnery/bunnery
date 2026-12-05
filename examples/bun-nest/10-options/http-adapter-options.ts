@@ -20,14 +20,14 @@
  *   callback.
  */
 import type {
-  BunRequest,
-  BunResponse,
   JsonValue,
   RouterHandler,
   RouterVerbMethod,
   ViewEngine,
 } from "@kingsleyweb/bun-common";
 import type {
+  BunRequest,
+  BunResponse,
   BunWebSocketServerType,
   MiddlewareFactoryRespType,
   VersionedRoute,

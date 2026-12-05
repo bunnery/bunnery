@@ -66,7 +66,8 @@
  *   Nest answers the refusal with its own `event: error` frame. The event
  *   itself never reaches the client either way.
  */
-import type { BunResponse, StandardSchemaV1 } from "@kingsleyweb/bun-common";
+import type { StandardSchemaV1 } from "@kingsleyweb/bun-common";
+import type { BunResponse } from "@kingsleyweb/bun-nest";
 import type {
   INestApplication,
   MessageEvent,

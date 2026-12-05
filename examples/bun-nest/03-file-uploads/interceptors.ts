@@ -51,7 +51,7 @@ import type {
   MemoryStorageFile,
   StorageFile,
   UploadFilterHandler,
-} from "@kingsleyweb/bun-common";
+} from "@kingsleyweb/bun-nest";
 import type { ExecutionContext } from "@nestjs/common";
 import { Buffer } from "node:buffer";
 import { existsSync } from "node:fs";

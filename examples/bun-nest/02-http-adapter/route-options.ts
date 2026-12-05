@@ -41,7 +41,7 @@
  *   options change nothing, and says on a line starting `skipped:`, naming
  *   the installed version, which checks sat out.
  */
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@kingsleyweb/bun-nest";
 import type {
   LoggerService,
   NestApplicationOptions,

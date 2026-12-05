@@ -22,17 +22,17 @@ Bun's server receives the request. The adapter turns it into a `BunRequest`, whi
 
 ## What a controller receives
 
-`@Req()` hands a method the request, and `@Res()` the response. On bun-nest they are bun-common's `BunRequest` and `BunResponse`. Their fields have Express's names (`params`, `query`, `body`, `cookies`, `ip`, `path`), so code written for Express reads them unchanged. Type them with bun-common's classes, not Express's.
+`@Req()` hands a method the request, and `@Res()` the response. On bun-nest they are bun-common's `BunRequest` and `BunResponse`. Their fields have Express's names (`params`, `query`, `body`, `cookies`, `ip`, `path`), so code written for Express reads them unchanged. Type them with those classes, which bun-nest re-exports as types, not with Express's.
 
 ## Try it
 
-Make a project with NestJS, bun-nest and bun-common:
+Make a project with NestJS and bun-nest:
 
 ```sh title="Terminal"
 mkdir my-app
 cd my-app
 bun init -y
-bun add @kingsleyweb/bun-nest @kingsleyweb/bun-common
+bun add @kingsleyweb/bun-nest
 bun add @nestjs/common @nestjs/core
 bun add reflect-metadata rxjs
 ```
@@ -59,7 +59,7 @@ Replace `tsconfig.json` with the one from the quick start, which turns on decora
 A controller with two routes. `hello` reads the request itself; `notes` takes a body:
 
 ```ts title="hello.controller.ts" from="examples/docs/nest/adapter/hello.controller.ts"
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@kingsleyweb/bun-nest";
 import { Body, Controller, Get, Post, Req } from "@nestjs/common";
 
 @Controller()
