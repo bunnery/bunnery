@@ -29,6 +29,7 @@ import {
 import { BREAK_GLASS_STEP_UP_MS } from "./audit/breakglass";
 import { AUDIT_INCOMPLETE_HEADER } from "./contract/constants";
 import { Problem } from "./schemas";
+import { sessionsOf } from "./sessions";
 
 /** What a handler gets. */
 export interface RouteContext<P, Q, B> {
@@ -94,6 +95,8 @@ export interface RouteSpec<P, Q, B> {
   readonly public?: boolean;
   /** A `post` that changes nothing (a rule test, an impact estimate): taken under `onBehalfOf: "read-only"` like a read. */
   readonly reads?: boolean;
+  /** A route about the operator's own session: it checks the idle timeout itself. */
+  readonly ownSession?: boolean;
   /** Handles it. */
   readonly handle: (context: RouteContext<P, Q, B>) => Promise<RouteAnswer>;
 }
@@ -180,6 +183,13 @@ export function addRoute<P, Q, B>(
         return;
       }
     }
+    try {
+      if (operator !== null && spec.ownSession !== true)
+        await sessionsOf(plane)?.check(operator, { req, res });
+    } catch (error) {
+      next(error instanceof Error ? error : new Error(String(error)));
+      return;
+    }
     next();
   };
 
@@ -190,7 +200,7 @@ export function addRoute<P, Q, B>(
 
   const handler: RouterHandler = async (req, res, next) => {
     const operator = OPERATORS.get(req.request) ?? { id: "anonymous" };
-    const breakGlassAt = BREAK_GLASS_SESSIONS.get(operator);
+    const breakGlassAt = BREAK_GLASS_SESSIONS.get(operator)?.at;
     const audit = auditContextOf(req, operator, spec.public === true);
     /** The permission and scope a `require` refused, for the refusal's entry. */
     let denied: { permission: string; scope: string } | undefined;
@@ -239,11 +249,10 @@ export function addRoute<P, Q, B>(
       },
     };
     try {
-      checkOnBehalfOf(
-        operator,
-        options,
-        MUTATIONS.has(req.method) && spec.reads !== true,
-      );
+      const changes = MUTATIONS.has(req.method) && spec.reads !== true;
+      checkOnBehalfOf(operator, options, changes);
+      if (changes && OPERATORS.has(req.request))
+        await sessionsOf(plane)?.active(operator, ["write"], { req, res });
       const answer = await auditContext.run(
         audit,
         async () => await spec.handle(context),

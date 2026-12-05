@@ -51,6 +51,7 @@ export const SECURITY_API_PERMISSIONS = /* @__PURE__ */ Object.freeze([
   "alerts:read",
   "alerts:write",
   "rules:test",
+  "sessions:write",
 ] as const);
 
 /** A permission's name. */
@@ -105,6 +106,7 @@ export const ROLE_PERMISSIONS: Readonly<
     "audit:export",
     "agents:write",
     "alerts:write",
+    "sessions:write",
   ] as const),
   owner: /* @__PURE__ */ Object.freeze(["roles:read", "roles:write"] as const),
 });
@@ -125,6 +127,9 @@ export const SECURITY_API_ERROR_CODES = /* @__PURE__ */ Object.freeze([
   "approval_closed",
   "self_approval",
   "acting_on_behalf",
+  "session_expired",
+  "session_locked",
+  "unlock_failed",
   "not_modified",
   "audit_unavailable",
   "break_glass_locked",

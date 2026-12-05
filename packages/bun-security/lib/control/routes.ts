@@ -33,6 +33,7 @@ import { parseResume } from "./live/transports";
 import * as S from "./schemas";
 import { securityPackageVersion } from "./version";
 import { groupScope, serviceScope } from "./scopes";
+import { sessionsOf } from "./sessions";
 
 /** A route of any shape, for the list. */
 export type AnyRoute = RouteSpec<any, any, any>;
@@ -80,6 +81,10 @@ export const LIVE_EVENTS = sse({
 /** Why a role binding waits for a second operator under two-person approvals. */
 const ROLE_BINDING_NEEDS_SECOND_OPERATOR =
   "a role binding: under two-person approvals a second operator approves it";
+
+/** Why a change of the idle timeout does. */
+const SESSION_POLICY_NEEDS_SECOND_OPERATOR =
+  "the idle timeout: under two-person approvals a second operator approves it";
 
 /** Every route. */
 export function routes(
@@ -132,6 +137,7 @@ export function routes(
           signingKeyId: options.signer.keyId,
           builtInRbac: options.authorize === undefined,
           breakGlass: options.breakGlass !== undefined,
+          sessions: options.sessions !== undefined,
           store: {
             name: plane.store.name,
             durable: plane.store.capabilities.durable,
@@ -193,6 +199,121 @@ export function routes(
             address,
           },
         };
+      },
+    },
+
+    // ── Sessions: the idle timeout ────────────────────────────────────────
+    {
+      method: "get",
+      path: "/session",
+      summary:
+        "The caller's session: how long until the idle timeout ends it. Asking never extends it",
+      tag: "sessions",
+      ownSession: true,
+      responses: { 200: S.SessionState },
+      handle: async ({ plane, operator, req, res }) => {
+        const sessions = sessionsOf(plane)!;
+        return {
+          status: 200,
+          body: sessions.state(
+            operator,
+            await sessions.check(operator, { req, res }),
+          ),
+        };
+      },
+    },
+    {
+      method: "post",
+      path: "/session/activity",
+      summary:
+        "Reports what the caller did since the last report, which extends their session; confirm is Stay signed in",
+      tag: "sessions",
+      ownSession: true,
+      reads: true,
+      body: S.SessionActivityBody,
+      responses: { 200: S.SessionState },
+      handle: async ({ plane, operator, body, req, res }) => {
+        const sessions = sessionsOf(plane)!;
+        const { kinds } = body as Infer<typeof S.SessionActivityBody>;
+        return {
+          status: 200,
+          body: sessions.state(
+            operator,
+            await sessions.active(operator, kinds, { req, res }),
+          ),
+        };
+      },
+    },
+    {
+      method: "post",
+      path: "/session/end",
+      summary:
+        "Signs the caller out of the host's app too, also after their session expired",
+      tag: "sessions",
+      ownSession: true,
+      reads: true,
+      responses: { 204: null },
+      problems: [404],
+      handle: async ({ plane, operator, req, res }) => {
+        await sessionsOf(plane)!.end(operator, { req, res });
+        return { status: 204 };
+      },
+    },
+    {
+      method: "get",
+      path: "/session-policy",
+      summary: "The idle timeout's setting, and the server's ceiling",
+      tag: "sessions",
+      responses: { 200: S.SessionPolicyView },
+      handle: async ({ plane, require }) => {
+        await require("sessions:write", "global");
+        return { status: 200, body: await sessionsOf(plane)!.policy() };
+      },
+    },
+    {
+      method: "put",
+      path: "/session-policy",
+      summary:
+        "Changes the idle timeout at the revision read (a step-up, or an approval)",
+      tag: "sessions",
+      body: S.SessionPolicyBody,
+      responses: { 200: S.SessionPolicyView, 202: S.Approval },
+      problems: [409, 422],
+      handle: async ({ plane, require, body, operator, stepUp }) => {
+        const { policy: input, revision } = body as Infer<
+          typeof S.SessionPolicyBody
+        >;
+        await require("sessions:write", "global");
+        const sessions = sessionsOf(plane)!;
+        const policy = sessions.checkPolicy(input, operator);
+        const open = async (dangerous?: readonly string[]) =>
+          await plane.requestApproval(
+            "sessionPolicy.update",
+            "global",
+            operator,
+            { kind: "sessionPolicy.update", policy, revision },
+            { ...policy },
+            dangerous,
+          );
+        // As a role binding: a longer timeout weakens everyone's protection.
+        if (
+          options.approvals === "two-person" &&
+          !breakGlassOperators.has(operator)
+        ) {
+          await stepUp();
+          return {
+            status: 202,
+            body: await open([SESSION_POLICY_NEEDS_SECOND_OPERATOR]),
+          };
+        }
+        return await guarded(
+          stepUp,
+          async () => ({
+            status: 200,
+            body: await sessions.savePolicy(policy, revision),
+          }),
+          open,
+        );
       },
     },
 

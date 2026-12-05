@@ -12,8 +12,11 @@ import { auditContext, breakGlassOperators } from "./audit/context";
 import { BREAK_GLASS_HEADER } from "./contract/constants";
 import { ApiProblem } from "./problems";
 
-/** A break-glass session's login time, by its operator object, for step-up. */
-export const BREAK_GLASS_SESSIONS = new WeakMap<Operator, number>();
+/** Each break-glass operator object's session: when it signed in (for step-up) and its id. */
+export const BREAK_GLASS_SESSIONS = new WeakMap<
+  Operator,
+  { readonly at: number; readonly id: string }
+>();
 
 /** Whether `value` is a well-formed `Operator.realActor`. */
 function isRealActor(value: unknown): value is Operator["realActor"] {
@@ -43,7 +46,7 @@ export async function callerOf(
     if (session === undefined) return null;
     const operator = { id: options.breakGlass.id, name: "break-glass" };
     breakGlassOperators.add(operator);
-    BREAK_GLASS_SESSIONS.set(operator, session.iat);
+    BREAK_GLASS_SESSIONS.set(operator, { at: session.iat, id: session.jti });
     return operator;
   }
   const operator = await options.authenticate(req);

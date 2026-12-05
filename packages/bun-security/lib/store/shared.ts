@@ -607,11 +607,16 @@ export function auditPosition(query: ResolvedAuditQuery): number | undefined {
 }
 
 /**
- * Document kinds written without a change row: an agent's health, which a
- * heartbeat rewrites every 30 s and nothing follows through the feed (the
- * user's decision, PR-CP4). Their writes answer `seq` 0.
+ * Document kinds written without a change row, since nothing follows them
+ * through the feed: an agent's health, which a heartbeat rewrites every 30 s
+ * (the user's decision, PR-CP4), and the operators' sessions and their
+ * setting. Their writes answer `seq` 0.
  */
-export const UNFED_KINDS: ReadonlySet<string> = new Set(["agentHealth"]);
+export const UNFED_KINDS: ReadonlySet<string> = new Set([
+  "agentHealth",
+  "sessionPolicy",
+  "operatorSession",
+]);
 
 /** Checks a counter's key and lifetime. */
 export function checkCounter(key: string, ttlMs?: number): void {

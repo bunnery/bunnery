@@ -58,6 +58,7 @@ import type {
   ServiceIdentityDto,
   ServiceIdentityInput,
   ServiceInput,
+  SessionPolicy,
 } from "./contract/types";
 import type { Operator, ResolvedSecurityApiOptions } from "./options";
 import type { ParsedScope } from "./scopes";
@@ -84,6 +85,7 @@ import { ApiProblem, conflict, notFound } from "./problems";
 import { AuditLog } from "./audit/log";
 import { AgentRegistry } from "./agents";
 import { liveHooksOf } from "./liveHooks";
+import { sessionsOf } from "./sessions";
 import { breakGlassOperators } from "./audit/context";
 import type { AuditIntentInput } from "./audit/log";
 import { ENTITY_ID, groupScope, parseScope, serviceScope } from "./scopes";
@@ -163,7 +165,12 @@ type ApprovalPayload =
       revision: number | null;
     }
   | { kind: "serviceIdentity.delete"; id: string; revision: number }
-  | { kind: "bans.lift"; filter: BanLiftFilter };
+  | { kind: "bans.lift"; filter: BanLiftFilter }
+  | {
+      kind: "sessionPolicy.update";
+      policy: SessionPolicy;
+      revision: number | null;
+    };
 
 /** An approval's stored body. */
 interface ApprovalBody {
@@ -1714,7 +1721,9 @@ export class ControlPlane {
         ? "roles:write"
         : approval.action.startsWith("bans.")
           ? "bans:write"
-          : "identities:write";
+          : approval.action === "sessionPolicy.update"
+            ? "sessions:write"
+            : "identities:write";
   }
 
   /**
@@ -1843,6 +1852,11 @@ export class ControlPlane {
         return undefined;
       case "bans.lift":
         return await this.liftBans(payload.filter, author);
+      case "sessionPolicy.update":
+        return await sessionsOf(this)?.savePolicy(
+          payload.policy,
+          payload.revision,
+        );
     }
   }
 

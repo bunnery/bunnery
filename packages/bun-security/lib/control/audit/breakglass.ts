@@ -218,7 +218,9 @@ export class BreakGlass {
   /** A token's body when it is valid now, else `undefined`. */
   session(
     token: string,
-  ): { readonly iat: number; readonly exp: number } | undefined {
+  ):
+    | { readonly iat: number; readonly exp: number; readonly jti: string }
+    | undefined {
     const dot = token.indexOf(".");
     if (dot <= 0) return undefined;
     const payload = token.slice(0, dot);
@@ -234,7 +236,7 @@ export class BreakGlass {
       ) as TokenBody;
       const now = this.now();
       return body.exp > now && body.iat <= now
-        ? { iat: body.iat, exp: body.exp }
+        ? { iat: body.iat, exp: body.exp, jti: body.jti }
         : undefined;
     } catch {
       return undefined;

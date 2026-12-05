@@ -34,7 +34,9 @@ export type DocKind =
   | "alertRule"
   | "listEntry"
   | "approval"
-  | "policyDraft";
+  | "policyDraft"
+  | "sessionPolicy"
+  | "operatorSession";
 
 /** Every {@link DocKind}, in a fixed order. */
 export const DOC_KINDS: readonly DocKind[] = Object.freeze([
@@ -51,6 +53,8 @@ export const DOC_KINDS: readonly DocKind[] = Object.freeze([
   "listEntry",
   "approval",
   "policyDraft",
+  "sessionPolicy",
+  "operatorSession",
 ] as const);
 
 /** What a driver can do (storage.md §3.3); the engine and the CP refuse a driver whose capabilities do not fit. */
@@ -94,7 +98,7 @@ export type PutResult =
       readonly ok: true;
       /** The document's new revision. */
       readonly revision: number;
-      /** The change the write appended; `0n` for a kind kept out of the feed (`agentHealth`). */
+      /** The change the write appended; `0n` for a kind kept out of the feed (`agentHealth`, `sessionPolicy`, `operatorSession`). */
       readonly seq: bigint;
     }
   | {
