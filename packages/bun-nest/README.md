@@ -1759,7 +1759,8 @@ them). An upload interceptor reads that parse. When its own options change it
 (a busboy option such as `limits`, `preservePath`, `defCharset` or
 `defParamCharset`, or `inflate`, `fieldInflator`, `fileInflator` or
 `detectFileType` set to another value), bun-common parses the buffered body
-again with the interceptor's options merged over the adapter's. So an
+again with the interceptor's options merged over the adapter's, `limits` key
+by key. So an
 interceptor's options apply whether the adapter parses multipart or not:
 `AnyFilesInterceptor({ limits: { files: 1 }, inflate: false })` answers two
 files with a `400` and keeps a numeric field a string, either way.
@@ -1773,13 +1774,13 @@ Where the adapter parses first, four things follow:
 - **An option the interceptor leaves unset is the adapter's.** With
   `multipart: { opts: { inflate: false } }` on the adapter, an interceptor
   that does not set `inflate` gets raw strings.
-- **An interceptor's `limits` replace the adapter's whole**, rather than
-  merging key by key: adapter `limits: { files: 1 }` with a route's
-  `limits: { fieldSize: 1000 }` accepts two files
-  ([#1014](https://github.com/kingsloob1/bun-node/issues/1014)). Until that is
-  fixed, repeat the adapter's limits in the route's, or in
-  `MulterModule.register({ limits })` on Nest 12, where a route's `limits`
-  merge with the module's key by key.
+- **An interceptor's `limits` merge with the adapter's key by key.** A limit
+  the interceptor leaves out is the adapter's: adapter `limits: { files: 1 }`
+  with a route's `limits: { fieldSize: 1000 }` answers two files with a `400`.
+  A limit the interceptor sets replaces the adapter's, looser or stricter, so
+  a route's `limits: { files: 3 }` accepts up to three files there. (This is the
+  adapter's parse, on every Nest; how a route's `limits` merge with
+  `MulterModule`'s depends on the Nest version, above.)
 - **The adapter's own limits refuse a body only when an interceptor reads
   it.** A body over them still reaches the route: an interceptor that sets
   no `limits` of its own answers it with the usual `400` or `413`, and a

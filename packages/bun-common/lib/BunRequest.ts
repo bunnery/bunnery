@@ -902,6 +902,39 @@ const MULTIPART_PARSE_KEYS = [
 ] as const;
 
 /**
+ * The options {@link BunRequest.getMultiParts} re-parses with: `options`
+ * merged over `base` (what the body was last parsed with), key by key, and
+ * `limits` one level deeper, so a call's `limits: { fieldSize }` keeps the
+ * app's `files` rather than dropping it (#1014). A key (or limit) set to
+ * `undefined` keeps `base`'s; a limit the call does set wins, looser or not.
+ */
+function mergeMultipartOptions(
+  base: MultiPartOptions | undefined,
+  options: MultiPartOptions,
+): MultiPartOptions {
+  // Merged by key; values are the options' own, of mixed types.
+  const merged: Record<string, unknown> = { ...base };
+  for (const [key, value] of Object.entries(options)) {
+    if (value === undefined) {
+      continue;
+    }
+    const previous = merged[key];
+    if (key === "limits" && isObject(value) && isObject(previous)) {
+      const limits: Record<string, unknown> = { ...previous };
+      for (const [name, limit] of Object.entries(value)) {
+        if (limit !== undefined) {
+          limits[name] = limit;
+        }
+      }
+      merged[key] = limits;
+    } else {
+      merged[key] = value;
+    }
+  }
+  return merged as MultiPartOptions;
+}
+
+/**
  * An HTTP error as `http-errors` builds it: an `Error` carrying its status
  * twice (`status`, `statusCode`) and `expose`, so the message may be shown.
  */
@@ -2030,8 +2063,9 @@ export class BunRequest<
    * Set when the multipart parse was refused (a busboy limit, or a parser
    * error), holding what it rejected with. A later {@link getMultiParts} call
    * that changes no parse-affecting option rejects with the same error, and
-   * one that does re-parses with its options merged over the failed ones — so
-   * a handler cannot slip past the request's own `limits` by calling again.
+   * one that does re-parses with its options merged over the failed ones
+   * (`limits` key by key) — so a handler cannot slip past the request's own
+   * `limits` by calling again, unless it sets that limit itself.
    * `unknown`, as a parser may reject with anything.
    */
   get #multipartFailure(): { error: unknown } | undefined {
@@ -3801,7 +3835,9 @@ export class BunRequest<
   /**
    * Whether `options` sets any parse-affecting key ({@link MULTIPART_PARSE_KEYS})
    * to something other than what the cached result was parsed with.
-   * `limits` is compared by its entries; everything else by identity.
+   * `limits` is compared by the entries `options` sets, as they are merged
+   * key by key ({@link mergeMultipartOptions}): a limit it leaves out keeps
+   * the cached one, so it changes nothing. Everything else by identity.
    */
   #multipartOptionsDiffer(options: MultiPartOptions | undefined): boolean {
     if (!options) {
@@ -3818,12 +3854,12 @@ export class BunRequest<
       }
       const previous = cached[key];
       if (key === "limits" && isObject(next)) {
-        // Unset limits compare equal to `{}`.
+        // Only the limits the call sets: the others keep the cached ones.
         const a: Limits = next as Limits;
         const b: Limits = isObject(previous) ? (previous as Limits) : {};
-        const names = new Set([...Object.keys(a), ...Object.keys(b)]);
-        return [...names].some(
-          (name) => a[name as keyof Limits] !== b[name as keyof Limits],
+        return Object.entries(a).some(
+          ([name, value]) =>
+            value !== undefined && value !== b[name as keyof Limits],
         );
       }
       return next !== previous;
@@ -3980,7 +4016,10 @@ export class BunRequest<
    * `limits`, `preservePath`, charsets, high-water marks, or `inflate` /
    * `fieldInflator` / `fileInflator`, `detectFileType` — to a different value, the buffered body
    * is **re-parsed** with those options merged over the original ones, so an
-   * upload handler's `limits: { files: 1 }` applies.
+   * upload handler's `limits: { files: 1 }` applies. `limits` merge key by
+   * key: a call's `limits: { fieldSize: 1000 }` keeps the app's
+   * `limits.files`, and a limit the call does set replaces the app's (looser
+   * or stricter).
    *
    * Fields: every value is kept in arrival order; a repeated name becomes an
    * array. With `inflate` (the default, as documented on `MultiPartOptions`),
@@ -4048,14 +4087,7 @@ export class BunRequest<
         }
       }
 
-      // Merged by key; values are the options' own, of mixed types.
-      const merged: Record<string, unknown> = { ...this.#multipartOptions };
-      for (const [key, value] of Object.entries(options)) {
-        if (value !== undefined) {
-          merged[key] = value;
-        }
-      }
-      options = merged;
+      options = mergeMultipartOptions(this.#multipartOptions, options);
     }
 
     const contentTypeHeader = this.getHeader("Content-Type");
