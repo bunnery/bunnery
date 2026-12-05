@@ -54,6 +54,7 @@ plan you are about to work on.
 | [`opentelemetry/`](opentelemetry/README.md) | plan only | **held** (the user's decision) | the plan |
 | [`bun-auth/`](bun-auth/README.md) | plan approved 2026-11-20 (names §15, all fourteen recommendations §16); PR-A0 merged (#887); A1 (the package), A3 (`./password`) and A6 (`./sql`) built | A1 lands, then A3 and A6 add their files | the plan, §14 |
 | [`docs-site/`](docs-site/README.md) | plan written 2026-12-05 (#976); tool and host decided; D1 (the site) built in `site/`; D2 (its checks) built | D3, and guides per package | the plan, §11 |
+| [`rename-bunnery/`](rename-bunnery/README.md) | plan written 2026-12-05, every question decided; nothing built | rehearse `scripts/rename.ts` on a branch; R1–R3 in the quiet window after 3.5.0 | the plan, §5 |
 
 **Held** means the user has not scheduled it, not that it is blocked. The
 user's order (2026-10-17): Nest 12 parity, then BunValidate complete and
@@ -287,6 +288,14 @@ blindly.
     plain `Bun.serve` (page weight, script, text in the HTML, SEO tags), a
     prototype that runs a page's examples and compares their output, and a
     sourced survey of frameworks and libraries.
+- **[`rename-bunnery/`](rename-bunnery/README.md)** — renaming the product to
+  bunnery (plan written 2026-12-05, every question decided): from 4.0.0 the
+  packages are `@bunnery/<x>`, in `packages/<x>` and `examples/<x>`, published
+  from `bunnery/bunnery`, with the site at `bunnery.kingsleyweb.net`. One
+  script (`scripts/rename.ts`) makes the folder move, the paths, the names, the
+  prose and the message prefixes, each pass its own commit, with `--check` and
+  `--resolve`. Three PRs in one quiet window after 3.5.0; wire and stored names
+  stay.
 - **[`bun-ui/`](bun-ui/README.md)** — `@kingsleyweb/bun-ui` (approved
   2026-11-08, all open questions answered as recommended; BU-1, BU-2, BU-3 and BU-5
   merged, #666 and #708 to #710, and released in 3.0.0-rc.1; BU-4, the
