@@ -847,7 +847,8 @@ their own and are dropped by name. The kit depends on test order (each group
 of its cases sets up what the next relies on), so shuffled it fails on every
 engine, and on better-auth's own memory adapter too: `test:seeded` leaves
 `__tests__/sql/conformance.*` out of its shuffled run and runs them in file
-order.
+order. The kit's order dependence is reported upstream as
+[better-auth/better-auth#13111](https://github.com/better-auth/better-auth/issues/13111).
 
 The other tests run a real `betterAuth()` on better-auth's memory adapter, mounted
 on bun-common's adapter under its default body options, `deferBody` and
