@@ -1,0 +1,144 @@
+---
+title: Add an admin API for background jobs in Bun
+navTitle: Management
+description: Serve an HTTP API to list, retry and pause bun-jobs queues, workers and runners, protected by your own check, with an OpenAPI document and live events.
+---
+
+Sooner or later someone asks: how many emails are waiting? Why did that payment job fail? Can we pause the queue while the bank is down? Think of the window into a restaurant kitchen: you can see every order and step in when one goes wrong.
+
+`createJobsApi` gives you that window. It serves an HTTP API over your queues, workers and runners: lists, counts, a job's log, retry, pause, and a live stream of events. It is built for an admin page, never for the public.
+
+## Try it
+
+In a folder, install bun-jobs and bun-common, the package that serves the API:
+
+```sh title="Terminal"
+bun add @kingsleyweb/bun-jobs @kingsleyweb/bun-common
+```
+
+Create `server.ts`. It adds one job, for a minute from now, and serves the API at `/admin/jobs`:
+
+```ts title="server.ts" from="examples/docs/jobs/management/server.ts"
+import type { BunRequest } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunJobs, createJobsApi } from "@kingsleyweb/bun-jobs";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  publishEvents: true,
+});
+jobs.define("welcome", () => "sent");
+await jobs.now("welcome", {}, { delay: 60_000 });
+
+// Who may call the API. Here: anyone with the right header.
+const authorize = (req: BunRequest) =>
+  req.getHeader("authorization") === "Bearer let-me-in";
+
+const api = createJobsApi({
+  jobs,
+  basePath: "/admin/jobs",
+  authorize,
+});
+
+const app = new BunHttpAdapter();
+app.use(api.basePath, api.router);
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/admin/jobs");
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/admin/jobs
+```
+
+Leave it running, and create `try.ts`. It asks for the `jobs` queue twice, without the header and with it:
+
+```ts title="try.ts" from="examples/docs/jobs/management/try.ts"
+const url = "http://localhost:3000/admin/jobs/queues/jobs";
+
+const refused = await fetch(url);
+console.log(`Without the header: ${refused.status}`);
+
+const answer = await fetch(url, {
+  headers: { authorization: "Bearer let-me-in" },
+});
+const queue = (await answer.json()) as { counts: object };
+console.log(`With the header: ${answer.status}`);
+console.log(queue.counts);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Without the header: 403
+With the header: 200
+{
+  waiting: 0,
+  delayed: 1,
+  active: 0,
+  completed: 0,
+  failed: 0,
+  dead: 0,
+  "waiting-children": 0,
+}
+```
+
+Status `403` means "you may not". The second request had the header, and got the queue: one job, `delayed` for a minute.
+
+## What the code does
+
+- **`jobs`** is the `BunJobs` the API looks into. It sees every queue and runner in its namespace, including those other programs use.
+- **`basePath`** is where the API lives. `api.router` is mounted there with `app.use`.
+- **`authorize`** is asked about every request, and the request goes ahead only if it returns `true`. Anything else, including a forgotten `return`, refuses it. You cannot leave it out.
+- **`publishEvents: true`** lets the API's live events hear what jobs do. Without it the API warns when it starts.
+
+## Decide who may do what
+
+A shared header is enough to try it, not for real use. In your app, `authorize` looks at who is signed in. Here `rolesOf` stands for your app's own sign-in check, and the second argument says what is being asked:
+
+```ts title="authorize.ts" from="examples/docs/jobs/management/authorize.ts"
+import type { BunRequest } from "@kingsleyweb/bun-common";
+
+// Your app's own check of who is signed in.
+declare function rolesOf(req: BunRequest): Promise<string[]>;
+
+export async function authorize(
+  req: BunRequest,
+  { mutation }: { mutation: boolean },
+) {
+  const roles = await rolesOf(req);
+  // Everyone on the team may look; admins may change.
+  const needed = mutation ? "jobs:admin" : "jobs:read";
+  return roles.includes(needed);
+}
+```
+
+A **mutation** is a request that changes something: retry, pause, delete. `readOnly: true` removes every one of those routes at once, whatever `authorize` says. Adding or editing a job's data through the API is off unless you turn it on by name.
+
+## What it serves
+
+| Under `basePath`                     | What it is                              |
+| ------------------------------------ | --------------------------------------- |
+| `GET /queues`                        | Every queue, with its counts            |
+| `GET /queues/:queue/jobs?state=dead` | The jobs in one state                   |
+| `POST /queues/:queue/jobs/:id/retry` | Runs a finished job again               |
+| `POST /queues/:queue/pause`          | Stops every worker taking new jobs      |
+| `GET /runners`                       | Every runner and its last runs          |
+| `GET /openapi.json`                  | A description of every route, for tools |
+
+The [full list of routes](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-jobs/README.md#routes) is in the package's README.
+
+## A page to go with it
+
+[bun-ui](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-ui/guides/jobs.md) has a ready-made dashboard for this API: queues, jobs, workers, runners and charts, with the live events. You mount it beside the API, at a path of its own, and give it an `authorize` check too.
+
+## Next
+
+[Scaling](/jobs/scaling/) reads how much work is waiting, and starts more workers when there is a lot.

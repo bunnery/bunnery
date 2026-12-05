@@ -1,0 +1,76 @@
+---
+title: Rate limit calls to an API from Bun jobs
+navTitle: Limit calls to an API
+description: Keep bun-jobs workers under another service's rate limit, such as two text messages a second, however many workers and programs you run.
+---
+
+The services your jobs call have limits of their own: a text-message provider allows so many messages a second, an email service so many an hour. Go over and they refuse you. A rate limit on the queue keeps every worker under it together.
+
+## Try it
+
+In a folder with bun-jobs installed:
+
+```sh title="Terminal"
+bun add @kingsleyweb/bun-jobs
+```
+
+Create `limit.ts`. It adds six messages, allows two a second, and runs a worker that could do five at once:
+
+```ts title="limit.ts" from="examples/docs/jobs/how-to/limit-calls-to-an-api/limit.ts"
+import {
+  BunQueue, // holds the jobs
+  BunQueueWorker, // runs them
+  MemoryDriver, // keeps them in memory
+} from "@kingsleyweb/bun-jobs";
+
+const driver = new MemoryDriver();
+const options = { namespace: "my-app", driver };
+
+const sms = new BunQueue<{ to: string }>("sms", options);
+// The provider allows 2 messages a second.
+const rate = { max: 2, duration: "1 second" };
+await sms.setLimits({ rate });
+for (let i = 1; i <= 6; i++)
+  await sms.add("send", { to: `+44 7700 90000${i}` });
+
+const perSecond = new Map<number, number>();
+let sent = 0;
+const worker = new BunQueueWorker<{ to: string }>(
+  "sms",
+  () => {
+    const second = Math.floor(Date.now() / 1000);
+    perSecond.set(second, (perSecond.get(second) ?? 0) + 1);
+    if (++sent === 6) void worker.close();
+  },
+  { ...options, concurrency: 5 },
+);
+await worker.run();
+
+const most = Math.max(...perSecond.values());
+console.log(`Sent ${sent} messages`);
+console.log(`Most in one second: ${most}`);
+await sms.close();
+```
+
+```sh title="Terminal"
+bun limit.ts
+```
+
+```text title="You should see"
+Sent 6 messages
+Most in one second: 2
+```
+
+The worker could have sent five at once, but the limit held it to two in each second of the clock, so the six were spread over three.
+
+## What the code does
+
+- **`setLimits`** stores the limit on the queue, so every worker that takes jobs from it keeps it, in every program and on every server. Workers read a change within a second.
+- **`rate`** is how many jobs may start (`max`) in how long (`duration`, in words or milliseconds).
+- **`concurrency`** in `setLimits`, beside `rate`, caps how many jobs run at once across all workers.
+
+Different kinds of job can have their own limit: `names: { sendSms: { rate: { max: 10, duration: 1000 } } }`. A kind that reaches its limit waits, and the others carry on.
+
+## Next
+
+[Scaling](/jobs/scaling/) runs more workers, and the limit still holds for all of them.

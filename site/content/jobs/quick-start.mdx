@@ -1,0 +1,136 @@
+---
+title: Run background jobs in Bun
+navTitle: Quick start
+description: Add a job from one Bun program and run it in another. Two short files, no database, and you see the job wait, then finish.
+---
+
+Some work is too slow to do while someone waits for a page: sending an email, resizing a photo, building a report. In this guide you hand that work to a second program. One file adds a job, and another file, called a worker, picks it up and runs it.
+
+It takes about five minutes. You need [Bun](https://bun.com/docs/installation) 1.4.2 or later, and nothing else: no database and no account.
+
+## 1. Make a project
+
+Run these commands in a terminal. They create a folder, set up a Bun project in it, and install bun-jobs.
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @kingsleyweb/bun-jobs
+```
+
+## 2. Add a job
+
+A **job** is a small note that says what to do and with what: here, "send a welcome email to ada@example.com". A **queue** is the list the notes wait in, under a name of your choice.
+
+Create a file called `add.ts` in the `my-app` folder, and paste this into it:
+
+```ts title="add.ts" from="examples/docs/jobs/quick-start/add.ts"
+import { BunQueue } from "@kingsleyweb/bun-jobs";
+
+const emails = new BunQueue<{ to: string }>("emails", {
+  namespace: "my-app",
+  driver: { type: "file", root: "./jobs-data" },
+});
+
+const job = await emails.add("welcome", {
+  to: "ada@example.com",
+});
+console.log(`Added a ${job.name} job. It is ${job.state}.`);
+
+await emails.close();
+```
+
+Run it:
+
+```sh title="Terminal"
+bun add.ts
+```
+
+```text title="You should see"
+Added a welcome job. It is waiting.
+```
+
+Nothing has sent the email yet. The job is stored in a new `jobs-data` folder, and it waits there until a worker takes it, even though `add.ts` has ended.
+
+## 3. Write the worker
+
+A **worker** is the program that takes jobs off a queue and runs them. You give it a function, and it calls that function once for each job.
+
+Create a second file, `worker.ts`:
+
+```ts title="worker.ts" from="examples/docs/jobs/quick-start/worker.ts"
+import { BunQueueWorker } from "@kingsleyweb/bun-jobs";
+
+const worker = new BunQueueWorker<{ to: string }, string>(
+  "emails",
+  async (job) => {
+    console.log(`Sending a welcome email to ${job.data.to}`);
+    await Bun.sleep(500); // pretend to talk to a mail server
+    return "sent";
+  },
+  {
+    namespace: "my-app",
+    driver: { type: "file", root: "./jobs-data" },
+  },
+);
+
+worker.on("completed", (job, result) => {
+  console.log(`The ${job.name} job finished: ${result}`);
+});
+
+console.log("Waiting for jobs. Press Ctrl+C to stop.");
+await worker.run();
+```
+
+Four parts do the work:
+
+- **`"emails"`** names the queue. The worker and `add.ts` use the same name, so they find each other.
+- **`namespace`** is a name for your whole app. Two apps that share one store never see each other's jobs.
+- **`driver`** says where jobs are stored. The `file` driver keeps them in a folder, so two programs on one computer can share them.
+- **The function** is the work itself. `job.data` is what `add.ts` put in the job, and what the function returns is the job's result.
+
+## 4. Start the worker
+
+```sh title="Terminal"
+bun worker.ts
+```
+
+```text title="You should see"
+Waiting for jobs. Press Ctrl+C to stop.
+Sending a welcome email to ada@example.com
+The welcome job finished: sent
+```
+
+The worker found the job that was waiting, ran it, and is now waiting for the next one. Leave it running.
+
+## 5. Add another job while it runs
+
+Open a second terminal in the same folder, and add a job again:
+
+```sh title="Terminal"
+bun add.ts
+```
+
+```text title="You should see"
+Added a welcome job. It is waiting.
+```
+
+Look back at the first terminal. Within a moment the worker prints the same two lines again: it noticed the new job by itself.
+
+## Before you go live
+
+1. **Store jobs in a database.** The file driver works only on one computer. Once your app runs on several servers, or in containers that are thrown away, use Redis or a SQL database such as Postgres, so every server sees the same jobs. [Where jobs are stored](/jobs/storage/) shows the one line to change.
+2. **Stop the worker gently.** When your host restarts the app, it sends a signal first. Call `worker.close()` when it arrives, so the job in progress can finish. [Workers](/jobs/workers/) shows how.
+
+## If it does not work
+
+**The worker prints only `Waiting for jobs`.** The two files use different names. Check that the queue name (`"emails"`), the `namespace` and the `root` folder are the same in both files.
+
+**`Cannot find package "@kingsleyweb/bun-jobs"`.** The install did not run in this folder. Run `bun add @kingsleyweb/bun-jobs` in `my-app` and try again.
+
+**The worker ends straight after `Waiting for jobs`.** `await worker.run()` is missing from the end of `worker.ts`. Without it the worker never starts.
+
+## Next
+
+You have one queue and one worker. [Queues](/jobs/queues/) explains what else a job can carry: a delay, a priority, and how many times to try again.

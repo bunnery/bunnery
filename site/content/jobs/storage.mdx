@@ -1,0 +1,149 @@
+---
+title: Store job queues in Redis, Postgres or SQLite
+navTitle: Storage
+description: Choose where bun-jobs keeps its jobs, from memory for tests to Postgres, MySQL, Redis or MongoDB for many servers, and change it with one line.
+---
+
+Jobs have to be written down somewhere while they wait. Think of order slips in a kitchen: a note in your pocket is fine if you do the cooking yourself, a pad on the counter works for one kitchen, and a board that every branch can see is needed once you have several.
+
+In bun-jobs, a **driver** is that place. Every queue, worker and runner takes a `driver` option, and programs that use the same one share their queues. Your code stays the same whichever you pick.
+
+## Which one to use
+
+| Driver                   | Shared by                | Use it for                                                      |
+| ------------------------ | ------------------------ | --------------------------------------------------------------- |
+| memory                   | one program              | Tests, and trying things out                                    |
+| file                     | programs on one computer | A small app on one server, with no database                     |
+| SQLite                   | programs on one computer | The same, in one file you can back up                           |
+| Postgres, MySQL, MariaDB | any number of servers    | Apps that already have one of these                             |
+| Redis                    | any number of servers    | The fastest: a worker hears of a new job in about a millisecond |
+| MongoDB                  | any number of servers    | Apps that already use MongoDB                                   |
+
+Start with what you already run. If you have a Postgres database, use it. If you have none, SQLite is enough for one server.
+
+## Try it with SQLite
+
+SQLite is a database in a single file, built into Bun, so there is nothing to install. In a folder with bun-jobs installed:
+
+```sh title="Terminal"
+bun add @kingsleyweb/bun-jobs
+```
+
+Create `add.ts`:
+
+```ts title="add.ts" from="examples/docs/jobs/storage/add.ts"
+import { BunQueue } from "@kingsleyweb/bun-jobs";
+
+const emails = new BunQueue("emails", {
+  namespace: "my-app",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+});
+
+await emails.add("welcome", { to: "ada@example.com" });
+const waiting = await emails.count("waiting");
+console.log(`Jobs waiting: ${waiting}`);
+
+await emails.close();
+```
+
+Run it twice:
+
+```sh title="Terminal"
+bun add.ts
+bun add.ts
+```
+
+```text title="You should see"
+Jobs waiting: 1
+Jobs waiting: 2
+```
+
+The second run found the first run's job in `jobs.db`. With `{ type: "memory" }` it would print `1` both times.
+
+## The line to change
+
+Every driver is described the same way, as plain settings:
+
+```ts title="drivers.ts" from="examples/docs/jobs/storage/drivers.ts"
+import type { DriverConfig } from "@kingsleyweb/bun-jobs";
+import process from "node:process";
+
+const url = process.env.DATABASE_URL ?? "";
+
+export const choices: Record<string, DriverConfig> = {
+  // One program. Gone when it stops.
+  memory: { type: "memory" },
+  // Programs on one computer.
+  file: { type: "file", root: "./jobs-data" },
+  sqlite: { type: "sql", url: "sqlite://jobs.db" },
+  // Programs on any number of servers.
+  postgres: { type: "sql", url }, // postgres://…
+  mysql: { type: "sql", url }, // mysql://…
+  redis: { type: "redis", url }, // redis://…
+  mongodb: { type: "mongodb", url }, // mongodb://…
+};
+```
+
+- **Keep the address out of your code.** A database address holds the secret that lets you in. Put it in a `.env` file as `DATABASE_URL=postgres://…`; Bun reads that file when your program starts.
+- **The `sql` driver** works out the database from the address: `postgres://`, `mysql://`, `mariadb://` or `sqlite://`. It creates its tables the first time, with names that start with `bun_jobs_`.
+- **Redis and SQL** need nothing else installed: Bun has their clients built in. **MongoDB** needs `bun add mongodb` as well.
+
+## Settings or one shared object
+
+Settings like `{ type: "sql", url }` make a new connection for each queue or worker you give them to, and that queue or worker closes it again.
+
+To share one connection, make the driver yourself and pass the same object everywhere. You then close it yourself:
+
+```ts title="shared.ts" from="examples/docs/jobs/storage/shared.ts"
+import {
+  BunQueue, // holds the jobs
+  BunQueueWorker, // runs them
+  createDriver, // makes a store from settings
+} from "@kingsleyweb/bun-jobs";
+
+const driver = createDriver({
+  type: "sql",
+  url: "sqlite://jobs.db",
+});
+
+export const emails = new BunQueue("emails", {
+  namespace: "my-app",
+  driver,
+});
+export const worker = new BunQueueWorker("emails", send, {
+  namespace: "my-app",
+  driver,
+});
+
+function send() {
+  return "sent";
+}
+
+export async function shutDown() {
+  await worker.close();
+  await emails.close();
+  await driver.close(); // yours to close
+}
+```
+
+The memory driver must be shared this way: two `{ type: "memory" }` settings are two separate stores.
+
+## After you upgrade bun-jobs
+
+bun-jobs makes its SQL tables and MongoDB collections the first time, and never changes a table that already exists. A new version can add a column or an index. Add `syncSchema: true` to the driver's settings, and it brings existing tables up to date each time it connects:
+
+```ts title="sync.ts" from="examples/docs/jobs/storage/sync.ts"
+import type { DriverConfig } from "@kingsleyweb/bun-jobs";
+
+export const driver: DriverConfig = {
+  type: "sql",
+  url: "sqlite://jobs.db",
+  syncSchema: true,
+};
+```
+
+The changes it makes by default do not stop a running queue, apart from new indexes on SQLite, which hold up new jobs while they are built.
+
+## Next
+
+[Events](/jobs/events/) let one program hear what happens to jobs in another.

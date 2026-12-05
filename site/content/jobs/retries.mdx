@@ -1,0 +1,176 @@
+---
+title: Retry failed jobs with backoff in Bun
+navTitle: Retries
+description: Make a bun-jobs job try again when it fails, wait longer between tries, give up on errors that cannot be fixed, and run dead jobs again later.
+---
+
+Work that talks to another service fails now and then: a mail server is busy, a bank does not answer, the network drops. Most of the time, trying again a little later works. Think of calling someone whose line is busy: you wait a minute and call again, then wait a bit longer.
+
+bun-jobs does this for you. You say how many tries a job gets, and how long to wait between them.
+
+**A job gets one try unless you say otherwise.** Without `attempts`, the first error ends the job. Set it on every job that talks to another service.
+
+## Try it
+
+In a folder with bun-jobs installed:
+
+```sh title="Terminal"
+bun add @kingsleyweb/bun-jobs
+```
+
+Create `retry.ts`. Its job fails twice, as if the bank were down, and works on the third try.
+
+```ts title="retry.ts" from="examples/docs/jobs/retries/retry.ts"
+import {
+  BunQueue, // holds the jobs
+  BunQueueWorker, // runs them
+  MemoryDriver, // keeps them in memory
+} from "@kingsleyweb/bun-jobs";
+
+const driver = new MemoryDriver();
+const options = { namespace: "my-app", driver };
+
+const payments = new BunQueue("payments", options);
+await payments.add(
+  "charge",
+  { amount: 25 },
+  { attempts: 3, backoff: { type: "fixed", delay: 200 } },
+);
+
+const worker = new BunQueueWorker<{ amount: number }>(
+  "payments",
+  (_job, ctx) => {
+    // The bank is down for the first two tries.
+    if (ctx.attempt < 3) {
+      throw new Error("bank not answering");
+    }
+    return "charged";
+  },
+  options,
+);
+
+worker.on("failed", (job, error) => {
+  const tries = job.attemptsMade;
+  console.log(`Try ${tries} failed: ${error.message}`);
+});
+worker.on("completed", (job) => {
+  console.log(`Try ${job.attemptsMade}: charged`);
+  void worker.close();
+});
+
+await worker.run();
+await payments.close();
+```
+
+```sh title="Terminal"
+bun retry.ts
+```
+
+```text title="You should see"
+Try 1 failed: bank not answering
+Try 2 failed: bank not answering
+Try 3: charged
+```
+
+## How long to wait: backoff
+
+**Backoff** is the wait between tries. Waiting longer each time gives a struggling service room to recover, instead of every worker hitting it again at once.
+
+| `backoff`                                | Waits                                                             | Use it for            |
+| ---------------------------------------- | ----------------------------------------------------------------- | --------------------- |
+| left out                                 | 1 s, then 2 s, 4 s, 8 s…, at most 5 minutes, each a little random | Most jobs             |
+| `5000`                                   | 5 s every time                                                    | A short, known outage |
+| `{ type: "exponential", delay: 10_000 }` | 10 s, 20 s, 40 s…                                                 | Slow services         |
+| `{ type: "linear", delay: 1000 }`        | 1 s, 2 s, 3 s…                                                    | A gentler climb       |
+
+`max` caps the wait, and `jitter` makes each wait a little random, so a thousand jobs that failed together do not all retry in the same second. The default has both.
+
+While it waits, a job is `delayed`, and any worker can take its next try.
+
+## When trying again cannot help
+
+Some errors will be the same next time: the card has expired, the user was deleted. Throw `UnrecoverableJobError`, and the job ends at once, whatever tries it has left. Its state becomes `dead`.
+
+A **dead-letter queue** is a second queue that receives a copy of every job that died, so you can look at them later. Create `dead.ts`:
+
+```ts title="dead.ts" from="examples/docs/jobs/retries/dead.ts"
+import type { DeadLetter } from "@kingsleyweb/bun-jobs";
+import {
+  BunQueue, // holds the jobs
+  BunQueueWorker, // runs them
+  MemoryDriver, // keeps them in memory
+  UnrecoverableJobError, // means "do not try again"
+} from "@kingsleyweb/bun-jobs";
+
+const driver = new MemoryDriver();
+const options = { namespace: "my-app", driver };
+const deadQueue = "payments-dead";
+
+const payments = new BunQueue("payments", options);
+const card = { card: "expired" };
+await payments.add("charge", card, { attempts: 5 });
+
+const worker = new BunQueueWorker(
+  "payments",
+  () => {
+    // Trying again cannot help, so give up now.
+    throw new UnrecoverableJobError("the card has expired");
+  },
+  { ...options, deadLetterQueue: deadQueue },
+);
+
+worker.on("dead", (job) => {
+  console.log(`Gave up after ${job.attemptsMade} try`);
+  void worker.close();
+});
+
+await worker.run();
+
+const letters = new BunQueue<DeadLetter>(deadQueue, options);
+const [letter] = await letters.list("waiting");
+const reason = letter?.data.failedReason.message;
+console.log(`Dead letter: ${letter?.name}, ${reason}`);
+await letters.close();
+await payments.close();
+```
+
+```sh title="Terminal"
+bun dead.ts
+```
+
+```text title="You should see"
+Gave up after 1 try
+Dead letter: charge, the card has expired
+```
+
+The job had five tries, and used one.
+
+## Stop an attempt that hangs
+
+`timeout` fails an attempt that takes too long, in milliseconds: `{ attempts: 3, timeout: 30_000 }` gives each of three tries 30 seconds. The attempt's `ctx.signal` is aborted, and the try counts as failed, so the job is retried if it has tries left.
+
+Pass `ctx.signal` to `fetch` so the request stops too: `fetch(url, { signal: ctx.signal })`.
+
+## Run dead jobs again
+
+Once you have fixed the cause, put every dead job back in the queue in one call:
+
+```ts title="redrive.ts" from="examples/docs/jobs/retries/redrive.ts"
+import { BunQueue } from "@kingsleyweb/bun-jobs";
+
+const payments = new BunQueue("payments", {
+  namespace: "my-app",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+});
+
+// Only the ones that died because the bank was down.
+const reason = /bank not answering/;
+await payments.retryAll("dead", { reason });
+await payments.close();
+```
+
+Each job starts again with all its tries. `queue.retry(id)` does the same for one job.
+
+## Next
+
+[Flows](/jobs/flows/) run a job once several others have finished, and decide what happens when one of them fails.

@@ -1,0 +1,142 @@
+---
+title: Run a job after other jobs finish in Bun
+navTitle: Flows
+description: Make one bun-jobs job wait until several others are done, read their results, and decide what happens when one of them fails.
+---
+
+Some work comes in parts. A weekly report needs the orders of each day first. A video needs each part encoded before they are joined. Think of baking a cake: the oven waits until the eggs are whisked and the flour is weighed, and the whisking and weighing can happen at the same time.
+
+A **flow** is a job, the **parent**, that waits for other jobs, its **children**. The children run on any free workers, in any queue. The parent runs once they have all finished, and reads what they returned.
+
+Use a flow when the parts can run apart and the last step needs all of them. If the steps must run one after another, one job that does them in order is simpler.
+
+## Try it
+
+In a folder with bun-jobs installed:
+
+```sh title="Terminal"
+bun add @kingsleyweb/bun-jobs
+```
+
+Create `flow.ts`. The parent adds up the orders that two children counted.
+
+```ts title="flow.ts" from="examples/docs/jobs/flows/flow.ts"
+import {
+  BunQueue, // holds the jobs
+  BunQueueWorker, // runs them
+  MemoryDriver, // keeps them in memory
+} from "@kingsleyweb/bun-jobs";
+
+const driver = new MemoryDriver();
+const options = { namespace: "my-app", driver };
+
+// The children count orders; the parent adds them up.
+const counter = new BunQueueWorker<{ day: string }, number>(
+  "fetch",
+  (job) => {
+    console.log(`Counting orders on ${job.data.day}`);
+    return job.data.day === "monday" ? 12 : 30;
+  },
+  options,
+);
+
+const reporter = new BunQueueWorker(
+  "reports",
+  async (job) => {
+    const values = await job.getChildrenValues();
+    const counts = Object.values(values) as number[];
+    const total = counts.reduce((sum, n) => sum + n, 0);
+    console.log(`Report: ${total} orders this week`);
+    void counter.close();
+    void reporter.close();
+  },
+  options,
+);
+
+const reports = new BunQueue("reports", options);
+const flow = await reports.addFlow({
+  name: "weekly-report",
+  data: {},
+  children: [
+    {
+      name: "count",
+      data: { day: "monday" },
+      queue: "fetch",
+    },
+    {
+      name: "count",
+      data: { day: "tuesday" },
+      queue: "fetch",
+    },
+  ],
+});
+console.log(`The report job is ${flow.job.state}`);
+
+await Promise.all([counter.run(), reporter.run()]);
+await reports.close();
+```
+
+```sh title="Terminal"
+bun flow.ts
+```
+
+```text title="You should see"
+The report job is waiting-children
+Counting orders on monday
+Counting orders on tuesday
+Report: 42 orders this week
+```
+
+## What the code does
+
+- **`addFlow`** adds the parent and all its children in one call. It returns the tree it added: the parent as `flow.job`, and its children.
+- **`waiting-children`** is the parent's state until every child has finished. No worker takes it before then.
+- **`queue: "fetch"`** puts the children in another queue, with its own worker. Leave it out and a child goes in the parent's queue.
+- **`getChildrenValues()`** returns what each child returned, in an object keyed by the queue and the child's id, such as `"fetch:<id>"`. The ids are new each time, so the code reads the values, not the keys. `as number[]` tells TypeScript what the children return.
+
+A child can have children of its own, so a flow can be as deep as the work needs.
+
+## When a child fails
+
+By default, a child that has used all its tries fails its parent too. The parent becomes `dead`, with a `ChildFailedError` that names the child, and the failure travels up to the parent's own parent.
+
+When a part is optional, mark it:
+
+```ts title="optional.ts" from="examples/docs/jobs/flows/optional.ts"
+import { BunQueue } from "@kingsleyweb/bun-jobs";
+
+const reports = new BunQueue("reports", {
+  namespace: "my-app",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+});
+
+await reports.addFlow({
+  name: "weekly-report",
+  data: {},
+  children: [
+    { name: "orders", data: {}, queue: "fetch" },
+    {
+      name: "refunds",
+      data: {},
+      queue: "fetch",
+      // The report goes out without refunds if they fail.
+      opts: { ignoreFailure: true, attempts: 3 },
+    },
+  ],
+});
+await reports.close();
+```
+
+The parent then runs anyway. `job.getChildrenFailures()` tells it which optional children failed, and why.
+
+To try a failed flow again, retry the dead parent and the failed child, in either order. The parent waits again for each child it has no result for.
+
+## Things a flow cannot have
+
+- A child cannot `repeat`. Put the schedule on a job that adds the flow.
+- `debounce` and `throttle` are not allowed in a flow.
+- On a SQL database whose tables were made by an older bun-jobs, run `syncSchema()` once before adding a flow. The error says so. [Storage](/jobs/storage/) explains schema sync.
+
+## Next
+
+[Runner](/jobs/runner/) runs a whole script file on a timetable, without a queue.

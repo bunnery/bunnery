@@ -1,0 +1,125 @@
+---
+title: Process jobs with a worker in Bun
+navTitle: Workers
+description: How a bun-jobs worker takes jobs off a queue and runs them, several at once, and how to stop it without losing the job in progress.
+---
+
+A worker is the part of your app that does the work. It takes the next job off a queue, runs your function with it, records the result, and takes the next. If the queue is the rail of order slips in a kitchen, the worker is the cook.
+
+You need one worker, at least, for every queue you add jobs to. Without one, jobs wait for ever.
+
+## Try it
+
+In a folder with bun-jobs installed:
+
+```sh title="Terminal"
+bun add @kingsleyweb/bun-jobs
+```
+
+Create `worker.ts`. It adds three jobs, the last one with a higher priority, and then starts a worker that runs them one at a time and stops when the queue is empty.
+
+```ts title="worker.ts" from="examples/docs/jobs/workers/worker.ts"
+import process from "node:process";
+import {
+  BunQueue, // holds the jobs
+  BunQueueWorker, // runs them
+  MemoryDriver, // keeps them in memory
+} from "@kingsleyweb/bun-jobs";
+
+// One store, shared by the queue and the worker.
+const driver = new MemoryDriver();
+const options = { namespace: "my-app", driver };
+
+interface Photo {
+  size: number;
+}
+const photos = new BunQueue<Photo>("photos", options);
+await photos.add("resize", { size: 100 });
+await photos.add("resize", { size: 200 });
+await photos.add("resize", { size: 300 }, { priority: -1 });
+
+const worker = new BunQueueWorker<Photo, string>(
+  "photos",
+  async (job, ctx) => {
+    await ctx.log(`attempt ${ctx.attempt}`);
+    await Bun.sleep(100); // pretend to resize
+    return `resized to ${job.data.size}px`;
+  },
+  { ...options, concurrency: 1 },
+);
+
+worker.on("completed", (job, result) => {
+  console.log(`${job.name}: ${result}`);
+});
+
+// Stop when the queue is empty, or when the host asks.
+worker.on("drained", () => void worker.close());
+process.on("SIGTERM", () => void worker.close());
+
+await worker.run(); // returns once the worker is closed
+await photos.close();
+console.log("Worker closed");
+```
+
+```sh title="Terminal"
+bun worker.ts
+```
+
+```text title="You should see"
+resize: resized to 300px
+resize: resized to 100px
+resize: resized to 200px
+Worker closed
+```
+
+The 300 px job ran first because of its priority. The other two ran in the order they were added.
+
+## What the code does
+
+- **The function** is called once per job. `job.data` is what was added, and what you return becomes the job's result. If the function throws an error, the attempt fails.
+- **`ctx`** is the context of this attempt: `ctx.attempt` counts the tries from 1, `ctx.log()` writes a line to the job's own log, which any program can read later, and `ctx.signal` tells your code to stop early (below).
+- **`concurrency`** is how many jobs this worker runs at once. The default is `1`. A worker that mostly waits on the network, such as one that sends email, can run 10 or 50.
+- **`run()`** starts the worker. It keeps your program running, and returns only once the worker is closed.
+- **`on("completed")`** is one of the worker's events. Others are `active`, `failed`, `dead` and `drained`. [Events](/jobs/events/) lists them.
+
+## Keep jobs in the same store
+
+The memory store lives inside one object. That is why `worker.ts` makes one `MemoryDriver` and gives it to both the queue and the worker. Writing `driver: { type: "memory" }` twice makes two separate stores, and the worker never sees a job.
+
+For two programs, use a store they can both reach: the `file` driver as in the [quick start](/jobs/quick-start/), SQLite, or a database. [Storage](/jobs/storage/) compares them.
+
+## Stop without losing a job
+
+When your host restarts or redeploys your app, it first sends the signal `SIGTERM`, a polite request to stop. `worker.close()` then:
+
+1. stops taking new jobs;
+2. waits for the jobs in progress to finish;
+3. returns, so your program can exit.
+
+That is the `process.on("SIGTERM", …)` line. `close({ timeout: 10_000 })` waits at most ten seconds. A job still running then has `ctx.signal` aborted, and another worker picks it up again later, so it is not lost.
+
+A long job should check the signal between steps, so it can stop early:
+
+```ts title="long-job.ts" from="examples/docs/jobs/workers/long-job.ts"
+import { BunQueueWorker } from "@kingsleyweb/bun-jobs";
+
+export const worker = new BunQueueWorker<{ ids: number[] }>(
+  "exports",
+  async (job, ctx) => {
+    for (const id of job.data.ids) {
+      ctx.signal.throwIfAborted(); // stop between steps
+      await Bun.sleep(10); // pretend to export one row
+      console.log(`exported ${id}`);
+    }
+  },
+  { namespace: "my-app", driver: { type: "memory" } },
+);
+```
+
+## If a worker dies
+
+A worker holds a lock on each job it runs, and renews it every ten seconds. If the program crashes, the lock runs out within 30 seconds, and a check that runs every 30 seconds gives the job to another worker: under a minute in all. Nothing is needed from you, but it does mean a job can start twice. Write jobs so that running one twice does no harm, for example by checking whether the email was already sent.
+
+## Next
+
+[Retries](/jobs/retries/) shows what happens when the function throws, and how to try again.

@@ -1,0 +1,101 @@
+---
+title: Stop duplicate jobs in a Bun job queue
+navTitle: Stop duplicate jobs
+description: Make sure a double click, a retried request or a burst of saves adds one bun-jobs job, not several, with a job id, debounce or throttle.
+---
+
+A visitor clicks "Pay" twice, or a webhook is sent again, and your app adds two jobs: two receipts, two charges. Give the job an id of your own, and bun-jobs adds it once.
+
+## One job per order: `jobId`
+
+In a folder with bun-jobs installed:
+
+```sh title="Terminal"
+bun add @kingsleyweb/bun-jobs
+```
+
+Create `duplicates.ts`:
+
+```ts title="duplicates.ts" from="examples/docs/jobs/how-to/stop-duplicate-jobs/duplicates.ts"
+import { BunQueue } from "@kingsleyweb/bun-jobs";
+
+const emails = new BunQueue<{ order: number }>("emails", {
+  namespace: "my-app",
+  driver: { type: "memory" },
+});
+
+// The checkout page was submitted twice.
+for (let click = 1; click <= 2; click++) {
+  const job = await emails.add(
+    "receipt",
+    { order: 1001 },
+    { jobId: "receipt-1001" },
+  );
+  console.log(`Click ${click}: added ${job.wasAdded}`);
+}
+
+const waiting = await emails.count("waiting");
+console.log(`Jobs waiting: ${waiting}`);
+await emails.close();
+```
+
+```sh title="Terminal"
+bun duplicates.ts
+```
+
+```text title="You should see"
+Click 1: added true
+Click 2: added false
+Jobs waiting: 1
+```
+
+The second `add` found a job with the id `receipt-1001` and returned it instead of adding another. `wasAdded` says which happened.
+
+Make the id from what makes the work unique, such as the order number. It lasts as long as the job is kept: a finished job is kept for a day by default (`removeOnComplete`), so an id used again after that adds a new job.
+
+## The latest of many: debounce
+
+Some work only needs doing once things have settled: re-indexing a document someone keeps saving. **Debounce** keeps one waiting job per id, replaces its data with each new add, and waits until the adds stop. Create `debounce.ts`:
+
+```ts title="debounce.ts" from="examples/docs/jobs/how-to/stop-duplicate-jobs/debounce.ts"
+import { BunQueue } from "@kingsleyweb/bun-jobs";
+
+const search = new BunQueue<{ text: string }>("search", {
+  namespace: "my-app",
+  driver: { type: "memory" },
+});
+
+// Someone saves a document three times in a row.
+for (const text of ["Hel", "Hello", "Hello, world"]) {
+  await search.add(
+    "reindex",
+    { text },
+    { debounce: { id: "doc-7", ttl: "5 seconds" } },
+  );
+}
+
+const [job] = await search.list("delayed");
+const delayed = await search.count("delayed");
+console.log(`Jobs: ${delayed}`);
+console.log(`It will index: ${job?.data.text}`);
+await search.close();
+```
+
+```sh title="Terminal"
+bun debounce.ts
+```
+
+```text title="You should see"
+Jobs: 1
+It will index: Hello, world
+```
+
+Three saves made one job, with the last text. It runs five seconds after the last save.
+
+## At most one in a while: throttle
+
+**Throttle** adds the first job and ignores the rest for a while: `{ throttle: { id: "digest-42", ttl: "1 hour" } }` sends user 42 at most one digest an hour. An add inside the hour returns the job that is already there.
+
+## Next
+
+[Queues](/jobs/queues/) lists the other options a job can carry.

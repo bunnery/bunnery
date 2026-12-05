@@ -55,7 +55,33 @@ export const sections: Section[] = [
     package: "bun-jobs",
     job: "Run work later, or every night",
     about: "Queues, schedules and workers for Bun.",
-    menu: [],
+    menu: [
+      { title: "Start here", pages: ["quick-start"] },
+      {
+        title: "One idea at a time",
+        pages: [
+          "queues",
+          "workers",
+          "schedules",
+          "retries",
+          "flows",
+          "runner",
+          "storage",
+          "events",
+          "management",
+          "scaling",
+        ],
+      },
+      {
+        title: "How to",
+        pages: [
+          "how-to/stop-duplicate-jobs",
+          "how-to/run-a-task-every-night",
+          "how-to/limit-calls-to-an-api",
+        ],
+      },
+      { title: "When it goes wrong", pages: ["mistakes"] },
+    ],
   },
   {
     slug: "common",

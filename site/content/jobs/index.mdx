@@ -1,0 +1,60 @@
+---
+title: "bun-jobs: background jobs and queues for Bun"
+heading: bun-jobs
+navTitle: bun-jobs
+description: What bun-jobs does, when you need a job queue in a Bun app and when you do not, and which guide to read first.
+---
+
+bun-jobs runs work outside the request that asked for it. Your app writes down what needs doing, answers the visitor at once, and a separate program does the work a moment later, or tonight, or every hour.
+
+Think of a restaurant. The waiter takes your order and goes back to the tables. The order slip waits on a rail until a cook is free, and the cook does the slow part. bun-jobs is the rail and the slips. You write the waiter and the cook.
+
+## When you need it
+
+- **The work is slow.** Sending email, resizing photos and building reports take seconds. A visitor should not wait for them.
+- **The work can fail and should be tried again.** A payment provider that does not answer now may answer in a minute.
+- **The work happens on a timetable.** A clean-up every night, a reminder every Monday at nine.
+- **The work is too much for one program.** You can run ten workers on ten servers, all taking jobs from the same queue.
+
+## When you do not
+
+- **The answer is needed now.** If the visitor's page cannot load without the result, do the work in the request.
+- **It is a one-off script.** A program you run by hand once does not need a queue.
+- **You only need a timer inside one program.** `setInterval` is enough when missing a run does no harm and only one copy of the program runs.
+
+## The parts
+
+```mermaid
+flowchart LR
+  A[Your app] -- adds a job --> B[(Queue in a store)]
+  B -- takes a job --> C[Worker]
+  C -- result --> B
+  D[Runner] -- runs a file on a timetable --> E[Your script]
+```
+
+- A **job** is one piece of work and the data it needs: "send a welcome email to ada@example.com".
+- A **queue** is a named list of jobs waiting their turn.
+- A **worker** is a program that takes jobs from one queue and runs them.
+- A **driver** is where jobs are stored: in memory, in files, in SQLite, Postgres, MySQL, Redis or MongoDB. Programs that share a store share the queue.
+- A **runner** runs one script file on a timetable or when you ask, with no queue at all.
+
+## Where to start
+
+[Run background jobs in Bun](/jobs/quick-start/) adds a job from one program and runs it in another, in about five minutes, with no database.
+
+Then one idea at a time:
+
+- [Queues](/jobs/queues/): adding jobs, with a delay or a priority.
+- [Workers](/jobs/workers/): running jobs, several at once, and stopping cleanly.
+- [Schedules](/jobs/schedules/): jobs that repeat, by cron or in words.
+- [Retries](/jobs/retries/): trying again, waiting longer each time, and giving up.
+- [Flows](/jobs/flows/): a job that waits for other jobs.
+- [Runner](/jobs/runner/): a script on a timetable.
+- [Storage](/jobs/storage/): choosing where jobs live.
+- [Events](/jobs/events/): hearing what happens to jobs.
+- [Management](/jobs/management/): an admin API to see and change jobs.
+- [Scaling](/jobs/scaling/): more workers, and limits they all keep.
+
+## Next
+
+[Run background jobs in Bun](/jobs/quick-start/) is the first step.
