@@ -8,7 +8,7 @@
 export interface IdleTextValues {
   /** The UI's title (`{app}`). */
   app: string;
-  /** The timeout in words (`{duration}`), "a while" when the page has not seen it. */
+  /** The timeout in words (`{duration}`, from `GET /session`'s `idle.timeoutMs`), "a while" when the page has not seen it. */
   duration?: string;
 }
 

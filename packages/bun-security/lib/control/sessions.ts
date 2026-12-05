@@ -562,6 +562,7 @@ export class OperatorSessions {
           ? null
           : {
               state: found.state,
+              timeoutMs: found.rule.timeoutMs,
               remainingMs: found.remainingMs,
               warnBeforeMs: found.rule.warnBeforeMs,
               activity: found.rule.policy.activity,

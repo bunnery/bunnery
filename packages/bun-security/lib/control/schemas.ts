@@ -941,6 +941,7 @@ export const SessionState: Schema<SessionStateDto> = s.object({
   idle: s.nullable(
     s.object({
       state: s.enum(["active", "locked"]),
+      timeoutMs: s.int({ min: 1 }),
       remainingMs: s.int({ min: 0 }),
       warnBeforeMs: s.int({ min: 0 }),
       activity: s.array(s.enum(ActivityKinds), 6),
