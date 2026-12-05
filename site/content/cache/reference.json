@@ -1,0 +1,152 @@
+[
+  {
+    "url": "/cache/reference/install/",
+    "title": "Install bun-cache: features and imports",
+    "navTitle": "Install and imports",
+    "description": "How to install bun-cache, what it does, which subpath holds what, and the quick start from its README.",
+    "intro": "How to install bun-cache, and where each part is imported from. For a first cache, start with [Add a cache to a Bun app](/cache/quick-start/).",
+    "from": [
+      "packages/bun-cache/README.md#installation",
+      "packages/bun-cache/README.md#features",
+      "packages/bun-cache/README.md#quick-start"
+    ]
+  },
+  {
+    "url": "/cache/reference/api/",
+    "title": "createCache options and cache methods",
+    "navTitle": "API and options",
+    "description": "Every method of a bun-cache cache and every createCache option, with namespaces and versions, typed caches and runtime-checked reads.",
+    "intro": "What a cache can do, and every option `createCache` takes. For a guided example, read [Get and set values in a Bun cache](/cache/get-and-set/).",
+    "from": [
+      "packages/bun-cache/README.md#the-api",
+      "packages/bun-cache/README.md#createcache-options",
+      "packages/bun-cache/README.md#namespaces-and-versions",
+      "packages/bun-cache/README.md#typed-caches-and-validate"
+    ]
+  },
+  {
+    "url": "/cache/reference/freshness/",
+    "title": "Stampede and stale-while-revalidate options",
+    "navTitle": "Stampedes and staleness",
+    "description": "How bun-cache's getOrSet and wrap share one load between callers, the cross-process lock, and the options for serving stale values while refreshing.",
+    "intro": "How bun-cache loads a missing value once, and serves an old one while it fetches a new one. For guided examples, read [Stop a cache stampede in Bun](/cache/stampedes/) and [Make cached values expire in Bun](/cache/expiry/).",
+    "from": [
+      "packages/bun-cache/README.md#stampede-protection",
+      "packages/bun-cache/README.md#staleness"
+    ]
+  },
+  {
+    "url": "/cache/reference/tags/",
+    "title": "Cache tags, counters and distinct counts",
+    "navTitle": "Tags and counters",
+    "description": "How bun-cache's tags invalidate related entries, the soft purge, counters, and distinct counts.",
+    "intro": "How to clear many entries at once, and count with a cache. For a guided example, read [Clear related cache entries at once in Bun](/cache/tags/).",
+    "from": [
+      "packages/bun-cache/README.md#tags",
+      "packages/bun-cache/README.md#counters",
+      "packages/bun-cache/README.md#distinct-counts"
+    ]
+  },
+  {
+    "url": "/cache/reference/values/",
+    "title": "Cache codecs, compression and size limits",
+    "navTitle": "Codecs and compression",
+    "description": "How bun-cache turns a value into bytes: the codecs, compression from zstd to raw DEFLATE, the decompression cap and the size limits.",
+    "intro": "How a value is stored as bytes, compressed, and kept within limits.",
+    "from": [
+      "packages/bun-cache/README.md#codecs",
+      "packages/bun-cache/README.md#compression-and-limits"
+    ]
+  },
+  {
+    "url": "/cache/reference/encryption/",
+    "title": "Cache encryption at rest options",
+    "navTitle": "Encryption",
+    "description": "bun-cache encryption at rest: keys and rotation, entries that do not open, user ciphers, the cost, the format, hiding names and sealing one field.",
+    "intro": "How bun-cache encrypts what it stores. For a guided example, read [Encrypt cached data at rest in Bun](/cache/encryption/).",
+    "from": ["packages/bun-cache/README.md#encryption-at-rest"]
+  },
+  {
+    "url": "/cache/reference/failures/",
+    "title": "Cache events, failure policy and errors",
+    "navTitle": "Events and failures",
+    "description": "bun-cache's events and statistics, its logging, the failure policy and circuit breaker that bypass a cache that is down, and the errors it throws.",
+    "intro": "What bun-cache tells you while it works, and what it does when its storage fails. For a guided example, read [Keep serving when a service is down in Bun](/cache/how-to/keep-serving-when-a-service-is-down/).",
+    "from": [
+      "packages/bun-cache/README.md#events-statistics-logging",
+      "packages/bun-cache/README.md#the-failure-policy",
+      "packages/bun-cache/README.md#errors"
+    ]
+  },
+  {
+    "url": "/cache/reference/tiers/",
+    "title": "Multi-tier caches and redundant drivers",
+    "navTitle": "Tiers and redundancy",
+    "description": "How bun-cache keeps a memory tier in each process over a shared driver, the bus that keeps them coherent, and one driver made of several with failover.",
+    "intro": "How several caches work as one. For a guided example, read [Add an in-memory cache in front of Redis](/cache/tiers/).",
+    "from": [
+      "packages/bun-cache/README.md#multi-tier",
+      "packages/bun-cache/README.md#redundant-drivers"
+    ]
+  },
+  {
+    "url": "/cache/reference/drivers/",
+    "title": "Memory, file, SQLite and SQL cache drivers",
+    "navTitle": "Local and SQL drivers",
+    "description": "The bun-cache driver matrix, and every option of the memory, file, SQLite, Postgres, MySQL and MariaDB drivers.",
+    "intro": "Which driver can do what, and the drivers for one machine and for SQL databases. For choosing one, read [Choose where a Bun cache lives](/cache/storage/).",
+    "from": [
+      "packages/bun-cache/README.md#the-driver-matrix",
+      "packages/bun-cache/README.md#the-memory-driver",
+      "packages/bun-cache/README.md#the-file-driver",
+      "packages/bun-cache/README.md#the-sqlite-driver",
+      "packages/bun-cache/README.md#the-postgres-mysql-and-mariadb-drivers"
+    ]
+  },
+  {
+    "url": "/cache/reference/remote-drivers/",
+    "title": "Redis, MongoDB, S3 and Cloudflare drivers",
+    "navTitle": "Remote drivers",
+    "description": "Every option of bun-cache's Redis (and Upstash), MongoDB, S3, Azure Blob Storage, Cloudflare KV and Cloudflare D1 drivers.",
+    "intro": "The drivers that keep a cache on another server or a cloud service. For choosing one, read [Choose where a Bun cache lives](/cache/storage/).",
+    "from": [
+      "packages/bun-cache/README.md#the-redis-driver",
+      "packages/bun-cache/README.md#the-mongodb-driver",
+      "packages/bun-cache/README.md#the-s3-driver",
+      "packages/bun-cache/README.md#the-azure-blob-storage-driver",
+      "packages/bun-cache/README.md#the-cloudflare-kv-driver",
+      "packages/bun-cache/README.md#the-cloudflare-d1-driver"
+    ]
+  },
+  {
+    "url": "/cache/reference/custom-drivers/",
+    "title": "Write and test a custom cache driver",
+    "navTitle": "Custom drivers",
+    "description": "How to write a bun-cache driver of your own, prove it with the conformance kit, and the testing helpers: faulty drivers and a fake clock.",
+    "intro": "How to add a driver of your own, and the helpers for testing code that uses a cache.",
+    "from": [
+      "packages/bun-cache/README.md#custom-drivers",
+      "packages/bun-cache/README.md#testing-helpers"
+    ]
+  },
+  {
+    "url": "/cache/reference/http/",
+    "title": "HTTP response caching options",
+    "navTitle": "HTTP caching",
+    "description": "Every option of bun-cache's HTTP response cache for bun-common: what is cached, stale serving over HTTP, and CDN tags (surrogate keys).",
+    "intro": "How bun-cache caches whole HTTP responses. For a guided example, read [Cache HTTP responses in Bun](/cache/http-caching/).",
+    "from": ["packages/bun-cache/README.md#http-response-caching"]
+  },
+  {
+    "url": "/cache/reference/integrations/",
+    "title": "Keyv, throttle and live invalidation stores",
+    "navTitle": "Integrations",
+    "description": "bun-cache as a Keyv store for cache-manager and @nestjs/cache-manager, as a bus for live invalidation, and as a shared store for bun-common's throttle.",
+    "intro": "How bun-cache plugs into other libraries and into bun-common.",
+    "from": [
+      "packages/bun-cache/README.md#keyv-and-nestjscache-manager",
+      "packages/bun-cache/README.md#live-invalidation-across-processes",
+      "packages/bun-cache/README.md#throttling"
+    ]
+  }
+]

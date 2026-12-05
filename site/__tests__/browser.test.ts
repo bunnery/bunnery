@@ -279,10 +279,12 @@ describe.skipIf(!chromePath)("in Chrome", () => {
       // Counts follow the content, so only the shape is checked here.
       await says("page");
       // Pagefind matches an indexed word that starts the query's word, so
-      // random letters are not safe ("qxjvwzk" found "q:"); a long real word
-      // no guide uses is.
-      await look("xylophonist");
-      await says("Nothing matches “xylophonist”");
+      // random letters are not safe ("qxjvwzk" found "q:"), and neither is
+      // every real word: once the reference pages came, "xylophonist" found
+      // "x" and "xy". A word that finds nothing today is; if a new page
+      // makes it match, pick another the same way.
+      await look("snollygoster");
+      await says("Nothing matches “snollygoster”");
       await look("password attempts");
       await says("page");
       await run(

@@ -209,7 +209,7 @@ describe("a plain web server", () => {
     expect(built.get("_redirects")).toContain(
       "/security/throttling /security/rate-limits/ 301\n",
     );
-    expect(built.get("sitemap.xml")).not.toContain("throttling");
+    expect(built.get("sitemap.xml")).not.toContain("/security/throttling");
   });
 });
 
