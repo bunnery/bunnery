@@ -55,7 +55,8 @@ Bun.serve({
 <Tab title="bun-common">
 
 ```ts title="server.ts" from="examples/docs/security/rate-limits/common.ts"
-import { BunHttpAdapter, type BunRequest } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
 import { createSecurity } from "@kingsleyweb/bun-security";
 import { installSecurity } from "@kingsleyweb/bun-security/http";
 

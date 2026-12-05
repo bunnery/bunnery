@@ -1,0 +1,293 @@
+/**
+ * The run check: it follows a page as a reader would, and fails a page that
+ * claims what its code does not print. These pages need no install, so no
+ * test here reaches npm; `bun run pages` runs the real ones.
+ */
+import { afterAll, describe, expect, test } from "bun:test";
+import { existsSync, readFileSync } from "node:fs";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
+import type { RunResult, Timeouts } from "../src/pages";
+import {
+  defaultRoot,
+  paths,
+  plain,
+  readerEnv,
+  readSteps,
+  REPO,
+  runPath,
+} from "../src/pages";
+import { startRegistry } from "../src/registry";
+
+const root = Bun.env.DOCS_PAGES_DIR ?? defaultRoot(REPO);
+await mkdir(root, { recursive: true });
+const scratch = await mkdtemp(join(root, "pages-test-"));
+afterAll(() => rm(scratch, { recursive: true, force: true }));
+
+/** Nothing in these pages installs, so the registry is never asked. */
+const NO_REGISTRY = "http://127.0.0.1:9/";
+
+/** A fenced block. */
+const fence = (head: string, body: string) => `\`\`\`${head}\n${body}\n\`\`\``;
+
+/** Runs every path of a page in a fresh folder, as `bun run pages` does. */
+async function run(
+  page: string,
+  timeouts?: Partial<Timeouts>,
+): Promise<RunResult[]> {
+  const { steps, problems } = readSteps("page.mdx", page);
+  expect(problems).toEqual([]);
+  const results: RunResult[] = [];
+  for (const way of paths(steps)) {
+    const dir = await mkdtemp(join(scratch, "run-"));
+    try {
+      results.push(
+        await runPath(way, { dir, registry: NO_REGISTRY, timeouts }),
+      );
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }
+  return results;
+}
+
+const HELLO = [
+  fence('ts title="hello.ts"', 'console.log("Hello,");\nconsole.log("world");'),
+  "Run it:",
+  fence('sh title="Terminal"', "bun hello.ts"),
+  fence('text title="You should see"', "Hello,\nworld"),
+].join("\n\n");
+
+describe("a page that tells the truth", () => {
+  test("passes: its file is written, its command run, its output compared", async () => {
+    const [result] = await run(HELLO);
+    expect(result).toEqual({
+      lines: ["ok    bun hello.ts  (line 8)"],
+      checked: 1,
+      failed: 0,
+    });
+  });
+
+  test("a server keeps running for the next command, on a port of its own, and is stopped at the end", async () => {
+    // Port 3000 is taken, here or by something else: the page's server must not need it.
+    const blocker = (() => {
+      try {
+        return Bun.serve({ port: 3000, fetch: () => new Response("blocker") });
+      } catch {
+        return undefined;
+      }
+    })();
+    const pidFile = join(scratch, "server.pid");
+    const page = [
+      fence(
+        'ts title="server.ts"',
+        [
+          "const server = Bun.serve({",
+          "  port: 3000,",
+          '  fetch: () => new Response("Hi!"),',
+          "});",
+          `await Bun.write(${JSON.stringify(pidFile)}, String(process.pid));`,
+          // eslint-disable-next-line no-template-curly-in-string -- a page's code, not a template
+          "console.log(`Listening on ${server.url}`);",
+        ].join("\n"),
+      ),
+      fence('sh title="Terminal"', "bun server.ts"),
+      fence(
+        'text title="You should see"',
+        "Listening on http://localhost:3000/",
+      ),
+      fence(
+        'ts title="ask.ts"',
+        [
+          'const answer = await fetch("http://localhost:3000/");',
+          "console.log(await answer.text());",
+          `console.log(Bun.env.HOME === ${JSON.stringify(Bun.env.HOME)} ? "machine home" : "own home");`,
+        ].join("\n"),
+      ),
+      fence('sh title="Terminal"', "bun ask.ts"),
+      fence('text title="You should see"', "Hi!\nown home"),
+    ].join("\n\n");
+    try {
+      const [result] = await run(page);
+      expect(result.lines).toEqual([
+        "ok    bun server.ts  (line 10)",
+        "ok    bun ask.ts  (line 24)",
+      ]);
+    } finally {
+      await blocker?.stop(true);
+    }
+    const pid = Number(readFileSync(pidFile, "utf8"));
+    expect(() => process.kill(pid, 0)).toThrow();
+  });
+
+  test("commands run in the reader's folder, and cd moves it", async () => {
+    const page = [
+      fence('sh title="Terminal"', "mkdir my-app\ncd my-app"),
+      fence(
+        'ts title="where.ts"',
+        'console.log(process.cwd().split("/").at(-1));',
+      ),
+      fence('sh title="Terminal"', "bun where.ts"),
+      fence('text title="You should see"', "my-app"),
+    ].join("\n\n");
+    const [result] = await run(page);
+    expect(result.failed).toBe(0);
+    expect(result.checked).toBe(1);
+  });
+
+  test("each tab is followed as its own path", async () => {
+    const tab = (title: string, word: string) =>
+      [
+        `<Tab title="${title}">`,
+        "",
+        fence('ts title="say.ts"', `console.log("${word}");`),
+        "",
+        "</Tab>",
+      ].join("\n");
+    const page = [
+      ["<Tabs>", tab("One", "one"), tab("Two", "two"), "</Tabs>"].join("\n"),
+      fence('sh title="Terminal"', "bun say.ts"),
+      "<Tabs>",
+      '<Tab title="One">',
+      "",
+      fence('text title="You should see"', "one"),
+      "",
+      "</Tab>",
+      "</Tabs>",
+    ].join("\n\n");
+    // A result inside a tab must follow a command in the same tab.
+    expect(readSteps("page.mdx", page).problems).toEqual([
+      'page.mdx:28: "You should see" follows no Terminal block',
+    ]);
+    const fair = page.replace(
+      /<Tabs>\n\n<Tab title="One">[\s\S]*$/,
+      fence('text title="You should see"', "one"),
+    );
+    const steps = readSteps("page.mdx", fair).steps;
+    expect(paths(steps)).toHaveLength(2);
+    const [first, second] = await run(fair);
+    expect(first.failed).toBe(0);
+    // The second tab's file prints "two": the page claims "one" for both.
+    expect(second.failed).toBe(1);
+  });
+});
+
+describe("a page that does not", () => {
+  test("a false claim fails, showing both texts (the negative control)", async () => {
+    const [result] = await run(HELLO.replace("Hello,\nworld", "Hello,\nWorld"));
+    expect(result.failed).toBe(1);
+    expect(result.lines[0]).toBe(
+      [
+        "FAIL  bun hello.ts  (line 8): a line differs",
+        "  the page says:",
+        "    Hello,",
+        "    World",
+        "  it printed:",
+        "    Hello,",
+        "    world",
+      ].join("\n"),
+    );
+  });
+
+  test("printing more than the page says fails", async () => {
+    const [result] = await run(
+      HELLO.replace("Hello,\nworld\n```", "Hello,\n```"),
+    );
+    expect(result.failed).toBe(1);
+  });
+
+  test("printing less fails", async () => {
+    const [result] = await run(
+      HELLO.replace("Hello,\nworld\n```", "Hello,\nworld\nand more\n```"),
+    );
+    expect(result.failed).toBe(1);
+    expect(result.lines[0]).toContain(
+      "ended with status 0, printing something else",
+    );
+  });
+
+  test("a command that fails stops the run, with its output", async () => {
+    const [result] = await run(fence('sh title="Terminal"', "bun missing.ts"));
+    expect(result.failed).toBe(1);
+    expect(result.lines[0]).toStartWith(
+      "FAIL  bun missing.ts  (line 1): exited with 1",
+    );
+    expect(result.lines[0]).toContain("missing.ts");
+  });
+
+  test("a command that keeps running with nothing to see fails", async () => {
+    const page = [
+      fence('ts title="forever.ts"', "setInterval(() => {}, 1000);"),
+      fence('sh title="Terminal"', "bun forever.ts"),
+    ].join("\n\n");
+    const [result] = await run(page, { command: 1000 });
+    expect(result.lines[0]).toContain("still running after 1 s");
+  });
+
+  test("a result that follows no command, and a file outside the folder, are refused", () => {
+    const page = [
+      fence('text title="You should see"', "x"),
+      fence('ts title="../escape.ts"', ""),
+    ].join("\n\n");
+    expect(readSteps("page.mdx", page).problems).toEqual([
+      'page.mdx:1: "You should see" follows no Terminal block',
+      'page.mdx:5: the file "../escape.ts" is outside the reader\'s folder',
+    ]);
+  });
+});
+
+test("plain drops colours, carriage returns and trailing space", () => {
+  expect(plain("\u001B[32mok\u001B[0m  \r\nnext\n\n")).toBe("ok\nnext");
+});
+
+describe("the registry", () => {
+  test("installs a package of this checkout, not the one on npm", async () => {
+    const dir = await mkdtemp(join(scratch, "registry-"));
+    // Upstream is nowhere: nothing may come from npm.
+    const registry = await startRegistry({
+      repo: REPO,
+      dir: join(dir, "tarballs"),
+      upstream: "http://127.0.0.1:9",
+    });
+    try {
+      const project = join(dir, "project");
+      await Bun.write(
+        join(project, "package.json"),
+        JSON.stringify({ name: "reader", private: true }),
+      );
+      const add = Bun.spawn(["bun", "add", "@kingsleyweb/bun-contract"], {
+        cwd: project,
+        env: readerEnv(join(dir, "home"), registry.url),
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      const output = `${await new Response(add.stdout).text()}${await new Response(add.stderr).text()}`;
+      expect({ code: await add.exited, output }).toMatchObject({ code: 0 });
+      const ours = (path: string) =>
+        readFileSync(join(REPO, "packages/bun-contract", path), "utf8");
+      const installed = join(project, "node_modules/@kingsleyweb/bun-contract");
+      expect(readFileSync(join(installed, "lib/index.ts"), "utf8")).toBe(
+        ours("lib/index.ts"),
+      );
+      const { version } = JSON.parse(ours("package.json")) as {
+        version: string;
+      };
+      const manifest = JSON.parse(
+        readFileSync(join(project, "package.json"), "utf8"),
+      ) as { dependencies: Record<string, string> };
+      expect(manifest.dependencies["@kingsleyweb/bun-contract"]).toBe(
+        `^${version}`,
+      );
+      expect(registry.packed()).toEqual(["@kingsleyweb/bun-contract"]);
+      // The machine's own install cache was not used.
+      expect(existsSync(join(dir, "home/.bun/install/cache"))).toBe(true);
+      expect(
+        (await fetch(`${registry.url}@kingsleyweb%2fnothing`)).status,
+      ).toBe(404);
+    } finally {
+      await registry.stop();
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+});

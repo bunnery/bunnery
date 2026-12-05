@@ -1,7 +1,8 @@
 # The documentation site: bun.kingsleyweb.net
 
 Status: **plan written 2026-12-05** against `develop` at `1f448a12`
-(3.4.0). D1, the site itself, is built in `site/`. The tool and the host are decided ([§12](#12-decisions)).
+(3.4.0). D1, the site itself, is built in `site/`; D2, the checks that keep its
+code true, in `site/` and `examples/docs/`. The tool and the host are decided ([§12](#12-decisions)).
 Issue: [#976](https://github.com/kingsloob1/bun-node/issues/976).
 
 ## In plain words
@@ -340,6 +341,31 @@ A code block names its file, and the code is also in the page:
 **When they run:** types on every PR (they are part of `scripts/typecheck.ts`). The
 rest on a PR that touches `site/` or `examples/docs/`, and once per merge window.
 
+**As built in D2 (2026-12-05).** [`site/README.md`](../../../site/README.md) says
+how to add a guide and the rules each check holds a page to. What differs from
+the table above, or was decided while building:
+
+- **One shared `docsCheck`**: `scripts/docsCheck.ts` (code blocks with their
+  attributes, quotes of a file or a `#region`, excerpts, snippet compiling,
+  anchors and links). bun-jobs' `__tests__/provider/docsCheck.ts` now binds it
+  to its package, and the site's `src/snippets.ts` to the pages.
+- **Same text** is in `bun run test` too, over every page. A `from` names a file
+  under `examples/` (whole, or `#region`), or a page in `site/content/`: the home
+  page repeats the quick start's last command and result, and that page runs
+  them.
+- **Nothing untested** also fails a `js` block with no `from`, and a file in
+  `examples/docs/<section>/<page>/` that no page shows.
+- **It runs** follows the reader through every block in order: files are
+  written when the reader reaches them, every `Terminal` line runs (`cd`
+  included), and each tab of a `<Tabs>` is a path of its own. `bun add
+  @kingsleyweb/…` runs as written: a registry on 127.0.0.1 answers our packages
+  with this checkout's, packed by `bun pm pack --ignore-scripts`, and passes the
+  rest to npm. Each run has its own home folder, so the machine's `~/.npmrc`
+  (which names a registry for our scope) and its install cache never reach it.
+  The quick start takes about 7 seconds. The negative controls: a page that
+  claims a fourth login passes fails, and so does a line planted in
+  bun-security's own source.
+
 ## 7. Reference pages and the READMEs
 
 **While the site grows, a README section is the one source.** A list in the site
@@ -525,7 +551,7 @@ Sizes are rough. A page is 60 to 150 lines of MDX.
 | PR | What | Size |
 |---|---|---|
 | D1 | `site/`: the build, design, menus, search, SEO tags and the audit, with the two sample pages | large: about 1,500 lines |
-| D2 | `examples/docs`, the same-text, types and run checks, one shared `docsCheck` | medium: 500 |
+| D2 | `examples/docs`, the same-text, types and run checks, one shared `docsCheck`. Built ([§6](#6-code-that-cannot-go-stale)) | medium: 500 |
 | D3 | Home, "Which package do I need?", `/words/`, and bun-security's landing, quick start and ideas | 17 pages |
 | D4 | The bun-security course, its app at every step, and screenshots | 9 pages, large |
 | D5 | bun-security's recipes, mistakes, and reference from the README | 25 pages, 10 of them generated |

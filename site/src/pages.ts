@@ -1,0 +1,556 @@
+/**
+ * The run check (docs/plans/docs-site/ §6): follows a page as a reader would,
+ * in a fresh folder, and compares what each command prints with the page's
+ * "You should see" block after it.
+ *
+ * How a page reads, in order:
+ *
+ * - A block titled `Terminal` (or an untitled `sh`, `bash` or `shell` block)
+ *   holds commands, run one line at a time in the reader's current folder. A
+ *   line `cd <folder>` moves it. Blank lines and `#` comments are skipped.
+ * - A block titled `You should see` right after a commands block (prose
+ *   between is fine) is what the block's commands print, stdout and stderr
+ *   together, compared line by line without trailing spaces or colours. A
+ *   command that is still running once it has printed that, such as a server,
+ *   is left running for the rest of the page.
+ * - Any other block with a `title` is a file the reader creates: it is
+ *   written, as the page shows it, into the current folder under its title.
+ * - A command with no "You should see" must finish, with status 0.
+ * - A command or result with `from="site/content/<page>.mdx"` is shown again
+ *   from that page, and run there, not here.
+ * - In `<Tabs>`, a reader follows one tab. The page is run once per tab
+ *   position: the first tab of every group, then the second, and so on (a
+ *   group with fewer tabs uses its first).
+ *
+ * Port 3000, wherever it appears in a file, a command or a result, becomes a
+ * free port, so that runs side by side do not fight over it.
+ *
+ * Packages come from {@link startRegistry}: the checkout's own, packed. Each
+ * run has its own home folder, so neither the machine's `~/.npmrc` and
+ * `bunfig.toml` nor its install cache reach it. Everything a run makes is
+ * removed when it ends.
+ */
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { isAbsolute, join, normalize, relative, resolve } from "node:path";
+import process from "node:process";
+import { codeBlocks } from "../../scripts/docsCheck";
+import { startRegistry } from "./registry";
+
+/** The repository's root. */
+export const REPO = join(import.meta.dir, "../..");
+
+/** The title of a block that shows what the reader should see. */
+export const RESULT = "You should see";
+
+/** The title of a block of commands. */
+export const TERMINAL = "Terminal";
+
+/** Ports a page may name, each swapped for a free one in every run. */
+export const PORTS = [3000];
+
+/** One thing a reader does: create a file, run commands, or look at the result. */
+export interface Step {
+  /** What it is. */
+  kind: "file" | "commands" | "result";
+  /** Its block's line in the page. */
+  line: number;
+  /** For a file, its name: the block's title. */
+  name?: string;
+  /** The block's text. */
+  text: string;
+  /** Inside `<Tabs>`: which group, from 0, and which tab of it. */
+  tab?: { group: number; index: number; title: string };
+}
+
+/** A page as steps, and what is wrong with how it is written. */
+export interface Steps {
+  /** In page order. */
+  steps: Step[];
+  /** One line per problem, as `file:line: what`. */
+  problems: string[];
+}
+
+/** Whether a block holds commands. */
+const isCommands = (lang: string, title?: string) =>
+  title === TERMINAL ||
+  (title === undefined && ["sh", "bash", "shell"].includes(lang));
+
+/** Reads a page's steps. `file` names it in messages. */
+export function readSteps(file: string, text: string): Steps {
+  const blocks = codeBlocks(file, text);
+  const problems: string[] = [];
+  // The lines inside fences, where a `<Tab>` is code, not a tab.
+  const fenced = new Set<number>();
+  for (const block of blocks) {
+    const length = block.code === "" ? 0 : block.code.split("\n").length;
+    for (let line = block.line; line <= block.line + length + 1; line++)
+      fenced.add(line);
+  }
+  // The tab each line is in.
+  const tabs = new Map<number, Step["tab"]>();
+  let group = -1;
+  let current: Step["tab"];
+  text.split("\n").forEach((content, index) => {
+    const line = index + 1;
+    if (fenced.has(line)) {
+      tabs.set(line, current);
+      return;
+    }
+    const trimmed = content.trim();
+    if (trimmed === "<Tabs>") {
+      group++;
+      current = undefined;
+      tabs.set(line, undefined);
+      return;
+    }
+    const open = /^<Tab title="([^"]*)">$/.exec(trimmed);
+    if (open) {
+      const index = current ? current.index + 1 : 0;
+      current = { group, index, title: open[1] };
+    } else if (trimmed === "</Tabs>") current = undefined;
+    tabs.set(line, current);
+  });
+  // `</Tab>` ends a tab, but the next `<Tab>` numbers from it.
+  const steps: Step[] = [];
+  for (const block of blocks) {
+    const at = `${file}:${block.line}`;
+    const tab = tabs.get(block.line);
+    // Shown again from another page, which runs it (src/snippets.ts checks that it does).
+    if (block.from?.startsWith("site/content/")) continue;
+    const where = tab ? { tab } : {};
+    if (block.title === RESULT) {
+      const before = steps.at(-1);
+      if (before?.kind !== "commands" || before.tab !== tab)
+        problems.push(`${at}: "${RESULT}" follows no Terminal block`);
+      else
+        steps.push({
+          kind: "result",
+          line: block.line,
+          text: block.code,
+          ...where,
+        });
+    } else if (isCommands(block.lang, block.title))
+      steps.push({
+        kind: "commands",
+        line: block.line,
+        text: block.code,
+        ...where,
+      });
+    else if (block.title !== undefined) {
+      const name = normalize(block.title);
+      if (isAbsolute(name) || name.startsWith(".."))
+        problems.push(
+          `${at}: the file "${block.title}" is outside the reader's folder`,
+        );
+      else
+        steps.push({
+          kind: "file",
+          line: block.line,
+          name,
+          text: block.code,
+          ...where,
+        });
+    }
+  }
+  return { steps, problems };
+}
+
+/** The ways through a page: one per tab position, each a reader's path. */
+export function paths(steps: readonly Step[]): Step[][] {
+  const sizes = new Map<number, number>();
+  for (const { tab } of steps)
+    if (tab)
+      sizes.set(tab.group, Math.max(sizes.get(tab.group) ?? 0, tab.index + 1));
+  const count = Math.max(1, ...sizes.values());
+  return Array.from({ length: count }, (_, position) =>
+    steps.filter(
+      ({ tab }) =>
+        !tab || tab.index === (position < sizes.get(tab.group)! ? position : 0),
+    ),
+  );
+}
+
+/** Text as a terminal shows it: no colours, no `\r`, no trailing spaces or blank lines. */
+export function plain(text: string): string {
+  return (
+    text
+      // eslint-disable-next-line no-control-regex -- the escape that starts a colour
+      .replace(/\u001B\[[\d;?]*[a-z]/gi, "")
+      .replace(/\r\n?/g, "\n")
+      .split("\n")
+      .map((line) => line.trimEnd())
+      .join("\n")
+      .trimEnd()
+  );
+}
+
+/** A port nothing is listening on. */
+async function freePort(): Promise<number> {
+  const probe = Bun.serve({ port: 0, fetch: () => new Response() });
+  const { port } = probe;
+  await probe.stop(true);
+  return port!;
+}
+
+/** How long a run waits. */
+export interface Timeouts {
+  /** For a command with no "You should see" to finish, such as an install. Default 5 minutes. */
+  command: number;
+  /** For a command to print its "You should see". Default 30 s. */
+  result: number;
+  /** After the result is printed, for more output that would spoil it. Default 500 ms. */
+  settle: number;
+}
+
+/** What {@link runPath} needs. */
+export interface RunOptions {
+  /** An empty folder for the run, removed by the caller. */
+  dir: string;
+  /** The npm registry the reader's installs use. */
+  registry: string;
+  /** How long to wait. */
+  timeouts?: Partial<Timeouts>;
+}
+
+/** What one run found. */
+export interface RunResult {
+  /** One line per command checked or failed, `ok    …` or `FAIL  …` with what differed. */
+  lines: string[];
+  /** How many "You should see" blocks were checked. */
+  checked: number;
+  /** How many steps failed. The run stops at the first. */
+  failed: number;
+}
+
+/** The environment of a fresh terminal on a machine with nothing set up. */
+export function readerEnv(
+  home: string,
+  registry: string,
+): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(process.env))
+    if (
+      value !== undefined &&
+      !/^(?:AGENT|CLAUDECODE|REPL_ID|NODE_ENV|BUN_ENV|FORCE_COLOR|NPM_.*|BUN_CONFIG_.*|BUN_INSTALL.*)$/i.test(
+        key,
+      )
+    )
+      env[key] = value;
+  return {
+    ...env,
+    HOME: home,
+    XDG_CONFIG_HOME: join(home, ".config"),
+    BUN_INSTALL_CACHE_DIR: join(home, ".bun/install/cache"),
+    BUN_CONFIG_REGISTRY: registry,
+    NO_COLOR: "1",
+  };
+}
+
+/** A line the shell can run with `exec`, so that the program itself is the process. */
+const SIMPLE = /^[\w@%+=:,./^~-]+(?:\s+[\w@%+=:,./^~-]+)*$/;
+
+/** Stops a process, and waits for it. */
+async function stop(child: Bun.Subprocess) {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  child.kill("SIGTERM");
+  const timer = setTimeout(() => child.kill("SIGKILL"), 3000);
+  await child.exited;
+  clearTimeout(timer);
+}
+
+/** Resolves to `undefined` after `ms`. */
+const after = (ms: number) =>
+  new Promise<undefined>((done) => setTimeout(done, Math.max(0, ms)));
+
+/** Indents text for a report. */
+const indent = (text: string) =>
+  text === "" ? "    (nothing)" : text.replace(/^/gm, "    ");
+
+/**
+ * Reads a running command's output until it equals `want`, until it cannot
+ * (a line differs, or the command ends), or until the time is up.
+ */
+async function watch(
+  child: Bun.Subprocess<"ignore", "pipe", "ignore">,
+  want: string,
+  before: string,
+  time: Timeouts,
+): Promise<{ ok: boolean; text: string; why: string }> {
+  const reader = child.stdout.getReader();
+  const decoder = new TextDecoder();
+  let text = before;
+  const deadline = Date.now() + time.result;
+  let pending = reader.read();
+  const take = async (ms: number) => {
+    const part = await Promise.race([pending, after(ms)]);
+    if (part === undefined) return "waiting" as const;
+    if (part.done) return "ended" as const;
+    text += decoder.decode(part.value, { stream: true });
+    pending = reader.read();
+    return "read" as const;
+  };
+  for (;;) {
+    const got = await take(deadline - Date.now());
+    if (got === "waiting")
+      return {
+        ok: false,
+        text,
+        why: `printed no more in ${time.result / 1000} s`,
+      };
+    if (got === "ended") {
+      await child.exited;
+      return plain(text) === want
+        ? { ok: true, text, why: "" }
+        : {
+            ok: false,
+            text,
+            why: `it ended with status ${child.exitCode}, printing something else`,
+          };
+    }
+    const now = plain(text);
+    if (now === want) {
+      // Printed it: anything more, before the command ends or settles, spoils it.
+      for (;;) {
+        const more = await take(time.settle);
+        if (more === "waiting") {
+          // Still running, such as a server: keep its pipe empty.
+          void (async () => {
+            while (!(await pending).done) pending = reader.read();
+          })().catch(() => {});
+          return { ok: true, text, why: "" };
+        }
+        if (more === "ended") {
+          await child.exited;
+          return plain(text) === want
+            ? { ok: true, text, why: "" }
+            : { ok: false, text, why: "it printed more than the page says" };
+        }
+        if (plain(text) !== want)
+          return { ok: false, text, why: "it printed more than the page says" };
+      }
+    }
+    // Every finished line must start what the page says.
+    const finished = plain(text.slice(0, text.lastIndexOf("\n") + 1));
+    if (finished !== "" && !`${want}\n`.startsWith(`${finished}\n`))
+      return { ok: false, text, why: "a line differs" };
+  }
+}
+
+/** Follows one path through a page, in `options.dir`. */
+export async function runPath(
+  steps: readonly Step[],
+  options: RunOptions,
+): Promise<RunResult> {
+  const time: Timeouts = {
+    command: 300_000,
+    result: 30_000,
+    settle: 500,
+    ...options.timeouts,
+  };
+  const home = join(options.dir, "home");
+  const start = join(options.dir, "reader");
+  await mkdir(join(home, ".config"), { recursive: true });
+  await mkdir(start, { recursive: true });
+  const env = readerEnv(home, options.registry);
+  const ports = new Map<number, number>();
+  for (const port of PORTS) ports.set(port, await freePort());
+  const swap = (text: string) =>
+    text.replace(/\b\d{4,5}\b/g, (found) =>
+      String(ports.get(Number(found)) ?? found),
+    );
+  const result: RunResult = { lines: [], checked: 0, failed: 0 };
+  const running: Bun.Subprocess[] = [];
+  const fail = (line: string) => {
+    result.failed++;
+    result.lines.push(`FAIL  ${line}`);
+  };
+  let cwd = start;
+  try {
+    for (const [index, step] of steps.entries()) {
+      if (step.kind === "result") continue;
+      if (step.kind === "file") {
+        await Bun.write(join(cwd, step.name!), `${swap(step.text)}\n`);
+        continue;
+      }
+      const next = steps[index + 1];
+      const want = next?.kind === "result" ? plain(swap(next.text)) : undefined;
+      const commands = step.text
+        .replace(/\\\n/g, " ")
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => line !== "" && !line.startsWith("#"));
+      let printed = "";
+      for (const [at, command] of commands.entries()) {
+        const label = `${command}  (line ${step.line})`;
+        const moved = /^cd\s+(\S+)$/.exec(command);
+        if (moved) {
+          const to = resolve(cwd, moved[1]);
+          if (relative(options.dir, to).startsWith("..")) {
+            fail(`${label}: leaves the reader's folder`);
+            return result;
+          }
+          cwd = to;
+          continue;
+        }
+        const line = swap(command);
+        const child = Bun.spawn(
+          [
+            "sh",
+            "-c",
+            SIMPLE.test(line) ? `exec ${line} 2>&1` : `{ ${line}\n} 2>&1`,
+          ],
+          { cwd, env, stdin: "ignore", stdout: "pipe", stderr: "ignore" },
+        );
+        running.push(child);
+        if (want === undefined || at < commands.length - 1) {
+          const output = new Response(child.stdout).text();
+          const code = await Promise.race([child.exited, after(time.command)]);
+          if (code === undefined) {
+            fail(
+              `${label}: still running after ${time.command / 1000} s. A command that keeps running needs a "${RESULT}" block`,
+            );
+            return result;
+          }
+          const text = plain(await output);
+          if (code !== 0) {
+            fail(`${label}: exited with ${code}\n${indent(text)}`);
+            return result;
+          }
+          printed += text === "" ? "" : `${text}\n`;
+          continue;
+        }
+        result.checked++;
+        const got = await watch(child, want, printed, time);
+        if (got.ok) result.lines.push(`ok    ${label}`);
+        else {
+          fail(
+            `${label}: ${got.why}\n  the page says:\n${indent(want)}\n  it printed:\n${indent(plain(got.text))}`,
+          );
+          return result;
+        }
+      }
+    }
+    return result;
+  } finally {
+    await Promise.all(running.map(stop));
+  }
+}
+
+/** What {@link checkPages} reads. Each has the site's own as its default. */
+export interface PagesOptions {
+  /** The folder of pages. */
+  content?: string;
+  /** Only pages whose address starts with one of these (`security`, `security/quick-start`). */
+  only?: string[];
+  /** The checkout whose packages are installed. */
+  repo?: string;
+  /** Where runs are made, each in a folder of its own, removed after. */
+  root?: string;
+  /** How many runs at once. Default 4. */
+  jobs?: number;
+  /** How long to wait. */
+  timeouts?: Partial<Timeouts>;
+  /** Where each finished page's report goes. Default the console. */
+  log?: (text: string) => void;
+}
+
+/** One page's outcome. */
+export interface PageResult {
+  /** Its address in the content folder, `security/quick-start`. */
+  page: string;
+  /** Problems with how it is written, and failed runs. */
+  failed: number;
+  /** How many "You should see" blocks were checked, over all its paths. */
+  checked: number;
+  /** How long its runs took, in milliseconds. */
+  ms: number;
+}
+
+/** Where runs go by default: beside the checkout, under `_scratch/`. */
+export const defaultRoot = (repo: string) =>
+  resolve(repo, "../_scratch/bun-node/docs-pages");
+
+/** Runs every page of `content`: the reader's path through each. */
+export async function checkPages(
+  options: PagesOptions = {},
+): Promise<PageResult[]> {
+  const repo = options.repo ?? REPO;
+  const content = options.content ?? join(repo, "site/content");
+  const root = options.root ?? defaultRoot(repo);
+  const log =
+    options.log ?? ((text: string) => process.stdout.write(`${text}\n`));
+  await mkdir(root, { recursive: true });
+  const names = (await Array.fromAsync(new Bun.Glob("**/*.mdx").scan(content)))
+    .map((name) => name.replace(/\.mdx$/, ""))
+    .filter(
+      (page) =>
+        !options.only?.length ||
+        options.only.some(
+          (want) => page === want || page.startsWith(`${want}/`),
+        ),
+    )
+    .sort();
+  const tarballs = await mkdtemp(join(root, "registry-"));
+  const registry = await startRegistry({ repo, dir: tarballs });
+  const results: PageResult[] = [];
+  try {
+    const runPage = async (page: string): Promise<PageResult> => {
+      const began = performance.now();
+      const file = relative(repo, join(content, `${page}.mdx`));
+      const { steps, problems } = readSteps(
+        file,
+        await Bun.file(join(content, `${page}.mdx`)).text(),
+      );
+      const lines = problems.map((problem) => `FAIL  ${problem}`);
+      let failed = problems.length;
+      let checked = 0;
+      const ways = paths(steps).filter((way) =>
+        way.some(({ kind }) => kind === "commands"),
+      );
+      for (const [index, way] of ways.entries()) {
+        const tabs = [
+          ...new Set(way.flatMap(({ tab }) => (tab ? [tab.title] : []))),
+        ];
+        if (tabs.length > 0) lines.push(`  with ${tabs.join(", ")}:`);
+        const dir = await mkdtemp(
+          join(root, `${page.replaceAll("/", "-")}-${index + 1}-`),
+        );
+        try {
+          const run = await runPath(way, {
+            dir,
+            registry: registry.url,
+            timeouts: options.timeouts,
+          });
+          lines.push(...run.lines);
+          failed += run.failed;
+          checked += run.checked;
+        } finally {
+          await rm(dir, { recursive: true, force: true });
+        }
+      }
+      const ms = Math.round(performance.now() - began);
+      const summary =
+        ways.length === 0
+          ? "nothing to run: no command on the page"
+          : `${checked} checked in ${(ms / 1000).toFixed(1)} s${ways.length > 1 ? `, ${ways.length} paths` : ""}`;
+      log(
+        `${failed > 0 ? "FAIL" : "ok  "}  ${page}: ${summary}${lines.length > 0 ? `\n${lines.map((line) => line.replace(/^/gm, "  ")).join("\n")}` : ""}`,
+      );
+      return { page, failed, checked, ms };
+    };
+    const queue = [...names];
+    const worker = async () => {
+      for (let page = queue.shift(); page !== undefined; page = queue.shift())
+        results.push(await runPage(page));
+    };
+    await Promise.all(
+      Array.from({ length: Math.max(1, options.jobs ?? 4) }, worker),
+    );
+    if (registry.packed().length > 0)
+      log(`\nInstalled from this checkout: ${registry.packed().join(", ")}`);
+  } finally {
+    await registry.stop();
+    await rm(tarballs, { recursive: true, force: true });
+  }
+  return results.sort((a, b) => (a.page < b.page ? -1 : 1));
+}

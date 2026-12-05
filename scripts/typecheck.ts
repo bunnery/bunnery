@@ -67,6 +67,8 @@ export const PROJECTS = [
   "examples/bun-cache/tsconfig.json",
   "examples/bun-security/tsconfig.json",
   "examples/bun-auth/tsconfig.json",
+  // The files the documentation site's guides show (docs/plans/docs-site/ §6).
+  "examples/docs/tsconfig.json",
   "packages/bun-ui/__tests__/jobs/app/pkg/tsconfig.json",
   // The repo's view of `templates/compute-provider/`, whose own config is a
   // plugin author's (no source condition). Needs `bun install` there first.

@@ -1,0 +1,85 @@
+# The documentation site
+
+bun.kingsleyweb.net: MDX pages in `content/`, rendered to static files by our
+own generator on Bun and React ([plan](../docs/plans/docs-site/README.md)).
+`bun install --frozen-lockfile`, then `bun run dev` serves it on port 4321.
+
+## How to add a guide
+
+A guide touches its own files, and one line of a shared one. Several people
+can write guides for different packages at once without meeting.
+
+1. **The page:** `content/<section>/<page>.mdx`, where `<section>` is the
+   package's `slug` in `src/sections.ts` (`security`, `common`, `jobs`, …).
+   Start from [`content/security/quick-start.mdx`](content/security/quick-start.mdx).
+2. **Its files:** every file the reader copies goes in
+   `examples/docs/<section>/<page>/`, at the repo root, and the page shows it with
+   `from`:
+
+   ````md
+   ```ts title="server.ts" from="examples/docs/security/quick-start/server.ts"
+   ```
+   ````
+
+   Write the file, then run `bun run snippets --write`: it copies the file's
+   text into the page. A file can also show part of an existing program, the
+   lines between `// #region <name>` and `// #endregion`:
+   `from="examples/bun-security/05-limits/limits-and-counted-rules.ts#<name>"`.
+3. **What the reader runs, and sees:** a block titled `Terminal`, then one
+   titled `You should see` with exactly what it prints. The run check follows
+   the page, so write it in the order a reader acts: make the project, write
+   the files, run them.
+4. **The menu:** add the page's name to its section's `menu` in
+   `src/sections.ts`. That is the one shared line. If the page was linked
+   before it existed, also remove it from `planned.json`.
+5. **Check it:**
+
+   ```sh
+   bun run snippets                  # same text and types, every page
+   bun run pages <section>/<page>    # follow your page as a reader
+   bun run test && bun run build
+   bun scripts/typecheck.ts          # from the repo root: examples/docs is a project
+   ```
+
+Nothing else needs registering: every check finds every page.
+
+## The rules the checks hold a page to
+
+| Check | Command | What fails |
+|---|---|---|
+| **Same text** | `bun run snippets` (also in `bun run test`) | a `from` block that differs from its file or region; a `from` outside `examples/` |
+| **Types** | `bun scripts/typecheck.ts`, `bun run snippets` | a file in `examples/docs` that does not compile; a `ts` block with no `from` that does not compile on its own; a `twoslash` block that does not compile (`bun run build`) |
+| **Nothing untested** | `bun run snippets` | a `js` block with no `from`; a file in `examples/docs/<section>/<page>/` that no page shows |
+| **It runs** | `bun run pages` | a command that fails, or prints something other than its `You should see` block |
+
+How the run check reads a page (`src/pages.ts` has the details):
+
+- It starts in an empty folder, with a home folder of its own (none of your
+  machine's `~/.npmrc`, `bunfig.toml` or install cache).
+- A `Terminal` block's lines run one at a time; `cd <folder>` on its own line
+  moves the reader. Output is stdout and stderr together, compared line by
+  line, without colours or trailing spaces.
+- A command with a `You should see` after it must print exactly that. One that
+  is still running once it has, such as a server, keeps running until the page
+  ends. A command with nothing to see must finish with status 0.
+- Any other block with a `title` is a file, written into the current folder
+  when the reader reaches it.
+- `bun add @kingsleyweb/…` installs this checkout's packages, packed on the
+  spot by a registry on 127.0.0.1 that sends every other package on to npm.
+  So a guide is checked against the code it documents, and needs the network
+  for everything else.
+- Port 3000 in a file, a command or a result becomes a free port.
+- In `<Tabs>`, each tab is followed: the first tab of every group, then the
+  second, and so on.
+- A `Terminal` or `You should see` block that repeats another page's, as the
+  home page does, says so: `from="site/content/security/quick-start.mdx"`.
+  That page must have the same block, and runs it.
+- Runs are made beside the checkout, in `../_scratch/bun-node/docs-pages/`
+  (`--dir` or `DOCS_PAGES_DIR` to move it), and removed when they end.
+
+A page takes about 7 seconds. While writing, run your own page; run the whole
+site, `bun run pages`, through the heavy-run wrapper.
+
+**A package a guide needs** must already be in the root `node_modules` for
+`examples/docs` to type-check (NestJS and the validation libraries are). A new
+one is a new dependency of the repository: ask first.

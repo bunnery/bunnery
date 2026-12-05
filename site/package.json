@@ -13,7 +13,9 @@
     "format": "bun fmt",
     "format:check": "bun fmt --check",
     "lint": "bun lint",
+    "pages": "bun scripts/pages.ts",
     "preview": "bun scripts/preview.ts",
+    "snippets": "bun scripts/snippets.ts",
     "test": "bun test --check --parallel"
   },
   "trustedDependencies": [],

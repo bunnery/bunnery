@@ -110,7 +110,10 @@ async function readPages(
       source,
       modified: [
         source,
-        ...quoted.filter((file) => file.startsWith("examples/docs/")),
+        // The files it shows, and the pages it shows a block of.
+        ...quoted.filter((file) =>
+          /^(?:examples\/docs|site\/content)\//.test(file),
+        ),
       ]
         .map(changed)
         .sort()
