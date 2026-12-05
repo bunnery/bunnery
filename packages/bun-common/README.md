@@ -1787,6 +1787,9 @@ One answer per request: once a response is sent (`headersSent`), a later
 `send()`, `json()`, `jsonp()`, `sendStatus()` or `redirect()` does nothing, in
 the same tick or after an `await`, and the first answer stands. Express 5
 keeps the first one too, but throws `ERR_HTTP_HEADERS_SENT` for the second.
+Instead of throwing, the router running the request logs one warning per
+response through its `logger`, naming the method and path, so a handler that
+answers twice is found rather than hidden.
 
 A text or JSON body sent when **no header has been set** (no `set()`,
 `type()`, `cookie()`, CORS or other header-writing middleware, no `ETag`, no

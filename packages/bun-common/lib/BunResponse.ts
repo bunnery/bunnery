@@ -74,6 +74,8 @@ import {
   signCookie,
   toHttpDate,
 } from "./utils/native";
+import type { Logger } from "./logging";
+import { isLogger } from "./logging";
 import { sseHeaders } from "./sse/response";
 import { SseWriter } from "./sse/writer";
 import { mergeUpgradeHeaders } from "./utils/wsUpgrade";
@@ -1507,6 +1509,21 @@ function checkedStream(
   });
 }
 
+/**
+ * The logger of the router running a response's request, read from
+ * {@link BunResponse.webSocketUpgradeDefaults}: `BunRouter`'s pipeline sets
+ * that field to itself (the outermost router), and a router carries its
+ * `logger`. `undefined` for a response no router ran (built by hand, or a
+ * field set to something else first): nothing is logged then.
+ */
+function routerLoggerOf(source: object | undefined): Logger | undefined {
+  if (source === undefined || !("logger" in source)) {
+    return undefined;
+  }
+  const logger: unknown = source.logger;
+  return isLogger(logger) ? logger : undefined;
+}
+
 /** The class's private gate operations, handed to the module functions below by a static block. */
 interface GateAccess {
   /** See {@link installResponseGate}. */
@@ -1612,6 +1629,11 @@ class BunResponseState<customWebsocketDataType = unknown> {
   transformBody: BunResponseTransformBody | undefined = undefined;
   /** The response gate a validator installed (`responses`); `undefined` without one. */
   gate: ResponseGateSlot | undefined = undefined;
+  /**
+   * Whether BunResponse's `#warnSecondAnswer` has warned for this response:
+   * it warns once, however many answers are ignored after the first.
+   */
+  secondAnswerWarned: boolean = false;
 }
 
 export class BunResponse<
@@ -1698,7 +1720,8 @@ export class BunResponse<
    * {@link upgradeToWebsocket}. `BunRouter.handle()` sets it to the router
    * running the request — the outermost one, when one router's pipeline runs
    * another's — unless something set it first. `undefined` outside a router
-   * (a response built by hand), meaning no router layer.
+   * (a response built by hand), meaning no router layer. A second answer
+   * ignored after the first is warned about through that router's `logger`.
    */
   public webSocketUpgradeDefaults: WebSocketUpgradeDefaults | undefined =
     undefined;
@@ -2278,6 +2301,31 @@ export class BunResponse<
         this.emitError(error);
       }
     });
+  }
+
+  /**
+   * Warns, once per response, that an answer (`send`, `json`, `redirect`, …)
+   * came after the first and was ignored, through the logger of the router
+   * running the request (see {@link routerLoggerOf}). The answer is still
+   * ignored and nothing throws: Express 5 throws `ERR_HTTP_HEADERS_SENT`
+   * here, bun-common keeps the first answer and says so.
+   */
+  #warnSecondAnswer(): void {
+    const holder = (this.#state ??=
+      new BunResponseState<customWebsocketDataType>());
+    if (holder.secondAnswerWarned) {
+      return;
+    }
+    holder.secondAnswerWarned = true;
+    const logger = routerLoggerOf(this.webSocketUpgradeDefaults);
+    if (logger === undefined) {
+      return;
+    }
+    const { method, path } = this.req;
+    logger.warn(
+      `A second answer was sent for ${method} ${path} and was ignored; the first answer stands. Return after sending, or check res.headersSent.`,
+      { method, path },
+    );
   }
 
   public on<E extends ResEventName>(event: E, listener: ResListener<E>): this {
@@ -3030,12 +3078,14 @@ export class BunResponse<
    * `JSON.stringify` cannot serialise, are rejected.)
    *
    * Once a response was sent ({@link headersSent}) it does nothing, as
-   * {@link send} does: the first answer stands, in the same tick or later.
+   * {@link send} does: the first answer stands, in the same tick or later,
+   * and the router running the request warns once through its `logger`.
    * (Express 5 also keeps the first, and throws `ERR_HTTP_HEADERS_SENT` for
    * the second.)
    */
   public json<T extends JsonBodyFor<TResponses>>(body: T): BunResponse {
     if (this.headersSent) {
+      this.#warnSecondAnswer();
       return this.#self;
     }
     this.#sentBody = body as BunResponseSentBody;
@@ -3371,6 +3421,7 @@ export class BunResponse<
   /** {@link send}, unconstrained by declared responses: the class's own sends. */
   #send(body: BunResponseBody): BunResponse {
     if (this.headersSent) {
+      this.#warnSecondAnswer();
       return this.#self;
     }
 
@@ -4041,7 +4092,8 @@ export class BunResponse<
    * throws a `TypeError` with `code: "ERR_INVALID_ARG_TYPE"`, synchronously;
    * send an object with {@link json}/{@link send}. On a response that has
    * already ended, `end()` does nothing and `end(chunk)` also emits
-   * `ERR_STREAM_WRITE_AFTER_END` (see {@link write}).
+   * `ERR_STREAM_WRITE_AFTER_END` (see {@link write}) and warns once, as a
+   * second {@link send} does.
    */
   end(chunk?: BunResponseChunk | null): Promise<BunResponse> {
     const hasChunk = chunk !== undefined && chunk !== null;
@@ -4056,7 +4108,10 @@ export class BunResponse<
     }
 
     if (this.#ended) {
+      // A bare `end()` on an ended response is Node's harmless repeat; a
+      // chunk is a second answer.
       if (hasChunk) {
+        this.#warnSecondAnswer();
         this.#emitWriteAfterEnd();
       }
       return Promise.resolve(this.#self);
@@ -4079,6 +4134,10 @@ export class BunResponse<
       return this.#self;
     }
 
+    if (chunk === undefined && this.headersSent) {
+      // An accepted upgrade: nothing to add, and nothing to warn about.
+      return this.#self;
+    }
     return this.#send(chunk);
   }
 
@@ -4112,6 +4171,7 @@ export class BunResponse<
     second?: string | ResponseInit | number,
   ): BunResponse {
     if (this.headersSent) {
+      this.#warnSecondAnswer();
       return this.#self;
     }
 
@@ -4198,6 +4258,8 @@ export class BunResponse<
           const next = this.req.next;
           if (next) {
             next(err);
+          } else if (this.headersSent) {
+            this.#warnSecondAnswer();
           } else {
             this.#respondWithStatus(500);
           }
@@ -4610,6 +4672,12 @@ export class BunResponse<
       );
     }
 
+    // A response already sent keeps its answer, a failure status included.
+    if (this.headersSent) {
+      this.#warnSecondAnswer();
+      return this.#self;
+    }
+
     if (path.includes("\0")) {
       return this.#respondWithStatus(400);
     }
@@ -4644,6 +4712,11 @@ export class BunResponse<
     try {
       stats = await stat(fullPath);
     } catch (error) {
+      // Something may have answered while the file was looked up.
+      if (this.headersSent) {
+        this.#warnSecondAnswer();
+        return this.#self;
+      }
       const code = (error as NodeJS.ErrnoException).code;
       return this.#respondWithStatus(
         code === "ENOENT" || code === "ENAMETOOLONG" || code === "ENOTDIR"
@@ -4652,12 +4725,14 @@ export class BunResponse<
       );
     }
 
-    if (stats.isDirectory()) {
-      return this.#respondWithStatus(404);
+    // Something may have answered while the file was looked up.
+    if (this.headersSent) {
+      this.#warnSecondAnswer();
+      return this.#self;
     }
 
-    if (this.headersSent) {
-      return this.#self;
+    if (stats.isDirectory()) {
+      return this.#respondWithStatus(404);
     }
 
     const acceptRanges = opts.acceptRanges ?? opts.accepRanges ?? true;
@@ -4860,10 +4935,12 @@ export class BunResponse<
   /**
    * Sets the status and sends its standard reason phrase as a `text/plain`
    * body (`404` → `"Not Found"`; an unknown code → the code itself), as
-   * Express's `res.sendStatus`. Answers `undefined` once headers are sent.
+   * Express's `res.sendStatus`. Answers `undefined` once headers are sent,
+   * warning once as a second {@link send} does.
    */
   public sendStatus(status: number): BunResponse | undefined {
     if (this.headersSent) {
+      this.#warnSecondAnswer();
       return;
     }
 
@@ -5026,6 +5103,8 @@ export class BunResponse<
           types: keys.map((type) => getMimeFromStr(type) ?? type),
         }),
       );
+    } else if (this.headersSent) {
+      this.#warnSecondAnswer();
     } else {
       this.#respondWithStatus(406);
     }
