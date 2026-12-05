@@ -11,6 +11,7 @@
  */
 import type { MockCall } from "./mockApi";
 import { describe, expect, it } from "bun:test";
+import { expectAbsent } from "../../harness/assert";
 import { act, LOADED, page, setupDom, waitFor } from "./dom";
 import { eventFixture } from "./eventsFixtures";
 import { defaultRoutes, problem } from "./mockApi";
@@ -203,6 +204,38 @@ describe("the live stream reads its own answers (#955)", () => {
     await reconnectsAfter(() => {
       throw new TypeError("Failed to fetch");
     });
+  });
+
+  it("a stream the API ends (the sign-in was renewed) reconnects from where it subscribed, with no event seen", async () => {
+    const opened: ReturnType<typeof eventStream>[] = [];
+    const { api } = renderApp({
+      live: true,
+      path: "/bans",
+      routes: {
+        "GET /live": () => {
+          const stream = eventStream();
+          opened.push(stream);
+          return stream.response;
+        },
+      },
+    });
+    await page().findByText("Live", {}, LOADED);
+    opened
+      .at(-1)!
+      .send("subscribed", { topics: [], epoch: "e1", seq: 7 }, "e1:7");
+    await Bun.sleep(50);
+    const before = opened.length;
+    opened.at(-1)!.end();
+    await waitFor(() => expect(opened.length).toBe(before + 1), RECONNECTED);
+    expect(
+      api.calls
+        .filter((call) => call.path === "/live")
+        .at(-1)!
+        .headers.get("last-event-id"),
+    ).toBe("e1:7");
+    await page().findByText("Live", {}, RECONNECTED);
+    expectAbsent(page().queryByTestId("bootstrap-error"), "a sign-in page");
+    opened.at(-1)!.end();
   });
 
   for (const status of [401, 403]) {

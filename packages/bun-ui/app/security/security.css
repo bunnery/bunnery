@@ -180,6 +180,10 @@
   font-size: var(--text-md);
 }
 
+.step-up-notice + .step-up-notice {
+  margin-top: var(--space-3);
+}
+
 /* In the nav drawer on a phone (the kit's AppNav), the scope picker stacks. */
 .app-nav-tools .scope-picker {
   flex-wrap: wrap;

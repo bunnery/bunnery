@@ -2,7 +2,7 @@
  * The break-glass session (the user's decision, PR-U1): the token
  * `POST /break-glass/session` answered, kept in `sessionStorage` (gone when
  * the tab closes) with its expiry, sent in `x-bun-security-break-glass` on
- * every call while it lasts, and cleared on expiry or a `401`.
+ * every call while it lasts, and cleared on expiry or when the API refuses it.
  */
 
 /** Where the session is kept. */

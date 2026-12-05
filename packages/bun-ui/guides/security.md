@@ -543,7 +543,9 @@ an authenticator code, sent to `POST /break-glass/session`. The session's
 token is kept in `sessionStorage` (gone when the tab closes) and sent in
 `x-bun-security-break-glass` on every call. The header shows **Break-glass
 session until <time>** while it lasts. The token is cleared when it expires
-or when the API answers `401`. Too many failed attempts lock the account
+or when the API refuses it (`401 unauthenticated`); a `401 step_up_required`
+keeps it. A sign-in confirms changes for 5 minutes: after that, the
+confirmation dialog offers **End break-glass session**, to sign in again. Too many failed attempts lock the account
 (`429`), which the form says. Every use is audited and alerted by the API.
 
 ## Accessibility and layout

@@ -2,7 +2,8 @@
  * The security app's API client: bun-client's typed calls over the
  * generated route map (`routes.gen.ts`, `bun run gen:client`), through one
  * `fetch` that adds what every call needs — the CSRF header on a mutation,
- * the break-glass token while a session lasts (and forgets it on a `401`) —
+ * the break-glass token while a session lasts (and forgets it when the API
+ * refuses it) —
  * and turns every failure into this app's {@link ApiError} (except the live
  * stream's, which bun-client's `sse` reads to decide whether to reconnect).
  */
@@ -24,7 +25,7 @@ export interface SecurityClient {
   readonly breakGlass: BreakGlassStore;
   /** `fetch` with the app's headers (the live stream and the documents use it). */
   readonly fetch: (input: string, init?: RequestInit) => Promise<Response>;
-  /** Called when a `401` ended the break-glass session (the layout re-renders). */
+  /** Called when the API refused the break-glass session (the layout re-renders). */
   readonly onSessionEnded: (listener: () => void) => () => void;
 }
 
@@ -72,8 +73,13 @@ export function createSecurityClient(
         detail: cause instanceof Error ? cause.message : String(cause),
       });
     }
-    if (response.status === 401 && session !== null) {
-      // The session expired or was refused: forget it.
+    if (
+      response.status === 401 &&
+      session !== null &&
+      (await errorFromResponse(response)).code === "unauthenticated"
+    ) {
+      // The session expired or was refused: forget it. Any other 401 (a
+      // step-up, a proxy's own) says nothing about the session.
       breakGlass.clear();
       for (const listener of listeners) listener();
     }

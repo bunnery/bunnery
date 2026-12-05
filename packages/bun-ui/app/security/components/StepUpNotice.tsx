@@ -4,7 +4,12 @@
  * window was blocked, closed early or refused, offers to open it again or
  * to cancel. One per app, in `AppProviders`; it is a modal dialog so it
  * stays usable above a dialog that started the action.
+ *
+ * During a break-glass session the host's page cannot confirm the account
+ * (only its sign-in does, for its first five minutes), so the notice also
+ * offers to end the session and sign in again.
  */
+import type { BreakGlassStore } from "../session/breakGlass";
 import type { StepUpPhase } from "../stepUp";
 import { useRef, useSyncExternalStore } from "react";
 import { Button } from "../../kit/components/Button";
@@ -32,13 +37,30 @@ const COPY: Record<StepUpPhase, { message: string; open: string }> = {
   },
 };
 
+/** Props of {@link StepUpNotice}. */
+export interface StepUpNoticeProps {
+  /** The break-glass session, offered to be ended while one is held. */
+  breakGlass?: Pick<BreakGlassStore, "current" | "clear">;
+  /** Called once it is ended: the app asks who is signed in again. */
+  onBreakGlassEnded?: () => void;
+}
+
 /** See the module's description. */
-export function StepUpNotice() {
+export function StepUpNotice({
+  breakGlass,
+  onBreakGlassEnded,
+}: StepUpNoticeProps = {}) {
   const prompt = useSyncExternalStore(watchStepUp, stepUpPrompt, () => null);
   const openRef = useRef<HTMLButtonElement>(null);
   if (prompt === null) return null;
   const copy = COPY[prompt.phase];
   const waiting = prompt.phase === "waiting";
+  const held = breakGlass !== undefined && breakGlass.current() !== null;
+  const endSession = () => {
+    prompt.cancel();
+    breakGlass?.clear();
+    onBreakGlassEnded?.();
+  };
   return (
     <Dialog
       open
@@ -57,6 +79,14 @@ export function StepUpNotice() {
           >
             Cancel
           </Button>
+          {held && (
+            <Button
+              onClick={endSession}
+              data-testid="step-up-end-break-glass"
+            >
+              End break-glass session
+            </Button>
+          )}
           <Button
             ref={openRef}
             variant={waiting ? "secondary" : "primary"}
@@ -76,6 +106,12 @@ export function StepUpNotice() {
       >
         {copy.message}
       </p>
+      {held && (
+        <p className="step-up-notice">
+          A break-glass sign-in confirms changes for 5 minutes. To make this
+          one, end the session and sign in again.
+        </p>
+      )}
     </Dialog>
   );
 }
