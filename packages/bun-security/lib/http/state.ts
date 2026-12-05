@@ -5,6 +5,7 @@
  * over, which bun-common's route stage finds at `req.request`.
  */
 import type { BunRequest } from "@kingsleyweb/bun-common";
+import { wasCounted } from "../engine/countedDecisions";
 import type { Decision } from "../engine/decision";
 import type { RequestFacts } from "../engine/facts";
 import type { Security } from "../engine/security";
@@ -91,6 +92,14 @@ export interface RequestSecurity {
   readonly profile: string | undefined;
   /** Whether routing found a route handler; `undefined` before the route stage ran. */
   readonly routeMatched: boolean | undefined;
+  /**
+   * Whether bun-security counts the request against a limit: a rate limit
+   * (a preset's included) or a counted rule of `request` counted it, or the
+   * login defences count its outcome (a `login` route, the attempted
+   * username known). True in dry run too. `false` for a request it only
+   * checked (lists, bans, request rules, …).
+   */
+  readonly counted: boolean;
 }
 
 /**
@@ -115,5 +124,6 @@ export function requestSecurity(
     facts: state.route === undefined ? state.facts : state.routeFacts,
     profile: state.profile?.name,
     routeMatched: state.routeMatched,
+    counted: wasCounted(state.early) || wasCounted(state.route),
   });
 }

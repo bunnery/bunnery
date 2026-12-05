@@ -310,6 +310,13 @@ rather than in production. `expectThrottle: true` also fails it unless a
 bun-common throttle ran. The self-test's request is explained, never
 counted. `installation.remove()` takes the engine back off.
 
+`requestSecurity(req)` tells a handler what bun-security made of its request:
+the latest `decision` and its `facts`, the route's `profile`, `routeMatched`,
+and `counted`, whether bun-security counts the request against a limit (a rate
+limit, a preset's included, a counted rule of `request`, or the login defences
+on a sign-in). A request under its limits leaves no hit on the decision, so
+`counted` is how to tell "limited here" from "only checked".
+
 `securityProfile(name, options)` marks a route: the name, for the app
 (`requestSecurity(req).profile`) and for the presets and counters a profile
 selects (the sign-in, code and reset defences, [below](#sensitive-endpoints)),

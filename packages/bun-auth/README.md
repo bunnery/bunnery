@@ -726,11 +726,16 @@ Each is logged at most once per mount, with a `warning` field naming it:
 | `client-address` | better-auth reads the client's address from a header other than bun-auth's (its default `x-forwarded-for` included), and IP tracking is on. At mount. |
 | `body-bytes` | The adapter reads bodies without keeping their bytes (`retainBuffer: false` without `deferBody`): at mount for `mountAuth` on an adapter, else at the first request whose body arrives rebuilt from its parsed value. |
 | `impersonation-chain` | The admin plugin lets an admin impersonate another admin (`allowImpersonatingAdmins: true`, a role granting `impersonate-admins`, or `adminUserIds` set), so a chained impersonation names only the last admin as `authOperator`'s `realActor`. At mount. |
-| `rate-limit` | better-auth's own limiter is on (`rateLimit.enabled`, or production by default) and bun-security, or a bun-common `throttle()` ahead of the mount, also counted the request: a sign-in is counted twice by two rules. At the first such request. |
+| `rate-limit` | better-auth's own limiter is on (`rateLimit.enabled`, or production by default) and a limit of bun-security (a declared limit, a preset, a route profile's, the login defences), or a bun-common `throttle()` ahead of the mount, also counted the request: a sign-in is counted twice by two rules. At the first such request. |
 
 For the last, bun-auth loads bun-security lazily, only when better-auth's
-limiter is on, and only to ask whether it saw the request; an app without
-bun-security loads nothing. bun-auth never turns either limiter off.
+limiter is on, and only to ask whether one of its limits counted the request
+(`requestSecurity(req).counted`); an app without bun-security loads nothing.
+bun-security without a limit on better-auth's routes (its limit presets off,
+say, and only bans, honeypots and request rules in use) draws no warning.
+bun-security 3.4.0 and older do not say whether they counted a request, so there
+the warning is logged for any request they saw. bun-auth never turns either
+limiter off.
 
 ## Errors
 
