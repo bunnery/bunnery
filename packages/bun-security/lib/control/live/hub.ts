@@ -14,6 +14,11 @@
  *   an event is shown is decided per event, on its own service (groups
  *   included), when it is sent; a detail no
  *   longer allowed is stripped from then on, replays included.
+ * - **Who is connected** is asked again at the same times, with the request
+ *   that opened the connection: an operator the host no longer accepts, or
+ *   who is now someone else, is disconnected (`4403`). A host that cannot
+ *   answer keeps its connections for 5 checks. After an hour a connection is
+ *   closed to be opened again with the client's current sign-in; it resumes.
  * - **Rates**: overview at most once a second per topic; the feed at most
  *   20 events a second per subscriber, 20 more for priority events, the
  *   rest counted (`more`).
@@ -46,6 +51,7 @@ import {
   LIVE_LIMITS,
   LIVE_TOPIC_KINDS,
 } from "../contract/live";
+import { withTimeout } from "@kingsleyweb/bun-common";
 import { ApiProblem } from "../problems";
 import { parseScope } from "../scopes";
 import { eventView } from "./view";
@@ -118,6 +124,19 @@ const PRIORITY_ACTIONS = new Set(["ban", "drop"]);
 
 /** How often access is re-checked without a trigger, ms. */
 const REAUTHORIZE_MS = 60_000;
+
+/** How long the host may take to say who is connected, ms. */
+const CALLER_TIMEOUT_MS = 10_000;
+
+/** Checks in a row the host may fail to answer before its connection closes. */
+const CALLER_FAILURES = 5;
+
+/**
+ * How long a connection lasts, ms: past it the client connects again with
+ * its current sign-in, so the one that opened it is never asked about (and
+ * kept alive by the asking) for longer.
+ */
+const CONNECTION_MS = 3_600_000;
 
 /** A topic, parsed; `undefined` when it is not one. */
 export function parseTopic(
@@ -209,9 +228,14 @@ export class LiveHub {
 
   /**
    * Opens a session for `operator` on `transport`; a `429` problem past the
-   * operator's limit.
+   * operator's limit. `stillCaller` says whether the host still accepts them
+   * (it throws when it cannot say); without it they are not asked about.
    */
-  open(operator: Operator, transport: LiveTransport): LiveSession {
+  open(
+    operator: Operator,
+    transport: LiveTransport,
+    stillCaller?: () => Promise<boolean>,
+  ): LiveSession {
     if (this.#closed)
       throw new ApiProblem(404, "not_found", "the live hub is closed");
     if (this.sessionsOf(operator) >= LIVE_LIMITS.connectionsPerOperator) {
@@ -221,9 +245,16 @@ export class LiveHub {
         `an operator holds at most ${LIVE_LIMITS.connectionsPerOperator} live connections`,
       );
     }
-    const session = new LiveSession(this, operator, transport, () => {
-      this.#sessions.delete(session);
-    });
+    const session = new LiveSession(
+      this,
+      operator,
+      transport,
+      () => {
+        this.#sessions.delete(session);
+      },
+      this.#now,
+      stillCaller,
+    );
     this.#sessions.add(session);
     return session;
   }
@@ -290,7 +321,7 @@ export class LiveHub {
     this.#prune();
   }
 
-  /** Re-checks every session's access. */
+  /** Re-checks every session: who is connected, and their access. */
   async reauthorize(): Promise<void> {
     await Promise.all(
       [...this.#sessions].map(async (session) => await session.reauthorize()),
@@ -349,6 +380,13 @@ export class LiveSession {
   readonly #hub: LiveHub;
   readonly #transport: LiveTransport;
   readonly #onClose: () => void;
+  readonly #stillCaller: (() => Promise<boolean>) | undefined;
+  readonly #now: () => number;
+  readonly #openedAt: number;
+  /** A check of who is connected is running. */
+  #asking = false;
+  /** Checks in a row the host did not answer. */
+  #unanswered = 0;
   readonly #subscriptions = new Map<string, Subscription>();
   /** Feed events sent this second, normal and priority. */
   #sent = 0;
@@ -368,11 +406,16 @@ export class LiveSession {
     operator: Operator,
     transport: LiveTransport,
     onClose: () => void,
+    now: () => number,
+    stillCaller?: () => Promise<boolean>,
   ) {
     this.#hub = hub;
     this.operator = operator;
     this.#transport = transport;
     this.#onClose = onClose;
+    this.#stillCaller = stillCaller;
+    this.#now = now;
+    this.#openedAt = now();
   }
 
   /** The topics subscribed. */
@@ -551,8 +594,45 @@ export class LiveSession {
     this.#prioritySent = 0;
   }
 
-  /** Re-checks each subscription: a lost topic closes the session (`4403`); a lost detail strips from now on. */
+  /** Re-checks who is connected and each subscription; either may close the session (`4403`). */
   async reauthorize(): Promise<void> {
+    await Promise.all([this.#recheckCaller(), this.#recheckAccess()]);
+  }
+
+  /** Asks the host whether it still accepts the operator; see {@link LiveHub}. */
+  async #recheckCaller(): Promise<void> {
+    if (this.#stillCaller === undefined || this.#asking) return;
+    this.#asking = true;
+    try {
+      const still = await withTimeout(this.#stillCaller, CALLER_TIMEOUT_MS);
+      this.#unanswered = 0;
+      if (!still) {
+        this.close(
+          LIVE_CLOSE_CODES.accessChanged,
+          "the sign-in ended or changed",
+        );
+      } else if (this.#now() - this.#openedAt >= CONNECTION_MS) {
+        this.close(LIVE_CLOSE_CODES.accessChanged, "connect again");
+      }
+    } catch (error) {
+      this.#unanswered += 1;
+      this.#hub.plane.logger.warn(
+        "bun-security api: could not check who is on a live connection",
+        { error, attempt: this.#unanswered },
+      );
+      if (this.#unanswered >= CALLER_FAILURES) {
+        this.close(
+          LIVE_CLOSE_CODES.accessChanged,
+          "the sign-in could not be checked",
+        );
+      }
+    } finally {
+      this.#asking = false;
+    }
+  }
+
+  /** Re-checks each subscription: a lost topic closes the session (`4403`); a lost detail strips from now on. */
+  async #recheckAccess(): Promise<void> {
     this.#details = new Map();
     for (const subscription of [...this.#subscriptions.values()]) {
       // The unscoped stream's are checked on every message already.

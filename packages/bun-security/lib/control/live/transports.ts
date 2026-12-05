@@ -6,9 +6,11 @@
  * A socket lives on the adapter's own server, so the channel is attached to
  * the adapter (`api.live.attach(adapter)`, which `secureAdmin` calls),
  * after the API's router is mounted; the router passes an upgrade request
- * for `/live` on to it. Before the upgrade answers `101`: the operator is
- * authenticated, a browser's `Origin` must be the API's own or a trusted
- * one, and an operator at their connection limit is refused (`429`).
+ * for `/live` on to it. Before the upgrade answers `101`: a browser's
+ * `Origin` must be the API's own or a trusted one, the operator is
+ * authenticated and `onBehalfOf` applied as on every route (`caller.ts`),
+ * and an operator at their connection limit is refused (`429`). The hub asks
+ * again while the socket is open.
  */
 import type {
   BunHttpAdapter,
@@ -27,6 +29,13 @@ import {
 } from "@kingsleyweb/bun-common";
 import * as A from "../analyticsSchemas";
 import { LIVE_CLOSE_CODES, LIVE_LIMITS } from "../contract/live";
+import {
+  auditContextOf,
+  auditRefusal,
+  callerCheck,
+  callerOf,
+  checkOnBehalfOf,
+} from "../caller";
 import { ApiProblem } from "../problems";
 
 /** A resume point from `<epoch>:<seq>` (the `resume` query, or `Last-Event-ID`); `undefined` when absent or malformed. */
@@ -113,16 +122,24 @@ export interface SecurityApiLive {
   readonly close: () => void;
 }
 
-/** The upgrade's operator, for the socket's `open`. */
-const OPERATORS = new WeakMap<Request, Operator>();
+/** Who an upgrade let in, for the socket's `open`. */
+const CALLERS = new WeakMap<Request, LiveCaller>();
 
 /** Each socket's session. */
 const SESSIONS = new WeakMap<object, LiveSession>();
 
+/** Who opened a socket. */
+interface LiveCaller {
+  /** The operator. */
+  readonly operator: Operator;
+  /** Whether the host still accepts them. */
+  readonly stillCaller: () => Promise<boolean>;
+}
+
 /** The socket's custom data. */
 interface LiveSocketData {
   /** Who connected. */
-  readonly operator: Operator | undefined;
+  readonly caller: LiveCaller | undefined;
 }
 
 /** Whether `origin` may open a socket on a request to `req`'s host. */
@@ -165,13 +182,23 @@ export function createLive(
           "a live socket from another origin is refused",
         );
       }
-      const operator = await options.authenticate(req);
+      const operator = await callerOf(req, options);
       if (operator === null) {
         throw new ApiProblem(
           401,
           "unauthenticated",
           "sign in to open the live socket",
         );
+      }
+      try {
+        // The socket only reads: its frames are subscriptions.
+        checkOnBehalfOf(operator, options, false);
+      } catch (error) {
+        await auditRefusal(hub.plane, auditContextOf(req, operator), error, {
+          route: "GET /live",
+          target: {},
+        });
+        throw error;
       }
       if (hub.sessionsOf(operator) >= LIVE_LIMITS.connectionsPerOperator) {
         throw new ApiProblem(
@@ -180,7 +207,10 @@ export function createLive(
           `an operator holds at most ${LIVE_LIMITS.connectionsPerOperator} live connections`,
         );
       }
-      OPERATORS.set(req.request, operator);
+      CALLERS.set(req.request, {
+        operator,
+        stillCaller: callerCheck(req, operator, options),
+      });
       next();
     } catch (error) {
       next(error instanceof Error ? error : new Error(String(error)));
@@ -214,23 +244,27 @@ export function createLive(
   const baseClose = frames.close;
   frames.open = (ws) => {
     baseOpen?.call(handler, ws);
-    const operator = (ws.data as { custom?: LiveSocketData }).custom?.operator;
-    if (operator === undefined) {
+    const caller = (ws.data as { custom?: LiveSocketData }).custom?.caller;
+    if (caller === undefined) {
       ws.close(LIVE_CLOSE_CODES.accessChanged, "not authenticated");
       return;
     }
     try {
       SESSIONS.set(
         ws,
-        hub.open(operator, {
-          send: (type, data) => {
-            ws.send(JSON.stringify({ type, data }));
+        hub.open(
+          caller.operator,
+          {
+            send: (type, data) => {
+              ws.send(JSON.stringify({ type, data }));
+            },
+            buffered: () => ws.getBufferedAmount(),
+            close: (code, reason) => {
+              ws.close(code, reason);
+            },
           },
-          buffered: () => ws.getBufferedAmount(),
-          close: (code, reason) => {
-            ws.close(code, reason);
-          },
-        }),
+          caller.stillCaller,
+        ),
       );
     } catch {
       // Two upgrades raced past the guard: the limit holds at open.
@@ -253,7 +287,7 @@ export function createLive(
         channel.checks(),
         handler,
         channel.options<LiveSocketData>((req) => ({
-          custom: { operator: OPERATORS.get(req.request) },
+          custom: { caller: CALLERS.get(req.request) },
         })),
       );
     },

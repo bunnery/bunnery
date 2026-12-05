@@ -72,7 +72,7 @@ async function host(options: { stepUp?: boolean } = {}) {
       body: (text === "" ? {} : JSON.parse(text)) as Record<string, unknown>,
     };
   };
-  return { app, auth, db, owner, call };
+  return { app, api, auth, db, owner, call };
 }
 
 describe("authOperator", () => {
@@ -117,6 +117,34 @@ describe("authOperator", () => {
       null,
     ]);
     expect(JSON.stringify(seen)).not.toContain(String(session?.token));
+  }, 30_000);
+
+  it("an open live stream ends once its session is signed out; another user's stays", async () => {
+    const { app, api, owner } = await host({ stepUp: false });
+    const other = await signUp(app, "Other");
+    const open = async (cookie: string) => {
+      const response = await app.fetch(`${api.basePath}/live`, {
+        headers: { cookie },
+      });
+      expect(response.status).toBe(200);
+      return response.text();
+    };
+    const ended = open(owner.cookie);
+    const stays = open(other.cookie);
+    const { hub } = api.live;
+    while (hub.size < 2) await Bun.sleep(5);
+    await hub.reauthorize();
+    expect(hub.size).toBe(2);
+    await app.fetch(
+      "/api/auth/sign-out",
+      jsonPost({}, { cookie: owner.cookie }),
+    );
+    await hub.reauthorize();
+    await ended;
+    expect(hub.sessionsOf({ id: owner.id })).toBe(0);
+    expect(hub.sessionsOf({ id: other.id })).toBe(1);
+    api.live.close();
+    await stays;
   }, 30_000);
 
   it("falls back to the e-mail address for a user without a name, and refuses what is not an instance", async () => {
