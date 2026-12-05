@@ -831,9 +831,12 @@ summary::after {
   margin: 0.2rem 0 0;
   color: var(--muted);
 }
+/* A page with no menu (/start/, /words/, /search/) is one column, centred
+   in the window: on a wide screen it would otherwise hug the left. */
 .page {
-  max-width: calc(44rem + 2 * var(--gutter));
-  padding: 2rem var(--gutter) 0;
+  max-width: calc(44rem + 2 * 1.25rem);
+  margin-inline: auto;
+  padding: 2rem 1.25rem 0;
 }
 .page .find {
   display: grid;
