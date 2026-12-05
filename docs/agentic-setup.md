@@ -239,6 +239,75 @@ permission first; it is a standing instruction.
 Filing needs no permission, but working around the bug in our code follows
 the consent rules above.
 
+**Bugs and enhancements in bun-node's own packages get an issue on
+`kingsloob1/bun-node`.** This needs no permission first (given 2026-11-11).
+Any bug you hit in one of the packages gets the `bug` label: wrong behaviour,
+behaviour that contradicts its README or types, a crash, a type that leaks
+`any`. Any functionality enhancement you recommend gets the `enhancement`
+label. Use only those existing labels.
+
+1. **Search first** (`gh search issues --repo kingsloob1/bun-node "<topic>"`,
+   several phrasings). If an issue exists, add what is new as a comment.
+2. **For a bug, prove it before filing**: a single file run with `bun`, with
+   none of the project's code, showing expected against actual output. Paste
+   the real output. Point at the likely cause in the source, and say it is
+   likely, not certain.
+3. **Write it the way the repository's issues read.** A bug has these
+   sections: `## Summary`, `## Reproduction`, `## Expected`,
+   `## Likely cause`, `## Workaround` and `## Environment`. An enhancement
+   has: `## Summary`, then what it takes today (the current API and its limit,
+   any workaround, and what is and is not tested), then `## Proposal` (one or
+   two API shapes), `## The use case` and `## Environment`.
+4. **Keep it generic**: no project code, paths, hostnames, names or secrets.
+5. **Tell the user the URL**, and link it where the workaround lives.
+
+**Bugs and enhancements in a third-party peer dependency get an issue in
+that dependency's own repository.** This needs no permission first (the
+user's rule, 2026-12-05). The packages are the ones our published
+`package.json`s name as peers:
+
+| Peer | Repository |
+|---|---|
+| `better-auth`, `@better-auth/core` | `better-auth/better-auth` |
+| `@nestjs/common`, `@nestjs/core`, `@nestjs/websockets`, `@nestjs/microservices` | `nestjs/nest` |
+| `@nestjs/terminus` | `nestjs/terminus` |
+| `rxjs` | `ReactiveX/rxjs` |
+| `react` | `react/react` (moved from `facebook/react`) |
+| `@tanstack/query-core`, `@tanstack/react-query`, `@tanstack/query-persist-client-core` | `TanStack/query` |
+| `chrono-node` | `wanasit/chrono` |
+| `mongodb` | MongoDB's Jira, project NODE (`jira.mongodb.org/browse/NODE`): the GitHub repository takes no issues. Filing there needs an account, so draft it and give it to the user to file |
+| `typescript` | `microsoft/TypeScript` |
+| `zod` | `colinhacks/zod` |
+| `@types/bun` | `oven-sh/bun` (the types are Bun's `bun-types`) |
+
+Check the repository against the package's `repository` field before filing;
+a project can move. A peer added later is covered the same way. The rule
+covers what is worth filing: a bug that we can reproduce, or an enhancement
+that would remove a workaround or a measured cost in our code. It does not
+cover a preference.
+
+1. **Search the repository's issues and discussions first**, in several
+   phrasings. If one exists, add what is new as a comment: our versions, a
+   smaller reproduction, a workaround. Don't open a duplicate.
+2. **Prove a bug is theirs.** Reduce it to a minimal reproduction with none of
+   our code: one file showing expected against actual, run on their latest
+   release. If it only happens through our code, keep reducing, or it is not
+   ready to file.
+3. **Read how the project wants issues filed, every time**: the issue
+   templates, `CONTRIBUTING.md`, and any "before filing" guidance. Where the
+   project sends feature requests to discussions or an RFC process rather than
+   issues, use that channel.
+4. **File it with `gh issue create -R <owner>/<repo>`**, filling the
+   template's fields. A tracker outside GitHub that needs an account (MongoDB's
+   Jira) is the user's to file in: hand them the draft. Keep it factual,
+   with none of our proprietary code, paths, hostnames, names or secrets.
+5. **Tell the user the URL**, and note it where the workaround lives (a code
+   comment, a test, a doc or a memory), so the workaround can go once it is
+   fixed.
+
+As with Bun's, filing needs no permission, but any change it leads to in our
+code follows the consent rules above.
+
 **`.env.example` hygiene.** This applies to every `.env.example`,
 `.env.sample`, `.env.template` and `example.env`, whenever one is created,
 edited or committed, including edits the user made and asked you to commit.
