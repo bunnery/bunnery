@@ -43,6 +43,51 @@ can write guides for different packages at once without meeting.
 
 Nothing else needs registering: every check finds every page.
 
+## How a package adds its reference pages
+
+A package's reference pages (`/<section>/reference/<topic>/`) are made from
+its README at every build ([plan §7](../docs/plans/docs-site/README.md#7-reference-pages-and-the-readmes)).
+Nothing is copied, so a page cannot drift from the README.
+
+1. **The list:** `content/<section>/reference.json`, an array with one entry
+   a page. `from` names the README headings it shows, in order, by GitHub's
+   anchor for them:
+
+   ```json
+   [
+     {
+       "url": "/security/reference/lists/",
+       "title": "Allow and deny list options",
+       "navTitle": "Lists",
+       "description": "Every field of a bun-security list entry: …",
+       "intro": "Every field of an entry in the policy's `lists`. For a guided example, read [Block or allow an IP address in Bun](/security/allow-and-deny/).",
+       "from": ["packages/bun-security/README.md#lists"]
+     }
+   ]
+   ```
+
+   `intro` is the page's opening paragraph, in Markdown; link it to the guide
+   a reader should start from. The title follows [`WRITING.md`](WRITING.md)
+   rule 16.
+2. **What a heading brings:** its text and its sub-headings, down to the next
+   heading of its level or above. A sub-heading another page names goes to
+   that page instead, so a long section can be split. The first heading
+   becomes the page's `##`, and the rest move with it.
+3. **Every section has a page.** Once one heading of a README is named, a
+   section of it that no page shows fails the build, and so does a named
+   heading that is gone. The README's title and the text before its first
+   `##` are its introduction, and belong to no page.
+4. **The menu:** add each page to its section's `menu` in `src/sections.ts`
+   (`"reference/lists"`), as for a guide.
+5. **Links are fixed for you:** a link to a heading another page shows goes
+   to that page; a link to a file in the repository goes to GitHub. A link
+   to a heading the README does not have fails the build.
+6. **Check it:** `bun run build`, and `bun test __tests__/reference.test.ts`.
+   A reference page is plain Markdown, where `<` and `{` are text, so its
+   code is not run or compiled by `snippets` and `pages`. `bun run dev`
+   rebuilds when `reference.json` is saved, not when the README is: save the
+   list again, or restart it.
+
 ## The rules the checks hold a page to
 
 | Check | Command | What fails |

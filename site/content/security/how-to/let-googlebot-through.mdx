@@ -1,0 +1,131 @@
+---
+title: Let Googlebot through a not-found ban
+navTitle: Let Googlebot through
+description: Ban scanners that hit many missing pages without banning Googlebot, which follows old links too. bun-security checks the crawler is really Google's.
+---
+
+A scanner asks for page after page that does not exist, looking for a weak spot, so banning an address after a few missing pages is a good defence. Googlebot, Google's crawler, follows old links too, and gets the same missing pages. In this recipe a ban catches the scanner, and Googlebot crawls on.
+
+This recipe uses bun-common, which knows when no route matched a request. A plain `Bun.serve` has no routes, so bun-security cannot tell a missing page there.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir crawl-app
+cd crawl-app
+bun init -y
+bun add @kingsleyweb/bun-common @kingsleyweb/bun-security
+```
+
+## 2. Write the server
+
+Create `server.ts`. Its only page is `/`:
+
+```ts title="server.ts" from="examples/docs/security/how-to/let-googlebot-through/server.ts"
+import type { BunRequest } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { createSecurity } from "@kingsleyweb/bun-security";
+import type { SecurityPolicy } from "@kingsleyweb/bun-security";
+import { installSecurity } from "@kingsleyweb/bun-security/http";
+import { crawlerFeeds, ipIntel } from "@kingsleyweb/bun-security/intel";
+
+const policy: SecurityPolicy = {
+  // Five missing pages in a minute: a scanner. Ban it.
+  countedRules: [
+    {
+      id: "dead-links",
+      event: "route.notFound",
+      threshold: 5,
+      window: "1m",
+      duration: "1h",
+    },
+  ],
+  crawlers: { allow: ["google"] },
+};
+
+// Download Google's list of its crawlers' addresses.
+const feeds = crawlerFeeds(policy.crawlers);
+const intel = await ipIntel({ feeds });
+await intel.refresh();
+
+const security = createSecurity<BunRequest>({
+  policy,
+  intel,
+});
+
+const app = new BunHttpAdapter();
+app.set("trust proxy", "loopback");
+await installSecurity(app, security); // before your routes
+
+app.get("/", (req, res) => res.send("Welcome!\n"));
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+This server downloads Google's list of its crawlers' addresses when it starts, so it needs an internet connection.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Crawl some old links
+
+Create `try.ts`. Googlebot, from one of Google's addresses, follows six links that lead nowhere. Then a scanner does the same:
+
+```ts title="try.ts" from="examples/docs/security/how-to/let-googlebot-through/try.ts"
+const googlebot =
+  "Mozilla/5.0 (compatible; Googlebot/2.1;" +
+  " +http://www.google.com/bot.html)";
+
+// Each follows six old links that lead nowhere.
+const visitors = [
+  ["66.249.66.1", googlebot, "Googlebot"],
+  ["203.0.113.5", "Mozilla/5.0", "a scanner"],
+];
+
+for (const [address, agent, who] of visitors) {
+  const answers: number[] = [];
+  for (let page = 1; page <= 6; page++) {
+    const url = `http://localhost:3000/old-page-${page}`;
+    const response = await fetch(url, {
+      headers: {
+        "X-Forwarded-For": address,
+        "User-Agent": agent,
+      },
+    });
+    answers.push(response.status);
+  }
+  console.log(`${who}: ${answers.join(" ")}`);
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Googlebot: 404 404 404 404 404 404
+a scanner: 404 404 404 404 404 403
+```
+
+The scanner was banned on its sixth request, after five missing pages. Googlebot got its six `404` answers and no ban. The first terminal logs that the rule `dead-links` tripped.
+
+## What the code does
+
+- **The counted rule** counts `route.notFound`, a request that no route matched, for each visitor. Five in a minute ban the visitor for an hour.
+- **`crawlers: { allow: ["google"] }`** lets Googlebot past. Its missing pages are not counted, and it is never banned automatically.
+- **`crawlerFeeds` and `ipIntel`** download the addresses Google publishes for its crawler. A visitor that calls itself Googlebot from any other address is a fake, and is blocked at once.
+- **`app.set("trust proxy", "loopback")`** lets `try.ts` play visitors from other addresses. [Get the real visitor IP behind a proxy](/security/behind-a-proxy/) explains it.
+
+Leave out the `crawlers` line and Google, Bing, Apple and DuckDuckGo all get the same pass.
+
+## Next
+
+[Let Googlebot crawl your Bun site](/security/crawlers/) explains how a crawler is checked, and what its pass covers.

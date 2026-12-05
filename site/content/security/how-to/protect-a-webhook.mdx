@@ -1,0 +1,147 @@
+---
+title: Protect a webhook endpoint in Bun
+navTitle: Protect a webhook
+description: Accept a payment provider's webhooks only from its own addresses, refuse forged ones, and cap how many arrive, with bun-security and a signature check.
+---
+
+A **webhook** is a request another service sends your server when something happens, such as a payment going through. Anyone who finds its address can send a fake one. In this recipe you accept a webhook only from your provider's addresses, check its signature, and limit how many can arrive in a minute.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir webhook-app
+cd webhook-app
+bun init -y
+bun add @kingsleyweb/bun-security
+```
+
+## 2. Write the server
+
+Create `server.ts`. `198.51.100.0/24` stands for your provider's addresses: a range of 256 addresses that starts at `198.51.100.0`. Your provider lists its own in its documentation.
+
+```ts title="server.ts" from="examples/docs/security/how-to/protect-a-webhook/server.ts"
+import { createSecurity } from "@kingsleyweb/bun-security";
+import { withSecurity } from "@kingsleyweb/bun-security/serve";
+
+// The addresses your provider sends its webhooks from.
+const senders = ["198.51.100.0/24"];
+// The secret your provider gave you, to sign each webhook.
+const secret = "replace-me-with-your-webhook-secret";
+
+const security = createSecurity({
+  policy: {
+    requestRules: {
+      rules: [
+        {
+          id: "webhook-senders",
+          when: {
+            all: [
+              { path: { prefix: "/webhooks" } },
+              { not: { client: { cidr: senders } } },
+            ],
+          },
+        },
+      ],
+    },
+    limits: [
+      {
+        id: "webhooks",
+        limit: 100,
+        window: "1m",
+        routes: ["POST /webhooks/*"],
+      },
+    ],
+  },
+});
+
+async function webhook(request: Request) {
+  const body = await request.text();
+  const signature = new Bun.CryptoHasher("sha256", secret)
+    .update(body)
+    .digest("hex");
+  if (request.headers.get("x-signature") !== signature) {
+    return new Response("Bad signature\n", { status: 401 });
+  }
+  return new Response("Received\n");
+}
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, webhook, {
+    trustProxy: "loopback",
+  }),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Send three webhooks
+
+Create `try.ts`. It signs a message with the shared secret, the way your provider does. Then it sends it from a provider address, sends a forged copy from there, and sends the signed one from somewhere else:
+
+```ts title="try.ts" from="examples/docs/security/how-to/protect-a-webhook/try.ts"
+const secret = "replace-me-with-your-webhook-secret";
+const body = JSON.stringify({ paid: 25 });
+const signed = new Bun.CryptoHasher("sha256", secret)
+  .update(body)
+  .digest("hex");
+
+const deliveries = [
+  ["198.51.100.20", signed],
+  ["198.51.100.20", "forged"],
+  ["203.0.113.5", signed],
+];
+
+for (const [address, signature] of deliveries) {
+  const url = "http://localhost:3000/webhooks/payments";
+  const response = await fetch(url, {
+    method: "POST",
+    headers: {
+      "X-Forwarded-For": address,
+      "X-Signature": signature,
+    },
+    body,
+  });
+  const answer = `${response.status} ${response.statusText}`;
+  const kind = signature === signed ? "signed" : "forged";
+  console.log(`${address}, ${kind}: ${answer}`);
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+198.51.100.20, signed: 200 OK
+198.51.100.20, forged: 401 Unauthorized
+203.0.113.5, signed: 403 Forbidden
+```
+
+bun-security refused the request from outside the provider's range before it reached your code. Your code refused the forged signature.
+
+## What the code does
+
+- **The request rule `webhook-senders`** refuses any request under `/webhooks` whose address is not in `senders`. `not` turns the address test around, and `all` needs both tests to hold.
+- **The limit `webhooks`** accepts 100 webhooks a minute from each address, so a flood never reaches your code.
+- **The signature** is your code's job, because only your code has the secret. The provider signs the body with it, and `Bun.CryptoHasher` makes the same signature for you to compare.
+
+Check the signature even with the address rule in place. Anyone with an account at your provider can point its webhooks at your server, and they arrive from the same addresses as yours.
+
+## Before you go live
+
+Put your provider's real secret in an environment variable, and read it with `process.env`, rather than writing it in the file. Your provider's documentation says how it signs: the header's name and what is signed often differ from this example.
+
+## Next
+
+[Block requests by path or User-Agent in Bun](/security/request-rules/) shows what else a request rule can test.

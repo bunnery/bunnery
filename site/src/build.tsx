@@ -6,6 +6,7 @@ import type { Build, Page } from "./layout";
 import { Document, SEARCH } from "./layout";
 import type { Rendered } from "./markdown";
 import { plainMarkdown, renderMarkdown } from "./markdown";
+import { referencePages } from "./reference";
 import { SITE, sections } from "./sections";
 
 /** The site: what a server sends for each path, such as `security/index.html`. */
@@ -36,8 +37,14 @@ function splitPage(file: string, raw: string): [Front, string] {
   return [meta as Front, "\n".repeat(front.split("\n").length + 2) + text];
 }
 
-/** The last day each file changed. A file that is not committed yet changed today. */
-export async function changes(cwd = repo): Promise<(file: string) => string> {
+/**
+ * The last day each file changed. A file that is not committed yet changed
+ * today. `also` adds files outside the pages' own folders, such as a README.
+ */
+export async function changes(
+  cwd = repo,
+  also: string[] = [],
+): Promise<(file: string) => string> {
   const git = async (...args: string[]) => {
     const run = Bun.spawn(["git", ...args], {
       cwd,
@@ -51,7 +58,7 @@ export async function changes(cwd = repo): Promise<(file: string) => string> {
       "This is a shallow clone, so its dates are wrong. Run git fetch --unshallow",
     );
   const days = new Map<string, string>();
-  const paths = ["site/content", "examples/docs"];
+  const paths = ["site/content", "examples/docs", ...also];
   let day = "";
   for (const line of (
     await git("log", "--format=//%cs", "--name-only", "--", ...paths)
@@ -72,7 +79,11 @@ async function readPages(
   files: Files,
 ) {
   const pages = new Map<string, Page>();
-  const changed = await changes();
+  const reference = await referencePages(content, repo);
+  const changed = await changes(
+    repo,
+    reference.flatMap((page) => page.files),
+  );
   const names = await Array.fromAsync(new Bun.Glob("**/*.mdx").scan(content));
   for (const name of names.sort()) {
     const raw = await Bun.file(join(content, name)).text();
@@ -123,6 +134,28 @@ async function readPages(
     files.set(
       url === "/" ? "index.md" : `${url.slice(1, -1)}.md`,
       `# ${front.heading ?? front.title}\n\n${plainMarkdown(text, SITE.url, planned).trim()}\n`,
+    );
+  }
+  // Made from READMEs: plain Markdown, where `<` and `{` are only text.
+  for (const { files: read, markdown, intro: _intro, ...page } of reference) {
+    if (pages.has(page.url))
+      throw new Error(
+        `${page.url} is both a page in content/ and a reference page`,
+      );
+    let rendered = cache.get(markdown);
+    if (!rendered) {
+      rendered = await renderMarkdown(markdown, planned, "md");
+      cache.set(markdown, rendered);
+    }
+    pages.set(page.url, {
+      ...page,
+      ...rendered,
+      section: sections.find(({ slug }) => page.url.startsWith(`/${slug}/`)),
+      modified: read.map(changed).sort().at(-1)!,
+    });
+    files.set(
+      `${page.url.slice(1, -1)}.md`,
+      `# ${page.title}\n\n${plainMarkdown(markdown, SITE.url, planned).trim()}\n`,
     );
   }
   for (const url of planned)

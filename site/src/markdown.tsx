@@ -126,7 +126,7 @@ function onlyPortable() {
 }
 
 /** Heading ids, as GitHub makes them, so a link works in both places. */
-function slugger() {
+export function slugger() {
   const seen = new Map<string, number>();
   return (text: string) => {
     const slug = text
@@ -343,15 +343,21 @@ function labelled() {
   };
 }
 
-/** Renders a page's text. `planned` holds the addresses that are not written yet. */
+/**
+ * Renders a page's text. `planned` holds the addresses that are not written
+ * yet. `format: "md"` reads plain Markdown, such as a README's section, where
+ * `<` and `{` are text rather than a component or an expression.
+ */
 export async function renderMarkdown(
   source: string,
   planned: ReadonlySet<string> = new Set(),
+  format: "mdx" | "md" = "mdx",
 ): Promise<Rendered> {
   const headings: Heading[] = [];
   const highlight = await painter();
   const { default: Content } = await evaluate(source, {
     ...runtime,
+    format,
     remarkPlugins: [remarkGfm, onlyPortable],
     rehypePlugins: [labelled, rendering(headings, planned, highlight)],
   });

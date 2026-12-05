@@ -1,0 +1,143 @@
+---
+title: Block a country from your Bun server
+navTitle: Block a country
+description: Refuse every visitor from one country with a bun-security list entry and a free country database. One file to download, one line of policy.
+---
+
+An address does not say which country it is in. A **country database** does: it is a file that maps each range of addresses to a country. In this recipe you download a free one, give it to bun-security, and refuse every visitor from one country.
+
+Block a country only when you have a reason to: a law, or attacks that come from there and nowhere else. A block also turns away every honest person in that country, and anyone abroad using a server there.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir country-app
+cd country-app
+bun init -y
+bun add @kingsleyweb/bun-security
+```
+
+## 2. Download a country database
+
+bun-security ships no country data. This recipe uses DB-IP's free database, which DB-IP publishes again every month. Create `download.ts`:
+
+```ts title="download.ts" from="examples/docs/security/how-to/block-a-country/download.ts"
+// Downloads DB-IP's free country database: this month's,
+// or last month's early in a month. Saves country.mmdb.
+const site = "https://download.db-ip.com/free";
+const now = new Date();
+let saved = false;
+for (const back of [0, 1]) {
+  const year = now.getUTCFullYear();
+  const month = now.getUTCMonth() - back;
+  const first = new Date(Date.UTC(year, month));
+  const name = first.toISOString().slice(0, 7);
+  const url = `${site}/dbip-country-lite-${name}.mmdb.gz`;
+  const response = await fetch(url);
+  if (!response.ok) continue;
+  const packed = await response.arrayBuffer();
+  await Bun.write("country.mmdb", Bun.gunzipSync(packed));
+  saved = true;
+  break;
+}
+console.log(saved ? "Saved country.mmdb" : "Nothing found");
+```
+
+```sh title="Terminal"
+bun download.ts
+```
+
+```text title="You should see"
+Saved country.mmdb
+```
+
+`country.mmdb` is about 8 MB. The `.mmdb` format is MaxMind's, and bun-security reads any file in it: MaxMind's GeoLite2, DB-IP's and IPinfo's.
+
+## 3. Write the server
+
+Create `server.ts`. It blocks the United States, because its addresses are the easiest to test with. Put your own country's two-letter code in its place:
+
+```ts title="server.ts" from="examples/docs/security/how-to/block-a-country/server.ts"
+import { createSecurity } from "@kingsleyweb/bun-security";
+import { ipIntel } from "@kingsleyweb/bun-security/intel";
+import { withSecurity } from "@kingsleyweb/bun-security/serve";
+
+// Which country each address is in.
+const databases = ["country.mmdb"];
+const intel = await ipIntel({ databases });
+
+const security = createSecurity({
+  policy: {
+    lists: [{ country: "US", action: "block" }],
+  },
+  intel,
+});
+
+const welcome = () => new Response("Welcome!\n");
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, welcome, {
+    trustProxy: "loopback",
+  }),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 4. Visit from two places
+
+Create `try.ts`. `8.8.8.8` is an address in the United States. `198.51.100.7` is set aside for examples, so no database places it in any country:
+
+```ts title="try.ts" from="examples/docs/security/how-to/block-a-country/try.ts"
+const visitors = [
+  ["8.8.8.8", "United States"],
+  ["198.51.100.7", "no country"],
+];
+
+for (const [address, place] of visitors) {
+  const response = await fetch("http://localhost:3000/", {
+    headers: { "X-Forwarded-For": address },
+  });
+  const answer = `${response.status} ${response.statusText}`;
+  console.log(`${address} (${place}): ${answer}`);
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+8.8.8.8 (United States): 403 Forbidden
+198.51.100.7 (no country): 200 OK
+```
+
+## What the code does
+
+- **`ipIntel({ databases })`** opens the database. bun-security calls what it knows about an address its **IP intelligence**.
+- **`{ country: "US", action: "block" }`** is a list entry. Every request from a United States address gets `403 Forbidden`.
+- **`intel`** hands the database to bun-security. Without it, `createSecurity` refuses a policy that names a country.
+- An address the database does not place is let in, and so is your own computer.
+
+`try.ts` plays visitors from other places by sending the header a proxy adds, which `trustProxy: "loopback"` lets through from your own computer. [Get the real visitor IP behind a proxy](/security/behind-a-proxy/) explains it.
+
+## Before you go live
+
+- **Download a new copy every month**, and restart your server or call `intel.reload()`. Addresses move between countries.
+- **Credit DB-IP.** Its free database is under the CC BY 4.0 licence, so a page of your site must say "IP Geolocation by DB-IP" with a link to `https://db-ip.com`.
+- **You cannot allow a whole country.** bun-security refuses `action: "allow"` on a country entry, because it would let that country past every other defence.
+
+## Next
+
+[Allow and deny list options](/security/reference/lists/) lists every field a list entry takes, `asn` for a network provider among them.
