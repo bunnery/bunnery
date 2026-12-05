@@ -76,12 +76,18 @@ Nothing is copied, so a page cannot drift from the README.
 3. **Every section has a page.** Once one heading of a README is named, a
    section of it that no page shows fails the build, and so does a named
    heading that is gone. The README's title and the text before its first
-   `##` are its introduction, and belong to no page.
+   `##` are its introduction, and belong to no page. A heading with no text
+   of its own, only sub-headings (`## Feature guide` straight above
+   `### BunRouter`), is a group: it needs no page, and a link to it goes to
+   its first sub-heading.
 4. **The menu:** add each page to its section's `menu` in `src/sections.ts`
    (`"reference/lists"`), as for a guide.
 5. **Links are fixed for you:** a link to a heading another page shows goes
    to that page; a link to a file in the repository goes to GitHub. A link
-   to a heading the README does not have fails the build.
+   to a heading the README does not have fails the build. An HTML anchor on
+   a line of its own (`<a id="name"></a>`) is dropped, and a link to it goes
+   to the heading of its section. Anchors are GitHub's, so a heading that
+   ends in a code span such as `{ kind }` has one that ends in a hyphen.
 6. **Check it:** `bun run build`, and `bun test __tests__/reference.test.ts`.
    A reference page is plain Markdown, where `<` and `{` are text, so its
    code is not run or compiled by `snippets` and `pages`. `bun run dev`

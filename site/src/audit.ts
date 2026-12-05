@@ -289,7 +289,11 @@ export async function audit(
     ).split("\n")) {
       if (line.startsWith("```")) drawing = line === "```mermaid";
       if (drawing || line.startsWith("```")) continue;
-      const said = line.replace(/\]\([^)]*\)/g, "").replace(/^\d+\. /, "");
+      // A code span's backticks render as nothing, so "`Error`s" reads "Errors".
+      const said = line
+        .replace(/\]\([^)]*\)/g, "")
+        .replace(/^\s*\d+\. /, "")
+        .replaceAll("`", "");
       if (!page.text.includes(words(said).trim()))
         say(`its HTML lacks the text: ${line}`);
     }

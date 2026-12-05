@@ -11,6 +11,12 @@
  * - A named heading that is gone fails the build, and so does a section of a
  *   named README (a `##`, or deeper) that no page shows. The README's title
  *   and the text before its first `##` are its introduction, and no page's.
+ * - A heading with no text of its own, only sub-headings ("## Feature
+ *   guide", then "### BunRouter"), is a group: no page needs to show it, and
+ *   a link to it goes to its first sub-heading. A page may still name it.
+ * - An HTML anchor on a line of its own (`<a id="name"></a>`) is a place a
+ *   link can name. Plain Markdown drops HTML, so the line goes, and a link to
+ *   it goes to the heading of the section that held it.
  */
 import { readdir } from "node:fs/promises";
 import { join, posix } from "node:path";
@@ -57,7 +63,12 @@ interface Source {
   file: string;
   lines: string[];
   headings: Heading[];
+  /** Its HTML anchors, `<a id="…"></a>` alone on a line. */
+  anchors: { line: number; id: string }[];
 }
+
+/** An HTML anchor alone on a line, as GitHub keeps it. */
+const HTML_ANCHOR = /^<a (?:id|name)="([^"]+)"><\/a>$/;
 
 /** An ATX heading. A closing run of `#` is not read: no README here writes one. */
 const HEADING = /^(#{1,6})[ \t](.+)$/;
@@ -69,6 +80,7 @@ const plain = (text: string) =>
 function parse(file: string, text: string): Source {
   const lines = text.split("\n");
   const headings: Heading[] = [];
+  const anchors: Source["anchors"] = [];
   const anchor = slugger();
   let fence = "";
   lines.forEach((line, index) => {
@@ -81,6 +93,8 @@ function parse(file: string, text: string): Source {
       fence = marker;
       return;
     }
+    const id = HTML_ANCHOR.exec(line.trim())?.[1];
+    if (id) anchors.push({ line: index, id });
     const found = HEADING.exec(line);
     if (found) {
       const [, hashes, words] = found;
@@ -92,7 +106,7 @@ function parse(file: string, text: string): Source {
       });
     }
   });
-  return { file, lines, headings };
+  return { file, lines, headings, anchors };
 }
 
 /** The `reference.json` of every section that has one. */
@@ -153,6 +167,8 @@ export async function referencePages(
       }
     }
 
+  /** Unnamed groups, by `<file>#<anchor>`: the heading a link to each goes to instead. */
+  const groups = new Map<string, Heading>();
   /** Each section's lines, and the heading whose page shows them. */
   const parts: {
     source: Source;
@@ -169,6 +185,11 @@ export async function referencePages(
       const owner = open.findLast((one) =>
         owners.has(`${source.file}#${one.anchor}`),
       );
+      const next = source.headings[index + 1];
+      if (!owner && isGroup(source, heading, next)) {
+        groups.set(`${source.file}#${heading.anchor}`, next);
+        return;
+      }
       if (!owner)
         throw new Error(
           `${source.file}: no reference page shows its section "${heading.text}". Add #${heading.anchor} to a page's from in a reference.json`,
@@ -206,6 +227,25 @@ export async function referencePages(
           );
     }
 
+  // A link to an HTML anchor goes to the nearest heading above it that landed.
+  for (const source of sources.values())
+    for (const { line, id } of source.anchors) {
+      const above = source.headings.filter((one) => one.line < line);
+      const to = above
+        .toReversed()
+        .map((one) => landing.get(`${source.file}#${one.anchor}`))
+        .find(Boolean);
+      if (to) landing.set(`${source.file}#${id}`, to);
+    }
+
+  // A link to a group goes where its first sub-heading went. Deepest first,
+  // so a group whose first sub-heading is a group follows it down.
+  for (const [key, first] of [...groups].reverse()) {
+    const file = key.split("#")[0];
+    const to = landing.get(`${file}#${first.anchor}`);
+    if (to) landing.set(key, to);
+  }
+
   const pages: ReferencePage[] = [];
   for (const { entries } of lists)
     for (const entry of entries) {
@@ -216,7 +256,14 @@ export async function referencePages(
           source.file,
           [
             `${"#".repeat(level)} ${heading.text}`,
-            ...source.lines.slice(heading.line + 1, end),
+            ...source.lines
+              .slice(heading.line + 1, end)
+              .filter(
+                (_line, index) =>
+                  !source.anchors.some(
+                    (one) => one.line === heading.line + 1 + index,
+                  ),
+              ),
           ],
           sources,
           landing,
@@ -236,6 +283,14 @@ export async function referencePages(
   return pages;
 }
 
+/** A heading with nothing of its own between it and its first sub-heading. */
+function isGroup(source: Source, heading: Heading, next: Heading | undefined) {
+  if (!next || next.level <= heading.level) return false;
+  return source.lines
+    .slice(heading.line + 1, next.line)
+    .every((line) => line.trim() === "");
+}
+
 /**
  * Points a page's links where a reader of the site can follow them: a
  * heading another page shows, that page; a file in the repository, GitHub.
@@ -247,19 +302,33 @@ function fixLinks(
   sources: ReadonlyMap<string, Source>,
   landing: ReadonlyMap<string, string>,
 ): string[] {
+  // A link's text may wrap onto the next line, so each run of lines outside
+  // a code fence is fixed whole.
+  const out: string[] = [];
+  let run: string[] = [];
+  const flush = () => {
+    if (run.length > 0) out.push(...fix(run.join("\n")).split("\n"));
+    run = [];
+  };
   let fence = "";
-  return lines.map((line) => {
+  for (const line of lines) {
     const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
     if (fence) {
       if (marker?.startsWith(fence) && line.trim() === marker) fence = "";
-      return line;
-    }
-    if (marker) {
+      out.push(line);
+    } else if (marker) {
+      flush();
       fence = marker;
-      return line;
-    }
-    return line.replace(
-      /(!?)\[([^\]]*)\]\(([^)\s]+)\)/g,
+      out.push(line);
+    } else run.push(line);
+  }
+  flush();
+  return out;
+
+  function fix(block: string) {
+    // A link's text is anything but "]", over lines but not a blank one.
+    return block.replace(
+      /(!?)\[((?:[^\]\n]|\n(?![ \t]*\n))*)\]\(([^)\s]+)\)/g,
       (link, picture: string, text: string, href: string) => {
         if (picture)
           throw new Error(
@@ -276,12 +345,17 @@ function fixLinks(
         if (landed)
           return `[${text}](${landed.startsWith(`${url}#`) ? landed.slice(url.length) : landed})`;
         const known = sources.get(target);
-        if (hash && known && !known.headings.some((h) => h.anchor === hash))
+        if (
+          hash &&
+          known &&
+          !known.headings.some((h) => h.anchor === hash) &&
+          !known.anchors.some((a) => a.id === hash)
+        )
           throw new Error(
             `${url}: its link to ${href} names a heading ${target} does not have`,
           );
         return `[${text}](${SITE.repo}/blob/develop/${target}${hash ? `#${hash}` : ""})`;
       },
     );
-  });
+  }
 }
