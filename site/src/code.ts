@@ -9,7 +9,21 @@ let loading: ReturnType<typeof load> | undefined;
 const load = () =>
   createHighlighter({
     themes: [theme],
-    langs: ["ts", "tsx", "js", "sh", "json", "html", "css", "sql", "toml"],
+    // The pages' languages, and the ones the READMEs' reference pages use.
+    langs: [
+      "ts",
+      "tsx",
+      "js",
+      "sh",
+      "json",
+      "jsonc",
+      "html",
+      "css",
+      "sql",
+      "toml",
+      "yaml",
+      "ini",
+    ],
   });
 
 /** One TypeScript environment for the whole site: one per block is many times slower. */

@@ -125,14 +125,16 @@ function onlyPortable() {
   };
 }
 
-/** Heading ids, as GitHub makes them, so a link works in both places. */
+/**
+ * Heading ids, as GitHub makes them, so a link works in both places. Like
+ * GitHub, it trims nothing: "A container: `{ kind }`" ends in a hyphen.
+ */
 export function slugger() {
   const seen = new Map<string, number>();
   return (text: string) => {
     const slug = text
       .toLowerCase()
       .replace(/[^\p{L}\p{N}\s_-]/gu, "")
-      .trim()
       .replaceAll(" ", "-");
     const times = seen.get(slug) ?? 0;
     seen.set(slug, times + 1);

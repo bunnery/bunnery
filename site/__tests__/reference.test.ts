@@ -155,6 +155,95 @@ describe("reference pages", () => {
     );
   });
 
+  test("a heading with no text of its own is a group: no page needs it, and a link to it goes to its first sub-heading", async () => {
+    const readme = `# @example/pkg
+
+## Guide
+
+### Lists
+
+Lists text. See [the guide](#guide).
+
+### Limits
+
+Limit text.
+
+## Licence
+
+MIT.
+`;
+    const pages = await (
+      await site(
+        [{ from: [at("lists"), at("limits")] }, { from: [at("licence")] }],
+        readme,
+      )
+    )();
+    expect(pages[0].markdown).not.toContain("## Guide");
+    expect(pages[0].markdown).toContain(
+      "## Lists\n\nLists text. See [the guide](#lists).",
+    );
+    // A heading with text of its own is no group: it still needs a page.
+    const build = await site(
+      [{ from: [at("lists"), at("limits")] }, { from: [at("licence")] }],
+      readme.replace("## Guide\n", "## Guide\n\nAn introduction.\n"),
+    );
+    await expect(build()).rejects.toThrow(
+      'no reference page shows its section "Guide"',
+    );
+  });
+
+  test("an anchor is GitHub's, trailing hyphen and all", async () => {
+    const readme =
+      '# x\n\n## A target: `{ kind: "box" }`\n\nBox text.\n\n## Links\n\nSee [it](#a-target--kind-box-).\n';
+    const [page] = await (
+      await site([{ from: [at("a-target--kind-box-"), at("links")] }], readme)
+    )();
+    expect(page.markdown).toContain("See [it](#a-target--kind-box-).");
+  });
+
+  test("an HTML anchor: its line goes, and a link to it goes to its section's heading", async () => {
+    const readme = [
+      "# x",
+      "## Lists",
+      "### Scopes",
+      "Scope text.",
+      '<a id="several"></a>',
+      "Several text.",
+      "```html",
+      '<a id="kept"></a>',
+      "```",
+      "## Links",
+      "See [several](#several).",
+      "",
+    ].join("\n\n");
+    const [lists, links] = await (
+      await site([{ from: [at("lists")] }, { from: [at("links")] }], readme)
+    )();
+    expect(lists.markdown).not.toContain('<a id="several">');
+    expect(lists.markdown).toContain('<a id="kept"></a>');
+    expect(links.markdown).toContain(
+      "See [several](/security/reference/page-0/#scopes).",
+    );
+  });
+
+  test("a link whose text wraps onto the next line is fixed too", async () => {
+    const [lists] = await (
+      await site(
+        BOTH,
+        README.replace("[Limits](#limits)", "[the\nLimits](#limits)"),
+      )
+    )();
+    expect(lists.markdown).toContain(
+      "[the\nLimits](/security/reference/page-1/#limits)",
+    );
+  });
+
+  test("a page may still name a group", async () => {
+    const readme = "# x\n\n## Guide\n\n### Lists\n\nLists text.\n";
+    const [page] = await (await site([{ from: [at("guide")] }], readme))();
+    expect(page.markdown).toContain("## Guide\n\n### Lists\n\nLists text.");
+  });
+
   test("a link to a heading the README lacks fails the build", async () => {
     const build = await site(BOTH, README.replace("(#lists)", "(#listz)"));
     await expect(build()).rejects.toThrow("its link to #listz names a heading");
@@ -168,25 +257,47 @@ describe("reference pages", () => {
     await expect(build()).rejects.toThrow("must start /security/reference/");
   });
 
-  test("bun-security's README is shown whole, each section on one page", async () => {
+  test("every README with reference pages is shown whole, each section on one page", async () => {
     const pages = await referencePages(
       join(import.meta.dir, "../content"),
       join(import.meta.dir, "../.."),
     );
-    const security = pages.filter(({ url }) => url.startsWith("/security/"));
-    expect(security.length).toBeGreaterThan(0);
-    const readme = await Bun.file(
-      join(import.meta.dir, "../../packages/bun-security/README.md"),
-    ).text();
-    const sections = readme
-      .replace(/```[\s\S]*?```/g, "")
-      .match(/^#{2,6} .*$/gm)!;
-    const shown = security.flatMap(({ markdown }) =>
-      markdown.replace(/```[\s\S]*?```/g, "").match(/^#{2,6} .*$/gm),
-    );
-    expect(shown.map((line) => line!.replace(/^#+ /, "")).sort()).toEqual(
-      sections.map((line) => line.replace(/^#+ /, "")).sort(),
-    );
+    const readmes = new Set(pages.map(({ source }) => source));
+    expect(readmes.size).toBeGreaterThan(1);
+    for (const readme of readmes) {
+      const lines = (
+        await Bun.file(join(import.meta.dir, "../..", readme)).text()
+      )
+        .replace(/```[\s\S]*?```/g, "")
+        .split("\n");
+      const shown = pages
+        .filter(({ source }) => source === readme)
+        .flatMap(({ markdown }) =>
+          markdown.replace(/```[\s\S]*?```/g, "").match(/^#{2,6} .*$/gm),
+        )
+        .map((line) => line!.replace(/^#+ /, ""));
+      // A group, a heading with nothing before its first sub-heading, needs
+      // no page, but may have one.
+      const sections = lines.filter((line, index) => {
+        if (!/^#{2,6} /.test(line)) return false;
+        const level = /^#+/.exec(line)![0].length;
+        const next = lines.findIndex(
+          (one, at) => at > index && /^#{1,6} /.test(one),
+        );
+        const group =
+          next > 0 &&
+          /^#+/.exec(lines[next])![0].length > level &&
+          lines.slice(index + 1, next).every((one) => one.trim() === "");
+        return !group || shown.includes(line.replace(/^#+ /, ""));
+      });
+      expect({
+        readme,
+        headings: shown.toSorted(),
+      }).toEqual({
+        readme,
+        headings: sections.map((line) => line.replace(/^#+ /, "")).sort(),
+      });
+    }
   });
 
   test("render as plain Markdown, where < and { are text", async () => {
