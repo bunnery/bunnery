@@ -35,6 +35,7 @@ import {
 import { mountSignIn, SIGN_IN_PATH } from "./sign-in";
 import { totpCode } from "./totp";
 import {
+  IDLE_POLICY,
   LOOP_KINDS,
   mountSecurityDemo,
   SECURITY_API_BASE,
@@ -322,6 +323,32 @@ describe("the security demo", () => {
 });
 
 describe("closed by default", () => {
+  it("turns the idle timeout on, short enough to watch: two minutes, warned 30 s before, then locked", async () => {
+    expect((await read("/meta")).sessions).toBe(true);
+    expect(await read("/session-policy")).toMatchObject({
+      policy: IDLE_POLICY,
+      revision: 1,
+      maxIdle: null,
+    });
+    expect(IDLE_POLICY).toMatchObject({
+      timeout: "2m",
+      warnBefore: "30s",
+      onExpire: "lock",
+    });
+    // What the UI reads: the length, what is left, when to warn.
+    const { idle } = (await read("/session")) as {
+      idle: Record<string, unknown>;
+    };
+    expect(idle).toMatchObject({
+      state: "active",
+      timeoutMs: 120_000,
+      warnBeforeMs: 30_000,
+      onExpire: "lock",
+      unlockWith: "password",
+    });
+    expect(idle.remainingMs as number).toBeLessThanOrEqual(120_000);
+  });
+
   it("signed out: the API is a 401, the UI and the demo's page send you to sign in", async () => {
     expect((await call("GET", "/meta")).status).toBe(401);
     const ui = await app.fetch(`${ORIGIN}${SECURITY_UI_BASE}`, {
