@@ -83,7 +83,7 @@ its `consumer-check.json`).
 | `@kingsleyweb/bun-auth/authorize/ui` | `authorizeUi` for bun-ui's `jobsUi()`, `securityUi()` and `docsUi()` (no optional peer) |
 | `@kingsleyweb/bun-auth/sql` | `bunSqlAdapter`, better-auth's database adapter on bun-sql (an optional peer this entry needs); the types `BunSqlAdapter`, `BunSqlAdapterOptions`, `AuthSchemaChange` |
 | `@kingsleyweb/bun-auth/client` | `createAuthClient`, a typed client for the app's better-auth routes on bun-client (an optional peer this entry needs); the types `AuthClientOptions`, `AuthRoutes`. Browser-safe |
-| `@kingsleyweb/bun-auth/security` | `authOperator`, `sessionStepUp`, `sessionFactors`, `stepUpHandler`, `authSignInProfiles`, `authRateLimitStorage`, `DEFAULT_SIGN_IN_PROFILES`, `DEFAULT_RATE_LIMIT_NAMESPACE`; their option and result types. Loads without bun-security and bun-cache: `authSignInProfiles` needs bun-security, `authRateLimitStorage` bun-cache, each required when called |
+| `@kingsleyweb/bun-auth/security` | `authOperator`, `sessionStepUp`, `sessionFactors`, `stepUpHandler`, `authSessions`, `authSignInProfiles`, `authRateLimitStorage`, `DEFAULT_SIGN_IN_PROFILES`, `DEFAULT_RATE_LIMIT_NAMESPACE`; their option and result types. Loads without bun-security and bun-cache: `authSignInProfiles` needs bun-security, `authRateLimitStorage` bun-cache, each required when called |
 
 Each is also under `./lib/` (`@kingsleyweb/bun-auth/lib/serve`).
 
@@ -649,6 +649,52 @@ mounts it: under Nest, mount the router on bun-nest's adapter,
 > alone, and the session records `password` only. An operator signing in
 > there can never meet a `totp` requirement. Where step-up asks for a second
 > factor, don't offer "trust this device" to operators.
+
+**The idle timeout.** bun-security signs out an operator who leaves the
+security admin unattended, or locks their screen, once an admin turns its
+idle timeout on (or `sessions.maxIdle` does). It owns no sign-ins, so the
+host ends the session and checks the unlock: `authSessions(auth)` is
+`createSecurityApi`'s `sessions` hooks for better-auth (`end`, `factors` and
+`verify`; its type is `AuthSessions`).
+
+```ts
+import { authOperator, authSessions } from "@kingsleyweb/bun-auth/security";
+
+const api = createSecurityApi({
+  // ...
+  authenticate: authOperator(auth),
+  sessions: { ...authSessions(auth), maxIdle: "15m" }, // maxIdle: an optional ceiling
+});
+```
+
+- **`end`** deletes the operator's better-auth session by its id, so they
+  are signed out of every page of the app that shares it, not only the
+  security admin. When a request found the session expired (or `POST
+  /session/end` asked), it also runs better-auth's own `/sign-out` and passes
+  the cookies it clears on to the answer. That matters with
+  better-auth's cookie cache on: the deleted session stays readable from its
+  cookie until the cache expires, so a sign-in page would send the person
+  straight back. A request carrying another person's session never has its
+  cookies cleared. An expiry the server finds on its own (a closed laptop)
+  has no request: the session is deleted, and with the cookie cache on the
+  app's other pages may accept the cookie until the cache expires (5 minutes
+  by default), while bun-security refuses it.
+- **`factors`** is what the account can unlock with: `password` when it has
+  one, `totp` when two-factor is on with a **verified** authenticator
+  (better-auth's `twoFactor()` plugin). An authenticator still being set up
+  does not count: a right code for it would finish setting it up, not
+  unlock. An account with neither (a social sign-in) is signed out instead
+  of locked, and so is a session someone else acts through (`realActor`,
+  admin impersonation): only the account's owner knows its secrets.
+- **`verify`** checks the password with `auth.api.verifyPassword` and the
+  code with `auth.api.verifyTOTP`, on the request's own session of the
+  operator's, read from better-auth's store rather than its cookie cache:
+  every one given must be right. It makes no session and records
+  no factor, so unlocking is not a step-up. Only the session's own cookies
+  are sent, so a two-factor cookie a pending sign-in left in the browser can
+  never be finished by an unlock. better-auth accepts a code again within its
+  window and does not limit these calls: bun-security counts the tries (five)
+  and uses each code once.
 
 **Sign-in protection.** `authSignInProfiles(auth)` marks better-auth's
 sign-in routes with bun-security's route profiles, so its login defences

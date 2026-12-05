@@ -91,6 +91,10 @@ published packages under `packages/`:
     which the `sessionFactors()` better-auth plugin records), `stepUpHandler`
     (the JSON routes a step-up page calls, password then TOTP, without
     signing the tab out; `challenge` may be its page's URL as a string),
+    `authSessions` (`createSecurityApi`'s `sessions`, the idle timeout's
+    hooks: the session deleted by id and, with a request, its cookies
+    cleared by better-auth's `/sign-out`; a lock opened with the password or
+    a verified authenticator's code, checked on the session in process),
     `authSignInProfiles` (better-auth's sign-in routes
     under bun-security's route profiles) and `authRateLimitStorage`
     (better-auth's limiter on bun-cache).

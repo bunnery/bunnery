@@ -13,6 +13,9 @@
  *   the tab that asked out.
  * - `authSignInProfiles(auth)`: better-auth's sign-in routes marked with
  *   bun-security's profiles, and the attempted username for `identify`.
+ * - `authSessions(auth)`: its `sessions`, the idle timeout's hooks: the
+ *   session ended (and its cookies cleared) when the operator is signed out,
+ *   and a locked screen unlocked with the account's password or code.
  * - `authRateLimitStorage(cache)`: better-auth's own limiter counted on
  *   bun-cache, for an app without bun-security.
  *
@@ -40,6 +43,8 @@ export type {
 } from "./signIn";
 export { sessionFactors } from "./factors";
 export type { AuthFactor, SessionFactorsOptions } from "./factors";
+export { authSessions } from "./sessions";
+export type { AuthSessions } from "./sessions";
 export { sessionStepUp } from "./stepUp";
 export type { SessionStepUp, SessionStepUpOptions } from "./stepUp";
 export { stepUpHandler } from "./stepUpHandler";
