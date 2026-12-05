@@ -340,6 +340,7 @@ describe("azureBlobDriver options", () => {
       fence: "atomic",
       bus: "none",
       maxEntryBytes: 5000 * 1024 ** 2 - 1024 ** 2,
+      defaultTimeout: 2_000,
     });
     expect(azureBlobDriver({ url }).name).toBe("azure-blob");
   });

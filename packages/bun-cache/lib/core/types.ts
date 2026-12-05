@@ -74,6 +74,16 @@ export interface CacheDriverCapabilities {
    * Absent means `false`.
    */
   distinctCount?: boolean;
+  /**
+   * The operation timeout, in ms, the core applies when the cache sets no
+   * `timeout` of its own: a networked driver's bound on how long an
+   * operation waits for a server that cannot be reached. The bundled
+   * networked drivers (Redis, Postgres, MySQL, MariaDB, MongoDB, S3, Azure
+   * Blob Storage) declare 2,000; absent means none (the in-process drivers,
+   * and any driver that does not declare one). It does not bound the
+   * sweeper's passes or `clear()`, which only an explicit `timeout` does.
+   */
+  defaultTimeout?: number;
 }
 
 /**
@@ -1316,7 +1326,17 @@ export interface CreateCacheOptions {
 
   /** How often the core calls the driver's `sweep`, in ms; 0 disables. Defaults to 60 s. */
   sweepInterval?: number;
-  /** A timeout around every driver operation, in ms; off by default (the memory driver is synchronous). */
+  /**
+   * A timeout around every driver operation, in ms: past it a read is a miss
+   * and a write resolves `false` (or, under `strict`, a `CacheDriverError`),
+   * and the failure counts toward the circuit. It also bounds the wait for an
+   * `encrypt.keys` function. Defaults to the driver's
+   * `capabilities.defaultTimeout`: 2,000 for the networked drivers (Redis,
+   * Postgres, MySQL, MariaDB, MongoDB, S3, Azure Blob Storage), none for
+   * memory, file and SQLite. That default does not bound the sweeper's
+   * passes or `clear()`; a `timeout` set here bounds every operation. `0`
+   * turns it off, the default included.
+   */
   timeout?: number;
   /** Throw on driver failures instead of degrading to misses and `false` (§3.14). Defaults to `false`. */
   strict?: boolean;

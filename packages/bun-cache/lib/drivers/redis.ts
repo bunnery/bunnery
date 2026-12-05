@@ -79,6 +79,7 @@ import { counterNumber, THROTTLE_COUNTERS } from "../core/throttle-counters";
 import { encodeSegment } from "./file-names";
 import type { ConnectionInput } from "./sql-connection";
 import { resolveConnectionUrl } from "./sql-connection";
+import { NETWORK_DEFAULT_TIMEOUT } from "./defaults";
 
 /** The default key prefix (§7, §21). */
 export const DEFAULT_REDIS_PREFIX = "bun-cache";
@@ -831,6 +832,7 @@ export class RedisCacheDriver implements CacheDriver {
     // A Redis string holds 512 MB; a MiB is left for the frame's header.
     maxEntryBytes: 511 * 1024 * 1024,
     distinctCount: true,
+    defaultTimeout: NETWORK_DEFAULT_TIMEOUT,
   };
 
   /**

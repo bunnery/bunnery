@@ -78,6 +78,7 @@ import { entryCapExcess } from "./entry-cap";
 import { resolveConnectionUrl } from "./sql-connection";
 import type { EntryOrCounterReader, StoredCounter } from "../core/read";
 import { ENTRY_OR_COUNTER } from "../core/read";
+import { NETWORK_DEFAULT_TIMEOUT } from "./defaults";
 
 /* ------------------------------------------------------------------ */
 /* The `mongodb` surface this driver uses (after bun-jobs'             */
@@ -490,6 +491,7 @@ export class MongoCacheDriver implements CacheDriver {
     // connect by the server's own `maxBsonObjectSize` less the same margin.
     maxEntryBytes: 16 * 1024 * 1024 - 64 * 1024,
     distinctCount: true,
+    defaultTimeout: NETWORK_DEFAULT_TIMEOUT,
   };
 
   /** The database the collections live in. */

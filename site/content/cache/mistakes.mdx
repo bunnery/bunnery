@@ -19,9 +19,9 @@ This page starts with the mistakes that give no error at all, then lists the mes
 
 The memory driver belongs to one program. Two programs, or two copies of one app, each have their own. Use a store they share, such as SQLite on one computer, or Redis or Postgres across servers: [Choose where a Bun cache lives](/cache/storage/).
 
-### Every call takes five or ten seconds
+### Every call takes seconds
 
-The cache cannot reach its store, and waits for it on each read and each write. bun-cache never fails your code because the cache is down, so the only sign is the delay. Add `timeout: 500` to `createCache` to cap each wait at half a second, and listen for the failures:
+The cache cannot reach its store, and waits for it on each read and each write. With Redis, Postgres, MySQL, MariaDB, MongoDB, S3 or Azure, each wait stops after 2 seconds by default, so a `getOrSet` can take 4 (a read, then a write) until the cache stops asking. bun-cache never fails your code because the cache is down, so the only sign is the delay. Add `timeout: 500` to `createCache` to cap each wait at half a second, and listen for the failures:
 
 ```ts title="watch.ts" from="examples/docs/cache/mistakes/watch.ts"
 import { createCache, redisDriver } from "@kingsleyweb/bun-cache";
