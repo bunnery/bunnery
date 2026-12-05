@@ -229,6 +229,23 @@ const GATES: Readonly<Record<string, "nav" | "ui" | Probe>> = {
       },
       needs: "alerts:write",
     },
+  "Sessions (nav and route), the idle timeout's setting": "nav",
+  "Sessions: Save changes": {
+    method: "PUT",
+    path: "/session-policy",
+    body: {
+      policy: {
+        enabled: false,
+        timeout: "15m",
+        warnBefore: "1m",
+        activity: ["pointer", "keyboard", "navigation", "write"],
+        onExpire: "logout",
+        unlockWith: "password",
+      },
+      revision: null,
+    },
+    needs: "sessions:write",
+  },
 };
 
 /* ------------------------------------------------------------------ */

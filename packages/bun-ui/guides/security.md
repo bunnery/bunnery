@@ -293,6 +293,16 @@ form scrolls.
   and the dead letters (**Replay**). The channels, the log and the dead
   letters are the control plane's own: their tabs need `alerts:read` on
   `global`.
+- **Sessions** (`/sessions`): the idle timeout's setting (below), for an
+  operator with `sessions:write`: whether it is on, after how long (`15m`,
+  `1h 30m`, from 1 minute to 24 hours, or at most the server's `maxIdle`),
+  how long before the end the warning shows (10 seconds to half the
+  timeout), what counts as activity, and whether the time running out signs
+  the person out or locks the screen (and what unlocks it). Each field is
+  checked as the API checks it, next to the field. Saving is a step-up, or
+  an approval under two-person approvals; someone else's save since shows a
+  reload. Without the host's `sessions` hook the setting is read-only and
+  says what to add to `createSecurityApi`.
 - **API reference** (`/api`): the management API's OpenAPI document, read
   only (no try-it: these calls change what protects the services).
 
@@ -409,6 +419,8 @@ operator may not use is absent, not disabled.
 | An alert rule: Save, Delete | `alerts:write` on its scope |
 | Alerts: Channels, Delivery log, Dead letters tabs | `alerts:read` on global |
 | Alerts: New channel, a channel's Save, Send a test, Rotate, Delete; a dead letter's Replay | `alerts:write` on global (a webhook's secret: a step-up) |
+| Sessions (nav and route), the idle timeout's setting | `sessions:write` on the scope (the API reads it on `global`) |
+| Sessions: Save changes | `sessions:write` on global (a step-up, or an approval under two-person approvals) |
 
 ### Lists
 
@@ -535,6 +547,79 @@ The page is served by the kit's shell behind the UI's own `middleware` and
 It has no frame: no nav, no header, no `/meta` and no live stream. Its code
 is a chunk of its own, loaded only on that path.
 
+## Idle timeout
+
+With an idle timeout set on the Sessions screen (bun-security plan
+`idle-timeout.md`), the UI follows the API's session routes
+(`/session`, `/session/activity`, `/session/unlock`, `/session/end`):
+
+- **It reports what the setting counts**: the pointer, the keyboard,
+  scrolling, opening another screen (`navigation`), a new query on the same
+  screen (`read`) and a change (`write`), at most every 20 seconds. Polling
+  and the live stream never count.
+- **The warning** ("Are you still there?") counts down for the setting's
+  `warnBefore`; **Stay signed in** keeps the session, **Sign out now** ends
+  it.
+- **At the end** the page is covered while the server is asked. A locked
+  session takes the page out of the document and shows who is signed in
+  and the unlock form (a password, an authenticator code, or both, as the
+  setting says); a wrong try says how many are left. Unlocking puts the
+  page back as it was and reads it afresh. A session that ended shows how
+  long the timeout was, and the sign-in redirect (`unauthorized`) runs
+  once.
+- **While covered, nothing is fetched**: the UI holds every API call and
+  closes the live stream until the page is back. A call the API refuses
+  with `401 session_locked` or `session_expired` goes to the lock or the
+  signed-out screen, never to the sign-in redirect.
+- **Tabs agree**: a lock, an unlock, a sign-out or **Stay signed in** in one
+  tab of the same browser reaches the others.
+- **Mounted**, the warning and the lock cover the UI only, never your page
+  or its address bar, and activity anywhere on your page counts.
+- **Motion**: the warning fades in and out (200 ms), and does not move at
+  all under `prefers-reduced-motion`.
+- **An API without the routes** (an older bun-security), or one with no
+  idle timeout set, shows the UI and tracks nothing.
+
+The warning, the lock and the covered screen follow the theme: the `theme`
+option's colours, light and dark, and on a mounted UI any restyle of
+`[data-bun-ui="security"]` (below). Their colours are tokens the theme's
+contrast check already covers, so a custom theme that makes them hard to
+read is logged when the UI starts.
+
+### The wording (`idleText`)
+
+`securityUi()` and `mountSecurityUi()` take `idleText`, which replaces any
+of four strings; a key left out keeps its default:
+
+| Key | What it is | Default |
+|---|---|---|
+| `warningTitle` | The warning popup's heading | `Are you still there?` |
+| `lockTitle` | The lock screen's heading | `{app} is locked` |
+| `coveredTitle` | The browser tab's title while the page is covered | `{app} is locked` |
+| `signedOut` | The signed-out screen's sentence, after a sign-out for inactivity | `You were signed out after {duration} without activity. Sign in again to carry on.` |
+
+`{app}` is filled with the UI's `title` in every string. `{duration}` is the
+timeout in words ("15 minutes"), in `signedOut` only, and reads "a while"
+when the page has not yet seen the timeout. A sign-out the person chose
+(**Sign out now**) keeps its own sentence.
+
+```ts
+const ui = securityUi({
+  api,
+  title: "Acme admin",
+  idleText: {
+    warningTitle: "Still with us?",
+    lockTitle: "{app} is paused",
+    signedOut: "You were away for {duration}, so we signed you out.",
+  },
+});
+```
+
+The option is checked when the UI is made (`mountSecurityUi` throws a
+`TypeError`): an object of those keys only, each a string that is not
+blank, at most 120 characters (400 for `signedOut`), with no placeholder
+other than the two above (`{App}` or `{duration}` in a title is refused).
+
 ## Break-glass sign-in
 
 When the API has a break-glass account, the **Sign in required** view (a
@@ -593,7 +678,11 @@ A page that mounts the UI in its own layout links its mount stylesheet
 out and its own rules in; to restyle it on purpose, set the theme's custom
 properties on `[data-bun-ui="security"]`, or write a selector at least as
 specific as the UI's (`[data-bun-ui="security"] .btn`) in a stylesheet linked
-after it. See [The mount stylesheet](../README.md#the-mount-stylesheet).
+after it. The idle timeout's warning, lock and covered screen render inside
+that root (the warning's native `<dialog>` too, though the browser draws it
+in the top layer), so the theme's colours and a restyle such as
+`[data-bun-ui="security"] .idle-warning { … }` reach them. See [The mount
+stylesheet](../README.md#the-mount-stylesheet).
 
 ## Testing without a socket
 
