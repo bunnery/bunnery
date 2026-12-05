@@ -33,8 +33,11 @@
  * - Requests go through `adapter.fetch()`, the pipeline `Bun.serve` runs,
  *   with no socket.
  */
-import type { BunRequest, BunResponse } from "@kingsleyweb/bun-common";
-import type { BunBeforeWriteContext } from "@kingsleyweb/bun-nest";
+import type {
+  BunBeforeWriteContext,
+  BunRequest,
+  BunResponse,
+} from "@kingsleyweb/bun-nest";
 import { Readable } from "node:stream";
 import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
 import {

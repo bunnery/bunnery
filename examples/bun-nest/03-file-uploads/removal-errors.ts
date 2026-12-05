@@ -29,7 +29,7 @@
  *   storage of your own — an object store, a quota service — that can.
  * - Each upload is sent over the socket and through `adapter.fetch()`.
  */
-import type { MemoryStorageFile } from "@kingsleyweb/bun-common";
+import type { MemoryStorageFile } from "@kingsleyweb/bun-nest";
 import type { LoggerService } from "@nestjs/common";
 import process from "node:process";
 import { MemoryStorage } from "@kingsleyweb/bun-common";

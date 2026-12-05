@@ -32,8 +32,9 @@
  *   `adapter.fetch()` runs a request through the whole adapter pipeline with
  *   no socket.
  */
-import type { BunRequest, BunResponse } from "@kingsleyweb/bun-common";
 import type {
+  BunRequest,
+  BunResponse,
   MiddlewareFactoryRespType,
   VersionedRoute,
 } from "@kingsleyweb/bun-nest";

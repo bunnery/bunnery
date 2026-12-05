@@ -163,11 +163,23 @@ bun add @kingsleyweb/bun-nest @nestjs/common @nestjs/core rxjs reflect-metadata
 bun add @nestjs/websockets      # only for WebSocket gateways
 bun add @kingsleyweb/bun-jobs   # only for @kingsleyweb/bun-nest/jobs
 bun add @kingsleyweb/bun-cache  # only for @kingsleyweb/bun-nest/cache
+bun add @kingsleyweb/bun-common # only to import its values (validate, DiskStorage, …)
 bun add -d @types/bun           # optional peer, >= 1.4.2
 ```
 
 `@kingsleyweb/bun-common` is a dependency and is installed with it.
 `@nestjs/platform-express` is not needed.
+
+The types a controller, an interceptor's options or a middleware names come
+from bun-nest's root, re-exported from bun-common: `BunRequest`,
+`BunResponse`, `StorageFile`, `DiskStorageFile`, `MemoryStorageFile`,
+`UploadFilterHandler` and `UploadOptions` (`import type { BunRequest } from
+"@kingsleyweb/bun-nest"`). They are types only. To import one of
+bun-common's values, such as `validate`, `DiskStorage` or `compression`, or
+a type not in that list, add `@kingsleyweb/bun-common` yourself, at the
+version bun-nest depends on: under `bun install --linker isolated` (or
+pnpm) a package's own dependencies are not importable from your code, and
+two copies at different versions give two `BunRequest`s that do not match.
 
 The other peers are **optional**, each needed only by what uses it:
 
@@ -756,7 +768,7 @@ awaitable `send()` that honours backpressure and disconnects a client past
 client leaves, and `send()` resolves `false` from then on.
 
 ```ts
-import type { BunResponse } from "@kingsleyweb/bun-common";
+import type { BunResponse } from "@kingsleyweb/bun-nest";
 import { Controller, Get, Res } from "@nestjs/common";
 
 @Controller("feed")
@@ -1022,7 +1034,7 @@ On top of that, NestJS's body-parser hooks map to two adapter methods:
   keeps none: `req.rawBody` is then unset for such a body.
 
 ```ts
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@kingsleyweb/bun-nest";
 import type { RawBodyRequest } from "@nestjs/common";
 import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
 import { Controller, Post, Req } from "@nestjs/common";
@@ -1587,7 +1599,7 @@ multipart handling (busboy). Import the interceptors from
 decorators, re-exported for convenience.
 
 ```ts
-import type { MemoryStorageFile } from "@kingsleyweb/bun-common";
+import type { MemoryStorageFile } from "@kingsleyweb/bun-nest";
 import { FileInterceptor, UploadedFile } from "@kingsleyweb/bun-nest";
 import { Controller, Post, UseInterceptors } from "@nestjs/common";
 
@@ -2191,7 +2203,7 @@ that bind the built-in adapter to the HTTP adapter:
 `{ httpAdapter, localOptions }` is accepted as well.
 
 ```ts
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@kingsleyweb/bun-nest";
 
 interface Session {
   room: string;
@@ -4863,7 +4875,7 @@ Any `lib/` module is importable by path too (`@kingsleyweb/bun-nest/lib/<module>
 | HTTP adapter | `BunHttpAdapter`, `BunNestHttpAdapter`, `channelObservable` (type `ChannelObservableOptions`, see [Server-sent events](#server-sent-events-sse)); types `ListenCallback`, `MiddlewareFactoryRespType`, `RenderOptions`, `VersionedRoute`, `WebsocketOptions`, `BunRequestHook`, `BunResponseHook`, `BunBeforeWriteHook`, `BunBeforeWriteContext`, `BunBeforeWriteResponseContext`, `BunBeforeWriteErrorContext`, `BunBeforeWriteBody`, `BunBeforeReadHook` |
 | WebSocket adapter | `BunWebSocketAdapter`, `BunNestWebsocketAdapter`, `MessageEventTypes`; types `BunWebSocketAdapterOptions`, `BunWebSocketAdapterOptionsFromHttpAdapter`, `BunWebSocketAdapterNormalOptions`, `BunWebSocketGatewayOptions`, `BunWebsocketHttpAdapter`, `BunNestWebSocketClient`, `WsResponse`, `WsResponseTransform`, `WsAckFunction`, `WsEmitFunction`, `WsEventMap`, `WsEncodedArg`, `WsEncodedArgs` |
 | Packets | types `MessageFormat`, `MessagePacket`, `MessagePacketMap`, `MessageConnectType`, `MessageDisConnectType`, `MessageEventType`, `MessageAckType`, `MessageErrorType`, `MessageBinaryEventType`, `MessageBinaryAckType` |
-| Re-exported from bun-common | `requestParsing` (type `RequestParsingOptions`); types `BunWebSocketOptions`, `BunWebSocketServerType`, `BunWebsocketHandlerFor`, `WebSocketClient`, `WebSocketClientData` |
+| Re-exported from bun-common | `requestParsing` (type `RequestParsingOptions`); types `BunRequest`, `BunResponse`, `StorageFile`, `DiskStorageFile`, `MemoryStorageFile`, `UploadFilterHandler`, `UploadOptions`, `BunWebSocketOptions`, `BunWebSocketServerType`, `BunWebsocketHandlerFor`, `WebSocketClient`, `WebSocketClientData` |
 | Uploads | `FileInterceptor`, `FilesInterceptor`, `FileFieldsInterceptor`, `AnyFilesInterceptor`, `NoFilesInterceptor`, `getMultipartRequest`, `transformUploadException`, `mergeUploadOptions`, `MulterModule`, `MULTER_MODULE_OPTIONS`; types `UploadExceptionBody`, `MulterModuleOptions`, `MulterModuleAsyncOptions`, `MulterOptionsFactory` |
 | Decorators | `UploadedFile`, `UploadedFiles` (Nest's own) |
 | [Typed clients](#typed-clients-documents-from-controllers) | `Describe`, `DevTypesModule`, `Invalidates`, `gatewayAsyncApi`; types `DevTypesModuleOptions`, `GatewayAsyncApiOptions` |
@@ -4873,9 +4885,10 @@ Any `lib/` module is importable by path too (`@kingsleyweb/bun-nest/lib/<module>
 | [Validation](#validation) | `StandardSchemaPipe`, `SchemaDto`, `StandardValidationPipe`, `ValidationExceptionFilter`, `StandardValidationModule`, `StandardValidationException`, `Validate`, `Validated`, `ValidBody`, `ValidQuery`, `ValidParams`, `ValidHeaders`, `ValidCookies`, `ValidSignedCookies`, `reply`, `ResponseValidationInterceptor`; types `StandardValidationPipeOptions`, `ValidateSchemas` |
 | [Validated gateways](#validated-gateways-validatemessage-emits-typedsocket) | `ValidateMessage`, `Emits`; types `TypedSocket`, `EmitsEventMap`, `EmitsSchemas` |
 
-`BunRequest`, `BunResponse`, `UploadOptions`, `StorageFile`, `DiskStorage`,
-`MemoryStorage`, `compression`, `validate` and the rest of the HTTP layer are
-imported from `@kingsleyweb/bun-common`.
+bun-common's values, such as `DiskStorage`, `MemoryStorage`, `compression`
+and `validate`, and the rest of the HTTP layer's types are imported from
+`@kingsleyweb/bun-common`, which an app then adds as its own dependency (see
+[Installation](#installation)).
 
 ## Examples
 

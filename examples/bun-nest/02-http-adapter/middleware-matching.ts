@@ -48,11 +48,8 @@
  *   for the earlier behaviour run instead, and a line starting `skipped:`
  *   names the installed version.
  */
-import type {
-  BunRequest,
-  BunResponse,
-  BunRouterOptions,
-} from "@kingsleyweb/bun-common";
+import type { BunRouterOptions } from "@kingsleyweb/bun-common";
+import type { BunRequest, BunResponse } from "@kingsleyweb/bun-nest";
 import type { MiddlewareConsumer, NestModule } from "@nestjs/common";
 import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
 import { Controller, Get, Module, RequestMethod } from "@nestjs/common";

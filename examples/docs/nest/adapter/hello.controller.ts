@@ -1,4 +1,4 @@
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@kingsleyweb/bun-nest";
 import { Body, Controller, Get, Post, Req } from "@nestjs/common";
 
 @Controller()

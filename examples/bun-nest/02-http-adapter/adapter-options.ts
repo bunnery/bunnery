@@ -25,7 +25,8 @@
  *   is still working rejects the call with the abort's reason. The
  *   bun-common examples' `02-routing/fetch-aborts.ts` has the rest.
  */
-import type { BunRequest, DefaultRequestBody } from "@kingsleyweb/bun-common";
+import type { DefaultRequestBody } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@kingsleyweb/bun-nest";
 import type { RawBodyRequest } from "@nestjs/common";
 import { createHmac } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";

@@ -20,7 +20,7 @@
  *   route's middleware runs).
  * - A body over a route's cap reaches Nest's exception layer as a 413.
  */
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@kingsleyweb/bun-nest";
 import type {
   INestApplication,
   MiddlewareConsumer,

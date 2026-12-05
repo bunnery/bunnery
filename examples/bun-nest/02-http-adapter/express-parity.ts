@@ -47,7 +47,7 @@
  *   module named `tsx` — and that the README still lists each, so neither
  *   can change without the other.
  */
-import type { BunRequest, BunResponse } from "@kingsleyweb/bun-common";
+import type { BunRequest, BunResponse } from "@kingsleyweb/bun-nest";
 import type {
   CanActivate,
   MessageEvent,

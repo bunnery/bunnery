@@ -44,13 +44,11 @@
  *   `@nestjs/websockets` version read from disk; below those it prints a
  *   `skipped:` line (the 11.2.7 column of `scripts/nest-matrix.ts`).
  */
-import type {
-  BunRequest,
-  BunResponse,
-  JsonValue,
-} from "@kingsleyweb/bun-common";
+import type { JsonValue } from "@kingsleyweb/bun-common";
 import type {
   BunNestWebSocketClient,
+  BunRequest,
+  BunResponse,
   BunWebSocketAdapterOptions,
   BunWebsocketHttpAdapter,
   BunWebSocketServerType,

@@ -38,12 +38,12 @@
  * server starts.
  */
 import type {
-  BunRequest,
-  BunResponse,
   JsonValue,
   RouterMiddlewareHandler,
 } from "@kingsleyweb/bun-common";
 import type {
+  BunRequest,
+  BunResponse,
   BunWebSocketServerType,
   WebSocketClient,
   WebSocketClientData,

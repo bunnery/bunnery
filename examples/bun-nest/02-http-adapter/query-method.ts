@@ -33,11 +33,8 @@
  * - Every request below is sent twice, over the socket and through
  *   `adapter.fetch()`, and each check asserts that the two agree.
  */
-import type {
-  BunRequest,
-  BunResponse,
-  JsonValue,
-} from "@kingsleyweb/bun-common";
+import type { JsonValue } from "@kingsleyweb/bun-common";
+import type { BunRequest, BunResponse } from "@kingsleyweb/bun-nest";
 import type {
   ArgumentsHost,
   CallHandler,

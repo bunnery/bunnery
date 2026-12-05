@@ -37,7 +37,7 @@
  * Decorators on parameters need the working directory's `tsconfig.json`
  * (oven-sh/bun#28605): run this from `examples/bun-nest`.
  */
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@kingsleyweb/bun-nest";
 import { noopLogger } from "@kingsleyweb/bun-common";
 import type {
   CanActivate,

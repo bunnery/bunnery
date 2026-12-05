@@ -1,4 +1,4 @@
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@kingsleyweb/bun-nest";
 import type { JobsUiAuthorizeContext } from "@kingsleyweb/bun-ui/jobs";
 import type {
   CanActivate,

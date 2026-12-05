@@ -132,3 +132,16 @@ export {
   requestParsing,
   type RequestParsingOptions,
 } from "@kingsleyweb/bun-common";
+// bun-common's request, response and upload types, which a controller,
+// interceptor option or middleware names (`@Req() req: BunRequest`,
+// `@UploadedFile() file: MemoryStorageFile`). Type-only: nothing changes at
+// run time, and an app needs no direct bun-common dependency to name them.
+export type {
+  BunRequest,
+  BunResponse,
+  DiskStorageFile,
+  MemoryStorageFile,
+  StorageFile,
+  UploadFilterHandler,
+  UploadOptions,
+} from "@kingsleyweb/bun-common";

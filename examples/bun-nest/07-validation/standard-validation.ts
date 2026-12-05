@@ -56,7 +56,8 @@
  *   work beside these, independently. On Nest 11 those checks sit out on a
  *   line starting `skipped:`; the rest runs on both.
  */
-import type { BunResponse, StandardSchemaV1 } from "@kingsleyweb/bun-common";
+import type { StandardSchemaV1 } from "@kingsleyweb/bun-common";
+import type { BunResponse } from "@kingsleyweb/bun-nest";
 import type {
   ArgumentsHost,
   ExceptionFilter,

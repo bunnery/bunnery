@@ -37,11 +37,9 @@
 import type {
   DiskStorageFile,
   MemoryStorageFile,
-  StorageFile,
-} from "@kingsleyweb/bun-common";
-import type {
   MulterModuleOptions,
   MulterOptionsFactory,
+  StorageFile,
 } from "@kingsleyweb/bun-nest";
 import type { DynamicModule } from "@nestjs/common";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
