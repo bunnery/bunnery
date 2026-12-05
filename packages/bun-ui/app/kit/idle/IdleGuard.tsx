@@ -1,0 +1,435 @@
+/**
+ * The idle guard (idle-timeout plan §9): wraps a UI, starts its
+ * {@link IdleTracker}, and shows the popup, the lock screen and the signed
+ * out screen as the tracker says.
+ *
+ * **Covering takes the page out of the document** (§9.2): the UI renders into
+ * a stage element that is removed while the session is locked, being
+ * checked or signed out, so nothing of it can be revealed by deleting an
+ * overlay. React keeps rendering into the removed element, so typed input,
+ * selects and an open dialog's fields survive; what the browser loses there
+ * (an open modal dialog's top layer, scroll positions, focus) is put back by
+ * hand on uncovering (evidence `shield.ts`). If a different person signed in
+ * meanwhile, the kept page is thrown away and rendered afresh.
+ *
+ * Until the first answer the UI is not rendered at all, so reloading a
+ * locked page shows the lock screen and loads nothing else.
+ *
+ * Only the overlay fades (in and out, 200 ms, none under reduced motion);
+ * the page's data goes at once.
+ */
+import type { ReactNode } from "react";
+import type { IdleSnapshot, IdleTracker } from "./tracker";
+import {
+  Fragment,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { Button } from "../components/Button";
+import { Spinner } from "../components/Spinner";
+import { IDLE_FADE_MS, IdleContext, isIdleCovered } from "./context";
+import { IdleLock } from "./IdleLock";
+import { IdleWarning } from "./IdleWarning";
+import "./idle.css";
+
+/** Props of {@link IdleGuard}. */
+export interface IdleGuardProps {
+  /** The tracker over the UI's four calls; started on mount, stopped on unmount. */
+  tracker: IdleTracker;
+  /** The UI. */
+  children: ReactNode;
+  /** The UI's name in the lock screen's title: `"Security"` gives "Security is locked". Default `"This page"`. */
+  appName?: string;
+  /** Who is signed in, shown on the lock screen ("Ada Obi (ada@example.com)"). */
+  who?: ReactNode;
+  /** Whether the guard is the page's main content: its screens are a `<main>`. `false` inside a host's page. Default `true`. */
+  ownsPage?: boolean;
+  /** Hide the address bar's query and hash while covered (they can hold an IP address), and put them back after. Only for a UI that owns the address bar. Default `false`. */
+  hideQuery?: boolean;
+  /** The tab's title while covered. Default `"<appName> is locked"`. */
+  coveredTitle?: string;
+  /** The sentence on the signed-out screen. Default "Your session ended. Sign in again to carry on." */
+  signedOutMessage?: ReactNode;
+  /** "Sign in again" on the signed-out screen. Default: reload the page, which the host's sign-in takes over. */
+  onSignIn?: () => void;
+}
+
+/** What the page held when it was covered, put back on uncovering. */
+interface Kept {
+  /** The person's generation then: another person's page is not put back as it was. */
+  generation: number;
+  /** Modal dialogs that were open. */
+  modals: HTMLDialogElement[];
+  /** Scrolled elements and their positions. */
+  scrolls: [Element, number, number][];
+  /** The window's scroll position. */
+  window: [number, number];
+  /** What had focus. */
+  focus: HTMLElement | null;
+}
+
+/** Whether `dialog` is open as a modal (`:modal`, or `open` where the selector is unknown). */
+function isModal(dialog: HTMLDialogElement): boolean {
+  try {
+    return dialog.matches(":modal");
+  } catch {
+    return dialog.open;
+  }
+}
+
+/** Records what removing `stage` will lose. */
+function keep(stage: HTMLElement, generation: number): Kept {
+  const scrolls: Kept["scrolls"] = [];
+  for (const element of stage.querySelectorAll("*")) {
+    if (element.scrollTop !== 0 || element.scrollLeft !== 0)
+      scrolls.push([element, element.scrollTop, element.scrollLeft]);
+  }
+  const active = document.activeElement;
+  return {
+    generation,
+    modals: [...stage.querySelectorAll("dialog")].filter(isModal),
+    scrolls,
+    window: [window.scrollX, window.scrollY],
+    focus:
+      active instanceof HTMLElement && stage.contains(active) ? active : null,
+  };
+}
+
+/** Puts back what {@link keep} recorded, in the stage that is back in the page. */
+function putBack(kept: Kept): void {
+  for (const dialog of kept.modals) {
+    if (!dialog.isConnected || !dialog.open) continue;
+    dialog.removeAttribute("open");
+    if (typeof dialog.showModal === "function") dialog.showModal();
+    else dialog.setAttribute("open", "");
+  }
+  for (const [element, top, left] of kept.scrolls) {
+    if (!element.isConnected) continue;
+    element.scrollTop = top;
+    element.scrollLeft = left;
+  }
+  window.scrollTo(kept.window[0], kept.window[1]);
+  if (kept.focus?.isConnected) kept.focus.focus({ preventScroll: true });
+}
+
+/** Props of {@link Stage}. */
+interface StageProps {
+  /** Whether the page is out of the document. */
+  covered: boolean;
+  /** The person's generation: a new one remounts the UI. */
+  generation: number;
+  /** The UI, or nothing before the first answer. */
+  children: ReactNode;
+}
+
+/**
+ * The UI's stage: in a host element of its own, so React never inserts a
+ * sibling next to it while it is out of the document.
+ */
+function Stage({ covered, generation, children }: StageProps) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const kept = useRef<Kept | null>(null);
+  const generationRef = useRef(generation);
+  generationRef.current = generation;
+
+  useLayoutEffect(() => {
+    const host = hostRef.current;
+    const stage = stageRef.current;
+    if (!host || !stage) return;
+    if (covered && stage.parentNode === host) {
+      kept.current = keep(stage, generationRef.current);
+      stage.remove();
+    } else if (!covered && stage.parentNode !== host) {
+      host.append(stage);
+      const was = kept.current;
+      kept.current = null;
+      if (was !== null && was.generation === generationRef.current)
+        putBack(was);
+    }
+  }, [covered]);
+
+  return (
+    <div
+      ref={hostRef}
+      className="idle-host"
+    >
+      <div
+        ref={stageRef}
+        className="idle-stage"
+        data-testid="idle-stage"
+      >
+        <Fragment key={generation}>{children}</Fragment>
+      </div>
+    </div>
+  );
+}
+
+/** What the overlay shows. */
+type OverlayKind = "checking" | "locked" | "signedOut";
+
+/** The overlay for a snapshot, or `null` when the page shows. */
+function overlayOf(snapshot: IdleSnapshot): OverlayKind | null {
+  switch (snapshot.phase) {
+    case "checking":
+    case "covered":
+      return "checking";
+    case "locked":
+      return "locked";
+    case "signedOut":
+      return "signedOut";
+    default:
+      return null;
+  }
+}
+
+/** Whether the person asked for less motion. */
+function reducedMotion(): boolean {
+  return (
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+/**
+ * Keeps the last overlay mounted while it fades out, then unmounts it.
+ * Returns what to show and whether it is leaving.
+ */
+function usePresence(kind: OverlayKind | null): {
+  shown: OverlayKind | null;
+  leaving: boolean;
+} {
+  const [shown, setShown] = useState(kind);
+  if (kind !== null && kind !== shown) setShown(kind);
+  const leaving = kind === null && shown !== null;
+  useEffect(() => {
+    if (!leaving) return;
+    const timer = setTimeout(
+      () => setShown(null),
+      reducedMotion() ? 0 : IDLE_FADE_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [leaving]);
+  return { shown, leaving };
+}
+
+/** Props of {@link IdleStatus}. */
+interface IdleStatusProps {
+  /** The title. */
+  title: string;
+  /** The sentence under it. */
+  children: ReactNode;
+  /** Whether it is the page's main content. */
+  ownsPage: boolean;
+  /** For tests. */
+  testId: string;
+}
+
+/** A covered page's plain screen: checking, or signed out. */
+function IdleStatus({ title, children, ownsPage, testId }: IdleStatusProps) {
+  const body = (
+    <div className="idle-card">
+      <h1 className="screen-title idle-card-title">{title}</h1>
+      {children}
+    </div>
+  );
+  return ownsPage ? (
+    <main
+      className="idle-screen"
+      data-testid={testId}
+    >
+      {body}
+    </main>
+  ) : (
+    <section
+      className="idle-screen"
+      aria-label={title}
+      data-testid={testId}
+    >
+      {body}
+    </section>
+  );
+}
+
+/** The guard. */
+export function IdleGuard({
+  tracker,
+  children,
+  appName = "This page",
+  who,
+  ownsPage = true,
+  hideQuery = false,
+  coveredTitle,
+  signedOutMessage = "Your session ended. Sign in again to carry on.",
+  onSignIn,
+}: IdleGuardProps) {
+  const snapshot = useSyncExternalStore(
+    tracker.subscribe,
+    tracker.getSnapshot,
+    tracker.getSnapshot,
+  );
+  useEffect(() => {
+    tracker.start();
+    return () => tracker.stop();
+  }, [tracker]);
+
+  const covered = isIdleCovered(snapshot);
+  // The UI renders from the first answer that shows it on, and stays
+  // rendered (kept while covered); a page loaded locked renders nothing.
+  const shows = snapshot.phase !== "checking" && !covered;
+  const [ready, setReady] = useState(shows);
+  if (!ready && shows) setReady(true);
+
+  // The tab's title and the address bar's query while covered.
+  const generationRef = useRef(snapshot.generation);
+  generationRef.current = snapshot.generation;
+  const title =
+    snapshot.phase === "signedOut"
+      ? "Signed out"
+      : (coveredTitle ?? `${appName} is locked`);
+  useLayoutEffect(() => {
+    if (!covered) return;
+    const before = document.title;
+    const query = `${window.location.search}${window.location.hash}`;
+    const generation = generationRef.current;
+    if (hideQuery && query !== "")
+      window.history.replaceState(
+        window.history.state,
+        "",
+        window.location.pathname,
+      );
+    return () => {
+      document.title = before;
+      if (
+        hideQuery &&
+        query !== "" &&
+        generation === generationRef.current &&
+        window.location.search === "" &&
+        window.location.hash === ""
+      )
+        window.history.replaceState(
+          window.history.state,
+          "",
+          `${window.location.pathname}${query}`,
+        );
+    };
+  }, [covered, hideQuery]);
+  useLayoutEffect(() => {
+    if (covered) document.title = title;
+  }, [covered, title]);
+
+  const { shown, leaving } = usePresence(overlayOf(snapshot));
+
+  let overlay: ReactNode = null;
+  if (shown === "locked") {
+    overlay = (
+      <IdleLock
+        appName={appName}
+        who={who}
+        unlockWith={snapshot.unlockWith}
+        attemptsLeft={snapshot.attemptsLeft}
+        unlocking={snapshot.pending === "unlock"}
+        unreachable={snapshot.unreachable}
+        signingOut={snapshot.pending === "end"}
+        ownsPage={ownsPage && !leaving}
+        onUnlock={tracker.unlock}
+        onSignOut={tracker.signOut}
+      />
+    );
+  } else if (shown === "signedOut") {
+    overlay = (
+      <IdleStatus
+        title="You are signed out"
+        ownsPage={ownsPage && !leaving}
+        testId="idle-signed-out"
+      >
+        {snapshot.signedOutDone ? (
+          <>
+            <p className="idle-card-text">{signedOutMessage}</p>
+            <div className="idle-lock-actions">
+              <Button
+                variant="primary"
+                onClick={onSignIn ?? (() => window.location.reload())}
+              >
+                Sign in again
+              </Button>
+            </div>
+          </>
+        ) : snapshot.unreachable ? (
+          <p
+            className="idle-problem"
+            role="status"
+          >
+            Could not reach the server. Trying again.
+          </p>
+        ) : (
+          <Spinner
+            label="Signing you out…"
+            showLabel
+          />
+        )}
+      </IdleStatus>
+    );
+  } else if (shown === "checking") {
+    overlay = (
+      <IdleStatus
+        title={ready ? "Checking your session" : `Opening ${appName}`}
+        ownsPage={ownsPage && !leaving}
+        testId="idle-checking"
+      >
+        {snapshot.unreachable ? (
+          <p
+            className="idle-problem"
+            role="status"
+          >
+            Could not reach the server. Trying again.
+          </p>
+        ) : (
+          <Spinner
+            label="Checking your session…"
+            showLabel
+          />
+        )}
+      </IdleStatus>
+    );
+  }
+
+  return (
+    <IdleContext value={tracker}>
+      <div
+        className="idle-guard"
+        data-covered={covered || undefined}
+      >
+        <Stage
+          covered={covered}
+          generation={snapshot.generation}
+        >
+          {ready ? children : null}
+        </Stage>
+        {overlay !== null && (
+          <div
+            className="idle-overlay"
+            data-leaving={leaving || undefined}
+            data-owns-page={ownsPage || undefined}
+            aria-hidden={leaving || undefined}
+          >
+            {overlay}
+          </div>
+        )}
+        <IdleWarning
+          open={snapshot.phase === "warning"}
+          secondsLeft={snapshot.secondsLeft}
+          onExpire={snapshot.onExpire}
+          unreachable={snapshot.unreachable}
+          confirming={snapshot.pending === "confirm"}
+          signingOut={snapshot.pending === "end"}
+          onStay={tracker.confirm}
+          onSignOut={tracker.signOut}
+        />
+      </div>
+    </IdleContext>
+  );
+}

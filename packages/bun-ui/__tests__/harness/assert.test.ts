@@ -52,7 +52,7 @@ describe("the absence helpers", () => {
   });
 });
 
-/** Every UI's app tests: `__tests__/<ui>/app`. */
+/** Every UI's app tests, and the kit's own: `__tests__/<ui>/app`, `__tests__/kit/app`. */
 const APP_TESTS = [
   ...new Bun.Glob("*/app").scanSync({
     cwd: join(import.meta.dir, ".."),
@@ -80,7 +80,7 @@ describe("the app tests", () => {
   it("covers every UI's app tests", () => {
     expect(
       APP_TESTS.map((dir) => relative(join(import.meta.dir, ".."), dir)),
-    ).toEqual(["docs/app", "jobs/app", "security/app"]);
+    ).toEqual(["docs/app", "jobs/app", "kit/app", "security/app"]);
   });
 
   it("assert absence with the helpers, never a matcher that may not fail", () => {

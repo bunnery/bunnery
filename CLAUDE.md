@@ -1084,7 +1084,11 @@ one subpath each, laid out **layer first** so the packaging recipe's one
   and base styles, the components (`Button`, `Dialog`, `JsonView`, `Tabs`,
   `Pager`, the toasts, …), the router (`routing.ts`, which
   `app/docs/routing.ts`, the `./docs/embed/routing` entry, re-exports), the
-  theme, the `unauthorized` hook. The few components that must recognise a
+  theme, the `unauthorized` hook, and `idle/` (the idle timeout's tracker,
+  popup and lock screen over four calls a UI supplies: bun-security plan
+  `idle-timeout.md` §9, wired into a UI from PR-IT5; its DOM tests in
+  `__tests__/kit/app/`, its Chrome checks in `__tests__/kit/e2e/idle.e2e.test.ts`
+  over a fixture page). The few components that must recognise a
   UI's own `ApiError` or reset its queries (`ErrorView`, `ProblemBanner`,
   `ConfirmDialog`, `ScreenErrorBoundary`) take it as a prop; each UI binds
   them in `app/<ui>/components/` (a few lines each), and so `app/<ui>/theme.ts`
