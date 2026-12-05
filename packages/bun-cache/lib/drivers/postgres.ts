@@ -60,6 +60,7 @@ import { withLockRetry } from "./sql-connection";
 import type { PgSubscription } from "./pg-notify";
 import { pgChannel, pgListen, pgNotify, pgUnlistenAll } from "./pg-notify";
 import { chunkEntries, lastWritePerKey } from "./batch";
+import { NETWORK_DEFAULT_TIMEOUT } from "./defaults";
 
 /** The most entries one `setMany` statement carries: four parameters each, far inside Postgres's 65,535. */
 const SET_MANY_ROWS = 1_000;
@@ -94,6 +95,7 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
     fence: "atomic",
     bus: "push",
     distinctCount: true,
+    defaultTimeout: NETWORK_DEFAULT_TIMEOUT,
   };
 
   /** Whether the tables are created `UNLOGGED`. */

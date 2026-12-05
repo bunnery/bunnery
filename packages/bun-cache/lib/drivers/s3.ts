@@ -84,6 +84,7 @@ import {
 import type { S3SigningTarget } from "./s3-sign";
 import { s3SignedFetch } from "./s3-sign";
 import { lastWritePerKey } from "./batch";
+import { NETWORK_DEFAULT_TIMEOUT } from "./defaults";
 
 export { parseContentType } from "./blob-frame";
 
@@ -391,6 +392,7 @@ export class S3CacheDriver implements CacheDriver {
       fence: "atomic",
       bus: "none",
       maxEntryBytes: MAX_ENTRY_BYTES,
+      defaultTimeout: NETWORK_DEFAULT_TIMEOUT,
     };
   }
 

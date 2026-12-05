@@ -294,6 +294,7 @@ describe("s3Driver options", () => {
       fence: "atomic",
       bus: "none",
       maxEntryBytes: 5 * 1024 ** 3 - 1024 ** 2,
+      defaultTimeout: 2_000,
     });
     const off = s3Driver({ url, conditionalWrites: false });
     expect(off.capabilities.atomicIncrement).toBe(false);

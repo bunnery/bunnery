@@ -66,6 +66,7 @@ import {
 import { withLockRetry } from "./sql-connection";
 import { sqlCacheIndexName } from "./sql-tables";
 import { chunkEntries, lastWritePerKey } from "./batch";
+import { NETWORK_DEFAULT_TIMEOUT } from "./defaults";
 
 /** `mysqlDriver()`'s and `mariadbDriver()`'s options. */
 export interface MysqlDriverOptions extends SqlCacheDriverOptions {
@@ -113,6 +114,7 @@ export class MysqlCacheDriver extends SqlCacheDriverBase {
     fence: "atomic",
     bus: "poll",
     distinctCount: true,
+    defaultTimeout: NETWORK_DEFAULT_TIMEOUT,
   };
 
   /** The bus poll interval, ms. */

@@ -74,6 +74,7 @@ import {
   segment,
 } from "./blob-frame";
 import { lastWritePerKey } from "./batch";
+import { NETWORK_DEFAULT_TIMEOUT } from "./defaults";
 
 /** The default blob-name prefix (§7, §21: `bun-cache`, as S3's). */
 export const DEFAULT_AZURE_PREFIX = "bun-cache";
@@ -559,6 +560,7 @@ export class AzureBlobCacheDriver implements CacheDriver {
     fence: "atomic",
     bus: "none",
     maxEntryBytes: MAX_ENTRY_BYTES,
+    defaultTimeout: NETWORK_DEFAULT_TIMEOUT,
   };
 
   /** The blob-name prefix, as resolved. Internal; read by the tests. */

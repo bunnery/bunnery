@@ -560,7 +560,15 @@ class CacheImpl<
     }
 
     try {
-      const timeout = state.options.timeout;
+      const own = state.options.timeout;
+      // The driver's suggested default applies when the cache sets none,
+      // except to the sweeper's passes and `clear()`: background or bulk
+      // work that a healthy remote store may take longer over (#1012).
+      const timeout =
+        own ??
+        (op === "sweep" || op === "clear"
+          ? undefined
+          : state.driver.capabilities.defaultTimeout);
       let result: T;
       if (timeout !== undefined && timeout > 0) {
         let timer: ReturnType<typeof setTimeout> | undefined;
@@ -568,7 +576,11 @@ class CacheImpl<
           result = await new Promise<T>((resolve, reject) => {
             timer = setTimeout(() => {
               reject(
-                new Error(`the ${op} operation timed out after ${timeout} ms`),
+                new Error(
+                  own === undefined
+                    ? `the ${op} operation timed out after ${timeout} ms (the "${state.driver.name}" driver's default; set the cache's timeout to change it, 0 for none)`
+                    : `the ${op} operation timed out after ${timeout} ms`,
+                ),
               );
             }, timeout);
             timer.unref?.();
@@ -3552,7 +3564,7 @@ export function createCache(
   if (options.encrypt !== undefined) {
     state.encryption = new EntryEncryption(options.encrypt, {
       now,
-      timeout: options.timeout,
+      timeout: options.timeout ?? options.driver.capabilities.defaultTimeout,
       onProviderError: (error, phase) => {
         state.events.emit("error", {
           phase,

@@ -210,7 +210,7 @@ cache's default.
 | `l1` | none | an in-process memory tier: `true`, or `{ maxEntries, maxBytes, ttl, clone }` ([Multi-tier](#multi-tier)) |
 | `bus` | `"auto"` with an `l1`, else `false` | the invalidation bus ([The bus](#the-bus)) |
 | `sweepInterval` | 60 s | how often the core calls the driver's sweeper, in ms; `0` disables it |
-| `timeout` | off | a timeout around every driver operation, in ms |
+| `timeout` | the driver's `defaultTimeout`: 2 s for Redis, Postgres, MySQL, MariaDB, MongoDB, S3 and Azure; none for memory, file and SQLite | a timeout around every driver operation, in ms; `0` for none ([The failure policy](#the-failure-policy)) |
 | `strict` | `false` | throw driver failures instead of degrading ([The failure policy](#the-failure-policy)) |
 | `circuit` | `{ failures: 5, cooldown: 30_000 }` | the circuit breaker around the driver |
 | `logger` | a no-op | any `LoggerLike` ([Events, statistics, logging](#events-statistics-logging)) |
@@ -754,9 +754,9 @@ const cache = createCache({
 
 - It is called on first use, and operations wait for it, reads and writes
   alike, at most the cache's `timeout`: past it a read is a miss and a write
-  resolves `false`, while the call goes on. `timeout` is off by default, and
-  without it they wait as long as the function takes, so set one (2 s
-  above).
+  resolves `false`, while the call goes on. On a networked driver `timeout`
+  defaults to 2 s; on memory, file and SQLite it is off, and then they wait
+  as long as the function takes, so set one (2 s above).
 - With `keyRefresh` (a positive number of ms; a `TypeError` beside a static
   ring), it is called again in the background that many ms after its last
   answer, as operations run: there is no timer. A rotation's next step then
@@ -1128,14 +1128,23 @@ origin, so the in-process single-flight keeps working while the circuit is
 open. Counters are the exception: a failed `increment` throws even without
 `strict`, because there is no honest fallback value.
 
-**Give a networked driver a `timeout`, and listen for `error`.** Without
-`timeout`, an operation waits as long as the driver does. Against a Redis
-that cannot be reached, `redisDriver()` waits up to its
-`firstConnectTimeout` (5 s) on each operation, so a `getOrSet` takes about
-10 s (its read, then its write) until the circuit opens, three calls later.
-With `timeout: 200` each of those calls takes about 400 ms. Nothing is
-printed meanwhile, since the default `logger` is a no-op: the `error` and
-`circuit-open` events are where an outage shows.
+**A networked driver's operations time out after 2 s by default; tune
+`timeout`, and listen for `error`.** When the cache sets no `timeout`, each
+operation is bounded by the driver's `capabilities.defaultTimeout`: 2,000 ms
+for Redis, Postgres, MySQL, MariaDB, MongoDB, S3 and Azure Blob Storage, none
+for memory, file and SQLite (and `redundant()`, whose members have their own
+`timeout`), and none for a third-party driver unless it declares one. That
+default does not bound the sweeper's passes or `clear()`, which a healthy
+remote store may take longer over; a `timeout` you set bounds every
+operation, and `timeout: 0` turns it off, the default included. Measured
+against a Redis that cannot be reached (`redis://127.0.0.1:1`): with the
+default, a `getOrSet` took about 4 s (its read, then its write; the
+underlying `firstConnectTimeout` is 5 s) for its first calls, until the
+circuit opened on the third; with `timeout: 0`, 10 s, 10 s and 5 s; with
+`timeout: 200`, about 400 ms. Nothing is printed meanwhile, since the default
+`logger` is a no-op: the `error` and `circuit-open` events are where an
+outage shows. A default timeout's `error` names the driver's default in its
+message.
 
 ```ts
 const cache = createCache({
@@ -1467,6 +1476,7 @@ export function mapStoreDriver(options: MapStoreOptions = {}): CacheDriver {
     tags: "stamps",            // no index: invalidation is a stamp, checked on read
     fence: "atomic",           // unused in stamps mode
     bus: "none",               // no invalidation bus
+    // defaultTimeout: 2_000,  // a networked store: the cache's `timeout` when it sets none
   };
 
   const read = (ns: string, key: string): StoredEntry | undefined => {
@@ -1644,21 +1654,21 @@ before it needs no change.
 
 ## The driver matrix
 
-| Driver | TTL | Atomic increment | Lock | Tags | Bus | Distinct counts |
-|---|---|---|---|---|---|---|
-| memory | lazy + sweep | yes | in process | index, atomic fence | in-process | yes |
-| custom (`fromSimpleDriver`) | declared | no | no | stamps | no | no |
-| file | lazy + sweep | yes, under a lock file | `O_EXCL` file | stamps, checked on read | polled log | yes, under the lock file |
-| SQLite | filtered on read + sweep, indexed `exp` | yes, `RETURNING` upsert | lock row, one conditional upsert | index, atomic fence (one transaction) | polled table | yes, one `BEGIN IMMEDIATE` transaction |
-| Postgres | filtered on read + sweep, partial `exp` index | yes, `RETURNING` upsert | lock row, one conditional upsert | index, atomic fence (one statement under a namespace advisory lock) | `LISTEN`/`NOTIFY` | yes, a transaction locking the row |
-| MySQL / MariaDB | filtered on read + sweep, indexed `exp` | yes, `LAST_INSERT_ID` upsert | lock row, one conditional upsert | index, atomic fence (a `REPEATABLE READ` transaction) | polled table | yes, a transaction locking the row |
-| Redis | native (`PEXPIREAT`), filtered on read | yes, Lua (`HINCRBY`) | `SET … PX`, Lua take and compare-and-delete | index, atomic fence (one Lua script) | pub/sub (`redisBus`) | yes, native (`PFADD`, `PFCOUNT`) |
-| MongoDB | TTL index (a 60 s monitor) + filtered on read + sweep | yes, one update pipeline | lock document, a conditional upsert | index, check-then-write fence with a take-back | change stream (replica set) or tailable capped collection | yes, compare-and-set |
-| S3 | filtered on read + sweep (+ a bucket lifecycle rule) | yes, compare-and-swap (`If-Match`), batched per key | conditional `PUT`s, compare-and-delete | stamps, checked on read | none (`redisBus` / `pgBus`) | no |
-| Azure Blob Storage | filtered on read + sweep (+ a lifecycle management rule) | yes, compare-and-swap (`If-Match`), batched per key | conditional Put Blob, compare-and-delete (not leases) | stamps, checked on read | none (`redisBus` / `pgBus`) | no |
-| Cloudflare KV | native (`expiration_ttl`, at least 60 s) + filtered on read | no | no | stamps, checked on read (eventually consistent) | none (`redisBus` / `pgBus`) | no |
-| Cloudflare D1 | filtered on read + sweep, partial `exp` index | yes, `RETURNING` upsert | lock row, one conditional upsert | index (triggers), atomic fence (one statement) | none (`redisBus` / `pgBus`) | no |
-| `redundant([...])` | its members' (native only when all are) | the primary's, never failed over | the primary's, never failed over | index when every member indexes, else stamps | the first member's | the primary's, never failed over |
+| Driver | TTL | Atomic increment | Lock | Tags | Bus | Distinct counts | Default `timeout` |
+|---|---|---|---|---|---|---|---|
+| memory | lazy + sweep | yes | in process | index, atomic fence | in-process | yes | none |
+| custom (`fromSimpleDriver`) | declared | no | no | stamps | no | no | declared (none) |
+| file | lazy + sweep | yes, under a lock file | `O_EXCL` file | stamps, checked on read | polled log | yes, under the lock file | none |
+| SQLite | filtered on read + sweep, indexed `exp` | yes, `RETURNING` upsert | lock row, one conditional upsert | index, atomic fence (one transaction) | polled table | yes, one `BEGIN IMMEDIATE` transaction | none |
+| Postgres | filtered on read + sweep, partial `exp` index | yes, `RETURNING` upsert | lock row, one conditional upsert | index, atomic fence (one statement under a namespace advisory lock) | `LISTEN`/`NOTIFY` | yes, a transaction locking the row | 2 s |
+| MySQL / MariaDB | filtered on read + sweep, indexed `exp` | yes, `LAST_INSERT_ID` upsert | lock row, one conditional upsert | index, atomic fence (a `REPEATABLE READ` transaction) | polled table | yes, a transaction locking the row | 2 s |
+| Redis | native (`PEXPIREAT`), filtered on read | yes, Lua (`HINCRBY`) | `SET … PX`, Lua take and compare-and-delete | index, atomic fence (one Lua script) | pub/sub (`redisBus`) | yes, native (`PFADD`, `PFCOUNT`) | 2 s |
+| MongoDB | TTL index (a 60 s monitor) + filtered on read + sweep | yes, one update pipeline | lock document, a conditional upsert | index, check-then-write fence with a take-back | change stream (replica set) or tailable capped collection | yes, compare-and-set | 2 s |
+| S3 | filtered on read + sweep (+ a bucket lifecycle rule) | yes, compare-and-swap (`If-Match`), batched per key | conditional `PUT`s, compare-and-delete | stamps, checked on read | none (`redisBus` / `pgBus`) | no | 2 s |
+| Azure Blob Storage | filtered on read + sweep (+ a lifecycle management rule) | yes, compare-and-swap (`If-Match`), batched per key | conditional Put Blob, compare-and-delete (not leases) | stamps, checked on read | none (`redisBus` / `pgBus`) | no | 2 s |
+| Cloudflare KV | native (`expiration_ttl`, at least 60 s) + filtered on read | no | no | stamps, checked on read (eventually consistent) | none (`redisBus` / `pgBus`) | no | none |
+| Cloudflare D1 | filtered on read + sweep, partial `exp` index | yes, `RETURNING` upsert | lock row, one conditional upsert | index (triggers), atomic fence (one statement) | none (`redisBus` / `pgBus`) | no | none |
+| `redundant([...])` | its members' (native only when all are) | the primary's, never failed over | the primary's, never failed over | index when every member indexes, else stamps | the first member's | the primary's, never failed over | none (its members' own `timeout`) |
 
 ## The memory driver
 
