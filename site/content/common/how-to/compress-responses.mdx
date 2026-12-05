@@ -1,0 +1,68 @@
+---
+title: Compress responses with gzip in Bun
+navTitle: Compress responses
+description: Make a Bun server's answers smaller with gzip, Brotli or Zstandard, so pages load faster on slow connections, with one line of bun-common.
+---
+
+Text compresses well: a long answer full of repeated words can shrink to a fiftieth of its size. Browsers say which **encodings**, ways of compressing, they understand in the `Accept-Encoding` header, and unpack the answer for you. This recipe makes your server use them.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir my-report
+cd my-report
+bun init -y
+bun add @kingsleyweb/bun-common
+```
+
+## Add compression
+
+Save this as `server.ts`. It sends the same long answer twice: once to a caller that does not ask for compression, and once to one that asks for gzip.
+
+```ts title="server.ts" from="examples/docs/common/how-to/compress-responses/server.ts"
+import { BunHttpAdapter, compression } from "@kingsleyweb/bun-common";
+
+const app = new BunHttpAdapter();
+
+// Before the routes it covers.
+app.use(compression());
+
+app.get("/report", (req, res) => {
+  res.send("All sales were good today. ".repeat(200));
+});
+
+const plain = await app.fetch("/report");
+console.log("Not asked:", (await plain.bytes()).length, "bytes");
+
+const zipped = await app.fetch("/report", {
+  headers: { "Accept-Encoding": "gzip" },
+});
+const encoding = zipped.headers.get("Content-Encoding");
+const size = (await zipped.bytes()).length;
+console.log(`Asked for gzip: ${size} bytes, ${encoding}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Not asked: 5400 bytes
+Asked for gzip: 101 bytes, gzip
+```
+
+The answer shrank from 5,400 bytes to 101, and the `Content-Encoding` header tells the caller how to unpack it. A caller that did not ask gets the answer as it is.
+
+## What gets compressed
+
+`compression()` only compresses where it helps:
+
+- **Text, not pictures.** HTML, JSON, CSS and JavaScript are compressed. A JPEG or PNG is already compressed, so it is sent as it is.
+- **Answers of 1 KB or more.** Smaller ones gain too little. `compression({ threshold: "2kb" })` changes the size.
+- **The best encoding the caller accepts.** bun-common prefers Brotli (`br`), then Zstandard (`zstd`), then `gzip`. Current browsers accept Brotli from HTTPS sites.
+
+Register it with `app.use()` **before** the routes it should cover. A route added before it sends its answers uncompressed.
+
+## Next
+
+[Serve static files and HTML pages in Bun](/common/how-to/serve-static-files/) compresses the files it serves on its own, with no extra line.

@@ -1,0 +1,164 @@
+---
+title: Add structured logging to a Bun server
+navTitle: Logging
+description: Write logs with levels, names and fields from a Bun app with bun-common's createLogger, as text while you develop and as JSON in production.
+---
+
+A **log** is the record your server writes about what it does: it started, someone viewed an order, the database stopped answering. In this guide you make a logger that writes each record with a level, a name and some **fields**, the named values that go with a message. You then see the same records as text for you to read, and as JSON for a log service to search.
+
+Think of a ship's logbook. Every entry has a time, how serious it is, and the facts: position, speed, weather. Nobody writes "it was fine" in it, because a fact can be searched later and a feeling cannot.
+
+You need a logger once your app runs somewhere you cannot watch it. While you try things on your own computer, `console.log` is fine.
+
+## The levels
+
+Every record has a **level**, which says how much it matters. From least to most:
+
+| Level            | Use it for                                              |
+| ---------------- | ------------------------------------------------------- |
+| `trace`, `debug` | Detail you want only while you hunt a problem           |
+| `info`           | Things that happen in normal use: started, order placed |
+| `warn`           | Something odd that your app survived                    |
+| `error`          | Something failed                                        |
+| `fatal`          | The app cannot go on                                    |
+
+A logger has a threshold. With `level: "info"`, it writes `info` and everything above, and drops `trace` and `debug`.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir log-demo
+cd log-demo
+bun init -y
+bun add @kingsleyweb/bun-common
+```
+
+## 2. Log something
+
+Create `app.ts`. The first tab writes text for people. The second writes JSON, one record a line, which is what a log service reads.
+
+<Tabs>
+<Tab title="Text">
+
+```ts title="app.ts" from="examples/docs/common/logging/pretty.ts"
+import {
+  BunHttpAdapter,
+  consoleSink,
+  createLogger,
+} from "@kingsleyweb/bun-common";
+
+const logger = createLogger({
+  name: "shop",
+  level: "info",
+  sink: consoleSink(),
+  // A fixed clock, so that what you see matches this page.
+  // Leave it out in your own app.
+  time: () => Date.parse("2026-01-01T09:00:00Z"),
+});
+
+const app = new BunHttpAdapter(0, { logger });
+
+app.get("/orders/:id", (req, res) => {
+  const log = logger.child({ order: req.params.id });
+  log.info("Order viewed");
+  log.debug("Not written: below the level");
+  res.json({ id: req.params.id });
+});
+
+logger.info("Starting", { version: "1.0.0" });
+await app.fetch("/orders/42");
+```
+
+```sh title="Terminal"
+bun app.ts
+```
+
+```text title="You should see"
+2026-01-01T09:00:00.000Z INFO  [shop] Starting {
+  version: "1.0.0",
+}
+2026-01-01T09:00:00.000Z INFO  [shop] Order viewed {
+  order: "42",
+}
+```
+
+</Tab>
+<Tab title="JSON">
+
+```ts title="app.ts" from="examples/docs/common/logging/json.ts"
+import {
+  BunHttpAdapter,
+  consoleSink,
+  createLogger,
+} from "@kingsleyweb/bun-common";
+
+const logger = createLogger({
+  name: "shop",
+  level: "info",
+  sink: consoleSink({ format: "json" }),
+  // A fixed clock, so that what you see matches this page.
+  // Leave it out in your own app.
+  time: () => Date.parse("2026-01-01T09:00:00Z"),
+});
+
+const app = new BunHttpAdapter(0, { logger });
+
+app.get("/orders/:id", (req, res) => {
+  const log = logger.child({ order: req.params.id });
+  log.info("Order viewed");
+  log.debug("Not written: below the level");
+  res.json({ id: req.params.id });
+});
+
+logger.info("Starting", { version: "1.0.0" });
+await app.fetch("/orders/42");
+```
+
+```sh title="Terminal"
+bun app.ts
+```
+
+```text title="You should see"
+{"level":"info","time":"2026-01-01T09:00:00.000Z","msg":"Starting","version":"1.0.0","name":"shop"}
+{"level":"info","time":"2026-01-01T09:00:00.000Z","msg":"Order viewed","order":"42","name":"shop"}
+```
+
+</Tab>
+</Tabs>
+
+The `debug` record is missing from both, because it is below the `info` threshold.
+
+## The lines that matter
+
+- **`createLogger({ name, level, sink })`** makes the logger. `name` appears on every record, so you can tell which part of your app wrote it. A **sink** is where records go: `consoleSink()` writes them to the terminal, as text by default or as JSON with `format: "json"`.
+- **`logger.info("Starting", { version: "1.0.0" })`** writes one record. The message is a fixed sentence, and the values go in the fields. Keep values out of the message: "Order viewed" with `order: "42"` can be counted and searched, and "Order 42 viewed" cannot.
+- **`logger.child({ order: req.params.id })`** makes a second logger that adds those fields to every record it writes. Make one at the start of a request, and every line about that request carries its order number.
+- **`new BunHttpAdapter(0, { logger })`** gives the logger to your app. The first argument, `0`, means a request has no time limit. When a route throws an error that nothing handles, the app writes it through your logger with the method, the path and the status: at `error`, or at `warn` when the status is a 4xx, a mistake by the caller.
+
+`time` sets the logger's clock. It is in the file only so that your output matches this page. Leave it out of your own app, and each record gets the real time.
+
+## Errors
+
+Pass an error in the fields, under `error`:
+
+```ts title="errors.ts" from="examples/docs/common/logging/errors.ts"
+import { createLogger } from "@kingsleyweb/bun-common";
+
+const logger = createLogger({ name: "payments" });
+
+try {
+  throw new Error("Card declined");
+} catch (error) {
+  logger.error("Payment failed", { error, order: "42" });
+}
+```
+
+The logger keeps the error's name, message and stack in their own place on the record, so a log service shows them as an error. Do not write `logger.error("Payment failed", error)`. The second argument is the fields, so TypeScript refuses it, and the error would be lost. You can also pass the error as the message itself: `logger.error(error)`.
+
+## Already using pino or winston?
+
+Every `logger` option in bun-common also takes a logger from another library: pino, bunyan, winston, consola, log4js, tslog, NestJS's logger, or `console`. bun-common recognises its shape and writes through it, so `new BunHttpAdapter(0, { logger: pino() })` sends the app's own records to your pino. Your library keeps its own level and format.
+
+## Next
+
+Your app logs its unhandled errors now. [Handle errors in a Bun API](/common/errors/) shows how to answer them with a clear message instead.

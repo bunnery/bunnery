@@ -1,0 +1,126 @@
+---
+title: Build a REST API in Bun the Express way
+navTitle: Quick start
+description: Write a small JSON API on Bun with routes, req and res, the way Express does it. Copy two files, run them, and see the answers your server sends.
+---
+
+An API is a server that other programs talk to: they send a request to an address, and it answers with data. In this guide you build one that keeps a to-do list. Programs can read the list and add to it, and a request with something missing gets a clear error.
+
+It takes about five minutes. You need [Bun](https://bun.com/docs/installation) 1.4.2 or later, and nothing else. If you have used Express, every line will look familiar.
+
+## 1. Make a project
+
+Run these commands in a terminal. They create a folder, set up a Bun project in it, and install bun-common.
+
+```sh title="Terminal"
+mkdir my-api
+cd my-api
+bun init -y
+bun add @kingsleyweb/bun-common
+```
+
+## 2. Write the server
+
+Create a file called `server.ts` in the `my-api` folder, and paste this into it:
+
+```ts title="server.ts" from="examples/docs/common/quick-start/server.ts"
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+
+const app = new BunHttpAdapter();
+const todos = ["Buy bread"];
+
+app.get("/todos", (req, res) => {
+  res.json(todos);
+});
+
+app.post("/todos", (req, res) => {
+  const { title } = (req.body ?? {}) as { title?: string };
+  if (!title) {
+    res.status(400).json({ error: "title is required" });
+    return;
+  }
+  todos.push(title);
+  res.status(201).json(todos);
+});
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+Four parts do the work:
+
+- **`BunHttpAdapter`** is your app. It holds your routes and runs Bun's own web server for them.
+- **`app.get("/todos", …)`** is a **route**: the code that answers one kind of request. This one answers a `GET` request, the kind a browser sends to read a page, at the path `/todos`.
+- **`req` and `res`** are the request that arrived and the response you send. `res.json()` sends data as JSON, the text format programs use to swap data.
+- **`app.post`** answers a `POST` request, the kind that sends data in. `req.body` holds that data, already turned from JSON back into an object. `res.status(400)` marks the answer as a mistake by the caller.
+
+`req.body` is `undefined` when a request sends nothing, which is why the code reads `req.body ?? {}`: "the body, or an empty object if there is none".
+
+## 3. Start it
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+`127.0.0.1` is the address of your own computer, and `3000` is the port, the door your server listens at. Leave it running.
+
+## 4. Talk to it
+
+Create a second file, `try.ts`. It reads the list, adds to it, and then sends a request with no title:
+
+```ts title="try.ts" from="examples/docs/common/quick-start/try.ts"
+const url = "http://127.0.0.1:3000/todos";
+
+async function show(response: Response) {
+  console.log(response.status, await response.text());
+}
+
+await show(await fetch(url));
+
+await show(
+  await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title: "Write a server" }),
+  }),
+);
+
+await show(await fetch(url, { method: "POST" }));
+```
+
+Open a second terminal in the same folder and run it:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+200 ["Buy bread"]
+201 ["Buy bread","Write a server"]
+400 {"error":"title is required"}
+```
+
+Each line is a status code, then the body your server sent. `200` means "here you are", `201` means "created", and `400` means "your request is wrong". The server answered the third request with the error, and kept the list as it was.
+
+## Before you go live
+
+1. **Listen on every network, not only your computer.** `listen(3000)` accepts connections from your own machine alone. On a server or in a container, write `app.listen(3000, "0.0.0.0")` so other machines can reach it.
+2. **Take the port from the host.** Most hosts tell your app which port to use in the `PORT` variable: `app.listen(Number(process.env.PORT ?? 3000), "0.0.0.0")`.
+3. **Say which proxy you are behind.** Most hosts put a proxy, a server that passes requests on, in front of your app. [Find the visitor's real IP address in Bun](/common/behind-a-proxy/) shows the one setting that makes `req.ip` the visitor's address again.
+4. **Check what callers send.** The `if (!title)` above catches one mistake. [Validate a request body in Bun](/common/validation/) checks every field at once and types `req.body` for you.
+
+## If it does not work
+
+**`Unable to connect`.** The server is not running. Start it in the first terminal, and leave that terminal open.
+
+**`Failed to start server. Is port 3000 in use?`** Another program has port 3000. Change `3000` to `3001` in both files.
+
+**The third line is a `500` page full of HTML.** Your server threw an error instead of answering. Check that you kept `?? {}` after `req.body`: without it, a request with no body makes the code fail.
+
+## Next
+
+You have two routes. [Routes and URL parameters](/common/routing/) shows how one route answers `/todos/1`, `/todos/2` and every other number.

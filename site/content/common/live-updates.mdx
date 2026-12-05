@@ -1,0 +1,152 @@
+---
+title: Live updates with server-sent events in Bun
+navTitle: Live updates
+description: Send updates from your Bun server to every open browser as they happen, with server-sent events, for a live score, a progress bar or a feed.
+---
+
+A live score, a progress bar, a list of new orders: the page should change the moment the data does, without the visitor pressing reload. In this page you build a score that every open page follows, and see each goal arrive as it is scored.
+
+Think of a radio station. Listeners tune in once, and the station keeps talking; it never waits to be asked. **Server-sent events** work the same way: the browser makes one ordinary request, and the server keeps the answer open, sending an **event**, a short named message, whenever something happens.
+
+Use them when only the server needs to talk. If the browser must talk back over the same connection, as in a chat, use [Real-time chat with WebSockets in Bun](/common/websockets/) instead.
+
+## How it works
+
+```mermaid
+flowchart LR
+  G[POST /goal] --> C[The scores channel]
+  C --> A[Page 1]
+  C --> B[Page 2]
+  C --> D[Page 3]
+```
+
+A **channel** holds every open stream. Your code sends an event to the channel once, and the channel passes it to every page that is listening. A page that tunes in late first gets the current score, then every change after it.
+
+## Try it
+
+Make a project with bun-common:
+
+```sh title="Terminal"
+mkdir my-scores
+cd my-scores
+bun init -y
+bun add @kingsleyweb/bun-common
+```
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/live-updates/server.ts"
+import { BunHttpAdapter, createSseChannel } from "@kingsleyweb/bun-common";
+
+let goals = 0;
+
+const scores = createSseChannel({
+  initial: () => [{ event: "score", data: { goals } }],
+});
+
+const app = new BunHttpAdapter();
+
+app.get("/", async (req, res) => {
+  await res.sendFile("scores.html", { root: import.meta.dir });
+});
+
+app.get("/scores", scores.handler());
+
+app.post("/goal", (req, res) => {
+  goals += 1;
+  const event = { event: "score", data: { goals } };
+  const reached = scores.send(event);
+  res.json({ goals, reached });
+});
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+Create `scores.html` beside it. This is the page a visitor opens: it shows the number of goals, and its script follows the stream. `EventSource` is the browser's own reader for server-sent events, and it reconnects by itself if the connection drops.
+
+```html title="scores.html" from="examples/docs/common/live-updates/scores.html"
+<!doctype html>
+<title>Live score</title>
+<p>Goals: <output id="goals">0</output></p>
+<script>
+  const goals = document.getElementById("goals");
+  const scores = new EventSource("/scores");
+  scores.addEventListener("score", (event) => {
+    goals.textContent = JSON.parse(event.data).goals;
+  });
+</script>
+```
+
+Start it, and leave it running:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It opens the stream the way a page would, then scores a goal after each event it reads, and stops after three.
+
+```ts title="try.ts" from="examples/docs/common/live-updates/try.ts"
+import { readSse } from "@kingsleyweb/bun-common/sse";
+
+const site = "http://127.0.0.1:3000";
+const stop = new AbortController();
+
+const stream = await fetch(`${site}/scores`, {
+  signal: stop.signal,
+});
+console.log("Stream:", stream.headers.get("content-type"));
+
+let seen = 0;
+for await (const item of readSse(stream.body!)) {
+  if (item.kind !== "event") continue;
+  console.log(`Event ${item.event}: ${item.data}`);
+  seen += 1;
+  if (seen === 3) break;
+  const goal = await fetch(`${site}/goal`, { method: "POST" });
+  console.log("Goal posted:", await goal.text());
+}
+
+stop.abort();
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Stream: text/event-stream
+Event score: {"goals":0}
+Goal posted: {"goals":1,"reached":1}
+Event score: {"goals":1}
+Goal posted: {"goals":2,"reached":1}
+Event score: {"goals":2}
+```
+
+The stream opened with the current score, `0`. Each goal then reached the one listener, which is what `reached` counts, and arrived on the open stream as a new event. Open `http://127.0.0.1:3000` in your browser and run `try.ts` again: the number on the page goes up with each goal, and `reached` is now `2`, because the page is listening too.
+
+## What the code does
+
+- **`res.sendFile`** sends `scores.html` to a browser that asks for `/`. `root: import.meta.dir` finds it in the folder `server.ts` is in.
+- **`createSseChannel()`** makes the channel. **`initial`** is what each new listener gets first, before any live event: here the score as it is now.
+- **`scores.handler()`** is a ready-made route. Each request to `/scores` becomes a listener, with its own stream, until the page closes it.
+- **`scores.send({ event: "score", data: { goals } })`** sends one event to every listener, and returns how many it reached. `event` names the event, and `data` is turned into JSON.
+- **`readSse`** reads events out of a stream. Bun has no `EventSource`, so `try.ts` uses this one instead. It also passes on **comments**, lines the server sends to keep the connection awake, which is why the loop skips anything that is not an event.
+
+## Things to know before you rely on it
+
+- **A channel lives in one process.** If you run two copies of your server, a goal sent in one reaches only the pages connected to that one. The channel's `transport` option connects copies through a message service such as Redis.
+- **A page that reconnects can miss events.** Pass `replay: 100` to keep the last 100 events. A page that comes back within them gets what it missed, and one that was away longer gets the `initial` state again.
+- **Stopping your server waits for open streams.** `app.close()` waits up to 10 seconds for requests to finish, and a stream never finishes by itself. Call `scores.close()` first: it ends every stream, and later requests get status `204`, which tells `EventSource` to stop reconnecting.
+
+For a stream of one's own, such as the progress of one upload, `res.sse()` opens one inside any route, and `send()` writes to it alone. To tell a browser that its saved data is out of date, `@kingsleyweb/bun-common/live` sends that news over the same kind of stream.
+
+## Next
+
+[Handle errors in a Bun API](/common/errors/) shows what your server answers when a route fails.

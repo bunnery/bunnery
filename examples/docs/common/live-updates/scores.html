@@ -1,0 +1,10 @@
+<!doctype html>
+<title>Live score</title>
+<p>Goals: <output id="goals">0</output></p>
+<script>
+  const goals = document.getElementById("goals");
+  const scores = new EventSource("/scores");
+  scores.addEventListener("score", (event) => {
+    goals.textContent = JSON.parse(event.data).goals;
+  });
+</script>

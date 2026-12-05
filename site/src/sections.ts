@@ -63,7 +63,36 @@ export const sections: Section[] = [
     job: "Answer requests, the Express way",
     about:
       "Guides to bun-common, which gives Bun's own server Express-style routes, middleware, req and res, with uploads, WebSockets and validation.",
-    menu: [],
+    menu: [
+      { title: "Start here", pages: ["quick-start"] },
+      {
+        title: "One idea at a time",
+        pages: [
+          "routing",
+          "middleware",
+          "requests",
+          "responses",
+          "errors",
+          "validation",
+          "uploads",
+          "websockets",
+          "live-updates",
+          "behind-a-proxy",
+          "rate-limits",
+          "logging",
+          "api-docs",
+        ],
+      },
+      {
+        title: "How to",
+        pages: [
+          "how-to/enable-cors",
+          "how-to/serve-static-files",
+          "how-to/compress-responses",
+        ],
+      },
+      { title: "When it goes wrong", pages: ["mistakes"] },
+    ],
   },
   {
     slug: "auth",

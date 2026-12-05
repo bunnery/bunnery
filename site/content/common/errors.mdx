@@ -1,0 +1,139 @@
+---
+title: Handle errors in a Bun API
+navTitle: Errors
+description: Catch every error a Bun route throws in one place, answer with the right status and a JSON message, keep secrets out of it, and replace the 404 page.
+---
+
+Code fails. A book is not found, a database is down, a value is missing. Without a plan, each route needs its own `try` and `catch`, and a mistake shows the caller a bare error page. In this page you catch every error in one place, answer each with the right status, and keep the details of a crash out of the answer.
+
+Think of a shop's returns desk. Any problem, from any aisle, goes to the one desk, and the person there knows what to tell the customer.
+
+## When you need it
+
+Every API that answers with JSON wants an error handler, so that its errors are JSON too. Add it once, when you start, and every route can throw.
+
+## How an error travels
+
+```mermaid
+flowchart LR
+  A[Request] --> B[Route]
+  B -- answers --> R[Response]
+  B -- throws --> E[Error handler]
+  E --> R
+```
+
+When a route throws an error, bun-common skips the rest of the routes and middleware, and calls your **error handler** instead. An `async` route that fails is caught the same way. A route can also pass an error on itself, with `next(error)`.
+
+## Try it
+
+Make a project for this page, or work in the `my-api` folder from the [quick start](/common/quick-start/):
+
+```sh title="Terminal"
+mkdir errors-demo
+cd errors-demo
+bun init -y
+bun add @kingsleyweb/bun-common
+```
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/errors/server.ts"
+import type { RouterErrorMiddlewareHandler } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+
+class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const app = new BunHttpAdapter();
+const books = new Map([["1", "Dune"]]);
+
+app.get("/books/:id", (req, res) => {
+  const book = books.get(req.params.id);
+  if (!book) throw new HttpError(404, "No such book");
+  res.json({ book });
+});
+
+app.get("/crash", async () => {
+  await Bun.sleep(10);
+  throw new Error("database password is hunter2");
+});
+
+// Four parameters: this is an error handler.
+app.use(((error, req, res, _next) => {
+  if (error instanceof HttpError) {
+    res.status(error.status).json({ error: error.message });
+    return;
+  }
+  console.error(error);
+  res.status(500).json({ error: "Something went wrong" });
+}) satisfies RouterErrorMiddlewareHandler);
+
+app.setNotFoundHandler((req, res) => {
+  res.status(404).json({ error: `Nothing at ${req.path}` });
+});
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+Start it, and leave it running:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It asks for a book that exists, one that does not, a route that crashes, and an address with no route:
+
+```ts title="try.ts" from="examples/docs/common/errors/try.ts"
+const paths = ["/books/1", "/books/2", "/crash", "/nowhere"];
+
+for (const path of paths) {
+  const url = `http://127.0.0.1:3000${path}`;
+  const response = await fetch(url);
+  const body = await response.text();
+  console.log(path, response.status, body);
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/books/1 200 {"book":"Dune"}
+/books/2 404 {"error":"No such book"}
+/crash 500 {"error":"Something went wrong"}
+/nowhere 404 {"error":"Nothing at /nowhere"}
+```
+
+The crash's message named a password, and the caller never saw it. The server printed the whole error, with the line it came from, in the first terminal, where you can read it.
+
+## The parts that matter
+
+- **`HttpError`** is an error that carries a status. A route throws `new HttpError(404, "No such book")`, and the handler answers with that status and message.
+- **The error handler has four parameters**: `error`, `req`, `res` and `next`. Four is what marks it as an error handler, so keep all four, even the ones you do not use. The `_` in `_next` says "not used here".
+- **`satisfies RouterErrorMiddlewareHandler`** tells TypeScript what kind of function this is. Without it, TypeScript cannot tell the four parameters' types, and treats them all as `any`.
+- **Any other error becomes a `500`** with a general message. Its own message can hold details a stranger should not see, so it goes to the server's log, not into the answer.
+- **`setNotFoundHandler`** answers a request no route matched. Without it, the answer is an empty `404`.
+
+## Two traps
+
+**Add the error handler after your routes.** Like middleware, error handlers run in the order you add them, and a handler added before a route never sees that route's errors.
+
+**With no error handler, the answer is an HTML page.** It holds only the status's name, such as `Internal Server Error`, never the error's message, so nothing leaks. That is safe, but a program expecting JSON cannot read it.
+
+## Next
+
+[Read the request in Bun](/common/requests/) shows everything a route can find out about the request in front of it.

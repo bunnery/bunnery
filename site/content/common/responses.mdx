@@ -1,0 +1,168 @@
+---
+title: Send JSON, files and redirects from Bun
+navTitle: Responses
+description: Answer a request in Bun with res. Send text or JSON, set the status and headers, set a cookie, redirect to another address and send a file.
+---
+
+Every request needs an answer: some data, a file, a "created", or "look over there instead". In this page you answer six requests six different ways with `res`, the response object every route receives, and see exactly what reaches the caller.
+
+Think of a reply to a letter. The envelope says how it went (delivered, returned, forwarded), a few labels describe what is inside, and then there are the contents. A response has the same three parts: a **status**, **headers** and a **body**.
+
+## When you need it
+
+Every route ends by answering, so every route uses `res`. This page shows the ways you will reach for most.
+
+## Try it
+
+Make a project for this page, or work in the `my-api` folder from the [quick start](/common/quick-start/):
+
+```sh title="Terminal"
+mkdir responses-demo
+cd responses-demo
+bun init -y
+bun add @kingsleyweb/bun-common
+```
+
+Create a small text file, `notes.txt`, for the server to send:
+
+```text title="notes.txt" from="examples/docs/common/responses/notes.txt"
+Remember to buy bread.
+```
+
+Create `server.ts`, with one route for each kind of answer:
+
+```ts title="server.ts" from="examples/docs/common/responses/server.ts"
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+
+const app = new BunHttpAdapter();
+
+app.get("/text", (req, res) => {
+  res.send("Plain text");
+});
+
+app.get("/json", (req, res) => {
+  res.json({ ok: true });
+});
+
+app.post("/books", (req, res) => {
+  res.status(201);
+  res.set("Location", "/books/7");
+  res.json({ id: 7 });
+});
+
+app.get("/old", (req, res) => {
+  res.redirect(301, "/new");
+});
+
+app.get("/theme", (req, res) => {
+  res.cookie("theme", "dark", { httpOnly: true });
+  res.send("Cookie set");
+});
+
+app.get("/notes", async (req, res) => {
+  const root = import.meta.dir;
+  await res.sendFile("notes.txt", { root });
+});
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+Start it, and leave it running:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It calls each route and prints the status, three headers when they are there, and the body. `redirect: "manual"` stops `fetch` from following the redirect, so you can see it.
+
+```ts title="try.ts" from="examples/docs/common/responses/try.ts"
+const tries = [
+  ["GET", "/text"],
+  ["GET", "/json"],
+  ["POST", "/books"],
+  ["GET", "/old"],
+  ["GET", "/theme"],
+  ["GET", "/notes"],
+];
+
+for (const [method, path] of tries) {
+  const url = `http://127.0.0.1:3000${path}`;
+  const response = await fetch(url, {
+    method,
+    redirect: "manual",
+  });
+  console.log(`${method} ${path}: ${response.status}`);
+  const names = ["content-type", "location", "set-cookie"];
+  for (const name of names) {
+    const value = response.headers.get(name);
+    if (value) console.log(`  ${name}: ${value}`);
+  }
+  console.log(`  body: ${await response.text()}`);
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+GET /text: 200
+  content-type: text/plain;charset=utf-8
+  body: Plain text
+GET /json: 200
+  content-type: application/json;charset=utf-8
+  body: {"ok":true}
+POST /books: 201
+  content-type: application/json;charset=utf-8
+  location: /books/7
+  body: {"id":7}
+GET /old: 301
+  content-type: text/plain; charset=utf-8
+  location: /new
+  body: Moved Permanently. Redirecting to /new
+GET /theme: 200
+  content-type: text/plain;charset=utf-8
+  set-cookie: theme=dark; Path=/; HttpOnly; SameSite=Lax
+  body: Cookie set
+GET /notes: 200
+  content-type: text/plain;charset=utf-8
+  body: Remember to buy bread.
+```
+
+`content-type` is the header that tells the caller what kind of body it got. bun-common sets it for you from what you send.
+
+## The parts that matter
+
+| You want to            | Write                                             |
+| ---------------------- | ------------------------------------------------- |
+| Send text              | `res.send("Plain text")`                          |
+| Send JSON              | `res.json({ ok: true })`                          |
+| Set the status         | `res.status(201)`, before you send                |
+| Set a header           | `res.set("Location", "/books/7")`                 |
+| Send someone elsewhere | `res.redirect(301, "/new")`                       |
+| Set a cookie           | `res.cookie("theme", "dark", { httpOnly: true })` |
+| Send a file            | `await res.sendFile("notes.txt", { root })`       |
+| Send a status alone    | `res.sendStatus(204)`                             |
+
+- **`301`** says the page has moved for good, and browsers remember it. Leave the number out, `res.redirect("/new")`, for `302`, a move for now.
+- **`httpOnly: true`** keeps the cookie away from the page's scripts, so a script injected into your page cannot read it.
+- **`root`** is the folder `sendFile` looks in. A path that tries to climb out of it, such as `../secret.txt`, is refused with `403 Forbidden`. `import.meta.dir` is the folder `server.ts` is in.
+
+## Traps
+
+**Answer with `res`, never with `return`.** A value a route returns is ignored. The request then waits for an answer that never comes, as long as the app's time limit allows, and by default that is forever.
+
+**A route answers once.** After the first `res.send` or `res.json`, a second one is ignored. When a route has two ways to answer, `return` after the first, as the quick start does after its `400`.
+
+**`res.send(42)` sends the text `42`.** Express sends a number as JSON; bun-common sends it as text. Use `res.json(42)` when the caller expects JSON.
+
+## Next
+
+You have seen routes, middleware, errors, requests and responses. [Validate a request body in Bun](/common/validation/) checks what callers send, so a route only ever sees good data.

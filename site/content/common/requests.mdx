@@ -1,0 +1,155 @@
+---
+title: "Read the request in Bun: params, query, body"
+navTitle: Requests
+description: Read everything a Bun route receives with req. Path parameters, the query string, a JSON or form body, headers, cookies and the caller's address.
+---
+
+A request carries more than its address. It can bring a JSON body, a form, headers, cookies, and the address of the computer that sent it. In this page you read each of them from `req`, the object every route receives, and see what each one looks like.
+
+Think of a parcel. The address on the front says where it goes, the labels say how to handle it, and the contents are inside. `req` lets you read all three.
+
+## When you need it
+
+Whenever a route's answer depends on what the caller sent: which book, which page of results, the data of a new account. That is almost every route.
+
+## Try it
+
+Make a project for this page, or work in the `my-api` folder from the [quick start](/common/quick-start/):
+
+```sh title="Terminal"
+mkdir requests-demo
+cd requests-demo
+bun init -y
+bun add @kingsleyweb/bun-common
+```
+
+Create `server.ts`. Its one route answers with everything it read, so you can see it:
+
+```ts title="server.ts" from="examples/docs/common/requests/server.ts"
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+
+const app = new BunHttpAdapter();
+
+app.post("/users/:name", (req, res) => {
+  res.json({
+    ip: req.ip,
+    method: req.method,
+    path: req.path,
+    params: req.params,
+    query: req.query,
+    body: req.body,
+    language: req.get("accept-language"),
+    cookies: req.cookies,
+  });
+});
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+Start it, and leave it running:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It sends the same request twice: first with a JSON body, a header and a cookie, then with the body as a form, the way an HTML form sends it.
+
+```ts title="try.ts" from="examples/docs/common/requests/try.ts"
+const url = "http://127.0.0.1:3000/users/ada?page=2";
+
+const asJson = await fetch(url, {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    "Accept-Language": "en",
+    Cookie: "theme=dark",
+  },
+  body: JSON.stringify({ age: 36 }),
+});
+console.log(await asJson.json());
+
+const asForm = await fetch(url, {
+  method: "POST",
+  body: new URLSearchParams({ age: "36" }),
+});
+const answer = (await asForm.json()) as { body: unknown };
+console.log(answer.body);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+{
+  ip: "127.0.0.1",
+  method: "POST",
+  path: "/users/ada",
+  params: {
+    name: "ada",
+  },
+  query: {
+    page: "2",
+  },
+  body: {
+    age: 36,
+  },
+  language: "en",
+  cookies: {
+    theme: "dark",
+  },
+}
+{
+  age: "36",
+}
+```
+
+Look at `age`. Sent as JSON, it is the number `36`. Sent as a form, it is the text `"36"`, because a form can only carry text.
+
+## What `req` holds
+
+| You want                    | Read                         | For `POST /users/ada?page=2` |
+| --------------------------- | ---------------------------- | ---------------------------- |
+| The kind of request         | `req.method`                 | `"POST"`                     |
+| The path, without the query | `req.path`                   | `"/users/ada"`               |
+| A part of the path          | `req.params.name`            | `"ada"`                      |
+| The query string            | `req.query.page`             | `"2"`                        |
+| The data sent               | `req.body`                   | `{ age: 36 }`                |
+| A header                    | `req.get("accept-language")` | `"en"`                       |
+| A cookie                    | `req.cookies.theme`          | `"dark"`                     |
+| The caller's address        | `req.ip`                     | `"127.0.0.1"`                |
+
+A **cookie** is a small value the browser stores and sends back with every request to your server. A **header** is a named line of extra information that comes with a request. `req.get` finds one by name, in any mix of upper and lower case.
+
+bun-common reads the body before your route runs. JSON and forms become objects. A request with no body leaves `req.body` as `undefined`.
+
+## Traps
+
+**Everything in the path and the query is text.** `req.query.page` is `"2"`, not `2`. Convert it with `Number()` before you count with it, or let [Validate a request body in Bun](/common/validation/) check and convert every field.
+
+**`req.body` is whatever the caller sent.** TypeScript does not know its shape, and a caller can send anything. Check it before you trust it, as the [quick start](/common/quick-start/) does, or with validation.
+
+**There is no size limit on a body until you set one.** Set one when you make the app. The first argument, `0`, is the request time limit, here none. A bigger body is then refused with `413 Payload Too Large` before your code runs:
+
+```ts title="limit.ts" from="examples/docs/common/requests/limit.ts"
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+
+const app = new BunHttpAdapter(0, {
+  request: { parseBody: { maxContentLength: "1mb" } },
+});
+
+await app.listen(3000);
+```
+
+**`req.ip` behind a proxy.** On a real host, a proxy often sits in front of your app, and `req.ip` is then the proxy's address. [Find the visitor's real IP address in Bun](/common/behind-a-proxy/) fixes it.
+
+## Next
+
+You can read a request. [Send JSON, files and redirects](/common/responses/) shows every way to answer one.

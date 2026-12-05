@@ -1,0 +1,147 @@
+---
+title: Find the visitor's real IP address in Bun
+navTitle: Behind a proxy
+description: Behind nginx, Cloudflare or a host's load balancer, req.ip shows the proxy's address. One trustProxy setting gives you the visitor's again.
+---
+
+Your app often does not talk to visitors directly. A **proxy**, a server that takes each request and passes it on, sits in front of it: nginx on the same machine, Cloudflare, or your host's load balancer. Then every request seems to come from the proxy, and `req.ip` shows the proxy's address for every visitor. In this guide you tell bun-common which proxy to believe, and `req.ip` becomes the visitor's address again.
+
+Think of a receptionist who passes on phone messages. Every message arrives from the receptionist's desk, so you read the name they wrote down. You believe that note only because it came from your own receptionist, not from a stranger who walked in with one.
+
+You need this whenever your app runs behind a proxy and you use the visitor's address: in logs, for a rate limit, or to block someone. You do not need it on a server visitors reach directly.
+
+## How the address travels
+
+```mermaid
+flowchart LR
+  V[Visitor 203.0.113.7] --> P[Proxy 127.0.0.1]
+  P -- "X-Forwarded-For: 203.0.113.7" --> A[Your app]
+```
+
+The proxy connects to your app from its own address. It writes the visitor's address in a **header**, a named line of text sent with the request, called `X-Forwarded-For`. bun-common reads that header only from a proxy you said to trust.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir proxy-demo
+cd proxy-demo
+bun init -y
+bun add @kingsleyweb/bun-common
+```
+
+## 2. See the problem
+
+Create a file called `before.ts`:
+
+```ts title="before.ts" from="examples/docs/common/behind-a-proxy/before.ts"
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+
+const app = new BunHttpAdapter();
+
+app.get("/whoami", (req, res) => {
+  res.send(`You are ${req.ip}`);
+});
+
+// A request passed on by a proxy on this computer.
+const response = await app.fetch("/whoami", {
+  remoteAddress: "127.0.0.1",
+  headers: { "X-Forwarded-For": "203.0.113.7" },
+});
+console.log(await response.text());
+```
+
+It never opens a port. `app.fetch()` sends one request through your app and gives you the answer, the way a test does. `remoteAddress` says which address the request seems to come from: here, the proxy on your own computer.
+
+```sh title="Terminal"
+bun before.ts
+```
+
+```text title="You should see"
+You are 127.0.0.1
+```
+
+The app sees the proxy. By default it trusts no one, so it ignores `X-Forwarded-For`, which any visitor can write.
+
+## 3. Trust your proxy
+
+Create `after.ts`. It is the same app with one setting added, and a second request from someone who fakes the header:
+
+```ts title="after.ts" from="examples/docs/common/behind-a-proxy/after.ts"
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+
+const app = new BunHttpAdapter();
+app.set("trust proxy", "loopback");
+
+app.get("/whoami", (req, res) => {
+  res.send(`You are ${req.ip}`);
+});
+
+// A request passed on by a proxy on this computer.
+const proxied = await app.fetch("/whoami", {
+  remoteAddress: "127.0.0.1",
+  headers: { "X-Forwarded-For": "203.0.113.7" },
+});
+console.log(await proxied.text());
+
+// A visitor who skips the proxy and fakes the header.
+const faked = await app.fetch("/whoami", {
+  remoteAddress: "198.51.100.9",
+  headers: { "X-Forwarded-For": "1.2.3.4" },
+});
+console.log(await faked.text());
+```
+
+```sh title="Terminal"
+bun after.ts
+```
+
+```text title="You should see"
+You are 203.0.113.7
+You are 198.51.100.9
+```
+
+`app.set("trust proxy", "loopback")` says: believe a request that comes from this computer about who sent it. **Loopback** is the name for your own computer's addresses, such as `127.0.0.1`. The first request came through the proxy, so `req.ip` is the visitor. The second came straight from `198.51.100.9`, which is not trusted, so its header was ignored and `req.ip` is its real address.
+
+`set("trust proxy", …)` is Express's setting, and takes the same values:
+
+| Value          | It trusts                                                         |
+| -------------- | ----------------------------------------------------------------- |
+| `false`        | No one. The default                                               |
+| `"loopback"`   | A proxy on the same machine, such as nginx                        |
+| `"10.0.0.0/8"` | Addresses in a range you name, such as your private network       |
+| `1`            | The one proxy directly in front of your app, whatever its address |
+| `true`         | Every address in the chain                                        |
+
+**`true` is a trap.** It believes the left-most `X-Forwarded-For` entry, which the visitor writes. Anyone who reaches your app without the proxy can then choose their own `req.ip`. Use `true` only if nothing can reach your app except through a proxy that rewrites the header.
+
+## Behind Cloudflare
+
+Cloudflare puts the visitor's address in a header of its own, `CF-Connecting-IP`. `behindCloudflare()` trusts only Cloudflare's published addresses, and reads that header:
+
+```ts title="cloudflare.ts" from="examples/docs/common/behind-a-proxy/cloudflare.ts"
+import { behindCloudflare, BunHttpAdapter } from "@kingsleyweb/bun-common";
+
+// 0: no time limit on a request. Then the options.
+const app = new BunHttpAdapter(0, {
+  ...behindCloudflare(),
+});
+
+app.get("/whoami", (req, res) => {
+  res.send(`You are ${req.ip}`);
+});
+
+const port = Number(Bun.env.PORT ?? 3000);
+await app.listen(port, "0.0.0.0");
+```
+
+The `...` copies the two settings it returns, `trustProxy` and `clientIpHeader`, into the app's options. The first argument, `0`, means a request has no time limit. bun-common also has `behindRailway()`. For another host, count the proxies it puts in front of you and use that number.
+
+## If it does not work
+
+**`req.ip` is still the proxy's address.** Your setting does not cover the proxy. Add a route that answers with `req.ip` and `req.get("x-forwarded-for")`, and call it through your proxy. The first is the proxy's address: put it, or its range, in your setting. The second should hold the visitor's address.
+
+**`req.ip` is an empty string.** The request came from `app.fetch()` with no `remoteAddress`. A real request always has an address.
+
+## Next
+
+Now that `req.ip` is right, [Rate limit requests in Bun with throttle](/common/rate-limits/) counts each visitor apart.

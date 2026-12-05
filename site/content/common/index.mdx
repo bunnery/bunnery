@@ -1,0 +1,83 @@
+---
+title: Express-style routes and middleware for Bun
+heading: bun-common
+navTitle: bun-common
+description: bun-common gives Bun's own fast web server the Express way of working, with routes, middleware, req and res, plus uploads, WebSockets and validation.
+---
+
+Bun comes with a fast web server, `Bun.serve`, but it hands every request to one function. Once your app has more than a few addresses, that function fills with `if` statements. bun-common sorts requests for you: you write one small function per address, the way Express does, and it runs them on Bun's server.
+
+Think of the post room of a large office. Letters arrive at one door, and the post room reads each address and carries the letter to the right desk. bun-common is that post room, and your functions are the desks.
+
+## When you need it
+
+- **Your server answers more than a handful of addresses**, such as an API with users, orders and payments.
+- **You know Express**, or are following an Express tutorial. The names are the same: `app.get`, `req.params`, `res.json`, `next()`.
+- **You want the parts most servers need in one package**: checking what callers send, file uploads, WebSockets, live updates, logging and documents that describe your API.
+- **You use bun-nest or bun-jobs.** Both are built on it, so what you learn here works there too.
+
+## When you do not
+
+- **One or two addresses.** `Bun.serve` alone is enough, and Bun's own [`routes` option](https://bun.com/docs/api/http) can sort a few fixed paths.
+- **You already like another framework** made for Bun, such as Hono or Elysia. bun-common is for people who want the Express way.
+
+## What it looks like
+
+Make a project and install bun-common:
+
+```sh title="Terminal"
+mkdir hello
+cd hello
+bun init -y
+bun add @kingsleyweb/bun-common
+```
+
+Then save this as `hello.ts`. It makes an app with one route, then sends it a request without starting a server, which is also how you test one:
+
+```ts title="hello.ts" from="examples/docs/common/index/hello.ts"
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+
+const app = new BunHttpAdapter();
+
+app.get("/hello/:name", (req, res) => {
+  res.send(`Hello, ${req.params.name}!`);
+});
+
+const response = await app.fetch("/hello/Ada");
+console.log(response.status, await response.text());
+```
+
+```sh title="Terminal"
+bun hello.ts
+```
+
+```text title="You should see"
+200 Hello, Ada!
+```
+
+`:name` in the path is a **parameter**: it matches any word in that place, and `req.params.name` holds the word that came. `app.fetch()` runs a request through your app as if it had come over the network, and gives you the answer.
+
+## What is in it
+
+| Page                                                                 | What it covers                                           |
+| -------------------------------------------------------------------- | -------------------------------------------------------- |
+| [Build a REST API in Bun the Express way](/common/quick-start/)      | A small JSON API, running in five minutes                |
+| [Routes and URL parameters in Bun](/common/routing/)                 | Which function answers which address                     |
+| [Middleware in Bun, the Express way](/common/middleware/)            | Code that runs before your routes, such as a login check |
+| [Read the request in Bun: params, query, body](/common/requests/)    | The address, headers, cookies and body                   |
+| [Send JSON, files and redirects from Bun](/common/responses/)        | Answers, status codes and headers                        |
+| [Handle errors in a Bun API](/common/errors/)                        | Turning a thrown error into a clear answer               |
+| [Validate a request body in Bun with zod](/common/validation/)       | Checking what callers send, with types to match          |
+| [Upload files to a Bun server](/common/uploads/)                     | Receiving files from a form                              |
+| [Real-time chat with WebSockets in Bun](/common/websockets/)         | A connection that stays open both ways                   |
+| [Live updates with server-sent events in Bun](/common/live-updates/) | Pushing news to a browser as it happens                  |
+| [Find the visitor's real IP address in Bun](/common/behind-a-proxy/) | Running behind a proxy or Cloudflare                     |
+| [Rate limit requests in Bun with throttle](/common/rate-limits/)     | Slowing down callers who ask too often                   |
+| [Add structured logging to a Bun server](/common/logging/)           | Records of what your server did                          |
+| [Generate OpenAPI docs for a Bun API](/common/api-docs/)             | A document that describes every route                    |
+
+Recipes: [Enable CORS in Bun for one website](/common/how-to/enable-cors/), [Serve static files and HTML pages in Bun](/common/how-to/serve-static-files/) and [Compress responses with gzip in Bun](/common/how-to/compress-responses/). When something fails, [bun-common error messages and how to fix them](/common/mistakes/) has the message and the fix.
+
+## Next
+
+[Build a REST API in Bun the Express way](/common/quick-start/) takes you from an empty folder to a working API in five minutes.

@@ -1,0 +1,164 @@
+---
+title: bun-common error messages and how to fix them
+navTitle: Mistakes
+description: The errors a new bun-common server shows most often, word for word, with what causes each one and the change that fixes it.
+---
+
+Each heading below is a message you may see in your terminal or in an answer from your server. Find yours, read the cause, and make the change. A request that gets no answer at all, and a route that answers `404`, are at the end.
+
+## Cannot destructure property 'title' from null or undefined value
+
+```text
+TypeError: Cannot destructure property 'title' from null or undefined value
+```
+
+Your route read a field from `req.body`, and the request had no body. `req.body` is `undefined` when nothing is sent, so the route fails, and the caller gets a `500 Internal Server Error` page.
+
+Read the body with a fallback, so a missing body becomes an empty object:
+
+```ts title="server.ts"
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+
+const app = new BunHttpAdapter();
+
+app.post("/todos", (req, res) => {
+  const { title } = (req.body ?? {}) as { title?: string };
+  if (!title) {
+    res.status(400).json({ error: "title is required" });
+    return;
+  }
+  res.status(201).json({ title });
+});
+
+await app.listen(3000);
+```
+
+[Validate a request body in Bun](/common/validation/) checks every field at once, and answers `400` for you.
+
+## Failed to start server. Is port 3000 in use?
+
+```text
+error: Failed to start server. Is port 3000 in use?
+ syscall: "listen",
+   errno: 0,
+    code: "EADDRINUSE"
+```
+
+Another program already listens on that port. Often it is an earlier copy of your own server, still running in another terminal. Stop it with Ctrl+C, or pick another port, such as `3001`. bun-common never moves to a free port by itself.
+
+## Unhandled error while handling a request
+
+```text
+ERROR Unhandled error while handling a request {
+  status: 500,
+  method: "GET",
+  path: "/boom",
+}
+```
+
+A route threw an error, and no error handler answered it. bun-common logs the error and sends a short HTML page that says only `Internal Server Error`, so your error's message never reaches the caller.
+
+The usual cause is an error handler registered **before** the routes. Handlers run in the order you add them, so a handler added first never sees the errors of routes added after it. Move it below your routes:
+
+```ts title="server.ts"
+import type { RouterErrorMiddlewareHandler } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+
+const app = new BunHttpAdapter();
+
+app.get("/boom", () => {
+  throw new Error("Something broke");
+});
+
+// After the routes, so it sees their errors.
+app.use(((error, req, res, next) => {
+  res.status(500).json({ error: String(error) });
+}) satisfies RouterErrorMiddlewareHandler);
+
+await app.listen(3000);
+```
+
+[Handle errors in a Bun API](/common/errors/) explains error handlers in full.
+
+## The error handler's parameters are all `any`
+
+You wrote an error handler inside `app.use(…)`, and your editor says `error`, `req`, `res` and `next` have the type `any`. TypeScript cannot tell an error handler from other middleware by its number of parameters, so it gives up on the types.
+
+Add `satisfies RouterErrorMiddlewareHandler` after the function, as in the example above. It tells TypeScript what the function is, and each parameter gets its real type.
+
+## A 400 Bad Request page for a JSON body
+
+```text
+WARN  Unhandled error while handling a request {
+  status: 400,
+  method: "POST",
+  path: "/todos",
+} SyntaxError: JSON Parse error: Expected '}'
+```
+
+The caller sent a body marked as JSON that is not valid JSON. bun-common refuses it before your route runs, with `400 Bad Request`, and logs it as a warning: the mistake is the caller's, not yours. To answer it as JSON instead of an HTML page, add an error handler: the error has `status: 400` and `type: "entity.parse.failed"`.
+
+## Missing parameter name at index 4
+
+```text
+TypeError: Missing parameter name at index 4: /y/:; visit https://git.new/pathToRegexpError for info
+```
+
+A route's path has a `:` with no name after it. bun-common reads paths the way Express 5 does, and refuses a path it cannot read when you add the route, before any request arrives. Name the parameter, as in `/users/:id`. [Routes and URL parameters](/common/routing/) lists the shapes a path can take.
+
+## The request never gets an answer
+
+Your browser or `fetch` waits, and nothing comes back. A middleware (a function that runs before your route) neither called `next()` nor sent a response, so the request is parked there. By default bun-common waits for ever.
+
+Call `next()` on every path through each middleware. To turn a forgotten one into an error instead of a wait, give the app a request timeout in milliseconds:
+
+```ts title="server.ts"
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+
+// A request that waits more than 30 seconds fails with a 500.
+const app = new BunHttpAdapter(30_000);
+
+await app.listen(3000);
+```
+
+## Other computers cannot reach the server
+
+It answers on your own computer, but not from another one, from your phone, or from outside a container. `app.listen(3000)` listens on `127.0.0.1`, which only your own computer can reach. Listen on every network instead:
+
+```ts title="server.ts"
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+
+const app = new BunHttpAdapter();
+
+await app.listen(3000, "0.0.0.0");
+```
+
+## An empty 404 for an address you wrote a route for
+
+The answer has status `404` and no body. Three causes are common:
+
+- **The path is longer than the route.** `app.get("/api", …)` answers `/api` only, not `/api/users`. `app.use("/api", …)` matches everything that starts with `/api`.
+- **The method differs.** `app.get` answers `GET` only. A form that sends `POST` needs `app.post`.
+- **The route called `next()`** with nothing after it, which is how a route says "not mine".
+
+Case and a last `/` do not matter: `/todos`, `/TODOS` and `/todos/` all reach `app.get("/todos", …)`. To send a body with your 404s, set one handler for them:
+
+```ts title="server.ts"
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+
+const app = new BunHttpAdapter();
+
+app.setNotFoundHandler((req, res) => {
+  res.status(404).json({ error: `Nothing at ${req.path}` });
+});
+
+await app.listen(3000);
+```
+
+## Every visitor has the same IP address
+
+`req.ip` shows the same address for everyone, often `127.0.0.1` or one in `10.…`. Your app runs behind a proxy, a server that passes requests on, and `req.ip` is the proxy's address. [Find the visitor's real IP address in Bun](/common/behind-a-proxy/) shows the setting that fixes it.
+
+## Next
+
+Start again from a working app with [Build a REST API in Bun the Express way](/common/quick-start/).

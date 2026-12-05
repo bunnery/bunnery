@@ -1,0 +1,150 @@
+---
+title: Routes and URL parameters in Bun
+navTitle: Routing
+description: Answer each address of a Bun server with its own code. Read parts of the path such as /books/42, query strings, wildcards, and group routes in a router.
+---
+
+A server gets requests for many addresses: `/`, `/books/42`, `/search?q=bun`. Routing is how you say which code answers which address. In this page you write one route per kind of address, read the changing parts of a path, and group routes under a shared prefix.
+
+Think of a post room. Each letter goes to the pigeonhole whose label matches its address, and a letter that matches no label goes back to the sender.
+
+## When you need it
+
+Every server built on bun-common has routes. You add one for each kind of request your app answers. A route is the pair of a **method**, the kind of request (`GET` to read, `POST` to send data in), and a **path**, the part of the address after the server's name.
+
+## How a request finds its route
+
+```mermaid
+flowchart LR
+  A[GET /books/42] --> B{A route matches?}
+  B -- "/books/:id" --> C[Your code, with id = 42]
+  B -- none --> D[404 Not Found]
+```
+
+bun-common compares the request's method and path with your routes, in the order you added them. The first route that answers wins. When none matches, the answer is `404 Not Found`.
+
+## Try it
+
+Make a project for this page. If you followed the [quick start](/common/quick-start/), you can work in its `my-api` folder instead.
+
+```sh title="Terminal"
+mkdir routing-demo
+cd routing-demo
+bun init -y
+bun add @kingsleyweb/bun-common
+```
+
+Create `server.ts` with five routes:
+
+```ts title="server.ts" from="examples/docs/common/routing/server.ts"
+import { BunHttpAdapter, BunRouter } from "@kingsleyweb/bun-common";
+
+const app = new BunHttpAdapter();
+
+app.get("/", (req, res) => {
+  res.send("Home page");
+});
+
+app.get("/books/:id", (req, res) => {
+  res.send(`Book number ${req.params.id}`);
+});
+
+app.get("/search", (req, res) => {
+  res.json(req.query);
+});
+
+app.get("/files/*path", (req, res) => {
+  res.json(req.params.path);
+});
+
+const admin = new BunRouter();
+admin.get("/stats", (req, res) => {
+  res.send("Admin stats");
+});
+app.use("/admin", admin);
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+Start it, and leave it running:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It asks for six addresses, one after another, and prints the path, the status and the answer:
+
+```ts title="try.ts" from="examples/docs/common/routing/try.ts"
+const paths = [
+  "/",
+  "/books/42",
+  "/search?q=bun&page=2",
+  "/files/photos/cat.jpg",
+  "/admin/stats",
+  "/nowhere",
+];
+
+for (const path of paths) {
+  const url = `http://127.0.0.1:3000${path}`;
+  const response = await fetch(url);
+  const body = await response.text();
+  console.log(path, response.status, body);
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/ 200 Home page
+/books/42 200 Book number 42
+/search?q=bun&page=2 200 {"q":"bun","page":"2"}
+/files/photos/cat.jpg 200 ["photos","cat.jpg"]
+/admin/stats 200 Admin stats
+/nowhere 404
+```
+
+The last address matched no route, so the server answered `404` with an empty body.
+
+## The parts that matter
+
+- **`:id` is a parameter**, a part of the path that changes. `/books/:id` matches `/books/42` and `/books/dune`, and `req.params.id` holds `"42"` or `"dune"`.
+- **`req.query` is the query string**, the part after `?`, turned into an object. `?q=bun&page=2` becomes `{ q: "bun", page: "2" }`.
+- **`*path` is a wildcard**: it matches the rest of the path, however many parts it has. `req.params.path` is a list of those parts.
+- **`new BunRouter()` groups routes.** `app.use("/admin", admin)` puts every route of `admin` under `/admin`, so its `/stats` answers `/admin/stats`.
+
+Parameters and the query string are always **text**. `page` above is `"2"`, not the number `2`. Write `Number(req.query.page)` when you need a number, or let [Validate a request body in Bun](/common/validation/) convert and check it for you.
+
+Paths follow Express 5's rules. Matching ignores upper and lower case, and a slash at the end: `/BOOKS/42/` reaches `/books/:id` too. To make a parameter optional, put braces around it: `/books{/:id}` matches `/books` and `/books/42`. The older Express 4 form `:id?` still works here, but bun-nest refuses it.
+
+## Order matters
+
+Routes are tried in the order you add them. Add `/books/:id` before `/books/new`, and a request for `/books/new` reaches the first route with `id` set to `"new"`. Add the fixed path first:
+
+```ts title="order.ts" from="examples/docs/common/routing/order.ts"
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+
+const app = new BunHttpAdapter();
+
+app.get("/books/new", (req, res) => {
+  res.send("A form for a new book");
+});
+
+app.get("/books/:id", (req, res) => {
+  res.send(`Book number ${req.params.id}`);
+});
+
+await app.listen(3000);
+```
+
+## Next
+
+Some code should run for many routes at once, such as a sign-in check. [Middleware](/common/middleware/) shows how.

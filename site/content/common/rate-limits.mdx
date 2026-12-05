@@ -1,0 +1,170 @@
+---
+title: Rate limit requests in Bun with throttle
+navTitle: Rate limits
+description: Limit how often each visitor may call a route in a Bun app, with bun-common's throttle middleware. Copy two files and watch the fourth login get a 429.
+---
+
+A rate limit says how often one visitor may do something. In this guide you limit a login route to three attempts a minute for each visitor, so a program that guesses passwords is turned away after its third try.
+
+Think of a ticket machine that gives each person three tickets a minute. The fourth press gives nothing until some time has passed.
+
+Put a limit wherever a program could do harm by asking again and again: logging in, sending a text message, or an expensive search. Pages that cost you nothing to serve do not need one.
+
+## bun-common's throttle, or bun-security?
+
+bun-common has a small rate limiter of its own, `throttle`. It is **middleware**, code that runs before your route's code and can answer instead of it. It counts in memory, in the process that serves the request.
+
+Choose bun-security instead when you also want bans, allow and deny lists, limits you change from a dashboard, or one count shared by many servers. Its guide is [Rate limit an API in Bun](/security/rate-limits/). For a few limits in one app, `throttle` is enough.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir limit-demo
+cd limit-demo
+bun init -y
+bun add @kingsleyweb/bun-common
+```
+
+## 2. Write the server
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/rate-limits/server.ts"
+import { BunHttpAdapter, throttle } from "@kingsleyweb/bun-common";
+
+const app = new BunHttpAdapter();
+
+const loginLimit = throttle({ limit: 3, window: "1m" });
+
+app.post("/login", loginLimit, (req, res) => {
+  res.send("Welcome!");
+});
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+`throttle({ limit: 3, window: "1m" })` makes the middleware: 3 requests in each minute. You put it in the route, before the code that answers. A **window** always has a unit: `"30s"`, `"1m"`, `"1h"`.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Leave it running.
+
+## 3. Try too many times
+
+Create `try.ts`. It logs in five times in a row, the way a password-guessing program would:
+
+```ts title="try.ts" from="examples/docs/common/rate-limits/try.ts"
+const url = "http://127.0.0.1:3000/login";
+
+for (let attempt = 1; attempt <= 5; attempt++) {
+  const response = await fetch(url, { method: "POST" });
+  const answer = `${response.status} ${response.statusText}`;
+  console.log(`Attempt ${attempt}: ${answer}`);
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Attempt 1: 200 OK
+Attempt 2: 200 OK
+Attempt 3: 200 OK
+Attempt 4: 429 Too Many Requests
+Attempt 5: 429 Too Many Requests
+```
+
+The fourth and fifth attempts never reached your code. `throttle` answered them with `429`, which means "you are asking too often". Its answer has a `Retry-After` header that says how many seconds to wait, and a JSON body with `"code": "TOO_MANY_REQUESTS"`.
+
+A refused request still counts. A program that keeps sending stays refused until it slows down.
+
+## Who is counted
+
+By default each visitor is counted by IP address, the number that identifies their connection.
+
+**Behind a proxy, everyone shares one count.** A proxy, such as nginx or Cloudflare, passes every request on from its own address. Until you tell bun-common to trust it, all your visitors look like one visitor, and the first three logins of the minute lock everyone out. [Find the visitor's real IP address in Bun](/common/behind-a-proxy/) shows the one setting that fixes it.
+
+To count by account as well, give each limit a `key`, a function that answers who the request counts against. This file allows 10 tries a minute on each account, and 30 a minute from each address:
+
+```ts title="by-account.ts" from="examples/docs/common/rate-limits/by-account.ts"
+import { BunHttpAdapter, throttle } from "@kingsleyweb/bun-common";
+
+const app = new BunHttpAdapter();
+
+const loginLimit = throttle({
+  limits: {
+    // 10 tries a minute for each account, from anywhere.
+    account: {
+      limit: 10,
+      window: "1m",
+      key: (req) => {
+        const { email } = (req.body ?? {}) as { email?: string };
+        return `account:${email ?? "none"}`;
+      },
+    },
+    // 30 tries a minute from each address, for any account.
+    address: { limit: 30, window: "1m" },
+  },
+});
+
+app.post("/login", loginLimit, (req, res) => {
+  res.send("Welcome!");
+});
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+Every limit counts each request, and any one of them can refuse it. So someone who tries many accounts from one address meets the `address` limit, and someone who tries one account from many addresses meets the `account` limit. The price of an account limit: someone else can lock a real person out of their account for a minute by failing on purpose, so keep it generous.
+
+## Limit the whole app
+
+Give `throttle` to the app itself, and it runs before every route, even for addresses that do not exist. `skipThrottle()` turns it off for one route:
+
+```ts title="whole-app.ts" from="examples/docs/common/rate-limits/whole-app.ts"
+import { BunHttpAdapter, skipThrottle } from "@kingsleyweb/bun-common";
+
+// 0: no time limit on a request. Then the options.
+const app = new BunHttpAdapter(0, {
+  throttle: { limit: 600, window: "1m" },
+});
+
+app.get("/", (req, res) => {
+  res.send("Home");
+});
+
+// Health checks are never limited.
+app.get("/health", skipThrottle(), (req, res) => {
+  res.send("OK");
+});
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+## The parts of a limit
+
+| Part     | What it means                                                       | If you leave it out      |
+| -------- | ------------------------------------------------------------------- | ------------------------ |
+| `limit`  | How many requests are allowed                                       | Required                 |
+| `window` | In how much time: `"30s"`, `"1m"`, `"1h"`                           | `"1m"`                   |
+| `key`    | Who a request counts against                                        | The visitor's IP address |
+| `limits` | Several named limits, each with its own `limit`, `window` and `key` | One limit                |
+| `skip`   | A function: `true` means do not count this request                  | Every request counts     |
+| `store`  | Where the counts live                                               | This process's memory    |
+
+The counts live in memory, so they start again from zero when the server restarts, and two copies of your app count apart. To share one count between servers, give `store` a shared store, such as bun-cache's on Redis.
+
+## Next
+
+The limit counts by `req.ip`. [Find the visitor's real IP address in Bun](/common/behind-a-proxy/) makes sure that is the visitor, not your proxy.

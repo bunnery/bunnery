@@ -1,0 +1,164 @@
+---
+title: Generate OpenAPI docs for a Bun API
+navTitle: API docs
+description: Turn the validators on your Bun routes into an OpenAPI document and a docs page people can browse, with bun-common's generateOpenApi and docsRouter.
+---
+
+People who call your API need to know its addresses, what to send and what comes back. In this guide your app writes that down for them: an **OpenAPI document**, the standard JSON description of an API that many tools read, and a page in the browser where people can read it and try each route.
+
+Think of a restaurant menu printed from the kitchen's own recipe cards. When a recipe changes, the next menu changes with it, so the menu never offers a dish the kitchen cannot make.
+
+You need this as soon as someone other than you calls your API, or when you want a typed client made for you. A server only your own web page calls can do without it.
+
+## Where the document comes from
+
+Your routes already check what callers send with validators, as [Validate a request body in Bun with zod](/common/validation/) shows. A validator holds a **schema**, a description of the data a route accepts. bun-common reads those schemas and turns each into JSON Schema, the format OpenAPI uses. So the document says exactly what your code accepts, because it is built from the same schemas.
+
+## 1. Make a project
+
+This guide uses zod to write the schemas.
+
+```sh title="Terminal"
+mkdir docs-demo
+cd docs-demo
+bun init -y
+bun add @kingsleyweb/bun-common zod
+```
+
+## 2. Write the server
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/api-docs/server.ts"
+import { BunHttpAdapter, validate } from "@kingsleyweb/bun-common";
+import { docsRouter, generateOpenApi } from "@kingsleyweb/bun-common/lib/docs";
+import { z } from "zod";
+
+const NewTodo = z.object({
+  title: z.string().min(1),
+  done: z.boolean().default(false),
+});
+const Todo = z.object({
+  id: z.number(),
+  title: z.string(),
+  done: z.boolean(),
+});
+
+const app = new BunHttpAdapter();
+const todos: z.infer<typeof Todo>[] = [];
+
+app
+  .get("/todos", (req, res) => {
+    res.json(todos);
+  })
+  .describe({
+    summary: "List the to-dos",
+    tags: ["To-dos"],
+    responses: { 200: z.array(Todo) },
+  });
+
+app
+  .post(
+    "/todos",
+    validate({ body: NewTodo }, { responses: { 201: Todo } }),
+    (req, res) => {
+      const todo = { id: todos.length + 1, ...req.body };
+      todos.push(todo);
+      res.status(201).json(todo);
+    },
+  )
+  .describe({ summary: "Add a to-do", tags: ["To-dos"] });
+
+const info = { title: "To-do API", version: "1.0.0" };
+
+app.use(
+  "/docs",
+  docsRouter({
+    openapi: () => generateOpenApi(app, info).document,
+    viewer: { openapi: "scalar" },
+  }),
+);
+
+await app.listen(3000);
+console.log(`Docs at ${app.url}/docs`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Docs at http://127.0.0.1:3000/docs
+```
+
+Leave it running.
+
+## 3. Read the document
+
+Create `try.ts`. It downloads the document, lists the routes in it, and prints which fields a new to-do needs:
+
+```ts title="try.ts" from="examples/docs/common/api-docs/try.ts"
+/** The parts of an OpenAPI document this script reads. */
+interface Operation {
+  summary: string;
+  requestBody?: {
+    content: {
+      "application/json": { schema: { required: string[] } };
+    };
+  };
+}
+interface OpenApi {
+  info: { title: string };
+  paths: Record<string, Record<string, Operation>>;
+}
+
+const url = "http://127.0.0.1:3000/docs/openapi.json";
+const document = (await (await fetch(url)).json()) as OpenApi;
+
+console.log(document.info.title);
+for (const [path, item] of Object.entries(document.paths)) {
+  for (const [method, op] of Object.entries(item)) {
+    console.log(method.toUpperCase(), path, op.summary);
+  }
+}
+
+const body = document.paths["/todos"].post.requestBody;
+const { schema } = body!.content["application/json"];
+console.log("A new to-do needs:", schema.required.join(", "));
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+To-do API
+GET /todos List the to-dos
+POST /todos Add a to-do
+A new to-do needs: title
+```
+
+Nobody wrote "title is required" in the docs. It came from `z.string().min(1)` in `NewTodo`, the schema that checks the request. `done` has a default, so callers may leave it out, and the document says so too.
+
+## 4. Open the page
+
+Open `http://127.0.0.1:3000/docs` in your browser. You see both routes, grouped under "To-dos", with their fields and a panel to send a test request.
+
+This step needs a browser, so the check that runs this page does not take it. The page is drawn by Scalar, a viewer that your browser loads from the jsDelivr network, pinned to one version and checked against a fingerprint.
+
+## The lines that matter
+
+- **`validate({ body: NewTodo }, { responses: { 201: Todo } })`** checks the request body, and says what the route answers with status `201`. Both go into the document.
+- **`.describe({ summary, tags })`** adds what a schema cannot say: a one-line summary, and `tags`, the sections a route is listed under. `.describe()` must come straight after the route it describes. A route with no validator, like `GET /todos`, can name its answers here with `responses`.
+- **`generateOpenApi(app, info)`** builds the document from every route registered so far. `info` needs a `title` and a `version`.
+- **`docsRouter({ openapi, viewer })`** serves the document at `/docs/openapi.json`, and the viewer page at `/docs`. Without `viewer`, only the JSON is served.
+
+`openapi` is a function, so the document is built again on each request, and a route you add later still appears. To hide a route, such as a health check, give it `.describe({ hidden: true })`.
+
+**The docs page lets anyone who can open it send requests to your API.** Before you go live, protect it: `docsRouter` takes an `authorize` option, middleware that runs before every docs route, where you can refuse anyone who is not signed in.
+
+## Next
+
+The schemas behind these docs are the ones that check your requests. [Validate a request body in Bun with zod](/common/validation/) shows the rest of what they do.

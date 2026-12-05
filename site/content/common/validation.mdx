@@ -1,0 +1,152 @@
+---
+title: Validate a request body in Bun with zod
+navTitle: Validation
+description: Check every field a caller sends before your route runs, with zod or any Standard Schema library, and get req.body typed for free.
+---
+
+A caller can send anything: a missing title, a number where you wanted text, a page size of "many". Validation checks a request against a description of what you accept, before your code reads it. In this page you add that check to two routes, and see the answers a wrong request gets.
+
+Think of a form at a counter. The clerk reads it before taking it in, and hands it back with every empty box marked. Your route only ever sees forms that were filled in properly.
+
+Validate every route that reads `req.body` or `req.query`. A route that reads nothing from the request needs no schema.
+
+## The parts
+
+- A **schema** describes the data you accept: which fields, of which type, within which limits. This page writes them with [zod](https://zod.dev), a popular schema library.
+- **`validate()`** turns schemas into **middleware**, a function that runs before your route. It checks the request and, if every part passes, lets your route run.
+- bun-common accepts any library that follows [Standard Schema](https://standardschema.dev), a shared format that zod, valibot, arktype and yup all speak. Nothing in this page is specific to zod except the schemas.
+
+## Try it
+
+Make a project with bun-common and zod:
+
+```sh title="Terminal"
+mkdir my-api
+cd my-api
+bun init -y
+bun add @kingsleyweb/bun-common zod
+```
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/validation/server.ts"
+import { BunHttpAdapter, validate } from "@kingsleyweb/bun-common";
+import { z } from "zod";
+
+const NewTodo = z.object({
+  title: z.string().min(1),
+  priority: z.number().int().min(1).max(5).default(3),
+});
+
+const ListQuery = z.object({
+  limit: z.coerce.number().int().min(1).default(10),
+});
+
+const app = new BunHttpAdapter();
+
+app.post(
+  "/todos",
+  validate({ body: NewTodo }, { onFailure: "respond" }),
+  (req, res) => {
+    const { title, priority } = req.body;
+    res.status(201).json({ title, priority });
+  },
+);
+
+app.get(
+  "/todos",
+  validate({ query: ListQuery }, { onFailure: "respond" }),
+  (req, res) => {
+    res.json({ limit: req.query.limit });
+  },
+);
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+Start it, and leave it running:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It sends two requests to each route: one right and one wrong.
+
+```ts title="try.ts" from="examples/docs/common/validation/try.ts"
+const url = "http://127.0.0.1:3000/todos";
+
+interface Answer {
+  issues?: { path: string; message: string }[];
+}
+
+async function show(response: Response) {
+  const answer = (await response.json()) as Answer;
+  if (!answer.issues) {
+    console.log(response.status, JSON.stringify(answer));
+    return;
+  }
+  console.log(response.status, "Validation failed");
+  for (const issue of answer.issues) {
+    console.log(`  ${issue.path}: ${issue.message}`);
+  }
+}
+
+function post(body: unknown) {
+  return fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+await show(await post({ title: "Buy bread" }));
+await show(await post({ title: "", priority: 9 }));
+await show(await fetch(`${url}?limit=5`));
+await show(await fetch(`${url}?limit=many`));
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+201 {"title":"Buy bread","priority":3}
+400 Validation failed
+  title: Too small: expected string to have >=1 characters
+  priority: Too big: expected number to be <=5
+200 {"limit":5}
+400 Validation failed
+  limit: Invalid input: expected number, received NaN
+```
+
+The first request had no `priority`, so the schema filled in its default, `3`. The second broke two rules, and the answer lists both at once, so the caller can fix everything in one go. Your route never ran for either wrong request.
+
+## What the code does
+
+- **`validate({ body: NewTodo }, …)`** sits between the path and your route, in the same `app.post(…)` call. It checks `req.body` against `NewTodo`. The other parts you can check are `params`, `query`, `headers`, `cookies` and `signedCookies`.
+- **`onFailure: "respond"`** answers a failed request at once, with status `400` and the list of issues. Leave it out and the failure goes to your error handler instead, as an error your code can answer in its own words: [Handle errors in a Bun API](/common/errors/) shows how.
+- **The schema's output replaces the request's data.** In your route, `req.body.priority` is always a number from 1 to 5, and your editor knows it: `req.body` is typed from the schema.
+
+## Values in the address are always text
+
+Everything after `?` in an address arrives as text: `?limit=5` gives the string `"5"`, not the number `5`. A plain `z.number()` refuses it. `z.coerce.number()` first turns the text into a number, then checks it. That is why `limit=many` fails with `received NaN`: "many" is not a number. The same goes for values in the path, such as the `42` in `/todos/42`.
+
+## Fields you did not ask for are dropped
+
+zod's `z.object()` removes any field the schema does not name, and says nothing. A caller who sends `{ "title": "Buy bread", "admin": true }` reaches your route as `{ title: "Buy bread", priority: 3 }`. That keeps unwanted data out, but a field you forgot to add to the schema looks like one the caller never sent.
+
+To hear about such fields, or refuse them, pass `unknownKeys`:
+
+- `unknownKeys: "warn"` logs the fields the schema dropped;
+- `unknownKeys: "reject"` fails the request with an `Unrecognized key` issue for each one.
+
+## Next
+
+[Upload files to a Bun server](/common/uploads/) checks a different kind of body: files sent from a form.

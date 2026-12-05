@@ -1,0 +1,90 @@
+---
+title: Enable CORS in Bun for one website
+navTitle: Enable CORS
+description: Let a website on another address call your Bun API from the browser, and keep every other website out, with bun-common's CORS settings.
+---
+
+A browser protects its users: a page from one website may not read answers from another website unless that website says it may. The rule is called **CORS**, short for Cross-Origin Resource Sharing. An **origin** is the start of a web address: its scheme, name and port, such as `https://shop.example.com`.
+
+You need this recipe when your shop's pages live at one origin and your API at another, and the browser shows an error such as "blocked by CORS policy".
+
+## Make the project
+
+```sh title="Terminal"
+mkdir my-api
+cd my-api
+bun init -y
+bun add @kingsleyweb/bun-common
+```
+
+## Allow one website
+
+Save this as `server.ts`. It allows the shop's website, then asks for prices twice: once from the shop and once from a site it does not know.
+
+```ts title="server.ts" from="examples/docs/common/how-to/enable-cors/server.ts"
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+
+const app = new BunHttpAdapter();
+
+app.enableCors({
+  origin: ["https://shop.example.com"],
+});
+
+app.get("/prices", (req, res) => {
+  res.json({ bread: 2.5 });
+});
+
+async function askFrom(origin: string) {
+  const answer = await app.fetch("/prices", {
+    headers: { Origin: origin },
+  });
+  const allowed = answer.headers.get("Access-Control-Allow-Origin");
+  console.log(`From ${origin}: allowed ${allowed}`);
+}
+
+const preflight = await app.fetch("/prices", {
+  method: "OPTIONS",
+  headers: {
+    Origin: "https://shop.example.com",
+    "Access-Control-Request-Method": "GET",
+  },
+});
+console.log("Preflight:", preflight.status);
+
+await askFrom("https://shop.example.com");
+await askFrom("https://other.example.net");
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Preflight: 204
+From https://shop.example.com: allowed https://shop.example.com
+From https://other.example.net: allowed null
+```
+
+Three things happened:
+
+- **The preflight.** Before some requests, the browser first sends an `OPTIONS` request, called a **preflight**, to ask what is allowed. `app.enableCors()` answers it with `204`, "yes, and nothing more to say".
+- **The shop's request** got the header `Access-Control-Allow-Origin` with its own origin, so the browser lets the shop's page read the answer.
+- **The other site's request** got no such header (`null`). The browser hides the answer from that page.
+
+Your server still answered both. CORS is enforced by the browser, not by your server, so it does not stop a program or another server from calling your API. To refuse callers, check who they are in a [middleware](/common/middleware/).
+
+## Allow several, or any
+
+The `origin` setting takes several forms:
+
+| `origin`                                     | Who may read the answers                            |
+| -------------------------------------------- | --------------------------------------------------- |
+| `["https://a.example", "https://b.example"]` | Exactly those origins                               |
+| `/\.example\.com$/`                          | Every origin that matches the pattern               |
+| `"*"`                                        | Every website. The default, so only for public data |
+
+To send cookies with cross-origin requests, add `credentials: true`, and list the origins: browsers refuse `"*"` together with cookies.
+
+## Next
+
+[Middleware in Bun, the Express way](/common/middleware/) shows where `enableCors` fits among the other functions that run before your routes.
