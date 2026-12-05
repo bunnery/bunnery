@@ -788,6 +788,7 @@ summary::after {
   letter-spacing: -0.01em;
 }
 .frame .prose > p:first-child,
+.page .prose > p:first-child,
 .lede {
   font-size: clamp(1.2rem, 1.1rem + 0.5vw, 1.4rem);
   font-weight: 500;
@@ -962,6 +963,10 @@ td {
 }
 th {
   border-bottom: 2px solid var(--ink);
+}
+/* A package name in a cell ("bun-common") never breaks at its hyphen. */
+td a {
+  white-space: nowrap;
 }
 
 /* ── The footer: the second colour block ──────────────────────────────── */
@@ -1149,6 +1154,14 @@ th {
   .narrow {
     display: block;
   }
+  .diagram.narrow {
+    overflow-x: auto;
+  }
+  /* The drawing sets max-width: 100% inline; at a phone's width a wide one
+     would shrink its words too small to read. */
+  .diagram.narrow svg {
+    max-width: none !important;
+  }
   table,
   tbody,
   tr,
@@ -1181,6 +1194,9 @@ th {
   }
   td > div {
     min-width: 0;
+  }
+  td a {
+    white-space: normal;
   }
   tr code {
     background: var(--paper) !important;

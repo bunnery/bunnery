@@ -1,0 +1,189 @@
+---
+title: Manage security for many Bun services
+navTitle: Control plane
+description: The bun-security control plane keeps every service's policy in one place, with drafts, signed versions, approvals, an audit log and a dashboard.
+---
+
+So far each server has carried its policy in its own code. Changing a rule meant changing the code and starting the server again. With five services and a team, that gets slow and risky. The control plane is a separate server that holds every service's policy. You change a rule there, a second person can approve it, and every service picks it up within seconds. In this guide you start a control plane and publish a policy through it.
+
+Think of a head office that writes the rules for every branch. The branches do not write their own; they receive the latest rulebook, signed, so they know it really came from head office.
+
+## When you need it
+
+You need it when several services or several people look after security: one place to see and change every rule, a record of who changed what, and a second person to approve a dangerous change.
+
+You do not need it for one app. Keep the policy in your code, as on every other page here. That is simpler, and your code review already records who changed what.
+
+## How it fits together
+
+```mermaid
+flowchart LR
+  P[You, or the dashboard] --> C[Control plane]
+  C --> S[(Store)]
+  C -- signed policy --> A[Service: shop]
+  C -- signed policy --> B[Service: accounts]
+```
+
+- **The control plane** is an API: addresses that programs, and the dashboard, call to read and change policies.
+- **The store** is where it keeps them: a SQLite file on one machine, or Postgres for several.
+- **Each service** receives its policy as a **bundle**: the policy, signed with a key only the control plane holds. A service refuses a bundle whose signature does not match, so nobody can slip in a forged rule.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir control-app
+cd control-app
+bun init -y
+bun add @kingsleyweb/bun-security
+```
+
+## 2. Start the control plane
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/security/control-plane/server.ts"
+import { generateKeyPairSync } from "node:crypto";
+import {
+  createSecurityApi,
+  fileCheckpointSink,
+  secureAdmin,
+} from "@kingsleyweb/bun-security/control";
+import { sqliteStore } from "@kingsleyweb/bun-security/store";
+
+// A new signing key. Keep real ones in your secret store.
+const newKey = () => generateKeyPairSync("ed25519").privateKey;
+
+const api = createSecurityApi({
+  store: sqliteStore({ path: "security.sqlite" }),
+  // Who is calling. Your app's own sign-in goes here.
+  authenticate: (req) =>
+    req.request.headers.get("authorization") === "Bearer ada-token"
+      ? { id: "ada", name: "Ada" }
+      : null,
+  owners: ["ada"],
+  // For this guide only: publish without a second factor.
+  allowWithoutStepUp: true,
+  signing: { keyId: "bundles-1", privateKey: newKey() },
+  audit: {
+    signing: { keyId: "audit-1", privateKey: newKey() },
+    sinks: [fileCheckpointSink("checkpoints.jsonl")],
+  },
+  bans: { secret: "replace-me-with-32-random-characters" },
+});
+
+const admin = await secureAdmin({ port: 3000, api });
+
+console.log(`Control plane on ${admin.url}`);
+```
+
+- **`store`** keeps the policies in `security.sqlite`, a file next to `server.ts`.
+- **`authenticate`** says who is calling. It gets each request and returns the person, or `null` for nobody. Here one token stands for Ada. Your app's own sign-in goes there; [bun-auth](https://github.com/kingsloob1/bun-node/tree/develop/packages/bun-auth#readme) provides one.
+- **`owners`** names who may do everything at first. Owners give everyone else their roles.
+- **`signing`** is the key that signs bundles. **`audit`** has a second key, which signs the log of every change, and `checkpoints.jsonl`, a copy of that log's progress kept outside the store.
+- **`secureAdmin`** starts the server on `127.0.0.1`, your own computer only. A control plane must never face the internet.
+
+`allowWithoutStepUp: true` lets this guide publish without a second factor, such as a code from an authenticator app. Leave it out on a real server.
+
+Start it, and leave it running:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Control plane on http://127.0.0.1:3000
+```
+
+## 3. Publish a policy
+
+Create `try.ts`. It does what the dashboard would: names a service called `shop`, writes a draft, publishes it, and reads the bundle `shop` will receive.
+
+```ts title="try.ts" from="examples/docs/security/control-plane/try.ts"
+const api = "http://127.0.0.1:3000/security/api";
+const headers = {
+  Authorization: "Bearer ada-token",
+  "Content-Type": "application/json",
+  "X-Bun-Security-Csrf": "1",
+};
+
+// What the answers this script reads hold.
+interface Published {
+  version: { number: number };
+}
+interface Bundle {
+  effective: { lists: { ip: string }[] };
+}
+
+async function call(method: string, path: string, body: object) {
+  const response = await fetch(api + path, {
+    method,
+    headers,
+    body: JSON.stringify(body),
+  });
+  console.log(`${method} ${path}: ${response.status}`);
+  return response.json();
+}
+
+// 1. Name a service.
+await call("POST", "/services", { id: "shop", name: "Shop" });
+
+// 2. Write a draft policy for every service.
+await call("PUT", "/policies/global/draft", {
+  policy: {
+    lists: [{ ip: "203.0.113.0/24", action: "block" }],
+  },
+  revision: null,
+});
+
+// 3. Publish it.
+const { version } = (await call("POST", "/policies/global/publish", {
+  expectedHead: null,
+  message: "Block a scanner",
+})) as Published;
+console.log(`Published version ${version.number}`);
+
+// 4. Read the signed policy the shop service will get.
+const answer = await fetch(`${api}/services/shop/bundle`, {
+  headers,
+});
+const bundle = (await answer.json()) as Bundle;
+const blocked = bundle.effective.lists[0].ip;
+console.log(`shop's signed policy blocks ${blocked}`);
+```
+
+Every change sends the header `X-Bun-Security-Csrf`. A browser on another website cannot add it, so no other website can make changes in your name.
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+POST /services: 201
+PUT /policies/global/draft: 200
+POST /policies/global/publish: 200
+Published version 1
+shop's signed policy blocks 203.0.113.0/24
+```
+
+The policy was written for `global`, which covers every service, so `shop` received it. `try.ts` works once. A second run gets `409`, which means "conflict": `shop` already exists, and version 1 is no longer the newest. To start again, stop the server, delete `security.sqlite` and `checkpoints.jsonl`, and start it once more.
+
+## What else it does
+
+- **Drafts and versions.** A change is a draft until it is published. Every published version is kept, and you can roll back to any of them.
+- **Groups.** A policy can be written for every service, for a group of services, or for one. A service's policy is all three, merged.
+- **Approvals.** With `approvals: "two-person"`, a dangerous change, such as a new allow entry, waits until a second person approves it.
+- **The audit log** records every change, who made it, and from where, in a chain that shows if anyone edits it afterwards.
+- **Agents** carry bundles to services on other machines. A service runs `connectAgent`, and keeps its last policy if the control plane is down.
+- **The dashboard** is a ready-made page for all of it, in [bun-ui](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-ui/guides/security.md).
+
+## Before you go live
+
+1. **Keep the signing keys.** This guide makes new ones on every start. Make them once with `openssl genpkey -algorithm ed25519`, keep them in your secret store, and load them when the server starts.
+2. **Use your real sign-in** in `authenticate`, and a `stepUp` check for a second factor.
+3. **Keep it private.** `secureAdmin` refuses a public address unless you ask for one, with a proxy or client certificates in front.
+
+## Next
+
+You have seen every idea. [Limit login attempts in Bun](/security/quick-start/) is the quick start, if you skipped it.

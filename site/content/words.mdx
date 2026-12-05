@@ -1,0 +1,124 @@
+---
+title: Server and security words explained for beginners
+heading: Every word the guides use
+navTitle: Words
+description: Every term the bun-node guides use, from proxy and rate limit to middleware and control plane, explained in one plain sentence each.
+---
+
+The guides explain each new word where it first appears. This page has them all, in alphabetical order, one sentence each. Search it with your browser's Find (Ctrl+F, or Cmd+F on a Mac).
+
+## Requests and servers
+
+| Word                 | What it means                                                                                                                                             |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| API                  | A set of addresses on a server that programs call, rather than people in a browser.                                                                       |
+| API key              | A long secret string a program sends with each request to an API, to say whose program it is.                                                             |
+| Body                 | The data a request or a response carries after its headers, such as JSON, a form or a file.                                                               |
+| `Bun.serve`          | Bun's own web server: you give it a function, and it calls the function for each request.                                                                 |
+| Compression          | Making an answer smaller before sending it, with an encoding such as gzip or Brotli that the browser unpacks.                                             |
+| Cookie               | A small value the browser stores and sends back with every request to your server.                                                                        |
+| CORS                 | The browser's rule that a page from one website may read another's answers only when that website allows it.                                              |
+| Endpoint             | One address of an API, together with its method, such as `POST /login`.                                                                                   |
+| Environment variable | A setting your program reads from outside its code, such as `Bun.env.SECRET`, so secrets stay out of your files.                                          |
+| Error handler        | A middleware with four parameters that receives the errors your routes throw.                                                                             |
+| Header               | A named line of extra information sent with a request or a response, such as `User-Agent: Mozilla/5.0`.                                                   |
+| Host                 | A company or a machine that runs your app on the internet for you.                                                                                        |
+| IP address           | The number that identifies a connection on the internet, such as `203.0.113.5`.                                                                           |
+| JSON                 | A way of writing data as text, with `{ "name": "value" }` pairs, that every language can read.                                                            |
+| Load balancer        | A server that shares incoming requests between several copies of your app.                                                                                |
+| Log level            | How much a log record matters, from `trace` to `fatal`.                                                                                                   |
+| Method               | The kind of request: `GET` reads, `POST` sends data in, `PUT` replaces, `DELETE` removes.                                                                 |
+| Middleware           | A function that runs before your routes and either passes the request on with `next()` or answers it, such as a check that someone is signed in.          |
+| MIME type            | The label that says what kind of file something is, such as `image/png`.                                                                                  |
+| Multipart            | The format a browser uses to send a form with files, one part for each field.                                                                             |
+| OpenAPI document     | The standard JSON description of an API's routes, inputs and answers.                                                                                     |
+| Origin               | The start of a web address, its scheme, name and port, such as `https://shop.example.com`.                                                                |
+| Parameter            | A part of a path that changes, written `:id`, whose value lands in `req.params`.                                                                          |
+| Path                 | The part of an address after the server's name, such as `/books/42`.                                                                                      |
+| Port                 | The number that tells a computer which program a connection is for, such as `3000`.                                                                       |
+| Preflight            | The `OPTIONS` request a browser sends first, to ask what a cross-origin request may do.                                                                   |
+| Process              | One running copy of a program. A busy app often runs several.                                                                                             |
+| Proxy                | A server that takes each request and passes it on to your app, such as nginx or Cloudflare.                                                               |
+| Query string         | The part of an address after `?`, such as `page=2` in `/search?page=2`, read as an object from `req.query`. Each `name=value` in it is a query parameter. |
+| Range of addresses   | Many IP addresses written as one, such as `203.0.113.0/24`, which means every address starting `203.0.113.`.                                              |
+| Request              | What a browser or a program sends to your server: a method, a path, headers and sometimes a body.                                                         |
+| Response             | What your server sends back: a status code, headers and usually a body.                                                                                   |
+| Route                | The code that answers one kind of request, a method together with a path.                                                                                 |
+| Schema               | A description of the data you accept: which fields, of which type, within which limits.                                                                   |
+| Server-sent events   | One long response that stays open, so the server can send events whenever something happens.                                                              |
+| Standard Schema      | A shared format that zod, valibot, arktype and yup follow, so bun-common accepts any of them.                                                             |
+| Static file          | A file the server sends as it is, such as an HTML page or a picture.                                                                                      |
+| Status code          | The number at the start of a response that says how it went, such as `200`, `404` or `500`.                                                               |
+| Terminal             | The window where you type commands, such as `bun server.ts`.                                                                                              |
+| `User-Agent`         | The header where a browser or a program says what it is. Anyone can write anything in it.                                                                 |
+| Validation           | Checking a request's data against a description of what you accept, before your code reads it.                                                            |
+| WebSocket            | A connection that stays open, so the browser and the server can each send messages at any time.                                                           |
+| `X-Forwarded-For`    | The header in which a proxy writes the IP address of the visitor it passes on.                                                                            |
+
+## Status codes you will meet
+
+| Code                      | What it means                                                                   |
+| ------------------------- | ------------------------------------------------------------------------------- |
+| `200 OK`                  | It worked.                                                                      |
+| `401 Unauthorized`        | You are not signed in, or the sign-in failed.                                   |
+| `403 Forbidden`           | You may not do this. bun-security answers it for a block, a ban or a challenge. |
+| `404 Not Found`           | There is nothing at this address.                                               |
+| `409 Conflict`            | The change clashes with something that changed first.                           |
+| `429 Too Many Requests`   | You are asking too often. Wait the seconds the `Retry-After` header names.      |
+| `503 Service Unavailable` | The server is too busy, or something it needs is down. Try again shortly.       |
+
+## Security
+
+| Word          | What it means                                                                                                                |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Agent         | A small program beside a service that fetches its newest policy from the control plane.                                      |
+| Allow list    | Addresses or accounts that are always let in, even past limits.                                                              |
+| Audit log     | A record of every change to the security rules: who made it, when, and from where.                                           |
+| Ban           | A refusal of every request from one visitor, account or key, until it ends.                                                  |
+| Block list    | Addresses, ranges, accounts or countries that are always refused.                                                            |
+| Bundle        | A service's policy, signed by the control plane, so the service can tell it was not forged.                                  |
+| CAPTCHA       | A puzzle made for people, such as "tick this box", that programs find hard.                                                  |
+| Challenge     | A request to prove a person is there before the visitor goes on.                                                             |
+| Clearance     | The pass a visitor gets for answering a challenge, valid for 30 minutes.                                                     |
+| Control plane | A separate server that holds every service's security policy, in one place.                                                  |
+| Counted rule  | A rule that counts an event, such as a wrong password, and bans the visitor at a threshold.                                  |
+| Crawler       | A program a search engine sends to read every page of a site, such as Googlebot.                                             |
+| Device cookie | A signed note bun-security gives a browser after a good sign-in, so its owner is never locked out by someone else's guesses. |
+| DNS           | The internet's phone book, which turns names into IP addresses and back.                                                     |
+| Draft         | A policy change that is saved but not yet in force.                                                                          |
+| Dry run       | Running a rule so that it records what it would do, and refuses nobody.                                                      |
+| Facts         | What bun-security reads from a request: its address, path, headers and who is calling.                                       |
+| Guard         | What `createSecurity` makes: the part of bun-security that decides each request.                                             |
+| Internal list | Your own computer and private network, which bun-security never blocks by address.                                           |
+| Policy        | The list of rules bun-security follows, written as plain data.                                                               |
+| Profile       | A name you give a route, such as `"login"`, that turns on the defences for that kind of route.                               |
+| Proof of work | A challenge a computer solves by trying many numbers, which costs a person nothing and a bot farm a lot.                     |
+| Rate limit    | How often one visitor may do something, such as three logins a minute.                                                       |
+| Request rule  | A rule that refuses a request by what it asks for, such as its path or a header.                                             |
+| Secret        | A long random string your server keeps private, used to sign or scramble data.                                               |
+| Signal        | A message your code sends to bun-security that something happened, such as a wrong password.                                 |
+| Spoofed       | Pretending to be someone else, such as a program that claims to be Googlebot.                                                |
+| Step-up       | Asking someone who is already signed in for a second factor, such as a code from an app, before a risky action.              |
+| Store         | A database that several processes share, so they keep one count and one list of bans.                                        |
+| Visitor       | Whoever sends a request: a person's browser or a program.                                                                    |
+| Window        | The stretch of time a limit counts in, such as `"1m"` for one minute.                                                        |
+
+## Background jobs
+
+| Word              | What it means                                                                                                      |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Backoff           | How long to wait before trying a failed job again.                                                                 |
+| Cron              | Five fields (minute, hour, day, month, weekday) that describe a timetable, such as `0 3 * * *` for 3 am every day. |
+| Dead-letter queue | A queue that keeps the jobs that ran out of tries, so you can look at them later.                                  |
+| Demand            | How many jobs a worker could start right now.                                                                      |
+| Driver            | Where the jobs are stored: memory, files, SQLite, Postgres, MySQL, Redis or MongoDB.                               |
+| Flow              | A parent job that runs only after its child jobs finish.                                                           |
+| Job               | One piece of work, with a name and its data, stored until a worker does it.                                        |
+| Mutation          | A management API call that changes something, rather than only reading.                                            |
+| Namespace         | A name for your whole app, so two apps sharing one database never see each other's jobs.                           |
+| Notifier          | A listener for what happens to jobs, including in other programs.                                                  |
+| Outstanding       | How many jobs are not finished yet, the ones running included.                                                     |
+| Queue             | A named list of jobs waiting to be done.                                                                           |
+| Repeat (series)   | A job added once that comes back on a timetable.                                                                   |
+| Runner            | Runs a whole script file on a timetable or when asked, with no queue.                                              |
+| Worker            | A program that takes jobs off a queue and runs them.                                                               |

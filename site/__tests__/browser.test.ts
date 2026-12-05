@@ -276,28 +276,37 @@ describe.skipIf(!chromePath)("in Chrome", () => {
       await says("Search did not load");
       offline = false;
       await run(view, `$(".found ul button").click()`);
-      await says("1 page");
-      await look("zebra");
-      await says("Nothing matches “zebra”");
+      // Counts follow the content, so only the shape is checked here.
+      await says("page");
+      // Pagefind matches an indexed word that starts the query's word, so
+      // random letters are not safe ("qxjvwzk" found "q:"); a long real word
+      // no guide uses is.
+      await look("xylophonist");
+      await says("Nothing matches “xylophonist”");
       await look("password attempts");
       await says("page");
       await run(
         view,
         `await until(() => $(".found li a")); $("#find").focus()`,
       );
+      // Which page ranks first follows the content; the keys do not.
+      const first = await run<string>(
+        view,
+        `return $(".found li a").getAttribute("href")`,
+      );
       await view.press("ArrowDown");
       expect(
-        await run<string>(
+        await run<boolean>(
           view,
-          `return document.activeElement.querySelector("strong").textContent`,
+          `return document.activeElement === $(".found li a")`,
         ),
-      ).toBe("Limit login attempts in Bun");
+      ).toBe(true);
       await view.press("Escape");
       await run(view, `await until(() => !$(".found").checkVisibility())`);
       await run(view, `$("#find").focus()`);
       const next = new Promise<string>((done) => (view.onNavigated = done));
       await view.press("Enter");
-      expect(await next).toEndWith("/security/quick-start/");
+      expect(await next).toEndWith(first);
     });
   }, 30_000);
 
@@ -305,11 +314,14 @@ describe.skipIf(!chromePath)("in Chrome", () => {
     await visit("/search/?q=password", 390, async (view) => {
       await run(
         view,
-        `await until(() => $(".found p")?.textContent === "1 page")`,
+        `await until(() => /^\\d+ pages?$/.test($(".found p")?.textContent ?? ""))`,
       );
       expect(
-        await run<string>(view, `return $(".found li strong").textContent`),
-      ).toBe("Limit login attempts in Bun");
+        await run<string[]>(
+          view,
+          `return [...document.querySelectorAll(".found li strong")].map((s) => s.textContent)`,
+        ),
+      ).toContain("Limit login attempts in Bun");
       expect(await run<string>(view, `return $("#q").value`)).toBe("password");
     });
   });

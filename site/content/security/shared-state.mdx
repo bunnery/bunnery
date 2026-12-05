@@ -1,0 +1,144 @@
+---
+title: Share rate limits and bans between servers
+navTitle: Shared state
+description: Run several copies of your Bun app and keep one count. bun-security shares its limits, bans and scores through Redis, Postgres, MySQL, MongoDB or SQLite.
+---
+
+A busy app runs as several copies, called processes, often on several machines. Each copy of bun-security counts in its own memory. With three copies and a limit of 10 logins a minute, an attacker whose requests are shared out between them gets 30. In this guide two servers share one count through a database file, and a visitor is refused after three visits in total.
+
+Think of a chain of shops with one list of barred customers. A customer barred in one branch is barred in every branch, because they all read the same list.
+
+## When you need it
+
+You need it when your app runs as more than one process: several machines behind a load balancer, or a host that starts copies of your app as traffic grows.
+
+You do not need it for one process. Memory is faster, and there is nothing to share.
+
+## What is shared
+
+- **Limits** are counted in the store, so the count is exact across every process.
+- **Bans** are written to the store and copied into each process's memory. A ban made by one process reaches the others within a few seconds.
+- **Offence scores** are added up across processes.
+
+The store is a database that bun-cache, another bun-node package, can talk to: Redis, Postgres, MySQL, MariaDB, MongoDB, or one SQLite file on a single machine.
+
+## 1. Make a project
+
+This guide also installs bun-cache:
+
+```sh title="Terminal"
+mkdir shared-app
+cd shared-app
+bun init -y
+bun add @kingsleyweb/bun-security @kingsleyweb/bun-cache
+```
+
+## 2. Start two servers on one store
+
+In real life each server is its own process. Here both run in one file, so you can see them side by side. They share nothing but the file `security.sqlite`. Create `servers.ts`:
+
+```ts title="servers.ts" from="examples/docs/security/shared-state/servers.ts"
+import { createCache, sqliteDriver } from "@kingsleyweb/bun-cache";
+import { createSecurity } from "@kingsleyweb/bun-security";
+import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { cacheStore } from "@kingsleyweb/bun-security/stores";
+
+async function startServer(name: string) {
+  const cache = createCache({
+    driver: sqliteDriver({ path: "security.sqlite" }),
+  });
+  const security = createSecurity({
+    policy: {
+      internal: false,
+      limits: [{ id: "visits", limit: 3, window: "1m" }],
+    },
+    store: cacheStore(cache),
+    secret: "replace-me-with-32-random-characters",
+  });
+  await security.ready();
+  const hello = () => new Response(`Server ${name} says hi`);
+  return Bun.serve({
+    port: 0,
+    fetch: withSecurity(security, hello),
+  });
+}
+
+const a = await startServer("A");
+const b = await startServer("B");
+const servers = [a, b];
+
+for (let visit = 1; visit <= 6; visit++) {
+  const server = servers[(visit - 1) % 2];
+  const response = await fetch(server.url);
+  const answer = response.ok
+    ? await response.text()
+    : `${response.status} ${response.statusText}`;
+  console.log(`Visit ${visit}: ${answer}`);
+}
+
+for (const server of servers) await server.stop();
+```
+
+- **`createCache`** with **`sqliteDriver`** opens the database file. Each server opens it on its own, as two processes would.
+- **`cacheStore(cache)`** turns the cache into a store bun-security can count in.
+- **`secret`** must be the same on every process. bun-security scrambles usernames and keys with it before it stores them, and each process must scramble them alike.
+- **`security.ready()`** waits until the bans already in the store are loaded, so the first request is checked against them.
+
+The visits alternate between server A and server B. Run it:
+
+```sh title="Terminal"
+bun servers.ts
+```
+
+```text title="You should see"
+Visit 1: Server A says hi
+Visit 2: Server B says hi
+Visit 3: Server A says hi
+Visit 4: 429 Too Many Requests
+Visit 5: 429 Too Many Requests
+Visit 6: 429 Too Many Requests
+```
+
+The limit is three visits a minute, and three got in, between two servers. Without the store, each server would have let three in: six in all.
+
+## Use Redis on a real server
+
+SQLite works for processes on one machine. For several machines, use a database they can all reach. With Redis, only the driver changes:
+
+```ts title="store.ts" from="examples/docs/security/shared-state/redis.ts"
+import { createCache, redisDriver } from "@kingsleyweb/bun-cache";
+import { createSecurity } from "@kingsleyweb/bun-security";
+import { cacheStore } from "@kingsleyweb/bun-security/stores";
+
+const cache = createCache({
+  driver: redisDriver({ url: Bun.env.REDIS_URL }),
+});
+
+export const security = createSecurity({
+  policy: {
+    limits: [{ id: "visits", limit: 3, window: "1m" }],
+  },
+  store: cacheStore(cache),
+  secret: Bun.env.SECURITY_SECRET,
+});
+
+await security.ready();
+```
+
+`REDIS_URL` holds your Redis server's address, such as `redis://localhost:6379`.
+
+## When the store is down
+
+bun-security never waits long for the store. Each call has 50 milliseconds, and after 5 failures in a row it stops asking for 30 seconds. Meanwhile each limit does what its `onStoreError` says:
+
+| `onStoreError`          | While the store is down                           |
+| ----------------------- | ------------------------------------------------- |
+| `"local"` (the default) | Counts in this process, at its share of the limit |
+| `"open"`                | Lets requests through                             |
+| `"closed"`              | Refuses them with `503`. For limits only          |
+
+Bans keep working, because each process holds them in memory.
+
+## Next
+
+With many services, editing each one's policy by hand gets hard. [Manage security for many Bun services](/security/control-plane/) introduces the control plane.

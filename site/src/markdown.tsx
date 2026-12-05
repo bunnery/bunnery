@@ -193,8 +193,11 @@ const Diagram = ({ wide, narrow }: { wide: string; narrow: string }) => (
       className="diagram wide"
       dangerouslySetInnerHTML={{ __html: wide }}
     />
+    {/* A drawing wider than a phone scrolls in its box rather than shrink
+        past reading; the box takes focus so a keyboard can scroll it. */}
     <div
       className="diagram narrow"
+      tabIndex={0}
       dangerouslySetInnerHTML={{ __html: narrow }}
     />
   </>

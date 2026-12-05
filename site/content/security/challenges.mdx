@@ -1,0 +1,205 @@
+---
+title: Add a CAPTCHA or proof of work to Bun
+navTitle: Challenges
+description: Ask a suspicious visitor to prove they are a person, with a built-in proof of work, Cloudflare Turnstile or hCaptcha, and a pass that lasts 30 minutes.
+---
+
+Refusing a suspicious visitor is harsh when they might be a real person. A challenge asks them to prove it first. A person's browser solves it in a moment and carries on; a program sending thousands of requests has to solve it every time. In this guide you put a challenge on a sign-up page, solve it from a script, and use the pass it gives you.
+
+Think of a nightclub that stamps your hand at the door. You show your ID once, and for the rest of the night the stamp lets you back in.
+
+## When you need it
+
+Use a challenge where you are not sure: a sign-up form that bots fill in, a login after many failures, or a visitor whose requests look automated.
+
+You do not need one where you are sure. Block what is certainly an attack, with a [request rule](/security/request-rules/) or a [ban](/security/bans/). A challenge never stops a determined attacker. It makes each request cost them something.
+
+## How a challenge works
+
+```mermaid
+sequenceDiagram
+  participant V as Visitor
+  participant S as Your server
+  V->>S: POST /signup
+  S-->>V: 403, solve this puzzle
+  V->>S: The answer
+  S-->>V: A pass, for 30 minutes
+  V->>S: POST /signup, with the pass
+  S-->>V: 200, signed up
+```
+
+A browser sees a small page that solves the puzzle by itself, then goes back where it was going. A program, such as a mobile app, gets the puzzle as JSON and sends its answer back.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir challenge-app
+cd challenge-app
+bun init -y
+bun add @kingsleyweb/bun-security
+```
+
+## 2. Write the server
+
+Create `server.ts`. A request rule challenges every request to `/signup`:
+
+```ts title="server.ts" from="examples/docs/security/challenges/server.ts"
+import { createSecurity } from "@kingsleyweb/bun-security";
+import { challenges, powChallenge } from "@kingsleyweb/bun-security/challenge";
+import { withSecurity } from "@kingsleyweb/bun-security/serve";
+
+const security = createSecurity({
+  policy: {
+    requestRules: {
+      rules: [
+        {
+          id: "prove-it-on-signup",
+          when: { path: { prefix: "/signup" } },
+          action: "challenge",
+        },
+      ],
+    },
+  },
+  challenge: challenges({
+    provider: powChallenge({
+      secret: "replace-me-with-32-random-characters",
+    }),
+    secret: "replace-me-with-32-other-characters",
+  }),
+});
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, () => new Response("Signed up!")),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+- **`action: "challenge"`** asks for proof instead of refusing. Any rule can say it: a list entry, a request rule, or a counted rule.
+- **`challenges()`** is how the challenge is answered. Without it, every challenge is a plain refusal.
+- **`powChallenge`** is the puzzle: proof of work, a search that takes a computer a moment to finish. It needs no outside service.
+- **The two secrets** sign the puzzles and the passes, so nobody can forge one. Each must be at least 32 characters.
+
+Start it, and leave it running:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Solve the challenge
+
+Create `try.ts`. It does what a mobile app would: ask, solve the puzzle, then ask again with the pass.
+
+```ts title="try.ts" from="examples/docs/security/challenges/try.ts"
+import { solvePowChallenge } from "@kingsleyweb/bun-security/challenge";
+import type { PowChallengeData } from "@kingsleyweb/bun-security/challenge";
+
+// What the server's answers hold.
+interface Problem {
+  code: string;
+  challenge: { path: string; data: PowChallengeData };
+}
+interface Pass {
+  clearance: string;
+  header: string;
+}
+
+const url = "http://localhost:3000";
+const json = { "Content-Type": "application/json" };
+
+// 1. Ask without proof.
+const first = await fetch(`${url}/signup`, { method: "POST" });
+const problem = (await first.json()) as Problem;
+console.log(`First try: ${first.status} ${problem.code}`);
+
+// 2. Solve the puzzle, and send the answer.
+const { data } = problem.challenge;
+const answered = await fetch(url + problem.challenge.path, {
+  method: "POST",
+  headers: json,
+  body: JSON.stringify({ answer: solvePowChallenge(data) }),
+});
+const { clearance, header } = (await answered.json()) as Pass;
+console.log(`Answer: ${answered.status}, a pass in ${header}`);
+
+// 3. Ask again, with the pass.
+const second = await fetch(`${url}/signup`, {
+  method: "POST",
+  headers: { [header]: clearance },
+});
+console.log(`Second try: ${second.status} ${await second.text()}`);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+First try: 403 challenge_required
+Answer: 200, a pass in x-security-clearance
+Second try: 200 Signed up!
+```
+
+The first answer was `403` with the code `challenge_required` and the puzzle. `solvePowChallenge` solved it. The server checked the answer and gave back a pass, called a clearance, to send in the `x-security-clearance` header. With it, the sign-up went through.
+
+A browser gets the same pass as a cookie, so it needs no code from you.
+
+## What a pass does, and does not
+
+- **It lasts 30 minutes**, and works only from the same network and the same browser.
+- **It passes challenges, never blocks.** A banned visitor, or one on a block list, is still refused.
+- **Each answer works once.** A program cannot solve one puzzle and share the answer.
+
+## Use a CAPTCHA instead
+
+A CAPTCHA is a puzzle made for people, such as "tick this box". bun-security works with two services that provide one: Cloudflare Turnstile and hCaptcha. Each gives you two keys in its dashboard: a site key, which the page shows, and a secret, which only your server knows. Swap the provider, and read the keys from environment variables:
+
+```ts title="server.ts" from="examples/docs/security/challenges/turnstile.ts"
+import { createSecurity } from "@kingsleyweb/bun-security";
+import { challenges, turnstile } from "@kingsleyweb/bun-security/challenge";
+import { withSecurity } from "@kingsleyweb/bun-security/serve";
+
+const security = createSecurity({
+  policy: {
+    requestRules: {
+      rules: [
+        {
+          id: "prove-it-on-signup",
+          when: { path: { prefix: "/signup" } },
+          action: "challenge",
+        },
+      ],
+    },
+  },
+  challenge: challenges({
+    provider: turnstile({
+      siteKey: Bun.env.TURNSTILE_SITE_KEY!,
+      secret: Bun.env.TURNSTILE_SECRET!,
+    }),
+    secret: Bun.env.CLEARANCE_SECRET!,
+  }),
+});
+
+Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, () => new Response("Signed up!")),
+});
+```
+
+`hcaptcha({ siteKey, secret })` works the same way. bun-security checks each answer with the service over the internet, so a network failure fails the answer.
+
+## Before you go live
+
+1. **Move both secrets into environment variables**, such as `process.env.CLEARANCE_SECRET`. Make each one with `openssl rand -base64 48`.
+2. **Use the same secrets on every copy of your app**, so a pass from one works on all.
+
+## Next
+
+[Rate limit an API per API key](/security/api-keys/) counts a program by its key rather than its address.

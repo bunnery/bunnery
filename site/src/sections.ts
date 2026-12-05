@@ -31,7 +31,23 @@ export const sections: Section[] = [
       "Guides to bun-security, which refuses password guessing, bots and floods of requests before they reach your Bun server's code.",
     menu: [
       { title: "Start here", pages: ["quick-start"] },
-      { title: "One idea at a time", pages: ["rate-limits"] },
+      {
+        title: "One idea at a time",
+        pages: [
+          "behind-a-proxy",
+          "allow-and-deny",
+          "rate-limits",
+          "bans",
+          "request-rules",
+          "sign-in",
+          "challenges",
+          "api-keys",
+          "crawlers",
+          "dry-run",
+          "shared-state",
+          "control-plane",
+        ],
+      },
     ],
   },
   {
@@ -45,7 +61,8 @@ export const sections: Section[] = [
     slug: "common",
     package: "bun-common",
     job: "Answer requests, the Express way",
-    about: "Routes, middleware and uploads for Bun.serve.",
+    about:
+      "Guides to bun-common, which gives Bun's own server Express-style routes, middleware, req and res, with uploads, WebSockets and validation.",
     menu: [],
   },
   {

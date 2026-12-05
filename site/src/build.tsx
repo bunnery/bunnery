@@ -82,7 +82,8 @@ async function readPages(
       "/",
     );
     const section = sections.find(({ slug }) => url.startsWith(`/${slug}/`));
-    if (!section && url !== "/")
+    // The home page and the site's own pages (`/start/`, `/words/`) sit at the top.
+    if (!section && !/^\/(?:[a-z-]+\/)?$/.test(url))
       throw new Error(`${name}: no section in src/sections.ts has it`);
     let rendered = cache.get(raw);
     if (!rendered) {

@@ -227,6 +227,33 @@ describe("pages", () => {
     );
   });
 
+  test("the site's own pages sit at the top, outside every section", () => {
+    for (const name of ["start", "words"]) {
+      const html = built.get(`${name}/index.html`) as string;
+      expect(html).toContain(
+        '<main id="main" class="page" data-pagefind-body="">',
+      );
+      // Neither a section's menu nor the home page's hero.
+      expect(html).not.toContain('class="menu"');
+      expect(html).not.toContain('class="hero"');
+    }
+  });
+
+  test("a page below the top needs a section", async () => {
+    const folder = await mkdtemp(join(tmpdir(), "site-top-"));
+    try {
+      const front =
+        "---\ntitle: A page\nnavTitle: Page\ndescription: A page.\n---\n\nText.\n";
+      await Bun.write(join(folder, "index.mdx"), front);
+      await Bun.write(join(folder, "notes/page.mdx"), front);
+      await expect(buildSite({ content: folder })).rejects.toThrow(
+        "notes/page.mdx: no section in src/sections.ts has it",
+      );
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  });
+
   test("the Markdown copy has no tags and no build notes", () => {
     const copy = built.get("security/rate-limits.md") as string;
     expect(copy).toContain('**NestJS**\n\n```ts title="main.ts"\n');

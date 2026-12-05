@@ -1,0 +1,185 @@
+---
+title: Ban an IP address after failed logins in Bun
+navTitle: Bans
+description: Ban a visitor from your Bun server for an hour after three wrong passwords, with a bun-security counted rule. A ban refuses every request until it ends.
+---
+
+A rate limit slows someone down, but they can carry on once the minute is over. A ban keeps them out for longer: an hour, a day, or until you lift it. In this guide a visitor who types three wrong passwords is banned for an hour, while everyone else carries on.
+
+Think of a shop that bars a customer who has caused trouble. The doorman does not count their visits any more. He turns them away at the door until the bar ends.
+
+## When you need it
+
+Ban a visitor when what they did shows they are not a person who made a mistake: many wrong passwords, a search for files your app does not have, or a hundred refusals in a row.
+
+You do not need a ban for an ordinary busy visitor. A [rate limit](/security/rate-limits/) is fairer there, because it lets them back in a minute later.
+
+## How a ban starts
+
+```mermaid
+flowchart LR
+  A[Wrong password] --> B[Count it for this visitor]
+  B --> C{Three in 15 minutes?}
+  C -- no --> D[Carry on]
+  C -- yes --> E[Ban for one hour]
+```
+
+You tell bun-security when something happened, such as a wrong password. That is called a signal. A **counted rule** counts the signals for each visitor. When the count reaches its threshold, bun-security bans the visitor.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir bans-app
+cd bans-app
+bun init -y
+bun add @kingsleyweb/bun-security
+```
+
+## 2. Write the server
+
+Create `server.ts`. Its only page is a login that knows one password, `correct horse`:
+
+```ts title="server.ts" from="examples/docs/security/bans/server.ts"
+import { createSecurity } from "@kingsleyweb/bun-security";
+import { requestSecurity } from "@kingsleyweb/bun-security/http";
+import { withSecurity } from "@kingsleyweb/bun-security/serve";
+
+const security = createSecurity({
+  policy: {
+    countedRules: [
+      {
+        id: "wrong-password",
+        event: "auth.failure",
+        threshold: 3,
+        window: "15m",
+        duration: "1h",
+      },
+    ],
+  },
+});
+
+interface Login {
+  password: string;
+}
+
+async function login(request: Request) {
+  const { password } = (await request.json()) as Login;
+  if (password === "correct horse") {
+    return new Response("Welcome!\n");
+  }
+  const facts = requestSecurity(request)?.facts;
+  if (facts) await security.signal(facts, "auth.failure");
+  return new Response("Wrong password\n", { status: 401 });
+}
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, login, {
+    trustProxy: "loopback",
+  }),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+- **`countedRules`** holds the rule: three `auth.failure` signals in 15 minutes (`"15m"`) ban the visitor for an hour (`"1h"`).
+- **`security.signal(facts, "auth.failure")`** is the signal. Your code sends it, because only your code knows the password was wrong. `facts` is what bun-security read from the request, such as the visitor's address.
+
+Start it, and leave it running:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Guess the password
+
+Create `try.ts`. One visitor guesses three times, then tries the right password. A second visitor uses the right one straight away.
+
+```ts title="try.ts" from="examples/docs/security/bans/try.ts"
+const attempts = [
+  ["203.0.113.5", "letmein"],
+  ["203.0.113.5", "123456"],
+  ["203.0.113.5", "password"],
+  ["203.0.113.5", "correct horse"],
+  ["198.51.100.7", "correct horse"],
+];
+
+for (const [address, password] of attempts) {
+  const response = await fetch("http://localhost:3000/login", {
+    method: "POST",
+    headers: { "X-Forwarded-For": address },
+    body: JSON.stringify({ password }),
+  });
+  const answer = `${response.status} ${response.statusText}`;
+  console.log(`${address}, "${password}": ${answer}`);
+}
+```
+
+`try.ts` plays several visitors by sending the header a proxy adds. [Get the real visitor IP behind a proxy](/security/behind-a-proxy/) explains how.
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+203.0.113.5, "letmein": 401 Unauthorized
+203.0.113.5, "123456": 401 Unauthorized
+203.0.113.5, "password": 401 Unauthorized
+203.0.113.5, "correct horse": 403 Forbidden
+198.51.100.7, "correct horse": 200 OK
+```
+
+The third wrong password started the ban. After it, even the right password is refused with `403 Forbidden`, because the ban refuses every request from that address. The other visitor signs in as usual. The first terminal also logs a line saying the rule `wrong-password` tripped.
+
+A banned visitor is not told how long the ban lasts. An attacker learns nothing from the answer.
+
+## Ban and unban from your own code
+
+You can also ban by hand, for example from an admin page or a script. Create `admin.ts`:
+
+```ts title="admin.ts" from="examples/docs/security/bans/admin.ts"
+import { createSecurity } from "@kingsleyweb/bun-security";
+
+const security = createSecurity({ policy: {} });
+
+security.ban({
+  ip: "203.0.113.0/24",
+  duration: "1d",
+  reason: "scanner",
+});
+for (const ban of security.bans()) {
+  console.log(`Banned: ${ban.id} (${ban.reason})`);
+}
+
+security.unban("cidr:203.0.113.0/24");
+console.log(`Bans left: ${security.bans().length}`);
+```
+
+```sh title="Terminal"
+bun admin.ts
+```
+
+```text title="You should see"
+Banned: cidr:203.0.113.0/24 (scanner)
+Bans left: 0
+```
+
+- **`security.ban()`** bans an address, a range, or a signed-in `user`. `duration: null` bans until you lift it.
+- **`security.bans()`** lists every ban in force. Each has an `id`, which names what is banned.
+- **`security.unban()`** takes that `id` and lifts the ban.
+
+## What else to know
+
+- **Bans live in memory.** When your server restarts, they are gone. To keep them, and to share them between several copies of your app, give bun-security a [shared store](/security/shared-state/).
+- **Repeat offenders are banned for longer.** bun-security also keeps a score for each address, which serious events raise. A high score earns a ban of one hour, then six, then 36, and so on.
+- **Your own computer and network are never banned by address.** That is the built-in `internal` list, from [Block or allow an IP address](/security/allow-and-deny/).
+
+## Next
+
+[Block requests by path or User-Agent](/security/request-rules/) refuses a request by what it asks for, such as a file your app never serves.

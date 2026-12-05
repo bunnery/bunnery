@@ -1,0 +1,49 @@
+---
+title: "bun-security: stop bots and password guessing in Bun"
+heading: bun-security
+navTitle: bun-security
+description: What bun-security is, when your Bun server needs it and when it does not, and where to start. Rate limits, bans, bot checks and sign-in protection.
+---
+
+bun-security is a guard that stands in front of your Bun server. It looks at every request before your code does, and refuses the ones that are attacks: someone guessing passwords, a program scanning for secret files, or a flood of requests from one address. It decides everything on your own server, with no outside service.
+
+## What it does
+
+```mermaid
+flowchart LR
+  V[A request] --> G{bun-security}
+  G -- looks fine --> C[Your code]
+  G -- an attack --> R[Refused: 403, 429 or 503]
+```
+
+You describe what to refuse in a **policy**: a list of rules, written as plain data. bun-security reads it once, when your server starts, and checks each request against it. Your code only sees the requests that pass.
+
+It can:
+
+- **count requests**, and refuse a visitor who asks too often (a rate limit);
+- **keep someone out** for an hour or a day after they misbehave (a ban);
+- **block or allow** an address, a range of addresses, or a country;
+- **refuse a request by what it asks for**, such as `/.env` or an attack tool's name;
+- **protect sign-in pages**, by counting guesses per account as well as per address;
+- **ask a suspicious visitor to prove they are a person** (a challenge);
+- **let search engines in**, after checking they are real;
+- **try a rule without blocking anyone**, and explain any decision.
+
+It works with a plain `Bun.serve`, with [bun-common](https://github.com/kingsloob1/bun-node/tree/develop/packages/bun-common#readme), and with NestJS.
+
+## When you need it
+
+You need it once your server is on the internet and does something worth attacking: people sign in, it sends emails or text messages, it has an API, or it costs you money to answer.
+
+## When you do not
+
+- **Your app never leaves your own computer or a private network.** Nobody can reach it to attack it.
+- **Your host already does all of this for you**, and you are happy with its rules. A host sees addresses, not accounts, so it cannot tell which account is being guessed. That is where bun-security helps most.
+- **You only serve static files**, such as a blog built ahead of time. A host or a content network protects those better.
+
+## Start here
+
+1. [Limit login attempts in Bun](/security/quick-start/) takes five minutes, from an empty folder to a server that refuses the fourth login in a minute.
+2. Then read the ideas one at a time, in the menu's order. Most pages end with a file you run, and show what it prints.
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later. Nothing else: no database, no account, no outside service.

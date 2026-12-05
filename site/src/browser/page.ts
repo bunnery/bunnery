@@ -110,3 +110,6 @@ for (const type of ["pointerover", "focusin"])
   });
 // A search page opened with words, from a form or a link, searches at once.
 if (location.search) for (const field of all("#q")) field.focus();
+// A drawing wider than a phone opens on its middle, where the tree starts.
+for (const box of all(".diagram.narrow"))
+  box.scrollLeft = (box.scrollWidth - box.clientWidth) / 2;

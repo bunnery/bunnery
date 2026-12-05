@@ -629,6 +629,21 @@ const Guide = ({ page, build }: { page: Page; build: Build }) => {
   );
 };
 
+/** One of the site's own pages, outside every section: `/start/`, `/words/`. */
+const SitePage = ({ page }: { page: Page }) => (
+  <main
+    id="main"
+    className="page"
+    data-pagefind-body=""
+  >
+    <h1 data-pagefind-meta="title">{page.heading ?? page.title}</h1>
+    <div
+      className="prose"
+      dangerouslySetInnerHTML={{ __html: page.html }}
+    />
+  </main>
+);
+
 /** Search, and every guide under it, so that the page is useful without JavaScript. */
 const Search = ({ page, build }: { page: Page; build: Build }) => (
   <main
@@ -722,6 +737,7 @@ export function Document({ page, build }: { page?: Page; build: Build }) {
         build={build}
       />
     );
+  else if (page && page.url !== "/") body = <SitePage page={page} />;
   else if (page)
     body = (
       <Home

@@ -1,0 +1,152 @@
+---
+title: Block requests by path or User-Agent in Bun
+navTitle: Request rules
+description: Refuse requests for files your Bun app never serves, such as .env, or from known attack tools, with bun-security's request rules. No code, only data.
+---
+
+Attack programs knock on the same doors on every server they find. They ask for `/.env`, a file that often holds passwords, or announce themselves as `sqlmap`, a tool for breaking into databases. In this guide you write two rules that refuse those requests before your code sees them.
+
+Think of a post room that returns any parcel addressed to "the safe". Nobody needs to open it to know it is not welcome.
+
+## When you need it
+
+Use a request rule when you can tell a request is unwelcome by looking at it: its path, a header, a query parameter, or the visitor's country. A rule refuses it on the first try.
+
+You do not need a rule for what a visitor does over time, such as too many logins. Use a [rate limit](/security/rate-limits/) or a [ban](/security/bans/) for that.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir rules-app
+cd rules-app
+bun init -y
+bun add @kingsleyweb/bun-security
+```
+
+## 2. Write the server
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/security/request-rules/server.ts"
+import { createSecurity } from "@kingsleyweb/bun-security";
+import { withSecurity } from "@kingsleyweb/bun-security/serve";
+
+const security = createSecurity({
+  policy: {
+    requestRules: {
+      rules: [
+        {
+          id: "secret-files",
+          when: { path: { glob: "/**/.env*" } },
+          action: "block",
+        },
+        {
+          id: "attack-tools",
+          when: {
+            header: "user-agent",
+            contains: "sqlmap",
+            ignoreCase: true,
+          },
+          action: "block",
+        },
+      ],
+    },
+  },
+});
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, () => new Response("Hi!\n")),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+Each rule has three parts:
+
+- **`id`** names it, so a log or a report can say which rule acted.
+- **`when`** is the condition. `path` with `glob: "/**/.env*"` matches any path whose last part starts with `.env`, in any folder. The `**` means "any number of folders". `header: "user-agent"` reads the `User-Agent` header, where a program says what it is.
+- **`action`** is what to do: `"block"` answers `403 Forbidden`.
+
+Start it, and leave it running:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Knock on the doors
+
+Create `try.ts`. It asks for the home page, two secret files, and the home page again as `sqlmap`:
+
+```ts title="try.ts" from="examples/docs/security/request-rules/try.ts"
+const requests = [
+  { path: "/", agent: "Mozilla/5.0" },
+  { path: "/.env", agent: "Mozilla/5.0" },
+  { path: "/app/.env.local", agent: "Mozilla/5.0" },
+  { path: "/", agent: "sqlmap/1.8" },
+];
+
+for (const { path, agent } of requests) {
+  const response = await fetch(`http://localhost:3000${path}`, {
+    headers: { "User-Agent": agent },
+  });
+  const answer = `${response.status} ${response.statusText}`;
+  console.log(`${path} as ${agent}: ${answer}`);
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/ as Mozilla/5.0: 200 OK
+/.env as Mozilla/5.0: 403 Forbidden
+/app/.env.local as Mozilla/5.0: 403 Forbidden
+/ as sqlmap/1.8: 403 Forbidden
+```
+
+Only the ordinary request reached your code.
+
+Unlike a limit, a request rule also applies to your own computer. That is why this page needed no `internal: false`.
+
+## What a rule can look at, and do
+
+| You want to match              | Write                                            |
+| ------------------------------ | ------------------------------------------------ |
+| A path and everything under it | `{ path: { prefix: "/admin" } }`                 |
+| A path pattern                 | `{ path: { glob: "/**/*.php" } }`                |
+| A header                       | `{ header: "user-agent", contains: "curl" }`     |
+| A query parameter              | `{ queryParam: "id", regex: "'\\s*or" }`         |
+| The HTTP method                | `{ method: { in: ["PUT", "DELETE"] } }`          |
+| Several conditions together    | `{ all: [ … ] }`, `{ any: [ … ] }`, `{ not: … }` |
+
+The `action` can be `"block"` (the default), `"ban"` with a `duration`, `"drop"` (close the connection without an answer), `"challenge"` (ask for proof of a person, see [Challenges](/security/challenges/)) or `"log"` (only record it).
+
+A regular expression (`regex`, a pattern language for text) is checked before it is used. A pattern that could take seconds to run on a crafted request is refused, and the policy with it.
+
+## Rules you get without writing them
+
+bun-security ships a set of rules for the paths scanners try most: `.env` files, `.git` folders, WordPress and phpMyAdmin logins, and more. They start in dry run: they record what they would refuse, and refuse nothing. To turn them on:
+
+```ts title="policy.ts" from="examples/docs/security/request-rules/managed.ts"
+import type { SecurityPolicy } from "@kingsleyweb/bun-security";
+
+export const policy: SecurityPolicy = {
+  requestRules: {
+    managed: { mode: "enforce" },
+  },
+};
+```
+
+[Test a security rule without blocking anyone](/security/dry-run/) explains dry run.
+
+## Next
+
+Sign-in pages need more than one rule. [Protect a login page from password guessing](/security/sign-in/) shows what bun-security does for them.

@@ -1,0 +1,129 @@
+---
+title: Block or allow an IP address in Bun
+navTitle: Allow and deny lists
+description: Keep one address or a whole range out of your Bun server, and always let your own office in, with bun-security's allow and deny lists.
+---
+
+Sometimes you know who to keep out: an address that keeps attacking you, or a whole range of them. Sometimes you know who to always let in: your office, or a partner's server. In this guide you write both into a list, and watch bun-security refuse one visitor and wave another past every limit.
+
+Think of a door with two lists pinned beside it. Names on the first list are turned away. Names on the second walk straight in, even when the queue is full.
+
+## When you need it
+
+Use a list for addresses you know in advance: a range that sends you nothing but attacks, or the fixed address of your office or a trusted partner.
+
+You do not need a list to stop strangers who misbehave. You cannot know their addresses ahead of time. [Rate limits](/security/rate-limits/) and [bans](/security/bans/) catch them by what they do.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir lists-app
+cd lists-app
+bun init -y
+bun add @kingsleyweb/bun-security
+```
+
+## 2. Write the server
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/security/allow-and-deny/server.ts"
+import { createSecurity } from "@kingsleyweb/bun-security";
+import { withSecurity } from "@kingsleyweb/bun-security/serve";
+
+const security = createSecurity({
+  policy: {
+    lists: [
+      { ip: "203.0.113.0/24", action: "block" },
+      { ip: "198.51.100.7", action: "allow" },
+    ],
+    limits: [{ id: "visits", limit: 1, window: "1m" }],
+  },
+});
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, () => new Response("Welcome!\n"), {
+    trustProxy: "loopback",
+  }),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+The policy has two lists in one:
+
+- **`203.0.113.0/24`** is a range. The `/24` means "every address that starts with `203.0.113.`", 256 of them. Each one is blocked.
+- **`198.51.100.7`** is one address, and it is allowed. An allowed visitor also skips the rate limit.
+- **`limits`** lets everyone else in once a minute, so you can see the difference.
+
+`trustProxy: "loopback"` lets the next file pretend to be several visitors. [Get the real visitor IP behind a proxy](/security/behind-a-proxy/) explains it.
+
+Start the server, and leave it running:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Visit as three people
+
+Create `try.ts`. It visits once from the blocked range, twice from the allowed address, and twice from an address on neither list:
+
+```ts title="try.ts" from="examples/docs/security/allow-and-deny/try.ts"
+const visitors = [
+  "203.0.113.5",
+  "198.51.100.7",
+  "198.51.100.7",
+  "192.0.2.44",
+  "192.0.2.44",
+];
+
+for (const address of visitors) {
+  const response = await fetch("http://localhost:3000/", {
+    headers: { "X-Forwarded-For": address },
+  });
+  const answer = `${response.status} ${response.statusText}`;
+  console.log(`${address}: ${answer}`);
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+203.0.113.5: 403 Forbidden
+198.51.100.7: 200 OK
+198.51.100.7: 200 OK
+192.0.2.44: 200 OK
+192.0.2.44: 429 Too Many Requests
+```
+
+The blocked visitor got `403 Forbidden`, which means "you may not come in". The allowed visitor got in twice, past the limit of one. The visitor on neither list got in once, then had to wait.
+
+## What a list entry can say
+
+| Part        | What it means                                                                                                                                      |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ip`        | One address (`198.51.100.7`) or a range (`203.0.113.0/24`)                                                                                         |
+| `user`      | A signed-in account, by the id your app gives it                                                                                                   |
+| `country`   | A country code such as `"KP"`. It needs a database of addresses, which you download                                                                |
+| `action`    | `"block"` answers `403`. `"drop"` closes the connection with no answer. `"allow"` lets them in. `"challenge"` asks them to prove they are a person |
+| `paths`     | Only these addresses of your app, such as `["/admin"]`                                                                                             |
+| `expiresAt` | When the entry ends, such as `"2027-01-31T00:00:00Z"`                                                                                              |
+| `reason`    | A note for you. Visitors never see it                                                                                                              |
+
+Two limits keep a list from doing harm:
+
+- **An allow entry covers at most `/8`**, about 16 million addresses. A wider one would let in a large part of the internet, so bun-security refuses the policy.
+- **Your own computer and network are never blocked by address.** bun-security keeps a built-in list called `internal` for them. It is why the [quick start](/security/quick-start/) needed `internal: false` to see a refusal.
+
+## Next
+
+A list only holds addresses you knew in advance. [Ban an IP address after failed logins](/security/bans/) adds the ones that misbehave, for as long as you choose.
