@@ -49,7 +49,7 @@ export interface RunnerControllerOptions<TArgs = unknown, TResult = unknown> {
    * it, so a local controller behaves exactly as the runner itself does.
    */
   local?: BunRunner<TArgs, TResult>;
-  /** Logger for publish failures, or anything `resolveLogger` accepts. No-op by default. */
+  /** Logger for publish failures, or anything `resolveLogger` accepts. Defaults to the console, at `info`. */
   logger?: LoggerLike;
 }
 

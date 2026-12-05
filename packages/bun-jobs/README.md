@@ -572,10 +572,10 @@ or the one you originally supplied — so removing the stale one is
 |---|---|---|---|
 | `namespace` | `string` | required | The namespace the queue belongs to. |
 | `driver` | `JobsDriver \| DriverConfig` | a new memory driver | Where jobs live. A config is built and closed here; an instance is shared. |
-| `logger` | `LoggerLike` | no-op | See [Logging](#logging). |
+| `logger` | `LoggerLike` | the console, at `info` | See [Logging](#logging). |
 | `defaultJobOptions` | `JobOptions` | | Merged under every `add()`. |
 | `jobDefaultsRefreshInterval` | `number` | `1000` | How long the queue's stored job defaults are trusted before being re-read, in ms: how long a saved change takes to reach this producer, plus one read. `0` reads them on every add. See [Queue job defaults](#queue-job-defaults). |
-| `subscribe` | `boolean` | `false` | Re-emit events published by other processes, so a producer can watch jobs a worker elsewhere runs. Costs a subscription. |
+| `subscribe` | `boolean` | `false` | Re-emit events published by other processes, so a producer can watch jobs a worker elsewhere runs. Costs a subscription. A subscribed queue holds the process open until `close()`, on every driver. |
 | `publish` | `boolean` | value of `subscribe` | Publish this queue's events for other processes. |
 | `publishGate` | `() => Promise<void>` | | Awaited before each publish. `BunJobs` sets it so events are not lost while its notifiers subscribe. |
 | `dateParser` | `DateParser` | `chrono-node` | Reads dates written in words. See [Dates in words](#dates-in-words). |
@@ -801,7 +801,7 @@ Examples:
 |---|---|---|---|
 | `namespace` | `string` | required | Must match the producer's namespace. |
 | `driver` | `JobsDriver \| DriverConfig` | a new memory driver | Where jobs live. |
-| `logger` | `LoggerLike` | no-op | Logger. |
+| `logger` | `LoggerLike` | the console, at `info` | Logger. See [Logging](#logging). |
 | `id` | `string` | fresh id | Identifies the worker in job records and logs. |
 | `key` | `string` | `[service.]queue[.name\|.ordinal]`, or `id` when one is given | The worker's **stable** identity: a remote configuration override is keyed by it, so the override survives restarts and redeploys and reaches every replica. Analytics record under it too. Set it to name a worker something an operator will recognise. |
 | `service` | `string` | `BunJobs`'s `service` | The service the worker belongs to: reported in its record, and the first segment of the derived `key`. |
@@ -1384,7 +1384,7 @@ Examples:
 |---|---|---|---|
 | `namespace` | `string` | required | One per service. |
 | `driver` | `JobsDriver \| DriverConfig` | a new memory driver | A config is built here and closed with the context. An instance is never closed by it. |
-| `logger` | `LoggerLike` | no-op | Passed to everything created here. |
+| `logger` | `LoggerLike` | the console, at `info` | Passed to everything created here. See [Logging](#logging). |
 | `defaultJobOptions` | `JobOptions` | | Merged under every job added through a queue from here. |
 | `runnerDefaults` | `Partial<BunRunnerOptions>` | | Merged under every runner created here (everything except `id`, `namespace` and `file`). |
 | `registryQueue` | `string` | `"jobs"` | The queue that `define`, `now`, `schedule`, `run`, `process` and `start` use. |
@@ -4893,7 +4893,7 @@ Examples:
 | `maxResultBytes` | `number` | `16384` | Cap on a stored run result. |
 | `driver` | `JobsDriver \| DriverConfig` | a new memory driver | Where state lives. Memory cannot coordinate across processes. |
 | `childDriver` | `DriverConfig` | `driver`, when that is a config | Handed to handlers as `ctx.driverConfig`. |
-| `logger` | `LoggerLike` | no-op | Logger. |
+| `logger` | `LoggerLike` | the console, at `info` | Logger. See [Logging](#logging). |
 | `args` | `TArgs` | | Default arguments for scheduled runs. |
 | `autostart` | `boolean` | `false` | Start on construction. |
 | `startPaused` | `boolean` | `false` | Start paused. |
@@ -5684,6 +5684,10 @@ for await (const event of notifier) {
 - **Constructing and lifecycle.** Construct a notifier directly with
   `new JobsNotifier(driver, namespace, options)`, then call `start()`.
   `close()` ends it and any iterators.
+- **It keeps the process alive.** A started notifier, like a queue with
+  `subscribe: true`, holds the process open until `close()`, on every driver,
+  so a program whose only work is listening keeps listening. Close it (or the
+  `BunJobs` that opened it) when you are done, or the process does not exit.
 - **Members.** `follow(kind, target)` starts following a queue or runner
   before it exists, so nothing is missed, and for good. `following` lists
   the **live** subscriptions, as `<kind>:<target>`: a target whose subscribe
@@ -8812,6 +8816,14 @@ be any of these:
 - a bare sink function;
 - a pino, bunyan, winston, consola, log4js, tslog, NestJS or console-like
   logger, detected and wrapped structurally.
+
+**Without a `logger`, records go to the console**: bun-common's
+`createLogger()`, pretty-printed, at level `info` and above. That is on
+purpose, since some of what bun-jobs logs is a warning about your own
+configuration (a queue's options passed again and ignored, the SQL driver's
+collation warning). To silence it, pass a sink that drops every record,
+`logger: () => {}`, or bun-common's `noopLogger`; to keep it but change the
+threshold, pass `createLogger({ level: "warn" })`.
 
 Each queue, worker and runner binds its identity (`namespace`, `queue`,
 `workerId`, `runnerId`). A processor's `ctx.logger` is also bound to the job.
