@@ -1,0 +1,199 @@
+---
+title: Upload files in NestJS on Bun
+navTitle: Uploads
+description: Accept a picture in a NestJS app on Bun with FileInterceptor, save it to a folder, cap its size and refuse files that are not pictures.
+---
+
+A profile picture, a scanned receipt, a spreadsheet: sooner or later someone sends your app a file. On Express, NestJS reads files with `FileInterceptor` from `@nestjs/platform-express`. bun-nest has the same interceptors, with the same names and options, for Bun. In this page you build a route that saves one picture and turns away files that are too big or are not pictures at all.
+
+Think of a parcel counter. The clerk weighs each parcel, checks what is inside against the label, and only then puts it on the shelf.
+
+## How a file arrives
+
+A browser sends a form with files as **multipart** data: one request in several parts, one for each field of the form. An **interceptor** is a NestJS class that runs around a controller's method. `FileInterceptor("avatar")` reads the file sent in the form field `avatar`, stores it, and hands it to the method through `@UploadedFile()`.
+
+| Interceptor                     | Takes                           | The method reads   |
+| ------------------------------- | ------------------------------- | ------------------ |
+| `FileInterceptor(field)`        | at most one file, on one field  | `@UploadedFile()`  |
+| `FilesInterceptor(field, max)`  | up to `max` files, on one field | `@UploadedFiles()` |
+| `FileFieldsInterceptor(fields)` | files on several named fields   | `@UploadedFiles()` |
+| `AnyFilesInterceptor()`         | any file on any field           | `@UploadedFiles()` |
+| `NoFilesInterceptor()`          | text fields only                | `@Body()`          |
+
+## Try it
+
+Make a project. bun-common is there for the file's type, `StorageFile`:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @kingsleyweb/bun-nest @kingsleyweb/bun-common
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+`avatars.interface.ts` says what the route answers:
+
+```ts title="avatars.interface.ts" from="examples/docs/nest/uploads/avatars.interface.ts"
+/** What the app answers about a saved picture. */
+export interface SavedAvatar {
+  /** The file's name on the sender's computer. */
+  name: string;
+  /** Its size, in bytes. */
+  size: number;
+  /** What its bytes are, found by reading them. */
+  type: string | undefined;
+}
+```
+
+The controller:
+
+```ts title="avatars.controller.ts" from="examples/docs/nest/uploads/avatars.controller.ts"
+import type { StorageFile } from "@kingsleyweb/bun-common";
+import type { SavedAvatar } from "./avatars.interface";
+import { FileInterceptor, UploadedFile } from "@kingsleyweb/bun-nest";
+import {
+  BadRequestException,
+  Controller,
+  Post,
+  UseInterceptors,
+} from "@nestjs/common";
+
+const avatar = FileInterceptor("avatar", {
+  storageType: "disk",
+  dest: "./uploads",
+  limits: { fileSize: 100_000 },
+  filter: (req, file) => {
+    const type = file.validatedMimeType?.mime ?? "";
+    return type.startsWith("image/") || "Pictures only";
+  },
+});
+
+@Controller("avatars")
+export class AvatarsController {
+  @Post()
+  @UseInterceptors(avatar)
+  save(@UploadedFile() file?: StorageFile): SavedAvatar {
+    if (!file) throw new BadRequestException("Send a file");
+    return {
+      name: file.originalFilename,
+      size: file.size,
+      type: file.validatedMimeType?.mime,
+    };
+  }
+}
+```
+
+The interceptor's options do the checking:
+
+- **`storageType: "disk"`** with **`dest: "./uploads"`** saves each file in the `uploads` folder, under a random name, and makes the folder if it is missing. `storageType: "memory"` keeps the file in memory instead, as `file.buffer`.
+- **`limits: { fileSize: 100_000 }`** refuses a file over 100,000 bytes with `413 Payload Too Large`.
+- **`filter`** decides about each file. `true` keeps it; a string refuses the upload with that message and `400`.
+- **`file.validatedMimeType`** is what the file's bytes are, found by reading them. The sender also claims a type, in `file.mimetype`, but anyone can claim anything, so the filter checks the bytes.
+
+The module and `main.ts` are the ones from the quick start:
+
+```ts title="app.module.ts" from="examples/docs/nest/uploads/app.module.ts"
+import { Module } from "@nestjs/common";
+import { AvatarsController } from "./avatars.controller";
+
+@Module({ controllers: [AvatarsController] })
+export class AppModule {}
+```
+
+```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+Start it:
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It sends a real picture, a text file named like a picture, and a picture that is too big:
+
+```ts title="try.ts" from="examples/docs/nest/uploads/try.ts"
+// A picture one pixel wide, written as text (base64).
+const pixel = Uint8Array.fromBase64(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAA" +
+    "DUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==",
+);
+
+const url = "http://localhost:3000/avatars";
+
+async function send(name: string, bytes: Uint8Array) {
+  const form = new FormData();
+  form.append("avatar", new File([bytes], name));
+  const response = await fetch(url, {
+    method: "POST",
+    body: form,
+  });
+  console.log(name, response.status, await response.text());
+}
+
+await send("me.png", pixel);
+
+const text = new TextEncoder().encode("not a picture");
+await send("notes.png", text);
+
+const huge = new Uint8Array(500_000);
+huge.set(pixel);
+await send("huge.png", huge);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+me.png 201 {"name":"me.png","size":70,"type":"image/png"}
+notes.png 400 {"statusCode":400,"message":"Pictures only","code":"FILTER_REJECTED","field":"avatar"}
+huge.png 413 {"statusCode":413,"message":"File too large","code":"LIMIT_FILE_SIZE","field":"avatar"}
+```
+
+Only the first file is in the `uploads` folder. `notes.png` has a picture's name but not a picture's bytes, so the filter refused it. The answers have the same status codes and messages as on Express.
+
+## The same options for every route
+
+`MulterModule.register(options)`, imported in a module, gives every upload interceptor in that module default options, as it does on Express. bun-nest's `MulterModule` comes from `@kingsleyweb/bun-nest`. A route's own options win over the module's.
+
+## Next
+
+[NestJS WebSocket gateways on Bun](/nest/websockets/) keeps a connection open, so your app can send messages as things happen.

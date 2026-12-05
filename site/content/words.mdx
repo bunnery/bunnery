@@ -158,3 +158,20 @@ The guides explain each new word where it first appears. This page has them all,
 | Tag                   | A label on cached values, so every value carrying it can be cleared at once.                   |
 | Tier (L1, L2)         | A layer of a cache: L1 is a fast copy in each program's memory, L2 the shared store behind it. |
 | TTL (time to live)    | How long a cached value stays fresh, in milliseconds in bun-cache.                             |
+
+## NestJS
+
+| Word             | What it means                                                                                              |
+| ---------------- | ---------------------------------------------------------------------------------------------------------- |
+| Adapter (NestJS) | The class that connects NestJS to a web server; bun-nest's `BunHttpAdapter` connects it to Bun's.          |
+| Controller       | A NestJS class whose methods each answer one kind of request.                                              |
+| DTO              | A class that describes the data a request carries.                                                         |
+| ETag             | A short fingerprint of an answer's body, so a browser that already has it gets `304 Not Modified`.         |
+| Exception filter | A NestJS class that turns a thrown error into an answer.                                                   |
+| Gateway          | A NestJS class marked `@WebSocketGateway()` whose methods answer WebSocket messages.                       |
+| Guard (NestJS)   | A NestJS class that decides whether a method may run. Not the same as bun-security's guard.                |
+| Interceptor      | A NestJS class that runs around a controller's method, such as reading an uploaded file first.             |
+| Module (NestJS)  | A class that lists the controllers and providers that belong together.                                     |
+| NestJS           | A framework that organises a server into modules, controllers and services, and creates each part for you. |
+| Pipe             | A NestJS class that checks or changes a method's arguments before it runs.                                 |
+| Service          | A NestJS class that holds the app's work, handed to the controllers that ask for it.                       |

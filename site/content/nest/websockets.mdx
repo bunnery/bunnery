@@ -1,0 +1,186 @@
+---
+title: NestJS WebSocket gateways on Bun
+navTitle: WebSockets
+description: Run a NestJS @WebSocketGateway on Bun's own WebSockets with bun-nest. Build a chat room, see the messages it sends, and connect from any client.
+---
+
+An ordinary request is a question and an answer, and then the connection ends. A chat, a live game or a shared document needs the server to speak first, the moment something happens. In NestJS that is a **gateway**: a class marked `@WebSocketGateway()` whose methods answer messages instead of requests. bun-nest runs gateways on Bun's own WebSockets, with no socket.io server. In this page you build a chat room where everything one person says reaches everyone.
+
+Think of the difference between sending letters and staying on a phone call. A **WebSocket** is the phone call: a connection that stays open, so either side can speak whenever it wants.
+
+If only the server talks, such as a progress bar, [Live updates with server-sent events in Bun](/common/live-updates/) is lighter, and NestJS's `@Sse()` works on bun-nest too.
+
+## Try it
+
+Make a project. `@nestjs/websockets` holds NestJS's gateway decorators:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @kingsleyweb/bun-nest
+bun add @nestjs/common @nestjs/core @nestjs/websockets
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+The gateway. It remembers who is connected, greets each newcomer, and passes on whatever anyone says:
+
+```ts title="chat.gateway.ts" from="examples/docs/nest/websockets/chat.gateway.ts"
+import type { BunNestWebSocketClient } from "@kingsleyweb/bun-nest";
+import {
+  MessageBody,
+  SubscribeMessage,
+  WebSocketGateway,
+} from "@nestjs/websockets";
+
+@WebSocketGateway({ path: "/chat" })
+export class ChatGateway {
+  private room = new Set<BunNestWebSocketClient>();
+
+  handleConnection(client: BunNestWebSocketClient) {
+    this.room.add(client);
+    client.emit("said", `${this.room.size} in the room`);
+  }
+
+  handleDisconnect(client: BunNestWebSocketClient) {
+    this.room.delete(client);
+  }
+
+  @SubscribeMessage("say")
+  say(@MessageBody() text: string) {
+    for (const one of this.room) one.emit("said", text);
+  }
+}
+```
+
+- **`path: "/chat"`** is the address clients connect to. A connection to any other path is refused.
+- **`handleConnection`** and **`handleDisconnect`** run when someone joins and leaves. NestJS finds them by their names. `room` is the set of connections open now.
+- **`@SubscribeMessage("say")`** runs the method for each `say` message, and **`@MessageBody()`** hands it what was said.
+- **`client.emit(event, data)`** sends one message to one connection.
+
+A gateway is a provider, so the module lists it under `providers`:
+
+```ts title="app.module.ts" from="examples/docs/nest/websockets/app.module.ts"
+import { Module } from "@nestjs/common";
+import { ChatGateway } from "./chat.gateway";
+
+@Module({ providers: [ChatGateway] })
+export class AppModule {}
+```
+
+`main.ts` has one line more than the quick start's, and it is the line that matters:
+
+```ts title="main.ts" from="examples/docs/nest/websockets/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+app.useWebSocketAdapter(adapter.webSocketAdapter);
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+`app.useWebSocketAdapter(adapter.webSocketAdapter)` tells NestJS to run gateways on Bun's WebSockets, on the same port as your routes. Without it, NestJS looks for socket.io and stops with `No driver (WebSockets) has been selected`. Call it before `app.listen()`, which is when NestJS starts the gateways.
+
+Start it:
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+## Talk to it
+
+Any WebSocket client can join, a browser's included. Create `try.ts`. Ada and Grace join the room, then Ada says that lunch is ready:
+
+```ts title="try.ts" from="examples/docs/nest/websockets/try.ts"
+const url = "ws://localhost:3000/chat";
+
+/** Waits for the next message on a connection. */
+function next(socket: WebSocket): Promise<string> {
+  return new Promise((resolve) => {
+    socket.addEventListener(
+      "message",
+      (message) => resolve(String(message.data)),
+      { once: true },
+    );
+  });
+}
+
+const ada = new WebSocket(url);
+console.log("ada:", await next(ada));
+const grace = new WebSocket(url);
+console.log("grace:", await next(grace));
+
+// Listen on both before Ada speaks.
+const replies = Promise.all([next(ada), next(grace)]);
+const packet = {
+  type: 2, // an event
+  namespace: "/chat",
+  data: ["say", "Lunch is ready"],
+};
+ada.send(JSON.stringify(packet));
+
+const [toAda, toGrace] = await replies;
+console.log("ada:", toAda);
+console.log("grace:", toGrace);
+ada.close();
+grace.close();
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+ada: {"type":2,"namespace":"/chat","data":["said","1 in the room"]}
+grace: {"type":2,"namespace":"/chat","data":["said","2 in the room"]}
+ada: {"type":2,"namespace":"/chat","data":["said","Lunch is ready"]}
+grace: {"type":2,"namespace":"/chat","data":["said","Lunch is ready"]}
+```
+
+## What travels on the connection
+
+Each message is one line of JSON, a **packet**, in the same shape socket.io uses:
+
+| Field       | What it holds                                                   |
+| ----------- | --------------------------------------------------------------- |
+| `type`      | What kind of packet: `2` is an event, `3` an acknowledgement    |
+| `namespace` | The gateway's path, sent back as it came                        |
+| `data`      | For an event, its name and then its arguments: `["say", "Hi"]`  |
+| `id`        | Optional. A number that asks for an acknowledgement (an answer) |
+
+The connection itself is a plain WebSocket, so `socket.io-client` cannot connect: it expects socket.io's own transport underneath. Send the packets with the browser's `WebSocket`, as `try.ts` does. A method that returns `{ event, data }` sends that event back to the caller alone.
+
+## Next
+
+[Validate NestJS request bodies with zod](/nest/validation/) checks what callers send, and the same pipes check a gateway's messages.

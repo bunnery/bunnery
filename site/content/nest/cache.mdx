@@ -1,0 +1,229 @@
+---
+title: Cache NestJS service results on Bun
+navTitle: Cache
+description: Remember a slow method's result in a NestJS app on Bun with @Cacheable, forget it with @CacheEvict, and choose memory, Redis or SQL to keep it in.
+---
+
+Some answers take a long time to work out and rarely change: a price list read from a database, an exchange rate from another company's API. A **cache** keeps a copy of such an answer for a while, so the next caller gets it at once. In a NestJS app on Bun, bun-nest's `BunCacheModule` puts bun-cache's caches in the app. `@Cacheable` on a service method remembers what it returns. In this page you watch a slow method run once for many calls, and run again after a change.
+
+Think of a note stuck on the fridge with the takeaway's number. You look it up once, and every later time you read the note, until the number changes and you throw the note away.
+
+## When you need it
+
+Use a cache when the same question is asked often, its answer costs time or money, and a slightly old answer is acceptable for a while. Skip it for data that must always be current, such as a bank balance, or that each caller asks only once.
+
+## Try it
+
+Make a project with bun-cache:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @kingsleyweb/bun-nest @kingsleyweb/bun-cache
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+What the price list answers. `lookups` counts how often the slow part has run, so you can see the cache work:
+
+```ts title="prices.interface.ts" from="examples/docs/nest/cache/prices.interface.ts"
+/** What the price list answers. */
+export interface Price {
+  /** What is for sale. */
+  item: string;
+  /** Its price, in euros. */
+  price: number;
+  /** How many times the slow list has been read. */
+  lookups: number;
+}
+```
+
+The service. One method reads a price slowly, and the other changes one:
+
+```ts title="prices.service.ts" from="examples/docs/nest/cache/prices.service.ts"
+import type { Price } from "./prices.interface";
+import { Cacheable, CacheEvict } from "@kingsleyweb/bun-nest/cache";
+import { Injectable } from "@nestjs/common";
+
+const list = new Map([
+  ["bread", 2.5],
+  ["milk", 1.2],
+]);
+
+@Injectable()
+export class PricesService {
+  private lookups = 0;
+
+  @Cacheable({ key: (item: string) => `price:${item}` })
+  async find(item: string): Promise<Price> {
+    await Bun.sleep(300); // the slow part: a database
+    this.lookups += 1;
+    const price = list.get(item) ?? 0;
+    return { item, price, lookups: this.lookups };
+  }
+
+  @CacheEvict({ key: (item: string) => `price:${item}` })
+  async change(item: string, price: number): Promise<void> {
+    await Bun.sleep(100); // saving takes a while too
+    list.set(item, price);
+  }
+}
+```
+
+- **`@Cacheable`** returns the remembered result when there is one, and otherwise runs the method and remembers what it returns.
+- **`key`** names each remembered result. Each item gets its own, `price:bread` and `price:milk`, so asking for milk never answers with bread's price.
+- **`@CacheEvict`** forgets the result with that key once the method has run, so the next `find` reads the new price.
+
+A cached method must return a `Promise` (be `async`), because a remembered result may come from a cache on another server.
+
+The DTO for a change, then the controller and the module:
+
+```ts title="prices.dto.ts" from="examples/docs/nest/cache/prices.dto.ts"
+/** What a caller sends to change a price. */
+export class ChangePriceDto {
+  /** What is for sale. */
+  item!: string;
+  /** Its new price, in euros. */
+  price!: number;
+}
+```
+
+```ts title="prices.controller.ts" from="examples/docs/nest/cache/prices.controller.ts"
+import type { Price } from "./prices.interface";
+import { Body, Controller, Get, Param, Put } from "@nestjs/common";
+import { ChangePriceDto } from "./prices.dto";
+import { PricesService } from "./prices.service";
+
+@Controller("prices")
+export class PricesController {
+  constructor(private readonly prices: PricesService) {}
+
+  @Get(":item")
+  find(@Param("item") item: string): Promise<Price> {
+    return this.prices.find(item);
+  }
+
+  @Put()
+  async change(@Body() body: ChangePriceDto) {
+    await this.prices.change(body.item, body.price);
+    return { changed: body.item };
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/cache/app.module.ts"
+import { memoryDriver } from "@kingsleyweb/bun-cache";
+import { BunCacheModule } from "@kingsleyweb/bun-nest/cache";
+import { Module } from "@nestjs/common";
+import { PricesController } from "./prices.controller";
+import { PricesService } from "./prices.service";
+
+@Module({
+  imports: [
+    BunCacheModule.forRoot({
+      driver: memoryDriver(),
+      ttl: 60_000, // keep a result for one minute
+    }),
+  ],
+  controllers: [PricesController],
+  providers: [PricesService],
+})
+export class AppModule {}
+```
+
+**`driver`** says where results are kept: `memoryDriver()` keeps them in this process. **`ttl`** ("time to live") is how long, in milliseconds, a result stays before the method runs again.
+
+`main.ts` is the quick start's:
+
+```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It asks for bread twice and milk once, changes bread's price, and asks for bread again:
+
+```ts title="try.ts" from="examples/docs/nest/cache/try.ts"
+const url = "http://localhost:3000/prices";
+
+async function show(response: Response) {
+  console.log(await response.text());
+}
+
+await show(await fetch(`${url}/bread`));
+await show(await fetch(`${url}/bread`));
+await show(await fetch(`${url}/milk`));
+
+await show(
+  await fetch(url, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ item: "bread", price: 2.8 }),
+  }),
+);
+await show(await fetch(`${url}/bread`));
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+{"item":"bread","price":2.5,"lookups":1}
+{"item":"bread","price":2.5,"lookups":1}
+{"item":"milk","price":1.2,"lookups":2}
+{"changed":"bread"}
+{"item":"bread","price":2.8,"lookups":3}
+```
+
+The second bread answer is the remembered one: `lookups` stayed at `1`, and it came back without the 300 ms wait. The change made the cache forget bread, so the last call read the list again and found the new price.
+
+## Before you go live
+
+**Share the cache between copies of your app.** A memory cache belongs to one process. When several copies of your app run, each has its own, and `@CacheEvict` in one does not reach the others. Use bun-cache's Redis or SQL driver instead, with the same `BunCacheModule.forRoot({ driver })`.
+
+## Cache whole answers
+
+`@Cacheable` remembers what a service method returns. To remember a route's whole answer instead, put `@UseInterceptors(BunCacheInterceptor)` on the controller, from the same `@kingsleyweb/bun-nest/cache`. It replaces `@nestjs/cache-manager`'s `CacheInterceptor`, and reads its `@CacheKey()` and `@CacheTTL()`.
+
+## Next
+
+[Rate limit a NestJS app on Bun](/nest/security/) refuses callers who ask too often.

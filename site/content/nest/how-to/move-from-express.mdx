@@ -1,0 +1,173 @@
+---
+title: Move a NestJS app from Express to Bun
+navTitle: Move from Express
+description: Run an existing NestJS app on Bun instead of Express and Node.js. The packages to swap, the imports to change, and the four defaults Express had.
+---
+
+Your NestJS app runs on Express today, through `@nestjs/platform-express`. This recipe moves it to Bun's own server with bun-nest. Your modules, services and most controllers do not change. You swap one package, change a few imports, and set four things Express did for you.
+
+## 1. Swap the packages
+
+In your app's folder, add bun-nest and bun-common, and remove the Express adapter:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @kingsleyweb/bun-nest @kingsleyweb/bun-common
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+The `mkdir` and `bun init` lines make an empty app to follow along in; in your own app, run only the `bun add` lines, then `bun remove @nestjs/platform-express`. Remove `@nestjs/platform-socket.io` or `@nestjs/platform-ws` too, if you have them: bun-nest runs gateways itself.
+
+Bun runs TypeScript as it is, so `nest build`, `tsc` and the `dist` folder are no longer needed to start the app. Bun reads the decorator settings from `tsconfig.json`, which must have these two:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+## 2. Change the imports
+
+Search your code for each import on the left:
+
+| On Express                                                    | On Bun                                                        |
+| ------------------------------------------------------------- | ------------------------------------------------------------- |
+| `FileInterceptor` and friends from `@nestjs/platform-express` | the same names from `@kingsleyweb/bun-nest`                   |
+| `MulterModule` from `@nestjs/platform-express`                | `MulterModule` from `@kingsleyweb/bun-nest`                   |
+| `Express.Multer.File`                                         | `StorageFile` from `@kingsleyweb/bun-common`                  |
+| `Request` and `Response` from `express`                       | `BunRequest` and `BunResponse` from `@kingsleyweb/bun-common` |
+| `NestExpressApplication`                                      | remove it: call `useStaticAssets()` on the adapter            |
+| `new IoAdapter(app)` or `new WsAdapter(app)`                  | `adapter.webSocketAdapter`                                    |
+
+A controller after the change. It reads a cookie from the request and takes an upload, as it did on Express:
+
+```ts title="profile.controller.ts" from="examples/docs/nest/how-to/move-from-express/profile.controller.ts"
+import type { BunRequest, StorageFile } from "@kingsleyweb/bun-common";
+import { FileInterceptor, UploadedFile } from "@kingsleyweb/bun-nest";
+import { Controller, Get, Post, Req, UseInterceptors } from "@nestjs/common";
+
+@Controller("profile")
+export class ProfileController {
+  @Get()
+  read(@Req() request: BunRequest) {
+    return { name: request.cookies?.name ?? "stranger" };
+  }
+
+  @Post("photo")
+  @UseInterceptors(FileInterceptor("photo"))
+  photo(@UploadedFile() file?: StorageFile) {
+    return { received: file?.originalFilename ?? null };
+  }
+}
+```
+
+An uploaded file's fields keep multer's names but one: `originalname` is `originalFilename`. `buffer`, `path`, `mimetype` and `size` are where they were. Cookies are read without `cookie-parser`: bun-common reads them for every request.
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/move-from-express/app.module.ts"
+import { Module } from "@nestjs/common";
+import { ProfileController } from "./profile.controller";
+
+@Module({ controllers: [ProfileController] })
+export class AppModule {}
+```
+
+## 3. Change `main.ts`, and keep Express's defaults
+
+```ts title="main.ts" from="examples/docs/nest/how-to/move-from-express/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+// The settings Express has by default.
+const adapter = new BunHttpAdapter(0, {
+  request: { parseBody: { maxContentLength: "100kb" } },
+  etag: "weak",
+});
+
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+app.enableShutdownHooks();
+
+const port = Number(Bun.env.PORT ?? 3000);
+await app.listen(port, "0.0.0.0");
+console.log(`Listening on port ${port}`);
+```
+
+The adapter goes in as `NestFactory.create()`'s second argument. Four settings keep what Express did without being asked:
+
+- **`maxContentLength: "100kb"`** refuses bodies over 100 KB, as Express does. bun-nest has no limit unless you set one.
+- **`etag: "weak"`** labels answers so browsers can reuse them, as Express does. bun-nest adds no labels unless you ask.
+- **`"0.0.0.0"`** answers on every network address. Express does this by default; `app.listen(port)` on bun-nest answers only on your own computer, so a container's app would be unreachable.
+- **`app.enableShutdownHooks()`** lets requests in progress finish when your host stops the app. It is the same call as on Express: without it, NestJS ignores the signal a host sends before stopping an app.
+
+If your app has gateways, add `app.useWebSocketAdapter(adapter.webSocketAdapter)` before `listen()`.
+
+## 4. Run it
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on port 3000
+```
+
+Check it from a second terminal with `try.ts`, which sends a cookie and a file:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/move-from-express/try.ts"
+const base = "http://localhost:3000/profile";
+
+const profile = await fetch(base, {
+  headers: { Cookie: "name=Ada" },
+});
+console.log(profile.status, await profile.text());
+
+const form = new FormData();
+form.append("photo", new File(["..."], "me.jpg"));
+const photo = await fetch(`${base}/photo`, {
+  method: "POST",
+  body: form,
+});
+console.log(photo.status, await photo.text());
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+200 {"name":"Ada"}
+201 {"received":"me.jpg"}
+```
+
+Then run your own tests against the app. Change `"start"` in `package.json` to `bun main.ts` (or `bun src/main.ts`).
+
+## What still differs
+
+A few answers differ from Express in small ways:
+
+- **Route paths follow Express 5's rules on every NestJS version.** `:id?` and `:id(\d+)` stop the app at start-up; write `{/:id}`, and check the number with a pipe.
+- **A string answer is `text/plain`**, where Express says `text/html`.
+- **`req.query` nests**: `?a[b]=1` gives `{ a: { b: "1" } }`.
+
+[Configure the NestJS HTTP adapter for Bun](/nest/adapter/) lists the adapter's other settings.
+
+## Next
+
+[bun-nest error messages and how to fix them](/nest/mistakes/) has the messages a move most often shows, and the fix for each.
