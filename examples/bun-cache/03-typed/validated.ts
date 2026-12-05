@@ -31,11 +31,11 @@ const UserSchema = z.object({
 /* ------------------------------------------------------------------ */
 step("a typed cache");
 
-// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- a type alias, not an interface: an interface has no implicit index signature, so it would not satisfy the schema constraint
-type Schema = {
+// An interface or a type alias: either is a schema.
+interface Schema {
   [k: `user:${number}`]: z.output<typeof UserSchema>;
   [k: `hits:${string}`]: number;
-};
+}
 const typed = createCache<Schema>({ driver: memoryDriver() });
 
 await typed.set("user:42", { id: 42, name: "Ada", role: "admin" });

@@ -5,6 +5,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { createCache, memoryDriver } from "../../lib/index";
+import { fakeClock } from "../../lib/testing/index";
 import { makeCache } from "../helpers";
 
 describe("reads and writes", () => {
@@ -169,6 +170,38 @@ describe("TTLs (§3.3)", () => {
     expect(await cache.get("k")).toBe("v");
     clock.advance(2_000);
     expect(await cache.get("k")).toBeUndefined();
+    await cache.close();
+  });
+
+  test("expiresAt is the entry's freshUntil exactly, however the clock moves during the write", async () => {
+    // A clock that ticks on every read: the TTL worked out from expiresAt
+    // and the write's own clock read are never the same instant, which used
+    // to put freshUntil a millisecond or more past the instant asked for.
+    const clock = fakeClock();
+    const cache = createCache({
+      driver: memoryDriver({ now: clock.now }),
+      sweepInterval: 0,
+      now: () => clock.advance(1),
+    });
+    const at = clock.now() + 60_000;
+    await cache.set("set", "v", { expiresAt: at });
+    await cache.set("date", "v", { expiresAt: new Date(at + 1) });
+    await cache.setMany([["many", "v", { expiresAt: at + 2 }]]);
+    await cache.getOrSet("loaded", () => "v", { expiresAt: at + 3 });
+    expect((await cache.getEntry("set"))?.freshUntil).toBe(at);
+    expect((await cache.getEntry("date"))?.freshUntil).toBe(at + 1);
+    expect((await cache.getEntry("many"))?.freshUntil).toBe(at + 2);
+    expect((await cache.getEntry("loaded"))?.freshUntil).toBe(at + 3);
+    // The stale window still runs from that instant.
+    await cache.set("swr", "v", { expiresAt: at, staleWhileRevalidate: 500 });
+    expect((await cache.getEntry("swr"))?.expiresAt).toBe(at + 500);
+    await cache.close();
+  });
+
+  test("an expiresAt already past is fresh until the write, not before it", async () => {
+    const { cache, clock } = makeCache({ staleIfError: 1_000 });
+    await cache.set("k", "v", { expiresAt: clock.now() - 5_000 });
+    expect((await cache.getEntry("k"))?.freshUntil).toBe(clock.now());
     await cache.close();
   });
 

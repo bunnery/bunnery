@@ -1100,6 +1100,28 @@ origin, so the in-process single-flight keeps working while the circuit is
 open. Counters are the exception: a failed `increment` throws even without
 `strict`, because there is no honest fallback value.
 
+**Give a networked driver a `timeout`, and listen for `error`.** Without
+`timeout`, an operation waits as long as the driver does. Against a Redis
+that cannot be reached, `redisDriver()` waits up to its
+`firstConnectTimeout` (5 s) on each operation, so a `getOrSet` takes about
+10 s (its read, then its write) until the circuit opens, three calls later.
+With `timeout: 200` each of those calls takes about 400 ms. Nothing is
+printed meanwhile, since the default `logger` is a no-op: the `error` and
+`circuit-open` events are where an outage shows.
+
+```ts
+const cache = createCache({
+  driver: redisDriver({ url: process.env.REDIS_URL }),
+  timeout: 200, // ms per driver operation: past it, a miss or a false write
+});
+cache.on("error", ({ phase, driver, error }) => {
+  console.warn(`cache: ${driver} ${phase} error`, error);
+});
+cache.on("circuit-open", ({ driver, failures }) => {
+  console.warn(`cache: ${driver} bypassed after ${failures} failures`);
+});
+```
+
 ## Errors
 
 Every error class is exported from the package root.

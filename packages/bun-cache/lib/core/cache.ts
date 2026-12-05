@@ -228,6 +228,13 @@ interface Decoded {
 interface WriteInit<Tag extends string> {
   /** The fresh-for, in ms; `null` never goes stale. */
   ttl: number | null;
+  /**
+   * The instant the call asked for with `expiresAt`, epoch ms: when set, it
+   * is the entry's `freshUntil` (no earlier than the write's clock read),
+   * not that read plus `ttl`, so a clock that moved since `ttl` was worked
+   * out does not push it later.
+   */
+  until?: number;
   /** The entry's tags. */
   tags: readonly Tag[];
   /** When the value's loader started (the fence reads it). */
@@ -379,7 +386,7 @@ const PF_ADD_CHUNK = 1_000;
 
 /** The cache implementation; one instance per namespace view, over shared state. */
 class CacheImpl<
-  Schema extends CacheSchema = Record<string, unknown>,
+  Schema extends CacheSchema<Schema> = Record<string, unknown>,
   Tag extends string = string,
 > implements Cache<Schema, Tag> {
   readonly #state: SharedState;
@@ -413,7 +420,7 @@ class CacheImpl<
    * A view of `cache` over the same namespace and shared state that writes
    * with `codec`; `undefined` when `cache` was not made by `createCache`.
    */
-  static withCodec<S extends CacheSchema, T extends string>(
+  static withCodec<S extends CacheSchema<S>, T extends string>(
     cache: Cache<S, T>,
     codec: Codec,
   ): Cache<S, T> | undefined {
@@ -1277,20 +1284,25 @@ class CacheImpl<
   /* the write pipeline                                                */
   /* ---------------------------------------------------------------- */
 
-  /** Resolves the fresh-for of a write: the call's `ttl`/`expiresAt`, then the cache's `ttl` (a function computes it from the value). */
+  /**
+   * Resolves the freshness of a write: the call's `ttl`/`expiresAt`, then
+   * the cache's `ttl` (a function computes it from the value). An
+   * `expiresAt` also comes back as `until`, the instant itself, which the
+   * write uses as `freshUntil`.
+   */
   #resolveTtl(
     value: unknown,
     options: SetOptions<Tag> | undefined,
-  ): number | null {
+  ): Pick<WriteInit<Tag>, "ttl" | "until"> {
     if (options?.expiresAt !== undefined) {
       if (options.expiresAt === null) {
-        return null;
+        return { ttl: null };
       }
-      const at =
+      const until =
         options.expiresAt instanceof Date
           ? options.expiresAt.getTime()
           : options.expiresAt;
-      return Math.max(0, at - this.#state.now());
+      return { ttl: Math.max(0, until - this.#state.now()), until };
     }
     let ttl = options?.ttl;
     if (ttl === undefined) {
@@ -1298,13 +1310,13 @@ class CacheImpl<
       ttl = typeof own === "function" ? own(value) : own;
     }
     if (ttl === undefined || ttl === null) {
-      return null;
+      return { ttl: null };
     }
     const jitter = options?.jitter ?? this.#state.options.jitter ?? 0;
     if (jitter > 0) {
       ttl = ttl * (1 + jitter * (this.#state.random() * 2 - 1));
     }
-    return Math.max(0, Math.round(ttl));
+    return { ttl: Math.max(0, Math.round(ttl)) };
   }
 
   /**
@@ -1389,7 +1401,15 @@ class CacheImpl<
     | PreparedWrite<Tag>
     | SkippedWrite
     | Promise<PreparedWrite<Tag> | SkippedWrite> {
-    const freshUntil = init.ttl === null ? NO_FRESH_UNTIL : now + init.ttl;
+    // An `expiresAt` is kept as the instant asked for (never earlier than
+    // now, as a past one gives a zero `ttl`), not re-derived from `ttl`:
+    // `ttl` was worked out against an earlier clock read than `now`.
+    const freshUntil =
+      init.ttl === null
+        ? NO_FRESH_UNTIL
+        : init.until === undefined
+          ? now + init.ttl
+          : Math.max(init.until, now);
     const expiresAt =
       init.ttl === null
         ? null
@@ -2027,7 +2047,7 @@ class CacheImpl<
               // the windows from the response its loader captured, and
               // `__tests__/http/` pins that down.
               storedValue = await this.#write(key, stored, value, {
-                ttl: this.#ttlForLoad(value, options),
+                ...this.#ttlForLoad(value, options),
                 tags: options.tags ?? [],
                 createdAt: loadStarted,
                 loadMs,
@@ -2352,13 +2372,16 @@ class CacheImpl<
     }
   }
 
-  /** The TTL of a loaded value: the negative marker's own when that applies, then the call's or the cache's. */
-  #ttlForLoad(value: unknown, options: GetOrSetOptions<Tag>): number | null {
+  /** The freshness of a loaded value: the negative marker's own TTL when that applies, then the call's or the cache's. */
+  #ttlForLoad(
+    value: unknown,
+    options: GetOrSetOptions<Tag>,
+  ): Pick<WriteInit<Tag>, "ttl" | "until"> {
     if (value === undefined) {
       const negativeTtl =
         options.negativeTtl ?? this.#state.options.negativeTtl;
       if (negativeTtl !== undefined) {
-        return negativeTtl;
+        return { ttl: negativeTtl };
       }
     }
     return this.#resolveTtl(value, options);
@@ -2539,7 +2562,7 @@ class CacheImpl<
     options: SetOptions<Tag> | undefined,
   ): WriteInit<Tag> {
     return {
-      ttl: this.#resolveTtl(value, options),
+      ...this.#resolveTtl(value, options),
       tags: options?.tags ?? [],
       createdAt: this.#state.now(),
       loadMs: 0,
@@ -2764,7 +2787,7 @@ class CacheImpl<
       throw new UnsupportedOperationError(
         this.#state.driver.name,
         'invalidateTags mode "stale"',
-        "a soft purge needs createCache's softPurge: true, which checks the stale stamps on tagged reads (plan §3.6, R21)",
+        "a soft purge needs createCache's softPurge: true, which checks the stale stamps on tagged reads",
       );
     }
     this.#checkTags(tags);
@@ -3384,13 +3407,13 @@ export function createCache<
   options: CreateCacheOptions & { validate: M },
 ): Cache<CacheSchemaFrom<M>, Tag>;
 export function createCache<
-  Schema extends CacheSchema = Record<string, unknown>,
+  Schema extends CacheSchema<Schema> = Record<string, unknown>,
   Tag extends string = string,
 >(
   options: CreateCacheOptions & { codec: "json" },
 ): Cache<JsonifySchema<Schema>, Tag>;
 export function createCache<
-  Schema extends CacheSchema = Record<string, unknown>,
+  Schema extends CacheSchema<Schema> = Record<string, unknown>,
   Tag extends string = string,
 >(options: CreateCacheOptions): Cache<Schema, Tag>;
 export function createCache(
@@ -3494,7 +3517,7 @@ export function createCache(
  * the cache's `codec` is, so nothing is serialised twice.
  */
 export function cacheWithCodec<
-  Schema extends CacheSchema = Record<string, unknown>,
+  Schema extends CacheSchema<Schema> = Record<string, unknown>,
   Tag extends string = string,
 >(
   cache: Cache<Schema, Tag>,
@@ -3515,7 +3538,7 @@ export function cacheWithCodec<
  * public `Cache` has no driver accessor, and this adds none.
  */
 export function cacheDriverOf<
-  Schema extends CacheSchema = Record<string, unknown>,
+  Schema extends CacheSchema<Schema> = Record<string, unknown>,
   Tag extends string = string,
 >(cache: Cache<Schema, Tag>): CacheDriver | undefined {
   return CacheImpl.driverOf(cache);
@@ -3558,7 +3581,7 @@ export function cacheDriverOf<
  * ```
  */
 export function cacheBusOf<
-  Schema extends CacheSchema = Record<string, unknown>,
+  Schema extends CacheSchema<Schema> = Record<string, unknown>,
   Tag extends string = string,
 >(cache: Cache<Schema, Tag>): CacheBus | undefined {
   return CacheImpl.busOf(cache);

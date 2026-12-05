@@ -423,7 +423,7 @@ export function resolveOptions(
   }
   if (typeof options.authenticate !== "function") {
     throw new ConfigError(
-      "createSecurityApi(): authenticate is required: bun-security does not own identities (control-plane.md §5.1)",
+      "createSecurityApi(): authenticate is required: bun-security does not own identities",
     );
   }
   if (
@@ -713,7 +713,7 @@ function resolveAudit(
 ): ResolvedSecurityApiOptions["audit"] {
   if (typeof audit !== "object" || audit === null) {
     throw new ConfigError(
-      "createSecurityApi(): audit is required: { signing, sinks } (control-plane.md §6); the control plane never runs unaudited",
+      "createSecurityApi(): audit is required: { signing, sinks }; the control plane never runs unaudited",
     );
   }
   const signer = resolveAuditSigner(audit.signing, bundle);
