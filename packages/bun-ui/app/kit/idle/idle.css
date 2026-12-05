@@ -1,0 +1,277 @@
+/*
+ * The idle timeout's popup, lock screen and covered screens (idle-timeout
+ * plan §9). Colours come only from tokens.css. The countdown is the one
+ * prominent element; everything else is the kit's dialog, fields and
+ * buttons.
+ *
+ * Motion: the popup and the overlay fade in and out in 200 ms (the popup
+ * also rises 8 px, from the bottom edge on a phone). The popup is a native
+ * `<dialog>` kept in the document, so its leaving is animated by
+ * `transition-behavior: allow-discrete` on `display` and `overlay`; the
+ * overlay is kept mounted while it fades (IDLE_FADE_MS). base.css's
+ * reduced-motion rule removes every transition here.
+ */
+
+/* The UI's stage is layout-neutral: the guard adds no box of its own. */
+.idle-host,
+.idle-stage {
+  display: contents;
+}
+
+.idle-guard {
+  position: relative;
+}
+
+/* ---- The popup ---- */
+.idle-warning {
+  opacity: 0;
+  transform: translateY(8px);
+  transition:
+    opacity 200ms ease-out,
+    transform 200ms ease-out,
+    overlay 200ms allow-discrete,
+    display 200ms allow-discrete;
+}
+
+.idle-warning[open] {
+  opacity: 1;
+  transform: none;
+}
+
+@starting-style {
+  .idle-warning[open] {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.idle-warning::backdrop {
+  background: transparent;
+  transition:
+    background-color 200ms ease-out,
+    overlay 200ms allow-discrete,
+    display 200ms allow-discrete;
+}
+
+.idle-warning[open]::backdrop {
+  background: var(--overlay);
+}
+
+@starting-style {
+  .idle-warning[open]::backdrop {
+    background: transparent;
+  }
+}
+
+/*
+ * The popup opens on its own, moving focus to "Stay signed in" by script.
+ * After a mouse click elsewhere Chrome would not show :focus-visible on it,
+ * and the interrupting dialog's default action would carry no ring: its
+ * buttons show their focus whatever moved it there.
+ */
+.idle-warning .btn:focus {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.idle-warning-clock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-left: var(--space-3);
+  border-left: 3px solid var(--warning-text);
+}
+
+.idle-warning[data-urgent] .idle-warning-clock {
+  border-left-color: var(--danger);
+}
+
+/* The countdown: large, steady digits that never shift as they change. */
+.idle-countdown {
+  margin: 0;
+  font-size: clamp(2.75rem, 9vw, 3.5rem);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.idle-warning[data-urgent] .idle-countdown {
+  color: var(--danger-text);
+}
+
+.idle-warning-message {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-md);
+  line-height: 1.45;
+}
+
+.idle-problem {
+  margin: 0;
+  color: var(--danger-text);
+  font-size: var(--text-sm);
+}
+
+/* Empty, a live region takes no room (and no flex gap), but stays in the
+   accessibility tree, so its first message is announced. */
+.idle-problem:empty {
+  position: absolute;
+}
+
+/* ---- The covered screens: checking, locked, signed out ---- */
+.idle-overlay {
+  animation: idle-fade-in 200ms ease-out;
+}
+
+.idle-overlay[data-leaving] {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: var(--bg);
+  opacity: 0;
+  transition: opacity 200ms ease-in;
+}
+
+@keyframes idle-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.idle-screen {
+  display: flex;
+  justify-content: center;
+  padding: clamp(var(--space-5), 12vh, 120px) var(--gutter) var(--space-6);
+  min-height: 60vh;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.idle-overlay[data-owns-page] .idle-screen {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.idle-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: min(400px, 100%);
+  height: fit-content;
+  padding: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.idle-lock-icon {
+  width: 28px;
+  height: 28px;
+  fill: none;
+  stroke: var(--text-muted);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.idle-card-title {
+  font-size: var(--text-xl);
+  line-height: 1.2;
+}
+
+.idle-card-who,
+.idle-card-text {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-md);
+}
+
+.idle-card-who {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.idle-lock-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+.idle-lock-form .input {
+  width: 100%;
+}
+
+.idle-lock-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* ---- A phone: the popup is a sheet along the bottom, its buttons
+   stacked with "Stay signed in" first; touch-sized controls ---- */
+@media (max-width: 639.98px) {
+  .idle-warning.dialog {
+    width: 100%;
+    max-width: 100%;
+    margin: auto 0 0;
+    border-width: 1px 0 0;
+    border-radius: var(--radius) var(--radius) 0 0;
+    transform: translateY(16px);
+  }
+
+  .idle-warning.dialog[open] {
+    transform: none;
+  }
+
+  @starting-style {
+    .idle-warning.dialog[open] {
+      transform: translateY(16px);
+    }
+  }
+
+  .idle-warning .dialog-panel {
+    padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
+  }
+
+  .idle-warning-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .idle-warning-actions .btn,
+  .idle-lock-actions .btn {
+    min-height: 44px;
+    justify-content: center;
+  }
+
+  .idle-lock-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .idle-card {
+    padding: var(--space-4);
+  }
+
+  .idle-screen {
+    padding-top: var(--space-5);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .idle-warning,
+  .idle-warning.dialog,
+  .idle-warning.dialog[open] {
+    transform: none;
+  }
+
+  .idle-overlay {
+    animation: none;
+  }
+}
