@@ -1,0 +1,93 @@
+---
+title: Encrypt cached data at rest in Bun
+navTitle: Encryption
+description: Seal every value bun-cache stores with AES-256-GCM, so a copy of your Redis, database or cache files shows nothing readable, and change keys safely.
+---
+
+A cache often holds personal data: names, email addresses, orders. Anyone who gets a copy of the store, from a backup, a shared Redis or a stolen disk, can read it. With `encrypt`, bun-cache locks every value with a secret key before it reaches the store, and unlocks it when you read it. Your code sees the same values as before.
+
+Think of a shared storeroom where every box is locked. The people who carry boxes in and out cannot see inside. Only someone with the key can.
+
+## When you need it
+
+- **The cache holds personal or secret data**, and the store is shared or backed up.
+- **Rules you follow require data to be encrypted at rest** (stored encrypted, not only sent encrypted).
+
+It costs a little time on each read and write, and it does not hide everything: the keys you choose, such as `user:42`, stay readable unless you also turn on `hashNames`. Leave it out for values that are public anyway.
+
+## Make a key
+
+An encryption key for bun-cache is 32 random bytes. This command makes one and saves it in a file called `.env`, which Bun reads when your program starts:
+
+```sh title="Terminal"
+bun add @kingsleyweb/bun-cache
+echo "CACHE_KEY=$(openssl rand -base64 32)" > .env
+```
+
+Keep `.env` out of git and out of your code. Anyone with the key can read the cache.
+
+## Seal the values
+
+Create `secret.ts`. It keeps one value in a SQLite file, then opens the file directly to look at what was stored:
+
+```ts title="secret.ts" from="examples/docs/cache/encryption/secret.ts"
+import { Database } from "bun:sqlite";
+import { createCache, sqliteDriver } from "@kingsleyweb/bun-cache";
+
+const cache = createCache({
+  driver: sqliteDriver({ path: "cache.db" }),
+  ttl: 60_000,
+  encrypt: {
+    keys: [{ id: "2026-12", key: Bun.env.CACHE_KEY ?? "" }],
+  },
+});
+
+await cache.set("user:42", { email: "ada@example.com" });
+console.log("Read back:", await cache.get("user:42"));
+await cache.close();
+
+// Look at the stored bytes, as someone with a copy would.
+const db = new Database("cache.db", { readonly: true });
+const query = db.query("SELECT v FROM bun_cache_entries");
+const row = query.get() as { v: Uint8Array };
+const stored = new TextDecoder().decode(row.v);
+const visible = stored.includes("ada@example.com");
+console.log("Email visible in the file:", visible);
+db.close();
+```
+
+```sh title="Terminal"
+bun secret.ts
+```
+
+```text title="You should see"
+Read back: {
+  email: "ada@example.com",
+}
+Email visible in the file: false
+```
+
+Without the `encrypt` option, the last line says `true`.
+
+- **`keys`** is a list. The first key locks new values, and every key in the list can unlock.
+- **`id`** is a short name for the key, stored with each value, so the cache knows which key opens it.
+- **A value that does not open**, because the key is wrong or the value was changed in the store, reads as missing. It is never handed out half-read.
+
+## Change the key without emptying the cache
+
+Change keys now and then, and at once if one may have leaked. Each step is a deploy of every copy of your app:
+
+1. **Add the new key second**: `keys: [old, new]`. Every copy can now open values locked with either.
+2. **Move it first**: `keys: [new, old]`. New values are locked with the new key.
+3. **Remove the old key** once every value locked with it has expired. A value kept with `ttl: null` never expires, so write it again before this step.
+
+Skipping step 1 is safe, but values locked with the new key read as missing on the copies that do not have it yet.
+
+## Go live
+
+- **Store the key where your host keeps secrets**, not in a file on the server, and set it as `CACHE_KEY` there.
+- **A key that is not 32 bytes stops your app at start-up** with `encrypt.keys[0].key must be exactly 32 bytes`. A password or a phrase is refused: make the key with `openssl rand -base64 32`.
+
+## Next
+
+[bun-cache errors and common mistakes](/cache/mistakes/) lists what goes wrong most often, and the fix for each.

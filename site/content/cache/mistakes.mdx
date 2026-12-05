@@ -1,0 +1,84 @@
+---
+title: bun-cache errors and common mistakes
+navTitle: Mistakes
+description: Why a bun-cache value is never cached, why every call is slow, and what each bun-cache error message means, with the fix for each.
+---
+
+This page starts with the mistakes that give no error at all, then lists the messages bun-cache prints, word for word, with what each one means. Search the page for the start of your message.
+
+## Mistakes with no error
+
+### Every call does the slow work
+
+- **The cache is made inside a function**, so each call gets a new, empty cache. Call `createCache` once, when your program starts, and share that cache.
+- **The TTL is in seconds instead of milliseconds.** `ttl: 60` keeps a value for 60 milliseconds. A minute is `ttl: 60_000`.
+- **The key changes on each call**, for example because it includes the time or a random id. Build keys only from what decides the answer.
+- **The function returns `undefined`.** bun-cache does not keep `undefined`, so a lookup that finds nothing runs again next time. Return `null` instead, or set `cacheUndefined: true`.
+
+### Two programs do not see each other's values
+
+The memory driver belongs to one program. Two programs, or two copies of one app, each have their own. Use a store they share, such as SQLite on one computer, or Redis or Postgres across servers: [Choose where a Bun cache lives](/cache/storage/).
+
+### Every call takes five or ten seconds
+
+The cache cannot reach its store, and waits for it on each read and each write. bun-cache never fails your code because the cache is down, so the only sign is the delay. Add `timeout: 500` to `createCache` to cap each wait at half a second, and listen for the failures:
+
+```ts title="watch.ts" from="examples/docs/cache/mistakes/watch.ts"
+import { createCache, redisDriver } from "@kingsleyweb/bun-cache";
+
+export const cache = createCache({
+  driver: redisDriver({ url: Bun.env.REDIS_URL }),
+  timeout: 500, // wait at most half a second per call
+});
+
+cache.on("error", ({ error }) => {
+  console.error("The cache failed:", String(error));
+});
+```
+
+### A page is never cached: `X-Cache: UNCACHEABLE`
+
+`cacheResponse` keeps only answers a shared cache may keep. Check, in this order:
+
+- **No lifetime.** Without a `ttl` option, an answer needs a `Cache-Control` header such as `s-maxage=60`. Pass `ttl: 60_000`, or set the header.
+- **A cookie.** An answer that sets a cookie is not kept. Set the cookie on another route, or pass `allowSetCookie: true` if every visitor should get the same cookie.
+- **`Cache-Control: private` or `no-store`**, set by your code or by a middleware.
+- **A signed-in request.** A request with an `Authorization` header is kept only when the answer says `public` or `s-maxage`, or the key includes the visitor (`varyBy: ["authorization"]`).
+
+### A cached value changes on its own
+
+With `l1: true`, a read hands out the object the memory tier holds, and callers who ask at the same moment share one object too. If your code changes it, the next reader sees the change. Treat cached values as read-only, or copy them before changing them (`structuredClone(value)`).
+
+### A date comes back as text
+
+The cache was made with `codec: "json"`, which stores values as JSON, and JSON has no dates. Leave `codec` out to keep dates, or turn the text back with `new Date(value)`.
+
+## Error messages
+
+### `redisDriver needs either a url or a connection object`
+
+The address passed to the driver is empty, usually because an environment variable is not set. Check the name in your `.env` file and the one in your code are the same. The same message names `postgresDriver`, `mysqlDriver` and the others.
+
+### `encrypt.keys[0].key must be exactly 32 bytes`
+
+An encryption key is 32 random bytes, written as base64 or hex. A password or a sentence is refused. Make one with `openssl rand -base64 32`, as in [Encrypt cached data at rest in Bun](/cache/encryption/).
+
+### `cache driver "…" does not support increment`
+
+That driver has no counters that two programs can add to safely, such as the Cloudflare KV driver. Count in another driver: memory, file, SQLite, Postgres, MySQL, MariaDB, Redis and MongoDB all have them.
+
+### `cache driver "…" does not support invalidateTags mode "stale"`
+
+`invalidateTags(tags, { mode: "stale" })` needs `softPurge: true` in `createCache`, on every cache that reads those values.
+
+### `Cache entry "…" encodes to … bytes, over the …-byte limit`
+
+The value is bigger than the limit for one value, 4 MiB unless you set `maxEntryBytes`. You see this message only with `strict: true`; otherwise `set` returns `false` and the value is not kept. Store large files somewhere else, such as S3, and cache their address instead.
+
+### `cache driver "…" failed on get: no connection to … within 5000ms`
+
+The store did not answer. This is the message of the `error` event above. Check the server is running and the address is right.
+
+## Next
+
+[Add a cache to a Bun app](/cache/quick-start/) starts again from a working example.

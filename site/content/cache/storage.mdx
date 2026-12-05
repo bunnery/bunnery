@@ -1,0 +1,108 @@
+---
+title: Choose where a Bun cache lives
+navTitle: Storage
+description: Keep a bun-cache cache in memory, a file, SQLite, Postgres, MySQL or Redis, share it between servers, and change it with one line.
+---
+
+A cache has to keep its values somewhere. In bun-cache that place is the **driver**. Every cache takes a `driver` option, and programs that use the same store share the same cached values. The rest of your code stays the same whichever you pick.
+
+Think of where you keep notes. A note in your pocket is at hand, but nobody else can read it, and it is lost with the coat. A notice board in the office is shared by everyone in the building. A shared online document reaches every office.
+
+## Which one to use
+
+| Driver                   | Shared by                | Use it for                                         |
+| ------------------------ | ------------------------ | -------------------------------------------------- |
+| memory                   | one program              | Tests, and an app that runs as one program         |
+| file                     | programs on one computer | A cache that survives a restart, with no database  |
+| SQLite                   | programs on one computer | The same, in one file, and faster for small values |
+| Postgres, MySQL, MariaDB | any number of servers    | Apps that already have one of these                |
+| Redis                    | any number of servers    | The fastest shared cache                           |
+| MongoDB                  | any number of servers    | Apps that already use MongoDB                      |
+
+There are also drivers for S3, Azure Blob Storage, Cloudflare KV and Cloudflare D1, for apps that run on those clouds.
+
+Start with what you already run. If your app runs on one server, SQLite needs nothing installed. Once it runs on several, use Redis or the database you already have, so every server sees the same values.
+
+## Try it with SQLite
+
+SQLite is a database in a single file, built into Bun. In a folder with bun-cache installed:
+
+```sh title="Terminal"
+bun add @kingsleyweb/bun-cache
+```
+
+Create `runs.ts`. It counts how many times it has run, in the cache:
+
+```ts title="runs.ts" from="examples/docs/cache/storage/runs.ts"
+import { createCache, sqliteDriver } from "@kingsleyweb/bun-cache";
+
+const cache = createCache({
+  driver: sqliteDriver({ path: "cache.db" }),
+});
+
+const runs = await cache.increment("runs");
+console.log(`Runs so far: ${runs}`);
+
+await cache.close();
+```
+
+Run it twice:
+
+```sh title="Terminal"
+bun runs.ts
+bun runs.ts
+```
+
+```text title="You should see"
+Runs so far: 1
+Runs so far: 2
+```
+
+The second run found the first run's count in `cache.db`. With `memoryDriver()`, it would print `1` both times. `increment` adds to a number in the store itself, so two programs counting at the same moment never lose a count.
+
+## The line to change
+
+Every driver is a function you call. Each of these makes a driver for the same cache:
+
+```ts title="drivers.ts" from="examples/docs/cache/storage/drivers.ts"
+import {
+  fileDriver,
+  memoryDriver,
+  mysqlDriver,
+  postgresDriver,
+  redisDriver,
+  sqliteDriver,
+} from "@kingsleyweb/bun-cache";
+
+const url = Bun.env.CACHE_URL ?? "";
+
+export const choices = {
+  // One program. Gone when it stops.
+  memory: () => memoryDriver(),
+  // Programs on one computer.
+  file: () => fileDriver({ root: "./cache-data" }),
+  sqlite: () => sqliteDriver({ path: "cache.db" }),
+  // Programs on any number of servers.
+  postgres: () => postgresDriver({ url }), // postgres://…
+  mysql: () => mysqlDriver({ url }), // mysql://…
+  redis: () => redisDriver({ url }), // redis://…
+};
+```
+
+- **Keep the address out of your code.** A database address holds the password that lets you in. Put it in a file called `.env` as `CACHE_URL=redis://…`. Bun reads that file when your program starts.
+- **The SQL drivers create their tables** the first time, with names that start with `bun_cache_`.
+- **Redis and SQL need nothing else installed.** Bun has their clients built in. MongoDB needs `bun add mongodb` as well.
+- **A missing address is an error at start-up.** `redisDriver({ url: undefined })` throws `redisDriver needs either a url or a connection object`, rather than quietly connecting somewhere else.
+
+## When the store is down
+
+A cache is a shortcut, not the source of your data. If the store stops answering, bun-cache treats each read as a miss and each write as skipped, and your code carries on by doing the slow work itself. After five failures in a row it stops asking the store for 30 seconds.
+
+Two settings help here:
+
+- **`timeout`** caps how long each call to the store may take, in milliseconds. Without it, a Redis server that cannot be reached makes each call wait five seconds. `timeout: 500` is a good start.
+- **`cache.on("error", …)`** tells you when it happens. Nothing is printed by default.
+
+## Next
+
+[Cache HTTP responses in Bun](/cache/http-caching/) keeps whole answers of your server, instead of single values.

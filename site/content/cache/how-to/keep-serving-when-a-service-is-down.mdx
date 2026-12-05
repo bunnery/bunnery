@@ -1,0 +1,72 @@
+---
+title: Keep serving when a service is down in Bun
+navTitle: Keep serving when a service is down
+description: Hand out the last good cached answer when a database or API fails, with bun-cache's staleIfError, instead of showing your visitors an error.
+---
+
+A service you depend on will fail now and then. If your cache still holds its last answer, you can show that instead of an error. bun-cache's `staleIfError` keeps an expired value for a while longer, and hands it out only when making a new one fails.
+
+## Steps
+
+In a folder with bun-cache installed:
+
+```sh title="Terminal"
+bun add @kingsleyweb/bun-cache
+```
+
+Create `rates.ts`. It reads an exchange rate while the service is up, then again after the service goes down:
+
+```ts title="rates.ts" from="examples/docs/cache/how-to/keep-serving-when-a-service-is-down/rates.ts"
+import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
+
+const cache = createCache<Record<string, string>>({
+  driver: memoryDriver(),
+  ttl: 1_000, // fresh for one second
+  staleIfError: 24 * 60 * 60 * 1_000, // a day, if it fails
+});
+
+let serviceIsUp = true;
+async function fetchRate() {
+  await Bun.sleep(100); // a call over the network
+  if (!serviceIsUp) throw new Error("The service is down");
+  return "1 USD = 1,500 NGN";
+}
+
+const rate = () => cache.getOrSet("usd-ngn", fetchRate);
+
+console.log("Service up:  ", await rate());
+
+serviceIsUp = false;
+await Bun.sleep(1_500); // the value is no longer fresh
+console.log("Service down:", await rate());
+
+await cache.delete("usd-ngn"); // nothing to fall back on
+await rate().catch((error: Error) => {
+  console.log("Nothing kept:", error.message);
+});
+
+await cache.close();
+```
+
+```sh title="Terminal"
+bun rates.ts
+```
+
+```text title="You should see"
+Service up:   1 USD = 1,500 NGN
+Service down: 1 USD = 1,500 NGN
+Nothing kept: The service is down
+```
+
+## Explained
+
+- **`ttl: 1_000`** keeps the rate fresh for a second. After that, the cache asks the service again.
+- **`staleIfError`** keeps the old rate for a day longer. When asking the service throws an error inside that day, `getOrSet` hands out the old rate instead of the error.
+- **With nothing kept**, there is nothing to fall back on, and the error reaches your code. Catch it there.
+- **A failed call does not hammer the service.** After a failure, bun-cache treats the old value as fresh for another ten seconds, so a service that is down gets one new try every ten seconds rather than one per visitor.
+
+Combine it with `staleWhileRevalidate` (in [Stop a cache stampede in Bun](/cache/stampedes/)) to also stop visitors waiting while a new value loads.
+
+## Next
+
+[bun-cache errors and common mistakes](/cache/mistakes/) covers the cache's own store being down.

@@ -1,0 +1,99 @@
+---
+title: Add a cache to a Bun app
+navTitle: Quick start
+description: Cache a slow function in Bun with bun-cache. One file, no database, and you watch the slow work run once, then again only when the value expires.
+---
+
+Some answers take a long time to get: a call to another company's service, a big database query, a report. If you ask for the same answer twice, you wait twice. In this guide you put a cache in front of a slow function, so it runs once and the next callers get its answer at once.
+
+It takes about five minutes. You need [Bun](https://bun.com/docs/installation) 1.4.2 or later, and nothing else: no database and no account.
+
+## 1. Make a project
+
+Run these commands in a terminal. They create a folder, set up a Bun project in it, and install bun-cache.
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @kingsleyweb/bun-cache
+```
+
+## 2. Write the program
+
+Create a file called `weather.ts` in the `my-app` folder, and paste this into it:
+
+```ts title="weather.ts" from="examples/docs/cache/quick-start/weather.ts"
+import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
+
+const cache = createCache<Record<string, string>>({
+  driver: memoryDriver(),
+  ttl: 2_000, // in milliseconds: two seconds
+});
+
+// A slow service: it takes one second to answer.
+async function askTheWeatherService(city: string) {
+  console.log(`Asking the weather service: ${city}`);
+  await Bun.sleep(1_000);
+  return "31°C and sunny";
+}
+
+async function showForecast(city: string) {
+  const key = `weather:${city}`;
+  const load = () => askTheWeatherService(city);
+  const forecast = await cache.getOrSet(key, load);
+  console.log(`${city}: ${forecast}`);
+}
+
+await showForecast("Lagos");
+await showForecast("Lagos");
+await showForecast("Lagos");
+
+console.log("Waiting three seconds...");
+await Bun.sleep(3_000);
+await showForecast("Lagos");
+
+await cache.close();
+```
+
+Four parts do the work:
+
+- **`createCache`** makes the cache. `Record<string, string>` tells TypeScript that every value is a string.
+- **`memoryDriver()`** keeps the values in this program's memory. A driver is the place a cache stores its values.
+- **`ttl: 2_000`** keeps each value fresh for two seconds. Every time in bun-cache is in **milliseconds** (thousandths of a second), so `60` would mean 60 milliseconds, not a minute.
+- **`getOrSet`** looks up the key `weather:Lagos`. If the cache has a fresh value, it returns it. If not, it calls your function, keeps what it returns, and returns that.
+
+## 3. Run it
+
+```sh title="Terminal"
+bun weather.ts
+```
+
+```text title="You should see"
+Asking the weather service: Lagos
+Lagos: 31°C and sunny
+Lagos: 31°C and sunny
+Lagos: 31°C and sunny
+Waiting three seconds...
+Asking the weather service: Lagos
+Lagos: 31°C and sunny
+```
+
+The first call waited a second for the service. The next two came from the cache, with no waiting. After three seconds the value was older than its two-second TTL, so the fourth call asked the service again and kept the new answer.
+
+## Before you go live
+
+1. **Choose a store your servers share.** The memory driver belongs to one program. It is empty after a restart, and a second copy of your app has a cache of its own. [Choose where a Bun cache lives](/cache/storage/) shows the one line that moves it to SQLite, Postgres or Redis.
+2. **Pick a TTL for each kind of value.** Ask how old an answer may be before someone notices. A weather report can be ten minutes old; a price shown at checkout should not be. [Expiry](/cache/expiry/) explains the choices.
+
+## If it does not work
+
+**Every call says `Asking the weather service`.** The cache is made inside the function, so each call gets a new, empty one. Call `createCache` once, at the top of the file, and use that cache everywhere.
+
+**The value never seems to be kept.** Check the TTL is in milliseconds. `ttl: 2` keeps a value for two thousandths of a second.
+
+**`Cannot find package '@kingsleyweb/bun-cache'`.** Run `bun add @kingsleyweb/bun-cache` in the `my-app` folder, the one that holds `weather.ts`.
+
+## Next
+
+You have cached one slow function. [Get and set values in a Bun cache](/cache/get-and-set/) shows the other ways to keep, read and remove values.

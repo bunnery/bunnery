@@ -1,0 +1,58 @@
+---
+title: "bun-cache: a cache for Bun apps"
+heading: bun-cache
+navTitle: bun-cache
+description: What bun-cache does, when a Bun app needs a cache and when it does not, and which guide to read first.
+---
+
+bun-cache remembers the answers that are slow or costly to get, so your app can hand them out again at once. You ask the cache first. If it has the answer, you skip the slow work. If not, you do the work once and keep the result for a while.
+
+Think of a shop that keeps the best-selling items on the counter. Most customers are served from the counter in seconds. Only an unusual request sends someone to the storeroom, and what they bring back stays on the counter for the next customer. The counter is the cache. The storeroom is your database, or another company's service.
+
+## When you need it
+
+- **The same slow answer is asked for again and again.** A page that runs ten database queries, a report that takes a second to build, a price list from another company's API.
+- **Another service charges you, or limits you, per call.** A cache turns a thousand calls into one.
+- **Many visitors arrive at once.** Without a cache, each of them starts the same slow work. bun-cache runs it once and shares the result.
+- **A slow service sometimes fails.** bun-cache can keep serving the last good answer while the service is down.
+
+## When you do not
+
+- **Every answer must be the latest, to the second.** A bank balance or a stock count that changes with each sale is read from the database every time.
+- **The work is already fast.** Reading one row by its id from a database on the same machine takes well under a millisecond. A cache adds work there.
+- **Each answer is asked for once.** A cache only helps when the same question comes back.
+
+## The parts
+
+```mermaid
+flowchart LR
+  A[Your code] -- getOrSet --> B{In the cache?}
+  B -- yes --> C[Answer at once]
+  B -- no --> D[Run the slow work]
+  D -- keep it --> E[(Driver: memory, file, Redis, SQL)]
+  E --> B
+```
+
+- A **key** is the name an answer is kept under, such as `weather:Lagos`.
+- A **TTL** (time to live) is how long an answer stays fresh. After that, the cache treats it as gone and the work runs again.
+- A **driver** is where the answers are kept: in memory, in files, in SQLite, Postgres, MySQL, Redis, MongoDB and a few cloud stores. Programs that use the same store share the cache.
+- A **tag** is a label on an answer, so you can throw away every answer about one thing at once when it changes.
+
+## Where to start
+
+[Add a cache to a Bun app](/cache/quick-start/) caches a slow function in about five minutes, with no database.
+
+Then one idea at a time:
+
+- [Get and set](/cache/get-and-set/): keeping, reading and deleting values.
+- [Expiry](/cache/expiry/): how long a value stays, and what happens after.
+- [Stampedes](/cache/stampedes/): many callers, one load, and serving old values while a new one loads.
+- [Tags](/cache/tags/): clearing every cached answer about one thing.
+- [Storage](/cache/storage/): choosing where the cache lives.
+- [HTTP caching](/cache/http-caching/): keeping whole responses of your server.
+- [Tiers](/cache/tiers/): a fast copy in each program in front of a shared store.
+- [Encryption](/cache/encryption/): keeping cached values unreadable in the store.
+
+## Next
+
+[Add a cache to a Bun app](/cache/quick-start/) is the first step.
