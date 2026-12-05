@@ -604,14 +604,19 @@ export class LiveSession {
     this.#prioritySent = 0;
   }
 
-  /** Closes the connection (`4401`) once its operator's session has expired. */
+  /** Closes the connection (`4401`) once its operator's session has expired or locked. */
   async checkIdle(): Promise<void> {
     try {
       await sessionsOf(this.#hub.plane)?.check(this.operator);
     } catch (error) {
-      if (error instanceof ApiProblem && error.status === 401)
-        this.close(LIVE_CLOSE_CODES.session, "the session expired");
-      else
+      if (error instanceof ApiProblem && error.status === 401) {
+        this.close(
+          LIVE_CLOSE_CODES.session,
+          error.code === "session_locked"
+            ? "the session is locked"
+            : "the session expired",
+        );
+      } else
         this.#hub.plane.logger.warn(
           "bun-security api: could not check a live connection's session",
           { error },

@@ -116,7 +116,9 @@ search, a filter, the next page, a refresh button.
 `live:` while it is open and `ended:` afterwards, so the pass reads only open
 sessions. It holds
 `state` (`active`, `locked` or `ended`), `lastActivityAt`, the failed unlock
-count, and whether this browser understands locking. Every control-plane
+count, and whether this browser understands locking: it does once it has
+asked about its session (`GET /session` or `POST /session/activity`), which
+an older UI never does. Every control-plane
 instance reads the same store, so any number of processes agree. Both new
 kinds stay out of the change feed, as `agentHealth` does (`store/shared.ts:614`).
 
@@ -232,7 +234,13 @@ createSecurityApi({
   made [S].
 - Recovery codes do not unlock. The lock screen offers **Sign out instead**.
 - Someone without the required password or authenticator (a social sign-in,
-  for example) is signed out instead of locked.
+  for example) is signed out instead of locked, as is anyone when `factors`
+  fails or takes over 10 s.
+- A locked session stays locked until it is unlocked or signed out, across
+  the 10 s passes. One locked for 90 days is signed out, the host's session
+  included, so its cookie cannot come back as a new session.
+- A host gives `factors` and `verify` together, or neither; saving `lock`
+  without them is refused.
 
 ## 7. Break-glass, machines and impersonation
 

@@ -51,6 +51,8 @@ export interface ProblemDto {
   readonly current?: unknown;
   /** The dangerous changes found, for `confirmation_required` and `approval_required`. */
   readonly dangerous?: readonly string[];
+  /** How many more tries unlock the session, for `unlock_failed`; the last wrong one signs the operator out. */
+  readonly attemptsLeft?: number;
 }
 
 /** A service (control-plane.md §2.1). */
@@ -887,7 +889,11 @@ export interface SessionPolicy {
   readonly warnBefore: string;
   /** What counts as activity, at least one. Default all but `scroll` and `read`. */
   readonly activity: readonly SessionActivityKind[];
-  /** What happens at the end. `lock` is refused by a server that cannot lock. Default `logout`. */
+  /**
+   * What happens at the end: sign out, or lock the screen until the operator
+   * unlocks it (`POST /session/unlock`). `lock` is refused by a server whose
+   * `sessions` has no `factors` and `verify`. Default `logout`.
+   */
   readonly onExpire: "logout" | "lock";
   /** What unlocks a locked session. Default `password`. */
   readonly unlockWith: UnlockFactor | "password+totp";
