@@ -53,7 +53,7 @@ plan you are about to work on.
 | [`bun-security/`](bun-security/README.md) | approved 2026-11-07; its foundations merged: trustProxy #653, the throttle T1 to T3 #654 to #656; verified crawlers (layers.md L3.2, PR-S12) added 2026-11-10, Q29 to Q31 answered; M1 started 2026-11-15, PR-S1 (package and core) built on `feat/bun-security-s1`, not merged | M1: landing PR-S1, then P2, P3, P4, D0 beside it, S2 after it | its Status |
 | [`opentelemetry/`](opentelemetry/README.md) | plan only | **held** (the user's decision) | the plan |
 | [`bun-auth/`](bun-auth/README.md) | plan approved 2026-11-20 (names §15, all fourteen recommendations §16); PR-A0 merged (#887); A1 (the package), A3 (`./password`) and A6 (`./sql`) built | A1 lands, then A3 and A6 add their files | the plan, §14 |
-| [`docs-site/`](docs-site/README.md) | plan written 2026-12-05 (#976); tool and host decided; D1 (the site) built in `site/` | D2 | the plan, §11 |
+| [`docs-site/`](docs-site/README.md) | plan written 2026-12-05 (#976); tool and host decided; D1 (the site) built in `site/`; D2 (its checks) built | D3, and guides per package | the plan, §11 |
 
 **Held** means the user has not scheduled it, not that it is blocked. The
 user's order (2026-10-17): Nest 12 parity, then BunValidate complete and

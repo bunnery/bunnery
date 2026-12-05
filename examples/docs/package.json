@@ -1,0 +1,12 @@
+{
+  "name": "bun-node-examples-docs",
+  "type": "module",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The files the documentation site's guides show, one folder per page: typechecked here, and kept equal to the pages by the site's checks",
+  "scripts": {
+    "lint": "bun lint",
+    "format": "bun fmt",
+    "format:check": "bun fmt --check"
+  }
+}

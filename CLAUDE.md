@@ -182,8 +182,8 @@ bun run test               # type-check the tests, then run them in parallel —
 **Lint and format, since PR E of [bun-lint-fmt](docs/plans/bun-lint-fmt/README.md)
 §7.** The gate is `bun run lint` (`bun lint`; in a `lint` script it is the
 linter) and `bun run format:check` (`bun fmt --check`), two steps (Q6), in each
-of the 22 directories with a `lint` script (the ten packages, the seven
-`examples/*`, `playground/`, `benchmarks/`, `site/`, `templates/compute-provider/` and
+of the 23 directories with a `lint` script (the ten packages, the eight
+`examples/*` (`examples/docs` among them), `playground/`, `benchmarks/`, `site/`, `templates/compute-provider/` and
 `tools/vscode-bun-lint/`), `bun run lint:scripts` and
 `bun run format:check:scripts` from the root for `scripts/`, and
 `bun run format:check` at the root for the whole repository. Both read the
@@ -823,8 +823,22 @@ port 4321 and reloads as you save.
 - **Nothing is written to `dist/` while the audit finds a problem** (`src/audit.ts`):
   titles, links, headings, structured data, the sitemap, a page's script over 2 KB.
   Only `bun run build --production` lets search engines list the pages.
-- **Gate:** `bun run lint`, `format:check`, `test` (Chrome included, about 15 s)
-  and `build`, plus `bun scripts/typecheck.ts` from the root.
+- **The code a page shows is checked** (D2, plan §6). Each file a reader copies
+  lives in `examples/docs/<section>/<page>/` (a project of its own in
+  `scripts/typecheck.ts`), and the page shows it with
+  `from="examples/docs/…"`. `bun run snippets` fails a block that differs from
+  its file (`--write` copies the files in), a `ts` block that does not compile,
+  a `js` block and a file no page shows; `bun run test` runs it too. `bun run
+  pages [<section>/<page>]` follows each page as a reader would, in a fresh
+  folder beside the checkout (`../_scratch/bun-node/docs-pages/`, removed after),
+  and fails a command that does not print its "You should see" block.
+  `bun add @kingsleyweb/…` there installs this checkout's packages, from a
+  registry on 127.0.0.1 that passes the rest to npm. The parsing is shared with
+  bun-jobs' provider docs: `scripts/docsCheck.ts`. **How to add a guide:**
+  [`site/README.md`](site/README.md).
+- **Gate:** `bun run lint`, `format:check`, `test` (Chrome included, about 15 s),
+  `snippets`, `pages` (about 7 s a page; the whole site through the heavy-run
+  wrapper) and `build`, plus `bun scripts/typecheck.ts` from the root.
 
 ## Working with other Claude sessions
 

@@ -1,0 +1,16 @@
+{
+  // The files the documentation site's guides show (site/, docs/plans/docs-site/
+  // §6): `<section>/<page>/<file>`, each one a whole file a reader copies. An
+  // unpublished project of its own, checked by `bun scripts/typecheck.ts`, so a
+  // package change that breaks a guide fails in the same PR. They import the
+  // packages by name, as a reader would, resolved through the root
+  // `node_modules`; the decorator options NestJS needs come from the base. The
+  // site's snippet check compiles a page's code blocks that have no file with
+  // these same options.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "typeRoots": ["../../node_modules/@types"]
+  },
+  "include": ["./**/*.ts", "./**/*.tsx"],
+  "exclude": ["node_modules"]
+}

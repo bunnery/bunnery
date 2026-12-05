@@ -1,7 +1,24 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import ts from "typescript";
+import type ts from "typescript";
+import type { CodeBlock } from "../../../../scripts/docsCheck";
+import {
+  anchorsOf,
+  checkExcerpts as checkExcerptsIn,
+  compileSnippets as compileSnippetsWith,
+  compilerOptionsOf,
+  linksOf,
+} from "../../../../scripts/docsCheck";
 import { PACKAGE } from "./referenceCheck";
+
+export type { CodeBlock, MarkdownLink } from "../../../../scripts/docsCheck";
+export {
+  anchorsOf,
+  codeBlocks,
+  isExcerptOf,
+  linksOf,
+  slug,
+} from "../../../../scripts/docsCheck";
 
 /**
  * The checks that keep `docs/providers/` true (plugins §15.6): its code
@@ -29,6 +46,10 @@ import { PACKAGE } from "./referenceCheck";
  * on GitHub (`https://github.com/kingsloob1/bun-node/{blob,tree}/develop/…`)
  * must name a path that exists here, or on `origin/develop` when this tree
  * is behind it. Other absolute links are not fetched.
+ *
+ * The parsing, quoting and compiling are the repo's shared
+ * `scripts/docsCheck.ts`, which the documentation site uses too; this file
+ * binds them to the package: its paths, its compiler options, its links.
  */
 
 /** The repo root. */
@@ -40,94 +61,12 @@ export const DOCS = join(PACKAGE, "docs/providers");
 /** The template's source, for snippets that import the worked example. */
 const TEMPLATE_ENTRY = join(REPO, "templates/compute-provider/src/index.ts");
 
-/** One fenced code block of a Markdown file. */
-export interface CodeBlock {
-  /** The Markdown file, relative to the package. */
-  file: string;
-  /** The fence's first line number, 1-based. */
-  line: number;
-  /** The fence's language, e.g. `ts`. */
-  lang: string;
-  /** The block's text, without its fences. */
-  code: string;
-  /** For an excerpt, the file it quotes, relative to the repo root. */
-  excerptOf?: string;
-}
-
-/** The fenced code blocks of a Markdown text. */
-export function codeBlocks(file: string, markdown: string): CodeBlock[] {
-  const lines = markdown.split("\n");
-  const blocks: CodeBlock[] = [];
-  for (let index = 0; index < lines.length; index++) {
-    const open = /^(\s*)(`{3,})(\S*)/.exec(lines[index]);
-    if (open === null) {
-      continue;
-    }
-    const fence = open[2];
-    const body: string[] = [];
-    let end = index + 1;
-    for (; end < lines.length; end++) {
-      if (lines[end].trimStart().startsWith(fence)) {
-        break;
-      }
-      body.push(lines[end]);
-    }
-    // The marker is among the HTML comments just above the fence (an
-    // `<!-- eslint-skip -->` must be the one right above it).
-    let marker: RegExpExecArray | null = null;
-    for (let above = index - 1; above >= 0 && marker === null; above--) {
-      const text = lines[above].trim();
-      if (text !== "" && !/^<!--.*-->$/.test(text)) {
-        break;
-      }
-      marker = /^<!--\s*excerpt:\s*(\S+)\s*-->$/.exec(text);
-    }
-    blocks.push({
-      file,
-      line: index + 1,
-      lang: open[3],
-      code: body.join("\n"),
-      ...(marker === null ? {} : { excerptOf: marker[1] }),
-    });
-    index = end;
-  }
-  return blocks;
-}
-
 /** The Markdown files of the docs, relative to the package, sorted. */
 export function docFiles(): string[] {
   return readdirSync(DOCS)
     .filter((name) => name.endsWith(".md"))
     .sort()
     .map((name) => relative(PACKAGE, join(DOCS, name)));
-}
-
-/**
- * Whether `excerpt` appears in `source` as consecutive lines, allowing one
- * common indentation to have been removed from the excerpt.
- */
-export function isExcerptOf(excerpt: string, source: string): boolean {
-  const wanted = excerpt.replace(/\n+$/, "").split("\n");
-  const lines = source.split("\n");
-  if (wanted.length === 0 || wanted[0] === "") {
-    return false;
-  }
-  for (let start = 0; start + wanted.length <= lines.length; start++) {
-    const first = lines[start];
-    // The indentation removed from the excerpt: whitespace only.
-    const prefix = first.slice(0, first.length - wanted[0].length);
-    if (!first.endsWith(wanted[0]) || prefix.trim() !== "") {
-      continue;
-    }
-    const matches = wanted.every((line, offset) => {
-      const actual = lines[start + offset];
-      return line === "" ? actual.trim() === "" : actual === prefix + line;
-    });
-    if (matches) {
-      return true;
-    }
-  }
-  return false;
 }
 
 /** What is wrong with the excerpts among `blocks`, one line each. */
@@ -138,52 +77,21 @@ export function checkExcerpts(
     return existsSync(absolute) ? readFileSync(absolute, "utf8") : undefined;
   },
 ): string[] {
-  const problems: string[] = [];
-  for (const block of blocks) {
-    if (block.excerptOf === undefined) {
-      continue;
-    }
-    const source = read(block.excerptOf);
-    if (source === undefined) {
-      problems.push(
-        `${block.file}:${block.line}: excerpt of ${block.excerptOf}, which does not exist`,
-      );
-    } else if (!isExcerptOf(block.code, source)) {
-      problems.push(
-        `${block.file}:${block.line}: not a verbatim excerpt of ${block.excerptOf}`,
-      );
-    }
-  }
-  return problems;
+  return checkExcerptsIn(blocks, read);
 }
 
 /** The package's compiler options, with the template and the entries mapped to one copy of the source. */
 function snippetOptions(): ts.CompilerOptions {
-  const configPath = join(PACKAGE, "tsconfig.json");
-  const parsed = ts.getParsedCommandLineOfConfigFile(
-    configPath,
-    {},
-    {
-      ...ts.sys,
-      onUnRecoverableConfigFileDiagnostic: (diagnostic) => {
-        throw new Error(
-          ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"),
-        );
-      },
-    },
-  );
-  if (parsed === undefined) {
-    throw new Error(`could not read ${configPath}`);
-  }
+  const options = compilerOptionsOf(join(PACKAGE, "tsconfig.json"));
   return {
-    ...parsed.options,
+    ...options,
     noEmit: true,
     baseUrl: PACKAGE,
     // One copy of bun-jobs for the snippets and the template alike: the
     // template's own install is a second copy, whose brand symbols would
     // not be the package's.
     paths: {
-      ...parsed.options.paths,
+      ...options.paths,
       "@kingsleyweb/bun-jobs": ["./lib/index.ts"],
       "@kingsleyweb/bun-jobs/provider": ["./lib/provider/index.ts"],
       "@kingsleyweb/bun-jobs/provider/testing": [
@@ -195,117 +103,13 @@ function snippetOptions(): ts.CompilerOptions {
   };
 }
 
-/** Where a snippet is compiled from: a module beside the docs that never exists on disk. */
-function snippetPath(block: CodeBlock): string {
-  const name = block.file.replace(/[/\\]/g, "_").replace(/\.md$/, "");
-  return join(DOCS, "__snippets__", `${name}.line${block.line}.ts`);
-}
-
 /** Compiles every snippet among `blocks`; answers the diagnostics, one line each. */
 export function compileSnippets(blocks: readonly CodeBlock[]): string[] {
-  const snippets = blocks.filter(
-    (block) => block.lang === "ts" && block.excerptOf === undefined,
-  );
-  if (snippets.length === 0) {
-    return [];
-  }
-  const virtual = new Map(
-    snippets.map((block) => [snippetPath(block), block] as const),
-  );
-  const options = snippetOptions();
-  const host = ts.createCompilerHost(options, true);
-  const readFile = host.readFile.bind(host);
-  const fileExists = host.fileExists.bind(host);
-  const getSourceFile = host.getSourceFile.bind(host);
-  host.readFile = (path) => virtual.get(resolve(path))?.code ?? readFile(path);
-  host.fileExists = (path) => virtual.has(resolve(path)) || fileExists(path);
-  host.getSourceFile = (path, language, onError, create) => {
-    const block = virtual.get(resolve(path));
-    return block === undefined
-      ? getSourceFile(path, language, onError, create)
-      : ts.createSourceFile(path, block.code, language, true);
-  };
-  const program = ts.createProgram({
-    rootNames: [...virtual.keys()],
-    options,
-    host,
+  // From a folder beside the docs that never exists on disk.
+  return compileSnippetsWith(blocks, {
+    options: snippetOptions(),
+    dir: join(DOCS, "__snippets__"),
   });
-  return ts
-    .getPreEmitDiagnostics(program)
-    .filter(
-      (diagnostic) =>
-        diagnostic.file !== undefined &&
-        virtual.has(resolve(diagnostic.file.fileName)),
-    )
-    .map((diagnostic) => {
-      const block = virtual.get(resolve(diagnostic.file!.fileName))!;
-      const line =
-        diagnostic.file!.getLineAndCharacterOfPosition(diagnostic.start ?? 0)
-          .line + 1;
-      return `${block.file}:${block.line + line}: TS${diagnostic.code} ${ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n")}`;
-    });
-}
-
-/** GitHub's anchor for a heading's text. */
-export function slug(heading: string): string {
-  return heading
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/<[^>]+>/g, "")
-    .toLowerCase()
-    .trim()
-    .replace(/[^\p{L}\p{N}\s_-]/gu, "")
-    .replace(/\s/g, "-");
-}
-
-/** The anchors a Markdown text's headings make, duplicates numbered as GitHub numbers them. */
-export function anchorsOf(markdown: string): Set<string> {
-  const anchors = new Set<string>();
-  const counts = new Map<string, number>();
-  let fenced = false;
-  for (const line of markdown.split("\n")) {
-    if (/^\s*```/.test(line)) {
-      fenced = !fenced;
-      continue;
-    }
-    const heading = fenced ? null : /^#{1,6}\s(.*)$/.exec(line);
-    if (heading === null) {
-      continue;
-    }
-    // A closing run of `#`s is not part of the text.
-    const base = slug(heading[1].replace(/\s#+\s*$/, ""));
-    const seen = counts.get(base) ?? 0;
-    counts.set(base, seen + 1);
-    anchors.add(seen === 0 ? base : `${base}-${seen}`);
-  }
-  return anchors;
-}
-
-/** One link in a Markdown text. */
-export interface MarkdownLink {
-  /** The line it is on, 1-based. */
-  line: number;
-  /** Its target as written. */
-  target: string;
-}
-
-/** The inline links of a Markdown text, outside code. */
-export function linksOf(markdown: string): MarkdownLink[] {
-  const links: MarkdownLink[] = [];
-  let fenced = false;
-  markdown.split("\n").forEach((text, index) => {
-    if (/^\s*```/.test(text)) {
-      fenced = !fenced;
-      return;
-    }
-    if (fenced) {
-      return;
-    }
-    const prose = text.replace(/`[^`]*`/g, "");
-    for (const match of prose.matchAll(/\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) {
-      links.push({ line: index + 1, target: match[1] });
-    }
-  });
-  return links;
 }
 
 /** This repo on GitHub, on the develop branch. */
