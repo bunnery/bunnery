@@ -4,7 +4,7 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: 2f37d619aef1afcc
+ * typesHash: 68c01de1c4a17d06
  *
  * Warnings:
  * - GET /agent/artefacts/:sha256: no response is declared; typed `{ 200: unknown }`
@@ -23,7 +23,7 @@ import type { RouteManifest } from "@kingsleyweb/bun-client";
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@kingsleyweb/bun-client/persist`).
  */
-export const typesHash = "2f37d619aef1afcc";
+export const typesHash = "68c01de1c4a17d06";
 
 export interface Schema1 {
   id: string;
@@ -1233,6 +1233,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -1272,6 +1273,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -1311,6 +1313,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -1350,6 +1353,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -1463,6 +1467,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -1502,6 +1507,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -1541,6 +1547,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -1580,6 +1587,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       409: {
         type: string;
@@ -1619,6 +1627,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -1658,6 +1667,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -1764,6 +1774,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -1803,6 +1814,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -1842,6 +1854,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -1881,6 +1894,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -1920,6 +1934,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -2029,6 +2044,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -2068,6 +2084,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -2107,6 +2124,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -2146,6 +2164,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       409: {
         type: string;
@@ -2185,6 +2204,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -2224,6 +2244,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -2337,6 +2358,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -2376,6 +2398,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -2415,6 +2438,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -2454,6 +2478,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       409: {
         type: string;
@@ -2493,6 +2518,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -2532,6 +2558,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -2606,6 +2633,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -2645,6 +2673,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -2684,6 +2713,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -2723,6 +2753,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -2802,6 +2833,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -2841,6 +2873,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -2880,6 +2913,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       409: {
         type: string;
@@ -2919,6 +2953,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -2958,6 +2993,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -3024,6 +3060,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -3063,6 +3100,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -3102,6 +3140,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -3141,6 +3180,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -3180,6 +3220,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -3257,6 +3298,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -3296,6 +3338,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -3335,6 +3378,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -3374,6 +3418,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       409: {
         type: string;
@@ -3413,6 +3458,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -3452,6 +3498,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -3508,6 +3555,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -3547,6 +3595,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -3586,6 +3635,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -3625,6 +3675,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       409: {
         type: string;
@@ -3664,6 +3715,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -3703,6 +3755,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -3776,6 +3829,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -3815,6 +3869,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -3854,6 +3909,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -3893,6 +3949,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       409: {
         type: string;
@@ -3932,6 +3989,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -3971,6 +4029,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -4024,6 +4083,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -4063,6 +4123,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -4102,6 +4163,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -4141,6 +4203,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -4180,6 +4243,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -4250,6 +4314,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -4289,6 +4354,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -4328,6 +4394,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -4367,6 +4434,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -4419,6 +4487,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -4458,6 +4527,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -4497,6 +4567,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -4536,6 +4607,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -4575,6 +4647,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -4645,6 +4718,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -4684,6 +4758,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -4723,6 +4798,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -4762,6 +4838,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -4819,6 +4896,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -4858,6 +4936,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -4897,6 +4976,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -4936,6 +5016,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -5008,6 +5089,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -5047,6 +5129,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -5086,6 +5169,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -5125,6 +5209,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -5189,6 +5274,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -5228,6 +5314,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -5267,6 +5354,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -5306,6 +5394,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -5345,6 +5434,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -5431,6 +5521,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -5470,6 +5561,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -5509,6 +5601,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -5548,6 +5641,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       409: {
         type: string;
@@ -5587,6 +5681,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -5626,6 +5721,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -5682,6 +5778,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -5721,6 +5818,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -5760,6 +5858,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -5799,6 +5898,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       409: {
         type: string;
@@ -5838,6 +5938,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -5877,6 +5978,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -5945,6 +6047,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -5984,6 +6087,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -6023,6 +6127,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -6062,6 +6167,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -6143,6 +6249,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -6182,6 +6289,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -6221,6 +6329,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -6260,6 +6369,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -6299,6 +6409,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -6402,6 +6513,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -6441,6 +6553,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -6480,6 +6593,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -6519,6 +6633,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -6558,6 +6673,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -6636,6 +6752,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -6675,6 +6792,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -6714,6 +6832,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -6753,6 +6872,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -6792,6 +6912,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -6858,6 +6979,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -6897,6 +7019,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -6936,6 +7059,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -6975,6 +7099,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -7014,6 +7139,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -7103,6 +7229,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -7142,6 +7269,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -7181,6 +7309,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -7220,6 +7349,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -7259,6 +7389,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -7344,6 +7475,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -7383,6 +7515,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -7422,6 +7555,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -7461,6 +7595,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -7500,6 +7635,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -7591,6 +7727,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -7630,6 +7767,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -7669,6 +7807,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -7708,6 +7847,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -7788,6 +7928,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -7827,6 +7968,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -7866,6 +8008,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -7905,6 +8048,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -7944,6 +8088,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -8036,6 +8181,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -8075,6 +8221,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -8114,6 +8261,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -8153,6 +8301,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       409: {
         type: string;
@@ -8192,6 +8341,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -8231,6 +8381,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -8294,6 +8445,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -8333,6 +8485,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -8372,6 +8525,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -8411,6 +8565,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -8450,6 +8605,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -8550,6 +8706,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -8589,6 +8746,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -8628,6 +8786,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -8667,6 +8826,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       429: {
         type: string;
@@ -8706,6 +8866,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -8745,6 +8906,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -8837,6 +8999,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -8876,6 +9039,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -8915,6 +9079,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -8954,6 +9119,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       409: {
         type: string;
@@ -8993,6 +9159,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -9032,6 +9199,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -9127,6 +9295,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -9166,6 +9335,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -9205,6 +9375,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -9244,6 +9415,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -9309,6 +9481,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -9348,6 +9521,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -9387,6 +9561,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -9426,6 +9601,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -9465,6 +9641,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -9530,6 +9707,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -9569,6 +9747,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -9608,6 +9787,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -9647,6 +9827,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -9702,6 +9883,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -9741,6 +9923,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -9780,6 +9963,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -9819,6 +10003,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -9898,6 +10083,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -9937,6 +10123,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -9976,6 +10163,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -10015,6 +10203,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -10116,6 +10305,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -10155,6 +10345,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -10194,6 +10385,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -10233,6 +10425,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -10326,6 +10519,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -10365,6 +10559,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -10404,6 +10599,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -10443,6 +10639,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -10482,6 +10679,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -10582,6 +10780,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -10621,6 +10820,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -10660,6 +10860,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -10699,6 +10900,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -10738,6 +10940,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -10822,6 +11025,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -10861,6 +11065,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -10900,6 +11105,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -10939,6 +11145,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       409: {
         type: string;
@@ -10978,6 +11185,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -11017,6 +11225,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -11099,6 +11308,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -11138,6 +11348,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -11177,6 +11388,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -11216,6 +11428,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       409: {
         type: string;
@@ -11255,6 +11468,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -11294,6 +11508,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -11376,6 +11591,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -11415,6 +11631,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -11454,6 +11671,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -11493,6 +11711,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       409: {
         type: string;
@@ -11532,6 +11751,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -11571,6 +11791,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -11666,6 +11887,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -11705,6 +11927,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -11744,6 +11967,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -11783,6 +12007,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -11822,6 +12047,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -11882,6 +12108,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -11921,6 +12148,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -11960,6 +12188,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       429: {
         type: string;
@@ -11999,6 +12228,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -12038,6 +12268,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -12094,6 +12325,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -12133,6 +12365,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -12172,6 +12405,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -12211,6 +12445,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -12250,6 +12485,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -12316,6 +12552,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -12355,6 +12592,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -12394,6 +12632,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -12433,6 +12672,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -12496,6 +12736,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -12535,6 +12776,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -12574,6 +12816,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -12613,6 +12856,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       409: {
         type: string;
@@ -12652,6 +12896,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       422: {
         type: string;
@@ -12691,6 +12936,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -12730,6 +12976,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -12790,6 +13037,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -12829,6 +13077,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -12868,6 +13117,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -12907,6 +13157,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -12946,6 +13197,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -13012,6 +13264,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -13051,6 +13304,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -13090,6 +13344,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -13129,6 +13384,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       409: {
         type: string;
@@ -13168,6 +13424,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       422: {
         type: string;
@@ -13207,6 +13464,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -13246,6 +13504,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -13302,6 +13561,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -13341,6 +13601,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -13380,6 +13641,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -13419,6 +13681,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       409: {
         type: string;
@@ -13458,6 +13721,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -13497,6 +13761,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -13561,6 +13826,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -13600,6 +13866,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -13639,6 +13906,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -13678,6 +13946,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       422: {
         type: string;
@@ -13717,6 +13986,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -13756,6 +14026,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -13810,6 +14081,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -13849,6 +14121,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -13888,6 +14161,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       429: {
         type: string;
@@ -13927,6 +14201,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -13966,6 +14241,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
     stream: "sse";
@@ -14228,6 +14504,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -14267,6 +14544,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -14306,6 +14584,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -14345,6 +14624,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -14428,6 +14708,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -14467,6 +14748,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -14506,6 +14788,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -14545,6 +14828,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -14584,6 +14868,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -14658,6 +14943,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -14697,6 +14983,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -14736,6 +15023,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -14775,6 +15063,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -14849,6 +15138,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -14888,6 +15178,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -14927,6 +15218,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -14966,6 +15258,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -15005,6 +15298,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -15073,6 +15367,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -15112,6 +15407,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -15151,6 +15447,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -15190,6 +15487,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -15229,6 +15527,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -15298,6 +15597,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -15337,6 +15637,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -15376,6 +15677,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -15415,6 +15717,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       409: {
         type: string;
@@ -15454,6 +15757,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       422: {
         type: string;
@@ -15493,6 +15797,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -15532,6 +15837,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -15588,6 +15894,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -15627,6 +15934,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -15666,6 +15974,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -15705,6 +16014,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       409: {
         type: string;
@@ -15744,6 +16054,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -15783,6 +16094,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -15858,6 +16170,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -15897,6 +16210,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -15936,6 +16250,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -15975,6 +16290,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       429: {
         type: string;
@@ -16014,6 +16330,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -16053,6 +16370,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -16153,6 +16471,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -16192,6 +16511,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -16231,6 +16551,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -16270,6 +16591,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       429: {
         type: string;
@@ -16309,6 +16631,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -16348,6 +16671,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -16482,6 +16806,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -16521,6 +16846,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -16560,6 +16886,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -16599,6 +16926,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       409: {
         type: string;
@@ -16638,6 +16966,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       422: {
         type: string;
@@ -16677,6 +17006,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       428: {
         type: string;
@@ -16716,6 +17046,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -16755,6 +17086,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -16890,6 +17222,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -16929,6 +17262,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -16968,6 +17302,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -17007,6 +17342,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       409: {
         type: string;
@@ -17046,6 +17382,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       422: {
         type: string;
@@ -17085,6 +17422,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       428: {
         type: string;
@@ -17124,6 +17462,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -17163,6 +17502,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -17235,6 +17575,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -17274,6 +17615,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -17313,6 +17655,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -17352,6 +17695,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -17391,6 +17735,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -17455,6 +17800,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -17494,6 +17840,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -17533,6 +17880,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -17572,6 +17920,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -17611,6 +17960,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -17679,6 +18029,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -17718,6 +18069,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -17757,6 +18109,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -17796,6 +18149,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -17888,6 +18242,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -17927,6 +18282,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -17966,6 +18322,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -18005,6 +18362,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -18044,6 +18402,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -18128,6 +18487,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -18167,6 +18527,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -18206,6 +18567,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -18245,6 +18607,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       409: {
         type: string;
@@ -18284,6 +18647,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -18323,6 +18687,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -18462,6 +18827,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -18501,6 +18867,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -18540,6 +18907,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -18579,6 +18947,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       422: {
         type: string;
@@ -18618,6 +18987,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       429: {
         type: string;
@@ -18657,6 +19027,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -18696,6 +19067,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -18764,6 +19136,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -18803,6 +19176,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -18842,6 +19216,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -18881,6 +19256,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -18976,6 +19352,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -19015,6 +19392,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -19054,6 +19432,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       409: {
         type: string;
@@ -19093,6 +19472,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       422: {
         type: string;
@@ -19132,6 +19512,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -19171,6 +19552,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -19233,6 +19615,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -19272,6 +19655,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -19311,6 +19695,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -19350,6 +19735,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -19389,6 +19775,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -19487,6 +19874,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -19526,6 +19914,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -19565,6 +19954,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -19604,6 +19994,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       409: {
         type: string;
@@ -19643,6 +20034,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       422: {
         type: string;
@@ -19682,6 +20074,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -19721,6 +20114,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -19805,6 +20199,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -19844,6 +20239,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -19883,6 +20279,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -19922,6 +20319,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       409: {
         type: string;
@@ -19961,6 +20359,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -20000,6 +20399,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -20070,6 +20470,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -20109,6 +20510,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -20148,6 +20550,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -20187,6 +20590,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -20258,6 +20662,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -20297,6 +20702,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -20336,6 +20742,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -20375,6 +20782,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       409: {
         type: string;
@@ -20414,6 +20822,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       422: {
         type: string;
@@ -20453,6 +20862,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -20492,6 +20902,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -20556,6 +20967,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -20595,6 +21007,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -20634,6 +21047,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -20673,6 +21087,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -20712,6 +21127,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -20786,6 +21202,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -20825,6 +21242,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -20864,6 +21282,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -20903,6 +21322,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       409: {
         type: string;
@@ -20942,6 +21362,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       422: {
         type: string;
@@ -20981,6 +21402,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -21020,6 +21442,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -21076,6 +21499,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -21115,6 +21539,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -21154,6 +21579,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -21193,6 +21619,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       409: {
         type: string;
@@ -21232,6 +21659,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -21271,6 +21699,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -21325,6 +21754,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -21364,6 +21794,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -21403,6 +21834,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -21442,6 +21874,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -21481,6 +21914,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -21545,6 +21979,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -21584,6 +22019,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -21623,6 +22059,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -21662,6 +22099,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       422: {
         type: string;
@@ -21701,6 +22139,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -21740,10 +22179,11 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
-  /** The caller's session: how long until the idle timeout ends it. Asking never extends it */
+  /** The caller's session: how long until the idle timeout ends it, or that it is locked. Asking never extends it */
   "GET /session": {
     operationId: "getSession";
     params: Record<never, never>;
@@ -21802,6 +22242,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -21841,6 +22282,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -21880,6 +22322,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -21919,6 +22362,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -21982,6 +22426,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -22021,6 +22466,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -22060,6 +22506,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -22099,6 +22546,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -22202,6 +22650,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -22241,6 +22690,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -22280,6 +22730,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       409: {
         type: string;
@@ -22319,6 +22770,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       422: {
         type: string;
@@ -22358,6 +22810,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -22397,6 +22850,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -22463,6 +22917,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -22502,6 +22957,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -22541,6 +22997,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -22580,10 +23037,11 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
-  /** Signs the caller out of the host's app too, also after their session expired */
+  /** Signs the caller out of the host's app too, also after their session expired or while it is locked */
   "POST /session/end": {
     operationId: "postSessionEnd";
     params: Record<never, never>;
@@ -22630,6 +23088,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       401: {
         type: string;
@@ -22669,6 +23128,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       403: {
         type: string;
@@ -22708,6 +23168,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       404: {
         type: string;
@@ -22747,6 +23208,7 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
       };
       500: {
         type: string;
@@ -22786,6 +23248,235 @@ export interface Routes {
         /** the current state of what the request raced */
         current?: unknown;
         dangerous?: string[];
+        attemptsLeft?: number;
+      };
+    };
+  };
+  /** Unlocks the caller's locked session with what the setting asks for; a wrong try is a 422 with the tries left, and the fifth signs out */
+  "POST /session/unlock": {
+    operationId: "postSessionUnlock";
+    params: Record<never, never>;
+    query: Record<never, never>;
+    headers: Record<never, never>;
+    body: {
+      /** the operator's password */
+      password?: string;
+      /** the authenticator's current code */
+      code?: string;
+    };
+    responses: {
+      200: {
+        operatorId: string;
+        idle: {
+          state: "active" | "locked";
+          remainingMs: number;
+          warnBeforeMs: number;
+          activity: (
+            "pointer" | "keyboard" | "scroll" | "navigation" | "read" | "write"
+          )[];
+          onExpire: "logout" | "lock";
+          unlockWith: "password" | "totp" | "password+totp";
+        } | null;
+      };
+      400: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+      };
+      401: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+      };
+      403: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+      };
+      422: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
+      };
+      500: {
+        type: string;
+        title: string;
+        status: number;
+        code:
+          | "invalid_request"
+          | "unauthenticated"
+          | "forbidden"
+          | "csrf"
+          | "step_up_required"
+          | "not_found"
+          | "conflict"
+          | "invalid_policy"
+          | "locked"
+          | "confirmation_required"
+          | "approval_required"
+          | "approval_closed"
+          | "self_approval"
+          | "acting_on_behalf"
+          | "session_expired"
+          | "session_locked"
+          | "unlock_failed"
+          | "not_modified"
+          | "audit_unavailable"
+          | "break_glass_locked"
+          | "too_large"
+          | "unsupported_encoding"
+          | "rate_limited"
+          | "internal";
+        detail?: string;
+        issues?: {
+          message: string;
+          path: unknown[];
+        }[];
+        stepUpUrl?: string;
+        /** the current state of what the request raced */
+        current?: unknown;
+        dangerous?: string[];
+        attemptsLeft?: number;
       };
     };
   };
@@ -23147,5 +23838,9 @@ export const manifest = {
   "POST /session/end": {
     operationId: "postSessionEnd",
     statuses: [204, 400, 401, 403, 404, 500],
+  },
+  "POST /session/unlock": {
+    operationId: "postSessionUnlock",
+    statuses: [200, 400, 401, 403, 422, 500],
   },
 } as const satisfies RouteManifest<Routes>;

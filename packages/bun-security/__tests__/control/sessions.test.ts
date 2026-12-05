@@ -7,9 +7,13 @@ import type { Operator, SecurityApiOptions } from "../../lib/control/index";
 import type { SessionPolicy } from "../../lib/control/contract/index";
 import type { SecurityStoreDriver } from "../../lib/store/index";
 import { afterEach, describe, expect, it } from "bun:test";
+import { parseDuration } from "@kingsleyweb/bun-common";
 import { base32Decode, totpCode } from "../../lib/control/audit/breakglass";
 import { DEFAULT_SESSION_POLICY, sessionsOf } from "../../lib/control/sessions";
-import { memoryStore } from "../../lib/store/index";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { memoryStore, sqliteStore } from "../../lib/store/index";
 import { fakeClock } from "../helpers";
 import { testApi } from "./helpers";
 import { recorder } from "./liveFixtures";
@@ -23,9 +27,8 @@ afterEach(() => {
 });
 
 /** An API whose host ends sessions into `ended`; operators sign in as `x-op`, session `s-<op>`. */
-function host(options: Partial<SecurityApiOptions> = {}) {
+function host(options: Partial<SecurityApiOptions> = {}, clock = fakeClock()) {
   const ended: string[] = [];
-  const clock = fakeClock();
   const test = testApi({
     store: memoryStore({ now: clock.now }),
     now: clock.now,
@@ -530,4 +533,389 @@ it("break-glass: saves at once, follows the timeout, and its ended token is refu
   t.clock.advance(5 * MINUTE);
   expect((await second("GET", "/services")).body.code).toBe("session_expired");
   expect(t.ended).toEqual([]);
+});
+
+describe("locking (onExpire: lock)", () => {
+  /** A host that can check an unlock: password `pw`, code `123456` (accepted twice, as better-auth does). */
+  function lockHost(
+    options: Partial<SecurityApiOptions> = {},
+    has: (operator: Operator) => readonly ("password" | "totp")[] = () => [
+      "password",
+      "totp",
+    ],
+    clock = fakeClock(),
+  ) {
+    const verified: { op: string; given: object }[] = [];
+    const ended: string[] = [];
+    const t = host(
+      {
+        sessions: {
+          end: (operator) => {
+            ended.push(operator.sessionId!);
+          },
+          factors: has,
+          verify: async (_req, operator, given) => {
+            verified.push({ op: operator.id, given });
+            await Bun.sleep(1);
+            return (
+              (given.password === undefined || given.password === "pw") &&
+              (given.code === undefined || given.code === "123456")
+            );
+          },
+        },
+        ...options,
+      },
+      clock,
+    );
+    return {
+      ...t,
+      ended,
+      verified,
+      unlock: async (given: object, op = "alice") =>
+        await t.call("POST", "/session/unlock", given, op),
+      /** Saves a locking setting, then lets alice's time run out. */
+      lockAlice: async (policy: Partial<SessionPolicy> = {}) => {
+        expect((await t.save({ onExpire: "lock", ...policy })).status).toBe(
+          200,
+        );
+        t.clock.advance(parseDuration(policy.timeout ?? "15m")!);
+        return await t.call("GET", "/services");
+      },
+    };
+  }
+
+  /** The audit entries of `action`. */
+  async function audited(store: SecurityStoreDriver, action: string) {
+    return (await store.listAudit({ limit: 20, action })).items.map(
+      (item) => item.entry as Record<string, unknown>,
+    );
+  }
+
+  it("locks a session whose browser asks about it: every request is refused, the page's own session routes answer, the password opens it", async () => {
+    const t = lockHost();
+    const refused = await t.lockAlice();
+    expect([refused.status, refused.body.code]).toEqual([
+      401,
+      "session_locked",
+    ]);
+    expect(t.ended).toEqual([]);
+    expect((await t.session()).body).toEqual({
+      operatorId: "alice",
+      idle: {
+        state: "locked",
+        remainingMs: 0,
+        warnBeforeMs: MINUTE,
+        activity: DEFAULT_SESSION_POLICY.activity,
+        onExpire: "lock",
+        unlockWith: "password",
+      },
+    });
+    expect((await t.report(["confirm"])).body.code).toBe("session_locked");
+    expect((await t.call("POST", "/bans", {})).body.code).toBe(
+      "session_locked",
+    );
+    // The pass leaves it locked, however long.
+    t.clock.advance(24 * 60 * MINUTE);
+    await t.sweep();
+    expect((await t.session()).body.idle.state).toBe("locked");
+    const opened = await t.unlock({ password: "pw" });
+    expect([opened.status, opened.body.idle]).toEqual([
+      200,
+      expect.objectContaining({ state: "active", remainingMs: 15 * MINUTE }),
+    ]);
+    expect(t.verified).toEqual([{ op: "alice", given: { password: "pw" } }]);
+    expect((await t.call("GET", "/services")).status).toBe(200);
+    // Another tab unlocking too is answered as it is, nothing checked.
+    expect((await t.unlock({ password: "nope" })).body.idle.state).toBe(
+      "active",
+    );
+    expect(t.verified.length).toBe(1);
+    expect(
+      (await audited(t.store, "session.lock")).map((entry) => entry.target),
+    ).toEqual([{ kind: "operator", id: "alice" }]);
+    expect(await audited(t.store, "session.unlock")).toEqual([
+      expect.objectContaining({
+        target: { kind: "operator", id: "alice" },
+        operatorSession: "s-alice",
+        actor: expect.objectContaining({ id: "alice" }),
+      }),
+    ]);
+    expect(await audited(t.store, "session.expire")).toEqual([]);
+    // It locks again after the next 15 minutes.
+    t.clock.advance(15 * MINUTE);
+    expect((await t.call("GET", "/services")).body.code).toBe("session_locked");
+  });
+
+  it("an older UI, which never asks about its session, is signed out, not locked", async () => {
+    const t = lockHost();
+    await t.save({ onExpire: "lock" });
+    expect((await t.call("GET", "/meta", undefined, "bob")).status).toBe(200);
+    t.clock.advance(15 * MINUTE);
+    const refused = await t.call("GET", "/meta", undefined, "bob");
+    expect(refused.body.code).toBe("session_expired");
+    expect(t.ended).toEqual(["s-bob"]);
+    // A UI that asks from then on is too late: signed out stays signed out.
+    expect((await t.session("bob")).body.code).toBe("session_expired");
+  });
+
+  it("a wrong try answers 422 with the tries left, and the fifth signs out", async () => {
+    const t = lockHost();
+    await t.lockAlice();
+    for (const left of [4, 3, 2, 1]) {
+      const wrong = await t.unlock({ password: "guess" });
+      expect([wrong.status, wrong.body.code, wrong.body.attemptsLeft]).toEqual([
+        422,
+        "unlock_failed",
+        left,
+      ]);
+    }
+    const last = await t.unlock({ password: "guess" });
+    expect([last.status, last.body.code]).toEqual([401, "session_expired"]);
+    expect(t.ended).toEqual(["s-alice"]);
+    // The right password is too late.
+    expect((await t.unlock({ password: "pw" })).body.code).toBe(
+      "session_expired",
+    );
+    expect(t.verified.length).toBe(5);
+    expect(
+      (await audited(t.store, "session.unlockFailed")).map(
+        (entry) => entry.attemptsLeft,
+      ),
+    ).toEqual([4, 3, 2, 1, 0]);
+    expect(await records(t.store)).toEqual(["ended"]);
+  });
+
+  it("a right try resets the count", async () => {
+    const t = lockHost();
+    await t.lockAlice();
+    for (let i = 0; i < 4; i++) await t.unlock({ password: "guess" });
+    expect((await t.unlock({ password: "pw" })).status).toBe(200);
+    t.clock.advance(15 * MINUTE);
+    expect((await t.session()).body.idle.state).toBe("locked");
+    expect((await t.unlock({ password: "guess" })).body.attemptsLeft).toBe(4);
+  });
+
+  for (const engine of ["memory", "sqlite"] as const) {
+    it(`parallel wrong tries on two instances are still five (${engine})`, async () => {
+      const clock = fakeClock();
+      const dir = mkdtempSync(join(tmpdir(), "bun-security-sessions-"));
+      cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+      // Two instances: on SQLite each with a connection of its own.
+      const store = (): SecurityStoreDriver => {
+        if (engine === "memory") return memoryStore({ now: clock.now });
+        const opened = sqliteStore({
+          path: join(dir, "sessions.sqlite"),
+          now: clock.now,
+        });
+        cleanups.unshift(() => void opened.close());
+        return opened;
+      };
+      const t = lockHost({ store: store() }, undefined, clock);
+      const second = lockHost(
+        { store: engine === "memory" ? t.store : store() },
+        undefined,
+        clock,
+      );
+      await t.lockAlice();
+      const answers = await Promise.all(
+        Array.from(
+          { length: 16 },
+          async (_, i) =>
+            await (i % 2 === 0 ? t : second).unlock({
+              password: `guess-${i}`,
+            }),
+        ),
+      );
+      expect([...t.verified, ...second.verified].length).toBe(5);
+      const codes = answers.map((answer) => answer.body.code);
+      expect(codes.filter((code) => code === "unlock_failed").length).toBe(4);
+      expect(codes.filter((code) => code === "session_expired").length).toBe(
+        12,
+      );
+      expect([...t.ended, ...second.ended]).toEqual(["s-alice"]);
+      expect((await t.unlock({ password: "pw" })).body.code).toBe(
+        "session_expired",
+      );
+    });
+  }
+
+  it("an authenticator code unlocks once: the same code again is a wrong try", async () => {
+    const t = lockHost();
+    await t.lockAlice({ unlockWith: "totp", timeout: "1m", warnBefore: "10s" });
+    await t.session("bob");
+    expect((await t.unlock({ code: "123456" })).status).toBe(200);
+    t.clock.advance(MINUTE);
+    const again = await t.unlock({ code: "123456" });
+    expect([again.status, again.body.code, again.body.attemptsLeft]).toEqual([
+      422,
+      "unlock_failed",
+      4,
+    ]);
+    // Never even asked: the host would have taken it twice.
+    expect(t.verified).toEqual([{ op: "alice", given: { code: "123456" } }]);
+    // Used per operator: bob's code is his own.
+    expect((await t.session("bob")).body.idle.state).toBe("locked");
+    expect((await t.unlock({ code: "123456" }, "bob")).status).toBe(200);
+  });
+
+  it("password and code: both are needed, a missing one is not a try, and a wrong one does not say which", async () => {
+    const t = lockHost();
+    await t.lockAlice({ unlockWith: "password+totp" });
+    const missing = await t.unlock({ password: "pw" });
+    expect([missing.status, missing.body.code, missing.body.detail]).toEqual([
+      422,
+      "invalid_request",
+      "unlocking this session needs code",
+    ]);
+    expect((await t.unlock({ code: "12x456" })).status).toBe(400);
+    const wrong = await t.unlock({ password: "guess", code: "654321" });
+    expect([wrong.body.attemptsLeft, wrong.body.detail]).toEqual([
+      4,
+      "the password or the code did not match",
+    ]);
+    const right = await t.unlock({
+      password: "pw",
+      code: "123456",
+    });
+    expect(right.status).toBe(200);
+    expect(t.verified.at(-1)?.given).toEqual({
+      password: "pw",
+      code: "123456",
+    });
+  });
+
+  it("is signed out instead: without what unlocks it, when the host cannot say, when acting for someone", async () => {
+    // alice has no authenticator; bob's host lookup fails.
+    const t = lockHost({ onBehalfOf: "read-only" }, (operator) => {
+      if (operator.id === "bob") throw new Error("down");
+      return operator.id === "alice" ? ["password"] : ["password", "totp"];
+    });
+    await t.save({ onExpire: "lock", unlockWith: "totp" });
+    for (const op of ["bob", "carol"]) await t.session(op);
+    await t.call("GET", "/session", undefined, "dan", { "x-real": "xav" });
+    t.clock.advance(15 * MINUTE);
+    await t.sweep();
+    expect(t.ended.sort()).toEqual(["s-alice", "s-bob", "s-dan"]);
+    expect((await t.session("carol")).body.idle.state).toBe("locked");
+  });
+
+  it("break-glass never locks: its token is refused at the end", async () => {
+    const totpSecret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
+    const t = lockHost({
+      breakGlass: {
+        passwordHash: await Bun.password.hash("pw", {
+          algorithm: "argon2id",
+          memoryCost: 4096,
+          timeCost: 1,
+        }),
+        totpSecret,
+      },
+    });
+    // Under its 15-minute lifetime.
+    await t.save({ onExpire: "lock", timeout: "5m" });
+    const code = totpCode(
+      base32Decode(totpSecret),
+      Math.floor(t.clock.now() / 30_000),
+    );
+    const { token, header } = (
+      await t.call(
+        "POST",
+        "/break-glass/session",
+        { password: "pw", code },
+        null,
+      )
+    ).body;
+    const as = async (method: string, path: string, body?: unknown) =>
+      await t.call(method, path, body, null, { [header]: token });
+    expect((await as("GET", "/session")).body.idle.state).toBe("active");
+    t.clock.advance(5 * MINUTE);
+    expect((await as("GET", "/session")).body.code).toBe("session_expired");
+    expect(
+      (await as("POST", "/session/unlock", { password: "pw" })).status,
+    ).toBe(401);
+    expect(t.verified).toEqual([]);
+    expect(await audited(t.store, "session.lock")).toEqual([]);
+  });
+
+  it("the pass locks a session nobody asks about, and closes its live connection with 4401", async () => {
+    const t = lockHost();
+    await t.save({ onExpire: "lock" });
+    const client = recorder();
+    t.api.live.hub.open({ id: "alice", sessionId: "s-alice" }, client);
+    cleanups.push(() => t.api.live.close());
+    t.clock.advance(15 * MINUTE);
+    await t.sweep();
+    expect((await t.session()).body.idle.state).toBe("locked");
+    t.api.live.hub.tick();
+    for (let i = 0; client.closed === undefined && i < 200; i++)
+      await Bun.sleep(5);
+    expect(client.closed).toEqual({
+      code: 4401,
+      reason: "the session is locked",
+    });
+    const stream = await t.call("GET", "/live");
+    expect([stream.status, stream.body.code]).toEqual([401, "session_locked"]);
+  });
+
+  it("POST /session/end signs a locked session out, the host's included", async () => {
+    const t = lockHost();
+    await t.lockAlice();
+    expect((await t.call("POST", "/session/end")).status).toBe(204);
+    expect(t.ended).toEqual(["s-alice"]);
+    expect((await t.session()).body.code).toBe("session_expired");
+  });
+
+  it("an unlock needs the CSRF header", async () => {
+    const t = lockHost();
+    await t.lockAlice();
+    const forged = await t.app.fetch(`${t.api.basePath}/session/unlock`, {
+      method: "POST",
+      headers: { "x-op": "alice", "content-type": "application/json" },
+      body: JSON.stringify({ password: "pw" }),
+    });
+    expect(forged.status).toBe(403);
+    expect(t.verified).toEqual([]);
+  });
+
+  it("a session locked for 90 days is signed out, so its cookie never comes back", async () => {
+    const t = lockHost();
+    await t.lockAlice();
+    const sessions = sessionsOf(t.api.plane)!;
+    t.clock.advance(89 * 24 * 60 * MINUTE);
+    await sessions.purge();
+    expect(t.ended).toEqual([]);
+    t.clock.advance(2 * 24 * 60 * MINUTE);
+    await sessions.purge();
+    expect(t.ended).toEqual(["s-alice"]);
+    expect(await records(t.store)).toEqual(["ended"]);
+    expect((await t.session()).body.code).toBe("session_expired");
+  });
+
+  it("the setting: lock needs both hooks, and a host gives both or neither", async () => {
+    const t = lockHost();
+    expect((await t.save({ onExpire: "lock" })).status).toBe(200);
+    const without = host();
+    const refused = await without.save({ onExpire: "lock" });
+    expect([refused.status, refused.body.detail]).toEqual([
+      422,
+      'this server cannot check an unlock: set `sessions.factors` and `sessions.verify`, or choose "logout"',
+    ]);
+    expect(() =>
+      host({ sessions: { end: () => {}, factors: () => ["password"] } }),
+    ).toThrow("go together");
+    expect(() =>
+      host({ sessions: { end: () => {}, verify: () => true } }),
+    ).toThrow("go together");
+  });
+
+  it("a session whose setting turns to logout keeps its lock until unlocked", async () => {
+    const t = lockHost({ owners: ["alice", "bob"] });
+    await t.lockAlice();
+    await t.save({ onExpire: "logout" }, 1, "bob");
+    expect((await t.session()).body.idle).toMatchObject({
+      state: "locked",
+      onExpire: "logout",
+    });
+    expect((await t.unlock({ password: "pw" })).status).toBe(200);
+  });
 });

@@ -1413,8 +1413,9 @@ const admin = await secureAdmin({ port: 9443, api }); // 127.0.0.1 unless told o
     `access.refused`.
   - `GET /operators/me` returns `realActor` (or `null`), and every audit
     entry made with one carries it on its actor (`actor.realActor`).
-- **Idle timeout**: an operator inactive for too long is signed out, by the
-  server, whatever their browser does. Off until an admin turns it on
+- **Idle timeout**: an operator inactive for too long is signed out, or their
+  screen locked, by the server, whatever their browser does. Off until an
+  admin turns it on
   (`PUT /session-policy`: `sessions:write`, a step-up, and always an approval
   under `approvals: "two-person"`), or the host sets `maxIdle`:
 
@@ -1424,6 +1425,10 @@ const admin = await secureAdmin({ port: 9443, api }); // 127.0.0.1 unless told o
     sessions: {
       // Ends operator.sessionId in your app; also called without a request.
       end: async (operator, exchange) => await sessions.delete(operator.sessionId),
+      // For onExpire: "lock", both: what each operator can unlock with, and
+      // the check of what they gave, against their existing session.
+      factors: async (operator) => ["password", "totp"],
+      verify: async (req, operator, { password, code }) => true,
       maxIdle: "30m", // optional: on from the start, never longer
     },
   });
@@ -1441,9 +1446,26 @@ const admin = await secureAdmin({ port: 9443, api }); // 127.0.0.1 unless told o
     `POST /session/end` signs out at once.
   - It needs `authenticate` to return a `sessionId`; a caller without one (a
     script) is exempt. A break-glass session follows it too.
+  - **Locking** (`onExpire: "lock"`, which needs `factors` and `verify`):
+    at the end the session is `locked` instead. Every request answers
+    `401 session_locked` and its live connections close (4401), but the
+    host's session stays; `GET /session` says `state: "locked"`, and
+    `POST /session/unlock` with what `unlockWith` asks for (`password`,
+    `code`, or both) opens it again, from then (`session.lock` and
+    `session.unlock` are audited). A wrong try answers `422 unlock_failed`
+    with `attemptsLeft`, and does not say which of two was wrong; the fifth
+    signs the person out. Each try is counted before it is checked, so
+    parallel guesses on several instances are still five, and a code is
+    used once, even where the host would take it twice (`session.unlockFailed`).
+    `POST /session/end` signs a locked session out. It is signed out instead
+    of locked when its browser never asked about it (`GET /session` or
+    `POST /session/activity`: an older UI, which shows no lock screen), when
+    it is break-glass or someone acting on another's behalf, and when
+    `factors` does not list what the setting asks for. A session locked for
+    90 days is signed out.
   - Turn it on once every instance runs this version with `sessions` set:
-    one that does not cannot enforce it. `onExpire: "lock"` is refused:
-    locking is not available yet.
+    one that does not cannot enforce it. Turn on locking once every instance
+    runs a version that can lock, as an older one signs out instead.
 - **Step-up**: publishing, rollback, identities and role bindings need the
   host's fresh second factor (`stepUp.verify`; a `401` with
   `stepUp.challenge`'s URL otherwise). Without a hook, `approvals:

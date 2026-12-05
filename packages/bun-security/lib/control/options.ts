@@ -92,11 +92,23 @@ export interface OperatorSessionsOptions {
       readonly res: BunResponse;
     },
   ) => void | Promise<void>;
-  /** What `operator` can unlock a locked session with. Reserved: locking is not available yet. */
+  /**
+   * What `operator` can unlock a locked session with: `password`, `totp`
+   * (a verified authenticator), both or neither. Needed, with `verify`, for
+   * `onExpire: "lock"`; someone without what the setting asks for is signed
+   * out instead of locked. One that throws, or takes over 10 s, signs them
+   * out too.
+   */
   readonly factors?: (
     operator: Operator,
   ) => readonly UnlockFactor[] | Promise<readonly UnlockFactor[]>;
-  /** Whether what `operator` gave unlocks their session. Reserved: locking is not available yet. */
+  /**
+   * Whether what `operator` gave unlocks their session, checked against
+   * their existing session (no new one is made). `given` holds only what
+   * the setting asks for; a code is passed here at most once, and five
+   * wrong tries sign the person out. Needed, with `factors`, for
+   * `onExpire: "lock"`.
+   */
   readonly verify?: (
     req: BunRequest,
     operator: Operator,
@@ -286,6 +298,10 @@ export interface ResolvedSecurityApiOptions {
     | {
         /** As given. */
         readonly end: OperatorSessionsOptions["end"];
+        /** As given; `undefined` without. */
+        readonly factors: OperatorSessionsOptions["factors"];
+        /** As given; `undefined` without. */
+        readonly verify: OperatorSessionsOptions["verify"];
         /** In milliseconds. */
         readonly maxIdleMs: number | undefined;
       }
@@ -353,6 +369,12 @@ function resolveSessions(
       );
     }
   }
+  const { factors, verify } = sessions;
+  if ((factors === undefined) !== (verify === undefined)) {
+    throw new ConfigError(
+      "createSecurityApi(): sessions.factors and sessions.verify go together: locking a session needs both",
+    );
+  }
   const maxIdleMs =
     sessions.maxIdle === undefined
       ? undefined
@@ -368,6 +390,12 @@ function resolveSessions(
   }
   return Object.freeze({
     end: (operator, exchange) => sessions.end(operator, exchange),
+    factors:
+      factors === undefined ? undefined : (operator) => factors(operator),
+    verify:
+      verify === undefined
+        ? undefined
+        : (req, operator, given) => verify(req, operator, given),
     maxIdleMs,
   });
 }

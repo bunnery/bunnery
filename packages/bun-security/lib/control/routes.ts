@@ -207,7 +207,7 @@ export function routes(
       method: "get",
       path: "/session",
       summary:
-        "The caller's session: how long until the idle timeout ends it. Asking never extends it",
+        "The caller's session: how long until the idle timeout ends it, or that it is locked. Asking never extends it",
       tag: "sessions",
       ownSession: true,
       responses: { 200: S.SessionState },
@@ -217,7 +217,12 @@ export function routes(
           status: 200,
           body: sessions.state(
             operator,
-            await sessions.check(operator, { req, res }),
+            // A browser that asks shows a lock screen: it may be locked.
+            await sessions.check(
+              operator,
+              { req, res },
+              { locked: true, locks: true },
+            ),
           ),
         };
       },
@@ -239,7 +244,35 @@ export function routes(
           status: 200,
           body: sessions.state(
             operator,
-            await sessions.active(operator, kinds, { req, res }),
+            await sessions.active(
+              operator,
+              kinds,
+              { req, res },
+              { locks: true },
+            ),
+          ),
+        };
+      },
+    },
+    {
+      method: "post",
+      path: "/session/unlock",
+      summary:
+        "Unlocks the caller's locked session with what the setting asks for; a wrong try is a 422 with the tries left, and the fifth signs out",
+      tag: "sessions",
+      ownSession: true,
+      reads: true,
+      body: S.SessionUnlockBody,
+      responses: { 200: S.SessionState },
+      problems: [422],
+      handle: async ({ plane, operator, body, req, res }) => {
+        const sessions = sessionsOf(plane)!;
+        const given = body as Infer<typeof S.SessionUnlockBody>;
+        return {
+          status: 200,
+          body: sessions.state(
+            operator,
+            await sessions.unlock(operator, given, { req, res }),
           ),
         };
       },
@@ -248,7 +281,7 @@ export function routes(
       method: "post",
       path: "/session/end",
       summary:
-        "Signs the caller out of the host's app too, also after their session expired",
+        "Signs the caller out of the host's app too, also after their session expired or while it is locked",
       tag: "sessions",
       ownSession: true,
       reads: true,

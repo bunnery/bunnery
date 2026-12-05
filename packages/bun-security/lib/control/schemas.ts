@@ -172,6 +172,7 @@ export const Problem: Schema<ProblemDto> = s.object({
   stepUpUrl: s.optional(s.string()),
   current: s.optional(s.json("the current state of what the request raced")),
   dangerous: s.optional(s.array(s.string())),
+  attemptsLeft: s.optional(s.int({ min: 0 })),
 });
 
 /** A service. */
@@ -954,5 +955,20 @@ export const SessionActivityBody = s.object({
   kinds: s.array(
     s.enum(["pointer", "keyboard", "scroll", "navigation", "read", "confirm"]),
     6,
+  ),
+});
+
+/** What unlocks a locked session: what the setting's `unlockWith` asks for. */
+export const SessionUnlockBody = s.object({
+  password: s.optional(
+    s.string({ min: 1, max: 1_000, description: "the operator's password" }),
+  ),
+  code: s.optional(
+    s.string({
+      min: 6,
+      max: 8,
+      pattern: /^\d+$/,
+      description: "the authenticator's current code",
+    }),
   ),
 });
