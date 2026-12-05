@@ -1,0 +1,195 @@
+---
+title: Give users roles and admin-only pages in Bun
+navTitle: Roles
+description: Add better-auth's admin plugin, make your first admin, and keep a page for admins only with bun-auth's requireSession.
+---
+
+A **role** is a word that says what someone may do: `admin`, `support`, `user`. Signed in is not enough for an admin page; the person must also be an admin. This page adds roles with better-auth's admin plugin, makes a first admin, and guards a page with them.
+
+Think of staff badges. Every guest at a hotel has a room key, but only staff badges open the kitchen. The role is the badge.
+
+## Add the admin plugin
+
+Make a project as in [Add sign-up and sign-in to a Bun server](/auth/quick-start/):
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add better-auth @kingsleyweb/bun-auth
+bun add @kingsleyweb/bun-common
+bun add @kingsleyweb/bun-sql
+```
+
+A **plugin** adds features to better-auth. The admin plugin adds a `role` to every user, `"user"` to start with, and routes an admin uses to manage people.
+
+```ts title="auth.ts" from="examples/docs/auth/roles/auth.ts"
+import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
+import { bunSqlAdapter } from "@kingsleyweb/bun-auth/sql";
+import { betterAuth } from "better-auth";
+import { admin } from "better-auth/plugins";
+
+export const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  database: bunSqlAdapter({
+    url: "sqlite://auth.sqlite",
+    syncSchema: true,
+  }),
+  emailAndPassword: { enabled: true },
+  plugins: [admin()],
+  onAPIError: { throw: true },
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER],
+    },
+  },
+});
+```
+
+`syncSchema: true` adds the plugin's columns to the database the first time the server starts.
+
+## Guard a page by role
+
+```ts title="server.ts" from="examples/docs/auth/roles/server.ts"
+import type { AuthRequest } from "@kingsleyweb/bun-auth";
+import type { BunResponse } from "@kingsleyweb/bun-common";
+import { mountAuth, requireSession } from "@kingsleyweb/bun-auth";
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { auth } from "./auth";
+
+const app = new BunHttpAdapter();
+mountAuth(app, auth);
+
+app.get(
+  "/admin",
+  requireSession(auth, { roles: ["admin"] }),
+  (req: AuthRequest<typeof auth>, res: BunResponse) => {
+    const { name, role } = req.user!;
+    res.send(`Hello, ${name}. Your role: ${role}`);
+  },
+);
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+`requireSession(auth, { roles: ["admin"] })` turns away a request without a session (`401`), and a person who has none of the roles listed (`403 Forbidden`). With several roles, one of them is enough: `roles: ["admin", "support"]` lets either in.
+
+Because `auth.ts` has the admin plugin, `req.user.role` is typed: your editor knows it is there.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## Try it as a user
+
+`try.ts` signs in as Ada, making her account the first time, and opens `/admin`:
+
+```ts title="try.ts" from="examples/docs/auth/roles/try.ts"
+const base = "http://localhost:3000";
+const account = {
+  name: "Ada",
+  email: "ada@example.com",
+  password: "correct horse battery staple",
+};
+
+async function post(path: string, body: object) {
+  return await fetch(`${base}/api/auth${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+// Sign in, or make the account the first time.
+let answer = await post("/sign-in/email", account);
+if (answer.status === 401) {
+  answer = await post("/sign-up/email", account);
+}
+const cookie = answer.headers
+  .getSetCookie()
+  .map((line) => line.split(";")[0])
+  .join("; ");
+
+const page = await fetch(`${base}/admin`, { headers: { cookie } });
+console.log(`/admin: ${page.status} ${page.statusText}`);
+console.log(await page.text());
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/admin: 403 Forbidden
+{"type":"urn:bun-auth:error:FORBIDDEN","title":"Forbidden","status":403,"code":"FORBIDDEN","detail":"The signed-in user does not have a role this route requires."}
+```
+
+Ada is signed in, so she gets past the session check. Her role is `user`, so the role check turns her away.
+
+## Make the first admin
+
+Somebody has to be the first admin, and nobody can make them one through the app, because there is no admin yet. Do it from your own computer, with a small script that changes the role in the database:
+
+```ts title="promote.ts" from="examples/docs/auth/roles/promote.ts"
+import { auth } from "./auth";
+
+const email = Bun.argv[2];
+if (!email) throw new Error("Usage: bun promote.ts <email>");
+
+const context = await auth.$context;
+const found = await context.internalAdapter.findUserByEmail(email);
+if (!found) throw new Error(`No account for ${email}`);
+
+await context.internalAdapter.updateUser(found.user.id, {
+  role: "admin",
+});
+console.log(`${email} is now an admin`);
+```
+
+`auth.$context` is better-auth's own view of the database. The script finds the account by its email and sets its role to `admin`.
+
+```sh title="Terminal"
+bun promote.ts ada@example.com
+```
+
+```text title="You should see"
+ada@example.com is now an admin
+```
+
+Now run `try.ts` again:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/admin: 200 OK
+Hello, Ada. Your role: admin
+```
+
+The change takes effect on Ada's next request: bun-auth reads the session and the user from the database each time, so she does not have to sign in again.
+
+From here on, an admin can give roles through the admin plugin's own routes, such as `/api/auth/admin/set-role`, without a script.
+
+<Note>
+  Do not make someone an admin because of the email address they sign up with.
+  Anyone can sign up with any address before its owner does, unless better-auth
+  makes them prove it first (`requireEmailVerification`). Promote people after
+  they have signed up, as above.
+</Note>
+
+## Several roles, and teams
+
+- **Several roles at once.** A user's `role` may hold several, separated by commas: `"admin,support"`. `requireSession` accepts the user if any of them is in its list.
+- **Roles within a team.** better-auth's organization plugin puts people in organizations, each with its own members and roles. `requireSession(auth, { organization: true })` lets in only a session that has an organization chosen, and `organization: "<id>"` only that one.
+
+## Next
+
+[Hash passwords with argon2](/auth/passwords/) moves better-auth's password hashing onto Bun's own.

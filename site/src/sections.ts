@@ -125,7 +125,25 @@ export const sections: Section[] = [
     package: "bun-auth",
     job: "Let people sign in",
     about: "Sessions, roles and passwords on Bun.",
-    menu: [],
+    menu: [
+      { title: "Start here", pages: ["quick-start"] },
+      {
+        title: "One idea at a time",
+        pages: [
+          "sessions",
+          "protecting-routes",
+          "roles",
+          "passwords",
+          "database",
+          "typed-client",
+        ],
+      },
+      {
+        title: "With other packages",
+        pages: ["nestjs", "idle-timeout"],
+      },
+      { title: "When it goes wrong", pages: ["mistakes"] },
+    ],
   },
   {
     slug: "cache",

@@ -1,0 +1,201 @@
+---
+title: Require sign-in for a route in Bun
+navTitle: Protecting routes
+description: Keep a page for signed-in people only, on bun-common or a plain Bun.serve, and see the 401 answer bun-auth sends everyone else.
+---
+
+Some pages are for signed-in people only: an account page, a list of orders, a settings form. This page shows how to turn everyone else away before your code runs.
+
+Think of a door with a guard. The guard does not care who you are, only that you wear a wristband. `requireSession` is that guard.
+
+## Guard a route
+
+Make a project as in [Add sign-up and sign-in to a Bun server](/auth/quick-start/):
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add better-auth @kingsleyweb/bun-auth
+bun add @kingsleyweb/bun-common
+bun add @kingsleyweb/bun-sql
+```
+
+`auth.ts` is the same as there:
+
+```ts title="auth.ts" from="examples/docs/auth/protecting-routes/auth.ts"
+import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
+import { bunSqlAdapter } from "@kingsleyweb/bun-auth/sql";
+import { betterAuth } from "better-auth";
+
+export const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  database: bunSqlAdapter({
+    url: "sqlite://auth.sqlite",
+    syncSchema: true,
+  }),
+  emailAndPassword: { enabled: true },
+  onAPIError: { throw: true },
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER],
+    },
+  },
+});
+```
+
+The server has an open page, `/`, and a private one, `/account`. Choose the server you use:
+
+<Tabs>
+<Tab title="bun-common">
+
+```ts title="server.ts" from="examples/docs/auth/protecting-routes/common.ts"
+import type { AuthRequest } from "@kingsleyweb/bun-auth";
+import type { BunResponse } from "@kingsleyweb/bun-common";
+import { mountAuth, requireSession } from "@kingsleyweb/bun-auth";
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { auth } from "./auth";
+
+const app = new BunHttpAdapter();
+mountAuth(app, auth);
+
+// Open to everyone.
+app.get("/", (_req, res) => res.send("Welcome!"));
+
+// Signed-in people only.
+app.get(
+  "/account",
+  requireSession(auth),
+  (req: AuthRequest<typeof auth>, res: BunResponse) => {
+    res.send(`Your account: ${req.user?.email}`);
+  },
+);
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+`requireSession(auth)` comes before the route's own code. A request without a session gets `401 Unauthorized`, and the code after it never runs. With a session, `req.user` is the signed-in person.
+
+To guard every route under one address, put it on the address instead: `app.use("/account", requireSession(auth))` guards `/account` and everything below it.
+
+</Tab>
+<Tab title="Bun.serve">
+
+```ts title="server.ts" from="examples/docs/auth/protecting-routes/serve.ts"
+import { withAuth } from "@kingsleyweb/bun-auth/serve";
+import { auth } from "./auth";
+
+async function app(request: Request) {
+  const { pathname } = new URL(request.url);
+  if (pathname === "/") return new Response("Welcome!");
+
+  // Signed-in people only.
+  const found = await auth.api.getSession({
+    headers: request.headers,
+  });
+  if (!found) return new Response(null, { status: 401 });
+  return new Response(`Your account: ${found.user.email}`);
+}
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withAuth(auth, app),
+});
+console.log(`Listening on ${server.url}`);
+```
+
+`withAuth` answers every request under `/api/auth` with better-auth, and passes the others to your own function. There is no `requireSession` on a plain `Bun.serve`: your function asks better-auth for the session with `auth.api.getSession`, and answers `401` itself when there is none.
+
+</Tab>
+</Tabs>
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## Try it
+
+`try.ts` opens both pages, signs up, and opens them again:
+
+```ts title="try.ts" from="examples/docs/auth/protecting-routes/try.ts"
+const base = "http://localhost:3000";
+let cookie = "";
+
+async function open(path: string) {
+  const response = await fetch(`${base}${path}`, {
+    headers: { cookie },
+  });
+  const { status, statusText } = response;
+  console.log(`${path}: ${status} ${statusText}`);
+}
+
+await open("/");
+await open("/account");
+
+const up = await fetch(`${base}/api/auth/sign-up/email`, {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({
+    name: "Ada",
+    email: "ada@example.com",
+    password: "correct horse battery staple",
+  }),
+});
+cookie = up.headers
+  .getSetCookie()
+  .map((line) => line.split(";")[0])
+  .join("; ");
+console.log("Signed up as Ada");
+
+await open("/");
+await open("/account");
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/: 200 OK
+/account: 401 Unauthorized
+Signed up as Ada
+/: 200 OK
+/account: 200 OK
+```
+
+## What a refused request gets
+
+On bun-common, `requireSession` answers with a **problem**: a small JSON document in a standard shape (`application/problem+json`) that a program can read.
+
+```json
+{
+  "type": "urn:bun-auth:error:UNAUTHORIZED",
+  "title": "Unauthorized",
+  "status": 401,
+  "code": "UNAUTHORIZED",
+  "detail": "A session is required."
+}
+```
+
+It also sends `Cache-Control: no-store`, so no cache keeps the answer and serves it to the next person.
+
+## Order matters
+
+bun-common runs your code in the order you add it, so add things in this order:
+
+1. **CORS**, if your pages are on another address. better-auth does not answer the browser's preflight request (the question a browser asks before a request from another address).
+2. **`mountAuth(app, auth)`**, so better-auth's own routes are never guarded.
+3. **Your routes**, each with `requireSession` where it is needed.
+
+## Next
+
+[Give users roles](/auth/roles/) keeps a page for admins only, not every signed-in person.

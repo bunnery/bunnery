@@ -1,0 +1,499 @@
+---
+title: Call better-auth from the browser with types
+navTitle: Typed client
+description: Generate a typed client for your own better-auth routes with bun-client, so your editor checks every sign-in request and its answer.
+---
+
+Your sign-in form sends a request to better-auth and reads its answer. If the form sends `mail` where better-auth wants `email`, nothing warns you until someone tries to sign in. A **typed client** makes your editor check each request before it runs: the route, the fields of its body, and the shape of its answer.
+
+Think of a form with labelled boxes. You cannot put a phone number in the box marked "email", because the form says what goes where.
+
+bun-auth has no list of better-auth's routes built in, because each app has its own: every plugin adds routes. Instead, you generate the list from your own better-auth setup, with bun-client's `generate` command.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add better-auth @kingsleyweb/bun-auth
+bun add @kingsleyweb/bun-client
+bun add @kingsleyweb/bun-common
+bun add @kingsleyweb/bun-sql
+```
+
+## 2. Describe your routes
+
+better-auth's `openAPI` plugin describes every route your setup has, in **OpenAPI**: a standard format for describing an API. Add it to `auth.ts`:
+
+```ts title="auth.ts" from="examples/docs/auth/typed-client/auth.ts"
+import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
+import { bunSqlAdapter } from "@kingsleyweb/bun-auth/sql";
+import { betterAuth } from "better-auth";
+import { openAPI } from "better-auth/plugins";
+
+export const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  database: bunSqlAdapter({
+    url: "sqlite://auth.sqlite",
+    syncSchema: true,
+  }),
+  emailAndPassword: { enabled: true },
+  plugins: [openAPI()],
+  onAPIError: { throw: true },
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER],
+    },
+  },
+});
+```
+
+`auth-openapi.ts` hands that description to the generator. It keeps only the routes your pages call, so the generated file stays small. It also leaves out the server's address, which the client is given separately, so the file comes out the same on every computer:
+
+```ts title="auth-openapi.ts" from="examples/docs/auth/typed-client/auth-openapi.ts"
+import { auth } from "./auth";
+
+/** The routes your pages call. */
+const used = [
+  "/sign-up/email", // the sign-up form
+  "/sign-in/email", // the sign-in form
+  "/get-session", // who is signed in
+  "/sign-out", // the sign-out button
+];
+
+export default async function authOpenApi() {
+  const openapi = await auth.api.generateOpenAPISchema();
+  const paths = Object.entries(openapi.paths);
+  openapi.paths = Object.fromEntries(
+    paths.filter(([path]) => used.includes(path)),
+  );
+  // The client's baseUrl says where the server is, so the
+  // file is the same for every address you generate it on.
+  openapi.servers = [];
+  return { openapi };
+}
+```
+
+## 3. Generate the client's types
+
+```sh title="Terminal"
+bunx bun-client generate --module auth-openapi.ts --out auth.gen.ts
+```
+
+```text title="You should see"
+bun-client generate: wrote auth.gen.ts (typesHash e74abac637f7765a)
+```
+
+`auth.gen.ts` now holds `Routes`, the type of every route you kept, and `manifest`, what the client needs to know about each route at run time. You never edit it: run the command again when you add a plugin or change the list. Its full text is [at the end of this page](#the-generated-file).
+
+To check in a build that nobody forgot, run the same command with `--check`. It changes nothing, and fails when the file is out of date.
+
+## 4. Make the client
+
+```ts title="client.ts" from="examples/docs/auth/typed-client/client.ts"
+import { createAuthClient } from "@kingsleyweb/bun-auth/client";
+import type { Routes } from "./auth.gen";
+import { manifest } from "./auth.gen";
+
+export const authClient = createAuthClient<Routes>({
+  baseUrl: "http://localhost:3000/api/auth",
+  manifest,
+});
+```
+
+In a web page served by the same server, `baseUrl` is only the path, `"/api/auth"`. Here it is the whole address, because the next step calls it from a script.
+
+## 5. Use it
+
+Start a server with better-auth mounted on it:
+
+```ts title="server.ts" from="examples/docs/auth/typed-client/server.ts"
+import { mountAuth } from "@kingsleyweb/bun-auth";
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { auth } from "./auth";
+
+const app = new BunHttpAdapter();
+mountAuth(app, auth);
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+`try.ts` signs up, tries a wrong password, then the right one:
+
+```ts title="try.ts" from="examples/docs/auth/typed-client/try.ts"
+import { authClient } from "./client";
+
+const email = "ada@example.com";
+const password = "correct horse battery staple";
+
+const up = await authClient.post("/sign-up/email", {
+  body: { name: "Ada", email, password },
+});
+if (up.ok) console.log(`Signed up: ${up.data.user.name}`);
+
+const wrong = await authClient.post("/sign-in/email", {
+  body: { email, password: "not my password" },
+});
+if (!wrong.ok) {
+  console.log(`Refused: ${wrong.status} ${wrong.error.message}`);
+}
+
+const right = await authClient.post("/sign-in/email", {
+  body: { email, password },
+});
+if (right.ok) console.log(`Signed in: ${right.data.user.email}`);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Signed up: Ada
+Refused: 401 Invalid email or password
+Signed in: ada@example.com
+```
+
+Each call answers with `ok`. When it is `true`, `data` is the route's answer, typed: `up.data.user.name` is a `string`. When it is `false`, `status` and `error` say why. A wrong password is an answer, not an exception, so you handle it with an `if`, not a `try`.
+
+Change `email` to `mail` in `try.ts`, and your editor underlines it before you run anything.
+
+## In a browser
+
+- **Cookies.** The browser keeps the session cookie and sends it with each call: the client asks it to with `credentials: "include"`, its default. A script run by Bun keeps no cookies, which is why `try.ts` stops at signing in.
+- **Another address.** If better-auth runs on another address than your pages, `baseUrl` names it in full. That server must then allow your pages' address with credentials (CORS), and better-auth must list it in `trustedOrigins`.
+- **Nothing of the server reaches the browser.** `client.ts` imports bun-client and the generated file, and nothing else: no better-auth and no database code.
+
+## The generated file
+
+This is what the command wrote for the routes kept above. It changes when you change the list, add a plugin or update better-auth.
+
+```ts title="auth.gen.ts" from="examples/docs/auth/typed-client/auth.gen.ts"
+/**
+ * Generated by `bun-client generate` (@kingsleyweb/bun-client) from an
+ * OpenAPI document: the route map `createClient<Routes>()` reads and the
+ * `manifest` it takes. Do not edit; regenerate it, and run the same command
+ * with `--check` in CI.
+ *
+ * typesHash: e74abac637f7765a
+ */
+import type { RouteManifest } from "@kingsleyweb/bun-client";
+
+/**
+ * The documents' hash, as the header records it: the `buster` of a
+ * persisted query cache (`@kingsleyweb/bun-client/persist`).
+ */
+export const typesHash = "e74abac637f7765a";
+
+export interface Account {
+  id: string;
+  accountId: string;
+  providerId: string;
+  userId: string;
+  accessToken?: string;
+  refreshToken?: string;
+  idToken?: string;
+  accessTokenExpiresAt?: string;
+  refreshTokenExpiresAt?: string;
+  scope?: string;
+  password?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Session {
+  id: string;
+  expiresAt: string;
+  token: string;
+  createdAt: string;
+  updatedAt: string;
+  ipAddress?: string;
+  userAgent?: string;
+  userId: string;
+}
+
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  emailVerified: boolean;
+  image?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Verification {
+  id: string;
+  identifier: string;
+  value: string;
+  expiresAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Routes {
+  /** Get the current session */
+  "GET /get-session": {
+    operationId: "getSession";
+    params: Record<never, never>;
+    query: {
+      disableCookieCache?: boolean;
+      disableRefresh?: boolean;
+    };
+    headers: Record<never, never>;
+    body: undefined;
+    responses: {
+      200: {
+        session: Session;
+        user: User;
+      } | null;
+      400: {
+        message: string;
+      };
+      401: {
+        message: string;
+      };
+      403: {
+        message?: string;
+      };
+      404: {
+        message?: string;
+      };
+      429: {
+        message?: string;
+      };
+      500: {
+        message?: string;
+      };
+    };
+  };
+  /** Get the current session */
+  "POST /get-session": {
+    operationId: "getSessionPost";
+    params: Record<never, never>;
+    query: {
+      disableCookieCache?: boolean;
+      disableRefresh?: boolean;
+    };
+    headers: Record<never, never>;
+    body: Record<string, unknown> | undefined;
+    responses: {
+      200: {
+        session: Session;
+        user: User;
+      } | null;
+      400: {
+        message: string;
+      };
+      401: {
+        message: string;
+      };
+      403: {
+        message?: string;
+      };
+      404: {
+        message?: string;
+      };
+      429: {
+        message?: string;
+      };
+      500: {
+        message?: string;
+      };
+    };
+  };
+  /** Sign in with email and password */
+  "POST /sign-in/email": {
+    operationId: "signInEmail";
+    params: Record<never, never>;
+    query: Record<never, never>;
+    headers: Record<never, never>;
+    body: {
+      /** Email of the user */
+      email: string;
+      /** Password of the user */
+      password: string;
+      /** Callback URL to use as a redirect for email verification */
+      callbackURL?: string;
+      /** If this is false, the session will not be remembered. Default is `true`. */
+      rememberMe?: boolean;
+    };
+    responses: {
+      200: {
+        redirect: false;
+        /** Session token */
+        token: string;
+        url?: string | null;
+        user: User;
+      };
+      400: {
+        message: string;
+      };
+      401: {
+        message: string;
+      };
+      403: {
+        message?: string;
+      };
+      404: {
+        message?: string;
+      };
+      429: {
+        message?: string;
+      };
+      500: {
+        message?: string;
+      };
+    };
+  };
+  /** Sign out the current user */
+  "POST /sign-out": {
+    operationId: "signOut";
+    params: Record<never, never>;
+    query: Record<never, never>;
+    headers: Record<never, never>;
+    body:
+      | {
+          /** The URL to redirect to after provider logout */
+          callbackURL?: string;
+          /** Return the provider logout URL without redirecting */
+          disableRedirect?: boolean;
+          /** State to pass to the provider logout endpoint */
+          state?: string;
+        }
+      | undefined;
+    responses: {
+      200: {
+        success?: boolean;
+        /** Provider logout URL when RP-initiated logout is available */
+        url?: string;
+        /** Whether the client should redirect to the provider logout URL */
+        redirect?: boolean;
+      };
+      400: {
+        message: string;
+      };
+      401: {
+        message: string;
+      };
+      403: {
+        message?: string;
+      };
+      404: {
+        message?: string;
+      };
+      429: {
+        message?: string;
+      };
+      500: {
+        message?: string;
+      };
+    };
+  };
+  /** Sign up a user using email and password */
+  "POST /sign-up/email": {
+    operationId: "signUpWithEmailAndPassword";
+    params: Record<never, never>;
+    query: Record<never, never>;
+    headers: Record<never, never>;
+    body:
+      | {
+          /** The name of the user */
+          name: string;
+          /** The email of the user */
+          email: string;
+          /** The password of the user */
+          password: string;
+          /** The profile image URL of the user */
+          image?: string;
+          /** The URL to use for email verification callback */
+          callbackURL?: string;
+          /** If this is false, the session will not be remembered. Default is `true`. */
+          rememberMe?: boolean;
+        }
+      | undefined;
+    responses: {
+      200: {
+        /** Authentication token for the session */
+        token?: string | null;
+        user: {
+          /** The unique identifier of the user */
+          id: string;
+          /** The email address of the user */
+          email: string;
+          /** The name of the user */
+          name: string;
+          /** The profile image URL of the user */
+          image?: string | null;
+          /** Whether the email has been verified */
+          emailVerified: boolean;
+          /** When the user was created */
+          createdAt: string;
+          /** When the user was last updated */
+          updatedAt: string;
+        };
+      };
+      400: {
+        message: string;
+      };
+      401: {
+        message: string;
+      };
+      403: {
+        message?: string;
+      };
+      404: {
+        message?: string;
+      };
+      422: {
+        message?: string;
+      };
+      429: {
+        message?: string;
+      };
+      500: {
+        message?: string;
+      };
+    };
+  };
+}
+
+export const manifest = {
+  "GET /get-session": {
+    operationId: "getSession",
+    statuses: [200, 400, 401, 403, 404, 429, 500],
+  },
+  "POST /get-session": {
+    operationId: "getSessionPost",
+    statuses: [200, 400, 401, 403, 404, 429, 500],
+  },
+  "POST /sign-in/email": {
+    operationId: "signInEmail",
+    statuses: [200, 400, 401, 403, 404, 429, 500],
+  },
+  "POST /sign-out": {
+    operationId: "signOut",
+    statuses: [200, 400, 401, 403, 404, 429, 500],
+  },
+  "POST /sign-up/email": {
+    operationId: "signUpWithEmailAndPassword",
+    statuses: [200, 400, 401, 403, 404, 422, 429, 500],
+  },
+} as const satisfies RouteManifest<Routes>;
+```
+
+## Next
+
+[Add better-auth sign-in to a NestJS app](/auth/nestjs/) puts the same setup in a NestJS app.

@@ -1,0 +1,178 @@
+---
+title: Add sign-up and sign-in to a Bun server
+navTitle: Quick start
+description: Let people make an account and sign in to your Bun server with better-auth and bun-auth. One folder, three files, and a database file that SQLite makes for you.
+---
+
+In this guide you build a Bun server where people can make an account, sign in, and see a page that only a signed-in person can open. The accounts are kept in SQLite, a database that lives in one file, so you do not need a database server.
+
+It takes about five minutes. You need [Bun](https://bun.com/docs/installation) 1.4.2 or later, and nothing else.
+
+## 1. Make a project
+
+Run these commands in a terminal. They create a folder, set up a Bun project in it, and install four packages:
+
+- **better-auth** does the sign-in: it checks passwords, makes sessions and keeps the accounts.
+- **bun-auth** fits better-auth to your server.
+- **bun-common** is the server: it sends each request to the code for its address.
+- **bun-sql** lets better-auth keep its accounts in SQLite.
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add better-auth @kingsleyweb/bun-auth
+bun add @kingsleyweb/bun-common
+bun add @kingsleyweb/bun-sql
+```
+
+## 2. Set up better-auth
+
+Create a file called `auth.ts` in the `my-app` folder, and paste this into it:
+
+```ts title="auth.ts" from="examples/docs/auth/quick-start/auth.ts"
+import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
+import { bunSqlAdapter } from "@kingsleyweb/bun-auth/sql";
+import { betterAuth } from "better-auth";
+
+export const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  database: bunSqlAdapter({
+    url: "sqlite://auth.sqlite",
+    syncSchema: true,
+  }),
+  emailAndPassword: { enabled: true },
+  onAPIError: { throw: true },
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER],
+    },
+  },
+});
+```
+
+- **`baseURL`** is the address of your server. better-auth uses it to build links and to check where a request comes from.
+- **`database`** says where the accounts go. `bunSqlAdapter` writes them to the file `auth.sqlite`, and `syncSchema: true` creates the tables better-auth needs the first time it runs.
+- **`emailAndPassword`** turns on accounts with an email address and a password.
+
+The last two settings are the ones bun-auth recommends. `onAPIError` sends better-auth's own errors to your server's error handling instead of hiding them. `ipAddressHeaders` makes better-auth read each visitor's address from bun-auth, which a visitor cannot fake. Without them, bun-auth prints a warning when the server starts.
+
+## 3. Write the server
+
+Create `server.ts` beside it:
+
+```ts title="server.ts" from="examples/docs/auth/quick-start/server.ts"
+import type { AuthRequest } from "@kingsleyweb/bun-auth";
+import type { BunResponse } from "@kingsleyweb/bun-common";
+import { mountAuth, requireSession } from "@kingsleyweb/bun-auth";
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { auth } from "./auth";
+
+const app = new BunHttpAdapter();
+mountAuth(app, auth);
+
+app.get(
+  "/me",
+  requireSession(auth),
+  (req: AuthRequest<typeof auth>, res: BunResponse) => {
+    res.json({ email: req.user?.email });
+  },
+);
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+- **`mountAuth`** hands every request under `/api/auth` to better-auth. That is where people sign up, sign in and sign out.
+- **`requireSession(auth)`** guards the `/me` page. A **session** is better-auth's record that someone has signed in. A request without one is turned away with status `401`, and your code never runs.
+- **`req.user`** is the signed-in person, read from the session.
+
+## 4. Start it
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+Leave it running.
+
+## 5. Sign up and sign in
+
+Create a third file, `try.ts`. It does what a browser would: it makes an account, signs in, and opens `/me` with and without the session.
+
+```ts title="try.ts" from="examples/docs/auth/quick-start/try.ts"
+const base = "http://localhost:3000";
+
+async function post(path: string, body: object) {
+  return await fetch(`${base}/api/auth${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+const email = "ada@example.com";
+const password = "correct horse battery staple";
+
+const up = await post("/sign-up/email", {
+  name: "Ada",
+  email,
+  password,
+});
+console.log(`Sign up: ${up.status} ${up.statusText}`);
+
+const signIn = await post("/sign-in/email", { email, password });
+console.log(`Sign in: ${signIn.status} ${signIn.statusText}`);
+
+// The session cookie, sent back as a browser would.
+const cookie = signIn.headers
+  .getSetCookie()
+  .map((line) => line.split(";")[0])
+  .join("; ");
+
+const me = await fetch(`${base}/me`, { headers: { cookie } });
+console.log(`With the cookie: ${me.status} ${await me.text()}`);
+
+const stranger = await fetch(`${base}/me`);
+const { status, statusText } = stranger;
+console.log(`Without it: ${status} ${statusText}`);
+```
+
+When you sign in, better-auth answers with a **cookie**: a small piece of text the browser keeps and sends back with every request. The cookie names the session. A browser does this on its own; `try.ts` copies the cookie by hand.
+
+Open a second terminal in the same folder and run it:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Sign up: 200 OK
+Sign in: 200 OK
+With the cookie: 200 {"email":"ada@example.com"}
+Without it: 401 Unauthorized
+```
+
+Ada now has an account, kept in `auth.sqlite`. With her session, `/me` knows who she is. Without it, the server answers `401 Unauthorized`.
+
+## Before you go live
+
+1. **Set a secret.** better-auth signs its cookies with a secret. Make one with `openssl rand -base64 32`, and give it to your server as the environment variable `BETTER_AUTH_SECRET`. Without it, better-auth refuses to sign anyone in when `NODE_ENV` is `production`.
+2. **Use your real address** in `baseURL`, starting with `https://`. better-auth then marks its cookies as secure, so browsers send them over encrypted connections only.
+3. **Say which proxy you are behind.** Most hosts put a proxy (a server that passes requests on) in front of your app. Give `BunHttpAdapter` the `trustProxy` option, so bun-auth passes on each visitor's own address, not the proxy's.
+4. **Choose your database.** SQLite in a file suits one server. [Use better-auth with SQLite, Postgres or MySQL](/auth/database/) shows Postgres and MySQL.
+
+## If it does not work
+
+**`Sign up: 422 Unprocessable Entity`.** The account already exists, because you ran `try.ts` before. Sign-in still works. Delete `auth.sqlite` and restart the server to start again.
+
+**`Unable to connect`.** The server is not running. Start it in the first terminal, and leave that terminal open.
+
+**`Failed to start server. Is port 3000 in use?`** Another program has port 3000. Change `3000` to `3001` in all three files.
+
+## Next
+
+[Read the signed-in user](/auth/sessions/) explains what a session holds, and how a page can greet someone who is signed in without turning away someone who is not.

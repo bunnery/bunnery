@@ -1,0 +1,196 @@
+---
+title: Sign out idle admins of the security dashboard
+navTitle: Idle timeout
+description: Connect bun-security's idle timeout to better-auth with authSessions, so an admin who walks away is signed out of the whole app, or their screen is locked.
+---
+
+An admin who walks away from a signed-in dashboard leaves it open to whoever sits down next. bun-security's control plane, the API behind its security dashboard, can end such a session after a time without activity: an **idle timeout**.
+
+bun-security does not own your sign-ins: better-auth does. So when the time is up, bun-security asks your app to end the session. `authSessions(auth)` is that request's answer, written for better-auth.
+
+Think of a hotel room key that stops working when you check out. The front desk (bun-security) decides when, and the lock (better-auth) is what stops opening.
+
+## What `authSessions` does
+
+It gives bun-security three things, and you spread them into `createSecurityApi`'s `sessions` option:
+
+- **`end`** deletes the admin's better-auth session, so they are signed out of every page of your app that shares it, not only the dashboard. When a request is there to answer, it also clears the session's cookies.
+- **`factors`** says what the admin can unlock a locked screen with: `password` when the account has one, and `totp` when two-factor sign-in is on with an authenticator app they have finished setting up.
+- **`verify`** checks the password or code they type on the lock screen, against their existing session. It makes no new session.
+
+## Try it
+
+This app mounts better-auth and bun-security's control plane side by side. Make a project:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add better-auth @kingsleyweb/bun-auth
+bun add @kingsleyweb/bun-common
+bun add @kingsleyweb/bun-security
+bun add @kingsleyweb/bun-sql
+```
+
+`auth.ts` has better-auth's admin plugin, for the `admin` role:
+
+```ts title="auth.ts" from="examples/docs/auth/idle-timeout/auth.ts"
+import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
+import { bunSqlAdapter } from "@kingsleyweb/bun-auth/sql";
+import { betterAuth } from "better-auth";
+import { admin } from "better-auth/plugins";
+
+export const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  database: bunSqlAdapter({
+    url: "sqlite://auth.sqlite",
+    syncSchema: true,
+  }),
+  emailAndPassword: { enabled: true },
+  plugins: [admin()],
+  onAPIError: { throw: true },
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER],
+    },
+  },
+});
+```
+
+The server:
+
+```ts title="server.ts" from="examples/docs/auth/idle-timeout/server.ts"
+import { mountAuth } from "@kingsleyweb/bun-auth";
+import {
+  authorizeSecurityApi,
+  roleRules,
+} from "@kingsleyweb/bun-auth/authorize";
+import { authSessions, sessionStepUp } from "@kingsleyweb/bun-auth/security";
+import { generateKeyPairSync } from "node:crypto";
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { createSecurityApi } from "@kingsleyweb/bun-security/control";
+import { memoryStore } from "@kingsleyweb/bun-security/store";
+import { auth } from "./auth";
+
+const app = new BunHttpAdapter();
+mountAuth(app, auth);
+
+// Keys made at each start: fine to try it, not for real use.
+const key = () => generateKeyPairSync("ed25519").privateKey;
+
+const api = createSecurityApi({
+  basePath: "/security-api",
+  store: memoryStore(),
+  ...authorizeSecurityApi(auth, roleRules({ admin: ["*"] })),
+  stepUp: sessionStepUp(auth, {
+    maxAge: "10m",
+    challenge: "/sign-in",
+  }),
+  signing: { keyId: "bundles", privateKey: key() },
+  audit: {
+    signing: { keyId: "audit", privateKey: key() },
+    allowNoExternalCheckpoints: true,
+  },
+  bans: { apiKeys: false, users: false },
+  sessions: { ...authSessions(auth), maxIdle: "15m" },
+});
+app.use(api.basePath, api.router);
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+- **`authorizeSecurityApi`** reads who is calling from their better-auth session, and lets admins do everything in the control plane (`roleRules({ admin: ["*"] })`).
+- **`sessionStepUp`** asks an admin to sign in again before a dangerous change, such as publishing a new policy, when their session is more than ten minutes old.
+- **`sessions`** is the idle timeout. `maxIdle: "15m"` turns it on from the start, and no admin can set a longer time. It accepts from `"1m"` to `"24h"`.
+- **`signing`** and **`audit`** are keys the control plane signs its policies and its audit log with. This page makes new ones at each start, which is fine for trying it. A real app loads keys it keeps.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+`try.ts` signs up, asks the control plane how long the session has left, then ends it, as the control plane does when the time is up:
+
+```ts title="try.ts" from="examples/docs/auth/idle-timeout/try.ts"
+import type { SessionStateDto } from "@kingsleyweb/bun-security/control/contract";
+
+const base = "http://localhost:3000";
+
+const up = await fetch(`${base}/api/auth/sign-up/email`, {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({
+    name: "Ada",
+    email: "ada@example.com",
+    password: "correct horse battery staple",
+  }),
+});
+const cookie = up.headers
+  .getSetCookie()
+  .map((line) => line.split(";")[0])
+  .join("; ");
+console.log(`Signed up: ${up.status}`);
+
+async function showIdle() {
+  const response = await fetch(`${base}/security-api/session`, {
+    headers: { cookie },
+  });
+  if (!response.ok) return console.log(`Idle: ${response.status}`);
+  const { idle } = (await response.json()) as SessionStateDto;
+  if (!idle) return console.log("Idle: no timeout");
+  const minutes = idle.remainingMs / 60_000;
+  console.log(`Idle: ${idle.state}, ${minutes} minutes left`);
+}
+
+await showIdle();
+
+// What the security admin does when the time is up.
+const end = await fetch(`${base}/security-api/session/end`, {
+  method: "POST",
+  headers: { cookie, origin: base, "x-bun-security-csrf": "1" },
+});
+console.log(`Ended: ${end.status}`);
+
+const session = await fetch(`${base}/api/auth/get-session`, {
+  headers: { cookie },
+});
+console.log(`better-auth session: ${await session.text()}`);
+
+await showIdle();
+```
+
+The control plane refuses a change from a script unless it carries an `x-bun-security-csrf` header and the server's own `Origin`, so a page on another site cannot make the change in someone's browser. Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Signed up: 200
+Idle: active, 15 minutes left
+Ended: 204
+better-auth session: null
+Idle: 401
+```
+
+`end` deleted the session in better-auth itself: better-auth no longer knows it (`null`), and the control plane no longer lets its cookie in (`401`). When an idle timeout runs out, the control plane calls the same `end`.
+
+## Lock instead of sign out
+
+An admin can set the idle timeout to lock the screen instead (`onExpire: "lock"` in the control plane's session setting). The session then stays in better-auth, and every control plane request answers `401 session_locked` until the admin types what `factors` lists. `verify` checks it. Five wrong tries sign them out.
+
+A session that cannot be unlocked is signed out instead: an account with no password (one that signs in with a social account), and a session where an admin is acting as someone else, since only the account's owner knows its password.
+
+## Things to know
+
+- **better-auth's cookie cache.** If you turn on better-auth's `session.cookieCache`, a deleted session stays readable from its cookie until the cache runs out, 5 minutes by default. `end` clears the cookies when it has a request to answer. When the time runs out with no request, such as on a closed laptop, your app's other pages may accept the cookie until then, while the control plane refuses it at once.
+- **Only callers with a session.** The idle timeout applies to callers that `authenticate` returns with a session id. A caller without one, such as a script, is not timed out.
+- **Every server first.** If you run several copies of your app, turn the idle timeout on once all of them have `sessions` set. A copy without it cannot end a session.
+
+## Next
+
+[Common mistakes with bun-auth](/auth/mistakes/) lists the errors you may meet, and what each one means.
