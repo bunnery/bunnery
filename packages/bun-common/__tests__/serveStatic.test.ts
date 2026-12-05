@@ -128,6 +128,22 @@ describe("useStaticAssets: file resolution", () => {
   });
 });
 
+describe("useStaticAssets: without options", () => {
+  // `options` is optional, as in Nest's `useStaticAssets(path, options?)`
+  // and `createServeStaticHandler(root, options = {})`: this call was a
+  // TS2554 (`bun test --check` fails the file with it back).
+  it("serves the directory at the root with the defaults", async () => {
+    const adapter = new BunHttpAdapter(0);
+    adapter.useStaticAssets(root);
+    expect(await (await adapter.fetch("/about.html")).text()).toBe(
+      "about-page",
+    );
+    expect(await (await adapter.fetch("/nested/")).text()).toBe("nested-index");
+    // serve-static's default: a dotfile is ignored, a miss.
+    expect((await adapter.fetch("/.secret")).status).toBe(404);
+  });
+});
+
 describe("useStaticAssets: dotfiles", () => {
   it("ignores dotfiles by default", async () => {
     const base = await serve();

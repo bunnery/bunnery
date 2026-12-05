@@ -6,7 +6,8 @@ import { Readable } from "node:stream";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { BunRequest } from "../lib/BunRequest";
 import { BunResponse } from "../lib/BunResponse";
-import { FETCH_STUB_SERVER } from "../lib/BunRouter";
+import { BunRouter, FETCH_STUB_SERVER } from "../lib/BunRouter";
+import type { RouterHandler } from "../lib/types/general";
 import { etag, signCookie } from "../lib/utils/native";
 import { makeRequest, makeResponse, testServer } from "./helpers";
 
@@ -677,6 +678,93 @@ describe("BunResponse: headersSent", () => {
     await res.send("second");
     const native = await res.getNativeResponse(1000);
     expect(await native.text()).toBe("first");
+  });
+
+  // Every producer keeps the first answer, as `send()` does. `json()` used to
+  // replace it: a second `res.json()` in the same tick sent the second body.
+  // (Express 5 keeps the first too, and throws `ERR_HTTP_HEADERS_SENT`.)
+  it("ignores a second json() once headers are sent", async () => {
+    const res = await makeResponse();
+    res.json({ first: true });
+    expect(res.json({ second: true })).toBe(res);
+    expect(res.getBody()).toEqual({ first: true });
+    const native = await res.getNativeResponse(1000);
+    expect(await native.json()).toEqual({ first: true });
+  });
+
+  it("ignores json() after send(), and send() after json()", async () => {
+    const afterSend = await makeResponse();
+    afterSend.send("first");
+    afterSend.json({ second: true });
+    expect(await (await afterSend.getNativeResponse(1000)).text()).toBe(
+      "first",
+    );
+
+    const afterJson = await makeResponse();
+    afterJson.json({ first: true });
+    afterJson.send("second");
+    expect(await (await afterJson.getNativeResponse(1000)).json()).toEqual({
+      first: true,
+    });
+  });
+
+  it("ignores a second json() with a header set (the full path)", async () => {
+    const res = await makeResponse();
+    res.setHeader("X-First", "1");
+    res.json({ first: true });
+    res.setHeader("X-Second", "1");
+    res.json({ second: true });
+    const native = await res.getNativeResponse(1000);
+    expect(await native.json()).toEqual({ first: true });
+    expect(native.headers.get("x-first")).toBe("1");
+  });
+});
+
+describe("BunResponse: one answer per request, through the router", () => {
+  /** The body a route answers with, through a socket-free `fetch()`. */
+  async function bodyOf(handler: RouterHandler): Promise<string> {
+    const router = new BunRouter();
+    router.get("/", handler);
+    return (await router.fetch("/")).text();
+  }
+
+  it("keeps the first of two json() calls in one tick", async () => {
+    expect(
+      await bodyOf((_req, res) => {
+        res.json({ first: true });
+        res.json({ second: true });
+      }),
+    ).toBe('{"first":true}');
+  });
+
+  it("keeps the first json() when a second comes after an await", async () => {
+    const { promise: answered, resolve } = Promise.withResolvers<unknown>();
+    const body = await bodyOf(async (_req, res) => {
+      res.json({ first: true });
+      await Bun.sleep(5);
+      res.json({ second: true });
+      // What the response says it sent (`getBody`) is still the first.
+      resolve(res.getBody());
+    });
+    expect(body).toBe('{"first":true}');
+    expect(await answered).toEqual({ first: true });
+  });
+
+  it("keeps the first of every producer pair in one tick", async () => {
+    const seconds: Record<string, (res: BunResponse) => unknown> = {
+      json: (res) => res.json({ second: true }),
+      jsonp: (res) => res.jsonp({ second: true }),
+      send: (res) => res.send("second"),
+      sendStatus: (res) => res.sendStatus(418),
+      redirect: (res) => res.redirect("/elsewhere"),
+    };
+    for (const [name, second] of Object.entries(seconds)) {
+      const body = await bodyOf((_req, res) => {
+        res.send("first");
+        second(res);
+      });
+      expect({ name, body }).toEqual({ name, body: "first" });
+    }
   });
 });
 

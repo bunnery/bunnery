@@ -759,6 +759,27 @@ function isHttpErrorShaped(error: unknown): error is Error & {
 }
 
 /**
+ * The request each request timeout (bun-common's `createRequestTimeoutError()`)
+ * was raised for: its method and path, for the log line. The error itself
+ * never carries the request, which would send it to the error handlers.
+ */
+const timedOutRequests = new WeakMap<
+  object,
+  { method: string; path: string }
+>();
+
+/** Records `method` and `path` as the request `error` timed out, once. */
+function noteTimedOutRequest(
+  error: unknown,
+  method: string,
+  path: string,
+): void {
+  if (isObject(error) && !timedOutRequests.has(error)) {
+    timedOutRequests.set(error, { method, path });
+  }
+}
+
+/**
  * `error` with the request riding on it, for `handleRequestError`, which
  * needs it to run the error handlers; a thrown primitive is wrapped to carry
  * it. A pipeline parked past the request timeout is passed on as is: it is
@@ -775,6 +796,7 @@ function carryRequest(
   res?: BunResponse,
 ): unknown {
   if (isRequestTimeoutError(error)) {
+    noteTimedOutRequest(error, req.method, req.path);
     return error;
   }
   const carrier: object = isObject(error) ? error : new Error(String(error));
@@ -1718,6 +1740,7 @@ export class BunHttpAdapter<
       if (isThenable(verdict)) {
         return this.#readWithinTimeout(
           this.#holdBeforeRead(hooks, i, verdict, nativeRequest, server),
+          nativeRequest,
         );
       }
       return Promise.reject(beforeReadResultError(verdict));
@@ -1750,14 +1773,26 @@ export class BunHttpAdapter<
   }
 
   /** `promise`, failing with `Request Timedout` once `requestTimeout` passes (unbounded at `0`). */
-  #readWithinTimeout<T>(promise: Promise<T>): Promise<T> {
+  #readWithinTimeout<T>(
+    promise: Promise<T>,
+    nativeRequest: Request,
+  ): Promise<T> {
     const timeout = this.requestTimeout;
     if (!(timeout > 0)) {
       return promise;
     }
     let timer: ReturnType<typeof setTimeout> | undefined;
     const expired = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(createRequestTimeoutError()), timeout);
+      timer = setTimeout(() => {
+        // No `BunRequest` exists yet: the log names the native request.
+        const error = createRequestTimeoutError();
+        noteTimedOutRequest(
+          error,
+          nativeRequest.method,
+          new URL(nativeRequest.url).pathname,
+        );
+        reject(error);
+      }, timeout);
     });
     return Promise.race([promise, expired]).finally(() => clearTimeout(timer));
   }
@@ -2378,6 +2413,7 @@ export class BunHttpAdapter<
     // answered as the router's own: without the request. Every error the
     // check recognises is an `Error`; `instanceof` only says so to the types.
     if (error instanceof Error && isRequestTimeoutError(error)) {
+      noteTimedOutRequest(error, res.req.method, res.req.path);
       return Promise.reject(error);
     }
     // The error is answered on a fresh response carrying the refused one's
@@ -3373,15 +3409,18 @@ export class BunHttpAdapter<
 
   /** bun-common's `finalErrorResponse` for `error`, logged; see {@link finalErrorResponse}. */
   #finalErrorPage(error: unknown, req: BunRequest | undefined): Response {
+    // A request timeout carries no request: the one it was raised for.
+    const target =
+      req ?? (isObject(error) ? timedOutRequests.get(error) : undefined);
     return finalErrorResponse(error, {
-      method: req?.method,
-      path: req?.path,
+      method: target?.method,
+      path: target?.path,
       log:
         Bun.env.NODE_ENV === "test"
           ? undefined
           : (message, err, { status }) => {
-              const where = req
-                ? ` (${req.method} ${req.path}, ${status})`
+              const where = target
+                ? ` (${target.method} ${target.path}, ${status})`
                 : "";
               const detail = err instanceof Error ? err.stack : String(err);
               // A client error (4xx) is the client's doing: a warning.
@@ -3855,8 +3894,13 @@ export class BunHttpAdapter<
    * `Last-Modified` validators (so conditional requests answer `304`),
    * `Cache-Control` from `maxAge`/`immutable`, and a `404` — not a `500` — for
    * a path that resolves to nothing. Range requests are served as `206` by Bun.
+   *
+   * @param path The directory served, resolved once, here.
+   * @param options {@link ServeStaticOptions}. Default: none, so the
+   *   directory is served at the root with `serve-static`'s defaults, as
+   *   Nest's own `useStaticAssets(path, options?)` allows.
    */
-  public useStaticAssets(path: string, options: ServeStaticOptions) {
+  public useStaticAssets(path: string, options?: ServeStaticOptions) {
     const { prefix, handler } = createServeStaticHandler(path, options);
 
     // The mount itself too, as Express's `app.use(prefix, static)`: `/static`

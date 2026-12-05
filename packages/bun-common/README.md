@@ -1783,6 +1783,11 @@ Example:
 | `locals` | Request-scoped values for later layers, as Express's `res.locals`: a null-prototype object, created on first read and fresh per request; assignable. |
 | `onceResponded(fn)`, `whenResponded(fn)` | Call `fn` with the native `Response` once one is produced (at once if it already is). `onceResponded` returns an unsubscribe function; `whenResponded` builds none and returns whether it called `fn` at once. |
 
+One answer per request: once a response is sent (`headersSent`), a later
+`send()`, `json()`, `jsonp()`, `sendStatus()` or `redirect()` does nothing, in
+the same tick or after an `await`, and the first answer stands. Express 5
+keeps the first one too, but throws `ERR_HTTP_HEADERS_SENT` for the second.
+
 A text or JSON body sent when **no header has been set** (no `set()`,
 `type()`, `cookie()`, CORS or other header-writing middleware, no `ETag`, no
 `compression()`) is built without a `Headers` object at all, which roughly
@@ -4415,7 +4420,9 @@ both with the new call's middleware and options.
 
 `options` is a `WebSocketRouteOptions`; its one field today is `onUpgrade`.
 `onUpgrade(req, res)` (a `WebSocketUpgradeHook`) runs once per upgrade and may
-be async. It returns a `WebSocketUpgradeResult`, or nothing:
+be async. Its `req.params` holds the route's params, as a `GET` handler at the
+pattern would see them (with middleware, what that middleware left there). It
+returns a `WebSocketUpgradeResult`, or nothing:
 
 | Field | Effect |
 |---|---|
