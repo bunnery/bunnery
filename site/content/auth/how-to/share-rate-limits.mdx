@@ -1,0 +1,160 @@
+---
+title: Share better-auth rate limits between servers
+navTitle: Share rate limits
+description: Keep better-auth's sign-in limit in bun-cache, so two copies of your Bun server count one visitor's attempts together instead of apart.
+---
+
+better-auth limits how often one address may try to sign in. It counts in the memory of one program. Run two copies of your server, and each copy keeps its own count, so a visitor gets twice the tries. In this recipe both copies count in one bun-cache store, and the fourth guess is refused wherever it lands.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir shared-app
+cd shared-app
+bun init -y
+bun add better-auth @kingsleyweb/bun-auth
+bun add @kingsleyweb/bun-common @kingsleyweb/bun-sql
+bun add @kingsleyweb/bun-cache
+```
+
+## 2. Set up better-auth
+
+Create `auth.ts`:
+
+```ts title="auth.ts" from="examples/docs/auth/how-to/share-rate-limits/auth.ts"
+import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
+import { authRateLimitStorage } from "@kingsleyweb/bun-auth/security";
+import { bunSqlAdapter } from "@kingsleyweb/bun-auth/sql";
+import { createCache, sqliteDriver } from "@kingsleyweb/bun-cache";
+import { betterAuth } from "better-auth";
+
+// One cache file, opened by every server on this computer.
+const cache = createCache({
+  driver: sqliteDriver({ path: "cache.sqlite" }),
+});
+
+export const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  database: bunSqlAdapter({
+    url: "sqlite://auth.sqlite",
+    syncSchema: true,
+  }),
+  emailAndPassword: { enabled: true },
+  rateLimit: {
+    enabled: true,
+    // Three sign-ins an hour from one address.
+    customRules: {
+      "/sign-in/email": { window: 3600, max: 3 },
+    },
+    customStorage: authRateLimitStorage(cache),
+  },
+  onAPIError: { throw: true },
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER],
+    },
+  },
+});
+```
+
+- **`createCache`** opens a cache in the file `cache.sqlite`. Every program on this computer that opens the same file shares what is in it.
+- **`authRateLimitStorage(cache)`** gives better-auth a place to count that is not its own memory.
+- **`customRules`** allows three sign-ins an hour from one address. better-auth counts in seconds, so `window: 3600` is one hour.
+- **`enabled: true`** turns the limit on while you try it. better-auth turns it on by itself only when `NODE_ENV` is `production`.
+
+## 3. Start two servers
+
+Create `server.ts`. It reads its port from the command:
+
+```ts title="server.ts" from="examples/docs/auth/how-to/share-rate-limits/server.ts"
+import { mountAuth } from "@kingsleyweb/bun-auth";
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { auth } from "./auth";
+
+// The port comes from the command: bun server.ts 3000
+const port = Number(Bun.argv[2]);
+
+const app = new BunHttpAdapter();
+mountAuth(app, auth);
+
+await app.listen(port);
+console.log(`Listening on http://localhost:${port}/`);
+```
+
+Start one copy in a terminal:
+
+```sh title="Terminal"
+bun server.ts 3000
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+Then a second copy in another terminal:
+
+```sh title="Terminal"
+bun server.ts 4000
+```
+
+```text title="You should see"
+Listening on http://localhost:4000/
+```
+
+## 4. Guess a password on both
+
+Create `try.ts`. It sends four wrong passwords, taking turns between the two servers:
+
+```ts title="try.ts" from="examples/docs/auth/how-to/share-rate-limits/try.ts"
+// Two servers, sharing one count.
+const servers = ["http://localhost:3000", "http://localhost:4000"];
+
+for (let attempt = 1; attempt <= 4; attempt++) {
+  const server = servers[(attempt - 1) % 2];
+  const response = await fetch(`${server}/api/auth/sign-in/email`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      email: "ada@example.com",
+      password: `guess number ${attempt}`,
+    }),
+  });
+  const answer = `${response.status} ${response.statusText}`;
+  console.log(`Guess ${attempt} at ${server}: ${answer}`);
+}
+```
+
+Run it in a third terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Guess 1 at http://localhost:3000: 401 Unauthorized
+Guess 2 at http://localhost:4000: 401 Unauthorized
+Guess 3 at http://localhost:3000: 401 Unauthorized
+Guess 4 at http://localhost:4000: 429 Too Many Requests
+```
+
+Each server saw only two guesses, but the count is shared. The fourth guess is the fourth in the hour, so better-auth refuses it with `429`.
+
+Run `try.ts` again within the hour and every guess is refused, because the count is kept in `cache.sqlite`. Delete that file and restart both servers to start again.
+
+## On more than one computer
+
+A file is shared by the programs on one computer. Servers on several computers need a store they can all reach. Change the driver to Redis, and nothing else:
+
+```ts
+import { createCache, redisDriver } from "@kingsleyweb/bun-cache";
+
+const cache = createCache({
+  driver: redisDriver({ url: Bun.env.REDIS_URL }),
+});
+```
+
+The counting windows start on the clock's hour, not at a visitor's first try. So the computers' clocks must agree, which they do when each one keeps its time from the network.
+
+## Next
+
+[Limit better-auth sign-in attempts in Bun](/auth/how-to/limit-sign-in-attempts/) counts with bun-security instead, per account as well as per address.

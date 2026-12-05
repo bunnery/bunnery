@@ -1,0 +1,147 @@
+---
+title: Record the real IP of a sign-in behind a proxy
+navTitle: Real IP behind a proxy
+description: Make better-auth record each visitor's own address on their session, not your proxy's, when your Bun server runs behind a proxy or a load balancer.
+---
+
+Most hosts put a proxy in front of your app: a server that receives each visitor's request and passes it on. Your app then sees every request come from the proxy's address. better-auth records that address on each session and counts sign-ins by it, so every visitor looks like the same person. In this recipe bun-common reads the visitor's own address from the proxy, and better-auth records it.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir proxy-app
+cd proxy-app
+bun init -y
+bun add better-auth @kingsleyweb/bun-auth
+bun add @kingsleyweb/bun-common @kingsleyweb/bun-sql
+```
+
+## 2. Set up better-auth
+
+Create `auth.ts`. It is the quick start's:
+
+```ts title="auth.ts" from="examples/docs/auth/how-to/real-ip-behind-a-proxy/auth.ts"
+import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
+import { bunSqlAdapter } from "@kingsleyweb/bun-auth/sql";
+import { betterAuth } from "better-auth";
+
+export const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  database: bunSqlAdapter({
+    url: "sqlite://auth.sqlite",
+    syncSchema: true,
+  }),
+  emailAndPassword: { enabled: true },
+  onAPIError: { throw: true },
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER],
+    },
+  },
+});
+```
+
+The `ipAddressHeaders` line matters here. It makes better-auth read the address from the header bun-auth sets, `x-bun-auth-client-ip`, and from nowhere else.
+
+## 3. Write the server
+
+Create `server.ts`. Its `/session` page says where the session was made:
+
+```ts title="server.ts" from="examples/docs/auth/how-to/real-ip-behind-a-proxy/server.ts"
+import type { AuthRequest } from "@kingsleyweb/bun-auth";
+import type { BunResponse } from "@kingsleyweb/bun-common";
+import { mountAuth, requireSession } from "@kingsleyweb/bun-auth";
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { auth } from "./auth";
+
+// The proxy runs on this computer, so trust it.
+const app = new BunHttpAdapter(0, { trustProxy: "loopback" });
+mountAuth(app, auth);
+
+app.get(
+  "/session",
+  requireSession(auth),
+  (req: AuthRequest<typeof auth>, res: BunResponse) => {
+    res.send(`Signed in from ${req.session?.ipAddress}`);
+  },
+);
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 4. Sign in through a "proxy"
+
+A proxy adds the visitor's address to each request, in a header called `x-forwarded-for`. Create `try.ts`. It does what a proxy on your computer would: it adds that header, then signs in.
+
+```ts title="try.ts" from="examples/docs/auth/how-to/real-ip-behind-a-proxy/try.ts"
+const base = "http://localhost:3000";
+
+// What a proxy adds: the address the visitor came from.
+const headers = {
+  "content-type": "application/json",
+  "x-forwarded-for": "203.0.113.7",
+};
+
+const account = {
+  name: "Ada",
+  email: "ada@example.com",
+  password: "correct horse battery staple",
+};
+await fetch(`${base}/api/auth/sign-up/email`, {
+  method: "POST",
+  headers,
+  body: JSON.stringify(account),
+});
+
+const signIn = await fetch(`${base}/api/auth/sign-in/email`, {
+  method: "POST",
+  headers,
+  body: JSON.stringify(account),
+});
+
+// The session cookie, sent back as a browser would.
+const cookie = signIn.headers
+  .getSetCookie()
+  .map((line) => line.split(";")[0])
+  .join("; ");
+
+const session = await fetch(`${base}/session`, {
+  headers: { cookie },
+});
+console.log(await session.text());
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Signed in from 203.0.113.7
+```
+
+The session holds the visitor's address, `203.0.113.7`, not the address of the proxy that passed the request on.
+
+## Why it is safe
+
+Anyone can send an `x-forwarded-for` header. `trustProxy: "loopback"` tells bun-common to believe the header only when the request comes from this computer, where your proxy runs. A visitor who writes the header themselves, from anywhere else, is recorded by their real address.
+
+bun-auth then passes the address on in its own header, and replaces any copy a visitor sent. better-auth reads only that header, so it never sees the one a visitor could fake.
+
+## Before you go live
+
+`"loopback"` fits a proxy on the same computer. Your host's proxy is usually elsewhere: give `trustProxy` its addresses instead. [Find the visitor's real IP address in Bun](/common/behind-a-proxy/) lists the values and how to find yours.
+
+## Next
+
+[Limit better-auth sign-in attempts in Bun](/auth/how-to/limit-sign-in-attempts/) counts sign-ins by these addresses.

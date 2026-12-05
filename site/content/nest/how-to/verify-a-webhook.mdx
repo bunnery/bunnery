@@ -1,0 +1,199 @@
+---
+title: Verify a webhook signature in NestJS on Bun
+navTitle: Verify a webhook
+description: Check that a webhook really came from the service that signed it, in a NestJS app on Bun. Keep the raw body with rawBody, and compare HMAC signatures.
+---
+
+A webhook is a request another service sends your app when something happens, such as a payment. Anyone can send a request to that address, so the service signs each body with a secret you share. Your app checks the signature over the exact bytes it received. In this recipe NestJS keeps those bytes, and a service refuses any body that was changed on the way.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir webhook-app
+cd webhook-app
+bun init -y
+bun add @kingsleyweb/bun-nest
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace the `tsconfig.json` that `bun init` made, so NestJS's decorators work:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+## 2. Check the signature
+
+Create `webhooks.service.ts`. It makes the signature the sender would have made, and compares the two:
+
+```ts title="webhooks.service.ts" from="examples/docs/nest/how-to/verify-a-webhook/webhooks.service.ts"
+import { Injectable } from "@nestjs/common";
+import { Buffer } from "node:buffer";
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+// The secret you share with the service that sends webhooks.
+const secret = Bun.env.WEBHOOK_SECRET ?? "replace-me-with-a-random-secret";
+
+@Injectable()
+export class WebhooksService {
+  // True when the signature was made from these exact bytes.
+  verify(body: Buffer, signature: string): boolean {
+    const hmac = createHmac("sha256", secret).update(body);
+    const expected = Buffer.from(hmac.digest("hex"));
+    const given = Buffer.from(signature);
+    if (given.length !== expected.length) return false;
+    return timingSafeEqual(given, expected);
+  }
+}
+```
+
+- **HMAC** is a signature made from a message and a secret. The same body and the same secret always give the same signature. Change one byte of the body, and the signature changes completely.
+- **`timingSafeEqual`** compares the two in the same time whatever they hold, so an attacker cannot learn the right signature by timing your answers.
+
+## 3. Read the raw body
+
+Create `webhooks.controller.ts`:
+
+```ts title="webhooks.controller.ts" from="examples/docs/nest/how-to/verify-a-webhook/webhooks.controller.ts"
+import type { BunRequest } from "@kingsleyweb/bun-nest";
+import type { RawBodyRequest } from "@nestjs/common";
+import {
+  Controller,
+  Headers,
+  HttpCode,
+  Post,
+  Req,
+  UnauthorizedException,
+} from "@nestjs/common";
+import { Buffer } from "node:buffer";
+import { WebhooksService } from "./webhooks.service";
+
+@Controller("webhooks")
+export class WebhooksController {
+  constructor(private readonly webhooks: WebhooksService) {}
+
+  @Post("payments")
+  @HttpCode(200)
+  payment(
+    @Req() req: RawBodyRequest<BunRequest>,
+    @Headers("x-signature") signature = "",
+  ) {
+    const body = req.rawBody ?? Buffer.alloc(0);
+    if (!this.webhooks.verify(body, signature)) {
+      throw new UnauthorizedException("Bad signature");
+    }
+    return { received: true };
+  }
+}
+```
+
+`req.rawBody` holds the bytes exactly as they arrived. Check the signature over those, never over `req.body`: turning the parsed object back into JSON can change its spacing or order, and the signature would no longer match.
+
+## 4. Start the app
+
+Create `app.module.ts`:
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/verify-a-webhook/app.module.ts"
+import { Module } from "@nestjs/common";
+import { WebhooksController } from "./webhooks.controller";
+import { WebhooksService } from "./webhooks.service";
+
+@Module({
+  controllers: [WebhooksController],
+  providers: [WebhooksService],
+})
+export class AppModule {}
+```
+
+And `main.ts`. `rawBody: true` is what keeps the bytes:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/verify-a-webhook/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+  // Keep each body's bytes on req.rawBody.
+  rawBody: true,
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+## 5. Send a webhook
+
+Create `send.ts`. It does what the paying service does: it signs a body and posts it. Then it posts a changed body with the same signature, as someone in the middle might:
+
+```ts title="send.ts" from="examples/docs/nest/how-to/verify-a-webhook/send.ts"
+import { createHmac } from "node:crypto";
+
+// What the sending service does: sign the body, then post it.
+const secret = Bun.env.WEBHOOK_SECRET ?? "replace-me-with-a-random-secret";
+const url = "http://localhost:3000/webhooks/payments";
+const body = JSON.stringify({ event: "paid", amount: 1200 });
+const hmac = createHmac("sha256", secret).update(body);
+const signature = hmac.digest("hex");
+
+async function post(text: string) {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-signature": signature,
+    },
+    body: text,
+  });
+  return `${response.status} ${await response.text()}`;
+}
+
+console.log(`Signed: ${await post(body)}`);
+// The same signature on a changed body.
+const changed = body.replace("1200", "9999");
+console.log(`Changed: ${await post(changed)}`);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun send.ts
+```
+
+```text title="You should see"
+Signed: 200 {"received":true}
+Changed: 401 {"message":"Bad signature","error":"Unauthorized","statusCode":401}
+```
+
+The first body is exactly what was signed, so the app takes it. In the second, the amount was changed, and the signature no longer matches: the app answers `401` and does nothing with it.
+
+## Before you go live
+
+The secret here is a placeholder. The service that sends the webhooks gives you the real one. Set it as the environment variable `WEBHOOK_SECRET` before you start the app, and keep it out of your code. Each service also says which header carries its signature, and how it is written: read its documentation, and change `x-signature` and `"hex"` to match.
+
+## Next
+
+[Configure the NestJS HTTP adapter for Bun](/nest/adapter/) covers the adapter's other options, such as the largest body it accepts.

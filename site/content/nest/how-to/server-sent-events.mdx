@@ -1,0 +1,165 @@
+---
+title: Stream server-sent events from NestJS on Bun
+navTitle: Server-sent events
+description: Push updates from a NestJS controller to the browser with @Sse() on Bun. One controller, an Observable, and a script that reads the stream as it arrives.
+---
+
+Server-sent events let your server keep a response open and send updates down it, one at a time: progress on a long task, a new message, a price. The browser reads them with `EventSource`. NestJS has a decorator for it, `@Sse()`, and bun-nest serves it on Bun with no change. In this recipe a controller sends three events, and a script prints each one as it arrives.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir events-app
+cd events-app
+bun init -y
+bun add @kingsleyweb/bun-nest
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace the `tsconfig.json` that `bun init` made, so NestJS's decorators work:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+## 2. Write the controller
+
+Create `events.controller.ts`:
+
+```ts title="events.controller.ts" from="examples/docs/nest/how-to/server-sent-events/events.controller.ts"
+import type { MessageEvent } from "@nestjs/common";
+import type { Observable } from "rxjs";
+import { Controller, Sse } from "@nestjs/common";
+import { interval, map, take } from "rxjs";
+
+@Controller("events")
+export class EventsController {
+  // Three ticks, a tenth of a second apart, then the end.
+  @Sse("ticks")
+  ticks(): Observable<MessageEvent> {
+    return interval(100).pipe(
+      take(3),
+      map((n) => ({ type: "tick", data: { n } })),
+    );
+  }
+}
+```
+
+- **`@Sse("ticks")`** serves the stream at `/events/ticks`.
+- **The method returns an `Observable`**: a source of values over time, from the rxjs library that NestJS uses. Each value it sends becomes one event.
+- **`interval(100)`** counts every tenth of a second. **`take(3)`** stops after three, which ends the response.
+- **`type`** is the event's name, and **`data`** what it carries. NestJS turns an object into JSON.
+
+## 3. Start the app
+
+Create `app.module.ts`:
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/server-sent-events/app.module.ts"
+import { Module } from "@nestjs/common";
+import { EventsController } from "./events.controller";
+
+@Module({ controllers: [EventsController] })
+export class AppModule {}
+```
+
+And `main.ts`, the same as in the quick start:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/server-sent-events/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+## 4. Read the stream
+
+Create `try.ts`. It opens the stream and prints what arrives, piece by piece:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/server-sent-events/try.ts"
+import process from "node:process";
+
+const url = "http://localhost:3000/events/ticks";
+const response = await fetch(url);
+console.log(response.headers.get("content-type"));
+
+// Each event arrives as soon as the server sends it.
+const text = response.body!.pipeThrough(new TextDecoderStream());
+for await (const piece of text) {
+  process.stdout.write(piece);
+}
+console.log("The stream ended.");
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+text/event-stream
+
+event: tick
+id: 1
+data: {"n":0}
+
+event: tick
+id: 2
+data: {"n":1}
+
+event: tick
+id: 3
+data: {"n":2}
+
+The stream ended.
+```
+
+The events arrive a tenth of a second apart, not all at the end. The first line is the response's type, `text/event-stream`, which tells a browser to read it as events. NestJS starts the stream with an empty line. Then each event is a few lines and a blank line. NestJS numbers the events with `id`. A browser that loses the connection sends the last number back when it reconnects, in the `Last-Event-ID` header, so your code can carry on from there.
+
+## In a browser
+
+A page reads the same stream with `EventSource`, which reconnects by itself:
+
+```html
+<script>
+  const events = new EventSource("/events/ticks");
+  events.addEventListener("tick", (event) => {
+    console.log(JSON.parse(event.data));
+  });
+</script>
+```
+
+The browser listens by the event's `type`, here `"tick"`.
+
+## Next
+
+[Configure the NestJS HTTP adapter for Bun](/nest/adapter/) covers the adapter's other options.

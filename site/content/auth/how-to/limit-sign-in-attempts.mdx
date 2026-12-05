@@ -1,0 +1,166 @@
+---
+title: Limit better-auth sign-in attempts in Bun
+navTitle: Limit sign-in attempts
+description: Refuse the fourth wrong password for one account with bun-security, while other people keep signing in. better-auth answers the rest.
+---
+
+Someone who guesses passwords tries one account again and again. In this recipe bun-security counts the sign-ins for each account from each address, and refuses the fourth in an hour. better-auth still checks every password that gets through.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir limit-app
+cd limit-app
+bun init -y
+bun add better-auth @kingsleyweb/bun-auth
+bun add @kingsleyweb/bun-common @kingsleyweb/bun-sql
+bun add @kingsleyweb/bun-security
+```
+
+## 2. Set up better-auth
+
+Create `auth.ts`. It is the quick start's, with better-auth's own limit turned off:
+
+```ts title="auth.ts" from="examples/docs/auth/how-to/limit-sign-in-attempts/auth.ts"
+import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
+import { bunSqlAdapter } from "@kingsleyweb/bun-auth/sql";
+import { betterAuth } from "better-auth";
+
+export const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  database: bunSqlAdapter({
+    url: "sqlite://auth.sqlite",
+    syncSchema: true,
+  }),
+  emailAndPassword: { enabled: true },
+  // bun-security counts sign-ins, so better-auth does not.
+  rateLimit: { enabled: false },
+  onAPIError: { throw: true },
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER],
+    },
+  },
+});
+```
+
+bun-security does the counting here. If better-auth counted too, each sign-in would be counted twice, and bun-auth would print a warning.
+
+## 3. Write the server
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/auth/how-to/limit-sign-in-attempts/server.ts"
+import type { BunRequest } from "@kingsleyweb/bun-common";
+import { mountAuth } from "@kingsleyweb/bun-auth";
+import { authSignInProfiles } from "@kingsleyweb/bun-auth/security";
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { createSecurity } from "@kingsleyweb/bun-security";
+import { installSecurity } from "@kingsleyweb/bun-security/http";
+import { auth } from "./auth";
+
+// Marks better-auth's sign-in routes as logins.
+const signIn = authSignInProfiles(auth);
+
+const security = createSecurity<BunRequest>({
+  policy: {
+    internal: false,
+    limits: [
+      {
+        id: "sign-in",
+        limit: 3,
+        window: "1h",
+        key: ["ip", "username"],
+        profile: "login",
+      },
+    ],
+  },
+  identify: async (req) => await signIn.identify(req),
+});
+
+const app = new BunHttpAdapter();
+await installSecurity(app, security);
+app.use(signIn.router);
+mountAuth(app, auth);
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 4. Guess a password
+
+Create `try.ts`. It makes two accounts, guesses Ada's password four times, then signs Bob in from the same computer:
+
+```ts title="try.ts" from="examples/docs/auth/how-to/limit-sign-in-attempts/try.ts"
+const base = "http://localhost:3000/api/auth";
+
+async function post(path: string, body: object) {
+  const response = await fetch(`${base}${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return `${response.status} ${response.statusText}`;
+}
+
+const password = "correct horse battery staple";
+for (const name of ["ada", "bob"]) {
+  const email = `${name}@example.com`;
+  await post("/sign-up/email", { name, email, password });
+}
+
+// Someone guesses Ada's password, four times.
+for (let attempt = 1; attempt <= 4; attempt++) {
+  const answer = await post("/sign-in/email", {
+    email: "ada@example.com",
+    password: `guess number ${attempt}`,
+  });
+  console.log(`Guess ${attempt}: ${answer}`);
+}
+
+// Bob signs in from the same computer.
+const bob = await post("/sign-in/email", {
+  email: "bob@example.com",
+  password,
+});
+console.log(`Bob: ${bob}`);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Guess 1: 401 Unauthorized
+Guess 2: 401 Unauthorized
+Guess 3: 401 Unauthorized
+Guess 4: 429 Too Many Requests
+Bob: 200 OK
+```
+
+better-auth refused the first three guesses: the password was wrong. bun-security refused the fourth with `429` before better-auth saw it. Bob's account has its own count, so he signs in as usual.
+
+## What the code does
+
+- **`authSignInProfiles(auth)`** knows better-auth's sign-in addresses. Its `router` marks them as logins (`profile: "login"`), and its `identify` reads which account each attempt names.
+- **The order of the three lines matters.** `installSecurity` comes first, then `signIn.router`, then `mountAuth`. bun-security must see a request before better-auth answers it.
+- **`key: ["ip", "username"]`** keeps one count for each address and account. A count per address alone would lock out everyone behind one office network.
+- **`internal: false`** counts requests from your own computer too. bun-security trusts it by default, so without this line the limit seems not to work while you try it.
+
+## Before you go live
+
+Remove `internal: false`, so your own servers and health checks are never refused. Then give `BunHttpAdapter` the `trustProxy` option if your app runs behind a proxy, so each visitor is counted by their own address. [Find the visitor's real IP address in Bun](/common/behind-a-proxy/) shows how.
+
+## Next
+
+[Protect a login page from password guessing](/security/sign-in/) shows the other defences bun-security turns on for a login route.

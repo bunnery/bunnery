@@ -1,0 +1,134 @@
+---
+title: Test a Bun API with bun test, no server needed
+navTitle: Test without a server
+description: Test the routes of a bun-common app with bun test and app.fetch(). No port, no server to start or stop, and each test gets a fresh app.
+---
+
+To test an API you usually start the server, send it requests, and stop it again. Two test files can then fight over one port. bun-common lets a test send a request straight into the app with `app.fetch()`, and get the response back. Nothing listens on a port. In this recipe you test the quick start's to-do API that way.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir tested-api
+cd tested-api
+bun init -y
+bun add @kingsleyweb/bun-common
+```
+
+## 2. Build the app in a function
+
+Create `app.ts`. It is the quick start's server, but it builds the app and returns it instead of calling `listen`:
+
+```ts title="app.ts" from="examples/docs/common/how-to/test-without-a-server/app.ts"
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+
+// Builds the app, without starting it.
+export function createApp() {
+  const app = new BunHttpAdapter();
+  const todos = ["Buy bread"];
+
+  app.get("/todos", (req, res) => {
+    res.json(todos);
+  });
+
+  app.post("/todos", (req, res) => {
+    const { title } = (req.body ?? {}) as { title?: string };
+    if (!title) {
+      res.status(400).json({ error: "title is required" });
+      return;
+    }
+    todos.push(title);
+    res.status(201).json(todos);
+  });
+
+  return app;
+}
+```
+
+Each call to `createApp()` makes a new app with its own list, so one test cannot change what the next one sees.
+
+## 3. Write the tests
+
+Create `app.test.ts`. `bun test` runs every file whose name ends in `.test.ts`:
+
+```ts title="app.test.ts" from="examples/docs/common/how-to/test-without-a-server/app.test.ts"
+import { expect, test } from "bun:test";
+import { createApp } from "./app";
+
+test("lists the todos", async () => {
+  const app = createApp();
+  const response = await app.fetch("/todos");
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual(["Buy bread"]);
+});
+
+test("adds a todo", async () => {
+  const app = createApp();
+  const response = await app.fetch("/todos", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title: "Write a test" }),
+  });
+  expect(response.status).toBe(201);
+  expect(await response.json()).toEqual(["Buy bread", "Write a test"]);
+});
+
+test("refuses a todo with no title", async () => {
+  const app = createApp();
+  const response = await app.fetch("/todos", { method: "POST" });
+  expect(response.status).toBe(400);
+});
+
+test("answers 404 for an unknown address", async () => {
+  const app = createApp();
+  const response = await app.fetch("/nowhere");
+  expect(response.status).toBe(404);
+});
+```
+
+`app.fetch()` takes the same arguments as the browser's `fetch`: a path, then the method, headers and body. The request goes through every route, middleware and error handler, as it would on a real server. You get back an ordinary `Response`.
+
+## 4. Run them
+
+```sh title="Terminal"
+bun test
+```
+
+Among what it prints, you should see these lines:
+
+```text
+ 4 pass
+ 0 fail
+```
+
+`bun test` also prints its version, the file name and how long each test took, which change from run to run.
+
+To see a test catch a mistake, change `status(400)` to `status(200)` in `app.ts` and run `bun test` again. "refuses a todo with no title" fails: it expected `400` and got `200`. Change it back.
+
+## 5. Serve the same app
+
+Create `server.ts`. It starts the app for real:
+
+```ts title="server.ts" from="examples/docs/common/how-to/test-without-a-server/server.ts"
+import { createApp } from "./app";
+
+const app = createApp();
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+## When you need a real server
+
+A request sent with `app.fetch()` has no network connection behind it. So it has no visitor's address, and a WebSocket cannot connect. To test something that depends on the address, pass one: `app.fetch("/", { remoteAddress: "203.0.113.7" })`. For WebSockets and streams, start the app with `app.listen(0)`, which picks any free port.
+
+## Next
+
+[Handle errors in a Bun API](/common/errors/) shows the error handlers these tests run through.
