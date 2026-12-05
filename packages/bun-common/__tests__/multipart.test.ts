@@ -265,6 +265,85 @@ describe("multipart: busboy limits reject the upload, as multer does", () => {
   });
 });
 
+describe("multipart: a call's limits merge over the app's key by key (#1014)", () => {
+  /** Two files on `f`. */
+  const twoFiles = (fd: FormData) => {
+    fd.append("f", new File(["1"], "1.txt"));
+    fd.append("f", new File(["2"], "2.txt"));
+  };
+
+  it("a limit the call leaves out keeps the app's", async () => {
+    const req = await limitedRequest({ files: 1 }, twoFiles);
+    const error = await uploadRejection(() =>
+      req.getMultiParts({ limits: { fieldSize: 1000 } }),
+    );
+    expect(error.code).toBe("LIMIT_FILE_COUNT");
+  });
+
+  it("so does an upload handler's, through getBusBoyConfig", async () => {
+    const req = await limitedRequest({ files: 1 }, twoFiles);
+    const error = await uploadRejection(() =>
+      handleMultipartAnyFiles(
+        req,
+        transformUploadOptions({
+          storageType: "memory",
+          limits: { fieldSize: 1000 },
+        }),
+      ),
+    );
+    expect(error.code).toBe("LIMIT_FILE_COUNT");
+  });
+
+  it("the call's own limit applies beside the app's", async () => {
+    const req = await limitedRequest({ files: 1 }, (fd) => {
+      fd.append("f", new File(["1"], "1.txt"));
+      fd.append("word", "abcdef");
+    });
+    expect((await req.getMultiParts({})).files.size).toBe(1);
+    const error = await uploadRejection(() =>
+      req.getMultiParts({ limits: { fieldSize: 3 } }),
+    );
+    expect(error.code).toBe("LIMIT_FIELD_VALUE");
+    // The merged limits are what the body was last parsed with: a call
+    // naming another limit keeps both.
+    const again = await uploadRejection(() =>
+      req.getMultiParts({ limits: { fileSize: 1000 } }),
+    );
+    expect(again.code).toBe("LIMIT_FIELD_VALUE");
+  });
+
+  it("a limit left undefined keeps the app's", async () => {
+    const req = await limitedRequest({ files: 1 }, twoFiles);
+    const error = await uploadRejection(() =>
+      req.getMultiParts({ limits: { files: undefined, fieldSize: 1000 } }),
+    );
+    expect(error.code).toBe("LIMIT_FILE_COUNT");
+  });
+
+  it("a limit the call sets replaces the app's, looser or not", async () => {
+    const req = await limitedRequest({ files: 1 }, twoFiles);
+    const { files } = await req.getMultiParts({ limits: { files: 5 } });
+    expect(files.size).toBe(2);
+  });
+
+  it("an empty limits object changes nothing: the app's refusal stands", async () => {
+    const req = await limitedRequest({ files: 1 }, twoFiles);
+    const error = await uploadRejection(() => req.getMultiParts({}));
+    const again = await uploadRejection(() =>
+      req.getMultiParts({ limits: {} }),
+    );
+    expect(again).toBe(error);
+  });
+
+  it("limits repeating the app's, or naming none, return the cached parse", async () => {
+    const req = await limitedRequest({ files: 5, fields: 5 }, twoFiles);
+    const first = await req.getMultiParts({});
+    expect(await req.getMultiParts({ limits: {} })).toBe(first);
+    expect(await req.getMultiParts({ limits: { files: 5 } })).toBe(first);
+    expect(await req.getMultiParts({ limits: { files: 4 } })).not.toBe(first);
+  });
+});
+
 describe("multipart: UploadError", () => {
   it("answers 413 for size and count limits, 400 otherwise, with multer's messages", () => {
     const tooLarge: UploadErrorCode[] = [

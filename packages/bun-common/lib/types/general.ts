@@ -70,7 +70,10 @@ export type MultiPartOptions = Omit<BusboyConfig, "limits"> & {
    * busboy's limits (`fieldNameSize`, `fieldSize`, `fields`, `fileSize`,
    * `files`, `parts`, `headerPairs`) and multer's field-name limits
    * (`fieldNestingDepth`, `fieldArrayIndexLimit`). Each one exceeded refuses
-   * the upload with an `UploadError`.
+   * the upload with an `UploadError`. Given to `getMultiParts()` (or an
+   * upload handler) after the body was parsed with other options, they are
+   * merged key by key over the limits it was parsed with: a limit left out
+   * keeps the app's, one given replaces it.
    */
   limits?: MultiPartLimits;
   /**
