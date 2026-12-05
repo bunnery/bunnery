@@ -1246,7 +1246,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
       logger: this.#logger,
     });
     this.#prefix = prefixOf(this.#policy);
-    this.#checkCounted(this.#internals);
+    this.#checkCounted(this.#internals, this.#policy.source);
     const prepared = this.#limiter.prepare(
       this.#internals.limits,
       this.#prefix,
@@ -1456,10 +1456,26 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
 
   /**
    * Refuses a policy whose counted rules need a shared store the engine
-   * lacks (`state: "shared"`).
+   * lacks (`state: "shared"`). When the policy's own `state.mode` is what
+   * puts its limits or counted rules (the built-in ones included) in the shared
+   * store, the message names that setting rather than the first rule it
+   * reaches.
    */
-  #checkCounted(internals: PolicyInternals): void {
+  #checkCounted(internals: PolicyInternals, source: SecurityPolicy): void {
     if (this.#options.store !== undefined) return;
+    const mode = source.state?.mode;
+    if (
+      (mode === "shared" || mode === "hybrid") &&
+      (internals.countedRules.some((r) => r.state === "shared") ||
+        [...internals.limits, ...(internals.messages?.limits ?? [])].some(
+          (l) => l.state === "shared" || l.state === "hybrid",
+        ))
+    ) {
+      throw new ConfigError(
+        `bun-security: the policy's state.mode is "${mode}", so its limits and counted rules (the built-in presets and crawler limit included) count in a shared store, but createSecurity was given no store: pass one as createSecurity's store option, such as cacheStore(cache) from @kingsleyweb/bun-security/stores, or set the policy's state.mode to "local"`,
+        { state: mode },
+      );
+    }
     const rule = internals.countedRules.find((r) => r.state === "shared");
     if (rule !== undefined) {
       throw new ConfigError(
@@ -2445,7 +2461,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     requestRulesOf(compiled);
     const internals = policyInternals(compiled);
     const prefix = prefixOf(compiled);
-    this.#checkCounted(internals);
+    this.#checkCounted(internals, compiled.source);
     const previous = this.#internals;
     const before = this.#policy.service;
     // Built first: a refused throttle leaves the old policy in force.
