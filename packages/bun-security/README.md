@@ -97,9 +97,13 @@ status (`403`, `429` for a limit, `503` past the in-flight cap, `400` to
 answer if you pass one, or for `drop` no answer at all (the connection
 closes). Every request it lets through is tracked, and reported back with
 `complete()` once the handler answers (a thrown handler counts as a `500`),
-so connection limits and outcome events work with no more wiring. If the
-engine throws, the request goes through and the error is logged;
-`failClosedOnEngineError: true` answers `503` instead.
+so connection limits and outcome events work with no more wiring. While the
+handler runs, `requestSecurity(request)` from `./http` answers the request's
+decision, facts, `profile` (the `profile` option's) and `counted`, as under
+`installSecurity`; a refused request never reaches the handler, and the state
+is forgotten once the handler has answered. If the engine throws, the request
+goes through unchecked (`requestSecurity` answers `undefined`) and the error
+is logged; `failClosedOnEngineError: true` answers `503` instead.
 
 `hardenServe(options)` sets `idleTimeout` (10 s) and `maxRequestBodySize`
 (1 MiB) unless you set them, refuses an `idleTimeout` of `0` or over 255, and

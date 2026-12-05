@@ -29,6 +29,7 @@ import type { Decision } from "../engine/decision";
 import { requestFacts } from "../engine/facts";
 import type { RequestFacts, SecurityIdentity } from "../engine/facts";
 import type { Security } from "../engine/security";
+import { createState, releaseState } from "../http/state";
 import {
   answerChallenge,
   challengeResponse,
@@ -197,7 +198,9 @@ export function withSecurity<
    * (layer L14): the answer's status, `500` when the handler threw, `0`
    * when it answered nothing (an upgrade). `complete()` gives back the
    * request's in-flight slot and counts outcome events; its errors are
-   * logged, never thrown.
+   * logged, never thrown. While the handler runs, `requestSecurity()`
+   * (`./http`) answers the facts and decision for the request; the state
+   * is forgotten once the answer is reported.
    */
   const serve = (
     facts: RequestFacts,
@@ -205,7 +208,16 @@ export function withSecurity<
     request: Request,
     server: TServer,
   ): TResult | Promise<TResult> => {
+    const state = createState(request, security);
+    state.facts = facts;
+    state.early = decision;
+    if (facts.profile !== undefined) {
+      // No route marks it here: the option named it, and no route takes
+      // cross-site requests on purpose (there is no CSRF check to waive).
+      state.profile = { name: facts.profile, crossSite: false };
+    }
     const done = (status: number): void => {
+      releaseState(request, state);
       try {
         const hits = security.complete(facts, decision, { status });
         if (isThenable(hits)) {
