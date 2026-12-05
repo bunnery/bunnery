@@ -861,6 +861,19 @@ Bun-only reproduction per bug. A reproduction exits 1 while the bug is
 present, so after raising the Bun floor, run them to see which workaround can
 go. When you work around a new one, add it there (the README says how).
 
+**Upstream issues are filed without asking**, and the rules for each are in
+[`docs/agentic-setup.md`](docs/agentic-setup.md), "From the maintainer's
+global instructions":
+- reproducible Bun bugs go on `oven-sh/bun`;
+- bugs and enhancements in bun-node's own packages go on `kingsloob1/bun-node`;
+- bugs and worthwhile enhancements in a third-party peer dependency go in
+  that dependency's own repository. These are better-auth, NestJS, rxjs,
+  React, TanStack Query, chrono-node, the MongoDB driver, TypeScript and zod.
+
+Search first, reproduce minimally with none of our code, and follow the
+project's template. Tell the user the URL, and note it where the workaround
+lives.
+
 ## Typechecking
 
 **One base config, extended everywhere.** `tsconfig.base.json` at the repo
