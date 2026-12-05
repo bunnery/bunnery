@@ -151,6 +151,8 @@ Hello, Ada
 
 `cache.get("user:42")` is now a `User` or `undefined`. Putting a number under `user:42`, or reading a key that matches no pattern, is an error in your editor before you run anything.
 
+`getOrSet` and a wrapped function also answer a `User` or `undefined`, because a key can hold a stored "nothing" (with `cacheUndefined: true`). When your loader always returns a user, add `required: true` to the options. The answer is then a `User`: a stored "nothing" is loaded over, and a loader that returns `undefined` fails with a `TypeError`.
+
 ## Group keys with a namespace
 
 Every key is stored under the cache's **namespace**, a prefix that keeps it apart from other caches in the same store. It is `"cache"` unless you set `namespace: "my-app"`. `cache.namespace("users")` gives a view whose keys all start with `users`, so `clear()` on that view removes the users and nothing else.

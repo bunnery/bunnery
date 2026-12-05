@@ -932,7 +932,27 @@ export interface GetOrSetOptions<
   cacheUndefined?: boolean;
   /** The negative marker's TTL, in ms; defaults to the entry's own TTL. */
   negativeTtl?: number;
+  /**
+   * The call always answers a value, never `undefined`, and its type says so
+   * (`Promise<V>`, not `Promise<V | undefined>`). A negative marker found for
+   * the key (one another call stored with `cacheUndefined`) is a miss: the
+   * loader runs and its value replaces the marker, and a stale marker is
+   * never served. A loader that resolves `undefined` rejects with a
+   * `TypeError`, handled like any loader failure (never cached;
+   * `staleIfError` may serve a stale value). Joining a load that another
+   * call (without `required`) started and that answered `undefined`, the
+   * call loads once more itself, then rejects with a `TypeError` if it still
+   * has no value. Defaults to `false`.
+   */
+  required?: boolean;
 }
+
+/** {@link GetOrSetOptions} with `required: true`: the `getOrSet` and `wrap` calls that answer `V`, never `undefined`. */
+export type GetOrSetRequiredOptions<Tag extends string = string> =
+  GetOrSetOptions<Tag> & {
+    /** Always `true` here: the call answers a value or rejects. */
+    required: true;
+  };
 
 /** What a `getOrSet` loader receives. */
 export interface CacheLoaderContext {
@@ -952,6 +972,11 @@ export interface CacheLoaderContext {
 export type CacheLoader<V = unknown> = (
   context: CacheLoaderContext,
 ) => V | undefined | Promise<V | undefined>;
+
+/** A loader for `getOrSet` with `required: true`: it always produces the value (an `undefined` at run time rejects with a `TypeError`). */
+export type RequiredCacheLoader<V = unknown> = (
+  context: CacheLoaderContext,
+) => V | Promise<V>;
 
 /** What a key pattern in `createCache`'s `validate` becomes as a schema key: a trailing `*` widens to `string`. */
 export type CachePatternKey<Pattern extends string = string> =
@@ -1107,20 +1132,46 @@ export interface Cache<
    * join it without reading, and callers that ask while a read of the key
    * runs share that read — so concurrent callers are answered the same value
    * object, a hit's as a load's (mutating a cached value is a bug either way).
+   *
+   * It answers `V | undefined`: the loader's own `undefined`, or a negative
+   * marker another call stored (`cacheUndefined`), whatever this call's
+   * loader returns. With `required: true` it answers `V`: a marker is a miss
+   * and an `undefined` rejects (see {@link GetOrSetOptions.required}).
    */
-  getOrSet: <K extends Extract<keyof Schema, string>>(
-    key: K,
-    loader: CacheLoader<Schema[K]>,
-    options?: GetOrSetOptions<Tag>,
-  ) => Promise<Schema[K] | undefined>;
-  /** Wraps `fn` so identical calls share one run and its cached result; `key` receives `fn`'s own arguments (§3.4). */
-  wrap: <Args extends unknown[], K extends Extract<keyof Schema, string>>(
-    fn: (...args: Args) => Promise<Schema[K]>,
-    options: {
-      /** Builds the cache key from `fn`'s arguments. */
-      key: (...args: Args) => K;
-    } & GetOrSetOptions<Tag>,
-  ) => (...args: Args) => Promise<Schema[K] | undefined>;
+  getOrSet: {
+    <K extends Extract<keyof Schema, string>>(
+      key: K,
+      loader: RequiredCacheLoader<Schema[K]>,
+      options: GetOrSetRequiredOptions<Tag>,
+    ): Promise<Schema[K]>;
+    <K extends Extract<keyof Schema, string>>(
+      key: K,
+      loader: CacheLoader<Schema[K]>,
+      options?: GetOrSetOptions<Tag>,
+    ): Promise<Schema[K] | undefined>;
+  };
+  /**
+   * Wraps `fn` so identical calls share one run and its cached result; `key`
+   * receives `fn`'s own arguments (§3.4). The wrapped function answers
+   * `V | undefined` for the reasons `getOrSet` does, or `V` with
+   * `required: true`.
+   */
+  wrap: {
+    <Args extends unknown[], K extends Extract<keyof Schema, string>>(
+      fn: (...args: Args) => Promise<Schema[K]>,
+      options: {
+        /** Builds the cache key from `fn`'s arguments. */
+        key: (...args: Args) => K;
+      } & GetOrSetRequiredOptions<Tag>,
+    ): (...args: Args) => Promise<Schema[K]>;
+    <Args extends unknown[], K extends Extract<keyof Schema, string>>(
+      fn: (...args: Args) => Promise<Schema[K]>,
+      options: {
+        /** Builds the cache key from `fn`'s arguments. */
+        key: (...args: Args) => K;
+      } & GetOrSetOptions<Tag>,
+    ): (...args: Args) => Promise<Schema[K] | undefined>;
+  };
 
   /** Adds to a counter, atomically; answers the new value. The TTL is set only when the counter is created (§3.8). */
   increment: <K extends CacheCounterKeys<Schema>>(

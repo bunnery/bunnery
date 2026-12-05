@@ -70,7 +70,9 @@ import type {
   Codec,
   CreateCacheOptions,
   GetOrSetOptions,
+  GetOrSetRequiredOptions,
   JsonifySchema,
+  RequiredCacheLoader,
   SchemaChange,
   SchemaSyncOptions,
   SetOptions,
@@ -1859,7 +1861,10 @@ class CacheImpl<
           // in between. Read again before loading (#835).
           if (lockOwner !== undefined) {
             const again = await this.#readStored(key, stored);
-            if (again.kind === "fresh") {
+            if (
+              again.kind === "fresh" &&
+              !(options.required === true && again.entry.negative)
+            ) {
               const owner = lockOwner;
               lockOwner = undefined;
               void this.#op(
@@ -2279,7 +2284,12 @@ class CacheImpl<
       }).catch(() => {});
       attempt++;
       const read = await this.#readStored(key, stored);
-      if (read.kind === "fresh") {
+      // With `required`, a negative marker is not the winner's value: keep
+      // waiting for one, or for the lock.
+      if (
+        read.kind === "fresh" &&
+        !(options.required === true && read.entry.negative)
+      ) {
         deferred.resolve(read.entry.value);
         return "done";
       }
@@ -2988,12 +2998,56 @@ class CacheImpl<
     );
   }
 
+  getOrSet<K extends Extract<keyof Schema, string>>(
+    key: K,
+    loader: RequiredCacheLoader<Schema[K]>,
+    options: GetOrSetRequiredOptions<Tag>,
+  ): Promise<Schema[K]>;
+  getOrSet<K extends Extract<keyof Schema, string>>(
+    key: K,
+    loader: CacheLoader<Schema[K]>,
+    options?: GetOrSetOptions<Tag>,
+  ): Promise<Schema[K] | undefined>;
   async getOrSet<K extends Extract<keyof Schema, string>>(
     key: K,
     loader: CacheLoader<Schema[K]>,
     options: GetOrSetOptions<Tag> = {},
   ): Promise<Schema[K] | undefined> {
     this.#checkTags(options.tags);
+    if (options.required !== true) {
+      return await this.#getOrSetOnce(key, loader, options);
+    }
+    // `required`: the loader's `undefined` is a failure, and a negative
+    // marker a miss (`#getOrSetOnce`, `#runLeader`, `#waitOnLock`). What is
+    // left is a load this call joined, led by a call without `required`
+    // whose answer was `undefined`: load once more, then give up.
+    const requiredLoader: CacheLoader<Schema[K]> = async (context) => {
+      const value = await loader(context);
+      if (value === undefined) {
+        throw new TypeError(
+          `cache: the loader for "${key}" resolved undefined, but getOrSet was called with required: true`,
+        );
+      }
+      return value;
+    };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const value = await this.#getOrSetOnce(key, requiredLoader, options);
+      if (value !== undefined) {
+        return value;
+      }
+    }
+    throw new TypeError(
+      `cache: getOrSet("${key}") with required: true joined loads that answered undefined twice`,
+    );
+  }
+
+  /** One pass of `getOrSet`: the read, then the hit, the stale hit or the load. With `required`, a negative marker is a miss. */
+  async #getOrSetOnce<K extends Extract<keyof Schema, string>>(
+    key: K,
+    loader: CacheLoader<Schema[K]>,
+    options: GetOrSetOptions<Tag>,
+  ): Promise<Schema[K] | undefined> {
+    const required = options.required === true;
     const stored = this.#storedKey(key);
     const state = this.#state;
     const flightKey = this.#flightKey(stored);
@@ -3027,6 +3081,20 @@ class CacheImpl<
       },
     );
     const now = state.now();
+    if (required && read.kind !== "miss" && read.entry.negative) {
+      // A negative marker is a miss for a required value, and a stale one is
+      // not served (no stale-while-revalidate, soft timeout or
+      // stale-if-error): the load replaces it.
+      this.#state.stats.misses++;
+      this.#emit("miss", { key, namespace: this.#ns });
+      return (await this.#loadFlighted(
+        key,
+        stored,
+        loader as CacheLoader<unknown>,
+        options,
+        undefined,
+      )) as Schema[K] | undefined;
+    }
     if (read.kind === "fresh") {
       this.#state.stats.hits++;
       this.#emit(
@@ -3089,6 +3157,20 @@ class CacheImpl<
     )) as Schema[K] | undefined;
   }
 
+  wrap<Args extends unknown[], K extends Extract<keyof Schema, string>>(
+    fn: (...args: Args) => Promise<Schema[K]>,
+    options: {
+      /** Builds the cache key from `fn`'s arguments. */
+      key: (...args: Args) => K;
+    } & GetOrSetRequiredOptions<Tag>,
+  ): (...args: Args) => Promise<Schema[K]>;
+  wrap<Args extends unknown[], K extends Extract<keyof Schema, string>>(
+    fn: (...args: Args) => Promise<Schema[K]>,
+    options: {
+      /** Builds the cache key from `fn`'s arguments. */
+      key: (...args: Args) => K;
+    } & GetOrSetOptions<Tag>,
+  ): (...args: Args) => Promise<Schema[K] | undefined>;
   wrap<Args extends unknown[], K extends Extract<keyof Schema, string>>(
     fn: (...args: Args) => Promise<Schema[K]>,
     options: {

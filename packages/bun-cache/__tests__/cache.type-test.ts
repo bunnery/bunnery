@@ -110,6 +110,69 @@ export async function countersAndWrap(): Promise<void> {
   type _entry = Expect<Equal<EntryOf<"user:42">, CacheEntry<User> | undefined>>;
 }
 
+/* --- required: getOrSet and wrap answer V (#1013) -------------------- */
+
+export async function requiredValues(flag: boolean): Promise<void> {
+  // `required: true` answers the value type itself.
+  const user = await cache.getOrSet("user:1", () => ({ id: 1, name: "Ada" }), {
+    required: true,
+  });
+  type _required = Expect<Equal<typeof user, User>>;
+  console.log(user.name);
+  const asyncUser = await cache.getOrSet(
+    "user:1",
+    async () => ({ id: 1, name: "Ada" }),
+    { required: true, ttl: 1_000, tags: ["users"] },
+  );
+  type _requiredAsync = Expect<Equal<typeof asyncUser, User>>;
+
+  // Without it the answer may be undefined (a negative marker another call
+  // stored), and the type says so: the negative control.
+  const maybe = await cache.getOrSet("user:1", () => ({ id: 1, name: "Ada" }));
+  type _maybe = Expect<Equal<typeof maybe, User | undefined>>;
+  // @ts-expect-error 'maybe' is possibly 'undefined'
+  console.log(maybe.name);
+
+  // `required: false`, or a boolean only known at run time, keeps undefined.
+  const off = await cache.getOrSet("user:1", () => ({ id: 1, name: "Ada" }), {
+    required: false,
+  });
+  type _off = Expect<Equal<typeof off, User | undefined>>;
+  const dynamic = await cache.getOrSet(
+    "user:1",
+    () => ({ id: 1, name: "Ada" }),
+    { required: flag },
+  );
+  type _dynamic = Expect<Equal<typeof dynamic, User | undefined>>;
+
+  // A loader that may itself answer undefined does not get the narrow type,
+  // even with `required: true` (at run time its undefined rejects).
+  const find = (): User | undefined => undefined;
+  const found = await cache.getOrSet("user:1", find, { required: true });
+  type _found = Expect<Equal<typeof found, User | undefined>>;
+  console.log(asyncUser, off, dynamic, found);
+
+  // @ts-expect-error the loader must still return a User
+  await cache.getOrSet("user:1", () => 42, { required: true });
+
+  // wrap: the wrapped function answers `Promise<V>` with `required: true`.
+  const load = cache.wrap(async (id: number) => ({ id, name: `user ${id}` }), {
+    key: (id) => `user:${id}` as const,
+    required: true,
+  });
+  type _load = Expect<Equal<typeof load, (id: number) => Promise<User>>>;
+  const loaded = await load(2);
+  console.log(loaded.name);
+  const loose = cache.wrap(async (id: number) => ({ id, name: `user ${id}` }), {
+    key: (id) => `user:${id}` as const,
+  });
+  type _loose = Expect<
+    Equal<typeof loose, (id: number) => Promise<User | undefined>>
+  >;
+  // @ts-expect-error without required the wrapped answer may be undefined
+  console.log((await loose(2)).name);
+}
+
 /* --- a schema is an interface or a type alias ----------------------- */
 
 // The schema constraint checks a schema against itself, so an interface
