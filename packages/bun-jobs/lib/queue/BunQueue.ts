@@ -193,6 +193,9 @@ export type RegistryQueue<TJobs extends JobMapOf<TJobs>> = BunQueue<
   TJobs
 >;
 
+/** The longest delay a timer takes: a subscriber's keep-alive never fires. */
+const MAX_TIMER_MS = 2_147_483_647;
+
 /** How many times a debounce or throttle retries a pointer it lost. */
 const WINDOW_ATTEMPTS = 12;
 
@@ -503,6 +506,14 @@ export class BunQueue<
 
   /** Cancels the cross-process subscription, once opened. */
   #unsubscribe?: () => Promise<void>;
+  /**
+   * Holds the process while subscribed, until `close()`, so a program whose
+   * only work is listening stays up on every driver. The drivers' own polls
+   * are unref'd, so without it a subscriber on SQL, the file driver or memory
+   * let the process exit at once, while on Redis and MongoDB their clients
+   * held it.
+   */
+  #keepAlive: ReturnType<typeof setInterval> | undefined;
   /** Whether `connect()` has run. */
   #connected = false;
   /** Whether `close()` has run. */
@@ -594,6 +605,8 @@ export class BunQueue<
    * Connects the driver and, when asked, subscribes to other processes'
    * events. Called automatically by every method, so it is rarely needed
    * directly; idempotent either way.
+   *
+   * A subscribed queue holds the process open from here until `close()`.
    */
   async connect(): Promise<void> {
     if (this.#closed) {
@@ -623,6 +636,9 @@ export class BunQueue<
           void this.#onRemoteEvent(event);
         },
       );
+      if (!this.#closed && !this.#keepAlive) {
+        this.#keepAlive = setInterval(() => {}, MAX_TIMER_MS);
+      }
     }
   }
 
@@ -2979,6 +2995,18 @@ export class BunQueue<
   async close(): Promise<void> {
     this.#closed = true;
 
+    try {
+      await this.#close();
+    } finally {
+      // Let go only once everything below has settled, so the counts and
+      // the driver are written and closed before the process may exit.
+      clearInterval(this.#keepAlive);
+      this.#keepAlive = undefined;
+    }
+  }
+
+  /** What `close()` does, under its keep-alive. */
+  async #close(): Promise<void> {
     await this.#unsubscribe?.();
     this.#unsubscribe = undefined;
 

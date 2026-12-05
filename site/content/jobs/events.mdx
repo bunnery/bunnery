@@ -115,7 +115,7 @@ Events only leave a program when it **publishes** them, and another program only
 
 Redis delivers an event at once. The other stores are checked for new events every 25 to 50 milliseconds by default.
 
-**A program that only listens ends at once** on SQLite and the file driver: waiting for an event does not keep it running. Listen in a program that also runs a worker or a server, which keep it running.
+**A program that listens keeps running** until you call `close()`, on every driver. Close the queue or the notifier when you are done, or the program never ends.
 
 **An event no one hears is gone.** Name the queues you follow, as `queues: ["jobs"]` does here, so the notifier listens from the start. With `"all"`, it looks for new queues every two seconds, and misses what a new queue said before then.
 

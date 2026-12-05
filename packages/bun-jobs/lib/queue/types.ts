@@ -1071,6 +1071,10 @@ export interface BunQueueOptions {
   /**
    * Re-emit events from other processes, so a producer can watch jobs a
    * worker elsewhere is running. Off by default: it costs a subscription.
+   *
+   * A subscribed queue holds the process open from `connect()` until
+   * `close()`, on every driver, so a program that only listens keeps
+   * listening; close the queue when you are done.
    */
   subscribe?: boolean;
   /**

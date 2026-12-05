@@ -3,6 +3,9 @@ import type { EventKind } from "./shared/events";
 import { TypedEmitterBase } from "./shared/emitter";
 import { assertNamespace, assertSegment } from "./shared/keys";
 
+/** The longest delay a timer takes: the keep-alive never fires. */
+const MAX_TIMER_MS = 2_147_483_647;
+
 /**
  * One stream of every event in a namespace: each queue's and each runner's,
  * from whichever process published it.
@@ -133,6 +136,14 @@ export class JobsNotifier
   #iterators = 0;
   /** The discovery timer. */
   #timer: ReturnType<typeof setInterval> | undefined;
+  /**
+   * Holds the process from `start()` until `close()`, so a program whose only
+   * work is listening stays up on every driver. The drivers' own polls are
+   * unref'd, so without it a notifier on SQL, the file driver or memory let
+   * the process exit at once, while on Redis and MongoDB their clients held
+   * it.
+   */
+  #keepAlive: ReturnType<typeof setInterval> | undefined;
   /** Whether `close()` has been called. */
   #closed = false;
 
@@ -175,10 +186,17 @@ export class JobsNotifier
   /**
    * Subscribes to everything that matches now, and starts looking for what
    * appears later. Resolves once the first round of subscriptions is in place.
+   *
+   * From here until `close()`, the notifier holds the process open, on every
+   * driver: a program that only listens keeps listening.
    */
   async start(): Promise<void> {
     await this.#driver.connect();
     await this.#discover();
+
+    if (!this.#closed && !this.#keepAlive) {
+      this.#keepAlive = setInterval(() => {}, MAX_TIMER_MS);
+    }
 
     if (
       !this.#closed &&
@@ -205,6 +223,8 @@ export class JobsNotifier
     this.#closed = true;
     clearInterval(this.#timer);
     this.#timer = undefined;
+    clearInterval(this.#keepAlive);
+    this.#keepAlive = undefined;
 
     for (const waiter of this.#waiters.splice(0)) {
       waiter({ value: undefined, done: true });

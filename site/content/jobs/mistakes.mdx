@@ -44,7 +44,7 @@ A cron timetable without `tz` is read in the server's time zone, which is often 
 
 ### A program that only listens for events ends at once
 
-On SQLite and the file driver, waiting for an event does not keep a program running. Listen in a program that also runs a worker or a server. [Events](/jobs/events/) explains it.
+A queue with `subscribe: true` or a started notifier keeps the program running until `close()`. Call `close()` when you are done listening. [Events](/jobs/events/) explains it.
 
 ## Error messages
 
