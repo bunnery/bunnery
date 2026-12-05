@@ -2,7 +2,8 @@
  * What the integration knows of each request, between its stages: the
  * facts, the decisions, the route's profile, and whether it has been
  * reported to `complete()`. Keyed by the `Request` as `Bun.serve` handed it
- * over, which bun-common's route stage finds at `req.request`.
+ * over, which bun-common's route stage finds at `req.request`. `./serve`'s
+ * `withSecurity` records it too, for the time its handler runs.
  */
 import type { BunRequest } from "@kingsleyweb/bun-common";
 import { wasCounted } from "../engine/countedDecisions";
@@ -28,8 +29,8 @@ export interface SelfTestTrace {
 
 /** One request's state. */
 export interface RequestState {
-  /** The engine that decided it. */
-  readonly security: Security<BunRequest>;
+  /** The engine that decided it: bun-common's route stage's, or `withSecurity`'s on a plain `Bun.serve`. */
+  readonly security: Security<BunRequest> | Security<Request>;
   /** The early stage's facts (no route, no caller). */
   facts: RequestFacts | undefined;
   /** The early stage's decision; tracked, so it holds the in-flight slot. */
@@ -63,7 +64,7 @@ export function stateOf(request: Request): RequestState | undefined {
 /** A fresh state for `request`. */
 export function createState(
   request: Request,
-  security: Security<BunRequest>,
+  security: Security<BunRequest> | Security<Request>,
 ): RequestState {
   const state: RequestState = {
     security,
@@ -80,6 +81,15 @@ export function createState(
   };
   STATES.set(request, state);
   return state;
+}
+
+/**
+ * Forgets `request`'s state once its answer is final, if it is still
+ * `state`: a later state recorded for the same `Request` (handed to the
+ * handler twice) is left to its own call.
+ */
+export function releaseState(request: Request, state: RequestState): void {
+  if (STATES.get(request) === state) STATES.delete(request);
 }
 
 /** What {@link requestSecurity} tells the app about a request. */

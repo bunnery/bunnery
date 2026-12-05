@@ -369,6 +369,9 @@ export function createRouteStage(
     if (!setup.active()) return next();
     const request = req.request;
     let state = stateOf(request);
+    // Another engine's state (a `withSecurity` around this app's fetch) is
+    // not this stage's to build on or complete.
+    if (state !== undefined && state.security !== security) state = undefined;
     if (state?.selfTest !== undefined && setup.selfTest?.(state, req, res)) {
       return undefined;
     }

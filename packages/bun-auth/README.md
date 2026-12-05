@@ -776,7 +776,9 @@ Each is logged at most once per mount, with a `warning` field naming it:
 
 For the last, bun-auth loads bun-security lazily, only when better-auth's
 limiter is on, and only to ask whether one of its limits counted the request
-(`requestSecurity(req).counted`); an app without bun-security loads nothing.
+(`requestSecurity(req).counted`), under `installSecurity` on bun-common or
+`withSecurity` around `withAuth` on a plain `Bun.serve`; an app without
+bun-security loads nothing.
 bun-security without a limit on better-auth's routes (its limit presets off,
 say, and only bans, honeypots and request rules in use) draws no warning.
 bun-security 3.4.0 and older do not say whether they counted a request, so there

@@ -2,7 +2,9 @@
  * The rate-limit warning (plan §8.4, Q3): once, when better-auth's own
  * limiter is on and a limit of bun-security (or a bun-common `throttle()`)
  * also counted the request; not when bun-security only checked it
- * (kingsloob1/bun-node#974). bun-auth never turns either off.
+ * (kingsloob1/bun-node#974). bun-auth never turns either off. On a plain
+ * `Bun.serve` too, `withAuth` under bun-security's `withSecurity`
+ * (kingsloob1/bun-node#986).
  */
 import type { BunRequest } from "@kingsleyweb/bun-common";
 import type { SecurityPolicy } from "@kingsleyweb/bun-security";
@@ -13,10 +15,12 @@ import {
 } from "@kingsleyweb/bun-common";
 import { createSecurity } from "@kingsleyweb/bun-security";
 import { installSecurity } from "@kingsleyweb/bun-security/http";
-import { describe, expect, it, setDefaultTimeout } from "bun:test";
+import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { mountAuth } from "../lib";
 import { createLimiterCheck, loadRequestSecurity } from "../lib/limiter";
 import { authSignInProfiles } from "../lib/security";
+import { withAuth } from "../lib/serve";
 import {
   jsonPost,
   makePlainAuth,
@@ -210,6 +214,77 @@ describe("what counts as bun-security's limit", () => {
         true,
       ),
     ).toEqual([]);
+  });
+});
+
+describe("the rate-limit warning on a plain Bun.serve (#986)", () => {
+  /** Servers to stop after the file. */
+  const servers: Bun.Server<undefined>[] = [];
+  afterAll(async () => {
+    await Promise.all(servers.map((server) => server.stop(true)));
+  });
+
+  /**
+   * The rate-limit warnings of two sign-ins through
+   * `withSecurity(security, withAuth(auth, app))` on a real `Bun.serve`.
+   */
+  async function warningsServed(
+    rateLimit: { enabled: boolean },
+    presets: SecurityPolicy["presets"],
+  ) {
+    const { logger, events } = createTestLogger();
+    const auth = makePlainAuth({ rateLimit: { ...ON, ...rateLimit } });
+    const security = createSecurity<Request>({
+      // The client is loopback, which the internal list would exempt.
+      policy: { internal: false, presets },
+      secret: "a-test-secret-of-at-least-thirty-two-bytes",
+      logger: () => {},
+    });
+    const server = Bun.serve({
+      port: 0,
+      fetch: withSecurity(
+        security,
+        withAuth(auth, () => new Response("app"), { logger }),
+        { logger: () => {} },
+      ),
+    });
+    servers.push(server);
+    for (let i = 0; i < 2; i++) {
+      const answer = await fetch(
+        `http://127.0.0.1:${server.port}/api/auth/sign-in/email`,
+        jsonPost(
+          { email: "nobody@example.test", password: PASSWORD },
+          { origin: ORIGIN },
+        ),
+      );
+      expect(answer.status).toBe(401);
+    }
+    return { warnings: limitWarnings(events), events };
+  }
+
+  it("is logged once when a limit of bun-security counted the sign-in", async () => {
+    const { warnings, events } = await warningsServed(
+      { enabled: true },
+      { ...NO_PRESETS, "per-ip": true },
+    );
+    expect(warnings).toEqual(["rate-limit"]);
+    expect(
+      events.find((event) => event.fields.warning === "rate-limit")?.fields
+        .other,
+    ).toBe("bun-security");
+  });
+
+  it("negative control: not with better-auth's limiter off", async () => {
+    const { warnings } = await warningsServed(
+      { enabled: false },
+      { ...NO_PRESETS, "per-ip": true },
+    );
+    expect(warnings).toEqual([]);
+  });
+
+  it("negative control: not when bun-security only checked the sign-in", async () => {
+    const { warnings } = await warningsServed({ enabled: true }, NO_PRESETS);
+    expect(warnings).toEqual([]);
   });
 });
 
