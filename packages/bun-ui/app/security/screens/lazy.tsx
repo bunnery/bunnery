@@ -150,3 +150,9 @@ export const RuleTestScreen = onDemand<ScopeProps>(
   async () => (await import("./rules/RuleTest")).RuleTest,
   "Loading test a request",
 );
+
+/** `/sessions`, on demand: the idle timeout's setting. */
+export const SessionsScreen = onDemand(
+  async () => (await import("./sessions/SessionsScreen")).SessionsScreen,
+  "Loading the session setting",
+);

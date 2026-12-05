@@ -5,6 +5,7 @@ import {
   failJob,
   mutationInvalidation,
 } from "../../api/jobs";
+import { DialogPresence } from "../../../kit/components/Dialog";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Field } from "../../../kit/components/Field";
 import { TextInput } from "../../../kit/components/inputs";
@@ -26,7 +27,11 @@ export interface FailJobDialogProps {
 
 /** Fails a job for good (`POST /queues/:queue/jobs/:id/fail`), with a required reason. */
 export function FailJobDialog(props: FailJobDialogProps) {
-  return props.open ? <OpenFailJobDialog {...props} /> : null;
+  return (
+    <DialogPresence open={props.open}>
+      <OpenFailJobDialog {...props} />
+    </DialogPresence>
+  );
 }
 
 /** The mounted dialog; its state lives exactly as long as one opening. */

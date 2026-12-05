@@ -38,6 +38,7 @@ import {
   RuleEditScreen,
   RulesScreen,
   RuleTestScreen,
+  SessionsScreen,
 } from "./screens/lazy";
 import { NoAccess } from "./screens/NoAccess";
 import { NotFound } from "./screens/NotFound";
@@ -132,6 +133,8 @@ function Sections({ scope }: { scope: string | null }) {
             ["/alerts/*", AlertsScreen],
             ["/alerts", AlertsScreen],
           ]),
+          // The setting is the control plane's, whatever scope is on screen.
+          { path: "/sessions", element: guard("sessions", <SessionsScreen />) },
           { path: "/api/*", element: guard("api", <ApiReferenceScreen />) },
           { path: "/api", element: guard("api", <ApiReferenceScreen />) },
         ]}

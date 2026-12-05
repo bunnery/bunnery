@@ -160,6 +160,13 @@ describe("the idle guard: the first answer", () => {
     server.release();
     await flush();
     expect(page().getByTestId("screen")).toBeTruthy();
+    // It fades out as it was: the first answer does not retitle it
+    // "Checking your session" on its way out (the e2e's screenshots caught
+    // that mid-fade, and it read as a page stuck checking).
+    const leaving = document.querySelector<HTMLElement>(
+      ".idle-overlay[data-leaving] .idle-card-title",
+    );
+    expect(leaving?.textContent).toBe("Opening Security");
   });
 
   it("reloading a locked page shows the lock screen and renders nothing else", async () => {

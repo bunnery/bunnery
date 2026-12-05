@@ -214,7 +214,10 @@ describe("publish", () => {
     expect(approval.textContent).toContain("Approval ap_1 opened (pending)");
     expect(approval.textContent).toContain("Dangerous: lists: a drop entry");
     expect(publishes(api.calls).length).toBe(1);
-    expectAbsent(page().queryByRole("dialog"), "the publish dialog");
+    // It leaves after its closing transition.
+    await waitFor(() =>
+      expectAbsent(page().queryByRole("dialog"), "the publish dialog"),
+    );
   });
 
   it("a dangerous change is confirmed by typing the scope, as the 428 asks", async () => {
@@ -260,7 +263,10 @@ describe("publish", () => {
     expect(conflict.textContent).toContain(
       "The published version changed since you read it.",
     );
-    expectAbsent(page().queryByRole("dialog"), "the publish dialog");
+    // It leaves after its closing transition.
+    await waitFor(() =>
+      expectAbsent(page().queryByRole("dialog"), "the publish dialog"),
+    );
     fireEvent.click(page().getByTestId("lists-reload"));
     await waitFor(() =>
       expect(page().getByTestId("lists-source").textContent).toContain(

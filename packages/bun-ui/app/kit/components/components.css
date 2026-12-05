@@ -46,6 +46,65 @@
   background: var(--overlay);
 }
 
+/*
+ * Opening fades the dialog in and lifts it 8 px; closing fades it out. The
+ * element is closed at once (Dialog.tsx), so its leaving runs on
+ * `transition-behavior: allow-discrete` for `display` and `overlay`, which
+ * keeps it drawn, in the top layer, until the fade ends. base.css's
+ * reduced-motion rule makes every transition instant.
+ */
+.dialog {
+  opacity: 0;
+  transform: translateY(8px);
+  transition:
+    opacity 200ms ease-out,
+    transform 200ms ease-out,
+    overlay 200ms allow-discrete,
+    display 200ms allow-discrete;
+}
+
+.dialog[open] {
+  opacity: 1;
+  transform: none;
+}
+
+@starting-style {
+  .dialog[open] {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.dialog::backdrop {
+  transition:
+    opacity 200ms ease-out,
+    overlay 200ms allow-discrete,
+    display 200ms allow-discrete;
+  opacity: 0;
+}
+
+.dialog[open]::backdrop {
+  opacity: 1;
+}
+
+@starting-style {
+  .dialog[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog,
+  .dialog[open] {
+    transform: none;
+  }
+
+  /* base.css's rule reaches ::before and ::after, not ::backdrop. */
+  .dialog::backdrop {
+    transition: none;
+  }
+}
+
 .dialog:focus {
   outline: none;
 }

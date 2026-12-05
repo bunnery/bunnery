@@ -41,6 +41,8 @@ export interface IdleWarningProps {
   onStay: () => void;
   /** "Sign out now". */
   onSignOut: () => void;
+  /** The heading. Default "Are you still there?". */
+  title?: string;
 }
 
 /** The popup. */
@@ -53,6 +55,7 @@ export function IdleWarning({
   signingOut,
   onStay,
   onSignOut,
+  title = "Are you still there?",
 }: IdleWarningProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const stayRef = useRef<HTMLButtonElement>(null);
@@ -146,7 +149,7 @@ export function IdleWarning({
           id={titleId}
           className="dialog-title"
         >
-          Are you still there?
+          {title}
         </h2>
         <div className="idle-warning-clock">
           <p

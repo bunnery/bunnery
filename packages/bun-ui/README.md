@@ -153,6 +153,7 @@ called and throws bun-common's `ConfigError` for anything unusable.
 | `stepUp` | none | `{ endpoint }`: serve the UI's own step-up page at `stepUpUrl`, over a step-up handler at `endpoint` on this origin (bun-auth's `stepUpHandler()`); a URL on another origin is a `ConfigError`. Name `stepUpUrl` as the API's challenge ([guide](guides/security.md#the-step-up-page)). |
 | `basePath` | `"/security"` | Absolute, not `"/"`. It must not equal or sit under the API's `basePath`. |
 | `title` | `"Security"` | Page title and brand text. |
+| `idleText` | the defaults | The idle timeout's wording: `{ warningTitle?, lockTitle?, coveredTitle?, signedOut? }`, with `{app}` (and, in `signedOut`, `{duration}`) filled in; each a non-blank string of at most 120 characters (400 for `signedOut`). `mountSecurityUi()` takes it too ([guide](guides/security.md#the-wording-idletext)). |
 | `csrfHeader` | `"x-bun-security-csrf"` | The header every change carries, as the API's (`/meta` reports the real one once signed in). |
 | `authorize` | none | Guards the shell and the bundle, with the same shape and fail-closed rules as `jobsUi()`'s; the API checks every call itself. |
 | `unauthorized` | off | As for `jobsUi()` ([below](#authorization-and-sign-in-redirects)). |
@@ -587,7 +588,10 @@ It is the UI's own page stylesheet, rewritten when the package is built:
 the root (`[data-bun-ui="jobs"] { --accent: #0f766e; }`, or the `theme`
 option's colours), or write a selector at least as specific as the UI's
 (`[data-bun-ui="jobs"] .btn { … }`) in a stylesheet linked after it. The
-kit's class names are not a public API.
+kit's class names are not a public API. The idle timeout's screens (the
+warning, the lock, the covered page) render inside the root too, a native
+`<dialog>` in the top layer included, so they follow the theme and a restyle
+like the rest of the UI.
 
 Within a UI's own page nothing changes: the page links its usual
 stylesheet, byte for byte the same, and never the mount one. The router

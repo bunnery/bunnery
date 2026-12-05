@@ -59,6 +59,7 @@ describe("the nav", () => {
       "Approvals",
       "Agents",
       "Alerts",
+      "Sessions",
       "API reference",
     ]);
     const nav = page().getByTestId("nav");
@@ -77,6 +78,7 @@ describe("the nav", () => {
       "/security/approvals?scope=group%3Apayments",
       "/security/agents?scope=group%3Apayments",
       "/security/alerts?scope=group%3Apayments",
+      "/security/sessions?scope=group%3Apayments",
       "/security/api?scope=group%3Apayments",
     ]);
   });

@@ -366,6 +366,7 @@
         "SecurityUiAuthorizeContext",
         "SecurityUiInternals",
         "SecurityUiConfig",
+        "SecurityIdleText",
         "UiUnauthorized",
         "UiUnauthorizedStatus",
         "UiColorToken",
@@ -380,7 +381,7 @@
         "UiMountTags",
         "UiMountTagsOptions"
       ],
-      "snippet": "const ui = m.securityUi({ apiUrl: \"/security-api\", basePath: \"/security\" });\nexport type _ui = Expect<IsAny<typeof ui>>;\nexport type _router = Expect<IsAny<typeof ui.router>>;\nconst _basePath: Equal<typeof ui.basePath, string> = true;\nconst _breakGlass: Equal<typeof ui.config.breakGlass, boolean> = true;\nconst _stepUpUrl: Equal<typeof ui.stepUpUrl, string | undefined> = true;\nconst _stepUp: Equal<t.SecurityUiStepUpOptions[\"endpoint\"], string> = true;\nexport type _api = Expect<IsAny<t.SecurityUiApiOptions[\"api\"]>>;\nconst stepUpPage: string = m.securityStepUpUrl(\"/admin/security\");\nconst _stepUpPage: Equal<typeof m.securityStepUpUrl, (basePath: string) => string> = true;\nconst _sameAsUi: Equal<typeof stepUpPage, NonNullable<typeof ui.stepUpUrl>> = true;"
+      "snippet": "const ui = m.securityUi({ apiUrl: \"/security-api\", basePath: \"/security\" });\nexport type _ui = Expect<IsAny<typeof ui>>;\nexport type _router = Expect<IsAny<typeof ui.router>>;\nconst _basePath: Equal<typeof ui.basePath, string> = true;\nconst _breakGlass: Equal<typeof ui.config.breakGlass, boolean> = true;\nconst _stepUpUrl: Equal<typeof ui.stepUpUrl, string | undefined> = true;\nconst _stepUp: Equal<t.SecurityUiStepUpOptions[\"endpoint\"], string> = true;\nexport type _api = Expect<IsAny<t.SecurityUiApiOptions[\"api\"]>>;\nconst stepUpPage: string = m.securityStepUpUrl(\"/admin/security\");\nconst _stepUpPage: Equal<typeof m.securityStepUpUrl, (basePath: string) => string> = true;\nconst _sameAsUi: Equal<typeof stepUpPage, NonNullable<typeof ui.stepUpUrl>> = true;\nconst _idleText: Equal<t.SecurityUiBaseOptions[\"idleText\"], t.SecurityIdleText | undefined> = true;\nconst _idleConfig: Equal<typeof ui.config.idleText, t.SecurityIdleText> = true;"
     },
     {
       "spelling": "@kingsleyweb/bun-ui/lib/security",
@@ -426,6 +427,7 @@
       ],
       "types": [
         "SecurityUiConfig",
+        "SecurityIdleText",
         "UiTheme",
         "UiUnauthorized",
         "UiUnauthorizedStatus",
@@ -456,13 +458,13 @@
         "MountedUi",
         "MountElement"
       ],
-      "snippet": "declare const element: t.MountElement;\nconst ui = m.mountSecurityUi(element, { apiBase: \"/security/api\", basePath: \"/security\" });\nconst _navigate: Equal<typeof ui.navigate, (path: string) => void> = true;\nconst _options: Equal<t.SecurityMountOptions[\"basePath\"], string> = true;",
+      "snippet": "declare const element: t.MountElement;\nconst ui = m.mountSecurityUi(element, { apiBase: \"/security/api\", basePath: \"/security\" });\nconst _navigate: Equal<typeof ui.navigate, (path: string) => void> = true;\nconst _options: Equal<t.SecurityMountOptions[\"basePath\"], string> = true;\nconst worded = m.mountSecurityUi(element, { apiBase: \"/security/api\", basePath: \"/security\", idleText: { lockTitle: \"{app} is paused\" } });\nexport type _worded = Expect<IsAny<typeof worded>>;",
       "browser": true
     },
     {
       "spelling": "@kingsleyweb/bun-ui/lib/security/browser/config",
       "values": ["SECURITY_UI_CONFIG_ELEMENT_ID"],
-      "types": ["SecurityUiConfig", "UiTheme"],
+      "types": ["SecurityUiConfig", "SecurityIdleText", "UiTheme"],
       "browser": true
     }
   ]

@@ -4,13 +4,17 @@
  * `mountUi`. `mount.tsx` is the entry; tests call {@link mountSecurityApp}
  * for its internals.
  */
-import type { SecurityUiConfig } from "../../lib/security/browser/config.ts";
+import type {
+  SecurityIdleText,
+  SecurityUiConfig,
+} from "../../lib/security/browser/config.ts";
 import type { SecurityMountOptions } from "../../lib/security/mount.ts";
 import type { MountedUi, MountElement } from "../../lib/kit/browser/mount.ts";
 import type { LiveOptions } from "./live/context";
 import { DEFAULT_SECURITY_CSRF_HEADER } from "@kingsleyweb/bun-security/control/contract";
 import { resolveMountTheme } from "../../lib/kit/browser/mount.ts";
 import { InsideBasePath } from "../kit/InsideBasePath";
+import { resolveIdleText } from "../../lib/security/idleText";
 import { configLayout, mountUi, requireString } from "../kit/mount";
 import { normalizeBasePath } from "../kit/routing";
 import { createSecurityClient } from "./api/client";
@@ -37,6 +41,14 @@ function sessionStore(): Storage | null {
   } catch {
     return null;
   }
+}
+
+/** The mount's `idleText`, checked as `securityUi()` checks it, with a `TypeError`. */
+function idleTextOf(options: SecurityMountOptions): SecurityIdleText {
+  return resolveIdleText(
+    options.idleText,
+    (message) => new TypeError(`mountSecurityUi: ${message}`),
+  );
 }
 
 /** The app's config for a mount. */
@@ -72,6 +84,7 @@ export function mountConfig(
     unauthorized: options.unauthorized ?? null,
     // The step-up page is served by `securityUi()`'s router, not mounted.
     stepUp: null,
+    idleText: idleTextOf(options),
   };
 }
 
@@ -85,6 +98,8 @@ export function mountSecurityApp(
     requireString(options, "basePath", "mountSecurityUi"),
   );
   requireString(options, "apiBase", "mountSecurityUi");
+  // Checked before anything is mounted (`mountConfig` reads it again).
+  idleTextOf(options);
   return mountUi({
     ui: "security",
     element,
@@ -110,6 +125,7 @@ export function mountSecurityApp(
               queryClient={queryClient}
               history={history}
               unauthorized={unauthorized}
+              embedded
             >
               <InsideBasePath>
                 <App />

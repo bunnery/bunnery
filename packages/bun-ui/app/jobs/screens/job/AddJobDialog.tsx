@@ -5,7 +5,7 @@ import { useId, useState } from "react";
 import { isApiError } from "../../api/errors";
 import { addJob, jobScreenPath, mutationInvalidation } from "../../api/jobs";
 import { Button } from "../../../kit/components/Button";
-import { Dialog } from "../../../kit/components/Dialog";
+import { Dialog, DialogPresence } from "../../../kit/components/Dialog";
 import { EmptyState } from "../../../kit/components/EmptyState";
 import { ProblemBanner } from "../../components/ProblemBanner";
 import { useToast } from "../../../kit/components/toast";
@@ -31,7 +31,11 @@ export interface AddJobDialogProps {
 
 /** Adds a job to a queue (`POST /queues/:queue/jobs`). */
 export function AddJobDialog(props: AddJobDialogProps) {
-  return props.open ? <OpenAddJobDialog {...props} /> : null;
+  return (
+    <DialogPresence open={props.open}>
+      <OpenAddJobDialog {...props} />
+    </DialogPresence>
+  );
 }
 
 /** The mounted dialog; its state lives exactly as long as one opening. */

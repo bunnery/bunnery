@@ -80,6 +80,15 @@ interface BundleBudget {
  *   first paint. Each UI carries only its own icons. The jobs entry grew
  *   the same way, 333.6 to 337.0 KiB (107.9 to 109.3 KiB gzipped), within
  *   its limits.
+ * - Entry, raised 2026-12-05 (PR-IT5, the idle timeout, Bun
+ *   1.4.5-canary.1+862278db7): measured 355.0 KiB (114.5 KiB gzipped), up
+ *   from 332.1 KiB (107.0 KiB gzipped) on develop 54bfa935. Why it grew:
+ *   the kit's idle guard (the tracker, the warning, the lock and signed-out
+ *   screens, `app/kit/idle/`) and the UI's binding of it
+ *   (`app/security/session/`) wrap the whole app, so they are drawn before
+ *   any screen and cannot be a lazy chunk; the Sessions screen is one. The
+ *   kit Dialog's leaving transition added 0.7 KiB to the jobs entry too
+ *   (339.5 to 340.2 KiB), within its limits.
  */
 const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   jobs: {
@@ -90,8 +99,8 @@ const BUNDLE_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     lazy: true,
   },
   security: {
-    entryBytes: 340 * 1024,
-    entryGzipBytes: 110 * 1024,
+    entryBytes: 370 * 1024,
+    entryGzipBytes: 119 * 1024,
     chunkBytes: 61 * 1024,
     chunkGzipBytes: 21 * 1024,
     lazy: true,
@@ -240,6 +249,11 @@ describe("the budget rows", () => {
  * - **security**: entry 248.0 KiB (80.5 KiB gzipped), the largest chunk
  *   73.8 KiB (24.1 KiB gzipped); 86 chunks.
  * - **docs**: one module, 344.2 KiB (107.9 KiB gzipped), as the page's.
+ *
+ * Raised 2026-12-05 (PR-IT5): **security**'s entry measured 275.9 KiB
+ * (90.1 KiB gzipped) and its largest chunk 82.6 KiB (27.4 KiB gzipped),
+ * past 273 / 89 and 82 / 27 KiB: the idle guard wraps the mounted app as it
+ * does the page's (the page row says why it cannot be lazy).
  */
 const MOUNT_BUDGETS: Readonly<Record<string, BundleBudget>> = {
   jobs: {
@@ -250,10 +264,10 @@ const MOUNT_BUDGETS: Readonly<Record<string, BundleBudget>> = {
     lazy: true,
   },
   security: {
-    entryBytes: 273 * 1024,
-    entryGzipBytes: 89 * 1024,
-    chunkBytes: 82 * 1024,
-    chunkGzipBytes: 27 * 1024,
+    entryBytes: 300 * 1024,
+    entryGzipBytes: 97 * 1024,
+    chunkBytes: 90 * 1024,
+    chunkGzipBytes: 30 * 1024,
     lazy: true,
   },
   docs: {

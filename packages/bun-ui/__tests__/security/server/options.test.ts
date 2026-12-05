@@ -123,6 +123,7 @@ describe("the config", () => {
       unauthorized: null,
       shell: "full",
       stepUp: null,
+      idleText: {},
     });
     expect(Object.isFrozen(config)).toBe(true);
   });
@@ -190,6 +191,57 @@ describe("the config", () => {
       () =>
         fixtureSecurityUi({ unauthorized: { redirectTo: "/security/login" } }),
       /basePath/,
+    );
+  });
+
+  it("idleText: the keys given, checked, in the config", () => {
+    const idleText = {
+      signedOut: "Signed out after {duration} idle. Sign in to {app} again.",
+      coveredTitle: "{app}: covered",
+      warningTitle: "Still with us?",
+      lockTitle: "{app} is on hold",
+    };
+    expect(fixtureSecurityUi({ idleText }).config.idleText).toEqual(idleText);
+    expect(
+      fixtureSecurityUi({ idleText: { warningTitle: "Still with us?" } }).config
+        .idleText,
+    ).toEqual({ warningTitle: "Still with us?" });
+    expectConfigError(
+      () => fixtureSecurityUi({ idleText: "Still here?" as never }),
+      /idleText must be an object/,
+    );
+    expectConfigError(
+      () => fixtureSecurityUi({ idleText: { title: "x" } as never }),
+      /idleText.title is not an option/,
+    );
+    expectConfigError(
+      () => fixtureSecurityUi({ idleText: { lockTitle: "   " } }),
+      /idleText.lockTitle must be a non-empty string/,
+    );
+    expectConfigError(
+      () => fixtureSecurityUi({ idleText: { lockTitle: 7 as never } }),
+      /idleText.lockTitle must be a non-empty string/,
+    );
+    expectConfigError(
+      () => fixtureSecurityUi({ idleText: { warningTitle: "x".repeat(121) } }),
+      /at most 120 characters/,
+    );
+    expect(
+      fixtureSecurityUi({ idleText: { signedOut: "x".repeat(400) } }).config
+        .idleText.signedOut,
+    ).toHaveLength(400);
+    expectConfigError(
+      () => fixtureSecurityUi({ idleText: { signedOut: "x".repeat(401) } }),
+      /at most 400 characters/,
+    );
+    // {duration} belongs to the signed-out sentence; a typo is refused.
+    expectConfigError(
+      () => fixtureSecurityUi({ idleText: { lockTitle: "Locked {duration}" } }),
+      /unknown placeholder \{duration\}/,
+    );
+    expectConfigError(
+      () => fixtureSecurityUi({ idleText: { lockTitle: "{App} is locked" } }),
+      /unknown placeholder \{App\}/,
     );
   });
 });

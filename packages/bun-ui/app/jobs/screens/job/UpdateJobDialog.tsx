@@ -6,7 +6,7 @@ import { JOB_STATES } from "../../api/contract";
 import { isApiError } from "../../api/errors";
 import { mutationInvalidation, updateJob } from "../../api/jobs";
 import { Button } from "../../../kit/components/Button";
-import { Dialog } from "../../../kit/components/Dialog";
+import { Dialog, DialogPresence } from "../../../kit/components/Dialog";
 import { Field } from "../../../kit/components/Field";
 import {
   Checkbox,
@@ -36,7 +36,11 @@ export interface UpdateJobDialogProps {
 
 /** Edits a stored job's data, priority or run time (`PATCH /queues/:queue/jobs/:id`). */
 export function UpdateJobDialog(props: UpdateJobDialogProps) {
-  return props.open ? <OpenUpdateJobDialog {...props} /> : null;
+  return (
+    <DialogPresence open={props.open}>
+      <OpenUpdateJobDialog {...props} />
+    </DialogPresence>
+  );
 }
 
 /** The mounted dialog; its state lives exactly as long as one opening. */

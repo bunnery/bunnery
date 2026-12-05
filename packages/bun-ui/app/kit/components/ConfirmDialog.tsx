@@ -2,7 +2,7 @@ import type { FormEvent, ReactNode } from "react";
 import type { IsApiError } from "./apiProblem";
 import { useRef, useState } from "react";
 import { Button } from "./Button";
-import { Dialog } from "./Dialog";
+import { Dialog, DialogPresence } from "./Dialog";
 import { Field } from "./Field";
 import { TextInput } from "./inputs";
 import { ProblemBanner } from "./ProblemBanner";
@@ -56,7 +56,11 @@ export interface KitConfirmDialogProps extends ConfirmDialogProps {
  * UI renders it through its binding (`app/<ui>/components/ConfirmDialog.tsx`).
  */
 export function ConfirmDialog(props: KitConfirmDialogProps) {
-  return props.open ? <OpenConfirmDialog {...props} /> : null;
+  return (
+    <DialogPresence open={props.open}>
+      <OpenConfirmDialog {...props} />
+    </DialogPresence>
+  );
 }
 
 /** The mounted dialog; its state lives exactly as long as one opening. */

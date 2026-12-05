@@ -11,7 +11,7 @@ import type {
   MountOptions,
 } from "../kit/browser/mount";
 import type { UiUnauthorized } from "../kit/browser/unauthorized";
-import type { SecurityUiConfig } from "./browser/config";
+import type { SecurityIdleText, SecurityUiConfig } from "./browser/config";
 
 /**
  * What {@link mountSecurityUi} takes: where the API and the UI live, and the
@@ -35,6 +35,12 @@ export interface SecurityMountOptions
   breakGlass?: boolean;
   /** The brand text the `"full"` shell shows. Default: `"Security"`. */
   title?: string;
+  /**
+   * The idle timeout's wording, as `securityUi()`'s `idleText` (the same
+   * keys, placeholders and checks; a bad value throws a `TypeError`).
+   * Default: every default wording.
+   */
+  idleText?: SecurityIdleText;
   /** Where an authorization failure sends the browser when `onUnauthorized` is not given; its `statuses` are the ones `onUnauthorized` is called for. Default: none. */
   unauthorized?: UiUnauthorized | null;
 }
@@ -44,7 +50,7 @@ export interface SecurityMountOptions
  * it creates there, and returns the handle the host drives it with. Link
  * `@kingsleyweb/bun-ui/security/mount.css` (or the router's `/mount.css`) too.
  *
- * @throws A `TypeError` for an element that is not one, or a missing `apiBase` or `basePath`.
+ * @throws A `TypeError` for an element that is not one, a missing `apiBase` or `basePath`, or a bad `idleText`.
  */
 export declare function mountSecurityUi(
   element: MountElement,

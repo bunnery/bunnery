@@ -218,14 +218,16 @@ describe("one export of ./docs/embed in a browser bundle", () => {
  * `sideEffects`, without): security 956 / 1,136, jobs 599 / 779, docs
  * 154 / 361; `jobsSectionsFor` 1,110 with (#881, 2026-11-26, Bun
  * 1.4.5-canary.1+862278db7). Without the field, the mount contract's frozen `UI_SHELLS`
- * and the shared default layout stay in.
+ * and the shared default layout stay in. The security row's bound went from
+ * 1,024 to 1,100 bytes with the Sessions section (PR-IT5, 2026-12-05):
+ * 1,036 bytes measured, the section's own label, path and permission.
  */
 const SECTION_ROWS = [
   [
     "security",
     `import { SECURITY_SECTIONS, sectionsFor } from "${MANIFEST.name}/security/browser";\nexport const sections = sectionsFor(SECURITY_SECTIONS, () => true);\n`,
     "Analytics",
-    1024,
+    1100,
   ],
   [
     "jobs",

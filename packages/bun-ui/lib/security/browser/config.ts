@@ -13,6 +13,29 @@ export type { UiTheme };
 /** The id of the `<script type="application/json">` element holding the config. */
 export const SECURITY_UI_CONFIG_ELEMENT_ID = "bun-security-ui-config";
 
+/**
+ * Wording of the idle timeout's screens (the `idleText` option). Each string
+ * replaces one default; a key left out keeps it. Two placeholders are
+ * filled in: `{app}`, the UI's `title`, in every string, and `{duration}`,
+ * the timeout in words ("15 minutes"), in `signedOut` only.
+ */
+export interface SecurityIdleText {
+  /**
+   * The signed-out screen's sentence, after a sign-out for inactivity (one
+   * the person chose keeps its own). `{duration}` reads "a while" when the
+   * page has not yet seen the timeout. Default "You were signed out after
+   * {duration} without activity. Sign in again to carry on." At most 400
+   * characters.
+   */
+  signedOut?: string;
+  /** The browser tab's title while the page is covered. Default "{app} is locked". At most 120 characters. */
+  coveredTitle?: string;
+  /** The warning popup's heading. Default "Are you still there?". At most 120 characters. */
+  warningTitle?: string;
+  /** The lock screen's heading. Default "{app} is locked". At most 120 characters. */
+  lockTitle?: string;
+}
+
 /** The configuration the security UI's app is given. */
 export interface SecurityUiConfig {
   /** Shape version of this object, bumped on a breaking change. Currently `1`. */
@@ -43,6 +66,8 @@ export interface SecurityUiConfig {
   layout: UiLayout;
   /** How much of its own frame the UI draws (the `shell` option, checked; `"full"` when unset). */
   shell: UiShell;
+  /** The idle timeout's wording (the `idleText` option, checked): only the keys given; `{}` keeps every default. */
+  idleText: SecurityIdleText;
   /** Where an authorization failure sends the browser, or `null` when off. */
   unauthorized: UiUnauthorized | null;
   /**

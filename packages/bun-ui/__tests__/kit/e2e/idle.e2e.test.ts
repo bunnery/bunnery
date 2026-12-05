@@ -313,11 +313,29 @@ describe.skipIf(chromePath === undefined)(
       await open("", 1440, "light", true);
       await enter(STATES[0]!);
       const reduced = await evaluate<{
+        before: string;
         display: string;
         running: number;
       }>(leaving);
-      expect(reduced.display).toBe("none");
-      expect(reduced.running).toBe(0);
+      // Instant (base.css's 0.01ms): read from the CSS, then wait for the
+      // frame it ends in, which a loaded machine can hold past 60 ms.
+      expect(
+        reduced.before
+          .split(", ")
+          .every((one) => Number.parseFloat(one) <= 0.001),
+      ).toBe(true);
+      expect(
+        await evaluate<string>(`new Promise((resolve) => {
+          const popup = document.querySelector(".idle-warning");
+          const until = Date.now() + 5000;
+          const look = () => {
+            const display = getComputedStyle(popup).display;
+            if (display === "none" || Date.now() > until) resolve(display);
+            else requestAnimationFrame(look);
+          };
+          look();
+        })`),
+      ).toBe("none");
     }, 60_000);
 
     it("locked: nothing of the page in the document, a neutral title and query; unlocking puts back the input, the open dialog and the scroll", async () => {
