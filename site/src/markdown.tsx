@@ -1,5 +1,7 @@
 /** Turns one MDX page into HTML, and holds it to the rules that keep pages portable. */
 import { evaluate } from "@mdx-js/mdx";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { ReactNode } from "react";
 import { Children, isValidElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -19,6 +21,58 @@ interface Node {
   attributes?: { type: string; name?: string; value?: unknown }[];
   data?: { meta?: string };
   children?: Node[];
+}
+
+/** Where a page's pictures are: `/x.webp` is `public/x.webp`. */
+const PUBLIC = join(import.meta.dir, "..", "public");
+
+/**
+ * A WebP picture's width and height, read from its header (the VP8, VP8L
+ * and VP8X forms); `undefined` for anything else.
+ */
+export function webpSize(
+  bytes: Uint8Array,
+): { width: number; height: number } | undefined {
+  const text = (from: number, to: number) =>
+    String.fromCharCode(...bytes.subarray(from, to));
+  if (bytes.length < 30 || text(0, 4) !== "RIFF" || text(8, 12) !== "WEBP")
+    return undefined;
+  const at = (i: number) => bytes[i];
+  const chunk = text(12, 16);
+  if (chunk === "VP8 ")
+    return {
+      width: (at(26) | (at(27) << 8)) & 0x3fff,
+      height: (at(28) | (at(29) << 8)) & 0x3fff,
+    };
+  if (chunk === "VP8L") {
+    const bits = at(21) | (at(22) << 8) | (at(23) << 16) | (at(24) << 24);
+    return {
+      width: (bits & 0x3fff) + 1,
+      height: ((bits >>> 14) & 0x3fff) + 1,
+    };
+  }
+  if (chunk === "VP8X")
+    return {
+      width: (at(24) | (at(25) << 8) | (at(26) << 16)) + 1,
+      height: (at(27) | (at(28) << 8) | (at(29) << 16)) + 1,
+    };
+  return undefined;
+}
+
+/** Gives a picture of this site its size, so the page does not jump as it loads. */
+function sizePicture(image: Node) {
+  const src = image.properties?.src;
+  if (typeof src !== "string" || !src.startsWith("/")) return;
+  const file = join(PUBLIC, src);
+  if (!existsSync(file)) return;
+  const size = webpSize(readFileSync(file));
+  if (size === undefined) return;
+  image.properties = {
+    ...image.properties,
+    ...size,
+    loading: "lazy",
+    decoding: "async",
+  };
 }
 
 /** One heading, for "On this page". */
@@ -149,6 +203,7 @@ function rendering(
             });
           }
         }
+        if (child.tagName === "img") sizePicture(child);
         if (planned.has(String(child.properties?.href).replace(/#.*/, ""))) {
           child.tagName = "span";
           child.properties = {};

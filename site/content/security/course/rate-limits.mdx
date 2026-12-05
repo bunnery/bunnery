@@ -1,0 +1,173 @@
+---
+title: "Bun security course 4: limit by account"
+navTitle: 4. Limit by account
+description: Step 4 of 9 of the bun-security course. Count login attempts per account as well as per visitor, so guesses from many addresses still run out.
+---
+
+The login limit counts each visitor's address. An attacker with many addresses makes one guess from each, and the limit never sees more than one. In this step you add a second limit, counted by the account being attacked: after five guesses at one account, logins to it wait, while other accounts carry on.
+
+This is step 4 of the [bun-security course](/security/course/protect-one-route/). [Rate limit an API in Bun](/security/rate-limits/) explains how limits count.
+
+## Starting at this step?
+
+If you followed step 3, you have every file this step needs: go to section 1. To start here, make the project, and create the files this step does not change:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @kingsleyweb/bun-security
+```
+
+```ts title="app.ts" from="examples/docs/security/course/rate-limits/app.ts"
+import { requestSecurity } from "@kingsleyweb/bun-security/http";
+import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { security } from "./security";
+
+// What the login form sends.
+interface Login {
+  username: string;
+  password: string;
+}
+
+// The accounts, and their passwords. A real app keeps
+// these in a database, hashed.
+const accounts: Record<string, string> = {
+  ada: "correct horse",
+  bob: "battery staple",
+};
+
+async function routes(request: Request) {
+  const { pathname } = new URL(request.url);
+  if (request.method === "POST" && pathname === "/login") {
+    const login = (await request.json()) as Login;
+    if (accounts[login.username] === login.password) {
+      return new Response(`Welcome, ${login.username}!\n`);
+    }
+    const status = 401;
+    return new Response("Wrong password\n", { status });
+  }
+  const visitor = requestSecurity(request)?.facts?.client;
+  return new Response(`Hello, ${visitor}\n`);
+}
+
+export const handler = withSecurity(security, routes, {
+  trustProxy: "loopback",
+});
+```
+
+```ts title="server.ts" from="examples/docs/security/course/rate-limits/server.ts"
+import { handler } from "./app";
+
+const server = Bun.serve({ port: 3000, fetch: handler });
+
+console.log(`Listening on ${server.url}`);
+```
+
+## 1. Count by account
+
+Replace `security.ts`:
+
+```ts title="security.ts" from="examples/docs/security/course/rate-limits/security.ts"
+import { createSecurity } from "@kingsleyweb/bun-security";
+
+// What the login form sends.
+interface Login {
+  username: string;
+}
+
+export const security = createSecurity({
+  policy: {
+    lists: [
+      { ip: "203.0.113.0/24", action: "block" },
+      { ip: "192.0.2.10", action: "allow" },
+    ],
+    limits: [
+      {
+        id: "login",
+        limit: 3,
+        window: "1m",
+        routes: ["POST /login"],
+      },
+      {
+        id: "login-account",
+        limit: 5,
+        window: "15m",
+        key: "username",
+        routes: ["POST /login"],
+      },
+    ],
+  },
+  // Which account a login is for: read from its body.
+  identify: async (request) => {
+    if (request.method !== "POST") return undefined;
+    const login = (await request.clone().json()) as Login;
+    return { username: login.username };
+  },
+});
+```
+
+- **`identify`** tells the guard who a request is about. It runs before your code, so it reads a copy of the body (`request.clone()`), and leaves the body itself for `app.ts`.
+- **`key: "username"`** counts the new limit by the account typed into the login form, not by address: `5` attempts per account in 15 minutes (`"15m"`).
+
+The guard counts a hash of each username (a scrambled form that cannot be turned back), never the name itself.
+
+Restart the server:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 2. Guess from many addresses
+
+Replace `try.ts`. Six visitors guess ada's password once each. Then bob logs in:
+
+```ts title="try.ts" from="examples/docs/security/course/rate-limits/try.ts"
+// Six visitors guess ada's password, one guess each.
+// Then bob logs in.
+const logins = [
+  ["198.51.100.1", "ada", "a1"],
+  ["198.51.100.2", "ada", "a2"],
+  ["198.51.100.3", "ada", "a3"],
+  ["198.51.100.4", "ada", "a4"],
+  ["198.51.100.5", "ada", "a5"],
+  ["198.51.100.6", "ada", "a6"],
+  ["198.51.100.6", "bob", "battery staple"],
+];
+
+for (const [from, username, password] of logins) {
+  const response = await fetch("http://localhost:3000/login", {
+    method: "POST",
+    headers: { "X-Forwarded-For": from },
+    body: JSON.stringify({ username, password }),
+  });
+  const answer = `${response.status} ${response.statusText}`;
+  console.log(`${from} as ${username}: ${answer}`);
+}
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+198.51.100.1 as ada: 401 Unauthorized
+198.51.100.2 as ada: 401 Unauthorized
+198.51.100.3 as ada: 401 Unauthorized
+198.51.100.4 as ada: 401 Unauthorized
+198.51.100.5 as ada: 401 Unauthorized
+198.51.100.6 as ada: 429 Too Many Requests
+198.51.100.6 as bob: 200 OK
+```
+
+No address made more than one guess, so the login limit never counted past one. The account limit counted all six, and refused the sixth. Bob's account has its own count, so he logged in from the same address.
+
+A limit per account also stops ada for a while, because the guard cannot tell her from the attacker. Keep it generous and short: a person rarely needs five tries.
+
+## Next
+
+The attacker still guesses again once the minute is over. [Step 5: ban a visitor after wrong passwords](/security/course/bans/) shuts them out for an hour.

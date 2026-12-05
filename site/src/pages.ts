@@ -22,7 +22,8 @@
  *   position: the first tab of every group, then the second, and so on (a
  *   group with fewer tabs uses its first).
  *
- * Port 3000, wherever it appears in a file, a command or a result, becomes a
+ * Ports 3000 and 4000 (a second server, such as a control plane beside the
+ * app), wherever they appear in a file, a command or a result, each become a
  * free port, so that runs side by side do not fight over it.
  *
  * Packages come from {@link startRegistry}: the checkout's own, packed. Each
@@ -46,7 +47,7 @@ export const RESULT = "You should see";
 export const TERMINAL = "Terminal";
 
 /** Ports a page may name, each swapped for a free one in every run. */
-export const PORTS = [3000];
+export const PORTS = [3000, 4000];
 
 /** One thing a reader does: create a file, run commands, or look at the result. */
 export interface Step {

@@ -1,0 +1,162 @@
+---
+title: "Bun security course 2: who is calling?"
+navTitle: 2. Who is calling
+description: Step 2 of 9 of the bun-security course. Behind a proxy, tell each visitor apart by the address the proxy forwards, and ignore an address a visitor made up.
+---
+
+On a real server, a proxy (a server that passes requests on) stands in front of your app. Your app then sees one address for everyone: the proxy's. In this step you tell the guard to trust a proxy on your own computer. It then counts each visitor on their own, and ignores an address a visitor wrote in themselves.
+
+This is step 2 of the [bun-security course](/security/course/protect-one-route/). [Get the real visitor IP behind a proxy](/security/behind-a-proxy/) explains the idea in more depth.
+
+## Starting at this step?
+
+If you followed step 1, you have every file this step needs: go to section 1. To start here, make the project, and create the file this step does not change:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @kingsleyweb/bun-security
+```
+
+```ts title="server.ts" from="examples/docs/security/course/who-is-calling/server.ts"
+import { handler } from "./app";
+
+const server = Bun.serve({ port: 3000, fetch: handler });
+
+console.log(`Listening on ${server.url}`);
+```
+
+## 1. Trust your own proxy
+
+Replace `app.ts`. Two things change: `withSecurity` gets `trustProxy`, and the home page greets the visitor by the address the guard found.
+
+```ts title="app.ts" from="examples/docs/security/course/who-is-calling/app.ts"
+import { requestSecurity } from "@kingsleyweb/bun-security/http";
+import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { security } from "./security";
+
+// What the login form sends.
+interface Login {
+  username: string;
+  password: string;
+}
+
+// The accounts, and their passwords. A real app keeps
+// these in a database, hashed.
+const accounts: Record<string, string> = {
+  ada: "correct horse",
+  bob: "battery staple",
+};
+
+async function routes(request: Request) {
+  const { pathname } = new URL(request.url);
+  if (request.method === "POST" && pathname === "/login") {
+    const login = (await request.json()) as Login;
+    if (accounts[login.username] === login.password) {
+      return new Response(`Welcome, ${login.username}!\n`);
+    }
+    const status = 401;
+    return new Response("Wrong password\n", { status });
+  }
+  const visitor = requestSecurity(request)?.facts?.client;
+  return new Response(`Hello, ${visitor}\n`);
+}
+
+export const handler = withSecurity(security, routes, {
+  trustProxy: "loopback",
+});
+```
+
+- **`trustProxy: "loopback"`** trusts a proxy on your own computer. Here, that proxy is the `try.ts` file you write next.
+- **`requestSecurity(request)`** tells your code what the guard decided about a request. Its `facts.client` is the visitor's address.
+
+Replace `security.ts`. It loses `internal: false`:
+
+```ts title="security.ts" from="examples/docs/security/course/who-is-calling/security.ts"
+import { createSecurity } from "@kingsleyweb/bun-security";
+
+export const security = createSecurity({
+  policy: {
+    limits: [
+      {
+        id: "login",
+        limit: 3,
+        window: "1m",
+        routes: ["POST /login"],
+      },
+    ],
+  },
+});
+```
+
+Every request now arrives through the proxy, with the visitor's address. Your own computer is trusted again, which keeps your health checks from ever being refused.
+
+Stop the server with Ctrl+C, and start it again:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 2. Play the proxy
+
+A proxy adds a header called `X-Forwarded-For` (a line of text sent with the request) that names the visitor's address. Anyone can send that header, so the guard reads it only from a proxy you trust. A visitor can also write an address into it before the proxy adds the real one.
+
+Replace `try.ts`. One visitor guesses three times, then a fourth time with a made-up address in front of their own. A second visitor logs in with the right password.
+
+```ts title="try.ts" from="examples/docs/security/course/who-is-calling/try.ts"
+// What a proxy on your computer sends: the visitor's
+// address, in the X-Forwarded-For header.
+const visits = [
+  { forwarded: "203.0.113.5", password: "letmein" },
+  { forwarded: "203.0.113.5", password: "123456" },
+  { forwarded: "203.0.113.5", password: "password" },
+  // A visitor wrote the first address into the header
+  // themselves. The proxy added their real one after it.
+  { forwarded: "192.0.2.1, 203.0.113.5", password: "qwerty" },
+  { forwarded: "198.51.100.7", password: "correct horse" },
+];
+
+for (const { forwarded, password } of visits) {
+  const response = await fetch("http://localhost:3000/login", {
+    method: "POST",
+    headers: { "X-Forwarded-For": forwarded },
+    body: JSON.stringify({ username: "ada", password }),
+  });
+  const answer = `${response.status} ${response.statusText}`;
+  console.log(`${forwarded}: ${answer}`);
+}
+
+const home = await fetch("http://localhost:3000/", {
+  headers: { "X-Forwarded-For": "192.0.2.1, 203.0.113.5" },
+});
+const greeting = (await home.text()).trim();
+console.log(`The home page says: ${greeting}`);
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+203.0.113.5: 401 Unauthorized
+203.0.113.5: 401 Unauthorized
+203.0.113.5: 401 Unauthorized
+192.0.2.1, 203.0.113.5: 429 Too Many Requests
+198.51.100.7: 200 OK
+The home page says: Hello, 203.0.113.5
+```
+
+The guard read the last address in the header, the one your proxy added. The made-up `192.0.2.1` changed nothing: the fourth guess still counted against `203.0.113.5`, and was refused. The second visitor was counted on their own, and got in.
+
+## On a real server
+
+Trust your host's proxy, not `"loopback"`. `trustProxy` also takes a list of address ranges (`["10.0.0.0/8"]`) or a number of proxies (`1`). [Get the real visitor IP behind a proxy](/security/behind-a-proxy/) lists the settings for common hosts.
+
+## Next
+
+[Step 3: block an address, and always let one in](/security/course/allow-and-deny/) uses these addresses to keep a range out and wave your office through.

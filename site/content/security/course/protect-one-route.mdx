@@ -1,0 +1,151 @@
+---
+title: "Bun security course 1: protect a login page"
+navTitle: 1. Protect one route
+description: Step 1 of 9 of the bun-security course. Build a small Bun app with a login page, and refuse the fourth login attempt in a minute.
+---
+
+This course builds one small app, `my-app`, and protects it a step at a time. By the end it refuses password guessing, bans attackers, is tested against a simulated attack, and shows everything on a dashboard. In this first step you write the app and limit its login page: each visitor gets three attempts a minute.
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later. Every step ends with something you can run and see. The files of every step are in the [course's examples folder](https://github.com/kingsloob1/bun-node/tree/develop/examples/docs/security/course), so you can also start at any step.
+
+## 1. Make the project
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @kingsleyweb/bun-security
+```
+
+## 2. Write the app
+
+`my-app` has three files, each with one job:
+
+- `security.ts` holds the guard and its rules.
+- `app.ts` answers requests, behind the guard.
+- `server.ts` starts the server.
+
+Create `security.ts`:
+
+```ts title="security.ts" from="examples/docs/security/course/protect-one-route/security.ts"
+import { createSecurity } from "@kingsleyweb/bun-security";
+
+export const security = createSecurity({
+  policy: {
+    internal: false,
+    limits: [
+      {
+        id: "login",
+        limit: 3,
+        window: "1m",
+        routes: ["POST /login"],
+      },
+    ],
+  },
+});
+```
+
+- **`createSecurity`** makes the guard. The **policy** is the list of rules it follows.
+- **`limits`** holds one rule: `POST /login` accepts `3` requests a minute (`"1m"`) from each visitor.
+- **`internal: false`** makes the guard treat your own computer as a visitor. Without it, the guard trusts requests from your computer, and you would never see a refusal. [Step 2](/security/course/who-is-calling/) removes it.
+
+Create `app.ts`. Its login page knows two accounts, and every other address answers with a greeting:
+
+```ts title="app.ts" from="examples/docs/security/course/protect-one-route/app.ts"
+import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { security } from "./security";
+
+// What the login form sends.
+interface Login {
+  username: string;
+  password: string;
+}
+
+// The accounts, and their passwords. A real app keeps
+// these in a database, hashed.
+const accounts: Record<string, string> = {
+  ada: "correct horse",
+  bob: "battery staple",
+};
+
+async function routes(request: Request) {
+  const { pathname } = new URL(request.url);
+  if (request.method === "POST" && pathname === "/login") {
+    const login = (await request.json()) as Login;
+    if (accounts[login.username] === login.password) {
+      return new Response(`Welcome, ${login.username}!\n`);
+    }
+    const status = 401;
+    return new Response("Wrong password\n", { status });
+  }
+  return new Response("Hello from my-app\n");
+}
+
+export const handler = withSecurity(security, routes);
+```
+
+**`withSecurity`** puts the guard in front of `routes`. A request the guard refuses never reaches your code. `handler` is exported, so that a test can use it in [step 7](/security/course/simulate-an-attack/).
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/security/course/protect-one-route/server.ts"
+import { handler } from "./app";
+
+const server = Bun.serve({ port: 3000, fetch: handler });
+
+console.log(`Listening on ${server.url}`);
+```
+
+## 3. Start it
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+Leave it running.
+
+## 4. Guess a password
+
+Create `try.ts`. It guesses ada's password four times, the way an attacker's program would:
+
+```ts title="try.ts" from="examples/docs/security/course/protect-one-route/try.ts"
+const guesses = ["letmein", "123456", "password", "qwerty"];
+
+for (const [index, password] of guesses.entries()) {
+  const response = await fetch("http://localhost:3000/login", {
+    method: "POST",
+    body: JSON.stringify({ username: "ada", password }),
+  });
+  const answer = `${response.status} ${response.statusText}`;
+  console.log(`Attempt ${index + 1}: ${answer}`);
+}
+```
+
+Run it in a second terminal, in the same folder:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Attempt 1: 401 Unauthorized
+Attempt 2: 401 Unauthorized
+Attempt 3: 401 Unauthorized
+Attempt 4: 429 Too Many Requests
+```
+
+The first three guesses reached your code, which answered `401`: wrong password. The guard answered the fourth itself, with `429 Too Many Requests`. Its `Retry-After` header says how many seconds to wait.
+
+## If it does not work
+
+**Every attempt says `401 Unauthorized`.** Check that `internal: false` is in the policy, then stop the server with Ctrl+C and start it again.
+
+**`Failed to start server. Is port 3000 in use?`** Another program has port 3000. Change `3000` to `3001` in `server.ts` and `try.ts`.
+
+## Next
+
+On a real server, a proxy stands between your visitors and your app. [Step 2: tell visitors apart behind a proxy](/security/course/who-is-calling/) makes the limit count each visitor on their own.

@@ -1,0 +1,201 @@
+---
+title: "Bun security course 6: test a rule safely"
+navTitle: 6. Try it safely
+description: Step 6 of 9 of the bun-security course. Run a new rule in dry run, see what it would have refused, and ask the guard to explain its decision.
+---
+
+A new rule can be wrong: it might refuse your best customers. In this step you add a limit you are not sure of, in dry run: it counts and records, and refuses nobody. Then you ask the guard to explain, check by check, how it decides a request.
+
+This is step 6 of the [bun-security course](/security/course/protect-one-route/). [Test a security rule without blocking anyone](/security/dry-run/) explains dry run in more depth.
+
+## Starting at this step?
+
+If you followed step 5, you have every file this step needs: go to section 1. To start here, make the project, and create the files this step does not change:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @kingsleyweb/bun-security
+```
+
+```ts title="app.ts" from="examples/docs/security/course/try-it-safely/app.ts"
+import { requestSecurity } from "@kingsleyweb/bun-security/http";
+import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { security } from "./security";
+
+// What the login form sends.
+interface Login {
+  username: string;
+  password: string;
+}
+
+// The accounts, and their passwords. A real app keeps
+// these in a database, hashed.
+const accounts: Record<string, string> = {
+  ada: "correct horse",
+  bob: "battery staple",
+};
+
+async function routes(request: Request) {
+  const { pathname } = new URL(request.url);
+  if (request.method === "POST" && pathname === "/login") {
+    const login = (await request.json()) as Login;
+    if (accounts[login.username] === login.password) {
+      return new Response(`Welcome, ${login.username}!\n`);
+    }
+    // Tell the guard: this visitor typed a wrong password.
+    const facts = requestSecurity(request)?.facts;
+    if (facts) await security.signal(facts, "auth.failure");
+    const status = 401;
+    return new Response("Wrong password\n", { status });
+  }
+  const visitor = requestSecurity(request)?.facts?.client;
+  return new Response(`Hello, ${visitor}\n`);
+}
+
+export const handler = withSecurity(security, routes, {
+  trustProxy: "loopback",
+});
+```
+
+```ts title="server.ts" from="examples/docs/security/course/try-it-safely/server.ts"
+import { handler } from "./app";
+
+const server = Bun.serve({ port: 3000, fetch: handler });
+
+console.log(`Listening on ${server.url}`);
+```
+
+## 1. Add a rule in dry run
+
+You think five pages a minute is plenty for a person. Replace `security.ts`:
+
+```ts title="security.ts" from="examples/docs/security/course/try-it-safely/security.ts"
+import { createSecurity } from "@kingsleyweb/bun-security";
+
+// What the login form sends.
+interface Login {
+  username: string;
+}
+
+export const security = createSecurity({
+  policy: {
+    lists: [
+      { ip: "203.0.113.0/24", action: "block" },
+      { ip: "192.0.2.10", action: "allow" },
+    ],
+    limits: [
+      {
+        id: "login",
+        limit: 3,
+        window: "1m",
+        routes: ["POST /login"],
+      },
+      {
+        id: "login-account",
+        limit: 5,
+        window: "15m",
+        key: "username",
+        routes: ["POST /login"],
+      },
+      // New, and not trusted yet: counted, never refused.
+      {
+        id: "pages",
+        limit: 5,
+        window: "1m",
+        mode: "dryRun",
+      },
+    ],
+    countedRules: [
+      {
+        id: "wrong-password",
+        event: "auth.failure",
+        threshold: 3,
+        window: "15m",
+        duration: "1h",
+      },
+    ],
+  },
+  // Which account a login is for: read from its body.
+  identify: async (request) => {
+    if (request.method !== "POST") return undefined;
+    const login = (await request.clone().json()) as Login;
+    return { username: login.username };
+  },
+  // Log what a rule in dry run would have done.
+  onDecision: (decision) => {
+    for (const hit of decision.hits) {
+      if (hit.wouldHaveBeen) {
+        const who = decision.subject.ip;
+        const what = `${hit.rule} would ${hit.wouldHaveBeen}`;
+        console.log(`${what} ${who}`);
+      }
+    }
+  },
+});
+```
+
+- **`mode: "dryRun"`** on the `pages` limit: it counts every request, and refuses none.
+- **`onDecision`** sees every decision the guard makes. Here it logs each hit (a rule that matched) that a rule in dry run would have acted on.
+
+## 2. Ask the guard
+
+You do not need the server to see a decision. Create `explain.ts`. It uses the guard from `security.ts` directly:
+
+```ts title="explain.ts" from="examples/docs/security/course/try-it-safely/explain.ts"
+import { requestFacts } from "@kingsleyweb/bun-security";
+import { security } from "./security";
+
+// One visitor opens the home page six times.
+const request = new Request("http://localhost/");
+const facts = requestFacts(request, { peer: "198.51.100.7" });
+for (let visit = 1; visit <= 6; visit++) {
+  const { action, hits } = await security.evaluate(facts);
+  const note = hits.map((hit) => ` (${hit.rule})`).join("");
+  console.log(`Visit ${visit}: ${action}${note}`);
+}
+
+// Why the next one is decided as it is.
+const { steps } = await security.explain(facts);
+for (const step of steps) {
+  console.log(`${step.check}: ${step.outcome}`);
+}
+```
+
+- **`requestFacts`** turns a request into the facts the guard reads. `peer` is the address it came from. In the server, `withSecurity` does this for you.
+- **`security.evaluate(facts)`** decides, as it would in the server, and counts.
+- **`security.explain(facts)`** decides again, and lists every check on the way. It counts nothing.
+
+```sh title="Terminal"
+bun explain.ts
+```
+
+```text title="You should see"
+Visit 1: allow
+Visit 2: allow
+Visit 3: allow
+Visit 4: allow
+Visit 5: allow
+limit:pages would block 198.51.100.7
+Visit 6: log (limit:pages)
+client: the client is 198.51.100.7 (socket)
+list: no list entry matched
+concurrency: 0 of 64 in flight for this address
+limit: not counted: the request has no user key
+limit: 7 of 600 in 1m
+limit: 7 of 5 in 1m: would have refused (dry run)
+```
+
+The sixth visit went over the limit. Its action is `log`: the visitor got the page, and the decision was recorded. Then `explain` lists the checks in order:
+
+- **`client`**: who the visitor is, and how the guard knows. `socket` means the address the connection came from.
+- **`list`**: no list entry matched this address.
+- **`concurrency`** and the first two **`limit`** lines: limits the guard applies to every request, such as 600 a minute from one address.
+- the last **`limit`** line: your new rule, which would have refused the seventh visit.
+
+On your server, the same `would block` lines appear in the first terminal. Leave a new rule in dry run for a day or a week, read what it would have done, then delete `mode: "dryRun"` to enforce it.
+
+## Next
+
+[Step 7: test your rules against an attack](/security/course/simulate-an-attack/) turns what you have built into a test you can run before every change.

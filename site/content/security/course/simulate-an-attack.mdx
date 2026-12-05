@@ -1,0 +1,196 @@
+---
+title: "Bun security course 7: simulate an attack"
+navTitle: 7. Simulate an attack
+description: Step 7 of 9 of the bun-security course. Write a bun test that sends 1,000 stolen passwords to your app, and check where the guard stops them.
+---
+
+Attackers buy lists of usernames and passwords stolen from other websites, and try them all on yours. That is called credential stuffing. In this step you write a test that does the same to `my-app`, 1,000 times, with no server and no network, and checks where the guard stopped it. Run it before every change to your rules.
+
+This is step 7 of the [bun-security course](/security/course/protect-one-route/).
+
+## Starting at this step?
+
+If you followed step 6, you have every file this step needs: go to section 1. To start here, make the project, and create the files this step does not change:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @kingsleyweb/bun-security
+```
+
+```ts title="security.ts" from="examples/docs/security/course/simulate-an-attack/security.ts"
+import { createSecurity } from "@kingsleyweb/bun-security";
+
+// What the login form sends.
+interface Login {
+  username: string;
+}
+
+export const security = createSecurity({
+  policy: {
+    lists: [
+      { ip: "203.0.113.0/24", action: "block" },
+      { ip: "192.0.2.10", action: "allow" },
+    ],
+    limits: [
+      {
+        id: "login",
+        limit: 3,
+        window: "1m",
+        routes: ["POST /login"],
+      },
+      {
+        id: "login-account",
+        limit: 5,
+        window: "15m",
+        key: "username",
+        routes: ["POST /login"],
+      },
+      // New, and not trusted yet: counted, never refused.
+      {
+        id: "pages",
+        limit: 5,
+        window: "1m",
+        mode: "dryRun",
+      },
+    ],
+    countedRules: [
+      {
+        id: "wrong-password",
+        event: "auth.failure",
+        threshold: 3,
+        window: "15m",
+        duration: "1h",
+      },
+    ],
+  },
+  // Which account a login is for: read from its body.
+  identify: async (request) => {
+    if (request.method !== "POST") return undefined;
+    const login = (await request.clone().json()) as Login;
+    return { username: login.username };
+  },
+  // Log what a rule in dry run would have done.
+  onDecision: (decision) => {
+    for (const hit of decision.hits) {
+      if (hit.wouldHaveBeen) {
+        const who = decision.subject.ip;
+        const what = `${hit.rule} would ${hit.wouldHaveBeen}`;
+        console.log(`${what} ${who}`);
+      }
+    }
+  },
+});
+```
+
+```ts title="app.ts" from="examples/docs/security/course/simulate-an-attack/app.ts"
+import { requestSecurity } from "@kingsleyweb/bun-security/http";
+import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { security } from "./security";
+
+// What the login form sends.
+interface Login {
+  username: string;
+  password: string;
+}
+
+// The accounts, and their passwords. A real app keeps
+// these in a database, hashed.
+const accounts: Record<string, string> = {
+  ada: "correct horse",
+  bob: "battery staple",
+};
+
+async function routes(request: Request) {
+  const { pathname } = new URL(request.url);
+  if (request.method === "POST" && pathname === "/login") {
+    const login = (await request.json()) as Login;
+    if (accounts[login.username] === login.password) {
+      return new Response(`Welcome, ${login.username}!\n`);
+    }
+    // Tell the guard: this visitor typed a wrong password.
+    const facts = requestSecurity(request)?.facts;
+    if (facts) await security.signal(facts, "auth.failure");
+    const status = 401;
+    return new Response("Wrong password\n", { status });
+  }
+  const visitor = requestSecurity(request)?.facts?.client;
+  return new Response(`Hello, ${visitor}\n`);
+}
+
+export const handler = withSecurity(security, routes, {
+  trustProxy: "loopback",
+});
+```
+
+```ts title="server.ts" from="examples/docs/security/course/simulate-an-attack/server.ts"
+import { handler } from "./app";
+
+const server = Bun.serve({ port: 3000, fetch: handler });
+
+console.log(`Listening on ${server.url}`);
+```
+
+## 1. Write the test
+
+Create `attack.test.ts`. Bun runs every file whose name ends in `.test.ts` as a test.
+
+```ts title="attack.test.ts" from="examples/docs/security/course/simulate-an-attack/attack.test.ts"
+import { expect, test } from "bun:test";
+import {
+  credentialStuffing,
+  handlerTarget,
+  runAttack,
+} from "@kingsleyweb/bun-security/testing";
+import { handler } from "./app";
+
+test("a list of stolen passwords is stopped", async () => {
+  // 1,000 stolen usernames and passwords, from one address.
+  const attack = credentialStuffing({
+    count: 1000,
+    client: "198.51.100.66",
+  });
+  const target = handlerTarget(handler);
+  const result = await runAttack(attack, target);
+
+  console.log(`Sent: ${result.sent}`);
+  const answers = JSON.stringify(result.byStatus);
+  const first = result.firstRefused! + 1;
+  console.log(`Answers: ${answers}`);
+  console.log(`First refused: attempt ${first}`);
+
+  expect(result.firstRefused).toBe(3);
+  expect(result.byStatus["403"]).toBe(997);
+});
+```
+
+- **`credentialStuffing`** makes the attack: 1,000 login requests, each with a different stolen username and password, all from one address.
+- **`handlerTarget(handler)`** sends each request straight to the `handler` from `app.ts`, as the server would, without a port. That is why `app.ts` exports it.
+- **`runAttack`** sends the requests in order, and reports what came back: how many, each status, and the first one refused. A `401` is your app's own answer, so it does not count as refused.
+- **`expect`** checks the result: the fourth attempt is the first refused, and the ban refuses the other 997 with `403`. If a change to your rules weakens that, the test fails.
+
+## 2. Run it
+
+```sh title="Terminal"
+bun test
+```
+
+Among what it prints, you should see these lines:
+
+```text
+Sent: 1000
+Answers: {"401":3,"403":997}
+First refused: attempt 4
+
+ 1 pass
+ 0 fail
+```
+
+Three stolen passwords reached your login code. The third wrong one banned the address (step 5), and the other 997 were refused with `403`. `bun test` also prints its version, a log line from the guard, and how long it took, which change from run to run.
+
+To see the test catch a mistake, change `threshold: 3` to `threshold: 10` in `security.ts` and run `bun test` again. The login limit still refuses the fourth attempt, with `429`, but nobody is banned, so the second `expect` fails: it wanted 997 answers of `403`. Put `3` back.
+
+## Next
+
+So far each rule lives in your code. [Step 8: see attacks on a dashboard](/security/course/control-plane/) moves the rules to a control plane, and shows the attack on a dashboard.

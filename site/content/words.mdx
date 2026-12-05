@@ -69,39 +69,43 @@ The guides explain each new word where it first appears. This page has them all,
 
 ## Security
 
-| Word          | What it means                                                                                                                |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Agent         | A small program beside a service that fetches its newest policy from the control plane.                                      |
-| Allow list    | Addresses or accounts that are always let in, even past limits.                                                              |
-| Audit log     | A record of every change to the security rules: who made it, when, and from where.                                           |
-| Ban           | A refusal of every request from one visitor, account or key, until it ends.                                                  |
-| Block list    | Addresses, ranges, accounts or countries that are always refused.                                                            |
-| Bundle        | A service's policy, signed by the control plane, so the service can tell it was not forged.                                  |
-| CAPTCHA       | A puzzle made for people, such as "tick this box", that programs find hard.                                                  |
-| Challenge     | A request to prove a person is there before the visitor goes on.                                                             |
-| Clearance     | The pass a visitor gets for answering a challenge, valid for 30 minutes.                                                     |
-| Control plane | A separate server that holds every service's security policy, in one place.                                                  |
-| Counted rule  | A rule that counts an event, such as a wrong password, and bans the visitor at a threshold.                                  |
-| Crawler       | A program a search engine sends to read every page of a site, such as Googlebot.                                             |
-| Device cookie | A signed note bun-security gives a browser after a good sign-in, so its owner is never locked out by someone else's guesses. |
-| DNS           | The internet's phone book, which turns names into IP addresses and back.                                                     |
-| Draft         | A policy change that is saved but not yet in force.                                                                          |
-| Dry run       | Running a rule so that it records what it would do, and refuses nobody.                                                      |
-| Facts         | What bun-security reads from a request: its address, path, headers and who is calling.                                       |
-| Guard         | What `createSecurity` makes: the part of bun-security that decides each request.                                             |
-| Internal list | Your own computer and private network, which bun-security never blocks by address.                                           |
-| Policy        | The list of rules bun-security follows, written as plain data.                                                               |
-| Profile       | A name you give a route, such as `"login"`, that turns on the defences for that kind of route.                               |
-| Proof of work | A challenge a computer solves by trying many numbers, which costs a person nothing and a bot farm a lot.                     |
-| Rate limit    | How often one visitor may do something, such as three logins a minute.                                                       |
-| Request rule  | A rule that refuses a request by what it asks for, such as its path or a header.                                             |
-| Secret        | A long random string your server keeps private, used to sign or scramble data.                                               |
-| Signal        | A message your code sends to bun-security that something happened, such as a wrong password.                                 |
-| Spoofed       | Pretending to be someone else, such as a program that claims to be Googlebot.                                                |
-| Step-up       | Asking someone who is already signed in for a second factor, such as a code from an app, before a risky action.              |
-| Store         | A database that several processes share, so they keep one count and one list of bans.                                        |
-| Visitor       | Whoever sends a request: a person's browser or a program.                                                                    |
-| Window        | The stretch of time a limit counts in, such as `"1m"` for one minute.                                                        |
+| Word                | What it means                                                                                                                |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Agent               | A small program beside a service that fetches its newest policy from the control plane.                                      |
+| Allow list          | Addresses or accounts that are always let in, even past limits.                                                              |
+| Approval            | A change that waits until a second operator approves it (two-person approval).                                               |
+| Audit log           | A record of every change to the security rules: who made it, when, and from where.                                           |
+| Authenticator app   | An app on your phone that shows a new six-digit code every 30 seconds, used as a second factor.                              |
+| Ban                 | A refusal of every request from one visitor, account or key, until it ends.                                                  |
+| Block list          | Addresses, ranges, accounts or countries that are always refused.                                                            |
+| Bundle              | A service's policy, signed by the control plane, so the service can tell it was not forged.                                  |
+| CAPTCHA             | A puzzle made for people, such as "tick this box", that programs find hard.                                                  |
+| Challenge           | A request to prove a person is there before the visitor goes on.                                                             |
+| Clearance           | The pass a visitor gets for answering a challenge, valid for 30 minutes.                                                     |
+| Control plane       | A separate server that holds every service's security policy, in one place.                                                  |
+| Counted rule        | A rule that counts an event, such as a wrong password, and bans the visitor at a threshold.                                  |
+| Crawler             | A program a search engine sends to read every page of a site, such as Googlebot.                                             |
+| Credential stuffing | Trying usernames and passwords leaked from other websites on yours, one account after another.                               |
+| Device cookie       | A signed note bun-security gives a browser after a good sign-in, so its owner is never locked out by someone else's guesses. |
+| DNS                 | The internet's phone book, which turns names into IP addresses and back.                                                     |
+| Draft               | A policy change that is saved but not yet in force.                                                                          |
+| Dry run             | Running a rule so that it records what it would do, and refuses nobody.                                                      |
+| Facts               | What bun-security reads from a request: its address, path, headers and who is calling.                                       |
+| Guard               | What `createSecurity` makes: the part of bun-security that decides each request.                                             |
+| Internal list       | Your own computer and private network, which bun-security never blocks by address.                                           |
+| Operator            | A person who signs in to the control plane to change a service's security.                                                   |
+| Policy              | The list of rules bun-security follows, written as plain data.                                                               |
+| Profile             | A name you give a route, such as `"login"`, that turns on the defences for that kind of route.                               |
+| Proof of work       | A challenge a computer solves by trying many numbers, which costs a person nothing and a bot farm a lot.                     |
+| Rate limit          | How often one visitor may do something, such as three logins a minute.                                                       |
+| Request rule        | A rule that refuses a request by what it asks for, such as its path or a header.                                             |
+| Secret              | A long random string your server keeps private, used to sign or scramble data.                                               |
+| Signal              | A message your code sends to bun-security that something happened, such as a wrong password.                                 |
+| Spoofed             | Pretending to be someone else, such as a program that claims to be Googlebot.                                                |
+| Step-up             | Asking someone who is already signed in for a second factor, such as a code from an app, before a risky action.              |
+| Store               | A database that several processes share, so they keep one count and one list of bans.                                        |
+| Visitor             | Whoever sends a request: a person's browser or a program.                                                                    |
+| Window              | The stretch of time a limit counts in, such as `"1m"` for one minute.                                                        |
 
 ## Background jobs
 
