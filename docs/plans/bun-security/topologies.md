@@ -91,15 +91,13 @@ README's (§0.3). Every latency below is a **target, unmeasured** (README
   control` as a small entry point, or embedded in one designated service;
   recommendation: a separate process, so restarting a service never takes
   the CP down, and the CP holds no public listener).
-- **Configuration**: either straight from the shared security store (each
-  EP reads its signed bundle and follows the store's change feed,
-  storage.md §6; ConcaveHR's model, where every API reads state account-api
-  published to one Redis, write-up §3), or each agent pulls its bundle from
-  the CP over loopback HTTP (or a Unix socket, `requestIP()` is `null` there and peer identity is
-  the socket's file permissions [M, `evidence/client-ip/`]) with `ETag`;
-  the CP nudges agents through the shared store's bus (`policy:<service>`
-  invalidation) so a change lands in about the bus latency instead of the
-  poll interval.
+- **Configuration**: either straight from the shared security store (each EP
+  reads its signed bundle and follows the store's change feed, storage.md §6),
+  or each agent pulls its bundle from the CP over loopback HTTP (or a Unix
+  socket, `requestIP()` is `null` there and peer identity is the socket's file
+  permissions [M, `evidence/client-ip/`]) with `ETag`; the CP nudges agents
+  through the shared store's bus (`policy:<service>` invalidation) so a change
+  lands in about the bus latency instead of the poll interval.
 - **Shared store**:
   - **Redis on loopback** is the recommendation: atomic Lua counters
     (`bun-cache/lib/drivers/redis.ts:487-505`) [S], pub/sub for the ban
@@ -179,7 +177,7 @@ history, audit, analytics) is the security store's ([`storage.md`](storage.md)).
 
 | Need | bun-cache today | Gap |
 |---|---|---|
-| counted-rule counters ("N in W s") | `cache.increment(key, by, { ttl })`, expiry set at creation, a fixed window (`core/types.ts:233-242`, `:1079`) — exactly ConcaveHR's `INCR` + `EXPIRE NX` (write-up §2.3) | none |
+| counted-rule counters ("N in W s") | `cache.increment(key, by, { ttl })`, expiry set at creation, a fixed window (`core/types.ts:233-242`, `:1079`), as Redis's `INCR` + `EXPIRE NX` | none |
 | counters never evicted by `maxEntries` | yes (`drivers/entry-cap.ts:10`) | — |
 | offence scores | `set`/`get` with TTL | read-modify-write races are acceptable (a score is approximate); no gap |
 | set-if-absent, compare-and-set | not found | GCRA (only if the throttle foundation lacks a sliding algorithm, layers.md L9.2) |
@@ -213,16 +211,15 @@ L11), `hybrid` for the global per-IP limit, `local` in (a).
 ### 3.3 Bans and scores [D]
 
 - **Bans**: the durable record (with history) is in the security store
-  (storage.md §1); the hot store holds the authoritative active set (`ban:<scope>:<subject>`
-  entries with TTL). Every EP keeps a local copy (exact map + CIDR trie,
-  layers.md L4) loaded at start and kept current by the **ban stream**: in
-  (a) in process; in (b) bun-cache's bus message ("bans changed since
-  version v") followed by a delta read (`bans:log` entries since v); in (c)
-  the CP's `bans` channel carrying the records themselves, signed, with a
-  `{ epoch, seq }` cursor for resume (the live-invalidation pattern,
+  (storage.md §1); the hot store holds the authoritative active set
+  (`ban:<scope>:<subject>` entries with TTL). Every EP keeps a local copy
+  (exact map + CIDR trie, layers.md L4) loaded at start and kept current by the
+  **ban stream**: in (a) in process; in (b) bun-cache's bus message ("bans
+  changed since version v") followed by a delta read (`bans:log` entries since
+  v); in (c) the CP's `bans` channel carrying the records themselves, signed,
+  with a `{ epoch, seq }` cursor for resume (the live-invalidation pattern,
   `bun-common/lib/live/server.ts:498`) [S]. A gap triggers a full reload, and
-  every EP reconciles the full set every 60 s anyway (ConcaveHR's minute
-  republish, write-up §2.3).
+  every EP reconciles the full set every 60 s anyway.
 - **Offence scores** are stored as `{ score, updatedAt }` and decayed on
   read; writes are `shared` for profiled routes and `hybrid` otherwise.
 - **Reputation across services** (an IP banned by service A is challenged by

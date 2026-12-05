@@ -99,12 +99,12 @@ function moduleOf(
  * global guard for the route stage, and the response stage (security
  * headers, stack-trace scrubbing, outcomes). Global by default.
  *
- * When the application bootstraps, the boot self-test sends one marked
- * request through the adapter and checks that `SecurityGuard` is installed
- * (as a global guard, or with `@UseGuards()` on a controller or route), and
- * throws a `ConfigError` when either fails, so an application whose defence
- * is not in the pipeline fails at start-up (ConcaveHR's pay-api ran
- * unthrottled because a pipe was registered as its `APP_GUARD`).
+ * When the application bootstraps, the boot self-test sends one marked request
+ * through the adapter and checks that `SecurityGuard` is installed (as a
+ * global guard, or with `@UseGuards()` on a controller or route), and throws a
+ * `ConfigError` when either fails, so an application whose defence is not in
+ * the pipeline fails at start-up rather than run undefended (a pipe registered
+ * as the `APP_GUARD` raises no error).
  *
  * @example
  * ```ts

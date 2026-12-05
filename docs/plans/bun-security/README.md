@@ -9,19 +9,12 @@ a plain `Bun.serve`; a **control plane** that configures it across one
 service, several services on one system, or services across several
 systems; and a management UI with a live **analytics page**, the
 **`/security`** entry of **`@kingsleyweb/bun-ui`** (the user's decision of
-2026-11-08, [`bun-ui`](../bun-ui/README.md)). The user asked, on 2026-11-07:
-
-> "Due to some bad actors attempting to attack concavehr, we had to implement
-> a robust defence. ... have an agent draft out a robust plan to make it a
-> plugin both for the api and to have a robust management ui to configure the
-> defence layer across multiple services in different systems or multiple
-> services in the same system or single service. There should also be an
-> analytic page with different components that is properly paginated if it is
-> a list, with live update showing the activity. I want this as a separate
-> package probably under bun-security to ensure bad actors have no access to
-> critical web servers. You can recommend more secure measures to be added in
-> the plan, and other packages in the mono repo can be used to achieve the
-> package's intended result."
+2026-11-08, [`bun-ui`](../bun-ui/README.md)). The request, of
+2026-11-07: the defence as a plugin for an API; a management UI that configures
+it for one service, several services on one system, or services across systems;
+a live analytics page whose lists are paginated; a package of its own, so that
+an attacker never reaches a critical web server; and recommendations for further
+measures, built on the repository's other packages where they fit.
 
 **Status: approved by the user on 2026-11-07, every open question (§16) answered with its recommendation as written. M1 started on 2026-11-15 with the user's go-ahead: PR-S1 (package and core) is built, not yet merged ([Status](#status-2026-11-16)).** The foundations it builds on are trustProxy (merged, #653) and the throttle (merged as three PRs, T1 #654, T2 #655 and T3 #656). **Changed on 2026-11-08:** the management UI is no longer a package of its own, `@kingsleyweb/bun-security-ui`, but the `/security` entry (with `/security/browser`) of `@kingsleyweb/bun-ui`, because the user decided that every bun-node UI lives in one package ([`bun-ui`](../bun-ui/README.md), approved 2026-11-08; its §7 lists every edit made here). No security decision changed; PR-U1 drops to ~4 d and the optional shared-module PR (Q14) becomes bun-ui's BU-4. **Added on 2026-11-10, at the user's request:** a verified-crawler allowance ([`layers.md` L3.2](layers.md#l32-verified-crawlers-let-search-engines-index-the-site-d-v)), so that path scanning by search-engine crawlers is not blocked and their index of a service keeps building. It is a new PR, PR-S12 (~2.5 d), with three new questions, Q29 to Q31 (§16), answered the same day with their recommendations.
 
@@ -36,10 +29,10 @@ rule: no benchmarks or speed comparisons without the user's yes).
 | Part | State |
 |---|---|
 | This plan and its sub-plans | **approved** by the user on 2026-11-07 (above) |
-| M1, the engine | **started 2026-11-15** at the user's go-ahead. **PR-S1 merged** (#789, 2026-11-16): `packages/bun-security` with the packaging recipe, the policy format (`compilePolicy`, `securityPolicySchema`, explicit units), the engine (`createSecurity`: `evaluate`, `explain`, `load`, `status`, `close`), L2 on the trust-proxy foundation with service identity and the L2.5 trust check, L3 lists (CIDR trie, the `internal` list, allow guards), memory state, and `./serve` (`withSecurity`, `hardenServe`). **PR-S2 merged** (#793, 2026-11-16): the policy format's `version`, L9 limits on the throttle foundation (policy-driven, composite keys, several per route, `throttled` events, dry run), counted rules, L1 per-IP concurrency and the in-flight cap, L14 outcome signals (`complete`, `signal`). **PR-S3 merged** (#796, 2026-11-16): L4 bans (manual `ban`/`unban`/`bans`, merge rules, the `maxActive` bound with /24 and /48 widening), the offence score and escalation ladder, L6 (the canonical path in `facts.path`, the shape refusals, the duplicate-`Host` refusal), L8 (honeypot routes, canary credentials, trap fields), and the `policy.newer` issue code. **PR-S5 built** on `feat/bun-security-s5` (2026-11-16), not yet merged: `./http` (`installSecurity` on P2's hooks with the boot self-test, the route stage `securityMiddleware`, `securityProfile`, router-not-found marking, L13 `securityHeaders`, `csrf` and stack-trace scrubbing) and two-stage evaluation (`evaluate(facts, { stage })`) across S2's and S3's layers. **PR-S6 built** on `feat/bun-security-s6` (2026-11-16), not yet merged: bun-nest's `./security` (`SecurityModule.forRoot`/`forRootAsync`, `SecurityGuard` as `APP_GUARD` with declared dependencies, `@SecurityProfile`, `@SkipSecurity`, `@InjectSecurity`, the boot self-test, a cold-boot test) on a new `addBeforeReadHook` on bun-nest's adapter. **PR-S8 built** on `feat/bun-security-s8` (2026-11-16), not yet merged: L7 request rules (`requestRules`: the rule language, safe matchers, the glob matcher, the regex validator with T-L7-1's step-count proof, the managed probe set, staged early or route, hits feeding `pattern.hit`/`probe.hit` (since PR-T2 `rule.hit`/`probe.hit`) and the ladder, a verified-crawler hook for PR-S12). **PR-S4 built** on `feat/bun-security-s4` (2026-11-16), not merged: `./stores` over bun-cache (`cacheStore`, `hybridThrottleStore`), limits' and counted rules' `state` (`local`/`shared`/`hybrid`) and `onStoreError` (`local` at the local share, `open`, `closed`), the ban stream (a log over the store, the bus's nudge, a 5 s poll, the 60 s reconcile, a snapshot), offence scores and the ladder's history synced, distinct counts over `pfAdd`/`pfCount` (for PR-S7), WebSocket message limits (`messages`, `socket()`, `./http`'s `securityWebSocket`), and the limits counted through the throttle's `count()`/`peekCount()` (#791). **PR-S9 built** on `feat/bun-security-s9` (2026-11-16), not yet merged: L10 challenges (`./challenge`: `challenges()` with clearance cookies and header tokens, the ALTCHA-compatible `powChallenge`, `turnstile`, `hcaptcha`, the challenge page under a strict CSP), every `challenge` action made real in its own stage with the fall-back to `block` kept for an engine without a flow, and L10.1 bot signals (`botSignals`). **PR-S7 built** on `feat/bun-security-s7` (2026-11-16), not merged: L11's sensitive endpoints (route profiles `login`, `mfa`, `otp`, `reset`, `signup` scoping rules; the attempted `username` and `destination` keyed by HMAC under `createSecurity`'s `secret`; the login defences: progressive delay, challenge, soft lock, device cookies, distinct usernames per address and addresses per username over the S4 distinct counts, `risky-success`, outcome inference; `uniformAuthResponse()`; identifier patterns and `security.check()` with the breached-password hook) and the **presets** (`per-ip` and `per-user` on, enforced; the profiles' rules on, on their routes; `not_found_per_minute` off), overridable by id. **PR-S10 built** on `feat/bun-security-s10` (2026-11-16), not yet merged: L5 IP intelligence (`./intel`: our own MMDB reader `openMmdb`, `ipIntel` with country and ASN from operator-supplied databases, range feeds as classes with the refresh job, minimum entry counts and the last good copy kept), `country`/`asn` list entries, `country`/`asn`/`class` request-rule conditions and `botSignals.classes`. **PR-S12 built** on `feat/bun-security-s12` (2026-11-16), not yet merged: L3.2 verified crawlers (the registry, `ranges` and forward-confirmed `rdns` verification with its cache and bounds, the `crawlers` option and its nine exemptions, the crawler limit, `crawler.spoofed`, the conflict check, `crawlerFeeds()` in `./intel`), S8's crawler hook filled, and the managed probe set and `not_found_per_minute` on by default in dry run. **PR-S11 built** on `feat/bun-security-s11` (2026-11-16), not yet merged: L12 v1 (API keys keyed by HMAC, per-key and per-plan limits, the new-ASN and many-addresses anomalies on S4's shared state and S10's intel, `onKeyCompromised`, `revokeApiKey()`). **PR-T2 built** on `feat/bun-security-t2` (2026-11-16), not yet merged: `./testing`'s attack simulators (§11.2) and the runner, and end-to-end attack tests (`__tests__/attacks/`) against ConcaveHR's request path (§12) on `installSecurity`, closing T-L13-1 and T-INT-1 end to end. **The global failure-rate rule merged** (#824, 2026-11-17): layers.md L11.2's global failure ratio, which T2's attack suite showed missing (a spray from a fresh address per attempt answered 60 of 60), as the `login.failure-rate` preset, on in dry run (§17.20). **The eviction wiring built** on `feat/bun-security-evictions` (2026-11-17), not yet merged: the default throttle store's drops at `maxKeys` (bun-common's `onEvict`, #821, `"cap"` only) counted in `status().state.evictions` and the `state.evictions` warning, and the failure-rate rule's example (§17.21). Every other PR of M1 not started |
+| M1, the engine | **started 2026-11-15** at the user's go-ahead. **PR-S1 merged** (#789, 2026-11-16): `packages/bun-security` with the packaging recipe, the policy format (`compilePolicy`, `securityPolicySchema`, explicit units), the engine (`createSecurity`: `evaluate`, `explain`, `load`, `status`, `close`), L2 on the trust-proxy foundation with service identity and the L2.5 trust check, L3 lists (CIDR trie, the `internal` list, allow guards), memory state, and `./serve` (`withSecurity`, `hardenServe`). **PR-S2 merged** (#793, 2026-11-16): the policy format's `version`, L9 limits on the throttle foundation (policy-driven, composite keys, several per route, `throttled` events, dry run), counted rules, L1 per-IP concurrency and the in-flight cap, L14 outcome signals (`complete`, `signal`). **PR-S3 merged** (#796, 2026-11-16): L4 bans (manual `ban`/`unban`/`bans`, merge rules, the `maxActive` bound with /24 and /48 widening), the offence score and escalation ladder, L6 (the canonical path in `facts.path`, the shape refusals, the duplicate-`Host` refusal), L8 (honeypot routes, canary credentials, trap fields), and the `policy.newer` issue code. **PR-S5 built** on `feat/bun-security-s5` (2026-11-16), not yet merged: `./http` (`installSecurity` on P2's hooks with the boot self-test, the route stage `securityMiddleware`, `securityProfile`, router-not-found marking, L13 `securityHeaders`, `csrf` and stack-trace scrubbing) and two-stage evaluation (`evaluate(facts, { stage })`) across S2's and S3's layers. **PR-S6 built** on `feat/bun-security-s6` (2026-11-16), not yet merged: bun-nest's `./security` (`SecurityModule.forRoot`/`forRootAsync`, `SecurityGuard` as `APP_GUARD` with declared dependencies, `@SecurityProfile`, `@SkipSecurity`, `@InjectSecurity`, the boot self-test, a cold-boot test) on a new `addBeforeReadHook` on bun-nest's adapter. **PR-S8 built** on `feat/bun-security-s8` (2026-11-16), not yet merged: L7 request rules (`requestRules`: the rule language, safe matchers, the glob matcher, the regex validator with T-L7-1's step-count proof, the managed probe set, staged early or route, hits feeding `pattern.hit`/`probe.hit` (since PR-T2 `rule.hit`/`probe.hit`) and the ladder, a verified-crawler hook for PR-S12). **PR-S4 built** on `feat/bun-security-s4` (2026-11-16), not merged: `./stores` over bun-cache (`cacheStore`, `hybridThrottleStore`), limits' and counted rules' `state` (`local`/`shared`/`hybrid`) and `onStoreError` (`local` at the local share, `open`, `closed`), the ban stream (a log over the store, the bus's nudge, a 5 s poll, the 60 s reconcile, a snapshot), offence scores and the ladder's history synced, distinct counts over `pfAdd`/`pfCount` (for PR-S7), WebSocket message limits (`messages`, `socket()`, `./http`'s `securityWebSocket`), and the limits counted through the throttle's `count()`/`peekCount()` (#791). **PR-S9 built** on `feat/bun-security-s9` (2026-11-16), not yet merged: L10 challenges (`./challenge`: `challenges()` with clearance cookies and header tokens, the ALTCHA-compatible `powChallenge`, `turnstile`, `hcaptcha`, the challenge page under a strict CSP), every `challenge` action made real in its own stage with the fall-back to `block` kept for an engine without a flow, and L10.1 bot signals (`botSignals`). **PR-S7 built** on `feat/bun-security-s7` (2026-11-16), not merged: L11's sensitive endpoints (route profiles `login`, `mfa`, `otp`, `reset`, `signup` scoping rules; the attempted `username` and `destination` keyed by HMAC under `createSecurity`'s `secret`; the login defences: progressive delay, challenge, soft lock, device cookies, distinct usernames per address and addresses per username over the S4 distinct counts, `risky-success`, outcome inference; `uniformAuthResponse()`; identifier patterns and `security.check()` with the breached-password hook) and the **presets** (`per-ip` and `per-user` on, enforced; the profiles' rules on, on their routes; `not_found_per_minute` off), overridable by id. **PR-S10 built** on `feat/bun-security-s10` (2026-11-16), not yet merged: L5 IP intelligence (`./intel`: our own MMDB reader `openMmdb`, `ipIntel` with country and ASN from operator-supplied databases, range feeds as classes with the refresh job, minimum entry counts and the last good copy kept), `country`/`asn` list entries, `country`/`asn`/`class` request-rule conditions and `botSignals.classes`. **PR-S12 built** on `feat/bun-security-s12` (2026-11-16), not yet merged: L3.2 verified crawlers (the registry, `ranges` and forward-confirmed `rdns` verification with its cache and bounds, the `crawlers` option and its nine exemptions, the crawler limit, `crawler.spoofed`, the conflict check, `crawlerFeeds()` in `./intel`), S8's crawler hook filled, and the managed probe set and `not_found_per_minute` on by default in dry run. **PR-S11 built** on `feat/bun-security-s11` (2026-11-16), not yet merged: L12 v1 (API keys keyed by HMAC, per-key and per-plan limits, the new-ASN and many-addresses anomalies on S4's shared state and S10's intel, `onKeyCompromised`, `revokeApiKey()`). **PR-T2 built** on `feat/bun-security-t2` (2026-11-16), not yet merged: `./testing`'s attack simulators (§11.2) and the runner, and end-to-end attack tests (`__tests__/attacks/`) against a realistic request path on `installSecurity`, closing T-L13-1 and T-INT-1 end to end. **The global failure-rate rule merged** (#824, 2026-11-17): layers.md L11.2's global failure ratio, which T2's attack suite showed missing (a spray from a fresh address per attempt answered 60 of 60), as the `login.failure-rate` preset, on in dry run (§17.20). **The eviction wiring built** on `feat/bun-security-evictions` (2026-11-17), not yet merged: the default throttle store's drops at `maxKeys` (bun-common's `onEvict`, #821, `"cap"` only) counted in `status().state.evictions` and the `state.evictions` warning, and the failure-rate rule's example (§17.21). Every other PR of M1 not started |
 | M2, the control plane | **started 2026-11-17** (the user: M2 and M3 finished before anything is published). **PR-CP2 merged** (#828, 2026-11-17): `./control` (`createSecurityApi`, `secureAdmin`) with services, groups, service identities, drafts, versions and inheritance with locked items, Ed25519-signed bundles (`verifyBundle` in `.`), dangerous-change confirmation and two-person approvals, step-up, the built-in RBAC, CSRF, the live stream and the OpenAPI and AsyncAPI documents; `./control/contract`, browser-safe; bundles in the store (§17.22). **PR-CP3 built** on `feat/bun-security-cp3` (2026-11-17), not yet merged: the audit log (a hash chain over every change, recorded intent first; Ed25519 checkpoints under a key of its own, in the store and in file, webhook or callback sinks; `verifyAudit()` naming where the chain broke, and reconciling an intent with no done; `/audit` routes, export, `purgeAudit`), its records in the store (memory, SQLite, Postgres under D2's lock), break-glass (Q11) and `onAlert` (§17.24) **PR-CP1 merged** (#837, 2026-11-17): the store's analytics operations on memory, SQLite and Postgres (events, counters, series, top-K, rollups with watermarks and carried-up late rows, bounded retention deletes), `./analytics` (the recorder's minute counters, exact refusals and top-K; the event ring with the user's caps; the redaction module; `analyticsHook`; rollups and retention), and `POST /agent/events` on `createSecurityApi` (§17.26); the agent's batcher is PR-CP4's **PR-CP4 built** on `feat/bun-security-cp4` (2026-11-17), not yet merged: the agent (`./agent`: `connectAgent`, the last known good, signed pulls of bundles and ban batches, artefacts, heartbeats, the nudge, the event batcher behind CP1's contract), agent keys with rotation and revocation, the `/agent/*` routes, bans in the store and their routes (§17.27) **PR-T1 built** on `feat/bun-security-t1` (2026-11-17), not yet merged: the topology suites (§11.4) with real processes: (b) on SQLite, Redis and Postgres (Postgres gains the limits, the store stopping behind a proxy, T-L11-1 and a T2-simulator-driven T-L11-1); (c) two control-plane instances on Postgres and four agents in their own processes (a publish and the cross-instance nudge through `store.subscribe`, bans and lifts within their bound, one audit line under concurrent writes, the shared break-glass lockout, event batches stored once, an instance dying mid-publish with no fork, an agent on its last known good with every instance down). Two findings, each a test marked `failing` until fixed: concurrent writes through two instances get some changes refused (`503 audit_unavailable`) and some dones lost, as the audit append's compare-and-set on the head loses three times running; and a publish cut off between its version and its bundles leaves the services on the previous bundle until the next change. A third, in the agent, is fixed here: `close()` returned while a pull was in flight, so the last known good could miss the bundle the agent had just loaded (a restart then came back on an older one); it now waits for the work it started. **PR-CP5 built** on `feat/bun-security-cp5` (2026-11-17), not yet merged: the live hub (`/live` as SSE and a WebSocket channel; topics `overview`, `events`, `bans`, `policy`, `approvals` per scope with descendants; per-second overview deltas, a 20-a-second feed with counted overflow, a 1 MiB back-pressure `gap`, resume from a 1,000-message ring; 5 connections an operator, 10 topics a connection; access re-checked on role changes), the analytics reads (`/analytics/series`, `/top`, `/events`, `/events/:id`, `/bans`), the viewer and analyst views of an event, and CP4's live hooks wired (§17.30). **PR-CP6 built** on `feat/bun-security-cp6` (2026-11-17), not yet merged: alerts (§9.3) — rules in the store (threshold, per group and by prefix, rate, a baseline anomaly, a ban storm, a silent agent, an agent's warning) evaluated every minute, the presets §9.3 lists, the control plane's own alerts routed by kind; a signed webhook, Slack-compatible and email (a host hook) channels; per-channel limits and 15-minute digests; delivery in process (bounded, drops counted) or on a bun-jobs queue, 6 tries from 30 s to 1 h with jitter, then a dead letter; `/alerts/*` under `alerts:read` and `alerts:write`; write-only channel secrets and URLs; a 30-day delivery log; the enforcement point's warnings in its heartbeat (§17.33). **PR-CP7 built** on `feat/bun-security-cp7` (2026-11-17), not yet merged, the last M2 PR: `POST /rules/test` (a described request through a service's effective policy, or a scope's draft in its place, on a throwaway engine that reads the active bans for its subjects and writes nothing; assumed limit counts and score) and `POST /policies/:scope/impact` (a draft against its published policy over up to 7 days, 50,000 events and 10 s of stored events, every rule labelled `exact`, `partial` or `not-evaluated`, redacted per event); `rules:test` for analysts; rate-limited per operator across instances (§17.35). **PR-AN built** on `feat/bun-security-analytics-data` (2026-11-17), not yet merged, the analytics data U2 needs: challenge and sign-in outcomes, distinct usernames per address, identifier-pattern hits and their addresses, an hour tier of exact refusals per subject, each event's offence score, a series grouped by service, a distinct count, the highest scores, intel status in the heartbeat, and false-positive flags (§17.38). **PR-AN2 built** on `feat/bun-security-policy-ui-data` (2026-11-18), not yet merged, the data U4's policy screens need: the policy's JSON Schema as the OpenAPI `SecurityPolicy` component, a `locked` map on the effective policies, crawler conflicts in the heartbeat, per-crawler counters and the `sustained` alert with its `crawlerLimited` preset (§17.41) |
 | M3, the UI | **started 2026-11-17**: PR-U1 (the entry and shell) merged (#851; names and decisions in §17.34); PR-U3 (bans, lists and events) built, not yet merged (§17.37, awaiting approval). **PR-U2 built** on `feat/bun-security-u2` (2026-11-18), not yet merged: the analytics page in place of U1's Overview, every ui.md §7 panel but the events list (U3's) and crawlers (U4's), as accessible SVG charts and tables over CP5's and PR-AN's reads and the live stream, the range model, picker and charts in the kit (§17.36). **PR-U4 built** on `feat/bun-security-u4` (2026-11-18), not yet merged: the services list (with its agents, traffic and mode), a service's form and the groups tree; the policy editor per scope (a tab per layer, each field's origin and locks, Override and Reset to inherited, generated, hand-built and JSON forms, the draft, its changes and the publish dialog with the agents' crawler conflicts), the crawler allowance's tab and series, and the versions with any two compared and rollback; the Top offenders panel no longer overflows (§17.40). **PR-U4F built** on `feat/bun-security-u4-followups` (2026-11-18), not yet merged: a draft's effect on each service under its scope (`GET /policies/:scope/draft/effect`, in the draft's changes) and spoofed claimants per claimed crawler (§17.43). **PR-X2 built** on `feat/bun-security-x2` (2026-11-18), not yet merged: the playground's security demo, `mountSecurityDemo`, with its attacker loop (§17.45) |
-| ConcaveHR's write-up of its defence | **folded in** (§12, received 2026-11-07): every layer mapped, its lessons carried into the design and §14 |
+| Lessons from running such a defence | **folded in** (§12): carried into the design and §14 |
 | Foundations built beside this plan (§2.6) | the **trust-proxy client IP**, merged 2026-11-07, #653, and the **throttle plugin**, merged 2026-11-08 as T1 #654, T2 #655 and T3 #656 (follow-ups #669, #670, #672, #673, #675, #703), both requested by the user. bun-security builds on them (§20 lists what it needs from them) |
 | Storage drivers for durable state ([`storage.md`](storage.md)) | added 2026-11-07 at the user's request. **PR-D0a merged** (#816, 2026-11-16): `@kingsleyweb/bun-sql`; D0 split into D0a, D0b and D0c (§15.1a, §17.16), D0b and D0c deferred. **PR-D1 merged** (#818, 2026-11-16): `./store` (the driver interface with revisions, policy versions and the change feed; `memoryStore`, `sqliteStore` on bun-sql, the read-only `policyFile`), `./testing` (`runSecurityStoreConformance`, `faultyStore`), and `createSecurity({ policy: { store } })` following a stored policy with a last known good (§17.18). **PR-D2 merged** (#829, 2026-11-17): `postgresStore` on D1's SQL core, its feed pushed by `LISTEN`/`NOTIFY` (polling while `LISTEN` cannot be set up), writers serialised by a transaction-scoped advisory lock so the change sequence commits in order (§17.23). **PR-D3 built** on `feat/bun-security-d3` (2026-11-17), not yet merged: bun-cache's `./encryption` (its envelope for one value: `sealField`, `openField`, `fieldKeyRing`, `fieldKeyId`, under labels of its own), and bun-security's `./sealing` (`sealedFields`, a `StoreCodec` sealing named fields bound to their table, kind, id, version and path, with key rotation, and `resealStore`), with the default sealed fields of §17.25 |
 | Prerequisites in other packages (§15.1) | **PR-P2 merged** (#794, 2026-11-16): bun-common's adapter gains `addBeforeReadHook` (before `BunRequest.init`: no body, cookie or query read; answer, drop or hold) and `addBeforeWriteHook` (every response before it is written, phases `early`, `response`, `error`). **PR-P3 built** on `feat/bun-security-p3` (2026-11-16), not yet merged: bun-cache distinct counts (`pfAdd`/`pfCount`, capability `distinctCount`) on memory, file, SQLite, Postgres, MySQL, MariaDB, Redis (native) and MongoDB, timed by the store's clock, with conformance cases; no `gcra` op (the throttle foundation already ships GCRA). **PR-P4 built** on `feat/bun-security-p4` (2026-11-16), not yet merged: bun-jobs' HMAC envelope and nonce-store interface moved to bun-common's browser-safe `./envelope` (`envelopeCodec` binds a package's own `ConfigError` and header names), re-exported by bun-jobs unchanged, with a wire-compatibility test against envelopes the old code signed |
@@ -60,8 +53,8 @@ rule: no benchmarks or speed comparisons without the user's yes).
 9. [Observability and alerting](#9-observability-and-alerting)
 10. [Performance budgets (targets, unmeasured)](#10-performance-budgets-targets-unmeasured)
 11. [Testing strategy](#11-testing-strategy)
-12. [ConcaveHR's defence, mapped](#12-concavehrs-defence-mapped)
-13. [Measures recommended beyond ConcaveHR's](#13-measures-recommended-beyond-concavehrs)
+12. [Lessons carried into the design](#12-lessons-carried-into-the-design)
+13. [Measures recommended beyond the basics](#13-measures-recommended-beyond-the-basics)
 14. [Risks](#14-risks)
 15. [PR slicing, effort and the v1 cut](#15-pr-slicing-effort-and-the-v1-cut)
 16. [Open questions for the user](#16-open-questions-for-the-user)
@@ -159,10 +152,10 @@ over a typed channel with SSE fallback, coalesced and resumable.
 |---|---|---|
 | D1 | **The engine package and a UI entry**: `@kingsleyweb/bun-security` (engine, adapters, control plane, agent) and the management UI as `@kingsleyweb/bun-ui/security` (with `/security/browser`), bun-security an optional peer of that entry only ([`bun-ui`](../bun-ui/README.md); the user's decision of 2026-11-08). bun-nest's integration is a `./security` subpath **in bun-nest**, bun-security an optional peer | the protected services never install the UI's React bundle or its build **through bun-security**, which never depends on bun-ui; bun-nest already hosts `./cache` and `./jobs` this way (`bun-nest/package.json` exports) [S]. ui.md §1 |
 | D2 | **The engine decides locally**: policy from a bundle in memory, bans and lists as in-memory structures, at most **one** store round trip per request (shared limits pipelined) and zero for bans | a defence that waits on the network for every request is a new single point of failure and a latency tax. topologies.md §3, §7 |
-| D3 | **The control plane never runs on a protected service's public listener**: a second listener on loopback or an admin interface in (a), its own process on an admin network in (b) and (c); agents only pull | the user's "bad actors have no access to critical web servers". control-plane.md §1 |
-| D4 | **Client identity is the trust-proxy foundation's `req.ip`** (Express's `trust proxy`, off by default, presets only through a trusted chain) [F]; bun-security keys IPv6 by /64, adds **service identity** (a verified service credential, never an address) and detects a wrong trust configuration | a default `Bun.serve` listener reports IPv4 clients as `::ffff:a.b.c.d` [M]; bun-common's `req.ips` reads `X-Forwarded-For` unconditionally today (`bun-common/lib/BunRequest.ts:5372`) [S]; ConcaveHR blocked its own service by address and keyed on the wrong hop (write-up §6, §8). layers.md L2 |
+| D3 | **The control plane never runs on a protected service's public listener**: a second listener on loopback or an admin interface in (a), its own process on an admin network in (b) and (c); agents only pull | an attacker must never reach a critical web server. control-plane.md §1 |
+| D4 | **Client identity is the trust-proxy foundation's `req.ip`** (Express's `trust proxy`, off by default, presets only through a trusted chain) [F]; bun-security keys IPv6 by /64, adds **service identity** (a verified service credential, never an address) and detects a wrong trust configuration | a default `Bun.serve` listener reports IPv4 clients as `::ffff:a.b.c.d` [M]; bun-common's `req.ips` reads `X-Forwarded-For` unconditionally today (`bun-common/lib/BunRequest.ts:5372`) [S]; a defence that knows siblings only by address can block its own services, and one that reads the wrong hop keys on the wrong client. layers.md L2 |
 | D5 | **Policy is data** (JSON validated by Standard Schemas, compiled per service), never user code; hooks only for what only the app knows (`identify`, `signal`, challenge providers, step-up) | it can be signed, diffed, versioned, rolled back, tested in the UI and validated before it runs |
-| D6 | **Rate limiting is the throttle foundation's** (`throttle()`, `ThrottleStore`, `cacheThrottleStore`) [F]; bun-security drives it from policy (keys, several limits per route, run-time updates, dry run), turns 429s into events, and adds `local`/`shared`/`hybrid` modes as stores, WebSocket message limits and HLL distinct counts | no second limiter API; ConcaveHR's per-instance throttler and its unit bug (write-up §4, §8) are fixed once, in the foundation. layers.md L9, topologies.md §3 |
+| D6 | **Rate limiting is the throttle foundation's** (`throttle()`, `ThrottleStore`, `cacheThrottleStore`) [F]; bun-security drives it from policy (keys, several limits per route, run-time updates, dry run), turns 429s into events, and adds `local`/`shared`/`hybrid` modes as stores, WebSocket message limits and HLL distinct counts | no second limiter API; shared counters and explicit units are solved once, in the foundation. layers.md L9, topologies.md §3 |
 | D7 | **Degrade to local by default** (`onStoreError: "local"`), `open` and `closed` per rule | fail-open hands an attacker a switch; fail-closed turns a Redis blip into an outage. topologies.md §6 |
 | D8 | **Configuration is pulled with `ETag`, nudged by push, versioned monotonically, signed with Ed25519, cached on disk as last known good**; rollback is a new, higher version | Bun has Ed25519 in `crypto.subtle` and `node:crypto` [M]; a replayed old bundle is refused. control-plane.md §3 |
 | D9 | **Every rule has a dry run** (`log` with `wouldHaveBeen`), new rules start in it, and the UI estimates a draft's impact on recorded traffic | enforcing an untested rule in an attack is how defences cause outages. layers.md §0.4, ui.md §4.4 |
@@ -179,9 +172,9 @@ over a typed channel with SSE fallback, coalesced and resumable.
 | D20 | **Analytics from per-minute counters shipped by each EP, plus sampled events**; hourly and daily rollups by a bun-jobs schedule; retention tiers | exact charts even when events are sampled; bun-jobs' metrics use the same bucket model (`bun-jobs/lib/drivers/metrics.ts:1-30`) [S]. §8 |
 | D21 | **Every bound is explicit** (keys, bans, events, delays, logs, rules, bundle size) | the defence must not become the attack (control-plane.md §9) |
 | D22 | **Durable state goes through pluggable security-store drivers** (memory, SQLite, Postgres in v1; MySQL/MariaDB, Redis, MongoDB later) with optimistic concurrency, keyset cursors, a change feed, bun-jobs-style `syncSchema`, field encryption from bun-cache, and a conformance kit; built on a **shared SQL module** extracted from bun-jobs and bun-cache | the user's request; two SQL layers with two schema-sync shapes already exist (`bun-jobs/lib/drivers/schemaSync.ts:12`, `bun-cache/lib/core/types.ts:124`) [S]. storage.md |
-| D23 | **Counted rules ("N events in W s per key → ban B") are first-class**, with per-group and per-service overrides, beside the offence score and the escalation ladder | ConcaveHR ran on seven of them and operators read them at a glance (write-up §2.3); layers.md §0.2 |
-| D24 | **Checks run where data is created, not only on routes**: `security.check(req, kind, value)` from services, the route profile as a convenience | ConcaveHR's actor returned through team invites, a path no auth route guarded (write-up §1, §8). layers.md L11.7 |
-| D25 | **The integration asserts itself at boot**: each adapter's install sends a socket-free self-test request through `fetch()` and fails start-up if the engine did not see it | ConcaveHR's pay-api ran with no throttling because a pipe was registered as the guard (write-up §8). §3.3 |
+| D23 | **Counted rules ("N events in W s per key → ban B") are first-class**, with per-group and per-service overrides, beside the offence score and the escalation ladder | operators read them at a glance; layers.md §0.2 |
+| D24 | **Checks run where data is created, not only on routes**: `security.check(req, kind, value)` from services, the route profile as a convenience | a record can be created by a path no auth route guards (an invite, a job). layers.md L11.7 |
+| D25 | **The integration asserts itself at boot**: each adapter's install sends a socket-free self-test request through `fetch()` and fails start-up if the engine did not see it | a guard that is registered wrongly raises no error and protects nothing. §3.3 |
 
 ### 1.3 What it costs
 
@@ -203,12 +196,11 @@ Focused days for someone who knows the code; §15 has the order.
 v1 is three milestones, each usable on its own (§15.6):
 
 - **M1, the engine** (~58.5 d with the prerequisites, the SQLite store and
-  examples): topologies (a) and (b) with a policy file or a SQLite store,
-  every v1 layer of [`layers.md` §15](layers.md#15-what-is-v1-and-what-is-later),
-  bun-common, `Bun.serve` and bun-nest adapters, shared state on Redis and
-  SQL. **ConcaveHR could adopt it here**: everything its three APIs do on the
-  request path maps onto M1 (§12); its admin API and insights page map onto
-  M2 and M3.
+  examples): topologies (a) and (b) with a policy file or a SQLite store, every
+  v1 layer of [`layers.md` §15](layers.md#15-what-is-v1-and-what-is-later),
+  bun-common, `Bun.serve` and bun-nest adapters, shared state on Redis and SQL.
+  A service can adopt the whole request path here; the admin API and the
+  insights page come with M2 and M3.
 - **M2, the control plane** (~32 d): the Postgres store, services and
   groups, inheritance, signed bundles, agents, topology (c), RBAC, step-up,
   approvals, audit, analytics ingestion and rollups, live hub, alerts.
@@ -246,7 +238,7 @@ A survey of the packages the plan builds on, at `36be4163`.
 | Need | What exists [S] | Missing |
 |---|---|---|
 | drivers | memory, file, sqlite, postgres, mysql, mariadb, redis, mongo, s3, azureBlob, cloudflareKv, cloudflareD1, `redundant()` (`lib/index.ts:68-112`) | — |
-| atomic counters | `cache.increment(key, by, { ttl })`; expiry set at creation, a fixed window (`core/types.ts:233-242`, `:1079`); Redis by Lua (`drivers/redis.ts:487-505`), SQLite `RETURNING` upsert (`sqlite.ts:307`), Postgres, MySQL, Mongo `$inc`; never evicted by `maxEntries` (`drivers/entry-cap.ts:10`) | enough for counted rules (ConcaveHR's `INCR`+`EXPIRE NX`); **HyperLogLog** missing, CAS and set-if-absent missing (GCRA needs them, only if the throttle foundation lacks a sliding algorithm); the Redis counter uses the client's clock (`redis.ts:1236`) → **PR-P3** |
+| atomic counters | `cache.increment(key, by, { ttl })`; expiry set at creation, a fixed window (`core/types.ts:233-242`, `:1079`); Redis by Lua (`drivers/redis.ts:487-505`), SQLite `RETURNING` upsert (`sqlite.ts:307`), Postgres, MySQL, Mongo `$inc`; never evicted by `maxEntries` (`drivers/entry-cap.ts:10`) | enough for counted rules (`INCR`+`EXPIRE NX`); **HyperLogLog** missing, CAS and set-if-absent missing (GCRA needs them, only if the throttle foundation lacks a sliding algorithm); the Redis counter uses the client's clock (`redis.ts:1236`) → **PR-P3** |
 | invalidation bus | `redisBus`, `pgBus`, polled buses; at-most-once with `onGap` (`core/types.ts:106-121`); measured Redis p50 0.043 ms, Postgres p50 0.137 ms (BC §4.2) | carries keys and tags, not values (enough for "reload bans since v") |
 | failure policy | reads miss, writes fall back, circuit breaker 5 failures / 30 s (`core/cache.ts:474-580`); **`increment` throws on failure** (`:3041-3082`); per-op `timeout` (`types.ts:1198`) | — (the engine decides per rule) |
 | encryption | AES-256-GCM envelope, keyed name hashing (`core/encrypt.ts`, `core/names.ts`), built | a public HMAC helper (internal only) |
@@ -387,8 +379,8 @@ app.post("/login", security.profile("login"), loginHandler);
   the adapter's socket-free `fetch()` (`BunHttpAdapter.ts:707`) [S], marked
   so the engine recognises it, and throws at start-up if the engine did not
   see it, or if the throttle foundation's middleware is configured and did not
-  run. ConcaveHR ran pay-api without throttling for an unknown time because a
-  validation pipe had been registered as its `APP_GUARD` (write-up §8).
+  run. A validation pipe registered as the `APP_GUARD`, for one, leaves a
+  service unthrottled with no error.
 
 ### 3.4 Plain `Bun.serve` [D]
 
@@ -420,9 +412,9 @@ every stage; outcome signals come from the returned `Response`.
   `@SkipThrottle()` [F]; `SecurityGuard` does not duplicate them.
 - **Declared dependencies and a boot self-test**: the guard is an
   `@Injectable()` with its constructor parameters declared explicitly (no
-  inherited constructor metadata: ConcaveHR's subclassed `ThrottlerGuard`
-  failed Nest's injection on the first boot after deploys, write-up §8), and
-  `onApplicationBootstrap` runs §3.3's self-test through the adapter.
+  inherited constructor metadata, with which a subclassed guard can fail Nest's
+  injection on a cold boot), and `onApplicationBootstrap` runs §3.3's self-test
+  through the adapter.
 - Runs in the Nest matrix (11.2.7 and 12-latest columns), including a cold
   boot test.
 
@@ -499,10 +491,9 @@ Specified in [`topologies.md`](topologies.md) and
 
 **Groups and inheritance**: built-in defaults ← global ← each ancestor
 group ← the service ← per-route overrides; items keyed by id; `locked` items
-cannot be overridden below; lists union (control-plane.md §2.2). ConcaveHR's
-"platform default plus per-service override" rules (write-up §2.3) are the
-two-level case; its write-up asks for a named scope of service, system or
-fleet (§8), which groups give.
+cannot be overridden below; lists union (control-plane.md §2.2). "Platform
+default plus per-service override" is the two-level case; groups give a named
+scope of service, system or fleet.
 
 **Storage** ([`storage.md`](storage.md)): durable state (policies,
 versions, bundles, bans and their history, audit, operators, service
@@ -571,21 +562,20 @@ IPinfo Lite: their credit lines) [V].
 |---|---|---|
 | **minute counters** | per (service, minute): requests by action; by (route, action); by (rule, action, dryRun); by (country, action); by (ASN, action) for the top 200 ASNs; status classes; decision latency histogram (fixed buckets); store errors; event drops | each EP, pre-aggregated, shipped every batch |
 | **top-K per minute** | the top 100 subjects per (service, metric) with counts, by the space-saving algorithm at each EP (bounded memory), merged at the CP | each EP |
-| **events** | one per non-allow decision (plus 0.1% of allows): time, service, route, action, rules hit, subject keys (IP, /64, user hash, key id), country, ASN, decision latency, and a **redacted request sample** | each EP, sampled at most 30 per subject per minute (ConcaveHR's budget) and capped per rule |
-| **exact refused counts** | per (subject, service, day): every refusal counted, sampled or not | each EP, in its minute counters (ConcaveHR's `blocked_request_daily`, write-up §4) |
+| **events** | one per non-allow decision (plus 0.1% of allows): time, service, route, action, rules hit, subject keys (IP, /64, user hash, key id), country, ASN, decision latency, and a **redacted request sample** | each EP, sampled at most 30 per subject per minute and capped per rule |
+| **exact refused counts** | per (subject, service, day): every refusal counted, sampled or not | each EP, in its minute counters |
 | **ban log** | created, extended, lifted, with source and rule | EPs and the CP |
 | **heartbeats** | per agent: bundle version, key id, ring drops, fallback mode, store health | agents |
 
-**Redaction** (ConcaveHR's rules, write-up §6, which made its "is this a
-false positive?" question quick to answer): lower-cased headers with
-credential headers (`authorization`, `cookie`, `set-cookie`, `x-api-key`,
-service tokens) replaced by `[redacted]`; the query and a JSON body with
-sensitive keys redacted (password, token, secret, signature, OTP, code,
-PIN, card and account numbers, national identifiers; the list is
-configurable per policy); everything capped (60 headers, 512 characters
-per value, a 4 KB body, a 1 KB query, nesting depth 5); the answer's status
-and a capped body. One redaction module, in the package, replaces
-ConcaveHR's per-repo copies (its "main maintenance risk", §8).
+**Redaction** (it leaves enough to answer "is this a false positive?" quickly):
+lower-cased headers with credential headers (`authorization`, `cookie`,
+`set-cookie`, `x-api-key`, service tokens) replaced by `[redacted]`; the query
+and a JSON body with sensitive keys redacted (password, token, secret,
+signature, OTP, code, PIN, card and account numbers, national identifiers; the
+list is configurable per policy); everything capped (60 headers, 512 characters
+per value, a 4 KB body, a 1 KB query, nesting depth 5); the answer's status and
+a capped body. One redaction module, in the package, saves every service
+keeping its own copy.
 
 ### 8.2 Where [D]
 
@@ -642,15 +632,14 @@ tables (PR-CP1), not measured.
 
 ### 9.1 Logs [D]
 
-Through bun-common's `Logger` (`LoggerLike` accepted, `resolveLogger`)
-[S]: one structured line per rule's first hit per subject per minute
+Through bun-common's `Logger` (`LoggerLike` accepted, `resolveLogger`) [S]: one
+structured line per rule's first hit per subject per minute
 (`security.decision` with `action`, `rule`, `subject`, `service`, `route`),
 store and CP errors, bundle loads (version, key id), signature failures. No
-secrets, no cookie or authorization values, user ids only as hashes unless
-the policy says otherwise; a 429 line names the route and the limit, never
-the address or the account (ConcaveHR's rule, write-up §2.2); a failure in
-the security path says what was kept ("store unreachable, kept 1,204 bans
-from 12:01").
+secrets, no cookie or authorization values, user ids only as hashes unless the
+policy says otherwise; a 429 line names the route and the limit, never the
+address or the account; a failure in the security path says what was kept
+("store unreachable, kept 1,204 bans from 12:01").
 
 ### 9.2 Metrics [D]
 
@@ -675,7 +664,7 @@ span (`security.action`, `security.rule`), not a span per rule.
 | block-rate spike (warning) | blocked share 3× its 7-day baseline at this hour, for 5 min |
 | credential stuffing (warning) | layers.md L11.2's global failure ratio |
 | ban storm (warning) | > 1,000 auto-bans in 5 min in a scope |
-| rule tripped N times (warning) | a counted rule trips more than N times (default 5) in an hour; ConcaveHR's first alert wish (write-up §8) |
+| rule tripped N times (warning) | a counted rule trips more than N times (default 5) in an hour |
 | subject refused heavily (info) | one subject passes a refused-request threshold (default 1,000 an hour) |
 | trust misconfiguration (warning) | layers.md L2.5's detector |
 | feed refresh failed or below its minimum size (warning) | the Tor list or an IP-intel file |
@@ -750,14 +739,14 @@ control (the defence off, the attack succeeds):
 | T-CP-1 tampered bundle, replayed older bundle, wrong key | refused, last good kept, alert |
 | T-CP-2 replayed agent request, skewed clock, another service's key | refused |
 | T-CP-3 edited or deleted audit entry | `verify` fails at that entry |
-| T-L2-4 a sibling service calls with a valid service identity, through a proxy flow that trips a counted rule | the end user it forwards is counted and banned, the service never is; with no forwarded address nobody is counted (ConcaveHR's 40-minute self-block, write-up §6) |
+| T-L2-4 a sibling service calls with a valid service identity, through a proxy flow that trips a counted rule | the end user it forwards is counted and banned, the service never is; with no forwarded address nobody is counted |
 | T-L2-5 a wrong `trustProxy` (every client resolves to the proxy, or to `100.64.0.0/10`) | L2.5's alert fires within its window |
-| T-L11-4 a disposable email through a path no route guard covers (an invite created by a job) | `security.check()` refuses it, counts it, answers generically (ConcaveHR's second wave, write-up §1) |
+| T-L11-4 a disposable email through a path no route guard covers (an invite created by a job) | `security.check()` refuses it, counts it, answers generically |
 | T-L5-1 a truncated Tor list (fewer than the minimum entries) | refused, the last good list kept |
 | T-INT-1 the integration not installed, or installed but bypassed | start-up fails with the self-test error (D25) |
-| T-L9-3 a window given as a bare number, or under a second | the compiler refuses it (ConcaveHR's 60 ms window) |
+| T-L9-3 a window given as a bare number, or under a second | the compiler refuses it (a service once read `60` as 60 ms) |
 | T-ST-1 two operators edit one policy | the second write gets `409` with both versions; nothing is lost |
-| T-L10-1 a challenge before a ban (ConcaveHR's `signups_per_ip`, §8): a counted rule challenges; one client solves it, another keeps failing | the solver passes on its clearance; the failer's `challenge.failed` climbs the ladder to a ban, which its clearance does not lift. Negative control: without a challenge flow the rule blocks, as before PR-S9 |
+| T-L10-1 a challenge before a ban (`signups_per_ip`): a counted rule challenges; one client solves it, another keeps failing | the solver passes on its clearance; the failer's `challenge.failed` climbs the ladder to a ban, which its clearance does not lift. Negative control: without a challenge flow the rule blocks, as before PR-S9 |
 | T-L3-1 a verified crawler (fixture ranges and a fake resolver) crawls 500 dead links, a published `/wp-admin` link and a honeypot | no ban, no challenge, no score; `crawler.probe` and `crawler.honeypot` logged. Negative control: with the allowance off, `not_found_per_minute` bans it |
 | T-L3-2 a Googlebot `User-Agent` from an address outside the ranges, and one whose PTR names `googlebot.com` but whose forward lookup does not return it | both unverified, `crawler.spoofed`, blocked |
 | T-L3-3 a verified crawler `POST`s to sign-in, or `GET`s an excluded path | evaluated as an ordinary client |
@@ -809,8 +798,8 @@ arrive shows no duplicates and no gaps; no CSP violations).
 ### 11.6 Examples, playground, matrices
 
 - `examples/bun-security/`: `01-single-service`, `02-one-host` (three
-  processes, Redis, shaped like ConcaveHR's three APIs: one owning the
-  store, two reading it, a service identity between them), `03-fleet` (a CP and agents), `04-nest`, `05-login`
+  processes, Redis: one owning the store, two reading it, a service identity
+  between them), `03-fleet` (a CP and agents), `04-nest`, `05-login`
   (the credential-stuffing profile under the simulator), `06-ui`, each
   checked by `run-all.ts`.
 - The **playground** gets `mountSecurityDemo(app)`: the engine in front of
@@ -823,115 +812,45 @@ arrive shows no duplicates and no gaps; no CSP violations).
 
 ---
 
-## 12. ConcaveHR's defence, mapped
+## 12. Lessons carried into the design
 
-ConcaveHR's session wrote up its defence on 2026-11-07
-(`~/.cache/bun-node-b8/security/concavehr-defence.md`, 8 sections; outside the
-repository). Its three Bun/Nest APIs run on bun-nest's `BunHttpAdapter` at
-2.2.0 with `@nestjs/throttler` 6.7, ioredis, redlock and Node's
-`net.BlockList`; none of the security code uses a bun-node package yet
-(write-up §3). The write-up carries no secrets or attacker addresses (the
-only range named is `100.64.0.0/10`); none were copied here. ConcaveHR's
-internal file paths are left out; each row cites the write-up's section.
-
-### 12.1 The threat, in one paragraph
-
-One actor, with ffuf, curl and scripts, probed production for about four
-hours: dozens of sign-ups with disposable domains and injection-probe names,
-every auth flow walked repeatedly, IDOR-style uploads and path fuzzing
-(bursts of 404s), 34 ₦1 offline payment claims that each emailed the finance
-team, and the real hole, an unvalidated union DTO on a sign-in proxy plus a
-`findOne({ id: undefined })` that returned the first user and leaked a
-profile. Blocked, it came back through rotating Tor exits and new domains,
-and through company team invites, which the sign-up email check did not
-cover (§1).
-
-### 12.2 Layer by layer
-
-| ConcaveHR layer (write-up §) | What it does there | Lands in | Notes |
-|---|---|---|---|
-| **2.0 Service-token exemption** | a request whose `x-api-token` verifies (constant time) is a sibling API: skips the block list and the counters; strict per-route throttles still apply | layers.md **L2.4** service identity | first-class, named per service, never an address; `appliesToServices` keeps the strict limits |
-| 2.0 forwarded end-user address (`x-concave-client-ip`, believed only with a valid service token, only if it parses) | the proxied user is counted, not the proxy | **L2.4** | a service call with no forwarded address counts against nobody (kept) |
-| **2.0 Allow list** (`allowed_ip` table, published to Redis) | addresses and CIDRs never refused or counted; an entry wider than /8 or /32 refused; adding one lifts covered blocks | **L3**, L3.1 guards | scoped (global, group, service, route prefix); allow still subject to `evenWhenAllowed` limits |
-| 2.0 built-in always-allowed ranges (loopback, RFC 1918, CGNAT, link-local, ULA) | internal hops are never blocked | **L3.1** `internal` list | plus L2.5's alert when public traffic resolves into it (a broken trust configuration) |
-| **2.1 `BlockedIpGuard`** | the client against the shared block set; 403 before throttling or auth; a redacted sample, not awaited | **L4** bans, pre-routing stage (§3.3) | the same order; `403` problem+json `code: "banned"` |
-| 2.1 Tor exits (`tor_exit_nodes` on/off, hourly refresh, a download under 100 entries ignored) | stopped the second wave | **L5** classes, the refresh job's minimum-size guard | a rule like any other, per scope |
-| 2.1 counting `requests_per_second` for every passing request | fire-and-forget `INCR` | **L14** / §0.2 counted rule on `request` | from the minute counters, not one store write per request where `hybrid` is on |
-| **2.2 `ThrottlerBehindProxyGuard`** (`@nestjs/throttler`, 600/min per route and client) | 429 only, never a block | **the throttle foundation** [F], driven by policy (L9.1) | ConcaveHR's limits are layers.md L9.3's defaults; shared across instances through `cacheThrottleStore` (ConcaveHR's were per instance, §4) |
-| 2.2 strict sign-in limits (10/min `ip\|account`, 30/min `ip`; MFA 5 and 30; codes, reset, email change 5/min `ip`) | password-spraying and guessing caps | L9.1 items 2–3 (composite keys, several limits per route), **L11** profiles | plus per-account limits across addresses (L11.8), which ConcaveHR lacks (§8) |
-| **2.3 Counted rules** (`security_rule`: platform default, per-service override) | "N in W s from one address → block B s" | **§0.2 counted rules** (D23), with per-group and per-service overrides | `null` B ("until removed") kept; the ladder as an option for repeat offenders (§8's wish) |
-| 2.3 `failed_password`, `failed_mfa` (10 / 15 min → 1 h) | from sign-in 4xx | counted rules on `auth.failure`, `mfa.failure` (**L11.1** signals or outcome inference) | the login profile's defaults |
-| 2.3 `disposable_signup` (1 / 60 s → 7 d) | a blocked pattern on any auth route | counted rule on `pattern.hit` (**L11.7**) | |
-| 2.3 `signups_per_ip` (5 / 24 h → 7 d), `password_resets_per_ip` (10 / 1 h → 1 d) | | counted rules on `signup`, `password.reset` (**L11.6**) | ConcaveHR wants a challenge before blocking for `signups_per_ip` (§8): `action: challenge` then `ban` on the ladder (L10) |
-| 2.3 `requests_per_second` (100 / 1 s → 15 min) | all three APIs | counted rule on `request` | |
-| 2.3 `not_found_per_minute` (120 / 60 s → 1 d), route-not-found only | fuzzing signature | **L14** route-not-found counting (bun-common marks it, PR-S5) | an app's own 404 never counts (kept) |
-| 2.3 counting: `INCR` + `EXPIRE NX` in a `MULTI`; delete the counter on a trip | | bun-cache `increment` with a creation-time TTL (`core/types.ts:233-242`) [S] | the same semantics |
-| 2.3 who blocks: account-api writes; pay-api and finance-api block locally at once and report to account-api | | **topologies (b)/(c)**: the EP bans locally and ships the event; the CP records it (control-plane.md §4) | the reporting endpoint becomes the agent's event path |
-| 2.3 merging (later expiry wins, "until removed" beats a date, manual replaces automatic), expiry, history rows | | **L4** merge rules; history in the security store | |
-| 2.3 a minute job republishing the active set | expired blocks drop out everywhere within a minute | the ban stream plus a **60 s reconcile** (topologies.md §3.3) | push makes it seconds; the reconcile keeps the minute guarantee |
-| **2.4 `EmailPatternGuard`** (wildcards, ≥ 4 literal characters, anchored linear regexes; a hit counts, samples, trips `disposable_signup`, answers generically) | disposable-domain sign-ups | **L11.7** identifier patterns | also `phone`, `username`, `domain` kinds |
-| 2.4 the same check inside account creation (team invites, admin-created users) | closed the coverage gap | **`security.check()`** (D24) | the design rule: checks where data is created |
-| 2.4 built-in policy for self-chosen addresses (reserved domains, the company's own domain) | | **L11.7** built-ins | |
-| **2.5 validation fix** (the root cause) | union DTO validated; a lookup without a user id refused | **not bun-security's**: BunValidate on every route (§13 item 19 recommends a contract-coverage panel) | ConcaveHR's lesson: "rate limits only bought time" (§8) |
-| 2.5 sign-out on deactivation | | not bun-security's (the app's session store) | |
-| 2.5 `login_event` (one row per sign-in, 90 days) | | **L11.1** signals become events; the app keeps its own login history | the events list filters by `auth.*` |
-| 2.5 no CAPTCHA (reCAPTCHA configured, unused) | | **L10** optional: PoW and Turnstile/hCaptcha adapters | |
-| **§3 admin API** (blocked IPs, rules, insights, blocked requests, allowed IPs, email patterns, Tor status and refresh, report) | behind `SuperAdminGuard` | `createSecurityApi` (control-plane.md §4) | RBAC roles instead of one super-admin; step-up for destructive actions |
-| §3 jobs (`publishSecurityState` every minute, `refreshTorExitList` hourly, `cleanupSecurityHistory` daily), `Bun.cron` under redlock | | bun-jobs `BunRunner` with `runMode: "single"` (§8.3) | the minute publish becomes push plus reconcile |
-| §3 account-ui insights page (totals, per-rule table, per-day chart, per-service, top 10, pattern hits, paginated refusals with a drawer) | refreshed by hand | **ui.md §7**, live | every component kept; live updates were its first "do differently" (§8) |
-| **§4 state**: Postgres source of truth, Redis shared by every API | | security store (`postgresStore`) + bun-cache over Redis | the split is the same; the key shapes become the package's, not a cross-repo contract |
-| §4 atomic publish (`SADD` into staging, `RENAME`) | readers never see a half set | signed, versioned bundles and ban deltas | |
-| §4 read caching 30 s (Tor 5 min), keep the last copy on failure | an outage never unblocks or blocks everyone | in-memory lists and bans, **last known good on disk** (storage.md §6), `onStoreError: "local"` | |
-| §4 hot path never writes Postgres; refusals drained every minute | | events shipped in batches; analytics written by the CP | |
-| **§5 client identity** (`TRUSTED_PROXY_HOPS = 2` on Railway; socket address, then a placeholder) | | **the trust-proxy foundation** [F] with a hop count (L2.2 item 3) | a Railway preset, verified against the real header shape |
-| §5 shared IPs (generous global limit, `ip\|account` keys, private ranges allowed, rules on rare behaviour) | | L9.3 defaults, L3.1, counted rules | |
-| **§6 observability** (warn lines without address or account; exact counts plus ≤ 30 samples per address per minute; redaction rules and caps) | | §8.1 events, exact counts, redaction; §9.1 logs | one redaction module instead of three copies |
-| §6 no alerts for blocks | | **§9.3** alerts | ConcaveHR's wish (§8) |
-| **§7 configuration** (rules, blocks, allow list, patterns, Tor at run time within 30 s; global throttle by env and restart; strict limits, hops, ranges, sampling, redaction in code) | | everything in policy, at run time, seconds by push; only secrets and the trust configuration stay in the environment | trust stays deploy-time on purpose: a run-time switch that changes who the client is would be a strong lever for a compromised CP |
-
-### 12.3 The lessons (write-up §8), carried into the design
+What running a request defence teaches, and where each lesson lands:
 
 | Lesson | Where it lands |
 |---|---|
 | One owner, simple contracts | the CP owns policy; bundles are plain signed JSON readable from any language |
-| Fail-safe caching | D7, storage.md §6 last known good |
-| Fire-and-forget recording with sampling and a cap | §8.1 sampling, control-plane.md §9 bounds |
-| Generic answers on pattern refusals | L11.5, L11.7 |
-| The Tor rule, with a minimum-size check | L5 |
-| Exact counts plus redacted samples | §8.1 |
-| Blocking its own service | L2.4 (D4), T-L2-4 |
-| Rate limiting silently off (a pipe as the guard) | D25 boot self-test, T-INT-1 |
-| Unit confusion (ms vs s) | L9.3 explicit units, T-L9-3; asked of the throttle foundation (§20) |
-| Keying on the wrong `X-Forwarded-For` entry | the foundation's hop count, L2.5 detection, T-L2-5 |
-| Boot-time dependency injection of a subclassed guard | §3.5 declared dependencies, a cold-boot test |
-| Coverage gaps: checks belong where data is created | D24, T-L11-4 |
-| The root cause was validation, not rate | §13 item 19, the contract-coverage panel |
-| Wishes: live updates, shared throttler storage, alerts, identity beyond IP (per-account limits, devices, ASN, IPv6 /64), a challenge before blocking, escalating blocks, one shared package, a named scope (service, system, fleet) | ui.md §6; the throttle foundation; §9.3; L11.8, L11.4, L5, L2.3; L10; §0.2 ladder; this package; groups (control-plane.md §2) |
+| Fail-safe caching: an outage neither unblocks nor blocks everyone | D7, storage.md §6 last known good |
+| Fire-and-forget recording, sampled and capped | §8.1 sampling, control-plane.md §9 bounds |
+| Generic answers on pattern refusals, so an attacker learns nothing | L11.5, L11.7 |
+| A downloaded list is checked for a minimum size before it replaces the last one | L5 |
+| Exact counts beside redacted samples | §8.1 |
+| A sibling service is an identity, never an address like any other | L2.4 (D4), T-L2-4 |
+| A defence can be off without an error | D25 boot self-test, T-INT-1 |
+| Units are explicit: a service once read `60` as 60 ms | L9.3, T-L9-3; asked of the throttle foundation (§20) |
+| The client is a fixed hop of `X-Forwarded-For`, not the right-most entry | the foundation's hop count, L2.5 detection, T-L2-5 |
+| A guard declares its dependencies, so a subclass injects on a cold boot | §3.5, a cold-boot test |
+| Checks belong where data is created, not only on routes | D24, T-L11-4 |
+| Rate limits buy time; validation closes the hole | §13 item 19, the contract-coverage panel |
 
 ---
 
-## 13. Measures recommended beyond ConcaveHR's
+## 13. Measures recommended beyond the basics
 
-ConcaveHR already has a block list, an allow list with private ranges, Tor
-refusal, per-route throttles, seven counted rules, email patterns, service
-tokens, exact counts with redacted samples and an insights page (§12). The
-plan recommends these in addition; the ones its own write-up asks for are
-marked *(ConcaveHR's wish)*.
+The basics are a block list, an allow list, per-route throttles and counted
+rules. The plan recommends these in addition:
 
-1. **Live updates** of bans, rules and the analytics page *(ConcaveHR's
-   wish)* (ui.md §6).
+1. **Live updates** of bans, rules and the analytics page (ui.md §6).
 2. **Alerts** on rule trips, heavy refusals, store outages, canaries,
-   signature failures, a broken trust configuration *(ConcaveHR's wish)*
-   (§9.3).
+   signature failures, a broken trust configuration (§9.3).
 3. **Escalating bans and a decaying offence score** across routes and
-   services *(ConcaveHR's wish)* (D10, layers.md §0.2).
+   services (D10, layers.md §0.2).
 4. **A challenge before a ban** on borderline rules: proof of work with no
    third party, Turnstile or hCaptcha, and signed clearance cookies
-   *(ConcaveHR's wish)* (layers.md L10).
+   (layers.md L10).
 5. **Per-account limits across addresses, device cookies and soft locks**,
    so guesses spread over many addresses are capped and lockouts spare the
-   owner *(ConcaveHR's wish)* (D11, L11.4, L11.8).
-6. **IPv6 /64 keys and ASN/hosting classes** *(ConcaveHR's wish)* (L2.3, L5).
+   owner (D11, L11.4, L11.8).
+6. **IPv6 /64 keys and ASN/hosting classes** (L2.3, L5).
 7. **Dry run for every rule, with an impact estimate** over recorded traffic
    (D9).
 8. **Trust-misconfiguration detection** (L2.5) and a **boot self-test**
@@ -952,16 +871,15 @@ marked *(ConcaveHR's wish)*.
 16. **API-key anomaly rules and canary keys** (L12).
 17. **WebSocket message limits** (L9.5).
 18. **Signed, versioned, monotonic policy bundles with last known good on
-    disk** (D8), replacing the Redis key contract.
-19. **A contract-coverage panel**: the routes with no request validator,
-    listed from bun-common's `listRoutes`/`effectiveContract`
-    (`bun-common/lib/routeModel.ts:293`, `:127`) [S], because ConcaveHR's
-    root cause was an unvalidated union DTO and "rate limits only bought
-    time" (write-up §8). For bun-nest, the same from `@Validate` metadata.
+    disk** (D8), in place of a key contract between services.
+19. **A contract-coverage panel**: the routes with no request validator, listed
+    from bun-common's `listRoutes`/`effectiveContract`
+    (`bun-common/lib/routeModel.ts:293`, `:127`) [S], because an unvalidated
+    route is a hole that rate limits only slow down. For bun-nest, the same
+    from `@Validate` metadata.
 20. **A control plane off the public listener, RBAC, step-up, two-person
     approval, and a hash-chained audit log** with external checkpoints (D3,
-    D17), in place of one super-admin guard on the owner service's public
-    API.
+    D17).
 21. **Explicit bounds on everything the defence stores or emits** (D21).
 22. **A breached-password check hook** (OWASP ASVS 2.1.7, Pwned Passwords'
     range API or a self-hosted copy) [V].
@@ -989,12 +907,12 @@ marked *(ConcaveHR's wish)*.
 | R10 | **The trust-proxy foundation changes bun-common's `req.ips`/`req.protocol`** for existing users | certain / medium | the foundation's concern; in 3.0 (a major, rc.0 is out); Express's semantics; release notes |
 | R11 | **Clock skew** across systems breaks counter windows, expiries and signatures | medium / medium | store time in the new scripts; ±60 s windows; agents report skew in heartbeats |
 | R12 | **Privacy**: events hold IPs, identifiers and redacted request samples | certain / medium | hashed user and username keys, redaction (§8.1), retention tiers, the `viewer` role sees no details |
-| R13 | **Blocking our own services** (ConcaveHR's 40-minute outage, write-up §6) | medium / high | service identity (L2.4) exempt by default; the `internal` list; T-L2-4; the UI warns before a ban covers a known service range |
-| R14 | **A defence silently off**: the integration not installed, a wrong trust configuration, a window in the wrong unit (all three happened to ConcaveHR, §8) | medium / high | the boot self-test (D25), L2.5's detector, explicit units (L9.3), T-INT-1, T-L2-5, T-L9-3 |
+| R13 | **Blocking our own services** | medium / high | service identity (L2.4) exempt by default; the `internal` list; T-L2-4; the UI warns before a ban covers a known service range |
+| R14 | **A defence silently off**: the integration not installed, a wrong trust configuration, a window in the wrong unit | medium / high | the boot self-test (D25), L2.5's detector, explicit units (L9.3), T-INT-1, T-L2-5, T-L9-3 |
 | R15 | **The foundations' APIs do not fit** bun-security (no run-time limit updates, no limited hook, no inspectable resolution) | medium / medium | §20 sent to the building agents now; bun-security wraps rather than forks if a gap remains |
 | R16 | **The shared SQL module churns bun-jobs and bun-cache** | certain / low | extracted with re-exports; bun-jobs and bun-cache move in their own later PRs; their suites unchanged are the gate |
 | R17 | **Two operators overwrite each other** | medium / medium | revisions on every document (storage.md §3.2), T-ST-1 |
-| R18 | **Checks only on routes** miss a creation path (ConcaveHR's team invites) | medium / high | `security.check()` (D24), documented as the primary form; T-L11-4 |
+| R18 | **Checks only on routes** miss a creation path (a team invite, a job) | medium / high | `security.check()` (D24), documented as the primary form; T-L11-4 |
 | R19 | **The defence de-indexes the site**: a crawl trips the not-found rule, a probe rule, a honeypot, a challenge or a geo block, and the engine drops the pages | high without L3.2 / high | the verified-crawler allowance on by default (Q29); the conflict check; the alert on a crawler limited for a day; T-L3-1 |
 | R20 | **The crawler allowance becomes a bypass**: a forged `User-Agent`, a PTR record the attacker controls, or a fetcher anyone can steer | medium / high | verification by ranges or forward-confirmed rDNS only; user-triggered fetchers outside the default set; `GET`/`HEAD` and the allowance's paths only; L6, L11, L12, canaries and manual bans never lifted; T-L3-2, T-L3-3 |
 
@@ -1099,7 +1017,7 @@ PR-T1 after S4 and CP4; PR-X1 per milestone; PR-X2 at M3.
 
 | Milestone | PRs | Effort | What it gives |
 |---|---|---|---|
-| **M1 the engine** | P2–P4, D0, D1, S1–S12, T2, the M1 examples | ~56.5 d + ~2 d examples | (a) and (b) with a policy file or a SQLite store; every v1 layer; bun-common, `Bun.serve`, bun-nest; **ConcaveHR's whole request path** (§12; its admin API and insights page arrive with M2 and M3) |
+| **M1 the engine** | P2–P4, D0, D1, S1–S12, T2, the M1 examples | ~56.5 d + ~2 d examples | (a) and (b) with a policy file or a SQLite store; every v1 layer; bun-common, `Bun.serve`, bun-nest; **the whole request path** (the admin API and insights page arrive with M2 and M3) |
 | **M2 the control plane** | D2, D3, CP1–CP7, T1 | ~32 d | (c); the Postgres store; groups; signed bundles; audit; analytics data; alerts |
 | **M3 the UI** | U1–U6, X2, the remaining examples | ~32.5 d | the management UI and analytics page |
 
@@ -1116,11 +1034,11 @@ Each with a recommendation. Asked once; the answers go in the plan.
 | # | Question | Recommendation |
 |---|---|---|
 | Q1 | **Packages**: `@kingsleyweb/bun-security` (engine, adapters, CP, agent, store drivers) and the UI as bun-ui's `/security` entry (the user's decision of 2026-11-08, [`bun-ui`](../bun-ui/README.md); asked on 2026-11-07 as a separate `@kingsleyweb/bun-security-ui`); bun-nest's integration as `@kingsleyweb/bun-nest/security` | **Yes** (D1, ui.md §1) |
-| Q2 | **v1 scope**: M1 + M2 + M3 as §15.6, with §1.4's "later" list out of v1 | **Yes**; land M1 first so ConcaveHR can replace its three in-repo copies with the package before the UI exists |
-| Q3 | **Counted rules and the offence score together**: counted rules as the operator's main form (ConcaveHR's), the score and ladder as escalation on top | **Yes** (D23, D10) |
+| Q2 | **v1 scope**: M1 + M2 + M3 as §15.6, with §1.4's "later" list out of v1 | **Yes**; land M1 first, so services can adopt the package before the UI exists |
+| Q3 | **Counted rules and the offence score together**: counted rules as the operator's main form, the score and ladder as escalation on top | **Yes** (D23, D10) |
 | Q4 | **Default fail mode** when the shared store is down | **`local`** (per-process limits), with `open` and `closed` per rule (D7) |
 | Q5 | **Distinct counts (HyperLogLog)** as a new bun-cache driver capability (PR-P3), or private code in bun-security | **bun-cache** (eight drivers, conformance kit, schemas already there) |
-| Q6 | **Default scope of an auto-ban**: the service, its group, or global | **The group** (a false positive in one product does not lock a customer out of all; ConcaveHR's three APIs would be one group) |
+| Q6 | **Default scope of an auto-ban**: the service, its group, or global | **The group** (a false positive in one product does not lock a customer out of all; the APIs of one product would be one group) |
 | Q7 | **IP-intelligence source** to document as the default | **DB-IP Lite (CC BY 4.0)** for country and ASN; any MMDB accepted (GeoLite2, IPinfo Lite); no data shipped (D14) |
 | Q8 | **MMDB reader**: our own (no dependency) or `mmdb-lib` (MIT) as an optional peer | **Our own** (the format is small and public) |
 | Q9 | **CAPTCHA stance**: provider-neutral interface; built-in proof of work; Turnstile and hCaptcha adapters in v1; reCAPTCHA later | **Yes**; and make the PoW challenge **ALTCHA-compatible** so its MIT widget works unchanged, if PR-S9's reading of ALTCHA's spec allows it |
@@ -1134,15 +1052,15 @@ Each with a recommendation. Asked once; the answers go in the plan.
 | Q17 | **Two-person approval** default | **Off**, with the setup flow recommending it for production scopes in (c) |
 | Q18 | **Package name** | **`bun-security`** as asked (alternatives considered: `bun-shield`, `bun-defence`) |
 | Q19 | **Duplicate `Host` (Bun bug, §18)**: file on oven-sh/bun | **Done**: already filed as [oven-sh/bun#44232](https://github.com/oven-sh/bun/issues/44232); our build confirmed in a comment (2026-11-07). No decision needed |
-| Q20 | **The `internal` never-block list on by default** (loopback, RFC 1918, CGNAT, link-local, ULA, as ConcaveHR does) | **Yes**, with L2.5's alert, because the list also hides a broken trust configuration |
-| Q21 | **Service identity exemptions on by default** for verified sibling services (lists, bans, counted rules, global limits), with strict routes still limited on the forwarded end user | **Yes** (L2.4; ConcaveHR's main lesson) |
+| Q20 | **The `internal` never-block list on by default** (loopback, RFC 1918, CGNAT, link-local, ULA) | **Yes**, with L2.5's alert, because the list also hides a broken trust configuration |
+| Q21 | **Service identity exemptions on by default** for verified sibling services (lists, bans, counted rules, global limits), with strict routes still limited on the forwarded end user | **Yes** (L2.4) |
 | Q22 | **Storage reuse**: extract `@kingsleyweb/bun-sql` (bun-jobs' dialects, schema and sync, bun-cache's connection helpers, keyset cursors) for bun-security, and move bun-jobs and bun-cache onto it later | **Yes** (storage.md §4); the alternative, a third private SQL layer, is what this avoids |
 | Q23 | **v1 store drivers**: memory, SQLite, Postgres, and a read-only `policyFile`; MySQL/MariaDB, Redis, MongoDB later | **Yes** (storage.md §5) |
-| Q24 | **EPs may read bundles straight from the store** in topology (b) (ConcaveHR's model), as well as through the CP | **Yes**; the bundle is signed either way (storage.md §6) |
+| Q24 | **EPs may read bundles straight from the store** in topology (b), as well as through the CP | **Yes**; the bundle is signed either way (storage.md §6) |
 | Q25 | **Field encryption**: export bun-cache's envelope as `./encryption` (PR-D3) for the store's secrets | **Yes** (storage.md §8) |
 | Q26 | **Policy in a file** (`policyFile`, GitOps) shown as locked in the UI, beside UI-managed policy | **Yes** |
-| Q27 | **The trust configuration stays deploy-time** (environment or code), not a run-time policy field | **Yes** (§12.2's last row: a run-time switch over who the client is would be a strong lever for a compromised CP) |
-| Q28 | **A contract-coverage panel** in the UI (routes with no request validator) | **Yes**, in PR-U4 (within its estimate); ConcaveHR's root cause (§13 item 19) |
+| Q27 | **The trust configuration stays deploy-time** (environment or code), not a run-time policy field | **Yes** (a run-time switch over who the client is would be a strong lever for a compromised CP) |
+| Q28 | **A contract-coverage panel** in the UI (routes with no request validator) | **Yes**, in PR-U4 (within its estimate) (§13 item 19) |
 
 **Added 2026-11-10, with the verified-crawler allowance (layers.md L3.2). Answered the same day: the user approved all three recommendations as written**, so the Recommendation column is the decision.
 
@@ -1460,7 +1378,7 @@ Default addresses are public, never an internal range.
 Decided with it (the user, 2026-11-16), from the attack runs' findings:
 
 - **L7 request-rule hits count `rule.hit`**, not `pattern.hit`: the attack
-  run showed a Tor client's refused `POST /auth/signup` tripping ConcaveHR's
+  run showed a Tor client's refused `POST /auth/signup` tripping the app's
   `disposable_signup` (a counted rule on `pattern.hit`, 7 days).
   `pattern.hit` is now only the identifier checks' (`security.check()`,
   L11.7), and the managed probe set keeps `probe.hit`. A counted rule or a
@@ -2280,9 +2198,7 @@ Found while surveying; each is reported, none fixed here.
    `X-Forwarded-Proto` (`:5267-5276`, `:5418`) [S]. An app that rate-limits on
    `req.ips[0]` or redirects on `req.secure` behind no proxy is spoofable.
    Express returns `[]` and the socket's protocol unless `trust proxy` is set
-   [V]. ConcaveHR's write-up confirms it in practice: its APIs read `ips` as
-   "`X-Forwarded-For` split" (§3). **The trust-proxy foundation fixes this**
-   (§2.6).
+   [V]. **The trust-proxy foundation fixes this** (§2.6).
 3. **bun-nest accepts `set("trust proxy")` and ignores it**
    (`bun-nest/lib/BunHttpAdapter.ts:5284`) [S]: a Nest app that sets it
    believes it has proxy handling. The trust-proxy foundation wires it.
@@ -2364,10 +2280,9 @@ re-implement the foundation or carry a correctness risk.
    IPv4 peers in the mapped form [M, `evidence/client-ip/results-dualstack.txt`],
    so `trustProxy: ["10.0.0.0/8"]` would otherwise trust nothing on a default
    listener.
-3. **Must: hop count** as well as CIDRs, named sets and a function
-   (ConcaveHR's Railway deployment needs `hops: 2`, write-up §5), and a
-   Railway preset checked against the real header shape (`[client, edge]`,
-   the edge rotating).
+3. **Must: hop count** as well as CIDRs, named sets and a function (a service
+   behind Railway needs `hops: 2`), and a Railway preset checked against the
+   real header shape (`[client, edge]`, the edge rotating).
 4. **Should: export the IP and CIDR utilities** (parse, normalise, contains,
    a compiled CIDR set), so bun-security's lists, bans and `internal` range
    use the same code.
@@ -2393,10 +2308,10 @@ re-implement the foundation or carry a correctness risk.
    can be `req.ip` with IPv6 /64, `ip|account`, `user`, `apiKey`), and a
    `skip(req)` predicate (service identities, allow-listed subjects).
 4. **Must: several named limits on one route**, each with its own key
-   (ConcaveHR's sign-in: 10/min per `ip|account` and 30/min per `ip`).
+   (sign-in: 10/min per `ip|account` and 30/min per `ip`).
 5. **Must: explicit units** (durations as `"1m"` strings or `{ seconds }`,
    never a bare number of ambiguous unit; refuse a sub-second window unless
-   asked), the lesson of ConcaveHR's `THROTTLE_TTL=60` meaning 60 ms.
+   asked): a service once read `60` as 60 ms.
 6. **Should: `ThrottleStore` with a cost per hit, a peek that consumes
    nothing** (for dry run and `explain()`), and **a reset of one key**
    (an operator's unban or allow-list entry lifts its counters).
@@ -2410,9 +2325,8 @@ re-implement the foundation or carry a correctness risk.
    takes the client's clock today, `bun-cache/lib/drivers/redis.ts:1236`)
    [S].
 10. **bun-nest: declared constructor dependencies on the guard** (no
-    inherited metadata; ConcaveHR's subclassed `ThrottlerGuard` broke Nest's
-    injection on cold boots) and **a boot check that the guard is installed**
-    (ConcaveHR's pay-api ran unthrottled because a pipe was registered as the
-    `APP_GUARD`).
+    inherited metadata, with which a subclassed guard can break Nest's
+    injection on a cold boot) and **a boot check that the guard is installed**
+    (a pipe registered as the `APP_GUARD` raises no error).
 11. **Should: the 429 log line names the route and limit, never the address
     or account**, and the `RateLimit` headers default off (Q16).

@@ -18,10 +18,9 @@
  *   `bans:compact:<period>`.
  * - **The reconcile.** Every `reconcile` interval each process reads the
  *   snapshot and the log after it, and makes its table that set: a lost bus
- *   message, an expiry or a lift is corrected within the interval whatever
- *   the bus did (ConcaveHR's minute republish). A read that is not whole (a
- *   failed read, a hole) adds what it found and removes nothing, so a sick
- *   store can never empty the bans.
+ *   message, an expiry or a lift is corrected within the interval whatever the
+ *   bus did. A read that is not whole (a failed read, a hole) adds what it
+ *   found and removes nothing, so a sick store can never empty the bans.
  * - **Writes** go to the table at once and to the store behind it, from a
  *   bounded queue that a failing store leaves to the next poll; past the
  *   bound the oldest are dropped and counted. A store found emptied (its

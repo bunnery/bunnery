@@ -1,9 +1,9 @@
 /**
- * Account and API abuse against ConcaveHR's request path (plan §11.2, §12;
- * layers.md L11.7, L12, L13, §3.3): disposable-address sign-ups (ConcaveHR's
- * first wave), a leaked API key used from many addresses, cross-site posts
- * with the victim's cookies (T-L13-1), and the integration bypassed
- * (T-INT-1). Each with its negative control, where the attack succeeds.
+ * Account and API abuse (plan §11.2; layers.md L11.7, L12, L13, §3.3):
+ * disposable-address sign-ups, a leaked API key used from many addresses,
+ * cross-site posts with the victim's cookies (T-L13-1), and the integration
+ * bypassed (T-INT-1). Each with its negative control, where the attack
+ * succeeds.
  */
 import { describe, expect, it } from "bun:test";
 import { BunHttpAdapter, ConfigError } from "@kingsleyweb/bun-common";
@@ -21,19 +21,19 @@ import {
   runAttack,
   sequence,
 } from "../../lib/testing/index";
-import { CONCAVE_POLICY, concaveApp } from "./app";
+import { APP_POLICY, attackedApp } from "./app";
 
 /** The managed probe set, enforced: what the bypassed app would have refused. */
 const SCAN_POLICY = { requestRules: { managed: { mode: "enforce" as const } } };
 
-describe("disposable-address sign-ups (ConcaveHR's first wave, write-up §1)", () => {
+describe("disposable-address sign-ups", () => {
   const attack = paced(
     disposableSignups({ path: "/auth/signup", count: 30 }),
     5000,
   );
 
   it("refuses the first generically, bans the address for 7 days, and creates no account", async () => {
-    const app = await concaveApp();
+    const app = await attackedApp();
     const result = await app.run(attack);
     expect(result.firstRefused).toBe(0);
     expect(result.answers[0]).toBe("invalid_identifier");
@@ -48,7 +48,7 @@ describe("disposable-address sign-ups (ConcaveHR's first wave, write-up §1)", (
   });
 
   it("an ordinary address signs up from another client", async () => {
-    const app = await concaveApp();
+    const app = await attackedApp();
     await app.run(attack);
     const ok = await app.target({
       method: "POST",
@@ -62,7 +62,7 @@ describe("disposable-address sign-ups (ConcaveHR's first wave, write-up §1)", (
   });
 
   it("negative control: with no engine all 30 accounts are created", async () => {
-    const app = await concaveApp({ defences: false });
+    const app = await attackedApp({ defences: false });
     const result = await app.run(attack);
     expect(result.byStatus).toEqual({ "201": 30 });
     expect(app.signups).toHaveLength(30);
@@ -81,7 +81,7 @@ describe("a Tor client on an auth route, and a disposable address: rule.hit apar
     });
 
   it("the Tor rule blocks the exit without tripping disposable_signup; a disposable address still trips it", async () => {
-    const app = await concaveApp();
+    const app = await attackedApp();
     const tor = await app.run(
       paced(signup("192.0.2.9", "someone@gmail.com"), 1000),
     );
@@ -112,10 +112,10 @@ describe("a Tor client on an auth route, and a disposable address: rule.hit apar
   });
 
   it("negative control: a counted rule on rule.hit is what the Tor rule's hits feed", async () => {
-    const app = await concaveApp({
+    const app = await attackedApp({
       policy: {
         countedRules: [
-          ...(CONCAVE_POLICY.countedRules ?? []),
+          ...(APP_POLICY.countedRules ?? []),
           {
             id: "rule_hits",
             event: "rule.hit",
@@ -138,13 +138,13 @@ describe("a leaked API key used from 30 addresses (layers.md L12)", () => {
     apiKeyAbuse({
       key: "key_leaked_live",
       count: 30,
-      path: "/api/v1/employees",
+      path: "/api/v1/records",
     }),
     1000,
   );
 
   it("serves 20 addresses, then bans the key itself; the partner's own key is untouched", async () => {
-    const app = await concaveApp();
+    const app = await attackedApp();
     const result = await app.run(attack);
     expect(result.firstRefused).toBe(20);
     expect(result.byStatus).toEqual({ "200": 20, "403": 10 });
@@ -159,7 +159,7 @@ describe("a leaked API key used from 30 addresses (layers.md L12)", () => {
       apiKeyAbuse({
         key: "key_partner_live",
         count: 1,
-        path: "/api/v1/employees",
+        path: "/api/v1/records",
         base: "45.81",
       }),
     );
@@ -167,7 +167,7 @@ describe("a leaked API key used from 30 addresses (layers.md L12)", () => {
   });
 
   it("negative control: without API-key watching every address is served", async () => {
-    const app = await concaveApp({ policy: { apiKeys: undefined } });
+    const app = await attackedApp({ policy: { apiKeys: undefined } });
     const result = await app.run(attack);
     expect(result.byStatus).toEqual({ "200": 30 });
   });
@@ -176,12 +176,12 @@ describe("a leaked API key used from 30 addresses (layers.md L12)", () => {
 describe("T-L13-1: cross-site POSTs with the victim's cookies", () => {
   // Socket-free fetch() answers at http://localhost: the app's own origin.
   const attack = crossSitePosts({
-    path: "/payroll/transfer",
+    path: "/transfers",
     site: "http://localhost",
   });
 
   it("refuses the cross-site one by Fetch Metadata, allows same-site, and falls back to Origin without the header", async () => {
-    const app = await concaveApp();
+    const app = await attackedApp();
     const result = await app.run(attack);
     // [cross-site, same-origin, Origin only from evil.example, Origin only from itself]
     expect(result.statuses).toEqual([403, 200, 403, 200]);
@@ -189,7 +189,7 @@ describe("T-L13-1: cross-site POSTs with the victim's cookies", () => {
   });
 
   it("negative control: with no engine every forged transfer goes through", async () => {
-    const result = await (await concaveApp({ defences: false })).run(attack);
+    const result = await (await attackedApp({ defences: false })).run(attack);
     expect(result.statuses).toEqual([200, 200, 200, 200]);
   });
 });
@@ -216,7 +216,7 @@ describe("T-INT-1: the integration installed but bypassed", () => {
   });
 
   it("negative control: an app that ignored the failure would serve the whole scan; the same app with the install first refuses it", async () => {
-    // The failure ignored: the scan is answered, as on ConcaveHR's pay-api.
+    // The failure ignored: the scan is answered.
     const adapter = bypassed();
     const security = createSecurity<BunRequest>({
       policy: SCAN_POLICY,
@@ -229,7 +229,7 @@ describe("T-INT-1: the integration installed but bypassed", () => {
     const served = await runAttack(scan, fetchTarget(adapter));
     expect(served.refused).toBe(0);
     // Installed first, the same scan is refused from its first request.
-    const app = await concaveApp();
+    const app = await attackedApp();
     const refused = await app.run(scan);
     expect(refused.firstRefused).toBe(0);
     expect(refused.refused).toBe(refused.sent);

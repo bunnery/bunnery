@@ -663,7 +663,7 @@ function positiveInteger(
 
 /**
  * Checks a rule's window: required, unit written, at least a second unless
- * `subSecond` is `true` (T-L9-3: ConcaveHR's `THROTTLE_TTL=60` meant 60 ms).
+ * `subSecond` is `true` (T-L9-3: a service once read `60` as 60 ms).
  */
 function checkWindow(
   issues: Issues,

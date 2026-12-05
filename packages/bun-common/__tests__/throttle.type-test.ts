@@ -3,7 +3,7 @@
  * adapter `throttle` option and `Duration`.
  *
  * - A duration always carries its unit: a string or a `DurationObject`
- *   compiles; a bare number does not (ConcaveHR's ms-versus-seconds bug).
+ *   compiles; a bare number does not (milliseconds or seconds?).
  * - The middleware is a `RouterHandler` the router and adapter accept, in a
  *   `use()`, among a route's callbacks and as the `throttle` option, which
  *   also takes plain options.

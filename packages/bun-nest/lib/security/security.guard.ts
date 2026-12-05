@@ -25,11 +25,10 @@ import { SecurityService } from "./security.service";
  * `SecurityChallengeException` carrying the flow's page or descriptor.
  * Other contexts (WebSocket gateways, microservices) pass.
  *
- * `SecurityModule` provides it as `APP_GUARD` unless `globalGuard: false`.
- * Its constructor parameters are declared explicitly (`@Inject`), so
- * injection never rests on inherited or emitted metadata: a subclass of a
- * guard failing injection on a cold boot left ConcaveHR's pay-api
- * unthrottled (plan §3.5, write-up §8).
+ * `SecurityModule` provides it as `APP_GUARD` unless `globalGuard: false`. Its
+ * constructor parameters are declared explicitly (`@Inject`), so injection
+ * never rests on inherited or emitted metadata, which can fail a subclass on a
+ * cold boot (plan §3.5).
  */
 @Injectable()
 export class SecurityGuard implements CanActivate {

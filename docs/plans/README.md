@@ -227,14 +227,16 @@ blindly.
     the real `createCache`; zstd, gzip, deflate and Brotli at four sizes on
     JSON, HTML and incompressible bytes, sync and async.
 - **[`bun-security/`](bun-security/README.md)** — `@kingsleyweb/bun-security`
-  and its UI as bun-ui's `/security` (approved 2026-11-07, all open questions answered as recommended; the UI's package changed by the user on 2026-11-08, [`bun-ui/`](bun-ui/README.md); its foundations, trustProxy #653 and the throttle #654 to #656, merged; nothing of the package built yet): a
+  and its UI as bun-ui's `/security` (approved 2026-11-07, all open questions
+  answered as recommended; the UI's package changed by the user on 2026-11-08,
+  [`bun-ui/`](bun-ui/README.md); its foundations, trustProxy #653 and the
+  throttle #654 to #656, merged; nothing of the package built yet): a
   request-defence engine (lists, bans, counted rules and escalation, request
   shape, safe rules, deception, challenges, sensitive-endpoint profiles, API
   keys, response controls) on the trust-proxy and throttle foundations, a
-  control plane for one service, one system or a fleet (signed bundles,
-  RBAC, step-up, approvals, a hash-chained audit log), pluggable storage
-  drivers, and a management UI with a live, paginated analytics page;
-  ConcaveHR's defence mapped onto it.
+  control plane for one service, one system or a fleet (signed bundles, RBAC,
+  step-up, approvals, a hash-chained audit log), pluggable storage drivers, and
+  a management UI with a live, paginated analytics page.
   - [`layers.md`](bun-security/layers.md) — the layers L1–L14 in request
     order, with defaults, actions and the v1 cut.
   - [`topologies.md`](bun-security/topologies.md) — single service, one

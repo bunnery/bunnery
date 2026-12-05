@@ -1,9 +1,9 @@
 /**
- * Counted rules (layers.md §0.2, plan D23): "N occurrences of an event
- * within W for one key → an action for B". The counters live in the engine's
+ * Counted rules (layers.md §0.2, plan D23): "N occurrences of an event within
+ * W for one key → an action for B". The counters live in the engine's
  * `ThrottleStore`, the throttle foundation's store, as a fixed window: an
- * `increment` that sets the counter's lifetime only when it creates it,
- * ConcaveHR's `INCR` + `EXPIRE NX`. A shared store (bun-cache's
+ * `increment` that sets the counter's lifetime only when it creates it
+ * (Redis's `INCR` + `EXPIRE NX`). A shared store (bun-cache's
  * `cacheThrottleStore`) therefore shares them across processes with no other
  * change.
  *

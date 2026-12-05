@@ -1,11 +1,11 @@
 /**
- * The managed probe set (layers.md L7): a small, conservative set of rules
- * for the scanning a public service sees every day (ConcaveHR's `.env`,
- * `.git`, `wp-admin` and `phpmyadmin` probes, plan §12), written in the
- * rule language like an operator's. Off unless the policy turns it on,
- * then in dry run unless it says `enforce`. A probe of a path is answered
- * `404` (nothing to see), a scanner `403`. A verified crawler (PR-S12) is
- * never refused by it: its hits are logged as `crawler.probe`.
+ * The managed probe set (layers.md L7): a small, conservative set of rules for
+ * the scanning a public service sees every day (`.env`, `.git`, `wp-admin` and
+ * `phpmyadmin` probes), written in the rule language like an operator's. Off
+ * unless the policy turns it on, then in dry run unless it says `enforce`. A
+ * probe of a path is answered `404` (nothing to see), a scanner `403`. A
+ * verified crawler (PR-S12) is never refused by it: its hits are logged as
+ * `crawler.probe`.
  */
 import type { ManagedRuleId, RequestRule } from "./types";
 

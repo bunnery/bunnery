@@ -8,8 +8,8 @@
  * ```
  *
  * - Put the check in the code that creates the data (sign-up, team invite,
- *   admin-created user, a job), not only on a route: ConcaveHR's second wave
- *   came in through team invites the sign-up check did not cover.
+ *   admin-created user, a job), not only on a route: a sign-up route's check
+ *   does not cover an account a team invite creates.
  * - A refusal is a `SecurityRefusal` (`400`, `invalid_identifier`, one
  *   generic message); the rule that matched stays in `rule`, for your logs.
  * - A match counts `pattern.hit` under the request's client, so a counted
@@ -38,7 +38,7 @@ const security = createSecurity({
       ],
       ownDomains: ["acme.com"],
     },
-    // ConcaveHR's disposable_signup: one refused identifier → a 7-day ban.
+    // disposable_signup: one refused identifier → a 7-day ban.
     countedRules: [
       {
         id: "disposable_signup",

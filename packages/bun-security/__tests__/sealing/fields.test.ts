@@ -261,7 +261,7 @@ async function putSecrets(store: SecurityStoreDriver): Promise<void> {
   await store.put("operator", "u1", { name: "ada", totpSeed: TOTP_SEED }, null);
   await store.put(
     "serviceIdentity",
-    "pay-api",
+    "billing-api",
     { verifier: `sha256:${"a".repeat(64)}`, forwardsClientIp: true },
     null,
   );
@@ -481,7 +481,8 @@ function cases(name: string, make: () => Backend): void {
           },
         };
         const result = await resealStore(racing, codec);
-        // agentKey k1, k2, k3; alertChannel c1; operator u1; serviceIdentity pay-api.
+        // agentKey k1, k2, k3; alertChannel c1; operator u1; serviceIdentity
+        // billing-api.
         expect(result).toEqual({ scanned: 6, resealed: 3, conflicts: 1 });
         for (const [kind, id, field] of [
           ["agentKey", "k1", "secret"],
@@ -528,7 +529,7 @@ function cases(name: string, make: () => Backend): void {
         ).toBe("unknown-key");
         // A document with no sealed field opens under any ring.
         expect(
-          (await otherId.get("serviceIdentity", "pay-api"))?.doc,
+          (await otherId.get("serviceIdentity", "billing-api"))?.doc,
         ).toMatchObject({
           forwardsClientIp: true,
         });

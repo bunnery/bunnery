@@ -4698,8 +4698,8 @@ marked request through the adapter (the early stage explains it, never
 counts it, and the module's middleware answers it), and checks that a
 `SecurityGuard` is installed, globally or with `@UseGuards()`. Either
 failing throws a `ConfigError`, so an application whose defence is not in
-the pipeline fails at start-up: ConcaveHR's pay-api ran unthrottled because
-a pipe had been registered as its `APP_GUARD`. `SecurityGuard` declares its
+the pipeline fails at start-up rather than run undefended (a pipe registered as
+the `APP_GUARD`, say, raises no error of its own). `SecurityGuard` declares its
 dependencies with `@Inject`, so a subclass of it injects on a cold boot
 without emitted metadata. `selfTest: false` turns the self-test off.
 

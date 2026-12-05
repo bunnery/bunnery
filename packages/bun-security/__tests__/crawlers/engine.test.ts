@@ -120,7 +120,7 @@ async function visit(
   return decision;
 }
 
-/** The ConcaveHR crawl's hazards, enforced. */
+/** The hazards a crawl meets, enforced. */
 const HAZARDS: SecurityPolicy = {
   requestRules: { managed: { mode: "enforce" } },
   deception: { honeypots: true },

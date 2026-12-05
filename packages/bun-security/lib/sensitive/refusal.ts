@@ -1,8 +1,8 @@
 /**
  * `SecurityRefusal` (plan §17): what `security.check()` throws for an
- * identifier or a password it refuses. Its message is generic on purpose:
- * the actor learns nothing of which rule matched (ConcaveHR's lesson,
- * layers.md L11.7), and `status` and `code` are what to answer with.
+ * identifier or a password it refuses. Its message is generic on purpose: the
+ * actor learns nothing of which rule matched (layers.md L11.7), and `status`
+ * and `code` are what to answer with.
  */
 
 /** A refusal `security.check()` throws; answer it as it says, never with which rule matched. */

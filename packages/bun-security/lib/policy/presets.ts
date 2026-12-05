@@ -55,8 +55,7 @@ function counted(on: boolean, rule: CountedRule): Preset {
 
 /**
  * Every preset, by id, in the order they are added ahead of the policy's own
- * rules. Their figures are layers.md L9.3's and L11.2/L11.6's (ConcaveHR's
- * where it had one).
+ * rules. Their figures are layers.md L9.3's and L11.2/L11.6's.
  */
 export const PRESETS: Readonly<Record<string, Preset>> = Object.freeze({
   // L9.3: generous, because offices share one address.
@@ -72,7 +71,7 @@ export const PRESETS: Readonly<Record<string, Preset>> = Object.freeze({
     window: "1m",
     key: "user",
   }),
-  // Sign-in (ConcaveHR's: per address and account, and per address).
+  // Sign-in (per address and account, and per address).
   "login.account": limit(true, {
     id: "login.account",
     limit: 10,
@@ -186,8 +185,7 @@ export const PRESETS: Readonly<Record<string, Preset>> = Object.freeze({
     window: "1h",
     profile: "signup",
   }),
-  // Fuzzing's signature (ConcaveHR's): on in dry run since PR-S12's crawler
-  // exemption.
+  // Fuzzing's signature: on in dry run since PR-S12's crawler exemption.
   not_found_per_minute: counted(true, {
     id: "not_found_per_minute",
     event: "route.notFound",

@@ -170,9 +170,9 @@ describe("the client address", () => {
 });
 
 describe("service identity (layers.md L2.4)", () => {
-  const token = "svc-token-pay-api-0123456789";
+  const token = "svc-token-billing-api-0123456789";
   const verifier = `sha256:${createHash("sha256").update(token).digest("hex")}`;
-  /** A policy with pay-api as a sibling, and a block on its egress address and on an end user. */
+  /** A policy with billing-api as a sibling, and a block on its egress address and on an end user. */
   const policy = (
     forwardsClientIp: boolean,
     exempt?: ("lists" | "bans")[],
@@ -180,7 +180,7 @@ describe("service identity (layers.md L2.4)", () => {
     serviceIdentity: {
       services: [
         {
-          id: "pay-api",
+          id: "billing-api",
           verifier,
           forwardsClientIp,
           ...(exempt ? { exempt } : {}),
@@ -192,7 +192,7 @@ describe("service identity (layers.md L2.4)", () => {
       { id: "user", ip: "198.51.100.7", action: "block" },
     ],
   });
-  /** A call from pay-api's egress address. */
+  /** A call from billing-api's egress address. */
   const call = (headers: Record<string, string>) =>
     viaSocket("203.0.113.200", headers);
 
@@ -202,13 +202,13 @@ describe("service identity (layers.md L2.4)", () => {
     expect(decision.hits).toEqual([
       {
         layer: "L2",
-        rule: "service:pay-api",
+        rule: "service:billing-api",
         action: "allow",
         reason: "verified service identity",
       },
     ]);
     // With no forwarded address, the call counts against nobody.
-    expect(decision.subject).toEqual({ service: "pay-api" });
+    expect(decision.subject).toEqual({ service: "billing-api" });
   });
 
   it("T-L2-4: the forwarded end user is the client for every key", () => {
@@ -219,11 +219,11 @@ describe("service identity (layers.md L2.4)", () => {
     expect(decision.subject).toEqual({
       address: "198.51.100.7",
       ip: "198.51.100.7",
-      service: "pay-api",
+      service: "billing-api",
     });
     expect(decision.action).toBe("block");
     expect(decision.hits.map((hit) => hit.rule)).toEqual([
-      "service:pay-api",
+      "service:billing-api",
       "user",
     ]);
   });
@@ -245,13 +245,13 @@ describe("service identity (layers.md L2.4)", () => {
           "x-service-client-ip": "198.51.100.7",
         }),
       ).subject,
-    ).toEqual({ service: "pay-api" });
+    ).toEqual({ service: "billing-api" });
     expect(
       decide(
         policy(true, ["bans"]),
         call({ "x-service-token": token, "x-service-client-ip": "not-an-ip" }),
       ).subject,
-    ).toEqual({ service: "pay-api" });
+    ).toEqual({ service: "billing-api" });
   });
 
   it("negative control: without the token the egress address is blocked, and a forwarded address is ignored", () => {
@@ -278,11 +278,11 @@ describe("service identity (layers.md L2.4)", () => {
     const next = "next-token";
     const custom: SecurityPolicy = {
       serviceIdentity: {
-        header: "x-api-token",
-        clientIpHeader: "x-concave-client-ip",
+        header: "x-internal-token",
+        clientIpHeader: "x-internal-client-ip",
         services: [
           {
-            id: "pay-api",
+            id: "billing-api",
             verifier: [
               verifier,
               `sha256:${createHash("sha256").update(next).digest("hex")}`,
@@ -295,14 +295,14 @@ describe("service identity (layers.md L2.4)", () => {
     const decision = decide(
       custom,
       call({
-        "x-api-token": next,
-        "x-concave-client-ip": "::ffff:198.51.100.7",
+        "x-internal-token": next,
+        "x-internal-client-ip": "::ffff:198.51.100.7",
       }),
     );
     expect(decision.subject).toEqual({
       address: "198.51.100.7",
       ip: "198.51.100.7",
-      service: "pay-api",
+      service: "billing-api",
     });
   });
 

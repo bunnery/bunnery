@@ -250,8 +250,8 @@ describe("trustProxy against Express 5's trust proxy", () => {
   });
 
   it("negative control: a right-most X-Forwarded-For reading is caught", async () => {
-    // The mutant believes the right-most entry whatever the trust: the bug
-    // ConcaveHR hit. The same comparison must report it.
+    // The mutant believes the right-most entry whatever the trust, a common
+    // bug. The same comparison must report it.
     const app = expressApp();
     app.set("trust proxy", "loopback");
     let caught = 0;

@@ -27,7 +27,7 @@ export type SecurityLayer =
 export interface RuleHit {
   /** The layer it belongs to. */
   readonly layer: SecurityLayer;
-  /** The rule's or entry's id (`ip:203.0.113.0/24`, `internal:10.0.0.0/8`, `service:pay-api`). */
+  /** The rule's or entry's id (`ip:203.0.113.0/24`, `internal:10.0.0.0/8`, `service:billing-api`). */
   readonly rule: string;
   /** What it did: `log` for a dry-run hit. */
   readonly action: SecurityAction;

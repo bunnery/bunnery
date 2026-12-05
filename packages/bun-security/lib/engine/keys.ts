@@ -1,8 +1,8 @@
 /**
- * The keys limits and counted rules count under (layers.md L2.3, L9.1 item
- * 2): one or several parts of the request's subject, joined with `|`
- * (ConcaveHR's `ip|account`), each part escaped so that two different
- * subjects can never share a key, and the whole bounded to 256 bytes.
+ * The keys limits and counted rules count under (layers.md L2.3, L9.1 item 2):
+ * one or several parts of the request's subject, joined with `|`
+ * (`ip|account`), each part escaped so that two different subjects can never
+ * share a key, and the whole bounded to 256 bytes.
  */
 import type { CompiledKey } from "../policy/compile";
 import { normalizeRoutePath, routeMatches } from "../policy/routes";

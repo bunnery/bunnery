@@ -796,7 +796,7 @@ export function spoofedCrawler(
 
 // ── Account and API abuse (layers.md L11.7, L12) ───────────────────────────
 
-/** Sign-ups with disposable addresses (ConcaveHR's first wave): `count` of them, from one address. */
+/** Sign-ups with disposable addresses: `count` of them, from one address. */
 export function disposableSignups(
   options: {
     /** The sign-up path. Default `/signup`. */

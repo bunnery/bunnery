@@ -56,20 +56,18 @@ Severity order: `drop` > `ban` > `block` > `challenge` > `delay` > `tag` >
 
 ### 0.2 Counted rules and escalation [D]
 
-**Counted rules** are the first form, because operators read them at a
-glance and ConcaveHR ran on them (write-up §2.3): "N occurrences of *event*
-within W seconds for one *key* → *action* for B seconds", e.g.
-`failed_password: 10 / 15 min per ip → ban 1 h`. A counted rule has a
-platform default and per-group and per-service overrides (ConcaveHR's
-`(key, service)` rows), an `enabled` switch, and a `mode`. The events it can
-count are the engine's outcomes and signals: `auth.failure`,
-`mfa.failure`, `signup`, `password.reset`, `request` (every request that
-passed the lists), `route.notFound` (no route matched, L14), `pattern.hit`
-(an identifier check, L11.7), `rule.hit` (a request rule, L7), `probe.hit`
-(the managed probe set, L7), `throttled` (a 429 from the throttle foundation), any app signal.
-`B` may be `null` ("until removed"). When the count reaches the threshold
-the counter is cleared and the action applied (ConcaveHR deletes the counter
-on a trip, so one burst gives one ban).
+**Counted rules** are the first form, because operators read them at a glance:
+"N occurrences of *event* within W seconds for one *key* → *action* for B
+seconds", e.g. `failed_password: 10 / 15 min per ip → ban 1 h`. A counted rule
+has a platform default and per-group and per-service overrides, an `enabled`
+switch, and a `mode`. The events it can count are the engine's outcomes and
+signals: `auth.failure`, `mfa.failure`, `signup`, `password.reset`, `request`
+(every request that passed the lists), `route.notFound` (no route matched,
+L14), `pattern.hit` (an identifier check, L11.7), `rule.hit` (a request rule,
+L7), `probe.hit` (the managed probe set, L7), `throttled` (a 429 from the
+throttle foundation), any app signal. `B` may be `null` ("until removed"). When
+the count reaches the threshold the counter is cleared and the action applied,
+so one burst gives one ban.
 
 Each rule can also feed an **offence score** for its subject (an IP, a /64, a
 user, an API key, a device). An offence has a weight (default 1; a honeypot
@@ -89,13 +87,12 @@ Ban durations escalate geometrically per subject (`base × factor^(n-1)`, base
 toward the ladder unless marked so. A ladder is part of the policy, editable
 per service.
 
-Why a score as well as counted rules: a credential-stuffing run spread
-thinly across rules (a few 401s, a probe of `/.env`, a burst on signup) never
-trips one rule's threshold. A shared, decaying score sees it, across routes
-and services in the scope. And ConcaveHR's fixed `blockSeconds` meant a
-repeat offender got the same block each time; its write-up asks for
-escalation (§8). A counted rule's action can be `{ ban: "ladder" }` to use
-the escalating durations instead of a fixed `B`.
+Why a score as well as counted rules: a credential-stuffing run spread thinly
+across rules (a few 401s, a probe of `/.env`, a burst on signup) never trips
+one rule's threshold. A shared, decaying score sees it, across routes and
+services in the scope. And with a fixed length, a repeat offender gets the same
+block each time. A counted rule's action can be `{ ban: "ladder" }` to use the
+escalating durations instead of a fixed `B`.
 
 ### 0.3 Expiry [D]
 
@@ -209,11 +206,10 @@ the foundation, and asks the building agent to confirm (README §20):
    `X-Forwarded-For: <spoof>, 203.0.113.5`, the client is `203.0.113.5`.
    Only `trustProxy: true` (trust every hop, Express's documented foot-gun)
    reaches the left-most entry.
-3. **Hop count** as well as CIDR lists and a function. ConcaveHR keys on the
-   entry a fixed number of hops from the right (`TRUSTED_PROXY_HOPS = 2` on
-   Railway, whose edge rewrites the header to `[client, edge]` with a
-   rotating edge address); keying on the right-most entry spread one client
-   over several keys (write-up §5, §8).
+3. **Hop count** as well as CIDR lists and a function. Some edges
+   (Railway's) rewrite the header to `[client, edge]` with a rotating edge
+   address: the client is a fixed number of hops from the right, and keying
+   on the right-most entry spreads one client over several keys.
 4. **Normalised addresses** (L2.1): `::ffff:a.b.c.d` → `a.b.c.d`, so a
    default listener's IPv4 clients match IPv4 rules [M].
 5. **The resolution is inspectable**: which hops were seen, which trusted,
@@ -250,21 +246,19 @@ it), so a hostile header cannot blow up the store.
 
 ### L2.4 Service identity [D]
 
-ConcaveHR's worst false positive blocked its own pay-api: the actor signed in
-through pay-api's sign-in proxy, the email-pattern rule counted the proxy's
-egress address, and every pay-api call to its sibling APIs got 403 for about
-40 minutes (write-up §6). Its lesson (§8): "service identity must be a
-first-class concept, never 'an IP like any other'". So:
+A service that proxies its end users (a sign-in proxy, say) shares one egress
+address among them all. Count an attacker's requests against that address, and
+every call the service makes to its siblings is refused. A service is therefore
+an identity of its own, never an address like any other:
 
 - A **service identity** is a named credential per calling service (an HMAC
   token or a signed request with the PR-P4 envelope), verified in constant
   time by `identify()`'s built-in step, never inferred from an address.
-- A verified service call is **exempt from lists, bans, counted rules and
-  the global limits** by default. Limits marked `appliesToServices` (the
-  strict sign-in, code and password limits, which ConcaveHR still applies
-  because a proxy forwards end users' attempts) still apply, keyed on the
-  forwarded end user.
-- **A forwarded end-user address** (ConcaveHR's `x-concave-client-ip`) is
+- A verified service call is **exempt from lists, bans, counted rules and the
+  global limits** by default. Limits marked `appliesToServices` (the strict
+  sign-in, code and password limits, because a proxy forwards end users'
+  attempts) still apply, keyed on the forwarded end user.
+- **A forwarded end-user address** (`x-service-client-ip`) is
   read **only** with a valid service identity and only if it parses as an
   IP; it then becomes the request's client for every key. A service call
   forwarding no address counts against **nobody**, so a sibling's egress
@@ -275,16 +269,14 @@ first-class concept, never 'an IP like any other'". So:
 
 ### L2.5 Detecting a wrong trust configuration [D]
 
-A wrong `trustProxy` fails silently in one of two ways: every client
-collapses to the proxy's address (one key for everyone, so limits trip for
-all), or every client resolves to an internal or always-allowed range (so
-nothing is ever counted). ConcaveHR hit the first kind (the rotating edge
-entry, §8). The engine keeps per-minute gauges of **distinct resolved clients
-vs distinct peers** and **the share of requests resolving to an
-always-allowed range** (L3.1), and raises a warning event and alert when
-the share passes 50% for 5 minutes on a service whose policy says it is
-public. The UI shows the trust configuration and the last resolutions on the
-service page.
+A wrong `trustProxy` fails silently in one of two ways: every client collapses
+to the proxy's address (one key for everyone, so limits trip for all), or every
+client resolves to an internal or always-allowed range (so nothing is ever
+counted). The engine keeps per-minute gauges of **distinct resolved clients vs
+distinct peers** and **the share of requests resolving to an always-allowed
+range** (L3.1), and raises a warning event and alert when the share passes 50%
+for 5 minutes on a service whose policy says it is public. The UI shows the
+trust configuration and the last resolutions on the service page.
 
 **v1:** all of L2.
 
@@ -322,22 +314,20 @@ prefix).
 
 ### L3.1 Built-in never-block ranges, and allow-list guards [D]
 
-ConcaveHR always allows loopback, RFC 1918, carrier-grade NAT
-`100.64.0.0/10` (Railway's private network and edge hops), link-local, IPv6
-ULA and IPv6 link-local: a request from those ranges is internal or has lost
-its client address, and blocking it could refuse everyone behind it
-(write-up §2.0). bun-security ships the same set as a **named, locked-by-default
-list** `internal` with action `allow` (bans and counted rules skip it; rate
-limits still apply), which an operator can narrow per service. Because it
-also hides a broken trust configuration (L2.5), the engine alerts when
-public traffic resolves into it.
+Loopback, RFC 1918, carrier-grade NAT `100.64.0.0/10` (Railway's private
+network and edge hops), link-local, IPv6 ULA and IPv6 link-local are never
+blocked: a request from those ranges is internal or has lost its client
+address, and blocking it could refuse everyone behind it. bun-security ships
+them as a **named, locked-by-default list** `internal` with action `allow`
+(bans and counted rules skip it; rate limits still apply), which an operator
+can narrow per service. Because it also hides a broken trust configuration
+(L2.5), the engine alerts when public traffic resolves into it.
 
-Two guards from ConcaveHR, kept: **an allow entry wider than /8 (IPv4) or
-/32 (IPv6) is refused** (a typo must not allow the internet; likewise **an
-`allow` on a whole country is refused**, the user's ruling of 2026-11-16,
-PR-S10, while an `allow` on an ASN is accepted), and **adding
-an allow entry lifts every active ban it covers** (and the UI says how many
-it lifted).
+Two guards: **an allow entry wider than /8 (IPv4) or /32 (IPv6) is refused** (a
+typo must not allow the internet; likewise **an `allow` on a whole country is
+refused**, the user's ruling of 2026-11-16, PR-S10, while an `allow` on an ASN
+is accepted), and **adding an allow entry lifts every active ban it covers**
+(and the UI says how many it lifted).
 
 **v1:** IP and CIDR lists, user and API-key lists, scopes, the `internal`
 list and the guards. ASN/country entries arrive with L5.
@@ -576,15 +566,15 @@ every enforcement point fast.
   A request never waits on the store to learn whether it is banned.
 - **Propagation target:** a ban written on one node is enforced on every
   node of its scope within 1 s on a healthy bus (a target; unmeasured).
-- **Merging** (ConcaveHR's rules, write-up §2.3): a new ban on a subject
-  with an active ban extends it — the later expiry wins, "until removed"
-  beats any date — and a manual ban replaces an automatic reason.
+- **Merging**: a new ban on a subject with an active ban extends it — the later
+  expiry wins, "until removed" beats any date — and a manual ban replaces an
+  automatic reason.
 - **Unban** marks the record lifted (`liftedAt`, `liftedBy`) and keeps it as
   history; the active copies are removed everywhere. Unban of an auto ban
   resets the subject's score.
-- **Reconcile**: besides the ban stream, every EP reloads the full active
-  set every 60 s (ConcaveHR's minute republish), so an expiry or a lost
-  message is corrected within a minute whatever the bus did.
+- **Reconcile**: besides the ban stream, every EP reloads the full active set
+  every 60 s, so an expiry or a lost message is corrected within a minute
+  whatever the bus did.
 - **Bounds:** at most `maxActiveBans` (default 100,000) per enforcement
   point; past it, new auto-bans are aggregated to the /24 or /48 and an alert
   fires (README §9). Manual bans are never dropped.
@@ -620,15 +610,14 @@ compiled policy needs a country, an ASN or a class.
   `Uint8Array`, with no dependency. Alternative: `mmdb-lib` (MIT, no
   dependencies) as an optional peer. Recommendation: our own reader (about
   300 lines, the format is small), Q8.
-- **A refresh job** (bun-jobs, README §8.3) downloads the configured sources
-  on their cadence (the Tor exit list hourly, as ConcaveHR does at :17),
-  verifies the file (size, MMDB metadata, checksum when the source publishes
-  one; for a list, a **minimum entry count**, 100 by default for Tor, so a
-  truncated download can never empty the set, write-up §3), keeps the last
-  good copy on failure, and the control plane distributes it to agents as an
-  artefact beside the policy bundle (topologies.md §4), so agents never call
-  third parties. Tor refusal is a rule like any other (`tor_exit_nodes`,
-  on/off per scope); it stopped ConcaveHR's second wave (§8).
+- **A refresh job** (bun-jobs, README §8.3) downloads the configured sources on
+  their cadence (the Tor exit list hourly), verifies the file (size, MMDB
+  metadata, checksum when the source publishes one; for a list, a **minimum
+  entry count**, 100 by default for Tor, so a truncated download can never
+  empty the set), keeps the last good copy on failure, and the control plane
+  distributes it to agents as an artefact beside the policy bundle
+  (topologies.md §4), so agents never call third parties. Tor refusal is a rule
+  like any other (`tor_exit_nodes`, on/off per scope).
 - **Lookups are cached** per process (an LRU of 50,000 addresses).
 - **The UI shows the attribution** each licence requires on any page that
   displays country or ASN (README §7, "Attribution").
@@ -801,16 +790,15 @@ touches them.
 
 ### L9.1 The throttle foundation does the limiting [F]
 
-bun-security **does not ship its own rate limiter.** The throttle
-foundation (branch `feat/throttle`, being built beside this plan) gives
-bun-common a `throttle()` middleware and an adapter-wide `throttle` option
-on both adapters, a structural `ThrottleStore` interface with a bounded
-memory store, `RateLimit` headers and a 429 problem+json, fail-open or
-fail-closed; bun-cache a `cacheThrottleStore(cache)` so limits are shared
-across processes and instances; bun-nest `@Throttle()`/`@SkipThrottle()`
-and a guard [F]. That alone fixes two of ConcaveHR's problems: its
-`@nestjs/throttler` counters were per instance (write-up §4), and its window
-unit was ambiguous (§8).
+bun-security **does not ship its own rate limiter.** The throttle foundation
+(branch `feat/throttle`, being built beside this plan) gives bun-common a
+`throttle()` middleware and an adapter-wide `throttle` option on both adapters,
+a structural `ThrottleStore` interface with a bounded memory store, `RateLimit`
+headers and a 429 problem+json, fail-open or fail-closed; bun-cache a
+`cacheThrottleStore(cache)` so limits are shared across processes and
+instances; bun-nest `@Throttle()`/`@SkipThrottle()` and a guard [F]. That alone
+fixes two common problems: counters kept per instance, and a window whose unit
+is ambiguous.
 
 What bun-security adds on top, without a second limiter API:
 
@@ -819,18 +807,17 @@ What bun-security adds on top, without a second limiter API:
    when a new bundle loads, without re-registering middleware (README §20
    asks the foundation for a run-time-updatable limit set).
 2. **Keys from identity.** The engine supplies the key function: `ip` (the
-   foundation's `req.ip`, IPv6 by /64), composite keys (`ip|account`, as
-   ConcaveHR keys sign-in), `user`, `apiKey`, `tenant`, `asn`; service
-   identities (L2.4) skipped or re-keyed on the forwarded end user.
-3. **Several limits on one route.** ConcaveHR's sign-in has two: 10/min per
-   address and account, and 30/min per address against password spraying
-   (write-up §2.2). A policy route entry is a list of named limits, each a
-   foundation limit.
-4. **A 429 is an event, and feeds escalation.** The foundation's limited
-   hook (asked for, README §20) emits `throttled`, which counted rules and the
-   offence score count (§0.2). ConcaveHR deliberately kept a 429 from ever
-   blocking anyone; bun-security keeps that as the default (`throttled`
-   weight 0) and lets a policy turn repeated 429s into a challenge or a ban.
+   foundation's `req.ip`, IPv6 by /64), composite keys (`ip|account` for
+   sign-in), `user`, `apiKey`, `tenant`, `asn`; service identities (L2.4)
+   skipped or re-keyed on the forwarded end user.
+3. **Several limits on one route.** Sign-in has two: 10/min per address and
+   account, and 30/min per address against password spraying. A policy route
+   entry is a list of named limits, each a foundation limit.
+4. **A 429 is an event, and feeds escalation.** The foundation's limited hook
+   (asked for, README §20) emits `throttled`, which counted rules and the
+   offence score count (§0.2). By default a 429 never blocks anyone
+   (`throttled` weight 0); a policy can turn repeated 429s into a challenge or
+   a ban.
 5. **Fallback to local when the store fails** (topologies.md §6): the
    foundation's fail-open/closed plus a fallback store
    (`onStoreError: memoryThrottleStore`), so "degrade to local" is
@@ -841,16 +828,16 @@ What bun-security adds on top, without a second limiter API:
 
 ### L9.2 Algorithms [D] [V]
 
-The algorithm is the foundation's choice. For the record of what
-bun-security needs: fixed windows suffice for ConcaveHR's limits and counted
-rules (its `INCR` + `EXPIRE NX`, write-up §2.3); a **sliding window or GCRA**
-avoids the 2× burst at a window boundary on high-value routes. GCRA keeps one
-timestamp per key (`tat' = max(tat, now) + T`, allow iff `tat' − now ≤ τ +
-T`), equivalent to a token bucket, and needs a compare-and-set on the store,
-which bun-cache's counters do not provide today (`bun-cache/lib/core/types.ts:233-242`)
-[S]. If the foundation ships fixed windows only, bun-security uses them and
-PR-P3 adds GCRA to bun-cache as a later option; nothing in the policy format
-changes (an `algorithm` field defaulting to the foundation's).
+The algorithm is the foundation's choice. For the record of what bun-security
+needs: fixed windows suffice for the limits above and counted rules (`INCR` +
+`EXPIRE NX`); a **sliding window or GCRA** avoids the 2× burst at a window
+boundary on high-value routes. GCRA keeps one timestamp per key
+(`tat' = max(tat, now) + T`, allow iff `tat' − now ≤ τ + T`), equivalent to a
+token bucket, and needs a compare-and-set on the store, which bun-cache's
+counters do not provide today (`bun-cache/lib/core/types.ts:233-242`) [S]. If
+the foundation ships fixed windows only, bun-security uses them and PR-P3 adds
+GCRA to bun-cache as a later option; nothing in the policy format changes (an
+`algorithm` field defaulting to the foundation's).
 
 **Distinct counts** (L11.2: distinct usernames per IP, distinct IPs per
 username) are not rate limits: they need a HyperLogLog per key, which PR-P3
@@ -861,8 +848,8 @@ elsewhere).
 
 | Limit | Key | Default |
 |---|---|---|
-| global per IP | `ip` (/64 for IPv6) | 600 per minute per route (ConcaveHR's: generous, because offices share one NAT address) |
-| sign-in | `ip\|account` and `ip` | 10/min and 30/min (ConcaveHR's) |
+| global per IP | `ip` (/64 for IPv6) | 600 per minute per route (generous, because offices share one NAT address) |
+| sign-in | `ip\|account` and `ip` | 10/min and 30/min |
 | MFA step | `ip\|account` and `ip` | 5/min and 30/min |
 | verify code, send code, reset, email change | `ip` | 5/min |
 | per user | `user` | 1,000 per minute |
@@ -870,10 +857,10 @@ elsewhere).
 | per tenant | `tenant` | from the tenant's plan |
 | verified crawler (L3.2) | `crawler:<id>`, across its addresses | 3,000 per minute per service, `evenWhenAllowed`, in place of the per-IP limits |
 
-**Units are explicit** (ConcaveHR's `THROTTLE_TTL=60` meant 60 ms under
-`@nestjs/throttler` 6, which disabled throttling, §8): the policy format takes
-`"1m"`, `"15m"`, `"1h"` strings or `{ seconds }`, never a bare number, and the
-compiler refuses a window under one second unless marked `subSecond: true`.
+**Units are explicit** (a service once read `60` as 60 ms, which disabled its
+throttling): the policy format takes `"1m"`, `"15m"`, `"1h"` strings or
+`{ seconds }`, never a bare number, and the compiler refuses a window under one
+second unless marked `subSecond: true`.
 
 ### L9.4 Responses [V] [D]
 
@@ -882,7 +869,7 @@ compiler refuses a window under one second unless marked `subSecond: true`.
 [V]) as the foundation emits them. bun-security's recommendation for the
 foundation's default: off (it is a draft, and advertising remaining quota
 helps an attacker pace just under it) (Q16). A 429 log line names the route
-and limit, never the address or the account (ConcaveHR's rule, §2.2).
+and limit, never the address or the account.
 
 ### L9.5 WebSocket message limits [D]
 
@@ -1085,23 +1072,20 @@ The engine cannot fix an app's messages, but it helps:
 
 ### L11.7 Identifier patterns, checked where data is created [D]
 
-ConcaveHR's `EmailPatternGuard` (write-up §2.4) refuses sign-ups and other
-auth requests whose email matches an operator-managed wildcard pattern
-(`*@disposable.example`): `*` and `?` only, at least 4 literal characters (so
-`*@*` is refused), compiled to anchored, case-insensitive, linear matchers. A
-match counts a hit on the pattern, records a sample, trips
-`disposable_signup` against the address (threshold 1), and answers with the
-same generic error as any unusable address, so the actor learns nothing.
-bun-security keeps all of that as **identifier patterns** (lists of kind
-`email`, `phone`, `username`, `domain`), plus the built-in policy for
-self-chosen addresses (reserved domains `example.*`, `.test`, `.invalid`,
-`localhost`, and the operator's own domains).
+An identifier pattern refuses sign-ups and other auth requests whose email
+matches an operator-managed wildcard (`*@disposable.example`): `*` and `?`
+only, at least 4 literal characters (so `*@*` is refused), compiled to
+anchored, case-insensitive, linear matchers. A match counts a hit on the
+pattern, records a sample, can trip a counted rule against the address, and
+answers with the same generic error as any unusable address, so the actor
+learns nothing. **Identifier patterns** are lists of kind `email`, `phone`,
+`username` and `domain`, plus the built-in policy for self-chosen addresses
+(reserved domains `example.*`, `.test`, `.invalid`, `localhost`, and the
+operator's own domains).
 
-ConcaveHR's coverage gap is the design rule: the actor came back through
-company team invites, which no auth route guarded, and the fix was to run the
-same check inside the account-creation service (§8: "checks should sit where
-data is created, not only on routes"). So the check is an API first and a
-route guard second:
+Checks sit where data is created, not only on routes: an account can also be
+created by a team invite or a job, which no auth route guards. So the check is
+an API first and a route guard second:
 
 ```ts
 await security.check(req, "email", email);   // throws SecurityRefusal with the generic message; counts and records
@@ -1113,10 +1097,10 @@ convenience. The UI shows each pattern's hit count and last hit.
 
 ### L11.8 Per-account limits across addresses [D]
 
-ConcaveHR's `ip|account` limit "doesn't cap guesses spread across many
-addresses" (§8). L11.2's per-username failure counter (keyed by the
-username's HMAC, not the address) and its distinct-IPs-per-username
-detector close that, with L11.4's device cookies keeping the owner in.
+An `ip|account` limit does not cap guesses spread across many addresses.
+L11.2's per-username failure counter (keyed by the username's HMAC, not the
+address) and its distinct-IPs-per-username detector close that, with L11.4's
+device cookies keeping the owner in.
 
 **v1:** signals, the login, OTP and reset profiles, progressive delay, device
 cookies, soft lock, `uniformAuthResponse()`, identifier patterns with
@@ -1219,14 +1203,12 @@ bytes sent. bun-common resolves a response hook once the response is sent
 (README §2.1); the engine uses it to:
 
 - infer `auth.failure`/`auth.success` on profiled routes (L11.1);
-- count **route-not-found** answers per subject (no route matched: the
-  router's not-found path, distinct from an app's own 404 for a missing
-  record, which never counts; ConcaveHR counts only the former, from its
-  exception filter, write-up §2.3). Default counted rule
-  `not_found_per_minute`: 120 in 60 s → ban 1 day (ConcaveHR's); bun-common
-  marks the response as router-not-found so the engine can tell (PR-S5);
-  not counted for a verified crawler on its allowance's paths (L3.2), whose
-  old links are the commonest source of such answers;
+- count **route-not-found** answers per subject (no route matched: the router's
+  not-found path, distinct from an app's own 404 for a missing record, which
+  never counts). Default counted rule `not_found_per_minute`: 120 in 60 s → ban
+  1 day; bun-common marks the response as router-not-found so the engine can
+  tell (PR-S5); not counted for a verified crawler on its allowance's paths
+  (L3.2), whose old links are the commonest source of such answers;
 - count `5xx` per route for the analytics page, and per subject (an attacker
   finding a crashing input);
 - decrement concurrency counters (L1, L9);
@@ -1243,7 +1225,7 @@ bytes sent. bun-common resolves a response hook once the response is sent
 | L1 | `hardenServe()`, body limits, per-IP concurrency, global in-flight cap | |
 | L2 | everything, on the trust-proxy foundation; service identity; trust misconfiguration detection | |
 | L3 | IP, CIDR, user, API-key lists; scopes; expiries; the `internal` list and allow guards; verified crawlers (L3.2: the registry's default set, `ranges` and `rdns` verification, exemptions, the per-crawler limit, the spoofed signal, the conflict check) | fingerprint lists; a `robotsTxt()` helper; signed agents as a verification method |
-| L4 | everything, with ConcaveHR's merge rules and a 60 s reconcile | |
+| L4 | everything, with the merge rules and a 60 s reconcile | |
 | L5 | MMDB reader; country, ASN; Tor and cloud ranges as classes | VPN/proxy feeds, city |
 | L6 | everything | |
 | L7 | the rule language, safe matchers, the regex validator, the probe set | body-field rules, a CRS-derived set |

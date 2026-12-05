@@ -190,7 +190,7 @@ describe("the Cloudflare → Railway → app chain", () => {
     expect(req.ip).toBe(CHAIN.client);
   });
 
-  it("ConcaveHR's setting, trustProxy: 2, reads the client second from the right", async () => {
+  it("trustProxy: 2 reads the client second from the right", async () => {
     const headers = {
       "X-Forwarded-For": `${CHAIN.client}, ${CHAIN.railwayEdge}`,
     };

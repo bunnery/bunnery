@@ -5,8 +5,8 @@
  *
  * One difference, on purpose: `@nestjs/throttler`'s return milliseconds as a
  * bare number, and a bare number is exactly what bun-nest's `ttl` refuses
- * (is `60` a minute or 60 ms? a production `THROTTLE_TTL=60` was read as
- * 60 ms, which turned its throttling off). These return a duration object
+ * (is `60` a minute or 60 ms? a service once read `60` as 60 ms, which turned
+ * its throttling off). These return a duration object
  * (`{ seconds: 60 }`) instead, which carries its unit; `ttl: 60_000` fails
  * loudly, at the type level and at startup.
  */

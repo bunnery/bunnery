@@ -195,8 +195,8 @@ export interface BunThrottlerModuleOptions {
    * `app.useGlobalGuards()`, or `@UseGuards()` on a controller or route),
    * since importing the module alone throttles nothing. `"error"` (the
    * default) logs an error when none is; `"throw"` fails the boot; `false`
-   * checks nothing. A production application once ran unthrottled because
-   * another guard had been registered as its `APP_GUARD` instead.
+   * checks nothing. Another guard registered as the `APP_GUARD` instead
+   * would leave the application unthrottled with no error.
    */
   readonly guardCheck?: "error" | "throw" | false;
   /**
