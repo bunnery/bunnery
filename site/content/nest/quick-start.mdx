@@ -1,0 +1,266 @@
+---
+title: Run a NestJS app on Bun
+navTitle: Quick start
+description: Start a NestJS app on Bun's own web server with bun-nest. Make a small to-do API from an empty folder, run it, and call it, in about five minutes.
+---
+
+NestJS is a framework that organises a server into modules, controllers and services, and creates each part for you. It normally runs on Express, a server library made for Node.js. In this guide you run a NestJS app on Bun's own server instead, through bun-nest, and call it.
+
+It takes about five minutes. You need [Bun](https://bun.com/docs/installation) 1.4.2 or later, and nothing else: no database and no build step.
+
+## 1. Make a project
+
+Run these commands in a terminal. They create a folder, set up a Bun project in it, and install NestJS with bun-nest.
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @kingsleyweb/bun-nest
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+`@nestjs/platform-express` is not in the list. bun-nest takes its place.
+
+NestJS reads the types of your code while it runs, through **decorators**: the `@Controller()` and `@Get()` lines above classes and methods. That needs two settings Bun does not turn on by itself. Replace the `tsconfig.json` that `bun init` made with this one:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+`experimentalDecorators` and `emitDecoratorMetadata` are the two that matter. Bun reads them from the `tsconfig.json` in the folder you start the app from, so always start it from `my-app`.
+
+## 2. Describe a to-do
+
+Each file below has one job, and its name says which. Create them in the `my-app` folder.
+
+`todos.interface.ts` says what a to-do looks like:
+
+```ts title="todos.interface.ts" from="examples/docs/nest/quick-start/todos.interface.ts"
+/** One thing to do. */
+export interface Todo {
+  /** A number the app gives each todo. */
+  id: number;
+  /** What needs doing. */
+  title: string;
+}
+```
+
+`todos.dto.ts` says what a caller sends to add one. A **DTO** (data transfer object) is a class that describes the data a request carries:
+
+```ts title="todos.dto.ts" from="examples/docs/nest/quick-start/todos.dto.ts"
+/** What a caller sends to add a todo. */
+export class CreateTodoDto {
+  /** What needs doing. */
+  title?: string;
+}
+```
+
+## 3. Write the service and the controller
+
+A **service** holds the work. This one keeps the list in memory, and throws a NestJS error when something is wrong:
+
+```ts title="todos.service.ts" from="examples/docs/nest/quick-start/todos.service.ts"
+import type { Todo } from "./todos.interface";
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+
+const first: Todo = { id: 1, title: "Buy bread" };
+
+@Injectable()
+export class TodosService {
+  private readonly todos: Todo[] = [first];
+
+  list(): Todo[] {
+    return this.todos;
+  }
+
+  find(id: number): Todo {
+    const todo = this.todos.find((one) => one.id === id);
+    if (!todo) throw new NotFoundException(`No todo ${id}`);
+    return todo;
+  }
+
+  add(title: string | undefined): Todo {
+    if (!title) {
+      throw new BadRequestException("title is required");
+    }
+    const todo = { id: this.todos.length + 1, title };
+    this.todos.push(todo);
+    return todo;
+  }
+}
+```
+
+A **controller** answers requests. Each method answers one kind of request, and its decorator says which:
+
+```ts title="todos.controller.ts" from="examples/docs/nest/quick-start/todos.controller.ts"
+import type { Todo } from "./todos.interface";
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseIntPipe,
+  Post,
+} from "@nestjs/common";
+import { CreateTodoDto } from "./todos.dto";
+import { TodosService } from "./todos.service";
+
+@Controller("todos")
+export class TodosController {
+  constructor(private readonly todos: TodosService) {}
+
+  @Get()
+  list(): Todo[] {
+    return this.todos.list();
+  }
+
+  @Get(":id")
+  one(@Param("id", ParseIntPipe) id: number): Todo {
+    return this.todos.find(id);
+  }
+
+  @Post()
+  add(@Body() body: CreateTodoDto): Todo {
+    return this.todos.add(body.title);
+  }
+}
+```
+
+- **`@Controller("todos")`** puts every method under the path `/todos`.
+- **`@Get(":id")`** answers `GET /todos/1`. `:id` is a **parameter**: it matches any word in that place.
+- **`ParseIntPipe`** turns the parameter into a number, and answers `400` when it is not one.
+- **The constructor** asks for a `TodosService`, and NestJS hands it one. You never write `new TodosService()`.
+
+## 4. Put them in a module
+
+A **module** lists the parts that belong together:
+
+```ts title="app.module.ts" from="examples/docs/nest/quick-start/app.module.ts"
+import { Module } from "@nestjs/common";
+import { TodosController } from "./todos.controller";
+import { TodosService } from "./todos.service";
+
+@Module({
+  controllers: [TodosController],
+  providers: [TodosService],
+})
+export class AppModule {}
+```
+
+A **provider** is something NestJS creates once and hands to whatever asks for it, as it hands `TodosService` to the controller.
+
+## 5. Start it on Bun
+
+`main.ts` starts the app. This is the one file where bun-nest appears:
+
+```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+`new BunHttpAdapter()` is the **adapter**: the part that connects NestJS to a web server. Given to `NestFactory.create()`, it makes NestJS answer through Bun's server. `logger: ["error", "warn"]` keeps NestJS's start-up messages out of the way; remove it to see them.
+
+Run it:
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Bun runs the TypeScript files as they are, so there is nothing to build first. Leave the server running.
+
+## 6. Call it
+
+Create `try.ts`. It reads the list, adds a to-do, reads it back, and then asks for two to-dos that are not there:
+
+```ts title="try.ts" from="examples/docs/nest/quick-start/try.ts"
+const url = "http://localhost:3000/todos";
+
+async function show(response: Response) {
+  console.log(response.status, await response.text());
+}
+
+await show(await fetch(url));
+
+await show(
+  await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title: "Write a server" }),
+  }),
+);
+
+await show(await fetch(`${url}/2`));
+await show(await fetch(`${url}/7`));
+await show(await fetch(`${url}/seven`));
+```
+
+Open a second terminal in the same folder and run it:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+200 [{"id":1,"title":"Buy bread"}]
+201 {"id":2,"title":"Write a server"}
+200 {"id":2,"title":"Write a server"}
+404 {"message":"No todo 7","error":"Not Found","statusCode":404}
+400 {"message":"Validation failed (numeric string is expected)","error":"Bad Request","statusCode":400}
+```
+
+Every answer is the one NestJS gives on Express: `201` for a `POST`, a `404` from `NotFoundException`, and a `400` from `ParseIntPipe`.
+
+## Before you go live
+
+1. **Listen on every network address.** `app.listen(3000)` answers only on your own computer (`127.0.0.1`). In a container or on a server, write `app.listen(3000, "0.0.0.0")`, or visitors cannot reach it. Express listens everywhere by default, so this one catches people moving an app.
+2. **Read the port from the host.** Most hosts say which port to use in the `PORT` environment variable: `app.listen(Number(Bun.env.PORT ?? 3000), "0.0.0.0")`.
+3. **Cap the size of a request body.** Express refuses bodies over 100 KB by itself; bun-nest has no such default. [Configure the NestJS HTTP adapter for Bun](/nest/adapter/) shows the one option to set.
+4. **Stop gently.** Call `app.enableShutdownHooks()` before `listen()`, so that when your host stops the app, requests in progress finish first.
+
+## If it does not work
+
+**`TypeError: undefined is not an object (evaluating 'descriptor.value')`.** The decorator settings are missing. Check `tsconfig.json` from step 1, and start the app from the `my-app` folder.
+
+**`No driver (HTTP) has been selected`.** `NestFactory.create()` was called without the adapter. Pass `new BunHttpAdapter()` as its second argument, as in `main.ts`.
+
+**`Unable to connect`.** The server is not running. Start it in the first terminal, and leave that terminal open.
+
+**`Failed to start server. Is port 3000 in use?`** Another program has port 3000. Change `3000` to `3001` in both files.
+
+[bun-nest error messages and how to fix them](/nest/mistakes/) has more.
+
+## Next
+
+Your app runs on Bun with no change to its controllers. [Validate NestJS request bodies with zod](/nest/validation/) makes the app check what callers send, so `title is required` no longer needs writing by hand.

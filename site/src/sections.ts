@@ -181,7 +181,25 @@ export const sections: Section[] = [
     package: "bun-nest",
     job: "Run a NestJS app on Bun",
     about: "NestJS on Bun's own server.",
-    menu: [],
+    menu: [
+      { title: "Start here", pages: ["quick-start"] },
+      {
+        title: "One idea at a time",
+        pages: [
+          "adapter",
+          "uploads",
+          "websockets",
+          "validation",
+          "jobs",
+          "cache",
+          "security",
+          "auth",
+          "api-docs",
+        ],
+      },
+      { title: "How to", pages: ["how-to/move-from-express"] },
+      { title: "When it goes wrong", pages: ["mistakes"] },
+    ],
   },
   {
     slug: "ui",

@@ -1,0 +1,175 @@
+---
+title: Rate limit a NestJS app on Bun
+navTitle: Security
+description: Put bun-security's rate limits, bans and request checks in a NestJS app on Bun with SecurityModule, and refuse the fourth login attempt in a minute.
+---
+
+Someone who wants to break into an account tries thousands of passwords, one after another. bun-security refuses them, and many other attacks, before they reach your code. In a NestJS app on Bun, bun-nest's `SecurityModule` installs it. In this page a login route accepts three attempts a minute from each visitor and refuses the fourth.
+
+Think of a ticket machine that gives each person three tickets a minute: the fourth press gives nothing until some time has passed.
+
+This page shows only the NestJS side. The rules themselves are bun-security's, and its guides explain them: [Limit login attempts in Bun](/security/quick-start/) starts from nothing, and [Rate limit an API in Bun](/security/rate-limits/) explains how requests are counted.
+
+## Try it
+
+Make a project with bun-security:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @kingsleyweb/bun-nest @kingsleyweb/bun-security
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+The login route is plain NestJS:
+
+```ts title="login.controller.ts" from="examples/docs/nest/security/login.controller.ts"
+import { Controller, HttpCode, Post } from "@nestjs/common";
+
+@Controller()
+export class LoginController {
+  @Post("login")
+  @HttpCode(200)
+  login() {
+    return "Welcome!";
+  }
+}
+```
+
+The module installs bun-security with its **policy**, the list of rules it follows:
+
+```ts title="app.module.ts" from="examples/docs/nest/security/app.module.ts"
+import { SecurityModule } from "@kingsleyweb/bun-nest/security";
+import { Module } from "@nestjs/common";
+import { LoginController } from "./login.controller";
+
+@Module({
+  imports: [
+    SecurityModule.forRoot({
+      policy: {
+        internal: false,
+        limits: [
+          {
+            id: "login",
+            limit: 3,
+            window: "1m",
+            routes: ["POST /login"],
+          },
+        ],
+      },
+    }),
+  ],
+  controllers: [LoginController],
+})
+export class AppModule {}
+```
+
+- **`limits`** holds one rule: `POST /login` accepts `3` requests in one minute (`"1m"`) from each visitor.
+- **`internal: false`** makes bun-security treat your own computer as a visitor. Without that line it trusts requests from your computer, and you would never see a refusal. Remove it before you go live.
+
+`main.ts` is the quick start's:
+
+```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It logs in five times in a row, the way an attacker's program would, then prints the refusal in full:
+
+```ts title="try.ts" from="examples/docs/nest/security/try.ts"
+const url = "http://localhost:3000/login";
+
+for (let attempt = 1; attempt <= 5; attempt++) {
+  const response = await fetch(url, { method: "POST" });
+  const said = `${response.status} ${response.statusText}`;
+  console.log(`Attempt ${attempt}: ${said}`);
+}
+
+const last = await fetch(url, { method: "POST" });
+console.log(await last.text());
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Attempt 1: 200 OK
+Attempt 2: 200 OK
+Attempt 3: 200 OK
+Attempt 4: 429 Too Many Requests
+Attempt 5: 429 Too Many Requests
+{"type":"about:blank","title":"Too Many Requests","status":429,"code":"rate_limited"}
+```
+
+`429` means "you are asking too often". The answer also has a `Retry-After` header with the seconds to wait.
+
+## Where it runs in NestJS
+
+`SecurityModule` checks a request at three moments:
+
+| When                                  | What it checks                                              |
+| ------------------------------------- | ----------------------------------------------------------- |
+| Before the body is read               | Blocked addresses, bans, and limits counted by address      |
+| Before your method, as a NestJS guard | Limits by account or route, and requests from other sites   |
+| As the answer goes out                | Adds security headers, and in production hides stack traces |
+
+A **NestJS guard** is a class that decides whether a method may run. The module installs its own for every route. When the app starts, it sends itself one test request, and refuses to start if the checks are not in place.
+
+Three decorators change it for one method or controller:
+
+| Decorator                   | What it does                                                           |
+| --------------------------- | ---------------------------------------------------------------------- |
+| `@SecurityProfile("login")` | Turns on the defences for that kind of route, such as login or webhook |
+| `@SkipSecurity()`           | Leaves the route out of the checks that run before your method         |
+| `@InjectSecurity()`         | Hands bun-security to a service, to report a wrong password, say       |
+
+All three come from `@kingsleyweb/bun-nest/security`. Its options are bun-security's own, so every bun-security guide applies: put its `policy` in `SecurityModule.forRoot()`.
+
+## Coming from `@nestjs/throttler`?
+
+bun-nest also has `BunThrottlerModule`, with `@nestjs/throttler`'s names: `@Throttle()`, `@SkipThrottle()` and `ThrottlerGuard`'s behaviour. It counts per route and per visitor, and does nothing else. Use it to move an app that already uses `@nestjs/throttler`. Use `SecurityModule` for bans, block lists and checks on what a request asks for.
+
+## Next
+
+[Sign-in for a NestJS app on Bun](/nest/auth/) adds better-auth's sessions, so a limit can count by account as well as by visitor.

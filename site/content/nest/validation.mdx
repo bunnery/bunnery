@@ -1,0 +1,172 @@
+---
+title: Validate NestJS request bodies with zod
+navTitle: Validation
+description: Check what callers send to a NestJS app on Bun with a zod schema, get the body typed from it, and answer 400 with every problem listed.
+---
+
+A caller can send anything: a missing field, a word where you expect a number, an email address with no `@`. **Validation** checks a request's data against a description of what you accept before your code runs. In this page a zod **schema**, a description of the data you accept, checks a sign-up form. Your method receives the data already checked and typed, and a bad request gets `400` with every problem listed.
+
+Think of a form at a bank counter. The clerk checks every box before the form goes to the back office, and hands back a form with each mistake marked.
+
+## When you need it
+
+Every route that reads a body, a query or parameters needs it. Without validation, a typing mistake from a caller becomes a crash or bad data in your database.
+
+On Express, NestJS apps often use `ValidationPipe` with class-validator. That works on bun-nest too. This page shows the other way bun-nest offers: a schema from zod, valibot, arktype or yup, whose type your code reuses, so you never write the fields twice.
+
+## Try it
+
+Make a project with zod:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @kingsleyweb/bun-nest zod
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+The DTO, the class that describes the body. `SchemaDto` makes it from the schema:
+
+```ts title="signups.dto.ts" from="examples/docs/nest/validation/signups.dto.ts"
+import { SchemaDto } from "@kingsleyweb/bun-nest";
+import { z } from "zod";
+
+const signup = z.object({
+  email: z.email(),
+  age: z.coerce.number().int().min(13),
+});
+
+/** What a caller sends to sign up. */
+export class SignupDto extends SchemaDto(signup) {}
+```
+
+- **`z.email()`** accepts only an email address.
+- **`z.coerce.number()`** turns `"36"` into `36`, since forms often send numbers as text. **`.int().min(13)`** then asks for a whole number of at least 13.
+
+The controller names the DTO as the body's type, and nothing more:
+
+```ts title="signups.controller.ts" from="examples/docs/nest/validation/signups.controller.ts"
+import { Body, Controller, Post } from "@nestjs/common";
+import { SignupDto } from "./signups.dto";
+
+@Controller("signups")
+export class SignupsController {
+  @Post()
+  create(@Body() body: SignupDto) {
+    return { welcome: body.email, nextYear: body.age + 1 };
+  }
+}
+```
+
+`body.age` is a `number`, both for your editor and while the app runs, because the method receives the schema's result, not what the caller sent.
+
+`StandardValidationModule` turns the checks on for the whole app:
+
+```ts title="app.module.ts" from="examples/docs/nest/validation/app.module.ts"
+import { StandardValidationModule } from "@kingsleyweb/bun-nest";
+import { Module } from "@nestjs/common";
+import { SignupsController } from "./signups.controller";
+
+@Module({
+  imports: [StandardValidationModule],
+  controllers: [SignupsController],
+})
+export class AppModule {}
+```
+
+It adds two things to every controller. A **pipe**, a NestJS class that checks or changes a method's arguments, finds each parameter typed with a `SchemaDto` class and checks it. An **exception filter**, a class that turns an error into an answer, writes a failed check as `{ error, issues }`.
+
+`main.ts` is the quick start's:
+
+```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It signs up once correctly and once with two mistakes:
+
+```ts title="try.ts" from="examples/docs/nest/validation/try.ts"
+const url = "http://localhost:3000/signups";
+
+async function signUp(body: object) {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  console.log(response.status, await response.text());
+}
+
+await signUp({ email: "ada@example.com", age: "36" });
+await signUp({ email: "ada", age: 9 });
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+201 {"welcome":"ada@example.com","nextYear":37}
+400 {"error":"Validation failed","issues":[{"target":"body","message":"Invalid email address","path":"email"},{"target":"body","message":"Too small: expected number to be >=13","path":"age"}]}
+```
+
+`"36"` arrived as text and reached the method as the number `36`, so `nextYear` is `37`. The second request never reached the method: both mistakes came back at once, each with the field it belongs to.
+
+## The trap: a check that never runs
+
+The pipe finds a DTO through the parameter's type, which NestJS reads while the app runs. That needs `emitDecoratorMetadata` in `tsconfig.json`, read from the folder you start the app in. Without it there is no error at all: every request passes unchecked, and `"36"` stays text, so `nextYear` becomes `"361"`. Start the app from the folder that holds `tsconfig.json`.
+
+## Other ways to check
+
+| You want                                      | Use                                                                                                                        |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| One parameter, one schema                     | `@Body(new StandardSchemaPipe(schema))`                                                                                    |
+| Body, query, parameters and headers in one go | `@Validate({ body, query, params })` on the method                                                                         |
+| Check what your app answers, too              | `@Validate({ responses, responseValidation: "error" })`                                                                    |
+| A gateway's messages                          | A `SchemaDto` on `@MessageBody()`, and on NestJS 11 `@UsePipes(...StandardValidationModule.gatewayPipes())` on the gateway |
+
+The messages never repeat what the caller sent, so a password typed into the wrong field cannot end up in an answer or a log. [Validate a request body in Bun with zod](/common/validation/) explains the same checks for bun-common routes.
+
+## Next
+
+[Background jobs in NestJS on Bun](/nest/jobs/) hands slow work, such as the welcome email, to a worker.

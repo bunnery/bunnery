@@ -1,0 +1,208 @@
+---
+title: Background jobs in NestJS on Bun
+navTitle: Jobs
+description: Add a job from a NestJS controller and run it in a worker class with @Processor and @Process, on Bun with bun-jobs. Answer at once, and do the slow work after.
+---
+
+Some work is too slow to do while someone waits: sending an email, resizing a photo, building a report. In a NestJS app on Bun, bun-nest's `BunJobsModule` lets a controller hand that work to a queue and answer at once. A class of yours, marked `@Processor`, picks the work up and does it. In this page a sign-up route queues a welcome email, and you watch it get sent a moment later.
+
+Think of a restaurant. The waiter takes your order, pins the slip on the kitchen rail and comes back to you at once. The cook takes slips off the rail one by one.
+
+## The words
+
+A **job** is one piece of work, with a name and its data: "send a welcome email to ada@example.com". A **queue** is the named list jobs wait in. A **worker** takes jobs off a queue and runs them. bun-jobs does all three; [Run background jobs in Bun](/jobs/quick-start/) shows it without NestJS. This page shows only the NestJS side.
+
+## Try it
+
+Make a project with bun-jobs:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @kingsleyweb/bun-nest @kingsleyweb/bun-jobs
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+What a welcome email job carries:
+
+```ts title="emails.interface.ts" from="examples/docs/nest/jobs/emails.interface.ts"
+/** What a welcome email job carries. */
+export interface WelcomeEmail {
+  /** Who the email goes to. */
+  to: string;
+}
+```
+
+The worker is an ordinary service, with two decorators:
+
+```ts title="emails.service.ts" from="examples/docs/nest/jobs/emails.service.ts"
+import type { Job } from "@kingsleyweb/bun-jobs";
+import type { WelcomeEmail } from "./emails.interface";
+import { Process, Processor } from "@kingsleyweb/bun-nest/jobs";
+
+@Processor("emails")
+export class EmailsService {
+  /** Every email sent so far, newest last. */
+  readonly sent: string[] = [];
+
+  @Process("welcome")
+  async welcome(job: Job<WelcomeEmail>) {
+    await Bun.sleep(200); // a real email takes a while
+    this.sent.push(`Welcome, ${job.data.to}`);
+  }
+}
+```
+
+- **`@Processor("emails")`** makes the class the worker for the `emails` queue. It starts when the app starts.
+- **`@Process("welcome")`** runs the method for each job named `welcome`. `job.data` is what the job carries.
+
+The controller adds the job, and has a second route to show what was sent:
+
+```ts title="signups.controller.ts" from="examples/docs/nest/jobs/signups.controller.ts"
+import type { WelcomeEmail } from "./emails.interface";
+import { BunQueue } from "@kingsleyweb/bun-jobs";
+import { InjectQueue } from "@kingsleyweb/bun-nest/jobs";
+import { Body, Controller, Get, HttpCode, Post } from "@nestjs/common";
+import { EmailsService } from "./emails.service";
+
+@Controller()
+export class SignupsController {
+  constructor(
+    @InjectQueue("emails")
+    private readonly emails: BunQueue<WelcomeEmail>,
+    private readonly sender: EmailsService,
+  ) {}
+
+  @Post("signups")
+  @HttpCode(202)
+  async signUp(@Body() body: WelcomeEmail) {
+    await this.emails.add("welcome", { to: body.to });
+    return { queued: true };
+  }
+
+  @Get("sent")
+  sent() {
+    return this.sender.sent;
+  }
+}
+```
+
+**`@InjectQueue("emails")`** hands the controller the queue, and **`add(name, data)`** puts a job on it. The route answers `202 Accepted`, which means "taken, not finished yet".
+
+The module sets up bun-jobs once, and the queue:
+
+```ts title="app.module.ts" from="examples/docs/nest/jobs/app.module.ts"
+import { BunJobsModule } from "@kingsleyweb/bun-nest/jobs";
+import { Module } from "@nestjs/common";
+import { EmailsService } from "./emails.service";
+import { SignupsController } from "./signups.controller";
+
+@Module({
+  imports: [
+    BunJobsModule.forRoot({
+      namespace: "my-app",
+      driver: { type: "memory" },
+    }),
+    BunJobsModule.registerQueue({ name: "emails" }),
+  ],
+  controllers: [SignupsController],
+  providers: [EmailsService],
+})
+export class AppModule {}
+```
+
+- **`namespace`** is a name for your whole app, so two apps sharing one database never see each other's jobs.
+- **`driver`** says where jobs are stored. `memory` keeps them in this process, which is enough to try it. Jobs in memory are lost when the app stops.
+- **`registerQueue`** makes the `emails` queue available to the module's classes.
+
+`main.ts` is the quick start's:
+
+```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It signs up, checks what was sent straight away, and checks again a second later:
+
+```ts title="try.ts" from="examples/docs/nest/jobs/try.ts"
+const base = "http://localhost:3000";
+
+const signup = await fetch(`${base}/signups`, {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ to: "ada@example.com" }),
+});
+console.log(signup.status, await signup.text());
+
+const now = await fetch(`${base}/sent`);
+console.log("Sent at once:", await now.text());
+
+await Bun.sleep(1000); // give the worker a moment
+const later = await fetch(`${base}/sent`);
+console.log("Sent a second later:", await later.text());
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+202 {"queued":true}
+Sent at once: []
+Sent a second later: ["Welcome, ada@example.com"]
+```
+
+The sign-up answered before the email was sent. The worker sent it in the background, a moment later.
+
+## Before you go live
+
+1. **Store jobs in a database.** Change `driver` to Redis or Postgres, so a job survives a restart and every copy of your app shares one queue. [Where jobs are stored](/jobs/storage/) lists the drivers. Read the address from your settings with `BunJobsModule.forRootAsync({ inject, useFactory })`.
+2. **Let jobs finish when the app stops.** Call `app.enableShutdownHooks()` in `main.ts`. Each worker then finishes the job in progress, for up to 30 seconds, before the app ends.
+
+## Run something every night
+
+`@Cron("0 3 * * *")` on a method runs it at three every morning, once across all copies of your app, as a job. `@Every("5 minutes")` runs it every five minutes. Both come from `@kingsleyweb/bun-nest/jobs`, and are stored by the same driver as your jobs. [Run a task every night in Bun](/jobs/how-to/run-a-task-every-night/) explains the timetable.
+
+## Next
+
+[Cache NestJS service results on Bun](/nest/cache/) remembers slow answers, so the next caller gets them at once.

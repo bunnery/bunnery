@@ -1,0 +1,175 @@
+---
+title: Swagger docs for NestJS on Bun
+navTitle: API docs
+description: Serve @nestjs/swagger's OpenAPI document and Swagger UI from a NestJS app on Bun. The same code as on Express, and what the document leaves out.
+---
+
+People who call your API need to know its addresses, what to send and what comes back. An **OpenAPI document** is the standard JSON description of an API's routes, inputs and answers, and Swagger UI is a web page that shows one and lets you try each route. NestJS makes both with `@nestjs/swagger`. On bun-nest it works unchanged: the same code gives the same document as on Express. In this page you serve both and read the document back.
+
+Think of a restaurant menu. The kitchen can cook without one, but nobody can order well without it, and it must match what the kitchen makes.
+
+## Try it
+
+Make a project with `@nestjs/swagger`. Its version follows NestJS's: 12.0 for NestJS 12, 11.4 for NestJS 11.
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @kingsleyweb/bun-nest
+bun add @nestjs/common @nestjs/core @nestjs/swagger
+bun add reflect-metadata rxjs
+```
+
+Replace `tsconfig.json` with the one from the quick start, which turns on decorators:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+The DTO describes a book. `@ApiProperty()` puts each field in the document:
+
+```ts title="books.dto.ts" from="examples/docs/nest/api-docs/books.dto.ts"
+import { ApiProperty } from "@nestjs/swagger";
+
+/** What a caller sends to add a book. */
+export class CreateBookDto {
+  @ApiProperty({ example: "Dune" })
+  title!: string;
+
+  @ApiProperty({ example: 1965 })
+  year!: number;
+}
+```
+
+```ts title="books.controller.ts" from="examples/docs/nest/api-docs/books.controller.ts"
+import { Body, Controller, Get, Post } from "@nestjs/common";
+import { ApiCreatedResponse } from "@nestjs/swagger";
+import { CreateBookDto } from "./books.dto";
+
+@Controller("books")
+export class BooksController {
+  private readonly books: CreateBookDto[] = [];
+
+  @Get()
+  list(): CreateBookDto[] {
+    return this.books;
+  }
+
+  @Post()
+  @ApiCreatedResponse({ type: CreateBookDto })
+  add(@Body() book: CreateBookDto): CreateBookDto {
+    this.books.push(book);
+    return book;
+  }
+}
+```
+
+```ts title="app.module.ts" from="examples/docs/nest/api-docs/app.module.ts"
+import { Module } from "@nestjs/common";
+import { BooksController } from "./books.controller";
+
+@Module({ controllers: [BooksController] })
+export class AppModule {}
+```
+
+`main.ts` builds the document from the controllers and serves it:
+
+```ts title="main.ts" from="examples/docs/nest/api-docs/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { NestFactory } from "@nestjs/core";
+import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+
+const config = new DocumentBuilder()
+  .setTitle("Books API")
+  .setVersion("1.0")
+  .build();
+const document = SwaggerModule.createDocument(app, config);
+SwaggerModule.setup("docs", app, document);
+
+await app.listen(3000);
+console.log(`Docs on ${await app.getUrl()}/docs`);
+```
+
+- **`DocumentBuilder`** sets what the document says about the whole API: its title and version.
+- **`SwaggerModule.createDocument`** reads every controller and DTO.
+- **`SwaggerModule.setup("docs", …)`** serves Swagger UI at `/docs` and the document at `/docs-json`.
+
+Start it:
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Docs on http://127.0.0.1:3000/docs
+```
+
+Open `http://127.0.0.1:3000/docs` in a browser to see Swagger UI. Then create `try.ts`, which reads the document as a program would. `OpenAPIObject` is `@nestjs/swagger`'s type for the document:
+
+```ts title="try.ts" from="examples/docs/nest/api-docs/try.ts"
+import type { OpenAPIObject } from "@nestjs/swagger";
+
+const base = "http://localhost:3000";
+
+const page = await fetch(`${base}/docs`);
+console.log("Docs page:", page.status);
+
+const json = await fetch(`${base}/docs-json`);
+const document = (await json.json()) as OpenAPIObject;
+console.log("Title:", document.info.title);
+const paths = Object.entries(document.paths);
+for (const [path, methods] of paths) {
+  const verbs = Object.keys(methods);
+  console.log(path, verbs.join(", ").toUpperCase());
+}
+const schemas = document.components?.schemas ?? {};
+console.log("Schemas:", Object.keys(schemas).join(", "));
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Docs page: 200
+Title: Books API
+/books GET, POST
+Schemas: CreateBookDto
+```
+
+## What the document leaves out
+
+`@nestjs/swagger` reads NestJS's controllers and nothing else. A route added straight on the adapter, with `adapter.get(…)`, is answered but not described, and neither are the docs pages themselves.
+
+With `app.setGlobalPrefix("v1")`, the document's paths start with `/v1`, but the docs stay at `/docs`. Pass `{ useGlobalPrefix: true }` as `setup()`'s fourth argument to move them to `/v1/docs`.
+
+## Without decorators
+
+`@nestjs/swagger` needs an `@ApiProperty()` on every field. bun-common can also write the document from your `@Validate()` schemas, so the checks and the document come from one place. [Generate OpenAPI docs for a Bun API](/common/api-docs/) shows how, and `generateOpenApi(adapter.instance)` runs it on a NestJS app's routes.
+
+## Next
+
+[Move a NestJS app from Express to Bun](/nest/how-to/move-from-express/) puts the pieces of this section together for an app you already have.

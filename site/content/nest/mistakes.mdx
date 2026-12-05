@@ -1,0 +1,90 @@
+---
+title: bun-nest error messages and how to fix them
+navTitle: Mistakes
+description: The errors a NestJS app on Bun shows most often with bun-nest, word for word, with what causes each one and the change that fixes it.
+---
+
+Each heading below is a message you may see in your terminal when a NestJS app starts on Bun, or something your app does without any message. Find yours, read the cause, and make the change. NestJS prints its own messages with a time and a process number in front; those are left out here.
+
+## TypeError: undefined is not an object (evaluating 'descriptor.value')
+
+```text
+TypeError: undefined is not an object (evaluating 'descriptor.value')
+      at <anonymous> (todos.controller.ts:14:8)
+```
+
+Bun read your decorators without the settings NestJS needs, so the first `@Get()` fails. Bun takes those settings from the `tsconfig.json` in the folder you start the app from, not the one beside the file.
+
+Add `"experimentalDecorators": true` and `"emitDecoratorMetadata": true` to `compilerOptions` in `tsconfig.json`, as in [Run a NestJS app on Bun](/nest/quick-start/), and start the app from the folder that holds it: `cd my-app`, then `bun main.ts`.
+
+## No driver (HTTP) has been selected
+
+```text
+ERROR [PackageLoader] No driver (HTTP) has been selected. In order to use the default driver, please, install the "@nestjs/platform-express" package ($ npm install @nestjs/platform-express).
+```
+
+`NestFactory.create()` was called without an adapter, so NestJS looked for Express. Do not install it: pass bun-nest's adapter as the second argument, `NestFactory.create(AppModule, new BunHttpAdapter())`.
+
+## No driver (WebSockets) has been selected
+
+```text
+ERROR [PackageLoader] No driver (WebSockets) has been selected. In order to use the default driver, please, install the "@nestjs/platform-socket.io" package ($ npm install @nestjs/platform-socket.io).
+```
+
+Your app has a `@WebSocketGateway()`, and NestJS looked for socket.io to run it. Tell it to use bun-nest's WebSockets, before `app.listen()`:
+
+`app.useWebSocketAdapter(adapter.webSocketAdapter)`, where `adapter` is the `BunHttpAdapter` you gave `NestFactory.create()`. [NestJS WebSocket gateways on Bun](/nest/websockets/) shows the whole `main.ts`.
+
+## Unsupported route path: "/todos/:id?"
+
+```text
+ERROR [LegacyRouteConverter] Unsupported route path: "/todos/:id?". In previous versions, the symbols ?, *, and + were used to denote optional or repeating path parameters.
+error: Unexpected ? at index 10: /todos/:id?; visit https://git.new/pathToRegexpError for info
+```
+
+Route paths follow Express 5's rules, on NestJS 11 and 12 alike. A `?` after a parameter, or a pattern in brackets such as `:id(\d+)`, is no longer allowed, and the app stops at start-up.
+
+| Old path   | Write it as                                             |
+| ---------- | ------------------------------------------------------- |
+| `:id?`     | `{/:id}`, so `/todos` and `/todos/7` both match         |
+| `:id(\d+)` | `:id`, and check it with `ParseIntPipe`                 |
+| `files/*`  | `files/{*path}`, read as an array with `@Param("path")` |
+
+## Failed to start server. Is port 3000 in use?
+
+```text
+ERROR Error while binding to 127.0.0.1:3000
+Error: Failed to start server. Is port 3000 in use?
+```
+
+Another program already listens on that port. Often it is an earlier copy of your own app, still running in another terminal. Stop it with Ctrl+C, or pick another port, such as `3001`.
+
+## A wrong body is accepted, with no error
+
+Your DTO is a `SchemaDto`, and `StandardValidationModule` is imported, but every body gets through, and numbers stay text.
+
+The check finds a DTO through the parameter's type, which needs `"emitDecoratorMetadata": true`. Without it, Bun never records the type, so the check has nothing to run, and says nothing. Add the setting to `tsconfig.json`, and start the app from the folder that holds that file. [Validate NestJS request bodies with zod](/nest/validation/) shows both.
+
+## The app works on your computer, not in a container
+
+Requests from outside the container never arrive: the browser waits, then says it cannot connect.
+
+`app.listen(3000)` answers only on the computer's own address, `127.0.0.1`. Inside a container, that address is the container itself, so nothing outside reaches it. Express listens on every address by default, which is why the same app worked before the move. Write `app.listen(3000, "0.0.0.0")`.
+
+## Request body exceeds the maximum allowed size
+
+```text
+413 {"statusCode":413,"error":"Payload Too Large","message":"Request body exceeds the maximum allowed size of 16384 bytes"}
+```
+
+A request's body was over the `maxContentLength` you set on the adapter. The adapter answered `413` before any of your code ran. Raise the limit, in [Configure the NestJS HTTP adapter for Bun](/nest/adapter/), if the body was meant to be accepted. For a file upload, set the size on the interceptor instead: `FileInterceptor("photo", { limits: { fileSize: … } })`.
+
+## Gateways answer 404 now and then, on NestJS 11
+
+On NestJS 11.2.10 and later, an app can start without its WebSocket gateways, at random: a connection to a gateway's path gets `404`, and no gateway code runs. It happens only when a file imports `@nestjs/microservices` or `@nestjs/websockets/socket-module` with a plain `import` line. The cause is a bug in Bun, which can load those packages in the wrong order. NestJS 12 is not affected.
+
+Load those two packages with `await import("@nestjs/microservices")` after your other imports, instead of an `import … from` line. Or move to NestJS 12.
+
+## Next
+
+[Run a NestJS app on Bun](/nest/quick-start/) has the files these fixes refer to, in a state that works.
