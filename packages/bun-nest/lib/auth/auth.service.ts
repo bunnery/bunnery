@@ -110,11 +110,13 @@ export class AuthService {
     options: AuthModuleOptions,
     /** The application's HTTP adapter, which must be bun-nest's `BunHttpAdapter`. */
     adapter: AbstractHttpAdapter | undefined,
+    /** What made it, for error messages. */
+    where = "AuthModule.forRoot()",
   ) {
-    assertAuthInstance(options.auth, "AuthModule.forRoot()");
+    assertAuthInstance(options?.auth, where);
     if (!(adapter instanceof BunHttpAdapter)) {
       throw new ConfigError(
-        "AuthModule.forRoot(): the application must be served by bun-nest's BunHttpAdapter",
+        `${where}: the application must be served by bun-nest's BunHttpAdapter`,
         { adapter: adapter?.constructor?.name ?? typeof adapter },
       );
     }

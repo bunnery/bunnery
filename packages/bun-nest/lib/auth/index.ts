@@ -19,5 +19,8 @@ export {
   Session,
 } from "./auth.decorator";
 export { AuthGuard } from "./auth.guard";
-export type { AuthModuleOptions } from "./auth.interface";
+export type {
+  AuthModuleAsyncOptions,
+  AuthModuleOptions,
+} from "./auth.interface";
 export { AuthModule } from "./auth.module";
