@@ -183,6 +183,7 @@ export const sections: Section[] = [
           "how-to/enable-cors",
           "how-to/serve-static-files",
           "how-to/compress-responses",
+          "how-to/test-without-a-server",
         ],
       },
       { title: "When it goes wrong", pages: ["mistakes"] },
@@ -228,6 +229,16 @@ export const sections: Section[] = [
       {
         title: "With other packages",
         pages: ["nestjs", "idle-timeout"],
+      },
+      {
+        title: "How to",
+        pages: [
+          "how-to/limit-sign-in-attempts",
+          "how-to/share-rate-limits",
+          "how-to/real-ip-behind-a-proxy",
+          "how-to/admin-only-jobs",
+          "how-to/test-signed-in-routes",
+        ],
       },
       { title: "When it goes wrong", pages: ["mistakes"] },
       {
@@ -314,7 +325,15 @@ export const sections: Section[] = [
           "api-docs",
         ],
       },
-      { title: "How to", pages: ["how-to/move-from-express"] },
+      {
+        title: "How to",
+        pages: [
+          "how-to/move-from-express",
+          "how-to/server-sent-events",
+          "how-to/verify-a-webhook",
+          "how-to/serve-static-files",
+        ],
+      },
       { title: "When it goes wrong", pages: ["mistakes"] },
       {
         title: "Reference",

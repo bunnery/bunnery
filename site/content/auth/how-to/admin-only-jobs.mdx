@@ -1,0 +1,207 @@
+---
+title: Let only admins manage background jobs
+navTitle: Admin-only jobs API
+description: Put bun-jobs' management API behind better-auth sign-in in Bun. Everyone signed in may look at the queues; only an admin may pause one.
+---
+
+bun-jobs has a management API: the routes a dashboard uses to see your queues and to pause, retry or delete jobs. It asks your app who may do each thing. In this recipe bun-auth answers from the better-auth session: everyone signed in may look, and only an admin may change anything.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir jobs-admin
+cd jobs-admin
+bun init -y
+bun add better-auth @kingsleyweb/bun-auth
+bun add @kingsleyweb/bun-common @kingsleyweb/bun-sql
+bun add @kingsleyweb/bun-jobs
+```
+
+## 2. Set up better-auth with roles
+
+Create `auth.ts`. It is the one from [Give users roles and admin-only pages in Bun](/auth/roles/), with the admin plugin, which gives each person a role:
+
+```ts title="auth.ts" from="examples/docs/auth/how-to/admin-only-jobs/auth.ts"
+import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
+import { bunSqlAdapter } from "@kingsleyweb/bun-auth/sql";
+import { betterAuth } from "better-auth";
+import { admin } from "better-auth/plugins";
+
+export const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  database: bunSqlAdapter({
+    url: "sqlite://auth.sqlite",
+    syncSchema: true,
+  }),
+  emailAndPassword: { enabled: true },
+  plugins: [admin()],
+  onAPIError: { throw: true },
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER],
+    },
+  },
+});
+```
+
+## 3. Write the server
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/auth/how-to/admin-only-jobs/server.ts"
+import { mountAuth } from "@kingsleyweb/bun-auth";
+import { authorizeJobsApi } from "@kingsleyweb/bun-auth/authorize/jobs";
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunJobs, createJobsApi } from "@kingsleyweb/bun-jobs";
+import { auth } from "./auth";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  publishEvents: true,
+});
+jobs.define("welcome", () => "sent");
+// One job waiting, so the "jobs" queue has something in it.
+await jobs.now("welcome", {}, { delay: 60_000 });
+
+// Who may do what.
+const authorize = authorizeJobsApi(auth, [
+  // Everyone signed in may look.
+  { allow: ["queues.list", "queues.read"] },
+  // Admins may do everything.
+  { roles: ["admin"], allow: ["*"] },
+]);
+
+const api = createJobsApi({
+  jobs,
+  basePath: "/admin/jobs",
+  authorize,
+});
+
+const app = new BunHttpAdapter();
+mountAuth(app, auth);
+app.use(api.basePath, api.router);
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+- **`authorizeJobsApi(auth, rules)`** reads the session of each request, and checks it against the rules. Without a session it answers `401`. When no rule allows what the request asks for, it answers `403`.
+- **A rule** lists what it allows. `queues.list` and `queues.read` are the names of the API's looking actions. `"*"` is every action.
+- **A rule with `roles`** applies only to people with one of those roles. A rule without `roles` applies to everyone who is signed in.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 4. Try it as two people
+
+Create `try.ts`. It signs in as Ada and as Bob, making their accounts the first time. Each one looks at the `jobs` queue and tries to pause it:
+
+```ts title="try.ts" from="examples/docs/auth/how-to/admin-only-jobs/try.ts"
+const base = "http://localhost:3000";
+const json = { "content-type": "application/json" };
+const password = "correct horse battery staple";
+
+// Makes the account if it is new, signs in, and
+// answers the session cookie.
+async function signIn(name: string) {
+  const email = `${name}@example.com`;
+  await fetch(`${base}/api/auth/sign-up/email`, {
+    method: "POST",
+    headers: json,
+    body: JSON.stringify({ name, email, password }),
+  });
+  const response = await fetch(`${base}/api/auth/sign-in/email`, {
+    method: "POST",
+    headers: json,
+    body: JSON.stringify({ email, password }),
+  });
+  return response.headers
+    .getSetCookie()
+    .map((line) => line.split(";")[0])
+    .join("; ");
+}
+
+const queue = `${base}/admin/jobs/queues/jobs`;
+for (const name of ["ada", "bob"]) {
+  const cookie = await signIn(name);
+  const look = await fetch(queue, { headers: { cookie } });
+  const pause = await fetch(`${queue}/pause`, {
+    method: "POST",
+    headers: { ...json, cookie },
+    body: "{}",
+  });
+  console.log(`${name}: look ${look.status}, pause ${pause.status}`);
+}
+
+const stranger = await fetch(queue);
+console.log(`Nobody signed in: look ${stranger.status}`);
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+ada: look 200, pause 403
+bob: look 200, pause 403
+Nobody signed in: look 401
+```
+
+Both may look. Nobody is an admin yet, so nobody may pause.
+
+## 5. Make Ada an admin
+
+Create `promote.ts`. It gives a person the `admin` role, straight in the database:
+
+```ts title="promote.ts" from="examples/docs/auth/how-to/admin-only-jobs/promote.ts"
+import { auth } from "./auth";
+
+const email = Bun.argv[2];
+if (!email) throw new Error("Usage: bun promote.ts <email>");
+
+const context = await auth.$context;
+const found = await context.internalAdapter.findUserByEmail(email);
+if (!found) throw new Error(`No account for ${email}`);
+
+await context.internalAdapter.updateUser(found.user.id, {
+  role: "admin",
+});
+console.log(`${email} is now an admin`);
+```
+
+```sh title="Terminal"
+bun promote.ts ada@example.com
+```
+
+```text title="You should see"
+ada@example.com is now an admin
+```
+
+Run `try.ts` again:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+ada: look 200, pause 200
+bob: look 200, pause 403
+Nobody signed in: look 401
+```
+
+Ada's session now carries the `admin` role, so she may pause the queue. Bob still may not.
+
+## The names of the actions
+
+Each route of the API has one action, such as `queues.pause` or `jobs.retry`. [Job management API routes and live events](/jobs/reference/management-routes/) lists every route with its action. Give a support team the reads and retries, for example, with `{ roles: ["support"], allow: ["queues.read", "jobs.read", "jobs.retry"] }`.
+
+## Next
+
+[Add an admin API for background jobs in Bun](/jobs/management/) shows what else the management API can do.

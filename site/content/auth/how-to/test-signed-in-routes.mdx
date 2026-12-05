@@ -1,0 +1,180 @@
+---
+title: Test routes that need sign-in with bun test
+navTitle: Test signed-in routes
+description: Test a Bun route behind better-auth sign-in with bun test, with no server, no port and no database file. Each test signs in and sends the cookie.
+---
+
+A route that needs sign-in is hard to test by hand: you have to make an account, sign in, and carry the cookie. In this recipe a test does all three in a few milliseconds. It sends requests straight into your app with no server running, and better-auth keeps its accounts in memory, so each run starts empty.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir tested-app
+cd tested-app
+bun init -y
+bun add better-auth @kingsleyweb/bun-auth
+bun add @kingsleyweb/bun-common @kingsleyweb/bun-sql
+```
+
+## 2. Let the test choose the database
+
+Create `auth.ts`. Instead of making one better-auth, it exports a function that makes one on the database it is given:
+
+```ts title="auth.ts" from="examples/docs/auth/how-to/test-signed-in-routes/auth.ts"
+import type { BetterAuthOptions } from "better-auth";
+import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
+import { betterAuth } from "better-auth";
+
+// better-auth, on whichever database it is given.
+export function makeAuth(database: BetterAuthOptions["database"]) {
+  return betterAuth({
+    baseURL: "http://localhost:3000",
+    database,
+    emailAndPassword: { enabled: true },
+    onAPIError: { throw: true },
+    advanced: {
+      ipAddress: {
+        ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER],
+      },
+    },
+  });
+}
+
+export type Auth = ReturnType<typeof makeAuth>;
+```
+
+Your server gives it SQLite. Your tests give it a database in memory.
+
+## 3. Build the app without starting it
+
+Create `app.ts`. It builds the app and returns it, but does not call `listen`:
+
+```ts title="app.ts" from="examples/docs/auth/how-to/test-signed-in-routes/app.ts"
+import type { AuthRequest } from "@kingsleyweb/bun-auth";
+import type { BunResponse } from "@kingsleyweb/bun-common";
+import type { Auth } from "./auth";
+import { mountAuth, requireSession } from "@kingsleyweb/bun-auth";
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+
+// The app, without starting it.
+export function createApp(auth: Auth) {
+  const app = new BunHttpAdapter();
+  mountAuth(app, auth);
+  app.get(
+    "/me",
+    requireSession(auth),
+    (req: AuthRequest<Auth>, res: BunResponse) => {
+      res.json({ email: req.user?.email });
+    },
+  );
+  return app;
+}
+```
+
+## 4. Write the tests
+
+Create `app.test.ts`. `bun test` runs every file whose name ends in `.test.ts`:
+
+```ts title="app.test.ts" from="examples/docs/auth/how-to/test-signed-in-routes/app.test.ts"
+import { expect, test } from "bun:test";
+import { memoryAdapter } from "better-auth/adapters/memory";
+import { createApp } from "./app";
+import { makeAuth } from "./auth";
+
+// A database in memory, empty for every run.
+const database = memoryAdapter({
+  user: [],
+  session: [],
+  account: [],
+  verification: [],
+});
+const app = createApp(makeAuth(database));
+
+// Makes an account, signs in, and answers the cookie.
+async function signIn() {
+  const account = {
+    name: "Ada",
+    email: "ada@example.com",
+    password: "correct horse battery staple",
+  };
+  const post = {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(account),
+  };
+  await app.fetch("/api/auth/sign-up/email", post);
+  const answer = await app.fetch("/api/auth/sign-in/email", post);
+  return answer.headers
+    .getSetCookie()
+    .map((line) => line.split(";")[0])
+    .join("; ");
+}
+
+test("/me turns away a stranger", async () => {
+  const response = await app.fetch("/me");
+  expect(response.status).toBe(401);
+});
+
+test("/me knows who is signed in", async () => {
+  const cookie = await signIn();
+  const response = await app.fetch("/me", {
+    headers: { cookie },
+  });
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({
+    email: "ada@example.com",
+  });
+});
+```
+
+- **`app.fetch(path)`** sends a request through the app, exactly as a server would, and returns the response. No port is opened.
+- **`memoryAdapter`** is better-auth's database in memory. It comes with better-auth, and it is empty each time the tests start.
+- **`signIn()`** makes Ada's account and signs her in, then returns the cookie a browser would keep.
+
+## 5. Run them
+
+```sh title="Terminal"
+bun test
+```
+
+Among what it prints, you should see these lines:
+
+```text
+ 2 pass
+ 0 fail
+```
+
+`bun test` also prints its version, the file name and how long each test took, which change from run to run.
+
+To see a test catch a mistake, remove `requireSession(auth),` from `app.ts` and run `bun test` again. Both tests fail. A stranger now gets `200`, not `401`. And nothing reads the session any more, so `/me` no longer knows Ada's email. Put the line back.
+
+## 6. Serve the same app
+
+Create `server.ts`. It gives the same app a real database, and starts it:
+
+```ts title="server.ts" from="examples/docs/auth/how-to/test-signed-in-routes/server.ts"
+import { bunSqlAdapter } from "@kingsleyweb/bun-auth/sql";
+import { createApp } from "./app";
+import { makeAuth } from "./auth";
+
+const database = bunSqlAdapter({
+  url: "sqlite://auth.sqlite",
+  syncSchema: true,
+});
+const app = createApp(makeAuth(database));
+
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## Next
+
+[Require sign-in for a route in Bun](/auth/protecting-routes/) shows the other ways to guard a route, which you can test the same way.
