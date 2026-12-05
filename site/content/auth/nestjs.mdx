@@ -1,0 +1,253 @@
+---
+title: Add better-auth sign-in to a NestJS app on Bun
+navTitle: NestJS
+description: Mount better-auth in a NestJS app with bun-nest's AuthModule, build it from your own database provider with forRootAsync, and guard routes with AuthGuard.
+---
+
+NestJS is a framework that organises a server into modules, controllers and services, and creates each part for you. bun-nest runs a NestJS app on Bun's own server. Its `AuthModule` puts better-auth in that app: it mounts better-auth's routes, guards your controllers, and hands the signed-in user to your code.
+
+This page builds a small NestJS app whose better-auth uses the app's own database connection.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add better-auth @kingsleyweb/bun-auth
+bun add @kingsleyweb/bun-nest @kingsleyweb/bun-sql
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+NestJS reads the types of your code while it runs, through **decorators** (the `@Controller()` and `@Get()` lines). That needs two settings Bun does not turn on by itself. Replace the `tsconfig.json` that `bun init` made with this one:
+
+```json title="tsconfig.json" from="examples/docs/auth/nestjs/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+`experimentalDecorators` and `emitDecoratorMetadata` are the two that matter. Without them the app stops at start-up with `TypeError: undefined is not an object (evaluating 'descriptor.value')`.
+
+## 2. Set up better-auth
+
+`auth.ts` makes the better-auth instance from a database connection it is given, instead of opening its own:
+
+```ts title="auth.ts" from="examples/docs/auth/nestjs/auth.ts"
+import type { SQL } from "bun";
+import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
+import { bunSqlAdapter } from "@kingsleyweb/bun-auth/sql";
+import { betterAuth } from "better-auth";
+
+/** better-auth on the app's own database connection. */
+export function createAuth(sql: SQL) {
+  return betterAuth({
+    baseURL: "http://localhost:3000",
+    database: bunSqlAdapter({ sql, syncSchema: true }),
+    emailAndPassword: { enabled: true },
+    onAPIError: { throw: true },
+    advanced: {
+      ipAddress: {
+        ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER],
+      },
+    },
+  });
+}
+```
+
+## 3. The database module
+
+A **provider** is a class NestJS creates once and hands to whatever needs it. `DatabaseService` holds the app's one database connection, and closes it when the app stops:
+
+```ts title="database/database.service.ts" from="examples/docs/auth/nestjs/database/database.service.ts"
+import type { OnApplicationShutdown } from "@nestjs/common";
+import { Injectable } from "@nestjs/common";
+import { SQL } from "bun";
+
+@Injectable()
+export class DatabaseService implements OnApplicationShutdown {
+  /** The connection every part of the app shares. */
+  readonly sql = new SQL("sqlite://app.sqlite");
+
+  async onApplicationShutdown() {
+    await this.sql.close();
+  }
+}
+```
+
+```ts title="database/database.module.ts" from="examples/docs/auth/nestjs/database/database.module.ts"
+import { Module } from "@nestjs/common";
+import { DatabaseService } from "./database.service";
+
+@Module({
+  providers: [DatabaseService],
+  exports: [DatabaseService],
+})
+export class DatabaseModule {}
+```
+
+## 4. The app module
+
+```ts title="app/app.module.ts" from="examples/docs/auth/nestjs/app/app.module.ts"
+import { AuthGuard, AuthModule } from "@kingsleyweb/bun-nest/auth";
+import { Module } from "@nestjs/common";
+import { APP_GUARD } from "@nestjs/core";
+import { createAuth } from "../auth";
+import { DatabaseModule } from "../database/database.module";
+import { DatabaseService } from "../database/database.service";
+import { AppController } from "./app.controller";
+
+@Module({
+  imports: [
+    AuthModule.forRootAsync({
+      imports: [DatabaseModule],
+      inject: [DatabaseService],
+      useFactory: (database: DatabaseService) => ({
+        auth: createAuth(database.sql),
+      }),
+    }),
+  ],
+  controllers: [AppController],
+  providers: [{ provide: APP_GUARD, useClass: AuthGuard }],
+})
+export class AppModule {}
+```
+
+- **`AuthModule.forRootAsync`** builds better-auth while NestJS builds the app. `inject` names the providers it needs, and `useFactory` receives them and returns `{ auth }`. It runs once per app, so two apps in one process (one per test file, say) each have their own.
+- **`AuthModule.forRoot({ auth })`** does the same with an instance you made beforehand. Use it when better-auth needs nothing from NestJS.
+- **`AuthGuard` as `APP_GUARD`** guards every route of the app. A request without a session gets `401`.
+
+better-auth's own routes, under `/api/auth`, are answered before any guard runs, so signing in never needs a session.
+
+## 5. The controller
+
+```ts title="app/app.interface.ts" from="examples/docs/auth/nestjs/app/app.interface.ts"
+import type { AuthSession } from "@kingsleyweb/bun-auth";
+import type { createAuth } from "../auth";
+
+/** The signed-in person, typed from your better-auth setup. */
+type Auth = ReturnType<typeof createAuth>;
+
+export type AppUser = AuthSession<Auth>["user"];
+```
+
+```ts title="app/app.controller.ts" from="examples/docs/auth/nestjs/app/app.controller.ts"
+import type { AppUser } from "./app.interface";
+import { AllowAnonymous, CurrentUser } from "@kingsleyweb/bun-nest/auth";
+import { Controller, Get } from "@nestjs/common";
+
+@Controller()
+export class AppController {
+  @Get("health")
+  @AllowAnonymous()
+  health() {
+    return "up";
+  }
+
+  @Get("me")
+  me(@CurrentUser() user: AppUser) {
+    return { email: user.email };
+  }
+}
+```
+
+- **`@AllowAnonymous()`** opens one route to everyone, under a guard that covers all of them.
+- **`@CurrentUser()`** hands the signed-in person to the method. `@Session()` hands over the whole session.
+- **`AppUser`** types it from your own better-auth setup, so a plugin's fields appear on it.
+
+## 6. Start it
+
+```ts title="main.ts" from="examples/docs/auth/nestjs/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { NestFactory } from "@nestjs/core";
+import { AppModule } from "./app/app.module";
+
+const adapter = new BunHttpAdapter();
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log("Listening on http://localhost:3000/");
+```
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+`logger: ["error", "warn"]` keeps NestJS's start-up messages out of the way. Remove it to see them.
+
+## 7. Try it
+
+```ts title="try.ts" from="examples/docs/auth/nestjs/try.ts"
+const base = "http://localhost:3000";
+let cookie = "";
+
+async function open(path: string) {
+  const response = await fetch(`${base}${path}`, {
+    headers: { cookie },
+  });
+  const text = await response.text();
+  console.log(`${path}: ${response.status} ${text}`);
+}
+
+await open("/health");
+await open("/me");
+
+const up = await fetch(`${base}/api/auth/sign-up/email`, {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({
+    name: "Ada",
+    email: "ada@example.com",
+    password: "correct horse battery staple",
+  }),
+});
+cookie = up.headers
+  .getSetCookie()
+  .map((line) => line.split(";")[0])
+  .join("; ");
+console.log(`Signed up: ${up.status}`);
+
+await open("/me");
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/health: 200 up
+/me: 401 {"message":"A session is required.","error":"Unauthorized","statusCode":401}
+Signed up: 200
+/me: 200 {"email":"ada@example.com"}
+```
+
+## More from the module
+
+- **Roles.** `@RequireRoles("admin")` on a method or a controller answers `403` to anyone without one of the roles. It reads the admin plugin's `role`, as [Give users roles](/auth/roles/) shows.
+- **better-auth in a service.** `@InjectAuth()` hands your better-auth instance to a constructor, to call `auth.api` from a service.
+- **WebSocket gateways.** A connection's session is the one its first request carried. Put `@UseGuards(AuthGuard)` on the gateway itself: on NestJS 11, `APP_GUARD` does not reach gateways.
+- **Only on bun-nest.** `AuthModule` needs bun-nest's `BunHttpAdapter`. An app on another adapter is refused when it starts.
+
+## Next
+
+[Sign out idle admins of the security dashboard](/auth/idle-timeout/) connects better-auth to bun-security's admin.

@@ -1,0 +1,164 @@
+---
+title: Use better-auth with SQLite, Postgres or MySQL
+navTitle: Database
+description: Keep better-auth's users and sessions in SQLite, Postgres, MySQL or MariaDB through Bun's own SQL client, and create its tables with one command.
+---
+
+better-auth keeps its accounts, sessions and sign-in codes in a database. `bunSqlAdapter` connects it to one through Bun's own SQL client, so there is no database driver to install. It works with four databases: SQLite, Postgres, MySQL and MariaDB.
+
+Think of a filing cabinet with four drawers: users, sessions, accounts (how each user signs in) and verifications (codes waiting to be used). better-auth decides what goes in each drawer. The adapter is the cabinet.
+
+## Which database
+
+| Database | When                                                     | `url`                                    |
+| -------- | -------------------------------------------------------- | ---------------------------------------- |
+| SQLite   | One server, or trying things out. The database is a file | `sqlite://auth.sqlite`                   |
+| Postgres | Several servers, or a hosted database                    | `postgres://user:password@host:5432/app` |
+| MySQL    | Your app already uses MySQL                              | `mysql://user:password@host:3306/app`    |
+| MariaDB  | Your app already uses MariaDB                            | `mariadb://user:password@host:3306/app`  |
+
+Keep the address of a real database out of your code: read it from an environment variable, `bunSqlAdapter({ url: process.env.DATABASE_URL })`.
+
+## Create the tables
+
+better-auth needs its tables before anyone can sign up. You can let the adapter create them when the server starts (`syncSchema: true`, as the [quick start](/auth/quick-start/) does), or create them yourself with a script before you start the server. A script lets you see what it will do first.
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add better-auth @kingsleyweb/bun-auth
+bun add @kingsleyweb/bun-sql
+```
+
+`auth.ts` exports the adapter as well as better-auth, so a script can use it:
+
+```ts title="auth.ts" from="examples/docs/auth/database/auth.ts"
+import { bunSqlAdapter } from "@kingsleyweb/bun-auth/sql";
+import { betterAuth } from "better-auth";
+
+export const database = bunSqlAdapter({
+  url: "sqlite://auth.sqlite",
+});
+
+export const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  database,
+  emailAndPassword: { enabled: true },
+});
+```
+
+`migrate.ts` compares the tables better-auth needs with the ones the database has, and makes what is missing. With `--dry-run` it only says what it would do. A **migration** is such a change to a database's tables.
+
+```ts title="migrate.ts" from="examples/docs/auth/database/migrate.ts"
+import { auth, database } from "./auth";
+
+const dryRun = Bun.argv.includes("--dry-run");
+const changes = await database.syncSchema(auth.options, { dryRun });
+
+for (const { kind, table, target } of changes) {
+  const name = kind === "add-column" ? `${table}.${target}` : target;
+  console.log(`${kind} ${name}`);
+}
+if (changes.length === 0) console.log("Nothing to change");
+else if (dryRun) console.log("Nothing changed: this was a dry run");
+
+await database.close();
+```
+
+`auth.options` is everything you gave `betterAuth()`, plugins included, so the script knows each plugin's tables too.
+
+See what it would do:
+
+```sh title="Terminal"
+bun migrate.ts --dry-run
+```
+
+```text title="You should see"
+create-table user
+create-index ux_user_email
+create-table session
+create-index ix_session_userid
+create-index ux_session_token
+create-table account
+create-index ix_account_userid
+create-table verification
+create-index ix_verification_identifier
+Nothing changed: this was a dry run
+```
+
+Four tables, and **indexes**: lists the database keeps so it can find a row fast. `ux_` indexes also refuse a second row with the same value, so two users cannot share an email address. Now make them:
+
+```sh title="Terminal"
+bun migrate.ts
+bun migrate.ts
+```
+
+```text title="You should see"
+create-table user
+create-index ux_user_email
+create-table session
+create-index ix_session_userid
+create-index ux_session_token
+create-table account
+create-index ix_account_userid
+create-table verification
+create-index ix_verification_identifier
+Nothing to change
+```
+
+The second run finds nothing to do, so you can run the script every time you deploy.
+
+## Add a plugin
+
+A plugin may need columns of its own. Add the admin plugin to `auth.ts`:
+
+```ts title="auth.ts" from="examples/docs/auth/database/auth-admin.ts"
+import { bunSqlAdapter } from "@kingsleyweb/bun-auth/sql";
+import { betterAuth } from "better-auth";
+import { admin } from "better-auth/plugins";
+
+export const database = bunSqlAdapter({
+  url: "sqlite://auth.sqlite",
+});
+
+export const auth = betterAuth({
+  baseURL: "http://localhost:3000",
+  database,
+  emailAndPassword: { enabled: true },
+  plugins: [admin()],
+});
+```
+
+```sh title="Terminal"
+bun migrate.ts
+```
+
+```text title="You should see"
+add-column user.role
+add-column user.banned
+add-column user.banReason
+add-column user.banExpires
+add-column session.impersonatedBy
+```
+
+The columns are added to the tables that are already there. Rows already in the table get an empty value in each new column.
+
+## What the sync never does
+
+- **It never deletes a column or a table.** A column better-auth no longer uses stays.
+- **It never changes a column's type** on its own, because that rewrites the whole table and blocks it while it runs. `syncSchema(auth.options, { alterColumns: true })` does it when you ask.
+- It may delete an index it made itself, named `ix_…`, that better-auth no longer needs. It never touches an index you made.
+
+## Other settings
+
+| Option      | What it does                                                                                                                     |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `prefix`    | Puts text before every table name: `prefix: "auth_"` makes `auth_user`                                                           |
+| `sql`       | Uses a Bun `SQL` client you already have, instead of opening one from `url`. The adapter never closes it                         |
+| `adapter`   | The database, when the adapter cannot tell from the address. A `mysql://` address to a MariaDB server needs `adapter: "mariadb"` |
+| `usePlural` | Plural table names: `users`, `sessions`                                                                                          |
+
+## Next
+
+[Call better-auth from the browser with types](/auth/typed-client/) checks your sign-in forms' requests before they run.

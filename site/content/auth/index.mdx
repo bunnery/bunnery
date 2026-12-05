@@ -1,0 +1,48 @@
+---
+title: Sign-in for Bun servers with better-auth
+navTitle: bun-auth
+description: bun-auth runs better-auth, the sign-in library, on a Bun server. What it does, when you need it, and when you do not.
+---
+
+bun-auth lets people sign up and sign in to your Bun server. It does not check passwords itself: [better-auth](https://www.better-auth.com), a well-known sign-in library, does that. bun-auth fits better-auth to your server, so you write the settings once and every route can ask who is signed in.
+
+Think of a festival. better-auth is the ticket office: it checks who you are and hands you a wristband. bun-auth is the staff at each gate, who look at the wristband and let you in or turn you away.
+
+## What it adds to better-auth
+
+```mermaid
+flowchart LR
+  A[A request arrives] --> B{Under /api/auth?}
+  B -- yes --> C[better-auth answers: sign up, sign in, sign out]
+  B -- no --> D[bun-auth looks up the session]
+  D --> E{Signed in?}
+  E -- yes --> F[Your code runs]
+  E -- no --> G[401: sign in first]
+```
+
+- **It hands better-auth every request under `/api/auth`**, with the request's body exactly as it arrived.
+- **It tells your routes who is signed in.** `req.user` and `req.session` are typed from your own better-auth settings, plugins included.
+- **It guards routes.** `requireSession` turns away a request without a session, or without the right role.
+- **It passes on the visitor's real address**, which a visitor cannot fake, so better-auth's limit on sign-in attempts counts each visitor.
+- **It warns you** about settings that hide errors or trust a faked address.
+
+It also gives better-auth a database on Bun's own SQL client, password hashing on Bun's own `Bun.password`, a typed client for the browser, and a NestJS module.
+
+## When you need it
+
+- Your server runs on Bun with bun-common or bun-nest, or on a plain `Bun.serve`.
+- People sign in with an email and password, a social account, a passkey or a code. better-auth supports each of these.
+- Some pages are for signed-in people only, or only for people with a role such as `admin`.
+
+## When you do not
+
+- **Only programs call your API**, never people. An API key suits them better: give each program its own key and check it.
+- **Your sign-in lives in another service**, such as a hosted login page. Your server then only checks the token that service hands out.
+- **You do not use better-auth.** bun-auth works with better-auth only.
+
+## Where to start
+
+1. [Add sign-up and sign-in to a Bun server](/auth/quick-start/) takes about five minutes.
+2. [Read the signed-in user](/auth/sessions/) explains sessions.
+3. [Require sign-in for a route](/auth/protecting-routes/) and [Give users roles](/auth/roles/) keep pages private.
+4. [Common mistakes with bun-auth](/auth/mistakes/) lists the error messages you may meet, and their fixes.

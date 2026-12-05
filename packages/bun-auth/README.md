@@ -102,12 +102,12 @@ export const auth = betterAuth({
   advanced: { ipAddress: { ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER] } },
 });
 
-const app = new BunHttpAdapter(3000, { trustProxy: "loopback" });
+const app = new BunHttpAdapter(0, { trustProxy: "loopback" }); // 0: no request timeout
 mountAuth(app, auth); // app.use("/api/auth", …)
 app.get("/me", requireSession(auth), (req: AuthRequest<typeof auth>, res) => {
   res.json({ email: req.user?.email });
 });
-await app.listen();
+await app.listen(3000);
 ```
 
 ## The recommended configuration

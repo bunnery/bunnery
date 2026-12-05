@@ -1,0 +1,116 @@
+---
+title: Common mistakes with bun-auth and better-auth
+navTitle: Mistakes
+description: The error messages and warnings you may meet with bun-auth and better-auth on Bun, what each one means, and how to fix it.
+---
+
+Each entry starts with what you see, then says why, then how to fix it.
+
+## Warnings when the server starts
+
+### `better-auth answers an internal error with an empty 500`
+
+```text
+WARN  [bun-auth] bun-auth: better-auth answers an internal error with an empty 500 and prints it to the console, out of reach of this app's error handlers and logger. Set onAPIError: { throw: true } in betterAuth({...}) to hand it to them.
+```
+
+By default, when something breaks inside better-auth, such as a database that is down, better-auth answers an empty `500` and prints the error itself. Your own error handling never hears of it. Add `onAPIError: { throw: true }` to `betterAuth({...})`, as the [quick start](/auth/quick-start/) does.
+
+### `better-auth reads the client's address from x-forwarded-for`
+
+```text
+WARN  [bun-auth] bun-auth: better-auth reads the client's address from x-forwarded-for, which a client can send itself, for its rate limiter and the session's ipAddress. bun-auth sets x-bun-auth-client-ip to the address bun-common resolved: set advanced: { ipAddress: { ipAddressHeaders: ["x-bun-auth-client-ip"] } } in betterAuth({...}).
+```
+
+better-auth counts sign-in attempts per address, to slow down password guessing. By default it reads the address from a header any visitor can write, so an attacker sends a new address with each guess and is never counted. bun-auth puts the real address in its own header. Tell better-auth to read that one:
+
+```ts title="auth.ts"
+import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
+import { betterAuth } from "better-auth";
+
+export const auth = betterAuth({
+  emailAndPassword: { enabled: true },
+  onAPIError: { throw: true },
+  advanced: {
+    ipAddress: {
+      ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER],
+    },
+  },
+});
+```
+
+Name only that header. Behind a proxy, give bun-common's adapter the `trustProxy` option, so the address bun-auth passes on is the visitor's, not the proxy's.
+
+## Answers from better-auth
+
+### `403` with `MISSING_OR_NULL_ORIGIN`
+
+```text
+{"message":"Missing or null Origin","code":"MISSING_OR_NULL_ORIGIN"}
+```
+
+better-auth refuses a change made with a session cookie, such as signing out, unless the request says which page it came from in its `Origin` header. A browser always sends it. A script or a test has to add it: `headers: { origin: "http://localhost:3000" }`, the address in better-auth's `baseURL`.
+
+### `422` with `USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL`
+
+```text
+{"message":"User already exists. Use another email.","code":"USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL"}
+```
+
+Someone already signed up with that email address. When you are trying things out, it is usually you, from an earlier run. Sign in instead, or delete the SQLite file and start the server again.
+
+### `400` with `PASSWORD_TOO_SHORT`
+
+```text
+{"message":"Password too short","code":"PASSWORD_TOO_SHORT"}
+```
+
+better-auth wants at least 8 characters. `emailAndPassword.minPasswordLength` changes it.
+
+### `401` with `INVALID_EMAIL_OR_PASSWORD`
+
+```text
+{"message":"Invalid email or password","code":"INVALID_EMAIL_OR_PASSWORD"}
+```
+
+The password is wrong, or there is no account with that email. better-auth gives the same answer to both on purpose, so nobody can find out which addresses have accounts.
+
+## Errors in your server
+
+### `You are using the default secret`
+
+```text
+BetterAuthError: You are using the default secret. Please set `BETTER_AUTH_SECRET` in your environment variables or pass `secret` in your auth config.
+```
+
+better-auth signs its cookies with a secret, and refuses to work in production (`NODE_ENV=production`) with the default one. Make a secret with `openssl rand -base64 32`, and set it as the environment variable `BETTER_AUTH_SECRET` on your server. Never put it in your code.
+
+### `getAuthSession(): no session was looked up for this request`
+
+```text
+TypeError: getAuthSession(): no session was looked up for this request; run sessionMiddleware(auth) or requireSession(auth) ahead of it
+```
+
+`getAuthSession` reads a session that `sessionMiddleware` or `requireSession` already looked up. Neither ran before it on this route. Add `app.use(sessionMiddleware(auth))` before your routes, as in [Read the signed-in user](/auth/sessions/). It throws rather than answering `null`, because "not looked up" is not the same as "not signed in".
+
+### `listen(): port must be an integer from 0 to 65535, got NaN`
+
+You called `app.listen()` without a port. `BunHttpAdapter`'s first argument is a time limit for each request, not the port. Give the port to `listen`: `new BunHttpAdapter()`, then `await app.listen(3000)`.
+
+### `TypeError: Body is disturbed or locked`
+
+You handed better-auth the request yourself, with `app.use("/api/auth", (req) => auth.handler(req.request))`. bun-common has already read the request's body by then, so better-auth finds it used up. Use `mountAuth(app, auth)`: it gives better-auth the body as it arrived.
+
+### `TypeError: undefined is not an object (evaluating 'descriptor.value')`
+
+A NestJS app stops with this at start-up when `tsconfig.json` lacks `experimentalDecorators` and `emitDecoratorMetadata`. [Add better-auth sign-in to a NestJS app](/auth/nestjs/) shows the settings.
+
+### Type errors inside better-auth
+
+With `skipLibCheck: false` in `tsconfig.json`, TypeScript checks better-auth's own type files, and reports errors there such as `Cannot find name 'JsonWebKey'`. better-auth's types name browser types that Bun's types do not have. Add `"DOM"` to `lib` in `tsconfig.json`, or keep `skipLibCheck: true`, which `bun init` sets.
+
+## Things that seem not to work
+
+**`/me` answers `401` after signing in.** The request carries no cookie. A browser sends it on its own. A script must copy the `set-cookie` header from the sign-in answer into a `cookie` header, as `try.ts` does in the [quick start](/auth/quick-start/).
+
+**A new role does nothing.** Check that the route lists it: `requireSession(auth, { roles: ["admin"] })`. A user whose role is `"admin,support"` has both.
