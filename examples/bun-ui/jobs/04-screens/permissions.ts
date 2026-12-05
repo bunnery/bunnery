@@ -111,8 +111,8 @@
  *   summon host reads that queue's status from storage: `local: false`, a
  *   tab with no buttons even where `queues.summon` is granted.
  * - **The Summoning screen lists what the API lets you read.** The nav entry
- *   and `/summon` need `sections.manage`, `meta.mode` `jobs` or `both`,
- *   `features.summonList` and the untargeted `queues.list`, the route's
+ *   and `/summon` need `sections.manage`, `sections.summoning`, `meta.mode`
+ *   `jobs` or `both`, `features.summonList` and the untargeted `queues.list`, the route's
  *   action. The UI filters nothing: `GET /summon` asks `authorize` for
  *   `queues.read` on each controller's queue and leaves out the ones refused,
  *   so on the summon host it lists `audit` and `mail`, never `payroll`. Its
@@ -1600,9 +1600,9 @@ const GATES = [
     // status, already redacted by the API to the members the caller may read.
     // Local or not: a status read from storage carries the group too. Its name
     // links to `/summon?group=<name>` only where the Summoning screen lists
-    // groups (`GroupName` in `SummonGroupCard.tsx`: `features.summonList`,
-    // `features.summonStoredStatus` and the untargeted `queues.list`), and is
-    // plain text otherwise; that is a detail of the link, not of the card, so
+    // groups (`GroupName` in `SummonGroupCard.tsx`: `sections.summoning`,
+    // `features.summonList`, `features.summonStoredStatus` and the untargeted
+    // `queues.list`), and is plain text otherwise; that is a detail of the link, not of the card, so
     // it is no part of this gate, as the README row says.
     name: "summon: group card",
     row: "Summon panel group card",
@@ -1982,7 +1982,7 @@ const GATES = [
     name: "Summoning: nav and /summon",
     row: "Summoning nav entry and `/summon`",
     map: "boot",
-    sections: ["manage"],
+    sections: ["manage", "summoning"],
     modes: ["jobs", "both"],
     features: ["summonList"],
     reads: ["queues.list"],
@@ -2620,7 +2620,10 @@ function isOpen(gate: Gate, inputs: ScreenInputs): boolean {
     (gate.unlisted?.features ?? []).every(
       (feature) => meta.features[feature],
     ) &&
-    (gate.sections ?? []).every((section) => inputs.sections[section]) &&
+    // A section left out is on, as the UI reads it.
+    (gate.sections ?? []).every(
+      (section) => inputs.sections[section] ?? true,
+    ) &&
     (gate.modes === undefined ||
       (gate.modes as readonly string[]).includes(meta.mode)) &&
     (gate.reads ?? []).every((action) => can(permissions, action)) &&
@@ -7350,7 +7353,7 @@ function summoningEntry(
 const { summonList: _summonList, ...olderFeatures } =
   summonHostAll.meta.features;
 checkEqual(
-  "the Summoning entry and GET /summon: there with the untargeted queues.list (not opt-in, so the default actions have it too); absent in runner mode (features.summonList false, not routed), on an older API that leaves features.summonList out, where authorize refuses the untargeted queues.list (403), and with sections.manage off (the server still answers: sections are the UI's)",
+  "the Summoning entry and GET /summon: there with the untargeted queues.list (not opt-in, so the default actions have it too); absent in runner mode (features.summonList false, not routed), on an older API that leaves features.summonList out, where authorize refuses the untargeted queues.list (403), and with sections.manage or sections.summoning off (the server still answers: sections are the UI's)",
   {
     all: summoningEntry(summonHostAll),
     defaultActions: summoningEntry(summonDefault),
@@ -7365,6 +7368,9 @@ checkEqual(
     manageOff: summoningEntry(summonHostAll, {
       sections: { ...sections, manage: false },
     }),
+    summoningOff: summoningEntry(summonHostAll, {
+      sections: { ...sections, summoning: false },
+    }),
   },
   {
     all: [true, true, 200],
@@ -7373,6 +7379,7 @@ checkEqual(
     olderApi: [undefined, false, 200],
     refused: [true, false, 403],
     manageOff: [true, false, 200],
+    summoningOff: [true, false, 200],
   },
 );
 

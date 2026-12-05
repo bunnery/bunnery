@@ -93,7 +93,7 @@ describe("the shell", () => {
       csrfHeader: null,
       websocket: null,
       docs: null,
-      sections: { manage: true, docs: true },
+      sections: { manage: true, docs: true, summoning: true },
       theme: "dark",
       layout: {
         align: "right",

@@ -285,19 +285,38 @@ describe("csrfHeader", () => {
 });
 
 describe("the rest", () => {
-  it("sections default to both on; one may be off; both off is refused", () => {
-    expect(fixtureUi().config.sections).toEqual({ manage: true, docs: true });
+  it("sections default to all on; one may be off; manage and docs both off is refused", () => {
+    expect(fixtureUi().config.sections).toEqual({
+      manage: true,
+      docs: true,
+      summoning: true,
+    });
     expect(fixtureUi({ sections: { manage: false } }).config.sections).toEqual({
       manage: false,
       docs: true,
+      summoning: true,
     });
     expect(fixtureUi({ sections: { docs: false } }).config.sections).toEqual({
       manage: true,
       docs: false,
+      summoning: true,
     });
+    // #975: the Summoning section alone.
+    expect(
+      fixtureUi({ sections: { summoning: false } }).config.sections,
+    ).toEqual({ manage: true, docs: true, summoning: false });
+    // Summoning is part of manage: on by itself it is no section.
+    for (const sections of [
+      { manage: false, docs: false },
+      { manage: false, docs: false, summoning: true },
+    ])
+      expectConfigError(
+        () => fixtureUi({ sections }),
+        /at least one of manage and docs/,
+      );
     expectConfigError(
-      () => fixtureUi({ sections: { manage: false, docs: false } }),
-      /at least one of manage and docs/,
+      () => fixtureUi({ sections: { summoning: 0 as unknown as boolean } }),
+      /sections\.summoning must be a boolean/,
     );
     expectConfigError(
       () => fixtureUi({ sections: { docs: "no" as unknown as boolean } }),

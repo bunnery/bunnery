@@ -266,6 +266,27 @@ describe("the rendered layout", () => {
     expect(await page().findByTestId("docs-home", {}, LOADED)).toBeTruthy();
   });
 
+  it("leaves Summoning out of the nav, and its URL is the 404, with sections.summoning off (#975)", async () => {
+    visit("/jobs/summon?group=gpu");
+    const { calls } = renderApp({
+      config: { sections: { manage: true, docs: true, summoning: false } },
+    });
+    const missing = await page().findByTestId("not-found", {}, LOADED);
+    expect(sidebarLinks()).toEqual([
+      "Overview",
+      "Queues",
+      "Workers",
+      "Runners",
+      "Events",
+      "API docs",
+      "HTTP API",
+      "WebSocket API",
+    ]);
+    // The way out of it, and nothing read for a screen that is not there.
+    expect(missing.querySelector("a")?.getAttribute("href")).toBe("/jobs");
+    expect(calls.filter((call) => call.path.startsWith("/summon"))).toEqual([]);
+  });
+
   it("redirects the start page to the first section when Overview is not available", async () => {
     renderApp({
       handlers: { "GET /meta": { body: metaFixture({ mode: "runner" }) } },

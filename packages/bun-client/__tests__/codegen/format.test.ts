@@ -7,7 +7,9 @@
  * long names and keys; the manifest's objects. The zod modules (PR-C4) are
  * held to it the same way: their goldens, both flavours, and a sweep of their
  * own (`fixtures/zodSweep.ts`) through call arguments, member chains and
- * Prettier's assignment layouts.
+ * Prettier's assignment layouts. Both modules of a run of seeded random
+ * documents (`fixtures/randomDocument.ts`) are held to it too, for the
+ * nestings no sweep lists.
  *
  * `bun fmt` is the repo's formatter on its development floor (Bun 1.4.4);
  * on a Bun without it both tests skip, visibly.
@@ -17,6 +19,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "bun:test";
 import { generateRoutes } from "../../lib/codegen/index";
+import { randomDocument } from "./fixtures/randomDocument";
 import { sweepDocument } from "./fixtures/sweep";
 import { zodSweepDocument } from "./fixtures/zodSweep";
 
@@ -101,6 +104,95 @@ describe("the generated module is formatted", () => {
         );
       }
       expect(result.code).toBe(0);
+    },
+  );
+
+  it.skipIf(!hasFmt)(
+    "bun fmt leaves both modules of random documents unchanged",
+    async () => {
+      const folder = await mkdtemp(join(dir, "random-"));
+      const written = new Map<string, string>();
+      for (let seed = 1; seed <= 60; seed++) {
+        for (const flavour of ["mini", "classic"] as const) {
+          const { code, zod } = generateRoutes(randomDocument(seed), {
+            zod: { flavour, routesModule: "./routes.gen" },
+          });
+          written.set(`seed${seed}.${flavour}.gen.ts`, zod!.code);
+          written.set(`seed${seed}.gen.ts`, code);
+        }
+      }
+      for (const [name, code] of written)
+        await writeFile(join(folder, name), code);
+      const run = Bun.spawnSync([process.execPath, "fmt", folder], {
+        cwd: dir,
+        stderr: "pipe",
+      });
+      expect({ code: run.exitCode, error: run.stderr.toString() }).toEqual({
+        code: 0,
+        error: expect.any(String) as string,
+      });
+      const reformatted: string[] = [];
+      for (const [name, code] of written)
+        if ((await Bun.file(join(folder, name)).text()) !== code)
+          reformatted.push(name);
+      expect(reformatted).toEqual([]);
+    },
+    30_000,
+  );
+
+  it.each(["mini", "classic"] as const)(
+    "a checked array breaks what it holds when that does not fit (%s, #973)",
+    (flavour) => {
+      const { zod } = generateRoutes(
+        {
+          openapi: "3.1.0",
+          info: { title: "t", version: "1" },
+          paths: {},
+          components: {
+            schemas: {
+              Grant: {
+                type: "object",
+                required: ["scopes", "codes"],
+                properties: {
+                  scopes: {
+                    type: "array",
+                    minItems: 1,
+                    items: {
+                      type: "string",
+                      enum: [
+                        "connections.create",
+                        "liens.service",
+                        "liquidations.request",
+                        "launches.create",
+                        "events.write",
+                      ],
+                    },
+                  },
+                  codes: {
+                    type: "array",
+                    maxItems: 4,
+                    items: { type: "string", minLength: 4 },
+                  },
+                },
+              },
+            },
+          },
+        },
+        { zod: { flavour, routesModule: "./routes.gen" } },
+      );
+      expect(zod!.code).toContain(`  scopes: z
+    .array(
+      z.enum([
+        "connections.create",
+        "liens.service",
+        "liquidations.request",
+        "launches.create",
+        "events.write",
+      ]),
+    )
+    .check(z.minLength(1)),
+  codes: z.array(z.string().check(z.minLength(4))).check(z.maxLength(4)),
+`);
     },
   );
 });

@@ -130,7 +130,11 @@ export function join(separator: Doc, docs: readonly Doc[]): Doc[] {
   return out;
 }
 
-/** Whether a document holds a hard line anywhere. */
+/**
+ * Whether a document always breaks (Prettier's `willBreak`): it holds a hard
+ * line or a group made to break. Of a conditional group only the first state counts: the others are
+ * what it falls back to when that one does not fit.
+ */
 export function hasHardline(doc: Doc): boolean {
   if (typeof doc === "string") return false;
   if (Array.isArray(doc)) return doc.some(hasHardline);
@@ -139,13 +143,14 @@ export function hasHardline(doc: Doc): boolean {
     case "line":
       return command.hard;
     case "group":
+      return command.shouldBreak || hasHardline(command.contents);
     case "indent":
     case "fluid":
       return hasHardline(command.contents);
     case "ifBreak":
       return hasHardline(command.broken) || hasHardline(command.flat);
     case "conditional":
-      return command.states.some(hasHardline);
+      return hasHardline(command.states[0]);
     case "breakParent":
       return true;
   }
@@ -215,7 +220,7 @@ function fits(next: Frame, rest: readonly Frame[], width: number): boolean {
     }
     const { mode, doc } = frame;
     if (typeof doc === "string") {
-      remaining -= doc.length;
+      remaining -= Bun.stringWidth(doc);
       continue;
     }
     if (Array.isArray(doc)) {
@@ -275,11 +280,15 @@ export function printDoc(doc: Doc): string {
   const out: string[] = [];
   let column = 0;
   const stack: Frame[] = [{ indentation: 0, mode: "break", doc }];
+  // Prettier's `shouldRemeasure`: a hard line inside contents printed flat
+  // starts a line nothing has measured yet, so the next group measures itself
+  // instead of staying flat with them.
+  let remeasure = false;
   while (stack.length > 0) {
     const { indentation, mode, doc: current } = stack.pop()!;
     if (typeof current === "string") {
       out.push(current);
-      column += current.length;
+      column += Bun.stringWidth(current);
       continue;
     }
     if (Array.isArray(current)) {
@@ -294,10 +303,11 @@ export function printDoc(doc: Doc): string {
     const command = current as DocCommand;
     switch (command.kind) {
       case "group": {
-        if (mode === "flat" && !command.shouldBreak) {
+        if (mode === "flat" && !command.shouldBreak && !remeasure) {
           stack.push({ indentation, mode: "flat", doc: command.contents });
           break;
         }
+        remeasure = false;
         const flat: Frame = {
           indentation,
           mode: "flat",
@@ -332,15 +342,17 @@ export function printDoc(doc: Doc): string {
           }
           break;
         }
+        if (mode === "flat") remeasure = true;
         out.push(`\n${" ".repeat(indentation)}`);
         column = indentation;
         break;
       case "conditional": {
         const { states } = command;
-        if (mode === "flat") {
+        if (mode === "flat" && !remeasure) {
           stack.push({ indentation, mode: "flat", doc: states[0] });
           break;
         }
+        remeasure = false;
         const chosen = states.find((state) =>
           fits(
             { indentation, mode: "flat", doc: state },

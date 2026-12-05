@@ -768,7 +768,8 @@ function assignment(
 ): Doc {
   const printed = printExpr(right);
   // Prettier's `isObjectPropertyWithShortKey`: shorter than a tab plus 3.
-  if (property && left.length < 5) return [left, operator, " ", printed];
+  if (property && Bun.stringWidth(left) < 5)
+    return [left, operator, " ", printed];
   if (poorlyBreakable(right))
     return group([left, operator, group(indent([line, printed]))]);
   return group([left, operator, fluid(printed)]);

@@ -22,6 +22,12 @@ export interface JobsUiSections {
   manage: boolean;
   /** The OpenAPI and AsyncAPI documentation viewers. Defaults to `true`. */
   docs: boolean;
+  /**
+   * The Summoning section: its nav entry and its `/summon` screen, part of
+   * `manage` (off with it). A queue's own Summon tab stays. Defaults to
+   * `true`, as in a config from before the option, which has no such key.
+   */
+  summoning?: boolean;
 }
 
 /** Resolved configuration handed to the browser. Never carries secrets. */

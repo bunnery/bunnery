@@ -12,14 +12,13 @@
 import type { Doc } from "./doc";
 import {
   align,
+  fluid,
   group,
   hardline,
-  hasHardline,
   ifBreak,
   indent,
   join,
   line,
-  PRINT_WIDTH,
   softline,
 } from "./doc";
 
@@ -177,7 +176,9 @@ export function quote(text: string): string {
 /** A property name as written: bare when it is a plain identifier or a number, else quoted. */
 export function propertyKey(name: string | number): string {
   if (typeof name === "number") return String(name);
-  return /^[A-Z_$][\w$]*$/i.test(name) ? name : quote(name);
+  return /^[\p{ID_Start}$_][\p{ID_Continue}$]*$/u.test(name)
+    ? name
+    : quote(name);
 }
 
 /** A JSDoc comment for `text`, one line when it is one, as lines otherwise. */
@@ -216,7 +217,10 @@ function shouldHug(type: TsType): boolean {
   const nulls = type.members.filter(
     (member) => member.kind === "keyword" && member.name === "null",
   ).length;
-  return type.members.length - 1 === nulls && type.members.some(isObject);
+  return (
+    type.members.length - 1 === nulls &&
+    type.members.some((member) => isObject(member) || member.kind === "ref")
+  );
 }
 
 /** An object type's members, one per line. */
@@ -230,7 +234,13 @@ function printObject(type: Extract<TsType, { kind: "object" }>): Doc {
     ";",
   ]);
   if (type.index !== undefined)
-    members.push(["[key: string]: ", printType(type.index), ";"]);
+    members.push([
+      "[",
+      group([indent([softline, "key: string"]), softline]),
+      "]: ",
+      printType(type.index),
+      ";",
+    ]);
   if (members.length === 0) return "{}";
   return group([
     "{",
@@ -368,47 +378,11 @@ export function printType(type: TsType, position: Position = "plain"): Doc {
   }
 }
 
-/** `doc` printed flat: every group flat, every line a space or nothing. */
-function printFlat(doc: Doc): string {
-  if (typeof doc === "string") return doc;
-  if (Array.isArray(doc))
-    return (doc as readonly Doc[]).map(printFlat).join("");
-  const command = doc as Exclude<Doc, string | readonly Doc[]>;
-  switch (command.kind) {
-    case "group":
-    case "indent":
-      return printFlat(command.contents);
-    case "fluid":
-      return ` ${printFlat(command.contents)}`;
-    case "ifBreak":
-      return printFlat(command.flat);
-    case "line":
-      return command.soft ? "" : " ";
-    case "conditional":
-      return printFlat(command.states[0]);
-    case "breakParent":
-      return "";
-  }
-}
-
-/** The width of `doc` printed flat, or `undefined` when it cannot print flat. */
-function flatWidth(doc: Doc): number | undefined {
-  if (hasHardline(doc)) return undefined;
-  return printFlat(doc).length;
-}
-
 /**
- * `export type Name = <type>;`, with Prettier's assignment layouts: on the
- * line when it fits; flat on the next line when that fits; else the type's
- * own broken layout (a union then starts its own line).
+ * `export type Name = <type>;`, in Prettier's "fluid" assignment layout: the
+ * type stays on the line while its first line fits (a union that breaks
+ * starts with a line of its own).
  */
 export function printTypeAlias(name: string, type: TsType): Doc {
-  const head = `export type ${name} =`;
-  const rhs = printType(type);
-  const width = type.kind === "union" ? undefined : flatWidth(rhs);
-  if (width !== undefined && head.length + 1 + width + 1 > PRINT_WIDTH) {
-    if (2 + width + 1 <= PRINT_WIDTH)
-      return [head, indent([hardline, rhs]), ";"];
-  }
-  return [head, " ", rhs, ";"];
+  return group([`export type ${name} =`, fluid(printType(type)), ";"]);
 }

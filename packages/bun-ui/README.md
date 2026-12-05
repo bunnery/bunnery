@@ -93,7 +93,7 @@ option when called and throws bun-jobs' `ConfigError` for anything unusable.
 | `apiUrl` | — | An API in another process or origin: a same-origin path (`"/jobs-api"`) or an `http(s)://` URL, with no query, fragment or credentials. A URL's origin is added to the CSP's `connect-src`. A cross-origin API needs `cors`, `csrf.allowedOrigins` and `websocket.allowedOrigins` set on its side. |
 | `basePath` | `"/jobs"` | Absolute, not `"/"`. It must not equal or sit under the API's `basePath`. |
 | `title` | `"Jobs"` | Page title and brand text, HTML-escaped. |
-| `sections` | both on | `{ manage?, docs? }`: turn one off (both off is an error). |
+| `sections` | all on | `{ manage?, docs?, summoning? }`: turn one off (`manage` and `docs` both off is an error). `{ summoning: false }` leaves out the Summoning section, for an app that summons no workers. |
 | `csrfHeader` | the API's | Must match the API's `csrf.header`; defaults to it when the API exposes it, `false` for none. |
 | `authorize` | none | `(req, { asset, path }) => boolean \| { allow, status?, reason? }`, sync or async, guarding the shell and the bundle. Fails closed: 401 only for `status: 401`, otherwise 403; a throw gives 500. |
 | `unauthorized` | off | `{ redirectTo, returnParam?, statuses? }`: send the browser to a sign-in page ([below](#authorization-and-sign-in-redirects)). |
@@ -529,7 +529,8 @@ const menu = sectionsFor(JOBS_SECTIONS, (action) => permissions.actions[action] 
 - **For the jobs UI, use `jobsSectionsFor(meta, can, sections?)`**: the
   exact list its own nav shows, permission and what the API serves
   together, from the API's `GET <api>/meta` body and the `can` above
-  (`sections` is the UI's `sections` option, both parts on by default):
+  (`sections` is the UI's `sections` option, every part on by default; pass
+  the menu the same one the UI has):
 
   ```ts
   import { jobsSectionsFor } from "@kingsleyweb/bun-ui/jobs/browser";
@@ -611,6 +612,7 @@ const ui: MountedUi = mountJobsUi(document.getElementById("content")!, {
   theme: "inherit",             // (default) your page's; or "system", "light", "dark"
   themeSource: () => (darkMode() ? "dark" : "light"),
   layout: { align: "left" },    // default left, no width cap: your area decides
+  sections: { summoning: false }, // mountJobsUi only: leave a section out (default: all shown)
   headers: () => ({ authorization: `Bearer ${token()}` }), // per request
   credentials: "include",       // default "same-origin"
   csrfHeader: "x-jobs-csrf",

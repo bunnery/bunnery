@@ -6,6 +6,7 @@ import { KeyValue } from "../../../../kit/components/KeyValue";
 import { RelativeTime } from "../../../components/RelativeTime";
 import { Table } from "../../../../kit/components/Table";
 import { displayText, formatNumber, plural } from "../../../format";
+import { useUiConfig } from "../../../context";
 import { useNow } from "../../../hooks/useNow";
 import { useFeature, useUntargetedCanFn } from "../../../meta/hooks";
 import { Link } from "../../../router";
@@ -125,7 +126,8 @@ export function SummonGroupCard({ group, queue, kind }: SummonGroupCardProps) {
 
 /**
  * The group's name, linked to its row on the Summoning screen where that
- * screen is routed (`features.summonList`, `queues.list`) and lists groups
+ * screen is routed (`sections.summoning`, `features.summonList`,
+ * `queues.list`) and lists groups
  * (`features.summonStoredStatus`); plain text elsewhere, since the link
  * would land on a page without it.
  */
@@ -135,11 +137,12 @@ function GroupName({
   /** The group's name. */
   name: string;
 }) {
+  const shown = useUiConfig().sections.summoning ?? true;
   const listed = useFeature("summonList") === true;
   const stored = useFeature("summonStoredStatus") === true;
   // The untargeted map: what the nav, and so the routes, were built from.
   const canList = useUntargetedCanFn()("queues.list");
-  if (!(listed && stored && canList)) {
+  if (!(shown && listed && stored && canList)) {
     return <span data-testid="summon-group-name">{name}</span>;
   }
   return (

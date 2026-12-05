@@ -1182,11 +1182,24 @@ code {
     display: inline-flex;
   }
 
-  .app-brand {
-    min-width: 0;
+  /* A short name is whole beside a long live status; each ends in an ellipsis. */
+  .app-header .app-brand {
+    display: block;
+    flex-shrink: 0;
+    max-width: 45%;
+    /* Room for a letter that overhangs its box (a J), which the clip would cut. */
+    margin-inline: -2px;
+    padding-inline: 2px;
     overflow: hidden;
+    line-height: 44px;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .app-header .live-status > .badge {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .app-nav {

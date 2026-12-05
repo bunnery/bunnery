@@ -12,7 +12,7 @@ export function NotFoundScreen() {
       <PageHeader title="Page not found" />
       <EmptyState
         title="There is nothing here"
-        description="The page does not exist, or this API does not offer it to you."
+        description="The page does not exist, or it is not available to you."
         action={<Link to="/">Go to the start page</Link>}
       />
     </div>

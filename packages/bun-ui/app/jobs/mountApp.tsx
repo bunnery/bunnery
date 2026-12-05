@@ -46,7 +46,12 @@ export function mountConfig(
     csrfHeader: options.csrfHeader ?? null,
     websocket: options.websocket ?? null,
     docs: options.docs ?? null,
-    sections: { manage: true, docs: true, ...options.sections },
+    // Key by key: a host's `{ manage: undefined }` is the default, not off.
+    sections: {
+      manage: options.sections?.manage ?? true,
+      docs: options.sections?.docs ?? true,
+      summoning: options.sections?.summoning ?? true,
+    },
     theme: resolveMountTheme(options.theme ?? "inherit", options.themeSource),
     layout: configLayout(options),
     shell,

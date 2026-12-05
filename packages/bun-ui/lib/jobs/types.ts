@@ -65,8 +65,9 @@ export interface JobsUiBaseOptions {
   /** Page title and brand text. Defaults to `"Jobs"`. */
   title?: string;
   /**
-   * Sections to enable. Each defaults to `true`; switching both off is a
-   * `ConfigError`.
+   * Sections to enable: `manage`, `docs`, and `summoning` (the Summoning
+   * screen, part of `manage`). Each defaults to `true`; switching both
+   * `manage` and `docs` off is a `ConfigError`.
    */
   sections?: Partial<JobsUiSections>;
   /**
