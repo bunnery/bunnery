@@ -181,7 +181,8 @@
         "authRateLimitStorage",
         "DEFAULT_SIGN_IN_PROFILES",
         "DEFAULT_RATE_LIMIT_NAMESPACE",
-        "stepUpHandler"
+        "stepUpHandler",
+        "authSessions"
       ],
       "types": [
         "AuthOperator",
@@ -197,14 +198,20 @@
         "AuthRateLimitStorage",
         "AuthRateLimitStorageOptions",
         "StepUpHandler",
-        "StepUpHandlerOptions"
+        "StepUpHandlerOptions",
+        "AuthSessions"
       ],
-      "snippet": "import { betterAuth } from \"better-auth\";\nconst auth = betterAuth({ emailAndPassword: { enabled: true } });\nconst authenticate: (req: import(\"@kingsleyweb/bun-common\").BunRequest) => Promise<t.AuthOperator | null> = m.authOperator(auth, { name: (user) => user.email });\nconst stepUp: t.SessionStepUp = m.sessionStepUp(auth, { maxAge: \"10m\", challenge: () => \"/sign-in\" });\nconst options: t.AuthSignInProfilesOptions = { routes: { \"/sign-in/phone-number\": \"login\" } };\nconst profiles: (a: typeof auth, o: t.AuthSignInProfilesOptions) => t.AuthSignInProfiles = m.authSignInProfiles;\nconst storage: (cache: object) => t.AuthRateLimitStorage = m.authRateLimitStorage;\nbetterAuth({ rateLimit: { customStorage: undefined as unknown as t.AuthRateLimitStorage } });\nconst name: t.SignInProfileName | undefined = m.DEFAULT_SIGN_IN_PROFILES[\"/sign-in/email\"];\nexport type _operatorNotAny = Expect<IsAny<t.AuthOperator>>;\nconst withFactors = betterAuth({ emailAndPassword: { enabled: true }, plugins: [m.sessionFactors({ resolve: (ctx) => (ctx.path === \"/sign-in/badge\" ? [\"passkey\"] : undefined) })] });\nconst recorded: string[] | null | undefined = (null as unknown as typeof withFactors.$Infer.Session).session.authFactors;\nconst factored: t.SessionStepUp = m.sessionStepUp(withFactors, { maxAge: \"10m\", challenge: () => \"/sign-in\", factors: [[\"password\", \"totp\"], \"passkey\"] });\nconst factor: t.AuthFactor = \"backup-code\";\nconst factorOptions: t.SessionFactorsOptions = {};\nexport type _factorNotAny = Expect<IsAny<t.AuthFactor>>;\nconst atPage: t.SessionStepUp = m.sessionStepUp(auth, { maxAge: \"10m\", challenge: \"/security/step-up\" });\nconst handlerOptions: t.StepUpHandlerOptions = { basePath: \"/api/auth-step-up\", revokePrevious: true, secondFactor: \"required\", trustedOrigins: [\"https://admin.example\"], clientIpHeader: \"x-app-client-ip\" };\nconst handler: t.StepUpHandler = m.stepUpHandler(auth, handlerOptions);\nconst handlerBase: string = handler.basePath;\nconst handlerRouter: import(\"@kingsleyweb/bun-common\").BunRouter = handler.router;\nexport type _handlerNotAny = Expect<IsAny<t.StepUpHandler>>;\nexport const _s = [authenticate, stepUp, options, profiles, storage, name, m.DEFAULT_RATE_LIMIT_NAMESPACE, recorded, factored, factor, factorOptions, atPage, handlerBase, handlerRouter];"
+      "snippet": "import { betterAuth } from \"better-auth\";\nconst auth = betterAuth({ emailAndPassword: { enabled: true } });\nconst authenticate: (req: import(\"@kingsleyweb/bun-common\").BunRequest) => Promise<t.AuthOperator | null> = m.authOperator(auth, { name: (user) => user.email });\nconst stepUp: t.SessionStepUp = m.sessionStepUp(auth, { maxAge: \"10m\", challenge: () => \"/sign-in\" });\nconst options: t.AuthSignInProfilesOptions = { routes: { \"/sign-in/phone-number\": \"login\" } };\nconst profiles: (a: typeof auth, o: t.AuthSignInProfilesOptions) => t.AuthSignInProfiles = m.authSignInProfiles;\nconst storage: (cache: object) => t.AuthRateLimitStorage = m.authRateLimitStorage;\nbetterAuth({ rateLimit: { customStorage: undefined as unknown as t.AuthRateLimitStorage } });\nconst name: t.SignInProfileName | undefined = m.DEFAULT_SIGN_IN_PROFILES[\"/sign-in/email\"];\nexport type _operatorNotAny = Expect<IsAny<t.AuthOperator>>;\nconst withFactors = betterAuth({ emailAndPassword: { enabled: true }, plugins: [m.sessionFactors({ resolve: (ctx) => (ctx.path === \"/sign-in/badge\" ? [\"passkey\"] : undefined) })] });\nconst recorded: string[] | null | undefined = (null as unknown as typeof withFactors.$Infer.Session).session.authFactors;\nconst factored: t.SessionStepUp = m.sessionStepUp(withFactors, { maxAge: \"10m\", challenge: () => \"/sign-in\", factors: [[\"password\", \"totp\"], \"passkey\"] });\nconst factor: t.AuthFactor = \"backup-code\";\nconst factorOptions: t.SessionFactorsOptions = {};\nexport type _factorNotAny = Expect<IsAny<t.AuthFactor>>;\nconst atPage: t.SessionStepUp = m.sessionStepUp(auth, { maxAge: \"10m\", challenge: \"/security/step-up\" });\nconst handlerOptions: t.StepUpHandlerOptions = { basePath: \"/api/auth-step-up\", revokePrevious: true, secondFactor: \"required\", trustedOrigins: [\"https://admin.example\"], clientIpHeader: \"x-app-client-ip\" };\nconst handler: t.StepUpHandler = m.stepUpHandler(auth, handlerOptions);\nconst handlerBase: string = handler.basePath;\nconst handlerRouter: import(\"@kingsleyweb/bun-common\").BunRouter = handler.router;\nexport type _handlerNotAny = Expect<IsAny<t.StepUpHandler>>;\nconst hooks: t.AuthSessions = m.authSessions(auth);\nconst ended: Promise<void> = hooks.end({ id: \"u\", sessionId: \"s\" });\nconst unlockWith: Promise<(\"password\" | \"totp\")[]> = hooks.factors({ id: \"u\" });\nexport type _sessionsNotAny = Expect<IsAny<t.AuthSessions>>;\nexport const _s = [ended, unlockWith, authenticate, stepUp, options, profiles, storage, name, m.DEFAULT_RATE_LIMIT_NAMESPACE, recorded, factored, factor, factorOptions, atPage, handlerBase, handlerRouter];"
     },
     {
       "spelling": "@kingsleyweb/bun-auth/lib/security",
-      "values": ["authOperator", "authRateLimitStorage", "sessionFactors"],
-      "types": ["AuthOperator", "AuthFactor"]
+      "values": [
+        "authOperator",
+        "authRateLimitStorage",
+        "sessionFactors",
+        "authSessions"
+      ],
+      "types": ["AuthOperator", "AuthFactor", "AuthSessions"]
     }
   ]
 }
