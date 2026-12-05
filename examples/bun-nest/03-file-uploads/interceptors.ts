@@ -29,10 +29,12 @@
  *   The body carries the error's `code` and `field` too. An error a filter or
  *   storage *throws* is passed on unchanged, so Nest answers it `500`.
  * - By default the adapter parses a multipart body while building the
- *   request, before any interceptor runs, so busboy options given to an
- *   interceptor (`limits`, `inflate`, …) are not applied. Leave `multipart`
- *   out of the adapter's `request.parseBody.contentTypes` and the interceptor
- *   parses the body itself, with its options — see the last section.
+ *   request. An interceptor whose busboy options (`limits`, `inflate`, …)
+ *   differ has the body parsed again with its own options merged over the
+ *   adapter's, so they apply either way — the busboy options section checks
+ *   both, beside a route without them. Leave `multipart` out of the adapter's
+ *   `request.parseBody.contentTypes` and each interceptor parses the body
+ *   once, with its options alone.
  * - multer-style options work as they are: `{ dest }` with no `storageType`
  *   is disk storage at `dest`, and `{ limits }` alone is memory storage.
  *   `MulterModule` (module-level options) is in `module-options.ts`.
@@ -347,6 +349,17 @@ class LimitedController {
       body,
     };
   }
+
+  /** The same route without those options: the control the checks compare against. */
+  @Post("control")
+  @HttpCode(200)
+  @UseInterceptors(AnyFilesInterceptor({ storageType: "memory" }))
+  control(
+    @UploadedFiles() files: MemoryStorageFile[],
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.upload(files, body);
+  }
 }
 
 @Module({
@@ -567,7 +580,7 @@ checkEqual(
   },
 );
 checkEqual(
-  "{ limits } alone is memory storage (the limit itself needs the interceptor to parse: see the last section)",
+  "{ limits } alone is memory storage (its fileSize is checked in the busboy options section)",
   (
     await upload(
       "{ limits }",
@@ -665,24 +678,91 @@ await upload(
 /* ------------------------------------------------------------------ */
 step("Busboy options: parsed by the interceptor, or by the adapter first");
 
-/** Three 20-byte files and a numeric field. */
-const limitedForm = () => {
-  return form([
-    ["one", textFile("1.txt", "x".repeat(20))],
-    ["two", textFile("2.txt", "x".repeat(20))],
-    ["three", textFile("3.txt", "x".repeat(20))],
-    ["age", "36"],
-  ]);
+/** What one request to `path` came back as: its status, its error code, the `age` field. */
+async function outcome(
+  label: string,
+  path: string,
+  body: FormData,
+  base: string,
+) {
+  const answer = await upload(label, path, body, base);
+  const reply = answer.body as {
+    code?: string;
+    body?: { age?: unknown };
+  };
+  return answer.status === 200
+    ? { status: 200, age: reply.body?.age }
+    : { status: answer.status, code: reply.code };
+}
+
+/**
+ * Three requests to `path` on `base`, each with an `age` field: one within
+ * `/limited`'s options (two 5-byte files), one over `files: 2`, one over
+ * `fileSize: 8`.
+ */
+async function busboyOutcomes(path: string, base: string) {
+  return {
+    within: await outcome(
+      `${path}: two 5-byte files`,
+      path,
+      form([
+        ["one", textFile("1.txt")],
+        ["two", textFile("2.txt")],
+        ["age", "36"],
+      ]),
+      base,
+    ),
+    threeFiles: await outcome(
+      `${path}: three files`,
+      path,
+      form([
+        ["one", textFile("1.txt")],
+        ["two", textFile("2.txt")],
+        ["three", textFile("3.txt")],
+        ["age", "36"],
+      ]),
+      base,
+    ),
+    largeFile: await outcome(
+      `${path}: a 20-byte file`,
+      path,
+      form([
+        ["one", textFile("1.txt", "x".repeat(20))],
+        ["age", "36"],
+      ]),
+      base,
+    ),
+  };
+}
+
+/** `/limited`'s options at work: `inflate: false`, `files: 2`, `fileSize: 8`. */
+const applied = {
+  within: { status: 200, age: "36" },
+  threeFiles: { status: 400, code: "LIMIT_FILE_COUNT" },
+  largeFile: { status: 413, code: "LIMIT_FILE_SIZE" },
+};
+/** The same requests with no options: every file accepted, the age inflated. */
+const notApplied = {
+  within: { status: 200, age: 36 },
+  threeFiles: { status: 200, age: 36 },
+  largeFile: { status: 200, age: 36 },
 };
 
-await upload(
-  "default adapter — options not applied",
-  "/limited",
-  limitedForm(),
+// The default adapter parses the body while building the request; the
+// interceptor's options differ, so it is parsed again with them.
+checkEqual(
+  "default adapter: the interceptor's options apply (a string age, 400 for three files, 413 for 20 bytes)",
+  await busboyOutcomes("/limited", url),
+  applied,
+);
+checkEqual(
+  "default adapter, the route without them: an inflated age, every file accepted",
+  await busboyOutcomes("/limited/control", url),
+  notApplied,
 );
 
 // Leave `multipart` out of the parsed content types: the adapter keeps the raw
-// bytes and the interceptor parses them, with its own busboy options.
+// bytes and each interceptor parses them once, with its own busboy options.
 const interceptorParsed = new BunHttpAdapter(0, {
   request: {
     parseBody: { contentTypes: { json: true, urlencoded: true, text: true } },
@@ -693,23 +773,32 @@ const second = await NestFactory.create(UploadModule, interceptorParsed, {
   abortOnError: false,
 });
 await second.listen(0);
-await upload(
-  "multipart left to the interceptor — options applied",
-  "/limited",
-  limitedForm(),
-  await second.getUrl(),
+const secondUrl = await second.getUrl();
+checkEqual(
+  "multipart left to the interceptor: the same answers",
+  await busboyOutcomes("/limited", secondUrl),
+  applied,
 );
 checkEqual(
-  "the multer-style { limits } route applies its fileSize once the interceptor parses: 413",
-  (
-    await upload(
-      "{ limits }, a 20-byte file, interceptor-parsed",
-      "/multer-style/limits",
-      form([["doc", textFile("big.txt", "x".repeat(20))]]),
-      await second.getUrl(),
-    )
-  ).status,
-  413,
+  "multipart left to the interceptor, the route without them: the same answers too",
+  await busboyOutcomes("/limited/control", secondUrl),
+  notApplied,
+);
+
+/** A 20-byte file to the multer-style `{ limits: { fileSize: 8 } }` route. */
+const multerLimitStatus = async (base: string) => {
+  const answer = await upload(
+    "{ limits }, a 20-byte file",
+    "/multer-style/limits",
+    form([["doc", textFile("big.txt", "x".repeat(20))]]),
+    base,
+  );
+  return answer.status;
+};
+checkEqual(
+  "the multer-style { limits } route applies its fileSize with either adapter: 413",
+  [await multerLimitStatus(url), await multerLimitStatus(secondUrl)],
+  [413, 413],
 );
 
 await second.close();

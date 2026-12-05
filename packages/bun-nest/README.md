@@ -1677,7 +1677,7 @@ Options every storage type accepts:
 | Option | Default | Description |
 |---|---|---|
 | `filter` | none | `(req, file) => boolean \| string` (or a Promise). `true` keeps the file, `false` silently drops it (and removes it from storage), a string rejects the upload with that message (`FILTER_REJECTED`). A thrown error is passed on unchanged. |
-| `limits` | busboy's, plus `fieldNestingDepth: 32`, `fieldArrayIndexLimit: 1000` | busboy limits: `fileSize`, `files`, `fields`, `parts`, `fieldNameSize`, `fieldSize`, `headerPairs`; and multer 2.4's field-name limits, `fieldNestingDepth` (`a[b][c]` is 2) and `fieldArrayIndexLimit` (the largest `[n]`), defaulting to Nest 12.2's values on every Nest version. Over either is a `400` (`LIMIT_FIELD_NESTING`, `LIMIT_FIELD_ARRAY_INDEX`); `Infinity` turns a check off. |
+| `limits` | busboy's, plus `fieldNestingDepth: 32`, `fieldArrayIndexLimit: 1000` | busboy limits: `fileSize`, `files`, `fields`, `parts`, `fieldNameSize`, `fieldSize` (`headerPairs` is accepted, but busboy 1.x's multipart parser never reads it); and multer 2.4's field-name limits, `fieldNestingDepth` (`a[b][c]` is 2) and `fieldArrayIndexLimit` (the largest `[n]`), defaulting to Nest 12.2's values on every Nest version. Over either is a `400` (`LIMIT_FIELD_NESTING`, `LIMIT_FIELD_ARRAY_INDEX`); `Infinity` turns a check off. |
 | `inflate` | `true` | Replace a field value that parses as JSON (or urlencoded) with the parsed value; `false` keeps raw strings. |
 | `fieldInflator`, `fileInflator` | none | Custom inflation of a field value or a file's bytes. |
 | `detectFileType` | `true` | Sniff each file's bytes for `validatedMimeType`; `false` skips it (`undefined`). The body is parsed while the request is built, so set it in the adapter's `parseBody.contentTypes.multipart.opts` too, or the interceptor parses it again (see bun-common's README). |
@@ -1754,10 +1754,39 @@ Each interceptor merges the module's options under its own
 ### Limits and where multipart is parsed
 
 By default the adapter parses a multipart body while it builds the request,
-before any interceptor runs. Busboy options given to an interceptor
-(`limits`, `inflate`, …) are then **not applied**. To have the interceptor
-parse the body with its own options, leave `multipart` out of the adapter's
-`request.parseBody.contentTypes`:
+with `request.parseBody.contentTypes.multipart.opts` (none unless you set
+them). An upload interceptor reads that parse. When its own options change it
+(a busboy option such as `limits`, `preservePath`, `defCharset` or
+`defParamCharset`, or `inflate`, `fieldInflator`, `fileInflator` or
+`detectFileType` set to another value), bun-common parses the buffered body
+again with the interceptor's options merged over the adapter's. So an
+interceptor's options apply whether the adapter parses multipart or not:
+`AnyFilesInterceptor({ limits: { files: 1 }, inflate: false })` answers two
+files with a `400` and keeps a numeric field a string, either way.
+
+Where the adapter parses first, four things follow:
+
+- **The body is parsed twice** for an interceptor whose options differ from
+  the adapter's. Set an option every route shares (`detectFileType: false`,
+  say) in the adapter's `multipart.opts` as well, or leave multipart to the
+  interceptors (below).
+- **An option the interceptor leaves unset is the adapter's.** With
+  `multipart: { opts: { inflate: false } }` on the adapter, an interceptor
+  that does not set `inflate` gets raw strings.
+- **An interceptor's `limits` replace the adapter's whole**, rather than
+  merging key by key: adapter `limits: { files: 1 }` with a route's
+  `limits: { fieldSize: 1000 }` accepts two files
+  ([#1014](https://github.com/kingsloob1/bun-node/issues/1014)). Until that is
+  fixed, repeat the adapter's limits in the route's, or in
+  `MulterModule.register({ limits })` on Nest 12, where a route's `limits`
+  merge with the module's key by key.
+- **The adapter's own limits refuse a body only when an interceptor reads
+  it.** A body over them still reaches the route: an interceptor that sets
+  no `limits` of its own answers it with the usual `400` or `413`, and a
+  route without an upload interceptor gets no body.
+
+To have each interceptor parse the body once, with its own options alone,
+leave `multipart` out of the adapter's `request.parseBody.contentTypes`:
 
 ```ts
 export const adapter = new BunHttpAdapter(0, {
@@ -1767,7 +1796,7 @@ export const adapter = new BunHttpAdapter(0, {
 });
 ```
 
-See the last section of
+See the last sections of
 [`interceptors.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/03-file-uploads/interceptors.ts)
 and
 [`interceptor-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/10-options/interceptor-options.ts).
