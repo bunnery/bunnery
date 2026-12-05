@@ -1,0 +1,100 @@
+/** What the whole site says about itself. */
+export const SITE = {
+  name: "bun-node",
+  /** Where the site lives. Canonical links, the sitemap and previews use it. */
+  url: "https://bun.kingsleyweb.net",
+  repo: "https://github.com/kingsloob1/bun-node",
+  author: "Okafor Obinna",
+} as const;
+
+/** One package's part of the site, at `/<slug>/`. */
+export interface Section {
+  /** The first part of every address in the section. Permanent. */
+  slug: string;
+  /** The package's name, without its scope. */
+  package: string;
+  /** What a reader wants done, as an answer to the home page's question. */
+  job: string;
+  /** One sentence for the section's own page and for search engines. */
+  about: string;
+  /** The menu, in reading order. A page is named by its address after `/<slug>/`. */
+  menu: { title: string; pages: string[] }[];
+}
+
+/** Every package. One with an empty menu has no guides yet, and links to its README. */
+export const sections: Section[] = [
+  {
+    slug: "security",
+    package: "bun-security",
+    job: "Refuse bots and password guessing",
+    about:
+      "Guides to bun-security, which refuses password guessing, bots and floods of requests before they reach your Bun server's code.",
+    menu: [
+      { title: "Start here", pages: ["quick-start"] },
+      { title: "One idea at a time", pages: ["rate-limits"] },
+    ],
+  },
+  {
+    slug: "jobs",
+    package: "bun-jobs",
+    job: "Run work later, or every night",
+    about: "Queues, schedules and workers for Bun.",
+    menu: [],
+  },
+  {
+    slug: "common",
+    package: "bun-common",
+    job: "Answer requests, the Express way",
+    about: "Routes, middleware and uploads for Bun.serve.",
+    menu: [],
+  },
+  {
+    slug: "auth",
+    package: "bun-auth",
+    job: "Let people sign in",
+    about: "Sessions, roles and passwords on Bun.",
+    menu: [],
+  },
+  {
+    slug: "cache",
+    package: "bun-cache",
+    job: "Remember slow results",
+    about: "One cache for memory, files, Redis and SQL.",
+    menu: [],
+  },
+  {
+    slug: "nest",
+    package: "bun-nest",
+    job: "Run a NestJS app on Bun",
+    about: "NestJS on Bun's own server.",
+    menu: [],
+  },
+  {
+    slug: "ui",
+    package: "bun-ui",
+    job: "Show it all on a dashboard",
+    about: "Ready-made pages to manage jobs and security.",
+    menu: [],
+  },
+  {
+    slug: "client",
+    package: "bun-client",
+    job: "Talk to my app in the browser",
+    about: "A typed client for your own server.",
+    menu: [],
+  },
+  {
+    slug: "sql",
+    package: "bun-sql",
+    job: "Keep database tables up to date",
+    about: "One way to describe tables on four databases.",
+    menu: [],
+  },
+  {
+    slug: "contract",
+    package: "bun-contract",
+    job: "Check every message it gets",
+    about: "Messages both sides can rely on.",
+    menu: [],
+  },
+];

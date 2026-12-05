@@ -1,0 +1,293 @@
+/** Makes the whole site in memory: every file of it, by its address. */
+import { join } from "node:path";
+import * as pagefind from "pagefind";
+import { renderToStaticMarkup } from "react-dom/server";
+import type { Build, Page } from "./layout";
+import { Document, SEARCH } from "./layout";
+import type { Rendered } from "./markdown";
+import { plainMarkdown, renderMarkdown } from "./markdown";
+import { SITE, sections } from "./sections";
+
+/** The site: what a server sends for each path, such as `security/index.html`. */
+export type Files = Map<string, string | Uint8Array>;
+
+const home = join(import.meta.dir, "..");
+const repo = join(home, "..");
+
+/** Pages that did not change since the last build in this process. */
+const cache = new Map<string, Rendered>();
+
+/** What a page must say about itself, between its `---` lines. */
+interface Front {
+  title: string;
+  heading?: string;
+  navTitle: string;
+  description: string;
+}
+
+function splitPage(file: string, raw: string): [Front, string] {
+  const [, front, text] = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(raw) ?? [];
+  if (front === undefined)
+    throw new Error(`${file}: it must start with a --- block`);
+  const meta = Bun.YAML.parse(front) as Partial<Front>;
+  for (const key of ["title", "navTitle", "description"] as const)
+    if (!meta[key]) throw new Error(`${file}: its --- block has no ${key}`);
+  // Blank lines in place of the block, so that an error names the file's own line.
+  return [meta as Front, "\n".repeat(front.split("\n").length + 2) + text];
+}
+
+/** The last day each file changed. A file that is not committed yet changed today. */
+export async function changes(cwd = repo): Promise<(file: string) => string> {
+  const git = async (...args: string[]) => {
+    const run = Bun.spawn(["git", ...args], {
+      cwd,
+      stdout: "pipe",
+      stderr: "ignore",
+    });
+    return (await new Response(run.stdout).text()).trimEnd();
+  };
+  if ((await git("rev-parse", "--is-shallow-repository")) === "true")
+    throw new Error(
+      "This is a shallow clone, so its dates are wrong. Run git fetch --unshallow",
+    );
+  const days = new Map<string, string>();
+  const paths = ["site/content", "examples/docs"];
+  let day = "";
+  for (const line of (
+    await git("log", "--format=//%cs", "--name-only", "--", ...paths)
+  ).split("\n"))
+    if (line.startsWith("//")) day = line.slice(2);
+    else if (line && !days.has(line)) days.set(line, day);
+  const today = new Date().toISOString().slice(0, 10);
+  const dirty = (
+    await git("status", "--porcelain", "-uall", "--", ...paths)
+  ).split("\n");
+  for (const line of dirty) days.set(line.slice(3), today);
+  return (file) => days.get(file) ?? today;
+}
+
+async function readPages(
+  content: string,
+  planned: ReadonlySet<string>,
+  files: Files,
+) {
+  const pages = new Map<string, Page>();
+  const changed = await changes();
+  const names = await Array.fromAsync(new Bun.Glob("**/*.mdx").scan(content));
+  for (const name of names.sort()) {
+    const raw = await Bun.file(join(content, name)).text();
+    const [front, text] = splitPage(name, raw);
+    const url = `/${name.replace(/(?:^|\/)index\.mdx$|\.mdx$/, "")}/`.replace(
+      "//",
+      "/",
+    );
+    const section = sections.find(({ slug }) => url.startsWith(`/${slug}/`));
+    if (!section && url !== "/")
+      throw new Error(`${name}: no section in src/sections.ts has it`);
+    let rendered = cache.get(raw);
+    if (!rendered) {
+      try {
+        rendered = await renderMarkdown(text, planned);
+      } catch (error) {
+        throw new Error(
+          `${name}: ${error instanceof Error ? error.message : String(error)}`,
+          {
+            cause: error,
+          },
+        );
+      }
+      cache.set(raw, rendered);
+    }
+    const source = `site/content/${name}`;
+    const quoted = [...text.matchAll(/^```.* from="([^"#]+)/gm)].map(
+      ([, file]) => file,
+    );
+    pages.set(url, {
+      ...front,
+      ...rendered,
+      url,
+      section,
+      source,
+      modified: [
+        source,
+        ...quoted.filter((file) => file.startsWith("examples/docs/")),
+      ]
+        .map(changed)
+        .sort()
+        .at(-1)!,
+    });
+    files.set(
+      url === "/" ? "index.md" : `${url.slice(1, -1)}.md`,
+      `# ${front.heading ?? front.title}\n\n${plainMarkdown(text, SITE.url, planned).trim()}\n`,
+    );
+  }
+  for (const url of planned)
+    if (pages.has(url))
+      throw new Error(`planned.json: ${url} is written now. Remove it`);
+  // A section without a page of its own gets a list of its pages.
+  for (const section of sections) {
+    const url = `/${section.slug}/`;
+    const own = [...pages.values()].filter((page) => page.section === section);
+    if (own.length === 0 || pages.has(url)) continue;
+    pages.set(url, {
+      url,
+      title: `${section.package}: ${section.job.toLowerCase()}`,
+      heading: section.package,
+      navTitle: section.package,
+      description: section.about,
+      modified: own
+        .map((page) => page.modified)
+        .sort()
+        .at(-1)!,
+      section,
+      html: "",
+      headings: [],
+    });
+  }
+  // Search, with every guide listed under it for a reader without JavaScript.
+  pages.set(SEARCH, {
+    url: SEARCH,
+    title: "Search the bun-node guides",
+    heading: "Search the guides",
+    navTitle: "Search",
+    description:
+      "Search every bun-node guide by what you want your server to do, or pick one from the full list.",
+    modified: [...pages.values()]
+      .map((page) => page.modified)
+      .sort()
+      .at(-1)!,
+    html: "",
+    headings: [],
+  });
+  return pages;
+}
+
+/** The style sheet and the scripts, with names that change when they do. */
+async function buildAssets(files: Files) {
+  const built = await Bun.build({
+    entrypoints: ["page.ts", "search.ts", "site.css"].map((name) =>
+      join(import.meta.dir, "browser", name),
+    ),
+    minify: true,
+    naming: "[name]-[hash].[ext]",
+    external: ["/fonts/*"],
+  });
+  const names: Record<string, string> = {};
+  for (const output of built.outputs) {
+    const file = output.path.replace(/^.*\//, "");
+    files.set(`assets/${file}`, await output.text());
+    names[file.split("-")[0]] = `/assets/${file}`;
+  }
+  return { css: names.site, js: names.page, search: names.search };
+}
+
+/** The search index. Pagefind also makes a whole search page, which we do not use. */
+async function buildSearch(files: Files) {
+  const { index, errors } = await pagefind.createIndex();
+  if (!index) throw new Error(`Search: ${errors.join(", ")}`);
+  for (const [path, content] of files)
+    if (path.endsWith("/index.html") && typeof content === "string")
+      await index.addHTMLFile({
+        url: `/${path.slice(0, -"index.html".length)}`,
+        content,
+      });
+  const made = await index.getFiles();
+  for (const { path, content } of made.files)
+    if (!/ui|modular|highlight|component/.test(path))
+      files.set(`pagefind/${path}`, content);
+  await index.deleteIndex();
+}
+
+/** A page at an old address, which sends the reader to the new one on any host. */
+const moved = (to: string) =>
+  `<!doctype html><html lang="en"><meta charset="utf-8"><title>This page has moved</title><link rel="canonical" href="${SITE.url}${to}"><meta http-equiv="refresh" content="0; url=${to}"><p>This page has moved to <a href="${to}">${SITE.url}${to}</a>.</p></html>`;
+
+/** What a build reads, when it is not the site's own. */
+export interface BuildOptions {
+  /** Lets search engines list the pages. Off for every copy but the live one. */
+  production?: boolean;
+  /** The folder of pages. */
+  content?: string;
+  /** Old addresses and where their pages went. */
+  redirects?: Record<string, string>;
+}
+
+/** Builds every file of the site. */
+export async function buildSite(options: BuildOptions = {}): Promise<Files> {
+  const json = async <T,>(name: string) =>
+    (await Bun.file(join(home, name)).json()) as T;
+  const files: Files = new Map();
+  const planned = new Set(await json<string[]>("planned.json"));
+  const redirects =
+    options.redirects ?? (await json<Record<string, string>>("redirects.json"));
+  const pages = await readPages(
+    options.content ?? join(home, "content"),
+    planned,
+    files,
+  );
+  const versions = new Map<string, string>();
+  for (const { package: name } of sections) {
+    const { version } = (await Bun.file(
+      join(repo, "packages", name, "package.json"),
+    ).json()) as {
+      version: string;
+    };
+    versions.set(name, version.replace(/\.\d+$/, ""));
+  }
+  const build: Build = {
+    pages,
+    assets: await buildAssets(files),
+    production: options.production ?? false,
+    version: (name) => versions.get(name)!,
+  };
+  const html = (page?: Page) =>
+    `<!doctype html>${renderToStaticMarkup(
+      <Document
+        page={page}
+        build={build}
+      />,
+    )}`;
+  for (const page of pages.values())
+    files.set(`${page.url.slice(1)}index.html`, html(page));
+  await buildSearch(files);
+  files.set("404.html", html());
+  const published = join(home, "public");
+  for await (const name of new Bun.Glob("**/*").scan(published))
+    files.set(name, await Bun.file(join(published, name)).bytes());
+
+  const all = [...pages.values()].sort((a, b) => (a.url < b.url ? -1 : 1));
+  files.set(
+    "sitemap.xml",
+    `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${all
+      .map(
+        ({ url, modified }) =>
+          `<url><loc>${SITE.url}${url}</loc><lastmod>${modified}</lastmod></url>\n`,
+      )
+      .join("")}</urlset>\n`,
+  );
+  files.set(
+    "robots.txt",
+    `User-agent: *\nAllow: /\n\nSitemap: ${SITE.url}/sitemap.xml\n`,
+  );
+  files.set(
+    "llms.txt",
+    `# ${SITE.name}\n\n> ${pages.get("/")?.description}\n\n${all
+      .filter((page) => page.source)
+      .map(
+        (page) =>
+          `- [${page.title}](${SITE.url}${page.url === "/" ? "/index" : page.url.slice(0, -1)}.md): ${page.description}\n`,
+      )
+      .join("")}`,
+  );
+  const rules: string[] = [];
+  for (const [from, to] of Object.entries(redirects)) {
+    files.set(`${from.slice(1)}index.html`, moved(to));
+    rules.push(`${from} ${to} 301`, `${from.slice(0, -1)} ${to} 301`);
+  }
+  // Cloudflare and a few other hosts answer a real 301 from this file. The rest ignore it.
+  files.set("_redirects", `${rules.join("\n")}\n`);
+  return files;
+}
+
+/** Stops the search indexer, so that the process can end. */
+export const closeSearch = () => pagefind.close();

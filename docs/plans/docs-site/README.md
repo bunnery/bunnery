@@ -1,7 +1,7 @@
 # The documentation site: bun.kingsleyweb.net
 
-Status: **plan only, written 2026-12-05** against `develop` at `1f448a12`
-(3.4.0). The tool and the host are decided ([§12](#12-decisions)).
+Status: **plan written 2026-12-05** against `develop` at `1f448a12`
+(3.4.0). D1, the site itself, is built in `site/`. The tool and the host are decided ([§12](#12-decisions)).
 Issue: [#976](https://github.com/kingsloob1/bun-node/issues/976).
 
 ## In plain words
@@ -164,7 +164,7 @@ extras rewritten.
 |---|---|---|
 | Pages | `@mdx-js/mdx`, `remark-gfm`, React 19's `renderToStaticMarkup` | build |
 | Code colours | Shiki | build |
-| Types on hover | `@shikijs/twoslash` | build, marked blocks only |
+| Types on hover | `twoslash`, drawn through Shiki | build, marked blocks only |
 | Diagrams | Mermaid text drawn by `pele`, once wide and once for a phone | build |
 | Search | Pagefind | build; the browser loads it when search opens |
 | Tabs, copy, theme, search box | about 60 lines of plain script | browser |
@@ -412,7 +412,30 @@ The spike already uses this direction:
 [wide](evidence/screens/wide.webp), [phone](evidence/screens/phone.webp),
 [dark](evidence/screens/dark.webp).
 
-**The one memorable thing is the result.** Below a command hangs a green panel:
+**As built in D1, after a redesign (2026-12-05).** The first D1 look (a custard
+ground, a stamped bun per package, Dela Gothic headings) read as dated, and was
+replaced before anything merged. What was built instead:
+
+- **Colour as surfaces.** Citron `#D4F04C`, the family yellow pulled toward green,
+  the colour of a check that passed. It fills the home page's hero, the footer and
+  the "You should see" mark, and is never a link colour. Links are the text colour
+  with a 2px underline at 35% that goes solid on hover. Ink `#16162E` on white.
+  Dark is its own palette, a deep indigo (`#14133B`), where the bands turn indigo
+  with citron lettering. Every token is one `light-dark()` pair, and a test checks
+  each text pair's contrast in both themes (`__tests__/colours.test.ts`).
+- **Type.** Atkinson Hyperlegible Next alone, at its heaviest (800) and tightly
+  tracked for headings: the home page's question at up to 6rem. The fallback
+  fonts are metric-matched, so nothing moves when Atkinson arrives.
+- **The command and its result** sit on one always-dark surface. The `$` is drawn
+  by CSS, so copying takes only the command; the result hangs under a hairline, a
+  little dimmer, with a citron check.
+- **Without JavaScript**, the menus are `<details>` (always open on a wide screen)
+  and search is a form that goes to `/search/`, a page that lists every guide.
+  Pagefind loads only when the search field gets the focus.
+
+The rest below still holds, except where it names the old colours.
+
+**The one memorable thing is the result.** Below a command hangs its result:
 "You should see". A beginner always knows whether it worked. Everything else is
 quiet.
 

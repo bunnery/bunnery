@@ -1,0 +1,36 @@
+{
+  "name": "bun-node-site",
+  "type": "module",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The bun-node documentation site: MDX pages rendered to static files by Bun and React",
+  "scripts": {
+    "audit": "bun scripts/audit.ts",
+    "build": "bun scripts/build.ts",
+    "cards": "bun scripts/cards.tsx",
+    "check": "bun check",
+    "dev": "bun --watch scripts/dev.ts",
+    "format": "bun fmt",
+    "format:check": "bun fmt --check",
+    "lint": "bun lint",
+    "preview": "bun scripts/preview.ts",
+    "test": "bun test --check --parallel"
+  },
+  "trustedDependencies": [],
+  "dependencies": {
+    "@mdx-js/mdx": "3.1.1",
+    "pagefind": "1.6.0",
+    "pele": "1.13.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remark-gfm": "4.0.1",
+    "shiki": "4.6.0",
+    "twoslash": "0.3.9",
+    "typescript": "6.0.3"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0"
+  }
+}

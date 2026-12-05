@@ -386,6 +386,7 @@ files = [
   "examples/**",
   "templates/*/scripts/**",
   "benchmarks/**",
+  "site/scripts/**",
 ]
 rules = { "no-console" = "off", "n/no-top-level-await" = "off" }
 

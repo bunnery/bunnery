@@ -1,0 +1,755 @@
+/** The frame around every page: head, header, menus and footer. */
+import type { ReactNode } from "react";
+import type { Heading } from "./markdown";
+import type { Section } from "./sections";
+import { SITE, sections } from "./sections";
+
+/** Everything the frame needs to know about a page. */
+export interface Page {
+  /** Its address: starts and ends with `/`. */
+  url: string;
+  title: string;
+  /** The `h1`, when it is not the title. */
+  heading?: string;
+  /** Its name in the menu. */
+  navTitle: string;
+  description: string;
+  /** The last change to the page or the code it quotes, `YYYY-MM-DD`. */
+  modified: string;
+  section?: Section;
+  /** The text, rendered. A page without any lists its section's pages instead. */
+  html: string;
+  headings: Heading[];
+  /** Its source, for "Edit this page". */
+  source?: string;
+}
+
+/** What every page of one build shares. */
+export interface Build {
+  pages: ReadonlyMap<string, Page>;
+  /** The built style sheet, the script every page has, and the one that search adds. */
+  assets: { css: string; js: string; search: string };
+  /** Whether search engines may list the pages. */
+  production: boolean;
+  /** A package's version, such as `3.4`. */
+  version: (name: string) => string;
+}
+
+/** The address of the search page. */
+export const SEARCH = "/search/";
+
+const THEME = `document.documentElement.className="js";try{let t=localStorage.theme;if(t)document.documentElement.dataset.theme=t}catch{}`;
+
+/** A section's pages, in the order of its menu. */
+export const pagesOf = (section: Section, build: Build) =>
+  section.menu.map(({ title, pages }) => ({
+    title,
+    pages: pages.map((name) => {
+      const page = build.pages.get(`/${section.slug}/${name}/`);
+      if (!page)
+        throw new Error(
+          `The menu of ${section.package} names "${name}", which has no page in content/${section.slug}/`,
+        );
+      return page;
+    }),
+  }));
+
+const crumbsOf = (page: Page): [name: string, url: string][] => [
+  [SITE.name, "/"],
+  ...(page.section
+    ? [[page.section.package, `/${page.section.slug}/`] as [string, string]]
+    : []),
+  ...((page.section && page.url !== `/${page.section.slug}/`) ||
+  (!page.section && page.url !== "/")
+    ? [[page.navTitle, page.url] as [string, string]]
+    : []),
+];
+
+/** A written page in a section, not a list of pages. */
+const isArticle = (page: Page) =>
+  page.section !== undefined && page.html !== "";
+
+const cardOf = (page: Page) =>
+  `${SITE.url}/cards/${page.section?.package ?? SITE.name}.png`;
+
+/** What the page is, for search engines. */
+function facts(page: Page): object[] {
+  const url = SITE.url + page.url;
+  if (!page.section && page.url === "/")
+    return [
+      {
+        "@type": "WebSite",
+        name: SITE.name,
+        url,
+        description: page.description,
+      },
+    ];
+  const article = isArticle(page);
+  return [
+    {
+      "@type": article
+        ? ["TechArticle", "Article"]
+        : page.section
+          ? "CollectionPage"
+          : "WebPage",
+      ...(article
+        ? {
+            headline: page.title,
+            dateModified: page.modified,
+            image: [cardOf(page)],
+          }
+        : { name: page.title }),
+      description: page.description,
+      url,
+      author: { "@type": "Person", name: SITE.author, url: SITE.repo },
+    },
+    {
+      "@type": "BreadcrumbList",
+      itemListElement: crumbsOf(page).map(([name, path], index) => ({
+        "@type": "ListItem",
+        position: index + 1,
+        name,
+        item: SITE.url + path,
+      })),
+    },
+  ];
+}
+
+const icons = {
+  search: (
+    <path d="M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13Zm5 11.5L20 20" />
+  ),
+  theme: (
+    <>
+      <circle
+        cx="12"
+        cy="12"
+        r="8"
+      />
+      <path
+        d="M12 4a8 8 0 0 1 0 16Z"
+        fill="currentColor"
+      />
+    </>
+  ),
+};
+const Icon = ({ name }: { name: keyof typeof icons }) => (
+  <svg
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+    className="icon"
+  >
+    {icons[name]}
+  </svg>
+);
+
+/** The site's mark: a prompt waiting for a command. */
+const Mark = () => (
+  <svg
+    viewBox="0 0 48 48"
+    aria-hidden="true"
+    className="mark"
+  >
+    <rect
+      width="48"
+      height="48"
+      rx="13"
+    />
+    <path d="m13 15 9 9-9 9M25 33h10" />
+  </svg>
+);
+
+function Head({
+  page,
+  build,
+  missing,
+}: {
+  page: Page;
+  build: Build;
+  missing: boolean;
+}) {
+  const url = SITE.url + page.url;
+  const title =
+    page.section && page.url !== `/${page.section.slug}/`
+      ? `${page.title} | ${page.section.package}`
+      : page.title;
+  return (
+    <head>
+      <meta charSet="utf-8" />
+      <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1"
+      />
+      <title>{title}</title>
+      <meta
+        name="description"
+        content={page.description}
+      />
+      {(missing || !build.production) && (
+        <meta
+          name="robots"
+          content="noindex"
+        />
+      )}
+      {!missing && (
+        <>
+          <link
+            rel="canonical"
+            href={url}
+          />
+          <meta
+            property="og:type"
+            content={isArticle(page) ? "article" : "website"}
+          />
+          <meta
+            property="og:site_name"
+            content={SITE.name}
+          />
+          <meta
+            property="og:title"
+            content={page.title}
+          />
+          <meta
+            property="og:description"
+            content={page.description}
+          />
+          <meta
+            property="og:url"
+            content={url}
+          />
+          <meta
+            property="og:image"
+            content={cardOf(page)}
+          />
+          <meta
+            property="og:image:width"
+            content="1200"
+          />
+          <meta
+            property="og:image:height"
+            content="630"
+          />
+          <meta
+            property="og:image:alt"
+            content={`${page.section?.package ?? SITE.name}: ${page.section?.job ?? "build a server with Bun"}`}
+          />
+          <meta
+            name="twitter:card"
+            content="summary_large_image"
+          />
+        </>
+      )}
+      {page.source && (
+        <link
+          rel="alternate"
+          type="text/markdown"
+          href={page.url === "/" ? "/index.md" : `${page.url.slice(0, -1)}.md`}
+        />
+      )}
+      <meta
+        name="theme-color"
+        content="#ffffff"
+        media="(prefers-color-scheme: light)"
+      />
+      <meta
+        name="theme-color"
+        content="#14133b"
+        media="(prefers-color-scheme: dark)"
+      />
+      <link
+        rel="icon"
+        href="/icon.svg"
+        type="image/svg+xml"
+      />
+      <link
+        rel="apple-touch-icon"
+        href="/icon.png"
+      />
+      <link
+        rel="preload"
+        href="/fonts/atkinson.woff2"
+        as="font"
+        type="font/woff2"
+        crossOrigin=""
+      />
+      <link
+        rel="stylesheet"
+        href={build.assets.css}
+      />
+      <script dangerouslySetInnerHTML={{ __html: THEME }} />
+      <script
+        type="module"
+        src={build.assets.js}
+      />
+      {!missing && (
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify({
+              "@context": "https://schema.org",
+              "@graph": facts(page),
+            }).replaceAll("<", "\\u003c"),
+          }}
+        />
+      )}
+    </head>
+  );
+}
+
+/** The search field. It works as a plain form; its script loads when it gets the focus. */
+const Find = ({
+  build,
+  id,
+  label,
+}: {
+  build: Build;
+  id: string;
+  label: string;
+}) => (
+  <form
+    className="find"
+    action={SEARCH}
+    role="search"
+  >
+    <label htmlFor={id}>{label}</label>
+    <input
+      id={id}
+      name="q"
+      type="search"
+      placeholder="limit login attempts"
+      autoComplete="off"
+      enterKeyHint="search"
+      maxLength={100}
+      required
+      data-search={build.assets.search}
+    />
+    <kbd aria-hidden="true">/</kbd>
+  </form>
+);
+
+const Header = ({ build }: { build: Build }) => (
+  <header className="top">
+    <a
+      className="brand"
+      href="/"
+    >
+      <Mark />
+      {SITE.name}
+    </a>
+    <Find
+      build={build}
+      id="find"
+      label="Search"
+    />
+    <a
+      className="tool find-link"
+      href={SEARCH}
+    >
+      <Icon name="search" />
+      <span>Search</span>
+    </a>
+    <button
+      type="button"
+      className="tool"
+      data-theme-button=""
+      aria-label="Switch between light and dark"
+    >
+      <Icon name="theme" />
+    </button>
+  </header>
+);
+
+/** A section's pages. Open beside the page on a wide screen; a menu to open on a phone. */
+const Menu = ({
+  section,
+  page,
+  build,
+}: {
+  section: Section;
+  page: Page;
+  build: Build;
+}) => (
+  <details className="menu">
+    <summary>
+      <span>Menu</span> {section.package}
+    </summary>
+    <nav aria-label={section.package}>
+      <a
+        className="menu-title"
+        href={`/${section.slug}/`}
+        aria-current={page.url === `/${section.slug}/` ? "page" : undefined}
+      >
+        {section.package}
+      </a>
+      {pagesOf(section, build).map((group) => (
+        <section key={group.title}>
+          <h2>{group.title}</h2>
+          <ul>
+            {group.pages.map(({ url, navTitle }) => (
+              <li key={url}>
+                <a
+                  href={url}
+                  aria-current={url === page.url ? "page" : undefined}
+                >
+                  {navTitle}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      <a
+        className="menu-home"
+        href="/"
+      >
+        All packages
+      </a>
+    </nav>
+  </details>
+);
+
+const longDate = (day: string) =>
+  new Date(day).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+
+const Footer = ({ page, build }: { page?: Page; build: Build }) => (
+  <footer
+    className="foot"
+    data-pagefind-ignore=""
+  >
+    <a
+      className="brand"
+      href="/"
+    >
+      <Mark />
+      {SITE.name}
+    </a>
+    {page?.modified && (
+      <p>
+        {page.section && (
+          <>
+            For {page.section.package} {build.version(page.section.package)}
+            .{" "}
+          </>
+        )}
+        Updated <time dateTime={page.modified}>{longDate(page.modified)}</time>.
+      </p>
+    )}
+    <ul>
+      {page?.source && (
+        <li>
+          <a href={`${SITE.repo}/edit/develop/${page.source}`}>
+            Edit this page
+          </a>
+        </li>
+      )}
+      {page?.url !== SEARCH && (
+        <li>
+          <a href={SEARCH}>Every guide</a>
+        </li>
+      )}
+      <li>
+        <a href={SITE.repo}>GitHub</a>
+      </li>
+      <li>
+        <a
+          href={
+            page?.section
+              ? `https://www.npmjs.com/package/@kingsleyweb/${page.section.package}`
+              : "https://www.npmjs.com/search?q=%40kingsleyweb%20bun"
+          }
+        >
+          npm
+        </a>
+      </li>
+    </ul>
+  </footer>
+);
+
+/** Where a job is explained: its section, or its README until the section has pages. */
+const placeOf = (section: Section, build: Build) =>
+  build.pages.has(`/${section.slug}/`)
+    ? `/${section.slug}/`
+    : `${SITE.repo}/tree/develop/packages/${section.package}#readme`;
+
+/** The home page's answers: one row for each package. */
+const Jobs = ({ build }: { build: Build }) => (
+  <section
+    className="jobs"
+    aria-labelledby="jobs"
+  >
+    <h2 id="jobs">Pick a job</h2>
+    <ul>
+      {sections.map((section) => (
+        <li key={section.slug}>
+          <a href={placeOf(section, build)}>
+            <strong>{section.job}</strong>
+            <span>
+              {section.package}
+              {build.pages.has(`/${section.slug}/`) ? "" : ", on GitHub"}
+            </span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </section>
+);
+
+const FIRST_GUIDE = "/security/quick-start/";
+
+const Home = ({ page, build }: { page: Page; build: Build }) => {
+  // Everything before the first heading belongs to the question.
+  const cut = page.html.indexOf("<h2");
+  const [lede, ...example] = page.html.slice(0, cut).split(/(?=<figure)/);
+  return (
+    <main
+      id="main"
+      className="home"
+    >
+      <section className="hero">
+        <h1>{page.heading}</h1>
+        <div className="hero-lede">
+          <div dangerouslySetInnerHTML={{ __html: lede }} />
+          <a
+            className="button"
+            href={FIRST_GUIDE}
+          >
+            Start the first guide
+          </a>
+        </div>
+        <div
+          className="hero-code"
+          dangerouslySetInnerHTML={{ __html: example.join("") }}
+        />
+      </section>
+      <Jobs build={build} />
+      <div
+        className="prose"
+        dangerouslySetInnerHTML={{ __html: page.html.slice(cut) }}
+      />
+    </main>
+  );
+};
+
+/** A section's own page, until someone writes one: its pages, and what each is for. */
+const Contents = ({
+  section,
+  page,
+  build,
+}: {
+  section: Section;
+  page: Page;
+  build: Build;
+}) => (
+  <div className="prose">
+    <p>{page.description}</p>
+    {pagesOf(section, build).map((group) => (
+      <section key={group.title}>
+        <h2>{group.title}</h2>
+        <ul className="contents">
+          {group.pages.map((item) => (
+            <li key={item.url}>
+              <a href={item.url}>{item.title}</a>
+              <p>{item.description}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))}
+  </div>
+);
+
+const Guide = ({ page, build }: { page: Page; build: Build }) => {
+  const section = page.section!;
+  return (
+    <div className="frame">
+      <Menu
+        section={section}
+        page={page}
+        build={build}
+      />
+      <main
+        id="main"
+        data-pagefind-body={isArticle(page) ? "" : undefined}
+      >
+        <nav
+          className="crumbs"
+          aria-label="Breadcrumb"
+          data-pagefind-ignore=""
+        >
+          <ol>
+            {crumbsOf(page)
+              .slice(0, -1)
+              .map(([name, url]) => (
+                <li key={url}>
+                  <a href={url}>{name}</a>
+                </li>
+              ))}
+          </ol>
+        </nav>
+        <h1 data-pagefind-meta={`title, package:${section.package}`}>
+          {page.heading ?? page.title}
+        </h1>
+        {page.headings.length > 1 && (
+          <details
+            className="toc"
+            data-pagefind-ignore=""
+          >
+            <summary>On this page</summary>
+            <nav aria-label="On this page">
+              <p aria-hidden="true">On this page</p>
+              <ul>
+                {page.headings.map(({ id, text }) => (
+                  <li key={id}>
+                    <a href={`#${id}`}>{text}</a>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          </details>
+        )}
+        {page.html ? (
+          <div
+            className="prose"
+            dangerouslySetInnerHTML={{ __html: page.html }}
+          />
+        ) : (
+          <Contents
+            section={section}
+            page={page}
+            build={build}
+          />
+        )}
+      </main>
+    </div>
+  );
+};
+
+/** Search, and every guide under it, so that the page is useful without JavaScript. */
+const Search = ({ page, build }: { page: Page; build: Build }) => (
+  <main
+    id="main"
+    className="page"
+  >
+    <h1>{page.heading ?? page.title}</h1>
+    <p className="lede">{page.description}</p>
+    <Find
+      build={build}
+      id="q"
+      label="What do you want to do?"
+    />
+    <noscript>
+      <p>
+        Search runs in your browser and needs JavaScript. Every guide is below.
+      </p>
+    </noscript>
+    <h2>Every guide</h2>
+    {sections
+      .filter((section) => build.pages.has(`/${section.slug}/`))
+      .map((section) => (
+        <section
+          key={section.slug}
+          aria-labelledby={`all-${section.slug}`}
+        >
+          <h3 id={`all-${section.slug}`}>
+            <a href={`/${section.slug}/`}>{section.package}</a>
+          </h3>
+          <ul className="contents">
+            {pagesOf(section, build).flatMap((group) =>
+              group.pages.map((item) => (
+                <li key={item.url}>
+                  <a href={item.url}>{item.title}</a>
+                  <p>{item.description}</p>
+                </li>
+              )),
+            )}
+          </ul>
+        </section>
+      ))}
+  </main>
+);
+
+const Missing = () => (
+  <main
+    id="main"
+    className="home"
+  >
+    <section className="hero missing">
+      <h1>There is no page here</h1>
+      <div className="hero-lede">
+        <p>
+          The address may have a typing mistake, or the page has gone. Every
+          guide is listed on one page.
+        </p>
+        <a
+          className="button"
+          href={SEARCH}
+        >
+          See every guide
+        </a>
+      </div>
+    </section>
+  </main>
+);
+
+/** A whole page. */
+export function Document({ page, build }: { page?: Page; build: Build }) {
+  const shown = page ?? {
+    url: "/404",
+    title: "Page not found",
+    navTitle: "",
+    description: "There is no page at this address.",
+    modified: "",
+    html: "",
+    headings: [],
+  };
+  let body: ReactNode = <Missing />;
+  if (page?.section)
+    body = (
+      <Guide
+        page={page}
+        build={build}
+      />
+    );
+  else if (page?.url === SEARCH)
+    body = (
+      <Search
+        page={page}
+        build={build}
+      />
+    );
+  else if (page)
+    body = (
+      <Home
+        page={page}
+        build={build}
+      />
+    );
+  return (
+    <html lang="en">
+      <Head
+        page={shown}
+        build={build}
+        missing={!page}
+      />
+      <body>
+        <a
+          className="skip"
+          href="#main"
+        >
+          Skip to the page
+        </a>
+        <Header build={build} />
+        {body}
+        <Footer
+          page={page}
+          build={build}
+        />
+      </body>
+    </html>
+  );
+}
