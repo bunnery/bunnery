@@ -73,7 +73,11 @@ the tarball with npm.
      the GitHub release's notes.
 5. `bun install` at the root: it rewrites only `bun.lock`'s workspace
    section. Then `bun install --frozen-lockfile` must pass at the root and
-   in `templates/compute-provider`. The lock change is its own commit.
+   in `templates/compute-provider`. The template's frozen install fails
+   until its own `bun.lock` names the new ranges: edit its two
+   `@kingsleyweb/bun-jobs` ranges there by hand, to match step 2 (a plain
+   install there fails, see `CLAUDE.md`'s template section). The lock
+   changes are their own commit.
 6. Gate as for any change (`CLAUDE.md`), plus:
    - `bun scripts/consumer-check.ts packages/<pkg>` for every package;
    - `bun scripts/check-types.ts` in the template;

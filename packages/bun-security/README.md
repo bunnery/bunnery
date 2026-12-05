@@ -401,7 +401,7 @@ true })`, whose integration promises to call
 request is answered; `withSecurity` does both. A slot whose `complete()` is
 lost stops counting after `releaseAfter` (5 minutes). `complete()` also counts
 `route.notFound` (no route matched; never an app's own `404`; under
-`withSecurity`, the `404`s its `routeNotFound` option names) and
+`withSecurity`, the `404` answers its `routeNotFound` option names) and
 `server.error` (a `5xx`) for counted rules.
 
 Every table of local state (scores, ban history, in-flight requests, the
@@ -965,7 +965,7 @@ limits: [{ id: "per-user", limit: 300, window: "1m", key: "user" }], // replaces
 - **On, in dry run**: `not_found_per_minute` (120 route-not-found answers a
   minute: a day's ban), which records the bans it would make. A verified
   crawler's not-found answers are not counted. On a plain `Bun.serve` it
-  counts only the `404`s `withSecurity`'s `routeNotFound` option names.
+  counts only the `404` answers `withSecurity`'s `routeNotFound` option names.
   `presets: { not_found_per_minute: "enforce" }` enforces it, `false` turns
   it off. And `login.failure-rate`, the global failure-rate rule (see
   [Sensitive endpoints](#sensitive-endpoints)): it records what it would
