@@ -19,6 +19,7 @@ import { useMutation } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import { Button } from "../../../kit/components/Button";
+import { DialogPresence } from "../../../kit/components/Dialog";
 import { ConfirmDialog } from "../../../kit/components/ConfirmDialog";
 import { Field } from "../../../kit/components/Field";
 import { TextInput } from "../../../kit/components/inputs";
@@ -65,7 +66,11 @@ export interface PublishDialogProps {
 
 /** See the module's description. */
 export function PublishDialog(props: PublishDialogProps) {
-  return props.open ? <OpenPublishDialog {...props} /> : null;
+  return (
+    <DialogPresence open={props.open}>
+      <OpenPublishDialog {...props} />
+    </DialogPresence>
+  );
 }
 
 /** The mounted dialog: its state lasts one opening. */

@@ -142,9 +142,13 @@ export function toast(text: string, ms = 15_000): string {
   );
 }
 
-/** Page-side: the text of every button inside `scope`, in order (empty when there is none). */
+/**
+ * Page-side: the text of every button inside `scope` a person can reach, in
+ * order (empty when there is none). A closed `<dialog>`'s are left out: a
+ * kit dialog stays in the document, closed and inert, while it fades out.
+ */
 export function buttonsIn(scope: string): string {
-  return `[...document.querySelectorAll(${JSON.stringify(`${scope} button`)})].map((button) => button.textContent.trim())`;
+  return `[...document.querySelectorAll(${JSON.stringify(`${scope} button`)})].filter((button) => !button.closest("dialog:not([open])")).map((button) => button.textContent.trim())`;
 }
 
 /** The Page control a pager offers, when it offers one. */

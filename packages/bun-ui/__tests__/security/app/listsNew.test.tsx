@@ -201,7 +201,10 @@ describe("checks", () => {
     type("lists-new-action", "block");
     fireEvent.click(page().getByTestId("lists-new-submit"));
     expect(errorOf("lists-new-value")).toBe("Already listed in this scope");
-    expectAbsent(page().queryByRole("dialog"), "the confirm dialog");
+    // It leaves after its closing transition.
+    await waitFor(() =>
+      expectAbsent(page().queryByRole("dialog"), "the confirm dialog"),
+    );
     expectNone(draftPuts(api.calls), "draft writes");
   });
 

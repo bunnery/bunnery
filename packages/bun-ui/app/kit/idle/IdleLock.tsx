@@ -25,6 +25,8 @@ const CODE_PATTERN = /^\d{6,8}$/;
 export interface IdleLockProps {
   /** The UI's name, in the title: "Security is locked". */
   appName: string;
+  /** The heading, instead of "<appName> is locked". */
+  title?: string;
   /** Who is signed in, under the title; nothing when omitted. */
   who?: ReactNode;
   /** What unlocks it. */
@@ -78,6 +80,7 @@ function check(
 /** The lock screen. */
 export function IdleLock({
   appName,
+  title,
   who,
   unlockWith,
   attemptsLeft,
@@ -161,7 +164,7 @@ export function IdleLock({
         id={titleId}
         className="screen-title idle-card-title"
       >
-        {appName} is locked
+        {title ?? `${appName} is locked`}
       </h1>
       {who !== undefined && <p className="idle-card-who">Signed in as {who}</p>}
       <p className="idle-card-text">

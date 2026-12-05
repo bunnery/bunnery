@@ -212,12 +212,10 @@ describe.skipIf(chromePath === undefined)(
       }
       expect(inside.every(Boolean)).toBe(true);
       await host.view().press("Escape");
-      await host.evaluate(`new Promise((r) => setTimeout(r, 200))`);
-      expect(
-        await host.evaluate<number>(
-          `document.querySelectorAll('${DIALOG}').length`,
-        ),
-      ).toBe(0);
+      // Closed at once; it fades out (200 ms, the kit Dialog's leaving), then
+      // leaves the document. The idle popup stays, closed, so is not counted.
+      await host.waitGone(DIALOG, 2_000);
+      await host.waitGone("dialog.dialog:not(.idle-warning)", 2_000);
       expect(
         await host.evaluate<string | null>(
           `document.activeElement?.getAttribute("data-testid") ?? null`,

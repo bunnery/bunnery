@@ -13,7 +13,7 @@ import { isApiError } from "../../api/errors";
 import { addFlow, flowInvalidation, jobScreenPath } from "../../api/jobs";
 import { queryKeys } from "../../api/queryKeys";
 import { Button } from "../../../kit/components/Button";
-import { Dialog } from "../../../kit/components/Dialog";
+import { Dialog, DialogPresence } from "../../../kit/components/Dialog";
 import { EmptyState } from "../../../kit/components/EmptyState";
 import { Field } from "../../../kit/components/Field";
 import { Checkbox, Select, TextInput } from "../../../kit/components/inputs";
@@ -122,7 +122,11 @@ function nodeLabel(indices: readonly number[]): string {
  * Loaded on demand: the queue screen renders `AddFlowDialog` from `../lazy`.
  */
 export function AddFlowDialog(props: AddFlowDialogProps) {
-  return props.open ? <OpenAddFlowDialog {...props} /> : null;
+  return (
+    <DialogPresence open={props.open}>
+      <OpenAddFlowDialog {...props} />
+    </DialogPresence>
+  );
 }
 
 /** The mounted dialog; its state lives exactly as long as one opening. */

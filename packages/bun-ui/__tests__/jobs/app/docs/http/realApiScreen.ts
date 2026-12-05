@@ -88,6 +88,11 @@ export async function mountHttpDocs(
       });
     },
     send: async () => {
+      // A confirmation from the last send stays, closed, while it fades out.
+      await waitFor(() => {
+        if (document.querySelector("dialog:not([open])"))
+          throw new Error("the last confirmation is still leaving");
+      });
       const button = within(panel()).getByRole("button", { name: /^Send / });
       const label = button.textContent ?? "";
       fireEvent.click(button);

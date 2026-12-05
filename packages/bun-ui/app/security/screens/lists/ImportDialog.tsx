@@ -9,7 +9,7 @@ import type { ListEntryDto } from "./entries";
 import type { ImportResult } from "./csv";
 import { useState } from "react";
 import { Button } from "../../../kit/components/Button";
-import { Dialog } from "../../../kit/components/Dialog";
+import { Dialog, DialogPresence } from "../../../kit/components/Dialog";
 import { Field } from "../../../kit/components/Field";
 import { CSV_COLUMNS, importCsv } from "./csv";
 import { MAX_IMPORT_ROWS } from "./entries";
@@ -31,7 +31,11 @@ export interface ImportDialogProps {
 
 /** See the module's description. */
 export function ImportDialog(props: ImportDialogProps) {
-  return props.open ? <OpenImportDialog {...props} /> : null;
+  return (
+    <DialogPresence open={props.open}>
+      <OpenImportDialog {...props} />
+    </DialogPresence>
+  );
 }
 
 /** The mounted dialog. */

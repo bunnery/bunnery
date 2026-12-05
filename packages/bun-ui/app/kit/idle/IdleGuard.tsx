@@ -51,6 +51,10 @@ export interface IdleGuardProps {
   hideQuery?: boolean;
   /** The tab's title while covered. Default `"<appName> is locked"`. */
   coveredTitle?: string;
+  /** The warning popup's heading. Default "Are you still there?". */
+  warningTitle?: string;
+  /** The lock screen's heading. Default `"<appName> is locked"`. */
+  lockTitle?: string;
   /** The sentence on the signed-out screen. Default "Your session ended. Sign in again to carry on." */
   signedOutMessage?: ReactNode;
   /** "Sign in again" on the signed-out screen. Default: reload the page, which the host's sign-in takes over. */
@@ -263,6 +267,8 @@ export function IdleGuard({
   ownsPage = true,
   hideQuery = false,
   coveredTitle,
+  warningTitle,
+  lockTitle,
   signedOutMessage = "Your session ended. Sign in again to carry on.",
   onSignIn,
 }: IdleGuardProps) {
@@ -322,12 +328,18 @@ export function IdleGuard({
   }, [covered, title]);
 
   const { shown, leaving } = usePresence(overlayOf(snapshot));
+  // Whether the checking screen is the page's first ("Opening …"), kept as
+  // it was while it fades out: the first answer sets `ready` in the render
+  // the fade starts, which would retitle it "Checking your session".
+  const [opening, setOpening] = useState(!ready);
+  if (!leaving && opening === ready) setOpening(!ready);
 
   let overlay: ReactNode = null;
   if (shown === "locked") {
     overlay = (
       <IdleLock
         appName={appName}
+        title={lockTitle}
         who={who}
         unlockWith={snapshot.unlockWith}
         attemptsLeft={snapshot.attemptsLeft}
@@ -376,7 +388,7 @@ export function IdleGuard({
   } else if (shown === "checking") {
     overlay = (
       <IdleStatus
-        title={ready ? "Checking your session" : `Opening ${appName}`}
+        title={opening ? `Opening ${appName}` : "Checking your session"}
         ownsPage={ownsPage && !leaving}
         testId="idle-checking"
       >
@@ -428,6 +440,7 @@ export function IdleGuard({
           signingOut={snapshot.pending === "end"}
           onStay={tracker.confirm}
           onSignOut={tracker.signOut}
+          title={warningTitle}
         />
       </div>
     </IdleContext>

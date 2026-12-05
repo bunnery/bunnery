@@ -125,14 +125,25 @@
   animation: idle-fade-in 200ms ease-out;
 }
 
+/*
+ * Leaving, it lies over the page that has just come back, where it was:
+ * above the page's sticky header (5) and action bar (4), so its card is not
+ * cut off at the top or covered at the bottom; below the nav drawer and the
+ * toasts (19, 20). On a page it owns it is fixed to the viewport, so it
+ * shows wherever the page was scrolled back to.
+ */
 .idle-overlay[data-leaving] {
   position: absolute;
   inset: 0;
-  z-index: 1;
+  z-index: 6;
   pointer-events: none;
   background: var(--bg);
   opacity: 0;
   transition: opacity 200ms ease-in;
+}
+
+.idle-overlay[data-leaving][data-owns-page] {
+  position: fixed;
 }
 
 @keyframes idle-fade-in {
