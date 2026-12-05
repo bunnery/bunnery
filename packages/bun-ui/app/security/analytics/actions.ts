@@ -33,7 +33,7 @@ export function isTorRule(rule: string): boolean {
   return /(?:^|[:._-])tor(?:[:._-]|$)/i.test(rule);
 }
 
-/** Whether a rule is a request rule or a managed probe (ConcaveHR's "pattern refusals"). */
+/** Whether a rule is a request rule or a managed probe (a "pattern refusal"). */
 export function isPatternRule(rule: string): boolean {
   return rule.startsWith("rule:") || rule.startsWith("probe:");
 }

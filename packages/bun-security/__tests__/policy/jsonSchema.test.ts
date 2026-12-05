@@ -70,7 +70,7 @@ const EVERYTHING = {
     clientIpHeader: "x-service-client-ip",
     services: [
       {
-        id: "pay-api",
+        id: "billing-api",
         verifier: [VERIFIER],
         forwardsClientIp: true,
         exempt: ["lists", "bans"],

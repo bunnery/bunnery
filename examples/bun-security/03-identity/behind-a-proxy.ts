@@ -25,8 +25,8 @@ import { show, step, title } from "../shared/console";
 
 title("client identity behind a proxy");
 
-/** The pay service's token: in real life, a secret from its environment. */
-const PAY_TOKEN = "pay-api-token-0123456789abcdef";
+/** The billing service's token: in real life, a secret from its environment. */
+const BILLING_TOKEN = "billing-api-token-0123456789abcdef";
 
 const security = createSecurity({
   policy: {
@@ -34,8 +34,8 @@ const security = createSecurity({
     serviceIdentity: {
       services: [
         {
-          id: "pay-api",
-          verifier: `sha256:${createHash("sha256").update(PAY_TOKEN).digest("hex")}`,
+          id: "billing-api",
+          verifier: `sha256:${createHash("sha256").update(BILLING_TOKEN).digest("hex")}`,
           forwardsClientIp: true,
         },
       ],
@@ -107,7 +107,7 @@ checkEqual("one key", a.key, b.key);
 /* ------------------------------------------------------------------ */
 step("a sibling service: verified by its token, forwarding its end user");
 const service = await resolve(
-  { "x-service-token": PAY_TOKEN, "x-service-client-ip": "198.51.100.30" },
+  { "x-service-token": BILLING_TOKEN, "x-service-client-ip": "198.51.100.30" },
   { peer: "10.1.2.3" },
 );
 show("resolved", service);

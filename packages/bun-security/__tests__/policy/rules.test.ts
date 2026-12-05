@@ -1,8 +1,7 @@
 /**
  * The policy's `limits`, `countedRules` and `concurrency`: what is accepted
  * and refused, explicit units included (T-L9-3: a window given as a bare
- * number, or under a second, is refused, as ConcaveHR's `THROTTLE_TTL=60`
- * meaning 60 ms should have been).
+ * number, or under a second, is refused: a service once read `60` as 60 ms).
  */
 import { PRESETS } from "../../lib/policy/presets";
 import { describe, expect, it } from "bun:test";
@@ -46,7 +45,7 @@ const own = <T extends { readonly id: string }>(rules: readonly T[]): T[] =>
   );
 
 describe("limits", () => {
-  it("accepts ConcaveHR's sign-in pair, and every field", () => {
+  it("accepts a sign-in pair, and every field", () => {
     expect(
       issuesOf({
         limits: [
@@ -200,7 +199,7 @@ describe("limits", () => {
 });
 
 describe("counted rules", () => {
-  it("accepts ConcaveHR's seven, and a null duration", () => {
+  it("accepts seven rules, and a null duration", () => {
     expect(
       issuesOf({
         countedRules: [

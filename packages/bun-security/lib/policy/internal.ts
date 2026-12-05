@@ -1,8 +1,7 @@
 /**
  * The built-in `internal` list (layers.md L3.1): ranges whose requests are
  * internal hops or have lost their client address, so refusing them could
- * refuse everyone behind them. ConcaveHR always allowed the same set
- * (write-up §2.0).
+ * refuse everyone behind them.
  */
 
 /**

@@ -38,8 +38,8 @@ paths are at `36be4163`, relative to `packages/`.
 | services, groups, service identities, agent keys (hashes or public keys) | durable | security store | |
 | operators, role bindings, approvals | durable | security store (when the built-in RBAC is used) | |
 | alert channels and rules (webhook URLs and secrets encrypted, §8) | durable | security store | |
-| **manual bans** and every ban's **history** (created, extended, lifted, by whom) | durable | security store | ConcaveHR keeps lifted rows as history (`removedAt`, `removedById`), write-up §2.3 |
-| **active bans** (manual and automatic) | durable record **plus** a hot copy | the record in the security store; the active set in the hot store and in each EP's memory | the hot path never reads the durable store (ConcaveHR: "Hot path never writes Postgres", §4) |
+| **manual bans** and every ban's **history** (created, extended, lifted, by whom) | durable | security store | a lifted ban stays as history, with when and by whom |
+| **active bans** (manual and automatic) | durable record **plus** a hot copy | the record in the security store; the active set in the hot store and in each EP's memory | the hot path never reads the durable store |
 | the audit log and its checkpoints | durable, append-only | security store (and the external sink, control-plane.md §6.2) | |
 | analytics: minute counters, hourly and daily rollups, events and samples, exact refused counts | durable, high volume | the security store's **analytics tables** (same driver, separate tables; or a second store) | range queries over days |
 | rate-limit counters, windows | **hot** | the throttle foundation's `ThrottleStore` (`cacheThrottleStore(cache)` over bun-cache) [F] | per-request, TTL-bound |
@@ -261,7 +261,7 @@ cursors, not a generic ORM.
 |---|---|---|
 | `memoryStore()` | **yes** | tests, examples, topology (a) without persistence; bounded analytics |
 | `sqliteStore({ path })` | **yes** | topology (a) and small (b): one file, WAL, `multiProcess`; covers the "file" case (a JSON-files driver adds nothing a SQLite file lacks, and SQLite has transactions and indexes) |
-| `postgresStore({ url })` | **yes** | (b) and (c); `LISTEN/NOTIFY` change feed; `inet` for CIDR queries; what ConcaveHR uses (write-up §4) |
+| `postgresStore({ url })` | **yes** | (b) and (c); `LISTEN/NOTIFY` change feed; `inet` for CIDR queries |
 | `policyFile(path)` | **yes**, read-only source | GitOps: policies from a reviewed file in the app's repository, loaded as a read-only document set (the UI shows them locked, "from file") |
 | `mysqlStore`, `mariadbStore` | later (~1.5 d with the shared dialects) | poll change feed |
 | `redisStore` | later (~2.5 d) | config and bans only (`analytics: false`); for fleets that run no SQL |
@@ -280,25 +280,22 @@ bun-cache's do, skip visibly when unset and fail when set but unreachable.
   1. **Through the CP** (topology (c), the default where the CP exists): the
      agent pulls its signed bundle with `ETag` and is nudged over the CP's
      channel (topologies.md §4).
-  2. **Straight from the store** (topology (b), and ConcaveHR's model, where
-     every service reads published state from one Redis, write-up §3–§4):
-     the EP reads `getBundle(serviceId)` and subscribes to the store's change
-     feed. The bundle is still the signed artefact the CP (or the in-process
-     CP) wrote, so an EP verifies it the same way whichever path delivered it.
+  2. **Straight from the store** (topology (b)): the EP reads
+     `getBundle(serviceId)` and subscribes to the store's change feed. The
+     bundle is still the signed artefact the CP (or the in-process CP) wrote,
+     so an EP verifies it the same way whichever path delivered it.
 - **The feed**: `subscribe` where the driver has push (`LISTEN/NOTIFY` on
   Postgres, the same mechanism as bun-cache's `pgBus`,
   `bun-cache/lib/bus/pg.ts:135`; Redis pub/sub as `redisBus`) [S]; a poll of
   `changesSince(head)` every 250 ms where it has not (bun-cache's
   `DEFAULT_SQL_BUS_POLL_INTERVAL_MS`, `drivers/sql-base.ts:45`) [S]; and,
-  whatever the driver, **a full reconcile every 60 s** (ConcaveHR's
-  minute-by-minute republish, write-up §2.3, is what made a flushed Redis
-  refill and expired blocks drop out everywhere within a minute).
+  whatever the driver, **a full reconcile every 60 s**, so a
+  flushed store refills and expired bans drop out everywhere within a minute.
 - **Signing and versions**: control-plane.md §3. The store never holds a
   signing key; it holds signed bundles.
 - **Last known good**: each EP writes every verified bundle and the active
   ban set atomically to a local file (`0600`) and loads it first at start.
-  A store or CP outage then changes nothing about who is blocked
-  (ConcaveHR's "keep the last known list", write-up §4, §8).
+  A store or CP outage then changes nothing about who is blocked.
 
 ---
 

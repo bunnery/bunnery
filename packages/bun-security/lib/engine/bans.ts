@@ -8,10 +8,9 @@
  * takes another process's record, idempotently, and
  * {@link BanTable.reconcile} replaces the table with the store's set.
  *
- * - **Merging** (ConcaveHR's rules): a new ban on a subject with an active
- *   ban extends it, the later expiry winning and "until lifted" beating any
- *   date; a manual ban replaces an automatic one's reason; `ban` beats
- *   `challenge`.
+ * - **Merging**: a new ban on a subject with an active ban extends it, the
+ *   later expiry winning and "until lifted" beating any date; a manual ban
+ *   replaces an automatic one's reason; `ban` beats `challenge`.
  * - **Unban** lifts a ban (`liftedAt`, `liftedBy`), which the engine follows
  *   by resetting the address's score for an automatic one.
  * - **Bounds**: at most `maxActive` bans. Past it a new automatic ban of an

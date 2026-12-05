@@ -161,9 +161,7 @@ Built on bun-common, like bun-jobs' `createJobsApi` [S, the survey]:
   /agent/bundle`, `GET /agent/artefacts/:sha256`, `POST /agent/events`,
   `POST /agent/heartbeat`, `GET /agent/bans?since=`, and the nudge channel.
   An EP's auto-ban travels as an event and the CP records it under the
-  reporting service's rule: ConcaveHR's `POST /admin/security/report`, by
-  which pay-api and finance-api hand their blocks to account-api (write-up
-  §2.3), becomes this path, with the EP blocking locally at once.
+  reporting service's rule, the EP blocking locally at once.
 - **Live**: a typed channel (`defineChannel`) at `/live` with SSE fallback,
   for the analytics feed and the "policy changed / ban added" events of the
   UI (ui.md §6).

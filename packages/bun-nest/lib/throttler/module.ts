@@ -67,8 +67,8 @@ interface ContainerView {
  *    (`APP_GUARD`, `app.useGlobalGuards()`) or `@UseGuards()` on a
  *    controller or route — or the module's `guardCheck` logs an error
  *    (`"error"`, the default) or fails the boot (`"throw"`). Importing the
- *    module alone throttles nothing; a production application once ran
- *    unthrottled because a pipe had been registered as its `APP_GUARD`.
+ *    module alone throttles nothing; a pipe registered as the `APP_GUARD`
+ *    would leave the application unthrottled with no error.
  *
  * The global guards are read from Nest's application config through the
  * module's `ModuleRef` (an internal, the same on Nest 11 and 12); where it

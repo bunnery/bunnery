@@ -264,7 +264,7 @@ for ranges ending "now", and each component a lazy chunk.
 
 | Component | Shows | Data | Live |
 |---|---|---|---|
-| **Headline totals** | active bans, bans created in the range, refused requests and distinct refused addresses, pattern refusals, Tor refusals, challenges passed and failed (ConcaveHR's insights header, write-up §6) | rollups | yes |
+| **Headline totals** | active bans, bans created in the range, refused requests and distinct refused addresses, pattern refusals, Tor refusals, challenges passed and failed | rollups | yes |
 | **Traffic over time** | requests, allowed, blocked, challenged, delayed, dry-run would-block, stacked | rollups at the range's resolution (README §8.3) | per-second deltas appended |
 | **Outcome mix** | the share per action, and per status class | rollups | yes |
 | **Top offenders** | top-N subjects (IP or /64, user, API key, ASN, country) by blocks or score, with sparkline, country/ASN, current ban state, a "ban"/"allow" action | top-K rollups (README §8.3) | refreshed every 5 s |
@@ -275,7 +275,7 @@ for ranges ending "now", and each component a lazy chunk.
 | **Activity feed** | the latest decisions: time, subject, service, route, rule, action, a short reason; click → event detail | events, sampled live (§6) | yes, paused on hover/scroll |
 | **Credential-stuffing panel** | login failure ratio vs baseline, distinct usernames per IP, success-after-failures | rollups of the login profile | yes |
 | **Agent health** | per service: last seen, bundle version, event drops, store errors, fallback mode in use | heartbeats | yes |
-| **Events list** | every stored event and refused-request sample, **paginated (§5)**, filters (time, service, route, subject, rule, action, pattern, country, ASN, dry run), a detail drawer with the redacted request (headers, query, JSON body, the answer sent) — the view ConcaveHR found answered "is this a false positive?" quickly (§8) | the events store | "N new" chip |
+| **Events list** | every stored event and refused-request sample, **paginated (§5)**, filters (time, service, route, subject, rule, action, pattern, country, ASN, dry run), a detail drawer with the redacted request (headers, query, JSON body, the answer sent) — the view that answers "is this a false positive?" quickly | the events store | "N new" chip |
 | **Crawlers** | per verified crawler: requests, 404s, 429s and what its allowance lifted (`crawler.probe`, `crawler.honeypot`); spoofed claimants per claimed crawler; the alert when one has been limited for a day (layers.md L3.2) | rollups by crawler id | 5 s |
 | **Identifier patterns** | per pattern: hits, last hit, the addresses it tripped | rollups by pattern | 5 s |
 | **IP-intel sources** | each feed's size, last refresh, last failure (the Tor list's minimum-size guard), the crawler range files included | heartbeats of the refresh job | on change |

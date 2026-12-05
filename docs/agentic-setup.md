@@ -98,8 +98,8 @@ The machine rebooted on 2026-10-22, which empties `/tmp`. Before any gate:
    MongoDB 27017. Postgres's raised limit needs `--restart-postgres`. A
    permanent fix is still owed: recreate the MariaDB container with
    `--max-connections`, so a restart keeps it.
-4. **GitHub.** The gh CLI's active account may be `kingsloob1-concavehr`,
-   which is not a collaborator. Check with `gh api user --jq .login`; if it is
+4. **GitHub.** The gh CLI's active account may be one that is
+   not a collaborator. Check with `gh api user --jq .login`; if it is
    not `kingsloob1`, prefix each gh command with
    `GH_TOKEN=$(gh auth token --user kingsloob1)` and pass
    `-R kingsloob1/bun-node`. Never `gh auth switch`: that changes the user's

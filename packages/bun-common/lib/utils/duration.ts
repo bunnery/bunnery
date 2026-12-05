@@ -52,8 +52,8 @@ export interface DurationObject {
  * A duration, its unit always explicit: a string such as `"30s"`, `"1m"`,
  * `"1h 30m"` or `"2 days"` (see {@link parseDuration}), or a
  * {@link DurationObject} such as `{ seconds: 30 }`. Never a bare number: is
- * `60` a minute or 60 ms? (ConcaveHR's `THROTTLE_TTL=60` was read as 60 ms
- * by `@nestjs/throttler` 6, which disabled its throttling.)
+ * `60` a minute or 60 ms? (A service once read `60` as 60 ms, which disabled
+ * its throttling.)
  */
 export type Duration = DurationObject | string;
 

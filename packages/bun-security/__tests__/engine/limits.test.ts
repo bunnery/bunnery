@@ -199,7 +199,7 @@ describe("T-L9-1: policy-driven limits admit exactly the foundation's count", ()
 });
 
 describe("several limits per route, composite keys and routes", () => {
-  /** ConcaveHR's sign-in: 10/min per ip|account, 30/min per ip (password spraying). */
+  /** A sign-in pair: 10/min per ip|account, 30/min per ip (password spraying). */
   const SIGN_IN: SecurityPolicy = {
     limits: [
       {
@@ -476,7 +476,7 @@ describe("run-time updates (load)", () => {
 });
 
 describe("who limits apply to", () => {
-  const TOKEN = "pay-api-token";
+  const TOKEN = "billing-api-token";
   const verifier = `sha256:${createHash("sha256").update(TOKEN).digest("hex")}`;
   const policy = (
     limits: LimitRule[],
@@ -485,7 +485,7 @@ describe("who limits apply to", () => {
     serviceIdentity: {
       services: [
         {
-          id: "pay-api",
+          id: "billing-api",
           verifier,
           forwardsClientIp: true,
           ...(exempt ? { exempt } : {}),
@@ -528,7 +528,7 @@ describe("who limits apply to", () => {
     expect(twice(security, viaService("203.0.113.5"))).toEqual([true, false]);
     const refused = decide(security, viaService("203.0.113.5"));
     expect(refused.hits.map((hit) => hit.rule)).toEqual([
-      "service:pay-api",
+      "service:billing-api",
       "limit:strict",
     ]);
     // Another end user through the same service: its own count.

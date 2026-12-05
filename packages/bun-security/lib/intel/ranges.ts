@@ -5,12 +5,12 @@
  * ranges), and later `crawler:<id>` (PR-S12's crawler range files, on the
  * same machinery).
  *
- * A feed is fetched on its interval, verified, and swapped in only when
- * good: answered `200`, no larger than `maxBytes`, parsed, and holding at
- * least `minEntries` ranges, so a truncated or empty download never empties
- * the class (T-L5-1, ConcaveHR's write-up §3). On any failure the last good
- * copy stays, and with a `dir` it survives a restart too: each good copy is
- * written there (atomically) and read back when the feed starts.
+ * A feed is fetched on its interval, verified, and swapped in only when good:
+ * answered `200`, no larger than `maxBytes`, parsed, and holding at least
+ * `minEntries` ranges, so a truncated or empty download never empties the
+ * class (T-L5-1). On any failure the last good copy stays, and with a `dir` it
+ * survives a restart too: each good copy is written there (atomically) and
+ * read back when the feed starts.
  */
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";

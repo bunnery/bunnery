@@ -1,8 +1,8 @@
 /**
- * A Nest application booted cold in a process of its own (PR-S6, plan
- * §3.5): `SecurityModule` with a subclass of `SecurityGuard` as the global
- * guard, the shape that failed injection on ConcaveHR's first boots after a
- * deploy. Prints `RESULT=ok` with what it answered, or `RESULT=fail:<why>`.
+ * A Nest application booted cold in a process of its own (PR-S6, plan §3.5):
+ * `SecurityModule` with a subclass of `SecurityGuard` as the global guard, a
+ * shape whose injection can fail on a cold boot. Prints `RESULT=ok` with what
+ * it answered, or `RESULT=fail:<why>`.
  */
 import type { BunRequest } from "@kingsleyweb/bun-common";
 import { Controller, Get, Injectable, Module } from "@nestjs/common";

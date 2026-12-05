@@ -331,7 +331,7 @@ describe("challenges and the rest of the engine", () => {
     expect(engine({}, undefined).challenge).toBeUndefined();
   });
 
-  it("challenges before it bans: T-L10-1, ConcaveHR's signups_per_ip (a challenge, then a ban on the ladder)", () => {
+  it("challenges before it bans: T-L10-1, signups_per_ip (a challenge, then a ban on the ladder)", () => {
     const clock = fakeClock();
     const flow = stubFlow();
     const security = engine(

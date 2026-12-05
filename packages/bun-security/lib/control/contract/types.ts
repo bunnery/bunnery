@@ -131,7 +131,7 @@ export interface GroupInput {
 
 /** A sibling service's identity (layers.md L2.4): who may call with a token. */
 export interface ServiceIdentityDto {
-  /** The calling service's id (`pay-api`). */
+  /** The calling service's id (`billing-api`). */
   readonly id: string;
   /** The token's verifier: `sha256:<hex>`, or several during a rotation. Never the token. */
   readonly verifier: string | readonly string[];

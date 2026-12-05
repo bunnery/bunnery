@@ -1,12 +1,11 @@
 /**
- * The app the attack simulations run against: ConcaveHR's request path as
- * plan §12 maps it, on bun-common's `BunHttpAdapter` with `installSecurity`
- * (the same engine bun-nest's adapter runs). Its policy is the realistic
- * one the plan describes: the shipped presets (`not_found_per_minute`
- * enforced, as ConcaveHR enforced it), the login profile's defaults, the
- * managed probe set enforced, honeypots, the crawler allowance, the
- * disposable-address patterns and ConcaveHR's counted rules, a Tor rule,
- * and API-key watching. Everything runs on a fake clock the runner moves.
+ * The app the attack simulations run against: a realistic request path on
+ * bun-common's `BunHttpAdapter` with `installSecurity` (the same engine
+ * bun-nest's adapter runs). Its policy: the shipped presets
+ * (`not_found_per_minute` enforced), the login profile's defaults, the managed
+ * probe set enforced, honeypots, the crawler allowance, the disposable-address
+ * patterns, counted rules, a Tor rule, and API-key watching. Everything runs
+ * on a fake clock the runner moves.
  *
  * `defences: false` builds the same app with no engine at all: the
  * negative control every simulation runs, where the attack succeeds.
@@ -44,7 +43,7 @@ import { fakeClock } from "../helpers";
 import type { FakeClock } from "../helpers";
 
 /** The secret the app keys usernames, destinations and API keys with. */
-export const APP_SECRET = "concave-attack-tests-secret-of-32-bytes-or-more";
+export const APP_SECRET = "attack-simulation-tests-secret-of-32-bytes-or-more";
 
 /** Google's crawler range, as the fixture intel knows it (a fixture: no feed is fetched). */
 export const GOOGLE_RANGE = "66.249.64.0/19";
@@ -57,16 +56,16 @@ export const TOR_RANGE = "192.0.2.0/24";
 
 /** The accounts the app knows, by username, with their passwords. */
 export const ACCOUNTS: ReadonlyMap<string, string> = new Map([
-  ["alice@concave.example.org", "correct horse battery staple"],
-  ["bob@concave.example.org", "hunter2-but-longer"],
-  ["hank@concave.example.org", "a long passphrase of hank's"],
+  ["alice@app.example.org", "correct horse battery staple"],
+  ["bob@app.example.org", "hunter2-but-longer"],
+  ["hank@app.example.org", "a long passphrase of hank's"],
 ]);
 
 /** Each account's second factor (a TOTP code, fixed for the test), which the attacker never has. */
 export const SECOND_FACTORS: ReadonlyMap<string, string> = new Map([
-  ["alice@concave.example.org", "246810"],
-  ["bob@concave.example.org", "135791"],
-  ["hank@concave.example.org", "112358"],
+  ["alice@app.example.org", "246810"],
+  ["bob@app.example.org", "135791"],
+  ["hank@app.example.org", "112358"],
 ]);
 
 /** The API keys the app has issued, by key, with their plans. */
@@ -77,7 +76,7 @@ export const API_KEYS: ReadonlyMap<string, string> = new Map([
   ["key_canary_backup", "canary"],
 ]);
 
-/** The disposable-address domains the app refuses (ConcaveHR's `EmailPatternGuard`). */
+/** The disposable-address domains the app refuses. */
 export const DISPOSABLE_DOMAINS: readonly string[] = [
   "mailinator.example",
   "tempmail.example",
@@ -85,13 +84,13 @@ export const DISPOSABLE_DOMAINS: readonly string[] = [
 ];
 
 /**
- * The realistic policy (plan §12.2): the presets, the login profile's
- * defaults with a short delay (the delay's length is not under test, and
- * the fake clock cannot shorten a real wait), the managed probe set
- * enforced, ConcaveHR's counted rules, a Tor rule, honeypots, the crawler
- * allowance, identifier patterns and API-key watching.
+ * The app's policy: the presets, the login profile's defaults with a short
+ * delay (the delay's length is not under test, and the fake clock cannot
+ * shorten a real wait), the managed probe set enforced, counted rules, a Tor
+ * rule, honeypots, the crawler allowance, identifier patterns and API-key
+ * watching.
  */
-export const CONCAVE_POLICY: SecurityPolicy = {
+export const APP_POLICY: SecurityPolicy = {
   presets: { not_found_per_minute: "enforce" },
   profiles: { login: { failures: { maxDelay: "5ms" } } },
   requestRules: {
@@ -118,9 +117,9 @@ export const CONCAVE_POLICY: SecurityPolicy = {
   },
   countedRules: [
     {
-      // ConcaveHR's: a refused identifier on an auth route, scoped to
-      // those routes as ConcaveHR's was. Only `security.check()` counts
-      // `pattern.hit`; a request rule's hit counts `rule.hit` (plan §17.19).
+      // A refused identifier on an auth route, scoped to those routes. Only
+      // `security.check()` counts `pattern.hit`; a request rule's hit counts
+      // `rule.hit` (plan §17.19).
       id: "disposable_signup",
       event: "pattern.hit",
       threshold: 1,
@@ -148,11 +147,11 @@ export const CONCAVE_POLICY: SecurityPolicy = {
   },
 };
 
-/** Options for {@link concaveApp}. */
-export interface ConcaveAppOptions {
+/** Options for {@link attackedApp}. */
+export interface AttackedAppOptions {
   /** `false` builds the app with no engine (the negative control). Default `true`. */
   readonly defences?: boolean;
-  /** Replaces sections of {@link CONCAVE_POLICY} (shallow). */
+  /** Replaces sections of {@link APP_POLICY} (shallow). */
   readonly policy?: SecurityPolicy;
   /** The sign-in route's `uniformAuthResponse` minimum, ms. Default `1` (the bulk runs; T-L11-2 sets its own). */
   readonly minResponseMs?: number;
@@ -163,7 +162,7 @@ export interface ConcaveAppOptions {
 }
 
 /** The app, its engine and what it recorded. */
-export interface ConcaveApp {
+export interface AttackedApp {
   /** The adapter, with the engine installed (unless `defences: false`). */
   readonly adapter: BunHttpAdapter;
   /** The engine; `undefined` with `defences: false`. */
@@ -188,9 +187,9 @@ export interface ConcaveApp {
 }
 
 /** Builds the app. */
-export async function concaveApp(
-  options: ConcaveAppOptions = {},
-): Promise<ConcaveApp> {
+export async function attackedApp(
+  options: AttackedAppOptions = {},
+): Promise<AttackedApp> {
   const clock = options.clock ?? fakeClock();
   const decisions: { decision: Decision; facts: RequestFacts }[] = [];
   const warnings: SecurityWarning[] = [];
@@ -199,7 +198,7 @@ export async function concaveApp(
   let security: Security<BunRequest> | undefined;
   if (options.defences !== false) {
     security = createSecurity<BunRequest>({
-      policy: { ...CONCAVE_POLICY, ...options.policy },
+      policy: { ...APP_POLICY, ...options.policy },
       secret: APP_SECRET,
       now: clock.now,
       logger: () => {},
@@ -229,7 +228,7 @@ export async function concaveApp(
   }
   const engine = security;
 
-  /** Answers a `security.check()` refusal as ConcaveHR's guard does: generically. */
+  /** Answers a `security.check()` refusal generically. */
   const refuse = (res: BunResponse, refusal: SecurityRefusal) =>
     res
       .status(refusal.status)
@@ -244,8 +243,8 @@ export async function concaveApp(
 
   adapter.get("/", (_req, res) => res.send("home"));
   adapter.get("/pricing", (_req, res) => res.send("pricing"));
-  adapter.get("/careers/:slug", (req, res) =>
-    res.send(`job ${req.params.slug}`),
+  adapter.get("/articles/:slug", (req, res) =>
+    res.send(`article ${req.params.slug}`),
   );
   adapter.post(
     "/auth/login",
@@ -293,13 +292,13 @@ export async function concaveApp(
       await engine.signal(facts, "signup");
     return res.status(201).json({ ok: true });
   });
-  adapter.get("/api/v1/employees", (req, res) => {
+  adapter.get("/api/v1/records", (req, res) => {
     const key = req.request.headers.get("x-api-key");
     if (key === null || !API_KEYS.has(key))
       return res.status(401).json({ error: "unknown key" });
-    return res.json({ employees: [] });
+    return res.json({ records: [] });
   });
-  adapter.post("/payroll/transfer", (_req, res) => res.json({ ok: true }));
+  adapter.post("/transfers", (_req, res) => res.json({ ok: true }));
 
   const target = fetchTarget(adapter);
   return {

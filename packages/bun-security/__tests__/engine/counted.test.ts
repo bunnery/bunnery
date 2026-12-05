@@ -289,7 +289,7 @@ describe("a counted rule", () => {
 });
 
 describe("the engine's events", () => {
-  it("request: ConcaveHR's requests_per_second (here 5 in 1 s → 15 min)", () => {
+  it("request: requests_per_second (here 5 in 1 s → 15 min)", () => {
     const clock = fakeClock();
     const security = engine(
       {
@@ -463,12 +463,12 @@ describe("the engine's events", () => {
 });
 
 describe("who counted rules count", () => {
-  const TOKEN = "pay-api-token";
+  const TOKEN = "billing-api-token";
   const verifier = `sha256:${createHash("sha256").update(TOKEN).digest("hex")}`;
-  /** ConcaveHR's pay-api: a sign-in proxy forwarding its end users. */
+  /** A sibling service: a sign-in proxy forwarding its end users. */
   const policy = (appliesToServices: boolean): SecurityPolicy => ({
     serviceIdentity: {
-      services: [{ id: "pay-api", verifier, forwardsClientIp: true }],
+      services: [{ id: "billing-api", verifier, forwardsClientIp: true }],
     },
     countedRules: [
       {

@@ -1,8 +1,7 @@
 /**
- * Address games against ConcaveHR's request path (plan §11.2, §12; layers.md
- * L2, L5, L9): IPv6 rotation inside one /64 (T-L2-3), rotating Tor exits
- * (ConcaveHR's second wave), a key-cardinality flood (T-L9-2), a burst, and
- * a spoofed `X-Forwarded-For` on the plain `Bun.serve` path (T-L2-1). Each
+ * Address games (plan §11.2; layers.md L2, L5, L9): IPv6 rotation inside one
+ * /64 (T-L2-3), rotating Tor exits, a key-cardinality flood (T-L9-2), a burst,
+ * and a spoofed `X-Forwarded-For` on the plain `Bun.serve` path (T-L2-1). Each
  * with its negative control.
  */
 import { describe, expect, it } from "bun:test";
@@ -20,14 +19,14 @@ import {
   runAttack,
 } from "../../lib/testing/index";
 import { fakeClock } from "../helpers";
-import { CONCAVE_POLICY, concaveApp } from "./app";
+import { APP_POLICY, attackedApp } from "./app";
 
 describe("T-L2-3: one client rotating through 150 addresses of one IPv6 /64", () => {
   // 150 requests in 0.75 s against requests_per_second's 100 a second.
   const attack = paced(ipv6Rotation({ count: 150 }), 5);
 
   it("is one key: requests_per_second bans the /64 at its 100th request", async () => {
-    const app = await concaveApp();
+    const app = await attackedApp();
     const result = await app.run(attack);
     expect(new Set(attack.requests.map((request) => request.client)).size).toBe(
       150,
@@ -40,7 +39,7 @@ describe("T-L2-3: one client rotating through 150 addresses of one IPv6 /64", ()
   });
 
   it("negative control: 150 addresses in 150 different /64s are 150 clients, none over the limit", async () => {
-    const app = await concaveApp();
+    const app = await attackedApp();
     const spread = paced(
       addressRotation({
         addresses: Array.from(
@@ -56,19 +55,19 @@ describe("T-L2-3: one client rotating through 150 addresses of one IPv6 /64", ()
   });
 });
 
-describe("rotating Tor exits (ConcaveHR's second wave, write-up §1)", () => {
+describe("rotating Tor exits", () => {
   const exits = Array.from({ length: 20 }, (_, i) => `192.0.2.${i + 1}`);
   const attack = paced(
     addressRotation({
       addresses: exits,
-      path: "/careers/engineer",
+      path: "/articles/welcome",
       perAddress: 2,
     }),
     1000,
   );
 
   it("refuses every exit with the Tor rule, whatever the address", async () => {
-    const app = await concaveApp();
+    const app = await attackedApp();
     const result = await app.run(attack);
     expect(result.byStatus).toEqual({ "403": 40 });
     expect(result.codes).toEqual({ blocked: 40 });
@@ -76,7 +75,7 @@ describe("rotating Tor exits (ConcaveHR's second wave, write-up §1)", () => {
   });
 
   it("negative control: without the rule every exit is served", async () => {
-    const app = await concaveApp({
+    const app = await attackedApp({
       policy: { requestRules: { managed: { mode: "enforce" } } },
     });
     const result = await app.run(attack);
@@ -92,7 +91,7 @@ describe("T-L9-2: a key-cardinality flood, 3,000 addresses probing /.env once ea
 
   it("keeps the scores within maxKeys, counts the evictions, warns once, and still refuses every probe", async () => {
     const clock = fakeClock();
-    const app = await concaveApp({ engine: { maxKeys: 500 }, clock });
+    const app = await attackedApp({ engine: { maxKeys: 500 }, clock });
     const result = await app.run(attack);
     expect(result.refused).toBe(3000);
     expect(result.codes).toEqual({ not_found: 3000 });
@@ -113,7 +112,7 @@ describe("T-L9-2: a key-cardinality flood, 3,000 addresses probing /.env once ea
   });
 
   it("negative control: under the default bound nothing is evicted and nothing warns", async () => {
-    const app = await concaveApp();
+    const app = await attackedApp();
     const result = await app.run(attack);
     expect(result.refused).toBe(3000);
     const state = app.security!.status().state;
@@ -130,14 +129,14 @@ describe("T-L9-2: a key-cardinality flood, 3,000 addresses probing /.env once ea
     // its `evictions` counts its "cap" drops.
     const flood = paced(keyCardinalityFlood({ count: 3000 }), 2);
     const own = memoryThrottleStore({ maxKeys: 500, now: fakeClock().now });
-    const reference = await concaveApp({
+    const reference = await attackedApp({
       clock: fakeClock(),
       engine: { maxKeys: 500, throttleStore: own },
     });
     await reference.run(flood);
     expect(own.evictions).toBeGreaterThan(2000);
 
-    const app = await concaveApp({
+    const app = await attackedApp({
       clock: fakeClock(),
       engine: { maxKeys: 500 },
     });
@@ -154,7 +153,7 @@ describe("T-L9-2: a key-cardinality flood, 3,000 addresses probing /.env once ea
   it("control: a throttleStore the app passes is its own, and the engine counts none of its drops", async () => {
     const clock = fakeClock();
     const counters = memoryThrottleStore({ maxKeys: 500, now: clock.now });
-    const app = await concaveApp({
+    const app = await attackedApp({
       clock,
       engine: { maxKeys: 500, throttleStore: counters },
     });
@@ -169,7 +168,7 @@ describe("T-L9-2: a key-cardinality flood, 3,000 addresses probing /.env once ea
   });
 
   it("control: under the default bound the same traffic evicts nothing and warns of nothing", async () => {
-    const app = await concaveApp({ clock: fakeClock() });
+    const app = await attackedApp({ clock: fakeClock() });
     const result = await app.run(
       paced(keyCardinalityFlood({ count: 3000 }), 2),
     );
@@ -181,16 +180,16 @@ describe("T-L9-2: a key-cardinality flood, 3,000 addresses probing /.env once ea
 
 describe("a burst of 150 requests in one instant", () => {
   it("is banned by requests_per_second at its 100th", async () => {
-    const app = await concaveApp();
+    const app = await attackedApp();
     const result = await app.run(burst({ count: 150, path: "/pricing" }));
     expect(result.firstRefused).toBe(99);
     expect(result.byStatus).toEqual({ "200": 99, "403": 51 });
   });
 
   it("negative control: without the counted rule (and under per-ip's 600) all 150 are served", async () => {
-    const app = await concaveApp({
+    const app = await attackedApp({
       policy: {
-        countedRules: CONCAVE_POLICY.countedRules?.filter(
+        countedRules: APP_POLICY.countedRules?.filter(
           (rule) => rule.id !== "requests_per_second",
         ),
       },

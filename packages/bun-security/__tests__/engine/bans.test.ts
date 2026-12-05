@@ -275,7 +275,7 @@ describe("who bans refuse", () => {
       serviceIdentity: {
         services: [
           {
-            id: "pay-api",
+            id: "billing-api",
             verifier: `sha256:${createHash("sha256").update(token).digest("hex")}`,
             forwardsClientIp: true,
           },
@@ -305,7 +305,7 @@ describe("who bans refuse", () => {
     security.unban("ip:203.0.113.66");
     signalNow(security, via, "auth.failure");
     expect(decide(security, via).hits.map((hit) => hit.rule)).toEqual([
-      "service:pay-api",
+      "service:billing-api",
       "ban:ip:203.0.113.66",
     ]);
   });

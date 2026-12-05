@@ -153,7 +153,7 @@ export type ServiceExemption =
  * service-identity header, and the policy holds only the token's SHA-256.
  */
 export interface ServiceIdentity {
-  /** The calling service's name (`"pay-api"`), unique in the policy. */
+  /** The calling service's name (`"billing-api"`), unique in the policy. */
   readonly id: string;
   /**
    * The SHA-256 of the service's token, as `"sha256:<64 hex digits>"`, or
@@ -287,8 +287,8 @@ export interface LimitRule {
   readonly subSecond?: boolean;
   /**
    * Who a request counts against: one part, or several for a composite key
-   * (`["ip", "user"]`, ConcaveHR's `ip|account`). Default `"ip"`. A request
-   * missing a part is not counted by this limit.
+   * (`["ip", "user"]`). Default `"ip"`. A request missing a part is not
+   * counted by this limit.
    */
   readonly key?: SubjectKeyPart | readonly SubjectKeyPart[];
   /**
@@ -597,9 +597,9 @@ export interface ProfilesPolicy {
 export type IdentifierKind = "email" | "phone" | "username" | "domain";
 
 /**
- * An identifier pattern (layers.md L11.7, ConcaveHR's email patterns): `*`
- * any run, `?` one character, matched whole and without case, with at
- * least 4 literal characters (`*@*` is refused).
+ * An identifier pattern (layers.md L11.7): `*` any run, `?` one character,
+ * matched whole and without case, with at least 4 literal characters (`*@*` is
+ * refused).
  */
 export interface IdentifierPattern {
   /** A stable id, for counts and `explain()`. Default `<kind>:<pattern>`. */

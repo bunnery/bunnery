@@ -637,14 +637,16 @@ describe("step-up", () => {
       owners: ["alice", "bob"],
     });
     const identity = await call("POST", "/service-identities", {
-      id: "pay-api",
+      id: "billing-api",
       verifier: `sha256:${"a".repeat(64)}`,
     });
     expect([identity.status, identity.body.action]).toEqual([
       202,
       "serviceIdentity.put",
     ]);
-    expect((await call("GET", "/service-identities/pay-api")).status).toBe(404);
+    expect((await call("GET", "/service-identities/billing-api")).status).toBe(
+      404,
+    );
     await call(
       "POST",
       `/approvals/${identity.body.id}/approve`,
@@ -652,8 +654,8 @@ describe("step-up", () => {
       "bob",
     );
     expect(
-      (await call("GET", "/service-identities/pay-api")).body,
-    ).toMatchObject({ id: "pay-api", forwardsClientIp: false });
+      (await call("GET", "/service-identities/billing-api")).body,
+    ).toMatchObject({ id: "billing-api", forwardsClientIp: false });
     const binding = await call("POST", "/role-bindings", {
       operator: "carol",
       role: "viewer",
@@ -729,12 +731,12 @@ describe("service identities", () => {
     await call("POST", "/services", { id: "account", name: "Account" });
     await call("POST", "/services", { id: "other", name: "Other" });
     const bad = await call("POST", "/service-identities", {
-      id: "pay-api",
+      id: "billing-api",
       verifier: "the-token-itself",
     });
     expect([bad.status, bad.body.code]).toEqual([422, "invalid_policy"]);
     const made = await call("POST", "/service-identities", {
-      id: "pay-api",
+      id: "billing-api",
       verifier: `sha256:${"b".repeat(64)}`,
       forwardsClientIp: true,
       services: ["account"],
@@ -744,7 +746,7 @@ describe("service identities", () => {
       .policy;
     expect(account.serviceIdentity.services).toEqual([
       {
-        id: "pay-api",
+        id: "billing-api",
         verifier: `sha256:${"b".repeat(64)}`,
         forwardsClientIp: true,
         exempt: ["lists", "bans", "countedRules", "globalLimits"],

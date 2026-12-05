@@ -1,10 +1,10 @@
 /**
  * The cold boot (plan §3.5, PR-S6): `SecurityModule` with a subclass of
- * `SecurityGuard` as `APP_GUARD`, booted in fresh processes, refuses a
- * listed address in the early stage and a listed user in the route stage on
- * every boot. ConcaveHR's subclassed throttler guard failed Nest's injection
- * on the first boot after deploys (write-up §8); `SecurityGuard` declares its
- * dependencies with `@Inject`, so none rest on emitted metadata.
+ * `SecurityGuard` as `APP_GUARD`, booted in fresh processes, refuses a listed
+ * address in the early stage and a listed user in the route stage on every
+ * boot. A subclassed guard that relies on inherited metadata can fail Nest's
+ * injection on a cold boot; `SecurityGuard` declares its dependencies with
+ * `@Inject`, so none rest on emitted metadata.
  */
 import { join } from "node:path";
 import process from "node:process";

@@ -91,11 +91,11 @@ describe("compilePolicy accepts", () => {
         { ip: "192.0.2.1", action: "block", mode: "off" },
       ],
       serviceIdentity: {
-        header: "x-api-token",
-        clientIpHeader: "x-concave-client-ip",
+        header: "x-internal-token",
+        clientIpHeader: "x-internal-client-ip",
         services: [
           {
-            id: "pay-api",
+            id: "billing-api",
             verifier: VERIFIER,
             forwardsClientIp: true,
             exempt: ["lists"],

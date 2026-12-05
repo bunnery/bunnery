@@ -125,7 +125,7 @@ without one, the call counts against nobody.
 
 ```ts
 serviceIdentity: {
-  services: [{ id: "pay-api", verifier: "sha256:<hex of the token>", forwardsClientIp: true }],
+  services: [{ id: "billing-api", verifier: "sha256:<hex of the token>", forwardsClientIp: true }],
 },
 ```
 
@@ -187,7 +187,7 @@ fail-open on a store error), keyed and selected by the engine.
 
 ```ts
 limits: [
-  // ConcaveHR's sign-in: per address and account, and per address against password spraying.
+  // Sign-in: per address and account, and per address against password spraying.
   { id: "signin-account", limit: 10, window: "1m", key: ["ip", "user"], routes: ["POST /auth/signin"] },
   { id: "signin-ip", limit: 30, window: "1m", routes: ["POST /auth/signin"] },
   { id: "per-user", limit: 1000, window: "1m", key: "user" },
@@ -223,8 +223,8 @@ through the throttle's `count()` and `peekCount()` (by key, no request).
 
 ## Counted rules
 
-"N occurrences of an event within W for one key → an action for B", the form
-ConcaveHR's operators ran on:
+"N occurrences of an event within W for one key → an action for B", a form
+operators read at a glance:
 
 ```ts
 countedRules: [
@@ -248,8 +248,8 @@ countedRules: [
 - `key`, `routes` and `mode` work as for limits. Counters live in the same
   `throttleStore` (a fixed window from the first occurrence).
 - A verified sibling service is exempt by default; `appliesToServices: true`
-  counts and refuses the end user it forwards instead (ConcaveHR's sign-in
-  proxy), never the service itself.
+  counts and refuses the end user it forwards instead (a sign-in
+  proxy's), never the service itself.
 
 ## A bun-common adapter
 
@@ -259,9 +259,10 @@ import { createSecurity } from "@kingsleyweb/bun-security";
 import type { BunRequest } from "@kingsleyweb/bun-common";
 import { installSecurity, requestSecurity, securityProfile } from "@kingsleyweb/bun-security/http";
 
-const security = createSecurity<BunRequest>({
+const security = createSecurity({
   policy,
-  identify: (req) => ({ user: sessionUser(req.cookies.sid) }),
+  // Its type tells the engine which request it reads (a plain Bun.serve's otherwise).
+  identify: (req: BunRequest) => ({ user: sessionUser(req.cookies?.sid) }),
 });
 const app = new BunHttpAdapter(0, { trustProxy: ["10.0.0.0/8"] });
 await installSecurity(app, security);            // first, before any route or middleware
