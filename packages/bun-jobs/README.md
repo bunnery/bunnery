@@ -1896,7 +1896,7 @@ await jobs.schedule("sendMails").withOptions({ every: "2 days", data: list, atte
 | Method | Meaning |
 |---|---|
 | `withData(data)` | Sets the payload. |
-| `every(interval)` | Repeats the job. Accepts milliseconds, a duration (`"2 days"`, `"every 2 days"`), words (`"daily"`, `"every monday"`), a cron expression, or a phrase with a window (`"every day from 1 dec 2026 until 31 dec"`). |
+| `every(interval)` | Repeats the job. Accepts milliseconds, a duration (`"2 days"`, `"every 2 days"`), words (`"daily"`, `"every monday"`, `"every monday at 9am"`), a set of days with a time (`"every weekday at 8:30"`, read as cron), a cron expression, or a phrase with a window (`"every day from 1 dec 2026 until 31 dec"`). See [Scheduling and repeatable jobs](#scheduling-and-repeatable-jobs) for how each phrase is read. |
 | `on(when)` | Runs at a moment: a `Date`, epoch ms, or words. On a repeating job, this is when the series begins. |
 | `in(delay)` | Runs after a delay: `"5 minutes"` or milliseconds. |
 | `startingAt(when)` / `endingAt(when)` | The window of a repeating series. `on()` and `startingAt()` set the same start, so whichever was called last wins. |
@@ -2090,12 +2090,31 @@ await queue.add("report", {}, { repeat: { every: "1 hour", startAt: "tomorrow at
 |---|---|---|---|
 | `cron` | `string` | | Five-field cron, or six-field with seconds first. |
 | `tz` | `string` | | The IANA time zone the cron expression is read in. It must be a zone `Intl` knows: `add()` throws `ConfigError` naming it otherwise (`repeat.tz does not know the time zone "…"`), before anything is written, and `repeatEvery(interval, { tz })` throws at the call. |
-| `every` | `number \| string` | | Milliseconds, a duration, a cron expression, or a phrase that may also name a start and end. Dates in the phrase fill `startAt` and `endAt` only when those are not given. |
+| `every` | `number \| string` | | Milliseconds, a duration, a cron expression, a set of days with a time (read as cron), or a phrase that may also name a start and end. Dates in the phrase fill `startAt` and `endAt` only when those are not given. |
 | `startAt` / `endAt` | `Date \| number \| string` | | The window, as a date, epoch ms, or words. |
 | `limit` | `number` | | Stop after this many occurrences. Adding a series with none left throws `RepeatExhaustedError` (code `REPEAT_EXHAUSTED`, a `ConfigError`), as does an `endAt` already passed. |
 | `key` | `string` | derived from the options | Identifies the series. Set it when re-adding a series must update it rather than create a new one. |
 | `immediately` | `boolean` | | Run once as soon as the series is created. |
 | `catchUp` | `boolean` | `false` | If the series fell behind while nothing was consuming, replay every missed occurrence, one per completion. When off, the series skips to the next real occurrence. |
+
+How a phrase in `every` is read:
+
+| Phrase | Read as |
+|---|---|
+| `"every 2 days"`, `"daily"`, `"every other week"` | an interval, from now |
+| `"every day at 9am"` | daily, from the next 9am |
+| `"every monday at 9am"`, `"every friday 17:00"` | weekly, from that moment |
+| `"every monday"` | weekly, from the next Monday at **noon**: chrono's time for a day named without one (a custom `dateParser` answers its own). Name the time to start elsewhere. |
+| `"every weekday at 8:30"`, `"every weekend at 10am"`, `"every mon, wed and fri at 7pm"` | the cron expression that says it: `"30 8 * * 1-5"`, `"0 10 * * 0,6"`, `"0 19 * * 1,3,5"` |
+
+An interval is a fixed number of milliseconds, so a weekly or daily phrase
+keeps its hour only until the clocks change; a set of days is cron, which
+`tz` keeps on the wall clock. Monday to Friday is not an interval, so a set of
+days needs a time and takes no window in the phrase: `"every weekday"` and
+`"every weekday from 1 dec"` throw a `ConfigError` naming the cron expression
+to use (give the window as `startAt` and `endAt`). A phrase cannot carry both
+a cron expression and `cron`: `repeat: { every: "every weekday at 8:30", cron:
+"0 9 * * *" }` throws.
 
 Occurrence ids are derived from the series key and the due time
 (`repeatJobId`), so several producers adding the same series schedule each

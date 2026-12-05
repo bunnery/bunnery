@@ -62,7 +62,11 @@ The time zone is not a name from the time zone database. Use the full name, such
 
 ### `repeat.every could not find how often in "…"`
 
-`every` understands durations, such as `"2 hours"` or `"daily"`, but not every sentence: `"every monday at 9am"` is refused. Use cron for a day and a time: `cron: "0 9 * * 1"`.
+`every` understands durations, such as `"2 hours"` or `"daily"`, and days with times, such as `"every monday at 9am"` or `"every weekday at 8:30"`, but not every sentence. Use cron for anything else: `cron: "0 9 * * 1"`.
+
+### `repeat.every needs a time with "…"`
+
+A set of days, such as `"every weekday"` or `"every monday and thursday"`, needs a time: `"every weekday at 9am"`. The message names the cron expression that says the same thing, which you can use instead.
 
 ### `Invalid cron expression "…"`
 
