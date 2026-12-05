@@ -26,6 +26,7 @@ import { csrf } from "../http/csrf";
 import { agentEventsRoute } from "./agentEvents";
 import { resolveOptions } from "./options";
 import { ControlPlane } from "./plane";
+import { OperatorSessions, setSessions } from "./sessions";
 import { ApiProblem, clientErrorProblem } from "./problems";
 import { addRoute, sendProblem } from "./route";
 import { routes } from "./routes";
@@ -114,7 +115,7 @@ export interface SecurityApi {
    * `autoRetention: false`. The count.
    */
   readonly purgeAutoBans: () => Promise<number>;
-  /** Stops what the API runs by itself (the bundle repair and ban retention passes, alerting). The store is the host's: never closed here. */
+  /** Stops what the API runs by itself (the bundle repair, ban retention and idle session passes, alerting). The store is the host's: never closed here. */
   readonly close: () => void;
   /** Signs and writes a checkpoint of the chain's head now; `null` when the chain is empty. */
   readonly checkpointAudit: () => Promise<AuditCheckpoint | null>;
@@ -163,6 +164,8 @@ export function createSecurityApi(options: SecurityApiOptions): SecurityApi {
     createLogger({ name: "bun-security" }),
   );
   const plane = new ControlPlane(resolved, logger);
+  const sessions = new OperatorSessions(plane, resolved);
+  setSessions(plane, sessions);
   const router = new BunRouter();
   const guard =
     resolved.csrf === false
@@ -347,6 +350,31 @@ export function createSecurityApi(options: SecurityApiOptions): SecurityApi {
     purgeTimer.unref?.();
   }
 
+  // The idle timeout: sessions past their time every 10 s, so a closed
+  // laptop is signed out too, and old records once an hour.
+  let sessionTimer: ReturnType<typeof setInterval> | undefined;
+  if (resolved.sessions !== undefined) {
+    let running = false;
+    let passes = 0;
+    sessionTimer = setInterval(() => {
+      if (running) return;
+      running = true;
+      const purge = passes++ % 360 === 0;
+      void sessions
+        .sweep()
+        .then(async () => {
+          if (purge) await sessions.purge();
+        })
+        .catch((error: unknown) => {
+          logger.error("bun-security: the idle session pass failed", { error });
+        })
+        .finally(() => {
+          running = false;
+        });
+    }, 10_000);
+    sessionTimer.unref?.();
+  }
+
   return Object.freeze({
     router,
     basePath: resolved.basePath,
@@ -357,6 +385,8 @@ export function createSecurityApi(options: SecurityApiOptions): SecurityApi {
       repairTimer = undefined;
       if (purgeTimer !== undefined) clearInterval(purgeTimer);
       purgeTimer = undefined;
+      if (sessionTimer !== undefined) clearInterval(sessionTimer);
+      sessionTimer = undefined;
       alerts?.close();
     },
     breakGlass: resolved.breakGlass !== undefined,

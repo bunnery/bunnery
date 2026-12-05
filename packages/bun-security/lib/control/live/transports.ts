@@ -37,6 +37,7 @@ import {
   checkOnBehalfOf,
 } from "../caller";
 import { ApiProblem } from "../problems";
+import { sessionsOf } from "../sessions";
 
 /** A resume point from `<epoch>:<seq>` (the `resume` query, or `Last-Event-ID`); `undefined` when absent or malformed. */
 export function parseResume(
@@ -200,6 +201,7 @@ export function createLive(
         });
         throw error;
       }
+      await sessionsOf(hub.plane)?.check(operator);
       if (hub.sessionsOf(operator) >= LIVE_LIMITS.connectionsPerOperator) {
         throw new ApiProblem(
           429,

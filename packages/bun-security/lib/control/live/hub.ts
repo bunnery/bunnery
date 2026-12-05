@@ -53,6 +53,7 @@ import {
 } from "../contract/live";
 import { withTimeout } from "@kingsleyweb/bun-common";
 import { ApiProblem } from "../problems";
+import { sessionsOf } from "../sessions";
 import { parseScope } from "../scopes";
 import { eventView } from "./view";
 
@@ -122,6 +123,9 @@ const CONTROL_KIND: Readonly<
 /** The actions that jump the feed's queue. */
 const PRIORITY_ACTIONS = new Set(["ban", "drop"]);
 
+/** How often the idle timeout is checked on open connections, ms. */
+const IDLE_CHECK_MS = 10_000;
+
 /** How often access is re-checked without a trigger, ms. */
 const REAUTHORIZE_MS = 60_000;
 
@@ -176,6 +180,8 @@ export class LiveHub {
   readonly #reauthTimer: ReturnType<typeof setInterval> | undefined;
   readonly #offPlane: () => void;
   #closed = false;
+  /** When the idle timeout was last checked. */
+  #idleCheckedAt = 0;
 
   constructor(plane: ControlPlane, options: LiveHubOptions) {
     this.#plane = plane;
@@ -319,6 +325,10 @@ export class LiveHub {
     this.#overview.clear();
     for (const session of this.#sessions) session.tick(at, counts);
     this.#prune();
+    if (at - this.#idleCheckedAt >= IDLE_CHECK_MS) {
+      this.#idleCheckedAt = at;
+      for (const session of this.#sessions) void session.checkIdle();
+    }
   }
 
   /** Re-checks every session: who is connected, and their access. */
@@ -592,6 +602,21 @@ export class LiveSession {
     this.#more.clear();
     this.#sent = 0;
     this.#prioritySent = 0;
+  }
+
+  /** Closes the connection (`4401`) once its operator's session has expired. */
+  async checkIdle(): Promise<void> {
+    try {
+      await sessionsOf(this.#hub.plane)?.check(this.operator);
+    } catch (error) {
+      if (error instanceof ApiProblem && error.status === 401)
+        this.close(LIVE_CLOSE_CODES.session, "the session expired");
+      else
+        this.#hub.plane.logger.warn(
+          "bun-security api: could not check a live connection's session",
+          { error },
+        );
+    }
   }
 
   /** Re-checks who is connected and each subscription; either may close the session (`4403`). */

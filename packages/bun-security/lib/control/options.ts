@@ -5,11 +5,20 @@
  */
 import type { AlertingOptions } from "./alerts/alerting";
 import type { AgentEventsOptions } from "./agentEvents";
-import type { BunRequest, Duration, LoggerLike } from "@kingsleyweb/bun-common";
+import type {
+  BunRequest,
+  BunResponse,
+  Duration,
+  LoggerLike,
+} from "@kingsleyweb/bun-common";
 import { ConfigError, toDurationMs } from "@kingsleyweb/bun-common";
 import type { SecurityStoreDriver } from "../store/types";
 import type { SecurityApiPermission } from "./contract/constants";
-import type { PolicyScopeId, SecurityAlertDto } from "./contract/types";
+import type {
+  PolicyScopeId,
+  SecurityAlertDto,
+  UnlockFactor,
+} from "./contract/types";
 import type { BundleSigner, ResolvedSigner } from "./signing";
 import type { BreakGlassOptions } from "./audit/breakglass";
 import type { AuditSigner, AuditSigning } from "./audit/keys";
@@ -65,6 +74,47 @@ export interface StepUpHook {
   readonly challenge: (req: BunRequest) => string;
 }
 
+/** The host's side of the idle timeout: bun-security owns no sign-ins. */
+export interface OperatorSessionsOptions {
+  /**
+   * Ends `operator`'s session (`operator.sessionId`) in the host's app, so
+   * they are signed out of every page that shares it. `exchange` is the
+   * request that found it expired, when there is one, for clearing cookies;
+   * most are found without. One that throws, or takes over 10 s, is tried
+   * again, five times in all; the API refuses the session meanwhile.
+   */
+  readonly end: (
+    operator: Operator,
+    exchange?: {
+      /** The request. */
+      readonly req: BunRequest;
+      /** Its response. */
+      readonly res: BunResponse;
+    },
+  ) => void | Promise<void>;
+  /** What `operator` can unlock a locked session with. Reserved: locking is not available yet. */
+  readonly factors?: (
+    operator: Operator,
+  ) => readonly UnlockFactor[] | Promise<readonly UnlockFactor[]>;
+  /** Whether what `operator` gave unlocks their session. Reserved: locking is not available yet. */
+  readonly verify?: (
+    req: BunRequest,
+    operator: Operator,
+    given: {
+      /** The password, when asked for. */
+      readonly password?: string;
+      /** The authenticator's code, when asked for. */
+      readonly code?: string;
+    },
+  ) => boolean | Promise<boolean>;
+  /**
+   * The longest an operator may be inactive, from `1m` to `24h`. With it the
+   * timeout is on from the start at this length, and no admin can turn it
+   * off or exceed it. Default none.
+   */
+  readonly maxIdle?: Duration;
+}
+
 /** Options for {@link createSecurityApi}. */
 export interface SecurityApiOptions {
   /** The security store the API keeps its documents, versions and bundles in. */
@@ -94,6 +144,12 @@ export interface SecurityApiOptions {
   readonly allowWithoutStepUp?: boolean;
   /** `two-person`: a dangerous change waits for a second operator. Default `off` (Q17). */
   readonly approvals?: "off" | "two-person";
+  /**
+   * How the host ends a session, which the idle timeout needs (off until an
+   * admin turns it on, or `maxIdle` does): an operator inactive too long is
+   * signed out.
+   */
+  readonly sessions?: OperatorSessionsOptions;
   /** How long an approval waits before it expires. Default `"24h"`. */
   readonly approvalTtl?: Duration;
   /**
@@ -225,6 +281,15 @@ export interface ResolvedSecurityApiOptions {
   readonly approvals: "off" | "two-person";
   /** In milliseconds. */
   readonly approvalTtlMs: number;
+  /** How the host ends a session, and the idle timeout's ceiling in milliseconds; `undefined` without. */
+  readonly sessions:
+    | {
+        /** As given. */
+        readonly end: OperatorSessionsOptions["end"];
+        /** In milliseconds. */
+        readonly maxIdleMs: number | undefined;
+      }
+    | undefined;
   /** What an operator with a `realActor` may do. */
   readonly onBehalfOf: "allow" | "read-only" | "refuse";
   /** The signer. */
@@ -273,6 +338,39 @@ export interface ResolvedSecurityApiOptions {
 
 /** A header name. */
 const HEADER = /^[\w!#$%&'*+.^`|~-]+$/;
+
+/** `sessions`, checked. */
+function resolveSessions(
+  sessions: OperatorSessionsOptions | undefined,
+): ResolvedSecurityApiOptions["sessions"] {
+  if (sessions === undefined) return undefined;
+  for (const name of ["end", "factors", "verify"] as const) {
+    const given: unknown = sessions[name];
+    if (typeof given === "function") continue;
+    if (name === "end" || given !== undefined) {
+      throw new ConfigError(
+        `createSecurityApi(): sessions.${name} must be a function`,
+      );
+    }
+  }
+  const maxIdleMs =
+    sessions.maxIdle === undefined
+      ? undefined
+      : toDurationMs(sessions.maxIdle, "createSecurityApi(): sessions.maxIdle");
+  if (
+    maxIdleMs !== undefined &&
+    (maxIdleMs < 60_000 || maxIdleMs > 86_400_000)
+  ) {
+    throw new ConfigError(
+      "createSecurityApi(): sessions.maxIdle must be from 1m to 24h",
+      { maxIdle: sessions.maxIdle },
+    );
+  }
+  return Object.freeze({
+    end: (operator, exchange) => sessions.end(operator, exchange),
+    maxIdleMs,
+  });
+}
 
 /** Checks `options`; throws a `ConfigError` naming the first problem. */
 export function resolveOptions(
@@ -387,6 +485,7 @@ export function resolveOptions(
     guard,
     approvals,
     onBehalfOf,
+    sessions: resolveSessions(options.sessions),
     approvalTtlMs: toDurationMs(
       options.approvalTtl ?? "24h",
       "createSecurityApi(): approvalTtl",

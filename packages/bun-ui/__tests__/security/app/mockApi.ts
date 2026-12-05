@@ -109,6 +109,7 @@ export function metaFixture(
     signingKeyId: "sk_t",
     builtInRbac: true,
     breakGlass: false,
+    sessions: false,
     store: { name: "memory", durable: false },
     ...overrides,
   };

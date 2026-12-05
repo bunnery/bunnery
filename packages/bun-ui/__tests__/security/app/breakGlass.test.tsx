@@ -224,6 +224,12 @@ describe("a 401 that is not about the session", () => {
     expect(client.breakGlass.current()?.token).toBe("bg-token");
   });
 
+  it("one the idle timeout ended is forgotten (control)", async () => {
+    const { client } = await held(problem(401, "session_expired"));
+    await client.fetch(`${client.base}/bans`, { method: "POST" });
+    expect(client.breakGlass.current() === null).toBe(true);
+  });
+
   it("the step-up notice offers to end the session and sign in again", async () => {
     const { client } = await held(
       problem(401, "step_up_required", { stepUpUrl: "/mfa" }),

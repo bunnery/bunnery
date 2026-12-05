@@ -43,6 +43,8 @@ import type {
   ServiceIdentityDto,
   ServiceIdentityInput,
   ServiceInput,
+  SessionPolicy,
+  SessionStateDto,
 } from "./contract/types";
 import {
   MAX_API_PAGE_LIMIT,
@@ -338,6 +340,7 @@ export const Approval: Schema<ApprovalDto> = s.object({
     "serviceIdentity.put",
     "serviceIdentity.delete",
     "bans.lift",
+    "sessionPolicy.update",
   ]),
   scope: Scope,
   status: s.enum([
@@ -456,6 +459,7 @@ export const Meta: Schema<SecurityApiMetaDto> = s.object({
   signingKeyId: s.string(),
   builtInRbac: s.boolean(),
   breakGlass: s.boolean(),
+  sessions: s.boolean(),
   store: s.object({ name: s.string(), durable: s.boolean() }),
 });
 
@@ -889,4 +893,66 @@ export const BanLiftResult: Schema<BanLiftResultDto> = s.object({
   dryRun: s.boolean(),
   matched: s.int({ min: 0 }),
   lifted: s.int({ min: 0 }),
+});
+
+/** What counts as activity. */
+const ActivityKinds = [
+  "pointer",
+  "keyboard",
+  "scroll",
+  "navigation",
+  "read",
+  "write",
+] as const;
+
+/** What happens when an operator's time is up. */
+const OnExpire = s.enum(["logout", "lock"]);
+
+/** What unlocks a locked session. */
+const UnlockWith = s.enum(["password", "totp", "password+totp"]);
+
+/** The idle timeout. */
+const IdlePolicy: Schema<SessionPolicy> = s.object({
+  enabled: s.boolean(),
+  timeout: s.string({ min: 2, max: 20 }),
+  warnBefore: s.string({ min: 2, max: 20 }),
+  activity: s.array(s.enum(ActivityKinds), 6),
+  onExpire: OnExpire,
+  unlockWith: UnlockWith,
+});
+
+/** The idle timeout as stored, and the server's ceiling. */
+export const SessionPolicyView = s.object({
+  policy: IdlePolicy,
+  revision: s.nullable(s.int({ min: 1 })),
+  maxIdle: s.nullable(s.string()),
+});
+
+/** A change of the idle timeout, at the revision read (`null`: none saved yet). */
+export const SessionPolicyBody = s.object({
+  policy: IdlePolicy,
+  revision: s.nullable(s.int({ min: 1 })),
+});
+
+/** The calling operator's session. */
+export const SessionState: Schema<SessionStateDto> = s.object({
+  operatorId: s.string(),
+  idle: s.nullable(
+    s.object({
+      state: s.enum(["active", "locked"]),
+      remainingMs: s.int({ min: 0 }),
+      warnBeforeMs: s.int({ min: 0 }),
+      activity: s.array(s.enum(ActivityKinds), 6),
+      onExpire: OnExpire,
+      unlockWith: UnlockWith,
+    }),
+  ),
+});
+
+/** What a browser reports: the kinds of activity since its last report; `confirm` is "Stay signed in". */
+export const SessionActivityBody = s.object({
+  kinds: s.array(
+    s.enum(["pointer", "keyboard", "scroll", "navigation", "read", "confirm"]),
+    6,
+  ),
 });

@@ -28,6 +28,7 @@ export const ACTIONS: Record<ApprovalDto["action"], string> = {
   "serviceIdentity.put": "Change a service identity",
   "serviceIdentity.delete": "Remove a service identity",
   "bans.lift": "Lift matching bans",
+  "sessionPolicy.update": "Change the idle timeout",
 };
 
 /** A status, for people, and its badge's tone. */

@@ -15,6 +15,12 @@ import { createClient, NetworkError } from "@kingsleyweb/bun-client";
 import { ApiError, errorFromResponse } from "./errors";
 import { manifest } from "./routes.gen";
 
+/** The codes of a `401` that refuses the session itself: none, or ended by the idle timeout. */
+const REFUSED_SESSION: ReadonlySet<string> = new Set([
+  "unauthenticated",
+  "session_expired",
+]);
+
 /** The client and what it is built on. */
 export interface SecurityClient {
   /** The typed client: `api.client.get("/meta")`. */
@@ -76,7 +82,7 @@ export function createSecurityClient(
     if (
       response.status === 401 &&
       session !== null &&
-      (await errorFromResponse(response)).code === "unauthenticated"
+      REFUSED_SESSION.has((await errorFromResponse(response)).code)
     ) {
       // The session expired or was refused: forget it. Any other 401 (a
       // step-up, a proxy's own) says nothing about the session.

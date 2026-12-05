@@ -346,7 +346,8 @@ export interface ApprovalDto {
     | "roleBinding.delete"
     | "serviceIdentity.put"
     | "serviceIdentity.delete"
-    | "bans.lift";
+    | "bans.lift"
+    | "sessionPolicy.update";
   /** The scope it acts on. */
   readonly scope: PolicyScopeId;
   /** `pending`; `review` after an emergency publish; then `approved`, `rejected`, `expired` or `stale`. */
@@ -460,6 +461,8 @@ export interface SecurityApiMetaDto {
   readonly builtInRbac: boolean;
   /** Whether the break-glass account is configured (`POST /break-glass/session` is served). */
   readonly breakGlass: boolean;
+  /** Whether an idle timeout can be turned on: the host can end a session (`sessions`). */
+  readonly sessions: boolean;
   /** The store's name and whether it is durable. */
   readonly store: { readonly name: string; readonly durable: boolean };
 }
@@ -861,4 +864,52 @@ export interface BanCreateInput {
   readonly reason: string;
   /** How long (`"24h"`, the default), or `null` until lifted. */
   readonly duration?: string | null;
+}
+
+/**
+ * What counts as an operator's activity: moving the pointer or touching,
+ * typing, scrolling, opening another screen, loading data by hand (`read`),
+ * and making a change (`write`, which the server sees itself).
+ */
+export type SessionActivityKind =
+  "pointer" | "keyboard" | "scroll" | "navigation" | "read" | "write";
+
+/** What unlocks a locked session. */
+export type UnlockFactor = "password" | "totp";
+
+/** The idle timeout: one setting for the whole control plane. */
+export interface SessionPolicy {
+  /** Whether an inactive operator is signed out. Off until someone turns it on. */
+  readonly enabled: boolean;
+  /** How long an operator may be inactive: a duration from `1m` to `24h`. Default `15m`. */
+  readonly timeout: string;
+  /** How long before the end the operator is warned: from `10s` to half the timeout. Default `1m`. */
+  readonly warnBefore: string;
+  /** What counts as activity, at least one. Default all but `scroll` and `read`. */
+  readonly activity: readonly SessionActivityKind[];
+  /** What happens at the end. `lock` is refused by a server that cannot lock. Default `logout`. */
+  readonly onExpire: "logout" | "lock";
+  /** What unlocks a locked session. Default `password`. */
+  readonly unlockWith: UnlockFactor | "password+totp";
+}
+
+/** The calling operator's session (`GET /session`). */
+export interface SessionStateDto {
+  /** Who is signed in. */
+  readonly operatorId: string;
+  /** The idle timeout as it applies to them; `null` when it does not. */
+  readonly idle: {
+    /** Whether the session is open or locked. */
+    readonly state: "active" | "locked";
+    /** How long until it ends without activity, ms, when this was answered. */
+    readonly remainingMs: number;
+    /** How long before the end to warn, ms. In that time only a change and `confirm` count as activity. */
+    readonly warnBeforeMs: number;
+    /** What counts as activity. */
+    readonly activity: readonly SessionActivityKind[];
+    /** What happens at the end. */
+    readonly onExpire: "logout" | "lock";
+    /** What unlocks a locked session. */
+    readonly unlockWith: UnlockFactor | "password+totp";
+  } | null;
 }

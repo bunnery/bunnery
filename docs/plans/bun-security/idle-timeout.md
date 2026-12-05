@@ -112,7 +112,9 @@ search, a filter, the next page, a refresh button.
 ## 3. How the server enforces it
 
 **What is stored.** One small document per session, of a new kind
-`operatorSession`. Its id is a hash of the operator and session ids. It holds
+`operatorSession`. Its id is a hash of the operator and session ids, after
+`live:` while it is open and `ended:` afterwards, so the pass reads only open
+sessions. It holds
 `state` (`active`, `locked` or `ended`), `lastActivityAt`, the failed unlock
 count, and whether this browser understands locking. Every control-plane
 instance reads the same store, so any number of processes agree. Both new
@@ -132,8 +134,9 @@ which reads are background ones. The browser is trusted for one thing only:
 saying that a person did something. Reports need the CSRF header, are sent at
 most every 20 s, and carry no detail of what was typed or clicked.
 
-**In the last `warnBefore` seconds only `confirm` counts.** Moving the mouse
-over the popup does not dismiss it. The browser sends any unsent activity just
+**In the last `warnBefore` seconds only `confirm` and a change count.** Moving
+the mouse over the popup does not dismiss it. A change still counts because an
+older UI shows no popup, and would sign out someone who is working. The browser sends any unsent activity just
 before that window opens.
 
 **The check.** One function runs after `authenticate`, in `addRoute`

@@ -56,6 +56,8 @@ export const ANALYTICS_READ_LIMITS = /* @__PURE__ */ Object.freeze({
 export const LIVE_CLOSE_CODES = /* @__PURE__ */ Object.freeze({
   /** The operator's access to a subscribed topic changed: re-subscribe. */
   accessChanged: 4403,
+  /** The operator's session expired (the idle timeout): sign in again. */
+  session: 4401,
   /** Past the per-operator connection limit. */
   limit: 4429,
   /** The control plane is shutting down. */

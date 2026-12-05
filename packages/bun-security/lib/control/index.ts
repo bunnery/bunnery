@@ -49,6 +49,7 @@ export type {
 } from "./merge";
 export type {
   Operator,
+  OperatorSessionsOptions,
   PermissionTarget,
   ResolvedAgentsOptions,
   SecurityApiAgentsOptions,

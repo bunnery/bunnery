@@ -1413,6 +1413,37 @@ const admin = await secureAdmin({ port: 9443, api }); // 127.0.0.1 unless told o
     `access.refused`.
   - `GET /operators/me` returns `realActor` (or `null`), and every audit
     entry made with one carries it on its actor (`actor.realActor`).
+- **Idle timeout**: an operator inactive for too long is signed out, by the
+  server, whatever their browser does. Off until an admin turns it on
+  (`PUT /session-policy`: `sessions:write`, a step-up, and always an approval
+  under `approvals: "two-person"`), or the host sets `maxIdle`:
+
+  ```ts
+  createSecurityApi({
+    // …
+    sessions: {
+      // Ends operator.sessionId in your app; also called without a request.
+      end: async (operator, exchange) => await sessions.delete(operator.sessionId),
+      maxIdle: "30m", // optional: on from the start, never longer
+    },
+  });
+  ```
+
+  - **What counts as activity**: a change, and what the browser reports with
+    `POST /session/activity` (`pointer`, `keyboard`, `scroll`, `navigation`,
+    `read`), each if the setting chooses it. Other requests, refreshes and
+    the live stream never do. `GET /session` says how long is left; in the
+    last `warnBefore` only a change and `confirm` ("Stay signed in") count.
+  - **At the end** every request of that session answers
+    `401 session_expired`, its live connections close (a WebSocket with 4401)
+    within 10 seconds, `end` is called, and `session.expire` is audited. The
+    record is kept for 90 days, so the old cookie stays refused.
+    `POST /session/end` signs out at once.
+  - It needs `authenticate` to return a `sessionId`; a caller without one (a
+    script) is exempt. A break-glass session follows it too.
+  - Turn it on once every instance runs this version with `sessions` set:
+    one that does not cannot enforce it. `onExpire: "lock"` is refused:
+    locking is not available yet.
 - **Step-up**: publishing, rollback, identities and role bindings need the
   host's fresh second factor (`stepUp.verify`; a `401` with
   `stepUp.challenge`'s URL otherwise). Without a hook, `approvals:

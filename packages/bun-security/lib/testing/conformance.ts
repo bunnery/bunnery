@@ -1691,6 +1691,28 @@ export async function runSecurityStoreConformance(
             expect(health.ok).toBe(true);
           }
           expect(await store.delete("agentHealth", "ag", 11)).toBe(true);
+          // Nor are the operators' sessions and their setting.
+          for (const kind of ["sessionPolicy", "operatorSession"] as const) {
+            const id = `live:${kind}`;
+            expect(await store.put(kind, id, { at: 1 }, null)).toMatchObject({
+              ok: true,
+              seq: 0n,
+            });
+            expect(await store.put(kind, id, { at: 2 }, null)).toMatchObject({
+              ok: false,
+            });
+            expect(await store.put(kind, id, { at: 2 }, 1)).toMatchObject({
+              ok: true,
+              seq: 0n,
+            });
+            await store.put(kind, "ended:other", {}, null);
+            expect(
+              (await store.list(kind, { prefix: "live:", limit: 5 })).items.map(
+                (doc) => [doc.id, doc.doc],
+              ),
+            ).toEqual([[id, { at: 2 }]]);
+            expect(await store.delete(kind, id, 2)).toBe(true);
+          }
           await store.delete("service", "a", 2);
           const { changes, head } = await store.changesSince(start, 100);
           expect(
