@@ -1,0 +1,124 @@
+---
+title: Listen for job events in Bun
+navTitle: Events
+description: Hear when a bun-jobs job is added, starts, finishes or fails, in the same program or in another one, to log it, alert someone or update a page.
+---
+
+An **event** is a message that something happened: a job was added, a worker started it, it finished, it failed. Think of the texts a parcel service sends: picked up, on its way, delivered. You do not have to keep checking; you hear when it changes.
+
+Use events to log what your workers do, to alert someone when a job dies, or to update a page while a long job runs. To act on a job's result, put the action in the job itself, since an event can be missed when nothing is listening.
+
+## In the same program
+
+Queues, workers and runners all have an `on()` method. You have already met it on the [workers](/jobs/workers/) page:
+
+```ts title="listen.ts" from="examples/docs/jobs/events/listen.ts"
+import { BunQueueWorker } from "@kingsleyweb/bun-jobs";
+
+const worker = new BunQueueWorker("emails", () => "sent", {
+  namespace: "my-app",
+  driver: { type: "memory" },
+});
+
+worker.on("active", (job) => {
+  console.log(`started ${job.id}`);
+});
+worker.on("failed", (job, error) => {
+  console.log(`${job.id} failed: ${error.message}`);
+});
+worker.on("dead", (job) => {
+  console.log(`${job.id} gave up`);
+});
+```
+
+A worker's events:
+
+| Event       | When                                                                 |
+| ----------- | -------------------------------------------------------------------- |
+| `active`    | It started a job                                                     |
+| `progress`  | The job reported progress with `job.updateProgress()`                |
+| `completed` | A job finished, with its result                                      |
+| `failed`    | An attempt threw. It is sent for every failed try                    |
+| `retrying`  | A failed job will be tried again                                     |
+| `dead`      | A job used its last try, or gave up                                  |
+| `drained`   | The queue is empty                                                   |
+| `error`     | Something went wrong in the worker itself, such as a lost connection |
+
+Add the job's name to hear one kind only: `worker.on("completed:welcome", …)`.
+
+## Every event in one place
+
+A **notifier** collects the events of every queue and runner in a namespace into one stream. Try it in a folder with bun-jobs installed:
+
+```sh title="Terminal"
+bun add @kingsleyweb/bun-jobs
+```
+
+Create `notifier.ts`:
+
+```ts title="notifier.ts" from="examples/docs/jobs/events/notifier.ts"
+import { BunJobs } from "@kingsleyweb/bun-jobs";
+
+const jobs = new BunJobs({
+  namespace: "my-app",
+  publishEvents: true, // announce what happens
+});
+
+interface Email {
+  to: string;
+}
+jobs.define<Email, string>("welcome", async (job) => {
+  await Bun.sleep(100); // pretend to send it
+  return `sent to ${job.data.to}`;
+});
+
+const notifier = await jobs.notifier({ queues: ["jobs"] });
+notifier.on("event", (event) => {
+  if (event.kind !== "queue") return;
+  if (event.type === "completed") {
+    const result = String(event.payload.returnValue);
+    console.log(`completed: ${result}`);
+    void jobs.close();
+  } else {
+    console.log(event.type);
+  }
+});
+
+await jobs.start();
+await jobs.now("welcome", { to: "ada@example.com" });
+```
+
+```sh title="Terminal"
+bun notifier.ts
+```
+
+```text title="You should see"
+added
+waiting
+active
+completed: sent to ada@example.com
+```
+
+This file uses `BunJobs`, which sets the namespace and the store once for everything it makes. `define` says how to run jobs of one name, `start()` starts one worker for all of them, and `now()` adds a job to its queue, which is called `"jobs"`.
+
+Each event has a `kind` (`queue`, `runner` or `worker`), a `type` such as `completed`, the queue or runner it came from as `target`, and a `payload` with the details. Checking `kind` and then `type` tells TypeScript which payload it is.
+
+## From another program
+
+Events only leave a program when it **publishes** them, and another program only hears them when it **subscribes**. Both must use a store they share, such as SQLite, Postgres or Redis.
+
+| In the program that…                  | Set                                                                  |
+| ------------------------------------- | -------------------------------------------------------------------- |
+| runs the jobs                         | `publish: true` on the worker, or `publishEvents: true` on `BunJobs` |
+| adds the jobs, and wants to hear back | `subscribe: true` on the queue                                       |
+| watches everything                    | a notifier, as above                                                 |
+
+Redis delivers an event at once. The other stores are checked for new events every 25 to 50 milliseconds by default.
+
+**A program that only listens ends at once** on SQLite and the file driver: waiting for an event does not keep it running. Listen in a program that also runs a worker or a server, which keep it running.
+
+**An event no one hears is gone.** Name the queues you follow, as `queues: ["jobs"]` does here, so the notifier listens from the start. With `"all"`, it looks for new queues every two seconds, and misses what a new queue said before then.
+
+## Next
+
+[Management](/jobs/management/) puts the same events, and every job, behind an admin API.

@@ -1,0 +1,177 @@
+---
+title: Schedule cron jobs in Bun
+navTitle: Schedules
+description: Run a bun-jobs job every few minutes, every day at nine, or every Monday, with cron or plain durations, in the time zone you choose.
+---
+
+Some jobs run on a timetable: a report every morning, a clean-up every night, a check every five minutes. Think of an alarm clock set to ring each day: you set it once, and it keeps ringing. In bun-jobs you add the job once with a `repeat` option, and the queue adds the next run each time one finishes.
+
+Use a schedule when the work belongs to a queue: it should run on whichever worker is free, be retried when it fails, and show up beside your other jobs. To run one script file on a timetable with no queue, the [runner](/jobs/runner/) is simpler.
+
+## Try it
+
+In a folder with bun-jobs installed:
+
+```sh title="Terminal"
+bun add @kingsleyweb/bun-jobs
+```
+
+Create `every.ts`. It adds a job that repeats every second, three times, and starts a worker to run it.
+
+```ts title="every.ts" from="examples/docs/jobs/schedules/every.ts"
+import {
+  BunQueue, // holds the jobs
+  BunQueueWorker, // runs them
+  MemoryDriver, // keeps them in memory
+} from "@kingsleyweb/bun-jobs";
+
+const driver = new MemoryDriver();
+const options = { namespace: "my-app", driver };
+
+const reports = new BunQueue("reports", options);
+const repeat = { every: "1 second", limit: 3 };
+await reports.add("heartbeat", {}, { repeat });
+
+const third = Promise.withResolvers<void>();
+let runs = 0;
+const worker = new BunQueueWorker(
+  "reports",
+  () => {
+    runs++;
+    console.log(`Run ${runs} of the heartbeat job`);
+    if (runs === 3) third.resolve();
+  },
+  options,
+);
+void worker.run();
+
+await third.promise;
+await Bun.sleep(1500); // longer than the interval
+const [series] = await reports.listRepeatables();
+console.log(`Runs: ${series?.count}`);
+console.log(`Next run: ${series?.nextRunAt}`);
+
+await worker.close();
+await reports.close();
+```
+
+```sh title="Terminal"
+bun every.ts
+```
+
+```text title="You should see"
+Run 1 of the heartbeat job
+Run 2 of the heartbeat job
+Run 3 of the heartbeat job
+Runs: 3
+Next run: null
+```
+
+After the third run the **series**, the list of runs one `repeat` describes, has no next run, so nothing more happens.
+
+## Every few minutes: `every`
+
+`every` takes milliseconds or a duration in words: `"30 seconds"`, `"5 minutes"`, `"2 hours"`, `"daily"`, `"weekly"`. The first run is one interval after you add the job. Add `immediately: true` to run once at the start as well.
+
+An interval counts time, not the clock. `every: "1 day"` added at 14:07 runs at 14:07 each day, and moves by an hour when the clocks change for summer time. For "at nine every morning", use cron.
+
+## At a time of day: cron
+
+Cron is a short code for a timetable, used by servers for fifty years. It has five fields, separated by spaces:
+
+```text
+┌ minute (0 to 59)
+│ ┌ hour (0 to 23)
+│ │ ┌ day of the month (1 to 31)
+│ │ │ ┌ month (1 to 12)
+│ │ │ │ ┌ day of the week (0 is Sunday)
+0 9 * * 1
+```
+
+`*` means "every". So `0 9 * * 1` is minute 0 of hour 9, on any day of the month, in any month, when it is a Monday: nine every Monday morning. A few more:
+
+| Cron           | When                                |
+| -------------- | ----------------------------------- |
+| `*/5 * * * *`  | Every five minutes                  |
+| `0 2 * * *`    | Every day at 2:00                   |
+| `30 8 * * 1-5` | 8:30 on weekdays                    |
+| `0 0 1 * *`    | Midnight on the first of each month |
+
+A sixth field in front adds seconds: `*/10 * * * * *` is every ten seconds.
+
+**Name the time zone.** Without `tz`, cron is read in the server's own time zone, and many hosts run in UTC. With `tz: "Europe/London"`, 9:00 means 9:00 in London all year, summer time included. Create `next.ts` to see it:
+
+```ts title="next.ts" from="examples/docs/jobs/schedules/next.ts"
+import { nextCronDate } from "@kingsleyweb/bun-jobs";
+
+// Every day at 9:00 in the morning, London time.
+const cron = "0 9 * * *";
+const tz = "Europe/London";
+let from = new Date("2026-03-27T12:00:00Z");
+
+for (let i = 0; i < 3; i++) {
+  const next = nextCronDate(cron, from, { tz });
+  if (!next) break; // the timetable has ended
+  console.log(next.toISOString());
+  from = next;
+}
+```
+
+```sh title="Terminal"
+bun next.ts
+```
+
+```text title="You should see"
+2026-03-28T09:00:00.000Z
+2026-03-29T08:00:00.000Z
+2026-03-30T08:00:00.000Z
+```
+
+The times are printed in UTC. The clocks in London go forward on 29 March, so 9:00 London time moves from 09:00 to 08:00 UTC, and the job still runs at nine for the people there.
+
+On a queue, the same timetable is one option:
+
+```ts title="digest.ts" from="examples/docs/jobs/schedules/digest.ts"
+import { BunQueue } from "@kingsleyweb/bun-jobs";
+
+const reports = new BunQueue("reports", {
+  namespace: "my-app",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+});
+
+await reports.add(
+  "weekly-digest",
+  {},
+  {
+    repeat: {
+      cron: "0 9 * * 1",
+      tz: "Europe/London",
+      key: "weekly-digest",
+    },
+  },
+);
+await reports.close();
+```
+
+## Add it on every start
+
+Most apps add their schedules each time they start. That is safe: a series is known by its **key**, and adding the same key again updates it instead of adding a second one.
+
+Without `key`, the key is made from the job's name and its timetable. Change the timetable and you get a new key, so the old series keeps running beside the new one. Set `key` yourself, as `digest.ts` does, and a change replaces the old timetable.
+
+## Change or stop a series
+
+| Call                     | What it does                          |
+| ------------------------ | ------------------------------------- |
+| `listRepeatables()`      | Lists every series, with its next run |
+| `disableRepeatable(key)` | Stops it, and keeps it                |
+| `enableRepeatable(key)`  | Starts it again from now              |
+| `removeRepeatable(key)`  | Deletes it and its next run           |
+
+## A schedule needs a worker
+
+The queue only stores the next run. A worker has to be running when it comes due, or the run waits. If no worker ran for a while, the overdue run happens once when one starts, and the series carries on from its timetable. Set `catchUp: true` to run every missed one instead.
+
+## Next
+
+[Retries](/jobs/retries/) decide what happens when a scheduled job fails.

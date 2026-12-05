@@ -1,0 +1,110 @@
+---
+title: Scale background job workers in Bun
+navTitle: Scaling
+description: Run more bun-jobs workers when jobs pile up, cap how fast all of them call another service, and tell an autoscaler how much work is waiting.
+---
+
+When jobs come in faster than one worker finishes them, the queue grows. Think of a supermarket: when the lines get long, the manager opens more tills, and when the shop is quiet, closes them again. In bun-jobs you open more tills by running more workers, and the queue shares the jobs out between them.
+
+You do not need this on day one. One worker with a little `concurrency` handles a lot. Come back when the waiting count keeps climbing.
+
+## Three ways to do more
+
+1. **More at once in one worker.** `concurrency: 10` runs ten jobs side by side in one program. It suits work that mostly waits on the network, such as sending email.
+2. **More programs.** Start `worker.ts` again, in a second terminal or on a second server. Every worker that uses the same store, namespace and queue name takes jobs from the same queue, and no job goes to two of them. This needs a store they all reach: Postgres, MySQL, Redis or MongoDB for several servers. [Storage](/jobs/storage/) compares them.
+3. **Heavy work apart.** Work that keeps the processor busy, such as resizing images, slows everything else in its program. Give it its own queue and its own workers, so a pile of images never holds up a sign-in code.
+
+## How much is waiting
+
+To decide whether you need more workers, ask the queue. In a folder with bun-jobs installed:
+
+```sh title="Terminal"
+bun add @kingsleyweb/bun-jobs
+```
+
+Create `demand.ts`:
+
+```ts title="demand.ts" from="examples/docs/jobs/scaling/demand.ts"
+import { BunQueue } from "@kingsleyweb/bun-jobs";
+
+const emails = new BunQueue("emails", {
+  namespace: "my-app",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+});
+
+for (let i = 1; i <= 5; i++) {
+  const to = `user${i}@example.com`;
+  await emails.add("welcome", { to });
+}
+
+const counts = await emails.getDemand();
+console.log(`Could start now: ${counts.demand}`);
+console.log(`Not finished yet: ${counts.outstanding}`);
+console.log(`Workers running: ${counts.workers}`);
+
+await emails.close();
+```
+
+```sh title="Terminal"
+bun demand.ts
+```
+
+```text title="You should see"
+Could start now: 5
+Not finished yet: 5
+Workers running: 0
+```
+
+- **`demand`** counts jobs a worker could take right now: waiting, due, and those whose worker died.
+- **`outstanding`** adds the jobs being worked on. It reaches zero only when everything is done.
+- **`workers`** counts the workers that reported in recently, from every program.
+
+Five jobs and no workers: this queue needs a worker.
+
+## Limits every worker keeps
+
+More workers means more calls to whatever the jobs talk to. A mail provider might allow 100 messages a minute, however many workers you run. A **limit** stored on the queue is kept by every worker in every program. Create `limits.ts`:
+
+```ts title="limits.ts" from="examples/docs/jobs/scaling/limits.ts"
+import { BunQueue } from "@kingsleyweb/bun-jobs";
+
+const emails = new BunQueue("emails", {
+  namespace: "my-app",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+});
+
+// Shared by every worker, in every program.
+await emails.setLimits({
+  concurrency: 20, // jobs running at once, in total
+  rate: { max: 100, duration: "1 minute" },
+});
+
+console.log(await emails.getLimits());
+await emails.close();
+```
+
+```sh title="Terminal"
+bun limits.ts
+```
+
+```text title="You should see"
+{
+  rate: {
+    max: 100,
+    duration: 60000,
+  },
+  concurrency: 20,
+}
+```
+
+The duration is stored in milliseconds. Running workers read the new limits within a second. `setLimits(null)` removes them. The limits are close, not exact: a worker that dies can hold its share for up to 30 seconds.
+
+## Start workers when work arrives
+
+On a host that adds and removes copies of your app, such as Kubernetes, an **autoscaler** decides how many copies to run. Point it at the management API's demand route, `GET /queues/emails/demand`, which answers the same three figures. Scale on `outstanding`: scaling on `demand` would stop a worker in the middle of a long job, because `demand` is already zero while the last job runs.
+
+bun-jobs can also start workers itself, on a platform you describe, when demand appears. The package's README covers both, with recipes for each platform: [scaling on demand](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-jobs/README.md#recipes-summoning-workers-and-scaling-on-demand).
+
+## Next
+
+[Common mistakes with bun-jobs](/jobs/mistakes/) lists the errors you may meet, and what each one means.

@@ -1,0 +1,122 @@
+---
+title: Add jobs to a queue in Bun
+navTitle: Queues
+description: How a Bun job queue holds work until a worker is free, and how to add a job now, later, or ahead of the others, with code you can run.
+---
+
+A queue holds work until something is free to do it. Think of the ticket roll at a deli counter: each customer takes a number, and the staff serve the numbers in order. With bun-jobs your app adds a job to a queue, and a worker takes it when it can.
+
+Use a queue for anything you want done soon but not while someone waits. If the result has to be in the page you send back, do the work in the request instead.
+
+## What a queue is
+
+A queue is only a name, such as `"emails"`. There is nothing to create or register first. Two programs that use the same name, the same namespace and the same store are looking at the same queue.
+
+- The **namespace** is a name for your whole app, such as `"my-app"`. Two apps sharing one database never see each other's jobs.
+- The **driver** says where the queue is stored. [Storage](/jobs/storage/) lists them.
+
+## Try it
+
+Work in the `my-app` folder from the [quick start](/jobs/quick-start/), or in any folder where you install bun-jobs:
+
+```sh title="Terminal"
+bun add @kingsleyweb/bun-jobs
+```
+
+Create `queue.ts`. It adds three jobs: one to run now, one to run in an hour, and one to run before anything else.
+
+```ts title="queue.ts" from="examples/docs/jobs/queues/queue.ts"
+import { BunQueue } from "@kingsleyweb/bun-jobs";
+
+const emails = new BunQueue<{ to: string }>("emails", {
+  namespace: "my-app",
+  driver: { type: "memory" }, // starts empty on every run
+});
+
+// Runs as soon as a worker is free.
+const now = await emails.add("welcome", {
+  to: "ada@example.com",
+});
+
+// Runs no sooner than an hour from now.
+const later = await emails.add(
+  "reminder",
+  { to: "ada@example.com" },
+  { delay: 60 * 60 * 1000 },
+);
+
+// Runs before the others: lower numbers go first.
+const urgent = await emails.add(
+  "login-code",
+  { to: "grace@example.com" },
+  { priority: -10 },
+);
+
+for (const job of [now, later, urgent])
+  console.log(`${job.name}: ${job.state}`);
+
+console.log(await emails.count());
+await emails.close();
+```
+
+```sh title="Terminal"
+bun queue.ts
+```
+
+```text title="You should see"
+welcome: waiting
+reminder: delayed
+login-code: waiting
+{
+  waiting: 2,
+  delayed: 1,
+  active: 0,
+  completed: 0,
+  failed: 0,
+  dead: 0,
+  "waiting-children": 0,
+}
+```
+
+This file keeps the queue in memory, so it starts empty every time you run it, and no worker takes the jobs. The [quick start](/jobs/quick-start/) shows a worker.
+
+## What the code does
+
+- **`add(name, data, options)`** stores one job. The name says what kind of work it is, and the data is what the work needs.
+- **`delay`** is in milliseconds. The job is `delayed` until then, and `waiting` after.
+- **`priority`** puts a job ahead of others. Lower numbers run first, and the default is `0`. Jobs with the same priority run in the order you added them.
+- **`count()`** says how many jobs are in each state.
+
+**Data travels as JSON**, the text format programs use to send data. A `Date` arrives in the worker as a string, a function is dropped, and a `BigInt` is refused with `job data is not JSON-serialisable`. Send plain values: strings, numbers, true and false, lists and objects of them.
+
+## What happens to a job
+
+```mermaid
+flowchart LR
+  A[waiting] --> C[active]
+  B[delayed] --> A
+  C --> D[completed]
+  C --> E[failed]
+  E -- tries left --> B
+  E -- no tries left --> F[dead]
+```
+
+A job waits, a worker takes it and makes it `active`, and it ends `completed` or `failed`. A failed job with tries left waits a little and goes round again. One with no tries left is `dead`. [Retries](/jobs/retries/) explains how to set the number of tries.
+
+## Options you will use most
+
+| Option             | What it does                                       | If you leave it out |
+| ------------------ | -------------------------------------------------- | ------------------- |
+| `delay`            | Milliseconds to wait before the job may run        | Runs at once        |
+| `runAt`            | A `Date` the job may run at                        | Runs at once        |
+| `priority`         | Lower numbers run first                            | `0`                 |
+| `attempts`         | How many times to try, the first one included      | `1`                 |
+| `timeout`          | Milliseconds an attempt may take before it fails   | No limit            |
+| `jobId`            | Your own id. Adding the same id again adds nothing | A new id            |
+| `removeOnComplete` | How long a finished job is kept                    | One day             |
+
+`jobId` is how you stop one order sending two emails: [Stop duplicate jobs](/jobs/how-to/stop-duplicate-jobs/) shows it.
+
+## Next
+
+[Workers](/jobs/workers/) take the jobs off the queue and run them.

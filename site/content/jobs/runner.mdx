@@ -1,0 +1,108 @@
+---
+title: Run a script on a schedule in Bun
+navTitle: Runner
+description: Run one TypeScript file every night, or when you ask, in its own process, once at a time across all your servers, with bun-jobs' runner.
+---
+
+Some work is a whole script: delete old files every night, rebuild a search index every hour, send yesterday's figures at 7:00. Think of a timer plug on a lamp: one appliance, switched on at the times you set. A **runner** is that timer for one script file.
+
+A runner has no queue. It runs one file on a timetable, or when you call `trigger()`, and keeps a history of its runs. Use it for maintenance scripts. For many small pieces of work, such as one email per signup, use a [queue](/jobs/queues/) and a [schedule](/jobs/schedules/) instead.
+
+## Try it
+
+In a folder with bun-jobs installed:
+
+```sh title="Terminal"
+bun add @kingsleyweb/bun-jobs
+```
+
+First the script. Its **handler** is the function the runner calls, exported as the file's default:
+
+```ts title="cleanup.ts" from="examples/docs/jobs/runner/cleanup.ts"
+import { defineHandler } from "@kingsleyweb/bun-jobs";
+
+interface Args {
+  days: number;
+}
+
+export default defineHandler<Args, string>(async (ctx) => {
+  const { days } = ctx.args;
+  console.log(`Removing files older than ${days} days`);
+  await Bun.sleep(200); // pretend to delete files
+  return "removed 42 files";
+});
+```
+
+Then the runner, in `runner.ts`. It is set to run every night at 3:00, and this program also runs it once now, by hand:
+
+```ts title="runner.ts" from="examples/docs/jobs/runner/runner.ts"
+import { BunRunner } from "@kingsleyweb/bun-jobs";
+
+const runner = new BunRunner<{ days: number }, string>({
+  id: "cleanup",
+  namespace: "my-app",
+  file: new URL("./cleanup.ts", import.meta.url),
+  schedule: "0 3 * * *", // every day at 3:00 in the morning
+  args: { days: 30 },
+});
+
+runner.on("finished", (run, result) => {
+  console.log(`Run finished in ${run.mode}: ${result}`);
+  void runner.stop();
+});
+
+await runner.start();
+const answer = await runner.trigger({ args: { days: 7 } });
+console.log(`Triggered by hand: ${answer.outcome}`);
+```
+
+```sh title="Terminal"
+bun runner.ts
+```
+
+```text title="You should see"
+Triggered by hand: started
+Removing files older than 7 days
+Run finished in child-process: removed 42 files
+```
+
+## What the code does
+
+- **`file`** is the script to run. `new URL("./cleanup.ts", import.meta.url)` finds it next to `runner.ts`, wherever you start the program from.
+- **`schedule`** is a cron timetable, as on the [schedules](/jobs/schedules/) page. It can also be a number of milliseconds, or `{ cron, tz }` with a time zone. Leave it out to run only by hand.
+- **`args`** reach the handler as `ctx.args`. A `trigger()` can pass its own, as this one passes `{ days: 7 }`.
+- **`trigger()`** answers what it did instead of throwing: `started`, `queued`, or `skipped` with a reason such as `busy`.
+- **What the handler returns** is kept in the run's history. `runner.on("finished")` hears it.
+
+## Its own process
+
+By default each run is a fresh **child process**, a second Bun program the runner starts and watches. That is the `child-process` in the output. A crash in the script cannot take your app down. Give the runner a `timeout` in milliseconds, and a script that runs longer is stopped: first by asking, then by force.
+
+`executionMode` changes that: `"worker-thread"` runs it on a thread of your program, and `"in-process"` runs it inside your program, which is the fastest but shares its fate.
+
+**A child process does not see your environment variables.** A script that reads `process.env.DATABASE_URL` gets `undefined`, with no error. It is deliberate, so secrets do not leak into every script. Name the variables the script needs:
+
+```ts title="env.ts" from="examples/docs/jobs/runner/env.ts"
+import { BunRunner } from "@kingsleyweb/bun-jobs";
+
+export const runner = new BunRunner({
+  id: "cleanup",
+  namespace: "my-app",
+  file: new URL("./cleanup.ts", import.meta.url),
+  spawn: { passEnv: ["DATABASE_URL"] },
+});
+```
+
+## Several servers
+
+When your app runs on three servers, each one starts the runner. By default a runner holds a **lock** while a run is in progress: a second server whose timetable fires then skips that run, so two copies of the script never run at the same time.
+
+The lock lives in the runner's store, so the servers must share one: give each runner the same `driver`, such as a Redis or Postgres database. The default store is memory, which each program has its own of, so it keeps nothing apart. [Storage](/jobs/storage/) lists the stores.
+
+**The lock stops overlap, not repeats.** A script that ends in a second has released the lock by the time a server whose clock is a second slow fires, and that server runs it again. Two runners sharing one SQLite file, both set to run every second, each ran every tick. If the script must run once a night and no more, start its runner on one server only, or make it a [schedule](/jobs/schedules/) on a queue, where each run is one job with its own id.
+
+`runMode: "parallel"` turns the lock off for scripts that may overlap.
+
+## Next
+
+[Storage](/jobs/storage/) explains which store to use, for runners and queues alike.

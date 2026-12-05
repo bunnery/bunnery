@@ -1,0 +1,105 @@
+---
+title: Run a task every night in Bun
+navTitle: Run a task every night
+description: Run a clean-up at 2:00 every night with bun-jobs, in your own time zone, tried again if it fails, and added safely each time your app starts.
+---
+
+You want something to happen at 2:00 every night: delete old rows, send yesterday's figures. This recipe adds a nightly job to a queue, and a worker that runs it. It survives restarts, and a failed night is tried again.
+
+## The schedule
+
+In a folder with bun-jobs installed:
+
+```sh title="Terminal"
+bun add @kingsleyweb/bun-jobs
+```
+
+Create `schedule.ts`:
+
+```ts title="schedule.ts" from="examples/docs/jobs/how-to/run-a-task-every-night/schedule.ts"
+import { BunQueue } from "@kingsleyweb/bun-jobs";
+
+const tasks = new BunQueue("tasks", {
+  namespace: "my-app",
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+});
+
+await tasks.add(
+  "clean-up",
+  { days: 30 },
+  {
+    repeat: {
+      cron: "0 2 * * *", // 2:00 every night
+      tz: "Europe/London",
+      key: "nightly-clean-up",
+    },
+    attempts: 3,
+  },
+);
+
+const series = await tasks.listRepeatables();
+const keys = series.map((s) => s.key);
+console.log(`Series: ${keys.join(", ")}`);
+await tasks.close();
+```
+
+Run it twice, as your app would on two starts:
+
+```sh title="Terminal"
+bun schedule.ts
+bun schedule.ts
+```
+
+```text title="You should see"
+Series: nightly-clean-up
+Series: nightly-clean-up
+```
+
+There is still one series. Its `key` names it, so adding it again on every start replaces it rather than adding a second one.
+
+- **`cron: "0 2 * * *"`** is minute 0 of hour 2, every day. [Schedules](/jobs/schedules/) explains cron.
+- **`tz`** keeps it at 2:00 in London when the clocks change. Without it, the server's own time zone is used.
+- **`attempts: 3`** tries a failed night twice more.
+
+## The worker
+
+The schedule only stores the next run. Something must be running at 2:00 to do it. Create `worker.ts`:
+
+```ts title="worker.ts" from="examples/docs/jobs/how-to/run-a-task-every-night/worker.ts"
+import process from "node:process";
+import { BunQueueWorker } from "@kingsleyweb/bun-jobs";
+
+const worker = new BunQueueWorker<{ days: number }>(
+  "tasks",
+  async (job) => {
+    console.log(`Cleaning up after ${job.data.days} days`);
+    await Bun.sleep(100); // pretend to delete old rows
+  },
+  {
+    namespace: "my-app",
+    driver: { type: "sql", url: "sqlite://jobs.db" },
+  },
+);
+
+process.on("SIGTERM", () => void worker.close());
+console.log("Waiting for 2:00. Press Ctrl+C to stop.");
+await worker.run();
+```
+
+```sh title="Terminal"
+bun worker.ts
+```
+
+```text title="You should see"
+Waiting for 2:00. Press Ctrl+C to stop.
+```
+
+At 2:00 London time it prints `Cleaning up after 30 days`. In your app, the worker usually runs in the same program as everything else, and the schedule is added when it starts.
+
+## On more than one server
+
+Every server can add the schedule and run a worker. Each night's run is one job with its own id, so only one worker takes it. Use a store every server reaches, such as Postgres or Redis, in place of `sqlite://jobs.db`: [Storage](/jobs/storage/) shows the line to change.
+
+## Next
+
+[Runner](/jobs/runner/) runs a whole script file on a timetable instead, when the task is a script rather than a job.

@@ -1,0 +1,107 @@
+---
+title: bun-jobs errors and common mistakes
+navTitle: Mistakes
+description: Why a bun-jobs worker never picks up a job, why a job ran twice or not at all, and what each error message means, with the fix for each.
+---
+
+This page starts with the mistakes that give no error at all, then lists the messages bun-jobs prints, word for word, with what each one means. Search the page for the start of your message.
+
+Every error bun-jobs throws has a `code` that stays the same between versions, such as `CONFIG` or `QUEUE_CLOSED`. Check `error.code` in your code rather than the message text.
+
+## Mistakes with no error
+
+### The worker never picks up a job
+
+The worker and the code that adds jobs are not looking at the same queue. Check, in both:
+
+- **The same store.** Two `{ type: "memory" }` settings are two separate stores, and the memory store cannot be shared between programs at all. Share one `MemoryDriver` object in one program, or use a store both programs reach, as in the [quick start](/jobs/quick-start/).
+- **The same namespace and queue name**, spelled the same way.
+- **A worker that runs.** `await worker.run()` starts it. A worker you only create does nothing.
+- **A queue that is not paused.** `await queue.isPaused()` says. `queue.resume()` undoes `queue.pause()`.
+- **A job that is due.** A job added with `delay` or `runAt` is `delayed` until then.
+
+### A failed job was not tried again
+
+A job gets one try unless you give it more. Add `attempts: 3`, or any number, when you add it. [Retries](/jobs/retries/) explains the waits between tries.
+
+### A job ran twice
+
+A worker that crashes, or stops answering for 30 seconds, loses the job it was running, and another worker runs it again. That keeps jobs from being lost, so write a job so that a second run does no harm. [Workers](/jobs/workers/) explains how a job is handed on.
+
+The same job added twice is two jobs. Give it a `jobId` of your own: [Stop duplicate jobs](/jobs/how-to/stop-duplicate-jobs/) shows how.
+
+### A runner's script ran on every server
+
+A runner's lock stops two copies of a script running at the same time, not each server running it in turn. A short script finishes before the next server's timer fires, and that server runs it again. Start the runner on one server only, or use a [schedule](/jobs/schedules/) on a queue, where each run is one job.
+
+### A runner's script reads `undefined` from `process.env`
+
+A runner starts its script as a separate process, which gets only a short list of safe variables, such as `PATH` and `HOME`. Name the others with `spawn: { passEnv: ["DATABASE_URL"] }`. [Runner](/jobs/runner/) shows it.
+
+### A schedule runs an hour early or late
+
+A cron timetable without `tz` is read in the server's time zone, which is often UTC. Add `tz: "Europe/London"`, or your own zone. An `every` interval counts hours, not the clock, so it moves when the clocks change; use cron for a time of day. [Schedules](/jobs/schedules/) has both.
+
+### A program that only listens for events ends at once
+
+On SQLite and the file driver, waiting for an event does not keep a program running. Listen in a program that also runs a worker or a server. [Events](/jobs/events/) explains it.
+
+## Error messages
+
+### `No job is defined for "…"; call define() first`
+
+`jobs.now()`, `jobs.schedule()` and the other `BunJobs` shortcuts accept only names you have given to `jobs.define()` in this program. Define the name first, or add it to another queue with `jobs.queue("images").now(name, data)`.
+
+### `job data is not JSON-serialisable`
+
+The data contains something JSON cannot hold, usually a `BigInt`. Turn it into a string first. A `Date` is turned into a string for you, and a function is dropped without a word.
+
+### `repeat.tz does not know the time zone "…"`
+
+The time zone is not a name from the time zone database. Use the full name, such as `"Europe/London"` or `"America/New_York"`, not `"London"` or `"EST"`.
+
+### `repeat.every could not find how often in "…"`
+
+`every` understands durations, such as `"2 hours"` or `"daily"`, but not every sentence: `"every monday at 9am"` is refused. Use cron for a day and a time: `cron: "0 9 * * 1"`.
+
+### `Invalid cron expression "…"`
+
+One of the five fields is out of range: minutes run from 0 to 59, hours from 0 to 23. The message ends with which rule was broken. [Schedules](/jobs/schedules/) explains each field.
+
+### `The repeat "…" has no occurrences left to schedule`
+
+The series has already run its `limit`, or its `endAt` is in the past, so there is nothing to add. Raise the limit, move `endAt`, or give the series a new `key`.
+
+### `jobId is … characters long; the most is 191`
+
+A job's id must be 1 to 191 characters, must not start with `.`, and must not hold control characters. Shorten it, for example by using a hash of the long value.
+
+### `Queue … is closed`
+
+The queue was used after `close()`. Close a queue once, when your program stops, not after each job.
+
+### `redis driver failed during connect`
+
+bun-jobs could not reach Redis within five seconds. Check that Redis is running, and that the address in your `url` is right, port included. The default port is 6379.
+
+### ``createJobsApi needs `authorize`, or `allowUnauthenticated: true` for local development``
+
+The admin API refuses to start without a check of who may use it. Pass `authorize`, as [Management](/jobs/management/) shows.
+
+### `executionMode must be one of child-process, worker-thread, in-process, not "spawn"`
+
+`"spawn"` and `"worker"` are the old names. Use `"child-process"` and `"worker-thread"`.
+
+## Warnings
+
+### `Queue "…" already exists, so these options passed for it are ignored`
+
+`jobs.queue(name, options)` uses the options only when it first makes that queue. Pass them on the first call, typically in one file that makes and exports the queue.
+
+### `jobs api live events only carry what producers publish`
+
+The admin API's live events hear only what other parts of your app publish. Add `publishEvents: true` to `BunJobs` in every program that adds or runs jobs.
+
+## Next
+
+[Run background jobs in Bun](/jobs/quick-start/) is the shortest path to a working queue, if you want to start again from something that works.
