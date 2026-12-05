@@ -13,6 +13,7 @@ import { UiConfigContext } from "../../../app/jobs/context";
 import { buildNav } from "../../../app/jobs/layout/nav";
 import { ThemeToggle } from "../../../app/jobs/layout/ThemeToggle";
 import { UiRootContext } from "../../../app/kit/frame";
+import type { JobsUiSections } from "../../../lib/jobs/browser/config";
 import type { JobsSectionsMeta } from "../../../lib/jobs/browser/sections";
 import {
   JOBS_SECTIONS,
@@ -76,6 +77,7 @@ describe("jobsSectionsFor is the nav's rule (#881)", () => {
     { manage: true, docs: true },
     { manage: true, docs: false },
     { manage: false, docs: true },
+    { manage: true, docs: true, summoning: false },
   ];
 
   it("gives the nav's sections, in its order, for every mode, feature, grant and part", () => {
@@ -94,7 +96,7 @@ describe("jobsSectionsFor is the nav's rule (#881)", () => {
         }
       }
     }
-    expect(compared).toBe(3 * 2 * 3 * 2 * 2 * 2 * 4 * 3);
+    expect(compared).toBe(3 * 2 * 3 * 2 * 2 * 2 * 4 * 4);
   });
 
   it("drops what the API does not serve, which sectionsFor alone keeps (the control)", () => {
@@ -115,7 +117,21 @@ describe("jobsSectionsFor is the nav's rule (#881)", () => {
     ).not.toEqual(["runners"]);
   });
 
-  it("defaults both parts on, and takes MetaDto as it is", () => {
+  it("leaves out Summoning alone with its part off (#975)", () => {
+    const can = (action: JobsApiAction) => ALL.actions[action] === true;
+    const listed = (sections?: Partial<JobsUiSections>) =>
+      jobsSectionsFor(base, can, sections).map((section) => section.id);
+    // A config from before the key, and the key unset: shown.
+    expect(listed({ manage: true, docs: true })).toContain("summoning");
+    expect(listed({ summoning: undefined })).toEqual(listed());
+    expect(listed({ summoning: false })).toEqual(
+      listed().filter((id) => id !== "summoning"),
+    );
+    // Part of manage: on by itself it shows nothing.
+    expect(listed({ manage: false, summoning: true })).toEqual(["docs"]);
+  });
+
+  it("defaults every part on, and takes MetaDto as it is", () => {
     const meta: JobsSectionsMeta = metaFixture();
     const can = (action: JobsApiAction) => ALL.actions[action] === true;
     expect(jobsSectionsFor(meta, can)).toEqual(

@@ -2,10 +2,11 @@ import type {
   SummonGroupStatusDto,
   SummonStatusDto,
 } from "../../../../app/jobs/api/types";
+import type { JobsUiConfig } from "../../../../lib/jobs/browser/config";
 import type { MockReply } from "../mockFetch";
 import { describe, expect, it } from "bun:test";
 import { summonGroupPath } from "../../../../app/jobs/screens/summoning/paths";
-import { expectAbsent } from "../../../harness/assert";
+import { expectAbsent, expectNone } from "../../../harness/assert";
 import { page, setupDom, within } from "../dom";
 import { metaFixture } from "../fixtures";
 import { renderQueue } from "./fixtures";
@@ -94,8 +95,10 @@ function remote(value: boolean): MockReply {
 async function openPanel(
   status: SummonStatusDto,
   handlers: Record<string, MockReply> = {},
+  config: Partial<JobsUiConfig> = {},
 ) {
   renderQueue({
+    config,
     path: "/queues/emails?panel=summon",
     handlers: {
       "GET /meta": remote(true),
@@ -148,6 +151,22 @@ describe("the Summon tab's group card", () => {
     const name = within(panel).getByTestId("summon-group-name");
     expect(name.tagName).toBe("SPAN");
     expect(name.textContent).toBe("gpu pool");
+  });
+
+  it("names the group without a link where the Summoning section is off (#975)", async () => {
+    const panel = await openPanel(
+      statusFixture(),
+      {},
+      { sections: { manage: true, docs: true, summoning: false } },
+    );
+    const name = within(panel).getByTestId("summon-group-name");
+    expect(name.tagName).toBe("SPAN");
+    expect(name.textContent).toBe("gpu pool");
+    expectNone(panel.querySelectorAll('a[href*="/jobs/summon"]'), "links");
+    // The queue's own Summon tab, and its links to other queues' tabs, stay.
+    expect(
+      within(panel).getByRole("link", { name: "reports" }).getAttribute("href"),
+    ).toBe("/jobs/queues/reports?panel=summon");
   });
 
   it("shows today's shares, most attempts first then by name, with this queue marked", async () => {

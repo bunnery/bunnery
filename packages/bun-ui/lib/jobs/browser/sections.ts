@@ -85,7 +85,8 @@ export interface JobsSectionsMeta {
  *
  * - Overview, Queues: mode `jobs` or `both`.
  * - Workers: mode `jobs` or `both`, and `meta.features.workers`.
- * - Summoning: mode `jobs` or `both`, and `meta.features.summonList`.
+ * - Summoning: mode `jobs` or `both`, `meta.features.summonList`, and the
+ *   `summoning` part on.
  * - Providers: `meta.features.providers`.
  * - Runners: mode `runner` or `both`.
  * - Events: `meta.websocket`.
@@ -94,7 +95,7 @@ export interface JobsSectionsMeta {
  *
  * @param meta The API's `GET <api>/meta` body.
  * @param can Whether the caller may perform an action, from the API's `GET <api>/meta/permissions` (`actions[action] === true`).
- * @param sections The parts of the UI switched on (the `sections` option, `JobsUiConfig.sections`). Default: both.
+ * @param sections The parts of the UI switched on (the `sections` option, `JobsUiConfig.sections`). Default: all of them.
  */
 export function jobsSectionsFor(
   meta: JobsSectionsMeta,
@@ -103,13 +104,15 @@ export function jobsSectionsFor(
 ): JobsSection[] {
   const manage = sections.manage ?? true;
   const docs = sections.docs ?? true;
+  const summoning = sections.summoning ?? true;
   const jobsMode = meta.mode === "jobs" || meta.mode === "both";
   const runnerMode = meta.mode === "runner" || meta.mode === "both";
   const served: Readonly<Record<JobsSectionId, boolean>> = {
     overview: manage && jobsMode,
     queues: manage && jobsMode,
     workers: manage && jobsMode && meta.features.workers,
-    summoning: manage && jobsMode && meta.features.summonList === true,
+    summoning:
+      manage && summoning && jobsMode && meta.features.summonList === true,
     providers: manage && meta.features.providers,
     runners: manage && runnerMode,
     events: manage && Boolean(meta.websocket),

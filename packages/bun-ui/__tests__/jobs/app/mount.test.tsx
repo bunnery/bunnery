@@ -24,7 +24,8 @@ import { defaultHandlers } from "./renderApp";
 setupDom();
 
 /** Loaded after the DOM exists: react-dom decides at evaluation whether one does. */
-const { mountJobsApp } = await import("../../../app/jobs/mountApp");
+const { mountConfig, mountJobsApp } =
+  await import("../../../app/jobs/mountApp");
 const { mountJobsUi } = await import("../../../app/jobs/mount");
 
 /** Everything one test mounted, unmounted after it. */
@@ -117,6 +118,40 @@ describe("the mount root", () => {
       LOADED,
     );
     expect(within(tabs).getAllByRole("link")[0].textContent).toBe("Overview");
+  });
+
+  it("leaves out the sections the host switches off; an undefined one is on (#975)", async () => {
+    serveApi();
+    const element = hostElement();
+    mount(element, {
+      shell: "tabs",
+      sections: { manage: undefined, docs: false, summoning: false },
+    });
+    const tabs = await within(rootOf(element)).findByTestId(
+      "section-tabs",
+      {},
+      LOADED,
+    );
+    expect(
+      within(tabs)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["Overview", "Queues", "Workers", "Runners", "Events"]);
+  });
+
+  it("reads each section unset or undefined as on (the live socket reads manage too)", () => {
+    const sectionsOf = (sections?: JobsMountOptions["sections"]) =>
+      mountConfig({ apiBase: "/api", basePath: "/jobs", sections }, "none")
+        .sections;
+    const all = { manage: true, docs: true, summoning: true };
+    expect(sectionsOf()).toEqual(all);
+    expect(sectionsOf({ manage: undefined, summoning: undefined })).toEqual(
+      all,
+    );
+    expect(sectionsOf({ summoning: false })).toEqual({
+      ...all,
+      summoning: false,
+    });
   });
 
   it("refuses a missing element, apiBase or basePath with a TypeError", () => {

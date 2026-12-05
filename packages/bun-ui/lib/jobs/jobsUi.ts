@@ -143,12 +143,14 @@ function websocketFromApi(api: JobsApi): JobsUiConfig["websocket"] {
 }
 
 /** Validates `sections`, defaulting each to `true`. */
-function resolveSections(value: JobsUiOptions["sections"]): JobsUiSections {
+function resolveSections(
+  value: JobsUiOptions["sections"],
+): Required<JobsUiSections> {
   if (value !== undefined && (typeof value !== "object" || value === null)) {
     throw new ConfigError("sections must be an object", { value });
   }
-  const sections: JobsUiSections = { manage: true, docs: true };
-  for (const key of ["manage", "docs"] as const) {
+  const sections = { manage: true, docs: true, summoning: true };
+  for (const key of ["manage", "docs", "summoning"] as const) {
     const flag = value?.[key];
     if (flag !== undefined && typeof flag !== "boolean") {
       throw new ConfigError(`sections.${key} must be a boolean`, {

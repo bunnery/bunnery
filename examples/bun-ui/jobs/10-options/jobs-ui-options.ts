@@ -719,24 +719,30 @@ await checkRejects(
 );
 
 /* ================================================================== */
-step("sections — manage and docs");
+step("sections — manage, docs and summoning");
 
-checkEqual("default: both", ui({ api }).config.sections, {
+checkEqual("default: all of them", ui({ api }).config.sections, {
   manage: true,
   docs: true,
+  summoning: true,
 });
 checkEqual(
   "docs only",
   ui({ api, sections: { manage: false } }).config.sections,
-  { manage: false, docs: true },
+  { manage: false, docs: true, summoning: true },
 );
 checkEqual(
   "manage only",
   ui({ api, sections: { docs: false } }).config.sections,
-  { manage: true, docs: false },
+  { manage: true, docs: false, summoning: true },
+);
+checkEqual(
+  "everything but the Summoning section",
+  ui({ api, sections: { summoning: false } }).config.sections,
+  { manage: true, docs: true, summoning: false },
 );
 await checkRejects(
-  "both off",
+  "manage and docs both off",
   () => ui({ api, sections: { manage: false, docs: false } }),
   { ...CONFIG, message: /at least one/ },
 );
