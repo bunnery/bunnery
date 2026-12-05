@@ -36,6 +36,7 @@ import { ASSETS_SUBPATH, createUiRouter, problemSender } from "../kit/serve";
 import { resolveThemeInput, themedAssets } from "../kit/theme";
 import { resolveUnauthorized } from "../kit/unauthorized";
 import { DEFAULT_DIST_DIR, DEFAULT_ENTRY, resolveAssetSource } from "./assets";
+import { resolveIdleText } from "./idleText";
 import { createShellRenderer } from "./shell";
 import { normalizeBasePath, securityStepUpUrl } from "./stepUpUrl";
 
@@ -194,6 +195,7 @@ export function createSecurityUi(
     shell: resolveShell(options.shell, fail),
     unauthorized: resolveUnauthorized(options.unauthorized, basePath, fail),
     stepUp,
+    idleText: resolveIdleText(options.idleText, fail),
   });
 
   const logger = resolveLogger(options.logger).child({

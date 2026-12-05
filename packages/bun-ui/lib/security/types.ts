@@ -10,7 +10,7 @@ import type { UiShell } from "../kit/browser/mount";
 import type { UiLayoutOptions, UiThemeInput } from "../kit/browser/shared";
 import type { UnauthorizedOptions } from "../kit/browser/unauthorized";
 import type { UiAuthorizeContext } from "../kit/serve";
-import type { SecurityUiConfig } from "./browser/config";
+import type { SecurityIdleText, SecurityUiConfig } from "./browser/config";
 
 /** What `authorize` is told about the request. */
 export type SecurityUiAuthorizeContext = UiAuthorizeContext;
@@ -76,6 +76,14 @@ export interface SecurityUiBaseOptions {
    * over the step-up handler at `endpoint`. Omitted: no step-up page.
    */
   stepUp?: SecurityUiStepUpOptions;
+  /**
+   * The idle timeout's wording: the warning's and the lock screen's headings,
+   * the tab's title while covered and the signed-out sentence, each with
+   * `{app}` (and, signed out, `{duration}`) filled in. A key left out keeps
+   * its default. Checked: non-empty strings, 120 characters at most (400 for
+   * `signedOut`), known placeholders only.
+   */
+  idleText?: SecurityIdleText;
   /** Where the bundle comes from: unset, `dist/` when present else built in memory; `true` always build; `false` require `dist/`. */
   dev?: boolean;
   /** Logger, or anything `resolveLogger` accepts. */

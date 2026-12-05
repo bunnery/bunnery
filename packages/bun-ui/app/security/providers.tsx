@@ -1,10 +1,16 @@
-/** The providers every screen reads: the query cache, the config, the client, the router, meta; and the step-up notice. */
+/**
+ * The providers every screen reads: the query cache, the config, the
+ * client, the idle guard (idle-timeout plan §9), the router, meta; and the
+ * step-up notice. The guard sits outside the router and meta, so a page
+ * loaded locked shows the lock screen and loads nothing else.
+ */
 import type { QueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { UnauthorizedRedirect } from "@kingsleyweb/bun-ui/docs/embed/unauthorized";
 import type { RouterHistory } from "../kit/routing";
 import type { SecurityUiConfig } from "../../lib/security/browser/config.ts";
 import type { SecurityClient } from "./api/client";
+import { isIdleRefusal } from "./api/client";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import {
@@ -17,6 +23,7 @@ import { StepUpNotice } from "./components/StepUpNotice";
 import { SecurityClientContext, UiConfigContext } from "./context";
 import { MetaProvider } from "./meta/MetaProvider";
 import { RouterProvider } from "./router";
+import { IdleActivityReporter, SecurityIdle } from "./session/SecurityIdle";
 
 /** Props of {@link AppProviders}. */
 export interface AppProvidersProps {
@@ -35,6 +42,8 @@ export interface AppProvidersProps {
    * `onUnauthorized`); the config's `unauthorized` redirect when absent.
    */
   unauthorized?: UnauthorizedRedirect;
+  /** Mounted in a host's page (`mountSecurityUi`): the idle lock replaces the UI only, and the host owns the address bar. Default `false`. */
+  embedded?: boolean;
 }
 
 /** See the module's description. */
@@ -45,14 +54,22 @@ export function AppProviders({
   children,
   history,
   unauthorized: given,
+  embedded = false,
 }: AppProvidersProps) {
   const unauthorized = useMemo(
     () =>
       given ?? createUnauthorizedRedirect(config.unauthorized, config.basePath),
     [given, config.unauthorized, config.basePath],
   );
+  // An idle-timeout refusal is the idle guard's to answer (it signs out
+  // first, then uses this redirect), never the sign-in redirect's at once.
   useEffect(
-    () => watchAuthFailures(queryClient, unauthorized),
+    () =>
+      watchAuthFailures(queryClient, {
+        ...unauthorized,
+        reportError: (error) =>
+          isIdleRefusal(error) ? false : unauthorized.reportError(error),
+      }),
     [queryClient, unauthorized],
   );
   return (
@@ -61,16 +78,19 @@ export function AppProviders({
         <UnauthorizedRedirectContext value={unauthorized}>
           <SecurityClientContext value={client}>
             <ToastProvider>
-              <RouterProvider
-                basePath={config.basePath}
-                history={history}
-              >
-                <MetaProvider>{children}</MetaProvider>
-              </RouterProvider>
-              <StepUpNotice
-                breakGlass={client.breakGlass}
-                onBreakGlassEnded={() => void queryClient.resetQueries()}
-              />
+              <SecurityIdle embedded={embedded}>
+                <RouterProvider
+                  basePath={config.basePath}
+                  history={history}
+                >
+                  <IdleActivityReporter />
+                  <MetaProvider>{children}</MetaProvider>
+                </RouterProvider>
+                <StepUpNotice
+                  breakGlass={client.breakGlass}
+                  onBreakGlassEnded={() => void queryClient.resetQueries()}
+                />
+              </SecurityIdle>
             </ToastProvider>
           </SecurityClientContext>
         </UnauthorizedRedirectContext>

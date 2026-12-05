@@ -36,6 +36,12 @@ export const SECURITY_SECTIONS = Object.freeze([
   },
   { id: "agents", label: "Agents", path: "/agents", needs: "agents:read" },
   { id: "alerts", label: "Alerts", path: "/alerts", needs: "alerts:read" },
+  {
+    id: "sessions",
+    label: "Sessions",
+    path: "/sessions",
+    needs: "sessions:write",
+  },
   { id: "api", label: "API reference", path: "/api", needs: null },
 ] as const satisfies readonly UiSection[]);
 

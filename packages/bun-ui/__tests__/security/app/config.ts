@@ -28,6 +28,7 @@ export function securityConfig(
     shell: "full",
     unauthorized: null,
     stepUp: null,
+    idleText: {},
     ...overrides,
   };
 }

@@ -1,0 +1,160 @@
+/*
+ * The Sessions screen (idle-timeout plan §9.4): one card, its groups read
+ * top to bottom. Colours only from tokens.css. One column on a phone; the
+ * two durations side by side, and the activity choices in three columns,
+ * from 768px.
+ */
+.sessions-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 880px;
+}
+
+.sessions-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+}
+
+.sessions-notice p {
+  flex: 1 1 320px;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.sessions-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.sessions-durations {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+
+.sessions-fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-4) 0 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.sessions-fieldset legend {
+  float: left;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+/* `float` takes the legend out of the border, so the rest follows it. */
+.sessions-fieldset legend + * {
+  clear: both;
+}
+
+.sessions-legend-hint {
+  margin-top: calc(-1 * var(--space-2));
+}
+
+.sessions-activity,
+.sessions-choices {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3) var(--space-4);
+}
+
+.sessions-radio input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.sessions-unlock {
+  max-width: 360px;
+}
+
+@media (min-width: 768px) {
+  .sessions-durations {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .sessions-activity {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .sessions-choices {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Touch-sized choices on a phone. */
+@media (pointer: coarse), (max-width: 767.98px) {
+  .sessions-activity .checkbox,
+  .sessions-choices .checkbox {
+    min-height: 44px;
+  }
+
+  .sessions-activity input,
+  .sessions-choices input {
+    width: 20px;
+    height: 20px;
+  }
+}
+
+/* ---- Loading: the form's shape ---- */
+.sessions-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-4);
+  max-width: 880px;
+}
+
+.skeleton {
+  display: block;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  animation: sessions-pulse 1.4s ease-in-out infinite;
+}
+
+.skeleton-line {
+  width: min(180px, 60%);
+  height: 0.9rem;
+}
+
+.skeleton-line--wide {
+  width: min(320px, 90%);
+}
+
+.skeleton-input {
+  width: calc(12ch + 2 * var(--space-3) + 2px);
+  max-width: 100%;
+  height: 2.25rem;
+}
+
+.skeleton-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+@keyframes sessions-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton {
+    animation: none;
+  }
+}

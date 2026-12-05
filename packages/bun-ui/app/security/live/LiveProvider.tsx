@@ -36,6 +36,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { use, useEffect, useMemo, useRef, useState } from "react";
 import type { LiveGate } from "./gate";
 import { useSecurityClient } from "../context";
+import { useIdleCovered } from "../session/idleState";
 import { useCanFn } from "../meta/hooks";
 import type {
   LiveFeed,
@@ -141,7 +142,9 @@ export function LiveProvider({ scope, children }: LiveProviderProps) {
           ],
     [scope, can, wanted],
   );
-  const disabled = options?.disabled === true || topics.length === 0;
+  // A covered page (the idle timeout) holds no stream; uncovered, a new one opens.
+  const covered = useIdleCovered();
+  const disabled = options?.disabled === true || topics.length === 0 || covered;
   const key = topics.join(",");
   // The state of the stream for `key`: a new topic set reads "connecting" until its stream says otherwise.
   const [status, setStatus] = useState<LiveStatus & { key: string }>({

@@ -21,7 +21,7 @@ export type {
   SecurityUiStepUpOptions,
   SecurityUiUrlOptions,
 } from "./types";
-export type { SecurityUiConfig } from "./browser/config";
+export type { SecurityIdleText, SecurityUiConfig } from "./browser/config";
 export { SECURITY_UI_CONFIG_ELEMENT_ID } from "./browser/config";
 export type {
   UiAlign,

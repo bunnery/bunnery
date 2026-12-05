@@ -29,6 +29,10 @@
  */
 import type { RouterHandler } from "@kingsleyweb/bun-common";
 import type { SecurityApi } from "@kingsleyweb/bun-security/control";
+import type {
+  SecurityUi,
+  SecurityUiOptions,
+} from "../../../lib/security/types";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -53,8 +57,13 @@ const CHROME_CANDIDATES = [
 /** The first Chrome that exists, if any. */
 export const chromePath = CHROME_CANDIDATES.find((path) => existsSync(path));
 
-/** A dialog: the kit's are native `<dialog>` elements. */
-export const DIALOG = "dialog[open],[role=dialog],[role=alertdialog]";
+/**
+ * An open dialog: the kit's are native `<dialog>` elements. A closed one does
+ * not count: the idle popup stays in the document closed, and the kit's
+ * Dialog stays, closed, while it fades out.
+ */
+export const DIALOG =
+  "dialog[open],[role=dialog]:not(dialog),[role=alertdialog]:not(dialog)";
 
 /** The suite's name, saying when it skips. */
 export function suiteName(name: string): string {
@@ -159,6 +168,14 @@ export interface Host {
   readonly pick: (selector: string, value: string) => Promise<void>;
   /** Evaluates `script` in the page. */
   readonly evaluate: <T>(script: string) => Promise<T>;
+  /** Moves the API's clock `ms` ahead (with `idle`). */
+  readonly advance: (ms: number) => void;
+  /** The session ids the API's `sessions.end` ended (with `idle`). */
+  readonly ended: string[];
+  /** The UI's server. */
+  readonly ui: SecurityUi;
+  /** Every view, in the order of `sizes`. */
+  readonly views: readonly Bun.WebView[];
   /** Stops everything. */
   readonly close: () => Promise<void>;
 }
@@ -192,17 +209,32 @@ export async function startHost(
     challenge?: "host" | "ui";
     /** A handler run before the API's on its requests (a test holding one back, say). */
     beforeApi?: RouterHandler;
+    /**
+     * The idle timeout (PR-IT5): operators carry a session id (the `sid`
+     * cookie, `s1` by default), the API gets the `sessions` hooks (`end`
+     * records the session; the password `right` and the code `123456`
+     * unlock) and a clock {@link Host.advance} moves.
+     */
+    idle?: boolean;
+    /** The API's two-person approvals. Default `"two-person"`. */
+    approvals?: "off" | "two-person";
+    /** More of `securityUi()`'s options: a custom `theme`, a `title`. */
+    ui?: Pick<SecurityUiOptions, "theme" | "title" | "idleText">;
+    /** Adds routes of the test's own (a host page) before the server listens. */
+    routes?: (app: BunHttpAdapter, ui: SecurityUi) => void | Promise<void>;
   } = {},
 ): Promise<Host> {
   const used = new Set<string>();
   let stepUps = 0;
   let closing = 0;
   const artefacts = mkdtempSync(join(tmpdir(), "bun-ui-sec-e2e-art-"));
+  let offset = 0;
+  const ended: string[] = [];
   const api = await memorySecurityApi({
     basePath: "/sec-api",
     owners: ["alice", "bob"],
     allowWithoutStepUp: undefined,
-    approvals: "two-person",
+    approvals: options.approvals ?? "two-person",
     authenticate: (req) => {
       const cookie = req.request.headers.get("cookie");
       const op = cookieOf(cookie, "op") ?? "alice";
@@ -211,8 +243,25 @@ export async function startHost(
       return {
         id: op,
         name: name === undefined ? op[0]!.toUpperCase() + op.slice(1) : name,
+        ...(options.idle === true
+          ? { sessionId: cookieOf(cookie, "sid") ?? "s1" }
+          : {}),
       };
     },
+    ...(options.idle === true
+      ? {
+          now: () => Date.now() + offset,
+          sessions: {
+            end: (operator) => {
+              ended.push(operator.sessionId ?? "");
+            },
+            factors: () => ["password", "totp"] as const,
+            verify: (_req, _operator, given) =>
+              (given.password === undefined || given.password === "right") &&
+              (given.code === undefined || given.code === "123456"),
+          },
+        }
+      : {}),
     stepUp: {
       verify: (req) => {
         const value = cookieOf(req.request.headers.get("cookie"), "stepped");
@@ -271,9 +320,11 @@ export async function startHost(
       stepUp: { endpoint: stepUpHandler.endpoint },
       dev: true,
       logger: noopLogger,
+      ...options.ui,
     },
     { entry: DEFAULT_ENTRY },
   );
+  await options.routes?.(app, ui);
   app.use(ui.basePath, ui.router);
   const server = await app.listen(0);
   origin = `http://127.0.0.1:${server.port}`;
@@ -326,7 +377,9 @@ export async function startHost(
       headers: {
         "content-type": "application/json",
         "x-bun-security-csrf": "1",
-        cookie: `op=${op}${stepped ? `; stepped=${crypto.randomUUID()}` : ""}`,
+        // A session of its own (with `idle`): one an earlier test's moved
+        // clock ended stays ended, whatever order the tests run in.
+        cookie: `op=${op}; sid=call-${crypto.randomUUID()}${stepped ? `; stepped=${crypto.randomUUID()}` : ""}`,
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
@@ -342,6 +395,12 @@ export async function startHost(
   return {
     origin,
     api,
+    advance: (ms) => {
+      offset += ms;
+    },
+    ended,
+    ui,
+    views,
     view: () => view,
     at: (width) => {
       const index = sizes.findIndex(([w]) => w === width);

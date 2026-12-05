@@ -4,7 +4,7 @@
  * the config, and the step-up page's URL ({@link securityStepUpUrl}) for a
  * host's browser code that links to it.
  */
-export type { SecurityUiConfig, UiTheme } from "./config";
+export type { SecurityIdleText, SecurityUiConfig, UiTheme } from "./config";
 export { SECURITY_UI_CONFIG_ELEMENT_ID } from "./config";
 export type {
   UiAlign,

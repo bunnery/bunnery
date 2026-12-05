@@ -6,13 +6,19 @@
  * refuses it) —
  * and turns every failure into this app's {@link ApiError} (except the live
  * stream's, which bun-client's `sse` reads to decide whether to reconnect).
+ *
+ * For the idle timeout (idle-timeout plan §9) it also tells the app when the
+ * API refused the session itself (`401 session_expired` or
+ * `session_locked`) on any call but the idle binding's own (`/session`), and
+ * holds every other call while the page is covered, so nothing polls behind
+ * a locked screen.
  */
 import type { Client, ClientMiddleware } from "@kingsleyweb/bun-client";
 import type { SecurityUiConfig } from "../../../lib/security/browser/config.ts";
 import type { BreakGlassStore } from "../session/breakGlass";
 import type { Routes } from "./routes.gen";
 import { createClient, NetworkError } from "@kingsleyweb/bun-client";
-import { ApiError, errorFromResponse } from "./errors";
+import { ApiError, errorFromResponse, isApiError } from "./errors";
 import { manifest } from "./routes.gen";
 
 /** The codes of a `401` that refuses the session itself: none, or ended by the idle timeout. */
@@ -20,6 +26,24 @@ const REFUSED_SESSION: ReadonlySet<string> = new Set([
   "unauthenticated",
   "session_expired",
 ]);
+
+/** The codes of a `401` that the idle timeout gave: the session ended or is locked. */
+const IDLE_REFUSALS: Readonly<Record<string, "expired" | "locked">> = {
+  session_expired: "expired",
+  session_locked: "locked",
+};
+
+/** Why the API refused a session for the idle timeout: it ended, or it is locked. */
+export type SessionRefusal = "expired" | "locked";
+
+/** Whether `error` is an idle-timeout refusal (`401 session_expired` or `session_locked`), which the idle guard answers rather than the sign-in redirect. */
+export function isIdleRefusal(error: unknown): boolean {
+  return (
+    isApiError(error) &&
+    error.status === 401 &&
+    IDLE_REFUSALS[error.code] !== undefined
+  );
+}
 
 /** The client and what it is built on. */
 export interface SecurityClient {
@@ -33,6 +57,15 @@ export interface SecurityClient {
   readonly fetch: (input: string, init?: RequestInit) => Promise<Response>;
   /** Called when the API refused the break-glass session (the layout re-renders). */
   readonly onSessionEnded: (listener: () => void) => () => void;
+  /** Called when a call other than the idle binding's own was refused for the idle timeout; the unsubscribe. */
+  readonly onSessionRefused: (
+    listener: (reason: SessionRefusal) => void,
+  ) => () => void;
+  /**
+   * Holds every call but the idle binding's own (`/session`, `/session/…`)
+   * while `held`, until released or aborted: a covered page polls nothing.
+   */
+  readonly hold: (held: boolean) => void;
 }
 
 /** Options of {@link createSecurityClient}. */
@@ -53,10 +86,49 @@ export function createSecurityClient(
   const raw =
     options.fetch ?? ((input: string, init: RequestInit) => fetch(input, init));
   const listeners = new Set<() => void>();
+  const refusals = new Set<(reason: SessionRefusal) => void>();
+  /** Resolved when the hold ends; `null` while nothing is held. */
+  let held: { promise: Promise<void>; release: () => void } | null = null;
+  /** Whether `input` is one of the idle binding's own calls. */
+  const isIdleCall = (input: string): boolean => {
+    const path = new URL(input, "http://x").pathname;
+    const base = new URL(config.apiBase, "http://x").pathname.replace(
+      /\/+$/,
+      "",
+    );
+    return path === `${base}/session` || path.startsWith(`${base}/session/`);
+  };
+  /** Waits while calls are held; rejects when `signal` aborts first. */
+  const waitForRelease = async (signal: AbortSignal | null | undefined) => {
+    // A release may hold again before this call runs: wait for each hold in turn.
+    for (let gate = held; gate !== null; gate = held) {
+      const { promise } = gate;
+      if (signal == null) {
+        await promise;
+        continue;
+      }
+      signal.throwIfAborted();
+      await new Promise<void>((resolve, reject) => {
+        const onAbort = () =>
+          reject(
+            signal.reason instanceof Error
+              ? signal.reason
+              : new DOMException("The call was aborted.", "AbortError"),
+          );
+        signal.addEventListener("abort", onAbort, { once: true });
+        void promise.then(() => {
+          signal.removeEventListener("abort", onAbort);
+          resolve();
+        });
+      });
+    }
+  };
   const send = async (
     input: string,
     init: RequestInit = {},
   ): Promise<Response> => {
+    const idleCall = isIdleCall(input);
+    if (!idleCall) await waitForRelease(init.signal);
     const headers = new Headers(init.headers);
     const method = (init.method ?? "GET").toUpperCase();
     if (MUTATIONS.has(method) && !headers.has(config.csrfHeader))
@@ -79,15 +151,18 @@ export function createSecurityClient(
         detail: cause instanceof Error ? cause.message : String(cause),
       });
     }
-    if (
-      response.status === 401 &&
-      session !== null &&
-      REFUSED_SESSION.has((await errorFromResponse(response)).code)
-    ) {
-      // The session expired or was refused: forget it. Any other 401 (a
-      // step-up, a proxy's own) says nothing about the session.
-      breakGlass.clear();
-      for (const listener of listeners) listener();
+    if (response.status === 401) {
+      const { code } = await errorFromResponse(response);
+      if (session !== null && REFUSED_SESSION.has(code)) {
+        // The session expired or was refused: forget it. Any other 401 (a
+        // step-up, a proxy's own) says nothing about the session.
+        breakGlass.clear();
+        for (const listener of listeners) listener();
+      }
+      const refusal = IDLE_REFUSALS[code];
+      if (refusal !== undefined && !idleCall) {
+        for (const listener of refusals) listener(refusal);
+      }
     }
     return response;
   };
@@ -143,6 +218,23 @@ export function createSecurityClient(
     onSessionEnded: (listener: () => void) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
+    },
+    onSessionRefused: (listener: (reason: SessionRefusal) => void) => {
+      refusals.add(listener);
+      return () => refusals.delete(listener);
+    },
+    hold: (hold: boolean) => {
+      if (hold && held === null) {
+        let release = () => {};
+        const promise = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        held = { promise, release };
+      } else if (!hold && held !== null) {
+        const { release } = held;
+        held = null;
+        release();
+      }
     },
   });
 }

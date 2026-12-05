@@ -89,6 +89,7 @@ export function allPermissions(
     "alerts:read",
     "alerts:write",
     "rules:test",
+    "sessions:write",
   ] as const;
   return Object.fromEntries(
     names.map((name) => [name, value]),
@@ -205,6 +206,8 @@ export function defaultRoutes(
   const table = options.permissions;
   return {
     "GET /meta": { body: metaFixture() },
+    // No idle timeout: the guard shows the app at once and tracks nothing.
+    "GET /session": { body: { operatorId: "op", idle: null } },
     "GET /meta/permissions": (call) => {
       const scope = call.query.get("scope") ?? "global";
       return {
