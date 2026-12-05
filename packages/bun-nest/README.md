@@ -4764,6 +4764,26 @@ export class MeController {
   (`@InjectAuth()`), and is global unless `global: false`. It never changes
   the instance's configuration. An application served by another adapter is
   refused with a `ConfigError` while it is created.
+- **`AuthModule.forRootAsync({ imports?, inject?, useFactory, global? })`** is
+  the same module over an instance built from the application's own providers:
+  `useFactory` gets what `inject` names and answers what `forRoot` takes
+  (`{ auth }` and bun-auth's options), or a promise of it. It runs once per
+  application, while Nest builds it, so better-auth is mounted just as early.
+  Each application in a process has its own instance (one per test file, say),
+  and the providers behind it, such as a database pool, are closed by Nest's
+  shutdown hooks as usual. Inject singletons: a request-scoped provider is
+  refused with a `ConfigError` at start-up.
+
+  ```ts
+  AuthModule.forRootAsync({
+    imports: [DatabaseModule],
+    inject: [Database, AuditService],
+    useFactory: (database: Database, audit: AuditService) => ({
+      auth: createAuth(database.pool, audit),   // returns betterAuth({...})
+    }),
+  })
+  ```
+
 - **`AuthGuard`** looks the session up once per request with better-auth's
   `getSession`. It answers `401` (`UnauthorizedException`) without a session,
   and `403` (`ForbiddenException`) when `@RequireRoles(...)` is on the handler
@@ -4818,7 +4838,7 @@ Any `lib/` module is importable by path too (`@kingsleyweb/bun-nest/lib/<module>
 | Decorators | `UploadedFile`, `UploadedFiles` (Nest's own) |
 | [Typed clients](#typed-clients-documents-from-controllers) | `Describe`, `DevTypesModule`, `Invalidates`, `gatewayAsyncApi`; types `DevTypesModuleOptions`, `GatewayAsyncApiOptions` |
 | [Request defence](#request-defence-securitymodule) (subpath only) | `SecurityModule`, `SecurityGuard`, `SecurityService`, `SecurityProfile`, `SkipSecurity`, `InjectSecurity`, `SecurityRefusalException`, `BUN_SECURITY`, `BUN_SECURITY_OPTIONS`, `SECURITY_PROFILE_METADATA`, `SKIP_SECURITY_METADATA`, `SECURITY_SELF_TEST_PATH`; types `SecurityModuleOptions`, `SecurityModuleAsyncOptions`, `SecurityModuleSettings`, `SecuritySource`, `SecurityProfileMetadata` |
-| [Authentication](#authentication-authmodule) (subpath only) | `AuthModule`, `AuthGuard`, `Session`, `CurrentUser`, `AllowAnonymous`, `RequireRoles`, `InjectAuth`, `AUTH`; type `AuthModuleOptions` |
+| [Authentication](#authentication-authmodule) (subpath only) | `AuthModule`, `AuthGuard`, `Session`, `CurrentUser`, `AllowAnonymous`, `RequireRoles`, `InjectAuth`, `AUTH`; types `AuthModuleOptions`, `AuthModuleAsyncOptions` |
 | [Throttling](#throttling) | `BunThrottlerModule`, `BunThrottlerGuard`, `BunThrottlerService`, `BUN_THROTTLER_OPTIONS`, `Throttle`, `SkipThrottle`, `ThrottlerException`, `throttlerMessage`, `seconds`, `minutes`, `hours`, `days`, `weeks`; types `BunThrottlerModuleOptions`, `BunThrottlerModuleConfig`, `BunThrottlerModuleAsyncOptions`, `BunThrottlerOptions`, `BunThrottlerOptionsFactory`, `BunThrottlerLimitDetail`, `BunThrottlerGetTracker`, `BunThrottlerGenerateKey`, `ThrottleDecoratorOptions`, `Resolvable` |
 | [Validation](#validation) | `StandardSchemaPipe`, `SchemaDto`, `StandardValidationPipe`, `ValidationExceptionFilter`, `StandardValidationModule`, `StandardValidationException`, `Validate`, `Validated`, `ValidBody`, `ValidQuery`, `ValidParams`, `ValidHeaders`, `ValidCookies`, `ValidSignedCookies`, `reply`, `ResponseValidationInterceptor`; types `StandardValidationPipeOptions`, `ValidateSchemas` |
 | [Validated gateways](#validated-gateways-validatemessage-emits-typedsocket) | `ValidateMessage`, `Emits`; types `TypedSocket`, `EmitsEventMap`, `EmitsSchemas` |

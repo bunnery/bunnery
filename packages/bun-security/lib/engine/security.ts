@@ -86,6 +86,7 @@ import { InFlight } from "./concurrency";
 import type { Slot } from "./concurrency";
 import { CountedState } from "./counted";
 import type { CountOutcome } from "./counted";
+import { markCounted } from "./countedDecisions";
 import type {
   ClientResolution,
   Decision,
@@ -836,6 +837,8 @@ class Run {
   crawler: CrawlerRequest | undefined;
   /** The address's offence score after this request's offences, when any added to it. */
   score: number | undefined;
+  /** Whether a limit, a counted rule of `request` or the login defences count the request. */
+  counted = false;
 
   constructor(
     /**
@@ -3014,6 +3017,9 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     }
     return then(all(counting), (results) => {
       for (const [rule, key, outcome] of results) {
+        if (event === "request" && outcome.count !== undefined) {
+          pass.run.counted = true;
+        }
         this.#tripped(rule, key, event, outcome, pass, deferred);
       }
       if (weight > 0) this.#offend(event, weight, pass, deferred);
@@ -4349,6 +4355,8 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     if (login === undefined || username === undefined || pass.flags.allowAll) {
       return undefined;
     }
+    // Its outcome is counted once the app answers (`#loginSignal`).
+    pass.run.counted = true;
     const dry = pass.dryPolicy || login.mode === "dryRun";
     return then(
       this.#login.check(
@@ -4524,6 +4532,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
           });
           continue;
         }
+        run.counted = true;
         const { result, via } = counted;
         const quota = via === "local share" ? result.limit : limit.limit;
         const usage = `${result.used} of ${quota} in ${windowText(limit.window)}${via === "local share" ? " (the local share: the shared store failed)" : ""}`;
@@ -4578,6 +4587,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
   ): { decision: Decision; resolved: ResolvedClient } {
     const decision = this.#conclude(run, subject);
     if (writes) {
+      if (run.counted) markCounted(decision);
       const concurrency = this.#internals.concurrency;
       let slot: Slot | undefined;
       if (

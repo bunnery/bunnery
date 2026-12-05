@@ -358,6 +358,34 @@ describe("installSecurity: the route stage", () => {
     expect(() => securityProfile("not a name")).toThrow(TypeError);
   });
 
+  it("says whether a limit counted the request, in either stage", async () => {
+    const off = { "per-ip": false, "per-user": false } as const;
+    const counted = async (policy: SecurityPolicy, path = "/x") => {
+      const { app } = await secured(policy);
+      let seen: boolean | undefined;
+      app.post("/:path", (req, res) => {
+        seen = requestSecurity(req)?.counted;
+        res.send("ok");
+      });
+      await app.fetch(path, { method: "POST", remoteAddress: "198.51.100.7" });
+      return seen;
+    };
+    const limit = { id: "own", limit: 5, window: "1m" } as const;
+    expect(await counted({ presets: off })).toBe(false);
+    // The default presets count it (per-ip, in the route stage).
+    expect(await counted({})).toBe(true);
+    // The early stage, and a limit that does not apply.
+    const routes = ["POST /x"];
+    const limits = [{ ...limit, routes }];
+    expect(await counted({ presets: off, limits })).toBe(true);
+    expect(await counted({ presets: off, limits }, "/y")).toBe(false);
+    // Dry run counts too.
+    expect(
+      await counted({ presets: off, limits: [{ ...limit, mode: "dryRun" }] }),
+    ).toBe(true);
+    expect(await counted({ mode: "off" })).toBe(false);
+  });
+
   it("counts route-not-found answers, never an app's own 404", async () => {
     const { app } = await secured({
       countedRules: [

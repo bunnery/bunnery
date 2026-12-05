@@ -1,9 +1,11 @@
 /**
  * The rate-limit warning (plan §8.4, Q3): once, when better-auth's own
- * limiter is on and bun-security (or a bun-common `throttle()`) also counted
- * the request. bun-auth never turns either off.
+ * limiter is on and a limit of bun-security (or a bun-common `throttle()`)
+ * also counted the request; not when bun-security only checked it
+ * (kingsloob1/bun-node#974). bun-auth never turns either off.
  */
 import type { BunRequest } from "@kingsleyweb/bun-common";
+import type { SecurityPolicy } from "@kingsleyweb/bun-security";
 import {
   BunHttpAdapter,
   createTestLogger,
@@ -14,6 +16,7 @@ import { installSecurity } from "@kingsleyweb/bun-security/http";
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { mountAuth } from "../lib";
 import { createLimiterCheck, loadRequestSecurity } from "../lib/limiter";
+import { authSignInProfiles } from "../lib/security";
 import {
   jsonPost,
   makePlainAuth,
@@ -49,13 +52,13 @@ async function appWith(rateLimit: { enabled: boolean }, withSecurity: boolean) {
   return { app, auth, events };
 }
 
-/** Two wrong sign-ins through `app`. */
+/** Two wrong sign-ins through `app`, from an address (a limit by address counts nobody without one). */
 async function twoSignIns(app: BunHttpAdapter): Promise<void> {
   for (let i = 0; i < 2; i++) {
-    await app.fetch(
-      `${ORIGIN}/api/auth/sign-in/email`,
-      jsonPost({ email: "nobody@example.test", password: PASSWORD }),
-    );
+    await app.fetch(`${ORIGIN}/api/auth/sign-in/email`, {
+      ...jsonPost({ email: "nobody@example.test", password: PASSWORD }),
+      remoteAddress: "198.51.100.7",
+    });
   }
 }
 
@@ -112,7 +115,118 @@ describe("the rate-limit warning", () => {
   });
 });
 
+/** Every preset that would count a request, off. */
+const NO_PRESETS = {
+  "per-ip": false,
+  "per-user": false,
+  not_found_per_minute: false,
+  "login.account": false,
+  "login.ip": false,
+  "login.ip-failures": false,
+  "login.ip-failures-ban": false,
+  "login.failure-rate": false,
+} as const satisfies SecurityPolicy["presets"];
+
+describe("what counts as bun-security's limit", () => {
+  /** The warnings of two sign-ins under `policy`, better-auth's limiter on, its routes marked or not. */
+  async function warningsUnder(policy: SecurityPolicy, marked = false) {
+    const { logger, events } = createTestLogger();
+    const app = new BunHttpAdapter(0, { logger });
+    const auth = makePlainAuth({ rateLimit: ON });
+    const signIn = authSignInProfiles(auth);
+    await installSecurity(
+      app,
+      createSecurity<BunRequest>({
+        policy,
+        secret: "a-test-secret-of-at-least-thirty-two-bytes",
+        logger: () => {},
+        identify: marked ? signIn.identify : undefined,
+      }),
+      { logger: () => {} },
+    );
+    if (marked) app.use(signIn.router);
+    mountAuth(app, auth);
+    await twoSignIns(app);
+    return limitWarnings(events);
+  }
+
+  it("nothing, with its presets off and only lists in use (#974)", async () => {
+    expect(
+      await warningsUnder({
+        presets: NO_PRESETS,
+        lists: [{ ip: "203.0.113.9", action: "block" }],
+      }),
+    ).toEqual([]);
+  });
+
+  it("not a limit of other routes, nor one on better-auth's", async () => {
+    const limits = (path: string) => ({
+      presets: NO_PRESETS,
+      limits: [{ id: "own", limit: 100, window: "1m", routes: [path] }],
+    });
+    expect(await warningsUnder(limits("POST /orders"))).toEqual([]);
+    expect(await warningsUnder(limits("POST /api/auth/*"))).toEqual([
+      "rate-limit",
+    ]);
+  });
+
+  it("a preset, and a counted rule of the request", async () => {
+    expect(
+      await warningsUnder({ presets: { ...NO_PRESETS, "per-ip": true } }),
+    ).toEqual(["rate-limit"]);
+    expect(
+      await warningsUnder({
+        presets: NO_PRESETS,
+        countedRules: [
+          {
+            id: "flood",
+            event: "request",
+            threshold: 1000,
+            window: "1m",
+            duration: "1h",
+          },
+        ],
+      }),
+    ).toEqual(["rate-limit"]);
+  });
+
+  it("the sign-in profiles: a profile's preset, and the login defences alone", async () => {
+    expect(
+      await warningsUnder(
+        {
+          presets: { ...NO_PRESETS, "login.ip": true },
+          profiles: { login: { mode: "off" } },
+        },
+        true,
+      ),
+    ).toEqual(["rate-limit"]);
+    expect(await warningsUnder({ presets: NO_PRESETS }, true)).toEqual([
+      "rate-limit",
+    ]);
+    // The control: marked, with neither a limit nor the login defences.
+    expect(
+      await warningsUnder(
+        { presets: NO_PRESETS, profiles: { login: { mode: "off" } } },
+        true,
+      ),
+    ).toEqual([]);
+  });
+});
+
 describe("createLimiterCheck", () => {
+  it("takes bun-security's word that it did not count, and warns when an older one does not say", async () => {
+    const answer = (seen: { counted?: boolean } | undefined) =>
+      createLimiterCheck(
+        makePlainAuth({ rateLimit: ON }),
+        () => () => seen,
+      ).check(new Request(`${ORIGIN}/x`));
+    expect(await answer(undefined)).toBeUndefined();
+    expect(await answer({ counted: false })).toBeUndefined();
+    expect(await answer({ counted: true })).toBe("bun-security");
+    // @kingsleyweb/bun-security 3.4.0 has no `counted`.
+    expect(await answer({})).toBe("bun-security");
+  });
+
   it("finds bun-security's requestSecurity where the default loader looks", () => {
     expect(typeof loadRequestSecurity()).toBe("function");
   });

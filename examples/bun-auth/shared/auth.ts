@@ -34,12 +34,17 @@ export function sharedOptions(database: BetterAuthOptions["database"]) {
   } satisfies BetterAuthOptions;
 }
 
-/** A better-auth instance with the admin plugin on a fresh memory database. */
-export function makeAuth() {
+/** A better-auth instance with the admin plugin, on a fresh memory database unless one is given. */
+export function makeAuth(
+  database: BetterAuthOptions["database"] = memoryAdapter({
+    user: [],
+    session: [],
+    account: [],
+    verification: [],
+  }),
+) {
   return betterAuth({
-    ...sharedOptions(
-      memoryAdapter({ user: [], session: [], account: [], verification: [] }),
-    ),
+    ...sharedOptions(database),
     plugins: [admin()],
   });
 }

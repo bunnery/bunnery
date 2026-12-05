@@ -12,11 +12,19 @@ import { createRequire } from "node:module";
 import { getThrottleResults } from "@kingsleyweb/bun-common/lib/throttle";
 import type { AuthInstance } from "./types";
 
-/** The bun-security entry whose `requestSecurity()` says it saw a request. */
+/** The bun-security entry whose `requestSecurity()` says whether it counted a request. */
 export const SECURITY_ENTRY = "@kingsleyweb/bun-security/http";
 
-/** What bun-auth uses of bun-security: whether it saw a request. */
-export type RequestSecurityProbe = (request: Request) => unknown;
+/**
+ * What bun-auth uses of bun-security: whether a limit of its own counted a
+ * request, `undefined` for one it has not seen.
+ */
+export type RequestSecurityProbe = (request: Request) =>
+  | {
+      /** Whether a limit counted it; absent in 3.4.0 and older, which do not say. */
+      readonly counted?: boolean;
+    }
+  | undefined;
 
 /** Loads bun-security's `requestSecurity`, or answers `undefined` when it is not installed. */
 export type SecurityLoader = () => RequestSecurityProbe | undefined;
@@ -71,10 +79,11 @@ export function createLimiterCheck(
         return "a bun-common throttle()";
       }
       if (probe === undefined) probe = load() ?? null;
-      if (probe !== null && probe(request) !== undefined) {
-        return "bun-security";
-      }
-      return undefined;
+      const seen = probe?.(request);
+      // A bun-security that does not say whether it counted (3.4.0) may have.
+      return seen === undefined || seen.counted === false
+        ? undefined
+        : "bun-security";
     },
     done() {
       finished = true;
