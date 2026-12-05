@@ -160,6 +160,7 @@ describe("DOM isolation between test files", () => {
       "docs/app/register-dom.ts",
       "harness/dom.ts",
       "jobs/app/register-dom.ts",
+      "kit/app/register-dom.ts",
       "security/app/register-dom.ts",
     ]);
     expect(
