@@ -2783,7 +2783,7 @@ Raise the platform's grace where it can be raised (Fly's `kill_timeout`,
 Railway's `RAILWAY_DEPLOYMENT_DRAINING_SECONDS`): a short grace against a long
 job means the job runs twice.
 
-#### Closing something else last: `beforeExit`
+### Closing something else last: `beforeExit`
 
 For what must close after the workers and before the process goes, an application
 around them, say. `exit: false` would lose the backstop for that close; this keeps it.

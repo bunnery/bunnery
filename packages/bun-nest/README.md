@@ -2729,8 +2729,8 @@ Compared with Nest 12.2.0's own pipe (`@Body({ schema })` and the global
   global `StandardValidationPipe` skips it, as Nest's does by default).
 - **Keyed parameters.** Ours prefix the issue's path with the parameter's
   key; Nest's do not. For `@Query("page")` and `z.coerce.number().min(1)`,
-  `?page=0` answers Nest's `message: ["Too small: expected number to be
-  >=1"]` and ours `message: ["page: Too small: expected number to be >=1"]`
+  `?page=0` answers Nest's `message: ["Too small: expected number to be >=1"]`
+  and ours `message: ["page: Too small: expected number to be >=1"]`
   (the filter's issue: `{ target: "query", path: "page", … }`). For the
   whole query (`@Query()` and `z.object({ page })`) both give `page: Too
   small: …`.
