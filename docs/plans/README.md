@@ -245,6 +245,9 @@ blindly.
     a shared SQL module, schema sync, encryption, conformance.
   - [`ui.md`](bun-security/ui.md) — bun-ui's `/security`, pagination, live
     updates, the analytics page.
+  - [`idle-timeout.md`](bun-security/idle-timeout.md) — signing out or locking
+    an inactive admin (#977); planned 2026-12-05, not built. Evidence:
+    [`bun-security/evidence/idle-timeout/`](bun-security/evidence/idle-timeout/README.md).
   - Evidence: [`bun-security/evidence/`](bun-security/evidence/README.md) —
     on Bun 1.4.4-canary.1+11c367163, behaviour only: what `requestIP()`
     reports (IPv4-mapped addresses on a default listener), how Bun

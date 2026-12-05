@@ -1,0 +1,20 @@
+--- better-auth's rate limiter off
+a right code, signed in: 200 | new session: false | cookies set: 0
+the same code again: 200
+30 wrong codes: {"401":30} | then a right one: 200
+10 wrong codes through auth.api: {"INVALID_CODE":10} | right: ok
+auth.api.verifyPassword right: {"status":true} | wrong: INVALID_PASSWORD | new session: false
+--- better-auth's rate limiter on
+a right code, signed in: 200 | new session: false | cookies set: 0
+the same code again: 200
+30 wrong codes: {"429":30} | then a right one: 429
+10 wrong codes through auth.api: {"INVALID_CODE":10} | right: ok
+auth.api.verifyPassword right: {"status":true} | wrong: INVALID_PASSWORD | new session: false
+--- ending a session by its id (cookie cache on)
+found by id: true
+rows left: 0 | getSession still answers: true
+then POST /sign-out with the old cookie: 200 | cookies cleared: better-auth.session_token, better-auth.session_data, better-auth.session_data, better-auth.dont_remember
+getSession with what is left: false
+--- renewing the browser's cookie
+in process, as authOperator reads it: a session and no response to carry a cookie: true
+GET /api/auth/get-session sets the cookie again: Max-Age=60

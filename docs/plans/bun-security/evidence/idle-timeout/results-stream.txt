@@ -1,0 +1,2 @@
+stream opened: 200 | after the session ended, GET /meta: 401
+70 s later, stream ended: false | the new ban arrived on it: true

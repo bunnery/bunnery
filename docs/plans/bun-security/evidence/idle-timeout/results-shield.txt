@@ -1,0 +1,5 @@
+before   {"uncontrolled":"draft one","controlled":"draft two","select":"b","scroll":300,"rows":1,"dialogOpen":true,"modal":true,"closeFired":false}
+locked   an address in the page: false | inputs in the page: 0
+put back {"uncontrolled":"draft one","controlled":"draft two","select":"b","scroll":0,"rows":2,"dialogOpen":true,"modal":false,"closeFired":false}
+repaired {"uncontrolled":"draft one","controlled":"draft two","select":"b","scroll":300,"rows":2,"dialogOpen":true,"modal":true,"closeFired":false}
+React still drives it: typed after
