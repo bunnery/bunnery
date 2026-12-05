@@ -220,10 +220,11 @@ limits: [
   algorithm stay the same.
 
 Local counts live in the engine's `throttleStore`: by default a memory store
-of its own, bounded by `maxKeys` (100,000). With a shared store (`store`,
-[below](#shared-state-across-processes)) limits count there by default; with
-an asynchronous store, `evaluate()` returns a promise. The engine counts
-through the throttle's `count()` and `peekCount()` (by key, no request).
+of its own, bounded by `maxKeys` (100,000). With a shared store (`store`, see
+[Shared state across processes](#shared-state-across-processes)) limits count
+there by default; with an asynchronous store, `evaluate()` returns a promise.
+The engine counts through the throttle's `count()` and `peekCount()` (by key,
+no request).
 
 ## Counted rules
 
@@ -277,24 +278,24 @@ app.get("/me", (req, res) => res.json({ tags: requestSecurity(req)?.decision?.ta
 ```
 
 `installSecurity(app, security, options)` puts the engine on the adapter in
-three places (plan §3.3):
+three places:
 
 - **The early stage**, on the adapter's before-read hook, runs before the
-  request is read: the in-flight limits, client identity, the lists'
-  address entries, bans of an address or a range, the request's shape (L6),
-  honeypot routes (L8), and the limits and counted rules keyed on the
-  address alone. A refused request is answered before its body, cookies or query
-  are parsed, as `withSecurity` answers one (`renderBlock`, `drop`,
-  `failClosedOnEngineError` work the same).
+  request is read: the in-flight limits, client identity, the lists' address
+  entries, bans of an address or a range, the request's shape, honeypot
+  routes, and the limits and counted rules keyed on the address alone. A
+  refused request is answered before its body, cookies or query are parsed, as
+  `withSecurity` answers one (`renderBlock`, `drop`, `failClosedOnEngineError`
+  work the same).
 - **The route stage**, a middleware the install registers, runs once the
   request is read: it finds the route the request will reach (its pattern,
-  `"GET /users/:id"`, and its `securityProfile()`), asks `identify(req)`
-  who is calling, and evaluates the rules keyed on the caller (`user`,
-  `session`, `tenant`, `apiKey`) or the route (`route`), the rules on a
-  route pattern with a parameter, the lists' user and API-key entries, bans
-  naming the caller, and canary credentials (L8); then the CSRF check. Each rule counts in exactly one stage
-  (`evaluate(facts, { stage: "early" | "route" })`), so a request is
-  counted once, and an event both stages see (`request`,
+  `"GET /users/:id"`, and its `securityProfile()`), asks `identify(req)` who
+  is calling, and evaluates the rules keyed on the caller (`user`, `session`,
+  `tenant`, `apiKey`) or the route (`route`), the rules on a route pattern
+  with a parameter, the lists' user and API-key entries, bans naming the
+  caller, and canary credentials; then the CSRF check. Each rule counts in
+  exactly one stage (`evaluate(facts, { stage: "early" | "route" })`), so a
+  request is counted once, and an event both stages see (`request`,
   `route.notFound`, `server.error`) adds its offence weight to the ladder
   once.
 - **The response stage**, on the adapter's before-write hook, sees every
@@ -323,12 +324,14 @@ on a sign-in). A request under its limits leaves no hit on the decision, so
 
 `securityProfile(name, options)` marks a route: the name, for the app
 (`requestSecurity(req).profile`) and for the presets and counters a profile
-selects (the sign-in, code and reset defences, [below](#sensitive-endpoints)),
-and its per-route options (`crossSite: true`, a webhook or OAuth callback
-the CSRF check does not refuse). `securityMiddleware(security, { router })`
-is the route stage alone, for a router the install does not cover: it
-evaluates every stage at once, takes no in-flight slot, and counts as
-route-not-found only a not-found answer sent on the response.
+selects (the sign-in, code and reset defences, see
+[Sensitive endpoints](#sensitive-endpoints)), and its per-route options
+(`crossSite: true`, a webhook or OAuth callback the CSRF check does not
+refuse).
+`securityMiddleware(security, { router })` is the route stage alone, for a
+router the install does not cover: it evaluates every stage at once, takes no
+in-flight slot, and counts as route-not-found only a not-found answer sent on
+the response.
 
 ### Security headers, CSRF and scrubbing
 
@@ -416,7 +419,8 @@ security.bans(); // the bans in force
 - At most `bans.maxActive` (100,000) are held: past it, a new automatic ban of
   an address is widened to its `/24` or `/48` and a `bans.aggregated` warning
   raised. Manual bans are never dropped. Bans are shared across processes
-  through a shared store ([below](#shared-state-across-processes)).
+  through a shared store (see
+  [Shared state across processes](#shared-state-across-processes)).
 
 ### The offence score and the ladder
 
@@ -430,9 +434,10 @@ ladder: {
 },
 ```
 
-- **Weights** are per event (an engine event, an L8 event or your own
-  `signal()`), merged over the defaults above; any other event weighs 0, so a
-  `429` alone never bans. A counted rule's trip adds its `weight` (1).
+- **Weights** are per event (an engine event, a deception event such as
+  `honeypot.hit`, or your own `signal()`), merged over the defaults above; any
+  other event weighs 0, so a `429` alone never bans. A counted rule's trip
+  adds its `weight` (1).
 - A `challenge` step lasts 15 minutes unless it says otherwise; a `ban` step
   lasts `base × factor^(n-1)` (1 h, 6 h, 36 h, …, `maxBan` 30 days), n being
   the address's bans within `memory` (7 days), and starts the score again.
@@ -472,8 +477,7 @@ checks off, `mode: "dryRun"` logs them.
 
 ## Request rules
 
-Rules are data: a condition over the request and what to do when it holds
-(layers.md L7).
+Rules are data: a condition over the request and what to do when it holds.
 
 ```ts
 requestRules: {
@@ -732,8 +736,8 @@ botSignals: { challengeAt: 2, browserPaths: ["/app/**"], weights: { headlessUser
 ## IP intelligence
 
 Country, ASN and classes such as `tor` and `hosting` for the policy's
-`country` and `asn` list entries, its `country`, `asn` and `class`
-conditions, and `botSignals.classes` (layers.md L5):
+`country` and `asn` list entries, its `country`, `asn` and `class` conditions,
+and `botSignals.classes`:
 
 ```ts
 import {
@@ -798,8 +802,8 @@ const security = createSecurity({
 A search engine's crawler looks like a scanner at the edge: it walks every
 link it has ever seen (many are dead), comes from a cloud's address space,
 sends no browser headers, cannot solve a challenge. So the engine gives
-**verified** crawlers an allowance (layers.md L3.2), on by default for
-Google, Bing, Apple and DuckDuckGo, for `GET` and `HEAD` on every path:
+**verified** crawlers an allowance, on by default for Google, Bing, Apple and
+DuckDuckGo, for `GET` and `HEAD` on every path:
 
 - **Verification, never a header.** A request whose `User-Agent` carries a
   crawler's token (`Googlebot`, `bingbot`, `Applebot`, `DuckDuckBot`) is a
@@ -815,7 +819,7 @@ Google, Bing, Apple and DuckDuckGo, for `GET` and `HEAD` on every path:
   lookup takes over `verifyTimeoutMs` (500 ms) or fails is an ordinary
   client for that request.
 - **What the allowance lifts** (`exempt`, every one by default):
-  `notFound` (L14's not-found answers are not counted), `probeRules` (the
+  `notFound` (its route-not-found answers are not counted), `probeRules` (the
   managed probe set logs `crawler.probe` instead), `honeypots` (answered as
   usual, no score: `crawler.honeypot`), `botSignals`, `challenges` (never
   challenged), `hostingClass`, `geo` (country and ASN *block* entries; IP
@@ -854,8 +858,8 @@ AI and LLM crawlers are not in the registry's default set: add them as
 ## API keys
 
 bun-security watches the API keys your service issues; it never issues or
-stores them (layers.md L12). Tell it the key's **id** (never the key) in
-`identify()`: `{ apiKey: "key_123", apiKeyPlan: "pro", apiKeyMaxAddresses: 50 }`.
+stores them. Tell it the key's **id** (never the key) in `identify()`:
+`{ apiKey: "key_123", apiKeyPlan: "pro", apiKeyMaxAddresses: 50 }`.
 
 - **Keyed by HMAC.** Everything the engine keeps about a key (limits, bans,
   counts, the shared store, a decision's `subject.apiKey`) is keyed by
@@ -968,12 +972,12 @@ The login defences (`profiles.login`, on by default on routes marked
 `login`; `false` turns them off):
 
 - **Per attempted username**: after 5 failures in 15 minutes each attempt
-  waits 1 s, then 2 s (`maxDelay`, §0.1's 2 s bound), whatever its outcome;
-  at 10 a challenge (the challenge flow's, a pass with a clearance; `429`
-  without a flow); at 20 a soft lock for 15 minutes (`429`, clearance or
-  not), which refuses the username from every device without a valid
-  **device cookie** for it, so the owner's known device keeps signing in.
-  `security.unlock(username)` lifts it.
+  waits 1 s, then 2 s (`maxDelay`; no delay holds a request longer than 2 s),
+  whatever its outcome; at 10 a challenge (the challenge flow's, a pass with a
+  clearance; `429` without a flow); at 20 a soft lock for 15 minutes (`429`,
+  clearance or not), which refuses the username from every device without a
+  valid **device cookie** for it, so the owner's known device keeps signing
+  in. `security.unlock(username)` lifts it.
 - **Device cookies**: a success issues a signed `__Host-bun-security-device`
   cookie (a year); requests carrying one for the username count their
   failures apart. `installSecurity` and `withSecurity` set it;
@@ -1025,7 +1029,8 @@ failures (`400`, `401`, `403`, `404`, `409`, `422`) one `401` problem
 ("Login failed") and holds every answer to at least 300 ms, so neither the
 status, the body nor the time tells a missing account from a wrong password.
 
-**Identifier checks**, where data is created (`security.check()`, D24):
+**Identifier checks**, where data is created (`security.check()`), not only on
+routes:
 
 ```ts
 await security.check(facts, "email", email); // in the code that creates the account or invite
@@ -1118,8 +1123,7 @@ the new one is refused.
 ## A policy from a file or a store
 
 `createSecurity`'s `policy` can name a policy kept in a security store
-(`./store`) instead of holding one, and the engine follows it as it changes
-(storage.md §6 in the plan):
+(`./store`) instead of holding one, and the engine follows it as it changes:
 
 ```ts
 import { createSecurity } from "@kingsleyweb/bun-security";
@@ -1177,6 +1181,7 @@ const { changes, head } = await store.changesSince(0n, 100);
 | `memoryStore()` | no | one | pushed | tests, examples, one process |
 | `sqliteStore({ path })` | yes | several on one host (WAL) | polled | bun-sql's SQLite dialect; `syncSchema` on connect or by call; a `codec` encodes every body at rest ([sealing secrets](#sealing-secrets-at-rest)) |
 | `postgresStore({ url })` | yes | several, on several hosts | pushed (`LISTEN`/`NOTIFY`; polled while `LISTEN` cannot be set up) | bun-sql's Postgres dialect; writers take a per-store advisory lock so the change sequence commits in order and no reader skips a change; ids listed by code point whatever the database's locale; `syncSchema` and `codec` as SQLite's |
+| `policyFile(path)` | the file | one | pushed (file watching) | read-only: one policy, every write refused |
 
 **3.4.0 alters the audit table on first open.** The audit gained a
 `real_actor` column (the id of whoever acted on an operator's behalf, for
@@ -1190,7 +1195,6 @@ processes opening at once alter it once (on Postgres they take an advisory
 lock; a column or index another added counts as done), the audit's verify
 passes throughout (a row not filled yet is skipped by the column check),
 and the store logs one `info` line when it alters the table.
-| `policyFile(path)` | the file | one | pushed (file watching) | read-only: one policy, every write refused |
 
 - **Optimistic concurrency.** Every `put` names the revision it read (`null`:
   it must not exist yet); a stale one answers `{ ok: false, conflict }` with
@@ -1332,11 +1336,10 @@ const security = createSecurity({
 
 ## The control plane's management API
 
-`./control` is the control plane (control-plane.md in the plan): services,
-groups and sibling-service identities, a policy per scope with drafts,
-published versions and inheritance, signed bundles per service, approvals
-and roles. It runs on an admin listener, never on a protected service's
-public one.
+`./control` is the control plane: services, groups and sibling-service
+identities, a policy per scope with drafts, published versions and
+inheritance, signed bundles per service, approvals and roles. It runs on an
+admin listener, never on a protected service's public one.
 
 ```ts
 import {
@@ -1564,7 +1567,7 @@ and after or the policy's diff).
 - **Retention** is the host's scheduled job, never a route:
   `api.purgeAudit({ before })` deletes entries older than `before`, only up
   to the latest checkpoint older than it, so the oldest kept entry stays
-  anchored, and records the purge. The plan keeps 400 days.
+  anchored, and records the purge. 400 days (a year and a margin) is a sensible retention.
 
 ### Break-glass
 
@@ -1595,9 +1598,9 @@ at error level. A login whose audit entry cannot be written is refused.
 
 ### Agents: the control plane on other hosts
 
-A service on another host (topologies b and c) runs an **agent** that keeps
-its engine on the control plane's signed bundle and signed bans. The
-control plane serves them with `agents` set:
+A service on another host runs an **agent** that keeps its engine on the
+control plane's signed bundle and signed bans. The control plane serves them
+with `agents` set:
 
 ```ts
 const api = createSecurityApi({
@@ -1630,8 +1633,8 @@ const agent = connectAgent({
 await agent.ready; // the last known good is in, before the control plane is asked
 ```
 
-- **Signed both ways.** Every request is signed with the agent's key (P4's
-  envelope: `x-bun-security-agent`, `x-bun-security-signature`), within
+- **Signed both ways.** Every request is signed with the agent's key (in the
+  `x-bun-security-agent` and `x-bun-security-signature` headers), within
   ±60 s, each signature once (its nonce claimed in the store), and bound to
   its route (a bodyless request's id starts with the route's tag, a body
   carries `route`). Every answer is signed with the same key, and the agent
@@ -1684,13 +1687,13 @@ await agent.ready; // the last known good is in, before the control plane is ask
   kept 30 days (`bans.autoRetention`, `false` to keep them), then purged by
   an hourly pass, the count audited (`bans.purge`); `api.purgeAutoBans()`
   runs it now. `banReports: false` turns reporting off.
-- **Events**: given CP1's ring and recorder (`events: { ring, recorder }`),
-  the agent posts a batch a second (or at 500 events) to `/agent/events`,
-  gzip, signed like every request, flushing the recorder's open minute too;
-  with `agents` set the control plane serves that route on the agents' own
-  keys (leave `agentEvents` out). A batch it could not deliver is retried
-  with its id; past 60 batches or 8 MiB the oldest is dropped and counted
-  (`events.dropped`, `{ reason: "agent-queue" }`).
+- **Events**: given `./analytics`' event ring and recorder
+  (`events: { ring, recorder }`), the agent posts a batch a second (or at 500 events) to
+  `/agent/events`, gzip, signed like every request, flushing the recorder's
+  open minute too; with `agents` set the control plane serves that route on
+  the agents' own keys (leave `agentEvents` out). A batch it could not deliver
+  is retried with its id; past 60 batches or 8 MiB the oldest is dropped and
+  counted (`events.dropped`, `{ reason: "agent-queue" }`).
 - **Heartbeats** every 30 s say what the agent enforces; `GET /agents`
   shows each agent `ok`, `late` (3 missed), `offline` (10 missed),
   `signature-failing`, `revoked` or `never-seen`. A heartbeat also carries
@@ -1885,9 +1888,8 @@ const decision = await security.evaluate(facts);
 const { decision: same, client, steps } = await security.explain(facts);
 ```
 
-`evaluate()` is synchronous while every store in play is (the default
-memory store is); a promise otherwise. `explain()` is the same decision with
-no state written (limits are read with the throttle's `peekCount()`, and layer L1
-as for a tracked request), plus how the client was resolved and every check
-made. `onDecision(decision, facts)` sees every
-`evaluate()` decision.
+`evaluate()` is synchronous while every store in play is (the default memory
+store is); a promise otherwise. `explain()` is the same decision with no state
+written (limits are read with the throttle's `peekCount()`, and the connection
+limits as for a tracked request), plus how the client was resolved and every
+check made. `onDecision(decision, facts)` sees every `evaluate()` decision.

@@ -8,7 +8,7 @@
  */
 import { afterEach, describe, expect, it } from "bun:test";
 import { ConfigError } from "@kingsleyweb/bun-common";
-import { createSecurity } from "../../lib/index";
+import { createSecurity, PRESETS } from "../../lib/index";
 import type {
   CountedRule,
   Decision,
@@ -128,6 +128,99 @@ describe("where a limit counts", () => {
       ConfigError,
     );
     expect(security.policy.source).toEqual({});
+  });
+
+  it("names the policy's state.mode, not a preset's rule, when that setting needs the missing store", () => {
+    const policyMessage =
+      /the policy's state\.mode is "(shared|hybrid)".*no store.*state\.mode to "local"/;
+    const message = (run: () => unknown): string => {
+      try {
+        run();
+      } catch (error) {
+        expect(error).toBeInstanceOf(ConfigError);
+        return (error as Error).message;
+      }
+      throw new Error("expected a ConfigError");
+    };
+    // The policy's own setting, with only the presets: it is named, and no
+    // preset's rule (login.ip-failures was named before).
+    const shared = message(() =>
+      createSecurity({ policy: { state: { mode: "shared" } }, logger: quiet }),
+    );
+    expect(shared).toMatch(policyMessage);
+    expect(shared).toContain('"shared"');
+    expect(shared).not.toContain("login.");
+    // With every preset off, the verified crawlers' built-in limit was named.
+    const off = Object.fromEntries(
+      Object.keys(PRESETS).map((id) => [id, false]),
+    );
+    const crawlerOnly = message(() =>
+      createSecurity({
+        policy: { state: { mode: "shared" }, presets: off },
+        logger: quiet,
+      }),
+    );
+    expect(crawlerOnly).toMatch(policyMessage);
+    expect(crawlerOnly).not.toContain('limit "crawler"');
+    // "hybrid" too, through a limit.
+    const hybrid = message(() =>
+      createSecurity({
+        policy: {
+          state: { mode: "hybrid" },
+          limits: [{ id: "x", limit: 1, window: "1m" }],
+        },
+        logger: quiet,
+      }),
+    );
+    expect(hybrid).toMatch(policyMessage);
+    expect(hybrid).toContain('"hybrid"');
+    // load() refuses it the same way, and keeps the policy in force.
+    const security = createSecurity({ policy: {}, logger: quiet });
+    expect(message(() => security.load({ state: { mode: "shared" } }))).toMatch(
+      policyMessage,
+    );
+    expect(security.policy.source).toEqual({});
+    // Negative controls: a rule or a limit that asks for the shared store
+    // itself, under no policy-wide state, is still the one named.
+    const rule = message(() =>
+      createSecurity({
+        policy: {
+          countedRules: [
+            {
+              id: "c",
+              event: "request",
+              threshold: 1,
+              window: "1m",
+              duration: "1h",
+              state: "shared",
+            },
+          ],
+        },
+        logger: quiet,
+      }),
+    );
+    expect(rule).toContain('counted rule "c"');
+    expect(rule).not.toMatch(policyMessage);
+    const limit = message(() =>
+      createSecurity({
+        policy: limitPolicy(5, { state: "shared" }),
+        logger: quiet,
+      }),
+    );
+    expect(limit).toContain('limit "per-ip"');
+    expect(limit).not.toMatch(policyMessage);
+    // A shared state.mode that nothing counts under (every preset and the
+    // verified crawlers' limit off) still starts, as before.
+    expect(() =>
+      createSecurity({
+        policy: {
+          state: { mode: "shared" },
+          presets: off,
+          crawlers: { mode: "off" },
+        },
+        logger: quiet,
+      }).close(),
+    ).not.toThrow();
   });
 });
 
