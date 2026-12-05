@@ -1,0 +1,132 @@
+---
+title: Test a security rule without blocking anyone
+navTitle: Dry run
+description: Run a new bun-security rule in dry run first. It records what it would have refused and refuses nobody, and explain() says why a request was decided as it was.
+---
+
+A new rule can be wrong. It might match your best customers, or your own monitoring. Dry run lets you find out without harm: the rule decides every request as usual, writes down what it would have done, and lets the request through anyway. In this guide you run a block in dry run, and ask bun-security to explain its decision.
+
+Think of a new referee who watches a match from the stand first. They note every foul they would have called, and the players never hear the whistle.
+
+## When you need it
+
+Use dry run for any new rule on a live server, and above all for one that could match many visitors: a wide range, a country, or a pattern in a path.
+
+You do not need it on your own computer while you write a rule. There, a mistake harms nobody.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir dry-run-app
+cd dry-run-app
+bun init -y
+bun add @kingsleyweb/bun-security
+```
+
+## 2. Ask the guard directly
+
+You do not need a server to see a decision. Create `check.ts`. It asks bun-security what it makes of one request:
+
+```ts title="check.ts" from="examples/docs/security/dry-run/check.ts"
+import { createSecurity, requestFacts } from "@kingsleyweb/bun-security";
+
+const security = createSecurity({
+  policy: {
+    mode: "dryRun",
+    lists: [{ ip: "203.0.113.0/24", action: "block" }],
+  },
+});
+
+// What the guard reads from a request from 203.0.113.5.
+const facts = requestFacts(new Request("http://localhost/"), {
+  peer: "203.0.113.5",
+});
+
+const decision = await security.evaluate(facts);
+console.log(`Action: ${decision.action}`);
+for (const hit of decision.hits) {
+  console.log(`${hit.rule} would have: ${hit.wouldHaveBeen}`);
+}
+
+const { steps } = await security.explain(facts);
+for (const step of steps) {
+  console.log(`${step.check}: ${step.outcome}`);
+}
+```
+
+- **`mode: "dryRun"`** puts the whole policy in dry run.
+- **`requestFacts`** turns a request into the facts bun-security reads. `peer` is the address the request came from. Inside a server, `withSecurity` does this for every request.
+- **`security.evaluate(facts)`** decides, as it would on your server.
+- **`security.explain(facts)`** decides again, and lists every check it made on the way. It counts nothing, so you can call it as often as you like.
+
+Run it:
+
+```sh title="Terminal"
+bun check.ts
+```
+
+```text title="You should see"
+Action: log
+ip:203.0.113.0/24 would have: block
+client: the client is 203.0.113.5 (socket)
+list: matched ip:203.0.113.0/24 → block: would have decided (dry run)
+concurrency: 0 of 64 in flight for this address
+limit: not counted: the request has no user key
+limit: 2 of 600 in 1m
+```
+
+The action is `log`: the request goes through, and the decision is recorded. The hit says the block entry would have blocked it. Then `explain` lists its checks in order:
+
+- **`client`**: who the visitor is, and how bun-security knows. `socket` means the address the connection came from.
+- **`list`**: the entry that matched, and what it would have done.
+- **`concurrency`** and **`limit`**: the built-in limits every request is counted against, such as 600 requests a minute from one address.
+
+## 3. Watch it on your server
+
+On a server, you want each would-be refusal in your logs. `onDecision` sees every decision. This server puts only the block entry in dry run, with `mode` on the entry, and logs what it would have done:
+
+```ts title="server.ts" from="examples/docs/security/dry-run/server.ts"
+import { createSecurity } from "@kingsleyweb/bun-security";
+import { withSecurity } from "@kingsleyweb/bun-security/serve";
+
+const security = createSecurity({
+  policy: {
+    lists: [
+      {
+        ip: "203.0.113.0/24",
+        action: "block",
+        mode: "dryRun",
+      },
+    ],
+  },
+  onDecision: (decision) => {
+    for (const hit of decision.hits) {
+      if (hit.wouldHaveBeen) {
+        const who = decision.subject.ip;
+        console.log(`Would ${hit.wouldHaveBeen} ${who}`);
+      }
+    }
+  },
+});
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, () => new Response("Hi!\n"), {
+    trustProxy: "loopback",
+  }),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+A visitor from `203.0.113.9` gets their page, and your terminal prints `Would block 203.0.113.9`.
+
+Leave a rule in dry run for a day or a week, read what it would have done, then delete `mode: "dryRun"` to enforce it.
+
+## What can run in dry run
+
+Every part of a policy takes a `mode`: `"enforce"` (the default), `"dryRun"` or `"off"`. That covers the whole policy, one list entry, one limit, one request rule, and the sign-in defences. A rule in dry run still counts, so a limit in dry run tells you who would have been refused, and when.
+
+## Next
+
+Bans and counts live in one server's memory. [Share rate limits and bans between servers](/security/shared-state/) keeps them in step across every copy of your app.

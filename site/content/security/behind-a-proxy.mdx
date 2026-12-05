@@ -1,0 +1,136 @@
+---
+title: Get the real visitor IP behind a proxy in Bun
+navTitle: Behind a proxy
+description: Behind a proxy or load balancer, every visitor seems to share one address. Tell bun-security which proxy to trust, and it finds each real visitor again.
+---
+
+Most hosts put a proxy in front of your app. A proxy is a server that receives each visitor's request and passes it on to you. Your app then sees one address for everyone: the proxy's. In this guide you tell bun-security which proxy to trust, so it counts each real visitor on their own.
+
+Think of a hotel reception that forwards letters to guests. Every envelope arrives from the reception, but the reception writes the sender's name on the back. You read that name only when you know the letter came from your own reception, because anyone can write a name on an envelope.
+
+## When you need it
+
+You need it whenever your app runs behind something that passes requests on: a host such as Railway or Fly.io, a load balancer (a server that shares requests between copies of your app), nginx, or Cloudflare.
+
+You do not need it when visitors connect straight to your server, with nothing in between. That is rare once an app is live.
+
+## How the real address travels
+
+```mermaid
+flowchart LR
+  V[Visitor 203.0.113.5] --> P[Proxy 10.0.0.2]
+  P -- "X-Forwarded-For: 203.0.113.5" --> A[Your app]
+```
+
+The proxy adds a header called `X-Forwarded-For` (a line of text sent with the request) that names the visitor's address. An IP address is the number that identifies a connection on the internet, such as `203.0.113.5`.
+
+Anyone can send that header, so bun-security ignores it by default. It reads the header only from a proxy you say you trust.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir proxy-app
+cd proxy-app
+bun init -y
+bun add @kingsleyweb/bun-security
+```
+
+## 2. Write the server
+
+Create `server.ts`. It allows each visitor two visits a minute, and greets them by the address bun-security found:
+
+```ts title="server.ts" from="examples/docs/security/behind-a-proxy/server.ts"
+import { createSecurity } from "@kingsleyweb/bun-security";
+import { requestSecurity } from "@kingsleyweb/bun-security/http";
+import { withSecurity } from "@kingsleyweb/bun-security/serve";
+
+const security = createSecurity({
+  policy: {
+    limits: [{ id: "visits", limit: 2, window: "1m" }],
+  },
+});
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(
+    security,
+    (request) => {
+      const visitor = requestSecurity(request)?.facts?.client;
+      return new Response(`Hello, ${visitor}\n`);
+    },
+    { trustProxy: "loopback" },
+  ),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+- **`trustProxy: "loopback"`** trusts a proxy on your own computer. Here that proxy is the `try.ts` file you write next.
+- **`requestSecurity(request)`** tells your code what bun-security decided about a request. Its `facts.client` is the visitor's address.
+
+Start it, and leave it running:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Play the proxy
+
+Create `try.ts`. It sends four requests and adds the `X-Forwarded-For` header, as a proxy would: three from one visitor, then one from another.
+
+```ts title="try.ts" from="examples/docs/security/behind-a-proxy/try.ts"
+const first = "203.0.113.5";
+const second = "198.51.100.7";
+const visitors = [first, first, first, second];
+
+for (const address of visitors) {
+  const response = await fetch("http://localhost:3000/", {
+    headers: { "X-Forwarded-For": address },
+  });
+  const answer = response.ok
+    ? (await response.text()).trim()
+    : `${response.status} ${response.statusText}`;
+  console.log(`${address} gets: ${answer}`);
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+203.0.113.5 gets: Hello, 203.0.113.5
+203.0.113.5 gets: Hello, 203.0.113.5
+203.0.113.5 gets: 429 Too Many Requests
+198.51.100.7 gets: Hello, 198.51.100.7
+```
+
+bun-security counted the two visitors apart. The first used up their two visits, and the second still got in.
+
+Take `trustProxy` out of `server.ts`, restart it, and run `try.ts` again. Every line now greets your own computer (`::1` or `127.0.0.1`), and nobody is refused. bun-security trusts your own computer, so every visitor slipped past the limit.
+
+## Settings for your host
+
+On a real server you trust your host's proxy instead of `"loopback"`. `trustProxy` takes:
+
+| Value                   | Trusts                                                       |
+| ----------------------- | ------------------------------------------------------------ |
+| `"loopback"`            | a proxy on the same machine, such as nginx                   |
+| `["10.0.0.0/8"]`        | proxies whose addresses are in that range                    |
+| `1`                     | the one proxy directly in front of you, whatever its address |
+| `...behindCloudflare()` | Cloudflare's published addresses, spread into the options    |
+| `...behindRailway()`    | Railway's two proxies                                        |
+
+`behindCloudflare` and `behindRailway` come from `@kingsleyweb/bun-common`. They return the options, so you spread them in with `...`. Your host's documentation names the addresses its proxies use.
+
+Trust only the proxies you have. With `trustProxy: true`, anyone can write any address into the header, and a refused visitor claims a new address on every request.
+
+## Next
+
+Now each visitor has their own address. [Block or allow an IP address](/security/allow-and-deny/) uses it to keep someone out, or always let them in.

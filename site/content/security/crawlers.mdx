@@ -1,0 +1,146 @@
+---
+title: Let Googlebot crawl your Bun site
+navTitle: Crawlers
+description: Search engine crawlers look like attackers, so bun-security checks that a visitor calling itself Googlebot really is Google, lets it through, and blocks fakes.
+---
+
+A crawler is a program that a search engine sends to read every page of your site, so that people can find it. Google's is called Googlebot. To a security guard it looks like an attacker: it visits hundreds of pages fast, follows dead links, and runs on servers rather than in a browser. In this guide bun-security checks which visitors really are Googlebot, lets them past your limits, and blocks the ones that only claim to be.
+
+Think of a building that lets in the electricity company's meter reader. Anyone can wear the uniform, so the guard checks the ID card with the company before opening the door.
+
+## When you need it
+
+You need it when you want people to find your site through search engines, and your app has limits or bans that a busy crawler could trip.
+
+You do not need it for an API or an admin area that search engines should never read. Leave those out with `paths: { exclude: ["/api/**"] }`.
+
+## How bun-security checks a crawler
+
+Every program says what it is in the `User-Agent` header, and anyone can write anything there. So bun-security checks the address too:
+
+1. **The published list.** Google, Bing and Apple publish the addresses their crawlers use. A claimant from one of those addresses is real.
+2. **The address's name.** Otherwise bun-security asks the internet's phone book, DNS, for the name of the address. A real Googlebot's name ends in `googlebot.com`, and that name leads back to the same address.
+
+A visitor that claims to be Googlebot and fails both checks is a fake, and is blocked.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir crawler-app
+cd crawler-app
+bun init -y
+bun add @kingsleyweb/bun-security
+```
+
+## 2. Write the server
+
+Create `server.ts`. Everyone gets two visits a minute, except a real Googlebot:
+
+```ts title="server.ts" from="examples/docs/security/crawlers/server.ts"
+import { createSecurity } from "@kingsleyweb/bun-security";
+import type { SecurityPolicy } from "@kingsleyweb/bun-security";
+import { crawlerFeeds, ipIntel } from "@kingsleyweb/bun-security/intel";
+import { withSecurity } from "@kingsleyweb/bun-security/serve";
+
+const policy: SecurityPolicy = {
+  limits: [{ id: "visits", limit: 2, window: "1m" }],
+  crawlers: { allow: ["google"] },
+};
+
+// Download Google's list of its crawlers' addresses.
+const feeds = crawlerFeeds(policy.crawlers);
+const intel = await ipIntel({ feeds });
+await intel.refresh();
+
+const security = createSecurity({ policy, intel });
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, () => new Response("Welcome!\n"), {
+    trustProxy: "loopback",
+  }),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+- **`crawlers: { allow: ["google"] }`** gives Googlebot its pass. Without the line, Google, Bing, Apple and DuckDuckGo all get one.
+- **`crawlerFeeds`** lists where each allowed crawler publishes its addresses. **`ipIntel`** holds those lists, and **`intel.refresh()`** downloads them.
+- **`intel`** hands the lists to bun-security.
+
+This server downloads Google's list when it starts, so it needs an internet connection.
+
+Start it, and leave it running:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Visit as Googlebot, and as a fake
+
+Create `try.ts`. A real Googlebot address visits three times. Then a fake visits once, with the same `User-Agent` from an address that is not Google's. Then a browser visits three times.
+
+```ts title="try.ts" from="examples/docs/security/crawlers/try.ts"
+const googlebot =
+  "Mozilla/5.0 (compatible; Googlebot/2.1;" +
+  " +http://www.google.com/bot.html)";
+
+const visits = [
+  ["66.249.66.1", googlebot],
+  ["66.249.66.1", googlebot],
+  ["66.249.66.1", googlebot],
+  ["203.0.113.5", googlebot],
+  ["198.51.100.7", "Mozilla/5.0"],
+  ["198.51.100.7", "Mozilla/5.0"],
+  ["198.51.100.7", "Mozilla/5.0"],
+];
+
+for (const [address, agent] of visits) {
+  const response = await fetch("http://localhost:3000/", {
+    headers: { "X-Forwarded-For": address, "User-Agent": agent },
+  });
+  const answer = `${response.status} ${response.statusText}`;
+  const who = agent === googlebot ? "Googlebot" : "a browser";
+  console.log(`${address} as ${who}: ${answer}`);
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+66.249.66.1 as Googlebot: 200 OK
+66.249.66.1 as Googlebot: 200 OK
+66.249.66.1 as Googlebot: 200 OK
+203.0.113.5 as Googlebot: 403 Forbidden
+198.51.100.7 as a browser: 200 OK
+198.51.100.7 as a browser: 200 OK
+198.51.100.7 as a browser: 429 Too Many Requests
+```
+
+The real Googlebot went past the limit of two. The fake was blocked at once. The browser had the usual two visits.
+
+## What a real crawler is let past
+
+| Usually                                          | For a real crawler                            |
+| ------------------------------------------------ | --------------------------------------------- |
+| A limit per address                              | Replaced by the crawler's own: 3,000 a minute |
+| Many "not found" answers count against a visitor | Not counted. Crawlers follow old links        |
+| Scanner rules and traps                          | Recorded, never refused                       |
+| Challenges                                       | Never asked. A crawler cannot solve one       |
+| Automatic bans                                   | Never made                                    |
+
+A real crawler is still refused by anything you set by hand: an address on your block list, a ban you made, or a method other than `GET` and `HEAD`.
+
+AI crawlers are not in the list. To let one in, add it under `custom`, with the tokens its `User-Agent` carries and the domain its addresses' names end in.
+
+## Next
+
+Before you turn on a new rule, see what it would do. [Test a security rule without blocking anyone](/security/dry-run/) shows how.

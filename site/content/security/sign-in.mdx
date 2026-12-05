@@ -1,0 +1,155 @@
+---
+title: Protect a login page from password guessing
+navTitle: Sign-in
+description: Mark your Bun login route, and bun-security slows down, then stops, anyone guessing one account's password, while the owner can still sign in.
+---
+
+Someone who wants into an account tries one password after another, often from many addresses at once so that no single address looks busy. In this guide you mark your login route, and bun-security watches the account being guessed rather than only the address. After five wrong guesses each new one is slowed down, and after ten they stop.
+
+Think of a bank card. Type the wrong PIN a few times and the machine makes you wait, then keeps the card, whichever machine you use.
+
+## When you need it
+
+You need it on every route where people sign in, enter a code, or reset a password. Those routes are where attackers try passwords by the thousand.
+
+You do not need it on ordinary pages. A [rate limit](/security/rate-limits/) covers those.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir login-app
+cd login-app
+bun init -y
+bun add @kingsleyweb/bun-security
+```
+
+## 2. Write the server
+
+Create `server.ts`. Its login knows one account, `ada`, with the password `correct horse`:
+
+```ts title="server.ts" from="examples/docs/security/sign-in/server.ts"
+import { createSecurity } from "@kingsleyweb/bun-security";
+import { withSecurity } from "@kingsleyweb/bun-security/serve";
+
+// What the login form sends.
+interface Login {
+  username: string;
+  password: string;
+}
+
+const security = createSecurity({
+  policy: {},
+  identify: async (request) => {
+    if (request.method !== "POST") return undefined;
+    const { username } = (await request.clone().json()) as Login;
+    return { username };
+  },
+});
+
+async function login(request: Request) {
+  const { username, password } = (await request.json()) as Login;
+  if (username === "ada" && password === "correct horse") {
+    return new Response("Welcome!");
+  }
+  return new Response("Login failed", { status: 401 });
+}
+
+// Which routes are sign-ins.
+function profile(request: Request) {
+  const { pathname } = new URL(request.url);
+  return pathname === "/login" ? "login" : undefined;
+}
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, login, { profile }),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+Two options do the work:
+
+- **`profile`** marks a route. It is a function that gets each request and returns a name; `"login"` turns on the sign-in defences for that request.
+- **`identify`** tells bun-security which account the request is for. Here it reads `username` from a copy of the request's body (`request.clone()`), so your own code can still read the original.
+
+You never tell bun-security whether the password was right. It reads your answer: `401` means the sign-in failed, and `200` means it worked.
+
+Start it, and leave it running:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Guess Ada's password
+
+Create `try.ts`. It guesses eleven times, and notes each answer that took longer than a second:
+
+```ts title="try.ts" from="examples/docs/security/sign-in/try.ts"
+for (let attempt = 1; attempt <= 11; attempt++) {
+  const started = performance.now();
+  const response = await fetch("http://localhost:3000/login", {
+    method: "POST",
+    body: JSON.stringify({
+      username: "ada",
+      password: `guess-${attempt}`,
+    }),
+  });
+  const slow = performance.now() - started > 900;
+  const note = slow ? ", slowed" : "";
+  const answer = `${response.status} ${response.statusText}`;
+  console.log(`Guess ${attempt}: ${answer}${note}`);
+}
+```
+
+Run it in a second terminal. It takes about ten seconds:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Guess 1: 401 Unauthorized
+Guess 2: 401 Unauthorized
+Guess 3: 401 Unauthorized
+Guess 4: 401 Unauthorized
+Guess 5: 401 Unauthorized
+Guess 6: 401 Unauthorized, slowed
+Guess 7: 401 Unauthorized, slowed
+Guess 8: 401 Unauthorized, slowed
+Guess 9: 401 Unauthorized, slowed
+Guess 10: 401 Unauthorized, slowed
+Guess 11: 429 Too Many Requests
+```
+
+From the sixth guess, bun-security held each answer for one or two seconds, which costs a person nothing and an attacker's program hours. From the eleventh, it asked for proof that a person is there, called a challenge. This server has no challenges set up, so bun-security refuses instead, with `429`.
+
+Usernames are counted, not only addresses. A guesser who changes address on every try is still stopped at the eleventh guess.
+
+## The account's owner keeps signing in
+
+A locked account would let an attacker lock anyone out. bun-security avoids that with a **device cookie**: after a good sign-in, it sends the browser a small signed note that says "this device knew the password". Guesses from other devices are counted apart, so the owner's own browser signs in as usual.
+
+## What else the sign-in defences catch
+
+| The attack                                           | What bun-security does                                              |
+| ---------------------------------------------------- | ------------------------------------------------------------------- |
+| One address tries ten usernames in an hour           | Challenges that address. At 30, bans it for an hour                 |
+| Ten addresses try one username in an hour            | Tags the request `step-up`, so your app can ask for a second factor |
+| Twenty failures for one username                     | Locks it for 15 minutes, except on the owner's devices              |
+| A sign-in succeeds from an address with ten failures | Tags it `risky-success`, and warns you                              |
+
+The same defences come with the other names `profile` can return: `"mfa"` for a second-factor code, `"otp"` for a code sent by text or email, `"reset"` for a password reset, and `"signup"`.
+
+## Before you go live
+
+1. **Give bun-security a `secret`.** It keeps usernames scrambled with this key, never in plain text, and signs device cookies with it. Without one it makes a new key each time it starts, so every device cookie stops working after a restart. Use 32 or more random characters, kept in an environment variable.
+2. **Set up [challenges](/security/challenges/)**, so a person who forgot their password gets a puzzle rather than a refusal.
+
+## Next
+
+[Add a CAPTCHA or proof of work](/security/challenges/) sets up the challenge that guess eleven asked for.

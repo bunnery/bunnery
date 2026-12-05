@@ -1,0 +1,60 @@
+---
+title: Which bun-node package do I need?
+navTitle: Which package?
+description: Pick the bun-node package for what your Bun server should do, from routes and sign-in to background jobs, caching and security. Most apps need one or two.
+---
+
+bun-node is ten packages, and you install only the ones you need. Each solves one problem. Find your problem below, and start with the package beside it. A package installs the packages it is built on, such as bun-common, so you never add those by hand.
+
+## Pick by what your server should do
+
+| Your server should                                                                              | Use                                                                                              |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| Answer requests the Express way: routes, middleware, uploads and WebSockets on Bun's own server | [bun-common](https://github.com/kingsloob1/bun-node/tree/develop/packages/bun-common#readme)     |
+| Run an existing NestJS app on Bun                                                               | [bun-nest](https://github.com/kingsloob1/bun-node/tree/develop/packages/bun-nest#readme)         |
+| Let people sign up and sign in                                                                  | [bun-auth](https://github.com/kingsloob1/bun-node/tree/develop/packages/bun-auth#readme)         |
+| Refuse bots, floods and password guessing                                                       | [bun-security](/security/)                                                                       |
+| Run work later, every night, or on many servers: queues, workers, schedules and retries for Bun | [bun-jobs](https://github.com/kingsloob1/bun-node/tree/develop/packages/bun-jobs#readme)         |
+| Remember slow results, so the next request is fast                                              | [bun-cache](https://github.com/kingsloob1/bun-node/tree/develop/packages/bun-cache#readme)       |
+| Show jobs or security on a ready-made dashboard                                                 | [bun-ui](https://github.com/kingsloob1/bun-node/tree/develop/packages/bun-ui#readme)             |
+| Call your own server from a browser, with types                                                 | [bun-client](https://github.com/kingsloob1/bun-node/tree/develop/packages/bun-client#readme)     |
+| Describe database tables once, for Postgres, MySQL, MariaDB and SQLite                          | [bun-sql](https://github.com/kingsloob1/bun-node/tree/develop/packages/bun-sql#readme)           |
+| Check every message a browser and a server send each other                                      | [bun-contract](https://github.com/kingsloob1/bun-node/tree/develop/packages/bun-contract#readme) |
+
+Install a package by its name, such as `bun add @kingsleyweb/bun-security`. bun-auth also needs better-auth, the sign-in library it builds on: `bun add @kingsleyweb/bun-auth better-auth`. Every package needs [Bun](https://bun.com/docs/installation) 1.4.2 or later.
+
+## Where each one fits
+
+```mermaid
+flowchart TB
+  B[Bun.serve] --> C[bun-common: routes]
+  C --> N[bun-nest: NestJS]
+  C --> S[bun-security]
+  C --> A[bun-auth]
+  C --> J[bun-jobs]
+  C --> K[bun-cache]
+  J --> U[bun-ui: dashboards]
+  S --> U
+```
+
+- **bun-common is the base.** It turns `Bun.serve`, Bun's own web server, into one with routes and middleware (code that runs before your routes). Most of the other packages build on it, and install it for you.
+- **bun-nest is for NestJS**, a framework that organises a large app into modules. If your app already uses NestJS, start here instead of bun-common.
+- **bun-security and bun-auth guard the door.** bun-auth says who someone is; bun-security refuses whoever is attacking you. Most apps that let people sign in want both.
+- **bun-jobs and bun-cache take work off your requests.** bun-jobs runs slow work, such as sending an email, after the answer has gone. bun-cache keeps an answer you worked out once, so you do not work it out again.
+- **bun-ui shows it all**, with a dashboard for bun-jobs and one for bun-security.
+- **bun-client, bun-contract and bun-sql** are for later. Reach for them when you need them, not on day one.
+
+## Common combinations
+
+| You are building                    | Start with                                          |
+| ----------------------------------- | --------------------------------------------------- |
+| An API, small or large              | bun-common, then bun-security                       |
+| An app where people have accounts   | bun-common, bun-auth and bun-security               |
+| An app that sends emails or reports | add bun-jobs                                        |
+| A NestJS app                        | bun-nest, and its `security` and `auth` parts later |
+
+## Still not sure?
+
+Start with bun-security's five-minute guide, [Limit login attempts in Bun](/security/quick-start/). It uses a plain `Bun.serve`, so you need nothing else, and it shows how every guide on this site works.
+
+[Every word the guides use](/words/) explains the terms on this page, from middleware to proxy.

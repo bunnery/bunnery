@@ -1,0 +1,174 @@
+---
+title: Rate limit an API per API key in Bun
+navTitle: API keys
+description: Give each API key its own rate limit, with a bigger one for paying plans, and spot a leaked key used from many addresses, with bun-security.
+---
+
+An API is an address that programs call rather than people, such as `/data`. Programs usually send a key with each request, a long secret string that says whose program it is. In this guide you give each key its own limit, with a bigger limit for keys on a paid plan.
+
+Think of a gym with day passes and monthly passes. The turnstile counts each pass, not each face, and a monthly pass gets through more often.
+
+## When you need it
+
+You need it when your app gives out API keys, so that one customer's busy program does not slow everyone else down, and each plan gets what it pays for.
+
+You do not need it for pages people visit in a browser. Count those by address, with a [rate limit](/security/rate-limits/).
+
+bun-security never makes or stores keys. Your app does that, and tells bun-security which key each request carries.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir api-app
+cd api-app
+bun init -y
+bun add @kingsleyweb/bun-security
+```
+
+## 2. Write the server
+
+Create `server.ts`. It knows two keys: one on the free plan, one on the pro plan.
+
+```ts title="server.ts" from="examples/docs/security/api-keys/server.ts"
+import { createSecurity } from "@kingsleyweb/bun-security";
+import { withSecurity } from "@kingsleyweb/bun-security/serve";
+
+// Your own list of keys. A real app keeps it in a database.
+const keys: Record<string, { id: string; plan: string }> = {
+  sk_free_abc: { id: "key_1", plan: "free" },
+  sk_pro_xyz: { id: "key_2", plan: "pro" },
+};
+
+const security = createSecurity({
+  policy: {
+    internal: false,
+    limits: [
+      {
+        id: "free",
+        limit: 2,
+        window: "1m",
+        key: "apiKey",
+        apiKeyPlan: "free",
+      },
+      {
+        id: "pro",
+        limit: 100,
+        window: "1m",
+        key: "apiKey",
+        apiKeyPlan: "pro",
+      },
+    ],
+  },
+  identify: (request) => {
+    const key = keys[request.headers.get("x-api-key") ?? ""];
+    return { apiKey: key?.id, apiKeyPlan: key?.plan };
+  },
+});
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, () => new Response("Data\n")),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+- **`identify`** gets each request and says who is calling. It looks the key up in your list, and returns its `apiKey` (an id, never the key itself) and its `apiKeyPlan`.
+- **`key: "apiKey"`** counts each key on its own, wherever its requests come from.
+- **`apiKeyPlan`** makes a limit apply only to keys on that plan. The free plan gets 2 requests a minute here, and the pro plan 100.
+- **`internal: false`** makes your own computer count, as in the [quick start](/security/quick-start/).
+
+Start it, and leave it running:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Call it with both keys
+
+Create `try.ts`. It calls three times with each key, in the `X-Api-Key` header:
+
+```ts title="try.ts" from="examples/docs/security/api-keys/try.ts"
+const calls = [
+  "sk_free_abc",
+  "sk_free_abc",
+  "sk_free_abc",
+  "sk_pro_xyz",
+  "sk_pro_xyz",
+  "sk_pro_xyz",
+];
+
+for (const key of calls) {
+  const response = await fetch("http://localhost:3000/data", {
+    headers: { "X-Api-Key": key },
+  });
+  const answer = `${response.status} ${response.statusText}`;
+  console.log(`${key}: ${answer}`);
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+sk_free_abc: 200 OK
+sk_free_abc: 200 OK
+sk_free_abc: 429 Too Many Requests
+sk_pro_xyz: 200 OK
+sk_pro_xyz: 200 OK
+sk_pro_xyz: 200 OK
+```
+
+The free key used its two requests and had to wait. The pro key carried on.
+
+## Spot a leaked key
+
+A key copied into a public code repository is soon used from dozens of addresses at once. bun-security can watch for that, and suspend the key:
+
+```ts title="server.ts" from="examples/docs/security/api-keys/leaks.ts"
+import { createSecurity } from "@kingsleyweb/bun-security";
+import { withSecurity } from "@kingsleyweb/bun-security/serve";
+
+// Your own list of keys. A real app keeps it in a database.
+const keys: Record<string, { id: string; plan: string }> = {
+  sk_free_abc: { id: "key_1", plan: "free" },
+};
+
+const security = createSecurity({
+  policy: {
+    apiKeys: {
+      manyAddresses: { limit: 20, window: "1h", action: "ban" },
+    },
+  },
+  identify: (request) => {
+    const key = keys[request.headers.get("x-api-key") ?? ""];
+    return { apiKey: key?.id, apiKeyPlan: key?.plan };
+  },
+  onKeyCompromised: ({ apiKey, reason }) => {
+    // Revoke the key in your database, and email its owner.
+    console.log(`Key ${apiKey} looks leaked: ${reason}`);
+  },
+});
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, () => new Response("Data\n"), {
+    trustProxy: "loopback",
+  }),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+`manyAddresses` counts the different addresses each key is used from in an hour. Past 20, it bans the key for an hour and calls `onKeyCompromised`, where your app revokes the key and tells its owner. bun-security cannot revoke a key itself, because your app holds the list.
+
+## Next
+
+Search engines are programs too, and you want them in. [Let Googlebot crawl your Bun site](/security/crawlers/) lets the real ones through.
