@@ -75,6 +75,9 @@ export const PROJECTS = [
   // The VS Code extension (docs/plans/bun-lint-fmt/ §5). Needs
   // `bun install --frozen-lockfile` there first, for `@types/vscode`.
   "tools/vscode-bun-lint/tsconfig.json",
+  // The documentation site (docs/plans/docs-site/). Needs
+  // `bun install --frozen-lockfile` there first.
+  "site/tsconfig.json",
 ] as const;
 
 /**

@@ -178,8 +178,8 @@ bun run test               # type-check the tests, then run them in parallel —
 **Lint and format, since PR E of [bun-lint-fmt](docs/plans/bun-lint-fmt/README.md)
 §7.** The gate is `bun run lint` (`bun lint`; in a `lint` script it is the
 linter) and `bun run format:check` (`bun fmt --check`), two steps (Q6), in each
-of the 21 directories with a `lint` script (the ten packages, the seven
-`examples/*`, `playground/`, `benchmarks/`, `templates/compute-provider/` and
+of the 22 directories with a `lint` script (the ten packages, the seven
+`examples/*`, `playground/`, `benchmarks/`, `site/`, `templates/compute-provider/` and
 `tools/vscode-bun-lint/`), `bun run lint:scripts` and
 `bun run format:check:scripts` from the root for `scripts/`, and
 `bun run format:check` at the root for the whole repository. Both read the
@@ -627,8 +627,8 @@ its guard, against `baselines/cache.json`.
 Run `bun install --frozen-lockfile` in each of the four bench directories
 (`packages/bun-common/bench`, `packages/bun-jobs/bench`,
 `packages/bun-cache/bench`, `benchmarks/`), in
-`templates/compute-provider/` (below) and in `tools/vscode-bun-lint/` (the
-editor extension, for `@types/vscode`), before `scripts/typecheck.ts`, or their
+`templates/compute-provider/` (below), in `site/` (the documentation site) and in
+`tools/vscode-bun-lint/` (the editor extension, for `@types/vscode`), before `scripts/typecheck.ts`, or their
 projects fail on missing modules. **Frozen, not plain**: a plain `bun install`
 re-resolves against the registry and rewrites the lock, so the gate checks
 whatever was published that day. Measured 2026-10-17: on Bun 1.4.4-canary a
@@ -797,6 +797,30 @@ type check. It is a standalone package like the bench ones — its own
   kit against the template's fake (about 5 s, a temporary SQLite file for the
   handoff); `check-types.ts` about 25 s. The template's README is its quick
   start, so a change to what a provider must do is a change there too.
+
+### The documentation site
+
+`site/` is bun.kingsleyweb.net, built by our own generator on Bun, React and
+MDX ([plan](docs/plans/docs-site/README.md)). It is a standalone package like
+the bench ones, outside `workspaces`, with exact versions and no install
+scripts. `cd site && bun install --frozen-lockfile && bun run dev` serves it on
+port 4321 and reloads as you save.
+
+- **A page** is `content/<section>/<address>.mdx`: Markdown, and the components
+  `<Tabs>`, `<Tab>` and `<Note>`. An `import`, an `{expression}` or any other tag
+  fails the build. Its name also goes in the section's menu in `src/sections.ts`.
+- **A link to a page nobody has written yet** goes in `planned.json`, and renders as
+  plain text. Remove the entry with the page that fills it: the build fails if it stays.
+- **A page that moves** gets a line in `redirects.json`.
+- **`/search/` is generated**: search as a plain form, and every guide listed
+  under it for a reader without JavaScript. The look is `src/browser/site.css`,
+  one `light-dark()` token set whose text pairs `__tests__/colours.test.ts` checks.
+- **A package's first page** needs its preview picture: `bun run cards` (Chrome).
+- **Nothing is written to `dist/` while the audit finds a problem** (`src/audit.ts`):
+  titles, links, headings, structured data, the sitemap, a page's script over 2 KB.
+  Only `bun run build --production` lets search engines list the pages.
+- **Gate:** `bun run lint`, `format:check`, `test` (Chrome included, about 15 s)
+  and `build`, plus `bun scripts/typecheck.ts` from the root.
 
 ## Working with other Claude sessions
 

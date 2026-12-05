@@ -1,0 +1,11 @@
+{
+  // The documentation site: an unpublished project of its own, with its own
+  // `node_modules`, checked by `bun scripts/typecheck.ts` like every other one.
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": ["bun"],
+    "typeRoots": ["./node_modules/@types"]
+  },
+  "include": ["src", "scripts", "__tests__"]
+}

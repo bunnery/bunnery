@@ -1,0 +1,117 @@
+---
+title: Limit login attempts in Bun
+navTitle: Quick start
+description: Protect a Bun server from password guessing. Copy one file, run it, and watch the fourth login attempt in a minute get refused.
+---
+
+Someone who wants to break into an account tries thousands of passwords, one after another. In this guide you build a small Bun server that refuses them. Each visitor gets three login attempts a minute, and the fourth is turned away.
+
+It takes about five minutes. You need [Bun](https://bun.com/docs/installation) 1.4.2 or later, and nothing else: no database and no account.
+
+## 1. Make a project
+
+Run these commands in a terminal. They create a folder, set up a Bun project in it, and install bun-security.
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @kingsleyweb/bun-security
+```
+
+## 2. Write the server
+
+Create a file called `server.ts` in the `my-app` folder, and paste this into it:
+
+```ts title="server.ts" from="examples/docs/security/quick-start/server.ts"
+import { createSecurity } from "@kingsleyweb/bun-security";
+import { withSecurity } from "@kingsleyweb/bun-security/serve";
+
+const security = createSecurity({
+  policy: {
+    internal: false,
+    limits: [
+      {
+        id: "login",
+        limit: 3,
+        window: "1m",
+        routes: ["POST /login"],
+      },
+    ],
+  },
+});
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, () => new Response("Welcome!\n")),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+Three parts do the work:
+
+- **`createSecurity`** makes the guard. The **policy** is the list of rules it follows.
+- **`limits`** holds one rule: `POST /login` accepts `3` requests in one minute (`"1m"`) from each visitor.
+- **`withSecurity`** puts the guard in front of your code. A refused request never reaches it.
+
+`internal: false` makes the guard treat your own computer as a visitor. Without that line it trusts requests from your computer, and you would never see a refusal. You remove it [before you go live](#before-you-go-live).
+
+## 3. Start it
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+Leave it running.
+
+## 4. Try too many times
+
+Create a second file, `try.ts`. It logs in five times in a row, the way an attacker's program would:
+
+```ts title="try.ts" from="examples/docs/security/quick-start/try.ts"
+for (let attempt = 1; attempt <= 5; attempt++) {
+  const response = await fetch("http://localhost:3000/login", {
+    method: "POST",
+  });
+  const answer = `${response.status} ${response.statusText}`;
+  console.log(`Attempt ${attempt}: ${answer}`);
+}
+```
+
+Open a second terminal in the same folder and run it:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Attempt 1: 200 OK
+Attempt 2: 200 OK
+Attempt 3: 200 OK
+Attempt 4: 429 Too Many Requests
+Attempt 5: 429 Too Many Requests
+```
+
+The first three attempts reached your code. bun-security answered the last two itself, with status `429`, which means "you are asking too often". Its answer also says how many seconds to wait, in the `Retry-After` header.
+
+## Before you go live
+
+1. **Remove `internal: false`.** Requests from your own machine and network are then trusted again, so your health checks are never refused.
+2. **Say which proxy you are behind.** Most hosts put a proxy (a server that passes requests on) in front of your app. Until you name it, every visitor seems to come from the proxy's address, so your limit counts them all as one person or does not apply at all. [Find the real visitor](/security/behind-a-proxy/) shows the one setting to add.
+
+## If it does not work
+
+**Every attempt says `200 OK`.** Check that `internal: false` is in the policy, then stop the server with Ctrl+C and start it again.
+
+**`Unable to connect`.** The server is not running. Start it in the first terminal, and leave that terminal open.
+
+**`Failed to start server. Is port 3000 in use?`** Another program has port 3000. Change `3000` to `3001` in both files.
+
+## Next
+
+You have one rule on one route. [Rate limits](/security/rate-limits/) explains how the counting works, and how to count by account as well as by visitor.

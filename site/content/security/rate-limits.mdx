@@ -1,0 +1,151 @@
+---
+title: Rate limit an API in Bun
+navTitle: Rate limits
+description: What a rate limit is, how bun-security counts requests, and how to add one to Bun.serve, bun-common or NestJS, with code you can copy.
+---
+
+A rate limit says how often one visitor may do something. Think of a ticket machine that gives each person three tickets a minute: the fourth press gives nothing until some time has passed.
+
+Use one wherever a program could do harm by asking again and again: logging in, sending a text message, or searching. You do not need one on pages that cost you nothing to serve.
+
+## How a request is counted
+
+```mermaid
+flowchart LR
+  A[A request arrives] --> B[Who is asking?]
+  B --> C{Under the limit?}
+  C -- yes --> D[Your code answers]
+  C -- no --> E[429: wait a while]
+```
+
+bun-security first works out who is asking. By default that is the visitor's IP address, the number that identifies their connection. It then looks up how many requests they have made in the last minute. If they are under the limit, your code runs. If not, bun-security answers `429 Too Many Requests` and your code never sees the request.
+
+## Add one to your server
+
+The rule is the same everywhere. Only the way you install the guard changes.
+
+<Tabs>
+<Tab title="Bun.serve">
+
+```ts title="server.ts" from="examples/docs/security/rate-limits/serve.ts"
+import { createSecurity } from "@kingsleyweb/bun-security";
+import { withSecurity } from "@kingsleyweb/bun-security/serve";
+
+const security = createSecurity({
+  policy: {
+    internal: false,
+    limits: [
+      {
+        id: "login",
+        limit: 3,
+        window: "1m",
+        routes: ["POST /login"],
+      },
+    ],
+  },
+});
+
+Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, () => new Response("Welcome!\n")),
+});
+```
+
+</Tab>
+<Tab title="bun-common">
+
+```ts title="server.ts" from="examples/docs/security/rate-limits/common.ts"
+import { BunHttpAdapter, type BunRequest } from "@kingsleyweb/bun-common";
+import { createSecurity } from "@kingsleyweb/bun-security";
+import { installSecurity } from "@kingsleyweb/bun-security/http";
+
+const security = createSecurity<BunRequest>({
+  policy: {
+    internal: false,
+    limits: [
+      {
+        id: "login",
+        limit: 3,
+        window: "1m",
+        routes: ["POST /login"],
+      },
+    ],
+  },
+});
+
+const app = new BunHttpAdapter();
+await installSecurity(app, security); // before your routes
+
+app.post("/login", (req, res) => res.send("Welcome!\n"));
+
+await app.listen(3000);
+```
+
+</Tab>
+<Tab title="NestJS">
+
+```ts title="main.ts" from="examples/docs/security/rate-limits/nest.ts"
+import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { SecurityModule } from "@kingsleyweb/bun-nest/security";
+import { Controller, Module, Post } from "@nestjs/common";
+import { NestFactory } from "@nestjs/core";
+
+@Controller()
+class LoginController {
+  @Post("login")
+  login() {
+    return "Welcome!\n";
+  }
+}
+
+@Module({
+  imports: [
+    SecurityModule.forRoot({
+      policy: {
+        internal: false,
+        limits: [
+          {
+            id: "login",
+            limit: 3,
+            window: "1m",
+            routes: ["POST /login"],
+          },
+        ],
+      },
+    }),
+  ],
+  controllers: [LoginController],
+})
+class AppModule {}
+
+const app = await NestFactory.create(AppModule, new BunHttpAdapter());
+await app.listen(3000);
+```
+
+</Tab>
+</Tabs>
+
+## The parts of a rule
+
+Point at a name in the code below to see what it accepts.
+
+```ts title="limits.ts" twoslash
+import type { SecurityPolicy } from "@kingsleyweb/bun-security";
+
+const limits: SecurityPolicy["limits"] = [
+  { id: "login", limit: 3, window: "1m", routes: ["POST /login"] },
+  { id: "account", limit: 100, window: "1h", key: "user" },
+];
+```
+
+| Part     | What it means                                                     | If you leave it out  |
+| -------- | ----------------------------------------------------------------- | -------------------- |
+| `id`     | A name for the rule                                               | Required             |
+| `limit`  | How many requests are allowed                                     | Required             |
+| `window` | In how much time: `"30s"`, `"1m"`, `"1h"`                         | Required             |
+| `routes` | Which requests count                                              | Every request counts |
+| `key`    | Who to count: a visitor (`"ip"`) or a signed-in person (`"user"`) | `"ip"`               |
+
+## Next
+
+[Bans](/security/bans/) keep out a visitor who goes on trying after the limit.

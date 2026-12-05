@@ -1,0 +1,286 @@
+/** The build, and the audit that guards it: each of its checks must fire when it should. */
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { $ } from "bun";
+import { audit } from "../src/audit";
+import type { Files } from "../src/build";
+import { buildSite, changes, closeSearch } from "../src/build";
+import { plainMarkdown, renderMarkdown } from "../src/markdown";
+import { answer } from "../src/serve";
+
+let built: Files;
+beforeAll(async () => {
+  built = await buildSite({
+    production: true,
+    redirects: { "/security/throttling/": "/security/rate-limits/" },
+  });
+}, 60_000);
+afterAll(() => closeSearch());
+
+const GUIDE = "security/rate-limits/index.html";
+
+describe("audit", () => {
+  test("finds nothing wrong with the site", async () => {
+    expect(await audit(built, { production: true })).toEqual([]);
+  });
+
+  /** What to break: the file, the text to find in it, what to put there, and the problem it must report. */
+  const breaks: [
+    file: string,
+    find: string | RegExp,
+    put: string,
+    problem: string,
+  ][] = [
+    [GUIDE, /<title>[^<]*/, "<title>", "it has no title"],
+    [GUIDE, "<title>", `<title>${"long ".repeat(12)}`, "its title has"],
+    [
+      GUIDE,
+      /<title>[^<]*/,
+      "<title>Limit login attempts in Bun | bun-security",
+      "the same title as",
+    ],
+    [
+      GUIDE,
+      /name="description" content="[^"]*/,
+      'name="description" content="',
+      "it has no description",
+    ],
+    [GUIDE, "<h1", "<h2", "exactly one h1"],
+    [GUIDE, "<h2 id", "<h4 id", "its headings skip a level"],
+    [
+      GUIDE,
+      "<meta charSet",
+      '<meta name="robots" content="noindex"/><meta charSet',
+      "may not list it",
+    ],
+    [
+      "404.html",
+      'content="noindex"',
+      'content="index"',
+      "search engines may list it",
+    ],
+    [
+      GUIDE,
+      'href="/security/quick-start/"',
+      'href="/security/quick-strat/"',
+      "goes to no page",
+    ],
+    [
+      GUIDE,
+      'href="/security/quick-start/"',
+      'href="/security/throttling/"',
+      "a page that has moved",
+    ],
+    [
+      GUIDE,
+      'href="#next"',
+      'href="#nxet"',
+      "names a heading that is not there",
+    ],
+    [
+      GUIDE,
+      'href="https://github.com/',
+      'href="http://github.com/',
+      "is neither https nor",
+    ],
+    [
+      GUIDE,
+      'href="/assets/site',
+      'href="/assets/gone',
+      "which this site does not have",
+    ],
+    [GUIDE, "<h1", '<img src="/icon.png"><h1', "has no alt text"],
+    [
+      GUIDE,
+      "<h1",
+      '<img src="/icon.png" alt="A"><h1',
+      "has no width and height",
+    ],
+    [GUIDE, "<h1", '<img src="/icon.png" alt="A"><h1', "is not WebP or SVG"],
+    [
+      GUIDE,
+      "<h1",
+      `<script>${crypto.randomUUID().repeat(90)}${Bun.SHA512.hash("a", "hex").repeat(9)}${Array.from({ length: 90 }, () => crypto.randomUUID()).join("")}</script><h1`,
+      "its script weighs",
+    ],
+    [
+      GUIDE,
+      'rel="canonical" href="https://bun.',
+      'rel="canonical" href="https://www.',
+      "canonical",
+    ],
+    [GUIDE, 'property="og:title"', 'property="title"', "it has no og:title"],
+    [
+      GUIDE,
+      "/cards/bun-security.png",
+      "/cards/none.png",
+      "its preview picture does not exist",
+    ],
+    [GUIDE, "/cards/bun-security.png", "/icon.png", "is not 1200 by 630"],
+    [GUIDE, '{"@context"', '{"@context', "structured data cannot be read"],
+    [GUIDE, '"dateModified"', '"date"', "no TechArticle with a dateModified"],
+    [GUIDE, "SecurityModule", "Securitymodule", "its HTML lacks the text"],
+    [GUIDE, "ticket machine", "machine", "its HTML lacks the text"],
+    [
+      "security/throttling/index.html",
+      "url=/security/rate-limits/",
+      "url=/gone/",
+      "which is not a page",
+    ],
+    ["sitemap.xml", /<url>.*\n/, "", "does not list exactly the pages"],
+    ["robots.txt", "Sitemap", "Map", "does not name the sitemap"],
+    ["llms.txt", "rate-limits.md", "rate-limit.md", "goes to no page"],
+    [
+      "security/quick-start.md",
+      "/security/rate-limits/",
+      "/security/limits/",
+      "goes to no page",
+    ],
+  ];
+  test.each(breaks)(
+    "%s: %p to %p says it: %s",
+    async (file, find, put, problem) => {
+      const before = built.get(file) as string;
+      const after = before.replace(find, put);
+      expect(after).not.toBe(before);
+      const problems = await audit(new Map(built).set(file, after), {
+        production: true,
+      });
+      expect(problems.join("\n")).toContain(problem);
+    },
+  );
+
+  test("a page without a link to it, and a lost address", async () => {
+    const files = new Map(built);
+    for (const [name, content] of built)
+      if (name.endsWith(".html") && typeof content === "string")
+        files.set(
+          name,
+          content.replaceAll('href="/security/quick-start/"', 'href="/"'),
+        );
+    const problems = await audit(files, {
+      production: true,
+      published: ["/security/old/"],
+    });
+    expect(problems).toContain("/security/quick-start/: no link leads to it");
+    expect(problems.join("\n")).toContain("/security/old/: it was live once");
+  });
+
+  test("a test copy keeps search engines out", async () => {
+    expect((await audit(built)).join("\n")).toContain(
+      "search engines may list it",
+    );
+    expect(await audit(await buildSite())).toEqual([]);
+  });
+});
+
+describe("a plain web server", () => {
+  const get = (path: string) =>
+    answer(built, new Request(`http://localhost${path}`));
+
+  test("pages, missing pages and folders", async () => {
+    expect(get("/security/rate-limits/").status).toBe(200);
+    expect(get("/security/rate-limits").headers.get("location")).toBe(
+      "/security/rate-limits/",
+    );
+    const missing = get("/security/nothing/");
+    expect(missing.status).toBe(404);
+    expect(await missing.text()).toContain("There is no page here");
+  });
+
+  test("a moved page sends the reader on, with and without the host's help", async () => {
+    expect(await get("/security/throttling/").text()).toContain(
+      "url=/security/rate-limits/",
+    );
+    expect(built.get("_redirects")).toContain(
+      "/security/throttling /security/rate-limits/ 301\n",
+    );
+    expect(built.get("sitemap.xml")).not.toContain("throttling");
+  });
+});
+
+describe("pages", () => {
+  test.each([
+    ["import x from 'x'", "a page has no import"],
+    ["Two is {1 + 1}", "a page has no import"],
+    ["<div>hello</div>", "<div> is not one of"],
+    ["<Tab title={'a'}>\nhello\n</Tab>", 'takes only "quoted text"'],
+    ["```tss\nlet a\n```", "tss"],
+    ["```ts twoslash\nconst a: string = 1\n```", "not assignable"],
+  ])("%p is refused", async (source, problem) => {
+    await expect(renderMarkdown(`Text\n\n${source}\n`)).rejects.toThrow(
+      problem,
+    );
+  });
+
+  test("a link to a page that is not written yet is plain text", async () => {
+    const source =
+      "See [bans](/security/bans/#why) and [limits](/security/rate-limits/).";
+    const planned = new Set(["/security/bans/"]);
+    const { html } = await renderMarkdown(source, planned);
+    expect(html).toContain("<span>bans (being written)</span>");
+    expect(html).toContain('<a href="/security/rate-limits/">limits</a>');
+    expect(plainMarkdown(source, "https://x.test", planned)).toBe(
+      "See bans (being written) and [limits](https://x.test/security/rate-limits/).",
+    );
+  });
+
+  test("the Markdown copy has no tags and no build notes", () => {
+    const copy = built.get("security/rate-limits.md") as string;
+    expect(copy).toContain('**NestJS**\n\n```ts title="main.ts"\n');
+    expect(copy).not.toMatch(/<Tab|from="|twoslash/);
+  });
+
+  test("a step keeps its number in the text, and code in its heading", async () => {
+    const { html, headings } = await renderMarkdown(
+      "## 2. Write `server.ts` now\n",
+    );
+    expect(html).toBe(
+      '<h2 id="2-write-serverts-now" class="step"><span>2<i>. </i></span>Write <code>server.ts</code> now</h2>',
+    );
+    expect(headings[0].text).toBe("2. Write server.ts now");
+  });
+
+  test("a repeated heading gets an address of its own", async () => {
+    const { headings } = await renderMarkdown("## Next\n\n## Next\n");
+    expect(headings.map(({ id }) => id)).toEqual(["next", "next-1"]);
+  });
+
+  test("a page's date is the day of its last change", async () => {
+    const folder = await mkdtemp(join(tmpdir(), "site-dates-"));
+    const git = (cwd: string, ...args: string[]) =>
+      $`git ${args}`
+        .cwd(cwd)
+        .env({
+          PATH: Bun.env.PATH,
+          GIT_CONFIG_GLOBAL: "/dev/null",
+          GIT_AUTHOR_NAME: "t",
+          GIT_AUTHOR_EMAIL: "t@t.test",
+          GIT_COMMITTER_NAME: "t",
+          GIT_COMMITTER_EMAIL: "t@t.test",
+          GIT_COMMITTER_DATE: "2026-01-02T12:00:00Z",
+        })
+        .quiet();
+    const repo = join(folder, "repo");
+    await Bun.write(join(repo, "site/content/old.mdx"), "old");
+    await Bun.write(join(repo, "site/content/edited.mdx"), "old");
+    await git(repo, "init", "-q");
+    await git(repo, "add", ".");
+    await git(repo, "commit", "-qm", "one");
+    await Bun.write(join(repo, "site/content/edited.mdx"), "new");
+    const today = new Date().toISOString().slice(0, 10);
+    const changed = await changes(repo);
+    expect(changed("site/content/old.mdx")).toBe("2026-01-02");
+    expect(changed("site/content/edited.mdx")).toBe(today);
+    expect(changed("site/content/new.mdx")).toBe(today);
+
+    await git(repo, "commit", "-qam", "two");
+    await git(folder, "clone", "-q", "--depth=1", `file://${repo}`, "shallow");
+    await expect(changes(join(folder, "shallow"))).rejects.toThrow(
+      "shallow clone",
+    );
+    await rm(folder, { recursive: true });
+  });
+});

@@ -1,0 +1,335 @@
+/** Reads a built site as a search engine and a reader would, and lists what is wrong. */
+import type { Files } from "./build";
+import { SITE } from "./sections";
+
+/** Script each page may load, in bytes after gzip. Search comes later, and is not counted. */
+const SCRIPT_LIMIT = 2048;
+
+/** What one HTML file says. */
+interface Facts {
+  title: string;
+  meta: Map<string, string>;
+  canonical?: string;
+  /** Where a moved page sends its reader. */
+  movedTo?: string;
+  levels: number[];
+  ids: Set<string>;
+  hrefs: string[];
+  /** Scripts, styles, fonts and pictures. */
+  parts: string[];
+  scripts: string[];
+  inline: string;
+  data: string;
+  images: { src: string; alt: string | null; sized: boolean }[];
+  text: string;
+}
+
+const decode = (text: string) =>
+  text
+    .replace(/&#x([\da-f]+);/gi, (_all, code: string) =>
+      String.fromCodePoint(Number.parseInt(code, 16)),
+    )
+    .replace(/&#(\d+);/g, (_all, code: string) =>
+      String.fromCodePoint(Number(code)),
+    )
+    .replaceAll("&quot;", '"')
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&amp;", "&");
+/** Only the letters and digits, so that Markdown and HTML can be compared. */
+const words = (text: string) =>
+  ` ${text.replace(/[^\p{L}\p{N}]+/gu, " ").trim()}`;
+
+function read(html: string): Facts {
+  const facts: Facts = {
+    title: "",
+    meta: new Map(),
+    levels: [],
+    ids: new Set(),
+    hrefs: [],
+    parts: [],
+    scripts: [],
+    inline: "",
+    data: "",
+    images: [],
+    text: "",
+  };
+  let skip = false;
+  new HTMLRewriter()
+    .on("title", { text: ({ text }) => void (facts.title += text) })
+    .on("meta", {
+      element(tag) {
+        const content = decode(tag.getAttribute("content") ?? "");
+        facts.meta.set(
+          tag.getAttribute("name") ?? tag.getAttribute("property") ?? "",
+          content,
+        );
+        if (tag.getAttribute("http-equiv") === "refresh")
+          facts.movedTo = content.split("url=")[1];
+      },
+    })
+    .on("link", {
+      element(tag) {
+        const href = tag.getAttribute("href") ?? "";
+        if (tag.getAttribute("rel") === "canonical") facts.canonical = href;
+        else facts.parts.push(href);
+      },
+    })
+    .on("script", {
+      element(tag) {
+        const src = tag.getAttribute("src");
+        if (src) facts.scripts.push(src);
+      },
+    })
+    .on("script:not([type])", {
+      text: ({ text }) => void (facts.inline += text),
+    })
+    .on('script[type="application/ld+json"]', {
+      text: ({ text }) => void (facts.data += text),
+    })
+    .on("[id]", {
+      element: (tag) => void facts.ids.add(tag.getAttribute("id")!),
+    })
+    .on("a[href]", {
+      element: (tag) =>
+        void facts.hrefs.push(decode(tag.getAttribute("href")!)),
+    })
+    .on("img", {
+      element(tag) {
+        const src = tag.getAttribute("src") ?? "";
+        facts.parts.push(src);
+        facts.images.push({
+          src,
+          alt: tag.getAttribute("alt"),
+          sized: tag.hasAttribute("width") && tag.hasAttribute("height"),
+        });
+      },
+    })
+    .on("h1, h2, h3, h4, h5, h6", {
+      element: (tag) => void facts.levels.push(Number(tag.tagName[1])),
+    })
+    // A type's tip sits in the middle of the code it explains.
+    .on(".tip", {
+      element(tag) {
+        skip = true;
+        tag.onEndTag(() => void (skip = false));
+      },
+    })
+    .on("p, li, td, th, div, pre, h1, h2, h3, h4", {
+      element: (tag) => void tag.onEndTag(() => void (facts.text += " ")),
+    })
+    .on("body *", {
+      text({ text }) {
+        if (!skip) facts.text += text;
+      },
+    })
+    .transform(html);
+  facts.title = decode(facts.title);
+  facts.text = words(decode(facts.text));
+  return facts;
+}
+
+/** What the audit must know besides the files. */
+export interface AuditOptions {
+  /** Whether search engines may list the pages of this build. */
+  production?: boolean;
+  /** Addresses that were live once. Each must still lead somewhere. */
+  published?: string[];
+}
+
+/** Every problem, as `page: what is wrong`. An empty list means the site may go out. */
+export async function audit(
+  files: Files,
+  options: AuditOptions = {},
+): Promise<string[]> {
+  const problems: string[] = [];
+  const text = (name: string) => {
+    const content = files.get(name);
+    return typeof content === "string" ? content : "";
+  };
+  const pages = new Map<string, Facts>();
+  const moved = new Map<string, string>();
+  for (const name of files.keys()) {
+    if (!name.endsWith("index.html")) continue;
+    const url = `/${name.slice(0, -"index.html".length)}`;
+    const facts = read(text(name));
+    if (facts.movedTo === undefined) pages.set(url, facts);
+    else moved.set(url, facts.movedTo);
+  }
+  const missing = read(text("404.html"));
+
+  /** What is wrong with a link, if anything. */
+  const broken = (href: string, from: Facts): string | undefined => {
+    if (/^(?:https:|mailto:)/.test(href) && !href.startsWith(`${SITE.url}/`))
+      return;
+    const [path, hash] = href.replace(SITE.url, "").split("#") as [
+      string,
+      string?,
+    ];
+    if (path && !path.startsWith("/"))
+      return "is neither https nor an address on this site";
+    if (path && !pages.has(path) && !files.has(path.slice(1)))
+      return moved.has(path)
+        ? "goes to a page that has moved"
+        : "goes to no page";
+    const target = path ? pages.get(path) : from;
+    return hash && !target?.ids.has(hash)
+      ? "names a heading that is not there"
+      : undefined;
+  };
+
+  const titles = new Map<string, string>();
+  for (const [url, page] of [...pages, ["/404.html", missing] as const]) {
+    const say = (problem: string) => problems.push(`${url}: ${problem}`);
+    const live = page !== missing;
+    const meta = (name: string) => page.meta.get(name) ?? "";
+
+    for (const [what, value, limit] of [
+      ["title", page.title, 60],
+      ["description", meta("description"), 160],
+    ] as const) {
+      if (!value) say(`it has no ${what}`);
+      if (value.length > limit)
+        say(`its ${what} has ${value.length} letters; ${limit} fit`);
+      const other = titles.get(value);
+      if (value && other) say(`it has the same ${what} as ${other}`);
+      titles.set(value, url);
+    }
+    if (page.levels.filter((level) => level === 1).length !== 1)
+      say("it needs exactly one h1");
+    const own = text(live ? `${url.slice(1)}index.html` : "404.html");
+    const inside = read(
+      own.slice(own.indexOf("<main"), own.indexOf("</main>")),
+    ).levels;
+    if (inside.some((level, index) => level > (inside[index - 1] ?? 0) + 1))
+      say("its headings skip a level");
+
+    const hidden = meta("robots").includes("noindex");
+    if (live && hidden && options.production)
+      say("search engines may not list it (noindex)");
+    if (!hidden && !(live && options.production))
+      say("search engines may list it");
+
+    for (const href of page.hrefs) {
+      const problem = broken(href, page);
+      if (problem) say(`its link to ${href} ${problem}`);
+    }
+    for (const part of [...page.parts, ...page.scripts])
+      if (!files.has(part.slice(1)))
+        say(`it loads ${part}, which this site does not have`);
+    for (const { src, alt, sized } of page.images) {
+      if (!alt) say(`the picture ${src} has no alt text`);
+      if (!sized) say(`the picture ${src} has no width and height`);
+      if (!/\.(?:webp|svg)$/.test(src))
+        say(`the picture ${src} is not WebP or SVG`);
+    }
+    const script =
+      page.inline + page.scripts.map((src) => text(src.slice(1))).join("");
+    const weight = Bun.gzipSync(script).length;
+    if (weight > SCRIPT_LIMIT)
+      say(`its script weighs ${weight} bytes; the limit is ${SCRIPT_LIMIT}`);
+    if (!live) continue;
+
+    if (page.canonical !== SITE.url + url)
+      say("its canonical link is not its own address");
+    for (const name of [
+      "og:title",
+      "og:description",
+      "og:image",
+      "og:image:alt",
+      "twitter:card",
+    ])
+      if (!meta(name)) say(`it has no ${name}`);
+    if (meta("og:url") !== SITE.url + url)
+      say("its og:url is not its own address");
+    const card = files.get(meta("og:image").replace(`${SITE.url}/`, ""));
+    if (!card || typeof card === "string")
+      say("its preview picture does not exist. Run bun run cards");
+    else {
+      const { width, height } = await new Bun.Image(card).metadata();
+      if (width !== 1200 || height !== 630)
+        say("its preview picture is not 1200 by 630");
+    }
+
+    let data: { "@graph"?: Record<string, unknown>[] } = {};
+    try {
+      data = JSON.parse(page.data) as typeof data;
+    } catch {
+      say("its structured data cannot be read");
+    }
+    const fact = (type: string) =>
+      data["@graph"]?.find((one) => [one["@type"]].flat().includes(type));
+    const needed: Record<string, string[]> =
+      url === "/"
+        ? { WebSite: ["name", "url"] }
+        : {
+            BreadcrumbList: ["itemListElement"],
+            ...(meta("og:type") === "article" && {
+              TechArticle: [
+                "headline",
+                "description",
+                "dateModified",
+                "author",
+                "image",
+              ],
+            }),
+          };
+    for (const [type, fields] of Object.entries(needed))
+      for (const field of fields)
+        if (!fact(type)?.[field])
+          say(`its structured data has no ${type} with a ${field}`);
+
+    // The Markdown copy holds everything the writer wrote. All of it must be in the HTML.
+    let drawing = false;
+    for (const line of text(
+      url === "/" ? "index.md" : `${url.slice(1, -1)}.md`,
+    ).split("\n")) {
+      if (line.startsWith("```")) drawing = line === "```mermaid";
+      if (drawing || line.startsWith("```")) continue;
+      const said = line.replace(/\]\([^)]*\)/g, "").replace(/^\d+\. /, "");
+      if (!page.text.includes(words(said).trim()))
+        say(`its HTML lacks the text: ${line}`);
+    }
+  }
+
+  const reached = new Set(["/"]);
+  for (const url of reached)
+    for (const href of pages.get(url)?.hrefs ?? []) {
+      const path = href.replace(/#.*/, "");
+      if (pages.has(path)) reached.add(path);
+    }
+  for (const url of pages.keys())
+    if (!reached.has(url)) problems.push(`${url}: no link leads to it`);
+
+  for (const [from, to] of moved) {
+    if (!pages.has(to))
+      problems.push(`${from}: it has moved to ${to}, which is not a page`);
+  }
+  for (const url of options.published ?? [])
+    if (!pages.has(url) && !moved.has(url))
+      problems.push(
+        `${url}: it was live once. Add where it went to redirects.json`,
+      );
+
+  const listed = [
+    ...text("sitemap.xml").matchAll(
+      /<loc>([^<]+)<\/loc><lastmod>\d{4}-\d\d-\d\d</g,
+    ),
+  ]
+    .map(([, loc]) => loc.replace(SITE.url, ""))
+    .sort();
+  if (listed.join() !== [...pages.keys()].sort().join())
+    problems.push(
+      "sitemap.xml: it does not list exactly the pages, each with its date",
+    );
+  if (!text("robots.txt").includes(`Sitemap: ${SITE.url}/sitemap.xml`))
+    problems.push("robots.txt: it does not name the sitemap");
+  for (const name of files.keys())
+    if (/\.md$|^llms\.txt$/.test(name))
+      for (const [, href] of text(name).matchAll(/\]\(([^)\s]+)\)/g)) {
+        const problem = broken(href, missing);
+        if (problem && !href.startsWith("#"))
+          problems.push(`${name}: its link to ${href} ${problem}`);
+      }
+  return problems;
+}
