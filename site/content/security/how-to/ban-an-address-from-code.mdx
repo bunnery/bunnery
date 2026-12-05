@@ -1,0 +1,111 @@
+---
+title: Ban an IP address from your own Bun code
+navTitle: Ban an address from code
+description: When your code spots abuse that only it can see, such as a spam comment, ban the visitor's address for a day with one call to bun-security.
+---
+
+Some abuse only your own code can recognise: a comment full of spam links, or an order with a stolen card. In this recipe the code that reads a comment bans the address it came from, for a day. Every later request from that address is refused before it reaches your code.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir spam-app
+cd spam-app
+bun init -y
+bun add @kingsleyweb/bun-security
+```
+
+## 2. Write the server
+
+Create `server.ts`. It accepts comments, and bans whoever posts a link to `cheap-pills.example`:
+
+```ts title="server.ts" from="examples/docs/security/how-to/ban-an-address-from-code/server.ts"
+import { createSecurity } from "@kingsleyweb/bun-security";
+import { requestSecurity } from "@kingsleyweb/bun-security/http";
+import { withSecurity } from "@kingsleyweb/bun-security/serve";
+
+const security = createSecurity({ policy: {} });
+
+async function comment(request: Request) {
+  const text = await request.text();
+  if (text.includes("cheap-pills.example")) {
+    const decision = requestSecurity(request)?.decision;
+    const address = decision?.subject.address;
+    if (address) {
+      security.ban({
+        ip: address,
+        duration: "1d",
+        reason: "spam",
+      });
+      console.log(`Banned ${address} for a day`);
+    }
+  }
+  return new Response("Thanks!\n");
+}
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, comment, {
+    trustProxy: "loopback",
+  }),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Post some comments
+
+Create `try.ts`. A spammer posts twice, then another visitor posts once:
+
+```ts title="try.ts" from="examples/docs/security/how-to/ban-an-address-from-code/try.ts"
+const comments = [
+  ["203.0.113.5", "Buy now at cheap-pills.example"],
+  ["203.0.113.5", "Hello again"],
+  ["198.51.100.7", "Lovely post"],
+];
+
+for (const [address, text] of comments) {
+  const url = "http://localhost:3000/comments";
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "X-Forwarded-For": address },
+    body: text,
+  });
+  const answer = `${response.status} ${response.statusText}`;
+  console.log(`${address}, "${text}": ${answer}`);
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+203.0.113.5, "Buy now at cheap-pills.example": 200 OK
+203.0.113.5, "Hello again": 403 Forbidden
+198.51.100.7, "Lovely post": 200 OK
+```
+
+The spam itself was answered `200 OK`, so the spammer cannot tell what gave them away. Their next comment was refused. The first terminal prints `Banned 203.0.113.5 for a day`.
+
+## What the code does
+
+- **`requestSecurity(request)`** gives your code what bun-security decided about this request. Its `decision.subject.address` is the visitor's address, read through any proxy you trust.
+- **`security.ban()`** bans the address. `duration` takes a unit (`"1d"`, `"12h"`), or `null` for a ban until you lift it. `reason` is for you, and is never sent to the visitor.
+- **`withSecurity`** refuses every later request from a banned address with `403 Forbidden`.
+
+Bans live in memory, so a restart forgets them. A [shared store](/security/shared-state/) keeps them, and shares them with every copy of your app.
+
+## Next
+
+[Ban an IP address after failed logins in Bun](/security/bans/) shows how to list bans and lift one, and how bun-security bans by itself.

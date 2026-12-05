@@ -1,0 +1,117 @@
+---
+title: bun-security errors and common mistakes
+navTitle: Mistakes
+description: Why a bun-security rule seems to do nothing, and what each error message means, word for word, with the fix for each.
+---
+
+This page starts with the mistakes that give no error at all, then lists the messages bun-security prints, word for word, with what each one means. Search the page for the start of your message.
+
+## Mistakes with no error
+
+### Every request gets through while you test
+
+bun-security trusts your own computer and your private network: the built-in **internal list**. A rule on addresses never refuses a request from them, so a test from your own machine is never limited. Add `internal: false` to the policy while you test, and remove it before you go live, as the [quick start](/security/quick-start/) does.
+
+### Every visitor counts as one, or none is ever limited
+
+Your server is behind a proxy, such as a host's load balancer, and every request seems to come from the proxy's address. Tell bun-security which proxy to believe with `trustProxy`. [Get the real visitor IP behind a proxy](/security/behind-a-proxy/) has the setting for each host.
+
+### A route is never checked
+
+`Bun.serve` answers a path in its `routes` option itself, without calling `fetch`. `withSecurity` wraps only `fetch`, so it never sees those requests. Send every request through `fetch`, or use bun-common, whose routes all pass through the guard.
+
+### A limit lets some requests through
+
+A limit on `user`, `apiKey` or another part of who is calling counts only the requests that have that part. A request where `identify` returns no user is not counted by a `key: "user"` limit at all. Add a limit by address beside it, or refuse such requests in your own code, as [Limit requests by API key in Bun](/security/how-to/limit-by-api-key/) does.
+
+### A ban is gone after a restart
+
+Bans, counts and scores live in memory unless you give bun-security a store. [Share rate limits and bans between servers](/security/shared-state/) keeps them, and shares them between copies of your app.
+
+## Error messages
+
+A mistake in the policy throws a `SecurityPolicyError` when you call `createSecurity`. Its message starts `security policy refused (1 issue):`, then lists every problem on a line of its own, each starting with where it is, such as `limits[0].window`: the `window` of the first limit.
+
+### `a bare number is ambiguous (milliseconds or seconds?); write the unit`
+
+A duration needs its unit, so that `60` can never mean the wrong thing. Write `"60s"`, `"1m"`, `"1h"` or `"1d"`, or an object such as `{ seconds: 60 }`.
+
+### `is 500 ms, under a second; that is usually a unit mistake. Set subSecond: true if it is meant`
+
+A window under a second is almost always a typo. If you mean it, add `subSecond: true` to the limit.
+
+### `unknown key (known: …)`
+
+A setting's name is misspelled, or it sits at the wrong level. The message lists the names that place takes: `limts` is a typo for `limits`, and `limits[0].limits` is `limit`. A key that starts with `$` is ignored, for notes of your own.
+
+### `must be an ISO 8601 timestamp with its time zone, such as "2026-12-01T00:00:00Z"`
+
+An `expiresAt` without a time zone could end at a different hour on each server. Add `Z` for UTC, or an offset such as `+01:00`.
+
+### `a /0 range covers every address of its family; use a request rule instead`
+
+`0.0.0.0/0` and `::/0` are every address there is, so a list entry or a ban on them refuses everyone. To act on every visitor, write a [request rule](/security/request-rules/) with no address test.
+
+### `an allow entry wider than /8 is refused (a typo must not allow the internet)`
+
+An allow entry lets an address past every defence, so a range that large is refused in case of a typo. Allow the smaller ranges you mean, one entry each.
+
+### `an allow entry for a whole country is refused`
+
+Allowing a country would let it past every defence. Allow the addresses or the network providers (`asn`) you trust instead. Blocking a country works: [Block a country from your Bun server](/security/how-to/block-a-country/).
+
+### `the policy uses country, which need IP intelligence`
+
+A list entry or a rule names a country, a network provider or a class such as `tor`, and bun-security has no data to tell. Pass `intel` to `createSecurity`, as [Block a country from your Bun server](/security/how-to/block-a-country/) shows.
+
+### `refused pattern: a quantifier inside a quantified group`
+
+A regular expression in a request rule could take seconds on one crafted request, so bun-security refuses it. Rewrite it without a repeat inside a repeat: `(a+)+` matches the same as `a+`. Where you can, use `prefix`, `contains` or `glob` instead of `regex`.
+
+### `must be true (on, as it ships), "enforce" (on, enforced) or false (off)`
+
+A preset takes only those three values. `"on"` and `"off"` are not among them.
+
+### `the policy is format version 2, newer than this package reads (version 1)`
+
+The policy was written for a newer bun-security than the one installed. Update the package: `bun update @kingsleyweb/bun-security`.
+
+### `createSecurity(): a shared store needs a secret`
+
+With a store, several processes key usernames and API keys the same way, so they need one shared secret. Pass `secret`, at least 32 characters, the same in every process. Make one with `openssl rand -base64 48` and keep it in an environment variable.
+
+### `bun-security: secret must be at least 32 bytes (a string or a Uint8Array)`
+
+The `secret` is too short to be safe. Make a longer one, as above.
+
+### `counts in the shared store (state "shared"), but the engine has none`
+
+The policy says `state: { mode: "shared" }` or `"hybrid"`, but `createSecurity` was given no `store`. Pass a store, as [Share rate limits and bans between servers](/security/shared-state/) shows, or remove `state`.
+
+### `bun-security: ban() takes exactly one of ip, user, userHash, apiKey, apiKeyHash`
+
+One ban names one thing. To ban an address and an account, call `security.ban()` twice.
+
+### `is not an address or CIDR range`
+
+`security.ban({ ip })` takes a whole address, such as `"203.0.113.5"`, or a range, such as `"203.0.113.0/24"`. `"203.0.113"` is neither.
+
+### `hardenServe(): idleTimeout must be a whole number of seconds from 1 to 255`
+
+`0` would leave a quiet connection open for good, and Bun allows at most 255. Leave `idleTimeout` out for the default of 10 seconds.
+
+### `powChallenge(): secret must be at least 32 characters`
+
+The proof of work signs what it asks with this secret. Make one with `openssl rand -base64 48`.
+
+### `installSecurity(): the boot self-test failed: the route stage did not see it`
+
+Something registered before `installSecurity()` answered the test request first, so bun-security would never see real ones either. Call `await installSecurity(app, security)` before any `app.use()` or route.
+
+### `Failed to start server. Is port 3000 in use?`
+
+This one is Bun's. Another program already listens on port 3000, often a copy of your server still running in another terminal. Stop it with Ctrl+C, or use another port.
+
+## Next
+
+[Limit login attempts in Bun](/security/quick-start/) builds a working server in five minutes: a good place to start again from.

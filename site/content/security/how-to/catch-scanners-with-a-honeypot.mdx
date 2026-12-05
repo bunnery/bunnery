@@ -1,0 +1,106 @@
+---
+title: Catch scanners with a honeypot in Bun
+navTitle: Catch scanners with a honeypot
+description: Ban a scanner the moment it asks for a page your Bun app never had, such as /wp-login.php, with a bun-security honeypot. No honest visitor ever asks.
+---
+
+A scanner is a program that knocks on thousands of servers, asking for pages with known weak spots, such as `/wp-login.php`. A **honeypot** is a page your app never had, so only a scanner asks for it. In this recipe a visitor who asks for one is banned from its next request.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir honeypot-app
+cd honeypot-app
+bun init -y
+bun add @kingsleyweb/bun-security
+```
+
+## 2. Write the server
+
+Create `server.ts`. Its only page is `/`:
+
+```ts title="server.ts" from="examples/docs/security/how-to/catch-scanners-with-a-honeypot/server.ts"
+import { createSecurity } from "@kingsleyweb/bun-security";
+import { withSecurity } from "@kingsleyweb/bun-security/serve";
+
+const security = createSecurity({
+  policy: {
+    deception: {
+      // Pages your app never has: only a scanner asks.
+      honeypots: { paths: ["/wp-login.php", "/.env"] },
+    },
+  },
+});
+
+function app(request: Request) {
+  const { pathname } = new URL(request.url);
+  if (pathname === "/") return new Response("Welcome!\n");
+  return new Response("Not found\n", { status: 404 });
+}
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, app, {
+    trustProxy: "loopback",
+  }),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Knock on the wrong door
+
+Create `try.ts`. One visitor opens `/`, then `/wp-login.php`, then `/` again. Another visitor opens `/`:
+
+```ts title="try.ts" from="examples/docs/security/how-to/catch-scanners-with-a-honeypot/try.ts"
+const visits = [
+  ["203.0.113.5", "/"],
+  ["203.0.113.5", "/wp-login.php"],
+  ["203.0.113.5", "/"],
+  ["198.51.100.7", "/"],
+];
+
+for (const [address, path] of visits) {
+  const url = `http://localhost:3000${path}`;
+  const response = await fetch(url, {
+    headers: { "X-Forwarded-For": address },
+  });
+  const answer = `${response.status} ${response.statusText}`;
+  console.log(`${address} ${path}: ${answer}`);
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+203.0.113.5 /: 200 OK
+203.0.113.5 /wp-login.php: 404 Not Found
+203.0.113.5 /: 403 Forbidden
+198.51.100.7 /: 200 OK
+```
+
+The honeypot itself answered `404 Not Found`, as any missing page does, so the scanner learns nothing. Its next request was refused. The other visitor was not touched.
+
+## What the code does
+
+- **`honeypots`** lists the paths. `honeypots: true` uses bun-security's own list: `/wp-login.php`, `/.env` and `/admin.php`.
+- **A hit adds 10 to the address's offence score.** At 10, bun-security bans the address for an hour, and repeat offenders for longer. [Ban and offence score options](/security/reference/bans/) has the steps.
+- **Your app answers the honeypot itself**, here with its own `404`. To have bun-security answer `404` instead, write `honeypots: { paths, answer: "not-found" }`.
+
+Pick paths that no link on your site leads to, not even an old one. A real person who follows a link there is banned too. Search engine crawlers that bun-security has checked are never banned by a honeypot.
+
+## Next
+
+[Block requests by path or User-Agent in Bun](/security/request-rules/) refuses the scanner's requests by what they look like, before it finds a honeypot.

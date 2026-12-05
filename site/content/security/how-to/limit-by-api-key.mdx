@@ -1,0 +1,134 @@
+---
+title: Limit requests by API key in Bun
+navTitle: Limit by API key
+description: Give each API key the same rate limit wherever its requests come from, and refuse unknown keys, with bun-security on a Bun server.
+---
+
+An **API key** is a secret string a program sends with each request to say who it is. A limit per address cannot hold a customer who calls from many servers at once. In this recipe each key gets three requests a minute, counted together from every address it uses.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir keys-app
+cd keys-app
+bun init -y
+bun add @kingsleyweb/bun-security
+```
+
+## 2. Write the server
+
+Create `server.ts`. It knows two keys:
+
+```ts title="server.ts" from="examples/docs/security/how-to/limit-by-api-key/server.ts"
+import { createSecurity } from "@kingsleyweb/bun-security";
+import { withSecurity } from "@kingsleyweb/bun-security/serve";
+
+// Your keys, and the id of each.
+// A real app keeps them in a database.
+const keys = new Map([
+  ["sk_live_abc", "key_1"],
+  ["sk_live_xyz", "key_2"],
+]);
+
+// The id of the key a request sends, as
+// "Authorization: Bearer <key>".
+function keyId(request: Request) {
+  const header = request.headers.get("authorization") ?? "";
+  return keys.get(header.replace(/^Bearer /, ""));
+}
+
+const security = createSecurity({
+  policy: {
+    limits: [
+      {
+        id: "per-key",
+        limit: 3,
+        window: "1m",
+        key: "apiKey",
+      },
+    ],
+  },
+  identify: (request) => ({ apiKey: keyId(request) }),
+});
+
+function api(request: Request) {
+  if (!keyId(request)) {
+    return new Response("Unknown key\n", { status: 401 });
+  }
+  return new Response("Data\n");
+}
+
+const server = Bun.serve({
+  port: 3000,
+  fetch: withSecurity(security, api, {
+    trustProxy: "loopback",
+  }),
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Call it from two addresses
+
+Create `try.ts`. One key calls four times, from two addresses. Then the second key calls once, and a caller with no key:
+
+```ts title="try.ts" from="examples/docs/security/how-to/limit-by-api-key/try.ts"
+const calls = [
+  ["203.0.113.5", "sk_live_abc"],
+  ["203.0.113.5", "sk_live_abc"],
+  ["198.51.100.7", "sk_live_abc"],
+  ["198.51.100.7", "sk_live_abc"],
+  ["198.51.100.7", "sk_live_xyz"],
+  ["198.51.100.7", "no key"],
+];
+
+for (const [address, key] of calls) {
+  const response = await fetch("http://localhost:3000/", {
+    headers: {
+      "X-Forwarded-For": address,
+      Authorization: `Bearer ${key}`,
+    },
+  });
+  const wait = response.headers.has("retry-after");
+  const after = wait ? ", with Retry-After" : "";
+  const answer = `${response.status} ${response.statusText}`;
+  console.log(`${address}, ${key}: ${answer}${after}`);
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+203.0.113.5, sk_live_abc: 200 OK
+203.0.113.5, sk_live_abc: 200 OK
+198.51.100.7, sk_live_abc: 200 OK
+198.51.100.7, sk_live_abc: 429 Too Many Requests, with Retry-After
+198.51.100.7, sk_live_xyz: 200 OK
+198.51.100.7, no key: 401 Unauthorized
+```
+
+The first key's fourth call was refused, although it came from a new address. The `Retry-After` header says how many seconds to wait. The second key has its own count.
+
+## What the code does
+
+- **`identify`** says who is calling. It returns the key's **id**, never the key itself, so the secret is never kept or logged.
+- **`key: "apiKey"`** counts each key on its own, wherever its requests come from.
+- **Your code refuses an unknown key** with `401`. bun-security does not know which keys are real.
+
+A request with no key is not counted by a limit on keys at all. That is why the handler refuses it. Without that line, a caller with no key meets only bun-security's built-in limit of 600 requests a minute from each address, on each route.
+
+## Next
+
+[Rate limit an API per API key in Bun](/security/api-keys/) gives each plan its own limit, and spots a key that has leaked.
