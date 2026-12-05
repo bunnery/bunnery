@@ -37,7 +37,12 @@ export interface SecureAdminOptions {
   readonly port: number;
   /** The management API (`createSecurityApi()`). */
   readonly api: AdminMount;
-  /** The UI (`securityUi()` from `@kingsleyweb/bun-ui/security`), when served here. */
+  /**
+   * The UI (`securityUi()` from `@kingsleyweb/bun-ui/security`), when served
+   * here. Its `basePath` may not equal or sit under the API's (a
+   * `ConfigError`); the API's may sit under the UI's, as the two packages'
+   * defaults do (`/security/api` and `/security`).
+   */
   readonly ui?: AdminMount;
   /**
    * Bind a public or wildcard address (`0.0.0.0`, `::`, a public IP, a host
@@ -105,9 +110,13 @@ export async function secureAdmin(
   if (options.ui !== undefined) {
     const api = options.api.basePath.replace(/\/+$/, "");
     const ui = options.ui.basePath.replace(/\/+$/, "");
-    if (api === ui || api.startsWith(`${ui}/`) || ui.startsWith(`${api}/`)) {
+    // The UI may not sit at or under the API: the API is mounted first and
+    // would answer the UI's paths. The API under the UI (both packages'
+    // defaults, `/security/api` and `/security`) is fine: the API still
+    // answers first, and `securityUi()`'s router leaves the API's paths to it.
+    if (api === ui || ui.startsWith(`${api}/`)) {
       throw new ConfigError(
-        "secureAdmin(): the API and the UI must be mounted apart",
+        `secureAdmin(): the UI's basePath ${options.ui.basePath} may not equal or sit under the API's basePath ${options.api.basePath}, whose router would answer the UI's paths; mount the UI elsewhere (the API may sit under the UI)`,
         {
           api: options.api.basePath,
           ui: options.ui.basePath,
