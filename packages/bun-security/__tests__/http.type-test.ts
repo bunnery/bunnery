@@ -5,7 +5,7 @@
 import { BunHttpAdapter } from "@kingsleyweb/bun-common";
 import type { BunRequest } from "@kingsleyweb/bun-common";
 import { createSecurity } from "../lib/index";
-import type { EvaluationStage } from "../lib/index";
+import type { EvaluationStage, Security } from "../lib/index";
 import {
   csrf,
   installSecurity,
@@ -18,6 +18,7 @@ import type {
   requestSecurity,
   SecurityInstallation,
 } from "../lib/http/index";
+import { withSecurity } from "../lib/serve/index";
 
 type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2
@@ -53,6 +54,35 @@ assertType<
   Equal<ReturnType<typeof requestSecurity>, RequestSecurity | undefined>
 >();
 assertType<Equal<EvaluationStage, "early" | "route">>();
+
+// The engine's request type is inferred, with no type argument: an engine with
+// no identify() reads no request, so it fits any integration; one with it takes
+// its parameter's type, or the type it is passed to.
+const bare = createSecurity({ policy: {} });
+assertType<Equal<typeof bare, Security<unknown>>>();
+void installSecurity(app, bare);
+Bun.serve({ fetch: withSecurity(bare, () => new Response("ok")) });
+const annotated = createSecurity({
+  policy: {},
+  identify: (req: BunRequest) => ({ user: req.cookies?.sid?.toString() }),
+});
+assertType<Equal<typeof annotated, Security<BunRequest>>>();
+void installSecurity(app, annotated);
+void installSecurity(
+  app,
+  createSecurity({
+    policy: {},
+    identify: (req) => ({ user: req.cookies?.sid?.toString() }),
+  }),
+);
+// With neither, it is a plain Bun.serve's Request.
+const served = createSecurity({
+  policy: {},
+  identify: (req) => ({ user: req.headers.get("x-user") ?? undefined }),
+});
+assertType<Equal<typeof served, Security<Request>>>();
+// @ts-expect-error its identify() would read a BunRequest as a Request
+void installSecurity(app, served);
 
 // Negative controls: an engine typed for a plain Request, whose identify()
 // would read the wrong object, and an unknown scrub mode.

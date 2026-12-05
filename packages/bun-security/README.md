@@ -259,9 +259,10 @@ import { createSecurity } from "@kingsleyweb/bun-security";
 import type { BunRequest } from "@kingsleyweb/bun-common";
 import { installSecurity, requestSecurity, securityProfile } from "@kingsleyweb/bun-security/http";
 
-const security = createSecurity<BunRequest>({
+const security = createSecurity({
   policy,
-  identify: (req) => ({ user: sessionUser(req.cookies.sid) }),
+  // Its type tells the engine which request it reads (a plain Bun.serve's otherwise).
+  identify: (req: BunRequest) => ({ user: sessionUser(req.cookies?.sid) }),
 });
 const app = new BunHttpAdapter(0, { trustProxy: ["10.0.0.0/8"] });
 await installSecurity(app, security);            // first, before any route or middleware

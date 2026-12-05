@@ -4767,7 +4767,21 @@ function prefixOf(policy: CompiledPolicy): string {
  * Bun.serve(hardenServe({ fetch: withSecurity(security, app) }));
  * ```
  */
+export function createSecurity(
+  options: CreateSecurityOptions<unknown> & {
+    /** None: the engine reads no request, so it fits every integration. */
+    readonly identify?: undefined;
+  },
+): Security<unknown>;
+/**
+ * Creates the engine from a policy, with an `identify` hook. The hook's
+ * request is `Request` (a plain `Bun.serve`) unless its parameter says
+ * otherwise: with bun-common's adapter, `identify: (req: BunRequest) => …`.
+ */
 export function createSecurity<TRequest = Request>(
+  options: CreateSecurityOptions<TRequest>,
+): Security<TRequest>;
+export function createSecurity<TRequest>(
   options: CreateSecurityOptions<TRequest>,
 ): Security<TRequest> {
   return new SecurityEngine(options);
