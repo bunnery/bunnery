@@ -1,0 +1,154 @@
+---
+title: Serve static files from NestJS on Bun
+navTitle: Serve static files
+description: Serve HTML, CSS and images from a folder in a NestJS app on Bun, with useStaticAssets on bun-nest's adapter and a cache time for browsers.
+---
+
+Most apps have files that never change while the app runs: a page, a stylesheet, pictures. In this recipe bun-nest serves a whole folder of them beside your NestJS controllers, and tells browsers how long to keep each file.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir static-app
+cd static-app
+bun init -y
+bun add @kingsleyweb/bun-nest
+bun add @nestjs/common @nestjs/core
+bun add reflect-metadata rxjs
+```
+
+Replace the `tsconfig.json` that `bun init` made, so NestJS's decorators work:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+## 2. Add the files
+
+Make a folder called `public`, and put two files in it. `public/index.html`:
+
+```html title="public/index.html" from="examples/docs/nest/how-to/serve-static-files/public/index.html"
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>My app</title>
+    <link
+      rel="stylesheet"
+      href="/static/style.css"
+    />
+  </head>
+  <body>
+    <h1>Hello from NestJS on Bun</h1>
+  </body>
+</html>
+```
+
+And `public/style.css`:
+
+```css title="public/style.css" from="examples/docs/nest/how-to/serve-static-files/public/style.css"
+h1 {
+  font-family: sans-serif;
+  color: rebeccapurple;
+}
+```
+
+## 3. Serve the folder
+
+Create `app.module.ts`. This app has no controllers yet, so its module is empty:
+
+```ts title="app.module.ts" from="examples/docs/nest/how-to/serve-static-files/app.module.ts"
+import { Module } from "@nestjs/common";
+
+@Module({})
+export class AppModule {}
+```
+
+Then `main.ts`:
+
+```ts title="main.ts" from="examples/docs/nest/how-to/serve-static-files/main.ts"
+import "reflect-metadata";
+import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { NestFactory } from "@nestjs/core";
+import { join } from "node:path";
+import { AppModule } from "./app.module";
+
+const adapter = new BunHttpAdapter();
+// Every file in ./public, under /static.
+adapter.useStaticAssets(join(import.meta.dir, "public"), {
+  prefix: "/static",
+  maxAge: "1h",
+});
+
+const app = await NestFactory.create(AppModule, adapter, {
+  logger: ["error", "warn"],
+});
+await app.listen(3000);
+console.log(`Listening on ${await app.getUrl()}`);
+```
+
+- **`useStaticAssets(folder, options)`** is called on the adapter, before `NestFactory.create`. On Express it is a method of the app; on bun-nest it belongs to the adapter.
+- **`join(import.meta.dir, "public")`** finds the folder next to `main.ts`, wherever you start the app from.
+- **`prefix: "/static"`** puts the files under `/static/`: `public/style.css` is at `/static/style.css`.
+- **`maxAge: "1h"`** lets a browser keep each file for an hour before it asks again.
+
+```sh title="Terminal"
+bun main.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+## 4. Ask for the files
+
+Create `try.ts`:
+
+```ts title="try.ts" from="examples/docs/nest/how-to/serve-static-files/try.ts"
+const base = "http://localhost:3000/static";
+
+for (const path of ["/", "/style.css", "/missing.css"]) {
+  const response = await fetch(`${base}${path}`);
+  const type = response.headers.get("content-type");
+  console.log(`${path}: ${response.status} ${type}`);
+}
+
+const css = await fetch(`${base}/style.css`);
+console.log(css.headers.get("cache-control"));
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/: 200 text/html;charset=utf-8
+/style.css: 200 text/css;charset=utf-8
+/missing.css: 404 application/json;charset=utf-8
+public, max-age=3600
+```
+
+- **`/static/`** answers with `index.html`: a folder's address serves its `index.html`.
+- **Each file has the right type**, read from its name, so the browser knows to show the page and apply the stylesheet.
+- **A file that is not there** gets `404`, with NestJS's usual JSON.
+- **`max-age=3600`** is the hour, in seconds.
+
+Open `http://localhost:3000/static/` in a browser to see the page with its style.
+
+## Next
+
+[Configure the NestJS HTTP adapter for Bun](/nest/adapter/) covers the adapter's other options. Every option of `useStaticAssets`, such as `dotfiles` and `precompressed`, is in the bun-nest README's "Static assets" section.
