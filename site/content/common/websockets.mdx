@@ -1,0 +1,163 @@
+---
+title: Real-time chat with WebSockets in Bun
+navTitle: WebSockets
+description: Keep a connection open between a browser and your Bun server, so both can send messages at any moment. Build a chat room in one file.
+---
+
+An ordinary request is a question and an answer, and then the connection ends. A chat, a live game or a shared document needs more: the server has to send a message the moment something happens, without being asked. In this page you build a chat room where everything one person sends reaches everyone in the room.
+
+Think of the difference between sending letters and staying on a phone call. A **WebSocket** is the phone call: a connection that stays open, so either side can speak whenever it wants.
+
+Use one when the server must tell the browser about something as it happens, and the browser talks back. If only the server talks, such as a progress bar or a news feed, [Live updates with server-sent events in Bun](/common/live-updates/) is lighter.
+
+## How a connection starts
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant S as Your server
+  B->>S: GET /chat/kitchen, asking to upgrade
+  S-->>B: 101 Switching Protocols
+  S->>B: Welcome to the kitchen
+  B->>S: Lunch is ready
+  S->>B: Lunch is ready, to everyone in the room
+```
+
+The browser starts with an ordinary request that asks to **upgrade** the connection. Your server agrees with status `101`, and from then on the same connection carries messages both ways until one side closes it.
+
+## Try it
+
+Make a project with bun-common:
+
+```sh title="Terminal"
+mkdir my-chat
+cd my-chat
+bun init -y
+bun add @kingsleyweb/bun-common
+```
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/websockets/server.ts"
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+
+const app = new BunHttpAdapter();
+
+app.ws("/chat/:room", {
+  open(ws) {
+    const room = String(ws.data.params?.room);
+    ws.subscribe(room);
+    ws.send(`Welcome to the ${room}`);
+  },
+  message(ws, message) {
+    const room = String(ws.data.params?.room);
+    app.server?.publish(room, String(message));
+  },
+});
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+Start it, and leave it running:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. Two people, Ana and Ben, join the kitchen, and Ana says lunch is ready. `WebSocket` is built into Bun, as it is into every browser, so this is the same code a web page would run.
+
+```ts title="try.ts" from="examples/docs/common/websockets/try.ts"
+const address = "ws://127.0.0.1:3000/chat/kitchen";
+
+// Waits for the next message on a connection.
+function nextMessage(socket: WebSocket): Promise<string> {
+  return new Promise((resolve) => {
+    socket.onmessage = (event) => resolve(String(event.data));
+  });
+}
+
+async function join(name: string) {
+  const socket = new WebSocket(address);
+  console.log(`${name} hears: ${await nextMessage(socket)}`);
+  return socket;
+}
+
+const ana = await join("Ana");
+const ben = await join("Ben");
+
+const anaHears = nextMessage(ana);
+const benHears = nextMessage(ben);
+ana.send("Lunch is ready");
+console.log(`Ana hears: ${await anaHears}`);
+console.log(`Ben hears: ${await benHears}`);
+
+ana.close();
+ben.close();
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Ana hears: Welcome to the kitchen
+Ben hears: Welcome to the kitchen
+Ana hears: Lunch is ready
+Ben hears: Lunch is ready
+```
+
+Each person got a welcome of their own. Ana's message then reached both of them, Ana included, because the server sent it to the whole room.
+
+## What the code does
+
+- **`app.ws("/chat/:room", { … })`** answers upgrade requests at `/chat/` followed by any room name. `:room` is a **parameter**, a part of the path that can change; its value is in `ws.data.params.room`.
+- **`open(ws)`** runs once for each new connection. `ws` is that connection, and `ws.send()` sends a message to it alone.
+- **`ws.subscribe(room)`** adds the connection to a **topic**, a named group of connections. Here each room is a topic.
+- **`message(ws, message)`** runs for every message a connection sends. **`app.server?.publish(room, …)`** sends it to every connection subscribed to the room. Use `ws.publish(room, …)` instead to reach everyone except the sender.
+- `ws.data` also holds the address the connection asked for (`ws.data.path`) and its request headers (`ws.data.headers`), as they were when it opened.
+
+The upgrade is an ordinary `GET` route. A function placed between the path and the handlers runs first, as middleware does on any route, so that is where you check who is connecting. Here a connection without a `session` cookie is refused with `401`, and never opens:
+
+```ts title="server.ts" from="examples/docs/common/websockets/guarded.ts"
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+
+const app = new BunHttpAdapter();
+
+app.ws(
+  "/chat/:room",
+  (req, res, next) => {
+    if (!req.cookies?.session) {
+      res.status(401).send("Sign in first");
+      return; // the connection is never opened
+    }
+    next();
+  },
+  {
+    message(ws, message) {
+      ws.send(message);
+    },
+  },
+);
+
+await app.listen(3000);
+```
+
+## Two limits differ from Bun's own
+
+bun-common sets two WebSocket limits tighter than Bun does:
+
+- **A message may be at most 1 MB.** A bigger one closes the connection with code `1009`, "Received too big message". Bun's own limit is 16 MB.
+- **A connection that is silent for 30 seconds may be closed.** Bun's own limit is 120 seconds.
+
+Both are settings: pass `websocket: { wsOptions: { maxPayloadLength, idleTimeout } }` as the second argument of `new BunHttpAdapter()`, with the size in bytes and the time in seconds.
+
+## Next
+
+[Live updates with server-sent events in Bun](/common/live-updates/) sends updates from the server alone, over a plain request.

@@ -1,0 +1,150 @@
+---
+title: Middleware in Bun, the Express way
+navTitle: Middleware
+description: Run code before your Bun routes, the way Express middleware does. Check sign-in for a group of routes, add a header to every answer, and pass data on.
+---
+
+Some code belongs in front of many routes: a check that the caller is signed in, a header on every answer, a note of who asked. Writing it into every route repeats it. **Middleware** is a function that runs before your routes and decides whether the request goes on. In this page you add two: one for every request, and one that guards the `/admin` routes.
+
+Think of the security check at an airport. Every passenger passes through it before reaching a gate, and it can stop someone before they get any further.
+
+## When you need it
+
+Use middleware for anything several routes share: sign-in checks, headers, counting requests, reading something every route needs. Code that only one route needs stays in that route.
+
+## How a request passes through
+
+```mermaid
+flowchart LR
+  A[Request] --> B[Middleware 1]
+  B -- "next()" --> C[Middleware 2]
+  C -- "next()" --> D[Route]
+  C -- answers --> E[Response]
+  D --> E
+```
+
+A middleware gets the same `req` and `res` as a route, plus a third argument, `next`. It then does one of two things:
+
+- calls **`next()`** to pass the request on to the next middleware or route;
+- or **answers** with `res`, and the request goes no further.
+
+Middleware and routes run in the order you add them.
+
+## Try it
+
+Make a project for this page, or work in the `my-api` folder from the [quick start](/common/quick-start/):
+
+```sh title="Terminal"
+mkdir middleware-demo
+cd middleware-demo
+bun init -y
+bun add @kingsleyweb/bun-common
+```
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/middleware/server.ts"
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+
+const app = new BunHttpAdapter();
+let count = 0;
+
+// Runs first, for every request.
+app.use((req, res, next) => {
+  count++;
+  res.set("X-Request-Number", String(count));
+  next();
+});
+
+// Runs only for paths that start with /admin.
+app.use("/admin", (req, res, next) => {
+  if (req.get("authorization") !== "Bearer letmein") {
+    res.status(401).json({ error: "Sign in first" });
+    return;
+  }
+  res.locals.user = "Ada";
+  next();
+});
+
+app.get("/", (req, res) => {
+  res.send("Anyone can see this");
+});
+
+app.get("/admin/stats", (req, res) => {
+  res.send(`Hello ${String(res.locals.user)}`);
+});
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+Start it, and leave it running:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It visits the home page, then the admin page twice: once without the password and once with it.
+
+```ts title="try.ts" from="examples/docs/common/middleware/try.ts"
+const base = "http://127.0.0.1:3000";
+const signedIn = { authorization: "Bearer letmein" };
+
+const tries: [string, Record<string, string>][] = [
+  ["/", {}],
+  ["/admin/stats", {}],
+  ["/admin/stats", signedIn],
+];
+
+for (const [path, headers] of tries) {
+  const response = await fetch(base + path, { headers });
+  const number = response.headers.get("x-request-number");
+  const body = await response.text();
+  const status = response.status;
+  console.log(`#${number} ${path} ${status} ${body}`);
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+#1 / 200 Anyone can see this
+#2 /admin/stats 401 {"error":"Sign in first"}
+#3 /admin/stats 200 Hello Ada
+```
+
+Every answer carries the number the first middleware gave it. The second request stopped at the `/admin` check with `401`, which means "who are you?", and never reached the route.
+
+## The parts that matter
+
+- **`app.use(fn)`** runs `fn` for every request.
+- **`app.use("/admin", fn)`** runs it for every path that starts with `/admin`: `/admin`, `/admin/stats`, `/admin/users/7`. A route such as `app.get("/admin", …)` matches `/admin` only.
+- **`req.get("authorization")`** reads a header, a named line of extra information sent with the request. The `Authorization` header is where a caller usually sends a password or token.
+- **`res.locals`** is a place to leave values for later code. The check stores who signed in, and the route reads it. It is new for every request.
+
+## Two traps
+
+**A middleware must call `next()` or answer.** If it does neither, the request waits. By default it waits forever, because the app sets no time limit. Give one in milliseconds when you make the app, and a stuck request then fails with a `500` after that time:
+
+```ts title="timeout.ts" from="examples/docs/common/middleware/timeout.ts"
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+
+// A request may wait at most 5 seconds.
+const app = new BunHttpAdapter(5000);
+
+await app.listen(3000);
+```
+
+**Add middleware before the routes it guards.** Middleware added after a route runs only for requests that route passed on, so a check added last checks nothing the route has answered.
+
+## Next
+
+A middleware can also catch the errors your routes throw. [Handle errors in a Bun API](/common/errors/) shows how.

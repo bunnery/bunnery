@@ -1,0 +1,156 @@
+---
+title: Upload files to a Bun server
+navTitle: Uploads
+description: Accept a file from a form in Bun, save it to disk, cap its size and refuse anything that is not really an image, with code you can copy.
+---
+
+A profile picture, a scanned receipt, a spreadsheet: sooner or later someone sends your server a file. In this page you build a route that takes one picture from a form, saves it in a folder, and turns away files that are too big or are not pictures at all.
+
+Think of a parcel counter. The clerk weighs each parcel, checks what is inside against the label, and only then puts it on the shelf.
+
+## How a file arrives
+
+A browser sends a form with files as **multipart** data: one request in several parts, one for each field of the form. A text field is a part holding its text; a file is a part holding the file's bytes, its name and its type.
+
+bun-common reads those parts for you. You choose how many files a route takes, where they go, and what to refuse:
+
+| Function                                                 | Takes                          |
+| -------------------------------------------------------- | ------------------------------ |
+| `handleMultipartSingleFile(req, field, options)`         | at most one file, on one field |
+| `handleMultipartMultipleFiles(req, field, max, options)` | up to `max` files on one field |
+| `handleMultipartAnyFiles(req, options)`                  | any file on any field          |
+| `handleNoFiles(req, options)`                            | text fields only               |
+
+If you have used multer with Express, these are its `single`, `array`, `any` and `none`.
+
+## Try it
+
+Make a project with bun-common:
+
+```sh title="Terminal"
+mkdir my-api
+cd my-api
+bun init -y
+bun add @kingsleyweb/bun-common
+```
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/common/uploads/server.ts"
+import {
+  BunHttpAdapter,
+  handleMultipartSingleFile,
+  transformUploadOptions,
+  UploadError,
+} from "@kingsleyweb/bun-common";
+
+const photos = transformUploadOptions({
+  storageType: "disk",
+  dest: "uploads",
+  limits: { fileSize: 1024 * 1024 },
+  filter: (req, file) =>
+    file.validatedMimeType?.mime.startsWith("image/") ||
+    "Only images are accepted",
+});
+
+const app = new BunHttpAdapter();
+
+app.post("/photos", async (req, res) => {
+  try {
+    const { body, file } = await handleMultipartSingleFile(
+      req,
+      "photo",
+      photos,
+    );
+    res.status(201).json({
+      caption: body.caption,
+      name: file?.originalFilename,
+      type: file?.validatedMimeType?.mime,
+      size: file?.size,
+    });
+  } catch (error) {
+    if (!(error instanceof UploadError)) throw error;
+    res.status(error.status).json({
+      code: error.code,
+      message: error.message,
+    });
+  }
+});
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+Start it, and leave it running:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Create `try.ts`. It sends three forms, each with a caption and one file: a real picture, a text file that claims to be a picture, and a file of 2 MB.
+
+```ts title="try.ts" from="examples/docs/common/uploads/try.ts"
+const url = "http://127.0.0.1:3000/photos";
+
+// A picture one pixel wide, written out in base64 text.
+const dot = Uint8Array.fromBase64(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAf" +
+    "FcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAA" +
+    "AABJRU5ErkJggg==",
+);
+
+async function upload(file: File) {
+  const form = new FormData();
+  form.append("caption", "My first upload");
+  form.append("photo", file);
+  const init = { method: "POST", body: form };
+  const response = await fetch(url, init);
+  console.log(response.status, await response.text());
+}
+
+const png = { type: "image/png" };
+await upload(new File([dot], "dot.png", png));
+await upload(new File(["not a picture"], "fake.png", png));
+
+const big = new Uint8Array(2 * 1024 * 1024);
+await upload(new File([big], "big.png", png));
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+201 {"caption":"My first upload","name":"dot.png","type":"image/png","size":70}
+400 {"code":"FILTER_REJECTED","message":"Only images are accepted"}
+413 {"code":"LIMIT_FILE_SIZE","message":"File too large"}
+```
+
+Only the picture was kept. Look in the `uploads` folder beside `server.ts`: it holds one file, with a name of 32 random letters and digits and the ending `.png`. The rejected files were removed.
+
+## What the code does
+
+- **`transformUploadOptions`** builds the upload's settings once, when the server starts. Build them outside the route, so each request reuses them.
+- **`storageType: "disk"` and `dest: "uploads"`** save each file in the `uploads` folder, which is made if it is missing. A relative folder like this one is found from the folder you started the server in. Leave `storageType` out and each file is kept in memory instead, in `file.buffer`.
+- **`limits: { fileSize: 1024 * 1024 }`** caps each file at 1 MB. A bigger one is refused with status `413`, which means "too large".
+- **`filter`** sees each file after it is read. It answers `true` to keep it, or a sentence to refuse the whole upload with that message.
+- **`body`** holds the text fields of the form, here `caption`. **`file`** is the stored file, or `undefined` when the form had none.
+- **`UploadError`** is the error every refusal throws. It carries the `status` to answer with, and a `code` that names the rule broken. The `catch` turns it into an answer; any other error goes on to your error handler.
+
+## Do not trust the file's own label
+
+Every file arrives with a type the sender chose, in `file.mimetype`. The second form above calls a text file `image/png`, and `mimetype` believes it.
+
+`file.validatedMimeType` is worked out from the file's first bytes instead, the way a program recognises a picture by its contents. Its `mime` is `image/png` only for a real PNG, and it is `undefined` for plain text. The filter above reads it, which is why the fake picture was refused. Check `validatedMimeType` whenever the type matters.
+
+The file's name is the sender's choice too. That is why bun-common saves the file under a random name, and keeps the one it was sent with in `originalFilename`.
+
+## Next
+
+[Real-time messages with WebSockets in Bun](/common/websockets/) keeps a connection open, so the server can send data without being asked.

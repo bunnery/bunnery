@@ -1,0 +1,106 @@
+---
+title: Serve static files and HTML pages in Bun
+navTitle: Serve static files
+description: Send the files in a folder, such as HTML pages, pictures and style sheets, from a Bun server next to your API routes, with one line of bun-common.
+---
+
+A **static file** is one your server sends as it is, without running code for it: an HTML page, a picture, a style sheet. This recipe serves a whole folder of them from the same server as your API.
+
+## Make the project
+
+```sh title="Terminal"
+mkdir my-shop
+cd my-shop
+bun init -y
+bun add @kingsleyweb/bun-common
+```
+
+Make a folder called `public`, and put a page in it as `public/index.html`:
+
+```html title="public/index.html" from="examples/docs/common/how-to/serve-static-files/public/index.html"
+<!doctype html>
+<title>My shop</title>
+<h1>Welcome to my shop</h1>
+```
+
+## Serve the folder
+
+Save this as `server.ts`, beside the `public` folder:
+
+```ts title="server.ts" from="examples/docs/common/how-to/serve-static-files/server.ts"
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+
+const app = new BunHttpAdapter();
+
+// {} keeps every setting at its default.
+app.useStaticAssets(`${import.meta.dir}/public`, {});
+
+app.get("/api/time", (req, res) => {
+  res.json({ open: true });
+});
+
+await app.listen(3000);
+console.log(`Open ${app.url} in your browser`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Open http://127.0.0.1:3000 in your browser
+```
+
+`app.useStaticAssets()` takes the folder to serve, then its settings: `{}` keeps them all at their defaults. `import.meta.dir` is the folder `server.ts` is in, so the path works from wherever you start the server. A request for `/` gets `index.html`, the page a folder shows by default.
+
+## Check what it sends
+
+Leave the server running, and save this as `try.ts`:
+
+```ts title="try.ts" from="examples/docs/common/how-to/serve-static-files/try.ts"
+const site = "http://127.0.0.1:3000";
+
+for (const path of ["/", "/index.html", "/api/time", "/nope.png"]) {
+  const response = await fetch(site + path);
+  const type = response.headers.get("Content-Type");
+  console.log(path, response.status, type);
+}
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+/ 200 text/html;charset=utf-8
+/index.html 200 text/html;charset=utf-8
+/api/time 200 application/json;charset=utf-8
+/nope.png 404 null
+```
+
+Your page and your API route answer from one server. The type of each file comes from its name, so `.html` is sent as a web page. A file that is not in the folder gets `404`, and so does any file whose name starts with a dot, such as `.env`, so your secrets stay private.
+
+## Serve them under a path
+
+To keep your files apart from your routes, give them a path of their own. With this line, `public/logo.png` is at `/static/logo.png`:
+
+```ts title="server.ts"
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+
+const app = new BunHttpAdapter();
+
+app.useStaticAssets(`${import.meta.dir}/public`, {
+  prefix: "/static",
+  maxAge: "1d",
+});
+
+await app.listen(3000);
+```
+
+`maxAge: "1d"` lets browsers keep each file for a day instead of asking again on every visit.
+
+## Next
+
+[Send JSON, files and redirects from Bun](/common/responses/) sends one file from a route, when code decides which.
