@@ -3470,6 +3470,13 @@ export class BunHttpAdapter<
       response = response.status(statusCode);
     }
 
+    // Nothing to add to a response already answered: an interceptor that
+    // answered itself (`BunCacheInterceptor`'s hit) or a passthrough handler
+    // that sent and returned nothing. Not a second answer, so no warning.
+    if (body === undefined && response.headersSent) {
+      return response;
+    }
+
     if (body instanceof StreamableFile) {
       return this.#replyStreamableFile(response, body);
     }
