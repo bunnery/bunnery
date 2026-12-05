@@ -1,0 +1,93 @@
+---
+title: Add an in-memory cache in front of Redis
+navTitle: Tiers
+description: Give each Bun program its own fast memory copy in front of a shared bun-cache store, kept up to date when another program changes a value.
+---
+
+A shared store such as Redis or Postgres lets every copy of your app see the same values. Each read still travels over the network. bun-cache can add a second **tier**, a small copy of the most-read values in each program's own memory, in front of the shared store. A read from memory takes microseconds rather than a millisecond or more.
+
+Think of a library. The shared store is the main catalogue in the hall. Each librarian also keeps a notepad on their desk with the books they looked up today. When a book moves, the library rings every desk, and each librarian crosses that book out.
+
+## When you need it
+
+- **Your app runs as several programs over one shared store**, and the same values are read many times a second.
+- **The values change less often than they are read.**
+
+Leave it out when the app runs as one program (use the memory driver), or when a reader must never see a value that changed a moment ago (see below).
+
+## Two tiers
+
+The first tier, called **L1**, is the memory copy in each program. The second, called **L2**, is the shared driver. A read tries L1, then L2, and copies a value it found in L2 into L1. A write goes to L2, then to the program's own L1, and then a message tells the other programs to drop their copy of that key. The message is sent over a **bus**, which each shared driver provides: Redis and Postgres send it at once, and SQLite, MySQL and MariaDB check for messages four times a second.
+
+## Try it
+
+This example uses SQLite as the shared store, so it needs no server. Two caches on one file stand for two copies of your app. In a folder with bun-cache installed:
+
+```sh title="Terminal"
+bun add @kingsleyweb/bun-cache
+```
+
+Create `tiers.ts`:
+
+```ts title="tiers.ts" from="examples/docs/cache/tiers/tiers.ts"
+import { createCache, sqliteDriver } from "@kingsleyweb/bun-cache";
+
+// Two caches on one file: two copies of your app.
+function openCache() {
+  return createCache<Record<string, string>>({
+    driver: sqliteDriver({ path: "cache.db" }), // shared
+    l1: true, // plus a copy in this program's memory
+    ttl: 60_000,
+  });
+}
+const first = openCache();
+const second = openCache();
+
+let tier = "";
+second.on("hit", (event) => {
+  tier = event.tier;
+});
+async function read() {
+  const menu = await second.get("menu");
+  console.log(`${menu} (from ${tier})`);
+}
+
+await first.set("menu", "rice and beans");
+await read();
+await read();
+
+await first.set("menu", "yam and eggs");
+await Bun.sleep(500); // the news reaches the second copy
+await read();
+await read();
+
+await first.close();
+await second.close();
+```
+
+```sh title="Terminal"
+bun tiers.ts
+```
+
+```text title="You should see"
+rice and beans (from l2)
+rice and beans (from l1)
+yam and eggs (from l2)
+yam and eggs (from l1)
+```
+
+- **The first read** came from the shared file, and was copied into memory.
+- **The second read** came from memory.
+- **After the first copy changed the menu**, the message reached the second copy, which dropped its old value and read the new one from the shared file.
+
+## What it costs
+
+- **Another program can read an old value for a moment.** Between a write and the message arriving, another program may still answer from its L1: about a millisecond with Redis or Postgres, up to a quarter of a second with SQLite. A read that cannot accept that passes `{ tier: "l2" }` to `get`.
+- **Do not change a value you read.** L1 hands out the object it holds, so changing it changes what the next reader in that program gets. Pass `l1: { clone: true }` to get a copy each time, at some cost.
+- **L1 is bounded.** By default it holds 10,000 values, 64 MiB, and each for at most 30 seconds: `l1: { maxEntries, maxBytes, ttl }` change them.
+
+With Redis, the change is one line: `driver: redisDriver({ url: Bun.env.REDIS_URL })` and `l1: true`.
+
+## Next
+
+[Encrypt cached data at rest in Bun](/cache/encryption/) keeps the values in a shared store unreadable to anyone who gets a copy of it.

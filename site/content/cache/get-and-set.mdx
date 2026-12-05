@@ -1,0 +1,160 @@
+---
+title: Get and set values in a Bun cache
+navTitle: Get and set
+description: Keep, read and delete values in a bun-cache cache, wrap a slow function so it is cached, and give your keys and values types.
+---
+
+A cache holds values under names you choose. You put a value in with `set`, read it with `get`, and remove it with `delete`. For the common case, "read it, and if it is missing, make it", `getOrSet` does all three steps in one call.
+
+Think of a cloakroom. You hand in a coat and get a ticket with a number. Later you show the number and get the same coat back. The number is the **key**, and the coat is the **value**.
+
+## When you need it
+
+Use `set` and `get` when the value is made in one place and read in another: a job that builds a report every hour, and a page that shows it. Use `getOrSet` everywhere else. It is shorter, and it stops many callers doing the same slow work at once, as [Stop a cache stampede in Bun](/cache/stampedes/) explains.
+
+## Keep, read and delete
+
+In a folder with bun-cache installed:
+
+```sh title="Terminal"
+bun add @kingsleyweb/bun-cache
+```
+
+Create `values.ts`:
+
+```ts title="values.ts" from="examples/docs/cache/get-and-set/values.ts"
+import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
+
+const cache = createCache({
+  driver: memoryDriver(),
+  ttl: 60_000, // one minute
+});
+
+await cache.set("user:42", {
+  name: "Ada",
+  joined: new Date("2024-03-01"),
+});
+
+const user = await cache.get("user:42");
+console.log("get:", user);
+console.log("has:", await cache.has("user:42"));
+
+console.log("delete:", await cache.delete("user:42"));
+console.log("get:", await cache.get("user:42"));
+
+await cache.close();
+```
+
+Run it:
+
+```sh title="Terminal"
+bun values.ts
+```
+
+```text title="You should see"
+get: {
+  name: "Ada",
+  joined: 2024-03-01T00:00:00.000Z,
+}
+has: true
+delete: true
+get: undefined
+```
+
+- **`set(key, value)`** keeps the value. A second `set` with the same key replaces it.
+- **`get(key)`** returns the value, or `undefined` when there is none. An expired value counts as none.
+- **`has(key)`** says whether a fresh value is there.
+- **`delete(key)`** removes it, and says whether there was one to remove.
+
+The date came back as a real `Date`, not as text. bun-cache keeps dates, `Map`, `Set`, `BigInt` and byte arrays as they are. A class instance comes back as a plain object, without its methods.
+
+## Wrap a slow function
+
+`wrap` gives you a new version of a function that checks the cache first. You say how to make a key from the function's arguments. Create `wrap.ts`:
+
+```ts title="wrap.ts" from="examples/docs/cache/get-and-set/wrap.ts"
+import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
+
+const cache = createCache({
+  driver: memoryDriver(),
+  ttl: 60_000,
+});
+
+async function loadUser(id: number) {
+  console.log(`Loading user ${id} from the database...`);
+  await Bun.sleep(200); // a slow query
+  return { id, name: `User ${id}` };
+}
+
+// The same function, answered from the cache when it can.
+const getUser = cache.wrap(loadUser, {
+  key: (id) => `user:${id}`,
+});
+
+console.log(JSON.stringify(await getUser(1)));
+console.log(JSON.stringify(await getUser(1)));
+console.log(JSON.stringify(await getUser(2)));
+
+await cache.close();
+```
+
+```sh title="Terminal"
+bun wrap.ts
+```
+
+```text title="You should see"
+Loading user 1 from the database...
+{"id":1,"name":"User 1"}
+{"id":1,"name":"User 1"}
+Loading user 2 from the database...
+{"id":2,"name":"User 2"}
+```
+
+User 1 was loaded once, and user 2 once. Each set of arguments needs its own key, or two different users would share one cached answer.
+
+## Give your keys types
+
+TypeScript can check that each key holds the right kind of value. Describe your keys in a type, and pass it to `createCache`. `` `user:${number}` `` means any key that starts with `user:` and ends with a number:
+
+```ts title="typed.ts" from="examples/docs/cache/get-and-set/typed.ts"
+import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
+
+interface User {
+  name: string;
+  joined: Date;
+}
+
+const cache = createCache<{
+  // Which keys hold which kind of value.
+  [key: `user:${number}`]: User;
+  [key: `visits:${string}`]: number;
+}>({
+  driver: memoryDriver(),
+  ttl: 60_000,
+});
+
+const ada = { name: "Ada", joined: new Date() };
+await cache.set("user:42", ada);
+const user = await cache.get("user:42"); // User | undefined
+console.log(`Hello, ${user?.name}`);
+
+await cache.close();
+```
+
+```sh title="Terminal"
+bun typed.ts
+```
+
+```text title="You should see"
+Hello, Ada
+```
+
+`cache.get("user:42")` is now a `User` or `undefined`. Putting a number under `user:42`, or reading a key that matches no pattern, is an error in your editor before you run anything.
+
+## Group keys with a namespace
+
+Every key is stored under the cache's **namespace**, a prefix that keeps it apart from other caches in the same store. It is `"cache"` unless you set `namespace: "my-app"`. `cache.namespace("users")` gives a view whose keys all start with `users`, so `clear()` on that view removes the users and nothing else.
+
+## Next
+
+Every value so far stayed for a minute. [Make cached values expire in Bun](/cache/expiry/) explains how to choose how long.

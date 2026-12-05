@@ -1,0 +1,123 @@
+---
+title: Cache HTTP responses in Bun
+navTitle: HTTP caching
+description: Keep whole responses of a Bun server with bun-cache's cacheResponse middleware, see HIT and MISS, and clear a page when its data changes.
+---
+
+Some pages of your server take a long time to build, yet give every visitor the same answer. bun-cache can keep the whole answer, its status, headers and body, and send it again to the next visitor without running your code. It works on servers built with [bun-common](/common/), as a **middleware**: a function that runs before your route.
+
+Think of a café that prints its menu once a day, instead of writing it out by hand for every customer. When the menu changes, it prints a new one.
+
+## When you need it
+
+- **A `GET` page or API answer is the same for every visitor**, such as a price list, a blog post or a product page.
+- **It is slow to build**: several database queries, or a call to another service.
+
+Leave it out for answers that differ per signed-in person, such as a basket or an account page. bun-cache refuses to keep an answer that sets a cookie or says `Cache-Control: private`.
+
+## Cache one route
+
+Install bun-common, which runs the server, beside bun-cache:
+
+```sh title="Terminal"
+bun add @kingsleyweb/bun-common @kingsleyweb/bun-cache
+```
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/cache/http-caching/server.ts"
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
+import { cacheResponse } from "@kingsleyweb/bun-cache/http";
+
+const cache = createCache({
+  driver: memoryDriver(),
+  namespace: "http", // apart from other values
+});
+const pages = cacheResponse(cache, { ttl: 60_000 });
+
+const prices = { bread: 1200, milk: 900 };
+const app = new BunHttpAdapter();
+
+app.get("/prices", pages, async (req, res) => {
+  console.log("Building the price list...");
+  await Bun.sleep(500); // slow database queries
+  res.json(prices);
+});
+
+app.post("/prices", pages, (req, res) => {
+  prices.bread += 100;
+  res.sendStatus(204);
+});
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+Start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+Leave it running. Create `try.ts`, which reads the price list three times, changes the prices, and reads it again:
+
+```ts title="try.ts" from="examples/docs/cache/http-caching/try.ts"
+const url = "http://localhost:3000/prices";
+
+async function read(label: string) {
+  const response = await fetch(url);
+  const state = response.headers.get("x-cache");
+  const body = await response.text();
+  console.log(`${label}: ${state} ${body}`);
+}
+
+await read("1");
+await read("2");
+await read("3");
+
+await fetch(url, { method: "POST" }); // change the prices
+await read("4");
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+1: MISS {"bread":1200,"milk":900}
+2: HIT {"bread":1200,"milk":900}
+3: HIT {"bread":1200,"milk":900}
+4: MISS {"bread":1300,"milk":900}
+```
+
+The server's terminal says `Building the price list...` twice: for request 1, and for request 4.
+
+## What happened
+
+- **`cacheResponse(cache, { ttl: 60_000 })`** makes the middleware. Placed before the handler, it answers from the cache when it can, and otherwise lets the handler run and keeps its answer for a minute.
+- **The `X-Cache` header** says what the cache did: `MISS` (the handler ran), `HIT` (answered from the cache), `STALE`, `BYPASS` or `UNCACHEABLE` (answered, but not allowed to be kept).
+- **The `POST` through the same middleware** cleared every cached answer for `/prices` when it succeeded. That is why request 4 was built again with the new price.
+- **`namespace: "http"`** keeps the responses in a part of the cache of their own, apart from any other values.
+
+## Name the lifetime, or send `Cache-Control`
+
+Without a `ttl`, the middleware keeps an answer only as long as its `Cache-Control` header says, as a shared cache on the web would. An answer with no such header is not kept at all, and every request says `UNCACHEABLE`. Pass `ttl` in milliseconds as above, or set `Cache-Control: s-maxage=60` in the handler.
+
+## Where to put it
+
+- **After anything that must run on every request**, such as sign-in checks or rate limits. A `HIT` runs nothing that comes after the cache.
+- **Before your validation** of the request, and before the handler.
+- **After `compression()`**, when you use it: the cache keeps one plain copy and compresses it for each visitor.
+
+To clear answers from other code, give them tags with `addCacheTags(res, "product:7")` in the handler, then call `cache.invalidateTags(["product:7"])`, as in [Clear related cache entries at once in Bun](/cache/tags/).
+
+## Next
+
+[Add an in-memory cache in front of Redis](/cache/tiers/) makes reads from a shared cache as fast as memory.

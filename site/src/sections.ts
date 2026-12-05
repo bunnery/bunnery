@@ -150,7 +150,31 @@ export const sections: Section[] = [
     package: "bun-cache",
     job: "Remember slow results",
     about: "One cache for memory, files, Redis and SQL.",
-    menu: [],
+    menu: [
+      { title: "Start here", pages: ["quick-start"] },
+      {
+        title: "One idea at a time",
+        pages: [
+          "get-and-set",
+          "expiry",
+          "stampedes",
+          "tags",
+          "storage",
+          "http-caching",
+          "tiers",
+          "encryption",
+        ],
+      },
+      {
+        title: "How to",
+        pages: [
+          "how-to/cache-an-api-response",
+          "how-to/keep-serving-when-a-service-is-down",
+          "how-to/cache-database-queries-with-redis",
+        ],
+      },
+      { title: "When it goes wrong", pages: ["mistakes"] },
+    ],
   },
   {
     slug: "nest",

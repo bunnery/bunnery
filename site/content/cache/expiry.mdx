@@ -1,0 +1,83 @@
+---
+title: Make cached values expire in Bun
+navTitle: Expiry
+description: Choose how long bun-cache keeps each value with a TTL, keep some values for ever, and stop many values expiring at the same moment.
+---
+
+A cached value is a copy, and copies go out of date. Each value in bun-cache has a **TTL** (time to live): how long it stays fresh. After that, `get` treats it as gone, and `getOrSet` makes it again.
+
+Think of the "best before" date on a carton of milk. Before the date you drink it without a second thought. After it, you buy a new carton.
+
+## When you need it
+
+Every cached value needs a TTL unless something else removes it, such as a [tag](/cache/tags/) you clear when the data changes. Ask how old an answer may be before someone notices: a weather report can be ten minutes old, a price at checkout should not be a second old.
+
+## Set a TTL
+
+Every time in bun-cache is in **milliseconds**, thousandths of a second. `60_000` is a minute (the `_` only makes the number easier to read). `60` is 60 milliseconds, which is almost nothing.
+
+Create `expiry.ts`:
+
+```ts title="expiry.ts" from="examples/docs/cache/expiry/expiry.ts"
+import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
+
+const cache = createCache({
+  driver: memoryDriver(),
+  ttl: 1_000, // the default: one second
+});
+
+await cache.set("headline", "uses the default");
+await cache.set("prices", "kept for an hour", {
+  ttl: 60 * 60 * 1_000,
+});
+await cache.set("logo", "never expires", { ttl: null });
+
+console.log("Waiting two seconds...");
+await Bun.sleep(2_000);
+
+for (const key of ["headline", "prices", "logo"]) {
+  console.log(`${key}:`, await cache.get(key));
+}
+
+await cache.close();
+```
+
+```sh title="Terminal"
+bun expiry.ts
+```
+
+```text title="You should see"
+Waiting two seconds...
+headline: undefined
+prices: kept for an hour
+logo: never expires
+```
+
+- **`ttl` in `createCache`** is the default for every value. Without it, values never expire.
+- **`ttl` in `set`** overrides the default for that value.
+- **`ttl: null`** keeps a value until you delete it.
+
+## The other ways to say how long
+
+| Option              | What it does                                                 | Example                             |
+| ------------------- | ------------------------------------------------------------ | ----------------------------------- |
+| `ttl`               | Fresh for this many milliseconds                             | `ttl: 5 * 60 * 1_000`               |
+| `expiresAt`         | Fresh until a moment, as a `Date` or milliseconds since 1970 | `expiresAt: new Date("2026-12-31")` |
+| `ttl` as a function | The cache asks the function for each value                   | `ttl: (value) => 60_000`            |
+| `jitter`            | Spreads each TTL by up to this fraction, up or down          | `jitter: 0.1`                       |
+| `touch(key, ttl)`   | Gives a value a new TTL without changing it                  | `cache.touch("prices", 60_000)`     |
+
+`jitter` matters when you fill a cache all at once, for example when your app starts. Without it, every value expires at the same moment, and every one is made again at the same moment. `jitter: 0.1` spreads a one-hour TTL between 54 and 66 minutes.
+
+## After a value expires
+
+By default an expired value is gone: the next caller waits while it is made again. bun-cache can instead hand out the old value for a while longer:
+
+- **`staleWhileRevalidate`** hands out the old value at once, and makes a new one in the background. [Stop a cache stampede in Bun](/cache/stampedes/) shows it.
+- **`staleIfError`** hands out the old value when making a new one fails. [Keep serving when a service is down](/cache/how-to/keep-serving-when-a-service-is-down/) shows it.
+
+An expired value still takes up room for a while. The cache clears expired values out every minute, and never hands one out in the meantime.
+
+## Next
+
+When many callers ask for an expired value at once, they can all start the same slow work. [Stop a cache stampede in Bun](/cache/stampedes/) explains how bun-cache prevents that.

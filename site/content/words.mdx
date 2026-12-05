@@ -141,3 +141,20 @@ The guides explain each new word where it first appears. This page has them all,
 | Role                   | A name such as `admin` stored on a user, which decides what that user may do.                                  |
 | Session                | The record that you are signed in, kept by the server and found again from a cookie on each request.           |
 | Typed client           | Code for calling a server whose paths, bodies and answers your editor checks for you.                          |
+
+## Caching
+
+| Word                  | What it means                                                                                  |
+| --------------------- | ---------------------------------------------------------------------------------------------- |
+| Bus                   | The channel that tells other programs a cached value changed, so they drop their copy.         |
+| Cache                 | A store of answers that were slow to get, kept so the next request can have them at once.      |
+| Cache hit, cache miss | A hit is a request the cache could answer; a miss is one it could not, so the slow work runs.  |
+| Encryption at rest    | Keeping stored data encrypted, so a copy of the store cannot be read without the key.          |
+| Invalidate            | To throw away cached values because the data they came from changed.                           |
+| Key                   | The name a cached value is kept under, such as `weather:Lagos`.                                |
+| Redis                 | A fast in-memory database that many servers can share, often used as a cache.                  |
+| Stale                 | A cached value past its time to live that may still be handed out for a while.                 |
+| Stampede              | Many callers starting the same slow work at once, because a popular cached value is missing.   |
+| Tag                   | A label on cached values, so every value carrying it can be cleared at once.                   |
+| Tier (L1, L2)         | A layer of a cache: L1 is a fast copy in each program's memory, L2 the shared store behind it. |
+| TTL (time to live)    | How long a cached value stays fresh, in milliseconds in bun-cache.                             |

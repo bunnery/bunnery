@@ -1,0 +1,130 @@
+---
+title: Clear related cache entries at once in Bun
+navTitle: Tags
+description: Label cached values with tags in bun-cache, then throw away every value about one author, product or account with one call when it changes.
+---
+
+One change in your database can make many cached values wrong at once. When an author changes their name, every cached post, list and page that shows the name is out of date. You could delete each key by hand, but you would have to know them all. A **tag** is a label you put on values when you keep them. Clearing a tag removes every value that carries it.
+
+Think of coloured stickers on files in a cabinet. Put a red sticker on every file about one customer, and when that customer leaves, you pull out every red file without reading the labels.
+
+## When you need it
+
+- **One record appears in many cached values.** A product shows on its own page, in search results and on the home page.
+- **You do not know every key.** Keys made from a search, a page number or a filter cannot be listed in advance.
+
+If a value belongs to exactly one key, `cache.delete(key)` is enough.
+
+## Tag, then clear
+
+Create `tags.ts`:
+
+```ts title="tags.ts" from="examples/docs/cache/tags/tags.ts"
+import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
+
+const cache = createCache({
+  driver: memoryDriver(),
+  ttl: 60 * 60 * 1_000, // an hour
+});
+
+// Two posts by author 7, one by author 9.
+await cache.set("post:1", "Hello from Ada", {
+  tags: ["author:7", "posts"],
+});
+await cache.set("post:2", "Ada again", {
+  tags: ["author:7", "posts"],
+});
+await cache.set("post:3", "Hi from Grace", {
+  tags: ["author:9", "posts"],
+});
+
+// Author 7 changes their name: forget their posts.
+await cache.invalidateTags(["author:7"]);
+
+for (const key of ["post:1", "post:2", "post:3"]) {
+  console.log(`${key}:`, await cache.get(key));
+}
+
+await cache.close();
+```
+
+```sh title="Terminal"
+bun tags.ts
+```
+
+```text title="You should see"
+post:1: undefined
+post:2: undefined
+post:3: Hi from Grace
+```
+
+`invalidateTags(["author:7"])` removed both of author 7's posts, and left author 9's. A value can carry many tags: these posts also carry `posts`, which would clear all three.
+
+## Clear the cache when the data changes
+
+The usual pattern is two steps, in this order: change the database, then clear the tags. Create `edit.ts`:
+
+```ts title="edit.ts" from="examples/docs/cache/tags/edit.ts"
+import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
+
+const cache = createCache<Record<string, string>>({
+  driver: memoryDriver(),
+  ttl: 60 * 60 * 1_000,
+});
+
+// Stands in for your database.
+const titles = new Map([
+  [1, "First draft"],
+  [2, "Second post"],
+]);
+
+// The home page shows every title: it takes every tag.
+function homePage() {
+  const tags = [...titles.keys()].map((id) => `post:${id}`);
+  return cache.getOrSet(
+    "page:home",
+    () => {
+      console.log("  (building the home page)");
+      return [...titles.values()].join(" | ");
+    },
+    { tags },
+  );
+}
+
+async function renamePost(id: number, title: string) {
+  titles.set(id, title); // 1. change the database
+  await cache.invalidateTags([`post:${id}`]); // 2. forget
+}
+
+console.log(await homePage());
+console.log(await homePage());
+await renamePost(1, "Final title");
+console.log(await homePage());
+
+await cache.close();
+```
+
+```sh title="Terminal"
+bun edit.ts
+```
+
+```text title="You should see"
+  (building the home page)
+First draft | Second post
+First draft | Second post
+  (building the home page)
+Final title | Second post
+```
+
+The home page was built once and then read from the cache. Renaming post 1 cleared `post:1`, which the home page carries, so the next read built it again with the new title.
+
+- **Change the data first, then clear.** Cleared the other way round, a visitor can read the old data in between, and the cache keeps the old answer again.
+- **A load that was already running is not kept.** If another caller started building the page before you cleared the tag, bun-cache gives that caller its answer but does not keep it, so the old title cannot creep back.
+
+## Keep serving while the new value loads
+
+Clearing a tag removes the values, so the next visitor waits while they are made again. To hand out the old values for a little longer instead, give the cache `softPurge: true` and clear with `cache.invalidateTags(tags, { mode: "stale" })`. The values are then treated as expired rather than removed, and `staleWhileRevalidate` serves them while new ones load, as in [Stop a cache stampede in Bun](/cache/stampedes/).
+
+## Next
+
+Every example so far kept its values in memory. [Choose where a Bun cache lives](/cache/storage/) moves them to a file, a database or Redis.

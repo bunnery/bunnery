@@ -1,0 +1,111 @@
+---
+title: Cache an API response in Bun
+navTitle: Cache an API response
+description: Call another company's API once and reuse its answer in Bun, with bun-cache's getOrSet, so you stay under its limits and your pages load faster.
+---
+
+Calling another company's API takes time, and many charge you or limit you per call. If your app asks it the same question again and again, keep the answer in a cache and ask again only when it has expired. This recipe caches a weather API's answers for ten minutes.
+
+## Steps
+
+Make a project and install bun-cache:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @kingsleyweb/bun-cache
+```
+
+So that you can run this without an account anywhere, `api.ts` stands in for the weather API:
+
+```ts title="api.ts" from="examples/docs/cache/how-to/cache-an-api-response/api.ts"
+// Stands in for another company's weather API.
+const server = Bun.serve({
+  port: 3000,
+  fetch(request) {
+    const { searchParams } = new URL(request.url);
+    const city = searchParams.get("city");
+    return Response.json({ city, temperature: 31 });
+  },
+});
+
+console.log(`Listening on ${server.url}`);
+```
+
+```sh title="Terminal"
+bun api.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+Leave it running. Create `app.ts`, which asks for the weather in four places:
+
+```ts title="app.ts" from="examples/docs/cache/how-to/cache-an-api-response/app.ts"
+import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
+
+interface Weather {
+  city: string;
+  temperature: number;
+}
+
+const cache = createCache<Record<string, Weather>>({
+  driver: memoryDriver(),
+  ttl: 10 * 60 * 1_000, // ten minutes
+});
+
+async function fetchWeather(city: string) {
+  console.log(`  (calling the API for ${city})`);
+  const url = new URL("http://localhost:3000/weather");
+  url.searchParams.set("city", city);
+  const response = await fetch(url);
+  if (!response.ok) {
+    // Throw, so the cache never keeps a failed answer.
+    throw new Error(`The API answered ${response.status}`);
+  }
+  return (await response.json()) as Weather;
+}
+
+function weather(city: string) {
+  const key = `weather:${city}`;
+  return cache.getOrSet(key, () => fetchWeather(city));
+}
+
+for (const city of ["Lagos", "Lagos", "Accra", "Lagos"]) {
+  const answer = await weather(city);
+  console.log(`${answer?.city}: ${answer?.temperature}°C`);
+}
+
+await cache.close();
+```
+
+In a second terminal:
+
+```sh title="Terminal"
+bun app.ts
+```
+
+```text title="You should see"
+  (calling the API for Lagos)
+Lagos: 31°C
+Lagos: 31°C
+  (calling the API for Accra)
+Accra: 31°C
+Lagos: 31°C
+```
+
+Four questions cost two calls: one for each city.
+
+## Explained
+
+- **The key names everything the answer depends on.** Here it is the city. If the API also took a unit, such as `celsius`, the key would need it too: `weather:Lagos:celsius`.
+- **A failed answer throws.** `fetch` does not throw when the API answers `500` or `429`, so the code checks `response.ok` and throws itself. A thrown error is never kept, and the next call tries again. Returned, the error would be cached for ten minutes.
+- **The TTL follows the API.** If the API says how long its answer is good for, in a `Cache-Control: max-age=…` header, use that. Otherwise pick how old an answer may be before your visitors notice.
+
+To swap in a real API, change the URL in `fetchWeather` and add its key as the API asks, from `Bun.env` rather than in your code.
+
+## Next
+
+When the API is down, the cached answer can stand in for it: [Keep serving when a service is down](/cache/how-to/keep-serving-when-a-service-is-down/).

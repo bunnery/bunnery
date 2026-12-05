@@ -1,0 +1,136 @@
+---
+title: Stop a cache stampede in Bun
+navTitle: Stampedes
+description: When a popular cached value expires, every visitor can start the same slow work at once. How bun-cache runs it once, and serves the old value while it does.
+---
+
+A **stampede** happens when a popular value is missing from the cache, and every visitor who asks for it starts the same slow work at the same moment. A report that takes a second to build is built a hundred times, and your database slows down for everyone.
+
+Think of a shop counter that runs out of bread. If every customer walks to the storeroom for a loaf, the aisle jams. It is better that one assistant fetches a tray while the others wait, or that the counter keeps selling yesterday's bread until the fresh tray arrives.
+
+## When you need it
+
+You get the first fix with no setting at all, whenever you use `getOrSet` or `wrap`. The second, serving an old value while a new one loads, is worth adding to any value that is asked for often and takes long to make.
+
+## One load for many callers
+
+Create `many-callers.ts`. A hundred visitors ask for a report that takes half a second to build:
+
+```ts title="many-callers.ts" from="examples/docs/cache/stampedes/many-callers.ts"
+import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
+
+const cache = createCache({
+  driver: memoryDriver(),
+  ttl: 60_000,
+});
+
+let loads = 0;
+async function buildReport() {
+  loads++;
+  await Bun.sleep(500); // half a second of slow work
+  return "the sales report";
+}
+
+// 100 visitors ask for the report at the same moment.
+const visitors = Array.from({ length: 100 }, () =>
+  cache.getOrSet("report", buildReport),
+);
+const answers = await Promise.all(visitors);
+
+console.log(`${answers.length} visitors got an answer.`);
+console.log(`Reports built: ${loads}`);
+
+await cache.close();
+```
+
+```sh title="Terminal"
+bun many-callers.ts
+```
+
+```text title="You should see"
+100 visitors got an answer.
+Reports built: 1
+```
+
+The first `getOrSet` found nothing and started the work. The other 99 found the work already running, and waited for its answer instead of starting their own. If the work throws an error, every waiting caller gets that error, nothing is kept, and the next call tries again.
+
+## Serve the old value while a new one loads
+
+With `staleWhileRevalidate`, an expired value is still handed out for a while. The first caller after it expires gets the old value at once, and the cache makes a new one in the background. Create `stale.ts`:
+
+```ts title="stale.ts" from="examples/docs/cache/stampedes/stale.ts"
+import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
+
+const cache = createCache<Record<string, string>>({
+  driver: memoryDriver(),
+  ttl: 1_000, // fresh for one second
+  staleWhileRevalidate: 60_000, // then usable for a minute
+});
+
+let version = 0;
+async function loadPrices() {
+  version++;
+  console.log(`  (loading prices, version ${version})`);
+  await Bun.sleep(300);
+  return `prices, version ${version}`;
+}
+
+const prices = () => cache.getOrSet("prices", loadPrices);
+
+console.log("1:", await prices());
+
+await Bun.sleep(1_500); // now older than one second
+console.log("2:", await prices());
+
+await Bun.sleep(500); // the new version has loaded
+console.log("3:", await prices());
+
+await cache.close();
+```
+
+```sh title="Terminal"
+bun stale.ts
+```
+
+```text title="You should see"
+  (loading prices, version 1)
+1: prices, version 1
+  (loading prices, version 2)
+2: prices, version 1
+3: prices, version 2
+```
+
+- **Call 1** found nothing, so it waited for version 1.
+- **Call 2** came after the one-second TTL. It got version 1 at once, and started version 2 in the background.
+- **Call 3** got version 2, which had finished loading.
+
+Only one background load runs at a time, however many callers arrive. Its new value replaces the old one when it is ready.
+
+## Across many servers
+
+The single load above is per program. If your app runs on ten servers, each one makes the value once, so the work runs up to ten times. Add `lock: true` to `getOrSet` to make it once in total: the first server takes a lock in the shared store, and the others wait for its value.
+
+```ts title="lock.ts" from="examples/docs/cache/stampedes/lock.ts"
+import { createCache, redisDriver } from "@kingsleyweb/bun-cache";
+
+const cache = createCache({
+  driver: redisDriver({ url: Bun.env.REDIS_URL }),
+});
+
+export function report() {
+  return cache.getOrSet("report", buildReport, {
+    lock: true,
+  });
+}
+
+async function buildReport() {
+  await Bun.sleep(1_000); // the slow work
+  return "the sales report";
+}
+```
+
+A lock needs a store that every server shares, such as Redis or Postgres. [Choose where a Bun cache lives](/cache/storage/) lists them.
+
+## Next
+
+[Clear related cache entries at once in Bun](/cache/tags/) shows how to throw away every cached answer about one thing when it changes.
