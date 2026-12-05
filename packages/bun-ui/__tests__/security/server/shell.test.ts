@@ -3,7 +3,8 @@
  * asset, the injected config, client routes, and the API's paths left to
  * the API's router — through `router.fetch()`, no socket.
  */
-import { BunRouter } from "@kingsleyweb/bun-common";
+import { BunRouter, noopLogger } from "@kingsleyweb/bun-common";
+import { secureAdmin } from "@kingsleyweb/bun-security/control";
 import { afterAll, describe, expect, it } from "bun:test";
 import {
   closeSecurityApis,
@@ -99,6 +100,35 @@ describe("the shell", () => {
     );
     const shell = await app.fetch("/security/");
     expect(shell.headers.get("content-type")).toBe("text/html; charset=utf-8");
+  });
+
+  it("behind secureAdmin with both packages' default basePaths, each side answers its own", async () => {
+    const api = await memorySecurityApi();
+    const ui = fixtureSecurityUi({ api });
+    expect([api.basePath, ui.basePath]).toEqual(["/security/api", "/security"]);
+    const admin = await secureAdmin({ port: 0, api, ui, logger: noopLogger });
+    try {
+      const meta = await fetch(`${admin.url}/security/api/meta`);
+      expect(meta.status).toBe(200);
+      expect(((await meta.json()) as { breakGlass: boolean }).breakGlass).toBe(
+        false,
+      );
+      // A path under the API it has no route for is not the UI's shell.
+      const unknown = await fetch(`${admin.url}/security/api/no-such-route`);
+      expect(unknown.status).toBe(404);
+      expect(unknown.headers.get("content-type") ?? "").not.toContain(
+        "text/html",
+      );
+      for (const path of ["/security", "/security/", "/security/approvals"]) {
+        const shell = await fetch(`${admin.url}${path}`);
+        expect(shell.status).toBe(200);
+        expect(shell.headers.get("content-type")).toBe(
+          "text/html; charset=utf-8",
+        );
+      }
+    } finally {
+      await admin.close();
+    }
   });
 
   it("authorize guards the shell and the assets; a refusal is a problem under the API's URN", async () => {
