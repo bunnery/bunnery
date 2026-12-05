@@ -217,7 +217,7 @@ function isSerialised(value: unknown): value is string | Uint8Array {
  *   so a `Date` comes back a string).
  */
 export function toKeyvStore<
-  Schema extends CacheSchema = CacheSchema,
+  Schema extends CacheSchema<Schema> = Record<string, unknown>,
   Tag extends string = string,
 >(
   cache: Cache<Schema, Tag>,

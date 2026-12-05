@@ -972,13 +972,22 @@ export type CacheSchemaFrom<
 
 /** The schema a cache with `codec: "json"` truthfully has: JSON's view of every value (§3.13). */
 export type JsonifySchema<
-  Schema extends Record<string, unknown> = Record<string, unknown>,
+  Schema extends CacheSchema<Schema> = Record<string, unknown>,
 > = {
   [K in keyof Schema]: Jsonify<Schema[K]>;
 };
 
-/** The schema constraint of {@link Cache}: key pattern → value type. */
-export type CacheSchema = Record<string, unknown>;
+/**
+ * The schema constraint of {@link Cache}: key pattern → value type. A
+ * schema type is checked against itself (`Schema extends
+ * CacheSchema<Schema>`), so an `interface` is a schema as well as a `type`
+ * alias: an interface has no implicit index signature, and
+ * `Record<string, unknown>` refused one. Only its string keys are cache
+ * keys. Bare, `CacheSchema` is any object with string keys, as before.
+ */
+export type CacheSchema<Schema = Record<string, unknown>> = object & {
+  [K in keyof Schema]: unknown;
+};
 
 /** {@link Cache.pfAdd}'s options. */
 export interface PfAddOptions {
@@ -987,7 +996,7 @@ export interface PfAddOptions {
 }
 
 /** The keys of `Schema` whose value is a number (the only keys `increment` accepts). Untyped schemas allow every key. */
-export type CacheCounterKeys<Schema extends CacheSchema = CacheSchema> =
+export type CacheCounterKeys<Schema extends CacheSchema<Schema> = CacheSchema> =
   string extends keyof Schema
     ? string
     : {
@@ -999,10 +1008,14 @@ export type CacheCounterKeys<Schema extends CacheSchema = CacheSchema> =
 /**
  * The cache (§3.1). `Schema` maps key patterns — literals and template
  * literals — to value types; `Tag` narrows the tags. Both default to
- * untyped: `Cache` is `Cache<Record<string, unknown>, string>`.
+ * untyped: `Cache` is `Cache<Record<string, unknown>, string>`. `Schema`
+ * is any object type here, an interface or a type alias; the functions
+ * that make one check it against {@link CacheSchema} (the interface itself
+ * cannot: `CacheSchemaFrom`'s remapped keys do not pass that check while
+ * still generic).
  */
 export interface Cache<
-  Schema extends CacheSchema = Record<string, unknown>,
+  Schema extends object = Record<string, unknown>,
   Tag extends string = string,
 > {
   /** The full namespace prefix this view stores under (`"app"`, `"app:users"`), including any `version`. */

@@ -1671,7 +1671,7 @@ export class RedundantDriver implements CacheDriver {
       throw new UnsupportedOperationError(
         this.name,
         op,
-        `its primary member ("${primary.driver.name}") is down or being emptied, and counters and locks never fail over (plan §5.3)`,
+        `its primary member ("${primary.driver.name}") is down or being emptied, and counters and locks never fail over`,
       );
     }
     return await this.#call(primary, op, async () => await run(primary.driver));

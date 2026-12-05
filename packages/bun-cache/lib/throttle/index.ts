@@ -197,7 +197,7 @@ function lacksAtomicIncrement(driver: CacheDriver): boolean {
  * did not make cannot be inspected and is accepted; its `increment` decides.
  */
 export function cacheThrottleStore<
-  Schema extends CacheSchema = CacheSchema,
+  Schema extends CacheSchema<Schema> = Record<string, unknown>,
   Tag extends string = string,
 >(
   cache: Cache<Schema, Tag>,

@@ -131,7 +131,7 @@ export function analyticsMaintenance(
     const kept = ms(value, `retention.${name}`);
     if (kept > MAX_RETENTION[name]) {
       throw new ConfigError(
-        `analyticsMaintenance(): retention.${name} is at most ${MAX_RETENTION[name] / DAY} days (README §8.4)`,
+        `analyticsMaintenance(): retention.${name} is at most ${MAX_RETENTION[name] / DAY} days`,
       );
     }
     retention[name] = kept;

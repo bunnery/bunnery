@@ -14,6 +14,7 @@ import type {
 } from "@kingsleyweb/bun-common";
 import { z } from "zod";
 import type {
+  Cache,
   CacheCipher,
   CacheCompressor,
   CacheDecryptError,
@@ -23,7 +24,9 @@ import type {
   CacheSchemaFrom,
   CreateCacheOptions,
 } from "../lib/index";
-import { createCache, memoryDriver } from "../lib/index";
+import { cacheBusOf, createCache, memoryDriver } from "../lib/index";
+import { toKeyvStore } from "../lib/keyv/index";
+import { cacheThrottleStore } from "../lib/throttle/index";
 
 type Equal<X, Y> =
   (<T>() => T extends X ? 1 : 2) extends <T>() => T extends Y ? 1 : 2
@@ -40,18 +43,19 @@ interface Report {
   title: string;
 }
 
-// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- a type alias, not an interface: an interface has no implicit index signature, so it would not satisfy `CacheSchema`'s constraint
-type Schema = {
+// An interface: what the lint rule `consistent-type-definitions` asks
+// for. A type alias works the same (`AliasSchema`, below).
+interface Schema {
   [k: `user:${number}`]: User;
   [k: `report:${string}`]: Report;
   config: { dark: boolean };
   [k: `hits:${string}`]: number;
-};
+}
 
 const cache = createCache<Schema>({ driver: memoryDriver() });
 
 // A key's value type comes from the schema, template patterns included.
-type Get<K extends keyof Schema & string> = Awaited<
+type Get<K extends Extract<keyof Schema, string>> = Awaited<
   ReturnType<typeof cache.get<K>>
 >;
 type _user = Expect<Equal<Get<`user:${number}`>, User | undefined>>;
@@ -100,10 +104,57 @@ export async function countersAndWrap(): Promise<void> {
   type _same = Expect<Equal<ReturnType<typeof cache.namespace>, typeof cache>>;
 
   // getEntry's metadata.
-  type EntryOf<K extends keyof Schema & string> = Awaited<
+  type EntryOf<K extends Extract<keyof Schema, string>> = Awaited<
     ReturnType<typeof cache.getEntry<K>>
   >;
   type _entry = Expect<Equal<EntryOf<"user:42">, CacheEntry<User> | undefined>>;
+}
+
+/* --- a schema is an interface or a type alias ----------------------- */
+
+// The schema constraint checks a schema against itself, so an interface
+// (no implicit index signature) is accepted where `Record<string, unknown>`
+// refused it with TS2344. A type alias of the same members still works.
+// eslint-disable-next-line @typescript-eslint/consistent-type-definitions -- a type alias on purpose: both spellings of a schema are covered
+type AliasSchema = {
+  [k: `user:${number}`]: User;
+  config: { dark: boolean };
+};
+const aliased = createCache<AliasSchema>({ driver: memoryDriver() });
+type _aliasUser = Expect<
+  Equal<
+    Awaited<ReturnType<typeof aliased.get<`user:${number}`>>>,
+    User | undefined
+  >
+>;
+
+// The interface schema reaches every function that takes a cache.
+export function takesInterfaceCache(typed: Cache<Schema>): void {
+  void cacheBusOf(typed);
+  void cacheThrottleStore(typed);
+  void toKeyvStore(typed);
+}
+takesInterfaceCache(cache);
+
+export async function schemaShapes(): Promise<void> {
+  // @ts-expect-error not a key of the alias schema
+  await aliased.get("usr:1");
+  // @ts-expect-error a Report is not a User
+  await aliased.set("user:1", { title: "q3" });
+}
+
+// @ts-expect-error a primitive is not a schema
+void createCache<string>({ driver: memoryDriver() });
+// @ts-expect-error nor is a number
+void createCache<number>({ driver: memoryDriver() });
+
+// The bare function's return type is still the untyped cache: any string
+// key, `unknown` values (a constraint of `object` alone would read as a
+// cache with no keys here).
+type Bare = ReturnType<typeof createCache>;
+type _bareGet = Expect<Equal<Awaited<ReturnType<Bare["get"]>>, unknown>>;
+export async function bareKeys(bare: Bare): Promise<void> {
+  await bare.set("any:key", 1);
 }
 
 /* --- V10: CacheSchemaFrom ------------------------------------------- */

@@ -119,7 +119,7 @@ Under 2000: Milk 900, Bread 1200, Rice 1500
 ## Go live
 
 - **Set `REDIS_URL` where your host keeps settings.** A managed Redis address usually starts with `rediss://` (with two s), which means the connection is encrypted.
-- **Add `timeout: 500`** to `createCache`, so a Redis that stops answering costs each query at most half a second: [bun-cache errors and common mistakes](/cache/mistakes/) explains why.
+- **Add `timeout: 500`** to `createCache`, so a Redis that stops answering waits at most half a second for each step of a query (a read, then a write on a miss): [bun-cache errors and common mistakes](/cache/mistakes/) explains why.
 
 ## Next
 

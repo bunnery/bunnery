@@ -66,7 +66,7 @@ export function resolveAuditSigner(
   }
   if (signing.keyId === bundle.keyId) {
     throw new ConfigError(
-      "createSecurityApi(): the audit key must not be the bundle key (control-plane.md §7.3)",
+      "createSecurityApi(): the audit key must not be the bundle key",
       {
         keyId: signing.keyId,
       },
@@ -112,7 +112,7 @@ export function resolveAuditSigner(
     der(bundle.publicKey) === der(publicKey)
   ) {
     throw new ConfigError(
-      "createSecurityApi(): the audit key must not be the bundle key (control-plane.md §7.3)",
+      "createSecurityApi(): the audit key must not be the bundle key",
     );
   }
   return { keyId: signing.keyId, sign: signer, publicKey };
