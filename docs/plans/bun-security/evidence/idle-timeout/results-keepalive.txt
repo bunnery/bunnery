@@ -1,0 +1,17 @@
+sign-up 200 cookie Max-Age 60 s; updateAge 5 s
+visibility: visible
+t=15s sessions=1 row expires in 45s api calls=7 last:    1.2s 200 cookie=true /approvals?limit=50
+t=30s sessions=1 row expires in 45s api calls=8 last:   16.2s 200 cookie=true /approvals?limit=50
+t=45s sessions=1 row expires in 45s api calls=9 last:   31.2s 200 cookie=true /approvals?limit=50
+t=60s sessions=1 row expires in 45s api calls=10 last:   46.2s 200 cookie=true /approvals?limit=50
+t=75s sessions=1 row expires in 30s api calls=11 last:   61.2s 401 cookie=false /approvals?limit=50
+{
+  "200 cookie=true": 10,
+  "401 cookie=false": 1,
+}
+first refused: {
+  t: "  61.2",
+  path: "/sec-api/approvals?limit=50",
+  status: 401,
+  cookie: false,
+}

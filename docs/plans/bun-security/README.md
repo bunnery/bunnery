@@ -85,6 +85,9 @@ Sub-plans:
   good, schema sync, encryption at rest, the conformance kit.
 - [`ui.md`](ui.md) — bun-ui's `/security`: screens, pagination, live updates,
   the analytics page, tests.
+- [`idle-timeout.md`](idle-timeout.md) — signing out or locking an inactive
+  admin (#977): the setting, server enforcement, host hooks, the countdown and
+  the lock screen. Planned 2026-12-05, not built.
 
 ---
 
