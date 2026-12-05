@@ -4250,7 +4250,10 @@ adds `buffer`.
 **Where the cost of a small upload goes.** The body is parsed once, while
 the request is built, with `parseBody.contentTypes.multipart.opts`. A handler
 whose options change the parse — `limits`, `inflate`, `detectFileType`, … —
-parses it again, so set an option that should always apply in both places.
+parses it again, with its options merged over those. `limits` merge key by
+key: a handler's `limits: { fieldSize: 1000 }` keeps the app's
+`limits.files`, and a limit the handler sets replaces the app's. Set an
+option that every route shares in both places, so the body is parsed once.
 Sniffing the file type is the costliest step for a small file, more so for
 bytes `file-type` does not recognise. When nothing reads
 `validatedMimeType`, turn it off where the request is parsed:

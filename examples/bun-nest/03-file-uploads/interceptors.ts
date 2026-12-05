@@ -31,7 +31,7 @@
  * - By default the adapter parses a multipart body while building the
  *   request. An interceptor whose busboy options (`limits`, `inflate`, …)
  *   differ has the body parsed again with its own options merged over the
- *   adapter's, so they apply either way — the busboy options section checks
+ *   adapter's (`limits` key by key), so they apply either way — the busboy options section checks
  *   both, beside a route without them. Leave `multipart` out of the adapter's
  *   `request.parseBody.contentTypes` and each interceptor parses the body
  *   once, with its options alone.
@@ -355,6 +355,19 @@ class LimitedController {
   @HttpCode(200)
   @UseInterceptors(AnyFilesInterceptor({ storageType: "memory" }))
   control(
+    @UploadedFiles() files: MemoryStorageFile[],
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.upload(files, body);
+  }
+
+  /** `limits` naming no file count: an adapter's `files` still applies. */
+  @Post("field-size")
+  @HttpCode(200)
+  @UseInterceptors(
+    AnyFilesInterceptor({ storageType: "memory", limits: { fieldSize: 1000 } }),
+  )
+  fieldSize(
     @UploadedFiles() files: MemoryStorageFile[],
     @Body() body: Record<string, unknown>,
   ) {
@@ -802,6 +815,49 @@ checkEqual(
 );
 
 await second.close();
+
+/* ------------------------------------------------------------------ */
+step("limits: the adapter's and an interceptor's merge key by key");
+
+// The adapter parses with `limits: { files: 1 }`. An interceptor's own
+// `limits` are merged over those key by key: one that names no file count
+// keeps the adapter's, one that names it replaces it.
+const oneFileAdapter = new BunHttpAdapter(0, {
+  request: {
+    parseBody: {
+      contentTypes: { multipart: { opts: { limits: { files: 1 } } } },
+    },
+  },
+});
+const oneFile = await NestFactory.create(UploadModule, oneFileAdapter, {
+  logger: false,
+  abortOnError: false,
+});
+await oneFile.listen(0);
+const oneFileUrl = await oneFile.getUrl();
+/** Two small files to `path` on the adapter with `files: 1`: the status. */
+const twoFilesStatus = async (label: string, path: string) => {
+  const answer = await upload(
+    label,
+    path,
+    form([
+      ["f", textFile("a.txt", "a")],
+      ["f", textFile("b.txt", "b")],
+    ]),
+    oneFileUrl,
+  );
+  return answer.status;
+};
+checkEqual(
+  "two files under the adapter's files: 1: no limits 400, { fieldSize } 400, { files: 2 } 200",
+  [
+    await twoFilesStatus("no limits of its own", "/limited/control"),
+    await twoFilesStatus("limits: { fieldSize: 1000 }", "/limited/field-size"),
+    await twoFilesStatus("limits: { files: 2, fileSize: 8 }", "/limited"),
+  ],
+  [400, 400, 200],
+);
+await oneFile.close();
 
 /* ------------------------------------------------------------------ */
 step("detectFileType: off in the adapter's multipart opts, where it is parsed");
