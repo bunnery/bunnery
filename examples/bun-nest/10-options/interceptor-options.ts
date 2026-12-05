@@ -19,9 +19,10 @@
  *   error to `{ status, message }` — anything that is not an `HttpException`
  *   stays a 500 — so each check can name the error it expects.
  * - Two applications share one module. The first uses a default adapter, which
- *   parses multipart bodies while building the request. The second leaves
- *   `multipart` out of `request.parseBody.contentTypes`, so the interceptor
- *   parses the body itself — which is what makes busboy options apply.
+ *   parses multipart bodies while building the request; an interceptor whose
+ *   busboy options differ has the body parsed again with them. The second
+ *   leaves `multipart` out of `request.parseBody.contentTypes`, so each
+ *   interceptor parses the body once, with its options alone.
  * - `MulterModule.register({ limits })` gives the interceptors of the module
  *   importing it default limits. A route's own `limits` merge with them key
  *   by key on Nest 12, and replace them whole on Nest 11, as
