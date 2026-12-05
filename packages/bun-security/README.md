@@ -97,13 +97,38 @@ status (`403`, `429` for a limit, `503` past the in-flight cap, `400` to
 answer if you pass one, or for `drop` no answer at all (the connection
 closes). Every request it lets through is tracked, and reported back with
 `complete()` once the handler answers (a thrown handler counts as a `500`),
-so connection limits and outcome events work with no more wiring. While the
+so connection limits and `server.error` work with no more wiring; a
+route-not-found needs the `routeNotFound` option, described next. While the
 handler runs, `requestSecurity(request)` from `./http` answers the request's
 decision, facts, `profile` (the `profile` option's) and `counted`, as under
 `installSecurity`; a refused request never reaches the handler, and the state
 is forgotten once the handler has answered. If the engine throws, the request
 goes through unchecked (`requestSecurity` answers `undefined`) and the error
 is logged; `failClosedOnEngineError: true` answers `503` instead.
+
+A plain `Bun.serve` has no router, so `withSecurity` cannot tell a `404` for
+a path nothing serves from your own `404` for a missing record. It counts
+neither as `route.notFound` unless the `routeNotFound` option says which:
+without it, counted rules on `route.notFound` and the `not_found_per_minute`
+preset never fire. `routeNotFound: true` counts every `404` the handler
+answers, for a handler that answers `404` only when nothing matched. A
+function is asked of each `404` (never of another status) with the request
+and the answer, and counts it when it returns `true`; `requestSecurity(request)`
+still answers inside it, and one that throws is logged and its `404` not
+counted. A verified crawler's not-found answers are never counted.
+
+```ts
+fetch: withSecurity(security, app, {
+  // A 404 under /records/ is a missing record, not a missing route.
+  routeNotFound: (request) => !new URL(request.url).pathname.startsWith("/records/"),
+}),
+```
+
+On a release without the option (3.4.0 and earlier), signal it from the
+handler where no route matched:
+`security.signal(requestSecurity(request)!.facts!, "route.notFound")`. Unlike
+the option, that counts a verified crawler's not-found answers too, and writes
+a ban on its address at the threshold.
 
 `hardenServe(options)` sets `idleTimeout` (10 s) and `maxRequestBodySize`
 (1 MiB) unless you set them, refuses an `idleTimeout` of `0` or over 255, and
@@ -375,7 +400,8 @@ true })`, whose integration promises to call
 `security.complete(facts, decision, { status, routeNotFound })` when the
 request is answered; `withSecurity` does both. A slot whose `complete()` is
 lost stops counting after `releaseAfter` (5 minutes). `complete()` also counts
-`route.notFound` (no route matched; never an app's own `404`) and
+`route.notFound` (no route matched; never an app's own `404`; under
+`withSecurity`, the `404`s its `routeNotFound` option names) and
 `server.error` (a `5xx`) for counted rules.
 
 Every table of local state (scores, ban history, in-flight requests, the
@@ -938,7 +964,8 @@ limits: [{ id: "per-user", limit: 300, window: "1m", key: "user" }], // replaces
   `reset.destination`; `signup.ip`.
 - **On, in dry run**: `not_found_per_minute` (120 route-not-found answers a
   minute: a day's ban), which records the bans it would make. A verified
-  crawler's not-found answers are not counted.
+  crawler's not-found answers are not counted. On a plain `Bun.serve` it
+  counts only the `404`s `withSecurity`'s `routeNotFound` option names.
   `presets: { not_found_per_minute: "enforce" }` enforces it, `false` turns
   it off. And `login.failure-rate`, the global failure-rate rule (see
   [Sensitive endpoints](#sensitive-endpoints)): it records what it would

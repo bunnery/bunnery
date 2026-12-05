@@ -80,6 +80,19 @@ export interface WithSecurityOptions {
   readonly failClosedOnEngineError?: boolean;
   /** Where engine and hook errors are logged. Default: a console logger named `bun-security`. */
   readonly logger?: LoggerLike;
+  /**
+   * Which of the handler's `404` answers are route-not-found (no route
+   * matched), counted as the `route.notFound` event for counted rules and
+   * the `not_found_per_minute` preset. A plain `Bun.serve` has no router to
+   * tell, so the app says: `true` counts every `404`; a function is asked of
+   * each `404` with the request and the answer (and `requestSecurity()`
+   * still answers inside it), and counts it when it returns `true`. Never
+   * asked of any other status. If it throws, the error is logged and the
+   * answer is not counted. Default: no `404` counts, since an app's own
+   * `404` for a missing record must never ban the client asking.
+   */
+  readonly routeNotFound?:
+    boolean | ((request: Request, response: Response) => boolean);
 }
 
 /** The longest a `delay` decision holds a request, in milliseconds (layers.md §0.1's `maxDelayMs`). */
@@ -176,6 +189,21 @@ export function withSecurity<
     return fetch(request, server);
   };
 
+  /** Whether the handler's `404` answer is a route-not-found, by the `routeNotFound` option. */
+  const isRouteNotFound = (request: Request, response: Response): boolean => {
+    const option = options.routeNotFound;
+    if (typeof option !== "function") return option === true;
+    try {
+      return option(request, response) === true;
+    } catch (error) {
+      logger.error(
+        "bun-security: routeNotFound threw; the 404 was not counted as route-not-found",
+        { error },
+      );
+      return false;
+    }
+  };
+
   /** The refusal `render` gives `decision`, or the default when it throws. */
   const refuse = async (
     render: NonNullable<WithSecurityOptions["renderBlock"]>,
@@ -216,10 +244,18 @@ export function withSecurity<
       // cross-site requests on purpose (there is no CSRF check to waive).
       state.profile = { name: facts.profile, crossSite: false };
     }
-    const done = (status: number): void => {
+    const done = (status: number, answer?: unknown): void => {
+      // Asked before the state goes, so requestSecurity() answers inside it.
+      const routeNotFound =
+        status === 404 && answer instanceof Response
+          ? isRouteNotFound(request, answer)
+          : false;
       releaseState(request, state);
       try {
-        const hits = security.complete(facts, decision, { status });
+        const hits = security.complete(facts, decision, {
+          status,
+          routeNotFound,
+        });
         if (isThenable(hits)) {
           Promise.resolve(hits).catch((error: unknown) => {
             logger.error("bun-security: complete() failed", { error });
@@ -253,7 +289,7 @@ export function withSecurity<
     if (isThenable(result)) {
       return Promise.resolve(result).then(
         (answer) => {
-          done(statusOf(answer));
+          done(statusOf(answer), answer);
           return withDevice(answer);
         },
         (error: unknown) => {
@@ -262,7 +298,7 @@ export function withSecurity<
         },
       );
     }
-    done(statusOf(result));
+    done(statusOf(result), result);
     return withDevice(result);
   };
 
