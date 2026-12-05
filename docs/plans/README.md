@@ -53,6 +53,7 @@ plan you are about to work on.
 | [`bun-security/`](bun-security/README.md) | approved 2026-11-07; its foundations merged: trustProxy #653, the throttle T1 to T3 #654 to #656; verified crawlers (layers.md L3.2, PR-S12) added 2026-11-10, Q29 to Q31 answered; M1 started 2026-11-15, PR-S1 (package and core) built on `feat/bun-security-s1`, not merged | M1: landing PR-S1, then P2, P3, P4, D0 beside it, S2 after it | its Status |
 | [`opentelemetry/`](opentelemetry/README.md) | plan only | **held** (the user's decision) | the plan |
 | [`bun-auth/`](bun-auth/README.md) | plan approved 2026-11-20 (names §15, all fourteen recommendations §16); PR-A0 merged (#887); A1 (the package), A3 (`./password`) and A6 (`./sql`) built | A1 lands, then A3 and A6 add their files | the plan, §14 |
+| [`docs-site/`](docs-site/README.md) | plan written 2026-12-05 (#976); tool and host decided | D1 | the plan, §11 |
 
 **Held** means the user has not scheduled it, not that it is blocked. The
 user's order (2026-10-17): Nest 12 parity, then BunValidate complete and
@@ -272,6 +273,18 @@ blindly.
     limiter's defaults and keying, the password hook, the adapter API, the
     plugins and the `open-api` document through `bun-client generate`, and
     version drift.
+- **[`docs-site/`](docs-site/README.md)** — the documentation site for all
+  ten packages at `bun.kingsleyweb.net` (#976; plan written 2026-12-05, tool and
+  host decided): static files with no tie to a host, written in
+  MDX for beginners, bun-security first. The tool, hosting, site map, writing
+  guide, checked code, SEO, design and stages, with a finished sample page in
+  `docs-site/sample/`.
+  - Evidence: [`docs-site/evidence/`](docs-site/evidence/README.md) — on Bun
+    1.4.5-canary.1+862278db7: the same two pages built three ways (our own on
+    Bun, React and MDX; Astro Starlight; Fumadocs) and **measured** from a
+    plain `Bun.serve` (page weight, script, text in the HTML, SEO tags), a
+    prototype that runs a page's examples and compares their output, and a
+    sourced survey of frameworks and libraries.
 - **[`bun-ui/`](bun-ui/README.md)** — `@kingsleyweb/bun-ui` (approved
   2026-11-08, all open questions answered as recommended; BU-1, BU-2, BU-3 and BU-5
   merged, #666 and #708 to #710, and released in 3.0.0-rc.1; BU-4, the

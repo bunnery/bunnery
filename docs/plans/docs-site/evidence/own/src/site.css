@@ -1,0 +1,44 @@
+@import "@shikijs/twoslash/style-rich.css";
+@font-face { font-family: "Atkinson"; src: url("/fonts/next.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: "Atkinson Mono"; src: url("/fonts/mono.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
+@view-transition { navigation: auto; }
+:root { color-scheme: light; --paper: #fff; --steam: #f1f3f2; --ink: #28222c; --soft: #5f5765; --line: #d9d7dc; --bean: #8a1c3f; --pandan: #1f5f3a; --leaf: #e2f1e4; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { color-scheme: dark; --paper: #221d27; --steam: #2d2733; --ink: #f0edf2; --soft: #b9b0c0; --line: #483f50; --bean: #ff9fb8; --pandan: #a6e0b5; --leaf: #22382b; } }
+:root[data-theme=dark] { color-scheme: dark; --paper: #221d27; --steam: #2d2733; --ink: #f0edf2; --soft: #b9b0c0; --line: #483f50; --bean: #ff9fb8; --pandan: #a6e0b5; --leaf: #22382b; }
+* { box-sizing: border-box; }
+html { scroll-padding-top: 5rem; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 1.0625rem/1.65 Atkinson, system-ui, sans-serif; }
+a { color: var(--bean); text-underline-offset: .18em; }
+:focus-visible { outline: 3px solid var(--bean); outline-offset: 2px; border-radius: 3px; }
+button { font: inherit; color: inherit; background: none; border: 1px solid var(--line); border-radius: 6px; min-height: 2.5rem; padding: 0 .9rem; cursor: pointer; }
+button:hover { border-color: var(--ink); }
+[hidden] { display: none !important; }
+.skip { position: absolute; left: -999px; } .skip:focus { left: 1rem; top: 1rem; background: var(--paper); z-index: 9; padding: .5rem; }
+.top { position: sticky; top: 0; z-index: 3; display: flex; gap: .6rem; align-items: center; padding: .7rem 1.5rem; background: var(--paper); border-bottom: 1px solid var(--line); }
+.brand { font-weight: 760; font-size: 1.2rem; color: var(--ink); text-decoration: none; margin-right: auto; }
+.frame { display: grid; grid-template-columns: 15rem minmax(0, 46rem) 13rem; gap: 3.5rem; max-width: 86rem; margin: 0 auto; padding: 0 1.5rem; justify-content: center; }
+.side, .toc { position: sticky; top: 4.5rem; align-self: start; padding-top: 2.2rem; font-size: .97rem; }
+nav ul, .crumbs ol { list-style: none; margin: 0; padding: 0; } summary { font-weight: 700; cursor: pointer; }
+.side li a { display: block; padding: .4rem .8rem; color: var(--soft); text-decoration: none; border-radius: 6px; } .side li a:hover { color: var(--ink); } .side [aria-current] { background: var(--steam); color: var(--ink); font-weight: 650; }
+.toc p { margin: 0 0 .4rem; font-weight: 700; } .toc a { color: var(--soft); text-decoration: none; display: block; padding: .22rem 0; line-height: 1.35; } .toc a:hover { color: var(--bean); }
+main { padding: 2.2rem 0 5rem; min-width: 0; }
+.crumbs ol { display: flex; gap: .5rem; font-size: .95rem; } .crumbs li + li::before { content: "/"; margin-right: .5rem; color: var(--soft); }
+h1 { font-size: clamp(2rem, 5.5vw, 3.1rem); line-height: 1.08; font-weight: 780; letter-spacing: -.022em; margin: .7rem 0 1.4rem; text-wrap: balance; }
+h2 { font-size: 1.6rem; line-height: 1.2; font-weight: 740; letter-spacing: -.01em; margin: 3rem 0 .8rem; } .prose > p:first-child { font-size: 1.22rem; line-height: 1.55; }
+.prose :not(pre) > code { font: .92em "Atkinson Mono", monospace; background: var(--steam); padding: .1em .35em; border-radius: 4px; }
+.code { margin: 1.3rem 0; background: var(--steam); border-radius: 8px; } .code figcaption { display: flex; justify-content: space-between; align-items: center; min-height: 2.75rem; padding: 0 .4rem 0 1.1rem; font-size: .93rem; color: var(--soft); } .copy { border-color: transparent; min-height: 2.2rem; }
+.code pre { margin: 0; padding: .2rem 1.1rem 1.1rem; overflow-x: auto; background: none !important; font: .93rem/1.6 "Atkinson Mono", monospace; } .code pre code { font: inherit; }
+/* The page's one flourish: a result hangs off the code that made it. */
+.code:has(+ .result) { margin-bottom: 0; border-radius: 8px 8px 0 0; }
+.result { background: var(--leaf); } .code + .result { margin-top: 0; border-radius: 0 0 8px 8px; border-top: 3px solid var(--pandan); } .result figcaption { color: var(--pandan); font-weight: 700; } .result .shiki span { color: var(--ink) !important; }
+.shiki, .shiki span { color: var(--shiki-light); } :root[data-theme=dark] :is(.shiki, .shiki span) { color: var(--shiki-dark); } @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) :is(.shiki, .shiki span) { color: var(--shiki-dark); } }
+.tablist { display: none; gap: 0; border-bottom: 1px solid var(--line); overflow-x: auto; } .js .tablist { display: flex; } .js .tab-title { display: none; } .js .tab ~ .tab:not([role]) { display: none; }
+[role=tab] { border: 0; border-radius: 0; border-bottom: 3px solid transparent; white-space: nowrap; } [role=tab][aria-selected=true] { border-color: var(--bean); font-weight: 700; } .tab .code { border-radius: 0 0 8px 8px; margin-top: 0; }
+.diagram { margin: 1.5rem 0; --pele-font: inherit; --pele-bg: var(--paper); --pele-fg: var(--ink); --pele-muted: var(--soft); --pele-line: var(--soft); --pele-surface: var(--steam); --pele-border: var(--line); --pele-accent: var(--bean); } .narrow { display: none; }
+@media (max-width: 40rem) { .wide { display: none; } .narrow { display: block; } }
+.table { overflow-x: auto; } table { border-collapse: collapse; width: 100%; } th, td { text-align: left; padding: .6rem .9rem .6rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.foot { margin-top: 4rem; color: var(--soft); font-size: .95rem; }
+dialog { width: min(38rem, 94vw); border: 1px solid var(--line); border-radius: 10px; background: var(--paper); color: var(--ink); padding: 1.2rem; transition: opacity .18s, display .18s allow-discrete, overlay .18s allow-discrete; opacity: 0; } dialog[open] { opacity: 1; } @starting-style { dialog[open] { opacity: 0; } } dialog input { display: block; width: 100%; font: inherit; padding: .7rem; margin-top: .4rem; border: 1px solid var(--soft); border-radius: 6px; background: var(--paper); color: inherit; } dialog ul { list-style: none; padding: 0; } dialog li span { display: block; color: var(--soft); font-size: .93rem; } dialog li a { display: block; padding: .5rem 0; }
+@media (max-width: 72rem) { .frame { grid-template-columns: 14rem minmax(0, 46rem); gap: 2.5rem; } .toc { display: none; } }
+@media (max-width: 52rem) { .frame { display: block; padding: 0 1.1rem; } .side { position: static; padding-top: 1rem; } .top { padding: .5rem 1.1rem; } main { padding-top: 1rem; } th, td { padding-right: .6rem; } }
+@media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } dialog { transition: none; } }
