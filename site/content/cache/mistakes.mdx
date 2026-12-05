@@ -79,6 +79,10 @@ The value is bigger than the limit for one value, 4 MiB unless you set `maxEntry
 
 The store did not answer. This is the message of the `error` event above. Check the server is running and the address is right.
 
+### `cache: the loader for "…" resolved undefined, but getOrSet was called with required: true`
+
+`required: true` promises that the loader always returns a value, so the answer of `getOrSet` or `wrap` is never `undefined`. This loader returned `undefined`, for example because the row it looked up was not there. Return `null` for "not found", or remove `required: true` and handle `undefined` where you read the answer.
+
 ## Next
 
 [Add a cache to a Bun app](/cache/quick-start/) starts again from a working example.
