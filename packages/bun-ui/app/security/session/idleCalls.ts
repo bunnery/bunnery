@@ -13,10 +13,9 @@
  * - Anything else (a network failure, a `5xx`) is thrown, which the tracker
  *   reads as "could not reach the server" and retries.
  *
- * It also keeps the timeout's length as the answers to activity reports
- * show it, for the signed-out sentence (`timeoutMs`): `GET /session` says
- * how long is **left**, and only right after a report that counted is that
- * the whole timeout (to within the 5 s the server rounds writes to).
+ * It also keeps the timeout's length from the last answer that had one
+ * (`idle.timeoutMs`), for the signed-out sentence and `idleText`'s
+ * `{duration}` (`timeoutMs`).
  */
 import type {
   IdleAnswer,
@@ -31,12 +30,9 @@ import { isApiError } from "../api/errors";
 /** `GET /session`'s answer. */
 type SessionDto = Routes["GET /session"]["responses"][200];
 
-/** The server records activity in steps this long, so a report's answer can be this much short of the timeout, ms. */
-const ACTIVITY_STEP_MS = 5_000;
-
 /** The binding: the kit's four calls, and what the answers showed of the timeout. */
 export interface SecurityIdleCalls extends IdleSessionCalls {
-  /** The timeout's length as the last report's answer showed it, ms; `null` before one. */
+  /** The timeout's length as the last answer with one said (`idle.timeoutMs`), ms; `null` before one. */
   timeoutMs: () => number | null;
 }
 
@@ -65,41 +61,36 @@ function failureAnswer(error: unknown): IdleAnswer {
   throw error;
 }
 
-/** Runs `call`, sorting its answer or its failure. */
-async function answer(call: () => Promise<SessionDto>): Promise<IdleAnswer> {
-  try {
-    return sessionAnswer(await call());
-  } catch (error) {
-    return failureAnswer(error);
-  }
-}
-
 /** The binding over `api`. */
 export function securityIdleCalls(api: SecurityClient): SecurityIdleCalls {
   const { client } = api;
   let timeoutMs: number | null = null;
+  /** Runs `call`, sorting its answer or its failure, and keeps the timeout's length. */
+  const answer = async (
+    call: () => Promise<SessionDto>,
+  ): Promise<IdleAnswer> => {
+    let dto: SessionDto;
+    try {
+      dto = await call();
+    } catch (error) {
+      return failureAnswer(error);
+    }
+    if (dto.idle !== null) timeoutMs = dto.idle.timeoutMs;
+    return sessionAnswer(dto);
+  };
   return {
     timeoutMs: () => timeoutMs,
     state: ({ signal }: IdleCallOptions) =>
       answer(() => dataOf(client.get("/session", { signal }))),
-    activity: async (kinds, { signal }) => {
-      const result = await answer(() =>
+    activity: (kinds, { signal }) =>
+      answer(() =>
         dataOf(
           client.post("/session/activity", {
             body: { kinds: [...kinds] },
             signal,
           }),
         ),
-      );
-      const idle = result.kind === "session" ? result.idle : null;
-      if (idle !== null && idle.state === "active") {
-        // Rounded up to the server's step: the whole timeout, when it counted.
-        const seen =
-          Math.ceil(idle.remainingMs / ACTIVITY_STEP_MS) * ACTIVITY_STEP_MS;
-        timeoutMs = seen;
-      }
-      return result;
-    },
+      ),
     unlock: (input, { signal }) =>
       answer(() =>
         dataOf(

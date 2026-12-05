@@ -85,6 +85,7 @@ import { startSimulation } from "./simulation";
 import { createSummoning } from "./summoning";
 import { CLIENT_BASE, mountTypedClientDemo } from "./typed-client";
 import {
+  IDLE_POLICY,
   mountSecurityDemo,
   SECURITY_API_BASE,
   SECURITY_DEMO_BASE,
@@ -472,7 +473,7 @@ ${OPERATORS.map((operator) => `                ${operator.email}  password ${OPE
   Cache report  ${origin}/playground/cache/report  (PR-C1's getOrSet demo: a 250 ms report, cached 10 s + 30 s stale — fire ten at once, one build)
   Typed client  ${origin}${CLIENT_BASE}  (bun-client: the generated route map beside its OpenAPI document, live typed calls, validation, the query layer; devTypes() for bun-client watch${typedClient.dev.token === undefined ? " — off under NODE_ENV=production" : ""})
   Throttle      ${origin}/playground/throttle  (throttle(): 5 requests per 30 s, RateLimit headers, then a 429 with Retry-After — try curl -i in a loop)
-  Security      ${origin}${securityDemo.uiBase}  (bun-security: the control plane's UI over three demo services and their agents, its operators the users above, a change asking to step up within ${String(STEP_UP_MAX_AGE)} (password and code) on the UI's step-up page, in a popup; the attacker loop's figures and the alert emails at ${origin}${SECURITY_DEMO_BASE}; the API at ${origin}${SECURITY_API_BASE}/meta)
+  Security      ${origin}${securityDemo.uiBase}  (bun-security: the control plane's UI over three demo services and their agents, its operators the users above, a change asking to step up within ${String(STEP_UP_MAX_AGE)} (password and code) on the UI's step-up page, in a popup; idle for ${IDLE_POLICY.timeout}, it warns ${IDLE_POLICY.warnBefore} before and locks until your password opens it; the attacker loop's figures and the alert emails at ${origin}${SECURITY_DEMO_BASE}; the API at ${origin}${SECURITY_API_BASE}/meta)
   Host shell    ${origin}${EMBED_BASE}  (bun-ui's mount functions: the jobs UI, the security UI and the docs viewer in a page of its own, its menu built from their sections; pick the shell, switch the theme, unmount and mount again)
   Chat channel  ws://localhost:${server.port}/playground/chat/lobby?name=ada  (V8's defineChannel: {"type":"say","data":{"text":"hi"}}; a bad room is a 400)
 

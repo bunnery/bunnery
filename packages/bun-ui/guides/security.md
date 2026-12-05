@@ -599,8 +599,10 @@ of four strings; a key left out keeps its default:
 | `signedOut` | The signed-out screen's sentence, after a sign-out for inactivity | `You were signed out after {duration} without activity. Sign in again to carry on.` |
 
 `{app}` is filled with the UI's `title` in every string. `{duration}` is the
-timeout in words ("15 minutes"), in `signedOut` only, and reads "a while"
-when the page has not yet seen the timeout. A sign-out the person chose
+timeout in words ("15 minutes"), in `signedOut` only: the length the API's
+last session answer gave (`idle.timeoutMs` of `GET /session`). It reads "a
+while" when the page had no such answer, as when it is loaded after the
+session already ended. A sign-out the person chose
 (**Sign out now**) keeps its own sentence.
 
 ```ts

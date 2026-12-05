@@ -21,6 +21,10 @@
  *   `stepUpHandler` (at `/api/auth-step-up`, on `mountAuth`'s
  *   client-address header), which keeps the tab that asked signed in on its
  *   old session until the code is in, then revokes it.
+ * - **The idle timeout**: bun-auth's `authSessions` is its `sessions`, and
+ *   the seed turns the timeout on short enough to watch
+ *   ({@link IDLE_POLICY}: two minutes, warned 30 s before, then the screen
+ *   locks until the operator's password opens it).
  * - **The UI** at `/security`, built from the source (`dev: true`), in the
  *   playground's theme and layout.
  * - **The services**: `shop` (two instances, two agents) and `accounts` in
@@ -68,6 +72,7 @@ import {
 } from "@kingsleyweb/bun-security/analytics";
 import { createSecurityApi } from "@kingsleyweb/bun-security/control";
 import type { SecurityApi } from "@kingsleyweb/bun-security/control";
+import type { SessionPolicy } from "@kingsleyweb/bun-security/control/contract";
 import {
   installSecurity,
   securityProfile,
@@ -90,6 +95,7 @@ import { securityStepUpUrl, securityUi } from "@kingsleyweb/bun-ui/security";
 import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
 import {
   authOperator,
+  authSessions,
   sessionStepUp,
   stepUpHandler,
 } from "@kingsleyweb/bun-auth/security";
@@ -108,6 +114,21 @@ export const SECURITY_UI_BASE = "/security";
 
 /** The demo's own page: the loop's figures and the alert emails. */
 export const SECURITY_DEMO_BASE = "/playground/security";
+
+/**
+ * The idle timeout the seed turns on, short enough to watch: two minutes
+ * without activity, the warning 30 s before the end, then the screen locks
+ * until the operator's password opens it (or they sign out). Change it on
+ * the Sessions screen (`/security/sessions`).
+ */
+export const IDLE_POLICY: SessionPolicy = {
+  enabled: true,
+  timeout: "2m",
+  warnBefore: "30s",
+  activity: ["pointer", "keyboard", "navigation", "write"],
+  onExpire: "lock",
+  unlockWith: "password",
+};
 
 /** Who the seed's control-plane calls are made as: one internal operator publishes, another approves. */
 type SeedOperator = "security-seed" | "security-reviewer";
@@ -460,6 +481,9 @@ export async function mountSecurityDemo(
       // UI is made from this API.
       challenge: securityStepUpUrl(SECURITY_UI_BASE),
     }),
+    // The idle timeout's hooks: the better-auth session ended on a sign-out,
+    // the account's password checked on an unlock. The seed turns it on.
+    sessions: authSessions(auth),
     approvals: "two-person",
     signing: { keyId: "sk_demo", privateKey: bundleKey.privateKey },
     audit: {
@@ -770,6 +794,29 @@ export async function mountSecurityDemo(
         "the viewer's role approval",
       );
     }
+  }
+  // The idle timeout, short enough to watch (IDLE_POLICY). A change of it
+  // is always an approval under two-person approvals.
+  {
+    const saved = expect(
+      await call("PUT", "/session-policy", {
+        policy: IDLE_POLICY,
+        revision: null,
+      }),
+      [202],
+      "the idle timeout",
+    );
+    const approval = saved.body as { id: string; revision: number };
+    expect(
+      await call(
+        "POST",
+        `/approvals/${approval.id}/approve`,
+        { revision: approval.revision, reason: "the playground's seed" },
+        "security-reviewer",
+      ),
+      [200],
+      "the idle timeout's approval",
+    );
   }
   // One dangerous change left waiting for a second operator: the reviewer
   // turns the dry-run rule on, for the browser's operator to approve.

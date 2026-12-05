@@ -9,6 +9,7 @@ import type { SecurityStoreDriver } from "../../lib/store/index";
 import { afterEach, describe, expect, it } from "bun:test";
 import { parseDuration } from "@kingsleyweb/bun-common";
 import { base32Decode, totpCode } from "../../lib/control/audit/breakglass";
+import { SessionState } from "../../lib/control/schemas";
 import { DEFAULT_SESSION_POLICY, sessionsOf } from "../../lib/control/sessions";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -170,6 +171,7 @@ describe("the timeout", () => {
     t.clock.advance(10 * MINUTE);
     expect((await t.report(["pointer", "scroll", "read"])).body.idle).toEqual({
       state: "active",
+      timeoutMs: 15 * MINUTE,
       remainingMs: 5 * MINUTE,
       warnBeforeMs: MINUTE,
       activity: ["keyboard"],
@@ -461,6 +463,85 @@ describe("the setting", () => {
     expect(() => host({ sessions: {} as never })).toThrow("sessions.end");
   });
 
+  it("GET /session says how long the timeout is, the ceiling applied, and nothing while off", async () => {
+    const t = host();
+    // Off: no idle object, so no length either.
+    expect((await t.session()).body).toEqual({
+      operatorId: "alice",
+      idle: null,
+    });
+    await t.save({ timeout: "20m" });
+    t.clock.advance(12 * MINUTE);
+    // remainingMs runs down; timeoutMs stays the setting's length.
+    const asked = (await t.session()).body.idle;
+    expect([asked.timeoutMs, asked.remainingMs]).toEqual([
+      20 * MINUTE,
+      8 * MINUTE,
+    ]);
+    const reported = (await t.report(["pointer"])).body.idle;
+    expect([reported.timeoutMs, reported.remainingMs]).toEqual([
+      20 * MINUTE,
+      20 * MINUTE,
+    ]);
+    // A changed setting is the new length at once.
+    await t.save({ timeout: "5m" }, 1);
+    expect((await t.session()).body.idle.timeoutMs).toBe(5 * MINUTE);
+    // The host's ceiling: a longer setting saved before it reads as the ceiling.
+    const capped = host({
+      store: t.store,
+      now: t.clock.now,
+      sessions: { end: () => {}, maxIdle: "3m" },
+    });
+    expect((await capped.session()).body.idle.timeoutMs).toBe(3 * MINUTE);
+    // Turned off again: gone.
+    await t.save({ enabled: false }, 2);
+    expect((await t.session()).body.idle).toBe(null);
+  });
+
+  it("the documents and the answer's schema require timeoutMs on an idle session", async () => {
+    const t = host();
+    const openapi = (await t.call("GET", "/openapi.json")).body;
+    const answer =
+      openapi.paths["/session"].get.responses["200"].content["application/json"]
+        .schema;
+    const resolve = (schema: Record<string, any>): Record<string, any> =>
+      typeof schema.$ref === "string"
+        ? resolve(
+            openapi.components.schemas[
+              schema.$ref.split("/").at(-1)!
+            ] as Record<string, any>,
+          )
+        : schema;
+    const idle = resolve(resolve(answer).properties.idle);
+    const object = (idle.anyOf ?? idle.oneOf ?? [idle]).find(
+      (option: Record<string, any>) => resolve(option).type === "object",
+    );
+    expect(resolve(object).required).toContain("timeoutMs");
+    expect(resolve(object).properties.timeoutMs.type).toBe("integer");
+    // The negative control: an answer without it fails the route's schema.
+    const valid = {
+      operatorId: "alice",
+      idle: {
+        state: "active",
+        timeoutMs: 15 * MINUTE,
+        remainingMs: 15 * MINUTE,
+        warnBeforeMs: MINUTE,
+        activity: ["pointer"],
+        onExpire: "logout",
+        unlockWith: "password",
+      },
+    };
+    const issues = async (value: unknown) => {
+      const result = await SessionState["~standard"].validate(value);
+      return result.issues?.map((issue) => issue.path) ?? [];
+    };
+    expect(await issues(valid)).toEqual([]);
+    const { timeoutMs: _dropped, ...without } = valid.idle;
+    expect(await issues({ ...valid, idle: without })).toEqual([
+      ["idle", "timeoutMs"],
+    ]);
+  });
+
   it("under two-person approvals it always waits for a second operator, step-up or not", async () => {
     const t = host({
       approvals: "two-person",
@@ -603,6 +684,7 @@ describe("locking (onExpire: lock)", () => {
       operatorId: "alice",
       idle: {
         state: "locked",
+        timeoutMs: 15 * MINUTE,
         remainingMs: 0,
         warnBeforeMs: MINUTE,
         activity: DEFAULT_SESSION_POLICY.activity,

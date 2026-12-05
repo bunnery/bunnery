@@ -1471,8 +1471,16 @@ const admin = await secureAdmin({ port: 9443, api }); // 127.0.0.1 unless told o
   - **What counts as activity**: a change, and what the browser reports with
     `POST /session/activity` (`pointer`, `keyboard`, `scroll`, `navigation`,
     `read`), each if the setting chooses it. Other requests, refreshes and
-    the live stream never do. `GET /session` says how long is left; in the
-    last `warnBefore` only a change and `confirm` ("Stay signed in") count.
+    the live stream never do. In the last `warnBefore` only a change and
+    `confirm` ("Stay signed in") count.
+  - **`GET /session`** answers the caller's session, and so do
+    `POST /session/activity` and `POST /session/unlock`:
+    `{ operatorId, idle }`, where `idle` is `null` while the timeout is off
+    (or for a caller it does not apply to) and otherwise
+    `{ state, timeoutMs, remainingMs, warnBeforeMs, activity, onExpire,
+    unlockWith }`. `timeoutMs` is the timeout's length in force (the host's
+    `maxIdle` applied), `remainingMs` how much of it is left (`0` while
+    locked). Asking never extends it.
   - **At the end** every request of that session answers
     `401 session_expired`, its live connections close (a WebSocket with 4401)
     within 10 seconds, `end` is called, and `session.expire` is audited. The
@@ -1497,6 +1505,10 @@ const admin = await secureAdmin({ port: 9443, api }); // 127.0.0.1 unless told o
     it is break-glass or someone acting on another's behalf, and when
     `factors` does not list what the setting asks for. A session locked for
     90 days is signed out.
+  - [`examples/bun-security/20-control/idle-timeout.ts`](https://github.com/kingsloob1/bun-node/tree/develop/examples/bun-security/20-control/idle-timeout.ts)
+    runs it on a fake clock: the length and what is left, polling that never
+    counts, the warning window, the sign-out, and a lock opened with the
+    password.
   - Turn it on once every instance runs this version with `sessions` set:
     one that does not cannot enforce it. Turn on locking once every instance
     runs a version that can lock, as an older one signs out instead.

@@ -46,7 +46,7 @@ import { defaultRoutes, mockApi, problem } from "./mockApi";
 
 setupDom();
 
-/** An idle session's answer: `remainingMs` left of a 15-minute timeout. */
+/** An idle session's answer: `remainingMs` left of a 15-minute timeout (`timeoutMs` in `overrides` for another). */
 function idle(
   remainingMs: number,
   overrides: Record<string, unknown> = {},
@@ -56,6 +56,7 @@ function idle(
       operatorId: "op",
       idle: {
         state: "active",
+        timeoutMs: 900_000,
         remainingMs,
         warnBeforeMs: 60_000,
         activity: ["pointer", "keyboard", "navigation", "read", "write"],
@@ -288,12 +289,47 @@ describe("the security app's idle timeout", () => {
     expect(out.textContent).not.toContain("without activity");
   });
 
+  for (const [how, idleText, sentence] of [
+    [
+      "the default sentence",
+      undefined,
+      "You were signed out after 20 minutes without activity.",
+    ],
+    [
+      "idleText's {duration}",
+      { signedOut: "Away {duration}." },
+      "Away 20 minutes.",
+    ],
+  ] as const)
+    it(`${how}: the timeout's length is the session answer's timeoutMs, with no report and not what is left`, async () => {
+      let expired = false;
+      const { api, queryClient } = renderIdleApp(
+        {
+          // 7 minutes left of 20: only timeoutMs says 20.
+          "GET /session": () => idle(420_000, { timeoutMs: 1_200_000 }),
+          "POST /session/end": { status: 204 },
+          "GET /bans": () =>
+            expired ? problem(401, "session_expired") : { body: { items: [] } },
+        },
+        "/bans",
+        idleText === undefined ? {} : { idleText },
+      );
+      await page().findByTestId("operator-badge", {}, LOADED);
+      expired = true;
+      await act(async () => {
+        void queryClient.invalidateQueries();
+      });
+      const out = await page().findByTestId("idle-signed-out", {}, LOADED);
+      await waitFor(() => expect(out.textContent).toContain(sentence));
+      // Nothing was reported: the length came from GET /session alone.
+      expect(count(api, "POST", "/session/activity")).toBe(0);
+    });
+
   it("signs out on a 401 session_expired: ends the session, then uses the host's redirect once, and says how long the timeout was", async () => {
     let expired = false;
     const { api, queryClient, reports, errors } = renderIdleApp(
       {
         "GET /session": () => idle(600_000),
-        // Just after a report the whole timeout (to the server's 5 s step) is left.
         "POST /session/activity": idle(900_000 - 1_234),
         "POST /session/end": { status: 204 },
         "GET /bans": () =>

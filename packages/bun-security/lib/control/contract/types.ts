@@ -907,6 +907,11 @@ export interface SessionStateDto {
   readonly idle: {
     /** Whether the session is open or locked. */
     readonly state: "active" | "locked";
+    /**
+     * How long the timeout is, ms: the setting in force, under the host's
+     * `maxIdle`. `remainingMs` starts from this after activity that counts.
+     */
+    readonly timeoutMs: number;
     /** How long until it ends without activity, ms, when this was answered. */
     readonly remainingMs: number;
     /** How long before the end to warn, ms. In that time only a change and `confirm` count as activity. */

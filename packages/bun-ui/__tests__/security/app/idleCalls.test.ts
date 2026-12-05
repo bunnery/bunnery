@@ -42,6 +42,7 @@ const ACTIVE = {
   operatorId: "op",
   idle: {
     state: "active",
+    timeoutMs: 900_000,
     remainingMs: 600_000,
     warnBeforeMs: 60_000,
     activity: ["pointer"],
@@ -111,18 +112,44 @@ describe("securityIdleCalls", () => {
     });
   });
 
-  it("sends the kinds and the CSRF header, and learns the timeout from a report's answer, to the server's 5 s step", async () => {
-    const { calls, api } = bind({
+  it("keeps the timeout's length from any answer's timeoutMs, not from what is left; an answer with none keeps the last", async () => {
+    let reply: unknown = {
+      ...ACTIVE,
+      idle: { ...ACTIVE.idle, timeoutMs: 420_000, remainingMs: 1_000 },
+    };
+    const { calls } = bind({
+      "GET /session": () => ({ body: reply }),
       "POST /session/activity": {
         body: {
           ...ACTIVE,
-          idle: { ...ACTIVE.idle, remainingMs: 900_000 - 3_210 },
+          idle: { ...ACTIVE.idle, timeoutMs: 300_000, remainingMs: 300_000 },
+        },
+      },
+      "POST /session/unlock": {
+        body: {
+          ...ACTIVE,
+          idle: { ...ACTIVE.idle, timeoutMs: 120_000, remainingMs: 119_000 },
         },
       },
     });
-    expectAbsent(calls.timeoutMs(), "the timeout before any report");
+    expectAbsent(calls.timeoutMs(), "the timeout before any answer");
+    await calls.state({ signal });
+    // The length, though only a second is left.
+    expect(calls.timeoutMs()).toBe(420_000);
+    await calls.activity(["pointer"], { signal });
+    expect(calls.timeoutMs()).toBe(300_000);
+    await calls.unlock({ password: "pw" }, { signal });
+    expect(calls.timeoutMs()).toBe(120_000);
+    reply = { operatorId: "op", idle: null };
+    await calls.state({ signal });
+    expect(calls.timeoutMs()).toBe(120_000);
+  });
+
+  it("sends the kinds and the CSRF header", async () => {
+    const { calls, api } = bind({
+      "POST /session/activity": { body: ACTIVE },
+    });
     await calls.activity(["pointer", "confirm"], { signal });
-    expect(calls.timeoutMs()).toBe(900_000);
     const sent = api.calls.find((call) => call.path === "/session/activity")!;
     expect(sent.body).toEqual({ kinds: ["pointer", "confirm"] });
     expect(sent.headers.get("x-bun-security-csrf")).toBe("1");

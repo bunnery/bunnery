@@ -181,6 +181,7 @@ function idleSession(state: "active" | "locked"): MockReply {
       operatorId: "op",
       idle: {
         state,
+        timeoutMs: 900_000,
         remainingMs: state === "active" ? 600_000 : 0,
         warnBeforeMs: 60_000,
         activity: ["pointer", "keyboard", "scroll", "navigation"],

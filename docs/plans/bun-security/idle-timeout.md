@@ -420,7 +420,7 @@ Everything new and public. The user approved the names on 2026-12-05.
 | Request | Body | Answer | Who |
 |---|---|---|---|
 | `GET /meta` | | adds `sessions: boolean` (hooks are set) | as now |
-| `GET /session` | | `{ operatorId, idle: null \| { state, remainingMs, warnBeforeMs, activity, onExpire, unlockWith } }` | any operator, also when locked |
+| `GET /session` | | `{ operatorId, idle: null \| { state, timeoutMs, remainingMs, warnBeforeMs, activity, onExpire, unlockWith } }` (`timeoutMs`, the length in force, added in PR-IT6 with the user's approval) | any operator, also when locked |
 | `POST /session/activity` | `{ kinds: ["pointer", …, "confirm"] }` | as `GET /session` | any operator, not when locked |
 | `POST /session/unlock` | `{ password?, code? }` | as `GET /session`; `422 unlock_failed` with `attemptsLeft`; `401 session_expired` after the fifth | a locked operator |
 | `POST /session/end` | | `204`, with the host's cookie-clearing headers | any operator, also when locked or expired |
