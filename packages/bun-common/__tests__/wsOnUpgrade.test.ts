@@ -310,6 +310,84 @@ function describeOnUpgrade(name: string, start: Start) {
       });
     });
 
+    it("the hook sees the route's params on req.params, with or without middleware", async () => {
+      await using(start, undefined, async (served) => {
+        const seen: Record<string, unknown> = {};
+        // No middleware: nothing but the upgrade layer matches. This read
+        // `{}` (the README's example put every connection in "lobby").
+        served.router.ws("/plain/:room", served.record, {
+          onUpgrade: (req) => {
+            seen.plain = { ...req.params };
+            return { custom: { room: req.params.room ?? "lobby" } };
+          },
+        });
+        // With middleware: the chain's own GET route bound them already.
+        served.router.ws(
+          "/chain/:room",
+          (_req, _res, next) => next(),
+          served.record,
+          {
+            onUpgrade: (req) => {
+              seen.chain = { ...req.params };
+              return {};
+            },
+          },
+        );
+        // An earlier route at another pattern binds its own params; the
+        // hook still sees this route's.
+        served.router.all("/other/*rest", (_req, _res, next) => next());
+        served.router.ws("/other/:id", served.record, {
+          onUpgrade: (req) => {
+            seen.other = { ...req.params };
+            return {};
+          },
+        });
+
+        const plain = await connect(served, "/plain/kitchen");
+        expect(seen.plain).toEqual({ room: "kitchen" });
+        expect(plain.custom).toEqual({ room: "kitchen" });
+        expect(plain.params).toEqual({ room: "kitchen" });
+
+        await connect(served, "/chain/hall");
+        expect(seen.chain).toEqual({ room: "hall" });
+
+        const other = await connect(served, "/other/7");
+        expect(seen.other).toEqual({ id: "7" });
+        expect(other.params).toEqual({ id: "7" });
+      });
+    });
+
+    it("keeps req.params a middleware in the chain replaced, and the hook's edits stay off ws.data", async () => {
+      await using(start, undefined, async (served) => {
+        let seen: unknown;
+        served.router.ws(
+          "/num/:n",
+          (req, _res, next) => {
+            // As a params validator does: the route's params, replaced.
+            req.params = { n: Number(req.params.n) } as never;
+            next();
+          },
+          served.record,
+          {
+            onUpgrade: (req) => {
+              seen = req.params;
+              return {};
+            },
+          },
+        );
+        served.router.ws("/edit/:id", served.record, {
+          onUpgrade: (req) => {
+            req.params.id = "changed";
+            return {};
+          },
+        });
+        await connect(served, "/num/42");
+        expect(seen).toEqual({ n: 42 });
+        const edited = await connect(served, "/edit/1");
+        expect(edited.params).toEqual({ id: "1" });
+      });
+    });
+
     it("keeps route/params/port a hook's data gives, and custom beats data.custom", async () => {
       await using(start, undefined, async (served) => {
         served.router.ws("/kept/:id", served.record, {

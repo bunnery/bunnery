@@ -1825,3 +1825,70 @@ describe("BunHttpAdapter.query (HTTP QUERY, RFC 10008), on every Nest version", 
     );
   });
 });
+
+describe("BunHttpAdapter: useStaticAssets without options", () => {
+  let dir: string;
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), "bun-nest-static-"));
+    await writeFile(join(dir, "about.html"), "about-page");
+  });
+  afterAll(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  // `options` is optional, as in Nest's `useStaticAssets(path, options?)`:
+  // this call was a TS2554 (`bun test --check` fails the file with it back).
+  it("serves the directory at the root", async () => {
+    const adapter = new BunHttpAdapter();
+    adapter.useStaticAssets(dir);
+    const response = await adapter.fetch("/about.html");
+    expect([response.status, await response.text()]).toEqual([
+      200,
+      "about-page",
+    ]);
+  });
+});
+
+describe("BunHttpAdapter: a request timeout's log line", () => {
+  let previous: string | undefined;
+  beforeAll(() => {
+    // The adapter stays quiet under NODE_ENV=test, as Express does.
+    previous = Bun.env.NODE_ENV;
+    Bun.env.NODE_ENV = "development";
+  });
+  afterAll(() => {
+    Bun.env.NODE_ENV = previous;
+  });
+
+  // A timeout carries no request (it is answered without the error
+  // handlers), and its line used to name none.
+  it("names the request, for a stuck route and a before-read or before-write hold", async () => {
+    const adapter = new BunHttpAdapter(40);
+    const logger = new Logger("test");
+    const error = spyOn(logger, "error").mockImplementation(() => {});
+    adapter.setLogger(logger);
+    adapter.get("/hang", () => {
+      // Never answers.
+    });
+    adapter.get("/held", (_req, res) => res.send("unreachable"));
+    adapter.addBeforeReadHook((request) =>
+      new URL(request.url).pathname === "/held"
+        ? new Promise<undefined>(() => {})
+        : undefined,
+    );
+    adapter.get("/write-held", (_req, res) => res.send("held"));
+    adapter.addBeforeWriteHook((check) =>
+      check.request.path === "/write-held"
+        ? new Promise<undefined>(() => {})
+        : undefined,
+    );
+    expect((await adapter.fetch("/hang")).status).toBe(500);
+    expect((await adapter.fetch("/held?q=1")).status).toBe(500);
+    expect((await adapter.fetch("/write-held")).status).toBe(500);
+    expect(error.mock.calls.map(([message]) => message)).toEqual([
+      "Unhandled error while handling a request (GET /hang, 500)",
+      "Unhandled error while handling a request (GET /held, 500)",
+      "Unhandled error while handling a request (GET /write-held, 500)",
+    ]);
+  });
+});

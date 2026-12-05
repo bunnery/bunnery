@@ -215,6 +215,27 @@ export function finalErrorResponse(
 }
 
 /**
+ * The request each request timeout (`createRequestTimeoutError()`) was raised
+ * for: its method and path, for the log line. The error itself never carries
+ * the request, which would send it to the error handlers.
+ */
+const timedOutRequests = new WeakMap<
+  object,
+  { method: string; path: string }
+>();
+
+/** Records `method` and `path` as the request `error` timed out, once. */
+function noteTimedOutRequest(
+  error: unknown,
+  method: string,
+  path: string,
+): void {
+  if (isObject(error) && !timedOutRequests.has(error)) {
+    timedOutRequests.set(error, { method, path });
+  }
+}
+
+/**
  * `error` with the request riding on it, for `handleRequestError`, which
  * needs it to run the error handlers; a thrown primitive is wrapped to carry
  * it. A pipeline parked past the request timeout is passed on as is: it is
@@ -222,6 +243,7 @@ export function finalErrorResponse(
  */
 function carryRequest(error: unknown, req: BunRequest): unknown {
   if (isRequestTimeoutError(error)) {
+    noteTimedOutRequest(error, req.method, req.path);
     return error;
   }
   const carrier: object = isObject(error) ? error : new Error(String(error));
@@ -1064,6 +1086,14 @@ export class BunHttpAdapter<
     error: unknown,
     nativeRequest: Request | undefined,
   ): Promise<Response> {
+    if (nativeRequest !== undefined && isRequestTimeoutError(error)) {
+      // A before-read hook's hold, which no `BunRequest` exists for yet.
+      noteTimedOutRequest(
+        error,
+        nativeRequest.method,
+        new URL(nativeRequest.url).pathname,
+      );
+    }
     const response = await this.handleRequestError(error);
     const hooks = this.#beforeWriteHooks;
     if (hooks === undefined) {
@@ -1497,9 +1527,12 @@ export class BunHttpAdapter<
    * it.
    */
   protected finalErrorResponse(error: unknown, req?: BunRequest): Response {
+    // A request timeout carries no request: the one it was raised for.
+    const target =
+      req ?? (isObject(error) ? timedOutRequests.get(error) : undefined);
     return finalErrorResponse(error, {
-      method: req?.method,
-      path: req?.path,
+      method: target?.method,
+      path: target?.path,
       log:
         Bun.env.NODE_ENV === "test"
           ? undefined
@@ -2395,8 +2428,13 @@ export class BunHttpAdapter<
    * The prefix itself is served too, as Express's `app.use(prefix, static)`:
    * `/static` is the directory without its slash, redirected (`301`) to
    * `/static/`.
+   *
+   * @param path The directory served, resolved once, here.
+   * @param options {@link ServeStaticOptions}. Default: none, so the
+   *   directory is served at the root with `serve-static`'s defaults (as
+   *   Nest's `useStaticAssets(path, options?)`).
    */
-  public useStaticAssets(path: string, options: ServeStaticOptions) {
+  public useStaticAssets(path: string, options?: ServeStaticOptions) {
     const { prefix, handler } = createServeStaticHandler(path, options);
 
     if (prefix) {

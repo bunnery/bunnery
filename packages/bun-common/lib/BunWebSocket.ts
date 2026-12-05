@@ -224,7 +224,9 @@ export interface WebSocketUpgradeResult<TCustom = unknown> {
  * The `onUpgrade` hook: runs once per upgrade request that matched a `ws()`
  * route, after the middleware registered before it, and decides what the
  * upgrade carries — see {@link WebSocketUpgradeResult}. May be async. A route's
- * own hook replaces the instance-wide one for that route.
+ * own hook replaces the instance-wide one for that route. `req.params` holds
+ * the route's params, as a `GET` handler at the pattern would see them (with
+ * a `ws()` middleware chain, what the chain left there).
  */
 export type WebSocketUpgradeHook<TCustom = unknown> = (
   req: BunRequest,
@@ -304,6 +306,25 @@ function validOf(req: BunRequest): Record<string, unknown> | undefined {
     return undefined;
   }
   return { ...parsed };
+}
+
+/**
+ * The request each request timeout of a dedicated server's pipeline was
+ * raised for, so its log line names it; the error itself carries none.
+ */
+const timedOutRequests = new WeakMap<object, BunRequest>();
+
+/**
+ * A copy of a match's params, a wildcard's array included: matched layers
+ * are cached and shared across requests (and their arrays frozen).
+ */
+function copyParams(matched: ParamsDictionary): ParamsDictionary {
+  const params: ParamsDictionary = {};
+  for (const key of Object.keys(matched)) {
+    const value = matched[key];
+    params[key] = Array.isArray(value) ? [...value] : value;
+  }
+  return params;
 }
 
 /**
@@ -881,6 +902,10 @@ export class BunWebSocket<
           // A pipeline parked past the response timeout goes to the `error`
           // callback as a timed-out response wait always did.
           if (isRequestTimeoutError(e)) {
+            // Not on the error (a custom `error` callback reads `req` as
+            // "a route threw"): only {@link handleServerError}'s log line
+            // names it.
+            timedOutRequests.set(e as object, req);
             throw e;
           }
           // Anything can be thrown; wrap a primitive so the request can ride
@@ -956,7 +981,9 @@ export class BunWebSocket<
   protected handleServerError = (error: ErrorLike): Response => {
     const status = errorStatus(error);
     const req =
-      "req" in error && error.req instanceof BunRequest ? error.req : undefined;
+      "req" in error && error.req instanceof BunRequest
+        ? error.req
+        : timedOutRequests.get(error);
 
     this.router.logger.error("Unhandled error on the WebSocket server", {
       error,
@@ -1220,13 +1247,6 @@ export class BunWebSocket<
         upgradeHeader === "websocket" &&
         secWebsocketKey
       ) {
-        // The route's own hook, else the instance-wide one — read now, so a
-        // hook is never captured before the instance finished configuring.
-        const hook = upgradeRoute.hook ?? this._onUpgrade;
-        const result: WebSocketUpgradeResult<TCustom> | undefined = hook
-          ? ((await hook(req, res)) ?? undefined)
-          : undefined;
-
         // An upgrade route is registered like `use()` middleware (no verb), so
         // the pipeline never binds `req.params` for it. Read them from this
         // callback's own matched layer instead — the same match the pipeline
@@ -1238,14 +1258,25 @@ export class BunWebSocket<
             requestUrl: req.originalUrl,
           })
           .find((entry) => entry.callback === wsRouteHandler);
-        // Copied, a wildcard's array included: matched layers are cached and
-        // shared across requests (and their arrays frozen).
-        const params: ParamsDictionary = {};
         const matched = (layer?.matched.params ?? {}) as ParamsDictionary;
-        for (const key of Object.keys(matched)) {
-          const value = matched[key];
-          params[key] = Array.isArray(value) ? [...value] : value;
+        const params = copyParams(matched);
+
+        // The hook sees the route's params on `req.params`, as a `GET` route
+        // handler at the pattern would. A `ws()` call with middleware has a
+        // `GET` route of its own at the pattern, which bound them already (a
+        // validator in it may have replaced them with its output: kept).
+        // Without one nothing did, and `req.params` is another route's, or
+        // `{}`.
+        if (req.route?.path !== path) {
+          req.params = copyParams(matched);
         }
+
+        // The route's own hook, else the instance-wide one — read now, so a
+        // hook is never captured before the instance finished configuring.
+        const hook = upgradeRoute.hook ?? this._onUpgrade;
+        const result: WebSocketUpgradeResult<TCustom> | undefined = hook
+          ? ((await hook(req, res)) ?? undefined)
+          : undefined;
         // Whichever server built `req` — shared, standalone or extra-port.
         const port = acceptingPort(req);
         // What a validator in the chain parsed (a channel's `checks()`):

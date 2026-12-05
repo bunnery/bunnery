@@ -128,6 +128,34 @@ describe("bun-nest BunHttpAdapter: onUpgrade and upgrade layers", () => {
     );
   });
 
+  it("the instance-wide and a route's hook see the route's params on req.params", async () => {
+    const seen: Record<string, unknown> = {};
+    await withAdapter(
+      {
+        onUpgrade: (req) => {
+          seen.instance = { ...req.params };
+          return { custom: req.params.room ?? "lobby" };
+        },
+      },
+      async (adapter, port) => {
+        const { opened, handler } = recorder();
+        adapter.instance.ws("/chat/:room", handler);
+        adapter.instance.ws("/own/:id", handler, {
+          onUpgrade: (req) => {
+            seen.route = { ...req.params };
+            return {};
+          },
+        });
+        expect((await connect(port, opened, "/chat/kitchen")).custom).toBe(
+          "kitchen",
+        );
+        expect(seen.instance).toEqual({ room: "kitchen" });
+        await connect(port, opened, "/own/3");
+        expect(seen.route).toEqual({ id: "3" });
+      },
+    );
+  });
+
   it("a hook's data replaces ws.data, with route/params/port filled in", async () => {
     await withAdapter(undefined, async (adapter, port) => {
       const { opened, handler } = recorder();
@@ -271,6 +299,22 @@ describe("bun-nest BunWebSocketAdapter: the onUpgrade option", () => {
       const head = await rawUpgrade(port, "/local");
       expect(values(head, "x-local")).toEqual(["1"]);
       expect((await connect(port, opened, "/local")).custom).toBe("local");
+      // A gateway path with a param: the hook reads it from req.params.
+      const seen: unknown[] = [];
+      const hooked = new BunWebSocketAdapter({
+        httpAdapter,
+        localOptions: {
+          newInstance: false,
+          getServer: () => httpAdapter.getBunServer(),
+          onUpgrade: (req) => {
+            seen.push({ ...req.params });
+            return { custom: req.params.id };
+          },
+        },
+      });
+      hooked.router.ws("/hooked/:id", handler);
+      expect((await connect(port, opened, "/hooked/5")).custom).toBe("5");
+      expect(seen).toEqual([{ id: "5" }]);
     } finally {
       await httpAdapter.close();
     }

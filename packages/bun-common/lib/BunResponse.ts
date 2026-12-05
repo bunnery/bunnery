@@ -3028,8 +3028,16 @@ export class BunResponse<
    * number, boolean or `null`. Pass `T` to check the body against a response
    * shape: `res.json<UserDto>(user)`. (`bigint` and `symbol`, which
    * `JSON.stringify` cannot serialise, are rejected.)
+   *
+   * Once a response was sent ({@link headersSent}) it does nothing, as
+   * {@link send} does: the first answer stands, in the same tick or later.
+   * (Express 5 also keeps the first, and throws `ERR_HTTP_HEADERS_SENT` for
+   * the second.)
    */
   public json<T extends JsonBodyFor<TResponses>>(body: T): BunResponse {
+    if (this.headersSent) {
+      return this.#self;
+    }
     this.#sentBody = body as BunResponseSentBody;
     const slot = this.#state?.gate;
     if (slot !== undefined) {
