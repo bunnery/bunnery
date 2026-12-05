@@ -20,6 +20,7 @@ import { diffPolicies } from "./merge";
 import { parseAddress } from "../ip/address";
 import { ApiProblem } from "./problems";
 import { breakGlassOperators } from "./audit/context";
+import { callerCheck } from "./caller";
 import * as A from "./analyticsSchemas";
 import { analyticsRoutes } from "./analyticsRoutes";
 import { alertRoutes } from "./alertRoutes";
@@ -1474,34 +1475,46 @@ export function routes(
         }
         const stream = res.sse({ contract: LIVE_EVENTS });
         let pending = 0;
-        const session = hub.open(operator, {
-          send: (type, data, id) => {
-            pending += JSON.stringify(data).length;
-            void (
-              stream.send as (message: {
-                event: string;
-                data: unknown;
-                id?: string;
-              }) => Promise<boolean>
-            )({
-              event: type,
-              data,
-              ...(id === undefined ? {} : { id }),
-            }).then(() => {
-              pending = 0;
-            });
+        const session = hub.open(
+          operator,
+          {
+            send: (type, data, id) => {
+              pending += JSON.stringify(data).length;
+              void (
+                stream.send as (message: {
+                  event: string;
+                  data: unknown;
+                  id?: string;
+                }) => Promise<boolean>
+              )({
+                event: type,
+                data,
+                ...(id === undefined ? {} : { id }),
+              }).then(() => {
+                pending = 0;
+              });
+            },
+            buffered: () => pending,
+            close: () => {
+              void stream.close();
+            },
           },
-          buffered: () => pending,
-          close: () => {
-            void stream.close();
-          },
-        });
+          callerCheck(req, operator, options),
+        );
         stream.onClose(() => session.closedByClient());
         if (q.topics === undefined) {
           session.subscribeUnscoped();
         } else {
           const subscribed = await session.subscribe(q.topics, resume);
-          void stream.send({ event: "subscribed", data: subscribed });
+          void stream.send({
+            event: "subscribed",
+            data: subscribed,
+            // A stream that has sent nothing yet resumes from here too; a
+            // resumed one keeps its own place until its replay is through.
+            ...(resume === undefined
+              ? { id: `${subscribed.epoch}:${subscribed.seq}` }
+              : {}),
+          });
         }
         return undefined;
       },

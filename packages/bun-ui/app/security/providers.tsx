@@ -67,7 +67,10 @@ export function AppProviders({
               >
                 <MetaProvider>{children}</MetaProvider>
               </RouterProvider>
-              <StepUpNotice />
+              <StepUpNotice
+                breakGlass={client.breakGlass}
+                onBreakGlassEnded={() => void queryClient.resetQueries()}
+              />
             </ToastProvider>
           </SecurityClientContext>
         </UnauthorizedRedirectContext>

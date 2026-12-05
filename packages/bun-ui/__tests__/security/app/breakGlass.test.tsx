@@ -10,6 +10,8 @@ import {
   BREAK_GLASS_STORAGE_KEY,
   breakGlassStore,
 } from "../../../app/security/session/breakGlass";
+import { dataOf } from "../../../app/security/api/client";
+import { withStepUp } from "../../../app/security/stepUp";
 import { expectAbsent } from "../../harness/assert";
 import { fireEvent, LOADED, page, setupDom, waitFor } from "./dom";
 import { defaultRoutes, problem } from "./mockApi";
@@ -189,6 +191,58 @@ describe("the session ends", () => {
       page().queryByTestId("break-glass-session"),
       "the session badge",
     );
+  });
+});
+
+describe("a 401 that is not about the session", () => {
+  /** Signs in with a stored token; a ban then needs a step-up. */
+  const held = async (refusal: ReturnType<typeof problem>) => {
+    window.sessionStorage.setItem(
+      BREAK_GLASS_STORAGE_KEY,
+      JSON.stringify({
+        token: "bg-token",
+        expiresAt: Date.now() + 60_000,
+        header: HEADER,
+      }),
+    );
+    const result = renderApp({
+      config: { breakGlass: true },
+      routes: { ...signedOutUnless("bg-token"), "POST /bans": refusal },
+    });
+    await page().findByTestId("break-glass-session", {}, LOADED);
+    return result;
+  };
+
+  it("a step-up keeps it, and the answer stays readable", async () => {
+    const { client } = await held(problem(401, "step_up_required"));
+    const answer = await client.fetch(`${client.base}/bans`, {
+      method: "POST",
+    });
+    expect(((await answer.json()) as { code: string }).code).toBe(
+      "step_up_required",
+    );
+    expect(client.breakGlass.current()?.token).toBe("bg-token");
+  });
+
+  it("the step-up notice offers to end the session and sign in again", async () => {
+    const { client } = await held(
+      problem(401, "step_up_required", { stepUpUrl: "/mfa" }),
+    );
+    const action = withStepUp(
+      () => dataOf(client.client.post("/bans", { body: {} as never })),
+      {
+        open: () => null,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        location: window.location,
+      },
+    ).catch((error: unknown) => error);
+    fireEvent.click(
+      await page().findByTestId("step-up-end-break-glass", {}, LOADED),
+    );
+    expect(((await action) as Error).message).toContain("confirm");
+    expect(client.breakGlass.current() === null).toBe(true);
+    await page().findByTestId("break-glass-link", {}, LOADED);
   });
 });
 

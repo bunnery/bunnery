@@ -1408,8 +1408,9 @@ const admin = await secureAdmin({ port: 9443, api }); // 127.0.0.1 unless told o
     default) everything the operator may, under that check; `"read-only"`
     reads only (plus `POST /rules/test` and the two `impact` estimates, which
     change nothing), every change answered `403 acting_on_behalf`;
-    `"refuse"` nothing, every request answered `403 acting_on_behalf`. A
-    refusal is audited as `access.refused`.
+    `"refuse"` nothing, every request answered `403 acting_on_behalf`, the
+    live stream and WebSocket included. A refusal is audited as
+    `access.refused`.
   - `GET /operators/me` returns `realActor` (or `null`), and every audit
     entry made with one carries it on its actor (`actor.realActor`).
 - **Step-up**: publishing, rollback, identities and role bindings need the
@@ -1676,6 +1677,16 @@ analytics page charts:
   catches up, then a `gap`. 5 connections an operator, 10 topics a
   connection; access is checked when subscribing and again when a role
   changes (a topic no longer allowed closes the connection with 4403).
+- **Who is on a live connection** is asked again every minute:
+  `authenticate` gets the request that opened it, with its original
+  headers, and the connection closes (4403; an SSE stream ends) when the
+  answer is `null` or someone else. A client still signed in connects again
+  and resumes. An `authenticate` that throws keeps the connection for four
+  checks, so a short outage disconnects nobody. Every connection is also
+  closed after an hour, to be opened again with the client's current
+  sign-in. An `authenticate` that reads only what earlier middleware put on
+  the request answers the same each time, so its sign-outs are seen at the
+  hour.
 - **`GET /analytics/series`, `/analytics/top`, `/analytics/events`,
   `/analytics/events/:id` and `/analytics/bans`** (the ban timeline), each
   for a `scope` and what is under it, over a range of at most 400 days.

@@ -18,14 +18,16 @@ import type { Operator, ResolvedSecurityApiOptions } from "./options";
 import type { ControlPlane } from "./plane";
 import type { Schema } from "./schema";
 import { ApiProblem } from "./problems";
-import { randomUUID } from "node:crypto";
-import type { AuditRequestContext } from "./audit/context";
-import { auditContext, breakGlassOperators } from "./audit/context";
-import { BREAK_GLASS_STEP_UP_MS } from "./audit/breakglass";
+import { auditContext } from "./audit/context";
 import {
-  AUDIT_INCOMPLETE_HEADER,
-  BREAK_GLASS_HEADER,
-} from "./contract/constants";
+  auditContextOf,
+  auditRefusal,
+  BREAK_GLASS_SESSIONS,
+  callerOf,
+  checkOnBehalfOf,
+} from "./caller";
+import { BREAK_GLASS_STEP_UP_MS } from "./audit/breakglass";
+import { AUDIT_INCOMPLETE_HEADER } from "./contract/constants";
 import { Problem } from "./schemas";
 
 /** What a handler gets. */
@@ -99,23 +101,8 @@ export interface RouteSpec<P, Q, B> {
 /** The operator authenticated for a request. */
 const OPERATORS = new WeakMap<Request, Operator>();
 
-/** A break-glass session's login time, by its operator object, for step-up. */
-const BREAK_GLASS_SESSIONS = new WeakMap<Operator, number>();
-
 /** The methods that change something. */
 const MUTATIONS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
-
-/** Whether `value` is a well-formed `Operator.realActor`. */
-function isRealActor(value: unknown): value is Operator["realActor"] {
-  if (typeof value !== "object" || value === null) return false;
-  const { id, name } = value as { id?: unknown; name?: unknown };
-  return (
-    typeof id === "string" &&
-    id.length > 0 &&
-    id.length <= 200 &&
-    (name === undefined || typeof name === "string")
-  );
-}
 
 /** Sends `problem`. */
 export function sendProblem(res: BunResponse, problem: ApiProblem): void {
@@ -137,31 +124,16 @@ export function addRoute<P, Q, B>(
 ): void {
   const authenticate: RouterHandler = async (req, res, next) => {
     let operator: Operator | null = null;
-    const token = req.request.headers.get(BREAK_GLASS_HEADER);
-    if (spec.public === true) {
-      // No operator: only the CSRF check below.
-    } else if (token !== null && options.breakGlass !== undefined) {
-      // A break-glass session: the host's identity provider is not asked.
-      const session = options.breakGlass.session(token);
-      if (session !== undefined) {
-        operator = { id: options.breakGlass.id, name: "break-glass" };
-        breakGlassOperators.add(operator);
-        BREAK_GLASS_SESSIONS.set(operator, session.iat);
-      }
-    } else {
+    // A public route has no operator: only the CSRF check below.
+    if (spec.public !== true) {
       try {
-        operator = await options.authenticate(req);
+        operator = await callerOf(req, options);
       } catch (error) {
         next(error instanceof Error ? error : new Error(String(error)));
         return;
       }
     }
-    if (
-      spec.public !== true &&
-      (operator === null ||
-        typeof operator?.id !== "string" ||
-        operator.id === "")
-    ) {
+    if (spec.public !== true && operator === null) {
       // Never in the audit chain (anonymous traffic must not grow it): the log only.
       plane.logger.info(
         "bun-security api: refused an unauthenticated request",
@@ -177,14 +149,6 @@ export function addRoute<P, Q, B>(
           401,
           "unauthenticated",
           "sign in to use the security management API",
-        ),
-      );
-      return;
-    }
-    if (operator?.realActor !== undefined && !isRealActor(operator.realActor)) {
-      next(
-        new TypeError(
-          "bun-security api: authenticate() returned an operator whose realActor is not { id: string (1 to 200 characters); name?: string }",
         ),
       );
       return;
@@ -227,35 +191,7 @@ export function addRoute<P, Q, B>(
   const handler: RouterHandler = async (req, res, next) => {
     const operator = OPERATORS.get(req.request) ?? { id: "anonymous" };
     const breakGlassAt = BREAK_GLASS_SESSIONS.get(operator);
-    const realActor = operator.realActor;
-    const audit: AuditRequestContext = {
-      actor: {
-        id: operator.id,
-        kind:
-          breakGlassAt !== undefined
-            ? "break-glass"
-            : spec.public === true
-              ? "system"
-              : "operator",
-        // Only when present, so an entry without one hashes as before.
-        ...(realActor === undefined
-          ? {}
-          : {
-              realActor: {
-                id: realActor.id,
-                ...(realActor.name === undefined
-                  ? {}
-                  : { name: realActor.name }),
-              },
-            }),
-      },
-      address: req.ip ?? null,
-      sessionId: operator.sessionId ?? null,
-      requestId: req.request.headers.get("x-request-id") ?? randomUUID(),
-      permissions: [],
-      stepUp: false,
-      incomplete: false,
-    };
+    const audit = auditContextOf(req, operator, spec.public === true);
     /** The permission and scope a `require` refused, for the refusal's entry. */
     let denied: { permission: string; scope: string } | undefined;
     const context: RouteContext<P, Q, B> = {
@@ -303,21 +239,11 @@ export function addRoute<P, Q, B>(
       },
     };
     try {
-      if (
-        realActor !== undefined &&
-        (options.onBehalfOf === "refuse" ||
-          (options.onBehalfOf === "read-only" &&
-            MUTATIONS.has(req.method) &&
-            spec.reads !== true))
-      ) {
-        throw new ApiProblem(
-          403,
-          "acting_on_behalf",
-          options.onBehalfOf === "refuse"
-            ? "this API is not open to someone acting on another operator's behalf"
-            : "someone acting on another operator's behalf may only read",
-        );
-      }
+      checkOnBehalfOf(
+        operator,
+        options,
+        MUTATIONS.has(req.method) && spec.reads !== true,
+      );
       const answer = await auditContext.run(
         audit,
         async () => await spec.handle(context),
@@ -332,36 +258,12 @@ export function addRoute<P, Q, B>(
         res.status(answer.status).json(answer.body as never);
       }
     } catch (error) {
-      if (
-        error instanceof ApiProblem &&
-        (error.code === "forbidden" ||
-          error.code === "step_up_required" ||
-          error.code === "acting_on_behalf") &&
-        OPERATORS.has(req.request)
-      ) {
-        // A signed-in operator refused (a permission, a step-up): in the chain.
-        await auditContext
-          .run(
-            audit,
-            async () =>
-              await plane.audit.event(
-                "access.refused",
-                denied?.scope ?? "global",
-                {
-                  outcome: "refused",
-                  reason: error.code,
-                  permission: denied?.permission ?? null,
-                  route: `${req.method} ${spec.path}`,
-                  target: { ...(req.params as Record<string, string>) },
-                },
-              ),
-          )
-          .catch((failure: unknown) =>
-            plane.logger.error(
-              "bun-security api: a refusal could not be audited",
-              { error: failure },
-            ),
-          );
+      if (OPERATORS.has(req.request)) {
+        await auditRefusal(plane, audit, error, {
+          route: `${req.method} ${spec.path}`,
+          target: req.params as Record<string, string>,
+          ...(denied === undefined ? {} : { denied }),
+        });
       }
       next(error instanceof Error ? error : new Error(String(error)));
     }
