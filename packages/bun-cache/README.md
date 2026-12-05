@@ -260,6 +260,34 @@ the same, in place of its `refresh` event.
 miss). `cacheUndefined: true` stores a marker — `has` then answers `true` —
 and `negativeTtl` gives it its own TTL. `null` is a value and is cached.
 
+**A required value.** `getOrSet` answers `V | undefined`, and so does the
+function `wrap` returns, even when the loader always produces a value: a
+negative marker another call stored answers `undefined` whatever this call's
+loader returns. `{ required: true }` makes the answer `V`, at run time as well
+as in the type:
+
+```ts
+const user = await cache.getOrSet(`user:${id}`, () => db.users.find(id), {
+  required: true,
+}); // User, not User | undefined
+const getUser = cache.wrap(fetchUser, {
+  key: (id: number) => `user:${id}`,
+  required: true,
+}); // (id: number) => Promise<User>
+```
+
+With it, a negative marker for the key is a miss: the loader runs and its
+value replaces the marker, and a stale marker is never served (no
+stale-while-revalidate, soft timeout or stale-if-error), including the one a
+`lock` waiter finds. A loader that resolves `undefined` rejects with a
+`TypeError`, handled like any loader failure: nothing is cached, every caller
+sharing the flight gets it, and `staleIfError` may serve a stale value. A call
+that joined a load started without `required` which answered `undefined` loads
+once more itself, then rejects with a `TypeError` if it still has no value. A
+loader typed to return `undefined` (`() => User | undefined`) keeps the
+`User | undefined` answer even with `required: true`; a `required` that is only
+a `boolean` at compile time does too.
+
 ## Staleness
 
 All of these are per call (or cache-wide defaults):

@@ -50,6 +50,8 @@
         "SetOptions",
         "GetOrSetOptions",
         "CacheLoader",
+        "GetOrSetRequiredOptions",
+        "RequiredCacheLoader",
         "FileDriverOptions",
         "SqliteDriverOptions",
         "PostgresDriverOptions",
