@@ -153,7 +153,7 @@ called and throws bun-common's `ConfigError` for anything unusable.
 | `stepUp` | none | `{ endpoint }`: serve the UI's own step-up page at `stepUpUrl`, over a step-up handler at `endpoint` on this origin (bun-auth's `stepUpHandler()`); a URL on another origin is a `ConfigError`. Name `stepUpUrl` as the API's challenge ([guide](guides/security.md#the-step-up-page)). |
 | `basePath` | `"/security"` | Absolute, not `"/"`. It must not equal or sit under the API's `basePath`. |
 | `title` | `"Security"` | Page title and brand text. |
-| `idleText` | the defaults | The idle timeout's wording: `{ warningTitle?, lockTitle?, coveredTitle?, signedOut? }`, with `{app}` (and, in `signedOut`, `{duration}`) filled in; each a non-blank string of at most 120 characters (400 for `signedOut`). `mountSecurityUi()` takes it too ([guide](guides/security.md#the-wording-idletext)). |
+| `idleText` | the defaults | The idle timeout's wording: `{ warningTitle?, lockTitle?, coveredTitle?, signedOut? }`, with `{app}` (and, in `signedOut`, `{duration}`: the timeout in words, from `GET /session`'s `idle.timeoutMs`) filled in; each a non-blank string of at most 120 characters (400 for `signedOut`). `mountSecurityUi()` takes it too ([guide](guides/security.md#the-wording-idletext)). |
 | `csrfHeader` | `"x-bun-security-csrf"` | The header every change carries, as the API's (`/meta` reports the real one once signed in). |
 | `authorize` | none | Guards the shell and the bundle, with the same shape and fail-closed rules as `jobsUi()`'s; the API checks every call itself. |
 | `unauthorized` | off | As for `jobsUi()` ([below](#authorization-and-sign-in-redirects)). |
@@ -182,11 +182,17 @@ to an operator with its permission on the scope on screen):
 - **Approvals** (`/approvals`): the approvals a dangerous change opened.
 - **Agents** (`/agents`): the agents on other hosts and their state.
 - **Alerts** (`/alerts`): open alerts, rules, channels and deliveries.
+- **Sessions** (`/sessions`): the idle timeout, which signs out or locks an
+  operator who leaves the admin unattended (`sessions:write`; the API needs
+  `createSecurityApi`'s `sessions` hooks).
 - **API reference** (`/api`): the management API's documents.
 
-Step-up and the break-glass sign-in are built in. The guide,
-[guides/security.md](guides/security.md), has every screen, the scopes,
-what each element needs, the live updates, step-up and break-glass.
+Step-up, the break-glass sign-in and the idle timeout's warning, lock
+screen and signed-out screen are built in. The signed-out screen says how
+long the timeout was, from the API's `GET /session` (`idle.timeoutMs`). The
+guide, [guides/security.md](guides/security.md), has every screen, the
+scopes, what each element needs, the live updates, step-up, break-glass and
+the idle timeout.
 
 ## The docs viewer: `/docs`
 
@@ -753,11 +759,12 @@ stylesheets the `/docs/embed` screens import.
   parameters, what each element needs, runners, API docs, security).
 - [guides/security.md](guides/security.md): the security UI in full
   (screens, scopes, what each element needs, live updates, step-up,
-  break-glass, accessibility).
+  break-glass, the idle timeout, accessibility).
 - [guides/docs.md](guides/docs.md): the docs viewer and embedding.
 - [examples/bun-ui/jobs](https://github.com/kingsloob1/bun-node/tree/develop/examples/bun-ui/jobs):
   runnable examples, from a quick start to deployments and options.
 - [examples/bun-ui/security](https://github.com/kingsloob1/bun-node/tree/develop/examples/bun-ui/security):
-  the security UI's permissions table checked against its API.
+  the security UI's permissions table checked against its API, mounting it,
+  its step-up page and its idle timeout.
 - [examples/bun-common/13-api-docs](https://github.com/kingsloob1/bun-node/tree/develop/examples/bun-common/13-api-docs):
   `docsRouter`, including the self-hosted viewer.

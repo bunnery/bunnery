@@ -696,6 +696,14 @@ const api = createSecurityApi({
   window and does not limit these calls: bun-security counts the tries (five)
   and uses each code once.
 
+The security UI follows it with no more setup: its Sessions screen turns
+the timeout on, its warning, lock screen and signed-out screen read the
+control plane's `GET /session` (how long the timeout is, `idle.timeoutMs`,
+and how much is left), and its lock screen's **Unlock** reaches `verify`.
+[`examples/bun-auth/04-security/idle-timeout.ts`](https://github.com/kingsloob1/bun-node/tree/develop/examples/bun-auth/04-security/idle-timeout.ts)
+runs it end to end: locked, unlocked with the password, then signed out with
+the better-auth session deleted and its cookies cleared.
+
 **Sign-in protection.** `authSignInProfiles(auth)` marks better-auth's
 sign-in routes with bun-security's route profiles, so its login defences
 (per attempted username, device cookies, credential stuffing, password
