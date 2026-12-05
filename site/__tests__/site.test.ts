@@ -7,7 +7,7 @@ import { $ } from "bun";
 import { audit } from "../src/audit";
 import type { Files } from "../src/build";
 import { buildSite, changes, closeSearch } from "../src/build";
-import { plainMarkdown, renderMarkdown } from "../src/markdown";
+import { plainMarkdown, renderMarkdown, webpSize } from "../src/markdown";
 import { answer } from "../src/serve";
 
 let built: Files;
@@ -84,6 +84,18 @@ describe("audit", () => {
       'href="https://github.com/',
       'href="http://github.com/',
       "is neither https nor",
+    ],
+    [
+      "security/course/control-plane/index.html",
+      / width="1280" height="800"/,
+      "",
+      "has no width and height",
+    ],
+    [
+      "security/course/control-plane/index.html",
+      /alt="The Analytics screen[^"]*"/,
+      'alt=""',
+      "has no alt text",
     ],
     [
       GUIDE,
@@ -268,6 +280,48 @@ describe("pages", () => {
       '<h2 id="2-write-serverts-now" class="step"><span>2<i>. </i></span>Write <code>server.ts</code> now</h2>',
     );
     expect(headings[0].text).toBe("2. Write server.ts now");
+  });
+
+  test("a picture of the site gets its size, read from the WebP file", async () => {
+    const { html } = await renderMarkdown(
+      "![The dashboard](/security/course/dashboard-bans.webp)\n",
+    );
+    expect(html).toContain('width="1280" height="800"');
+    expect(html).toContain('loading="lazy"');
+    // A picture the site does not have is left for the audit to report.
+    const missing = await renderMarkdown("![Gone](/nothing-here.webp)\n");
+    expect(missing.html).not.toContain("width=");
+  });
+
+  test("webpSize reads the three kinds of WebP header", () => {
+    const header = (chunk: string, size: number[]) => {
+      const bytes = new Uint8Array(30);
+      bytes.set(new TextEncoder().encode(`RIFF\0\0\0\0WEBP${chunk}`));
+      bytes.set(size, chunk === "VP8 " ? 26 : chunk === "VP8L" ? 21 : 24);
+      return bytes;
+    };
+    // Lossy: 14-bit width and height, little-endian.
+    expect(webpSize(header("VP8 ", [0x00, 0x05, 0x20, 0x03]))).toEqual({
+      width: 1280,
+      height: 800,
+    });
+    // Lossless: width - 1 and height - 1, 14 bits each, packed.
+    const bits = 1279 | (799 << 14);
+    const packed = [
+      bits & 255,
+      (bits >> 8) & 255,
+      (bits >> 16) & 255,
+      bits >>> 24,
+    ];
+    expect(webpSize(header("VP8L", packed))).toEqual({
+      width: 1280,
+      height: 800,
+    });
+    // Extended: width - 1 and height - 1, 24 bits each.
+    expect(
+      webpSize(header("VP8X", [0xff, 0x04, 0x00, 0x1f, 0x03, 0x00])),
+    ).toEqual({ width: 1280, height: 800 });
+    expect(webpSize(new TextEncoder().encode("<svg></svg>"))).toBeUndefined();
   });
 
   test("a repeated heading gets an address of its own", async () => {

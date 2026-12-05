@@ -1,0 +1,463 @@
+---
+title: "Bun security course 8: a security dashboard"
+navTitle: 8. Control plane
+description: Step 8 of 9 of the bun-security course. Start a control plane with a dashboard, send it my-app's rules, and watch an attack on it.
+---
+
+So far `my-app` keeps its rules in its own code, and nobody sees what it refuses. In this step you start a control plane: a second server that holds the rules, sends them to `my-app` signed, and collects what `my-app` refused. It serves a dashboard too, and you watch an attack arrive on it.
+
+This is step 8 of the [bun-security course](/security/course/protect-one-route/). [Manage security for many Bun services](/security/control-plane/) explains the control plane in more depth.
+
+## How it fits together
+
+```mermaid
+flowchart LR
+  Y[You, on the dashboard] --> C[Control plane :4000]
+  C -- signed rules --> A[my-app :3000]
+  A -- what it refused --> C
+```
+
+- **The control plane** keeps every policy and publishes it. Here it runs on port 4000, beside `my-app` on 3000.
+- **The agent** runs inside `my-app`. It fetches the policy as a **bundle**: the policy, signed with a key only the control plane holds. `my-app` refuses a bundle whose signature does not match.
+- **The dashboard** is a ready-made page from bun-ui, served by the control plane.
+
+## Starting at this step?
+
+If you followed step 7, you have every file this step needs: go to section 1. To start here, make the project, and create the file this step does not change:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @kingsleyweb/bun-security
+```
+
+```ts title="app.ts" from="examples/docs/security/course/control-plane/app.ts"
+import { requestSecurity } from "@kingsleyweb/bun-security/http";
+import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { security } from "./security";
+
+// What the login form sends.
+interface Login {
+  username: string;
+  password: string;
+}
+
+// The accounts, and their passwords. A real app keeps
+// these in a database, hashed.
+const accounts: Record<string, string> = {
+  ada: "correct horse",
+  bob: "battery staple",
+};
+
+async function routes(request: Request) {
+  const { pathname } = new URL(request.url);
+  if (request.method === "POST" && pathname === "/login") {
+    const login = (await request.json()) as Login;
+    if (accounts[login.username] === login.password) {
+      return new Response(`Welcome, ${login.username}!\n`);
+    }
+    // Tell the guard: this visitor typed a wrong password.
+    const facts = requestSecurity(request)?.facts;
+    if (facts) await security.signal(facts, "auth.failure");
+    const status = 401;
+    return new Response("Wrong password\n", { status });
+  }
+  const visitor = requestSecurity(request)?.facts?.client;
+  return new Response(`Hello, ${visitor}\n`);
+}
+
+export const handler = withSecurity(security, routes, {
+  trustProxy: "loopback",
+});
+```
+
+## 1. Install the dashboard
+
+```sh title="Terminal"
+bun add @kingsleyweb/bun-ui
+```
+
+## 2. Record what the guard sees
+
+Replace `security.ts`. The rules are the same, but now they are exported as `policy`, for the control plane. Two new parts keep a record of every decision:
+
+```ts title="security.ts" from="examples/docs/security/course/control-plane/security.ts"
+import { createSecurity } from "@kingsleyweb/bun-security";
+import type { SecurityPolicy } from "@kingsleyweb/bun-security";
+import {
+  analyticsHook,
+  analyticsSignalHook,
+  createAnalyticsRecorder,
+  createEventRing,
+  createRedactor,
+} from "@kingsleyweb/bun-security/analytics";
+
+// What the login form sends.
+interface Login {
+  username: string;
+}
+
+// The rules. setup.ts publishes them on the control plane.
+export const policy: SecurityPolicy = {
+  lists: [
+    { ip: "203.0.113.0/24", action: "block" },
+    { ip: "192.0.2.10", action: "allow" },
+  ],
+  limits: [
+    {
+      id: "login",
+      limit: 3,
+      window: "1m",
+      routes: ["POST /login"],
+    },
+    {
+      id: "login-account",
+      limit: 5,
+      window: "15m",
+      key: "username",
+      routes: ["POST /login"],
+    },
+    {
+      id: "pages",
+      limit: 5,
+      window: "1m",
+      mode: "dryRun",
+    },
+  ],
+  countedRules: [
+    {
+      id: "wrong-password",
+      event: "auth.failure",
+      threshold: 3,
+      window: "15m",
+      duration: "1h",
+    },
+  ],
+};
+
+// What the guard saw, kept for the dashboard.
+const service = "my-app";
+export const recorder = createAnalyticsRecorder({ service });
+export const ring = createEventRing({ service, recorder });
+
+export const security = createSecurity({
+  policy,
+  // Which account a login is for: read from its body.
+  identify: async (request) => {
+    if (request.method !== "POST") return undefined;
+    const login = (await request.clone().json()) as Login;
+    return { username: login.username };
+  },
+  onDecision: analyticsHook({
+    recorder,
+    ring,
+    redactor: createRedactor(),
+  }),
+  onSignal: analyticsSignalHook({ recorder }),
+});
+```
+
+- **`createAnalyticsRecorder`** counts decisions, by rule and by outcome.
+- **`createEventRing`** keeps a sample of the requests themselves. **`createRedactor`** removes secrets from them, such as cookies.
+- **`analyticsHook`** and **`analyticsSignalHook`** feed both, from every decision and every signal.
+
+## 3. Start the control plane
+
+Create `control.ts`:
+
+```ts title="control.ts" from="examples/docs/security/course/control-plane/control.ts"
+import { generateKeyPairSync } from "node:crypto";
+import {
+  bundlePublicKey,
+  createSecurityApi,
+  secureAdmin,
+} from "@kingsleyweb/bun-security/control";
+import type { Operator } from "@kingsleyweb/bun-security/control";
+import { memoryStore } from "@kingsleyweb/bun-security/store";
+import { securityUi } from "@kingsleyweb/bun-ui/security";
+
+// Who may sign in, by a token in their cookie. Your
+// app's own sign-in replaces this.
+const operators: Record<string, Operator> = {
+  "ada-token": { id: "ada", name: "Ada" },
+};
+
+// Reads one cookie from a request.
+const cookie = (header: string | null, name: string) =>
+  new Bun.CookieMap(header ?? "").get(name) ?? "";
+
+// A new signing key. Keep real ones in your secret store.
+const newKey = () => generateKeyPairSync("ed25519").privateKey;
+const bundleKey = newKey();
+
+const api = createSecurityApi({
+  // For this course only: everything is kept in memory.
+  store: memoryStore(),
+  agents: { allowEphemeralStore: true },
+  authenticate: (req) => {
+    const token = cookie(req.get("cookie"), "operator");
+    return operators[token] ?? null;
+  },
+  owners: ["ada"],
+  allowWithoutStepUp: true,
+  signing: { keyId: "bundles-1", privateKey: bundleKey },
+  audit: {
+    signing: { keyId: "audit-1", privateKey: newKey() },
+    allowNoExternalCheckpoints: true,
+  },
+  bans: { secret: "replace-me-with-32-random-characters" },
+  basePath: "/security-api",
+});
+const ui = securityUi({ api });
+
+const admin = await secureAdmin({ port: 4000, api, ui });
+
+// Opening /sign-in/ada-token signs you in as Ada.
+admin.adapter.get("/sign-in/:token", (req, res) => {
+  const value = `operator=${req.params.token}`;
+  res.setHeader("Set-Cookie", `${value}; Path=/; HttpOnly`);
+  res.redirect("/security/");
+});
+
+// The key my-app checks each signed policy with.
+await Bun.write("bundle-key.pem", bundlePublicKey(bundleKey));
+
+console.log(`Control plane on ${admin.url}`);
+```
+
+- **`createSecurityApi`** is the control plane. `memoryStore()` keeps everything in memory, so it forgets it all when it stops. A real one uses a SQLite or Postgres store.
+- **`authenticate`** says who is calling: here, the person whose token is in the `operator` cookie. Only Ada is an **operator**, someone who may use the control plane. `owners` gives her every permission. Your app's own sign-in replaces this; [bun-auth](/auth/) provides one.
+- **`allowWithoutStepUp: true`** lets this step change rules without a second factor. [Step 9](/security/course/approvals/) adds one.
+- **`signing`** is the key that signs each bundle. `bundle-key.pem` is its public half, which `my-app` checks signatures with.
+- **`securityUi`** is the dashboard, and **`secureAdmin`** serves both on `127.0.0.1`, your own computer only. A control plane must never face the internet.
+- **`/sign-in/:token`** signs a browser in by setting the cookie.
+
+Start it in a terminal of its own, and leave it running:
+
+```sh title="Terminal"
+bun control.ts
+```
+
+```text title="You should see"
+Control plane on http://127.0.0.1:4000
+```
+
+## 4. Publish my-app's rules
+
+Create `setup.ts`. It does what you could also do on the dashboard: it names the service `my-app`, publishes the policy from `security.ts`, and makes an agent for it.
+
+```ts title="setup.ts" from="examples/docs/security/course/control-plane/setup.ts"
+import { policy } from "./security";
+
+// Calls the control plane as Ada.
+async function call(method: string, path: string, body: object) {
+  const api = "http://127.0.0.1:4000/security-api";
+  const response = await fetch(api + path, {
+    method,
+    headers: {
+      Cookie: "operator=ada-token",
+      "Content-Type": "application/json",
+      "X-Bun-Security-Csrf": "1",
+    },
+    body: JSON.stringify(body),
+  });
+  console.log(`${method} ${path}: ${response.status}`);
+  return response.json();
+}
+
+// 1. Name the service.
+const service = { id: "my-app", name: "my-app" };
+await call("POST", "/services", service);
+
+// 2. Give it the rules from security.ts, and publish them.
+const scope = "/policies/service:my-app";
+await call("PUT", `${scope}/draft`, { policy, revision: null });
+await call("POST", `${scope}/publish`, {
+  expectedHead: null,
+  message: "The rules from security.ts",
+  // An allow entry is a dangerous change: confirm it.
+  confirm: "service:my-app",
+});
+
+// 3. Make the agent that carries them to my-app.
+const agent = (await call("POST", "/agents", {
+  id: "my-app-1",
+  service: "my-app",
+})) as { secret: string };
+await Bun.write("agent-secret.txt", agent.secret);
+```
+
+Every change sends the header `X-Bun-Security-Csrf`. A web page on another site cannot add it, so it cannot make changes in your name.
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun setup.ts
+```
+
+```text title="You should see"
+POST /services: 201
+PUT /policies/service:my-app/draft: 200
+POST /policies/service:my-app/publish: 200
+POST /agents: 201
+```
+
+The policy has an allow entry, for your office, so the control plane treats publishing it as a dangerous change: `confirm` names the service to say you mean it. The first terminal logs a warning that a dangerous change was published. `setup.ts` also wrote the agent's secret into `agent-secret.txt`.
+
+## 5. Connect my-app
+
+Replace `server.ts`. It connects the agent before it starts serving:
+
+```ts title="server.ts" from="examples/docs/security/course/control-plane/server.ts"
+import { connectAgent } from "@kingsleyweb/bun-security/agent";
+import { handler } from "./app";
+import { recorder, ring, security } from "./security";
+
+// What control.ts and setup.ts wrote.
+const secret = await Bun.file("agent-secret.txt").text();
+const publicKey = await Bun.file("bundle-key.pem").text();
+
+const agent = connectAgent({
+  url: "http://127.0.0.1:4000/security-api",
+  service: "my-app",
+  agent: "my-app-1",
+  secret,
+  publicKeys: { "bundles-1": publicKey },
+  security,
+  stateFile: "agent-state.json",
+  events: { ring, recorder },
+});
+await agent.sync();
+const { bundle, lastError } = agent.status();
+const loaded = bundle ? "Policy loaded" : "No policy";
+console.log(lastError ? `${loaded}: ${lastError}` : loaded);
+
+const server = Bun.serve({ port: 3000, fetch: handler });
+
+console.log(`Listening on ${server.url}`);
+```
+
+- **`connectAgent`** fetches `my-app`'s bundle, checks its signature with `bundle-key.pem`, and loads its policy into the guard. It fetches again every 30 seconds, so a change you publish reaches `my-app` without a restart.
+- **`stateFile`** keeps the last bundle it accepted, so `my-app` keeps its rules if the control plane is down when it starts.
+- **`events`** sends what the guard recorded to the control plane, every second.
+
+Stop `my-app` if it is still running from an earlier step, and start it:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Policy loaded
+Listening on http://localhost:3000/
+```
+
+## 6. Send an attack
+
+Replace `try.ts`. Twenty visitors open the home page, an attacker tries 30 stolen passwords, and the blocked range knocks ten times. Then it asks the control plane for its bans:
+
+```ts title="try.ts" from="examples/docs/security/course/control-plane/try.ts"
+// Sends one request to my-app as `from`; its status.
+async function visit(from: string, path: string, body?: object) {
+  const response = await fetch(`http://localhost:3000${path}`, {
+    method: body ? "POST" : "GET",
+    headers: { "X-Forwarded-For": from },
+    body: JSON.stringify(body),
+  });
+  return response.status;
+}
+
+// Counts the answers, such as { "200": 3, "403": 1 }.
+function count(statuses: number[]) {
+  const counts: Record<string, number> = {};
+  for (const status of statuses) {
+    counts[status] = (counts[status] ?? 0) + 1;
+  }
+  return JSON.stringify(counts);
+}
+
+// Twenty visitors open the home page twice each.
+const visits: number[] = [];
+for (let n = 10; n < 30; n++) {
+  visits.push(await visit(`198.51.100.${n}`, "/"));
+  visits.push(await visit(`198.51.100.${n}`, "/"));
+}
+console.log(`Visitors: ${count(visits)}`);
+
+// An attacker tries 30 stolen passwords.
+const stolen: number[] = [];
+for (let n = 0; n < 30; n++) {
+  const login = { username: `user${n}`, password: `pw${n}` };
+  stolen.push(await visit("198.51.100.66", "/login", login));
+}
+console.log(`Stolen passwords: ${count(stolen)}`);
+
+// The blocked range knocks ten times.
+const blocked: number[] = [];
+for (let n = 0; n < 10; n++) {
+  blocked.push(await visit("203.0.113.9", "/"));
+}
+console.log(`Blocked range: ${count(blocked)}`);
+
+// my-app reports its bans every few seconds. Ask the
+// control plane until the attacker's ban arrives.
+interface Bans {
+  items: { subject: { value: string }; rule: string }[];
+}
+for (let tries = 0; tries < 20; tries++) {
+  await Bun.sleep(1000);
+  const bans = "http://127.0.0.1:4000/security-api/bans";
+  const answer = await fetch(bans, {
+    headers: { Cookie: "operator=ada-token" },
+  });
+  const { items } = (await answer.json()) as Bans;
+  if (items.length > 0) {
+    for (const ban of items) {
+      console.log(`Control plane: ${ban.subject.value} banned`);
+    }
+    break;
+  }
+}
+```
+
+Run it in a fourth terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Visitors: {"200":40}
+Stolen passwords: {"401":3,"403":27}
+Blocked range: {"403":10}
+Control plane: 198.51.100.66 banned
+```
+
+`my-app` banned the attacker itself, as in step 5, then reported the ban to the control plane. `try.ts` asked every second until the report arrived.
+
+## 7. Open the dashboard
+
+Open `http://127.0.0.1:4000/sign-in/ada-token` in your browser. It signs you in as Ada and opens the dashboard on **Analytics**:
+
+![The Analytics screen: 1 active ban, 37 refused requests from 2 addresses, and a chart of 80 requests, 43 allowed and 37 blocked](/security/course/dashboard-analytics.webp)
+
+The 80 requests of `try.ts` are there: 43 let in (the 40 visits and the attacker's first three guesses) and 37 blocked. Below the chart, **Activity** lists each refusal as it arrives. Run `try.ts` again and watch it update.
+
+Open **Bans** in the menu. The attacker's ban is there, with the rule that made it and when it ends:
+
+![The Bans screen, listing one ban: address 198.51.100.66, made by the counted rule wrong-password, ending an hour after it started](/security/course/dashboard-bans.webp)
+
+From here you can lift the ban, ban an address by hand, or change the rules under **Policies**. A change you publish reaches `my-app` within 30 seconds.
+
+## If it does not work
+
+**`No policy: bundle refused: replayed`.** You restarted `control.ts`, which forgot everything and started again from version 1, while `my-app` remembers a newer one. Delete `agent-state.json`, run `setup.ts` again, and restart `my-app`.
+
+**`ENOENT: no such file or directory, open 'agent-secret.txt'`.** Run `setup.ts` before `server.ts`.
+
+**The dashboard asks you to sign in.** Open the `/sign-in/ada-token` address above, rather than `/security/`.
+
+## Next
+
+Anyone with Ada's cookie can now change every rule at once. [Step 9: make a change wait for a second person](/security/course/approvals/) adds a second factor and a second pair of eyes.

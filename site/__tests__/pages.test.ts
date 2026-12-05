@@ -121,6 +121,48 @@ describe("a page that tells the truth", () => {
     expect(() => process.kill(pid, 0)).toThrow();
   });
 
+  test("a second server, on port 4000, gets a free port of its own too", async () => {
+    // Port 4000 is taken: the page's second server must not need it.
+    const blocker = (() => {
+      try {
+        return Bun.serve({ port: 4000, fetch: () => new Response("blocker") });
+      } catch {
+        return undefined;
+      }
+    })();
+    const page = [
+      fence(
+        'ts title="control.ts"',
+        [
+          "const server = Bun.serve({",
+          "  port: 4000,",
+          '  fetch: () => new Response("control"),',
+          "});",
+          // eslint-disable-next-line no-template-curly-in-string -- a page's code, not a template
+          "console.log(`Control on ${server.url}`);",
+        ].join("\n"),
+      ),
+      fence('sh title="Terminal"', "bun control.ts"),
+      fence('text title="You should see"', "Control on http://localhost:4000/"),
+      fence(
+        'ts title="ask.ts"',
+        [
+          'const answer = await fetch("http://localhost:4000/");',
+          "console.log(await answer.text());",
+        ].join("\n"),
+      ),
+      fence('sh title="Terminal"', "bun ask.ts"),
+      fence('text title="You should see"', "control"),
+    ].join("\n\n");
+    try {
+      const [result] = await run(page);
+      expect(result.failed).toBe(0);
+      expect(result.checked).toBe(2);
+    } finally {
+      await blocker?.stop(true);
+    }
+  });
+
   test("commands run in the reader's folder, and cd moves it", async () => {
     const page = [
       fence('sh title="Terminal"', "mkdir my-app\ncd my-app"),

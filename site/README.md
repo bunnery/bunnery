@@ -68,7 +68,8 @@ How the run check reads a page (`src/pages.ts` has the details):
   spot by a registry on 127.0.0.1 that sends every other package on to npm.
   So a guide is checked against the code it documents, and needs the network
   for everything else.
-- Port 3000 in a file, a command or a result becomes a free port.
+- Ports 3000 and 4000 in a file, a command or a result each become a free
+  port. Use 3000 for the app, and 4000 for a second server beside it.
 - In `<Tabs>`, each tab is followed: the first tab of every group, then the
   second, and so on.
 - A `Terminal` or `You should see` block that repeats another page's, as the

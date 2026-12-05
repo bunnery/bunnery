@@ -1,0 +1,186 @@
+---
+title: "Bun security course 5: ban password guessers"
+navTitle: 5. Bans
+description: Step 5 of 9 of the bun-security course. Ban a visitor from a Bun app for an hour after three wrong passwords, with a counted rule and a signal from your code.
+---
+
+A rate limit lets a guesser try again a minute later. A ban keeps them out for an hour, from every page. In this step your code tells the guard each time a password is wrong, and a visitor who gets three wrong in 15 minutes is banned.
+
+This is step 5 of the [bun-security course](/security/course/protect-one-route/). [Ban an IP address after failed logins](/security/bans/) explains bans in more depth.
+
+## Starting at this step?
+
+If you followed step 4, you have every file this step needs: go to section 1. To start here, make the project, and create the file this step does not change:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @kingsleyweb/bun-security
+```
+
+```ts title="server.ts" from="examples/docs/security/course/bans/server.ts"
+import { handler } from "./app";
+
+const server = Bun.serve({ port: 3000, fetch: handler });
+
+console.log(`Listening on ${server.url}`);
+```
+
+## 1. Tell the guard about wrong passwords
+
+Only your code knows whether a password is right. Replace `app.ts`. Three lines are new, right before the `401`:
+
+```ts title="app.ts" from="examples/docs/security/course/bans/app.ts"
+import { requestSecurity } from "@kingsleyweb/bun-security/http";
+import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { security } from "./security";
+
+// What the login form sends.
+interface Login {
+  username: string;
+  password: string;
+}
+
+// The accounts, and their passwords. A real app keeps
+// these in a database, hashed.
+const accounts: Record<string, string> = {
+  ada: "correct horse",
+  bob: "battery staple",
+};
+
+async function routes(request: Request) {
+  const { pathname } = new URL(request.url);
+  if (request.method === "POST" && pathname === "/login") {
+    const login = (await request.json()) as Login;
+    if (accounts[login.username] === login.password) {
+      return new Response(`Welcome, ${login.username}!\n`);
+    }
+    // Tell the guard: this visitor typed a wrong password.
+    const facts = requestSecurity(request)?.facts;
+    if (facts) await security.signal(facts, "auth.failure");
+    const status = 401;
+    return new Response("Wrong password\n", { status });
+  }
+  const visitor = requestSecurity(request)?.facts?.client;
+  return new Response(`Hello, ${visitor}\n`);
+}
+
+export const handler = withSecurity(security, routes, {
+  trustProxy: "loopback",
+});
+```
+
+**`security.signal(facts, "auth.failure")`** sends the guard a signal: a named event about this visitor. `facts` is what the guard read from the request, such as the visitor's address.
+
+## 2. Count the signals
+
+Replace `security.ts`. It has a new `countedRules` section:
+
+```ts title="security.ts" from="examples/docs/security/course/bans/security.ts"
+import { createSecurity } from "@kingsleyweb/bun-security";
+
+// What the login form sends.
+interface Login {
+  username: string;
+}
+
+export const security = createSecurity({
+  policy: {
+    lists: [
+      { ip: "203.0.113.0/24", action: "block" },
+      { ip: "192.0.2.10", action: "allow" },
+    ],
+    limits: [
+      {
+        id: "login",
+        limit: 3,
+        window: "1m",
+        routes: ["POST /login"],
+      },
+      {
+        id: "login-account",
+        limit: 5,
+        window: "15m",
+        key: "username",
+        routes: ["POST /login"],
+      },
+    ],
+    countedRules: [
+      {
+        id: "wrong-password",
+        event: "auth.failure",
+        threshold: 3,
+        window: "15m",
+        duration: "1h",
+      },
+    ],
+  },
+  // Which account a login is for: read from its body.
+  identify: async (request) => {
+    if (request.method !== "POST") return undefined;
+    const login = (await request.clone().json()) as Login;
+    return { username: login.username };
+  },
+});
+```
+
+A **counted rule** counts one signal per visitor: three `auth.failure` signals in 15 minutes ban the visitor for an hour (`"1h"`).
+
+Restart the server:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 3. Guess, and get banned
+
+Replace `try.ts`. An attacker guesses three of bob's passwords, then opens the home page. So does someone else:
+
+```ts title="try.ts" from="examples/docs/security/course/bans/try.ts"
+const attacker = "198.51.100.66";
+
+// The attacker guesses three passwords for bob.
+for (const password of ["letmein", "123456", "password"]) {
+  const response = await fetch("http://localhost:3000/login", {
+    method: "POST",
+    headers: { "X-Forwarded-For": attacker },
+    body: JSON.stringify({ username: "bob", password }),
+  });
+  const answer = `${response.status} ${response.statusText}`;
+  console.log(`Guess "${password}": ${answer}`);
+}
+
+// Then opens the home page, and so does someone else.
+for (const visitor of [attacker, "198.51.100.7"]) {
+  const response = await fetch("http://localhost:3000/", {
+    headers: { "X-Forwarded-For": visitor },
+  });
+  const answer = `${response.status} ${response.statusText}`;
+  console.log(`${visitor} opens /: ${answer}`);
+}
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Guess "letmein": 401 Unauthorized
+Guess "123456": 401 Unauthorized
+Guess "password": 401 Unauthorized
+198.51.100.66 opens /: 403 Forbidden
+198.51.100.7 opens /: 200 OK
+```
+
+The third wrong password started the ban. After it, the attacker is refused everywhere, even on the home page, for an hour. The other visitor is not affected. The first terminal logs that the rule `wrong-password` tripped.
+
+The ban lives in the server's memory, so a restart lifts it. [Share rate limits and bans between servers](/security/shared-state/) keeps bans in a store instead.
+
+## Next
+
+Every rule so far was enforced as soon as you wrote it. [Step 6: try a rule without blocking anyone](/security/course/try-it-safely/) runs a new one in dry run first.

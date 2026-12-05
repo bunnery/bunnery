@@ -797,6 +797,14 @@ summary::after {
 .prose li {
   margin: 0.45rem 0;
 }
+.prose img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 1.5rem 0;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
 .prose > :is(ol, ul:not(.contents)) {
   padding-left: 1.4rem;
   list-style: revert;

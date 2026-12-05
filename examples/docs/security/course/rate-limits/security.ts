@@ -1,0 +1,36 @@
+import { createSecurity } from "@kingsleyweb/bun-security";
+
+// What the login form sends.
+interface Login {
+  username: string;
+}
+
+export const security = createSecurity({
+  policy: {
+    lists: [
+      { ip: "203.0.113.0/24", action: "block" },
+      { ip: "192.0.2.10", action: "allow" },
+    ],
+    limits: [
+      {
+        id: "login",
+        limit: 3,
+        window: "1m",
+        routes: ["POST /login"],
+      },
+      {
+        id: "login-account",
+        limit: 5,
+        window: "15m",
+        key: "username",
+        routes: ["POST /login"],
+      },
+    ],
+  },
+  // Which account a login is for: read from its body.
+  identify: async (request) => {
+    if (request.method !== "POST") return undefined;
+    const login = (await request.clone().json()) as Login;
+    return { username: login.username };
+  },
+});

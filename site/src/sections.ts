@@ -32,6 +32,20 @@ export const sections: Section[] = [
     menu: [
       { title: "Start here", pages: ["quick-start"] },
       {
+        title: "The course",
+        pages: [
+          "course/protect-one-route",
+          "course/who-is-calling",
+          "course/allow-and-deny",
+          "course/rate-limits",
+          "course/bans",
+          "course/try-it-safely",
+          "course/simulate-an-attack",
+          "course/control-plane",
+          "course/approvals",
+        ],
+      },
+      {
         title: "One idea at a time",
         pages: [
           "behind-a-proxy",

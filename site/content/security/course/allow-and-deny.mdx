@@ -1,0 +1,148 @@
+---
+title: "Bun security course 3: block an IP address"
+navTitle: 3. Allow and deny
+description: Step 3 of 9 of the bun-security course. Block a whole range of IP addresses from a Bun app, and let your office past every limit.
+---
+
+Some addresses you know in advance: a range that sends you nothing but attacks, or your office, which should never be refused. In this step you write both into the policy, and watch the guard refuse one visitor and wave another past the login limit.
+
+This is step 3 of the [bun-security course](/security/course/protect-one-route/). [Block or allow an IP address](/security/allow-and-deny/) explains lists in more depth.
+
+## Starting at this step?
+
+If you followed step 2, you have every file this step needs: go to section 1. To start here, make the project, and create the files this step does not change:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @kingsleyweb/bun-security
+```
+
+```ts title="app.ts" from="examples/docs/security/course/allow-and-deny/app.ts"
+import { requestSecurity } from "@kingsleyweb/bun-security/http";
+import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { security } from "./security";
+
+// What the login form sends.
+interface Login {
+  username: string;
+  password: string;
+}
+
+// The accounts, and their passwords. A real app keeps
+// these in a database, hashed.
+const accounts: Record<string, string> = {
+  ada: "correct horse",
+  bob: "battery staple",
+};
+
+async function routes(request: Request) {
+  const { pathname } = new URL(request.url);
+  if (request.method === "POST" && pathname === "/login") {
+    const login = (await request.json()) as Login;
+    if (accounts[login.username] === login.password) {
+      return new Response(`Welcome, ${login.username}!\n`);
+    }
+    const status = 401;
+    return new Response("Wrong password\n", { status });
+  }
+  const visitor = requestSecurity(request)?.facts?.client;
+  return new Response(`Hello, ${visitor}\n`);
+}
+
+export const handler = withSecurity(security, routes, {
+  trustProxy: "loopback",
+});
+```
+
+```ts title="server.ts" from="examples/docs/security/course/allow-and-deny/server.ts"
+import { handler } from "./app";
+
+const server = Bun.serve({ port: 3000, fetch: handler });
+
+console.log(`Listening on ${server.url}`);
+```
+
+## 1. Add the lists
+
+Replace `security.ts`:
+
+```ts title="security.ts" from="examples/docs/security/course/allow-and-deny/security.ts"
+import { createSecurity } from "@kingsleyweb/bun-security";
+
+export const security = createSecurity({
+  policy: {
+    lists: [
+      { ip: "203.0.113.0/24", action: "block" },
+      { ip: "192.0.2.10", action: "allow" },
+    ],
+    limits: [
+      {
+        id: "login",
+        limit: 3,
+        window: "1m",
+        routes: ["POST /login"],
+      },
+    ],
+  },
+});
+```
+
+- **`203.0.113.0/24`** is a range. The `/24` means "every address that starts with `203.0.113.`", 256 of them. Each is blocked, on every page.
+- **`192.0.2.10`** is one address, your office's. An allowed visitor skips every limit.
+
+Restart the server:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://localhost:3000/
+```
+
+## 2. Visit as both
+
+Replace `try.ts`. A visitor from the blocked range opens the home page. Then your office mistypes a password five times:
+
+```ts title="try.ts" from="examples/docs/security/course/allow-and-deny/try.ts"
+// A visitor from the blocked range opens the home page.
+const blocked = await fetch("http://localhost:3000/", {
+  headers: { "X-Forwarded-For": "203.0.113.5" },
+});
+const refusal = `${blocked.status} ${blocked.statusText}`;
+console.log(`203.0.113.5: ${refusal}`);
+
+// Your office mistypes a password five times.
+for (let attempt = 1; attempt <= 5; attempt++) {
+  const response = await fetch("http://localhost:3000/login", {
+    method: "POST",
+    headers: { "X-Forwarded-For": "192.0.2.10" },
+    body: JSON.stringify({ username: "bob", password: "oops" }),
+  });
+  const answer = `${response.status} ${response.statusText}`;
+  console.log(`192.0.2.10, attempt ${attempt}: ${answer}`);
+}
+```
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+203.0.113.5: 403 Forbidden
+192.0.2.10, attempt 1: 401 Unauthorized
+192.0.2.10, attempt 2: 401 Unauthorized
+192.0.2.10, attempt 3: 401 Unauthorized
+192.0.2.10, attempt 4: 401 Unauthorized
+192.0.2.10, attempt 5: 401 Unauthorized
+```
+
+The blocked visitor got `403 Forbidden`, which means "you may not come in". The office got five tries where anyone else gets three: every one reached your code.
+
+An allow entry trusts that address completely, so keep it to addresses you control. The guard refuses an allow entry wider than `/8`.
+
+## Next
+
+A list holds addresses you knew in advance. An attacker who moves from address to address is not on it. [Step 4: limit attempts on one account](/security/course/rate-limits/) counts by the account they attack instead.

@@ -98,11 +98,14 @@ function read(html: string): Facts {
       element(tag) {
         const src = tag.getAttribute("src") ?? "";
         facts.parts.push(src);
+        const alt = tag.getAttribute("alt");
         facts.images.push({
           src,
-          alt: tag.getAttribute("alt"),
+          alt,
           sized: tag.hasAttribute("width") && tag.hasAttribute("height"),
         });
+        // A picture's text is its description: the Markdown copy holds it too.
+        if (alt) facts.text += ` ${alt} `;
       },
     })
     .on("h1, h2, h3, h4, h5, h6", {

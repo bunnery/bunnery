@@ -1,0 +1,518 @@
+---
+title: "Bun security course 9: approve changes"
+navTitle: 9. Approvals
+description: Step 9 of 9 of the bun-security course. Ask for a second factor before any rule changes, and make a dangerous change wait for a second person.
+---
+
+In step 8, anyone with Ada's cookie could change every rule at once. In this step the control plane asks for two more things. Before any change, the person proves it is them again with a code: a step-up. A dangerous change, such as letting an address past every limit, then waits until a second person approves it.
+
+This is the last step of the [bun-security course](/security/course/protect-one-route/).
+
+## Starting at this step?
+
+If you followed step 8, you have every file this step needs: go to section 1. To start here, make the project, and create the files this step does not change:
+
+```sh title="Terminal"
+mkdir my-app
+cd my-app
+bun init -y
+bun add @kingsleyweb/bun-security @kingsleyweb/bun-ui
+```
+
+```ts title="security.ts" from="examples/docs/security/course/approvals/security.ts"
+import { createSecurity } from "@kingsleyweb/bun-security";
+import type { SecurityPolicy } from "@kingsleyweb/bun-security";
+import {
+  analyticsHook,
+  analyticsSignalHook,
+  createAnalyticsRecorder,
+  createEventRing,
+  createRedactor,
+} from "@kingsleyweb/bun-security/analytics";
+
+// What the login form sends.
+interface Login {
+  username: string;
+}
+
+// The rules. setup.ts publishes them on the control plane.
+export const policy: SecurityPolicy = {
+  lists: [
+    { ip: "203.0.113.0/24", action: "block" },
+    { ip: "192.0.2.10", action: "allow" },
+  ],
+  limits: [
+    {
+      id: "login",
+      limit: 3,
+      window: "1m",
+      routes: ["POST /login"],
+    },
+    {
+      id: "login-account",
+      limit: 5,
+      window: "15m",
+      key: "username",
+      routes: ["POST /login"],
+    },
+    {
+      id: "pages",
+      limit: 5,
+      window: "1m",
+      mode: "dryRun",
+    },
+  ],
+  countedRules: [
+    {
+      id: "wrong-password",
+      event: "auth.failure",
+      threshold: 3,
+      window: "15m",
+      duration: "1h",
+    },
+  ],
+};
+
+// What the guard saw, kept for the dashboard.
+const service = "my-app";
+export const recorder = createAnalyticsRecorder({ service });
+export const ring = createEventRing({ service, recorder });
+
+export const security = createSecurity({
+  policy,
+  // Which account a login is for: read from its body.
+  identify: async (request) => {
+    if (request.method !== "POST") return undefined;
+    const login = (await request.clone().json()) as Login;
+    return { username: login.username };
+  },
+  onDecision: analyticsHook({
+    recorder,
+    ring,
+    redactor: createRedactor(),
+  }),
+  onSignal: analyticsSignalHook({ recorder }),
+});
+```
+
+```ts title="app.ts" from="examples/docs/security/course/approvals/app.ts"
+import { requestSecurity } from "@kingsleyweb/bun-security/http";
+import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { security } from "./security";
+
+// What the login form sends.
+interface Login {
+  username: string;
+  password: string;
+}
+
+// The accounts, and their passwords. A real app keeps
+// these in a database, hashed.
+const accounts: Record<string, string> = {
+  ada: "correct horse",
+  bob: "battery staple",
+};
+
+async function routes(request: Request) {
+  const { pathname } = new URL(request.url);
+  if (request.method === "POST" && pathname === "/login") {
+    const login = (await request.json()) as Login;
+    if (accounts[login.username] === login.password) {
+      return new Response(`Welcome, ${login.username}!\n`);
+    }
+    // Tell the guard: this visitor typed a wrong password.
+    const facts = requestSecurity(request)?.facts;
+    if (facts) await security.signal(facts, "auth.failure");
+    const status = 401;
+    return new Response("Wrong password\n", { status });
+  }
+  const visitor = requestSecurity(request)?.facts?.client;
+  return new Response(`Hello, ${visitor}\n`);
+}
+
+export const handler = withSecurity(security, routes, {
+  trustProxy: "loopback",
+});
+```
+
+```ts title="server.ts" from="examples/docs/security/course/approvals/server.ts"
+import { connectAgent } from "@kingsleyweb/bun-security/agent";
+import { handler } from "./app";
+import { recorder, ring, security } from "./security";
+
+// What control.ts and setup.ts wrote.
+const secret = await Bun.file("agent-secret.txt").text();
+const publicKey = await Bun.file("bundle-key.pem").text();
+
+const agent = connectAgent({
+  url: "http://127.0.0.1:4000/security-api",
+  service: "my-app",
+  agent: "my-app-1",
+  secret,
+  publicKeys: { "bundles-1": publicKey },
+  security,
+  stateFile: "agent-state.json",
+  events: { ring, recorder },
+});
+await agent.sync();
+const { bundle, lastError } = agent.status();
+const loaded = bundle ? "Policy loaded" : "No policy";
+console.log(lastError ? `${loaded}: ${lastError}` : loaded);
+
+const server = Bun.serve({ port: 3000, fetch: handler });
+
+console.log(`Listening on ${server.url}`);
+```
+
+## 1. Ask for a code, and a second person
+
+Stop `my-app` and `control.ts`. Replace `control.ts`:
+
+```ts title="control.ts" from="examples/docs/security/course/approvals/control.ts"
+import { generateKeyPairSync } from "node:crypto";
+import {
+  bundlePublicKey,
+  createSecurityApi,
+  secureAdmin,
+} from "@kingsleyweb/bun-security/control";
+import type { Operator } from "@kingsleyweb/bun-security/control";
+import { memoryStore } from "@kingsleyweb/bun-security/store";
+import { securityUi } from "@kingsleyweb/bun-ui/security";
+
+// Who may sign in, by a token in their cookie, and the
+// code that stands in for their authenticator app. Your
+// app's own sign-in replaces both.
+type WithCode = Operator & { code: string };
+const operators: Record<string, WithCode> = {
+  "ada-token": { id: "ada", name: "Ada", code: "111111" },
+  "bob-token": { id: "bob", name: "Bob", code: "222222" },
+};
+
+// Step-ups: who typed their code, and when.
+const stepUps = new Map<string, { id: string; at: number }>();
+
+// The page the dashboard opens to ask for the code.
+const stepUpPage = `<!doctype html>
+<title>Confirm it is you</title>
+<form>
+  <label>Your code
+    <input name="code" autocomplete="one-time-code"
+      inputmode="numeric" placeholder="111111"
+      required pattern="[0-9]{6}">
+  </label>
+  <button>Confirm</button>
+</form>
+<script>
+document.forms[0].onsubmit = async (event) => {
+  event.preventDefault();
+  const code = event.target.code.value;
+  const answer = await fetch("/step-up", {
+    method: "POST",
+    body: JSON.stringify({ code }),
+  });
+  if (!answer.ok) return alert("Wrong code");
+  const done = { type: "bun-security:step-up", ok: true };
+  opener?.postMessage(done, location.origin);
+  close();
+};
+</script>`;
+
+// Reads one cookie from a request.
+const cookie = (header: string | null, name: string) =>
+  new Bun.CookieMap(header ?? "").get(name) ?? "";
+
+// A new signing key. Keep real ones in your secret store.
+const newKey = () => generateKeyPairSync("ed25519").privateKey;
+const bundleKey = newKey();
+
+const api = createSecurityApi({
+  // For this course only: everything is kept in memory.
+  store: memoryStore(),
+  agents: { allowEphemeralStore: true },
+  authenticate: (req) => {
+    const token = cookie(req.get("cookie"), "operator");
+    const found = operators[token];
+    return found ? { id: found.id, name: found.name } : null;
+  },
+  owners: ["ada", "bob"],
+  // A dangerous change waits for a second person.
+  approvals: "two-person",
+  // A change needs a code typed in the last five minutes.
+  stepUp: {
+    verify: (req, operator) => {
+      const token = cookie(req.get("cookie"), "stepped");
+      const stepUp = stepUps.get(token);
+      const fresh = Date.now() - (stepUp?.at ?? 0) < 300_000;
+      return stepUp?.id === operator.id && fresh;
+    },
+    challenge: () => "/step-up",
+  },
+  signing: { keyId: "bundles-1", privateKey: bundleKey },
+  audit: {
+    signing: { keyId: "audit-1", privateKey: newKey() },
+    allowNoExternalCheckpoints: true,
+  },
+  bans: { secret: "replace-me-with-32-random-characters" },
+  basePath: "/security-api",
+});
+const ui = securityUi({ api });
+
+const admin = await secureAdmin({ port: 4000, api, ui });
+
+// Opening /sign-in/ada-token signs you in as Ada.
+admin.adapter.get("/sign-in/:token", (req, res) => {
+  const value = `operator=${req.params.token}`;
+  res.setHeader("Set-Cookie", `${value}; Path=/; HttpOnly`);
+  res.redirect("/security/");
+});
+
+// The step-up page, and the code it sends.
+admin.adapter.get("/step-up", (_req, res) => {
+  res.type("html").send(stepUpPage);
+});
+admin.adapter.post("/step-up", async (req, res) => {
+  const token = cookie(req.get("cookie"), "operator");
+  const signedIn = operators[token];
+  const { code } = (await req.webRequest().json()) as {
+    code: string;
+  };
+  if (!signedIn || code !== signedIn.code) {
+    return res.status(401).send("Wrong code\n");
+  }
+  const stepped = crypto.randomUUID();
+  stepUps.set(stepped, { id: signedIn.id, at: Date.now() });
+  const value = `stepped=${stepped}`;
+  res.setHeader("Set-Cookie", `${value}; Path=/; HttpOnly`);
+  res.send("Confirmed\n");
+});
+
+// The key my-app checks each signed policy with.
+await Bun.write("bundle-key.pem", bundlePublicKey(bundleKey));
+
+console.log(`Control plane on ${admin.url}`);
+```
+
+What changed from step 8:
+
+- **Bob** is a second operator, and an owner, so he may approve.
+- **`approvals: "two-person"`** makes a dangerous change wait for another operator. Its author may never approve it.
+- **`stepUp`** replaces `allowWithoutStepUp`. `verify` says whether the person typed their code in the last five minutes. `challenge` is the page that asks for it: `/step-up`.
+- **The step-up page** asks for the code. `POST /step-up` checks it, and sets a `stepped` cookie that `verify` looks up. The page then tells the dashboard it is done, with the `bun-security:step-up` message.
+
+Each person's code here is fixed, and stands in for an authenticator app (an app on a phone that shows a new code every 30 seconds). [bun-auth](/auth/) provides real ones, with `sessionStepUp`.
+
+Start it:
+
+```sh title="Terminal"
+bun control.ts
+```
+
+```text title="You should see"
+Control plane on http://127.0.0.1:4000
+```
+
+## 2. Publish, as Ada
+
+Replace `setup.ts`. Ada publishes the same policy as in step 8. This time she has to step up first, and then the change waits:
+
+```ts title="setup.ts" from="examples/docs/security/course/approvals/setup.ts"
+import { policy } from "./security";
+
+const base = "http://127.0.0.1:4000";
+let cookies = "operator=ada-token";
+
+// Calls the control plane as Ada.
+async function call(method: string, path: string, body: object) {
+  const response = await fetch(`${base}/security-api${path}`, {
+    method,
+    headers: {
+      Cookie: cookies,
+      "Content-Type": "application/json",
+      "X-Bun-Security-Csrf": "1",
+    },
+    body: JSON.stringify(body),
+  });
+  console.log(`${method} ${path}: ${response.status}`);
+  return response.json();
+}
+
+// 1. Name the service, and write its rules in a draft.
+const service = { id: "my-app", name: "my-app" };
+await call("POST", "/services", service);
+const scope = "/policies/service:my-app";
+await call("PUT", `${scope}/draft`, { policy, revision: null });
+
+// 2. Publish. Without a fresh code, the answer is 401.
+const publish = {
+  expectedHead: null,
+  message: "The rules from security.ts",
+};
+await call("POST", `${scope}/publish`, publish);
+
+// 3. Ada types her code, and keeps the cookie it earns.
+const stepUp = await fetch(`${base}/step-up`, {
+  method: "POST",
+  headers: { Cookie: cookies },
+  body: JSON.stringify({ code: "111111" }),
+});
+console.log(`Step-up: ${stepUp.status}`);
+const [stepped] = stepUp.headers.getSetCookie()[0].split(";");
+cookies = `${cookies}; ${stepped}`;
+
+// 4. Publish again: now it waits for a second person.
+interface Approval {
+  status: string;
+  dangerous: string[];
+}
+const answer = await call("POST", `${scope}/publish`, publish);
+const approval = answer as Approval;
+const why = approval.dangerous.join(", ");
+console.log(`Approval ${approval.status}: ${why}`);
+
+// 5. Make the agent that carries the rules to my-app.
+const agent = (await call("POST", "/agents", {
+  id: "my-app-1",
+  service: "my-app",
+})) as { secret: string };
+await Bun.write("agent-secret.txt", agent.secret);
+```
+
+```sh title="Terminal"
+bun setup.ts
+```
+
+```text title="You should see"
+POST /services: 201
+PUT /policies/service:my-app/draft: 200
+POST /policies/service:my-app/publish: 401
+Step-up: 200
+POST /policies/service:my-app/publish: 202
+Approval pending: service my-app: lists[id=ip:192.0.2.10]: an allow entry added
+POST /agents: 201
+```
+
+- The first publish answered `401`: Ada had not typed her code.
+- After the step-up, it answered `202`: accepted, and waiting. The reason is the allow entry for your office, which lets an address past every limit.
+
+## 3. Approve, as Bob
+
+Bob sees the waiting change on the dashboard. Open `http://127.0.0.1:4000/sign-in/bob-token` in your browser, then **Approvals**, and the change:
+
+![An approval waiting: Publish a policy for service my-app, asked by ada. Why it needs an approval: an allow entry added. Beside it, Approve and Reject buttons](/security/course/dashboard-approval.webp)
+
+It says who asked, why it needs a second person, and every change it makes. **Approve** opens the step-up page in a small window: type Bob's code, `222222`, and the change is published.
+
+To do the same from a script, create `approve.ts`. It first tries to approve as Ada, then as Bob:
+
+```ts title="approve.ts" from="examples/docs/security/course/approvals/approve.ts"
+const base = "http://127.0.0.1:4000";
+
+// Signs `token` in and steps up with `code`: their cookies.
+async function signIn(token: string, code: string) {
+  const operator = `operator=${token}`;
+  const stepUp = await fetch(`${base}/step-up`, {
+    method: "POST",
+    headers: { Cookie: operator },
+    body: JSON.stringify({ code }),
+  });
+  const [stepped] = stepUp.headers.getSetCookie()[0].split(";");
+  return `${operator}; ${stepped}`;
+}
+
+const cookies: Record<string, string> = {
+  Ada: await signIn("ada-token", "111111"),
+  Bob: await signIn("bob-token", "222222"),
+};
+
+// Calls the control plane as `who`, with their cookies.
+async function call(who: string, path: string, body?: object) {
+  const response = await fetch(`${base}/security-api${path}`, {
+    method: body ? "POST" : "GET",
+    headers: {
+      Cookie: cookies[who],
+      "Content-Type": "application/json",
+      "X-Bun-Security-Csrf": "1",
+    },
+    body: JSON.stringify(body),
+  });
+  const label = body ? `${who} approves` : `${who} reads`;
+  console.log(`${label}: ${response.status}`);
+  return response.json();
+}
+
+// The change waiting for a second person.
+interface Approval {
+  id: string;
+  action: string;
+  scope: string;
+  author: string;
+  revision: number;
+}
+const waiting = (await call("Bob", "/approvals")) as {
+  items: Approval[];
+};
+const [{ id, action, scope, author, revision }] = waiting.items;
+console.log(`Waiting: ${action} of ${scope}, by ${author}`);
+
+// Ada may not approve her own change. Bob may.
+const path = `/approvals/${id}/approve`;
+const decision = { revision, reason: "Checked the office" };
+await call("Ada", path, decision);
+const approved = (await call("Bob", path, decision)) as {
+  result: { version: { number: number } };
+};
+const { number } = approved.result.version;
+console.log(`Published version ${number}`);
+```
+
+```sh title="Terminal"
+bun approve.ts
+```
+
+```text title="You should see"
+Bob reads: 200
+Waiting: policy.publish of service:my-app, by ada
+Ada approves: 403
+Bob approves: 200
+Published version 1
+```
+
+Ada's own approval was refused with `403`. Bob's published the policy as version 1. The **Audit** log on the dashboard records each of these steps, and who took it.
+
+## 4. Start my-app
+
+Start `my-app` once the policy is approved:
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Policy loaded
+Listening on http://localhost:3000/
+```
+
+Start it after the approval, not before. Until a policy is published for `my-app`, the control plane sends it an empty one, which has none of your rules: the blocked range gets in.
+
+## What you built
+
+`my-app` now:
+
+- limits logins per visitor and per account;
+- tells visitors apart behind a proxy;
+- blocks a range and lets your office through;
+- bans a visitor after three wrong passwords;
+- has a test that sends 1,000 stolen passwords;
+- takes its rules from a control plane, which shows every refusal on a dashboard;
+- changes those rules only with a code, and a second person for a dangerous change.
+
+## Before you go live
+
+1. **Use your real sign-in.** Replace the cookie tokens and fixed codes with your app's sign-in and an authenticator app: [bun-auth](/auth/) provides both.
+2. **Keep the control plane's state.** Use `sqliteStore` or `postgresStore` instead of `memoryStore`, and keep the signing keys in your secret store, so a restart keeps every version.
+3. **Replace the secret.** `bans.secret` needs 32 random characters: `openssl rand -base64 32` makes some.
+4. **Trust your host's proxy**, not `"loopback"`, as in step 2.
+
+## Next
+
+[Manage security for many Bun services](/security/control-plane/) covers groups of services, rollbacks and the audit log in more depth.
