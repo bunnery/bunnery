@@ -2,7 +2,7 @@ import type { BunQueue, JobsDriver, RepeatRecord } from "../lib/index";
 import { noopLogger } from "@kingsleyweb/bun-common";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { BunJobs, ConfigError, FileDriver, MemoryDriver } from "../lib/index";
-import { readRecurrence } from "../lib/shared/humanTime";
+import { readDaySet, readRecurrence } from "../lib/shared/humanTime";
 import {
   FUTURE_YEAR,
   makeJob,
@@ -255,6 +255,35 @@ for (const backend of backends) {
         expect(series.cron).toBe("*/10 * * * *");
         expect(series.every).toBeUndefined();
         expect(series.tz).toBe("Asia/Tokyo");
+      });
+
+      it("add with repeat.every as a weekday with a time, and as a set of days (#1003)", async () => {
+        const weekly = await queue.add(
+          "report",
+          {},
+          { repeat: { every: "every monday at 9am" } },
+        );
+        const weekdays = await queue.add(
+          "report",
+          {},
+          { repeat: { every: "every weekday at 8:30", tz: "Europe/London" } },
+        );
+
+        const monday = await seriesOf(weekly.repeatKey);
+        expect(monday.every).toBe(7 * 86_400_000);
+        expect(new Date(monday.startAt!).getDay()).toBe(1);
+        expect(new Date(monday.startAt!).getHours()).toBe(9);
+        const series = await seriesOf(weekdays.repeatKey);
+        expect(series.cron).toBe("30 8 * * 1-5");
+        expect(series.every).toBeUndefined();
+        expect(series.tz).toBe("Europe/London");
+        await expect(
+          queue.add(
+            "report",
+            {},
+            { repeat: { every: "every weekday at 8:30", cron: "0 9 * * *" } },
+          ),
+        ).rejects.toThrow(/two cron expressions/);
       });
 
       it("add with repeat.every as a phrase that names a start and an end", async () => {
@@ -590,6 +619,39 @@ for (const backend of backends) {
         expect(new Date(series.startAt!).getDay()).toBe(1);
       });
 
+      it("every('every friday at 17:00') is weekly from the next friday at 17:00 (#1003)", async () => {
+        const job = await jobs
+          .run("report")
+          .every("every friday at 17:00")
+          .start();
+
+        const series = await seriesOf(job.repeatKey);
+        expect(series.every).toBe(7 * 86_400_000);
+        expect(new Date(series.startAt!).getDay()).toBe(5);
+        expect(new Date(series.startAt!).getHours()).toBe(17);
+        expect(new Date(series.startAt!).getMinutes()).toBe(0);
+      });
+
+      it("every('every mon, wed and fri at 7pm') is cron (#1003)", async () => {
+        const job = await jobs
+          .run("report")
+          .every("every mon, wed and fri at 7pm")
+          .start();
+
+        const series = await seriesOf(job.repeatKey);
+        expect(series.cron).toBe("0 19 * * 1,3,5");
+        expect(series.every).toBeUndefined();
+      });
+
+      it("every('every weekday') without a time is refused where it is written, naming the cron to use", () => {
+        expect(() => jobs.run("report").every("every weekday")).toThrow(
+          'every() needs a time with "every weekday" — say "every weekday at 9am", or use cron: "0 9 * * 1-5"',
+        );
+        expect(() => jobs.run("report").repeatEvery("every weekend")).toThrow(
+          /^repeatEvery\(\) needs a time/,
+        );
+      });
+
       it("an explicit startingAt wins over a date inside the phrase", async () => {
         const explicit = new Date(FUTURE_YEAR + 1, 0, 5).getTime();
         const job = await jobs
@@ -915,6 +977,54 @@ describe("reading a recurring phrase", () => {
     expect(calendarDay(read.startAt)).toEqual([2026, 12, 2]);
   });
 
+  it("reads a weekday with a time as weekly from that moment (#1003)", () => {
+    // NOW is Monday 14 September 2026, 10:00.
+    expect(readRecurrence("every monday at 9am", "every()", NOW)).toEqual({
+      every: 7 * DAY,
+      startAt: new Date(2026, 8, 21, 9, 0, 0).getTime(),
+    });
+    expect(readRecurrence("every monday at 11am", "every()", NOW)).toEqual({
+      every: 7 * DAY,
+      startAt: new Date(2026, 8, 14, 11, 0, 0).getTime(),
+    });
+    expect(readRecurrence("every friday at 17:00", "every()", NOW)).toEqual({
+      every: 7 * DAY,
+      startAt: new Date(2026, 8, 18, 17, 0, 0).getTime(),
+    });
+    expect(readRecurrence("each tue 7:15pm", "every()", NOW)).toEqual({
+      every: 7 * DAY,
+      startAt: new Date(2026, 8, 15, 19, 15, 0).getTime(),
+    });
+    const windowed = readRecurrence(
+      "every sunday at noon until 31 dec 2026",
+      "every()",
+      NOW,
+    );
+    expect(windowed.every).toBe(7 * DAY);
+    expect(new Date(windowed.startAt!)).toEqual(
+      new Date(2026, 8, 20, 12, 0, 0),
+    );
+    expect(calendarDay(windowed.endAt)).toEqual([2026, 12, 31]);
+  });
+
+  it("still refuses a stretch of weekdays and a weekday with a date: neither is a recurrence", () => {
+    for (const phrase of [
+      "monday to friday",
+      "every monday to friday",
+      "from monday at 9am to friday at 5pm",
+      "monday 1st december 2026",
+    ]) {
+      expect(() => readRecurrence(phrase, "every()", NOW)).toThrow(/how often/);
+    }
+  });
+
+  it("reads a bare weekday as weekly from that day at noon, chrono's time for a day with none", () => {
+    expect(readRecurrence("every monday", "every()", NOW)).toEqual({
+      every: 7 * DAY,
+      startAt: new Date(2026, 8, 14, 12, 0, 0).getTime(),
+    });
+  });
+
   it("refuses what it cannot account for", () => {
     // A guess at "on a whim" would be worse than saying so.
     expect(() =>
@@ -924,5 +1034,55 @@ describe("reading a recurring phrase", () => {
     expect(() =>
       readRecurrence("from 1 dec 2026 to 5 dec 2026", "every()", NOW),
     ).toThrow(/how often/);
+  });
+});
+
+/* --- a set of days, as cron (#1003) ---------------------------------------- */
+
+describe("reading a set of days", () => {
+  it.each([
+    ["every weekday at 8:30", "30 8 * * 1-5"],
+    ["every weekdays at 08:30am", "30 8 * * 1-5"],
+    ["weekdays 17:45", "45 17 * * 1-5"],
+    ["every weekend at 10am", "0 10 * * 0,6"],
+    ["each weekend at noon", "0 12 * * 0,6"],
+    ["every weekday at midnight", "0 0 * * 1-5"],
+    ["every weekday at 12am", "0 0 * * 1-5"],
+    ["every weekday at 12pm", "0 12 * * 1-5"],
+    ["every monday and thursday at 9", "0 9 * * 1,4"],
+    ["every mon, wed and fri at 7pm", "0 19 * * 1,3,5"],
+    ["every tue & thu at 6:05 p.m.", "5 18 * * 2,4"],
+    ["every sunday, saturday at 9am", "0 9 * * 0,6"],
+    ["every mondays and mondays at 9", "0 9 * * 1"],
+  ])("reads %p as %p", (phrase, cron) => {
+    expect(readDaySet(phrase, "every()")).toBe(cron);
+  });
+
+  it.each([
+    "every monday at 9am",
+    "every monday",
+    "every 2 days",
+    "daily",
+    "every week",
+    "every month at 9",
+    "every sunrise and sunset at 9",
+  ])("leaves %p to the other readers", (phrase) => {
+    expect(readDaySet(phrase, "every()")).toBeNull();
+  });
+
+  it("refuses a set with no time, a time out of range, and a window, naming the cron to use", () => {
+    expect(() => readDaySet("every weekday", "every()")).toThrow(
+      'every() needs a time with "every weekday" — say "every weekday at 9am", or use cron: "0 9 * * 1-5"',
+    );
+    for (const phrase of [
+      "every weekday at 25:00",
+      "every weekday at 9:60",
+      "every weekday at 13pm",
+      "every weekday at 0am",
+      "every monday and friday from 1 dec 2026",
+    ]) {
+      expect(() => readDaySet(phrase, "every()")).toThrow(ConfigError);
+      expect(() => readDaySet(phrase, "every()")).toThrow(/as a time of day/);
+    }
   });
 });

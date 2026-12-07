@@ -7,6 +7,7 @@ import {
   looksLikeCron,
   parseDuration,
   parseWhen,
+  readDaySet,
   readRecurrence,
 } from "../shared/humanTime";
 import { addDefinedJob, splitDefinitionDefaults } from "./BunQueue";
@@ -326,8 +327,15 @@ export class JobBuilder<
    * .every("0 9 * * 1")                                // cron, by its shape
    * .every("every 2 weeks starting 1st december 2026") // with a start
    * .every("every day from 1 dec 2026 until 31 dec")   // with a window
-   * .every("every monday")                             // weekly, from monday
+   * .every("every monday")                             // weekly, from monday noon
+   * .every("every friday at 17:00")                    // weekly, from friday 17:00
+   * .every("every weekday at 8:30")                    // cron: "30 8 * * 1-5"
    * ```
+   *
+   * A set of days with a time ("every weekday at 8:30", "every weekend at
+   * 10am", "every mon, wed and fri at 7pm") is read as the cron expression
+   * that says it, so `tz()` keeps it on the wall clock; without a time, or
+   * with a window, it is refused, naming the cron expression to use.
    *
    * A phrase that names dates sets where the series starts and stops as well
    * as how often; `startingAt()`, `on()` and `endingAt()` still win over them,
@@ -356,6 +364,14 @@ export class JobBuilder<
 
     if (looksLikeCron(interval)) {
       return this.#setSchedule({ cron: interval });
+    }
+
+    // A set of days with a time is cron: "every weekday at 8:30" is
+    // "30 8 * * 1-5".
+    const days = readDaySet(interval, "every()");
+
+    if (days !== null) {
+      return this.#setSchedule({ cron: days });
     }
 
     // Read now, so a phrase that is not an interval fails at this call rather

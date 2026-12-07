@@ -168,9 +168,152 @@ const ADVERBS: Record<string, number> = {
   annually: 31_557_600_000,
 };
 
-/** A weekday on its own, which chrono reads as a date but means "weekly". */
-const WEEKDAY =
-  /^(?:on\s+)?(?:mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)s?$/i;
+/** One weekday's name, short or long, in a pattern. */
+const DAY_NAME =
+  "(?:mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)s?";
+
+/** A time of day in a phrase: "9", "9am", "8:30", "6:05 p.m.", "17:00", "noon", "midnight". */
+const TIME_TEXT =
+  "(?:\\d{1,2}(?::\\d{2})?\\s*(?:[ap]\\.?m\\.?)?|noon|midday|midnight)";
+
+/**
+ * A weekday, which chrono reads as a date but means "weekly": alone
+ * ("monday", which chrono puts at noon) or with a time ("monday at 9am",
+ * "friday 17:00"). Not with a date ("monday 1st december"), and not as one
+ * end of a range ("monday to friday"), which stay dates.
+ */
+const WEEKDAY = new RegExp(
+  `^(?:on\\s+)?${DAY_NAME}(?:(?:\\s*,\\s*|\\s+)(?:at\\s+)?${TIME_TEXT})?$`,
+  "i",
+);
+
+/**
+ * Whether a date chrono found means "weekly from here": a weekday, alone or
+ * with a time; or a range from one to a date ("sunday at noon until 31
+ * dec"), a window. A range between two weekdays ("monday to friday") is a
+ * stretch of days, not a recurrence, and stays refused.
+ */
+function weeklyFrom(result: DateParseResult): boolean {
+  const text = result.text.trim();
+
+  if (!result.end) {
+    return WEEKDAY.test(text);
+  }
+
+  const [head, tail] = text.split(/\s+(?:until|till|to|through|thru|-)\s+/i, 2);
+  return (
+    head !== undefined &&
+    tail !== undefined &&
+    WEEKDAY.test(head) &&
+    !WEEKDAY.test(tail)
+  );
+}
+
+/** Each weekday's number in cron's day-of-week field, by its first three letters. */
+const CRON_DAY: Record<string, number> = {
+  sun: 0,
+  mon: 1,
+  tue: 2,
+  wed: 3,
+  thu: 4,
+  fri: 5,
+  sat: 6,
+};
+
+/**
+ * A set of days that is not an interval: "weekday(s)", "weekend(s)", or two
+ * or more weekdays joined by commas, "&" or "and" — with what follows.
+ */
+const DAY_SET = new RegExp(
+  `^(?:(?:every|each)\\s+)?(?:on\\s+)?(weekdays?|weekends?|${DAY_NAME}(?:\\s*(?:,\\s*and|,|&|and)\\s*${DAY_NAME})+)(?![a-z])\\s*(\\S.*)?$`,
+  "i",
+);
+
+/** A time of day: "9", "9am", "8:30", "8:30 pm", "17:00", "noon", "midnight". */
+const TIME_OF_DAY =
+  /^(?:at\s+)?(?:(\d{1,2})(?::(\d{2}))?\s*([ap]\.?m\.?)?|(noon|midday|midnight))$/i;
+
+/**
+ * Reads a set of days with a time — "every weekday at 8:30", "every weekend
+ * at 10am", "every monday and thursday at 9" — as the cron expression that
+ * says it (`"30 8 * * 1-5"`), or `null` for any other phrase. Monday to
+ * Friday is not a fixed number of milliseconds, so these are cron; a single
+ * weekday ("every monday at 9am") is weekly, and is `readRecurrence`'s.
+ *
+ * A set with no time, a time it cannot read, or anything else after it
+ * (a start, an end) is refused, naming the cron expression to use instead.
+ */
+export function readDaySet(input: string, what: string): string | null {
+  const match = DAY_SET.exec(input.trim());
+
+  if (match === null) {
+    return null;
+  }
+
+  const [, days, rest = ""] = match as unknown as [
+    string,
+    string,
+    string | undefined,
+  ];
+  const lower = days.toLowerCase();
+  const field = lower.startsWith("weekday")
+    ? "1-5"
+    : lower.startsWith("weekend")
+      ? "0,6"
+      : [
+          ...new Set(
+            days
+              .split(/\s*(?:,\s*and|,|&|and)\s*/i)
+              .map((day) => CRON_DAY[day.slice(0, 3).toLowerCase()]!),
+          ),
+        ]
+          .sort((a, b) => a - b)
+          .join(",");
+  const time = TIME_OF_DAY.exec(rest.trim());
+  const at = time === null ? null : timeOfDay(time);
+
+  if (at === null) {
+    const example = `0 9 * * ${field}`;
+    throw new ConfigError(
+      rest.trim() === ""
+        ? `${what} needs a time with "${input}" — say "every ${days} at 9am", or use cron: "${example}"`
+        : `${what} could not read "${rest.trim()}" in "${input}" as a time of day — say "every ${days} at 9am", or use cron: "${example}" (with startAt and endAt for a window)`,
+      { input },
+    );
+  }
+
+  return `${at.minute} ${at.hour} * * ${field}`;
+}
+
+/** The hour and minute a {@link TIME_OF_DAY} match names, or `null` when they are out of range. */
+function timeOfDay(
+  match: RegExpExecArray,
+): { hour: number; minute: number } | null {
+  const [, hourText, minuteText, meridiem, word] = match;
+
+  if (word !== undefined) {
+    return { hour: word.toLowerCase() === "midnight" ? 0 : 12, minute: 0 };
+  }
+
+  let hour = Number(hourText);
+  const minute = minuteText === undefined ? 0 : Number(minuteText);
+
+  if (minute > 59) {
+    return null;
+  }
+
+  if (meridiem !== undefined) {
+    if (hour < 1 || hour > 12) {
+      return null;
+    }
+    const pm = meridiem.toLowerCase().startsWith("p");
+    hour = (hour % 12) + (pm ? 12 : 0);
+  } else if (hour > 23) {
+    return null;
+  }
+
+  return { hour, minute };
+}
 
 /** A phrase split into words, ignoring commas. */
 function words(text: string): string[] {
@@ -223,8 +366,17 @@ function intervalFromWords(phrase: string[]): number | null {
  * "every 2 days from 1 dec 2026 until 31 dec"     interval + start + end
  * "every 30 minutes between 1 jan and 2 jan"      interval + start + end
  * "every day at 9am"                              daily, from the next 9am
- * "every monday"                                  weekly, from the next monday
+ * "every monday at 9am", "every friday 17:00"     weekly, from that moment
+ * "every monday"                                  weekly, from the next monday at noon
  * ```
+ *
+ * A weekday with no time starts at **noon**: chrono's time for a day named
+ * without one (another `DateParser` answers its own). Say the time to start
+ * elsewhere: "every monday at 9am".
+ *
+ * A set of days is not an interval, so it is not read here: "every weekday
+ * at 8:30", "every weekend at 10am" and "every monday and thursday at 9" are
+ * cron expressions (`readDaySet`), which the callers try first.
  *
  * `chrono-node` cannot read recurrence — asked for "every 2 days", it answers
  * with the date two days from now. What it *is* good at is finding the dates in
@@ -280,7 +432,7 @@ export function readRecurrence(
     moments.push({
       start: result.start.date().getTime(),
       end: result.end ? result.end.date().getTime() : undefined,
-      weekday: WEEKDAY.test(result.text.trim()),
+      weekday: weeklyFrom(result),
     });
   }
 

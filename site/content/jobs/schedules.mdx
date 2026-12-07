@@ -75,6 +75,8 @@ After the third run the **series**, the list of runs one `repeat` describes, has
 
 An interval counts time, not the clock. `every: "1 day"` added at 14:07 runs at 14:07 each day, and moves by an hour when the clocks change for summer time. For "at nine every morning", use cron.
 
+`every` also reads a day and a time. `"every monday at 9am"` is an interval of a week from next Monday at 9:00, so it moves with summer time too. `"every monday"` alone starts at noon. A set of days, such as `"every weekday at 8:30"` or `"every mon, wed and fri at 7pm"`, is turned into cron (`30 8 * * 1-5`), so it stays at 8:30 in the time zone you choose. Reading days and times needs the `chrono-node` package, except for a set of days.
+
 ## At a time of day: cron
 
 Cron is a short code for a timetable, used by servers for fifty years. It has five fields, separated by spaces:

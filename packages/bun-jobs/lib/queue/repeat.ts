@@ -12,6 +12,7 @@ import {
   looksLikeCron,
   parseDuration,
   parseWhen,
+  readDaySet,
   readRecurrence,
 } from "../shared/humanTime";
 import { MAX_JOB_ID_LENGTH } from "./options";
@@ -223,17 +224,25 @@ export function resolveRepeat(
       every.trim().replace(/^(?:every|each)\s+/i, ""),
     );
 
+    // A set of days with a time ("every weekday at 8:30") is not an
+    // interval: it is read as the cron expression that says it.
+    const cron = looksLikeCron(every)
+      ? every
+      : duration === null
+        ? readDaySet(every, `${what}.every`)
+        : null;
+
     if (duration !== null) {
       resolved.every = duration;
-    } else if (looksLikeCron(every)) {
-      if (repeat.cron !== undefined && repeat.cron !== every) {
+    } else if (cron !== null) {
+      if (repeat.cron !== undefined && repeat.cron !== cron) {
         throw new ConfigError(
           `${what} was given two cron expressions, in cron and in every`,
           { cron: repeat.cron, every },
         );
       }
 
-      resolved.cron = every;
+      resolved.cron = cron;
     } else {
       const recurrence = readRecurrence(every, `${what}.every`, now, parser);
       resolved.every = recurrence.every;
