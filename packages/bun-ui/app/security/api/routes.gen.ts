@@ -4,7 +4,7 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: f1251ed2702a2f02
+ * typesHash: 2bc64eeaae9c6744
  *
  * Warnings:
  * - GET /agent/artefacts/:sha256: no response is declared; typed `{ 200: unknown }`
@@ -23,7 +23,7 @@ import type { RouteManifest } from "@kingsleyweb/bun-client";
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@kingsleyweb/bun-client/persist`).
  */
-export const typesHash = "f1251ed2702a2f02";
+export const typesHash = "2bc64eeaae9c6744";
 
 export interface Schema1 {
   id: string;
@@ -81,7 +81,7 @@ export interface Schema2 {
   name?: string;
 }
 
-/** A bun-security policy (control-plane.md §2): a scope's own is partial, layered over the scopes above it; nothing is required. The shape only: securityPolicySchema checks the rest. */
+/** A bun-security policy (see the bun-security README's The policy section): a scope's own is partial, layered over the scopes above it; nothing is required. The shape only: securityPolicySchema checks the rest. */
 export interface SecurityPolicy {
   /** the policy format version; default 1 */
   version?: 1;
@@ -93,13 +93,13 @@ export interface SecurityPolicy {
   public?: boolean;
   /** the whole policy's mode; default enforce */
   mode?: "enforce" | "dryRun" | "off";
-  /** how subjects are keyed (layers.md L2.3) */
+  /** how subjects are keyed (see the bun-security README's Who the client is section) */
   keys?: {
     /** an IPv6 client is keyed by this prefix; default 64 */
     ipv6Prefix?: number;
     [key: string]: unknown;
   };
-  /** the internal never-block list (layers.md L3.1): true (default), false, or narrowed to some of its ranges */
+  /** the internal never-block list (see the bun-security README's Lists section): true (default), false, or narrowed to some of its ranges */
   internal?:
     | boolean
     | {
@@ -107,7 +107,7 @@ export interface SecurityPolicy {
         ranges?: string[];
         [key: string]: unknown;
       };
-  /** allow and deny entries (layers.md L3), keyed by `id` or their subject */
+  /** allow and deny entries (see the bun-security README's Lists section), keyed by `id` or their subject */
   lists?: {
     /** a stable id, unique in the policy; default its subject */
     id?: string;
@@ -147,7 +147,7 @@ export interface SecurityPolicy {
     code?: string;
     [key: string]: unknown;
   }[];
-  /** sibling services allowed to call under their own identity (layers.md L2.4) */
+  /** sibling services allowed to call under their own identity (see the bun-security README's Who the client is section) */
   serviceIdentity?: {
     /** the header carrying a token; default "x-service-token" */
     header?: string;
@@ -167,7 +167,7 @@ export interface SecurityPolicy {
     }[];
     [key: string]: unknown;
   };
-  /** the trust-misconfiguration check (layers.md L2.5); false for none */
+  /** the trust-misconfiguration check (see the bun-security README's Who the client is section); false for none */
   trustCheck?:
     | {
         /** the share of a minute's requests that marks it suspicious; default 0.5 */
@@ -188,7 +188,7 @@ export interface SecurityPolicy {
         [key: string]: unknown;
       }
     | false;
-  /** connection and in-flight limits (layers.md L1); false for none */
+  /** connection and in-flight limits (see the bun-security README's Connection limits and outcomes section); false for none */
   concurrency?:
     | {
         /** in-flight requests per client address; default 64 */
@@ -211,7 +211,7 @@ export interface SecurityPolicy {
         [key: string]: unknown;
       }
     | false;
-  /** rate limits (layers.md L9), keyed by `id` */
+  /** rate limits (see the bun-security README's Rate limits section), keyed by `id` */
   limits?: {
     /** a stable id, unique in its list: letters, digits, _, . and -, starting with a letter or digit, at most 64 */
     id?: string;
@@ -282,7 +282,7 @@ export interface SecurityPolicy {
     apiKeyPlan?: string;
     [key: string]: unknown;
   }[];
-  /** counted rules (layers.md §0.2), keyed by `id` */
+  /** counted rules (see the bun-security README's Counted rules section), keyed by `id` */
   countedRules?: {
     /** a stable id, unique in its list: letters, digits, _, . and -, starting with a letter or digit, at most 64 */
     id?: string;
@@ -363,7 +363,7 @@ export interface SecurityPolicy {
     profile?: string;
     [key: string]: unknown;
   }[];
-  /** bans (layers.md L4) */
+  /** bans (see the bun-security README's Bans section) */
   bans?: {
     /** the problem code of a ban's refusal; default "banned" */
     code?: string;
@@ -375,7 +375,7 @@ export interface SecurityPolicy {
     mode?: "enforce" | "dryRun" | "off";
     [key: string]: unknown;
   };
-  /** the offence ladder (layers.md §0.2); false for none */
+  /** the offence ladder (see the bun-security README's Bans section, The offence score and the ladder); false for none */
   ladder?:
     | {
         /** how fast a score decays */
@@ -450,7 +450,7 @@ export interface SecurityPolicy {
         [key: string]: unknown;
       }
     | false;
-  /** request shape (layers.md L6); false for none */
+  /** request shape (see the bun-security README's Request shape section); false for none */
   shape?:
     | {
         /** paths compare case-sensitively; default false */
@@ -492,7 +492,7 @@ export interface SecurityPolicy {
         [key: string]: unknown;
       }
     | false;
-  /** deception (layers.md L8) */
+  /** deception (see the bun-security README's Deception section) */
   deception?: {
     /** honeypot routes: true for the defaults, false, or settings */
     honeypots?:
@@ -522,13 +522,13 @@ export interface SecurityPolicy {
     }[];
     [key: string]: unknown;
   };
-  /** request rules (layers.md L7) */
+  /** request rules (see the bun-security README's Request rules section) */
   requestRules?: {
     /** the rules, keyed by `id` */
     rules?: {
       /** a stable id, unique in its list: letters, digits, _, . and -, starting with a letter or digit, at most 64 */
       id?: string;
-      /** the condition: a matcher, or all / any / not of conditions (layers.md L7; checked by the validator) */
+      /** the condition: a matcher, or all / any / not of conditions (see the bun-security README's Request rules section; checked by the validator) */
       when?: Record<string, unknown>;
       /** what a match does (block, challenge, tag, log, ban, drop, delay) */
       action?: string;
@@ -574,7 +574,7 @@ export interface SecurityPolicy {
     maxRegexInput?: number;
     [key: string]: unknown;
   };
-  /** where counters live (topologies.md §3.2) */
+  /** where counters live (see the bun-security README's Shared state across processes section) */
   state?: {
     /** the default for limits */
     mode?: "local" | "shared" | "hybrid";
@@ -586,7 +586,7 @@ export interface SecurityPolicy {
     scope?: "shared" | "service";
     [key: string]: unknown;
   };
-  /** WebSocket message limits (layers.md L1) */
+  /** WebSocket message limits (see the bun-security README's WebSocket message limits section) */
   messages?: {
     /** messages per connection, or false for none */
     perConnection?:
@@ -699,7 +699,7 @@ export interface SecurityPolicy {
     mode?: "enforce" | "dryRun" | "off";
     [key: string]: unknown;
   };
-  /** bot signals (layers.md L10) */
+  /** bot signals (see the bun-security README's Challenges section) */
   botSignals?: {
     /** its mode */
     mode?: "enforce" | "dryRun";
@@ -712,7 +712,7 @@ export interface SecurityPolicy {
     /** an intel class's weight, 0 to 100 */
     classes?: Record<string, number>;
   };
-  /** the verified-crawler allowance (layers.md L3.2) */
+  /** the verified-crawler allowance (see the bun-security README's Verified crawlers section) */
   crawlers?: {
     /** enforce applies it; dryRun records what it would have done; off skips it */
     mode?: "enforce" | "dryRun" | "off";
@@ -762,7 +762,7 @@ export interface SecurityPolicy {
       rdns?: string[];
     }[];
   };
-  /** API-key anomalies (layers.md L12) */
+  /** API-key anomalies (see the bun-security README's API keys section) */
   apiKeys?: {
     /** a key used from a new autonomous system */
     newAsn?:
@@ -831,7 +831,7 @@ export interface SecurityPolicy {
   };
   /** presets switched: true (as it ships), "enforce", or false (off) */
   presets?: Record<string, unknown>;
-  /** the sensitive endpoints' profiles (layers.md L11) */
+  /** the sensitive endpoints' profiles (see the bun-security README's Sensitive endpoints section) */
   profiles?: {
     /** the login profile's account defences */
     login?:
@@ -1024,7 +1024,7 @@ export interface SecurityPolicy {
       | false;
     [key: string]: unknown;
   };
-  /** identifier checks (layers.md L11.7) */
+  /** identifier checks (see the bun-security README's Sensitive endpoints section) */
   identifiers?: {
     /** the patterns, keyed by `id` */
     patterns?: {
@@ -5042,7 +5042,7 @@ export interface Routes {
           /** global, group:<id> or service:<id> */
           scope: string;
           severity: "info" | "warning" | "critical";
-          /** what the rule watches: threshold, rate, baseline, sustained, banStorm, agentSilent or agentWarning (README §9.3) */
+          /** what the rule watches: threshold, rate, baseline, sustained, banStorm, agentSilent or agentWarning (see the bun-security README's Alerts section) */
           condition: Record<string, unknown>;
           channels: Schema12[];
           enabled: boolean;
@@ -5230,7 +5230,7 @@ export interface Routes {
         /** global, group:<id> or service:<id> */
         scope: string;
         severity: "info" | "warning" | "critical";
-        /** what the rule watches: threshold, rate, baseline, sustained, banStorm, agentSilent or agentWarning (README §9.3) */
+        /** what the rule watches: threshold, rate, baseline, sustained, banStorm, agentSilent or agentWarning (see the bun-security README's Alerts section) */
         condition: Record<string, unknown>;
         channels: Schema12[];
         enabled: boolean;
@@ -5452,7 +5452,7 @@ export interface Routes {
       /** global, group:<id> or service:<id> */
       scope: string;
       severity: "info" | "warning" | "critical";
-      /** what the rule watches: threshold, rate, baseline, sustained, banStorm, agentSilent or agentWarning (README §9.3) */
+      /** what the rule watches: threshold, rate, baseline, sustained, banStorm, agentSilent or agentWarning (see the bun-security README's Alerts section) */
       condition: Record<string, unknown>;
       channels: string[];
       enabled?: boolean;
@@ -5465,7 +5465,7 @@ export interface Routes {
         /** global, group:<id> or service:<id> */
         scope: string;
         severity: "info" | "warning" | "critical";
-        /** what the rule watches: threshold, rate, baseline, sustained, banStorm, agentSilent or agentWarning (README §9.3) */
+        /** what the rule watches: threshold, rate, baseline, sustained, banStorm, agentSilent or agentWarning (see the bun-security README's Alerts section) */
         condition: Record<string, unknown>;
         channels: Schema12[];
         enabled: boolean;
@@ -5477,7 +5477,7 @@ export interface Routes {
         /** global, group:<id> or service:<id> */
         scope: string;
         severity: "info" | "warning" | "critical";
-        /** what the rule watches: threshold, rate, baseline, sustained, banStorm, agentSilent or agentWarning (README §9.3) */
+        /** what the rule watches: threshold, rate, baseline, sustained, banStorm, agentSilent or agentWarning (see the bun-security README's Alerts section) */
         condition: Record<string, unknown>;
         channels: Schema12[];
         enabled: boolean;
@@ -7158,7 +7158,7 @@ export interface Routes {
       to: number;
       /** the tier read (default by the range) */
       tier?: "minute" | "hour" | "day";
-      /** one point per service as well (PR-AN; at most 1,000 services) */
+      /** one point per service as well (at most 1,000 services) */
       groupBy?: "service";
       action?: Schema15;
       route?: Schema15;
@@ -17090,7 +17090,7 @@ export interface Routes {
       };
     };
   };
-  /** Publishes an older version's content again, as a new version (control-plane.md §3.3) */
+  /** Publishes an older version's content again, as a new version, with a publish's checks: the permission, the step-up and any approval */
   "POST /policies/:scope/rollback": {
     operationId: "postPoliciesByScopeRollback";
     params: {
