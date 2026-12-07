@@ -677,7 +677,7 @@ export async function runSecurityStoreConformance(
       });
     });
 
-    describe("signed bundles (storage.md §3.1)", () => {
+    describe("signed bundles", () => {
       test("stored by compare-and-set on the version, each higher than the last", async () => {
         await withStore(factory, async (store) => {
           expect(await store.getBundle("svc")).toBeUndefined();
@@ -760,7 +760,7 @@ export async function runSecurityStoreConformance(
       });
     });
 
-    describe("bans (storage.md §3.1)", () => {
+    describe("bans", () => {
       test("writes one record per scope and subject, merging an active one", async () => {
         await withStore(factory, async (store) => {
           const later = Date.now() + 3_600_000;
@@ -1278,7 +1278,7 @@ export async function runSecurityStoreConformance(
       });
     });
 
-    describe("the audit chain (control-plane.md §6)", () => {
+    describe("the audit chain", () => {
       test("appends only on the head named, numbered without holes, the head kept", async () => {
         await withStore(factory, async (store) => {
           expect(await store.getAuditHead()).toBeNull();

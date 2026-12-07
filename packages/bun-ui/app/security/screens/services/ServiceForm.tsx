@@ -328,7 +328,7 @@ function ServiceFormView({
             </Field>
             <Field
               label="Topology"
-              hint="a: one process; b: several processes, one store; c: several hosts with agents (topologies.md)."
+              hint="a: one process; b: several processes sharing one store; c: several hosts, each with an agent."
             >
               <Select
                 alwaysSet

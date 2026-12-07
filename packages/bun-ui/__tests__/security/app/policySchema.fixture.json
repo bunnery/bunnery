@@ -1,6 +1,6 @@
 {
   "title": "SecurityPolicy",
-  "description": "A bun-security policy (control-plane.md §2): a scope's own is partial, layered over the scopes above it; nothing is required. The shape only: securityPolicySchema checks the rest.",
+  "description": "A bun-security policy (see the bun-security README's The policy section): a scope's own is partial, layered over the scopes above it; nothing is required. The shape only: securityPolicySchema checks the rest.",
   "type": "object",
   "properties": {
     "version": {
@@ -25,7 +25,7 @@
     },
     "keys": {
       "type": "object",
-      "description": "how subjects are keyed (layers.md L2.3)",
+      "description": "how subjects are keyed (see the bun-security README's Who the client is section)",
       "properties": {
         "ipv6Prefix": {
           "type": "integer",
@@ -40,7 +40,7 @@
       "additionalProperties": false
     },
     "internal": {
-      "description": "the internal never-block list (layers.md L3.1): true (default), false, or narrowed to some of its ranges",
+      "description": "the internal never-block list (see the bun-security README's Lists section): true (default), false, or narrowed to some of its ranges",
       "anyOf": [
         {
           "type": "boolean"
@@ -67,10 +67,10 @@
     },
     "lists": {
       "type": "array",
-      "description": "allow and deny entries (layers.md L3), keyed by `id` or their subject",
+      "description": "allow and deny entries (see the bun-security README's Lists section), keyed by `id` or their subject",
       "items": {
         "type": "object",
-        "description": "an allow or deny entry (layers.md L3): exactly one subject and an action",
+        "description": "an allow or deny entry (see the bun-security README's Lists section): exactly one subject and an action",
         "properties": {
           "id": {
             "type": "string",
@@ -162,7 +162,7 @@
     },
     "serviceIdentity": {
       "type": "object",
-      "description": "sibling services allowed to call under their own identity (layers.md L2.4)",
+      "description": "sibling services allowed to call under their own identity (see the bun-security README's Who the client is section)",
       "properties": {
         "header": {
           "type": "string",
@@ -228,11 +228,11 @@
       "additionalProperties": false
     },
     "trustCheck": {
-      "description": "the trust-misconfiguration check (layers.md L2.5); false for none",
+      "description": "the trust-misconfiguration check (see the bun-security README's Who the client is section); false for none",
       "anyOf": [
         {
           "type": "object",
-          "description": "the trust-misconfiguration check (layers.md L2.5); false for none",
+          "description": "the trust-misconfiguration check (see the bun-security README's Who the client is section); false for none",
           "properties": {
             "threshold": {
               "type": "number",
@@ -297,11 +297,11 @@
       ]
     },
     "concurrency": {
-      "description": "connection and in-flight limits (layers.md L1); false for none",
+      "description": "connection and in-flight limits (see the bun-security README's Connection limits and outcomes section); false for none",
       "anyOf": [
         {
           "type": "object",
-          "description": "connection and in-flight limits (layers.md L1); false for none",
+          "description": "connection and in-flight limits (see the bun-security README's Connection limits and outcomes section); false for none",
           "properties": {
             "perIp": {
               "description": "in-flight requests per client address; default 64",
@@ -386,10 +386,10 @@
     },
     "limits": {
       "type": "array",
-      "description": "rate limits (layers.md L9), keyed by `id`",
+      "description": "rate limits (see the bun-security README's Rate limits section), keyed by `id`",
       "items": {
         "type": "object",
-        "description": "a rate limit (layers.md L9): at most `limit` requests per `window` for one key; past it, 429",
+        "description": "a rate limit (see the bun-security README's Rate limits section): at most `limit` requests per `window` for one key; past it, 429",
         "properties": {
           "id": {
             "type": "string",
@@ -549,10 +549,10 @@
     },
     "countedRules": {
       "type": "array",
-      "description": "counted rules (layers.md §0.2), keyed by `id`",
+      "description": "counted rules (see the bun-security README's Counted rules section), keyed by `id`",
       "items": {
         "type": "object",
-        "description": "a counted rule (layers.md §0.2): `threshold` occurrences of `event` in `window` → `action`",
+        "description": "a counted rule (see the bun-security README's Counted rules section): `threshold` occurrences of `event` in `window` → `action`",
         "properties": {
           "id": {
             "type": "string",
@@ -757,7 +757,7 @@
     },
     "bans": {
       "type": "object",
-      "description": "bans (layers.md L4)",
+      "description": "bans (see the bun-security README's Bans section)",
       "properties": {
         "code": {
           "type": "string",
@@ -783,11 +783,11 @@
       "additionalProperties": false
     },
     "ladder": {
-      "description": "the offence ladder (layers.md §0.2); false for none",
+      "description": "the offence ladder (see the bun-security README's Bans section, The offence score and the ladder); false for none",
       "anyOf": [
         {
           "type": "object",
-          "description": "the offence ladder (layers.md §0.2); false for none",
+          "description": "the offence ladder (see the bun-security README's Bans section, The offence score and the ladder); false for none",
           "properties": {
             "halfLife": {
               "description": "how fast a score decays",
@@ -1041,11 +1041,11 @@
       ]
     },
     "shape": {
-      "description": "request shape (layers.md L6); false for none",
+      "description": "request shape (see the bun-security README's Request shape section); false for none",
       "anyOf": [
         {
           "type": "object",
-          "description": "request shape (layers.md L6); false for none",
+          "description": "request shape (see the bun-security README's Request shape section); false for none",
           "properties": {
             "caseSensitive": {
               "type": "boolean",
@@ -1175,7 +1175,7 @@
     },
     "deception": {
       "type": "object",
-      "description": "deception (layers.md L8)",
+      "description": "deception (see the bun-security README's Deception section)",
       "properties": {
         "honeypots": {
           "description": "honeypot routes: true for the defaults, false, or settings",
@@ -1255,7 +1255,7 @@
     },
     "requestRules": {
       "type": "object",
-      "description": "request rules (layers.md L7)",
+      "description": "request rules (see the bun-security README's Request rules section)",
       "properties": {
         "rules": {
           "type": "array",
@@ -1271,7 +1271,7 @@
               },
               "when": {
                 "type": "object",
-                "description": "the condition: a matcher, or all / any / not of conditions (layers.md L7; checked by the validator)"
+                "description": "the condition: a matcher, or all / any / not of conditions (see the bun-security README's Request rules section; checked by the validator)"
               },
               "action": {
                 "type": "string",
@@ -1407,7 +1407,7 @@
     },
     "state": {
       "type": "object",
-      "description": "where counters live (topologies.md §3.2)",
+      "description": "where counters live (see the bun-security README's Shared state across processes section)",
       "properties": {
         "mode": {
           "enum": ["local", "shared", "hybrid"],
@@ -1434,7 +1434,7 @@
     },
     "messages": {
       "type": "object",
-      "description": "WebSocket message limits (layers.md L1)",
+      "description": "WebSocket message limits (see the bun-security README's WebSocket message limits section)",
       "properties": {
         "perConnection": {
           "description": "messages per connection, or false for none",
@@ -1559,7 +1559,7 @@
           "description": "message limits, as rate limits",
           "items": {
             "type": "object",
-            "description": "a rate limit (layers.md L9): at most `limit` requests per `window` for one key; past it, 429",
+            "description": "a rate limit (see the bun-security README's Rate limits section): at most `limit` requests per `window` for one key; past it, 429",
             "properties": {
               "id": {
                 "type": "string",
@@ -1729,7 +1729,7 @@
     },
     "botSignals": {
       "type": "object",
-      "description": "bot signals (layers.md L10)",
+      "description": "bot signals (see the bun-security README's Challenges section)",
       "properties": {
         "mode": {
           "enum": ["enforce", "dryRun"],
@@ -1769,7 +1769,7 @@
     },
     "crawlers": {
       "type": "object",
-      "description": "the verified-crawler allowance (layers.md L3.2)",
+      "description": "the verified-crawler allowance (see the bun-security README's Verified crawlers section)",
       "properties": {
         "mode": {
           "enum": ["enforce", "dryRun", "off"],
@@ -1906,7 +1906,7 @@
     },
     "apiKeys": {
       "type": "object",
-      "description": "API-key anomalies (layers.md L12)",
+      "description": "API-key anomalies (see the bun-security README's API keys section)",
       "properties": {
         "newAsn": {
           "description": "a key used from a new autonomous system",
@@ -2172,7 +2172,7 @@
     },
     "profiles": {
       "type": "object",
-      "description": "the sensitive endpoints' profiles (layers.md L11)",
+      "description": "the sensitive endpoints' profiles (see the bun-security README's Sensitive endpoints section)",
       "properties": {
         "login": {
           "description": "the login profile's account defences",
@@ -2810,7 +2810,7 @@
     },
     "identifiers": {
       "type": "object",
-      "description": "identifier checks (layers.md L11.7)",
+      "description": "identifier checks (see the bun-security README's Sensitive endpoints section)",
       "properties": {
         "patterns": {
           "type": "array",

@@ -11,8 +11,9 @@ answers the questions every driver otherwise answers again, slightly
 differently each time: which placeholder, which JSON type, how to upsert,
 whether `CREATE INDEX` takes `IF NOT EXISTS`, which index a sync may drop.
 
-The code comes from bun-jobs' SQL driver and bun-cache's connection helpers
-([bun-security plan, storage.md §4](../../docs/plans/bun-security/storage.md)).
+The code comes from bun-jobs' SQL driver and bun-cache's connection helpers,
+gathered here so that they and bun-security's SQL stores share one
+implementation.
 bun-jobs and bun-cache run on it. bun-jobs' dialect is bun-sql's plus the job
 queue's claim members, and bun-cache uses its connection helpers and its
 schema sync; each throws its own error class through the `configError` seam.
