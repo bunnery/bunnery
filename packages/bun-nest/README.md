@@ -4662,7 +4662,7 @@ itself is in the package root and never reaches bun-cache.
 
 `@kingsleyweb/bun-nest/security` puts
 [`@kingsleyweb/bun-security`](../bun-security/README.md) on a Nest
-application served by `BunHttpAdapter` (bun-security plan §3.5).
+application served by `BunHttpAdapter`.
 bun-security is an optional peer: install it to use this subpath.
 
 ```ts
@@ -4758,7 +4758,7 @@ parsing, outside Nest's exception zone).
 `@kingsleyweb/bun-nest/auth` puts an app's own
 [better-auth](https://www.better-auth.com) instance on a Nest application
 served by `BunHttpAdapter`, through
-[`@kingsleyweb/bun-auth`](../bun-auth/README.md) (bun-auth plan §6).
+[`@kingsleyweb/bun-auth`](../bun-auth/README.md).
 bun-auth is an optional peer, and better-auth the app's own: install both to
 use this subpath. An app that type-checks its dependencies
 (`skipLibCheck: false`) adds `"DOM"` to its `lib`, because better-auth's

@@ -6,7 +6,7 @@
 guards routes with it.
 
 It does not do authentication: better-auth does. What bun-auth adds is the
-fitting ([plan](../../docs/plans/bun-auth/README.md)):
+fitting between better-auth and bun-node:
 
 - **the body as received.** bun-common reads a request's body before the
   first handler, so handing better-auth `req.request` fails with `Body
@@ -126,7 +126,7 @@ once each at mount, when they are missing:
   its header a client sent and sets it to `req.clientAddress`, the client
   bun-common resolved through `trustProxy`. With the header named there,
   better-auth's limiter and the session's `ipAddress` use it. Measured on
-  better-auth 1.7.27 (the plan's evidence E15): six wrong sign-ins from one
+  better-auth 1.7.27, and checked by bun-auth's tests: six wrong sign-ins from one
   client, each with a new `X-Forwarded-For`, were limited after the third
   with the header named, and never without it.
 
@@ -196,7 +196,8 @@ admin plugin, `user.role`. `AuthRequest<typeof auth>` is a `BunRequest` with
 `session` and `user` typed from the instance; both are optional, so a route
 handler can declare its request as one. Narrowing a handler's request
 automatically after `requireSession` needs a change to bun-common's typed
-overloads, planned separately (plan Q8).
+overloads, which has not been made: until then, declare the handler's request
+as `AuthRequest<typeof auth>`.
 
 ## A plain Bun.serve
 
@@ -220,8 +221,7 @@ with `trustProxy` there instead. An error better-auth throws rejects, for
 
 `bunSqlAdapter` is better-auth's database adapter on
 [bun-sql](../bun-sql/README.md): Postgres, MySQL, MariaDB and SQLite through
-Bun's own `SQL` client, with no driver to install
-([sub-plan](../../docs/plans/bun-auth/sql-adapter.md)).
+Bun's own `SQL` client, with no driver to install.
 
 ```ts
 import { betterAuth } from "better-auth";
@@ -808,8 +808,10 @@ limiter off.
 
 better-auth's telemetry (`@better-auth/telemetry`, a hard dependency of
 better-auth) is off by default, and even enabled sends nothing until
-`BETTER_AUTH_TELEMETRY_ENDPOINT` is set (the plan's evidence E2). bun-auth
-changes nothing there.
+`BETTER_AUTH_TELEMETRY_ENDPOINT` is set. It is enabled only by
+`telemetry: { enabled: true }` or `BETTER_AUTH_TELEMETRY=1`, never under a test
+runner, and its endpoint is empty by default (measured on better-auth 1.7).
+bun-auth changes nothing there.
 
 ## Testing
 
