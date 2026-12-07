@@ -152,7 +152,7 @@ const PROFILE = str(
 
 /** One rate limit (layers.md L9). */
 const LIMIT = closed(
-  "a rate limit (layers.md L9): at most `limit` requests per `window` for one key; past it, 429",
+  "a rate limit (see the bun-security README's Rate limits section): at most `limit` requests per `window` for one key; past it, 429",
   {
     id: RULE_ID,
     limit: int(
@@ -200,7 +200,7 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
   $schema: "https://json-schema.org/draft/2020-12/schema",
   title: "SecurityPolicy",
   description:
-    "A bun-security policy (control-plane.md §2): a scope's own is partial, layered over the scopes above it; nothing is required. The shape only: securityPolicySchema checks the rest.",
+    "A bun-security policy (see the bun-security README's The policy section): a scope's own is partial, layered over the scopes above it; nothing is required. The shape only: securityPolicySchema checks the rest.",
   type: "object",
   properties: {
     version: oneOf([1], "the policy format version; default 1"),
@@ -210,16 +210,19 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
       "a public service: the trust check warns when its clients resolve inside",
     ),
     mode: { ...MODE, description: "the whole policy's mode; default enforce" },
-    keys: closed("how subjects are keyed (layers.md L2.3)", {
-      ipv6Prefix: int(
-        "an IPv6 client is keyed by this prefix; default 64",
-        32,
-        128,
-      ),
-    }),
+    keys: closed(
+      "how subjects are keyed (see the bun-security README's Who the client is section)",
+      {
+        ipv6Prefix: int(
+          "an IPv6 client is keyed by this prefix; default 64",
+          32,
+          128,
+        ),
+      },
+    ),
     internal: {
       description:
-        "the internal never-block list (layers.md L3.1): true (default), false, or narrowed to some of its ranges",
+        "the internal never-block list (see the bun-security README's Lists section): true (default), false, or narrowed to some of its ranges",
       anyOf: [
         { type: "boolean" },
         closed("the internal list narrowed", {
@@ -232,10 +235,10 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
     },
     lists: list(
       ref("PolicyListEntry"),
-      "allow and deny entries (layers.md L3), keyed by `id` or their subject",
+      "allow and deny entries (see the bun-security README's Lists section), keyed by `id` or their subject",
     ),
     serviceIdentity: closed(
-      "sibling services allowed to call under their own identity (layers.md L2.4)",
+      "sibling services allowed to call under their own identity (see the bun-security README's Who the client is section)",
       {
         header: str('the header carrying a token; default "x-service-token"'),
         clientIpHeader: str(
@@ -272,7 +275,7 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
     ),
     trustCheck: orFalse(
       closed(
-        "the trust-misconfiguration check (layers.md L2.5); false for none",
+        "the trust-misconfiguration check (see the bun-security README's Who the client is section); false for none",
         {
           threshold: num(
             "the share of a minute's requests that marks it suspicious; default 0.5",
@@ -291,29 +294,32 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
       ),
     ),
     concurrency: orFalse(
-      closed("connection and in-flight limits (layers.md L1); false for none", {
-        perIp: {
-          description: "in-flight requests per client address; default 64",
-          anyOf: [int("a count", 1), { const: false }],
+      closed(
+        "connection and in-flight limits (see the bun-security README's Connection limits and outcomes section); false for none",
+        {
+          perIp: {
+            description: "in-flight requests per client address; default 64",
+            anyOf: [int("a count", 1), { const: false }],
+          },
+          total: {
+            description: "in-flight requests in all; none by default",
+            anyOf: [int("a count", 1), { const: false }],
+          },
+          releaseAfter: {
+            ...DURATION,
+            description: "a slot held longer is released",
+          },
+          mode: MODE,
         },
-        total: {
-          description: "in-flight requests in all; none by default",
-          anyOf: [int("a count", 1), { const: false }],
-        },
-        releaseAfter: {
-          ...DURATION,
-          description: "a slot held longer is released",
-        },
-        mode: MODE,
-      }),
+      ),
     ),
     limits: list(
       ref("PolicyLimit"),
-      "rate limits (layers.md L9), keyed by `id`",
+      "rate limits (see the bun-security README's Rate limits section), keyed by `id`",
     ),
     countedRules: list(
       closed(
-        "a counted rule (layers.md §0.2): `threshold` occurrences of `event` in `window` → `action`",
+        "a counted rule (see the bun-security README's Counted rules section): `threshold` occurrences of `event` in `window` → `action`",
         {
           id: RULE_ID,
           event: str(
@@ -357,181 +363,205 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
           profile: PROFILE,
         },
       ),
-      "counted rules (layers.md §0.2), keyed by `id`",
+      "counted rules (see the bun-security README's Counted rules section), keyed by `id`",
     ),
-    bans: closed("bans (layers.md L4)", {
+    bans: closed("bans (see the bun-security README's Bans section)", {
       code: str('the problem code of a ban\'s refusal; default "banned"'),
       retryAfter: bool("answer Retry-After with a ban's end; default true"),
       maxActive: int("the most bans held; default 100,000", 1),
       mode: MODE,
     }),
     ladder: orFalse(
-      closed("the offence ladder (layers.md §0.2); false for none", {
-        halfLife: { ...DURATION, description: "how fast a score decays" },
-        steps: list(
-          closed("a step: at `score`, a challenge or a ban", {
-            score: num("the score that reaches it", 0),
-            action: oneOf(["challenge", "ban"], "what it does"),
-            duration: { ...DURATION, description: "a ban's length" },
-          }),
-          "the steps, by score",
-        ),
-        base: { ...DURATION, description: "the first escalating ban's length" },
-        factor: num("each later ban's multiplier", 1),
-        maxBan: { ...DURATION, description: "the longest ban" },
-        memory: { ...DURATION, description: "how long earlier bans count" },
-        weights: {
-          type: "object",
-          description: "offence weights by source",
-          additionalProperties: { type: "number", minimum: 0 },
+      closed(
+        "the offence ladder (see the bun-security README's Bans section, The offence score and the ladder); false for none",
+        {
+          halfLife: { ...DURATION, description: "how fast a score decays" },
+          steps: list(
+            closed("a step: at `score`, a challenge or a ban", {
+              score: num("the score that reaches it", 0),
+              action: oneOf(["challenge", "ban"], "what it does"),
+              duration: { ...DURATION, description: "a ban's length" },
+            }),
+            "the steps, by score",
+          ),
+          base: {
+            ...DURATION,
+            description: "the first escalating ban's length",
+          },
+          factor: num("each later ban's multiplier", 1),
+          maxBan: { ...DURATION, description: "the longest ban" },
+          memory: { ...DURATION, description: "how long earlier bans count" },
+          weights: {
+            type: "object",
+            description: "offence weights by source",
+            additionalProperties: { type: "number", minimum: 0 },
+          },
+          mode: MODE,
         },
-        mode: MODE,
-      }),
+      ),
     ),
     shape: orFalse(
-      closed("request shape (layers.md L6); false for none", {
-        caseSensitive: bool("paths compare case-sensitively; default false"),
-        maxPathBytes: int("the longest path, bytes", 1),
-        maxQueryBytes: int("the longest query, bytes", 1),
-        maxQueryParams: int("the most query parameters", 1),
-        maxQueryDepth: int("the deepest query nesting", 1),
-        maxHeaders: int("the most headers", 1),
-        maxHeaderBytes: int("the largest header block, bytes", 1),
-        methods: list(
-          str("a method", { pattern: "^[A-Z][A-Z0-9-]{0,31}$" }),
-          "the methods allowed",
-        ),
-        hosts: list(str("a host, with an optional port"), "the hosts allowed"),
-        headerLimits: {
-          type: "object",
-          description: "the longest value per header name, bytes",
-          additionalProperties: { type: "integer", minimum: 1 },
-        },
-        maxBodySize: {
-          description: "the largest body, bytes, or false for no limit",
-          anyOf: [int("bytes", 0), { const: false }],
-        },
-        routes: list(
-          closed("a per-route shape", {
-            routes: list(str("a route"), "the routes it applies to"),
-            maxBodySize: int("the largest body, bytes", 0),
-            contentTypes: list(
-              str("a media type (`application/json`, `image/*`)"),
-              "the content types allowed",
-            ),
-            allowEncodedSlash: bool("accept %2F in the path; default false"),
-          }),
-          "per-route shapes",
-        ),
-        mode: MODE,
-      }),
-    ),
-    deception: closed("deception (layers.md L8)", {
-      honeypots: {
-        description:
-          "honeypot routes: true for the defaults, false, or settings",
-        anyOf: [
-          { type: "boolean" },
-          closed("honeypot settings", {
-            paths: list(str("a path, a limit's route grammar"), "the paths"),
-            answer: oneOf(["pass", "not-found"], "how a hit is answered"),
-            mode: MODE,
-          }),
-        ],
-      },
-      canaries: list(
-        closed(
-          "a canary credential: a user or an API key no one should use (keyed by the control plane)",
-          {
-            id: str("its id"),
-            user: str("a user id (keyed on save)"),
-            apiKey: str("an API key id (keyed on save)"),
-            userHash: str("a user's key, 32 hex", {
-              pattern: "^[0-9a-f]{32}$",
-            }),
-            apiKeyHash: str("an API key's key, 32 hex", {
-              pattern: "^[0-9a-f]{32}$",
-            }),
-          },
-        ),
-        "canary credentials, keyed by `id`",
-      ),
-    }),
-    requestRules: closed("request rules (layers.md L7)", {
-      rules: list(
-        closed("a request rule", {
-          id: RULE_ID,
-          when: {
+      closed(
+        "request shape (see the bun-security README's Request shape section); false for none",
+        {
+          caseSensitive: bool("paths compare case-sensitively; default false"),
+          maxPathBytes: int("the longest path, bytes", 1),
+          maxQueryBytes: int("the longest query, bytes", 1),
+          maxQueryParams: int("the most query parameters", 1),
+          maxQueryDepth: int("the deepest query nesting", 1),
+          maxHeaders: int("the most headers", 1),
+          maxHeaderBytes: int("the largest header block, bytes", 1),
+          methods: list(
+            str("a method", { pattern: "^[A-Z][A-Z0-9-]{0,31}$" }),
+            "the methods allowed",
+          ),
+          hosts: list(
+            str("a host, with an optional port"),
+            "the hosts allowed",
+          ),
+          headerLimits: {
             type: "object",
-            description:
-              "the condition: a matcher, or all / any / not of conditions (layers.md L7; checked by the validator)",
+            description: "the longest value per header name, bytes",
+            additionalProperties: { type: "integer", minimum: 1 },
           },
-          action: str(
-            "what a match does (block, challenge, tag, log, ban, drop, delay)",
+          maxBodySize: {
+            description: "the largest body, bytes, or false for no limit",
+            anyOf: [int("bytes", 0), { const: false }],
+          },
+          routes: list(
+            closed("a per-route shape", {
+              routes: list(str("a route"), "the routes it applies to"),
+              maxBodySize: int("the largest body, bytes", 0),
+              contentTypes: list(
+                str("a media type (`application/json`, `image/*`)"),
+                "the content types allowed",
+              ),
+              allowEncodedSlash: bool("accept %2F in the path; default false"),
+            }),
+            "per-route shapes",
           ),
-          weight: num("the offence weight a match adds", 0),
           mode: MODE,
-          status: int("the refusal's status", 400, 599),
-          code: str("the refusal's problem code"),
-          duration: {
-            description: "a ban's length, or null until lifted",
-            anyOf: [DURATION, { type: "null" }],
-          },
-          crawlers: oneOf(
-            ["apply", "skip"],
-            "whether a verified crawler is held to it",
-          ),
-          locked: bool(
-            "lower scopes cannot override or disable it; default false",
-          ),
-        }),
-        "the rules, keyed by `id`",
+        },
       ),
-      managed: {
-        description: "the managed probe set: true, false, or settings",
-        anyOf: [
-          { type: "boolean" },
-          closed("managed probe settings", {
-            mode: oneOf(["enforce", "dryRun"], "its mode"),
-            exclude: list(str("a managed rule id"), "rules left out"),
-            weight: num("the offence weight a hit adds", 0),
+    ),
+    deception: closed(
+      "deception (see the bun-security README's Deception section)",
+      {
+        honeypots: {
+          description:
+            "honeypot routes: true for the defaults, false, or settings",
+          anyOf: [
+            { type: "boolean" },
+            closed("honeypot settings", {
+              paths: list(str("a path, a limit's route grammar"), "the paths"),
+              answer: oneOf(["pass", "not-found"], "how a hit is answered"),
+              mode: MODE,
+            }),
+          ],
+        },
+        canaries: list(
+          closed(
+            "a canary credential: a user or an API key no one should use (keyed by the control plane)",
+            {
+              id: str("its id"),
+              user: str("a user id (keyed on save)"),
+              apiKey: str("an API key id (keyed on save)"),
+              userHash: str("a user's key, 32 hex", {
+                pattern: "^[0-9a-f]{32}$",
+              }),
+              apiKeyHash: str("an API key's key, 32 hex", {
+                pattern: "^[0-9a-f]{32}$",
+              }),
+            },
+          ),
+          "canary credentials, keyed by `id`",
+        ),
+      },
+    ),
+    requestRules: closed(
+      "request rules (see the bun-security README's Request rules section)",
+      {
+        rules: list(
+          closed("a request rule", {
+            id: RULE_ID,
+            when: {
+              type: "object",
+              description:
+                "the condition: a matcher, or all / any / not of conditions (see the bun-security README's Request rules section; checked by the validator)",
+            },
+            action: str(
+              "what a match does (block, challenge, tag, log, ban, drop, delay)",
+            ),
+            weight: num("the offence weight a match adds", 0),
+            mode: MODE,
+            status: int("the refusal's status", 400, 599),
+            code: str("the refusal's problem code"),
+            duration: {
+              description: "a ban's length, or null until lifted",
+              anyOf: [DURATION, { type: "null" }],
+            },
+            crawlers: oneOf(
+              ["apply", "skip"],
+              "whether a verified crawler is held to it",
+            ),
+            locked: bool(
+              "lower scopes cannot override or disable it; default false",
+            ),
           }),
-        ],
+          "the rules, keyed by `id`",
+        ),
+        managed: {
+          description: "the managed probe set: true, false, or settings",
+          anyOf: [
+            { type: "boolean" },
+            closed("managed probe settings", {
+              mode: oneOf(["enforce", "dryRun"], "its mode"),
+              exclude: list(str("a managed rule id"), "rules left out"),
+              weight: num("the offence weight a hit adds", 0),
+            }),
+          ],
+        },
+        maxRegexInput: int("the most characters a regex reads", 1),
       },
-      maxRegexInput: int("the most characters a regex reads", 1),
-    }),
-    state: closed("where counters live (topologies.md §3.2)", {
-      mode: oneOf(["local", "shared", "hybrid"], "the default for limits"),
-      onStoreError: oneOf(
-        ["local", "open", "closed"],
-        "the default when the shared store fails",
-      ),
-      nodes: int("the processes sharing the limits, for local shares", 1),
-      scope: oneOf(["shared", "service"], "whose counters a store holds"),
-    }),
-    messages: closed("WebSocket message limits (layers.md L1)", {
-      perConnection: {
-        description: "messages per connection, or false for none",
-        anyOf: [
-          closed("a per-connection limit", {
-            limit: int("messages per window", 1),
-            window: DURATION,
-            subSecond: bool("accept a window under one second"),
-          }),
-          { const: false },
-        ],
+    ),
+    state: closed(
+      "where counters live (see the bun-security README's Shared state across processes section)",
+      {
+        mode: oneOf(["local", "shared", "hybrid"], "the default for limits"),
+        onStoreError: oneOf(
+          ["local", "open", "closed"],
+          "the default when the shared store fails",
+        ),
+        nodes: int("the processes sharing the limits, for local shares", 1),
+        scope: oneOf(["shared", "service"], "whose counters a store holds"),
       },
-      burst: int("messages allowed in a burst", 1),
-      breach: {
-        ...DURATION,
-        description: "how long over the limit before closing",
+    ),
+    messages: closed(
+      "WebSocket message limits (see the bun-security README's WebSocket message limits section)",
+      {
+        perConnection: {
+          description: "messages per connection, or false for none",
+          anyOf: [
+            closed("a per-connection limit", {
+              limit: int("messages per window", 1),
+              window: DURATION,
+              subSecond: bool("accept a window under one second"),
+            }),
+            { const: false },
+          ],
+        },
+        burst: int("messages allowed in a burst", 1),
+        breach: {
+          ...DURATION,
+          description: "how long over the limit before closing",
+        },
+        closeCode: int("the close code", 1000, 4999),
+        limits: list(ref("PolicyLimit"), "message limits, as rate limits"),
+        mode: MODE,
       },
-      closeCode: int("the close code", 1000, 4999),
-      limits: list(ref("PolicyLimit"), "message limits, as rate limits"),
-      mode: MODE,
-    }),
+    ),
     botSignals: closed(
-      "bot signals (layers.md L10)",
+      "bot signals (see the bun-security README's Challenges section)",
       {
         mode: oneOf(["enforce", "dryRun"], "its mode"),
         weights: {
@@ -553,7 +583,7 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
       false,
     ),
     crawlers: closed(
-      "the verified-crawler allowance (layers.md L3.2)",
+      "the verified-crawler allowance (see the bun-security README's Verified crawlers section)",
       {
         mode: MODE,
         allow: list(str("a crawler id (`google`)"), "the crawlers allowed"),
@@ -614,7 +644,7 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
       false,
     ),
     apiKeys: closed(
-      "API-key anomalies (layers.md L12)",
+      "API-key anomalies (see the bun-security README's API keys section)",
       {
         newAsn: {
           description: "a key used from a new autonomous system",
@@ -664,81 +694,87 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
         anyOf: [{ type: "boolean" }, { const: "enforce" }],
       },
     },
-    profiles: closed("the sensitive endpoints' profiles (layers.md L11)", {
-      login: orFalse(
-        closed("the login profile's account defences", {
-          failures: closed("failures per attempted username", {
-            window: DURATION,
-            delayAfter: int("failures before the delay", 1),
-            challengeAfter: int("failures before the challenge", 1),
-            lockAfter: int("failures before the soft lock", 1),
-            lockFor: DURATION,
-            maxDelay: DURATION,
-          }),
-          distinctUsernames: orFalse(
-            closed("distinct usernames failing from one address", {
+    profiles: closed(
+      "the sensitive endpoints' profiles (see the bun-security README's Sensitive endpoints section)",
+      {
+        login: orFalse(
+          closed("the login profile's account defences", {
+            failures: closed("failures per attempted username", {
               window: DURATION,
-              challengeAt: int("default 10", 1),
-              banAt: int("default 30", 1),
-              banFor: DURATION,
+              delayAfter: int("failures before the delay", 1),
+              challengeAfter: int("failures before the challenge", 1),
+              lockAfter: int("failures before the soft lock", 1),
+              lockFor: DURATION,
+              maxDelay: DURATION,
             }),
-          ),
-          distinctAddresses: orFalse(
-            closed("distinct addresses failing for one username", {
-              window: DURATION,
-              stepUpAt: int("default 10", 1),
-            }),
-          ),
-          riskySuccessAfter: {
-            description: "failures before a success is risky; false for none",
-            anyOf: [int("failures", 1), { const: false }],
-          },
-          device: orFalse(
-            closed("the device cookie", {
-              cookie: str("its name"),
-              maxAge: DURATION,
-            }),
-          ),
-          inferOutcome: bool("infer the outcome from the status"),
-          mode: MODE,
-          failureRate: closed("the global failure-rate response", {
-            window: DURATION,
-            baseline: DURATION,
-            factor: num("times the baseline", 1),
-            minFailures: int("failures before it can trip", 1),
-            hold: DURATION,
-            respond: oneOf(["challenge", "tag", "limit"], "what it does"),
-            to: list(
-              oneOf(["hosting", "newDevice", "all"], "a target"),
-              "who it applies to",
+            distinctUsernames: orFalse(
+              closed("distinct usernames failing from one address", {
+                window: DURATION,
+                challengeAt: int("default 10", 1),
+                banAt: int("default 30", 1),
+                banFor: DURATION,
+              }),
             ),
-            limit: closed("its limit", {
-              attempts: int("attempts", 1),
+            distinctAddresses: orFalse(
+              closed("distinct addresses failing for one username", {
+                window: DURATION,
+                stepUpAt: int("default 10", 1),
+              }),
+            ),
+            riskySuccessAfter: {
+              description: "failures before a success is risky; false for none",
+              anyOf: [int("failures", 1), { const: false }],
+            },
+            device: orFalse(
+              closed("the device cookie", {
+                cookie: str("its name"),
+                maxAge: DURATION,
+              }),
+            ),
+            inferOutcome: bool("infer the outcome from the status"),
+            mode: MODE,
+            failureRate: closed("the global failure-rate response", {
               window: DURATION,
-              by: oneOf(["asn", "hosting"], "keyed by"),
+              baseline: DURATION,
+              factor: num("times the baseline", 1),
+              minFailures: int("failures before it can trip", 1),
+              hold: DURATION,
+              respond: oneOf(["challenge", "tag", "limit"], "what it does"),
+              to: list(
+                oneOf(["hosting", "newDevice", "all"], "a target"),
+                "who it applies to",
+              ),
+              limit: closed("its limit", {
+                attempts: int("attempts", 1),
+                window: DURATION,
+                by: oneOf(["asn", "hosting"], "keyed by"),
+              }),
             }),
           }),
-        }),
-      ),
-    }),
-    identifiers: closed("identifier checks (layers.md L11.7)", {
-      patterns: list(
-        closed("a pattern", {
-          id: str("its id"),
-          kind: oneOf(
-            ["email", "phone", "username", "domain"],
-            "what it checks",
-          ),
-          pattern: str("the glob"),
-          reason: str("why"),
-          mode: MODE,
-        }),
-        "the patterns, keyed by `id`",
-      ),
-      reserved: bool("refuse reserved names"),
-      ownDomains: list(str("a domain"), "the service's own domains"),
-      code: str("the refusal's problem code"),
-    }),
+        ),
+      },
+    ),
+    identifiers: closed(
+      "identifier checks (see the bun-security README's Sensitive endpoints section)",
+      {
+        patterns: list(
+          closed("a pattern", {
+            id: str("its id"),
+            kind: oneOf(
+              ["email", "phone", "username", "domain"],
+              "what it checks",
+            ),
+            pattern: str("the glob"),
+            reason: str("why"),
+            mode: MODE,
+          }),
+          "the patterns, keyed by `id`",
+        ),
+        reserved: bool("refuse reserved names"),
+        ownDomains: list(str("a domain"), "the service's own domains"),
+        code: str("the refusal's problem code"),
+      },
+    ),
   },
   patternProperties: { "^\\$": { description: "a note, ignored" } },
   additionalProperties: false,
@@ -785,7 +821,7 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
       "a key part",
     ),
     PolicyListEntry: closed(
-      "an allow or deny entry (layers.md L3): exactly one subject and an action",
+      "an allow or deny entry (see the bun-security README's Lists section): exactly one subject and an action",
       {
         id: str("a stable id, unique in the policy; default its subject"),
         ip: str("an IPv4 or IPv6 address or CIDR range"),

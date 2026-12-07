@@ -132,7 +132,7 @@ function check(name: string, body: () => Promise<void>): void {
 
 /** Registers the analytics cases. */
 export function analyticsConformance(withStore: WithStore): void {
-  describe("analytics (README §8)", () => {
+  describe("analytics", () => {
     check(
       "a batch is stored once: a resent batch id writes no event and no counter",
       async () => {
@@ -396,7 +396,7 @@ export function analyticsConformance(withStore: WithStore): void {
     );
 
     check(
-      "a series grouped by service: one point per bucket, dims and service, each naming its service (PR-AN)",
+      "a series grouped by service: one point per bucket, dims and service, each naming its service",
       async () => {
         await withStore(async (raw) => {
           const store = analytics(raw);
@@ -456,7 +456,7 @@ export function analyticsConformance(withStore: WithStore): void {
     );
 
     check(
-      "distinct counts dimension sets across services and buckets; (other) is not counted but reported (PR-AN)",
+      "distinct counts dimension sets across services and buckets; (other) is not counted but reported",
       async () => {
         await withStore(async (raw) => {
           const store = analytics(raw);

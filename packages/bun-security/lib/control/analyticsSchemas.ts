@@ -83,7 +83,7 @@ export const SeriesQuery = s.query({
   groupBy: s.optional(
     s.enum(
       ["service"],
-      "one point per service as well (PR-AN; at most 1,000 services)",
+      "one point per service as well (at most 1,000 services)",
     ),
   ),
   ...dimFilters,

@@ -407,7 +407,7 @@ export const GroupEffective: Schema<GroupEffectivePolicyDto> = s.object({
 
 /** A signed bundle, documented as an object (`bun-security.bundle/1`). */
 export const Bundle = s.anyObject(
-  "a signed bundle, bun-security.bundle/1 (control-plane.md §3.1)",
+  "a signed bundle, bun-security.bundle/1: a service's compiled policy, signed, as its agents fetch it (see the bun-security README's Agents section)",
 );
 
 /** A role binding. */

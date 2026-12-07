@@ -899,7 +899,7 @@ export function routes(
       method: "post",
       path: "/policies/:scope/rollback",
       summary:
-        "Publishes an older version's content again, as a new version (control-plane.md §3.3)",
+        "Publishes an older version's content again, as a new version, with a publish's checks: the permission, the step-up and any approval",
       tag: "policies",
       params: S.ScopeParams,
       body: S.RollbackBody,
