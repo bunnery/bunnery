@@ -1,8 +1,7 @@
 /**
- * Bodies beyond JSON (typed-client plan, `other-transports.md` §3, §4,
- * PR-C9): a multipart body built from typed fields and files, a download
- * delivered as the call's `as` asks, and a streamed response read as an
- * `AsyncIterable`, NDJSON line by line or raw chunk by chunk.
+ * Bodies beyond JSON: a multipart body built from typed fields and files, a
+ * download delivered as the call's `as` asks, and a streamed response read as
+ * an `AsyncIterable`, NDJSON line by line or raw chunk by chunk.
  *
  * **Loaded lazily**, as `./validation` is: `client.ts` imports this module
  * with `import()` only when a call sends files or a multipart body, or a
@@ -21,8 +20,8 @@ export type FilesInput = Readonly<Record<string, Blob | readonly Blob[]>>;
  * `File` (zod's `z.file()`), and the part goes out with a file name: Bun
  * serialises a nameless `Blob` with `filename=""` where the spec says
  * `"blob"`, and busboy then reads a typed one as a text field
- * (oven-sh/bun#35439, still present on 1.4.4-canary.1+11c367163;
- * `docs/bun-bugs/formdata-blob-empty-filename.md`). Remove the renaming
+ * (oven-sh/bun#35439, still present on 1.4.4-canary.1+11c367163). Remove
+ * the renaming
  * once a stable Bun names it.
  */
 export function asFile(blob: Blob): File {
@@ -99,7 +98,7 @@ export function rawChunks(response: Response): AsyncIterable<Uint8Array> {
 }
 
 /**
- * A streamed body as the call's `data` (`other-transports.md` §4): raw
+ * A streamed body as the call's `data`: raw
  * chunks, or NDJSON values checked line by line, a line that is not JSON
  * ending the iteration with a `ClientError` naming it.
  *
@@ -260,8 +259,8 @@ type ClientErrorClass = new (
 ) => Error;
 
 /**
- * A download (a body neither JSON nor text), delivered as `as` asks
- * (`other-transports.md` §4): a `Blob` (a `File` carrying the
+ * A download (a body neither JSON nor text), delivered as `as` asks:
+ * a `Blob` (a `File` carrying the
  * `Content-Disposition` file name, when the header gives one), the unread
  * stream, or an `ArrayBuffer`.
  */

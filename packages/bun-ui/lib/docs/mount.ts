@@ -1,5 +1,5 @@
 /**
- * `@kingsleyweb/bun-ui/docs/mount`'s types (embedding.md §2, §3): what a
+ * `@kingsleyweb/bun-ui/docs/mount`'s types: what a
  * host page mounting the docs viewer in its own layout imports. The
  * function is the prebuilt browser module `dist/docs/mount/index.js`
  * (React bundled in), which `exports["./docs/mount"]` points at; this file

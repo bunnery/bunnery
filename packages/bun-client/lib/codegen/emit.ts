@@ -1,6 +1,6 @@
 /**
  * The one path from documents to a written file, shared by `bun-client
- * generate` and `bun-client watch` (typed-client plan §3.2, §3.3): generate
+ * generate` and `bun-client watch`: generate
  * the module, then write it atomically and only when its content changed.
  */
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
@@ -17,7 +17,7 @@ export interface EmittedModule {
   readonly hash: string;
   /** What the generator (and the documents' producer) warned about. */
   readonly warnings: readonly CodegenWarning[];
-  /** The zod module (`--zod`, plan §5.2), when it was asked for. */
+  /** The zod module (`--zod`), when it was asked for. */
   readonly zod?: {
     /** Its text. */
     readonly code: string;

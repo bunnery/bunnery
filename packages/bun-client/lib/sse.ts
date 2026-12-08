@@ -1,6 +1,5 @@
 /**
- * `@kingsleyweb/bun-client/sse`: typed, validated server-sent events
- * (typed-client plan, `sse.md`, PR-S1).
+ * `@kingsleyweb/bun-client/sse`: typed, validated server-sent events.
  *
  * ```ts
  * const stream = sse(api, "GET /jobs/:id/events", { params: { id } });
@@ -10,14 +9,14 @@
  * stream.on("done", (d) => toast(d.result));
  * ```
  *
- * - **Over `fetch`, through the client** (S-D2): each connection is the
+ * - **Over `fetch`, through the client**: each connection is the
  *   client's own call (`api.request`), so its headers, auth (and refresh),
  *   middleware and request validation apply, and a refreshed token reaches
  *   the next reconnection. Never `EventSource`, which sends no custom
  *   headers (and which Bun does not have). The parser is `./sseParser`.
- * - **Resume** (S-D3): the last event ID seen goes out as `Last-Event-ID`
+ * - **Resume**: the last event ID seen goes out as `Last-Event-ID`
  *   on every reconnection (and `lastEventId` starts one).
- * - **Reconnection** (§3.2): after the server's `retry:` if it sent one,
+ * - **Reconnection**: after the server's `retry:` if it sent one,
  *   else `reconnect.initialMs` (3 s), doubling on consecutive failures to
  *   `reconnect.maxMs` (30 s), each wait between half of it and all of it;
  *   the count starts over once a connection has stayed open 60 s. A
@@ -29,16 +28,16 @@
  *   manifest lists none) ends it with the client's `HttpError`, its body
  *   read and typed; any other with {@link StreamClosedError}. A success that
  *   is not a `text/event-stream` is a {@link StreamClosedError} too.
- * - **Gap** (S-D4): an event named `gap` is delivered like any other, and
+ * - **Gap**: an event named `gap` is delivered like any other, and
  *   `on("$gap")` fires with it.
- * - **Validation** (§3.3, TC §5.6): each event's data, by its name, under the
+ * - **Validation**: each event's data, by its name, under the
  *   client's, the route's and the call's `validate`, as the stream's status
  *   says (`response`, or `response[200]`): on in development, off in
  *   production; a failure warns and delivers, `"drop"` discards it and fires
  *   `on("$invalid")`, `"throw"` ends the stream with the `ValidationError`.
  *   The checks load lazily (`./validation`, and `./sseChecks` beside it),
  *   as the core client's do.
- * - **Backpressure** (§3.4): the iterator reads the body only as fast as it
+ * - **Backpressure**: the iterator reads the body only as fast as it
  *   is consumed. Listeners (`on`) read eagerly and drop nothing; an iterator
  *   beside them then buffers what it has not taken yet.
  *
@@ -115,7 +114,7 @@ type Listener<M, N> = N extends "$invalid"
       : never;
 
 /**
- * A typed event stream (`sse.md` §3.1): what {@link sse} returns. It
+ * A typed event stream: what {@link sse} returns. It
  * connects when it is first read (`for await`, or a listener).
  *
  * @typeParam M The route's events by name (a generated entry's `events`),
@@ -149,7 +148,7 @@ export interface EventStream<
   close: () => void;
 }
 
-/** Reconnection timing (`sse.md` §3.2). */
+/** Reconnection timing. */
 interface ReconnectConfig {
   /** The wait before the first reconnection when the server sent no `retry:`, ms. Default `3_000`. */
   initialMs?: number;
@@ -188,7 +187,7 @@ interface StreamConfig {
   middleware?: readonly ClientMiddleware[];
   /**
    * Validation for this stream, merged per key over the client's and the
-   * route's (TC §6.2); `false` turns it all off. Default: theirs.
+   * route's; `false` turns it all off. Default: theirs.
    */
   validate?: StreamValidation | false;
   /** The `Last-Event-ID` to send on the first connection (a stream resumed across page loads). Default: none. */
@@ -227,7 +226,7 @@ type SseArgs<E> = [RequiredKeys<CallParts<E>>] extends [never]
 /**
  * A status ended the stream that is not one the route declares (or a
  * success that is not an event stream), so there is no typed body to give:
- * `fatalStatuses` (`sse.md` §3.3). A declared one is the client's
+ * `fatalStatuses`. A declared one is the client's
  * `HttpError`.
  */
 export class StreamClosedError extends ClientError {
@@ -304,7 +303,7 @@ declare const process: {
   readonly env: Readonly<Record<string, string | undefined>>;
 };
 
-/** Development unless the configuration or `NODE_ENV` says production (TC §5.5). */
+/** Development unless the configuration or `NODE_ENV` says production. */
 function isDevelopment(config: ClientConfig): boolean {
   if (config.mode !== undefined) return config.mode === "development";
   try {
@@ -769,7 +768,7 @@ class Stream {
 
 /**
  * Opens a typed event stream on a route of the client's map whose entry is
- * `stream: "sse"` (`sse.md` §3). Nothing is sent until the stream is first
+ * `stream: "sse"`. Nothing is sent until the stream is first
  * read.
  *
  * @param api     The client (`createClient<Routes>()`): its base URL,

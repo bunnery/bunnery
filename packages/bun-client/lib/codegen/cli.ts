@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * The `bun-client` command (typed-client plan §3.2, §10.1, §16):
+ * The `bun-client` command:
  *
  * ```bash
  * bun-client generate --url http://127.0.0.1:3000/__bun/types --out src/api.gen.ts
@@ -21,12 +21,12 @@
  *
  * Exit status: `0` written (or fresh, under `--check`; for `watch`, stopped),
  * `1` stale under `--check` (either file, with `--zod`), `2` a usage error
- * or a source that could not be read. `--zod` (PR-C4) writes the runtime zod
+ * or a source that could not be read. `--zod` writes the runtime zod
  * schemas beside the route map, for both commands, and `--arktype` the
  * arktype ones (`--arktype-precompile`: compiled by the app's `@ark/aot`).
  *
  * `generate --url` against a dev endpoint (bun-common's `devTypes()`) sends
- * the bearer token of the matching token file (plan §3.3), the one `watch`
+ * the bearer token of the matching token file, the one `watch`
  * reads; a URL no token file names is fetched without one.
  */
 import { dirname, resolve } from "node:path";

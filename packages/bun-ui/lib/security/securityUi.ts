@@ -1,5 +1,5 @@
 /**
- * `securityUi()` (ui.md §1, PR-U1): a {@link BunRouter} serving bun-security's
+ * `securityUi()`: a {@link BunRouter} serving bun-security's
  * management UI on bun-ui's kit — the HTML shell (a nonce CSP, SRI, the
  * injected {@link SecurityUiConfig}) for every client route under
  * `basePath`, and the hashed bundle under `<basePath>/assets/`. Mounted
@@ -258,8 +258,9 @@ export function securityUi(options: SecurityUiOptions): SecurityUi {
 
 /**
  * The tags a host page includes to mount this UI from its router
- * (embedding.md §3): the mount stylesheets and module by their hashed URLs,
- * with SRI. Waits for the bundle (an in-memory build on its first use).
+ * (for a host that does not bundle it): the mount stylesheets and module by
+ * their hashed URLs, with SRI. Waits for the bundle (an in-memory build on its
+ * first use).
  *
  * ```ts
  * const tags = await securityUiMountTags(ui);

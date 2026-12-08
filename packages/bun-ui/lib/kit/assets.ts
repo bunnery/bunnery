@@ -14,7 +14,7 @@
  * It imports no domain package: an error for a bad configuration is made by
  * the caller's {@link AssetsFail}, so the kit never makes an entry need a peer.
  *
- * A UI's bundle also carries its **mount stylesheet** (embedding.md §4): the
+ * A UI's bundle also carries its **mount stylesheet**: the
  * entry stylesheet scoped to the mount element (`./scopeCss.ts`), made from
  * the very stylesheet the page links, so the two never drift. The page never
  * links it; `/assets/:file` serves it like any other file.
@@ -33,7 +33,7 @@ export function uiEntry(ui: string): string {
 }
 
 /**
- * A UI's mount entry, `app/<ui>/mount.tsx` (embedding.md §3): the module a
+ * A UI's mount entry, `app/<ui>/mount.tsx`: the module a
  * host page imports to mount the UI in its own layout, bundled beside the
  * page's by {@link buildAssets}.
  */
@@ -91,8 +91,8 @@ export interface WriteMountExportsOptions {
 }
 
 /**
- * Writes what a UI's `exports` name in its dist directory (embedding.md
- * §3): `mount.css`, the scoped stylesheet, and `mount/index.js`,
+ * Writes what a UI's `exports` name in its dist directory:
+ * `mount.css`, the scoped stylesheet, and `mount/index.js`,
  * re-exporting the hashed module in `assets/` (`export * from
  * "../assets/mount-<hash>.js"`), so the tarball carries the module once and
  * a host's bundler follows it there. No manifest is written: a server never
@@ -152,7 +152,7 @@ export interface UiManifest {
   /** Every file under `dist/assets/`, by file name. */
   files: Record<string, UiManifestFile>;
   /**
-   * The mount stylesheets (embedding.md §4), the ones a host links beside
+   * The mount stylesheets, the ones a host links beside
    * the mounted UI; absent from a bundle built without
    * {@link BuildAssetsOptions.mount}.
    */

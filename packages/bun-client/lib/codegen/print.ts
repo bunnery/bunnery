@@ -108,7 +108,7 @@ export function keyword(
 /** `unknown`. */
 export const UNKNOWN: TsType = keyword("unknown");
 
-/** `Record<never, never>`: the route map's "no keys" (plan §3.0). */
+/** `Record<never, never>`: the route map's "no keys". */
 export const NO_KEYS: TsType = {
   kind: "ref",
   name: "Record",

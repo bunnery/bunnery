@@ -1,6 +1,6 @@
 /**
- * The checks (typed-client plan §5, PR-C4): the built-in schemas run through
- * bun-contract's guards, the very ones the server runs (D20, Q18), and BYO
+ * The checks: the built-in schemas run through
+ * bun-contract's guards, the very ones the server runs, and BYO
  * schemas through its one runner, `validateStandard`. So a check on the
  * client and on the server agree on issue paths, value-free messages and
  * prototype-key stripping, by construction.
@@ -17,7 +17,7 @@
  * the outbound side keyed by status, checked with a **receiver** (it strips
  * prototype-pollution keys from what arrived, as the server does from a
  * request). A built-in schema checks and changes nothing; a BYO schema's
- * output is what is sent or delivered (§5.4).
+ * output is what is sent or delivered.
  */
 import type {
   AnyContract,
@@ -151,7 +151,7 @@ export function customIssues(
 }
 
 /**
- * Checks request parts (§5.4): the built-in schemas of the parts whose plan
+ * Checks request parts: the built-in schemas of the parts whose plan
  * asks for them, all at once through one sender (the files, which the HTTP
  * transport has no part for, through the same runner on their own), then
  * each part's BYO schema, on the value as given (a sender's output is its
@@ -217,7 +217,7 @@ export async function checkRequest(
   return { value: out, issues };
 }
 
-/** What a response check runs (§5.4–§5.6): the body's plan, and whether the built-in headers schema runs. */
+/** What a response check runs: the body's plan, and whether the built-in headers schema runs. */
 export interface ResponsePlan extends PartPlan {
   /** Run the status's built-in headers schema, when it has one. */
   readonly headers: boolean;
@@ -234,7 +234,7 @@ export interface ResponseInput {
 }
 
 /**
- * Checks a response (§5.4–§5.6): the status's built-in schemas, its
+ * Checks a response: the status's built-in schemas, its
  * declared headers and its body, through one receiver (which strips
  * prototype-pollution keys from the body in place), then the BYO schema,
  * on the body, on the built-in schema's output when that passed and on the
@@ -416,7 +416,7 @@ const offState = (): PartState => ({
   replace: false,
 });
 
-/** Applies one level's entry for a part (§6.2): `true` on, `false` off, an object per key. */
+/** Applies one level's entry for a part: `true` on, `false` off, an object per key. */
 function applyPart(state: PartState, entry: PartValidation | undefined): void {
   if (entry === undefined) return;
   if (entry === false) {
@@ -573,7 +573,7 @@ export interface ChecksContext {
 /** One call's checks: the request parts, the headers as sent, and the response. */
 export interface CallChecks {
   /**
-   * Checks the params, query, body and files before anything is built (§5.4):
+   * Checks the params, query, body and files before anything is built:
    * resolves to the options to send (a passing BYO schema's output in its
    * part's place), or rejects under `"throw"`. A `raw` body (a `FormData`,
    * `URLSearchParams`, `Blob`, buffer or stream, which passes through as it
@@ -593,7 +593,7 @@ export interface CallChecks {
   /** Checks the headers as sent, on the first attempt; `undefined` when nothing checks them. */
   readonly headers: ((request: Request) => Promise<void>) | undefined;
   /**
-   * Checks a declared status's body (§5.5), and its headers (§5.6) when
+   * Checks a declared status's body, and its headers when
    * they are given: resolves to what to deliver, or rejects under
    * `"throw"`. An NDJSON line is checked without them.
    */
@@ -603,13 +603,13 @@ export interface CallChecks {
     headers?: Headers,
   ) => Promise<unknown>;
   /**
-   * Checks a declared status's headers alone (§5.6), for a body left unread
+   * Checks a declared status's headers alone, for a body left unread
    * (a stream, or a download as `"stream"`): resolves, or rejects under
    * `"throw"`.
    */
   readonly responseHeaders: (status: number, headers: Headers) => Promise<void>;
   /**
-   * What checks an event stream's events (`sse.md` §3.3), as the stream's
+   * What checks an event stream's events, as the stream's
    * status says: the plan, the route's built-in schemas (loaded when the
    * plan runs them) and the failure mode; `undefined` when nothing checks
    * them. `./sseChecks` runs the checks, so an HTTP-only client's checks

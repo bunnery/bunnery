@@ -1,8 +1,8 @@
 /**
- * `@kingsleyweb/bun-client/react`: the React binding (typed-client plan §7.1,
- * PR-C6). Thin hooks over `@tanstack/react-query`, fed by the query layer's
- * factories (`./query`), so a component reads a route by its path and gets
- * its data and errors typed from the route map:
+ * `@kingsleyweb/bun-client/react`: the React binding. Thin hooks over
+ * `@tanstack/react-query`, fed by the query layer's factories (`./query`), so a
+ * component reads a route by its path and gets its data and errors typed from
+ * the route map:
  *
  * ```tsx
  * const q = queries(api, { manifest });
@@ -28,10 +28,9 @@
  * `useLive` keeps the provider's queries fresh over bun-common's live
  * channel (`./query`'s `live()`) while a component is mounted.
  *
- * Not here yet, by the plan: `<ApiHydrate state>` waits for bun-views'
- * hydration (BVW PR-5, §6.6). Until then react-query's `HydrationBoundary`
- * takes a `dehydrate(queryClient)` state of these queries as it is: their
- * keys and data are plain JSON.
+ * Not here yet: an `<ApiHydrate state>` component. Until then react-query's
+ * `HydrationBoundary` takes a `dehydrate(queryClient)` state of these queries
+ * as it is: their keys and data are plain JSON.
  *
  * `react` and `@tanstack/react-query` are optional peers: only this entry
  * imports react-query, and nothing else of the package imports this entry.
@@ -175,7 +174,7 @@ export type UseApiMutationOptions<TData, TError, TVariables> = Omit<
   "mutationKey" | "mutationFn" | "onMutate"
 >;
 
-/** A response validation a hook's options may carry (`validate.response`, §5.4). */
+/** A response validation a hook's options may carry (`validate.response`). */
 type ResponseValidation = ValidationConfig["response"];
 
 /**
@@ -203,7 +202,7 @@ export interface ApiHooks<R> {
    * success body (or `select`'s result), `error` the client's error for it
    * (`HttpError` with the route's declared error bodies, or another
    * `ClientError`). A BYO schema in the options' `validate.response` for a
-   * success status types `data` as its output (§5.4).
+   * success status types `data` as its output.
    */
   useApi: <
     P extends PathsOf<R, "GET">,
@@ -228,7 +227,7 @@ export interface ApiHooks<R> {
    * throws the first fetch's error to the nearest error boundary. Its
    * `staleTime` is at least 1 s (react-query's floor for suspense queries),
    * so the subscription made after the suspended render does not fetch
-   * again what was just fetched (plan §7.1).
+   * again what was just fetched.
    */
   useApiSuspense: <
     P extends PathsOf<R, "GET">,
@@ -285,8 +284,7 @@ export interface ApiHooks<R> {
    * declared `invalidates` tags, and settles after their refetches;
    * `optimistic` writes the named GET routes' cached queries first and puts
    * them back if the request fails. A BYO schema in the config's
-   * `validate.response` for a success status types `data` as its output
-   * (§5.4).
+   * `validate.response` for a success status types `data` as its output.
    */
   useApiMutation: <
     K extends keyof R & string,
@@ -307,8 +305,8 @@ export interface ApiHooks<R> {
   >;
   /**
    * Keeps the provider's queries fresh over bun-common's live channel while
-   * the calling component is mounted (`websocket.md` §9;
-   * `liveInvalidation()` on the server): `./query`'s `live()` over the
+   * the calling component is mounted
+   * (`liveInvalidation()` on the server): `./query`'s `live()` over the
    * client `q` was made from and react-query's `QueryClient`, started in an
    * effect and stopped on unmount, so the server's invalidations refetch
    * the queries the page shows. Call it once, near the root, under the
@@ -391,7 +389,7 @@ function compose(
 }
 
 /**
- * The React hooks over a query layer (plan §7.1): `useApi`,
+ * The React hooks over a query layer: `useApi`,
  * `useApiSuspense`, `useApiInfinite`, `useApiMutation` and `useLive`, typed by the
  * route map of the client `q` was made from. Call it once per client, at
  * module level, and export the hooks; they read the `QueryClient` from

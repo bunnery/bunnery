@@ -1,6 +1,6 @@
 /**
  * `@kingsleyweb/bun-client/webrtc`: WebRTC over a typed signalling channel,
- * and typed data channels (typed-client plan, `webrtc.md`, PR-R1 and PR-R2).
+ * and typed data channels.
  *
  * ```ts
  * import { channel } from "@kingsleyweb/bun-client/channel";
@@ -27,7 +27,7 @@
  * });
  * ```
  *
- * `connectPeer` (PR-R1):
+ * `connectPeer`:
  *
  * - **The exchange**: the offering side makes an offer on its first data
  *   channel made through `peer.createDataChannel` and on every
@@ -40,7 +40,7 @@
  * - **Trickle ICE**: each local candidate is sent as it is gathered (queued
  *   until this side's description has gone out); each remote one is queued
  *   until `setRemoteDescription` resolves, then added. libdatachannel throws
- *   on a candidate that arrives before its description (`webrtc.md` §2).
+ *   on a candidate that arrives before its description.
  * - **Refused candidates** (`addIceCandidate` rejecting: stacks parse each
  *   other's candidates differently) are reported to `onCandidateError` and
  *   are not fatal: the pair connects on the rest.
@@ -49,7 +49,7 @@
  *   Bun library's through `rtc` (node-datachannel's polyfill, werift): Bun
  *   has none of its own.
  *
- * `typedDataChannel` (PR-R2):
+ * `typedDataChannel`:
  *
  * - **The channel envelope** (`{ type, <idField>?, data }` as JSON text),
  *   so one `channelContract()` serves a WebSocket channel and a data
@@ -57,7 +57,7 @@
  *   contract's sides this peer plays (`"client"` sends `receives`,
  *   `"server"` sends `sends`), or `symmetric: true` reads `receives` both
  *   ways, with `replies` in both directions.
- * - **Checked both ways**, on the channel client's policy (TC §5.6): a send
+ * - **Checked both ways**, on the channel client's policy: a send
  *   through the contract's sender guard (a failure throws `ValidationError`
  *   and writes nothing), what arrives through its receiver guard (a failure
  *   warns and delivers; `"drop"` discards it and fires `$invalid`; `"throw"`
@@ -777,7 +777,7 @@ declare const process: {
   readonly env: Readonly<Record<string, string | undefined>>;
 };
 
-/** Development unless `mode` or `NODE_ENV` says production (TC §5.5). */
+/** Development unless `mode` or `NODE_ENV` says production. */
 function isDevelopment(
   mode: "development" | "production" | undefined,
 ): boolean {

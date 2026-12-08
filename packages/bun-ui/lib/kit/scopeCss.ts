@@ -1,5 +1,5 @@
 /**
- * Scopes a UI's built stylesheet to its mount element (embedding.md §4): the
+ * Scopes a UI's built stylesheet to its mount element: the
  * stylesheet a host page links beside a mounted UI, made from the very
  * stylesheet the UI's own page links, so the two never drift.
  *
@@ -21,13 +21,12 @@
  *   (`width`, `fill`) its charts draw with. The root is an element the
  *   mount function creates inside the host's, so `all: initial` never
  *   touches an element the host styles.
- * - **No cascade layer** (the user's decision, 2026-11-18, embedding.md §12
- *   decision 3): the CSS spec ranks a host's unlayered rules above every
- *   layer, whatever their specificity, so a layered UI loses to any global
- *   rule (measured in Chrome). A host overrides on purpose with a selector
- *   at least as specific as the UI's (`[data-bun-ui="jobs"] .btn`), linked
- *   after the mount stylesheet, or through the theme's custom properties on
- *   the root. A host rule more specific than the guard around the root
+ * - **No cascade layer**: the CSS spec ranks a host's unlayered rules above
+ *   every layer, whatever their specificity, so a layered UI loses to any
+ *   global rule (measured in Chrome). A host overrides on purpose with a
+ *   selector at least as specific as the UI's (`[data-bun-ui="jobs"] .btn`),
+ *   linked after the mount stylesheet, or through the theme's custom properties
+ *   on the root. A host rule more specific than the guard around the root
  *   (`.card p`) still reaches the UI's elements.
  * - **Keyframes** are renamed `bun-ui-<ui>-<name>`, with the `animation` and
  *   `animation-name` declarations that use them: a keyframes name is global
@@ -51,7 +50,7 @@
  * read (an unbalanced brace) rather than scoping it wrongly.
  */
 
-/** The attribute every mount element carries, naming its UI (embedding.md §11). */
+/** The attribute every mount element carries, naming its UI. */
 export const MOUNT_ROOT_ATTRIBUTE = "data-bun-ui";
 
 /** The selector of a UI's mount element: `[data-bun-ui="jobs"]`. */
@@ -77,7 +76,7 @@ export function mountKeyframesName(ui: string, name: string): string {
   return `bun-ui-${ui}-${name}`;
 }
 
-/** The custom property a mounted UI's `rem` reads (embedding.md §12, decision 12). */
+/** The custom property a mounted UI's `rem` reads. */
 export const MOUNT_REM_PROPERTY = "--bun-ui-rem";
 
 /** A `rem` length in a declaration: its number. */

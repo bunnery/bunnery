@@ -1,7 +1,7 @@
 /**
- * The security UI's sections (ui.md §2), the list its own nav reads
- * (`app/security/layout/nav.ts`) and a host's side menu is built from
- * (embedding.md §2). Each names the permission it needs on the scope on
+ * The security UI's sections, the list its own nav reads
+ * (`app/security/layout/nav.ts`) and a host's side menu is built
+ * from. Each names the permission it needs on the scope on
  * screen, a bun-security `SecurityApiPermission` (spelled out here, so this
  * browser-safe entry imports no domain package; `app/security`'s type test
  * holds each to that union). Filter it with `sectionsFor`.

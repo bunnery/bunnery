@@ -1,6 +1,6 @@
 /**
  * The tags a host page includes to mount a UI its router serves
- * (embedding.md §3, the non-bundling host): the mount stylesheets and the
+ * (for a host that does not bundle it): the mount stylesheets and the
  * mount module, by their hashed URLs under `<basePath>/assets/`, each with
  * its Subresource Integrity digest. Each UI's `xxxUiMountTags(ui)` binds it
  * to that UI's bundle.

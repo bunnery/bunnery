@@ -29,7 +29,7 @@ import { redirectsDenial, sendUnauthorizedRedirect } from "./unauthorized";
 /** The path under a UI's `basePath` its bundle is served from. */
 export const ASSETS_SUBPATH = "/assets";
 
-/** The path under a UI's `basePath` of its mount module's alias (embedding.md §3). */
+/** The path under a UI's `basePath` of its mount module's alias. */
 export const MOUNT_MODULE_SUBPATH = "/mount.js";
 
 /** The path under a UI's `basePath` of its mount stylesheet's alias. */

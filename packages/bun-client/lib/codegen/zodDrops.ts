@@ -1,6 +1,6 @@
 /**
- * What a server's zod schemas hold that their JSON Schema cannot (typed-client
- * plan §5.3), for the warnings `bun-client generate --module` copies into the
+ * What a server's zod schemas hold that their JSON Schema cannot, for
+ * the warnings `bun-client generate --module` copies into the
  * generated file: a refinement (`.refine()`, `.superRefine()`, a `.check()`
  * function) is dropped from the document silently, and a `z.date()`, a
  * `z.custom()` or a transform on the documented side becomes `{}`. A client

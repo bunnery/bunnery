@@ -1,6 +1,5 @@
 /**
- * `@kingsleyweb/bun-client/channel`: the typed WebSocket channel client
- * (typed-client plan, `websocket.md`, PR-W2).
+ * `@kingsleyweb/bun-client/channel`: the typed WebSocket channel client.
  *
  * ```ts
  * import { channel } from "@kingsleyweb/bun-client/channel";
@@ -14,22 +13,22 @@
  * room.close();
  * ```
  *
- * - **Types** (W-D1, §3): a `channelContract()` result is inferred (the
+ * - **Types**: a `channelContract()` result is inferred (the
  *   client sends each message's wire input, `WireInput`, and receives it
  *   after JSON, `Jsonify`); a generated descriptor (`bun-client generate
  *   --asyncapi`, `channels["/rooms/:room"]`) carries the generated
  *   `Channels` entry, the same shape.
- * - **One socket per URL** (§4.1): a second `channel()` on the same URL
+ * - **One socket per URL**: a second `channel()` on the same URL
  *   shares the first one's socket and its transport options (reconnection,
  *   heartbeat, ping, offline buffer, codec), refcounted; it closes when the
  *   last handle does.
- * - **Requests** (§4.2): `request(type, data)` stamps the envelope's id
+ * - **Requests**: `request(type, data)` stamps the envelope's id
  *   field with a counter per socket and resolves with the reply type's frame
  *   carrying the same id; an error frame with that id rejects with
  *   {@link ChannelError}. Default timeout: the client's `timeout` (30 s). A
  *   drop rejects every waiting request with {@link DisconnectedError},
  *   unless the call set `retry: true` (it is sent again after the reconnect).
- * - **Validation** (§5, TC §5.6): a send through the contract's sender guard
+ * - **Validation**: a send through the contract's sender guard
  *   (before anything is written; a failure throws `ValidationError`), a
  *   received frame through its receiver guard (a failure warns and delivers;
  *   `"drop"` discards it and fires `$invalid`; `"throw"` rejects a waiting
@@ -39,17 +38,17 @@
  *   they have, and its failure, which can no longer throw to the caller,
  *   reaches `on("$error")`. The error frame is always checked for its fixed
  *   shape.
- * - **Reconnection** (§7): 500 ms doubling to 30 s, half-jittered, the count
+ * - **Reconnection**: 500 ms doubling to 30 s, half-jittered, the count
  *   reset once a socket stays open 60 s; never after a close code in
  *   `fatalCloseCodes` (1007, 1008, 4400–4499). A declared heartbeat arms a
  *   watchdog (2 × its interval + 5 s of silence closes with 4000 and
  *   reconnects); a declared ping is sent after `intervalMs` of silence.
  *   `resubscribe(room)` runs after every open, before the offline buffer
  *   (100 messages by default) is flushed in order.
- * - **Backpressure** (§8): `bufferedAmount`, and `sendWhenReady()`, which
+ * - **Backpressure**: `bufferedAmount`, and `sendWhenReady()`, which
  *   waits (an animation frame at a time, 16 ms outside a browser) until the
  *   socket's buffer is under `highWaterMark` (1 MiB).
- * - **Codecs** (W-D7, §11): `"bun-common"` (the default), `"bun-nest"` (a
+ * - **Codecs**: `"bun-common"` (the default), `"bun-nest"` (a
  *   bun-nest gateway: `request()` resolves with the gateway's ack, typed by
  *   its `@ValidateMessage` `ack` schema), or a custom `{ encode, decode }`.
  *
@@ -94,7 +93,7 @@ export {
  * One channel's types, the generated `Channels` map's entry shape (and what
  * a `channelContract()` spec is read as, {@link ChannelEntryOf}). The sides
  * keep the server's names: the client sends what the server `receives` and
- * receives what it `sends` (§3.3).
+ * receives what it `sends`.
  */
 export interface ChannelEntry {
   /** The path params, as the URL takes them. */
@@ -219,7 +218,7 @@ type OpenArgs<E extends ChannelEntry> = [RequiredKeys<UrlParts<E>>] extends [
   ? [options?: ChannelOpenOptions<E>]
   : [options: ChannelOpenOptions<E>];
 
-/** What a channel's own validation level takes (§5, TC §5.6): per direction, per message type. */
+/** What a channel's own validation level takes: per direction, per message type. */
 export interface ChannelValidationConfig {
   /**
    * What the client sends: `true` runs the built-in schemas, `false` turns
@@ -253,7 +252,7 @@ export interface ChannelValidationConfig {
 }
 
 /**
- * A codec (W-D7): how a message is written and how a frame is read.
+ * A codec: how a message is written and how a frame is read.
  * `"bun-common"` (the default) is `defineChannel`'s envelope, `{ type,
  * <idField>?, data }` as JSON, its error frame `{ type: "error", id?, code,
  * status, issues?, detail? }`. `"bun-nest"` is bun-nest's socket.io-style
@@ -309,7 +308,7 @@ type Payload = Parameters<WebSocket["send"]>[0];
 /** A close code, or an inclusive range of them. */
 type CloseCodes = readonly (number | readonly [from: number, to: number])[];
 
-/** {@link channel}'s own options (§7, §13.3). */
+/** {@link channel}'s own options. */
 export interface ChannelOptions<E extends ChannelEntry = ChannelEntry> {
   /**
    * Reconnection after a drop, exponential and half-jittered; `false` never
@@ -366,7 +365,7 @@ export interface ChannelOptions<E extends ChannelEntry = ChannelEntry> {
   /**
    * Runs after every open (the first included), before the offline buffer
    * flushes: where the app re-sends its own `subscribe` messages and resume
-   * cursor (§4.3, §7). Messages it sends go out at once. A throw is logged.
+   * cursor. Messages it sends go out at once. A throw is logged.
    * Default: none.
    */
   resubscribe?: (room: ChannelClient<E>) => void | Promise<void>;
@@ -456,7 +455,7 @@ interface ReadyOptions extends SendOptions {
   highWaterMark?: number;
 }
 
-/** A typed channel (§4): what {@link channel} returns. */
+/** A typed channel: what {@link channel} returns. */
 export interface ChannelClient<E extends ChannelEntry = ChannelEntry> {
   /**
    * Sends a message the server receives, checked first (a failure throws
@@ -522,7 +521,7 @@ const CODES: readonly ChannelErrorCode[] = [
 /** The codes the connection accepts on an error frame: {@link CODES} and `"EXCEPTION"`. */
 const FRAME_CODES: readonly ChannelFailureCode[] = [...CODES, "EXCEPTION"];
 
-/** The default fatal close codes (§7). */
+/** The default fatal close codes. */
 const FATAL: CloseCodes = [1007, 1008, [4400, 4499]];
 
 /** The `"bun-common"` codec: `defineChannel`'s envelope. */
@@ -569,7 +568,7 @@ const payloadOf = (args: unknown[]): unknown =>
   args.length > 1 ? args : args[0];
 
 /**
- * The `"bun-nest"` codec (§11): bun-nest's packets, `MessageEventTypes`
+ * The `"bun-nest"` codec: bun-nest's packets, `MessageEventTypes`
  * (`EVENT` 2, `ACK` 3, `ERROR` 4, `BINARY_EVENT` 5, `BINARY_ACK` 6).
  *
  * - A message is an `EVENT` `[type, data]` (`[type]` with no data), a
@@ -700,7 +699,7 @@ declare const process: {
   readonly env: Readonly<Record<string, string | undefined>>;
 };
 
-/** Development unless the configuration or `NODE_ENV` says production (TC §5.5). */
+/** Development unless the configuration or `NODE_ENV` says production. */
 function isDevelopment(config: ClientConfig): boolean {
   if (config.mode !== undefined) return config.mode === "development";
   try {
@@ -1451,7 +1450,7 @@ class Handle {
 }
 
 /**
- * Opens a typed channel (§4.1) from a shared `channelContract()` result:
+ * Opens a typed channel from a shared `channelContract()` result:
  * typed by its spec, checked by its own schemas.
  *
  * @param api      The client (`createClient`): its `baseUrl` (`http` → `ws`),
@@ -1467,7 +1466,7 @@ export function channel<const S extends ChannelSpec>(
   ...options: OpenArgs<ChannelEntryOf<S>>
 ): ChannelClient<ChannelEntryOf<S>>;
 /**
- * Opens a typed channel (§4.1) from a generated descriptor
+ * Opens a typed channel from a generated descriptor
  * (`channels["/rooms/:room"]` of `bun-client generate --asyncapi`): typed by
  * its `Channels` entry, checked by the generated zod module's
  * `channelSchemas` when the client's `schemas` source has them.

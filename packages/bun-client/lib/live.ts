@@ -1,8 +1,7 @@
 /**
- * The live layer's implementation (typed-client plan `websocket.md` §9, TC
- * D15, PR-W4), loaded by `./query`'s `live()` with `import()` on its first
- * call, so a query-only bundle carries none of it. It in turn loads
- * `./channel` (or `./sse`) the same way.
+ * The live layer's implementation, loaded by `./query`'s `live()` with
+ * `import()` on its first call, so a query-only bundle carries none of it. It
+ * in turn loads `./channel` (or `./sse`) the same way.
  *
  * - **Tags**: every query with an observer is held under its tags
  *   (`tagsOfQuery`: the route's declared ones and its responses'
@@ -44,7 +43,7 @@ interface Cursor {
   seq: number;
 }
 
-/** The live channel's types, as bun-common's `liveContract` declares them (§9). */
+/** The live channel's types, as bun-common's `liveContract` declares them. */
 interface LiveEntry {
   /** The client sends. */
   receives: {

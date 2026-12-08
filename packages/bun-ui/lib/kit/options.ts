@@ -124,7 +124,7 @@ export function resolveLayout(
 }
 
 /**
- * Validates the `shell` option (embedding.md §2): how much of its own frame
+ * Validates the `shell` option: how much of its own frame
  * the UI draws, `"full"` (the default: its header and side nav), `"tabs"` or
  * `"none"`.
  */

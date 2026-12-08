@@ -127,8 +127,8 @@ export interface JobsUiBaseOptions {
    */
   layout?: UiLayoutOptions;
   /**
-   * How much of its own frame the UI draws (the kit's option, embedding.md
-   * §2): `"full"` (the default) its header and side nav; `"tabs"` a compact
+   * How much of its own frame the UI draws (the kit's option):
+   * `"full"` (the default) its header and side nav; `"tabs"` a compact
    * bar of its sections and working controls above the screen; `"none"` the
    * screen alone, for a page whose own menu is the nav. A host that mounts
    * the UI in its own page passes it to the mount function instead.

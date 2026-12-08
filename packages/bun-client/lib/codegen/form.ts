@@ -1,7 +1,6 @@
 /**
- * Bodies beyond JSON, as the documents describe them (typed-client plan,
- * `other-transports.md` §3, §4, PR-C9), shared by the route map's generator
- * (`./openapi`) and the zod emitter (`./zod`):
+ * Bodies beyond JSON, as the documents describe them, shared by the route map's
+ * generator (`./openapi`) and the zod emitter (`./zod`):
  *
  * - a `multipart/form-data` body's schema split into its **fields** (the
  *   call's `body`) and its **files** (the call's `files`): a property is a

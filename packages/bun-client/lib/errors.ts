@@ -1,5 +1,5 @@
 /**
- * The client's errors (typed-client plan §4.3, names §16). Every error the
+ * The client's errors. Every error the
  * client raises itself extends {@link ClientError}; a caller's own abort
  * surfaces as the platform's `AbortError` (the signal's reason), unchanged,
  * so `signal.reason` checks keep working.
@@ -50,7 +50,7 @@ type HttpErrorBody<E> = unknown extends E
 
 /**
  * A declared error status, thrown instead of returned when `throwOnError` is
- * on (§4.4). Name the route's entry to type `status` and `error`:
+ * on. Name the route's entry to type `status` and `error`:
  * `error as HttpError<Routes["GET /users/:id"]>`.
  *
  * @typeParam E The route's entry; `unknown` (the default) for any route.
@@ -78,7 +78,7 @@ export class HttpError<E = unknown> extends ClientError {
 }
 
 /**
- * A status the route does not declare (§4.3): thrown by default, since a
+ * A status the route does not declare: thrown by default, since a
  * result with a catch-all member would stop `status` narrowing anything.
  * `undeclaredStatus: "result"` returns it as a result instead.
  */
@@ -130,18 +130,18 @@ export class TimeoutError extends ClientError {
  * One issue of a {@link ValidationError}: bun-contract's issue shape (the
  * one the server's checks report: `target`, `message`, `path`, and `key`,
  * the status, on a response; on an event stream's event, target `data` and
- * `key` the event's name, `sse.md` §3.3; on a channel message, target `data`
- * and `key` the message type, `websocket.md` §5), plus which check found it.
+ * `key` the event's name; on a channel message, target `data` and `key` the
+ * message type), plus which check found it.
  */
 export interface ValidationErrorIssue extends ValidationIssue<
   "params" | "query" | "body" | "headers" | "files" | "response" | "data"
 > {
-  /** `"builtin"`: the route's built-in schema; `"custom"`: a BYO schema (§5.4). */
+  /** `"builtin"`: the route's built-in schema; `"custom"`: a BYO schema. */
   source: "builtin" | "custom";
 }
 
 /**
- * A request or a response failed validation (§5.4). Thrown before the
+ * A request or a response failed validation. Thrown before the
  * request is sent (a request part, by default) or, under `"throw"`, when a
  * response arrives; under `"warn"` it is only logged, and a hook receives it.
  * Every issue of the call is in it at once, the built-in ones first. No
@@ -189,7 +189,7 @@ export class ValidationError extends ClientError {
 
 /**
  * A 2xx GraphQL response with `errors`, thrown instead of returned under
- * `throwOnGraphQLErrors` (`graphql.md` §3.1). The partial data, if any,
+ * `throwOnGraphQLErrors`. The partial data, if any,
  * stays on it.
  *
  * @typeParam R The operation's result, for {@link data}: `error as
@@ -241,7 +241,7 @@ export class GraphQLResponseError<R = unknown> extends ClientError {
 /* ------------------------------------------------------------------------ */
 
 /**
- * The server answered with an error frame (`websocket.md` §6): an invalid
+ * The server answered with an error frame: an invalid
  * message (`VALIDATION`, with the server's value-free issues), an unknown
  * message type (`UNKNOWN_MESSAGE`) or an undeclared binary frame
  * (`UNSUPPORTED_DATA`). A request whose id the frame echoes rejects with it;

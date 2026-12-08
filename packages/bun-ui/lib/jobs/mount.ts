@@ -1,5 +1,5 @@
 /**
- * `@kingsleyweb/bun-ui/jobs/mount`'s types (embedding.md §2, §3): what a
+ * `@kingsleyweb/bun-ui/jobs/mount`'s types: what a
  * host page mounting the jobs UI in its own layout imports. The function
  * itself is the prebuilt browser module `dist/jobs/mount/index.js` (React
  * bundled in), which `exports["./jobs/mount"]` points at; this file only

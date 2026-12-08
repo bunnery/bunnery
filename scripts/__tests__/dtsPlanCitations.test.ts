@@ -24,7 +24,7 @@ import {
  * plans in `dts/`. Each is expected to fail the scan: once one is clean, the
  * test says so, and it moves off this list into the strict check.
  */
-const KNOWN_CITING: readonly string[] = ["bun-client", "bun-ui"];
+const KNOWN_CITING: readonly string[] = [];
 
 describe("DECLARATION_PLAN_CITATION (negative control)", () => {
   it("finds each kind of citation", () => {
