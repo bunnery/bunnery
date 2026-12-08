@@ -83,9 +83,9 @@ documents in reading order and lists the rules that must never be broken.
 
 The machine rebooted on 2026-10-22, which empties `/tmp`. Before any gate:
 
-1. **Bun.** `bun --revision` should be a 1.4.4 canary. Everything was last
-   verified on `1.4.4-canary.1+11c367163` (2026-11-08; before that
-   `6bb5dc195`). If a later canary changes lint or
+1. **Bun.** `bun --revision` should be a 1.4.4 canary or later. The
+   machine runs `1.4.5-canary.1+862278db7` (2026-12-08; before that
+   `11c367163`, `6bb5dc195`). If a later canary changes lint or
    format output, that change is the canary's (CLAUDE.md, "Dev workflow").
 2. **The heavy-run wrapper is not installed** after the reboot:
    `bun scripts/install-heavy-run.ts` from an up-to-date develop
@@ -96,8 +96,9 @@ The machine rebooted on 2026-10-22, which empties `/tmp`. Before any gate:
    connections" failures in bun-jobs' full suite. Check that all five ports
    answer: Postgres 5432, MariaDB **3306**, MySQL **3307**, Redis 6379,
    MongoDB 27017. Postgres's raised limit needs `--restart-postgres`. A
-   permanent fix is still owed: recreate the MariaDB container with
-   `--max-connections`, so a restart keeps it.
+   container made before a setting existed keeps losing it on a restart:
+   `bun scripts/setup-databases.ts --only=<name> --recreate` (#884) remakes
+   it with the setting pinned, keeping its data.
 4. **GitHub.** The gh CLI's active account may be one that is
    not a collaborator. Check with `gh api user --jq .login`; if it is
    not `kingsloob1`, prefix each gh command with
@@ -109,9 +110,10 @@ The machine rebooted on 2026-10-22, which empties `/tmp`. Before any gate:
 6. **A worktree per task**
    ([Worktrees and branches](#worktrees-and-branches)): `bun install` at
    its root, then `bun install --frozen-lockfile` in
-   `packages/bun-common/bench`, `packages/bun-jobs/bench`, `benchmarks/`,
-   `templates/compute-provider/` and `tools/vscode-bun-lint/`, then
-   `bun scripts/typecheck.ts` (18 projects).
+   `packages/bun-common/bench`, `packages/bun-jobs/bench`,
+   `packages/bun-cache/bench`, `benchmarks/`, `templates/compute-provider/`,
+   `site/` and `tools/vscode-bun-lint/`, then `bun scripts/typecheck.ts`
+   (31 projects).
 
 ### On another machine
 
@@ -444,8 +446,10 @@ edited or committed, including edits the user made and asked you to commit.
 - **Delete only the test data your run created**, its exact namespaces,
   never a `LIKE` sweep. Redis databases: 13 for examples, 15 for tests, 14
   for benchmarks.
-- **Keep scratch you need after a crash under `~/.cache/`**, not `/tmp`,
-  which a reboot empties.
+- **Keep scratch you need after a crash outside `/tmp`**, which a reboot
+  empties. Progress files, logs and copies go in `../_scratch/bun-node/`
+  beside the checkout, which the desktop file indexer skips. Only a tool's
+  own cache belongs under `~/.cache/`.
 - Docker is a snap and cannot write `/tmp`: pipe captured docker output
   through `| cat`. `/tmp` can run out of inodes with space free (`df -i /tmp`).
 
@@ -721,8 +725,9 @@ short:
 
 - `bun scripts/typecheck.ts` — every project, with `bun check`, and all must
   pass (Bun ≥ 1.4.4 for development, which until it is stable is the canary:
-  `bun upgrade --canary`, verified on 1.4.4-canary.1+5f5799ed1 and, from
-  2026-10-20, 6bb5dc195; the packages'
+  `bun upgrade --canary`, verified on 1.4.4-canary.1+5f5799ed1, then
+  6bb5dc195 and 11c367163, and since 2026-12-08 on
+  1.4.5-canary.1+862278db7; the packages'
   users need 1.4.2; the user's decisions of 2026-10-10 and 2026-10-17). A new
   lint finding or reformatted file after a `bun upgrade --canary` is the
   canary's: report it to the bun-lint-fmt lead with both `bun --revision`s
@@ -730,8 +735,9 @@ short:
   in its directory, not `bun check -p`: `bun check` runs the nearest
   `package.json`'s `check` script, and the root's runs the whole repo. In a
   fresh worktree, first `bun install --frozen-lockfile` in
-  `packages/bun-common/bench`, `packages/bun-jobs/bench`, `benchmarks/`,
-  `templates/compute-provider/` and `tools/vscode-bun-lint/`: without them those projects fail on missing
+  `packages/bun-common/bench`, `packages/bun-jobs/bench`,
+  `packages/bun-cache/bench`, `benchmarks/`, `templates/compute-provider/`,
+  `site/` and `tools/vscode-bun-lint/`: without them those projects fail on missing
   modules, and that noise hides real errors in the same projects. Frozen,
   because a plain install re-resolves and rewrites the lock, so the gate would
   check whatever the registry served that day (`CLAUDE.md`, "Dev workflow").
