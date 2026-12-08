@@ -2,6 +2,9 @@
 
 > Formerly `@kingsleyweb/bun-jobs` (3.x and earlier).
 
+The guides, a quick start and the reference are on
+[the documentation site](https://bunnery.kingsleyweb.net/jobs/).
+
 Background work for Bun, built on
 [`@bunnery/common`](https://github.com/bunnery/bunnery/blob/develop/packages/common/README.md).
 Two subsystems share one storage contract and one required namespace:

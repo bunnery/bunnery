@@ -6,7 +6,7 @@
   "description": "Caching over pluggable drivers for Bun: one typed API (TTLs, tags, single-flight, stale-while-revalidate, counters, an L1 memory tier kept coherent by a bus) over memory, file, SQLite, Postgres, MySQL, MariaDB, Redis, MongoDB, S3, Azure Blob Storage, Cloudflare KV and Cloudflare D1 drivers, an HTTP response cache for @bunnery/common (./http), a Keyv store for cache-manager and @nestjs/cache-manager (./keyv), a shared store for @bunnery/common's throttle() (./throttle), a bus for @bunnery/common's live invalidation across processes (./live), field sealing with the cache's envelope (./encryption), and a conformance kit for custom drivers",
   "author": "okafor obinna <kingsloob1@gmail.com>",
   "license": "MIT",
-  "homepage": "https://github.com/bunnery/bunnery/tree/develop/packages/cache#readme",
+  "homepage": "https://bunnery.kingsleyweb.net/cache/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/bunnery/bunnery.git",

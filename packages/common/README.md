@@ -2,6 +2,9 @@
 
 > Formerly `@kingsleyweb/bun-common` (3.x and earlier).
 
+The guides, a quick start and the reference are on
+[the documentation site](https://bunnery.kingsleyweb.net/common/).
+
 An Express-style HTTP layer for [`Bun.serve`](https://bun.com/docs/api/http).
 `BunRouter` runs the Express 5 middleware pipeline, and `BunHttpAdapter` puts
 it on a real server. `BunRequest` and `BunResponse` carry the familiar `req`

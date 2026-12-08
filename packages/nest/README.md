@@ -2,6 +2,9 @@
 
 > Formerly `@kingsleyweb/bun-nest` (3.x and earlier).
 
+The guides, a quick start and the reference are on
+[the documentation site](https://bunnery.kingsleyweb.net/nest/).
+
 Run NestJS applications on `Bun.serve`. Pass `new BunHttpAdapter()` to
 `NestFactory.create` and the rest of the application stays plain NestJS:
 modules, controllers, guards, pipes, interceptors, exception filters,

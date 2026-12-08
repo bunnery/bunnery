@@ -3,6 +3,9 @@
 Bun-first libraries for building servers: an Express-like HTTP layer for
 `Bun.serve`, a NestJS adapter built on it, and background jobs and queues.
 
+The documentation, written for newcomers, with a quick start for every
+package: [bunnery.kingsleyweb.net](https://bunnery.kingsleyweb.net/).
+
 ## Table of contents
 
 - [What this repository is](#what-this-repository-is)

@@ -6,7 +6,7 @@
   "description": "better-auth on bunnery: mount an app's own betterAuth() instance on @bunnery/common or a plain Bun.serve with the request body and the resolved client address handed over intact, the session typed from that instance on the request, a guard answering 401 and 403 as problem+json, warnings for the settings that hide errors or trust a forgeable address, and a typed browser client for the app's better-auth routes on @bunnery/client",
   "author": "okafor obinna <kingsloob1@gmail.com>",
   "license": "MIT",
-  "homepage": "https://github.com/bunnery/bunnery/tree/develop/packages/auth#readme",
+  "homepage": "https://bunnery.kingsleyweb.net/auth/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/bunnery/bunnery.git",

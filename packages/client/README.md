@@ -2,6 +2,9 @@
 
 > Formerly `@kingsleyweb/bun-client` (3.x and earlier).
 
+The guides, a quick start and the reference are on
+[the documentation site](https://bunnery.kingsleyweb.net/client/).
+
 A typed HTTP client for the bunnery servers. Each verb
 takes the server's own path literal (`api.get("/users/:id", …)`), so a search
 finds both ends. The params, query and body are typed from a route map, and a

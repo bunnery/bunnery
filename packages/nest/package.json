@@ -6,7 +6,7 @@
   "description": "NestJS on Bun: an HTTP adapter matching @nestjs/platform-express, multer-style file upload interceptors, a WebSocket adapter for @WebSocketGateway, and caching modules and decorators over @bunnery/cache, built on @bunnery/common",
   "author": "okafor obinna <kingsloob1@gmail.com>",
   "license": "MIT",
-  "homepage": "https://github.com/bunnery/bunnery/tree/develop/packages/nest#readme",
+  "homepage": "https://bunnery.kingsleyweb.net/nest/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/bunnery/bunnery.git",
