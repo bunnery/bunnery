@@ -40,7 +40,7 @@ The sign-in page sits inside the dashboard's own path, where the dashboard would
 
 ## The reference lists `/docs/mount.js`, `/docs/assets/{file}` and other routes you never wrote
 
-The viewer, or a dashboard, is part of your app, so `generateOpenApi(app)` documents its routes along with yours. Pass `generateOpenApi` a `filter` that drops the paths under the dashboard's `basePath`, as [Serve your Bun API's reference](/ui/docs-viewer/) does: `filter: (route) => !route.path.startsWith("/docs")`.
+bun-ui 3.4.0 and earlier listed a dashboard's own routes in `generateOpenApi(app)`'s document, as if they were your API; 3.5.0 leaves them out ([#1053](https://github.com/kingsloob1/bun-node/issues/1053)). On 3.4.0, pass `generateOpenApi` a `filter` that drops the paths under the dashboard's `basePath`: `filter: (route) => !route.path.startsWith("/docs")`.
 
 ## A signed-out visitor sees an error instead of the sign-in page
 

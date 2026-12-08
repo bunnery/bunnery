@@ -63,15 +63,9 @@ app
   .describe({ summary: "Add a to-do", tags: ["To-dos"] });
 
 // The viewer, served from this app: no CDN, nothing to build.
-// The filter keeps the viewer's own routes (its page, scripts and
-// styles) out of the document, so readers see only the API.
 const docs = docsUi({
   document: () =>
-    generateOpenApi(app, {
-      title: "To-do API",
-      version: "1.0.0",
-      filter: (route) => !route.path.startsWith("/docs"),
-    }).document,
+    generateOpenApi(app, { title: "To-do API", version: "1.0.0" }).document,
   basePath: "/docs",
   title: "To-do API",
 });
@@ -91,7 +85,7 @@ Docs at http://127.0.0.1:3000/docs
 
 - **`docsUi`** makes the viewer. Its `router` serves the page at `basePath`, here `/docs`.
 - **`document`** is a function that returns the document. The viewer serves what it returns at `/docs/document.json`, and the page reads it from there. It can also be the address of a document your app already serves, such as `"/openapi.json"`.
-- **`filter`** leaves the viewer's own routes out of the document. The viewer is part of your app, so without it the reference would list the viewer's page, scripts and styles as if they were your API.
+- **The viewer's own routes stay out of the document.** It is part of your app, but its page, scripts and styles are not your API, so `generateOpenApi` leaves them out.
 - **An AsyncAPI document works too**, for a WebSocket API. The document's `openapi` or `asyncapi` field tells the viewer which kind it is.
 
 Check that the document is served:
@@ -106,7 +100,7 @@ curl -s http://localhost:3000/docs/document.json | head -c 40
 
 ## 3. Open it
 
-Open `http://localhost:3000/docs` in your browser. The two routes are listed under their tag, and nothing else: the viewer's own routes stay out, thanks to `filter`.
+Open `http://localhost:3000/docs` in your browser. The two routes are listed under their tag, and nothing else:
 
 ![The docs viewer: the To-do API's title, a search box, 2 operations, GET /todos and POST /todos under the To-dos tag, and the server address the requests go to](/ui/docs-viewer-light.webp)
 
