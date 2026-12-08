@@ -177,8 +177,18 @@ function UserName({ id }: { id: string }) {
 describe("useApi (§7.1)", () => {
   it("renders pending, then the route's data", async () => {
     const client = newQueryClient();
+    // The GET is held while the pending screen is read. Unheld, once React
+    // has rendered once in this process (an earlier test, or another DOM
+    // file in a serial run), the awaited act in render() flushes the
+    // in-process fetch and the re-render before it returns, and "loading"
+    // is never on screen to read (`--randomize` seed 32719, among others).
+    let releaseGet!: () => void;
+    state.holdGet = new Promise((resolve) => {
+      releaseGet = resolve;
+    });
     const view = await render(within(client, <UserName id="1" />));
     expect(view.text()).toBe("loading");
+    releaseGet();
     await waitFor(() => expect(view.text()).toBe("Ada"));
     expect(hits("GET /users/1")).toBe(1);
   });
@@ -458,6 +468,11 @@ describe("useApiSuspense (§7.1: the staleTime floor)", () => {
 
   it("suspends, then renders the data, fetching once", async () => {
     const client = newQueryClient();
+    // Held, so the fallback is on screen to read (see "renders pending").
+    let releaseGet!: () => void;
+    state.holdGet = new Promise((resolve) => {
+      releaseGet = resolve;
+    });
     const view = await render(
       within(
         client,
@@ -466,6 +481,8 @@ describe("useApiSuspense (§7.1: the staleTime floor)", () => {
         </Suspense>,
       ),
     );
+    expect(view.text()).toBe("suspended");
+    releaseGet();
     await waitFor(() => expect(view.text()).toBe("Ada"));
     await settle();
     expect(hits("GET /users/1")).toBe(1);
