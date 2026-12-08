@@ -3,6 +3,25 @@
 The design and implementation plans for bun-node, and the measurements,
 probes and source surveys they rest on.
 
+<!-- rename-map:begin: the old names below are records; scripts/rename.ts and --check skip them -->
+
+> **The packages are renamed in 4.0.0**
+> ([rename plan](rename-bunnery/README.md)). The plans were written before it,
+> and their prose keeps the old names: read `bun-jobs` as `@bunnery/jobs`.
+> Their paths and their `@kingsleyweb/bun-<x>` names were rewritten. Evidence
+> was not: it records what ran, on the tree of its day, so re-run it against
+> today's tree before relying on it.
+>
+> | Until 3.5.0 | From 4.0.0 |
+> |---|---|
+> | `packages/bun-<x>`, `examples/bun-<x>` | `packages/<x>`, `examples/<x>` |
+> | `@kingsleyweb/bun-<x>`, for common, contract, nest, jobs, ui, cache, client, security, sql and auth | `@bunnery/<x>`, subpaths kept |
+> | `@kingsleyweb/bun-views` (the held bun-views plan) | `@bunnery/views`, in `packages/views` |
+> | `@kingsleyweb/source`, the custom condition | `@bunnery/source` |
+> | `@kingsleyweb/bun-security-ui`, `bun-otel`, `bun-nest-jobs`, `bun-jobs-adapters` (never shipped) | stay as written |
+
+<!-- rename-map:end -->
+
 ## How this folder is laid out
 
 Every main plan is a folder named after it (the user's decision, 2026-10-11):

@@ -584,3 +584,9 @@ describe("the passes on a repository", () => {
     git(root, "rebase", "--abort");
   });
 });
+
+describe("the repository", () => {
+  it("has nothing left to rename (bun scripts/rename.ts --check)", () => {
+    expect(check(join(import.meta.dir, "..", ".."))).toEqual([]);
+  });
+});

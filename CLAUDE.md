@@ -221,6 +221,60 @@ commit's side of each conflicted file, formats it and stages it) and
 `git rebase --continue`; then `git rebase origin/develop`. Finish with
 `bun fmt --changed=origin/develop` if the branch added unformatted code.
 
+<!-- rename-map:begin: the old names below are records; scripts/rename.ts and --check skip them -->
+
+**The bunnery rename** ([plan](docs/plans/rename-bunnery/README.md)). From
+4.0.0 the packages are `@bunnery/<x>`, in `packages/<x>`, with their examples
+in `examples/<x>`. `bun scripts/rename.ts` made every change, one commit per
+pass, each listed in `.git-blame-ignore-revs` under `# rename: --<pass>`.
+
+| Until 3.5.0 | From 4.0.0 |
+|---|---|
+| `packages/bun-<x>` | `packages/<x>` |
+| `examples/bun-<x>` (auth, cache, common, jobs, nest, security, ui) | `examples/<x>` |
+| `@kingsleyweb/bun-<x>` (common, contract, nest, jobs, ui, cache, client, security, sql, auth) | `@bunnery/<x>`, subpaths kept |
+| `@kingsleyweb/source`, the custom condition | `@bunnery/source` |
+| `@kingsleyweb/bun-jobs-ui`, `@kingsleyweb/bun-api-docs-ui` (retired in 3.0.0-rc.1) | stay as written: `@bunnery/ui/jobs`, `@bunnery/ui/docs` |
+
+**The naming rule.**
+
+- **A package named in words is `@bunnery/jobs`**: READMEs, the site, error
+  messages, code comments, this file.
+- **Plain `jobs` is only a path or a commit scope**: `packages/jobs`,
+  `feat(jobs)`.
+- **`bun-jobs` stays only where code or stored data depend on it**: Redis key
+  prefixes, table names, `x-bun-*` headers, Nest injection tokens and metadata
+  keys, logger names, option values such as the `"bun-nest"` codec or
+  `vendor: "bun-jobs"`, the `BUN_*` variables, the
+  `bun-jobs-provider-<platform>` convention, and test strings. The
+  `bun-client` command keeps its name. It also stays in records: plans (their
+  paths and `@kingsleyweb/bun-<x>` names were rewritten, their prose was not),
+  evidence, and `CHANGELOG.md` before 4.0.0.
+
+`bun scripts/rename.ts --check` fails on an old scope spelling outside the
+kept names and the records, on any `@bunnery/bun-`, and on an old path;
+`scripts/__tests__/rename.test.ts` runs it in `bun run test:scripts`.
+
+**To rebase a branch over the rename**, in five steps. `<folders>` is the
+commit `.git-blame-ignore-revs` lists under `# rename: --folders`.
+
+1. `git rebase <folders>^`, resolving real conflicts by hand.
+2. `git rebase <folders>`. Edits to moved files follow them. A new file in a
+   moved folder stops once with `CONFLICT (file location)`: run
+   `bun scripts/rename.ts --resolve`, then `git rebase --continue`.
+3. `git rebase origin/develop`, running `bun scripts/rename.ts --resolve` at
+   each stop, then `git rebase --continue`. It merges each conflicted file
+   again with the rename applied to the branch's side and to their common
+   ancestor, so develop's own edits survive; what still conflicts is left
+   with markers, for a hand resolution.
+4. `bun scripts/rename.ts` converts the lines the branch added (it runs the
+   passes `.git-blame-ignore-revs` lists). Then run
+   `bun scripts/rename.ts --check`, and commit as `chore: rename to @bunnery`.
+5. In a fresh worktree, run `bun install`, check that
+   `node_modules/@kingsleyweb` does not exist, and run the gate.
+
+<!-- rename-map:end -->
+
 **Tests run in parallel.** Each test suite's `test` script is
 `bun test --check --parallel --timings=bun-timings.json` (`--check`: see
 [Bun's checker, not tsc](#buns-checker-not-tsc)) — one worker process per

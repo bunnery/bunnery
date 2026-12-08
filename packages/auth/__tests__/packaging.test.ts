@@ -203,7 +203,7 @@ describe("this package's dependencies", () => {
       transpiler
         .scanImports(source)
         .some((found) =>
-          /^@kingsleyweb\/bun-(?:jobs|security|cache)(?:\/|$)/.test(found.path),
+          /^@bunnery\/(?:jobs|security|cache)(?:\/|$)/.test(found.path),
         );
     for await (const file of new Bun.Glob("**/*.ts").scan(join(ROOT, "lib"))) {
       const source = await Bun.file(join(ROOT, "lib", file)).text();
@@ -231,7 +231,7 @@ describe("this package's dependencies", () => {
       const source = await Bun.file(join(ROOT, "lib", "security", file)).text();
       expect({
         file,
-        imports: /from\s+["']@kingsleyweb\/bun-(?:security|cache)/.test(source),
+        imports: /from\s+["']@bunnery\/(?:security|cache)/.test(source),
       }).toEqual({ file, imports: false });
     }
   });

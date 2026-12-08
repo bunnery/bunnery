@@ -65,10 +65,10 @@ const cache = new Map<string, Promise<SpecDocument>>();
 /** Generates one document. */
 async function generate(options: FixtureOptions): Promise<SpecDocument> {
   const { BunJobs, MemoryDriver, createJobsApi } = await load<JobsModule>(
-    ["@bunnery", "bun-jobs"].join("/"),
+    ["@bunnery", "jobs"].join("/"),
   );
   const { noopLogger } = await load<CommonModule>(
-    ["@bunnery", "bun-common"].join("/"),
+    ["@bunnery", "common"].join("/"),
   );
   const jobs = new BunJobs({ namespace: "shop", driver: new MemoryDriver() });
   try {

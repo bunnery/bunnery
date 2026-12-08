@@ -79,7 +79,7 @@ async function prepare(): Promise<string | undefined> {
       return `bun install failed in ${APP}: ${install.stderr.toString().slice(0, 300)}`;
   }
   // This package, as the compiled module imports it.
-  const link = join(APP, "node_modules", "@bunnery", "bun-client");
+  const link = join(APP, "node_modules", "@bunnery", "client");
   await mkdir(join(APP, "node_modules", "@bunnery"), { recursive: true });
   await rm(link, { recursive: true, force: true });
   await symlink(PACKAGE, link, "dir");
@@ -247,7 +247,7 @@ describe.skipIf(unprepared !== undefined)("--arktype-precompile", () => {
     expect(loaded.output).toContain("Export named 'ark' not found");
     // bun-client as an install has it: a copy under node_modules, which the
     // plugin leaves alone (it compiles every other module the app loads).
-    const installed = join(app, "node_modules", "@bunnery", "bun-client");
+    const installed = join(app, "node_modules", "@bunnery", "client");
     await cp(join(PACKAGE, "lib"), join(installed, "lib"), {
       recursive: true,
     });

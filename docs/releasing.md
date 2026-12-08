@@ -80,7 +80,7 @@ the tarball with npm.
    stale (Bun's documented behaviour), and `scripts/__tests__/lockRanges.test.ts`
    is what fails it. The template's frozen install fails
    until its own `bun.lock` names the new ranges: edit its two
-   `@kingsleyweb/bun-jobs` ranges there by hand, to match step 2 (a plain
+   `@bunnery/jobs` ranges there by hand, to match step 2 (a plain
    install there fails, see `CLAUDE.md`'s template section). The lock
    changes are their own commit.
 6. Gate as for any change (`CLAUDE.md`), plus:
