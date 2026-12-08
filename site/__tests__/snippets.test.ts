@@ -114,6 +114,8 @@ describe("nothing untested", () => {
     await Bun.write(join(folder, "docs/security/quick-start/server.ts"), "");
     await Bun.write(join(folder, "docs/security/old-page/server.ts"), "");
     await Bun.write(join(folder, "docs/tsconfig.json"), "{}");
+    // Written by a command on the page, so it needs no block.
+    await Bun.write(join(folder, "docs/client/quick-start/api.gen.ts"), "");
     const shown = new Set(["examples/docs/security/quick-start/server.ts"]);
     expect(await unshown(scratch, "examples/docs", shown)).toEqual([
       expect.stringContaining(

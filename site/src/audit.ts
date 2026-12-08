@@ -1,4 +1,5 @@
 /** Reads a built site as a search engine and a reader would, and lists what is wrong. */
+import { planCitations } from "../../scripts/docsCheck";
 import type { Files } from "./build";
 import { SITE } from "./sections";
 
@@ -284,16 +285,24 @@ export async function audit(
 
     // The Markdown copy holds everything the writer wrote. All of it must be in the HTML.
     let drawing = false;
+    let code = false;
     for (const line of text(
       url === "/" ? "index.md" : `${url.slice(1, -1)}.md`,
     ).split("\n")) {
-      if (line.startsWith("```")) drawing = line === "```mermaid";
-      if (drawing || line.startsWith("```")) continue;
-      // A code span's backticks render as nothing, so "`Error`s" reads "Errors".
-      const said = line
-        .replace(/\]\([^)]*\)/g, "")
-        .replace(/^\s*\d+\. /, "")
-        .replaceAll("`", "");
+      if (line.startsWith("```")) {
+        code = !code;
+        drawing = code && line === "```mermaid";
+        continue;
+      }
+      if (drawing) continue;
+      // Code shows as written. Elsewhere a link shows its text only, and a
+      // code span's backticks render as nothing, so "`Error`s" reads "Errors".
+      const said = code
+        ? line
+        : line
+            .replace(/\]\([^)]*\)/g, "")
+            .replace(/^\s*\d+\. /, "")
+            .replaceAll("`", "");
       if (!page.text.includes(words(said).trim()))
         say(`its HTML lacks the text: ${line}`);
     }
@@ -331,12 +340,33 @@ export async function audit(
     );
   if (!text("robots.txt").includes(`Sitemap: ${SITE.url}/sitemap.xml`))
     problems.push("robots.txt: it does not name the sitemap");
+  // Public text cites no plan: a reader has none of those documents. The
+  // Markdown copies hold every word of every page, the reference pages'
+  // README text included.
+  for (const name of files.keys())
+    if (name.endsWith(".md"))
+      for (const line of planCitations(text(name)))
+        problems.push(`${name}: it cites a plan, line ${line}`);
   for (const name of files.keys())
     if (/\.md$|^llms\.txt$/.test(name))
-      for (const [, href] of text(name).matchAll(/\]\(([^)\s]+)\)/g)) {
+      for (const [, href] of withoutCode(text(name)).matchAll(
+        /\]\(([^)\s]+)\)/g,
+      )) {
         const problem = broken(href, missing);
         if (problem && !href.startsWith("#"))
           problems.push(`${name}: its link to ${href} ${problem}`);
       }
   return problems;
+}
+
+/** Markdown with its fenced code blocks taken out: what looks like a link in code is code. */
+function withoutCode(markdown: string): string {
+  let code = false;
+  return markdown
+    .split("\n")
+    .filter((line) => {
+      if (line.startsWith("```")) code = !code;
+      return !code && !line.startsWith("```");
+    })
+    .join("\n");
 }
