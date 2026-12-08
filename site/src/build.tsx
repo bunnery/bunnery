@@ -321,6 +321,11 @@ export async function buildSite(options: BuildOptions = {}): Promise<Files> {
     files.set(`${from.slice(1)}index.html`, moved(to));
     rules.push(`${from} ${to} 301`, `${from.slice(0, -1)} ${to} 301`);
   }
+  // Each page's address without its last `/`, sent on for good. Cloudflare's
+  // own trailing-slash redirect is a 307, a temporary one; its `_redirects`
+  // rules run before it.
+  for (const { url } of all)
+    if (url !== "/") rules.push(`${url.slice(0, -1)} ${url} 301`);
   // Cloudflare and a few other hosts answer a real 301 from this file. The rest ignore it.
   files.set("_redirects", `${rules.join("\n")}\n`);
   return files;

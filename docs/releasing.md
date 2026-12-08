@@ -179,17 +179,20 @@ verbatim.
 
 ## Deploying the docs site
 
-> **Waiting for the rename.** The site goes live once, at
-> `bunnery.kingsleyweb.net`, with 4.0.0
-> ([rename plan](plans/rename-bunnery/README.md)). Until then, nothing is
-> uploaded: no `wrangler deploy`, no login, no DNS. `--dry-run` is safe to run
-> at any time.
+> **Not at its address yet.** The rename is done and 4.0.0 is published. The
+> site was uploaded once (2026-12-08) and answers at the Worker's
+> `workers.dev` address, but `bunnery.kingsleyweb.net` is not attached to it
+> yet: the maintainer's steps at the end of this section. Until it is, the live
+> checks fail with `ENOTFOUND`. `--dry-run` is safe to run at any time.
 
 The site (`site/`) is static files. One command builds them with
 `--production`, audits them, uploads them and then asks the live site four
 things: a page answers 200, a moved page answers a real 301, a missing address
 answers 404 with the site's own page, and an address without its last `/` is
-sent to the one with it.
+sent to the one with it for good (a 301 or 308; a 307 is temporary, and fails).
+An address that does not answer (no DNS record yet, a refused connection, a
+TLS error, nothing within 15 s) fails each check, naming the address and the
+error's code, and the command exits 1.
 
 ```bash
 cd site
@@ -200,8 +203,9 @@ bun scripts/deploy.ts --to cloudflare             # build, audit, upload, check
 
 - **`--to cloudflare`** (the host chosen): `wrangler deploy` with
   `site/deploy/cloudflare/wrangler.jsonc`, Workers static assets with no
-  Worker code. `_redirects` gives the moved pages a real 301; a missing
-  address gets `404.html` with a 404.
+  Worker code. `_redirects` gives the moved pages a real 301, and each page's
+  address without its last `/` a 301 too (Cloudflare's own redirect for it is a
+  307); a missing address gets `404.html` with a 404.
 - **`--to github`**: pushes `dist/` to the `gh-pages` branch, with `CNAME` and
   `.nojekyll`. GitHub Pages has no real 301, so a moved page is the page the
   build writes at the old address, which sends the reader on.
@@ -218,6 +222,12 @@ it. On Cloudflare the address is attached in the dashboard, not in the config.
 
 A fix to a page can go out between releases: the same command.
 
+**Commit `site/published.json` after a deploy that changed it.** Once the
+site's own address passes the live checks, the command adds every page it put
+live to that file, and says so. The build reads it: a page that was live once
+and is gone fails the build until `redirects.json` says where it went. A
+deploy checked at another address (`--url`) leaves the file alone.
+
 **What only the maintainer can do**, before going live:
 
 | | When |
@@ -225,7 +235,7 @@ A fix to a page can go out between releases: the same command.
 | `wrangler login`, once, on the machine that deploys | before the first deploy |
 | Attach the site's address to the deployed site in Cloudflare | the first deploy |
 | Add the site to Google Search Console and Bing Webmaster Tools, with one DNS record | the day it goes live |
-| Set the repository's website field on GitHub, and the packages' `homepage` | the day it goes live |
+| Set the repository's website field on GitHub, and merge the change that points the packages' `homepage` and READMEs at the site | the day it goes live |
 | Approve each deploy, as each publish | each time |
 
 ## Prereleases and promotion

@@ -133,6 +133,9 @@ function read(html: string): Facts {
   return facts;
 }
 
+/** The most static rules Cloudflare allows in a `_redirects` file. */
+export const REDIRECT_RULES_LIMIT = 2_000;
+
 /** What the audit must know besides the files. */
 export interface AuditOptions {
   /** Whether search engines may list the pages of this build. */
@@ -340,6 +343,13 @@ export async function audit(
     );
   if (!text("robots.txt").includes(`Sitemap: ${SITE.url}/sitemap.xml`))
     problems.push("robots.txt: it does not name the sitemap");
+  // Cloudflare allows at most this many static rules in `_redirects`, and
+  // each page adds one, for its address without the `/`.
+  const rules = text("_redirects").split("\n").filter(Boolean).length;
+  if (rules > REDIRECT_RULES_LIMIT)
+    problems.push(
+      `_redirects: it has ${rules} rules, more than the ${REDIRECT_RULES_LIMIT} Cloudflare allows`,
+    );
   // Public text cites no plan: a reader has none of those documents. The
   // Markdown copies hold every word of every page, the reference pages'
   // README text included.

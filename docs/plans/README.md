@@ -296,7 +296,7 @@ blindly.
     plugins and the `open-api` document through `bun-client generate`, and
     version drift.
 - **[`docs-site/`](docs-site/README.md)** — the documentation site for all
-  ten packages at `bun.kingsleyweb.net` (#976; plan written 2026-12-05, tool and
+  ten packages at `bunnery.kingsleyweb.net` (#976; plan written 2026-12-05, tool and
   host decided): static files with no tie to a host, written in
   MDX for beginners, @bunnery/security first. The tool, hosting, site map, writing
   guide, checked code, SEO, design and stages, with a finished sample page in

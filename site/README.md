@@ -9,6 +9,10 @@ Putting it live is one command, `bun scripts/deploy.ts --to cloudflare`
 [`docs/releasing.md`](../docs/releasing.md#deploying-the-docs-site). `deploy/`
 holds the hosts' files; the build never reads it.
 
+A deploy to the site's own address adds the pages it put live to
+`published.json`: commit it. From then on, a build that loses one of those
+pages fails until `redirects.json` says where it went.
+
 ## How to add a guide
 
 A guide touches its own files, and one line of a shared one. Several people

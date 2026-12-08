@@ -20,7 +20,7 @@ Bun-first libraries for building servers: an Express-like HTTP layer for
 
 ## What this repository is
 
-A monorepo of seven published packages, managed with Bun workspaces, lerna and
+A monorepo of ten published packages, managed with Bun workspaces, lerna and
 nx, released together at one version (lerna's fixed mode). Each package ships
 its TypeScript source, which Bun runs as it is (`main` is `lib/index.ts`),
 and declarations built into `dts/` when it is packed. Each has its own tests

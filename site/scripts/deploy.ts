@@ -9,6 +9,11 @@
  * when the audit finds a problem. `--dist <folder>` uploads a folder already
  * built that way instead. The live checks ask the site's own address
  * (`SITE.url`), or `--url` for a server somewhere else.
+ *
+ * Once the site's own address passes the checks, the pages just put live are
+ * added to `published.json`, which the build reads: from then on a page that
+ * disappears fails the build until `redirects.json` says where it went.
+ * Commit the file after a deploy that changed it.
  */
 import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -93,6 +98,10 @@ export function plan(to: Target, options: PlanOptions): Plan {
             "deploy",
             "--config",
             WRANGLER_CONFIG,
+            // The folder planned, not the config's `site/dist`: without it
+            // `--dist` was counted but `site/dist` uploaded.
+            "--assets",
+            dist,
           ],
           env: { WRANGLER_SEND_METRICS: "false" },
         },
@@ -199,60 +208,111 @@ export interface LiveOptions {
   target: Target;
 }
 
+/** How long one live check waits for an answer. */
+export const LIVE_TIMEOUT_MS = 15_000;
+
+/** An answer the checks read: its status, `location` header and body. */
+interface Answer {
+  /** The HTTP status. */
+  status: number;
+  /** The `location` header, or `""`. */
+  location: string;
+  /** The body, read in full. */
+  body: string;
+}
+
+/**
+ * Why a request got no answer, by its code: `ENOTFOUND` (no DNS record),
+ * `ECONNREFUSED`, a TLS code such as `CERT_HAS_EXPIRED`, or `TIMEOUT`.
+ */
+export function failureCode(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  if (error.name === "TimeoutError") return "TIMEOUT";
+  const { code } = error as Error & { code?: unknown };
+  return typeof code === "string" && code !== "" ? code : error.name;
+}
+
 /**
  * Asks the live site four things: a page answers 200, a moved page answers a
  * real 301 to where it went (on GitHub Pages, the page that sends the reader
  * on), a missing address answers 404 with the site's page, and an address
- * without its last `/` is sent to the one with it.
+ * without its last `/` is sent to the one with it, for good (301 or 308; a
+ * 307 is temporary). A request that gets no answer (no DNS record, a refused
+ * connection, a TLS failure, no answer in {@link LIVE_TIMEOUT_MS}) is a failed
+ * check naming the address and the error's code, never a thrown error.
  */
 export async function liveChecks(options: LiveOptions): Promise<Check[]> {
-  const ask = (path: string) =>
-    fetch(new URL(path, options.url), { redirect: "manual" });
   const checks: Check[] = [];
   const check = (what: string, ok: boolean, why: string) =>
     checks.push(ok ? { what, ok } : { what, ok, why });
+  /** The answer to `path`, or `undefined` after recording `what` as failed. */
+  const ask = async (
+    what: string,
+    path: string,
+  ): Promise<Answer | undefined> => {
+    const url = new URL(path, options.url);
+    try {
+      const response = await fetch(url, {
+        redirect: "manual",
+        signal: AbortSignal.timeout(LIVE_TIMEOUT_MS),
+      });
+      return {
+        status: response.status,
+        location: response.headers.get("location") ?? "",
+        body: await response.text(),
+      };
+    } catch (error) {
+      check(what, false, `no answer from ${url.href}: ${failureCode(error)}`);
+      return undefined;
+    }
+  };
+  const pathOf = (location: string) => new URL(location, options.url).pathname;
 
-  const page = await ask(options.page);
-  check(`${options.page} answers 200`, page.status === 200, `${page.status}`);
+  const pageCheck = `${options.page} answers 200`;
+  const page = await ask(pageCheck, options.page);
+  if (page) check(pageCheck, page.status === 200, `${page.status}`);
 
   if (options.moved !== undefined) {
     const [from, to] = options.moved;
-    const answer = await ask(from);
-    if (options.target === "github") {
-      const body = await answer.text();
+    const what =
+      options.target === "github"
+        ? `${from} sends the reader to ${to}`
+        : `${from} answers 301 to ${to}`;
+    const answer = await ask(what, from);
+    if (answer && options.target === "github")
       check(
-        `${from} sends the reader to ${to}`,
-        answer.status === 200 && body.includes(`url=${to}"`),
+        what,
+        answer.status === 200 && answer.body.includes(`url=${to}"`),
         `${answer.status}, without a refresh to ${to}`,
       );
-    } else
+    else if (answer)
       check(
-        `${from} answers 301 to ${to}`,
-        answer.status === 301 &&
-          new URL(answer.headers.get("location") ?? "", options.url)
-            .pathname === to,
-        `${answer.status} ${answer.headers.get("location") ?? ""}`,
+        what,
+        answer.status === 301 && pathOf(answer.location) === to,
+        `${answer.status} ${answer.location}`,
       );
   }
 
   const missing = `/no-such-page-${crypto.randomUUID().slice(0, 8)}/`;
-  const lost = await ask(missing);
-  const body = await lost.text();
-  check(
-    `${missing} answers 404 with the site's page`,
-    lost.status === 404 && body.includes("<!doctype html>"),
-    `${lost.status}`,
-  );
+  const missingCheck = `${missing} answers 404 with the site's page`;
+  const lost = await ask(missingCheck, missing);
+  if (lost)
+    check(
+      missingCheck,
+      lost.status === 404 && lost.body.includes("<!doctype html>"),
+      `${lost.status}`,
+    );
 
   const bare = options.page.replace(/\/$/, "");
-  const slash = await ask(bare);
-  check(
-    `${bare} goes to ${options.page}`,
-    [301, 307, 308].includes(slash.status) &&
-      new URL(slash.headers.get("location") ?? "", options.url).pathname ===
-        options.page,
-    `${slash.status} ${slash.headers.get("location") ?? ""}`,
-  );
+  const slashCheck = `${bare} goes to ${options.page} for good (301 or 308)`;
+  const slash = await ask(slashCheck, bare);
+  if (slash)
+    check(
+      slashCheck,
+      [301, 308].includes(slash.status) &&
+        pathOf(slash.location) === options.page,
+      `${slash.status} ${slash.location}`,
+    );
   return checks;
 }
 
@@ -305,6 +365,22 @@ async function wranglerDryRun(p: Plan) {
   } finally {
     await rm(empty, { recursive: true, force: true });
   }
+}
+
+/** The pages a built site's `sitemap.xml` lists, as addresses such as `/start/`. */
+export function sitemapPages(sitemap: string): string[] {
+  return [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(
+    ([, loc]) => new URL(loc).pathname,
+  );
+}
+
+/**
+ * `published.json` after a deploy: every address live before, and every page
+ * just put live, once each and sorted. An address is never dropped, since a
+ * search engine or a bookmark may still hold it.
+ */
+export function publishedAfter(before: string[], live: string[]): string[] {
+  return [...new Set([...before, ...live])].sort();
 }
 
 /** The GitHub upload, which needs each command's answer for the next. */
@@ -386,6 +462,20 @@ async function main() {
   if (Object.keys(redirects).length === 0)
     console.log("      (no moved page to check: redirects.json is empty)");
   if (checks.some((c) => !c.ok)) process.exit(1);
+
+  // Only the site's own address: a copy elsewhere was never public.
+  if (p.url !== SITE.url) return;
+  const file = join(home, "published.json");
+  const before = (await Bun.file(file).json()) as string[];
+  const after = publishedAfter(
+    before,
+    sitemapPages(await Bun.file(join(p.dist, "sitemap.xml")).text()),
+  );
+  if (after.length === before.length) return;
+  await Bun.write(file, `${JSON.stringify(after, null, 2)}\n`);
+  console.log(
+    `published.json now lists ${after.length} live addresses (${after.length - before.length} new): commit it, so a build that loses one fails.`,
+  );
 }
 
 if (import.meta.main) await main();
