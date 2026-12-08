@@ -31,6 +31,8 @@ export const queryKeys = {
   /** `GET /queues/:queue/throughput`. */
   queueThroughput: (queue: string, minutes?: number) =>
     ["queue", queue, "throughput", { minutes: minutes ?? null }] as const,
+  /** Every `GET /overview/added` read, whatever range: what an invalidation targets. Not under `["overview"]` (see `addedByStateKey`). */
+  addedByStateAll: ["addedByState"] as const,
   /** `GET /workers`. */
   workers: () => ["workers"] as const,
 };

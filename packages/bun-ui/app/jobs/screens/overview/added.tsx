@@ -22,7 +22,8 @@ export interface AddedByStateGroupProps {
  * range and still stored, how many are in each state now
  * (`GET /overview/added`). Rendered only where `features.addedByState` is
  * true, and polled every {@link ADDED_BY_STATE_POLL_MS}, relaxed further
- * while live, since each read counts job records.
+ * while live, since each read counts job records. While live, job events
+ * re-read it too, gathered for two seconds (`useOverviewLive`).
  */
 export function AddedByStateGroup({ range }: AddedByStateGroupProps) {
   const api = useApiClient();

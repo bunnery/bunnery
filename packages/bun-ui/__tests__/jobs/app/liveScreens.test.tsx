@@ -12,11 +12,12 @@ import { POLL_INTERVAL_MS } from "../../../app/jobs/queryClient";
 import {
   COUNT_EVENTS,
   DETAIL_EVENTS,
+  RANGE_LIVE_DELAY_MS,
 } from "../../../app/jobs/screens/queues/live";
 import { RUNNER_STATE_EVENTS } from "../../../app/jobs/screens/runners/live";
 import { expectAbsent } from "../../harness/assert";
 import { act, LOADED, page, setupDom, waitFor, within } from "./dom";
-import { permissionsFixture } from "./fixtures";
+import { metaFixture, permissionsFixture } from "./fixtures";
 import {
   AWKWARD_ID,
   jobFixture as fullJobFixture,
@@ -107,6 +108,82 @@ describe("live Overview", () => {
     // Progress changes no count.
     await emit(queueEvent({ type: "progress", target: "emails", id: "1" }));
     expect(gets(calls, "/overview")).toBe(before[0] + 1);
+  });
+
+  it("refreshes the Over the range panel on a counted event, gathered for longer than the cards", async () => {
+    const base = metaFixture();
+    const { calls } = renderApp({
+      handlers: {
+        "GET /meta": {
+          body: metaFixture({
+            features: { ...base.features, addedByState: true },
+          }),
+        },
+        "GET /overview/added": {
+          body: {
+            from: 0,
+            to: 3_600_000,
+            at: 3_600_000,
+            counts: {
+              waiting: 2,
+              delayed: 0,
+              active: 1,
+              completed: 0,
+              failed: 0,
+              dead: 0,
+              "waiting-children": 0,
+            },
+            total: 3,
+            queues: 1,
+          },
+        },
+      },
+    });
+    const stat = await page().findByTestId("range-stat", {}, LOADED);
+    const group = await within(stat).findByTestId("range-stat-added");
+    await waitFor(() => expect(group.textContent).toContain("Total"));
+    // Both of the panel's reads, by prefix, so whichever range is on screen
+    // refreshes; gathered for longer than the cards' 250 ms.
+    expect(
+      live
+        .activeInvalidations()
+        .filter((entry) => entry.keys.includes(analyticsKeys.jobsAll))
+        .map(({ channels, keys, events, delayMs }) => ({
+          channels,
+          keys,
+          events,
+          delayMs,
+        })),
+    ).toEqual([
+      {
+        channels: ["queues"],
+        keys: [analyticsKeys.jobsAll, queryKeys.addedByStateAll],
+        events: COUNT_EVENTS,
+        delayMs: RANGE_LIVE_DELAY_MS,
+      },
+    ]);
+    expect(RANGE_LIVE_DELAY_MS).toBeGreaterThan(250);
+
+    const sparkline = "/queues/emails/analytics/jobs";
+    const before = {
+      series: gets(calls, "/analytics/jobs"),
+      added: gets(calls, "/overview/added"),
+      sparkline: gets(calls, sparkline),
+    };
+    await emit(queueEvent({ type: "completed", target: "emails", id: "1" }));
+    await waitFor(() =>
+      expect(gets(calls, "/analytics/jobs")).toBe(before.series + 1),
+    );
+    await waitFor(() =>
+      expect(gets(calls, "/overview/added")).toBe(before.added + 1),
+    );
+    // The queue table's sparklines stay on their own poll.
+    expect(gets(calls, sparkline)).toBe(before.sparkline);
+
+    // Progress moves no job, so the panel is not re-read.
+    await emit(queueEvent({ type: "progress", target: "emails", id: "1" }));
+    expect(gets(calls, "/analytics/jobs")).toBe(before.series + 1);
+    expect(gets(calls, "/overview/added")).toBe(before.added + 1);
   });
 
   it("polls at the base interval while not live", async () => {

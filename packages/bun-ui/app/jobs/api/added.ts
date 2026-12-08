@@ -2,6 +2,7 @@ import type { TimeRange } from "../analytics/range";
 import type { ApiClient } from "./client";
 import type { AddedByStateDto } from "./types";
 import { rangeBounds } from "../analytics/range";
+import { queryKeys } from "./queryKeys";
 
 /**
  * `GET /overview/added`: of the jobs added during a range, how many are in
@@ -37,15 +38,17 @@ export function addedByStateRequest(
 }
 
 /**
- * The query key of one read. A preset is keyed by its length, a custom range
- * by its instants — as the analytics keys are — so a rolling window is one
- * entry that refetches. Deliberately not under `["overview"]`: the live
- * updates invalidate that prefix on every job event, which would turn this
- * slow poll into one read per event.
+ * The query key of one read, under `queryKeys.addedByStateAll`. A preset is
+ * keyed by its length, a custom range by its instants — as the analytics keys
+ * are — so a rolling window is one entry that refetches. Deliberately not
+ * under `["overview"]`: the live updates invalidate that prefix 250 ms after
+ * any job event, which would turn this costly count into one read per burst.
+ * The Overview refreshes it on events too, but gathered for
+ * `RANGE_LIVE_DELAY_MS` (`useOverviewLive`).
  */
 export function addedByStateKey(range: TimeRange) {
   return [
-    "addedByState",
+    queryKeys.addedByStateAll[0],
     range.kind === "preset"
       ? { seconds: range.seconds }
       : { from: range.from, to: range.to },

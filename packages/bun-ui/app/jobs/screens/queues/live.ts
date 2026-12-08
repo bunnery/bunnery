@@ -1,5 +1,6 @@
 import type { QueueEventName } from "../../api/types";
 import { QUEUE_EVENT_TYPES } from "@kingsleyweb/bun-jobs/api/contract";
+import { analyticsKeys } from "../../api/analytics";
 import { queryKeys } from "../../api/queryKeys";
 import { queueKeys } from "../../api/queues";
 import { liveChannels, useLiveInvalidation, usePollInterval } from "../../live";
@@ -139,15 +140,27 @@ export function useQueueListLive(enabled: boolean): void {
 
 /** What {@link useOverviewLive} refreshes. */
 export interface OverviewLiveOptions {
-  /** Whether the totals card is on screen (`metrics.read`). */
+  /** Whether the totals card is on screen (`metrics.read`), with its "Over the range" panel. */
   overview: boolean;
   /** The queue card's search, when it is on screen (`queues.list`); `null` otherwise. */
   search: string | null;
 }
 
 /**
+ * How long the Overview gathers events before it re-reads its "Over the
+ * range" panel, in ms: longer than the live cards' 250 ms, because the
+ * panel's reads aggregate the range (one of them counts job records), so a
+ * steady stream of completions costs one refetch every two seconds rather
+ * than four a second. The panel still trails the live cards by this much at
+ * most, where the slow poll alone left it up to a minute behind.
+ */
+export const RANGE_LIVE_DELAY_MS = 2_000;
+
+/**
  * The Overview's live updates, on `queues`: the namespace totals and the
- * queue table (the one search on screen). The sparklines stay polled.
+ * queue table (the one search on screen), and, gathered for
+ * {@link RANGE_LIVE_DELAY_MS}, the "Over the range" panel (the namespace
+ * jobs series and the added-by-state counts). The sparklines stay polled.
  */
 export function useOverviewLive({
   overview,
@@ -163,4 +176,12 @@ export function useOverviewLive({
     events: COUNT_EVENTS,
     enabled: keys.length > 0,
   });
+  // Prefixes again, so whichever range is on screen refreshes. A key with
+  // no query on screen (no added-by-state group where the backend cannot
+  // count by creation time) is only marked stale.
+  useLiveInvalidation(
+    [liveChannels.queues],
+    [analyticsKeys.jobsAll, queryKeys.addedByStateAll],
+    { events: COUNT_EVENTS, enabled: overview, delayMs: RANGE_LIVE_DELAY_MS },
+  );
 }

@@ -224,12 +224,21 @@ export function useLiveInvalidation(
     events?: readonly EventName[];
     /** Subscribe only while `true`. Defaults to `true`. */
     enabled?: boolean;
+    /**
+     * How long events and gaps are gathered before one invalidation, in ms.
+     * Defaults to {@link LIVE_INVALIDATION_DELAY_MS}; a costlier read takes a
+     * longer one, so a steady stream of events costs one refetch per delay.
+     */
+    delayMs?: number;
   } = {},
 ): void {
   const queryClient = useQueryClient();
   const keysRef = useRef(keys);
+  const delayMs = options.delayMs ?? LIVE_INVALIDATION_DELAY_MS;
+  const delayRef = useRef(delayMs);
   useLayoutEffect(() => {
     keysRef.current = keys;
+    delayRef.current = delayMs;
   });
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -250,7 +259,7 @@ export function useLiveInvalidation(
       for (const queryKey of keysRef.current) {
         void queryClient.invalidateQueries({ queryKey });
       }
-    }, LIVE_INVALIDATION_DELAY_MS);
+    }, delayRef.current);
   };
 
   useLiveSubscription({
