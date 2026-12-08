@@ -235,12 +235,14 @@ describe("audit", () => {
     expect(problems.join("\n")).toContain("/security/old/: it was live once");
   });
 
+  // It builds the whole site again and audits it twice, which grows with
+  // every page: past 5 s under a parallel run once the site passed 250 pages.
   test("a test copy keeps search engines out", async () => {
     expect((await audit(built)).join("\n")).toContain(
       "search engines may list it",
     );
     expect(await audit(await buildSite())).toEqual([]);
-  });
+  }, 30_000);
 });
 
 describe("a plain web server", () => {
