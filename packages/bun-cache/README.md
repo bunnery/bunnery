@@ -25,7 +25,7 @@ bun add mongodb            # only if you use mongoDriver()
 - **`mongodb` (`>=6`)** is an optional peer, needed only by `mongoDriver()`.
   Every other driver is built on Bun's own clients (`bun:sqlite`, `SQL`,
   `RedisClient`, `S3Client`) or on `fetch`, with nothing else to install.
-- **`typescript`** (`^5.9.3 || ^6.0.0`) is an optional peer, for the
+- **`typescript`** (`^5.9.3 || ^6.0.0 || ^7.0.0`) is an optional peer, for the
   shipped declarations.
 
 ## Features

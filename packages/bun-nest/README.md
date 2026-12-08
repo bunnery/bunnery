@@ -193,7 +193,7 @@ The other peers are **optional**, each needed only by what uses it:
 | `@nestjs/terminus` (`^11.1.1 \|\| ^12.0.0`) | `@kingsleyweb/bun-nest/jobs/terminus`: [the health indicator](#health-jobsterminus) |
 | `@nestjs/microservices` | `ValidationExceptionFilter`'s answer to an rpc call, loaded only there ([`ValidationExceptionFilter`](#validationexceptionfilter)) |
 | `@types/bun` (`>=1.4.2`) | your type checker; a lower version warns at install |
-| `typescript` (`^5.9.3 \|\| ^6.0.0`) | your type checker: the TypeScript versions the shipped declarations are checked against |
+| `typescript` (`^5.9.3 \|\| ^6.0.0 \|\| ^7.0.0`) | your type checker: the TypeScript versions the shipped declarations are checked against |
 
 `@nestjs/testing` is not a peer: [`./jobs/testing`](#testing-jobs-jobstesting)
 works on any booted application, and `Test.createTestingModule()` is yours to

@@ -1105,7 +1105,7 @@ canary (TS2322, TS2339, TS2307, TS7006, TS2578, TS2584, TS2305; tsc exits 2,
   declarations (`scripts/build-declarations.ts` and `tsconfig.build.json` in
   each package, the template's `scripts/build.ts`), and
   `scripts/consumer-check.ts`, whose matrix reproduces what consumers' own tsc
-  5.9 and 6.0 report. bun-jobs' `referenceCheck.ts` and `docsCheck.ts` use
+  5.9, 6.0 and 7.0 report. bun-jobs' `referenceCheck.ts` and `docsCheck.ts` use
   TypeScript's compiler API (the checker's view of exports; snippets compiled
   in memory), not a type-check command.
 
@@ -1609,7 +1609,7 @@ in the package `.gitignore`, `./scripts/**/*` in its `tsconfig.json`
   former two-consumer rule passing it as the negative control). The run
   prints each consumer's spellings and install time before the matrix.
   It runs each consumer's own tsc, deliberately not `bun check`: the point is
-  what a consumer on TypeScript 5.9 or 6.0 sees.
+  what a consumer on TypeScript 5.9, 6.0 or 7.0 sees.
   **`consumerLib`** in `consumer-check.json` adds `lib` entries to every
   consumer's compiler options in every column, for a package whose required
   peer's declarations need one: bun-auth sets `["DOM"]`, because better-auth's

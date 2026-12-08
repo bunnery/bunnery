@@ -30,6 +30,7 @@
  * bun scripts/consumer-check.ts packages/bun-common --baseline base.json # fail on any problem not in the baseline
  * bun scripts/consumer-check.ts packages/bun-common --tarball x.tgz      # check a pre-packed tarball
  * bun scripts/consumer-check.ts packages/bun-common --typescript 5.9.3   # a different compiler
+ * bun scripts/consumer-check.ts packages/bun-common --typescript 7.0.2   # TypeScript 7 (the native tsc; same flags and tsconfig)
  * bun scripts/consumer-check.ts --show after.json --baseline base.json   # re-print a saved run
  * bun scripts/consumer-check.ts packages/bun-common --work ~/dir         # a work directory of your own
  * ```

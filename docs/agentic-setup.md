@@ -409,7 +409,7 @@ edited or committed, including edits the user made and asked you to commit.
   table and bun-jobs' scaler recipes are read by examples. (2026-09: a
   docs-only edit turned develop red, #141.)
 - **Type-check with `bun check`**, not `tsc` (2026-10-10). tsc stays only
-  for emitting declarations and consumer-check's TS 5.9/6.0 matrix.
+  for emitting declarations and consumer-check's TS 5.9/6.0/7.0 matrix.
 - **Check the file before claiming how code behaves**, and quote
   `file:line`. Prefer a measurement to an argument. A claim about a knob goes
   stale when the knob changes, so re-read prose against develop.
