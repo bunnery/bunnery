@@ -67,8 +67,8 @@ export interface ConformanceOptions {
    */
   maxEntryBytes?: number;
   /**
-   * How the two-process pass builds the same driver in a child process
-   * (§6.2): the child imports `module`, calls its `export` with `options`,
+   * How the two-process pass builds the same driver in a child process:
+   * the child imports `module`, calls its `export` with `options`,
    * and must get a driver on the same backend. Required when the driver
    * advertises `multiProcess`; a `multiProcess: true` claim without it fails
    * the pass rather than skipping it.

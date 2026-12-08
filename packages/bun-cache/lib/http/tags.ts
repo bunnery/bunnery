@@ -1,5 +1,5 @@
 /**
- * `addCacheTags(res, ...tags)` (plan §9.3): a handler tags the response it is
+ * `addCacheTags(res, ...tags)`: a handler tags the response it is
  * producing, so `cache.invalidateTags()` can drop it later. The tags live in
  * a `WeakMap` keyed by the response, read by `cacheResponse()` when it
  * stores; nothing is kept once the response is gone.

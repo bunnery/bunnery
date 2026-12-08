@@ -1,6 +1,5 @@
 /**
- * The browser-safe types of `lib/docs/` (AD (c), plan
- * `docs/plans/api-docs-generation/` risk 10), published as
+ * The browser-safe types of `lib/docs/`, published as
  * `@kingsleyweb/bun-common/lib/docs/types`.
  *
  * A browser viewer needs the *document* types and nothing else; importing
@@ -40,9 +39,8 @@ export interface OpenApiDocument extends OpenApi31Document {
 }
 
 /**
- * An AsyncAPI 3.0 document, as `generateAsyncApi` builds it (AD (e), matching
- * bun-jobs' emit — plan §9.1's 3.1.0 question was decided for 3.0.0,
- * 2026-10-26). Typed loosely on purpose, as {@link OpenApiDocument} is: only
+ * An AsyncAPI 3.0 document, as `generateAsyncApi` builds it (matching
+ * bun-jobs' emit). Typed loosely on purpose, as {@link OpenApiDocument} is: only
  * the version is pinned, and the document is checked against the official
  * AsyncAPI 3.0.0 schema (`@asyncapi/specs`) in the tests.
  */

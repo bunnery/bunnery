@@ -27,32 +27,32 @@ interface CacheControlDirectiveFields {
    */
   public?: boolean;
   /**
-   * `private` (§5.2.2.7): a shared cache must not store the response; a
+   * `private` (RFC 9111 §5.2.2.7): a shared cache must not store the response; a
    * private (browser) cache may. A list of field names is the qualified
    * form, `private="Set-Cookie"`: only those header fields are private.
    * Not with `public`.
    */
   private?: boolean | readonly string[];
   /**
-   * `no-cache` (§5.2.2.4): a cache may store the response but must
+   * `no-cache` (RFC 9111 §5.2.2.4): a cache may store the response but must
    * revalidate it before every reuse. A list of field names is the
    * qualified form, `no-cache="Set-Cookie"`: the response may be reused
    * without those fields.
    */
   noCache?: boolean | readonly string[];
   /**
-   * `no-store` (§5.2.2.5): no cache may store any part of the response. Not
+   * `no-store` (RFC 9111 §5.2.2.5): no cache may store any part of the response. Not
    * with a lifetime (`maxAge`, `sMaxAge`, `staleWhileRevalidate`,
    * `staleIfError`, `immutable`).
    */
   noStore?: boolean;
   /**
-   * `max-age` (§5.2.2.1): how long the response stays fresh, in **seconds**
+   * `max-age` (RFC 9111 §5.2.2.1): how long the response stays fresh, in **seconds**
    * (not milliseconds). A whole number, `0` or more.
    */
   maxAge?: number;
   /**
-   * `s-maxage` (§5.2.2.10): `maxAge` for shared caches (CDNs, proxies),
+   * `s-maxage` (RFC 9111 §5.2.2.10): `maxAge` for shared caches (CDNs, proxies),
    * overriding it there, in **seconds**. A whole number, `0` or more.
    */
   sMaxAge?: number;
@@ -69,24 +69,24 @@ interface CacheControlDirectiveFields {
    */
   staleIfError?: number;
   /**
-   * `must-revalidate` (§5.2.2.2): once stale, the response must not be used
+   * `must-revalidate` (RFC 9111 §5.2.2.2): once stale, the response must not be used
    * without revalidating — no stale serving, whatever `staleWhileRevalidate`
    * or `staleIfError` say.
    */
   mustRevalidate?: boolean;
   /**
-   * `proxy-revalidate` (§5.2.2.8): `mustRevalidate` for shared caches only.
+   * `proxy-revalidate` (RFC 9111 §5.2.2.8): `mustRevalidate` for shared caches only.
    */
   proxyRevalidate?: boolean;
   /**
-   * `must-understand` (§5.2.2.3): only a cache that understands the
+   * `must-understand` (RFC 9111 §5.2.2.3): only a cache that understands the
    * status code's caching rules may store the response. RFC 9111 recommends
    * pairing it with `noStore`, which caches that do not know the directive
    * then obey.
    */
   mustUnderstand?: boolean;
   /**
-   * `no-transform` (§5.2.2.6): intermediaries must not transform the
+   * `no-transform` (RFC 9111 §5.2.2.6): intermediaries must not transform the
    * content. `compression()` honours it too, and leaves the body as it is.
    */
   noTransform?: boolean;
@@ -367,23 +367,23 @@ export interface ParsedCacheControl {
   /** `public` (RFC 9111 §5.2.2.9). */
   public?: true;
   /**
-   * `private` (§5.2.2.7): `true`, or the field names of the qualified form
+   * `private` (RFC 9111 §5.2.2.7): `true`, or the field names of the qualified form
    * (`private="Set-Cookie"`), as written — compare them case-insensitively.
    */
   private?: true | string[];
   /**
-   * `no-cache` (§5.2.1.4 in a request, §5.2.2.4 in a response): `true`, or
+   * `no-cache` (RFC 9111 §5.2.1.4 in a request, RFC 9111 §5.2.2.4 in a response): `true`, or
    * the field names of the response's qualified form, as written.
    */
   noCache?: true | string[];
-  /** `no-store` (§5.2.1.5, §5.2.2.5). */
+  /** `no-store` (RFC 9111 §5.2.1.5, §5.2.2.5). */
   noStore?: true;
   /**
-   * `max-age` (§5.2.1.1, §5.2.2.1), in seconds. In a response, how long it
+   * `max-age` (RFC 9111 §5.2.1.1, §5.2.2.1), in seconds. In a response, how long it
    * stays fresh; in a request, the oldest response the client accepts.
    */
   maxAge?: number;
-  /** `s-maxage` (§5.2.2.10), in seconds: `maxAge` for shared caches. */
+  /** `s-maxage` (RFC 9111 §5.2.2.10), in seconds: `maxAge` for shared caches. */
   sMaxAge?: number;
   /** `stale-while-revalidate` (RFC 5861 §3), in seconds. */
   staleWhileRevalidate?: number;
@@ -392,28 +392,28 @@ export interface ParsedCacheControl {
    * a request one (the staleness the client accepts on an error).
    */
   staleIfError?: number;
-  /** `must-revalidate` (§5.2.2.2). */
+  /** `must-revalidate` (RFC 9111 §5.2.2.2). */
   mustRevalidate?: true;
-  /** `proxy-revalidate` (§5.2.2.8). */
+  /** `proxy-revalidate` (RFC 9111 §5.2.2.8). */
   proxyRevalidate?: true;
-  /** `must-understand` (§5.2.2.3). */
+  /** `must-understand` (RFC 9111 §5.2.2.3). */
   mustUnderstand?: true;
-  /** `no-transform` (§5.2.1.6, §5.2.2.6). */
+  /** `no-transform` (RFC 9111 §5.2.1.6, §5.2.2.6). */
   noTransform?: true;
   /** `immutable` (RFC 8246). */
   immutable?: true;
   /**
-   * `max-stale` (§5.2.1.2, a request directive): the seconds past its
+   * `max-stale` (RFC 9111 §5.2.1.2, a request directive): the seconds past its
    * freshness lifetime the client accepts a response, or `true` when it
    * gave no value — a stale response of any age.
    */
   maxStale?: number | true;
   /**
-   * `min-fresh` (§5.2.1.3, a request directive): the seconds a response
+   * `min-fresh` (RFC 9111 §5.2.1.3, a request directive): the seconds a response
    * must still stay fresh for the client to accept it.
    */
   minFresh?: number;
-  /** `only-if-cached` (§5.2.1.7, a request directive). */
+  /** `only-if-cached` (RFC 9111 §5.2.1.7, a request directive). */
   onlyIfCached?: true;
   /**
    * Directives this parser does not know, by lower-cased name: their
@@ -657,14 +657,14 @@ function readDirective(
  * - Names are matched case-insensitively; an argument may be a token or a
  *   quoted-string (`max-age="60"` reads as `60`), whatever form the
  *   directive asks senders to use.
- * - `delta-seconds` past 2147483648 reads as 2147483648 (§1.2.2).
+ * - `delta-seconds` past 2147483648 reads as 2147483648.
  * - A directive written twice keeps its first occurrence, and is listed in
- *   `duplicates` (§4.2.1).
+ *   `duplicates` (RFC 9111 §4.2.1).
  * - A malformed argument (`max-age=soon`, `max-age=-1`, `no-cache=""`) is
  *   read the most restrictive way (`0`, the unqualified form) and listed in
- *   `invalid` (§4.2.1).
+ *   `invalid` (RFC 9111 §4.2.1).
  * - An unknown directive goes to `extensions`, by lower-cased name, rather
- *   than being dropped (§5.2.3 has a cache ignore it); an element that is
+ *   than being dropped (RFC 9111 §5.2.3 has a cache ignore it); an element that is
  *   not a directive at all is ignored.
  * - Contradictions are kept as they arrived: see {@link ParsedCacheControl}.
  */

@@ -1,5 +1,5 @@
 /**
- * The signed envelope (bun-security plan §15.1, PR-P4), published as the
+ * The signed envelope, published as the
  * browser-safe subpath `@kingsleyweb/bun-common/envelope` and re-exported
  * from the package root: an HMAC-SHA256 signature over a message's exact
  * bytes, its direction and a timestamp, verified in constant time within a

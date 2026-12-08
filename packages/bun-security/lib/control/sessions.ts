@@ -1,5 +1,5 @@
 /**
- * The idle timeout (docs/plans/bun-security/idle-timeout.md): an operator
+ * The idle timeout: an operator
  * who is inactive too long is signed out, by the server, whatever their
  * browser does.
  *

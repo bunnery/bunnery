@@ -13,7 +13,7 @@ import { setOwn } from "./group";
 
 /**
  * A shared unit's per-queue coverage of each attempt in flight
- * (`PendingSummon.coverage`, plan summon-multi-queue B4): how far the
+ * (`PendingSummon.coverage`): how far the
  * attempt has got on each queue the unit serves, by the same evidence the
  * controller's check reads — each queue's claim of the attempt and its live
  * worker records.

@@ -167,7 +167,7 @@ export interface AsyncApiOptions {
   /**
    * Names a schema so it is emitted once under `components.schemas` and
    * referenced with `$ref` everywhere. Default: a schema's own `$id`/`title`,
-   * else inline (plan §4.4).
+   * else inline.
    */
   componentName?: (
     schema: StandardSchemaV1 | JsonSchemaLike,

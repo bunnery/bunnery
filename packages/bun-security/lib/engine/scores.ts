@@ -1,5 +1,5 @@
 /**
- * The offence score and the ladder's memory (layers.md §0.2, plan D10): a
+ * The offence score and the ladder's memory: a
  * score per client address key that offences raise and that halves every
  * `halfLife`, and the times of each subject's recent bans, from which an
  * escalating ban's length is `base × factor^(n-1)` (n the bans within

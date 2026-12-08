@@ -1,6 +1,6 @@
 /**
- * `@Cacheable`, `@CacheEvict` and `@CachePut`: caching for service methods
- * (plan §10.2), with Spring's names and semantics where they carry over.
+ * `@Cacheable`, `@CacheEvict` and `@CachePut`: caching for service methods,
+ * with Spring's names and semantics where they carry over.
  *
  * Each replaces the method with a wrapper that, on every call, finds its
  * cache through the application that created the instance (`registry.ts`),
@@ -131,7 +131,7 @@ type CacheMethodDecorator<A extends unknown[], R> = <
  * ------------------------------------------------------------------ */
 
 /**
- * Caches the method's result (plan §10.2). The call goes through the cache's
+ * Caches the method's result. The call goes through the cache's
  * `getOrSet`, so concurrent calls with the same key share one run
  * (single-flight), and the cross-process `lock`, stale-while-revalidate,
  * stale-if-error and the timeouts apply as they do there.
@@ -193,8 +193,8 @@ export function Cacheable<
 }
 
 /**
- * Always runs the method, then stores its result under the key (plan
- * §10.2). Spring's `@CachePut`.
+ * Always runs the method, then stores its result under the key.
+ * Spring's `@CachePut`.
  *
  * - The key and tags are computed **after** the method ran, so a key read
  *   from an argument the method fills in (an assigned id) sees it.
@@ -250,7 +250,7 @@ export function CachePut<
 }
 
 /**
- * Deletes a key, invalidates tags, or clears the namespace (plan §10.2),
+ * Deletes a key, invalidates tags, or clears the namespace,
  * after the method succeeded — or before it runs, with `beforeInvocation`.
  * Spring's `@CacheEvict`.
  *

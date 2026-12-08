@@ -1,5 +1,5 @@
 /**
- * The decorators of `@kingsleyweb/bun-nest/security` (plan §3.5): a route's
+ * The decorators of `@kingsleyweb/bun-nest/security`: a route's
  * profile, what a route skips, and the engine's injection. The rate-limit
  * decorators are the throttle foundation's (`@Throttle()`,
  * `@SkipThrottle()`).
@@ -18,7 +18,7 @@ import {
  * Names a route's profile (`login`, `webhook`) and carries its per-route
  * options, on a handler or a controller (the handler's wins), as
  * bun-security's `securityProfile()` marker does for bun-common routes:
- * `requestSecurity(req).profile` reads it, PR-S7's profiles key their
+ * `requestSecurity(req).profile` reads it, the route profiles key their
  * counters on it, and `crossSite: true` lets the CSRF check pass cross-site
  * requests (a webhook, an OAuth callback). Throws a `TypeError` for a name
  * outside the grammar (a letter, then letters, digits, `_`, `.`, `-`).

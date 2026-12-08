@@ -1,5 +1,5 @@
 /**
- * What an operator may see of an event (control-plane.md §5.2, the user's
+ * What an operator may see of an event (the user's
  * decision of 2026-11-17): under `analytics:read` alone, its time, service,
  * route, action, rule, dry run, country, ASN and address, never its request
  * sample or its user, username or API-key subjects, and a rule id that

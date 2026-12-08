@@ -22,7 +22,7 @@ export const AGENT_SIGNATURE_HEADER = "x-bun-security-signature";
 /** The header carrying a bodyless request's signed id (and its answer's). */
 export const AGENT_REQUEST_ID_HEADER = "x-bun-security-id";
 
-/** How far a signature's time may be from the verifier's clock, either way (control-plane.md §7.2). */
+/** How far a signature's time may be from the verifier's clock, either way. */
 export const AGENT_SIGNATURE_WINDOW_MS = 60_000;
 
 /** The routes' tags, bound into each request. */
@@ -78,12 +78,12 @@ export function artefactSignedBody(sha256: string): string {
 /** An agent's health, as it reports it. */
 export type AgentReportedHealth = "ok" | "signature-failing";
 
-/** The most warnings a heartbeat carries (PR-CP6). */
+/** The most warnings a heartbeat carries. */
 export const MAX_HEARTBEAT_WARNINGS = 16;
 
 /**
  * A warning in force on the enforcement point, from its engine's
- * `status().warnings` (PR-CP6): its kind (`store.unavailable`,
+ * `status().warnings`: its kind (`store.unavailable`,
  * `trust.internal`, `feed.refresh-failed`, `state.evictions`,
  * `login.failure-rate`, `store.distinct-fallback`, …), since when, and its
  * share where it has one. Never its message: that is for the host's log.
@@ -97,10 +97,10 @@ export interface AgentWarning {
   readonly share?: number;
 }
 
-/** The most IP feeds a heartbeat reports (PR-AN). */
+/** The most IP feeds a heartbeat reports. */
 export const MAX_HEARTBEAT_FEEDS = 32;
 
-/** One IP feed's state in a heartbeat (PR-AN). */
+/** One IP feed's state in a heartbeat. */
 export interface AgentFeedStatus {
   /** The feed's id. */
   readonly id: string;
@@ -114,11 +114,11 @@ export interface AgentFeedStatus {
   readonly error?: string;
 }
 
-/** The most crawler conflicts a heartbeat carries (PR-AN2). */
+/** The most crawler conflicts a heartbeat carries. */
 export const MAX_HEARTBEAT_CONFLICTS = 32;
 
 /**
- * One crawler conflict in a heartbeat (layers.md L3.2, PR-AN2): an allowed
+ * One crawler conflict in a heartbeat: an allowed
  * crawler, the refusing list entry or manual ban whose subject covers its
  * published ranges, and one range covered. Exactly one of `entry` and
  * `ban`.
@@ -154,14 +154,14 @@ export interface AgentHeartbeat {
   readonly health: AgentReportedHealth;
   /** The last failure, when not `ok`, for operators. */
   readonly lastError?: string;
-  /** The engine's warnings in force, at most {@link MAX_HEARTBEAT_WARNINGS} (PR-CP6); absent from an older agent. */
+  /** The engine's warnings in force, at most {@link MAX_HEARTBEAT_WARNINGS}; absent from an older agent. */
   readonly warnings?: readonly AgentWarning[];
-  /** The engine's IP feeds, at most {@link MAX_HEARTBEAT_FEEDS} (PR-AN); absent without an intel that reports them. */
+  /** The engine's IP feeds, at most {@link MAX_HEARTBEAT_FEEDS}; absent without an intel that reports them. */
   readonly intel?: { readonly feeds: readonly AgentFeedStatus[] };
   /** Ban reports dropped since the last heartbeat (past the agent's rate cap, or unsendable); absent from an older agent. */
   readonly bansDropped?: number;
   /**
-   * The engine's crawler conflicts (PR-AN2): at most
+   * The engine's crawler conflicts: at most
    * {@link MAX_HEARTBEAT_CONFLICTS}, and how many it found; absent from an
    * engine that reports none or an older agent.
    */

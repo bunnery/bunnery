@@ -1,5 +1,5 @@
 /**
- * Layer L13.1, security headers (layers.md L13.1): a native helmet
+ * Layer L13.1, security headers: a native helmet
  * equivalent, as a bun-common before-write hook, so it reaches every answer
  * the adapter writes: a route's, a not-found page, an error, a refusal.
  */
@@ -48,7 +48,7 @@ export interface SecurityHeadersOptions {
   /**
    * Adds `Cache-Control: no-store` to an answer that sets a cookie and says
    * nothing about caching, so a shared cache cannot hand one user's cookie
-   * to another (layers.md L13.3). Default `true`.
+   * to another. Default `true`.
    */
   readonly noStoreWithCookies?: boolean;
   /** Replace a header the response already has. Default `false`: the app's own value wins. */
@@ -120,7 +120,7 @@ function overHttps(context: Parameters<BeforeWriteHook>[0]): boolean {
 }
 
 /**
- * The security headers (layers.md L13.1) as a before-write hook: set on
+ * The security headers as a before-write hook: set on
  * every answer the adapter writes, the app's own values kept unless
  * `override`. `installSecurity` installs it; on its own, pass it to
  * `adapter.addBeforeWriteHook()`. Throws a `RangeError` for a bad

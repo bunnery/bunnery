@@ -33,7 +33,7 @@ import { ApiProblem, notFound } from "./problems";
 /** The most bans one timeline read scans (the store bounds active bans at 100,000 per EP). */
 const MAX_TIMELINE_BANS = 20_000;
 
-/** The per-rule false-positive counter (PR-AN): `{ rule }`. */
+/** The per-rule false-positive counter: `{ rule }`. */
 export const FALSE_POSITIVE_METRIC = "rules.false-positive";
 
 /** The metrics keyed by a subject, whose `kind` decides the permission. */

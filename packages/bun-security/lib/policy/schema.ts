@@ -42,13 +42,13 @@ import type {
  */
 export const SECURITY_POLICY_VERSION = 1;
 
-/** The most list entries a policy may hold by default (control-plane.md §9). */
+/** The most list entries a policy may hold by default. */
 export const DEFAULT_MAX_LIST_ENTRIES = 1_000_000;
 
-/** The most limits, and the most counted rules, a policy may hold (control-plane.md §9's rule bound, halved for each). */
+/** The most limits, and the most counted rules, a policy may hold (half of the policy's rule bound each). */
 export const MAX_RULES = 1_000;
 
-/** The default in-flight requests per client address (layers.md L1). */
+/** The default in-flight requests per client address. */
 export const DEFAULT_CONCURRENCY_PER_IP = 64;
 
 /** The default header carrying a service's token. */

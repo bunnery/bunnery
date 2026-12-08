@@ -6,7 +6,7 @@ import { Buffer } from "node:buffer";
  * one field {@link STAMP_FIELD}: who claimed the job's current or last
  * attempt, as `JobRecord.processedBy` reports it.
  *
- * **One field, not four** (decision D7 of the attribution design): a hash in
+ * **One field, not four**: a hash in
  * listpack encoding stores every field *name* beside its value, per job, so
  * `workerKey`/`workerHost`/`workerPid` as three fields would cost about 25
  * bytes a job more in names alone — and on Redis that is RAM, paid by every

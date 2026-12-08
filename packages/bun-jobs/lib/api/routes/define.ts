@@ -342,7 +342,7 @@ export function routeProblems(
 }
 
 /**
- * A route's responses as a bun-common response table (plan §4.12 M5): each
+ * A route's responses as a bun-common response table: each
  * declared status with its JSON body schema (`null` for none), the default
  * status's alternate representations beside it as string bodies, and every
  * problem status the route can answer with as `application/problem+json`.

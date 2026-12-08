@@ -1,8 +1,7 @@
 /**
  * The two HTML viewer pages.
  *
- * The pages themselves moved to bun-common in AD (c) (plan
- * `docs/plans/api-docs-generation/` §6.1, `lib/docs/viewer.ts`); this shim
+ * The pages themselves moved to bun-common (its `lib/docs/viewer.ts`); this shim
  * keeps the jobs-shaped call sites (`DocsPageContext` carries the resolved
  * config) and the two things that are this API's own: the title default
  * (`bun-jobs management API (<namespace>)`) and the CSRF header line, passed

@@ -351,7 +351,7 @@ export interface ConformanceOptions<TInput = unknown> {
 
 /**
  * Runs the summon facet (and the core) of a provider against a fake of its
- * platform, and reports every check in a fixed order (plugins §12.2):
+ * platform, and reports every check in a fixed order:
  * identity, config, capabilities, routing, purity, dedupe, concurrency,
  * errors, timeouts, scale, status, lifetime, describe, validate, secrets,
  * the argument round trip (a repeated argument reaches the unit whole and

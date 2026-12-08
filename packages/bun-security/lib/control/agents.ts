@@ -21,7 +21,7 @@ import type { ControlPlane } from "./plane";
 import { ApiProblem, conflict, notFound } from "./problems";
 import { serviceScope } from "./scopes";
 
-/** An agent key's stored body. Its `secret` and `previous.secret` are sealed by default (storage.md §8). */
+/** An agent key's stored body. Its `secret` and `previous.secret` are sealed by default. */
 export interface AgentKeyBody {
   /** The service it serves. */
   service: string;

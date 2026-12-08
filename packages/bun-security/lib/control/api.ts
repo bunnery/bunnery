@@ -86,9 +86,9 @@ export interface SecurityApi {
   /** The AsyncAPI 3.0 document of the live stream: its SSE route and its WebSocket channel. */
   readonly asyncapi: () => Record<string, unknown>;
   /**
-   * The live hub (ui.md §6): `attach(adapter)` adds the WebSocket channel at
+   * The live hub: `attach(adapter)` adds the WebSocket channel at
    * `<basePath>/live` (after the router is mounted; `secureAdmin` does it),
-   * `publishBatch` and `publishBan` are PR-CP4's hooks, `close()` ends every
+   * `publishBatch` and `publishBan` are the agent routes' hooks, `close()` ends every
    * live connection.
    */
   readonly live: SecurityApiLive;
@@ -424,14 +424,14 @@ export function createSecurityApi(options: SecurityApiOptions): SecurityApi {
   });
 }
 
-/** The OpenAPI component the policy's JSON Schema is published under (PR-AN2). */
+/** The OpenAPI component the policy's JSON Schema is published under. */
 export const POLICY_COMPONENT = "SecurityPolicy";
 
 /**
  * Moves every inline copy of the policy's JSON Schema (a node titled
  * {@link POLICY_COMPONENT}: the schemas embed it where a policy appears)
  * into one `components.schemas.SecurityPolicy`, each copy replaced by a
- * `$ref` to it (PR-AN2). The document is changed in place and returned.
+ * `$ref` to it. The document is changed in place and returned.
  */
 export function liftPolicyComponent(
   document: Record<string, unknown>,

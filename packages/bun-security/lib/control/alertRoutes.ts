@@ -1,5 +1,5 @@
 /**
- * The alerts routes (README §9.3, PR-CP6): rules, channels, the delivery
+ * The alerts routes: rules, channels, the delivery
  * log, dead letters and the open alerts.
  *
  * Who may do what (the user's decisions, 2026-11-17): `alerts:read`

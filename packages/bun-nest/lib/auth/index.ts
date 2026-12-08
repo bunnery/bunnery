@@ -1,6 +1,6 @@
 /**
- * `@kingsleyweb/bun-nest/auth`: better-auth on a Nest application (bun-auth
- * plan §6). Needs `@kingsleyweb/bun-auth` (an optional peer of bun-nest,
+ * `@kingsleyweb/bun-nest/auth`: better-auth on a Nest application.
+ * Needs `@kingsleyweb/bun-auth` (an optional peer of bun-nest,
  * needed by this subpath only) and the app's own `better-auth`.
  *
  * ```ts

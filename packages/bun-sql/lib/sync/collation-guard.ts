@@ -23,8 +23,7 @@
  * checked, and the run's runtime records them here with
  * {@link noteCollationChecked} before the handler builds a driver.
  *
- * Moved from bun-jobs' `drivers/sql/collation-guard.ts` (bun-security plan,
- * storage.md §4.2) as a factory: each package keeps its own set under its own
+ * Moved from bun-jobs' `drivers/sql/collation-guard.ts` as a factory: each package keeps its own set under its own
  * registered symbol, so bun-jobs, moving onto bun-sql, keeps the one its
  * older copies share (`@kingsleyweb/bun-jobs/collation-drift-checked`).
  *

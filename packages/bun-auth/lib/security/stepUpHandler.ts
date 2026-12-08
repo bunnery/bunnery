@@ -1,5 +1,5 @@
 /**
- * `stepUpHandler` (kingsloob1/bun-node#937, plan §8.2): the routes a step-up
+ * `stepUpHandler` (kingsloob1/bun-node#937): the routes a step-up
  * page calls to sign the signed-in user in again with a password and a TOTP
  * code, making the fresh session `sessionStepUp` asks for, without signing
  * the tab that asked out on the way. JSON in and out; the page is the app's,

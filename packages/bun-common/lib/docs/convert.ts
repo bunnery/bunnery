@@ -43,7 +43,7 @@ export type { JsonSchemaLike } from "./types";
 export type SchemaDirection = "input" | "output";
 
 /**
- * The dialect a conversion targets (plan §4.3): `"draft-2020-12"` (the
+ * The dialect a conversion targets: `"draft-2020-12"` (the
  * default, and OpenAPI 3.1's dialect) or `"openapi-3.0"` (OpenAPI 3.0's
  * dialect, a superset of draft-04 — `nullable: true` instead of
  * `type: ["x", "null"]`, boolean `exclusiveMinimum`). Passed to the schema's
@@ -100,11 +100,11 @@ export type JsonSchemaConverter = (
 /** What {@link toJsonSchema} takes. */
 export interface ToJsonSchemaOptions {
   /**
-   * The side converted (plan §4.2's measured asymmetry: a defaulted field is
+   * The side converted (a measured asymmetry: a defaulted field is
    * absent from `input`'s `required` but present in `output`'s, and zod's
    * `output` adds `additionalProperties: false`). Requests convert with
    * `"input"` — the wire side — and responses with `"input"` too, except
-   * under V13's `responseOutput: "parsed"`, where what the client receives is
+   * under `responseOutput: "parsed"`, where what the client receives is
    * the schema's output and `"output"` is right. Default `"input"`.
    */
   readonly direction?: SchemaDirection;
@@ -326,7 +326,7 @@ function convertInternal(
 }
 
 /**
- * Converts a Standard Schema to a JSON Schema document (AD phase (b)). Never
+ * Converts a Standard Schema to a JSON Schema document. Never
  * throws for a content problem: a schema no path can convert yields `{}` plus
  * a {@link ConversionWarning} (there is no `strict` mode — that is the
  * document generator's, phase (a)). A non-schema argument is a programmer

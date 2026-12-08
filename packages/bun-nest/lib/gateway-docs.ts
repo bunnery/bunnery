@@ -1,6 +1,5 @@
 /**
- * `gatewayAsyncApi(app)` (AD (e), plan `docs/plans/api-docs-generation/`
- * §5.2): the AsyncAPI 3.0 document of a booted Nest application's gateways,
+ * `gatewayAsyncApi(app)`: the AsyncAPI 3.0 document of a booted Nest application's gateways,
  * discovered with `DiscoveryService` + `MetadataScanner` (no route table to
  * walk — a gateway is a provider with metadata, not a listed route).
  *

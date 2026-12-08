@@ -99,7 +99,7 @@ export interface EffectiveContractOptions {
   readonly origins?: (callback: unknown, index: number) => string;
   /**
    * A router-level response table merged **under** the layers' outbound side
-   * (the innermost wins, plan Q-C11), as a route record carries it: either
+   * (the innermost wins), as a route record carries it: either
    * the compiled `commonResponses` of every enclosing router, outermost
    * first, or one `ResponseSchemas` declaration (checked as `validate()`'s
    * `responses` is). Only applied when some layer carries an HTTP contract —
@@ -189,7 +189,7 @@ export interface ListedRoute {
   /**
    * The route's position in `router.routes()`. A consumer that needs more
    * than the listing carries (the terminal callback, for the `.describe()`
-   * doc lookup) reads `router.routes()[routeIndex]` (AD (a)).
+   * doc lookup) reads `router.routes()[routeIndex]`.
    */
   readonly routeIndex: number;
   /**
@@ -279,8 +279,7 @@ function isErrorCallback(callback: unknown): boolean {
 }
 
 /**
- * Lists a router's endpoints with the contract each runs under (bun-validate
- * V12). Read the root router (or the adapter): sub-router routes are already
+ * Lists a router's endpoints with the contract each runs under. Read the root router (or the adapter): sub-router routes are already
  * flattened into its table, with the mounts' paths joined in. The listing is
  * a point-in-time read of the route table — register every route first.
  *
@@ -402,7 +401,7 @@ export function listRoutes(
   return listed;
 }
 
-/** Where a request body goes in a document, from its described row (plan §4.12 m6). */
+/** Where a request body goes in a document, from its described row. */
 export interface BodyPlacement {
   /** The row's media type; `"application/json"` when the row declares none. */
   readonly mediaType: string;
@@ -439,7 +438,7 @@ function constrainsValue(document: Record<string, unknown>): boolean {
 }
 
 /**
- * The placement of a request body row (plan §4.12 m6): its media type
+ * The placement of a request body row: its media type
  * (default `"application/json"`) and whether the body is required — `false`
  * when the schema's input accepts `undefined`.
  *
@@ -490,8 +489,8 @@ export function bodyPlacement(row: ContractEntry): BodyPlacement {
 }
 
 /**
- * What a client sees of one contract row's value on the wire (plan §4.12
- * M2/m3): a body's `Jsonify<WireInput<S>>` — the schema's input, field by
+ * What a client sees of one contract row's value on the wire:
+ * a body's `Jsonify<WireInput<S>>` — the schema's input, field by
  * field, as JSON serializes it, so a `transform`'s source type is what
  * crosses (`{ n: z.string().transform((s) => s.length) }` sends `n` as a
  * `string`) — `null` for a part declared absent, and a `string` for every

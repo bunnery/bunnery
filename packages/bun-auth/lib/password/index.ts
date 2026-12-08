@@ -1,8 +1,7 @@
 /**
  * `@kingsleyweb/bun-auth/password`: better-auth's password hashing on
  * `Bun.password`, opt-in, with a fallback that still verifies better-auth's
- * own scrypt hashes and an `onLegacyHash` callback to move users over
- * (`docs/plans/bun-auth/README.md` §2.6).
+ * own scrypt hashes and an `onLegacyHash` callback to move users over.
  *
  * ```ts
  * import { bunPassword } from "@kingsleyweb/bun-auth/password";

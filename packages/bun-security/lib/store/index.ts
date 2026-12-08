@@ -1,6 +1,5 @@
 /**
- * The security store (`@kingsleyweb/bun-security/store`, storage.md §3, §5,
- * §6): where durable configuration lives, behind one interface —
+ * The security store (`@kingsleyweb/bun-security/store`): where durable configuration lives, behind one interface —
  * `memoryStore()`, `sqliteStore({ path })` and the read-only
  * `policyFile(path)` — and the engine's way of following a policy in one.
  *

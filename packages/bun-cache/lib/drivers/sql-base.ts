@@ -1,5 +1,5 @@
 /**
- * What the SQL drivers (plan §7.4, §7.5) share: options, table names, the
+ * What the SQL drivers share: options, table names, the
  * lazy schema creation, identifier fitting, the owned-client rule and the row
  * decoding. The statements live in `postgres.ts` and `mysql.ts`.
  *
@@ -14,7 +14,7 @@
  * <p>bus     (seq auto-increment, at, msg)        MySQL and MariaDB only: Postgres uses LISTEN/NOTIFY
  * ```
  *
- * An entry carries its value in `v`; a counter (§3.8) carries its value in
+ * An entry carries its value in `v`; a counter carries its value in
  * `n` with `v` null, so the backend adds atomically and `get` never mistakes
  * one for the other. `tg` holds the entry's tags as written (JSON), so a read
  * is one row; `<p>tags` is the index `deleteByTags` deletes through. `ca`
@@ -43,10 +43,10 @@ import { sqlCacheSchema, syncCacheSchema } from "./sql-schema";
 import type { SqlCacheTable } from "./sql-tables";
 import { resolveSqlCacheTables, SQL_CACHE_TABLES } from "./sql-tables";
 
-/** The default table prefix (§7, §21). */
+/** The default table prefix. */
 export const DEFAULT_SQL_PREFIX = "bun_cache_";
 
-/** The default bus poll interval on MySQL and MariaDB (§4.2). */
+/** The default bus poll interval on MySQL and MariaDB. */
 export const DEFAULT_SQL_BUS_POLL_INTERVAL_MS = 250;
 
 /** The default bus-log retention on MySQL and MariaDB: rows older than this are pruned by the sweeper. */
@@ -67,7 +67,7 @@ export const MAX_SQL_NAME_LENGTH = 255;
 export interface SqlCacheDriverOptions extends ConnectionInput {
   /**
    * An already-open `Bun.SQL` to use instead of building one. The driver
-   * never closes a client it was given (§6.1); `url`/`connection` are then
+   * never closes a client it was given; `url`/`connection` are then
    * ignored.
    */
   sql?: SQL;
@@ -101,7 +101,7 @@ export interface SqlCacheDriverOptions extends ConnectionInput {
   /** The most connections the pool of a client the driver builds holds. Bun's default (10) when absent. */
   max?: number;
   /**
-   * At most this many entries across every namespace in the tables (§3.9).
+   * At most this many entries across every namespace in the tables.
    * No cap by default: the database is sized by its operator. Enforced by
    * `sweep`, in one transaction after the expired delete — so between sweeps
    * the table can briefly exceed it — and at most the sweep's `limit`
@@ -109,7 +109,7 @@ export interface SqlCacheDriverOptions extends ConnectionInput {
    * first**, then those with no expiry, oldest write first; each goes with
    * its tag rows and is reported as an `evict` event (reason `"cap"`).
    * Counters are not entries and are never evicted (one would silently reset
-   * a rate-limit window, §3.8). Two processes sweeping at once take turns, so
+   * a rate-limit window). Two processes sweeping at once take turns, so
    * the cap is never overshot. A positive integer.
    */
   maxEntries?: number;

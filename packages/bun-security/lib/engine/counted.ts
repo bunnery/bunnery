@@ -1,5 +1,5 @@
 /**
- * Counted rules (layers.md §0.2, plan D23): "N occurrences of an event within
+ * Counted rules: "N occurrences of an event within
  * W for one key → an action for B". The counters live in the engine's
  * `ThrottleStore`, the throttle foundation's store, as a fixed window: an
  * `increment` that sets the counter's lifetime only when it creates it
@@ -10,7 +10,7 @@
  * When a count reaches the threshold the counter is deleted (one burst, one
  * trip) and the engine bans the rule's key (layer L4, `bans.ts`).
  *
- * With a shared store (topologies.md §3.2) a rule's counters are in its
+ * With a shared store a rule's counters are in its
  * throttle store unless the rule's `state` is `local`. When that store
  * fails, `onStoreError: "local"` counts the occurrence in the engine's own
  * store against the threshold's local share (÷ `state.nodes`, at least 1),

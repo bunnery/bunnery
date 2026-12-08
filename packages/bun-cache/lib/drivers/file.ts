@@ -96,7 +96,7 @@ export interface FileDriverOptions {
   maxEntries?: number;
   /** At most this many encoded bytes; oldest by modification time go first. Uncapped by default. */
   maxBytes?: number;
-  /** The bus log's poll interval, in ms. Defaults to 250 (§4.2). */
+  /** The bus log's poll interval, in ms. Defaults to 250. */
   busPollInterval?: number;
   /** The bus log's cap, in bytes; a publish past it compacts the log (subscribers see a gap and flush). Defaults to 1 MiB. */
   maxBusLogBytes?: number;
@@ -1159,13 +1159,13 @@ class FileDriver implements CacheDriver {
     };
   }
 
-  /** The schema is new; there is nothing to sync (§7.4). */
+  /** The schema is new; there is nothing to sync. */
   syncSchema(_options?: SchemaSyncOptions): Promise<SchemaChange[]> {
     return Promise.resolve([]);
   }
 }
 
-/** A file driver (§7.2): one directory, one file per entry. See {@link FileDriverOptions}. */
+/** A file driver: one directory, one file per entry. See {@link FileDriverOptions}. */
 export function fileDriver(options: FileDriverOptions): CacheDriver {
   return new FileDriver(options);
 }

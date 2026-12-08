@@ -1,9 +1,9 @@
 /**
- * The cache core (plan §3): everything that behaves the same on every
+ * The cache core: everything that behaves the same on every
  * backend — keys, namespaces and TTLs; the codec and compression; `getOrSet`
  * with single-flight; stale-while-revalidate and stale-if-error; the tag
  * fence; events, statistics and the failure policy. A driver stores the
- * opaque entries this writes (§6.1).
+ * opaque entries this writes.
  */
 import type { Logger, StandardSchemaV1 } from "@kingsleyweb/bun-common";
 import {
@@ -3489,10 +3489,10 @@ function withCallerSignal<T>(
 }
 
 /**
- * Creates a cache (plan §3.1). With `validate` (V10) and no explicit schema
+ * Creates a cache. With `validate` and no explicit schema
  * type, the cache's type is inferred from the schemas
  * ({@link CacheSchemaFrom}); with `codec: "json"`, every value's type is its
- * JSON view ({@link JsonifySchema}, §3.13).
+ * JSON view ({@link JsonifySchema}).
  */
 export function createCache<
   M extends Record<string, StandardSchemaV1>,
@@ -3639,7 +3639,7 @@ export function cacheDriverOf<
 }
 
 /**
- * The bus `cache` uses (§4.2), for a library built on the cache that
+ * The bus `cache` uses, for a library built on the cache that
  * announces changes of its own to other processes on the same bus — a ban
  * list telling the other instances to read its log at once — without asking
  * the application for the bus a second time:

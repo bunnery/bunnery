@@ -1,9 +1,8 @@
 /**
- * `GET /policies/:scope/draft/effect` (PR-U4F): what a scope's draft does to
+ * `GET /policies/:scope/draft/effect`: what a scope's draft does to
  * each service under it — each service's effective policy as published and
- * with the draft in its place, as their differences (the user's decision of
- * 2026-11-18, closing ui.md §3's "against the effective policy of each
- * affected service"). Bounded like the impact estimate: at most 200
+ * with the draft in its place, as their differences, so a draft is judged
+ * against the effective policy of each affected service. Bounded like the impact estimate: at most 200
  * services, at most 500 changes each (the rest counted). The draft's scope
  * needs `policy:read`; each service is compared only for an operator with
  * `policy:read` on it (else skipped, saying so), and both of its policies

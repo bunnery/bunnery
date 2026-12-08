@@ -16,7 +16,7 @@ import type {
 import { canonicalPath } from "./path";
 
 /**
- * Who the app says is calling (plan §4.2, `identify`): ids only, never a
+ * Who the app says is calling (`identify`): ids only, never a
  * secret. Each is keyed as given, or by its SHA-256 when over 256 bytes.
  */
 export interface SecurityIdentity {
@@ -41,7 +41,7 @@ export interface SecurityIdentity {
   /**
    * The login identifier the request attempts (on a sign-in, an MFA or a
    * reset route): an email or username as the client typed it. Keyed by
-   * its HMAC (trimmed, lower case), never stored (layers.md L2.3).
+   * its HMAC (trimmed, lower case), never stored.
    */
   readonly username?: string;
   /** Where the request sends a code or a link (an email address, a phone number). Keyed by its HMAC. */
@@ -53,7 +53,7 @@ export interface RequestFacts {
   /** The method, as received (`GET`). */
   readonly method: string;
   /**
-   * The path the rules match: layers.md L6's canonical form of
+   * The path the rules match: the canonical form of
    * {@link rawPath} (`canonicalPath`: unreserved escapes decoded, dot
    * segments resolved, backslashes and repeated slashes folded), case kept.
    */
@@ -71,13 +71,12 @@ export interface RequestFacts {
   readonly headers: Readonly<Record<string, string>>;
   /**
    * How many header fields the request carried (repeated names joined, as
-   * `Headers` does), before the cut to {@link MAX_FACT_HEADERS} (layers.md
-   * L6's header count).
+   * `Headers` does), before the cut to {@link MAX_FACT_HEADERS}.
    */
   readonly headerCount?: number;
   /**
    * Each kept header value's length in characters, before the cut to
-   * {@link MAX_FACT_HEADER_LENGTH} (layers.md L6's header size).
+   * {@link MAX_FACT_HEADER_LENGTH}.
    */
   readonly headerLengths?: Readonly<Record<string, number>>;
   /** The names of the cookies sent, at most 64. */
@@ -101,7 +100,7 @@ export interface RequestFacts {
   readonly identity?: SecurityIdentity;
   /**
    * The matched route's profile (`securityProfile("login")`), naming a
-   * sensitive endpoint (layers.md L11): its rules (`profile` on a limit or
+   * sensitive endpoint: its rules (`profile` on a limit or
    * counted rule) and the login defences apply.
    */
   readonly profile?: string;
@@ -137,7 +136,7 @@ export interface RequestFactsInit {
   readonly clientIpHeader?: string;
   /** The matched route, when known. */
   readonly routeKey?: string;
-  /** The matched route's profile, when it has one (layers.md L11). */
+  /** The matched route's profile, when it has one. */
   readonly profile?: string;
   /** Who the app says is calling. */
   readonly identity?: SecurityIdentity;

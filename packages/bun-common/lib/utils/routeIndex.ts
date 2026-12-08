@@ -2,8 +2,7 @@
  * The route cache: a FIFO cache whose eviction is O(1), with admission that
  * stops filling it while its hit ratio is low. It keeps exactly the policy it
  * replaced, so it never changes what matches — only what a hit costs. The
- * route lookup on a miss is `routeTree.ts`. See
- * `docs/plans/bun-native-routes/README.md` §4.6 for the measurements behind it.
+ * route lookup on a miss is `routeTree.ts`.
  */
 
 /** Lookups per admission window (see {@link FifoCache}). */

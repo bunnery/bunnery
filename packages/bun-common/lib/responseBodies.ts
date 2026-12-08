@@ -1,9 +1,8 @@
 /**
- * Body helpers for a response's `content` map (plan
- * `docs/plans/bun-validate/` §4.4.1, §4.4.3, V3b): a body checked chunk by
+ * Body helpers for a response's `content` map: a body checked chunk by
  * chunk (`chunks()`), server-sent events checked event by event (`sse()`),
  * and a body whose media type is declared but whose content is never read
- * (`opaque()`); and a status's **variants** (`variants()`, §4.4.6, V3c),
+ * (`opaque()`); and a status's **variants** (`variants()`),
  * several whole responses for one status.
  *
  * ```ts
@@ -276,7 +275,7 @@ export type Refine = (
 ) => readonly RefineIssue[] | undefined;
 
 /**
- * One variant of a status: a whole response spec (V3a's `headers`,
+ * One variant of a status: a whole response spec (its `headers`,
  * `cookies`, `content`), plus when it applies and a whole-response check.
  *
  * @typeParam V The request view `when` takes: the validator's parsed parts

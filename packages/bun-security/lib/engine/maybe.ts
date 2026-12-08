@@ -1,5 +1,5 @@
 /**
- * Values that may or may not be promises (plan §4.3: no `await` on the hot
+ * Values that may or may not be promises (no `await` on the hot
  * path while every rule in play is local). A synchronous store keeps a
  * request synchronous end to end; an asynchronous one makes it a promise.
  */

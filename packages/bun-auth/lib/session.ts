@@ -1,5 +1,5 @@
 /**
- * The session on the request (plan §5): looked up once per request with
+ * The session on the request: looked up once per request with
  * better-auth's in-process `getSession`, set on `req.session` and
  * `req.user`, and kept by the native `Request`, so every later reader gets it
  * for free.

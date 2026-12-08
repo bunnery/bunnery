@@ -1,5 +1,5 @@
 /**
- * The built-in canary handler (`remote-transports.md` §5.3) and the
+ * The built-in canary handler and the
  * readiness checks it shares with `/readyz` and the `health` probe.
  *
  * Browser-safe: Web APIs only.

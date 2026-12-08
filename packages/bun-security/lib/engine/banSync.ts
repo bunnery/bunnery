@@ -1,5 +1,5 @@
 /**
- * The ban stream over a shared store (topologies.md §3.3, layers.md L4): how
+ * The ban stream over a shared store: how
  * a ban written by one process reaches every other, over a store that can
  * count and get but cannot list (a bun-cache cache).
  *

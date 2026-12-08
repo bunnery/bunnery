@@ -1,5 +1,5 @@
 /**
- * What the bans endpoints (PR-U3) work out before they touch a ban: a
+ * What the bans endpoints work out before they touch a ban: a
  * subject from what the operator gave, the subject values a search names
  * (an address and every range holding it), and a subject's country and ASN
  * from its latest event.

@@ -1,5 +1,5 @@
 /**
- * The cache's side of the multi-tier bus (plan §4.2): which bus a cache uses
+ * The cache's side of the multi-tier bus: which bus a cache uses
  * (`bus: "auto"` → the driver's own), the origin id that lets a cache skip its
  * own messages, publishes batched per microtask, and a subscription that
  * retries until it holds — telling the cache to flush its L1 each time it

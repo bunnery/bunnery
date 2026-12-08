@@ -271,7 +271,7 @@ function routeName(context: ExecutionContext): string {
 }
 
 /**
- * Caches a route's responses (plan §10.3) through `cacheResponse()`: apply
+ * Caches a route's responses through `cacheResponse()`: apply
  * it with `@UseInterceptors(BunCacheInterceptor)` on a handler or a
  * controller, or globally (`APP_INTERCEPTOR`); configure it per route with
  * `@CacheKey`, `@CacheTTL`, `@CacheTags` and `@NoCache`, and for the whole

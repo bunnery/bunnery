@@ -1,7 +1,5 @@
 /**
- * The `defineRoutes` registry (AD (a2), plan `docs/plans/api-docs-generation/`
- * §11 row (a2); the shape is the typed-client plan's §8.5,
- * `docs/plans/typed-client/`): a group of routes declared as data — an object
+ * The `defineRoutes` registry: a group of routes declared as data — an object
  * whose every property is one named definition — instead of statements.
  *
  * It is **a helper over `.describe()`**: each verb call on the builder
@@ -12,7 +10,7 @@
  * are untouched, and `generate-verb-overloads.ts --check` stays green because
  * no overload changes.
  *
- * The registry exists **for inference** (the typed-client plan's D3): the
+ * The registry exists **for inference**: the
  * returned object's type carries every definition, so `RoutesOf` reads the
  * same flat map generation emits, with no generated file. It is not *instead
  * of* generation — statement-style routes remain the default, and
@@ -351,8 +349,7 @@ function makeVerb<TMount extends string, TMethod extends string>(
  * captures; `query` the validator's parsed query (else the untyped parser
  * output); `body` the parsed body (else `undefined`); `responses` the
  * declared response map, as the handler's `res` is held to it (else
- * `{ 200: unknown }`) — and the two views a typed client reads
- * (typed-client plan §4.1, §8.5):
+ * `{ 200: unknown }`) — and the two views a typed client reads:
  *
  * - `send`, what a **sender** is held to: `params`, `query`, `headers` and
  *   `body`, each the schema's `WireInput` (a field's input, or its output
@@ -440,7 +437,7 @@ type SendPart<S, K extends string, F> = S extends {
   ? SendOf<V>
   : F;
 
-/** A route's sender view (typed-client plan §8.5): each part's wire input. */
+/** A route's sender view: each part's wire input. */
 interface SendView<P extends string, S> {
   /** The path params: the schema's wire input, else the path's captures. */
   params: SendPart<S, "params", ExtractRouteParams<P>>;

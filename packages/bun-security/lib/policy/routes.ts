@@ -1,5 +1,5 @@
 /**
- * Route patterns for limits and counted rules (layers.md L9.1 item 3): which
+ * Route patterns for limits and counted rules: which
  * requests a rule applies to.
  *
  * - `"POST /login"`: that method and path; `"/login"` or `"* /login"`: any
@@ -12,8 +12,7 @@
  *
  * Paths compare case-insensitively and without a trailing slash, as the
  * router matches them by default, so `/Login/` cannot step around a limit on
- * `/login`. Percent-encoding and dot segments are L6's canonical path
- * (PR-S3).
+ * `/login`. Percent-encoding and dot segments are L6's canonical path.
  */
 
 /** A route pattern, compiled. */

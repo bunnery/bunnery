@@ -1,5 +1,5 @@
 /**
- * Scopes (control-plane.md §2.2, §5.2): `global`, `group:<id>` and
+ * Scopes: `global`, `group:<id>` and
  * `service:<id>`, the chain each has above it, and parsing them.
  */
 import type { PolicyScopeId } from "./contract/types";

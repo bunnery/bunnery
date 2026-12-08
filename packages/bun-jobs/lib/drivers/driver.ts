@@ -676,8 +676,8 @@ export interface RunnerDriver {
   /**
    * The namespace's own roll-up buckets, for the kinds asked for.
    *
-   * Every per-entity count bumps these as it is written (§4f of the analytics
-   * design), which is the whole reason they exist: an overview of a namespace
+   * Every per-entity count bumps these as it is written,
+   * which is the whole reason they exist: an overview of a namespace
    * with three hundred workers costs the same three reads as one with three.
    * Summing the entities instead would be a read per entity per refresh.
    *

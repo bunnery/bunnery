@@ -1,9 +1,9 @@
 /**
- * The security store's interface (storage.md §3): where durable
+ * The security store's interface: where durable
  * configuration lives — documents with revisions, policy versions with a
  * head moved by compare-and-set, and a monotonic change feed — whatever the
- * engine behind it. PR-D1 builds it with `memoryStore`, `sqliteStore` and the
- * read-only `policyFile`; `postgresStore` is PR-D2.
+ * engine behind it: `memoryStore`, `sqliteStore`, `postgresStore` and the
+ * read-only `policyFile`.
  *
  * Resource-oriented, not a key-value store: the screens need filtered,
  * sorted, paginated lists, and a policy needs compare-and-set. Every
@@ -12,13 +12,13 @@
  * not a notification that can be lost).
  *
  * The control plane's records (bans, the audit chain, signed bundles and
- * analytics, storage.md §3.1) join this interface with the PRs that define
+ * analytics) join this interface with the PRs that define
  * them; a driver built now gains them then.
  */
 import type { SchemaChange, SchemaSyncOptions } from "@kingsleyweb/bun-sql";
 
 /**
- * The kinds of document a store holds (storage.md §3.1). `policy` documents
+ * The kinds of document a store holds. `policy` documents
  * are heads, moved only by {@link SecurityStoreDriver.appendVersion}.
  */
 export type DocKind =
@@ -57,7 +57,7 @@ export const DOC_KINDS: readonly DocKind[] = Object.freeze([
   "operatorSession",
 ] as const);
 
-/** What a driver can do (storage.md §3.3); the engine and the CP refuse a driver whose capabilities do not fit. */
+/** What a driver can do; the engine and the CP refuse a driver whose capabilities do not fit. */
 export interface SecurityStoreCapabilities {
   /** Survives a restart. */
   readonly durable: boolean;
@@ -165,7 +165,7 @@ export interface PolicyHead {
 
 /** A service's signed bundle, as given to {@link SecurityStoreDriver.putBundle}. */
 export interface BundleInput {
-  /** Its version: higher than every bundle the service had before (control-plane.md §3.3). */
+  /** Its version: higher than every bundle the service had before. */
   readonly version: number;
   /** The signed bundle, a JSON value (`bun-security.bundle/1`). The store never signs or checks it. */
   readonly bundle: unknown;
@@ -204,7 +204,7 @@ export type PutBundleResult =
 export type ChangeKind = DocKind | "bundle" | "audit" | "ban";
 
 /**
- * An audit entry to append (control-plane.md §6): the control plane
+ * An audit entry to append: the control plane
  * computes its hash over its predecessor's; the store keeps the chain
  * linear (`expectedPrevHash`) and the columns it filters on.
  */
@@ -312,7 +312,7 @@ export interface StoredBanSubject {
   readonly value: string;
 }
 
-/** A ban to write (storage.md §3.1). */
+/** A ban to write. */
 export interface BanInputRecord {
   /** Where it applies: `global`, `group:<id>` or `service:<id>`. */
   readonly scope: string;
@@ -417,7 +417,7 @@ export interface CounterValue {
 /** The most scopes an audit query's `scopes` names. */
 export const MAX_AUDIT_SCOPES = 5_000;
 
-/** A signed checkpoint of the audit chain (control-plane.md §6.2). */
+/** A signed checkpoint of the audit chain. */
 export interface AuditCheckpoint {
   /** The entry it covers: the chain up to and including it. */
   readonly n: number;
@@ -445,7 +445,7 @@ export interface Change {
   readonly deleted: boolean;
 }
 
-/** A page request (storage.md §3.4). */
+/** A page request. */
 export interface ListQuery {
   /** The most items a page holds, 1 to {@link MAX_PAGE_LIMIT}. */
   readonly limit: number;
@@ -483,7 +483,7 @@ export interface StoreCodecContext {
 
 /**
  * How a durable store encodes every body it stores and decodes it on the
- * way out: the seam storage.md §8's field sealing plugs into
+ * way out: the seam field sealing plugs into
  * (`sealedFields` from `./sealing`), so a sealed body copied to another row
  * (another context) fails to open. Both are synchronous: `seal` answers a
  * JSON value, `open` throws for a body it cannot open. Default: stored as
@@ -499,7 +499,7 @@ export interface StoreCodec {
 /** The largest {@link ListQuery.limit}. */
 export const MAX_PAGE_LIMIT = 1_000;
 
-/** A tier of counters: a bucket's width (README §8.3). */
+/** A tier of counters: a bucket's width. */
 export type Tier = "minute" | "hour" | "day";
 
 /** Each {@link Tier}'s bucket width, in milliseconds; buckets are aligned to the epoch (UTC). */
@@ -509,10 +509,10 @@ export const TIER_MS: Readonly<Record<Tier, number>> = Object.freeze({
   day: 86_400_000,
 });
 
-/** What analytics retention deletes from (README §8.4): the events, each counter tier, and the ingested batch ids. */
+/** What analytics retention deletes from: the events, each counter tier, and the ingested batch ids. */
 export type RetainedTable = "events" | "minute" | "hour" | "day" | "batches";
 
-/** The keys an event is filed under (README §8.1): the subjects a refusal counts against. */
+/** The keys an event is filed under: the subjects a refusal counts against. */
 export interface SecurityEventSubjects {
   /** The address key: an IPv4 address, or an IPv6 `/64`. */
   readonly ip?: string;
@@ -525,7 +525,7 @@ export interface SecurityEventSubjects {
 }
 
 /**
- * One stored decision (README §8.1): what an enforcement point decided for
+ * One stored decision: what an enforcement point decided for
  * a request it sampled. The store indexes the named fields; `sample` is
  * opaque to it (the redacted request, the redaction module's to fill).
  */
@@ -556,12 +556,12 @@ export interface SecurityEvent {
   readonly latencyMs?: number;
   /**
    * On a sampled `allow`: the share of allows kept (the ring's
-   * `sampleAllows`, `0.001` by default), stamped since PR-CP7 so a reader
+   * `sampleAllows`, `0.001` by default), stamped so a reader
    * knows what one stored allow stands for. Absent on every other action
    * (each is offered) and on allows stored before.
    */
   readonly sampleRate?: number;
-  /** The client address's offence score after this request (the decision's `score`), when it added to it (PR-AN). */
+  /** The client address's offence score after this request (the decision's `score`), when it added to it. */
   readonly score?: number;
   /** The status the request was answered with, when known. */
   readonly status?: number;
@@ -614,7 +614,7 @@ export interface EventListQuery extends EventFilter {
 }
 
 /**
- * One counter increment (README §8.1), added to the stored row of its
+ * One counter increment, added to the stored row of its
  * service, tier, bucket, metric and dimensions (an upsert that adds).
  */
 export interface CounterRow {
@@ -644,7 +644,7 @@ export interface CounterQuery {
   readonly from: number;
   /** Before this time, epoch milliseconds, exclusive. */
   readonly to: number;
-  /** The tier read. Default by the range: a minute up to 6 h, an hour up to 14 d, a day beyond (README §8.3). */
+  /** The tier read. Default by the range: a minute up to 6 h, an hour up to 14 d, a day beyond. */
   readonly tier?: Tier;
   /** Only rows whose dimensions include these (a partial match). */
   readonly dims?: Readonly<Record<string, string>>;
@@ -654,7 +654,7 @@ export interface CounterQuery {
 export interface SeriesQuery extends CounterQuery {
   /**
    * `service`: one point per bucket, dimension set **and service**, each
-   * point naming its service (PR-AN); the services read are the query's
+   * point naming its service; the services read are the query's
    * (`service`, `services`, or every one). Default: summed over them.
    */
   readonly groupBy?: "service";
@@ -707,7 +707,7 @@ export const MAX_BATCH_EVENTS = 1_000;
 export const MAX_BATCH_COUNTERS = 20_000;
 
 /**
- * A security store (storage.md §3.1). Every method rejects with the
+ * A security store. Every method rejects with the
  * backend's error when it is unreachable; a refused write is an answer
  * (`ok: false`), never a rejection.
  */
@@ -720,7 +720,7 @@ export interface SecurityStoreDriver {
   connect: () => Promise<void>;
   /** Closes it. Idempotent. */
   close: () => Promise<void>;
-  /** Brings an existing schema in line with this version's (bun-sql's sync, CLAUDE.md "Schema sync"). */
+  /** Brings an existing schema in line with this version's (bun-sql's schema sync). */
   syncSchema?: (options?: SchemaSyncOptions) => Promise<SchemaChange[]>;
 
   /** One document, or `undefined`. */
@@ -764,8 +764,8 @@ export interface SecurityStoreDriver {
 
   /**
    * Stores a service's signed bundle only if the stored version is
-   * `expectedVersion` (`null`: none yet) and `bundle.version` is higher
-   * (storage.md §3.1). It appends a `bundle` change.
+   * `expectedVersion` (`null`: none yet) and `bundle.version` is higher.
+   * It appends a `bundle` change.
    */
   putBundle: (
     serviceId: string,
@@ -784,7 +784,7 @@ export interface SecurityStoreDriver {
   /**
    * Appends an audit entry only if the chain's head hash is
    * `expectedPrevHash` (`null`: the chain is empty) and the entry's
-   * `prevHash` is it (storage.md §3.2): two writers never fork the chain.
+   * `prevHash` is it: two writers never fork the chain.
    * It appends an `audit` change.
    */
   appendAudit: (
@@ -820,7 +820,7 @@ export interface SecurityStoreDriver {
     readonly direction?: "asc" | "desc";
   }) => Promise<Page<AuditCheckpoint>>;
   /**
-   * Retention only (control-plane.md §6.2, never an API route): deletes up
+   * Retention only (never an API route): deletes up
    * to `limit` entries numbered below `beforeN`, oldest first; how many.
    */
   deleteAuditBefore: (beforeN: number, limit: number) => Promise<number>;
@@ -844,8 +844,8 @@ export interface SecurityStoreDriver {
   claimKey: (key: string, ttlMs: number) => Promise<boolean>;
 
   /**
-   * Writes a ban, merged with the record its scope and subject already have
-   * (storage.md §3.1): an active one merges (a manual ban's description
+   * Writes a ban, merged with the record its scope and subject already have:
+   * an active one merges (a manual ban's description
    * replaces an automatic one's, `ban` beats `challenge`, the later expiry
    * wins and "until lifted" beats a date, the count grows); a lifted or
    * expired one starts again, its count kept. The stored record.
@@ -895,7 +895,7 @@ export interface SecurityStoreDriver {
   /** A metric summed per dimension set over a range, the largest first. */
   topK?: (query: TopKQuery) => Promise<readonly TopKRow[]>;
   /**
-   * How many distinct dimension sets a metric has over a range (PR-AN):
+   * How many distinct dimension sets a metric has over a range:
    * `refused` with `dims: { kind: "ip" }` counts the distinct refused
    * addresses. Sets holding `(other)` (a bound's fold) are not counted;
    * `other` says whether any was seen, so the count is a floor.

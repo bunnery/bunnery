@@ -1,5 +1,5 @@
 /**
- * How exactly the impact estimate (PR-CP7) can evaluate each rule over
+ * How exactly the impact estimate can evaluate each rule over
  * stored events (the user's decision, 2026-11-17: stateless layers only,
  * every rule labelled, no rate-limit estimate).
  *

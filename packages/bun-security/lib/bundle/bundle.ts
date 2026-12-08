@@ -1,5 +1,5 @@
 /**
- * Signed policy bundles (control-plane.md §3.1, §7.3): what the control
+ * Signed policy bundles: what the control
  * plane compiles for each service and an enforcement point loads, signed
  * with Ed25519 over the canonical JSON of everything but the signature.
  * An EP holds only the public keys, given at deploy time, so neither it
@@ -58,7 +58,7 @@ export interface SecurityBundle {
 
 /**
  * `value` as canonical JSON: object keys sorted at every level, no
- * insignificant whitespace (control-plane.md §3.1). Throws a `TypeError`
+ * insignificant whitespace. Throws a `TypeError`
  * for what JSON cannot carry (a non-finite number, a function, a cycle).
  */
 export function canonicalJson(value: unknown): string {
@@ -201,7 +201,7 @@ function isBundle(value: unknown): value is SecurityBundle {
  * with (`{ [keyId]: key }`; several during a rotation): its shape, its
  * format, a known key, the signature, `notBefore`, and, with `after`, that
  * it is newer than the one loaded (a validly signed older bundle is a
- * replay, control-plane.md §3.3). Past `expiresAt` it still verifies,
+ * replay). Past `expiresAt` it still verifies,
  * marked `expired`. It never throws for a bad bundle.
  */
 export function verifyBundle(

@@ -1,6 +1,5 @@
 /**
- * A WebSocket channel's pure contract half (bun-validate V8, plan
- * `docs/plans/bun-validate/` §4.6.1, §4.12 M7/m12): the `websocket`
+ * A WebSocket channel's pure contract half: the `websocket`
  * transport (both sides keyed by `type`, one part `data`), the channel's
  * declaration shape, the frame shapes (the error frame included), and
  * `channelContract()`, building the contract the server binding
@@ -42,12 +41,12 @@ export type ChannelRequestSchemas = {
 /** A channel's message map (`receives` or `sends`): message type to its data's schema, or `null` for no data. */
 export type ChannelMessages = Readonly<Record<string, StandardSchemaV1 | null>>;
 
-/** What a channel carries beside its schemas (plan §4.12 M7): read by the typed client's channel model. */
+/** What a channel carries beside its schemas: read by the typed client's channel model. */
 export interface ChannelMeta {
   /** The route path the channel is served on. */
   readonly path: string;
   /**
-   * The upgrade request's schemas, when declared (AD (e)): the contract's rows
+   * The upgrade request's schemas, when declared: the contract's rows
    * carry only the messages, so a document generator reaches the checked
    * upgrade side (`params`/`query`/`headers`/`cookies`/`signedCookies`)
    * through here.
@@ -111,12 +110,12 @@ export interface ChannelMessage<T = string, D = unknown> {
   data?: D;
 }
 
-/** The error codes a channel answers with (Q10's shape). */
+/** The error codes a channel's error frame carries. */
 export type ChannelErrorCode =
   "VALIDATION" | "UNKNOWN_MESSAGE" | "UNSUPPORTED_DATA";
 
 /**
- * The error frame (plan §8.1 Q10): an invalid message is answered
+ * The error frame: an invalid message is answered
  * `{ type: "error", id?, code: "VALIDATION", status: 400, issues }` (the
  * bun-jobs socket's shape plus the issues, value-free), an unknown message
  * type with `code: "UNKNOWN_MESSAGE"`, and a binary frame the channel did

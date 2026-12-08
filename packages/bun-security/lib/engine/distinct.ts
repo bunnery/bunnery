@@ -1,5 +1,5 @@
 /**
- * Distinct counts (layers.md L9.2, L11.2): how many different usernames one
+ * Distinct counts: how many different usernames one
  * address tried, how many addresses one account was tried from, within a
  * fixed window. They are not rate limits: a HyperLogLog per key in the
  * shared store (`pfAdd`/`pfCount`, bun-cache's `distinctCount`), keyed by
@@ -10,7 +10,7 @@
  * `"open"` answers `undefined` (not counted); each such fallback is counted
  * (`status().state.store.distinctFallbacks`) and raises a
  * `store.distinct-fallback` warning, once, until a minute passes with none.
- * PR-S7's credential-stuffing signals are its consumers.
+ * The credential-stuffing signals are its consumers.
  */
 import type { Logger } from "@kingsleyweb/bun-common";
 import { then } from "./maybe";

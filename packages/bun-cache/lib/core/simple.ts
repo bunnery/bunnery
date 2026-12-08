@@ -1,8 +1,8 @@
 /**
- * `fromSimpleDriver` (plan §6.1, §7.9): wraps a minimal `{ get, set, delete }`
+ * `fromSimpleDriver`: wraps a minimal `{ get, set, delete }`
  * store into a full {@link CacheDriver}. The wrapper adds the batch loops,
  * and stores tag stamps as ordinary entries under a reserved namespace, so a
- * three-method driver still gets correct lazy tags (`tags: "stamps"`, §3.6).
+ * three-method driver still gets correct lazy tags (`tags: "stamps"`).
  */
 import type {
   CacheDriver,

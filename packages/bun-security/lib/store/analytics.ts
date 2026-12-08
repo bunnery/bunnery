@@ -1,6 +1,6 @@
 /**
- * What every store's analytics operations check and encode the same way
- * (README §8, storage.md §3.1): events, counter rows and their dimensions,
+ * What every store's analytics operations check and encode the same way:
+ * events, counter rows and their dimensions,
  * counter queries and the tier a range reads, the event list's keyset
  * cursor, and rollup and retention arguments.
  *
@@ -280,7 +280,7 @@ export function resolveCounters(rows: unknown): ResolvedCounter[] {
 /**
  * The rows `rows` add to the tiers above their own whose buckets were
  * already rolled up: for each, the row again at the next tier while its
- * bucket there is below the rollup's watermark (README §8.3: a late batch
+ * bucket there is below the rollup's watermark (a late batch
  * still reaches the hourly and daily rows).
  */
 export function carryUp(

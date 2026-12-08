@@ -1,5 +1,5 @@
 /**
- * Bundle signing (control-plane.md §7.3; Q13): the control plane holds an
+ * Bundle signing: the control plane holds an
  * Ed25519 key, or hands the bytes to a `sign` hook (a KMS, an HSM), and
  * signs the canonical JSON of every bundle it compiles.
  */

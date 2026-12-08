@@ -1,6 +1,6 @@
 /**
- * `@kingsleyweb/bun-security/stores`: shared state over bun-cache
- * (topologies.md §3), the entry that needs `@kingsleyweb/bun-cache` (an
+ * `@kingsleyweb/bun-security/stores`: shared state over bun-cache,
+ * the entry that needs `@kingsleyweb/bun-cache` (an
  * optional peer):
  *
  * - {@link cacheStore}: the engine's shared store over a bun-cache `Cache`,

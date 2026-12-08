@@ -1,5 +1,5 @@
 /**
- * Offence scores across processes (topologies.md §3.3): `hybrid`. Each
+ * Offence scores across processes: `hybrid`. Each
  * process scores in memory, so the ladder decides with no round trip; every
  * sync interval it adds what it scored since the last sync to the shared
  * score (`scores:<key>`, `{ v, at }`, decayed on read) and takes the merged

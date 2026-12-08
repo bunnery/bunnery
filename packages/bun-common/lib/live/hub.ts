@@ -1,5 +1,5 @@
 /**
- * Live invalidation's process hub (typed-client plan `websocket.md` §9): the
+ * Live invalidation's process hub: the
  * epoch, the numbered invalidations and their ring, the refcounted tags, the
  * servers with live sockets and the SSE streams, shared by the server half
  * (`./server.ts`) and the bus (`./bus.ts`). Internal: nothing here is

@@ -1,6 +1,6 @@
 /**
- * A small schema builder for the management API's requests and responses
- * (control-plane.md §2.3, §4): each schema is a Standard Schema that also
+ * A small schema builder for the management API's requests and responses:
+ * each schema is a Standard Schema that also
  * carries its JSON Schema (the Standard JSON Schema converter, through
  * bun-common's `withJsonSchema`), so bun-common's `validate()` checks a
  * route both ways and `generateOpenApi()` documents it, with no dependency.

@@ -1,11 +1,11 @@
 /**
- * The crawler registry (layers.md L3.2): how each search engine's crawler
+ * The crawler registry: how each search engine's crawler
  * is recognised and verified — its `User-Agent` tokens, its published
  * range file, its reverse-DNS domains — never its addresses, which come in
  * at run time (the range files, through `./intel`'s feeds; DNS).
  *
  * Every method below was read from the engine's own documentation on
- * 2026-11-16 (PR-S12):
+ * 2026-11-16:
  *
  * - Google: developers.google.com/search/docs/crawling-indexing/verifying-googlebot
  *   (rDNS `googlebot.com`, `google.com`, then a forward lookup; the range
@@ -123,7 +123,7 @@ export const CRAWLER_IDS: readonly CrawlerId[] = Object.freeze(
   Object.keys(CRAWLERS) as CrawlerId[],
 );
 
-/** The crawlers allowed by default (Q29; DuckDuckGo's source confirmed in PR-S12). */
+/** The crawlers allowed by default. */
 export const DEFAULT_CRAWLERS: readonly CrawlerId[] = Object.freeze([
   "google",
   "bing",

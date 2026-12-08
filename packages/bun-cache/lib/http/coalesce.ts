@@ -1,5 +1,5 @@
 /**
- * `coalesceRequests(options?)` (plan §9.5): identical in-flight `GET`s share
+ * `coalesceRequests(options?)`: identical in-flight `GET`s share
  * one handler run, with no store. The first request runs the handler; those
  * arriving while it runs wait, and each gets a copy of its buffered answer —
  * status, headers and bytes — sent through its own `res.send` (so each still
@@ -23,7 +23,7 @@ import { headerLines } from "./policy";
 /** How long a follower waits for the leader by default, in ms. */
 const DEFAULT_WAIT = 10_000;
 
-/** `coalesceRequests()`'s options (plan §9.5). */
+/** `coalesceRequests()`'s options. */
 export interface CoalesceRequestsOptions {
   /**
    * The key identical requests share; `undefined` runs the request on its
@@ -73,7 +73,7 @@ function shareable(response: Response, presetCookies: Set<string>): boolean {
 }
 
 /**
- * A middleware coalescing identical in-flight `GET`s (plan §9.5), without
+ * A middleware coalescing identical in-flight `GET`s, without
  * storing anything:
  *
  * ```ts

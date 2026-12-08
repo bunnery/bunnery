@@ -1028,7 +1028,7 @@ export class BunJobs<
    * Defining a name twice replaces the first — what a caller reloading a
    * module expects, and not silent, because they called `define` again.
    *
-   * **Schemas** (plan bun-validate §4.8): `schema: { data, result }`, each
+   * **Schemas**: `schema: { data, result }`, each
    * any Standard Schema, checks this name's data wherever a job of it is
    * added to the registry queue (`add`, `addBulk`, `now`, a builder, the
    * management API) and again before its handler runs, which then receives

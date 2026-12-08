@@ -216,7 +216,7 @@ class RedisBus implements CacheBus {
 }
 
 /**
- * A multi-tier bus over Redis pub/sub (§4.2), for `createCache`'s `bus`
+ * A multi-tier bus over Redis pub/sub, for `createCache`'s `bus`
  * option: a URL, or {@link RedisBusOptions}. The cache's `close()` closes it
  * (and the connections it opened).
  */

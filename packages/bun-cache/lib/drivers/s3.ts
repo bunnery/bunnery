@@ -88,7 +88,7 @@ import { NETWORK_DEFAULT_TIMEOUT } from "./defaults";
 
 export { parseContentType } from "./blob-frame";
 
-/** The default key prefix (§7, §21). */
+/** The default key prefix. */
 export const DEFAULT_S3_PREFIX = "bun-cache";
 
 /** The most objects the sweeper remembers the expiry of between passes (so an unchanged object is not `HEAD`ed again). */
@@ -298,7 +298,7 @@ export class S3CacheDriver implements CacheDriver {
   /** `"s3"`. */
   readonly name = "s3";
 
-  /** Lazy expiry plus the sweeper, stamp-mode tags, no bus; counters and locks only with conditional writes (§7.10). */
+  /** Lazy expiry plus the sweeper, stamp-mode tags, no bus; counters and locks only with conditional writes. */
   readonly capabilities: CacheDriverCapabilities;
 
   /** The key prefix, as resolved. Internal; read by the tests. */
@@ -1255,13 +1255,13 @@ export class S3CacheDriver implements CacheDriver {
     });
   }
 
-  /** There is no schema; nothing to sync (§7.4). */
+  /** There is no schema; nothing to sync. */
   syncSchema(_options?: SchemaSyncOptions): Promise<SchemaChange[]> {
     return Promise.resolve([]);
   }
 }
 
-/** An S3 driver (§7.8): one object per entry, stamp-mode tags, counters and locks on conditional writes. See {@link S3DriverOptions}. */
+/** An S3 driver: one object per entry, stamp-mode tags, counters and locks on conditional writes. See {@link S3DriverOptions}. */
 export function s3Driver(options: S3DriverOptions): CacheDriver {
   return new S3CacheDriver(options);
 }

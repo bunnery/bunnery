@@ -1,6 +1,6 @@
 /**
- * An alert rule's condition, evaluated over the store (README §9.3, PR-CP6):
- * CP1's counters through the analytics reads, the ban records, and the
+ * An alert rule's condition, evaluated over the store:
+ * the analytics counters through the analytics reads, the ban records, and the
  * agents' heartbeats, for the rule's scope and what is under it. Each
  * evaluation answers what fires now: one entry per group (a rule, a
  * subject, an agent), or one for the rule as a whole.

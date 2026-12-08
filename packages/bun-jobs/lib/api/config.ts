@@ -279,8 +279,7 @@ export const DEFAULT_JOBS_API_LIMITS: ResolvedJobsApiLimits = Object.freeze({
  * An OpenAPI 3.1 security scheme, as `docs.securitySchemes` takes it. Only the
  * fields the AsyncAPI mapping reads are typed; the rest pass through.
  *
- * The declaration moved to bun-common in AD (a) (plan
- * `docs/plans/api-docs-generation/` §6.1); this alias keeps the name where it
+ * The declaration moved to bun-common; this alias keeps the name where it
  * was.
  */
 export type OpenApiSecurityScheme = BunCommonOpenApiSecurityScheme;

@@ -4,7 +4,7 @@
  * passed as the client option Bun honours (Bun ignores it in a URL), and the
  * transient-lock retry every engine needs. Moved from bun-cache's
  * `drivers/sql-connection.ts` and bun-jobs' `shared/connection.ts` and
- * `drivers/sql/dialect.ts` (bun-security plan, storage.md §4), which were
+ * `drivers/sql/dialect.ts`, which were
  * copies of one another; bun-cache's drift test compared them.
  *
  * Bun only: it opens `bun`'s `SQL` client.

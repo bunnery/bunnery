@@ -92,7 +92,7 @@ import type {
   TagFence,
 } from "../core/types";
 
-/** `redundant()`'s options (plan §5.6). */
+/** `redundant()`'s options. */
 export interface RedundantOptions {
   /**
    * How writes and deletes reach the members. `"all"` (the default): every
@@ -142,7 +142,7 @@ export interface RedundantOptions {
     cooldown?: number;
   };
   /**
-   * Where counters and locks live (§5.3). `"primary"` (the default): on the
+   * Where counters and locks live. `"primary"` (the default): on the
    * first member only — while it is down or being emptied they throw
    * `UnsupportedOperationError`, and never fail over. `"refuse"`: nowhere;
    * the combinator advertises neither.
@@ -152,7 +152,7 @@ export interface RedundantOptions {
    * Caps the hard expiry written to every member but the first, in ms from
    * the write: an entry there lives at most this long. It bounds the window
    * in which a process that did not see a member go down can fail over to it
-   * and serve a value deleted meanwhile (§5.3, "the gap"). Optional: by
+   * and serve a value deleted meanwhile ("the gap"). Optional: by
    * default each entry keeps its own TTL everywhere.
    */
   secondaryTtl?: number;
@@ -620,8 +620,8 @@ export class RedundantDriver implements CacheDriver {
   }
 
   /**
-   * The members' intersection (§5.1), except counters and locks, which
-   * follow the primary (§5.3): `atomicIncrement` and `lock` read `false`
+   * The members' intersection, except counters and locks, which
+   * follow the primary: `atomicIncrement` and `lock` read `false`
    * while it is down or being emptied, so a cache's `increment` refuses and
    * its `getOrSet` lock falls back to the in-process single-flight.
    */
@@ -1796,7 +1796,7 @@ export class RedundantDriver implements CacheDriver {
     }
   }
 
-  /** Registers a listener for `member-down`, `member-up` and `member-dirty` (§5.4). */
+  /** Registers a listener for `member-down`, `member-up` and `member-dirty`. */
   onMemberEvent(listener: MemberListener): void {
     this.#listeners.push(listener);
   }
@@ -1897,7 +1897,7 @@ export function redundantDriverState(
   return RedundantDriver.state(driver);
 }
 
-/** A redundant driver (§5): see {@link RedundantDriver} and {@link RedundantOptions}. */
+/** A redundant driver: see {@link RedundantDriver} and {@link RedundantOptions}. */
 export function redundant(
   /** The member drivers, the primary first; at least two. */
   drivers: readonly CacheDriver[],

@@ -1,7 +1,7 @@
 /**
  * Table and index definitions, rendered to DDL
  * (`@kingsleyweb/bun-sql/schema`). Moved from bun-jobs'
- * `drivers/sql/schema.ts` (bun-security plan, storage.md §4.2) without
+ * `drivers/sql/schema.ts` without
  * bun-jobs' own tables, which stay there: a driver describes its tables as
  * data, `createSchema` renders them, and `syncSqlSchema`
  * (`@kingsleyweb/bun-sql/sync`) compares the same description with what a

@@ -5,7 +5,7 @@ import type {
 } from "./define";
 
 /**
- * The per-process registry of configured providers (plugins §9.3, §14.1):
+ * The per-process registry of configured providers:
  * what `GET /providers` lists and what `/providers/:id/…` finds.
  *
  * Every `provider(config)` registers the instance it makes, under an id

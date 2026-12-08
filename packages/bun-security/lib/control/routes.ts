@@ -1,5 +1,5 @@
 /**
- * The management API's routes (control-plane.md §4): meta and permissions,
+ * The management API's routes: meta and permissions,
  * services, groups, service identities, policies and their versions,
  * publishing and rollback, effective policies and bundles, approvals, role
  * bindings, and the live stream.

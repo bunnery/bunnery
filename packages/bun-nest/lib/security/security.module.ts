@@ -1,5 +1,5 @@
 /**
- * `SecurityModule`: bun-security on a Nest application (plan §3.5).
+ * `SecurityModule`: bun-security on a Nest application.
  */
 import type {
   DynamicModule,
@@ -93,8 +93,8 @@ function moduleOf(
 }
 
 /**
- * bun-security on a Nest application served by bun-nest's `BunHttpAdapter`
- * (plan §3.5): the engine provided as `BUN_SECURITY` (`@InjectSecurity()`),
+ * bun-security on a Nest application served by bun-nest's `BunHttpAdapter`:
+ * the engine provided as `BUN_SECURITY` (`@InjectSecurity()`),
  * the early stage on the adapter's before-read hook, `SecurityGuard` as a
  * global guard for the route stage, and the response stage (security
  * headers, stack-trace scrubbing, outcomes). Global by default.

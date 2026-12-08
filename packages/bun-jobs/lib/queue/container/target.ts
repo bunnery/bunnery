@@ -178,7 +178,7 @@ export const CONTAINER_LABELS = {
   queue: "bun-jobs.queue",
 } as const;
 
-/** The defaults the plan fixes (§5.8), in one place. */
+/** The defaults the plan fixes, in one place. */
 export const CONTAINER_DEFAULTS = {
   memory: "256m",
   cpus: 1,

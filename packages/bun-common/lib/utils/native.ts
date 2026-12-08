@@ -649,7 +649,7 @@ export function get(
  * Node's `util.inspect`. Used to let the request ride on an error without
  * every logger printing all of it. Bun's `console`/`Bun.inspect` leave it out
  * of an `Error` but, unlike Node, print it on a plain object or class
- * instance (docs/bun-bugs/inspect-shows-non-enumerable-properties.md). A
+ * instance. A
  * frozen or sealed target is left as it is.
  */
 export function defineHidden(
@@ -2912,7 +2912,7 @@ export type SupportedContentEncoding =
 
 /**
  * The dictionary-compressed codings of RFC 9842: `dcb` (Dictionary-Compressed
- * Brotli, §4) and `dcz` (Dictionary-Compressed Zstandard, §5).
+ * Brotli) and `dcz` (Dictionary-Compressed Zstandard).
  */
 export type DictionaryContentEncoding = "dcb" | "dcz";
 
@@ -3585,8 +3585,8 @@ export function parseDictionaryCompressedHeader(
 }
 
 /**
- * The SHA-256 an `Available-Dictionary` request header names (RFC 9842
- * §2.2): a Structured Field Byte Sequence, `:base64:` (RFC 9651 §3.3.5), whose
+ * The SHA-256 an `Available-Dictionary` request header names
+ * (RFC 9842 §2.2): a Structured Field Byte Sequence, `:base64:` (RFC 9651 §3.3.5), whose
  * parameters are ignored. `undefined` for a missing or malformed value, or a
  * digest that is not 32 bytes.
  */
@@ -3895,8 +3895,8 @@ function decodeLayer(
  * alias `x-gzip`), zlib-wrapped `deflate` and `br` with body-parser's
  * semantics — plus `zstd`, `dcb`/`dcz` given `dictionaries`, and stacked
  * codings, all of which body-parser refuses. The value is read as RFC 9110's
- * list ({@link parseContentCodings}) and its codings decoded last to first
- * (§8.4). With no coding left (empty, `identity`) the body is returned as a
+ * list ({@link parseContentCodings}) and its codings decoded last to first.
+ * With no coding left (empty, `identity`) the body is returned as a
  * zero-copy `Buffer` view.
  *
  * Contract:

@@ -1,5 +1,5 @@
 /**
- * `authOperator` (plan §8.1): bun-security's control plane authenticated by
+ * `authOperator`: bun-security's control plane authenticated by
  * the better-auth session.
  */
 import type { BunRequest } from "@kingsleyweb/bun-common";

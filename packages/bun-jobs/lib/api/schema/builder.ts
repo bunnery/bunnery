@@ -145,7 +145,7 @@ export type ObjectOut<P extends Record<string, PropertySchema>> = Simplify<
 
 /**
  * Keys a client may leave out: an optional property, and one whose schema has
- * a default (it is filled in when absent, plan §4.12 m11).
+ * a default (it is filled in when absent).
  */
 type InputOptionalKeys<P> = {
   [K in keyof P]: P[K] extends Optional<Schema<any, any>>

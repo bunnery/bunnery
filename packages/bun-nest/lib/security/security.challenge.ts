@@ -1,6 +1,5 @@
 /**
- * Route-stage challenges on a Nest application (bun-security layers.md
- * L10.2): when `SecurityGuard`'s decision is a `challenge` and the engine
+ * Route-stage challenges on a Nest application: when `SecurityGuard`'s decision is a `challenge` and the engine
  * has a challenge flow (`createSecurity`'s `challenge`), the refusal Nest
  * answers with is the flow's own answer — the challenge page under its
  * strict CSP for a browser, or the `403` problem with the challenge

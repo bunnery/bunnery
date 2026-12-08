@@ -1,6 +1,6 @@
 /**
- * `sseResponse()`: an event stream as a standalone `Response`
- * (bun-native-routes plan §16.3), for `res.send()`, a native route,
+ * `sseResponse()`: an event stream as a standalone `Response`,
+ * for `res.send()`, a native route,
  * `Bun.serve`'s `fetch` or a test; and the headers it and `res.sse()` set.
  *
  * Browser-safe: it imports no Bun or Node API (the server it exempts is
@@ -11,7 +11,7 @@ import type { SseSendOf, SseWriterOptions } from "./writer";
 import { failSseWriter, isAsyncIterable, SseWriter } from "./writer";
 
 /**
- * The response headers of an event stream (§16.5): the type, no caching
+ * The response headers of an event stream: the type, no caching
  * (and no transforming, unless `compress`), and nginx's buffering off.
  * Never `Connection`, which HTTP/2 forbids.
  *

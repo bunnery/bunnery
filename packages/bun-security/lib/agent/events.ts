@@ -1,5 +1,5 @@
 /**
- * The event batch's contract: PR-CP1's own types (`./analytics`,
+ * The event batch's contract: the analytics' own types (`./analytics`,
  * `./store`), re-exported here as the one place the agent takes them from.
  * The agent adds only the route its body is bound to (`route: "events"`).
  */
@@ -13,16 +13,16 @@ export { EVENT_BATCH_FORMAT, EVENT_BATCH_LIMITS } from "../analytics/batch";
 export { MAX_BATCH_COUNTERS } from "../store/types";
 export type { CounterRow, SecurityEvent } from "../store/types";
 
-/** At most this many events a batch (CP1's bound). */
+/** At most this many events a batch. */
 export const MAX_BATCH_EVENTS = EVENT_BATCH_LIMITS.events;
 
-/** What `POST /agent/events` takes (gzip JSON): CP1's batch, bound to its route. */
+/** What `POST /agent/events` takes (gzip JSON): the analytics' event batch, bound to its route. */
 export type AgentEventBatch = Cp1Batch & {
-  /** The route the body is bound to (control-plane.md §7, PR-CP4). */
+  /** The route the body is bound to. */
   readonly route: "events";
 };
 
-/** Where the batcher takes events and counters from: CP1's ring and recorder. */
+/** Where the batcher takes events and counters from: an event ring and a recorder. */
 export interface AgentEventSource {
   /** The EP's event ring (`createEventRing`). */
   readonly ring: Pick<EventRing, "take" | "size">;

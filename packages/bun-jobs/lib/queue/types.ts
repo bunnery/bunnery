@@ -797,7 +797,7 @@ type FlowChildResult<TChild, TJobs, TOnRegistry extends boolean> = [
  *   registry queue), a child that names no `queue` has its name's declared
  *   result; a child on another queue, and any child with no map, is
  *   `unknown`.
- * - **Optional children** (Q-C9). A child marked `optional: true`, or whose
+ * - **Optional children**. A child marked `optional: true`, or whose
  *   options may set `ignoreFailure`, is `T | undefined`: its parent runs
  *   without it when it fails. `optional: false` claims it is there.
  *

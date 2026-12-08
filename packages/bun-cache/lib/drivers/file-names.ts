@@ -1,5 +1,5 @@
 /**
- * Copied from `bun-jobs/lib/drivers/file-names.ts@bbe11201` (plan §8.3: the
+ * Copied from `bun-jobs/lib/drivers/file-names.ts@bbe11201` (the
  * small helpers are copied with an origin comment, not shared).
  *
  * Encodes a namespace as a directory name that no case-insensitive filesystem

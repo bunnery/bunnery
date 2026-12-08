@@ -107,7 +107,7 @@ export function markKind<S extends object>(schema: S, kind: ContractKind): S {
 
 /**
  * Marks `schema` as declared by the framework rather than the app (a
- * validator's own failure status, plan §4.12 m5): `describeContract` flags
+ * validator's own failure status): `describeContract` flags
  * its rows `implicit`, and `mergeContracts` lets any declared schema for the
  * same part win over it. Returns `schema`. Not exported.
  *
@@ -158,7 +158,7 @@ export function opaqueMediaType(schema: unknown): string | undefined {
  * (docs-only responses, routes documented for Swagger): it **documents and
  * never checks**. Its `validate` hands back what it is given, and a guard
  * skips it entirely; its `~standard.jsonSchema` returns `jsonSchema` for
- * input and output (plan Q-C12). When layers are merged, a checking schema
+ * input and output. When layers are merged, a checking schema
  * for the same part wins over it, with a warning if the two disagree.
  *
  * @typeParam T The type it claims (nothing checks it). Default `unknown`.
@@ -227,7 +227,7 @@ function composeJson(
  * gRPC metadata map): each key is checked by its own schema, and the output
  * holds the declared keys only. Synchronous when every member is. When every
  * member carries `~standard.jsonSchema`, so does the record, composed from
- * theirs (plan §4.12 m10); otherwise it carries none.
+ * theirs; otherwise it carries none.
  *
  * @param schemas The member schemas, by key.
  * @param options The record schema's options.
@@ -309,7 +309,7 @@ export function recordOf<const M extends Readonly<Record<string, Schema>>>(
  * Records on `schema` the contract its row expands into: an `sse()` body
  * carries its events as an SSE contract (keyed by `event`, parts `data` and
  * `id`), so `describeContract` lists them as the row's `nested` rows,
- * identical to an SSE writer's own (plan §4.12 M4). Returns `schema`. Not
+ * identical to an SSE writer's own. Returns `schema`. Not
  * exported.
  *
  * @internal

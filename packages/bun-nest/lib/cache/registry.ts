@@ -1,6 +1,6 @@
 /**
  * The per-application cache registry the method decorators resolve through
- * (plan §10.2, "Finding the cache").
+ * ("Finding the cache").
  *
  * Decorators run at class definition, before any container exists, so a
  * decorated method finds its cache on the call: from the instance it is

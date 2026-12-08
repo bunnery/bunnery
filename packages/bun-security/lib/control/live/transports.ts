@@ -1,5 +1,5 @@
 /**
- * The live hub's WebSocket channel (ui.md §6, control-plane.md §4: a typed
+ * The live hub's WebSocket channel (a typed
  * channel at `/live`, with SSE the fallback): `subscribe` and `unsubscribe`
  * frames in, the hub's messages out, as `{ type, data }`.
  *
@@ -115,9 +115,9 @@ export interface SecurityApiLive {
    * it after `adapter.use(api.basePath, api.router)`. Idempotent per adapter.
    */
   readonly attach: (adapter: BunHttpAdapter) => void;
-  /** After a stored event batch from `service` (PR-CP4's `/agent/events`): its events and counters to the live topics. */
+  /** After a stored event batch from `service` (`/agent/events`): its events and counters to the live topics. */
   readonly publishBatch: LiveHub["publishBatch"];
-  /** After a ban changes (PR-CP4): a no-op until the `bans:<scope>` topic lands. */
+  /** After a ban changes: a no-op until the `bans:<scope>` topic lands. */
   readonly publishBan: LiveHub["publishBan"];
   /** Closes every live connection (`1001`) and stops the hub. */
   readonly close: () => void;

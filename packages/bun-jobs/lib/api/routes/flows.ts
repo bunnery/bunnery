@@ -83,8 +83,8 @@ function issue(path: string, message: string): ProblemIssueDto {
 }
 
 /**
- * Every placed node's data against its own name's schema on its own queue
- * (plan bun-validate §4.8.2): HTTP data never skips the check, so each node
+ * Every placed node's data against its own name's schema on its own queue:
+ * HTTP data never skips the check, so each node
  * is checked whatever its queue's `dataValidation` policy says — and a
  * refusal collects **every** failing node's issues, each at its body path
  * (`children.1.children.0.data.to`), as `ruleIssues` reports the body's own.

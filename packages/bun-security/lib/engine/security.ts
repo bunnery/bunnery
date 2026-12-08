@@ -172,14 +172,14 @@ export interface CreateSecurityOptions<TRequest = Request> {
    * The policy: a {@link SecurityPolicy}, compiled here, or a compiled one;
    * or a policy kept in a security store, `{ store, id }` (`./store`:
    * `policyFile`, `sqliteStore`, `memoryStore`), which the engine loads and
-   * follows (storage.md §6). From a store, the engine starts on the
+   * follows. From a store, the engine starts on the
    * last-known-good file's policy (or an empty one) and `ready()` resolves
    * once the store's has been tried; a version it refuses is never swapped
    * in (`policy.refused`).
    */
   readonly policy: SecurityPolicy | CompiledPolicy | PolicyFromStore;
   /**
-   * Who the app says is calling (plan §4.2): user, session, tenant, API key
+   * Who the app says is calling: user, session, tenant, API key
    * id. The integration calls it with its own request and puts the answer
    * in the facts. None by default: requests are keyed by address only.
    */
@@ -195,9 +195,9 @@ export interface CreateSecurityOptions<TRequest = Request> {
    * Called with every event `signal()` takes (and `check()`'s
    * `pattern.hit`, with the pattern), its facts and the keys the engine
    * resolved: the analytics' `analyticsSignalHook` counts sign-in and
-   * challenge outcomes and pattern hits from it (PR-AN). Also called by
+   * challenge outcomes and pattern hits from it. Also called by
    * `complete()` with `crawler.not-found` and the crawler's id when a
-   * verified crawler was answered `404` (PR-AN2). Never with a raw
+   * verified crawler was answered `404`. Never with a raw
    * account id: `subject` is keyed. A hook that throws is logged.
    */
   readonly onSignal?: (
@@ -208,8 +208,8 @@ export interface CreateSecurityOptions<TRequest = Request> {
   ) => void;
   /**
    * Called with each warning as it is raised: every
-   * `SecurityWarningKind`, such as the trust check's (layers.md L2.5),
-   * `state.evictions` (layers.md L9.6) and `store.distinct-fallback`.
+   * `SecurityWarningKind`, such as the trust check's,
+   * `state.evictions` and `store.distinct-fallback`.
    */
   readonly onWarning?: (warning: SecurityWarning) => void;
   /**
@@ -228,7 +228,7 @@ export interface CreateSecurityOptions<TRequest = Request> {
    */
   readonly throttleStore?: ThrottleStore;
   /**
-   * The bound on each table of local state (layers.md L9.6): the offence
+   * The bound on each table of local state: the offence
    * scores, in-flight requests, local distinct counts and API-key memory,
    * and the default `throttleStore`'s counters, where limits and counted
    * rules count. Past it the oldest entry is dropped, and each such drop is
@@ -241,7 +241,7 @@ export interface CreateSecurityOptions<TRequest = Request> {
    */
   readonly maxKeys?: number;
   /**
-   * The shared store (topologies.md §3): state shared with every process
+   * The shared store: state shared with every process
    * that uses the same store, such as `cacheStore(cache)` from
    * `@kingsleyweb/bun-security/stores`. Limits count there by default
    * (`shared`, or `hybrid` per limit), counted rules too, bans propagate
@@ -252,7 +252,7 @@ export interface CreateSecurityOptions<TRequest = Request> {
   /** The most ban writes queued while the shared store is failing; past it the oldest are dropped. Default `10_000`. */
   readonly maxPendingBans?: number;
   /**
-   * The challenge flow (layers.md L10.2), from `challenges()` in
+   * The challenge flow, from `challenges()` in
    * `@kingsleyweb/bun-security/challenge`: with one, a `challenge` action
    * (a list entry's, a counted rule's, the ladder's step, a request rule's,
    * the bot signals') challenges the client, and a client holding a valid
@@ -261,7 +261,7 @@ export interface CreateSecurityOptions<TRequest = Request> {
    */
   readonly challenge?: ChallengeFlow;
   /**
-   * The secret the sensitive endpoints key with (layers.md L2.3, L11.4): an
+   * The secret the sensitive endpoints key with: an
    * attempted username's and a destination's HMAC, the device cookie's
    * signature. At least 32 bytes. Required with a shared store (`store`),
    * the same in every process sharing it: `createSecurity` throws a
@@ -270,14 +270,14 @@ export interface CreateSecurityOptions<TRequest = Request> {
    */
   readonly secret?: string | Uint8Array;
   /**
-   * Whether a password is known breached (layers.md L11, OWASP's advice):
+   * Whether a password is known breached (OWASP's advice):
    * `check(facts, "password", password)` refuses one it answers `true`
    * for. Called with the password, which it must not log or keep; its
    * errors are logged and the password accepted. Default: none.
    */
   readonly breachedPassword?: (password: string) => boolean | Promise<boolean>;
   /**
-   * IP intelligence (layers.md L5), from `ipIntel()` in
+   * IP intelligence, from `ipIntel()` in
    * `@kingsleyweb/bun-security/intel`: the countries, ASNs and classes the
    * policy's `country`/`asn` list entries, its `country`, `asn` and `class`
    * conditions and `botSignals.classes` read. A policy using them without
@@ -285,7 +285,7 @@ export interface CreateSecurityOptions<TRequest = Request> {
    */
   readonly intel?: IntelLookup;
   /**
-   * Reverse and forward DNS for verifying crawlers (layers.md L3.2):
+   * Reverse and forward DNS for verifying crawlers:
    * `{ reverse(address), lookup(name) }`. Default the host's (`node:dns`).
    * Trusted, like the host's own resolver.
    */
@@ -298,7 +298,7 @@ export interface CreateSecurityOptions<TRequest = Request> {
    */
   readonly verifyTimeoutMs?: number;
   /**
-   * Called when an API key looks compromised (layers.md L12): an anomaly
+   * Called when an API key looks compromised: an anomaly
    * whose action is `ban` suspended it, or `revokeApiKey()` was called.
    * Revoking the key is the app's job; the ban covers the gap. Called with
    * the key's id as `identify()` gave it; its errors are logged.
@@ -330,7 +330,7 @@ export interface RevokeApiKeyOptions {
   readonly by?: string;
 }
 
-/** What `signal()` can be told beside the event (layers.md L11.1). */
+/** What `signal()` can be told beside the event. */
 export interface SignalData {
   /** The attempted login identifier, when the facts' identity lacks it. */
   readonly username?: string;
@@ -349,7 +349,7 @@ export interface EvaluateOptions {
    */
   readonly track?: boolean;
   /**
-   * Evaluates one stage of a two-stage integration (plan §3.3): `"early"`,
+   * Evaluates one stage of a two-stage integration: `"early"`,
    * before the request is read or routed, or `"route"`, once the route and
    * the caller are known. Each limit and counted rule is counted in exactly
    * one stage (see {@link EvaluationStage}), so a request evaluated in both
@@ -435,7 +435,7 @@ export interface SecurityStatus {
   /** The policy in force. */
   readonly policy: CompiledPolicy;
   /**
-   * The global failure-rate rule's routes as last read (layers.md L11.2),
+   * The global failure-rate rule's routes as last read,
    * when its preset is on: each `login` route's failures, ratio and
    * baseline, and whether it is tripped.
    */
@@ -449,10 +449,10 @@ export interface SecurityStatus {
   /**
    * The warnings in force: each kind's latest, raised in the last 5
    * minutes, and a feed whose last refresh failed (`feed.refresh-failed`,
-   * from `intel`'s status). What an agent's heartbeat reports (PR-CP6).
+   * from `intel`'s status). What an agent's heartbeat reports.
    */
   readonly warnings: readonly SecurityWarning[];
-  /** The IP intelligence's feeds (`intel`'s `status()`, when it has one), for the heartbeat (PR-AN). */
+  /** The IP intelligence's feeds (`intel`'s `status()`, when it has one), for the heartbeat. */
   readonly intel?: { readonly feeds: readonly IntelFeedStatus[] };
 }
 
@@ -464,14 +464,14 @@ export interface Security<TRequest = Request> {
   /** The policy in force. */
   readonly policy: CompiledPolicy;
   /**
-   * The crawler conflicts (layers.md L3.2): refusing list entries and
+   * The crawler conflicts: refusing list entries and
    * manual bans that cover an allowed crawler's published ranges. Each is
    * also raised as a `crawler.conflict` warning when found at start or on
    * `load()`; call this again once the range feeds have loaded.
    */
   readonly crawlerConflicts: () => readonly CrawlerConflict[];
   /**
-   * Revoke-and-ban (layers.md L12): bans the API key `id` at once (until
+   * Revoke-and-ban: bans the API key `id` at once (until
    * lifted by default) and calls `onKeyCompromised`, so the app revokes it.
    * Throws a `TypeError` for a bad id or duration.
    */
@@ -520,7 +520,7 @@ export interface Security<TRequest = Request> {
   /**
    * Counts one occurrence of an app's event (`auth.failure`, `signup`,
    * `password.reset`, any name of its own) for counted rules, under the
-   * subject of `facts` (layers.md §0.2, L11.1). Answers the hits it caused
+   * subject of `facts` (L11.1). Answers the hits it caused
    * (a counted rule tripping, which refuses the key's later requests).
    * Throws a `TypeError` for a name outside the event grammar.
    */
@@ -530,8 +530,8 @@ export interface Security<TRequest = Request> {
     data?: SignalData,
   ) => readonly RuleHit[] | Promise<readonly RuleHit[]>;
   /**
-   * Refuses an identifier or a password where data is created (layers.md
-   * L11.7, D24): an email, phone number, username or domain matching an
+   * Refuses an identifier or a password where data is created:
+   * an email, phone number, username or domain matching an
    * operator's pattern or the built-in policy for self-chosen addresses, or
    * a password the `breachedPassword` hook says is breached. Throws (or
    * rejects with) a {@link SecurityRefusal} with one generic message
@@ -546,7 +546,7 @@ export interface Security<TRequest = Request> {
   ) => void | Promise<void>;
   /**
    * The `Set-Cookie` value of a device cookie issued for these facts'
-   * successful login (layers.md L11.4), or `undefined` (no success
+   * successful login, or `undefined` (no success
    * signalled, devices off). `./http` and `./serve` set it themselves.
    */
   deviceCookie: (facts: RequestFacts) => string | undefined;
@@ -564,7 +564,7 @@ export interface Security<TRequest = Request> {
   /** The policy in force, the trust check's gauges and the local state. */
   status: () => SecurityStatus;
   /**
-   * Bans a subject by hand (layers.md L4): an address (an IPv6 one by its
+   * Bans a subject by hand: an address (an IPv6 one by its
    * key prefix), a CIDR range, a user id or an API key id, for `duration`
    * (default `"24h"`; `null` until lifted, deliberately). Merged with a ban
    * in force for the subject, whose reason it replaces. Manual bans are
@@ -606,7 +606,7 @@ export interface Security<TRequest = Request> {
    */
   flush: () => Promise<void>;
   /**
-   * The message limits of one WebSocket connection (layers.md L9.5), from
+   * The message limits of one WebSocket connection, from
    * its upgrade request's facts: call `message()` for each inbound message.
    * Throws when the engine is closed.
    */
@@ -619,7 +619,7 @@ export interface Security<TRequest = Request> {
   close: () => void;
 }
 
-/** What to do with one inbound WebSocket message (layers.md L9.5). */
+/** What to do with one inbound WebSocket message. */
 export interface MessageDecision {
   /** `allow` it; `drop` it unanswered; `close` the connection. */
   readonly action: "allow" | "drop" | "close";
@@ -654,7 +654,7 @@ export interface BanInput {
   /**
    * An API key's key, already its HMAC under this engine's `secret` (32 hex
    * characters, as the control plane stores and sends it): banned as it
-   * is, never keyed twice (PR-CP4).
+   * is, never keyed twice.
    */
   readonly apiKeyHash?: string;
   /** `ban` (the default) or `challenge` (a `block` without a challenge flow). */

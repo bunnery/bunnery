@@ -1,7 +1,7 @@
 /**
- * `SecurityRefusal` (plan §17): what `security.check()` throws for an
+ * `SecurityRefusal`: what `security.check()` throws for an
  * identifier or a password it refuses. Its message is generic on purpose: the
- * actor learns nothing of which rule matched (layers.md L11.7), and `status`
+ * actor learns nothing of which rule matched, and `status`
  * and `code` are what to answer with.
  */
 

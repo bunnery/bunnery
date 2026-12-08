@@ -59,7 +59,7 @@ function classesMissingMetadata(modules: ModulesContainer): string[] {
 }
 
 /**
- * Risk R3 of the plan: with the decorator options off in the working
+ * With the decorator options off in the working
  * directory's `tsconfig.json`, Bun drops parameter decorators without a word
  * and Nest injects `undefined`. This turns that into a message.
  *

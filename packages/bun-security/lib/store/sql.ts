@@ -1,7 +1,7 @@
 /**
  * The security store over SQL, written once over bun-sql's dialect, schema
- * and sync (storage.md §4): `sqliteStore` is this with SQLite's dialect, and
- * `postgresStore` (PR-D2) will be this with Postgres'. Three tables under a
+ * and sync: `sqliteStore` is this with SQLite's dialect, and
+ * `postgresStore` will be this with Postgres'. Three tables under a
  * prefix: `docs` (kind, id, revision, body, time), `versions` (each policy's
  * published versions, numbered) and `changes` (the feed, an auto-increment
  * sequence). Every mutation and its change row run in one transaction
@@ -142,7 +142,7 @@ export function storeTables(prefix: string): {
   changes: string;
   /** Each service's signed bundle. */
   bundles: string;
-  /** The audit chain's entries (append-only; control-plane.md §6.2). */
+  /** The audit chain's entries (append-only). */
   audit: string;
   /** The audit chain's head, one row. */
   auditHead: string;
@@ -158,7 +158,7 @@ export function storeTables(prefix: string): {
   analyticsCounters: string;
   /** The analytics state: each rollup's watermark. */
   analyticsState: string;
-  /** Bans (storage.md §3.1), lifted ones kept. */
+  /** Bans, lifted ones kept. */
   bans: string;
 } {
   return {
@@ -502,7 +502,7 @@ export interface SqlSecurityStoreInit {
   readonly syncSchema?: boolean | SchemaSyncOptions;
   /** The clock, epoch milliseconds. */
   readonly now: () => number;
-  /** Encodes every stored body and decodes it on the way out (storage.md §8's seam). Default: as given. */
+  /** Encodes every stored body and decodes it on the way out (the field sealing's seam). Default: as given. */
   readonly codec?: StoreCodec;
   /**
    * Runs first in every mutating transaction, before any row is touched:

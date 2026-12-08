@@ -1,5 +1,5 @@
 /**
- * The answers a refusal gets (layers.md §0.1): problem+json for an API
+ * The answers a refusal gets: problem+json for an API
  * request, a minimal HTML page for a browser's, and for `drop` no answer at
  * all. The body never names the rule that hit, only the decision's `code`.
  */

@@ -1,5 +1,5 @@
 /**
- * Layer L8's trap form fields (layers.md L8): a field people never see and
+ * Layer L8's trap form fields: a field people never see and
  * bots fill in. {@link trapField} renders it; {@link isTrapFilled} checks a
  * submission; an app that finds it filled refuses the submission and calls
  * `security.signal(facts, "trap.filled")`, which scores the client address

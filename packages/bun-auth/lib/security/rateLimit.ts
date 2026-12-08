@@ -60,7 +60,7 @@ export interface AuthRateLimitStorage {
  * (bun-cache's `cacheThrottleStore` refuses it), or when
  * `@kingsleyweb/bun-cache` is not installed.
  *
- * With bun-security installed, bun-security owns rate limits (plan §8.4):
+ * With bun-security installed, bun-security owns rate limits:
  * turn better-auth's off (`rateLimit: { enabled: false }`) instead.
  *
  * ```ts

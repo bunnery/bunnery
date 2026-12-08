@@ -632,8 +632,7 @@ export interface RedisDriverOptions extends ConnectionInput {
    * Two things follow from changing it. `resolution: "minute"` turns the
    * per-second half off everywhere, including the block inside `COMPLETE` and
    * `FAIL`; and `secondRetentionMs` is interpolated into those scripts, so two
-   * drivers configured differently are running different script text (§9.10 of
-   * the analytics design).
+   * drivers configured differently are running different script text.
    */
   metrics?: MetricsOptions;
 }

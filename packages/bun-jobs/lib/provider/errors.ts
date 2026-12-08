@@ -1,8 +1,8 @@
 import { ConfigError, JobsError } from "../shared/errors";
 
 /**
- * What a provider throws when the platform did not answer normally
- * (plugins §6.5), and how the summon controller treats each kind.
+ * What a provider throws when the platform did not answer normally,
+ * and how the summon controller treats each kind.
  *
  * The rule for authors: **a `SummonResult` when the platform answered
  * normally** (`started`, `deduped`, `already-running`, `unavailable`), **a

@@ -1,4 +1,4 @@
-/** Signed bundles: the format, canonical JSON and verification (control-plane.md §3). */
+/** Signed bundles: the format, canonical JSON and verification. */
 export { bundleSigningBytes, canonicalJson, verifyBundle } from "./bundle";
 export type {
   BundleArtefact,

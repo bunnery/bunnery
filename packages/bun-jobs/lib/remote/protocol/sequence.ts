@@ -1,6 +1,6 @@
 /**
  * Replay protection after the handshake, on a text transport
- * (`remote-transports.md` §4.4.2), and the acknowledgement rule of §4.4.1.
+ * and the acknowledgement rule.
  *
  * Every text transport is ordered and reliable, so the receiver needs no
  * window: a sequenced frame's `seq` must be exactly one more than the last

@@ -1,7 +1,7 @@
 /**
  * What every security store driver checks and encodes the same way: kinds,
  * ids, page limits, JSON bodies, and the keyset cursors bound to their walk
- * (storage.md §3.4, over bun-sql's `encodePageCursor`/`decodePageCursor`).
+ * (over bun-sql's `encodePageCursor`/`decodePageCursor`).
  */
 import type {
   BanInputRecord,
@@ -609,7 +609,7 @@ export function auditPosition(query: ResolvedAuditQuery): number | undefined {
 /**
  * Document kinds written without a change row, since nothing follows them
  * through the feed: an agent's health, which a heartbeat rewrites every 30 s
- * (the user's decision, PR-CP4), and the operators' sessions and their
+ * (the user's decision), and the operators' sessions and their
  * setting. Their writes answer `seq` 0.
  */
 export const UNFED_KINDS: ReadonlySet<string> = new Set([
@@ -727,7 +727,7 @@ function banDescription(ban: BanInputRecord): string {
 }
 
 /**
- * `input` written over `existing` (storage.md §3.1, the engine's merge): an
+ * `input` written over `existing` (the engine's merge): an
  * active record merges, a lifted or expired one starts again.
  */
 export function mergeStoredBan(

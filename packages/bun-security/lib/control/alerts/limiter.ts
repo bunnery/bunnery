@@ -1,5 +1,5 @@
 /**
- * Per-channel rate limits and digests (README §9.3), so an attack cannot
+ * Per-channel rate limits and digests, so an attack cannot
  * flood a channel: at most one message a minute per alert kind; past it,
  * the alert waits for the channel's digest, sent every 15 minutes; and at
  * most 60 messages an hour per channel, past which only `critical` goes
@@ -20,7 +20,7 @@ export function storeKeyPart(text: string): string {
   return new Bun.CryptoHasher("sha256").update(text).digest("hex").slice(0, 32);
 }
 
-/** The limits (README §9.3). */
+/** The limits. */
 export const ALERT_RATE_LIMITS = Object.freeze({
   /** The least time between two messages of one kind on one channel, ms. */
   perKindMs: 60_000,

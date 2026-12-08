@@ -1,5 +1,5 @@
 /**
- * Bot and automation signals (layers.md L10.1): facts about a request that
+ * Bot and automation signals: facts about a request that
  * add to its **risk** (per request, unlike the offence score, which is per
  * subject over time). None refuses alone: `challengeAt` is what turns a
  * risky enough request into a challenge, and it is unset by default.
@@ -34,7 +34,7 @@ export const BOT_SIGNALS: readonly BotSignalName[] = [
   "clientHintsMismatch",
 ];
 
-/** The policy's `botSignals` section (layers.md L10.1). */
+/** The policy's `botSignals` section. */
 export interface BotSignalsPolicy {
   /** `enforce` (the default) or `dryRun`: a dry run logs the challenge `challengeAt` would have made. */
   readonly mode?: "enforce" | "dryRun";
@@ -51,7 +51,7 @@ export interface BotSignalsPolicy {
    */
   readonly weights?: { readonly [K in BotSignalName]?: number };
   /**
-   * The risk at which the request is challenged (layers.md L10.2), a
+   * The risk at which the request is challenged, a
    * positive number. Default: never; the signals only add to the
    * decision's `risk`.
    */
@@ -63,7 +63,7 @@ export interface BotSignalsPolicy {
    */
   readonly browserPaths?: readonly string[];
   /**
-   * Risk points per class of the client address (layers.md L5, "classes as
+   * Risk points per class of the client address ("classes as
    * signals for L10"): `{ tor: 2, hosting: 1 }`. Each class the address is
    * in adds its points, as the signal `class:<name>`. Needs
    * `createSecurity`'s `intel`. Default none.

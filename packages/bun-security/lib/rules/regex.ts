@@ -1,6 +1,6 @@
 /**
- * Regular expressions in request rules, under restrictions (layers.md L7,
- * plan D12). JavaScriptCore's engine backtracks, JavaScript has no regex
+ * Regular expressions in request rules, under restrictions.
+ * JavaScriptCore's engine backtracks, JavaScript has no regex
  * timeout and Bun ships no linear-time engine, so a pattern is accepted only
  * when its shape rules out the blow-ups a backtracking engine is open to:
  *

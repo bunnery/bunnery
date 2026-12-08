@@ -1,6 +1,6 @@
 /**
  * `bunSqlAdapter`: better-auth's database adapter on bun-sql, for Postgres,
- * MySQL, MariaDB and SQLite (`docs/plans/bun-auth/sql-adapter.md`).
+ * MySQL, MariaDB and SQLite.
  *
  * Built on better-auth's `createAdapterFactory`, which maps model and field
  * names, generates ids and converts values; this module runs the queries.

@@ -1,9 +1,8 @@
 /**
- * Where the live hub (PR-CP5) is told of what the control plane stored:
+ * Where the live hub is told of what the control plane stored:
  * an agent's event batch once stored, and every ban written or lifted.
- * Internal, never exported from `./control`: a no-op until CP5 sets it on
- * the plane (`setLiveHooks`), so whichever of CP4 and CP5 lands second
- * wires them. A hook that throws is logged, never fails the request.
+ * Internal, never exported from `./control`: a no-op until the live hub
+ * sets it on the plane (`setLiveHooks`). A hook that throws is logged, never fails the request.
  */
 import type { AgentEventBatch } from "../analytics/batch";
 import type { BanRecord } from "../store/types";
@@ -25,7 +24,7 @@ const NONE: LiveHooks = Object.freeze({
 /** The hooks set on each control plane. */
 const HOOKS = new WeakMap<object, LiveHooks>();
 
-/** Sets the live hub's hooks on `plane` (CP5). */
+/** Sets the live hub's hooks on `plane`. */
 export function setLiveHooks(plane: object, hooks: LiveHooks): void {
   HOOKS.set(plane, hooks);
 }

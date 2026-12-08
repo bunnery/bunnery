@@ -1,7 +1,6 @@
 /**
  * `@kingsleyweb/bun-auth/sql`: better-auth's database adapter on bun-sql,
- * for Postgres, MySQL, MariaDB and SQLite through Bun's own `SQL` client
- * (`docs/plans/bun-auth/sql-adapter.md`).
+ * for Postgres, MySQL, MariaDB and SQLite through Bun's own `SQL` client.
  *
  * ```ts
  * import { betterAuth } from "better-auth";

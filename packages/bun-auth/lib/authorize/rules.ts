@@ -1,6 +1,5 @@
 /**
- * What every `./authorize` helper shares (`docs/plans/bun-auth/README.md`
- * §9): the rules, who the session's user is (their roles and organisation
+ * What every `./authorize` helper shares: the rules, who the session's user is (their roles and organisation
  * memberships), and whether a rule grants them a permission.
  *
  * - **Roles** are better-auth's admin plugin's `user.role`: one role, or

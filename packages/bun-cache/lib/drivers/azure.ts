@@ -76,7 +76,7 @@ import {
 import { lastWritePerKey } from "./batch";
 import { NETWORK_DEFAULT_TIMEOUT } from "./defaults";
 
-/** The default blob-name prefix (§7, §21: `bun-cache`, as S3's). */
+/** The default blob-name prefix (`bun-cache`, as S3's). */
 export const DEFAULT_AZURE_PREFIX = "bun-cache";
 
 /** One Put Blob holds 5000 MiB (version 2019-12-12 and later); a MiB is left for the frame's header. */
@@ -1321,7 +1321,7 @@ export class AzureBlobCacheDriver implements CacheDriver {
     });
   }
 
-  /** There is no schema; nothing to sync (§7.4). */
+  /** There is no schema; nothing to sync. */
   syncSchema(_options?: SchemaSyncOptions): Promise<SchemaChange[]> {
     return Promise.resolve([]);
   }

@@ -1,11 +1,11 @@
 /**
  * Testing with bun-security (`@kingsleyweb/bun-security/testing`):
  *
- * - the security store kit (storage.md §9): the conformance suite every
+ * - the security store kit: the conformance suite every
  *   driver passes, and a store that fails on demand for the engine's
  *   degraded-mode tests. It imports `bun:test`, so this entry is for test
  *   files;
- * - attack simulators (plan §11.2): request lists for an app to run against
+ * - attack simulators: request lists for an app to run against
  *   its own policy, the runner that reports their outcomes, and the fakes
  *   they need (no DNS, no network). Their module imports no test runner.
  */ export { runSecurityStoreConformance } from "./conformance";

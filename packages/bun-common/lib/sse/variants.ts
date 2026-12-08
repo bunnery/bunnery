@@ -1,6 +1,5 @@
 /**
- * How an SSE event declared with `sseVariants()` is decided (bun-validate
- * V11, the SSE side of plan §4.4.6): shared by the writer, which checks an
+ * How an SSE event declared with `sseVariants()` is decided: shared by the writer, which checks an
  * event before it is encoded, and the response gate, which checks the
  * stream's events as they are sent. Each brings its own way of running a
  * schema and of wording an issue; the steps and the messages are here.

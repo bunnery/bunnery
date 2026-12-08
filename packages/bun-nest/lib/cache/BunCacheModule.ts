@@ -14,7 +14,7 @@ import { BunCacheRegistry, BunCacheRegistryModule } from "./registry";
 import { BUN_CACHE_OPTIONS, getCacheToken } from "./tokens";
 
 /**
- * A `@kingsleyweb/bun-cache` cache as a NestJS module (plan §10.1).
+ * A `@kingsleyweb/bun-cache` cache as a NestJS module.
  *
  * It is deliberately **not** exported from `@kingsleyweb/bun-nest`'s barrel:
  * this package ships raw `.ts`, so a re-export would make every Nest app

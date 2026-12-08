@@ -1,5 +1,5 @@
 /**
- * `@kingsleyweb/bun-security/intel`: IP intelligence (layers.md L5).
+ * `@kingsleyweb/bun-security/intel`: IP intelligence.
  *
  * - {@link ipIntel}: country and ASN from MaxMind DB files you supply, and
  *   classes (`tor`, `hosting`, …) from range feeds you configure; pass it

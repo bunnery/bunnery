@@ -98,7 +98,7 @@ export function canonicalPath(raw: string): string {
   return path;
 }
 
-/** Why a raw path is refused (layers.md L6), or `undefined`. */
+/** Why a raw path is refused, or `undefined`. */
 export type PathProblem =
   "encoded slash" | "encoded backslash" | "NUL" | "invalid UTF-8";
 

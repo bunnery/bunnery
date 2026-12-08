@@ -1,5 +1,5 @@
 /**
- * The security store kit's analytics cases (README §8, storage.md §3.1, §9),
+ * The security store kit's analytics cases,
  * registered by `runSecurityStoreConformance` for a driver whose
  * `capabilities.analytics` is set: event batches stored once, event pages
  * and filters, counters added by upsert, series and top-K, rollups that

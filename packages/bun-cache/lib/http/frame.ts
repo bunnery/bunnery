@@ -1,5 +1,5 @@
 /**
- * What `cacheResponse()` stores (plan §9.1): one `Uint8Array` per key, framed
+ * What `cacheResponse()` stores: one `Uint8Array` per key, framed
  * here rather than handed to the cache's codec as an object, so the bytes of a
  * body cost nothing to encode and the frame reads back the same under the
  * `"structured"` codec (the default) and `"raw"`.
@@ -16,7 +16,7 @@
  *   first variant the base key's leader produced, whose body is this frame's
  *   body: a request with the same values is answered from it, and any other
  *   reads the variant key those values give.
- * - **uncacheable**: hit-for-miss (§9.5). The key's last response could not be
+ * - **uncacheable**: hit-for-miss. The key's last response could not be
  *   stored; requests for it run without coalescing until the marker expires
  *   or a storable response replaces it.
  *

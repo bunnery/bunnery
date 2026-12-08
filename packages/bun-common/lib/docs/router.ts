@@ -85,8 +85,8 @@ export interface DocsRouterOptions {
   /**
    * The AsyncAPI document, or a function returning one. Default: none, and
    * the route (and its page) is absent. Any realtime/event-driven API OpenAPI
-   * cannot document belongs here — not only WebSocket. AD (e) tightened this
-   * from a structural `AsyncApiDocumentLike` to the generator's own
+   * cannot document belongs here — not only WebSocket. Tightened from
+   * a structural `AsyncApiDocumentLike` to the generator's own
    * `AsyncApiDocument` (a deliberate, announced tightening: the real type
    * satisfies the structural one — pin the literal, `asyncapi: "3.0.0"`).
    */

@@ -1,10 +1,9 @@
 /**
  * A Server-Sent Events parser, written to the WHATWG HTML standard's "event
  * stream interpretation". Lifted verbatim from bun-jobs'
- * `lib/remote/protocol/sse.ts` (its `remote-transports.md` §7.3–§7.4) into
- * `@kingsleyweb/bun-common/sse` (bun-native-routes plan §16.7, S8), so the
+ * `lib/remote/protocol/sse.ts` into `@kingsleyweb/bun-common/sse`, so the
  * writer's tests round-trip through the standard's rules; bun-jobs'
- * `lib/remote/protocol/sse.ts` re-exports this copy since PR-sse5.
+ * `lib/remote/protocol/sse.ts` re-exports this copy.
  *
  * Bun has no working `EventSource`: the global is declared by `bun-types`
  * and absent at runtime, so code using it typechecks and then throws. A

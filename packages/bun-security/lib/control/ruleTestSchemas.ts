@@ -1,5 +1,5 @@
 /**
- * Test a request's and the impact estimate's schemas (PR-CP7), in the
+ * Test a request's and the impact estimate's schemas, in the
  * management API's documents.
  */
 import type {

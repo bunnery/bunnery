@@ -1,6 +1,6 @@
 /**
- * The alert rules README §9.3 names, as presets: each a rule with the
- * docs' defaults, for a scope and its channels, to store as it is or adjust.
+ * The built-in alert rules, as presets: each a rule with its
+ * defaults, for a scope and its channels, to store as it is or adjust.
  * The control plane's own alerts (break-glass, a failed verify, emergency
  * approvals, a dangerous change, a failing sink, an agent's failing
  * signatures) need no rule: a channel receives them by kind.
@@ -21,7 +21,7 @@ interface Preset {
 /** Minutes, ms. */
 const MINUTE = 60_000;
 
-/** The presets, by name (README §9.3). */
+/** The presets, by name. */
 export const ALERT_RULE_PRESETS = Object.freeze({
   /** A blocked share 3× its 7-day baseline at this hour, for 5 minutes. */
   blockRateSpike: {
@@ -105,13 +105,13 @@ export const ALERT_RULE_PRESETS = Object.freeze({
     severity: "critical",
     condition: { type: "agentWarning", kinds: ["store.unavailable"] },
   },
-  /** Credential stuffing: the global login failure ratio (layers.md L11.2). */
+  /** Credential stuffing: the global login failure ratio. */
   credentialStuffing: {
     title: "Credential stuffing",
     severity: "warning",
     condition: { type: "agentWarning", kinds: ["login.failure-rate"] },
   },
-  /** The trust check's detector (layers.md L2.5): clients resolve inside, or forwarding is never read. */
+  /** The trust check's detector: clients resolve inside, or forwarding is never read. */
   trustMisconfigured: {
     title: "Trust misconfiguration",
     severity: "warning",
@@ -140,8 +140,7 @@ export const ALERT_RULE_PRESETS = Object.freeze({
   },
   /**
    * A verified crawler limited by its own limit (a `429`) in each of the
-   * last 24 complete hours, across every agent in the scope (layers.md
-   * L3.2, PR-AN2): a URL that keeps answering 429 drops out of the index.
+   * last 24 complete hours, across every agent in the scope: a URL that keeps answering 429 drops out of the index.
    */
   crawlerLimited: {
     title: "Crawler limited for a day",

@@ -113,8 +113,7 @@ export interface CompiledRequestRule {
   /**
    * The event a hit counts: `rule.hit`, or `probe.hit` for the managed set.
    * Never `pattern.hit`, which is the identifier checks' (L11.7), so a counted
-   * rule on it (a `disposable_signup`) is not tripped by a request rule (plan
-   * §17.19).
+   * rule on it (a `disposable_signup`) is not tripped by a request rule.
    */
   readonly event: "rule.hit" | "probe.hit";
   /** What a hit does. */

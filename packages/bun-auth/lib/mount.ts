@@ -1,5 +1,5 @@
 /**
- * better-auth on bun-common (plan §4): `authHandler` is the middleware that
+ * better-auth on bun-common: `authHandler` is the middleware that
  * hands each request under the base path to better-auth, and `mountAuth`
  * registers it on a router or adapter with the checks that need the app.
  */

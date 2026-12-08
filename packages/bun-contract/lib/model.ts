@@ -6,8 +6,6 @@
  * {@link variantsOf} and {@link isPromiseLike}. Nothing here imports a
  * Bun or Node API, so the module is safe in a browser bundle
  * (`@kingsleyweb/bun-contract`, re-exported as `@kingsleyweb/bun-common/contract`).
- *
- * See `docs/plans/bun-validate/README.md` §4.1 for the design.
  */
 import type { ContractLoggerLike } from "./logger";
 import type { StandardSchemaV1 } from "./standardSchema";
@@ -64,7 +62,7 @@ export type PartDecl = Schema | MediaMap | null;
 
 /**
  * How a part travels on the wire, recorded as data on each described row so a
- * client or document generator can apply it (plan §4.12 m3). The core never
+ * client or document generator can apply it. The core never
  * applies it: what a receiver gets is each schema's output.
  *
  * - `path-string`: a path parameter, always a string.
@@ -86,7 +84,7 @@ export type ContractEncoding =
   | "body";
 
 /**
- * What kind of value a described row is (plan §4.12 M4): a whole value, a
+ * What kind of value a described row is: a whole value, a
  * stream of chunks, server-sent events, or an opaque body declared without
  * being read. A row is `"value"` unless one of bun-common's response body
  * helpers declared it: `chunks()`, `sse()` (whose events are expanded into
@@ -95,7 +93,7 @@ export type ContractEncoding =
 export type ContractKind = "value" | "chunks" | "sse" | "opaque";
 
 /**
- * What the wire does to a transport's values (plan Q-C5), recorded as data
+ * What the wire does to a transport's values, recorded as data
  * for client types to apply: `"json"` when values cross as JSON (a `Date`
  * arrives as a string), `"identity"` when they arrive as sent (an in-process
  * broker).
@@ -171,14 +169,14 @@ export interface ContractDef<T extends TransportSpec> {
 export interface ContractMeta {
   /**
    * A stable name (an operation id, a channel name). For an HTTP route, an
-   * `operationId` given by the route's own documentation (`.describe()`, plan
-   * §4.12 m7) wins over this.
+   * `operationId` given by the route's own documentation (`.describe()`)
+   * wins over this.
    */
   readonly name?: string;
   /** Prose for the generated document. */
   readonly description?: string;
   /**
-   * A channel's meta (AD (e), approved 2026-10-26): present on a contract
+   * A channel's meta (approved 2026-10-26): present on a contract
    * `channelContract()` built — the path, envelope, replies, binary,
    * subprotocol, topics, SSE fallback and upgrade request schemas
    * ({@link ChannelMeta}), which a contract's rows alone do not carry. A
@@ -197,7 +195,7 @@ export const CONTRACT: unique symbol = Symbol.for("bun-validate.contract");
 
 /**
  * Where a keyed side's key declared as several whole **variants** keeps
- * them (HTTP's `variants()`, plan §4.4.6): a property of the key's parts
+ * them (HTTP's `variants()`): a property of the key's parts
  * object under `Symbol.for("bun-validate.variants")`, holding a
  * {@link VariantsDecl}. Such a key declares no part of its own; each variant
  * declares its parts in full, and `describeContract` gives each a row with
@@ -303,7 +301,7 @@ export interface ValidationIssue<TTarget extends string = string> {
   mediaType?: string;
   /**
    * The variant of the key the issue was checked against (HTTP's
-   * `variants()`, plan §4.4.6, Q-H19): a name the contract's author chose.
+   * `variants()`): a name the contract's author chose.
    * Absent on a key with no variants, and on an issue about the key as a
    * whole (`The response matches no acceptable variant (…)`).
    */
@@ -331,7 +329,7 @@ export interface GuardOptions {
   /**
    * What a mismatch does. Default `"error"`. A receiver given `"warn"` or
    * `"off"` is typed to hand on `unknown`, because it may pass a message
-   * its schemas did not parse (plan Q-C1).
+   * its schemas did not parse.
    */
   policy?: Policy;
   /**
@@ -361,14 +359,14 @@ export interface GuardOptions {
   /**
    * Replace every issue's `path` with `""`, for schemas keyed by user data
    * (an e-mail-keyed record, an unknown key's name), since a path names keys
-   * the sender chose. Default `false` (plan Q-C2).
+   * the sender chose. Default `false`.
    */
   redactPaths?: boolean;
   /**
    * `"generic"` replaces every issue message with `Invalid value` (plus the
    * vendor's issue code when it has one), for deployments that need a
    * guarantee rather than the default scrub, which withholds only messages
-   * found to quote a received value (plan Q-C3).
+   * found to quote a received value.
    */
   messages?: "generic";
   /**
@@ -437,7 +435,7 @@ type DeepWire<I, O> = unknown extends I
       : I;
 
 /**
- * What a sender is held to, **field by field** (plan §4.1.4, §4.12 M1): each
+ * What a sender is held to, **field by field**: each
  * field's input type, or its output where the input is `unknown` (a
  * coercion), with the input's optionality; deep through objects, arrays and
  * tuples. So `z.object({ page: z.coerce.number(), q: z.string().default("") })`

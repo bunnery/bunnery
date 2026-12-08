@@ -1,5 +1,5 @@
 /**
- * Layer L3, allow and deny lists (layers.md L3, L3.1): every entry matching
+ * Layer L3, allow and deny lists (L3.1): every entry matching
  * the client's address (through the CIDR trie), user or API key id, minus
  * those expired or scoped to other paths, resolved by precedence:
  *
@@ -17,7 +17,7 @@
  *
  * Dry-run entries never decide. The engine resolves the list twice, with
  * and without them, and when the outcome would differ it records the dry
- * entry's would-be action (layers.md §0.4).
+ * entry's would-be action.
  */
 import type { IntelLookup } from "../intel/types";
 import type { ParsedAddress } from "../ip/address";

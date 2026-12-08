@@ -1,5 +1,5 @@
 /**
- * The control plane (`@kingsleyweb/bun-security/control`, control-plane.md):
+ * The control plane (`@kingsleyweb/bun-security/control`):
  * the management API, the admin listener, bundle signing, inheritance and
  * dangerous-change checks. It runs only in the control plane, never on an
  * enforcement point. Its browser-safe contract is `./control/contract`.

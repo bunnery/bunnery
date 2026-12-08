@@ -19,13 +19,13 @@
  *
  * - **`increment(key, cost, ttl)`** is `cache.increment(key, cost, { ttl })`:
  *   atomic on every driver that advertises `atomicIncrement`, and the
- *   lifetime is set only when the counter is created (§3.8), so a busy key
+ *   lifetime is set only when the counter is created, so a busy key
  *   still expires on time. A failed increment **throws** even under the
- *   cache's default failure policy (§3.14), and an open circuit throws
+ *   cache's default failure policy, and an open circuit throws
  *   `CircuitOpenError` at once; `throttle()`'s `failMode` decides what the
  *   request gets either way.
  * - **`get(key)`** reads the counter with `tier: "l2"`. Counters never enter
- *   an L1 tier (§3.8), and reading past it besides means an L1 can never make
+ *   an L1 tier, and reading past it besides means an L1 can never make
  *   a count per-process. A failed read is a miss under the cache's default
  *   policy (it throws under `strict`), so a request then counts its current
  *   window alone; the `increment` beside it reports the failure.

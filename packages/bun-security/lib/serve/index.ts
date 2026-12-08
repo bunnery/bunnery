@@ -47,7 +47,7 @@ export interface RequestIpServer {
 /** Options for {@link withSecurity}. */
 export interface WithSecurityOptions {
   /**
-   * The request's route profile (layers.md L11): `"login"`, `"otp"`,
+   * The request's route profile: `"login"`, `"otp"`,
    * `"mfa"`, `"reset"`, `"signup"` or a name of the app's own, for the
    * rules scoped to it and the login defences. A plain `Bun.serve` has no
    * routes to mark, so it is asked of the request. Default: none.
@@ -58,14 +58,14 @@ export interface WithSecurityOptions {
    * `trustProxy` values (Express's `trust proxy`). Off by default: the
    * client is the socket peer and no forwarding header is read. Spread
    * bun-common's `behindCloudflare()` or `behindRailway()` here. Deploy-time
-   * configuration, never policy (plan Q27).
+   * configuration, never policy.
    */
   readonly trustProxy?: TrustProxyOption;
   /** A client-address header set by the outermost trusted proxy; see bun-common's `clientIpHeader`. */
   readonly clientIpHeader?: string;
   /**
    * The answer to a refusal, in place of the default problem+json or HTML
-   * page (plan §4.2). Not called for `drop`. If it throws, the default is
+   * page. Not called for `drop`. If it throws, the default is
    * sent and the error logged.
    */
   readonly renderBlock?: (
@@ -75,7 +75,7 @@ export interface WithSecurityOptions {
   /**
    * When the engine itself throws (a bug), answer `503` instead of letting
    * the request through. Default `false`: a defence bug must not take the
-   * site down (topologies.md §6.2).
+   * site down.
    */
   readonly failClosedOnEngineError?: boolean;
   /** Where engine and hook errors are logged. Default: a console logger named `bun-security`. */
@@ -95,7 +95,7 @@ export interface WithSecurityOptions {
     boolean | ((request: Request, response: Response) => boolean);
 }
 
-/** The longest a `delay` decision holds a request, in milliseconds (layers.md §0.1's `maxDelayMs`). */
+/** The longest a `delay` decision holds a request, in milliseconds. */
 const MAX_DELAY_MS = 2_000;
 
 /** Whether `value` is a promise-like. */
@@ -398,10 +398,10 @@ export interface HardenServeOptions {
   readonly production?: boolean;
 }
 
-/** `hardenServe`'s idle timeout, in seconds: Bun's own default, stated (layers.md L1). */
+/** `hardenServe`'s idle timeout, in seconds: Bun's own default, stated. */
 export const DEFAULT_IDLE_TIMEOUT_SECONDS = 10;
 
-/** `hardenServe`'s request body cap, in bytes: 1 MiB (layers.md L1). */
+/** `hardenServe`'s request body cap, in bytes: 1 MiB. */
 export const DEFAULT_MAX_REQUEST_BODY_SIZE = 1024 * 1024;
 
 /** The `Bun.serve` options `hardenServe` reads and sets. */
@@ -415,7 +415,7 @@ export interface HardenableServeOptions {
 }
 
 /**
- * `Bun.serve` options with the listener's own limits set (layers.md L1):
+ * `Bun.serve` options with the listener's own limits set:
  * `idleTimeout` (default {@link DEFAULT_IDLE_TIMEOUT_SECONDS}, so a client
  * that opens a connection and goes quiet is closed) and
  * `maxRequestBodySize` (default {@link DEFAULT_MAX_REQUEST_BODY_SIZE}),

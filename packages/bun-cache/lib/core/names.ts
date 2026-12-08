@@ -33,7 +33,7 @@ import type {
 } from "./types";
 
 /**
- * The persisted labels (the plan's §14): changing one renames every stored
+ * The persisted labels: changing one renames every stored
  * name, so they are versioned in their text.
  */
 export const NAME_LABELS = {

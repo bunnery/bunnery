@@ -3,7 +3,8 @@ import { createRedactor, DEFAULT_REDACT_REPLACEMENT } from "../runner/redact";
 import { isCredentialKey, URL_USERINFO } from "../shared/credentialKeys";
 
 /**
- * Redaction for what a provider logs (plugins §13.3).
+ * Redaction for what a provider logs (`docs/providers/security.md`,
+ * "What redaction does").
  *
  * A provider's `ctx.logger` passes every message and every field through two
  * passes before the host's logger sees it:

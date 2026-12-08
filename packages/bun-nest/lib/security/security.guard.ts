@@ -28,7 +28,7 @@ import { SecurityService } from "./security.service";
  * `SecurityModule` provides it as `APP_GUARD` unless `globalGuard: false`. Its
  * constructor parameters are declared explicitly (`@Inject`), so injection
  * never rests on inherited or emitted metadata, which can fail a subclass on a
- * cold boot (plan §3.5).
+ * cold boot.
  */
 @Injectable()
 export class SecurityGuard implements CanActivate {

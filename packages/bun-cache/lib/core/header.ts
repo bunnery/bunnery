@@ -1,5 +1,5 @@
 /**
- * The entry header (plan §3.2): the first bytes of every stored value.
+ * The entry header: the first bytes of every stored value.
  *
  * ```
  * offset  size  field
@@ -9,13 +9,13 @@
  * 4       1     flags (bit0 zstd, bit1 gzip, bit2 counter, bit3 negative marker, bit4 raw-as-string)
  * 5       8     createdAt   f64 LE — when the loader started (the tag fence reads it)
  * 13      8     freshUntil  f64 LE — epoch ms, -1 when the entry never goes stale
- * 21      8     loadMs      f64 LE — the last load's duration (early expiry, §3.5); 0 when unknown
+ * 21      8     loadMs      f64 LE — the last load's duration (early expiry); 0 when unknown
  * 29      4     key length  u32 LE — of the UTF-8 bytes that follow
- * 33      …     the full key — detects a long-key hash collision (§3.7)
+ * 33      …     the full key — detects a long-key hash collision
  * …       …     the payload — codec bytes, compressed when flagged
  * ```
  *
- * Format 2 (the encryption plan's §8.3) has one more byte, the compressor id,
+ * Format 2 has one more byte, the compressor id,
  * after the flags; its flags byte keeps bits 0–1 zero, and every later field
  * is one byte further on:
  *
@@ -29,17 +29,17 @@
  * a process on an older version reads it during a rolling deploy.
  *
  * The driver stores and returns these bytes untouched; only the core reads
- * them. An entry that does not parse is a miss, never a crash (§3.2).
+ * them. An entry that does not parse is a miss, never a crash.
  */
 
 /** The format version byte of an entry with no compression, zstd or gzip. Bump on any incompatible change; old entries then decode-fail into misses. */
 export const ENTRY_FORMAT = 1;
 
-/** The format version byte of an entry that needs a compressor id: `br`, `deflate` or a user compressor (the encryption plan's §8.3). */
+/** The format version byte of an entry that needs a compressor id: `br`, `deflate` or a user compressor. */
 export const ENTRY_FORMAT_2 = 2;
 
 /**
- * The compressor ids (the encryption plan's §8.3). 0–127 are the package's;
+ * The compressor ids. 0–127 are the package's;
  * 128–255 are user compressors'. Format 1 expresses 0–2 in its flags byte;
  * the rest need format 2.
  */
@@ -65,11 +65,11 @@ export const ENTRY_FLAGS = {
   zstd: 1,
   /** Format 1: the payload is gzip-compressed. Read into {@link EntryHeader.compressor}, never left in {@link EntryHeader.flags}. */
   gzip: 2,
-  /** The entry is a counter placeholder (counters live in the driver's own column; §3.8). */
+  /** The entry is a counter placeholder (counters live in the driver's own column). */
   counter: 4,
-  /** The entry is a cached negative: the loader answered `undefined` under `cacheUndefined` (§3.4). */
+  /** The entry is a cached negative: the loader answered `undefined` under `cacheUndefined`. */
   negative: 8,
-  /** The `"raw"` codec's payload was a string, so decode answers a string (§3.10). */
+  /** The `"raw"` codec's payload was a string, so decode answers a string. */
   rawString: 16,
 } as const;
 

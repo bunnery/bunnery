@@ -265,7 +265,7 @@ export class ControlPlane {
    */
   /** The audit log. */
   readonly audit: AuditLog;
-  /** The agents' keys and health, when agents are served (PR-CP4). */
+  /** The agents' keys and health, when agents are served. */
   readonly agents: AgentRegistry | undefined;
   /** Where failures are logged. */
   readonly #logger: Logger;
@@ -318,8 +318,8 @@ export class ControlPlane {
   }
 
   /**
-   * Listens to the control plane's own alerts (CP3's, CP4's), beside the
-   * host's `onAlert`: PR-CP6's routing to channels. Answers the unsubscribe.
+   * Listens to the control plane's own alerts, beside the
+   * host's `onAlert`: the routing to channels. Answers the unsubscribe.
    */
   onAlert(listener: (alert: SecurityAlertDto) => void): () => void {
     this.#alertListeners.add(listener);
@@ -331,7 +331,7 @@ export class ControlPlane {
     return this.options.now();
   }
 
-  /** The bundle signer (bundles, and ban batches since PR-CP4). */
+  /** The bundle signer (bundles and ban batches). */
   get signer(): ResolvedSecurityApiOptions["signer"] {
     return this.options.signer;
   }
@@ -1188,7 +1188,7 @@ export class ControlPlane {
   }
 
   /**
-   * A service's effective policy (control-plane.md §2.2), with
+   * A service's effective policy, with
    * `override`'s scope policy in place of the published one, or the
    * service's groups replaced; a `422` when it does not compile.
    */
@@ -1338,7 +1338,7 @@ export class ControlPlane {
    * - Bounded: at most `limit` bundles a pass; the rest wait for the next.
    * - Each repair is audited as a system action, `bundle.repair`.
    * - A bundle whose lists still name an account by its id (compiled
-   *   before the control plane keyed them, PR-U3) is recompiled too.
+   *   before the control plane keyed them) is recompiled too.
    * A service whose effective policy does not compile, or that has no
    * bundle yet, is skipped. Answers the bundles compiled.
    */
@@ -2033,7 +2033,7 @@ export class ControlPlane {
 
   // ── Bans (storage.md §3.1, PR-CP4) ───────────────────────────────────────
 
-  /** Tells the live hub (CP5) of a ban written or lifted; a hook that throws is logged. */
+  /** Tells the live hub of a ban written or lifted; a hook that throws is logged. */
   /**
    * Stores the bans an agent of `service` reports its engine wrote itself
    * (`POST /agent/ban-reports`): each on the service's scope as an

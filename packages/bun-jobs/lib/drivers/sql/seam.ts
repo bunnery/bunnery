@@ -2,7 +2,7 @@
  * bun-jobs on bun-sql (PR-D0b): the options bun-jobs hands every bun-sql
  * function that can refuse an argument, so a refusal is still bun-jobs' own
  * `ConfigError` (`code: "CONFIG"`), message for message, as it was before the
- * SQL layer moved (bun-security plan §17.16, decision 3).
+ * SQL layer moved (decision 3).
  *
  * One frozen object: bun-sql caches its dialects per error maker, so every
  * bun-jobs driver shares one set (and SQLite's one write lock).

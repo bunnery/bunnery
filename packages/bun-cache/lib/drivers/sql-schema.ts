@@ -16,7 +16,7 @@
  * change.
  *
  * Each of bun-sql's changes is reported in bun-cache's public shape,
- * `SchemaChange { description, applied, blocking }` (plan §17.16, decision
+ * `SchemaChange { description, applied, blocking }` (decision
  * 2): see {@link describeChange}.
  */
 import type {

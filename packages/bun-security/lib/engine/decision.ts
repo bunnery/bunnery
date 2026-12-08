@@ -1,12 +1,12 @@
 /**
- * What the engine answers (plan §4.1): a decision, every rule hit that led
+ * What the engine answers: a decision, every rule hit that led
  * to it, and the subject it was keyed on; and, from `explain()`, the steps
  * that produced it.
  */
 import type { ProxyChainEntry } from "@kingsleyweb/bun-common";
 import type { SecurityAction } from "../policy/types";
 
-/** The defence layers of layers.md, in request order. */
+/** The defence layers, in request order. */
 export type SecurityLayer =
   | "L1"
   | "L2"
@@ -31,19 +31,18 @@ export interface RuleHit {
   readonly rule: string;
   /** What it did: `log` for a dry-run hit. */
   readonly action: SecurityAction;
-  /** In dry run, the action it would have taken (layers.md §0.4). */
+  /** In dry run, the action it would have taken. */
   readonly wouldHaveBeen?: SecurityAction;
   /** Why, for operators and events; never sent to the client. */
   readonly reason?: string;
   /**
-   * The crawler allowance's exemption this hit stands for (layers.md L3.2,
-   * PR-AN2): `probe`, a managed probe rule logged as `crawler.probe`
+   * The crawler allowance's exemption this hit stands for: `probe`, a managed probe rule logged as `crawler.probe`
    * instead of acting, or `honeypot`, a honeypot answered with no score or
    * ban (`crawler.honeypot`). The analytics count them per crawler.
    */
   readonly lifted?: "probe" | "honeypot";
   /**
-   * On a `crawler.spoofed` hit (layers.md L3.2, PR-U4F): the crawler the
+   * On a `crawler.spoofed` hit: the crawler the
    * request claimed to be (`google`), which it failed verification as. The
    * analytics count spoofed claimants per claimed crawler from it.
    */
@@ -51,8 +50,7 @@ export interface RuleHit {
 }
 
 /**
- * The keys a request is counted, banned and reported under (layers.md
- * L2.3). A verified service call that forwards no believed end-user address
+ * The keys a request is counted, banned and reported under. A verified service call that forwards no believed end-user address
  * has no `ip`: it counts against nobody (L2.4).
  */
 export interface SubjectKeys {
@@ -73,15 +71,15 @@ export interface SubjectKeys {
   readonly apiKey?: string;
   /** The verified calling service, for a service-identity call. */
   readonly service?: string;
-  /** The attempted login identifier, from `identify()`, as its HMAC (layers.md L2.3). */
+  /** The attempted login identifier, from `identify()`, as its HMAC. */
   readonly username?: string;
   /** Where a code or link is sent, from `identify()`, as its HMAC. */
   readonly destination?: string;
   /** The destination's prefix (a phone number's country and area code, an email's domain), as its HMAC. */
   readonly destinationPrefix?: string;
-  /** The id of the request's valid device cookie for its username (layers.md L11.4). */
+  /** The id of the request's valid device cookie for its username. */
   readonly device?: string;
-  /** The verified crawler's id, on its allowance, where its own limit replaces the per-address ones (layers.md L3.2). */
+  /** The verified crawler's id, on its allowance, where its own limit replaces the per-address ones. */
   readonly crawler?: string;
 }
 
@@ -103,20 +101,20 @@ export interface Decision {
   readonly tags: readonly string[];
   /**
    * The request's offence weight: the number of enforced refusing hits
-   * until rules carry weights (layers.md §0.2).
+   * until rules carry weights.
    */
   readonly risk: number;
   /**
-   * The client address's offence score after this request's offences
-   * (layers.md L4), when any added to it: what the event ring keeps and the
-   * analytics page ranks by (PR-AN). Absent when nothing was added.
+   * The client address's offence score after this request's offences,
+   * when any added to it: what the event ring keeps and the
+   * analytics page ranks by. Absent when nothing was added.
    */
   readonly score?: number;
   /** The keys the request was decided under. */
   readonly subject: SubjectKeys;
   /**
-   * For a request whose `User-Agent` claims an allowed crawler (layers.md
-   * L3.2): which, whether it was verified, and how (`ranges`, `rdns` or
+   * For a request whose `User-Agent` claims an allowed crawler:
+   * which, whether it was verified, and how (`ranges`, `rdns` or
    * `cache`). Absent for any other request.
    */
   readonly crawler?: DecisionCrawler;
@@ -138,7 +136,7 @@ export interface DecisionCrawler {
 export type ClientSource =
   "socket" | "trusted-proxy" | "client-ip-header" | "service" | "none";
 
-/** How the client was resolved, for `explain()` (layers.md L2.2 item 5). */
+/** How the client was resolved, for `explain()`. */
 export interface ClientResolution {
   /** The address decided on, normalised; absent when the request counts against nobody. */
   readonly address?: string;

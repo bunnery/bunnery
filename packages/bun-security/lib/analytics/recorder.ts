@@ -1,5 +1,5 @@
 /**
- * An enforcement point's analytics counters (README §8.1): every decision
+ * An enforcement point's analytics counters: every decision
  * counted into per-minute rows, refusals counted exactly per subject per
  * day, and the heaviest subjects of each minute kept by space-saving, all
  * in bounded memory. `flush()` answers the rows of the minutes that have
@@ -26,7 +26,7 @@ function fit(value: string): string {
     : `${value.slice(0, MAX_DIM_VALUE - 1)}…`;
 }
 
-/** The subject kinds counted per subject (README §8.1's subject keys). */
+/** The subject kinds counted per subject. */
 export type AnalyticsSubjectKind = "ip" | "apiKey" | "username" | "user";
 
 /** The actions that refuse a request: counted exactly per subject. */
@@ -44,7 +44,7 @@ export const LATENCY_BUCKETS_MS: readonly number[] = Object.freeze([
 /** The value a bound folds the rest into. */
 export const OTHER = "(other)";
 
-/** The metrics the recorder writes (README §8.1). */
+/** The metrics the recorder writes. */
 export const ANALYTICS_METRICS = Object.freeze({
   /** Requests by action: `{ action }`. */
   requests: "requests",
@@ -68,33 +68,33 @@ export const ANALYTICS_METRICS = Object.freeze({
   topRequests: "top.requests",
   /** Values folded into `(other)` by a bound: `{ what }`. */
   overflow: "analytics.overflow",
-  /** Exact refusals per subject, hour tier, for sparklines (PR-AN): `{ kind, subject }`. */
+  /** Exact refusals per subject, hour tier, for sparklines: `{ kind, subject }`. */
   refusedHourly: "refused.hourly",
-  /** Challenge answers (layers.md L10.2, PR-AN): `{ outcome }` (`passed`, `failed`). */
+  /** Challenge answers: `{ outcome }` (`passed`, `failed`). */
   challenges: "challenges",
-  /** Sign-in outcomes (layers.md L11.2, PR-AN): `{ route, outcome }` (`success`, `failure`). */
+  /** Sign-in outcomes: `{ route, outcome }` (`success`, `failure`). */
   login: "login",
   /** Sign-ins that succeeded after a recent failure from the same address or username: `{ route }`. */
   successAfterFailures: "login.success-after-failures",
-  /** Each minute's addresses by distinct usernames attempted (PR-AN): `{ kind: "ip", subject }`, the value that minute's count. */
+  /** Each minute's addresses by distinct usernames attempted: `{ kind: "ip", subject }`, the value that minute's count. */
   topUsernamesPerIp: "top.usernames-per-ip",
-  /** Identifier-pattern hits (layers.md L11.7, PR-AN): `{ pattern }`. */
+  /** Identifier-pattern hits: `{ pattern }`. */
   patterns: "patterns",
   /** The minute's addresses each pattern tripped, by space-saving: `{ pattern, kind: "ip", subject }`. */
   topPattern: "top.pattern",
   /**
-   * Verified crawler traffic (layers.md L3.2, PR-AN2): `{ crawler, outcome }`,
+   * Verified crawler traffic: `{ crawler, outcome }`,
    * the outcome one of {@link CRAWLER_OUTCOMES}.
    */
   crawlers: "crawlers",
 } as const);
 
 /**
- * The outcomes the `crawlers` metric counts per verified crawler
- * (PR-AN2): every `request`; each answered `not-found` (a `404`); each
+ * The outcomes the `crawlers` metric counts per verified crawler:
+ * every `request`; each answered `not-found` (a `404`); each
  * `limited` by its own limit (a `429`); and what its allowance lifted, a
  * managed probe rule (`probe`, logged as `crawler.probe`) or a honeypot
- * (`honeypot`, no score or ban). And per claimed crawler (PR-U4F): each
+ * (`honeypot`, no score or ban). And per claimed crawler: each
  * `spoofed` claimant, a request with its name that failed verification
  * (counted under the crawler it claimed, never as its `request`).
  */
@@ -142,7 +142,7 @@ export interface AnalyticsRecord {
   readonly status?: number;
   /**
    * The verified crawler it came from, and what besides its request to
-   * count for it (PR-AN2): limited, or a lifted probe or honeypot.
+   * count for it: limited, or a lifted probe or honeypot.
    */
   readonly crawler?: {
     /** The crawler's id. */
@@ -153,7 +153,7 @@ export interface AnalyticsRecord {
       "request" | "not-found" | "spoofed"
     >[];
   };
-  /** The crawler a spoofed claimant claimed to be (PR-U4F): counted as its `spoofed`. */
+  /** The crawler a spoofed claimant claimed to be: counted as its `spoofed`. */
   readonly spoofed?: string;
 }
 
@@ -176,11 +176,11 @@ export interface AnalyticsRecorderOptions {
    * engine keys it too.
    */
   readonly subjects?: readonly AnalyticsSubjectKind[];
-  /** How many subjects each minute's top-K holds per metric and kind. Default 100 (README §8.1). */
+  /** How many subjects each minute's top-K holds per metric and kind. Default 100. */
   readonly topK?: number;
-  /** How many rows one minute may hold, every metric together; past it, `(other)`. Default 2,000 (README §8.5). */
+  /** How many rows one minute may hold, every metric together; past it, `(other)`. Default 2,000. */
   readonly maxRowsPerMinute?: number;
-  /** How many autonomous systems one minute counts by name; past it, `(other)`. Default 200 (README §8.1). */
+  /** How many autonomous systems one minute counts by name; past it, `(other)`. Default 200. */
   readonly maxAsns?: number;
   /** How many subjects the exact refusal counts hold between flushes; past it, `(other)`. Default 50,000. */
   readonly maxRefusedSubjects?: number;
@@ -208,7 +208,7 @@ export interface AnalyticsRecorder {
     extras?: DecisionExtras,
   ) => void;
   /**
-   * Counts a signal the engine took (`onSignal`, PR-AN): a challenge's
+   * Counts a signal the engine took (`onSignal`): a challenge's
    * answer, a sign-in's outcome (and the distinct usernames per address,
    * and a success after failures), an identifier pattern's hit. Other
    * events are not counted here.
@@ -263,7 +263,7 @@ export interface SignalRecord {
   readonly subject?: Partial<Record<"ip" | "username", string>>;
   /** The identifier pattern a `pattern.hit` matched. */
   readonly pattern?: string;
-  /** The verified crawler a `crawler.not-found` was answered to (PR-AN2). */
+  /** The verified crawler a `crawler.not-found` was answered to. */
   readonly crawler?: string;
   /** When, epoch ms. Default the recorder's clock. */
   readonly at?: number;

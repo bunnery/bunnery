@@ -1,10 +1,10 @@
 /**
- * `POST /agent/events` (README §8.5, control-plane.md §9, PR-CP1): where an
+ * `POST /agent/events`: where an
  * agent posts its event batches. In this order, so an attack's volume
  * costs the control plane as little as it can:
  *
  * 1. the agent is authenticated while the body stream is still unread, on
- *    an adapter that defers bodies (`authenticate`, PR-CP4's signed
+ *    an adapter that defers bodies (`authenticate`, the signed
  *    requests); `401` without one. Bytes the runtime has already buffered
  *    from the socket are not covered: that needs bun-common's before-read
  *    hook. On an adapter that reads bodies before routing, the body has
@@ -44,7 +44,7 @@ export interface AgentEventsOptions {
   /**
    * Authenticates an agent's request without reading its body (its
    * headers, its signature over them): the agent, or `undefined` for none.
-   * PR-CP4's signed requests.
+   * The agents' signed requests.
    */
   readonly authenticate: (
     req: BunRequest,

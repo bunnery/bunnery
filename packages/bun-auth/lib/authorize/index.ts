@@ -2,7 +2,7 @@
  * `@kingsleyweb/bun-auth/authorize`: the `authorize` callbacks of bun-jobs'
  * management API, bun-ui's UIs and bun-security's control plane, decided from
  * a better-auth session's roles (the admin plugin) and organisation
- * memberships (the organization plugin) (`docs/plans/bun-auth/README.md` §9).
+ * memberships (the organization plugin).
  *
  * ```ts
  * const rules = roleRules({ admin: ["*"], support: ["queues.read", "jobs.read"] });

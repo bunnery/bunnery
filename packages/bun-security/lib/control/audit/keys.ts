@@ -1,5 +1,5 @@
 /**
- * The audit key (control-plane.md §6.2, §7.3): an Ed25519 key of its own,
+ * The audit key: an Ed25519 key of its own,
  * distinct from the bundle key, signing the chain's checkpoints. The
  * control plane verifies its own checkpoints, so it needs the public half:
  * derived from a held private key, or given beside a KMS hook.

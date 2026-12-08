@@ -1,6 +1,6 @@
 /**
- * `securityWebSocket`: layer L9.5 on a bun-common WebSocket route (layers.md
- * L9.5). An HTTP limit sees the upgrade; once the socket is open it could
+ * `securityWebSocket`: WebSocket message limits on a bun-common WebSocket
+ * route. An HTTP limit sees the upgrade; once the socket is open it could
  * send without limit. This wraps a route's handlers so each inbound message
  * first passes the policy's `messages` section (`Security.socket()`): a
  * message over a limit is dropped, a second breach within the section's
@@ -90,7 +90,7 @@ function socketFacts<TCustom>(
 
 /**
  * `handler` with the policy's WebSocket message limits in front of its
- * `message` (layers.md L9.5); see the module's description. Its other
+ * `message`; see the module's description. Its other
  * handlers and settings are kept as they are.
  */
 export function securityWebSocket<TCustom = unknown>(

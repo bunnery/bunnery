@@ -1,5 +1,5 @@
 /**
- * `createSecurityApi`'s options and their checks (control-plane.md §4, §5):
+ * `createSecurityApi`'s options and their checks:
  * a store, the host's `authenticate`, `authorize` or deploy-time `owners`,
  * the step-up hook or approvals, the bundle signer, CSRF.
  */
@@ -63,7 +63,7 @@ export interface PermissionTarget {
   readonly scope: PolicyScopeId;
 }
 
-/** The host's step-up (control-plane.md §5.3): a fresh second factor. */
+/** The host's step-up: a fresh second factor. */
 export interface StepUpHook {
   /** Whether `operator` proved their second factor within the last few minutes on this request's session. */
   readonly verify: (
@@ -154,7 +154,7 @@ export interface SecurityApiOptions {
   readonly stepUp?: StepUpHook;
   /** Run without a step-up hook or approvals: destructive changes need nothing more. Default `false`. */
   readonly allowWithoutStepUp?: boolean;
-  /** `two-person`: a dangerous change waits for a second operator. Default `off` (Q17). */
+  /** `two-person`: a dangerous change waits for a second operator. Default `off`. */
   readonly approvals?: "off" | "two-person";
   /**
    * How the host ends a session, which the idle timeout needs (off until an
@@ -177,7 +177,7 @@ export interface SecurityApiOptions {
   readonly signing: BundleSigner;
   /** How long a bundle is valid before an EP warns. Default `"7d"`. */
   readonly bundleTtl?: Duration;
-  /** The audit log (control-plane.md §6). Required. */
+  /** The audit log. Required. */
   readonly audit: {
     /** The audit key, distinct from the bundle key: `{ keyId, privateKey }` or `{ keyId, sign, publicKey }`. */
     readonly signing: AuditSigning;
@@ -192,18 +192,18 @@ export interface SecurityApiOptions {
     /** Retired audit keys' public halves (PEM), by key id, still accepted on their checkpoints. */
     readonly previousKeys?: Readonly<Record<string, string | KeyObject>>;
   };
-  /** The break-glass account (Q11), opt-in: a password hash and a TOTP secret from the environment. */
+  /** The break-glass account, opt-in: a password hash and a TOTP secret from the environment. */
   readonly breakGlass?: BreakGlassOptions;
-  /** Called with each alert (break-glass login, a broken chain, an emergency, a failing sink); PR-CP6 routes them to channels. */
+  /** Called with each alert (break-glass login, a broken chain, an emergency, a failing sink), beside the alert channels. */
   readonly onAlert?: (alert: SecurityAlertDto) => void;
   /**
-   * The agent routes (`/agent/*`, control-plane.md §7, PR-CP4): agents'
+   * The agent routes (`/agent/*`): agents'
    * keys, signed bundles and bans, artefacts, heartbeats and the nudge.
    * Absent, no agent route is served.
    */
   readonly agents?: SecurityApiAgentsOptions;
   /**
-   * Bans (PR-CP4). `secret` is the fleet's keying secret (the
+   * Bans. `secret` is the fleet's keying secret (the
    * services' `createSecurity({ secret })`): an API-key ban's subject is
    * stored and sent as `HMAC(secret, "apiKey|" + id)` and a user ban's as
    * `HMAC(secret, "user|" + id)`, as the engines key them, never the id.
@@ -256,13 +256,13 @@ export interface SecurityApiOptions {
     readonly version?: string;
   };
   /**
-   * `POST /agent/events`, where agents post their event batches (PR-CP1):
-   * how an agent is authenticated (PR-CP4's signed requests), and its rate
+   * `POST /agent/events`, where agents post their event batches:
+   * how an agent is authenticated (its signed requests), and its rate
    * limit. Absent: no such route. Needs a store with analytics.
    */
   readonly agentEvents?: AgentEventsOptions;
   /**
-   * Alerting (README §9.3, PR-CP6): the rules and channels kept in the
+   * Alerting: the rules and channels kept in the
    * store, evaluated every minute and delivered with rate limits, digests
    * and retries; the control plane's own alerts routed to the channels that
    * receive them. Absent: no alerting (the host's `onAlert` still hears
@@ -337,7 +337,7 @@ export interface ResolvedSecurityApiOptions {
   readonly agents: ResolvedAgentsOptions | undefined;
   /** Keys API-key and user ban subjects as the engines do; `undefined` when both are off. */
   readonly banKeys: Keyring | undefined;
-  /** The fleet's keying secret (`bans.secret`), for the throwaway engines of a test or an estimate (PR-CP7); `undefined` without one. */
+  /** The fleet's keying secret (`bans.secret`), for the throwaway engines of a test or an estimate; `undefined` without one. */
   readonly fleetSecret: string | Uint8Array | undefined;
   /** Which keyed ban subjects are taken (`bans.apiKeys`, `bans.users`). */
   readonly banKinds: { readonly apiKey: boolean; readonly user: boolean };
@@ -672,7 +672,7 @@ function resolveAgents(
   };
 }
 
-/** `createSecurityApi`'s agent options (PR-CP4). */
+/** `createSecurityApi`'s agent options. */
 export interface SecurityApiAgentsOptions {
   /** Serve agents over a store that does not survive a restart (tests). Default `false`. */
   readonly allowEphemeralStore?: boolean;

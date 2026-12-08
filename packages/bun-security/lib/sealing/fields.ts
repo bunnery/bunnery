@@ -1,5 +1,5 @@
 /**
- * Field sealing for the durable store (storage.md §8, PR-D3): a
+ * Field sealing for the durable store: a
  * {@link StoreCodec} that seals the named fields of each body with
  * bun-cache's envelope (`@kingsleyweb/bun-cache/encryption`), so a secret
  * the control plane keeps is ciphertext in the database file, its dumps and
@@ -60,17 +60,17 @@ export interface SealedFieldPaths {
 }
 
 /**
- * The fields sealed by default: storage.md §8's secrets, on the records
- * that will hold them. No record holds one yet: agent keys (PR-CP4), alert
- * channels (PR-CP6) and break-glass (PR-CP4) are still to come, and today's
+ * The fields sealed by default: the store's secrets, on the records
+ * that will hold them. No record holds one yet: agent keys, alert
+ * channels and break-glass are still to come, and today's
  * service identities hold only their tokens' SHA-256 (`verifier`), never a
  * token. Policies and bundles are not sealed: they hold no secret (the
  * policy format keeps hashes, the bundle signing key never reaches the
  * store), and the control plane diffs and reviews them.
  *
  * - `agentKey.secret`: an agent's HMAC secret, when it signs with one rather
- *   than a key pair (control-plane.md §7), and `agentKey.previous.secret`,
- *   the secret a rotation replaced while it is still accepted (PR-CP4);
+ *   than a key pair, and `agentKey.previous.secret`,
+ *   the secret a rotation replaced while it is still accepted;
  * - `serviceIdentity.secret`: a service identity's shared secret, should
  *   one ever be HMAC rather than a token's hash;
  * - `alertChannel.url` and `alertChannel.secret`: a webhook's URL (a
@@ -377,7 +377,7 @@ function bindOf(
 
 /**
  * A {@link StoreCodec} sealing the named fields of every body, for
- * `sqliteStore({ codec })` and `postgresStore({ codec })` (storage.md §8).
+ * `sqliteStore({ codec })` and `postgresStore({ codec })`.
  * Throws a `ConfigError` for a malformed ring or field map, naming what is
  * wrong and never a key.
  *
@@ -523,7 +523,7 @@ export interface ResealResult {
 /**
  * Rewrites every document the codec opened with a field sealed under an
  * older key, or a plain value at a sealed path (`acceptUnsealed`), so it is
- * sealed under the ring's first key (storage.md §8's `reseal` job). Each is
+ * sealed under the ring's first key (the `reseal` job). Each is
  * written back at the revision read: a revision is used per document
  * rewritten (and a change in the feed), and a document written in between
  * is a conflict, left as its writer sealed it. Policy versions and bundles

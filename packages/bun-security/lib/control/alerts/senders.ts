@@ -1,6 +1,6 @@
 /**
- * The three channels (README §9.3, PR-CP6): a JSON webhook signed like
- * CP3's checkpoint sink (`x-bun-security-timestamp`,
+ * The three channels: a JSON webhook signed like
+ * the audit log's checkpoint sink (`x-bun-security-timestamp`,
  * `x-bun-security-signature: sha256=<hex HMAC of "<timestamp>.<body>">`), a
  * Slack-compatible incoming webhook (`{ text }`), and email through the
  * host's `send` hook. A send that does not succeed throws, so the queue
@@ -28,7 +28,7 @@ export interface AlertEmail {
  * when it names an account), the service and agent, the warning's kind,
  * the route's template (`POST /login`; anything else under `route`, such as
  * a raw path with a query, is dropped), an address only on an alert
- * about it, and a sustained condition's hours and crawler id (PR-AN2; an
+ * about it, and a sustained condition's hours and crawler id (an
  * id not shaped like one is dropped). Anything else a condition
  * reports is left out here, whatever it is.
  */
@@ -159,7 +159,7 @@ export function renderMessage(
   };
 }
 
-/** Signs a webhook body as CP3's sink does: the hex HMAC-SHA256 of `"<timestamp>.<body>"`. */
+/** Signs a webhook body as the audit log's checkpoint sink does: the hex HMAC-SHA256 of `"<timestamp>.<body>"`. */
 export function signWebhook(
   secret: string,
   timestamp: string,

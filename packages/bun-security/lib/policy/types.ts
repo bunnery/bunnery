@@ -1,9 +1,9 @@
 /**
- * The policy format (plan D5, control-plane.md §2): plain data, validated by
+ * The policy format: plain data, validated by
  * {@link securityPolicySchema} and compiled once by `compilePolicy`, never
- * user code: the service's identity settings (layers.md L2), its allow and
+ * user code: the service's identity settings, its allow and
  * deny lists (L3), the trust check (L2.5), connection limits (L1), rate
- * limits (L9), counted rules and the ladder (§0.2), bans (L4), request
+ * limits (L9), counted rules and the ladder, bans (L4), request
  * shape (L6), request rules (L7) and deception (L8); the later layers add their sections beside
  * these, within format version 1.
  *
@@ -18,33 +18,33 @@ import type { ApiKeysPolicy } from "../apikeys/policy";
 import type { CrawlersPolicy } from "../crawlers/policy";
 
 /**
- * How a rule, a list entry or a whole policy runs (layers.md §0.4):
+ * How a rule, a list entry or a whole policy runs:
  * `enforce` applies its action; `dryRun` evaluates it and records the would-be
  * action as `log` with `wouldHaveBeen`; `off` skips it.
  */
 export type SecurityMode = "enforce" | "dryRun" | "off";
 
 /**
- * What a decision does to a request (layers.md §0.1), most severe last in
+ * What a decision does to a request, most severe last in
  * {@link ACTION_SEVERITY}'s order: `allow`, `log`, `tag`, `delay`,
  * `challenge`, `block`, `ban`, `drop`.
  */
 export type SecurityAction =
   "allow" | "log" | "tag" | "delay" | "challenge" | "block" | "ban" | "drop";
 
-/** The actions a list entry can take (layers.md L3). */
+/** The actions a list entry can take. */
 export type ListAction = "allow" | "block" | "challenge" | "drop";
 
 /**
  * Where a list entry was written, least specific first: the control plane
  * merges global, group and service policies into one and keeps each entry's
- * scope, so a more specific entry wins (layers.md L3, control-plane.md §2.2).
+ * scope, so a more specific entry wins.
  * An entry with `paths` is route-scoped, more specific than all three.
  */
 export type PolicyScope = "global" | "group" | "service";
 
 /**
- * One allow or deny entry (layers.md L3): exactly one subject — an address
+ * One allow or deny entry: exactly one subject — an address
  * or CIDR range (`ip`), a user id (`user`) or its key (`userHash`), an API
  * key id (`apiKey`) or its key (`apiKeyHash`), a country (`country`) or an
  * autonomous system (`asn`) — and the action taken when it matches.
@@ -143,13 +143,13 @@ export interface ListEntry {
  */
 export type PresetSetting = boolean | "enforce";
 
-/** What a verified service call is exempt from (layers.md L2.4). */
+/** What a verified service call is exempt from. */
 export type ServiceExemption =
   "lists" | "bans" | "countedRules" | "globalLimits";
 
 /**
- * A sibling service allowed to call this one under its own identity
- * (layers.md L2.4, control-plane.md §2.1): it presents a token in the
+ * A sibling service allowed to call this one under its own identity:
+ * it presents a token in the
  * service-identity header, and the policy holds only the token's SHA-256.
  */
 export interface ServiceIdentity {
@@ -173,7 +173,7 @@ export interface ServiceIdentity {
   readonly exempt?: readonly ServiceExemption[];
 }
 
-/** Service identities and the headers they use (layers.md L2.4). */
+/** Service identities and the headers they use. */
 export interface ServiceIdentityPolicy {
   /** The header carrying a calling service's token. Default `"x-service-token"`. */
   readonly header?: string;
@@ -188,7 +188,7 @@ export interface ServiceIdentityPolicy {
 }
 
 /**
- * The trust-misconfiguration check (layers.md L2.5): on a public service,
+ * The trust-misconfiguration check: on a public service,
  * warn when most requests resolve to an internal address, or carry
  * forwarding headers that the trust configuration never reads.
  */
@@ -201,7 +201,7 @@ export interface TrustCheckPolicy {
   readonly minRequests?: number;
 }
 
-/** The internal never-block list narrowed to some of its ranges (layers.md L3.1). */
+/** The internal never-block list narrowed to some of its ranges. */
 export interface InternalListPolicy {
   /**
    * The ranges kept: each one of `INTERNAL_RANGES` or inside one. The list
@@ -211,11 +211,11 @@ export interface InternalListPolicy {
 }
 
 /**
- * One part of a limit's or counted rule's key (layers.md L2.3): the client's
+ * One part of a limit's or counted rule's key: the client's
  * address key (`ip`: IPv4 as itself, IPv6 by `keys.ipv6Prefix`), an id from
  * `identify()` (`user`, `session`, `tenant`, `apiKey`), or the route
  * (`route`: the matched route, `"POST /login"`, or the method and path
- * before routing), or a sensitive endpoint's parts (layers.md L11): the
+ * before routing), or a sensitive endpoint's parts: the
  * attempted login identifier (`username`), where a code or link is sent
  * (`destination`) and its prefix (`destinationPrefix`: a phone number's
  * country and area code, an email's domain), all three keyed by their HMAC,
@@ -245,7 +245,7 @@ export type SubjectKeyPart =
 export type LimitAlgorithm = "sliding-window" | "fixed-window" | "gcra";
 
 /**
- * Where a limit counts (topologies.md §3.2): `local`, in this process alone
+ * Where a limit counts: `local`, in this process alone
  * (exact per process; across N processes up to N× the limit); `shared`, in
  * the engine's shared store, one round trip per request (exact across every
  * process sharing it); `hybrid`, in this process and synced to the shared
@@ -255,8 +255,8 @@ export type LimitAlgorithm = "sliding-window" | "fixed-window" | "gcra";
 export type StateMode = "local" | "shared" | "hybrid";
 
 /**
- * What a limit or counted rule does when the shared store fails
- * (topologies.md §6.1): `local` counts in this process at its local share
+ * What a limit or counted rule does when the shared store fails:
+ * `local` counts in this process at its local share
  * (the limit ÷ `state.nodes`, at least 1); `open` lets the request through
  * uncounted and records the failure; `closed` answers `503` with
  * `Retry-After` (limits only).
@@ -264,7 +264,7 @@ export type StateMode = "local" | "shared" | "hybrid";
 export type StoreErrorMode = "local" | "open" | "closed";
 
 /**
- * A rate limit (layers.md L9): at most `limit` requests per `window` for one
+ * A rate limit: at most `limit` requests per `window` for one
  * key, counted by bun-common's throttle foundation. Past it, the request is
  * answered `429` with `Retry-After`; a refused request counts too, and
  * emits the `throttled` event counted rules can count.
@@ -306,20 +306,20 @@ export interface LimitRule {
   readonly mode?: SecurityMode;
   /**
    * Set at a higher scope of the control plane (global or a group): lower
-   * scopes cannot override or disable it (control-plane.md §2.2). The
+   * scopes cannot override or disable it. The
    * engine reads it as data and enforces the rule as written. Default
    * `false`.
    */
   readonly locked?: boolean;
   /**
    * Whether it applies to a verified sibling service exempt from global
-   * limits (layers.md L2.4), keyed on the end user it forwards (a call that
+   * limits, keyed on the end user it forwards (a call that
    * forwards none counts against nobody). Default `false`.
    */
   readonly appliesToServices?: boolean;
   /**
-   * Whether it still counts a request an allow entry let through (layers.md
-   * §0.1). Default `false`. An address-only key never counts an internal
+   * Whether it still counts a request an allow entry let through.
+   * Default `false`. An address-only key never counts an internal
    * client either way.
    */
   readonly evenWhenAllowed?: boolean;
@@ -340,12 +340,12 @@ export interface LimitRule {
   /**
    * Only requests of routes with this profile count (`securityProfile("login")`
    * in `./http`, `@SecurityProfile("login")` in bun-nest): the sensitive
-   * endpoints' limits (layers.md L11). Every route when absent.
+   * endpoints' limits. Every route when absent.
    */
   readonly profile?: string;
   /**
    * Only requests whose API key is on this plan count (`identify()`'s
-   * `apiKeyPlan`): a key's limit from its plan (layers.md L12), with
+   * `apiKeyPlan`): a key's limit from its plan, with
    * `key: "apiKey"` (or `["apiKey", "route"]` per key and route). Every
    * request when absent. Counted in the route stage. WebSocket message
    * limits never count a limit with a plan.
@@ -353,11 +353,11 @@ export interface LimitRule {
   readonly apiKeyPlan?: string;
 }
 
-/** What a tripped counted rule does to its key (layers.md §0.2). */
+/** What a tripped counted rule does to its key. */
 export type CountedRuleAction = "ban" | "challenge" | "ladder";
 
 /**
- * A counted rule (layers.md §0.2, plan D23): `threshold` occurrences of
+ * A counted rule: `threshold` occurrences of
  * `event` within `window` for one key → `action` for `duration`. The count
  * is cleared when it trips, so one burst gives one ban.
  */
@@ -385,7 +385,7 @@ export interface CountedRule {
   /** Only occurrences on these routes count (a limit's route grammar). Every route when absent. */
   readonly routes?: readonly string[];
   /**
-   * What the tripped key gets: a ban (layers.md L4) with this action until
+   * What the tripped key gets: a ban with this action until
    * `duration` ends. `ban` refuses every later request under the key;
    * `challenge` challenges (a `block` without a challenge flow); `ladder` bans
    * for the escalating duration of the policy's `ladder` (`base ×
@@ -400,15 +400,15 @@ export interface CountedRule {
    */
   readonly duration?: Duration | null;
   /**
-   * The offence weight a trip adds to the client address's score (layers.md
-   * §0.2), which the ladder turns into challenges and bans. Default `1`.
+   * The offence weight a trip adds to the client address's score,
+   * which the ladder turns into challenges and bans. Default `1`.
    */
   readonly weight?: number;
   /** The rule's mode: in `dryRun` it counts and records the would-be action. Default `"enforce"`. */
   readonly mode?: SecurityMode;
   /**
    * Set at a higher scope of the control plane (global or a group): lower
-   * scopes cannot override or disable it (control-plane.md §2.2). The
+   * scopes cannot override or disable it. The
    * engine reads it as data and enforces the rule as written. Default
    * `false`.
    */
@@ -416,7 +416,7 @@ export interface CountedRule {
   /**
    * Whether it counts, and its trips refuse, the end user a verified sibling
    * service forwards even when the service is exempt from counted rules and
-   * bans (layers.md L2.4, T-L2-4): a sign-in proxy's end users are counted
+   * bans (T-L2-4): a sign-in proxy's end users are counted
    * and banned, the service itself never (a call forwarding no address
    * counts against nobody). Default `false`.
    */
@@ -442,7 +442,7 @@ export interface CountedRule {
 }
 
 /**
- * The login profile's account defences (layers.md L11.2 to L11.4, L11.8),
+ * The login profile's account defences,
  * on routes marked `login`. Its request limits and counted rules are the
  * `login.*` presets.
  */
@@ -467,7 +467,7 @@ export interface LoginProfilePolicy {
     readonly lockAfter?: number;
     /** How long a soft lock lasts. Default `"15m"`. */
     readonly lockFor?: Duration;
-    /** The longest delay. Default `"2s"` (layers.md §0.1's bound). */
+    /** The longest delay. Default `"2s"`, also the most allowed. */
     readonly maxDelay?: Duration;
   };
   /**
@@ -509,7 +509,7 @@ export interface LoginProfilePolicy {
    */
   readonly riskySuccessAfter?: number | false;
   /**
-   * The device cookie (layers.md L11.4): signed, issued on a success, its
+   * The device cookie: signed, issued on a success, its
    * holder's failures kept apart from everyone else's. `false` for none.
    */
   readonly device?:
@@ -528,7 +528,7 @@ export interface LoginProfilePolicy {
   /** The profile's mode: in `dryRun` delays, challenges and locks are recorded only. Default `"enforce"`. */
   readonly mode?: SecurityMode;
   /**
-   * The global failure-rate rule (layers.md L11.2, "global failure ratio"):
+   * The global failure-rate rule ("global failure ratio"):
    * sign-in failures across every client of a route marked `login`, against
    * the route's own baseline. A spray from a fresh address per attempt trips
    * no per-address or per-username counter; it moves this one. Switched on
@@ -538,7 +538,7 @@ export interface LoginProfilePolicy {
   readonly failureRate?: FailureRatePolicy;
 }
 
-/** Who a tripped failure-rate rule answers (layers.md L11.2). */
+/** Who a tripped failure-rate rule answers. */
 export type FailureRateTarget = "hosting" | "newDevice" | "all";
 
 /** The global failure-rate rule's figures (`profiles.login.failureRate`). */
@@ -566,7 +566,7 @@ export interface FailureRatePolicy {
   readonly respond?: "challenge" | "tag" | "limit";
   /**
    * Which attempts are answered while tripped: from a `hosting`-class
-   * address (IP intelligence, layers.md L5), from a `newDevice` (no valid
+   * address (IP intelligence), from a `newDevice` (no valid
    * device cookie for the username), or `all`. Default `["hosting", "newDevice"]`.
    *
    * A sign-in carrying a valid device cookie for its username is never
@@ -587,17 +587,17 @@ export interface FailureRatePolicy {
   };
 }
 
-/** The sensitive endpoints' settings (layers.md L11). */
+/** The sensitive endpoints' settings. */
 export interface ProfilesPolicy {
   /** The login profile's account defences, or `false` for none. On by default. */
   readonly login?: LoginProfilePolicy | false;
 }
 
-/** What an identifier pattern matches (layers.md L11.7). */
+/** What an identifier pattern matches. */
 export type IdentifierKind = "email" | "phone" | "username" | "domain";
 
 /**
- * An identifier pattern (layers.md L11.7): `*` any run, `?` one character,
+ * An identifier pattern: `*` any run, `?` one character,
  * matched whole and without case, with at least 4 literal characters (`*@*` is
  * refused).
  */
@@ -614,7 +614,7 @@ export interface IdentifierPattern {
   readonly mode?: SecurityMode;
 }
 
-/** Identifier checks where data is created (layers.md L11.7, `security.check()`). */
+/** Identifier checks where data is created (`security.check()`). */
 export interface IdentifierPolicy {
   /** The operator's patterns. */
   readonly patterns?: readonly IdentifierPattern[];
@@ -630,8 +630,8 @@ export interface IdentifierPolicy {
 }
 
 /**
- * How limits and counted rules share state across processes (topologies.md
- * §3.2, §6.1): defaults for every rule, each of which may name its own.
+ * How limits and counted rules share state across processes (the README's
+ * "Shared state across processes"): defaults for every rule, each of which may name its own.
  */
 export interface StatePolicy {
   /** Where limits count by default; see {@link StateMode}. Default `"shared"` with a shared store, `"local"` without. */
@@ -659,7 +659,7 @@ export interface StatePolicy {
 }
 
 /**
- * WebSocket message limits (layers.md L9.5): a token bucket per connection,
+ * WebSocket message limits: a token bucket per connection,
  * and limits per subject across connections. A message over a limit is
  * dropped; a second breach on the connection within {@link breach} closes
  * it with {@link closeCode}. Off unless configured.
@@ -696,7 +696,7 @@ export interface MessagePolicy {
 }
 
 /**
- * Connection limits (layers.md L1): requests in flight per client address,
+ * Connection limits: requests in flight per client address,
  * and in all. Counted only for requests an integration tracks (it calls
  * `complete()` when each one is answered), as `withSecurity` does.
  */
@@ -723,7 +723,7 @@ export interface ConcurrencyPolicy {
   readonly mode?: SecurityMode;
 }
 
-/** How bans answer, and how many are held (layers.md L4). */
+/** How bans answer, and how many are held. */
 export interface BanPolicy {
   /** The `code` of a ban's problem+json body. Default `"banned"`. */
   readonly code?: string;
@@ -740,7 +740,7 @@ export interface BanPolicy {
   readonly mode?: SecurityMode;
 }
 
-/** One step of the ladder (layers.md §0.2): at this score, this action. */
+/** One step of the ladder: at this score, this action. */
 export interface LadderStep {
   /** The score that reaches it: a positive number. */
   readonly score: number;
@@ -754,7 +754,7 @@ export interface LadderStep {
 }
 
 /**
- * The offence score and the escalation ladder (layers.md §0.2, plan D10): a
+ * The offence score and the escalation ladder: a
  * score per client address, raised by offences, decaying exponentially, and
  * steps that turn it into challenges and bans of growing length.
  */
@@ -779,15 +779,14 @@ export interface LadderPolicy {
    * Each event's offence weight, by event name (an engine event, an L8
    * event or an app's `signal()`). Merged over the defaults:
    * `honeypot.hit` 10, `canary.used` 100, `trap.filled` 10,
-   * `shape.refused` 1; any other event 0 (a `429` alone never bans,
-   * layers.md L9.1).
+   * `shape.refused` 1; any other event 0 (a `429` alone never bans).
    */
   readonly weights?: Readonly<Record<string, number>>;
   /** The ladder's mode: in `dryRun` it scores and logs, banning nobody. Default `"enforce"`. */
   readonly mode?: SecurityMode;
 }
 
-/** Per-route request shape (layers.md L6): body limits, media types, opt-outs. */
+/** Per-route request shape: body limits, media types, opt-outs. */
 export interface ShapeRoute {
   /** The routes it applies to, a limit's route grammar. */
   readonly routes: readonly string[];
@@ -800,7 +799,7 @@ export interface ShapeRoute {
 }
 
 /**
- * Request shape (layers.md L6): what a request must look like before it is
+ * Request shape: what a request must look like before it is
  * routed. Sizes are bytes.
  */
 export interface ShapePolicy {
@@ -843,7 +842,7 @@ export interface ShapePolicy {
   readonly mode?: SecurityMode;
 }
 
-/** Honeypot routes (layers.md L8): paths the service never serves. */
+/** Honeypot routes: paths the service never serves. */
 export interface HoneypotPolicy {
   /**
    * The paths, a limit's route grammar. Default `["/wp-login.php", "/.env",
@@ -862,7 +861,7 @@ export interface HoneypotPolicy {
   readonly mode?: SecurityMode;
 }
 
-/** A canary credential (layers.md L8): an id no one uses legitimately. */
+/** A canary credential: an id no one uses legitimately. */
 export interface CanaryPolicy {
   /** The canary's name, reported when it is used (where it was planted: `"backup-2026-q3"`). */
   readonly id: string;
@@ -876,7 +875,7 @@ export interface CanaryPolicy {
   readonly apiKeyHash?: string;
 }
 
-/** Deception (layers.md L8): honeypot routes and canary credentials. */
+/** Deception: honeypot routes and canary credentials. */
 export interface DeceptionPolicy {
   /** Honeypot routes: `true` for the default set, or settings. Off by default. */
   readonly honeypots?: boolean | HoneypotPolicy;
@@ -888,7 +887,7 @@ export interface DeceptionPolicy {
   readonly canaries?: readonly CanaryPolicy[];
 }
 
-/** How request subjects are keyed (layers.md L2.3). */
+/** How request subjects are keyed. */
 export interface KeyPolicy {
   /**
    * The prefix an IPv6 client is keyed by for limits and bans: 48 to 128.
@@ -898,7 +897,7 @@ export interface KeyPolicy {
 }
 
 /**
- * A service's security policy (plan §5, control-plane.md §2). Keys starting
+ * A service's security policy. Keys starting
  * with `$` (`$schema`, `$comment`) are ignored; any other unknown key is
  * refused, so a typo cannot silently switch a defence off.
  */
@@ -939,35 +938,35 @@ export interface SecurityPolicy {
   readonly serviceIdentity?: ServiceIdentityPolicy;
   /** The trust check's settings, or `false` to turn it off. */
   readonly trustCheck?: TrustCheckPolicy | false;
-  /** Connection limits (layers.md L1), or `false` for none. Default `{ perIp: 64 }`. */
+  /** Connection limits, or `false` for none. Default `{ perIp: 64 }`. */
   readonly concurrency?: ConcurrencyPolicy | false;
-  /** Rate limits (layers.md L9), several per route allowed. */
+  /** Rate limits, several per route allowed. */
   readonly limits?: readonly LimitRule[];
-  /** Counted rules (layers.md §0.2). */
+  /** Counted rules. */
   readonly countedRules?: readonly CountedRule[];
-  /** How bans answer and how many are held (layers.md L4). */
+  /** How bans answer and how many are held. */
   readonly bans?: BanPolicy;
-  /** The offence score and its ladder (layers.md §0.2), or `false` for none. On by default. */
+  /** The offence score and its ladder, or `false` for none. On by default. */
   readonly ladder?: LadderPolicy | false;
-  /** Request shape (layers.md L6), or `false` for no checks. On by default. */
+  /** Request shape, or `false` for no checks. On by default. */
   readonly shape?: ShapePolicy | false;
-  /** Honeypots and canaries (layers.md L8). */
+  /** Honeypots and canaries. */
   readonly deception?: DeceptionPolicy;
-  /** Request rules and the managed probe set (layers.md L7). */
+  /** Request rules and the managed probe set. */
   readonly requestRules?: RequestRulesPolicy;
-  /** Shared state's defaults (topologies.md §3.2, §6.1). */
+  /** Shared state's defaults. */
   readonly state?: StatePolicy;
-  /** WebSocket message limits (layers.md L9.5). */
+  /** WebSocket message limits. */
   readonly messages?: MessagePolicy;
-  /** Bot and automation signals (layers.md L10.1): off unless set. */
+  /** Bot and automation signals: off unless set. */
   readonly botSignals?: BotSignalsPolicy;
   /**
-   * The verified-crawler allowance (layers.md L3.2): on by default for
+   * The verified-crawler allowance: on by default for
    * Google, Bing, Apple and DuckDuckGo; `{ mode: "off" }` turns it off.
    */
   readonly crawlers?: CrawlersPolicy;
   /**
-   * The API key anomalies (layers.md L12): `newAsn` and `manyAddresses`.
+   * The API key anomalies: `newAsn` and `manyAddresses`.
    * Off unless named.
    */
   readonly apiKeys?: ApiKeysPolicy;
@@ -978,8 +977,8 @@ export interface SecurityPolicy {
    * counted rule of the policy with a preset's id replaces it. See `PRESETS`.
    */
   readonly presets?: Readonly<Record<string, PresetSetting>>;
-  /** The sensitive endpoints' account defences (layers.md L11). */
+  /** The sensitive endpoints' account defences. */
   readonly profiles?: ProfilesPolicy;
-  /** Identifier patterns, checked by `security.check()` (layers.md L11.7). */
+  /** Identifier patterns, checked by `security.check()`. */
   readonly identifiers?: IdentifierPolicy;
 }

@@ -360,7 +360,7 @@ class ValidateMessageInterceptor implements NestInterceptor {
 
 /**
  * Checks a `@SubscribeMessage` handler's payload against `schema` and its
- * return against `options.ack` (NTR §7):
+ * return against `options.ack`:
  *
  * - A bad payload throws a `StandardValidationException` (400, value-free
  *   issues): `ValidationExceptionFilter` emits it as the gateway's

@@ -1,5 +1,5 @@
 /**
- * Attack simulators (plan §11.2): the traffic of the attacks bun-security
+ * Attack simulators: the traffic of the attacks bun-security
  * defends against, as plain request lists, and a runner that sends them to
  * an app and reports what happened. Apps use them to test their own
  * policies; the package's own suites use them for the named T-cases.

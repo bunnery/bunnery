@@ -1,6 +1,5 @@
 /**
- * The `text/event-stream` wire format, written (bun-native-routes plan
- * §16.5): the HTML standard's "Server-sent events" event stream format.
+ * The `text/event-stream` wire format, written: the HTML standard's "Server-sent events" event stream format.
  *
  * - One `data:` line per line of the payload, split on CRLF, CR or LF (all
  *   three end a line for a parser). A string is sent as it is; anything else

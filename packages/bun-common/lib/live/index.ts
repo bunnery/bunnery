@@ -1,5 +1,5 @@
 /**
- * `@kingsleyweb/bun-common/live` (typed-client plan `websocket.md` §9, PR-W4):
+ * `@kingsleyweb/bun-common/live`:
  * live invalidation over one typed channel. {@link liveContract} is the
  * browser-safe half (also reachable alone, for a browser bundle, as
  * `@kingsleyweb/bun-common/lib/live/contract`); {@link liveInvalidation},

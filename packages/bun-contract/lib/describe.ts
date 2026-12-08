@@ -1,7 +1,7 @@
 /**
  * Reading a contract back: the rows an OpenAPI or AsyncAPI generator, a
- * route model or a typed client walks (plan §4.1.5), and the merge of
- * layered contracts (plan Q-C11).
+ * route model or a typed client walks, and the merge of
+ * layered contracts.
  */
 import type { ContractLogger, ContractLoggerLike } from "./logger";
 import type {
@@ -40,7 +40,7 @@ export interface ContractEntry {
   key?: string;
   /**
    * The variant the row belongs to, on a key declared as several whole
-   * variants (HTTP's `variants()`, plan §4.4.6, Q-H21): the rows of one
+   * variants (HTTP's `variants()`): the rows of one
    * variant share its key and part names with the other variants', so a
    * generator that ignores this field sees two `application/json` rows for
    * one status. Absent on a key with no variants.
@@ -50,9 +50,9 @@ export interface ContractEntry {
   part: string;
   /** The declared media type, on a media-typed part. */
   mediaType?: string;
-  /** What kind of value the row is (plan §4.12 M4); `"value"` unless a response helper said otherwise. */
+  /** What kind of value the row is; `"value"` unless a response helper said otherwise. */
   kind: ContractKind;
-  /** How the part travels on the wire (plan §4.12 m3), from the transport's declaration. */
+  /** How the part travels on the wire, from the transport's declaration. */
   encoding: ContractEncoding;
   /** The layer the row came from, after `mergeContracts`; absent on an unmerged contract. */
   origin?: string;
@@ -62,12 +62,12 @@ export interface ContractEntry {
   vendor?: string;
   /**
    * `true` on a row the framework declared rather than the app: a
-   * validator's own failure status under `onFailure: "respond"` (plan §4.12
-   * m5). Absent otherwise.
+   * validator's own failure status under `onFailure: "respond"`.
+   * Absent otherwise.
    */
   implicit?: true;
   /**
-   * The rows a body of kind `"sse"` expands into (plan §4.12 M4): one per
+   * The rows a body of kind `"sse"` expands into: one per
    * declared event and part, keyed by `event` (`keyName: "event"`, `key` the
    * event's name, parts `data` and `id`), exactly as an SSE writer's
    * contract describes them. Absent on every other row.
@@ -78,13 +78,13 @@ export interface ContractEntry {
 /**
  * A contract flattened for generators: what the transport is, which sides
  * and keys it declares (even a key with no parts, `202: {}`, so "nothing
- * declared" and "declared empty" differ, plan §4.12 B1), and one row per
+ * declared" and "declared empty" differ), and one row per
  * `(side, key, variant, part, mediaType)`: `describeContract`'s return type.
  */
 export interface ContractDescription {
   /** The transport's name. */
   transport: string;
-  /** What the wire does to values, for client types to apply (plan Q-C5). */
+  /** What the wire does to values, for client types to apply. */
   wire: ContractWire;
   /** The contract's documentation metadata. */
   meta: ContractMeta;
@@ -104,7 +104,7 @@ export interface ContractDescription {
       /** The declared keys in canonical order, on a keyed side. */
       keys?: string[];
       /**
-       * Each key declared as variants (HTTP's `variants()`, plan §4.4.6),
+       * Each key declared as variants (HTTP's `variants()`),
        * by key; absent when none is. A `when` is a function and is never
        * described: `conditional` and `descriptions` are what documents get.
        */
@@ -135,8 +135,8 @@ export interface ContractDescription {
     };
   };
   /**
-   * The rows. Treat them as unordered; they are emitted in a canonical order
-   * (plan §4.12 m1): inbound then outbound; numeric keys ascending, then
+   * The rows. Treat them as unordered; they are emitted in a canonical order:
+   * inbound then outbound; numeric keys ascending, then
    * other keys in code-unit order; parts as the transport lists them; media
    * types in code-unit order.
    */
@@ -391,8 +391,8 @@ function jsonDocs(decl: PartDecl): Map<string, string | undefined> {
 }
 
 /**
- * Merges the contracts of nested layers into the one that applies (plan
- * Q-C11, §4.12 M3). `layers` run **outermost first** (an adapter, then a
+ * Merges the contracts of nested layers into the one that applies.
+ * `layers` run **outermost first** (an adapter, then a
  * router, then a route), all for one transport. Per side, key and part:
  *
  * - **inbound**, the outermost layer declaring the part is the wire schema
@@ -403,9 +403,9 @@ function jsonDocs(decl: PartDecl): Map<string, string | undefined> {
  * - a checking schema wins over a `documented()` one wherever they sit, with
  *   a warning when the two JSON Schemas disagree (or cannot be compared);
  * - a part the app declares wins over one the framework declared on its own
- *   (an `implicit` row, plan §4.12 m5) wherever they sit, with no warning;
- * - a key some layer declares as variants (HTTP's `variants()`, plan
- *   Q-H22) is replaced **whole** by the winning layer's declaration of that
+ *   (an `implicit` row) wherever they sit, with no warning;
+ * - a key some layer declares as variants (HTTP's `variants()`)
+ *   is replaced **whole** by the winning layer's declaration of that
  *   key, never merged per part.
  *
  * Every part of the result records the origin it came from, which

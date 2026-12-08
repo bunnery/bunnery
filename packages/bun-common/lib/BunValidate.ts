@@ -365,7 +365,7 @@ export interface BunValidateOptions<
    */
   formatError?: (error: ValidationError, req: BunRequest) => JsonValue;
   /**
-   * The route's responses, by status (plan §4.4.1): each a Standard Schema
+   * The route's responses, by status: each a Standard Schema
    * (a JSON body), `null` (no body), or `{ headers, cookies, content }`,
    * `content` keyed by media type (`"text/*"` and `"*\/*"` match as
    * fallbacks, the most specific key winning). A status not listed is a
@@ -381,7 +381,7 @@ export interface BunValidateOptions<
   /**
    * Runtime response checks for {@link responses}: `"off"` checks nothing
    * and installs nothing (unless a status is declared with `variants()`:
-   * then only `res.variant()`'s adjust runs, plan Q-H29); `"warn"` sends
+   * then only `res.variant()`'s adjust runs); `"warn"` sends
    * the response and logs each
    * mismatch once (no value from it); `"error"` refuses a mismatching
    * response before anything is sent, handing a `ResponseValidationError`
@@ -397,7 +397,7 @@ export interface BunValidateOptions<
    */
   responseValidation?: ResponseValidationMode;
   /**
-   * What a passing buffered JSON body is sent as (V13): `"parsed"` sends the
+   * What a passing buffered JSON body is sent as: `"parsed"` sends the
    * schema's **output** — unknown keys the vendor strips, defaults and
    * transforms applied — for every response, not only those `.variant()`
    * names. `"as-sent"` (the default) sends the handler's value. Only a
@@ -413,7 +413,7 @@ export interface BunValidateOptions<
    * `"generic"` replaces every issue's message with `Invalid value` (plus the
    * vendor's issue code when it has one), rather than the default scrub,
    * which withholds only a message found to quote a received value. The
-   * contract guards' option of the same name (plan Q-C3). Applies to every
+   * contract guards' option of the same name. Applies to every
    * issue a schema of this validator reports: the `ValidationError` (so the
    * `"respond"` body, `formatError`'s argument and the `"throw"` and
    * `"next"` errors), and the `responses` checks' `ResponseValidationError`
@@ -425,8 +425,8 @@ export interface BunValidateOptions<
   /**
    * Empties every issue's `path` (`""`), for schemas keyed by user data (an
    * e-mail-keyed record, an unknown key's name), since a path names keys
-   * the sender chose. The contract guards' option of the same name (plan
-   * Q-C2), on the same issues as {@link messages}. An `sse()` event's issues
+   * the sender chose. The contract guards' option of the same name,
+   * on the same issues as {@link messages}. An `sse()` event's issues
    * keep their `<event>.data` prefix, a declared name. Default `false`; a
    * value that is not a boolean throws a `TypeError` here.
    */
@@ -675,7 +675,7 @@ export function toStandardSchema<TInput, TOutput>(
  * Verified against zod 4, yup 1.7, valibot 1 and arktype 2, each passed in
  * directly; a library without `~standard` (superstruct 2) is wrapped with
  * {@link toStandardSchema}, and a class-validator DTO class is accepted
- * directly once `useClassDtos` has injected the libraries (AD (b2) — see
+ * directly once `useClassDtos` has injected the libraries (see
  * `lib/classDto.ts`).
  *
  * The produced middleware is an ordinary router handler, so it works on
@@ -1127,7 +1127,7 @@ export class BunValidate<
   /**
    * Shorthand for `new BunValidate(options).middleware()`, which also records
    * a literal `responseOutput` in the result's type (the receiver view of
-   * `RoutesOf`, typed-client plan §8.5).
+   * `RoutesOf`).
    */
   public static middleware<
     S extends ValidationSchemas,
@@ -1152,7 +1152,7 @@ export class BunValidate<
 }
 
 /**
- * What a validator's `__schemas` phantom carries (typed-client plan §8.5):
+ * What a validator's `__schemas` phantom carries:
  * the schemas it was given, its declared responses and its own
  * `responseOutput`, so `RoutesOf` can derive the **sender's** view (each
  * part's wire input) beside the handler's parsed view in `__shape`.
@@ -1184,7 +1184,7 @@ export interface ValidatorMiddleware<TShape> extends RouterHandler {
 
 /**
  * What `validate()` returns: a {@link ValidatorMiddleware} that also carries
- * its schemas in a `__schemas` phantom (typed-client plan §8.5), which
+ * its schemas in a `__schemas` phantom, which
  * `RoutesOf` reads for the sender's and receiver's views. An intersection
  * rather than a member of `ValidatorMiddleware`, so the verb overloads'
  * validator slot — typed `ValidatorMiddleware<TShape>` — is unchanged: an

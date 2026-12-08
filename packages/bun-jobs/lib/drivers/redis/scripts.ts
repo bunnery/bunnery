@@ -3458,7 +3458,7 @@ return removed
  * driver knows the bucket's width when it flushes, so the expiry is an
  * argument and this text is the same for every configuration. Retention only
  * has to reach the script text where the script computes the expiry itself,
- * which is exactly the case the design calls out (§9.10).
+ * which is exactly the case the design calls out.
  */
 export const METRIC_COUNT = `
 for i = 2, #ARGV, 2 do
@@ -3626,7 +3626,7 @@ export interface RenderedScripts {
 /**
  * Renders the configuration-dependent scripts for one driver instance.
  *
- * **§9.10, and the reason this function exists at all.** These five embed the
+ * **Why this function exists at all.** These five embed the
  * retention in a `PEXPIREAT`, so a configurable retention changes their *text*
  * and with it their SHA. Rendered once per module and cached by name, a second
  * driver with a different retention would be served the first one's script and

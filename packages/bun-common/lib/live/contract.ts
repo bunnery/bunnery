@@ -1,6 +1,5 @@
 /**
- * The live channel's contract (typed-client plan `websocket.md` §9, TC D15,
- * PR-W4): the browser-safe half of live invalidation. A client subscribes to
+ * The live channel's contract: the browser-safe half of live invalidation. A client subscribes to
  * cache tags and is told when one is invalidated, so it refetches the queries
  * filed under it; the server half is `./server.ts` (`liveInvalidation`,
  * `publishTags`).
@@ -253,7 +252,7 @@ const Invalidate = liveSchema<LiveInvalidate>(
 );
 
 /**
- * The live channel's contract (`websocket.md` §9): a `channelContract()`,
+ * The live channel's contract: a `channelContract()`,
  * so `defineChannel(liveContract)` serves it and a browser client can type a
  * `channel(api, liveContract)` from it. Served by `liveInvalidation()` at
  * `/__live`, with its SSE fallback at `/__live/sse`.

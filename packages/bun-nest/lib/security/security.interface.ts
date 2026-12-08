@@ -30,14 +30,14 @@ export type SecuritySource =
 /** What the module does around the engine, beside where the engine comes from. */
 export interface SecurityModuleSettings extends RefusalOptions {
   /**
-   * The security headers (layers.md L13.1) on every answer the request's
+   * The security headers on every answer the request's
    * handlers produce (a route's, Nest's not-found and exception answers):
    * their options, or `false` for none. Default on, with
    * `securityHeaders()`'s defaults.
    */
   readonly headers?: SecurityHeadersOptions | false;
   /**
-   * The CSRF check (layers.md L13.2), run by `SecurityGuard` once the route
+   * The CSRF check, run by `SecurityGuard` once the route
    * stage admits the request: its options, a guard from `csrf()`, or
    * `false` for none. Default on, with `csrf()`'s defaults (Fetch Metadata
    * and `Origin`, for requests carrying cookies).
@@ -45,13 +45,13 @@ export interface SecurityModuleSettings extends RefusalOptions {
   readonly csrf?: CsrfOptions | CsrfGuard | false;
   /**
    * Replace a `5xx` answer whose buffered body carries a stack trace with a
-   * bare problem+json (layers.md L13.3): `"production"` while `NODE_ENV` is
+   * bare problem+json: `"production"` while `NODE_ENV` is
    * `production`, `"always"`, or `false`. Default `"production"`.
    */
   readonly scrub?: ScrubMode | false;
   /**
-   * Run the boot self-test when the application bootstraps (plan §3.3,
-   * D25): one marked request through the adapter, which the early stage
+   * Run the boot self-test when the application bootstraps:
+   * one marked request through the adapter, which the early stage
    * and the head middleware must see, and a check that `SecurityGuard` is
    * installed. Default `true`.
    */

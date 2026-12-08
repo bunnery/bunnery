@@ -1,5 +1,5 @@
 /**
- * The live hub (ui.md §6, PR-CP5): what the management UI's live views are
+ * The live hub: what the management UI's live views are
  * sent, over a WebSocket channel or SSE, in bounded memory.
  *
  * - **Topics**: `overview:<scope>` (a second's request counts, as deltas),
@@ -73,7 +73,7 @@ interface RingMessage {
   readonly seq: number;
   /** When it was published. */
   readonly at: number;
-  /** Its topic kind; `banChanged` is the unscoped stream's alone (CP2's `ban.changed`). */
+  /** Its topic kind; `banChanged` is the unscoped stream's alone (its `ban.changed`). */
   readonly kind: "events" | "bans" | "policy" | "approvals" | "banChanged";
   /** The scope it concerns: a service's for an event. */
   readonly scope: string;
@@ -267,7 +267,7 @@ export class LiveHub {
 
   /**
    * After a batch from `service` is stored: its events to the feed (without
-   * their request samples), its `requests` counters to the overview. PR-CP4's
+   * their request samples), its `requests` counters to the overview.
    * `/agent/events` calls it.
    */
   publishBatch(
@@ -488,7 +488,7 @@ export class LiveSession {
   }
 
   /**
-   * CP2's unscoped stream (`GET /live` without topics): every policy and
+   * The unscoped stream (`GET /live` without topics): every policy and
    * approval event whose own scope the operator may read under
    * `policy:read`, checked per message.
    */

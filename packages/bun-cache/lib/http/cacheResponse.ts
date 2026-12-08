@@ -1,16 +1,16 @@
 /**
- * `cacheResponse(cache, options)` (plan §9.1–§9.3, §9.5): a response
+ * `cacheResponse(cache, options)`: a response
  * cache for bun-common's `BunRouter`, and so for both HTTP adapters.
  *
  * A hit answers from the cache and does not call `next()`. A miss hands on
  * and captures what the handler produced with a response transform
- * registered first (§9.7), storing it when RFC 9111 §3 allows. Identical
+ * registered first, storing it when RFC 9111 §3 allows. Identical
  * misses are coalesced through the core's single-flight (`getOrSet`), which
- * also gives the write its tag fence (§3.6): an invalidation that lands
+ * also gives the write its tag fence: an invalidation that lands
  * while the handler runs drops the write rather than resurrecting the old
  * response.
  *
- * Past its freshness, an entry is served stale (§9.4) inside the windows the
+ * Past its freshness, an entry is served stale inside the windows the
  * route or the response gave (RFC 5861): inside stale-while-revalidate it is
  * answered `STALE` at once while one background replay of the request,
  * through the router's socket-free `fetch()`, refreshes it; inside
@@ -110,13 +110,13 @@ function track(set: Set<string>, key: string): void {
 }
 
 /**
- * The `X-Cache` values (plan §21): `HIT` fresh from the cache; `MISS` run
+ * The `X-Cache` values: `HIT` fresh from the cache; `MISS` run
  * and stored; `STALE` past its freshness, inside a stale window; `BYPASS`
  * not looked up; `UNCACHEABLE` run and not stored.
  */
 export type CacheStatus = "HIT" | "MISS" | "STALE" | "BYPASS" | "UNCACHEABLE";
 
-/** `cacheResponse()`'s options (plan §9.1). Durations are in ms. */
+/** `cacheResponse()`'s options. Durations are in ms. */
 export interface CacheResponseOptions {
   /**
    * How long a stored response stays fresh: a number of **ms**, which
@@ -195,7 +195,7 @@ export interface CacheResponseOptions {
    */
   invalidateOnUnsafe?: boolean;
   /**
-   * Whether identical misses share one handler run (§9.5): the first runs
+   * Whether identical misses share one handler run: the first runs
    * it, the rest wait for its stored entry. `wait` caps that wait, in ms
    * (default 10 s); after it a follower runs the handler itself. A leader
    * whose answer bypasses the response transforms (an unhandled error, the
@@ -274,7 +274,7 @@ export interface CacheResponseOptions {
         buffer: number;
       };
   /**
-   * Sends each answer's cache tags to a CDN in front (plan §9.3), in the
+   * Sends each answer's cache tags to a CDN in front, in the
    * header that CDN purges by: `"Surrogate-Key"` (Fastly: space-separated,
    * case sensitive) or `"Cache-Tag"` (Cloudflare: comma-separated, case
    * insensitive). The tags are the entry's — the path's own
@@ -304,8 +304,8 @@ export interface CacheResponseOptions {
  *
  * Put it **before** `validate()`: between `validate()` and the handler it
  * takes the validator's typed slot, and the handler's validated `req.query`
- * and `req.body` fall back to the untyped defaults. The plan's slot brand
- * (`__shape?: never`, §9.6) is not applied: with bun-common's verb
+ * and `req.body` fall back to the untyped defaults. A slot brand
+ * (`__shape?: never`) is not applied: with bun-common's verb
  * overloads it also makes `res` and `req.query` unusable in the ordinary
  * `router.get(path, pages, handler)` (see `__tests__/http.type-test.ts`).
  */
@@ -506,7 +506,7 @@ function duration(name: string, value: number): number {
 }
 
 /**
- * A response cache for a `BunRouter` route or subtree (plan §9.1):
+ * A response cache for a `BunRouter` route or subtree:
  *
  * ```ts
  * import { cacheResponse, addCacheTags } from "@kingsleyweb/bun-cache/http";

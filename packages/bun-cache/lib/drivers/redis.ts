@@ -1,5 +1,5 @@
 /**
- * The Redis driver (plan §7.7), over Bun's built-in `RedisClient`.
+ * The Redis driver, over Bun's built-in `RedisClient`.
  *
  * **Keys** (`<p>` is the prefix, `bun-cache` by default; `<ns>` the namespace
  * through `encodeSegment`, so a namespace never contains `}` or `:` and
@@ -37,8 +37,8 @@
  * - **Expiry is native** (`PEXPIREAT`), so the core's sweeper never has
  *   entries to reclaim. `sweep` only prunes what carries no TTL: tag-set
  *   members whose entry is gone, empty tag sets, and lapsed stamps.
- * - **Tag sets and stamps have no Redis TTL**, a departure from §7.7. Under
- *   the `volatile-lru` policy the plan recommends for a memory cap, a TTL'd
+ * - **Tag sets and stamps have no Redis TTL**, unlike entries. Under
+ *   the `volatile-lru` policy the README recommends for a memory cap, a TTL'd
  *   tag set or stamp could be evicted while its entries live on, and then an
  *   invalidation would miss them (a tag set) or a stale load would pass the
  *   fence (a stamp). Without a TTL, `volatile-*` never evicts them.
@@ -81,7 +81,7 @@ import type { ConnectionInput } from "./sql-connection";
 import { resolveConnectionUrl } from "./sql-connection";
 import { NETWORK_DEFAULT_TIMEOUT } from "./defaults";
 
-/** The default key prefix (§7, §21). */
+/** The default key prefix. */
 export const DEFAULT_REDIS_PREFIX = "bun-cache";
 
 /**
@@ -124,7 +124,7 @@ const CLUSTER_ISSUE = "https://github.com/oven-sh/bun/issues/22947";
 export interface RedisDriverOptions extends ConnectionInput {
   /**
    * An already-open `RedisClient` to run on instead of building one. Never
-   * closed by the driver (§6.1), and its connection options are its own:
+   * closed by the driver, and its connection options are its own:
    * `firstConnectTimeout`, `connectionTimeout`, `maxRetries` and
    * `autoReconnect` do not apply to it. The bus subscribes on a `duplicate()`
    * of it, which the driver closes. `url`/`connection` are then ignored.
@@ -820,7 +820,7 @@ const DECODER = new TextDecoder();
 export class RedisCacheDriver implements CacheDriver {
   /** `"redis"`. */
   readonly name = "redis";
-  /** Everything atomic, native expiry, a pushed bus (§7.10). */
+  /** Everything atomic, native expiry, a pushed bus. */
   readonly capabilities: CacheDriverCapabilities = {
     multiProcess: true,
     ttl: "native",
@@ -1753,7 +1753,7 @@ export class RedisCacheDriver implements CacheDriver {
   }
 }
 
-/** A Redis driver (§7.7) over Bun's `RedisClient`. See {@link RedisCacheDriver} and {@link RedisDriverOptions}. */
+/** A Redis driver over Bun's `RedisClient`. See {@link RedisCacheDriver} and {@link RedisDriverOptions}. */
 export function redisDriver(options: RedisDriverOptions): CacheDriver {
   return new RedisCacheDriver(options);
 }

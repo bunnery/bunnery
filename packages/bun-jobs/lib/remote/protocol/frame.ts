@@ -1,5 +1,5 @@
 /**
- * The text frame (`remote-transports.md` §4.3.1, §4.4.1): one message on a
+ * The text frame: one message on a
  * text transport (`http-stream`, `sse`, `ws`), with the fields that
  * authenticate and sequence it.
  *
@@ -546,7 +546,7 @@ export type AdmitHelloResult =
     };
 
 /**
- * The handshake's replay rule (§4.4.1), for a `hello` whose frame already
+ * The handshake's replay rule, for a `hello` whose frame already
  * verified: its `t` (Unix seconds) within the window of this clock in either
  * direction, then its `nonce` not seen within the window. The nonce is what
  * is remembered, so a nonce is single-use whatever else the `hello` says.

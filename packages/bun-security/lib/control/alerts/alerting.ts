@@ -1,7 +1,7 @@
 /**
- * Alerting (README §9.3, PR-CP6): the rules in the store evaluated every
+ * Alerting: the rules in the store evaluated every
  * minute over the store's counters, bans and heartbeats; the control
- * plane's own alerts (CP3's, CP4's) routed to the channels that receive
+ * plane's own alerts (the audit log's, the agents') routed to the channels that receive
  * them; every message rate-limited per channel, held-back alerts sent as
  * digests, and deliveries queued with retries and dead letters.
  *

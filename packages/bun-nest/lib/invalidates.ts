@@ -1,6 +1,5 @@
 /**
- * `@Invalidates` (typed-client plan `nest-typed-routes.md` §4.3, N-D8,
- * PR-N4): when a controller route's handler succeeds, the tags its call
+ * `@Invalidates`: when a controller route's handler succeeds, the tags its call
  * invalidates are published to the live channel (bun-common's
  * `publishTags()`, `@kingsleyweb/bun-common/live`), so every client
  * observing a query filed under one of them refetches it (bun-client's

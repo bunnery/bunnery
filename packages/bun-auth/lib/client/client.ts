@@ -1,6 +1,6 @@
 /**
  * `createAuthClient`: bun-client's `createClient` over a route map generated
- * from the app's own better-auth instance (plan §7).
+ * from the app's own better-auth instance.
  *
  * Browser-safe: it loads `@kingsleyweb/bun-client` and nothing else at run
  * time, and nothing here runs at load. `__tests__/client/entry.test.ts`
@@ -22,7 +22,7 @@ import { createClient } from "@kingsleyweb/bun-client";
  * `"GET /get-session"`, which every instance serves: a map generated from
  * another API is refused at compile time.
  *
- * bun-auth ships no map of its own (plan Q13): the routes are the app's
+ * bun-auth ships no map of its own: the routes are the app's
  * plugin set's, so the app generates its map from its own `auth`.
  */
 export type AuthRoutes<R = Record<string, RouteEntry>> = RouteMap<R> & {

@@ -1,5 +1,5 @@
 /**
- * The actions' order (layers.md §0.1): when several rules hit, the engine
+ * The actions' order: when several rules hit, the engine
  * applies the most severe and records every hit.
  */
 import type { SecurityAction } from "../policy/types";

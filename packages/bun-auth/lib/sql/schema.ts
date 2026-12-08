@@ -1,5 +1,5 @@
 /**
- * better-auth's tables as bun-sql definitions (`docs/plans/bun-auth/sql-adapter.md`).
+ * better-auth's tables as bun-sql definitions.
  *
  * `getAuthTables(options)` describes every table better-auth and its plugins
  * use as data; {@link buildAuthSchema} turns that into one {@link AuthTable}
@@ -9,7 +9,7 @@
  * creates and the one its sync expects can never disagree (bun-sql's
  * baseline: a schema the adapter just created reports no change).
  *
- * Column types, per engine (measured in the sub-plan's evidence, E16):
+ * Column types, per engine (each measured against the real engines):
  *
  * | better-auth type | Postgres | MySQL, MariaDB | SQLite |
  * |---|---|---|---|

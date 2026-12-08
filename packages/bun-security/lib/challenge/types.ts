@@ -1,5 +1,5 @@
 /**
- * Challenges (layers.md L10.2): a provider-neutral interface. A provider
+ * Challenges: a provider-neutral interface. A provider
  * issues what the client must solve and verifies the answer on the server;
  * it never trusts the client alone.
  */
@@ -55,7 +55,7 @@ export interface ChallengeVerdict {
 }
 
 /**
- * A challenge provider (layers.md L10.2): issues what the client must
+ * A challenge provider: issues what the client must
  * solve, and verifies the answer it posts back.
  */
 export interface ChallengeProvider {

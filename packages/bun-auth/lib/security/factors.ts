@@ -1,5 +1,5 @@
 /**
- * `sessionFactors()` (plan §8.2, evidence E18): a better-auth plugin, added
+ * `sessionFactors()`: a better-auth plugin, added
  * to the app's own `plugins`, that records on each new session the factors
  * the request creating it proved, as the session field `authFactors`.
  * better-auth 1.7 records none itself (E17), so `sessionStepUp`'s `factors`

@@ -1,5 +1,5 @@
 /**
- * The management API's wire types (control-plane.md §2, §4): what each
+ * The management API's wire types: what each
  * route takes and answers, browser-safe and import-free, for the UI and
  * any typed client. The server's schemas are checked against them.
  */
@@ -13,12 +13,11 @@ import type {
 import type { SecurityEventViewDto } from "./live";
 
 /**
- * A policy's scope: `global`, `group:<id>` or `service:<id>`
- * (control-plane.md §2.2).
+ * A policy's scope: `global`, `group:<id>` or `service:<id>`.
  */
 export type PolicyScopeId = string;
 
-/** A page of a list (ui.md §5): keyset, with an opaque cursor bound to its walk. */
+/** A page of a list: keyset, with an opaque cursor bound to its walk. */
 export interface PageDto<T> {
   /** The items, in order. */
   readonly items: readonly T[];
@@ -55,7 +54,7 @@ export interface ProblemDto {
   readonly attemptsLeft?: number;
 }
 
-/** A service (control-plane.md §2.1). */
+/** A service. */
 export interface ServiceDto {
   /** Its id: letters, digits, `_`, `.` and `-`. */
   readonly id: string;
@@ -67,11 +66,11 @@ export interface ServiceDto {
   readonly environment: string;
   /** The hosts it answers on. */
   readonly hosts: readonly string[];
-  /** Its topology (topologies.md): `a`, `b` or `c`. */
+  /** Its topology: `a`, `b` or `c`. */
   readonly topology: "a" | "b" | "c";
   /** Free-form labels. */
   readonly labels: Readonly<Record<string, string>>;
-  /** Whether every change to its policy needs a step-up (control-plane.md §5.3). */
+  /** Whether every change to its policy needs a step-up. */
   readonly requireStepUp: boolean;
   /** Its revision, for the next write. */
   readonly revision: number;
@@ -101,7 +100,7 @@ export interface ServiceInput {
   readonly revision?: number;
 }
 
-/** A group of services (control-plane.md §2.1). */
+/** A group of services. */
 export interface GroupDto {
   /** Its id. */
   readonly id: string;
@@ -131,7 +130,7 @@ export interface GroupInput {
   readonly revision?: number;
 }
 
-/** A sibling service's identity (layers.md L2.4): who may call with a token. */
+/** A sibling service's identity: who may call with a token. */
 export interface ServiceIdentityDto {
   /** The calling service's id (`billing-api`). */
   readonly id: string;
@@ -272,7 +271,7 @@ export interface PublishInput {
   readonly message?: string;
   /** The scope's name, typed, confirming a dangerous change when approvals are off. */
   readonly confirm?: string;
-  /** Publish at once and open a mandatory review (control-plane.md §5.4). */
+  /** Publish at once and open a mandatory review. */
   readonly emergency?: boolean;
 }
 
@@ -313,7 +312,7 @@ export interface GroupEffectivePolicyDto {
   readonly origins: Readonly<Record<string, PolicyScopeId>>;
   /**
    * Each locked item's path (as in {@link origins}) → the scope that locked
-   * it (PR-AN2). A scope below that one cannot override or disable it; the
+   * it. A scope below that one cannot override or disable it; the
    * locking scope itself still can.
    */
   readonly locked: Readonly<Record<string, PolicyScopeId>>;
@@ -330,13 +329,13 @@ export interface EffectivePolicyDto {
   readonly origins: Readonly<Record<string, PolicyScopeId>>;
   /**
    * Each locked item's path (as in {@link origins}) → the scope that locked
-   * it (PR-AN2). A scope below that one cannot override or disable it; the
+   * it. A scope below that one cannot override or disable it; the
    * locking scope itself still can.
    */
   readonly locked: Readonly<Record<string, PolicyScopeId>>;
 }
 
-/** An approval (control-plane.md §5.4): a change waiting for a second operator. */
+/** An approval: a change waiting for a second operator. */
 export interface ApprovalDto {
   /** Its id. */
   readonly id: string;
@@ -393,7 +392,7 @@ export interface ApprovalDecisionInput {
   readonly reason?: string;
 }
 
-/** A role bound to an operator on a scope (control-plane.md §5.2). */
+/** A role bound to an operator on a scope. */
 export interface RoleBindingDto {
   /** Its id. */
   readonly id: string;
@@ -455,7 +454,7 @@ export interface SecurityApiMetaDto {
   readonly csrfHeader: string | null;
   /** How destructive changes are guarded. */
   readonly stepUp: "hook" | "approvals" | "none";
-  /** `off` or `two-person` (control-plane.md §5.4). */
+  /** `off` or `two-person`. */
   readonly approvals: "off" | "two-person";
   /** The bundle signing key in use (its id), for agents' configuration. */
   readonly signingKeyId: string;
@@ -489,7 +488,7 @@ export interface SecurityLiveEventDto {
   readonly at: number;
 }
 
-/** Who an audit entry names (control-plane.md §6.1). */
+/** Who an audit entry names. */
 export interface AuditActorDto {
   /** The operator's id, `break-glass`, an agent's id, or `system` (a host's own call, a purge). */
   readonly id: string;
@@ -514,7 +513,7 @@ export interface AuditTargetDto {
 }
 
 /**
- * One audit entry (control-plane.md §6.1). A change is two: an `intent`
+ * One audit entry. A change is two: an `intent`
  * appended before it, and a `done` naming the intent after it; an `event`
  * (a break-glass login, an export, a purge) stands alone.
  */
@@ -612,7 +611,7 @@ export interface AuditVerifyDto {
   }[];
 }
 
-/** An alert raised through `onAlert` (until PR-CP6 routes them to channels). */
+/** An alert raised through `onAlert`. */
 export interface SecurityAlertDto {
   /** Which. */
   readonly kind: SecurityAlertKind;
@@ -644,11 +643,11 @@ export interface BreakGlassSessionDto {
   readonly header: string;
 }
 
-/** An agent's state, as the control plane computes it (PR-CP4). */
+/** An agent's state, as the control plane computes it. */
 export type AgentStatus =
   "never-seen" | "ok" | "late" | "offline" | "signature-failing" | "revoked";
 
-/** An agent (control-plane.md §7): its key's record and its health. Never its secret. */
+/** An agent: its key's record and its health. Never its secret. */
 export interface AgentDto {
   /** Its id, sent in `x-bun-security-agent`. */
   readonly id: string;
@@ -680,7 +679,7 @@ export interface AgentDto {
     readonly banCount: number;
     readonly health: "ok" | "signature-failing";
     readonly lastError?: string;
-    /** The engine's IP feeds (PR-AN): size, last refresh, last attempt, last failure; at most 32. */
+    /** The engine's IP feeds: size, last refresh, last attempt, last failure; at most 32. */
     readonly intel?: {
       readonly feeds: readonly {
         readonly id: string;
@@ -691,7 +690,7 @@ export interface AgentDto {
       }[];
     };
     /**
-     * The engine's crawler conflicts (layers.md L3.2, PR-AN2): each an
+     * The engine's crawler conflicts: each an
      * allowed crawler, the refusing list entry (its key, as the effective
      * policy's `lists[id=<key>]` names it) or manual ban (its id) covering
      * its published ranges, and one range covered; at most 32, and how many
@@ -706,7 +705,7 @@ export interface AgentDto {
       }[];
       readonly total: number;
     };
-    /** The engine's warnings in force (PR-CP6): kind, since, share; at most 16. */
+    /** The engine's warnings in force: kind, since, share; at most 16. */
     readonly warnings?: readonly {
       readonly kind: string;
       readonly since: number;
@@ -737,7 +736,7 @@ export interface AgentSecretDto {
   readonly secret: string;
 }
 
-/** A ban (storage.md §3.1), as the API answers it. */
+/** A ban, as the API answers it. */
 export interface BanDto {
   /** Its id. */
   readonly id: string;

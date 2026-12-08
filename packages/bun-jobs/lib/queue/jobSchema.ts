@@ -1,5 +1,5 @@
 /**
- * Job data and result schemas (plan `docs/plans/bun-validate/` §4.8): what a
+ * Job data and result schemas: what a
  * definition, a queue or a worker declares with `schema: { data, result }`,
  * and the checks the queue and the worker run with it.
  *
@@ -119,8 +119,8 @@ export interface ProcessorJobSchema<TData, TResult> extends JobSchema {
 }
 
 /**
- * What a {@link BunQueue} takes beside its `BunQueueOptions` (plan
- * bun-validate §4.8): the schemas its adds and updates are checked with.
+ * What a {@link BunQueue} takes beside its `BunQueueOptions`:
+ * the schemas its adds and updates are checked with.
  * Kept apart from `BunQueueOptions` so options typed without a schema still
  * pass to a queue whose type arguments are given.
  *
@@ -147,8 +147,8 @@ export interface QueueValidationOptions<TData = unknown, TResult = unknown> {
 }
 
 /**
- * What a {@link BunQueueWorker} takes beside its `BunQueueWorkerOptions`
- * (plan bun-validate §4.8): the schemas it checks each job and result with.
+ * What a {@link BunQueueWorker} takes beside its `BunQueueWorkerOptions`:
+ * the schemas it checks each job and result with.
  * Kept apart from `BunQueueWorkerOptions` for the same reason as
  * {@link QueueValidationOptions}.
  *
@@ -243,7 +243,7 @@ const JOBS_SPEC = {
 } as const;
 
 /**
- * The jobs transport (plan §4.1.1): a job's `data` inbound, its handler's
+ * The jobs transport: a job's `data` inbound, its handler's
  * `result` outbound, no key. A definition with a schema carries a contract on
  * it, so `describeContract(getContract(definition))` lists its rows.
  *

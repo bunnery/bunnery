@@ -1,9 +1,9 @@
 /**
- * At-rest encryption (the encryption plan, PR-E1): the sealed envelope, the
+ * At-rest encryption: the sealed envelope, the
  * built-in `"aes-256-gcm"`, key rings and `keys` functions, and user ciphers,
  * resolved once at `createCache` into the shape the core calls.
  *
- * The envelope (the plan's §4.3) wraps a whole core entry — header, full key
+ * The envelope wraps a whole core entry — header, full key
  * and payload, format 1 or 2 — with copies of the entry's tags and hard
  * expiry, which the core then trusts over the driver's clear copies:
  *
@@ -27,7 +27,7 @@
  *
  * A user cipher's entry is bytes 0–3, then whatever its `seal` answered.
  *
- * Each built-in seal derives its own key (§4.2), so GCM's 2^32 random-nonce
+ * Each built-in seal derives its own key, so GCM's 2^32 random-nonce
  * limit per key never applies:
  *
  * ```
@@ -38,7 +38,7 @@
  * ```
  *
  * The salt and nonce come from `crypto.getRandomValues`: 0.04 µs for 12
- * bytes, where `randomBytes(12)` took 2.8 µs on Bun (the plan's §3.1).
+ * bytes, where `randomBytes(12)` took 2.8 µs on Bun.
  */
 import { Buffer } from "node:buffer";
 import { createCipheriv, createDecipheriv, hkdfSync } from "node:crypto";
@@ -64,7 +64,7 @@ export const CIPHER_IDS = {
 export const CUSTOM_CIPHER_RANGE = { min: 128, max: 255 } as const;
 
 /**
- * The persisted labels (the plan's §14): changing one changes every stored
+ * The persisted labels: changing one changes every stored
  * entry, so they are versioned in their text.
  */
 export const ENCRYPTION_LABELS = {

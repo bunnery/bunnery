@@ -1,11 +1,11 @@
 /**
- * The memory driver (plan §7.1): per-process `Map`s, storing the encoded
+ * The memory driver: per-process `Map`s, storing the encoded
  * bytes like every other driver — no aliasing, exact size accounting, the
  * same conformance results.
  *
  * - **Caps**: `maxEntries` and `maxBytes` (an entry's size is its encoded
  *   byte length), enforced on write, evicting in LRU order (Map insertion
- *   order, refreshed on each hit) — §3.9.
+ *   order, refreshed on each hit).
  * - **Expiry**: lazy on read, plus the core's sweeper calling `sweep`.
  * - **Atomicity**: every operation is synchronous, so atomic.
  * - **Isolation**: `multiProcess: false`; two `memoryDriver()` instances
@@ -658,7 +658,7 @@ export class MemoryDriver implements CacheDriver {
     this.#evictListeners.push(listener);
   }
 
-  /** The schema is new; there is nothing to sync (§7.4). */
+  /** The schema is new; there is nothing to sync. */
   syncSchema(_options?: SchemaSyncOptions): Promise<SchemaChange[]> {
     return Promise.resolve([]);
   }
@@ -666,8 +666,8 @@ export class MemoryDriver implements CacheDriver {
 
 /**
  * Every name and byte a memory driver holds — namespaces, keys, entry
- * bytes, tags, stamps, counters, locks — for the conformance kit's `rawDump`
- * (the encryption plan's §11). A test hook: not exported from the package
+ * bytes, tags, stamps, counters, locks — for the conformance kit's `rawDump`.
+ * A test hook: not exported from the package
  * root. Throws for a driver that is not a memory driver.
  */
 export function memoryDriverDump(driver: CacheDriver): (Uint8Array | string)[] {
@@ -677,7 +677,7 @@ export function memoryDriverDump(driver: CacheDriver): (Uint8Array | string)[] {
   return dumpStores(driver);
 }
 
-/** A memory driver (§7.1): per-process, synchronous, LRU-capped. See {@link MemoryDriver}. */
+/** A memory driver: per-process, synchronous, LRU-capped. See {@link MemoryDriver}. */
 export function memoryDriver(options: MemoryDriverOptions = {}): CacheDriver {
   return new MemoryDriver(options);
 }

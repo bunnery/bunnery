@@ -1,6 +1,5 @@
 /**
- * `@kingsleyweb/bun-cache`: caching over pluggable drivers (plan
- * `docs/plans/bun-cache/`). The core, the memory, file, SQLite, Postgres,
+ * `@kingsleyweb/bun-cache`: caching over pluggable drivers. The core, the memory, file, SQLite, Postgres,
  * MySQL, MariaDB, Redis, MongoDB, S3, Azure Blob Storage, Cloudflare KV and
  * Cloudflare D1 drivers, the `redundant()` combinator, the multi-tier L1 with its buses (`redisBus`, `pgBus`), the
  * conformance kit (`@kingsleyweb/bun-cache/testing`) and the Cloudflare
