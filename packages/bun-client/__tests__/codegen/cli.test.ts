@@ -311,6 +311,136 @@ describe("--zod (PR-C4)", () => {
   });
 });
 
+describe("--arktype", () => {
+  it("writes the arktype module beside the map, importing it relatively (the corpus golden)", async () => {
+    const result = await run(
+      "generate",
+      "--openapi",
+      "openapi.json",
+      "--out",
+      "ark/corpus.gen.ts",
+      "--arktype",
+      "ark/corpus.arktype.gen.ts",
+    );
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain("wrote ark/corpus.arktype.gen.ts");
+    expect(result.stderr).toContain(
+      "bun-client generate --arktype: 5 warnings",
+    );
+    expect(await readFile(join(dir, "ark/corpus.arktype.gen.ts"), "utf8")).toBe(
+      await Bun.file(join(FIXTURES, "corpus.arktype.gen.ts")).text(),
+    );
+    // Beside a zod module, from one run; in another directory, relatively.
+    const both = await run(
+      "generate",
+      "--openapi",
+      "openapi.json",
+      "--out",
+      "ark/corpus.gen.ts",
+      "--zod",
+      "ark/corpus.zod.gen.ts",
+      "--arktype",
+      "ark/schemas/api.ts",
+    );
+    expect(both.code).toBe(0);
+    expect(both.stdout).toContain("wrote ark/corpus.zod.gen.ts");
+    expect(await readFile(join(dir, "ark/schemas/api.ts"), "utf8")).toContain(
+      'import type { Routes } from "../corpus.gen";',
+    );
+  });
+
+  it("--check covers the arktype module: fresh exits 0, a stale or missing one exits 1 (control: the map alone is fresh)", async () => {
+    const args = [
+      "generate",
+      "--openapi",
+      "openapi.json",
+      "--out",
+      "arkcheck/api.gen.ts",
+      "--arktype",
+      "arkcheck/api.arktype.gen.ts",
+    ];
+    expect((await run(...args)).code).toBe(0);
+    expect((await run(...args, "--check")).code).toBe(0);
+    await writeFile(join(dir, "arkcheck/api.arktype.gen.ts"), "// stale\n");
+    const stale = await run(...args, "--check");
+    expect(stale.code).toBe(1);
+    expect(stale.stdout).toContain("arkcheck/api.gen.ts is up to date");
+    expect(stale.stderr).toContain("arkcheck/api.arktype.gen.ts is stale");
+    await rm(join(dir, "arkcheck/api.arktype.gen.ts"));
+    expect((await run(...args, "--check")).stderr).toContain(
+      "arkcheck/api.arktype.gen.ts does not exist",
+    );
+    // Control: without --arktype, the map alone is checked, and is fresh.
+    expect((await run(...args.slice(0, 5), "--check")).code).toBe(0);
+  });
+
+  it("--arktype-precompile refuses without the app's @ark/aot, before reading any document (control: the plain module is written)", async () => {
+    // The temporary directory has no node_modules above it.
+    const args = [
+      "generate",
+      "--openapi",
+      "absent.json",
+      "--out",
+      "pre/api.gen.ts",
+      "--arktype",
+      "pre/api.arktype.gen.ts",
+    ];
+    const refused = await run(...args, "--arktype-precompile");
+    expect(refused.code).toBe(2);
+    expect(refused.stderr).toBe(
+      "bun-client generate: --arktype-precompile compiles with the app's own @ark/aot, and none is installed: add @ark/aot and the arktype version it pins (bun add -d @ark/aot, then the arktype its peerDependencies name)\n",
+    );
+    const plain = await run(
+      "generate",
+      "--openapi",
+      "openapi.json",
+      ...args.slice(3),
+    );
+    expect(plain.code).toBe(0);
+  });
+
+  it("--arktype-precompile names the versions found and the ones needed", async () => {
+    // A fake install: @ark/aot pinning arktype 3.0.4 beside arktype 3.0.5.
+    const app = join(dir, "mismatch");
+    const manifest = (name: string, body: object) =>
+      Bun.write(
+        join(app, "node_modules", name, "package.json"),
+        JSON.stringify({ name, ...body }),
+      );
+    await manifest("@ark/aot", {
+      version: "3.0.4",
+      peerDependencies: { arktype: "3.0.4" },
+    });
+    await manifest("arktype", { version: "3.0.5" });
+    const args = [
+      "generate",
+      "--openapi",
+      "openapi.json",
+      "--out",
+      "mismatch/api.gen.ts",
+      "--arktype",
+      "mismatch/api.arktype.gen.ts",
+      "--arktype-precompile",
+    ];
+    const found = await run(...args);
+    expect(found.code).toBe(2);
+    expect(found.stderr).toBe(
+      "bun-client generate: --arktype-precompile needs arktype 3.0.4, the version @ark/aot 3.0.4 pins, and found arktype 3.0.5: install arktype@3.0.4, or the @ark/aot release that pins 3.0.5\n",
+    );
+    await rm(join(app, "node_modules", "arktype"), { recursive: true });
+    expect((await run(...args)).stderr).toContain(
+      "needs arktype 3.0.4, the version @ark/aot 3.0.4 pins, and none is installed: bun add arktype@3.0.4",
+    );
+    await manifest("@ark/aot", {
+      version: "9.0.0",
+      peerDependencies: { arktype: "^3" },
+    });
+    expect((await run(...args)).stderr).toContain(
+      '--arktype-precompile needs an @ark/aot that pins one arktype version; @ark/aot 9.0.0 asks for arktype "^3"',
+    );
+  });
+});
+
 describe("--url", () => {
   /** A server answering `/doc` with the corpus, `/types` with the dev endpoint's shape, `/yaml` with YAML. */
   const documents = async () => {
@@ -560,6 +690,49 @@ describe("usage", () => {
       2,
       "--zod names the same file as --out",
     ],
+    [
+      ["generate", "--openapi", "openapi.json", "--arktype", "k.ts"],
+      2,
+      "--arktype needs --out",
+    ],
+    [
+      ["generate", "--openapi", "openapi.json", "--arktype-precompile"],
+      2,
+      "--arktype-precompile goes with --arktype",
+    ],
+    [
+      [
+        "generate",
+        "--openapi",
+        "openapi.json",
+        "--out",
+        "a.ts",
+        "--arktype",
+        "a.ts",
+      ],
+      2,
+      "--arktype names the same file as --out",
+    ],
+    [
+      [
+        "generate",
+        "--openapi",
+        "openapi.json",
+        "--out",
+        "a.ts",
+        "--zod",
+        "z.ts",
+        "--arktype",
+        "z.ts",
+      ],
+      2,
+      "--arktype names the same file as --zod",
+    ],
+    [
+      ["generate", "--config", "c.json", "--arktype", "k.ts"],
+      2,
+      "--config holds the source and the targets; it does not go with --arktype",
+    ],
     [["generate", "--bogus"], 2, "Unknown option"],
     [["watch"], 2, "--out is required"],
     [["watch", "--out", "a.ts", "--url", "not a url"], 2, "is not a URL"],
@@ -569,6 +742,40 @@ describe("usage", () => {
       '--zod-flavour is "mini" or "classic", not "x"',
     ],
     [["watch", "--out", "a.ts", "--zod", "a.ts"], 2, "the same file as --out"],
+    [
+      ["watch", "--out", "a.ts", "--arktype", "a.ts"],
+      2,
+      "--arktype names the same file as --out",
+    ],
+    [
+      ["watch", "--out", "a.ts", "--arktype-precompile"],
+      2,
+      "--arktype-precompile goes with --arktype",
+    ],
+    [
+      [
+        "watch",
+        "--document",
+        "a",
+        "--out",
+        "a.ts",
+        "--arktype",
+        "k.ts",
+        "--document",
+        "b",
+        "--out",
+        "b.ts",
+        "--arktype",
+        "k.ts",
+      ],
+      2,
+      "k.ts is written by two targets",
+    ],
+    [
+      ["watch", "--out", "a.ts", "--arktype", "k.ts", "--arktype-precompile"],
+      2,
+      "--arktype-precompile compiles with the app's own @ark/aot, and none is installed",
+    ],
     [["watch", "--out", "a.ts", "--check"], 2, "Unknown option"],
     [
       ["generate", "--openapi", "openapi.json", "--token-file", "t.json"],
@@ -647,6 +854,24 @@ describe("watch's targets (#768)", () => {
         zod: "backoffice.zod.gen.ts",
         zodFlavour: "classic",
       },
+    ]);
+    // --arktype and --arktype-precompile belong to their target too.
+    expect(
+      groupWatchTargets([
+        ...flags("--document", "customer", "--out", "c.ts"),
+        ...flags("--arktype", "c.arktype.ts"),
+        { name: "arktype-precompile", value: "true" },
+        ...flags("--document", "backoffice", "--out", "b.ts"),
+        ...flags("--arktype", "b.arktype.ts"),
+      ]),
+    ).toEqual([
+      {
+        document: "customer",
+        out: "c.ts",
+        arktype: "c.arktype.ts",
+        arktypePrecompile: "true",
+      },
+      { document: "backoffice", out: "b.ts", arktype: "b.arktype.ts" },
     ]);
     // The unnamed document beside named ones.
     expect(

@@ -10,6 +10,7 @@
  *   "targets": [
  *     { "document": "customer", "out": "ui/src/api/customer.gen.ts" },
  *     { "document": "backoffice", "out": "ui/src/api/backoffice.gen.ts", "zod": "ui/src/api/backoffice.zod.gen.ts" },
+ *     { "document": "partner", "out": "ui/src/api/partner.gen.ts", "arktype": "ui/src/api/partner.arktype.gen.ts" },
  *     { "document": "customer", "out": "ui/src/api/live.gen.ts", "include": ["asyncapi"] }
  *   ]
  * }
@@ -51,6 +52,11 @@ export interface ClientConfigTarget {
   readonly zod: { readonly path: string; readonly display: string } | undefined;
   /** `"mini"` or `"classic"`; `undefined` when not given. */
   readonly zodFlavour: string | undefined;
+  /** The arktype module beside it, absolute, as the file names it; `undefined` for none. */
+  readonly arktype:
+    { readonly path: string; readonly display: string } | undefined;
+  /** Whether the arktype module is written compiled by the app's `@ark/aot` (`arktypePrecompile`). Default: `false`. */
+  readonly arktypePrecompile: boolean;
   /** The documents it covers (`include`); `undefined` for every document its source has. */
   readonly include: readonly DocumentKind[] | undefined;
 }
@@ -92,6 +98,8 @@ const TARGET_KEYS = new Set([
   "out",
   "zod",
   "zodFlavour",
+  "arktype",
+  "arktypePrecompile",
   "include",
 ]);
 
@@ -190,7 +198,7 @@ export function parseClientConfig(
             : undefined;
 
   if (!Array.isArray(value.targets) || value.targets.length === 0) {
-    return `"targets" must be a non-empty array of { out, document?, export?, zod?, zodFlavour?, include? }`;
+    return `"targets" must be a non-empty array of { out, document?, export?, zod?, zodFlavour?, arktype?, arktypePrecompile?, include? }`;
   }
   const targets: ClientConfigTarget[] = [];
   const documents = new Set<string>();
@@ -204,12 +212,17 @@ export function parseClientConfig(
     }
     const fields: Record<string, string | undefined> = {};
     for (const key of TARGET_KEYS) {
-      if (key === "include") continue;
+      if (key === "include" || key === "arktypePrecompile") continue;
       const read = optionalString(raw[key], `${at}.${key}`);
       if (typeof read === "object") return read.error;
       fields[key] = read;
     }
-    const { document, out, zod, zodFlavour } = fields;
+    const { document, out, zod, zodFlavour, arktype } = fields;
+    const precompile = raw.arktypePrecompile;
+    if (precompile !== undefined && typeof precompile !== "boolean")
+      return `${at}.arktypePrecompile must be true or false`;
+    if (precompile === true && arktype === undefined)
+      return `${at}.arktypePrecompile goes with "arktype"`;
     if (out === undefined) return `${at} needs "out", the file to write`;
     if (
       document !== undefined &&
@@ -260,13 +273,16 @@ export function parseClientConfig(
     }
     const outPath = resolve(dir, out);
     const zodPath = zod === undefined ? undefined : resolve(dir, zod);
+    const arktypePath =
+      arktype === undefined ? undefined : resolve(dir, arktype);
     for (const [path, name] of [
       [outPath, out],
       ...(zodPath === undefined ? [] : [[zodPath, zod!] as const]),
+      ...(arktypePath === undefined ? [] : [[arktypePath, arktype!] as const]),
     ] as const) {
       const before = files.get(path);
       if (before !== undefined) {
-        return `${at}: ${name} is written by two targets (or is both an "out" and a "zod")`;
+        return `${at}: ${name} is written by two targets (or by two of one target's "out", "zod" and "arktype")`;
       }
       files.set(path, name);
     }
@@ -280,6 +296,11 @@ export function parseClientConfig(
       display: out,
       zod: zodPath === undefined ? undefined : { path: zodPath, display: zod! },
       zodFlavour,
+      arktype:
+        arktypePath === undefined
+          ? undefined
+          : { path: arktypePath, display: arktype! },
+      arktypePrecompile: precompile === true,
       include,
     });
   }

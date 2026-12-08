@@ -327,6 +327,43 @@ describe("bun-client watch --zod (PR-C4)", () => {
   });
 });
 
+describe("bun-client watch --arktype", () => {
+  it("keeps the arktype module in step with the route map", async () => {
+    const server = await startDevServer({ dir });
+    cleanups.push(server.close);
+    const arktype = join(dir, "src", "ark", "api.arktype.gen.ts");
+    const watcher = watch("--arktype", "src/ark/api.arktype.gen.ts");
+    await until(
+      "the first write",
+      () => regenerations(watcher.stdout).length === 1,
+    );
+    const first = await readFile(arktype, "utf8");
+    expect(first).toContain('import { type } from "arktype";');
+    expect(first).toContain('import type { Routes } from "../api.gen";');
+    expect(first).not.toContain('"GET /posts"');
+    expect(
+      watcher.stdout.some((line) =>
+        /wrote src\/ark\/api\.arktype\.gen\.ts \(typesHash /.test(line),
+      ),
+    ).toBe(true);
+    await until("the channel", () =>
+      watcher.stdout.some((line) => line.includes(`following ${server.url}`)),
+    );
+
+    server.addRoute("/posts");
+    await until(
+      "the second write",
+      () => regenerations(watcher.stdout).length === 2,
+    );
+    const second = await readFile(arktype, "utf8");
+    expect(second).toContain('"GET /posts"');
+    expect(second).toContain(
+      `typesHash: ${await servedHash(server.url, String(server.dev.token))}`,
+    );
+    expect(await watcher.stop()).toBe(0);
+  });
+});
+
 describe("bun-client watch: several targets (#768)", () => {
   /** A customer surface and a back office, each its own document; /users/:id is in both. */
   const documents = {

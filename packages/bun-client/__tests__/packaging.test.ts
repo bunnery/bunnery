@@ -130,6 +130,14 @@ describe("package.json exports", () => {
     });
   });
 
+  it("publishes the arktype glue as ./arktype", () => {
+    expect(manifest.exports["./arktype"]).toEqual({
+      "@kingsleyweb/source": "./lib/arktype.ts",
+      types: "./dts/arktype.d.ts",
+      default: "./lib/arktype.ts",
+    });
+  });
+
   it("publishes the query layer as ./query (plan §10.1, §16)", () => {
     expect(manifest.exports["./query"]).toEqual({
       "@kingsleyweb/source": "./lib/query.ts",
@@ -214,7 +222,7 @@ describe("dependencies (plan D17, §10.1)", () => {
     ).toBe(true);
   });
 
-  it("declares only optional peers; zod (^4) is needed by the ./zod entries alone, query-core (^5.90) by the ./query ones, react (^19) and react-query (^5.90) by the ./react ones beside query-core, query-persist-client-core (^5.90) by the ./persist ones", () => {
+  it("declares only optional peers; zod (^4) is needed by the ./zod entries alone, query-core (^5.90) by the ./query ones, react (^19) and react-query (^5.90) by the ./react ones beside query-core, query-persist-client-core (^5.90) by the ./persist ones; arktype (^2.2.10 || ^3) by no entry's types", () => {
     for (const [name] of Object.entries(manifest.peerDependencies ?? {})) {
       expect({
         name,
@@ -222,6 +230,9 @@ describe("dependencies (plan D17, §10.1)", () => {
       }).toEqual({ name, optional: true });
     }
     expect(manifest.peerDependencies?.zod).toBe("^4");
+    // ./arktype imports none of arktype, not even its types: the generated
+    // module brings it, so no consumer cell needs it installed.
+    expect(manifest.peerDependencies?.arktype).toBe("^2.2.10 || ^3");
     expect(manifest.peerDependencies?.["@tanstack/query-core"]).toBe("^5.90.0");
     expect(manifest.peerDependencies?.["@tanstack/react-query"]).toBe(
       "^5.90.0",

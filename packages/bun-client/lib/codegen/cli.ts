@@ -8,6 +8,7 @@
  * bun-client generate --module ./server/app.ts [--export app] --out src/api.gen.ts
  * bun-client generate … --check      # CI: exit 1 when the file is stale
  * bun-client generate … --out src/api.gen.ts --zod src/api.zod.gen.ts [--zod-flavour classic]
+ * bun-client generate … --out src/api.gen.ts --arktype src/api.arktype.gen.ts [--arktype-precompile]
  * bun-client generate … --include asyncapi   # only the documents listed: openapi, asyncapi
  * bun-client watch --out src/api.gen.ts [--zod src/api.zod.gen.ts] [--url <url>] [--token-file <path>]
  * bun-client watch --document customer --out src/customer.gen.ts \
@@ -21,13 +22,14 @@
  * Exit status: `0` written (or fresh, under `--check`; for `watch`, stopped),
  * `1` stale under `--check` (either file, with `--zod`), `2` a usage error
  * or a source that could not be read. `--zod` (PR-C4) writes the runtime zod
- * schemas beside the route map, for both commands.
+ * schemas beside the route map, for both commands, and `--arktype` the
+ * arktype ones (`--arktype-precompile`: compiled by the app's `@ark/aot`).
  *
  * `generate --url` against a dev endpoint (bun-common's `devTypes()`) sends
  * the bearer token of the matching token file (plan §3.3), the one `watch`
  * reads; a URL no token file names is fetched without one.
  */
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import process from "node:process";
 import { parseArgs } from "node:util";
 import type { AsyncApiFileSource, DocumentSource } from "./load";
@@ -38,8 +40,10 @@ import {
   readDevServers,
   tokenDirectory,
 } from "./devServer";
-import type { DocumentKind, ZodTarget } from "./emit";
+import type { ArktypeTarget, DocumentKind, ZodTarget } from "./emit";
+import { findArkAot, precompileArktype } from "./arktypePrecompile";
 import {
+  arktypeTarget,
   emitModule,
   formatWarnings,
   headerHash,
@@ -70,11 +74,13 @@ export interface CliIo {
 
 /** The usage text. */
 const USAGE = `Usage:
-  bun-client generate <source> [--out <file>] [--zod <file>] [--check]
+  bun-client generate <source> [--out <file>] [--zod <file>]
+                      [--arktype <file> [--arktype-precompile]] [--check]
   bun-client generate --config <file> [--check] [--token-file <path>]
-  bun-client watch --out <file> [--zod <file>] [--url <url>] [--token-file <path>]
-  bun-client watch --document <name> --out <file> [--zod <file>]
-                   [--document <name> --out <file> [--zod <file>]]… [--url <url>]
+  bun-client watch --out <file> [--zod <file>] [--arktype <file>]
+                   [--url <url>] [--token-file <path>]
+  bun-client watch --document <name> --out <file> [--zod <file>] [--arktype <file>]
+                   [--document <name> --out <file> […]]… [--url <url>]
   bun-client watch --config <file> [--url <url>] [--token-file <path>]
 
 Sources (one):
@@ -92,6 +98,12 @@ Options:
   --check              write nothing; exit 1 when <file> is not what would be written
   --zod <file>         also write the runtime zod schemas there (needs --out)
   --zod-flavour <f>    "mini" (zod/mini, the default) or "classic" (zod)
+  --arktype <file>     also write the runtime arktype schemas there, for
+                       arktype 2 or 3 (needs --out)
+  --arktype-precompile write them compiled, by the app's own @ark/aot, which
+                       needs the arktype version @ark/aot pins; the file then
+                       runs only on that arktype, and --check reports it stale
+                       when either version changes
   --include <list>     the documents the client covers, comma-separated:
                        openapi (the routes), asyncapi (the WebSocket channels).
                        Default: every document the source has
@@ -100,7 +112,8 @@ Options:
   --config <file>      a targets file (JSON): one source and every client to
                        write, { url | module [export] | openapi [asyncapi] |
                        asyncapi, tokenFile?, targets: [{ out, document?,
-                       export?, zod?, zodFlavour?, include? }] }, paths
+                       export?, zod?, zodFlavour?, arktype?,
+                       arktypePrecompile?, include? }] }, paths
                        relative to it. generate writes
                        (or --checks) every target; watch keeps them all live
   --help               this text
@@ -111,8 +124,9 @@ regenerates when the server's documents change, and stops on Ctrl-C.
 
   --document <name>    follow one of the server's named documents (devTypes()'s
                        documents, served at <url>/<name>). Each --document
-                       starts a target: the --out, --zod, --zod-flavour and
-                       --include after it, up to the next --document, are its. Options
+                       starts a target: the --out, --zod, --zod-flavour,
+                       --arktype, --arktype-precompile and --include after
+                       it, up to the next --document, are its. Options
                        before the first --document are a target of the
                        unnamed document. One watcher, one connection, one file
                        per target, each regenerated when its document changes.
@@ -207,6 +221,8 @@ async function generate(args: readonly string[], io: Io): Promise<number> {
       "token-file": { type: "string" },
       zod: { type: "string" },
       "zod-flavour": { type: "string" },
+      arktype: { type: "string" },
+      "arktype-precompile": { type: "boolean" },
       include: { type: "string" },
       config: { type: "string" },
     },
@@ -224,6 +240,8 @@ async function generate(args: readonly string[], io: Io): Promise<number> {
         "out",
         "zod",
         "zod-flavour",
+        "arktype",
+        "arktype-precompile",
         "include",
       ] as const
     ).filter((name) => values[name] !== undefined);
@@ -242,6 +260,17 @@ async function generate(args: readonly string[], io: Io): Promise<number> {
   const zod = zodTarget(values.zod, values["zod-flavour"], values.out, cwd);
   if (typeof zod === "string") {
     err(`bun-client generate: ${zod}\n`);
+    return 2;
+  }
+  const arktype = arktypeTarget(
+    values.arktype,
+    values["arktype-precompile"] === true,
+    values.out,
+    cwd,
+    zod?.path,
+  );
+  if (typeof arktype === "string") {
+    err(`bun-client generate: ${arktype}\n`);
     return 2;
   }
 
@@ -347,6 +376,10 @@ async function generate(args: readonly string[], io: Io): Promise<number> {
         zod === null || values.zod === undefined
           ? undefined
           : { ...zod, display: values.zod },
+      arktype:
+        arktype === null || values.arktype === undefined
+          ? undefined
+          : { ...arktype, display: values.arktype },
       include,
       check: values.check === true,
     },
@@ -364,6 +397,8 @@ interface GenerateTarget {
   readonly out: { readonly display: string; readonly path: string } | undefined;
   /** The zod module beside it; `undefined` for none. */
   readonly zod: (ZodTarget & { readonly display: string }) | undefined;
+  /** The arktype module beside it; `undefined` for none. */
+  readonly arktype: (ArktypeTarget & { readonly display: string }) | undefined;
   /** The documents it covers (`--include`); `undefined` for every document the source has. */
   readonly include: readonly DocumentKind[] | undefined;
   /** Write nothing; report whether the files are fresh. */
@@ -371,8 +406,8 @@ interface GenerateTarget {
 }
 
 /**
- * Loads one target's documents, emits its module (and zod module), and
- * writes or checks them.
+ * Loads one target's documents, emits its module (and zod and arktype
+ * modules, the arktype one compiled when asked), and writes or checks them.
  *
  * @returns `0` written or fresh, `1` stale under `check`, `2` the source
  *   could not be read.
@@ -401,9 +436,21 @@ async function generateTarget(
     }
   }
 
+  // The app's @ark/aot, found before any document is loaded: without it
+  // there is nothing to compile with.
+  const aot =
+    target.arktype?.precompile === true
+      ? findArkAot(dirname(target.arktype.path))
+      : undefined;
+  if (typeof aot === "string") {
+    err(`bun-client generate: ${aot}\n`);
+    return 2;
+  }
+
   let code: string;
   let hash: string;
   let zodCode: string | undefined;
+  let arktypeCode: string | undefined;
   try {
     const emitted = emitModule(
       "asyncapiFile" in source
@@ -411,15 +458,25 @@ async function generateTarget(
         : await loadDocuments(source, cwd),
       target.zod,
       target.include,
+      target.arktype,
     );
     code = emitted.code;
     hash = emitted.hash;
     zodCode = emitted.zod?.code;
+    arktypeCode = emitted.arktype?.code;
     if (emitted.warnings.length > 0) {
       err(formatWarnings("bun-client generate", emitted.warnings));
     }
     if (emitted.zod !== undefined && emitted.zod.warnings.length > 0) {
       err(formatWarnings("bun-client generate --zod", emitted.zod.warnings));
+    }
+    if (emitted.arktype !== undefined && emitted.arktype.warnings.length > 0) {
+      err(
+        formatWarnings(
+          "bun-client generate --arktype",
+          emitted.arktype.warnings,
+        ),
+      );
     }
   } catch (error) {
     const refused =
@@ -428,6 +485,22 @@ async function generateTarget(
       `bun-client generate: ${(error as Error).message}${refused ? ` (the token in ${tokenFile} was sent: a stale token file?)` : ""}\n`,
     );
     return 2;
+  }
+  if (
+    aot !== undefined &&
+    target.arktype !== undefined &&
+    arktypeCode !== undefined
+  ) {
+    try {
+      arktypeCode = await precompileArktype(
+        arktypeCode,
+        target.arktype.path,
+        aot,
+      );
+    } catch (error) {
+      err(`bun-client generate: ${(error as Error).message}\n`);
+      return 2;
+    }
   }
 
   if (target.out === undefined) {
@@ -442,6 +515,12 @@ async function generateTarget(
       display: target.zod.display,
       path: target.zod.path,
       code: zodCode,
+    });
+  if (target.arktype !== undefined && arktypeCode !== undefined)
+    files.push({
+      display: target.arktype.display,
+      path: target.arktype.path,
+      code: arktypeCode,
     });
 
   if (target.check) {
@@ -521,6 +600,15 @@ async function generateFromConfig(
                 flavour: target.zodFlavour === "classic" ? "classic" : "mini",
                 display: target.zod.display,
               },
+        arktype:
+          target.arktype === undefined
+            ? undefined
+            : {
+                path: target.arktype.path,
+                routesPath: target.out,
+                precompile: target.arktypePrecompile,
+                display: target.arktype.display,
+              },
         include: target.include,
         check: options.check,
       },
@@ -541,13 +629,18 @@ interface TargetFlags {
   zod?: string;
   /** `--zod-flavour`. */
   zodFlavour?: string;
+  /** `--arktype`. */
+  arktype?: string;
+  /** `--arktype-precompile`, given as `"true"`. */
+  arktypePrecompile?: string;
   /** `--include`, as given. */
   include?: string;
 }
 
 /**
  * Groups `watch`'s target flags in the order given: each `--document` starts
- * a target, and `--out`, `--zod`, `--zod-flavour` and `--include` belong to the target
+ * a target, and `--out`, `--zod`, `--zod-flavour`, `--arktype`,
+ * `--arktype-precompile` and `--include` belong to the target
  * they follow; those before the first `--document` are the unnamed
  * document's. Answers the targets, or a usage error. Pure.
  */
@@ -570,7 +663,9 @@ export function groupWatchTargets(
     const key =
       name === "zod-flavour"
         ? "zodFlavour"
-        : (name as "out" | "zod" | "include");
+        : name === "arktype-precompile"
+          ? "arktypePrecompile"
+          : (name as "out" | "zod" | "arktype" | "include");
     if (group[key] !== undefined) {
       const which =
         group.document === undefined
@@ -587,6 +682,8 @@ export function groupWatchTargets(
     unnamed.out !== undefined ||
     unnamed.zod !== undefined ||
     unnamed.zodFlavour !== undefined ||
+    unnamed.arktype !== undefined ||
+    unnamed.arktypePrecompile !== undefined ||
     unnamed.include !== undefined ||
     named.length === 0
       ? [unnamed, ...named]
@@ -618,6 +715,8 @@ function parseWatchArgs(args: readonly string[]) {
       out: { type: "string", multiple: true },
       zod: { type: "string", multiple: true },
       "zod-flavour": { type: "string", multiple: true },
+      arktype: { type: "string", multiple: true },
+      "arktype-precompile": { type: "boolean", multiple: true },
       include: { type: "string", multiple: true },
       url: { type: "string" },
       "token-file": { type: "string" },
@@ -642,12 +741,22 @@ async function watch(args: readonly string[], io: Io): Promise<number> {
     stdout(USAGE);
     return 0;
   }
-  const targetFlags = parsed.tokens.flatMap((token) =>
-    token.kind === "option" &&
-    ["document", "out", "zod", "zod-flavour", "include"].includes(token.name) &&
-    typeof token.value === "string"
-      ? [{ name: token.name, value: token.value }]
-      : [],
+  const targetFlags = parsed.tokens.flatMap(
+    (token): { name: string; value: string }[] =>
+      token.kind !== "option"
+        ? []
+        : token.name === "arktype-precompile"
+          ? [{ name: token.name, value: "true" }]
+          : [
+                "document",
+                "out",
+                "zod",
+                "zod-flavour",
+                "arktype",
+                "include",
+              ].includes(token.name) && typeof token.value === "string"
+            ? [{ name: token.name, value: token.value }]
+            : [],
   );
   if (values.url !== undefined && !URL.canParse(values.url)) {
     err(`bun-client watch: --url ${values.url} is not a URL\n`);
@@ -691,6 +800,16 @@ async function watch(args: readonly string[], io: Io): Promise<number> {
                 display: target.zod.display,
               },
             }),
+        ...(target.arktype === undefined
+          ? {}
+          : {
+              arktype: {
+                path: target.arktype.path,
+                routesPath: target.out,
+                precompile: target.arktypePrecompile,
+                display: target.arktype.display,
+              },
+            }),
         ...(target.include === undefined ? {} : { include: target.include }),
       });
     }
@@ -715,6 +834,19 @@ async function watch(args: readonly string[], io: Io): Promise<number> {
         );
         return 2;
       }
+      const arktype: ArktypeTarget | null | string = arktypeTarget(
+        group.arktype,
+        group.arktypePrecompile !== undefined,
+        group.out,
+        cwd,
+        zod?.path,
+      );
+      if (typeof arktype === "string") {
+        err(
+          `bun-client watch: ${arktype}${group.document === undefined ? "" : ` (--document ${group.document})`}\n`,
+        );
+        return 2;
+      }
       let include: readonly DocumentKind[] | undefined;
       if (group.include !== undefined) {
         const read = parseInclude(group.include, "--include");
@@ -734,6 +866,9 @@ async function watch(args: readonly string[], io: Io): Promise<number> {
         ...(zod === null || group.zod === undefined
           ? {}
           : { zod: { ...zod, display: group.zod } }),
+        ...(arktype === null || group.arktype === undefined
+          ? {}
+          : { arktype: { ...arktype, display: group.arktype } }),
       });
     }
   }
@@ -746,6 +881,34 @@ async function watch(args: readonly string[], io: Io): Promise<number> {
       `bun-client watch: ${clash.display} is both one target's --out and another's --zod\n`,
     );
     return 2;
+  }
+  // Every file an --arktype names, against every other file written.
+  const written = targets.flatMap((target) => [
+    target.out,
+    ...(target.zod === undefined ? [] : [target.zod.path]),
+  ]);
+  const arktypes = targets.flatMap((target) =>
+    target.arktype === undefined ? [] : [target.arktype],
+  );
+  const shared = arktypes.find(
+    (target, index) =>
+      written.includes(target.path) ||
+      arktypes.findIndex((other) => other.path === target.path) !== index,
+  );
+  if (shared !== undefined) {
+    err(
+      `bun-client watch: ${shared.display} is written by two targets (an --arktype and another's --out, --zod or --arktype)\n`,
+    );
+    return 2;
+  }
+  // The app's @ark/aot, checked before the first regeneration.
+  for (const target of arktypes) {
+    if (!target.precompile) continue;
+    const aot = findArkAot(dirname(target.path));
+    if (typeof aot === "string") {
+      err(`bun-client watch: ${aot}\n`);
+      return 2;
+    }
   }
 
   const controller = new AbortController();

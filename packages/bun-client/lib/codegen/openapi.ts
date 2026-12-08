@@ -48,6 +48,7 @@ import { readChannels } from "./asyncapi";
 import { framingOf, splitMultipart } from "./form";
 import { documentsHash } from "./hash";
 import { declaredHeaders, isStringSchema } from "./headers";
+import { emitArktypeModule } from "./arktype";
 import { emitZodModule } from "./zod";
 import {
   intersection,
@@ -114,6 +115,19 @@ export interface GenerateRoutesOptions {
      */
     readonly routesModule: string;
   };
+  /**
+   * Also write the runtime arktype module, returned as the result's
+   * `arktype`: the built-in schemas the client validates with, for arktype 2
+   * or 3. Default: none.
+   */
+  readonly arktype?: {
+    /**
+     * The import specifier the arktype module reads `Routes` from: the route
+     * map module's path relative to it, without the extension
+     * (`"./api.gen"`).
+     */
+    readonly routesModule: string;
+  };
 }
 
 /** What {@link generateRoutes} returns. */
@@ -130,6 +144,13 @@ export interface GenerateRoutesResult {
   readonly channels: number;
   /** The zod module, when {@link GenerateRoutesOptions.zod} asked for it. */
   readonly zod?: {
+    /** Its source, formatted, ending in a newline. */
+    readonly code: string;
+    /** What it does not check, in the order found; also listed in its header. */
+    readonly warnings: readonly CodegenWarning[];
+  };
+  /** The arktype module, when {@link GenerateRoutesOptions.arktype} asked for it. */
+  readonly arktype?: {
     /** Its source, formatted, ending in a newline. */
     readonly code: string;
     /** What it does not check, in the order found; also listed in its header. */
@@ -650,6 +671,19 @@ export function generateRoutes(
           clientModule: options.clientModule ?? "@kingsleyweb/bun-client",
           channels: channelList,
         });
+  const arktype =
+    options.arktype === undefined
+      ? undefined
+      : emitArktypeModule({
+          document,
+          componentNames,
+          keys,
+          operations: byKey,
+          hash,
+          routesModule: options.arktype.routesModule,
+          clientModule: options.clientModule ?? "@kingsleyweb/bun-client",
+          channels: channelList,
+        });
   return {
     code: `${printDoc(module)}\n`,
     warnings: allWarnings,
@@ -657,6 +691,7 @@ export function generateRoutes(
     routes: keys.length,
     channels: channelList.length,
     ...(zod === undefined ? {} : { zod }),
+    ...(arktype === undefined ? {} : { arktype }),
   };
 }
 

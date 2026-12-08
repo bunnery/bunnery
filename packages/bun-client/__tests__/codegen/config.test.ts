@@ -223,6 +223,27 @@ describe("parseClientConfig", () => {
       'targets[0].zodFlavour is "mini" or "classic", not "max"',
     ],
     [{ targets: [{ out: "" }] }, "targets[0].out must be a non-empty string"],
+    [
+      { targets: [{ out: "a.ts", arktypePrecompile: true }] },
+      'targets[0].arktypePrecompile goes with "arktype"',
+    ],
+    [
+      { targets: [{ out: "a.ts", arktype: "k.ts", arktypePrecompile: "yes" }] },
+      "targets[0].arktypePrecompile must be true or false",
+    ],
+    [
+      { targets: [{ out: "a.ts", zod: "k.ts", arktype: "k.ts" }] },
+      "targets[0]: k.ts is written by two targets",
+    ],
+    [
+      {
+        targets: [
+          { out: "a.ts", arktype: "k.ts" },
+          { document: "c", out: "k.ts" },
+        ],
+      },
+      "targets[1]: k.ts is written by two targets",
+    ],
   ])("refuses %j: %s", (file, message) => {
     const result = parseClientConfig(
       typeof file === "string" ? file : JSON.stringify(file),
@@ -230,6 +251,60 @@ describe("parseClientConfig", () => {
     );
     expect(typeof result).toBe("string");
     expect(result as string).toContain(message);
+  });
+});
+
+describe("a target's arktype module", () => {
+  it("reads arktype and arktypePrecompile, resolved from the file's directory", () => {
+    const config = parseClientConfig(
+      JSON.stringify({
+        openapi: "o.json",
+        targets: [
+          { out: "a.ts", arktype: "a.arktype.ts", arktypePrecompile: true },
+          { out: "b.ts" },
+        ],
+      }),
+      "/r/c.json",
+    );
+    if (typeof config === "string") throw new Error(config);
+    expect(
+      config.targets.map((target) => [
+        target.arktype,
+        target.arktypePrecompile,
+      ]),
+    ).toEqual([
+      [{ path: "/r/a.arktype.ts", display: "a.arktype.ts" }, true],
+      [undefined, false],
+    ]);
+  });
+
+  it("generate --config writes it, and --check covers it", async () => {
+    await writeFile(
+      join(dir, "o.json"),
+      await readFile(
+        join(import.meta.dir, "fixtures", "corpus.openapi.json"),
+        "utf8",
+      ),
+    );
+    const config = await writeConfig({
+      openapi: "o.json",
+      targets: [{ out: "api.gen.ts", arktype: "api.arktype.gen.ts" }],
+    });
+    expect((await run("generate", "--config", config)).code).toBe(0);
+    // The golden, importing this route map.
+    expect(await text("api.arktype.gen.ts")).toBe(
+      (
+        await readFile(
+          join(import.meta.dir, "fixtures", "corpus.arktype.gen.ts"),
+          "utf8",
+        )
+      ).replace('from "./corpus.gen";', 'from "./api.gen";'),
+    );
+    expect((await run("generate", "--config", config, "--check")).code).toBe(0);
+    await writeFile(join(dir, "api.arktype.gen.ts"), "// edited\n");
+    const stale = await run("generate", "--config", config, "--check");
+    expect(stale.code).toBe(1);
+    expect(stale.stderr).toContain("api.arktype.gen.ts is stale");
   });
 });
 
