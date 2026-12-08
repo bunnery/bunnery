@@ -13,7 +13,8 @@
  * of the entry puts bun-contract's guards in the checks chunk alone, so an
  * HTTP-only page with validation off never loads them; a negative control
  * importing the checks statically puts them in its entry chunk. And the
- * `./zod` entry carries no zod (it imports zod's types only).
+ * `./zod` entry carries no zod (it imports zod's types only), and the
+ * `./arktype` entry none of arktype (it imports nothing of it).
  *
  * Since PR-C5 the `./query` entry (plan §10.1): built with its optional peer,
  * `@tanstack/query-core`, left external as an app's bundler shares it, it
@@ -240,6 +241,20 @@ describe("the ./zod entry", () => {
     expect(code!.match(/^\s*import\s/m)).toBeNull();
     expect(code!.includes("$ZodType")).toBe(false);
     expect(serverMarkersIn(code!)).toEqual([]);
+  });
+});
+
+describe("the ./arktype entry", () => {
+  it("bundles to no arktype code and nothing of a server: arktype comes with the generated module", async () => {
+    const { code, logs } = await build(
+      join(import.meta.dir, "..", "lib", "arktype.ts"),
+    );
+    expect(logs).toEqual([]);
+    expect(code!.includes("schemasFromArktype")).toBe(true);
+    expect(code!.match(/^\s*import\s/m)).toBeNull();
+    expect(code!.includes("arktype/")).toBe(false);
+    expect(serverMarkersIn(code!)).toEqual([]);
+    expect(code!.includes("function createClient")).toBe(false);
   });
 });
 

@@ -9,7 +9,8 @@
  * own (`fixtures/zodSweep.ts`) through call arguments, member chains and
  * Prettier's assignment layouts. Both modules of a run of seeded random
  * documents (`fixtures/randomDocument.ts`) are held to it too, for the
- * nestings no sweep lists.
+ * nestings no sweep lists, and so is the arktype module (`--arktype`) of
+ * both sweeps and the random documents.
  *
  * `bun fmt` is the repo's formatter on its development floor (Bun 1.4.4);
  * on a Bun without it both tests skip, visibly.
@@ -60,6 +61,8 @@ describe("the generated module is formatted", () => {
       "app.zod-classic.gen.ts",
       "corpus.zod-mini.gen.ts",
       "corpus.zod-classic.gen.ts",
+      "app.arktype.gen.ts",
+      "corpus.arktype.gen.ts",
     ]);
     expect(result).toEqual({ code: 0, output: expect.any(String) as string });
   });
@@ -131,6 +134,47 @@ describe("the generated module is formatted", () => {
         code: 0,
         error: expect.any(String) as string,
       });
+      const reformatted: string[] = [];
+      for (const [name, code] of written)
+        if ((await Bun.file(join(folder, name)).text()) !== code)
+          reformatted.push(name);
+      expect(reformatted).toEqual([]);
+    },
+    30_000,
+  );
+
+  it.skipIf(!hasFmt)(
+    "bun fmt leaves the arktype modules of the sweeps and random documents unchanged",
+    async () => {
+      const folder = await mkdtemp(join(dir, "arktype-"));
+      const written = new Map<string, string>([
+        [
+          "sweep.gen.ts",
+          generateRoutes(sweepDocument(), {
+            arktype: { routesModule: "./r.gen" },
+          }).arktype!.code,
+        ],
+        [
+          "zod-sweep.gen.ts",
+          generateRoutes(zodSweepDocument(), {
+            arktype: { routesModule: "./r.gen" },
+          }).arktype!.code,
+        ],
+      ]);
+      for (let seed = 1; seed <= 60; seed++)
+        written.set(
+          `seed${seed}.gen.ts`,
+          generateRoutes(randomDocument(seed), {
+            arktype: { routesModule: "./r.gen" },
+          }).arktype!.code,
+        );
+      for (const [name, code] of written)
+        await writeFile(join(folder, name), code);
+      const run = Bun.spawnSync([process.execPath, "fmt", folder], {
+        cwd: dir,
+        stderr: "pipe",
+      });
+      expect(run.exitCode).toBe(0);
       const reformatted: string[] = [];
       for (const [name, code] of written)
         if ((await Bun.file(join(folder, name)).text()) !== code)

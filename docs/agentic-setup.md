@@ -112,8 +112,9 @@ The machine rebooted on 2026-10-22, which empties `/tmp`. Before any gate:
    its root, then `bun install --frozen-lockfile` in
    `packages/bun-common/bench`, `packages/bun-jobs/bench`,
    `packages/bun-cache/bench`, `benchmarks/`, `templates/compute-provider/`,
-   `site/` and `tools/vscode-bun-lint/`, then `bun scripts/typecheck.ts`
-   (31 projects).
+   `site/`, `tools/vscode-bun-lint/` and
+   `examples/docs/client/how-to/bundle-arktype-schemas/`, then
+   `bun scripts/typecheck.ts` (32 projects).
 
 ### On another machine
 
@@ -737,7 +738,8 @@ short:
   fresh worktree, first `bun install --frozen-lockfile` in
   `packages/bun-common/bench`, `packages/bun-jobs/bench`,
   `packages/bun-cache/bench`, `benchmarks/`, `templates/compute-provider/`,
-  `site/` and `tools/vscode-bun-lint/`: without them those projects fail on missing
+  `site/`, `tools/vscode-bun-lint/` and
+  `examples/docs/client/how-to/bundle-arktype-schemas/`: without them those projects fail on missing
   modules, and that noise hides real errors in the same projects. Frozen,
   because a plain install re-resolves and rewrites the lock, so the gate would
   check whatever the registry served that day (`CLAUDE.md`, "Dev workflow").

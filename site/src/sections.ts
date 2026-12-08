@@ -379,6 +379,7 @@ export const sections: Section[] = [
         pages: [
           "how-to/refresh-an-expired-token",
           "how-to/test-with-the-client",
+          "how-to/bundle-arktype-schemas",
         ],
       },
       { title: "When it goes wrong", pages: ["mistakes"] },

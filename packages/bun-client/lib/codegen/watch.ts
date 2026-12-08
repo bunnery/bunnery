@@ -29,8 +29,10 @@
  * once per token file and retried, so a server restarting with a new token
  * is picked up. It stops when `signal` aborts (the CLI's SIGINT or SIGTERM).
  */
+import { dirname } from "node:path";
 import type { DevServer } from "./devServer";
-import type { DocumentKind, ZodTarget } from "./emit";
+import type { ArktypeTarget, DocumentKind, ZodTarget } from "./emit";
+import { findArkAot, precompileArktype } from "./arktypePrecompile";
 import { chooseDevServer, readDevServers, tokenDirectory } from "./devServer";
 import {
   emitModule,
@@ -64,6 +66,15 @@ export interface WatchTarget {
    */
   readonly zod?: ZodTarget & {
     /** The zod file as the user named it, for messages. */
+    readonly display: string;
+  };
+  /**
+   * The arktype module to keep generated beside it (`--arktype`), compiled
+   * by the app's `@ark/aot` under `--arktype-precompile`, with its name as
+   * the user gave it. Default: none.
+   */
+  readonly arktype?: ArktypeTarget & {
+    /** The arktype file as the user named it, for messages. */
     readonly display: string;
   };
 }
@@ -266,7 +277,12 @@ export async function watchDevServer(options: WatchOptions): Promise<number> {
       const loaded = await documentsFromResponse(response, url);
       // The server's hash covers both documents, whatever the file keeps.
       served = documentsHash(loaded);
-      const emitted = emitModule(loaded, target.zod, target.include);
+      const emitted = emitModule(
+        loaded,
+        target.zod,
+        target.include,
+        target.arktype,
+      );
       hash = emitted.hash;
       const warnings = [
         emitted.warnings.length === 0
@@ -275,6 +291,9 @@ export async function watchDevServer(options: WatchOptions): Promise<number> {
         emitted.zod === undefined || emitted.zod.warnings.length === 0
           ? ""
           : formatWarnings(`${PREFIX} --zod`, emitted.zod.warnings),
+        emitted.arktype === undefined || emitted.arktype.warnings.length === 0
+          ? ""
+          : formatWarnings(`${PREFIX} --arktype`, emitted.arktype.warnings),
       ].join("");
       if (warnings !== state.lastWarnings) {
         state.lastWarnings = warnings;
@@ -286,10 +305,30 @@ export async function watchDevServer(options: WatchOptions): Promise<number> {
         target.zod === undefined || emitted.zod === undefined
           ? "unchanged"
           : await writeIfChanged(target.zod.path, emitted.zod.code);
+      // The arktype module next, compiled when asked: the app's @ark/aot is
+      // looked up each time, so a version changed meanwhile is seen.
+      let arktypeCode = emitted.arktype?.code;
+      if (target.arktype?.precompile === true && arktypeCode !== undefined) {
+        const aot = findArkAot(dirname(target.arktype.path));
+        if (typeof aot === "string") throw new Error(aot);
+        arktypeCode = await precompileArktype(
+          arktypeCode,
+          target.arktype.path,
+          aot,
+        );
+      }
+      const arktypeOutcome =
+        target.arktype === undefined || arktypeCode === undefined
+          ? "unchanged"
+          : await writeIfChanged(target.arktype.path, arktypeCode);
       outcome = await writeIfChanged(target.out, emitted.code);
       if (zodOutcome === "written")
         options.stdout(
           `${PREFIX}: wrote ${target.zod!.display} (${from}typesHash ${emitted.hash})\n`,
+        );
+      if (arktypeOutcome === "written")
+        options.stdout(
+          `${PREFIX}: wrote ${target.arktype!.display} (${from}typesHash ${emitted.hash})\n`,
         );
     } catch (error) {
       options.stderr(

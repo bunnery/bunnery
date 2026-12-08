@@ -17,12 +17,14 @@ bodies load only when a call needs them.
 Beside the core entry, the package has:
 
 - **`bun-client generate`**, which writes the route map from the server's
-  OpenAPI document, with its zod schemas beside it on request
+  OpenAPI document, with its zod or arktype schemas beside it on request
   ([below](#generating-the-map-bun-client-generate)), and
   **`bun-client watch`**, which keeps both in step with a running dev server
   ([below](#keeping-it-in-step-bun-client-watch));
 - **`./zod`**, the glue between zod schemas and the client's validation
   ([below](#the-generated-zod-module-zod));
+- **`./arktype`**, the same glue for arktype schemas
+  ([below](#the-generated-arktype-module-arktype));
 - **`./query`**, the routes on TanStack's `@tanstack/query-core`, with cache
   tags, `ETag` revalidation and optimistic updates
   ([below](#the-query-layer-query)), and its `live()`, which keeps observed
@@ -145,6 +147,8 @@ bunx bun-client generate --module ./server/app.ts [--export app] --out src/api.g
 bunx bun-client generate --module ./server/app.ts --export app --out src/api.gen.ts --check
 # the runtime zod schemas beside the map, for validation (zod/mini; --zod-flavour classic for zod)
 bunx bun-client generate --module ./server/app.ts --out src/api.gen.ts --zod src/api.zod.gen.ts
+# or arktype schemas (arktype 2.2.10 or later, or 3)
+bunx bun-client generate --module ./server/app.ts --out src/api.gen.ts --arktype src/api.arktype.gen.ts
 # only some of the documents: the routes (openapi), the WebSocket channels (asyncapi); default both
 bunx bun-client generate --url http://127.0.0.1:3000/__bun/types --out src/live.gen.ts --include asyncapi
 ```
@@ -163,9 +167,11 @@ const api = createClient<Routes>({ baseUrl: "/api", manifest });
 | `--openapi <file>`, `--asyncapi <file>` | reads the documents from files; the AsyncAPI one joins the hash, and its WebSocket channels are written as `Channels` and `channels` ([below](#websocket-channels-channel)) |
 | `--module <path>`, `--export <name>` | imports the module and reads the export (default `default`): a router or adapter, an OpenAPI document, a `generateOpenApi` result, `{ openapi, asyncapi }`, an object with a `router`, or a function returning one. A router is documented as `{ title: "API", version: "1" }`, with bun-common resolved from the module's own directory (an optional peer). The module is imported, so whatever it does at load runs: a server it starts (`await app.listen(…)` at the end of a one-file app) listens until the command exits, which it does once every file is written or checked |
 | `--out <file>` | where to write; without it, the module goes to stdout. A file whose content would not change is not rewritten, and a write is atomic |
-| `--check` | writes nothing; exits `1` when `--out` (or `--zod`'s file) is missing or differs from what would be written |
+| `--check` | writes nothing; exits `1` when `--out` (or `--zod`'s or `--arktype`'s file) is missing or differs from what would be written |
 | `--zod <file>` | also writes the [zod module](#the-generated-zod-module-zod) there (needs `--out`, which it imports `Routes` from) |
 | `--zod-flavour <f>` | `mini` (`zod/mini`, the default) or `classic` (`zod`) |
+| `--arktype <file>` | also writes the [arktype module](#the-generated-arktype-module-arktype) there (needs `--out`, which it imports `Routes` from; may go beside `--zod`) |
+| `--arktype-precompile` | with `--arktype`: writes that module already compiled by the app's own `@ark/aot`, so a bundle needs only `arktype/runtime` ([Precompiled](#precompiled---arktype-precompile)) |
 | `--include <list>` | the documents the client covers, comma-separated: `openapi` (the routes), `asyncapi` (the WebSocket channels). Default: every document the source has. See [Choosing the documents](#choosing-the-documents---include) |
 | `--config <file>` | every target of a targets file instead of one source and `--out`: [Every client in one file](#every-client-in-one-file---config). With `--check`, exit `1` when any is stale |
 
@@ -319,8 +325,10 @@ export const backoffice = generateOpenApi(app, { title: "API", version: "1", fil
   target cannot name one, since a document file has no named documents. A
   target without `document` uses the source as it is.
 - **Each target**: `out` (required), and optionally `zod`, `zodFlavour`
-  (`"mini"` or `"classic"`) and `include` (`["openapi"]`, `["asyncapi"]` or
-  both; default every document the source has, as `--include`).
+  (`"mini"` or `"classic"`), `arktype` (a path, as `--arktype`),
+  `arktypePrecompile` (`true` or `false`, as `--arktype-precompile`; needs
+  `arktype`) and `include` (`["openapi"]`, `["asyncapi"]` or both; default
+  every document the source has, as `--include`).
 - **`watch --config`** follows the running dev server whatever the source is,
   each target from the server's document of that name. The file's `url` and
   `tokenFile` act as `--url` and `--token-file`, and the command line's win.
@@ -340,6 +348,7 @@ export const backoffice = generateOpenApi(app, { title: "API", version: "1", fil
 | `--url <url>` | the server to follow, when several run: its endpoint or origin |
 | `--token-file <path>` | a token file, or a directory of them, instead of the nearest `node_modules/.cache/bun-types` (a server run from another directory, or a custom `devTypes({ tokenFile })`) |
 | `--zod <file>`, `--zod-flavour <f>` | keeps the zod module in step too, as `generate` writes it |
+| `--arktype <file>`, `--arktype-precompile` | keeps the arktype module in step too, as `generate` writes it (compiled again on every change with `--arktype-precompile`) |
 | `--include <list>` | the target's documents, as [`generate`'s](#choosing-the-documents---include) |
 
 #### The token file
@@ -660,7 +669,7 @@ const api = createClient<Routes>({
 
 | Layout | The schemas | When |
 | --- | --- | --- |
-| Separate repos, or schemas that are not browser-safe | the generated zod module ([below](#the-generated-zod-module-zod)) | always: it is made from the OpenAPI document |
+| Separate repos, or schemas that are not browser-safe | the generated zod module ([below](#the-generated-zod-module-zod)), or the arktype one ([below](#the-generated-arktype-module-arktype)) | always: it is made from the OpenAPI document |
 | A monorepo whose schemas live in a browser-safe module | **the server's own schemas**: a module exporting `schemas` built from them, `satisfies SchemaSource<Routes>["schemas"]` (any Standard Schema: zod, valibot, arktype, …) | the module imports no server code (no `node:*`, no drivers, no bun-common runtime) |
 
 The second row loses nothing to JSON Schema: a `.refine()` the generated
@@ -871,6 +880,145 @@ export const schemas = schemasFromZod<Routes>({
 - Components are exported, each after those it uses; a schema refers to
   itself through `z.lazy`, a cycle through a small hoisted accessor. The file
   is laid out as Prettier lays it out, so `bun fmt` leaves it unchanged.
+
+### The generated arktype module (`/arktype`)
+
+`bun-client generate --arktype <file>` writes, beside the map, the same
+schemas in arktype: one module that runs on arktype 2 (2.2.10 or later) and
+arktype 3 alike. `arktype` (`^2.2.10 || ^3`) is an optional peer: only that
+module imports it. The `@kingsleyweb/bun-client/arktype` entry
+(`schemasFromArktype`, which keys the schemas by the route map and checks
+each is an arktype schema) imports none of it.
+
+```ts
+// src/api.arktype.gen.ts (generated)
+import { schemasFromArktype } from "@kingsleyweb/bun-client/arktype";
+import { type } from "arktype";
+import type { Routes } from "./api.gen";
+
+export const User = type.raw({
+  id: "string",
+  email: "string.email",
+  createdAt: "string.date.iso",
+  "nickname?": "string | null",
+});
+
+export const schemas = schemasFromArktype<Routes>({
+  "GET /users/:id": {
+    params: type.raw({
+      id: "string",
+    }),
+    responses: {
+      200: User,
+      404: Problem,
+    },
+  },
+});
+```
+
+Give it to the client as the zod module is given:
+`schemas: () => import("./api.arktype.gen")`.
+
+- **Definitions, not inference.** Each schema is `type.raw(definition)`:
+  arktype reads the definition when the module loads, and your type checker
+  does not, so a large document costs the app's type check nothing. The
+  client's types come from the route map.
+- **Objects are loose**, as arktype's are by default: an undeclared key is
+  kept and not checked, requests included.
+- **Checked**: what the zod module checks ([above](#the-generated-zod-module-zod)),
+  with three differences, each looser than the document: a file is checked as
+  a `File`, not its size or media types (each such field is listed under "Not
+  checked" in the header); `date-time` and `date` are both
+  `string.date.iso`, which takes either; and a `multipleOf` that is not a
+  whole number, or a bound written as an exponent (`1e-7`), is not checked
+  (warned).
+- **Components** are exported constants, each after those it uses.
+  Components that refer to each other, or one to itself, are defined together
+  in a `scope` and exported from it.
+- **What admits nothing is `never`.** arktype refuses an intersection no value
+  satisfies (an `allOf` of a string and a number, two enums with nothing in
+  common, a minimum above the maximum) when it builds it, which would stop the
+  whole module loading. The generator writes `never` there instead, so a
+  request or response at that place always fails its check, and warns with
+  one of:
+
+  ```text
+  no value satisfies the members of this `allOf` together; checked as `never` (arktype refuses the intersection)
+  no value satisfies an `allOf` with a member that admits nothing; checked as `never` (arktype refuses the intersection)
+  its bounds admit no value (a minimum above its maximum); checked as `never`
+  ```
+
+  An `enum` value against a format (`email`, `uuid`, `date`, `uri`) is taken
+  as admitting nothing, since the two arktype majors read some formats
+  differently: the one place the module can be stricter than the document,
+  and warned the same way.
+- The file is laid out as Prettier lays it out, so `bun fmt` leaves it
+  unchanged.
+
+#### Bundling it: arktype's parser
+
+The plain module parses its definitions when it loads, so a browser bundle
+carries arktype's parser. arktype's ahead-of-time compiler, `@ark/aot`,
+compiles the definitions into standalone validators that need only
+`arktype/runtime`. There are two ways to use it.
+
+**In the app's own build** (the module stays plain, and portable between
+arktype majors): add `@ark/aot` and its plugin to `Bun.build`, and preload
+it for `bun run` and `bun test`:
+
+```ts
+// build.ts
+import { precompile } from "@ark/aot/unplugin";
+
+await Bun.build({
+  entrypoints: ["./src/main.ts"],
+  outdir: "./dist",
+  target: "browser",
+  plugins: [precompile.bun()],
+});
+```
+
+```ts
+// preload.ts, named in bunfig.toml: preload = ["./preload.ts"]
+import { precompile } from "@ark/aot/bun";
+
+Bun.plugin(precompile());
+```
+
+#### Precompiled: `--arktype-precompile`
+
+`--arktype-precompile` writes the module already compiled, with no plugin in
+the app's build. It compiles with **the app's own `@ark/aot`**, which pins
+the one arktype version it compiles for, and the compiled file runs on that
+version alone. So the app needs `@ark/aot` and exactly the arktype it pins
+(`@ark/aot` 3.0.4 pins arktype 3.0.4), both found from the file's
+directory; otherwise the command refuses, before reading the document, and
+says what it found and what it needs:
+
+```text
+bun-client generate: --arktype-precompile needs arktype 3.0.4, the version @ark/aot 3.0.4 pins, and found arktype 3.0.5: install arktype@3.0.4, or the @ark/aot release that pins 3.0.5
+```
+
+It compiles in a Bun process of its own, which reads none of the app's
+`bunfig.toml`, so it works beside the preload above.
+
+The two versions go in the file's header, so **`generate --check` reports
+the file stale when either changes**: regenerate after upgrading arktype or
+`@ark/aot`. Keep the file out of the formatter's paths, which would change
+it.
+
+Measured on a small document (11 component schemas, 7 routes) with arktype
+3.0.4 and `@ark/aot` 3.0.4, `Bun.build` for the browser, minified. Most of
+the plain bundle is arktype's parser, which every document carries alike:
+
+| The module | Bundle | gzipped | Loads (unbundled) |
+| --- | --- | --- | --- |
+| plain | 380 KB | 124 KB | 65–72 ms |
+| plain, with `precompile.bun()` in the build | 81 KB | – | – |
+| `--arktype-precompile` | 87 KB | 19 KB | 17–22 ms |
+
+Validation runs at the same speed in all three. A compiled schema keeps
+`toJsonSchema()`, which gave the same JSON Schema as the plain one in each.
 
 ## The query layer (`/query`)
 
@@ -1870,6 +2018,7 @@ Every peer is optional: install the ones the entries you use name.
 | --- | --- | --- |
 | `@kingsleyweb/bun-client` (also `./lib`) | `createClient`, the route map and manifest types, the errors | none |
 | `./zod` | `schemasFromZod`, for the generated (or a hand-written) zod module | `zod` (`^4`) |
+| `./arktype` | `schemasFromArktype`, for the generated (or a hand-written) arktype module | none itself; the module it serves needs `arktype` (`^2.2.10 \|\| ^3`) |
 | `./query` | the query layer and `live()` | `@tanstack/query-core` (`^5.90.0`: its query and mutation callbacks read the `QueryClient` from their context, which 5.90 has) |
 | `./react` | the React hooks | `react` (`^19`) and `@tanstack/react-query` (`^5.90.0`), beside `@tanstack/query-core` |
 | `./persist` | the IndexedDB persister | `@tanstack/query-persist-client-core` (`^5.90.0`; only its types are imported) |

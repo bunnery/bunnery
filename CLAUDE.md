@@ -646,8 +646,11 @@ its guard, against `baselines/cache.json`.
 Run `bun install --frozen-lockfile` in each of the four bench directories
 (`packages/bun-common/bench`, `packages/bun-jobs/bench`,
 `packages/bun-cache/bench`, `benchmarks/`), in
-`templates/compute-provider/` (below), in `site/` (the documentation site) and in
-`tools/vscode-bun-lint/` (the editor extension, for `@types/vscode`), before `scripts/typecheck.ts`, or their
+`templates/compute-provider/` (below), in `site/` (the documentation site), in
+`tools/vscode-bun-lint/` (the editor extension, for `@types/vscode`) and in
+`examples/docs/client/how-to/bundle-arktype-schemas/` (a guide's files, a
+project of their own: arktype 3 and the `@ark/aot` that pins it, beside the
+repo's arktype 2; `examples/docs/tsconfig.json` leaves it out), before `scripts/typecheck.ts`, or their
 projects fail on missing modules. **Frozen, not plain**: a plain `bun install`
 re-resolves against the registry and rewrites the lock, so the gate checks
 whatever was published that day. Measured 2026-10-17: on Bun 1.4.4-canary a

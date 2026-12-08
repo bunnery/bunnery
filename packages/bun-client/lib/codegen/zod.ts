@@ -83,7 +83,7 @@ import {
 export type ZodFlavour = "mini" | "classic";
 
 /** A JavaScript expression, as the emitter writes one. */
-type Expr =
+export type Expr =
   | {
       /** An atom: an identifier, a literal, a regular expression, an arrow. */
       readonly kind: "atom";
@@ -129,31 +129,31 @@ type Expr =
     };
 
 /** An atom. */
-function atom(text: string, short: boolean): Expr {
+export function atom(text: string, short: boolean): Expr {
   return { kind: "atom", text, short };
 }
 
 /** A call. */
-function call(callee: string, ...args: readonly Expr[]): Expr {
+export function call(callee: string, ...args: readonly Expr[]): Expr {
   return { kind: "call", callee, args };
 }
 
 /** Prettier's `isShortCallArgument` threshold: a quarter of the line. */
-const SHORT = 20;
+export const SHORT = 20;
 
 /** A string literal. */
-function str(value: string): Expr {
+export function str(value: string): Expr {
   const text = quote(value);
   return atom(text, text.length <= SHORT);
 }
 
 /** A number literal, as Prettier prints it (`1e21`, not `1e+21`). */
-function num(value: number): Expr {
+export function num(value: number): Expr {
   return atom(String(value).replace("e+", "e"), true);
 }
 
 /** A JSON primitive as a literal. */
-function literal(value: string | number | boolean | null): Expr {
+export function literal(value: string | number | boolean | null): Expr {
   if (typeof value === "string") return str(value);
   if (typeof value === "number") return num(value);
   return atom(String(value), true);
@@ -229,7 +229,7 @@ const LINE_TERMINATOR_ESCAPES: Readonly<Record<string, string>> = {
  * without flags above, so a class does not nest and its first unescaped `]`
  * closes it.
  */
-function regexLiteral(pattern: string): Expr | undefined {
+export function regexLiteral(pattern: string): Expr | undefined {
   try {
     void new RegExp(pattern);
   } catch {
@@ -257,7 +257,7 @@ function regexLiteral(pattern: string): Expr | undefined {
 }
 
 /** Whether a bound is worth checking: zod's own `z.int()` already holds the safe-integer range. */
-function isBound(value: unknown): value is number {
+export function isBound(value: unknown): value is number {
   return (
     typeof value === "number" &&
     Number.isFinite(value) &&
@@ -620,7 +620,7 @@ function huggable(expr: Expr | undefined): boolean {
 }
 
 /** A call's arguments, `(…)`, laid out as Prettier's `printCallArguments` does. */
-function printArguments(args: readonly Expr[]): Doc {
+export function printArguments(args: readonly Expr[]): Doc {
   if (args.length === 0) return "()";
   const printed = args.map(printExpr);
   const last = args[args.length - 1];
@@ -681,7 +681,7 @@ function printCheck(expr: Extract<Expr, { kind: "check" }>): Doc {
 }
 
 /** An expression. */
-function printExpr(expr: Expr): Doc {
+export function printExpr(expr: Expr): Doc {
   switch (expr.kind) {
     case "atom":
       return expr.text;
@@ -722,15 +722,32 @@ function printExpr(expr: Expr): Doc {
         hardline,
         "}",
       ]);
-    case "array":
+    case "array": {
       if (expr.elements.length === 0) return "[]";
-      return group([
-        "[",
-        indent([softline, join([",", line], expr.elements.map(printExpr))]),
-        ifBreak(","),
-        softline,
-        "]",
-      ]);
+      // Prettier breaks an array of two or more objects (or arrays) that
+      // each hold more than one entry, all of one kind, onto one per line.
+      const first = expr.elements[0].kind;
+      const shouldBreak =
+        expr.elements.length > 1 &&
+        (first === "object" || first === "array") &&
+        expr.elements.every(
+          (element) =>
+            element.kind === first &&
+            (element.kind === "object"
+              ? element.members.length > 1
+              : element.kind === "array" && element.elements.length > 1),
+        );
+      return group(
+        [
+          "[",
+          indent([softline, join([",", line], expr.elements.map(printExpr))]),
+          ifBreak(","),
+          softline,
+          "]",
+        ],
+        shouldBreak,
+      );
+    }
   }
 }
 
@@ -760,7 +777,7 @@ function poorlyBreakable(expr: Expr): boolean {
  * moves to the next line whole when it does not fit ("break-after-operator");
  * anything else stays on the line while its first line fits ("fluid").
  */
-function assignment(
+export function assignment(
   left: string,
   operator: string,
   right: Expr,
@@ -823,7 +840,7 @@ export interface ZodModuleInput {
 }
 
 /** A warning: where, and what. */
-interface Warning {
+export interface Warning {
   /** Where. */
   readonly at: string;
   /** What. */
@@ -861,7 +878,7 @@ function parametersObject(
 }
 
 /** A parameter's JSON Schema: its `schema`, or its first `content` entry's; `undefined` when neither is given. */
-function parameterSchemaOf(param: Record<string, unknown>): unknown {
+export function parameterSchemaOf(param: Record<string, unknown>): unknown {
   if ("schema" in param) return param.schema;
   if (isRecord(param.content)) {
     const first = Object.values(param.content)[0];
@@ -903,7 +920,10 @@ function parameterSchema(
  * local pointers that are not components (as {@link convert} inlines them)
  * but not into the components themselves.
  */
-function referencedComponents(schema: unknown, document: unknown): string[] {
+export function referencedComponents(
+  schema: unknown,
+  document: unknown,
+): string[] {
   const found: string[] = [];
   const seen = new Set<unknown>();
   const walk = (value: unknown): void => {

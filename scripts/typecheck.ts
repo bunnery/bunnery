@@ -69,6 +69,10 @@ export const PROJECTS = [
   "examples/bun-auth/tsconfig.json",
   // The files the documentation site's guides show (docs/plans/docs-site/ §6).
   "examples/docs/tsconfig.json",
+  // One guide's files, a project of its own: arktype 3 and the @ark/aot that
+  // pins it, beside the repo's arktype 2. Needs `bun install
+  // --frozen-lockfile` there first, like the benches.
+  "examples/docs/client/how-to/bundle-arktype-schemas/tsconfig.json",
   "packages/bun-ui/__tests__/jobs/app/pkg/tsconfig.json",
   // The repo's view of `templates/compute-provider/`, whose own config is a
   // plugin author's (no source condition). Needs `bun install` there first.

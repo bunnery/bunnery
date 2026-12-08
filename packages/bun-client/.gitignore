@@ -1,3 +1,6 @@
 # Built declarations (`bun run build:types`, also on `prepack`). Published via
 # "files", never committed: derived from lib/.
 dts/
+
+# Modules the arktype tests write and import, removed after each run.
+__tests__/codegen/.arktype-load-*/

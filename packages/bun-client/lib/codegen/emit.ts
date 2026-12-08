@@ -24,6 +24,23 @@ export interface EmittedModule {
     /** What it does not check; also in its header. */
     readonly warnings: readonly CodegenWarning[];
   };
+  /** The arktype module (`--arktype`), when it was asked for; not yet precompiled. */
+  readonly arktype?: {
+    /** Its text. */
+    readonly code: string;
+    /** What it does not check; also in its header. */
+    readonly warnings: readonly CodegenWarning[];
+  };
+}
+
+/** The arktype module to write beside the route map (`--arktype`, `--arktype-precompile`). */
+export interface ArktypeTarget {
+  /** Where the arktype module goes, absolute. */
+  readonly path: string;
+  /** Where the route map goes, absolute: the arktype module imports `Routes` from it. */
+  readonly routesPath: string;
+  /** Write it compiled, by the app's `@ark/aot`. */
+  readonly precompile: boolean;
 }
 
 /** The zod module to write beside the route map (`--zod`, `--zod-flavour`). */
@@ -134,7 +151,8 @@ export function includedDocuments(
 
 /**
  * Generates the module for loaded documents, and the zod module when
- * `zod` names one: the step `generate` and `watch` share. `include` keeps
+ * `zod` names one and the arktype module when `arktype` does (written
+ * plain: the caller precompiles it): the step `generate` and `watch` share. `include` keeps
  * only the documents it names (see {@link includedDocuments}).
  *
  * @throws Error when a document `include` asks for is missing.
@@ -143,6 +161,7 @@ export function emitModule(
   loaded: SourceDocuments,
   zod?: ZodTarget,
   include?: readonly DocumentKind[],
+  arktype?: ArktypeTarget,
 ): EmittedModule {
   const documents = includedDocuments(loaded, include);
   const result = generateRoutes(documents.openapi, {
@@ -158,12 +177,20 @@ export function emitModule(
             routesModule: relativeSpecifier(zod.path, zod.routesPath),
           },
         }),
+    ...(arktype === undefined
+      ? {}
+      : {
+          arktype: {
+            routesModule: relativeSpecifier(arktype.path, arktype.routesPath),
+          },
+        }),
   });
   return {
     code: result.code,
     hash: result.hash,
     warnings: result.warnings,
     ...(result.zod === undefined ? {} : { zod: result.zod }),
+    ...(result.arktype === undefined ? {} : { arktype: result.arktype }),
   };
 }
 
@@ -193,6 +220,36 @@ export function zodTarget(
   if (path === routesPath)
     return `--zod names the same file as --out (${basename(path)})`;
   return { path, routesPath, flavour: flavour ?? "mini" };
+}
+
+/**
+ * Checks `--arktype` and `--arktype-precompile` for a command: the arktype
+ * target, `null` when `--arktype` is not given, or an error message.
+ *
+ * @param arktype `--arktype`'s value: the arktype module's path.
+ * @param precompile Whether `--arktype-precompile` was given.
+ * @param out `--out`'s value, the route map's path, which the arktype module imports.
+ * @param cwd What relative paths resolve from.
+ * @param zod The zod module's path, absolute, which must be another file.
+ */
+export function arktypeTarget(
+  arktype: string | undefined,
+  precompile: boolean,
+  out: string | undefined,
+  cwd: string,
+  zod?: string,
+): ArktypeTarget | null | string {
+  if (arktype === undefined)
+    return precompile ? "--arktype-precompile goes with --arktype" : null;
+  if (out === undefined)
+    return "--arktype needs --out: the arktype module imports the route map's types from it";
+  const path = resolve(cwd, arktype);
+  const routesPath = resolve(cwd, out);
+  if (path === routesPath)
+    return `--arktype names the same file as --out (${basename(path)})`;
+  if (path === zod)
+    return `--arktype names the same file as --zod (${basename(path)})`;
+  return { path, routesPath, precompile };
 }
 
 /** The warnings as the commands print them, under `prefix` (`"bun-client generate"`). */
