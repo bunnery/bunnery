@@ -12,12 +12,18 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { $ } from "bun";
-import { audit } from "../src/audit";
+import { audit, REDIRECT_RULES_LIMIT } from "../src/audit";
 import type { Files } from "../src/build";
 import { buildSite, changes, closeSearch } from "../src/build";
 import { plainMarkdown, renderMarkdown, webpSize } from "../src/markdown";
 import { serveSite } from "../deploy/serve";
-import { describe as describePlan, liveChecks, plan } from "../scripts/deploy";
+import {
+  describe as describePlan,
+  liveChecks,
+  plan,
+  publishedAfter,
+  sitemapPages,
+} from "../scripts/deploy";
 import { defaultRoot, REPO } from "../src/pages";
 import { SITE } from "../src/sections";
 import { answer } from "../src/serve";
@@ -37,6 +43,8 @@ beforeAll(async () => {
 afterAll(() => closeSearch());
 
 const GUIDE = "security/rate-limits/index.html";
+/** A host no DNS answers for: `.invalid` is reserved (RFC 6761). */
+const UNRESOLVABLE = "https://bunnery-docs-check.invalid";
 
 describe("audit", () => {
   test("finds nothing wrong with the site", async () => {
@@ -284,6 +292,26 @@ describe("a plain web server", () => {
       "/security/throttling /security/rate-limits/ 301\n",
     );
     expect(built.get("sitemap.xml")).not.toContain("/security/throttling");
+  });
+
+  test("every page's address without its last / is sent on for good", async () => {
+    const rules = (built.get("_redirects") as string).split("\n");
+    for (const url of sitemapPages(built.get("sitemap.xml") as string))
+      if (url !== "/")
+        expect(rules).toContain(`${url.slice(0, -1)} ${url} 301`);
+    expect(rules).not.toContain(" / 301");
+    // Cloudflare allows only so many rules: past them the audit refuses.
+    const files = new Map(built);
+    files.set(
+      "_redirects",
+      Array.from(
+        { length: REDIRECT_RULES_LIMIT + 1 },
+        (_, i) => `/old-${i} /start/ 301`,
+      ).join("\n"),
+    );
+    expect((await audit(files, { production: true })).join("\n")).toContain(
+      `_redirects: it has ${REDIRECT_RULES_LIMIT + 1} rules`,
+    );
   });
 });
 
@@ -581,6 +609,92 @@ describe("deploy", () => {
         await always.stop(true);
       }
     });
+
+    test("fail on a 307 for the missing /, which is temporary, and pass on a 308", async () => {
+      for (const status of [307, 308]) {
+        // The good host, except that `/start` answers `status`.
+        const host = Bun.serve({
+          port: 0,
+          fetch: (request) => {
+            const { pathname } = new URL(request.url);
+            return pathname === "/start"
+              ? new Response(null, { status, headers: { location: "/start/" } })
+              : fetch(new URL(pathname, server.url), { redirect: "manual" });
+          },
+        });
+        try {
+          const checks = await liveChecks({
+            url: host.url.href,
+            page: "/start/",
+            moved: MOVED,
+            target: "cloudflare",
+          });
+          expect(checks.filter((c) => !c.ok).map((c) => c.why)).toEqual(
+            status === 307 ? ["307 /start/"] : [],
+          );
+        } finally {
+          await host.stop(true);
+        }
+      }
+    });
+
+    test("report a host that does not answer, naming the address and the code", async () => {
+      const closed = Bun.serve({ port: 0, fetch: () => new Response() });
+      const refused = closed.url.href;
+      await closed.stop(true);
+      for (const [url, code] of [
+        [UNRESOLVABLE, "ENOTFOUND"],
+        [refused, "ECONNREFUSED"],
+      ]) {
+        const checks = await liveChecks({
+          url,
+          page: "/start/",
+          moved: MOVED,
+          target: "cloudflare",
+        });
+        expect(checks).toHaveLength(4);
+        for (const c of checks) {
+          expect(c.ok).toBe(false);
+          expect(c.why).toStartWith(`no answer from ${new URL(url).origin}/`);
+          expect(c.why).toEndWith(`: ${code}`);
+        }
+      }
+    });
+
+    test("deploy.ts reports them as failed checks and exits 1, instead of crashing", async () => {
+      const before = await Bun.file(join(home, "published.json")).text();
+      const child = Bun.spawn(
+        [
+          "bun",
+          "scripts/deploy.ts",
+          "--to",
+          "server",
+          "--target",
+          join(scratch, "uploaded"),
+          "--dist",
+          dist,
+          "--url",
+          UNRESOLVABLE,
+        ],
+        { cwd: home, stdout: "pipe", stderr: "pipe" },
+      );
+      const [out, err] = await Promise.all([
+        new Response(child.stdout).text(),
+        new Response(child.stderr).text(),
+      ]);
+      expect(await child.exited).toBe(1);
+      expect(err).not.toContain("TypeError");
+      expect(out).toContain(
+        `FAIL  /start/ answers 200: no answer from ${UNRESOLVABLE}/start/: ENOTFOUND`,
+      );
+      // redirects.json is empty, so three checks: the page, a missing one, the slash.
+      expect(out.match(/^FAIL {2}/gm)).toHaveLength(3);
+      // The upload went to the folder; an address not the site's records nothing.
+      expect(
+        await Bun.file(join(scratch, "uploaded/index.html")).exists(),
+      ).toBe(true);
+      expect(await Bun.file(join(home, "published.json")).text()).toBe(before);
+    }, 60_000);
   });
 
   describe("deploy.ts --dry-run", () => {
@@ -596,6 +710,8 @@ describe("deploy", () => {
         "deploy",
         "--config",
         "deploy/cloudflare/wrangler.jsonc",
+        "--assets",
+        dist,
       ]);
       const github = plan("github", { dist });
       expect(github.extras).toEqual({
@@ -655,7 +771,12 @@ describe("deploy", () => {
       expect(out).toContain(
         `Deploy to cloudflare: ${plan("cloudflare", { dist }).files} files`,
       );
-      expect(out).toContain("deploy --config deploy/cloudflare/wrangler.jsonc");
+      expect(out).toContain(
+        `deploy --config deploy/cloudflare/wrangler.jsonc --assets ${dist}`,
+      );
+      // wrangler reads the folder given, not the config's site/dist, which
+      // may hold another build or none (#976).
+      expect(out).toContain(`files from the assets directory ${dist}\n`);
       expect(out).toContain("--dry-run: exiting now.");
       expect(out).toContain(
         "Dry run: nothing was uploaded, and nothing was checked.",
@@ -663,6 +784,32 @@ describe("deploy", () => {
       // The extras for GitHub Pages are written only by a real deploy.
       expect(await Bun.file(join(dist, "CNAME")).exists()).toBe(false);
     }, 60_000);
+  });
+
+  describe("published.json after a deploy", () => {
+    test("takes every page put live, and no moved one", async () => {
+      const live = sitemapPages(built.get("sitemap.xml") as string);
+      const pages = [...built.keys()]
+        .filter((name) => name.endsWith("index.html"))
+        .map((name) => `/${name.slice(0, -"index.html".length)}`)
+        .filter((url) => url !== MOVED[0]);
+      expect(live.toSorted()).toEqual(pages.toSorted());
+      expect(live).toContain("/start/");
+      expect(live).not.toContain(MOVED[0]);
+      // The build passes with every live page recorded.
+      expect(await audit(built, { production: true, published: live })).toEqual(
+        [],
+      );
+    });
+
+    test("keeps every address live before, once, in order", () => {
+      expect(
+        publishedAfter(
+          ["/start/", "/security/old/"],
+          ["/start/", "/", "/common/"],
+        ),
+      ).toEqual(["/", "/common/", "/security/old/", "/start/"]);
+    });
   });
 
   describe("the build", () => {

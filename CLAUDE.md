@@ -915,7 +915,9 @@ port 4321 and reloads as you save.
   fails the build. Its name also goes in the section's menu in `src/sections.ts`.
 - **A link to a page nobody has written yet** goes in `planned.json`, and renders as
   plain text. Remove the entry with the page that fills it: the build fails if it stays.
-- **A page that moves** gets a line in `redirects.json`.
+- **A page that moves** gets a line in `redirects.json`. A page that was live once
+  (`published.json`, which a deploy to the site's own address fills; commit it)
+  fails the build if it goes without one.
 - **`/search/` is generated**: search as a plain form, and every guide listed
   under it for a reader without JavaScript. The look is `src/browser/site.css`,
   one `light-dark()` token set whose text pairs `__tests__/colours.test.ts` checks.

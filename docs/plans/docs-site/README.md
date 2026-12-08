@@ -576,6 +576,24 @@ no login was made and no DNS changed.
 - **Waiting for the rename:** the links from npm (each package's `homepage`)
   and from the root README, because the address changes then. The live checks
   run on the first real deploy.
+- **After the rename (2026-12-08, 4.0.0 published, #976):** the address is
+  final. The links from npm and the READMEs are prepared to land the day the
+  site goes live, so they never point at an address that does not answer.
+  `deploy.ts` now records the pages it put live in `published.json` (empty
+  until the first deploy, so the "live once" check had nothing to guard);
+  `docs/releasing.md` says to commit it. `--to cloudflare --dist <folder>` now
+  passes the folder to wrangler (`--assets`): it counted that folder but
+  uploaded `site/dist`, and its dry-run test passed only where a build had
+  left a `site/dist`. The first real upload (to the workers.dev address, before
+  the domain was attached) crashed in the live checks on `ENOTFOUND`; a request
+  with no answer is now a failed check naming the address and the code. And
+  Cloudflare answered `/start` with a 307, which the check accepted: the build
+  now writes a 301 rule for every page's address without its `/` into
+  `_redirects` (which Cloudflare applies before its own trailing-slash
+  handling), the check takes only 301 or 308, and the audit refuses more than
+  Cloudflare's 2,000 rules. Left for the user: `wrangler login`,
+  the deploy, attaching the address in Cloudflare, Search Console and Bing, and
+  the repository's website field.
 
 Then it goes live. Someone who has never used bun-security follows the quick start
 alone, and we fix where they stop.
