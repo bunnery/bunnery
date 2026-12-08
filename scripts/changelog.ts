@@ -18,8 +18,8 @@
  * subject ends with, since here that number is usually the issue it closes.
  * Subjects are read as Conventional Commits and grouped by type — Breaking
  * (a `!:` or a `BREAKING CHANGE:` footer), Features, Fixes, Performance,
- * Docs, Other — and, inside each, by scope (`feat(bun-client): …` under
- * @bunnery/client).
+ * Docs, Other — and, inside each, by scope: `feat(client): …` and the older
+ * `feat(bun-client): …` both under @bunnery/client ({@link scopeHeading}).
  *
  * An entry already in the file is refused. `--force` replaces one this
  * script wrote ({@link GENERATED_MARK}); a hand-written entry
@@ -76,7 +76,7 @@ export interface Commit {
 export interface Change {
   /** Where it is listed. */
   group: Group;
-  /** Its scope (`bun-client`), or `""` for none. */
+  /** Its scope as written (`client`, or `bun-client` before 4.0.0), or `""` for none. */
   scope: string;
   /** The line's text: the subject's description, plus a `BREAKING CHANGE:` footer's. */
   text: string;
@@ -144,6 +144,36 @@ export interface EntryInput {
   repo?: string;
 }
 
+/** The packages, by folder name: a commit's scope names one by its folder (`feat(jobs)`) or, before 4.0.0, by its old name (`feat(bun-jobs)`). */
+const PACKAGES = new Set([
+  "common",
+  "contract",
+  "nest",
+  "jobs",
+  "ui",
+  "cache",
+  "client",
+  "security",
+  "sql",
+  "auth",
+]);
+
+/**
+ * The heading a scope is listed under: a package's folder name and its old
+ * `bun-<x>` name both become `@bunnery/<x>`, so a release's commits from
+ * before and after the rename sit under one heading. A scope naming several
+ * (`jobs, ui`) maps each; any other scope is kept as written.
+ */
+export function scopeHeading(scope: string): string {
+  return scope
+    .split(",")
+    .map((part) => {
+      const name = part.trim().replace(/^bun-/, "");
+      return PACKAGES.has(name) ? `@bunnery/${name}` : part.trim();
+    })
+    .join(", ");
+}
+
 /** The entry's Markdown: heading, {@link GENERATED_MARK}, compare line, then each non-empty group by scope. */
 export function renderEntry(input: EntryInput): string {
   const changes = [...input.commits].reverse().map(classify);
@@ -167,11 +197,11 @@ export function renderEntry(input: EntryInput): string {
     const inGroup = changes.filter((c) => c.group === group);
     if (inGroup.length === 0) continue;
     lines.push(`### ${group}`, "");
-    const scopes = [...new Set(inGroup.map((c) => c.scope))].sort((a, b) =>
-      a === "" ? -1 : b === "" ? 1 : a.localeCompare(b),
+    const scopes = [...new Set(inGroup.map((c) => scopeHeading(c.scope)))].sort(
+      (a, b) => (a === "" ? -1 : b === "" ? 1 : a.localeCompare(b)),
     );
     for (const scope of scopes) {
-      const items = inGroup.filter((c) => c.scope === scope);
+      const items = inGroup.filter((c) => scopeHeading(c.scope) === scope);
       if (scope === "") {
         for (const c of items) lines.push(`- ${c.text}${link(c.pr)}`);
         continue;
