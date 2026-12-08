@@ -945,9 +945,29 @@ export function dialectFor(
   return dialect;
 }
 
+/** What `detectAdapter` recognises, for its refusal. */
+const SCHEMES_EXPECTED =
+  "Use postgres:, postgresql:, mysql:, mariadb:, sqlite: or file:, a path to a SQLite file, or :memory:; or pass the adapter explicitly.";
+
+/**
+ * A URL's scheme with its colon (`"postgress:"`), for an error to name, or
+ * `undefined` when the text before the first colon is not a scheme (none at
+ * all, or `user:password@host` with the scheme left out). Never more of the
+ * URL: the rest can hold a password.
+ */
+function schemeOf(url: string): string | undefined {
+  const colon = url.indexOf(":");
+  const scheme = colon > 0 ? url.slice(0, colon) : "";
+  return /^[a-z][\d+.a-z-]{0,31}$/i.test(scheme)
+    ? `${scheme.toLowerCase()}:`
+    : undefined;
+}
+
 /**
  * Works out which engine a URL points at, so a caller need not repeat what
- * the connection string already says.
+ * the connection string already says. A URL it does not recognise is
+ * refused naming its scheme alone (`details.scheme`), never the URL, which
+ * may carry a password.
  */
 export function detectAdapter(
   url: string | undefined,
@@ -959,7 +979,8 @@ export function detectAdapter(
       "A SQL driver needs a url, or an explicit adapter with connection options",
     );
   }
-  const scheme = url.slice(0, url.indexOf(":")).toLowerCase();
+  const colon = url.indexOf(":");
+  const scheme = colon > 0 ? url.slice(0, colon).toLowerCase() : "";
 
   switch (scheme) {
     case "postgres":
@@ -972,13 +993,18 @@ export function detectAdapter(
     case "sqlite":
     case "file":
       return "sqlite";
-    default:
+    default: {
       // A bare path or ":memory:" is SQLite; anything else is unrecognised.
       if (url === ":memory:" || url.startsWith("/") || url.startsWith("./")) {
         return "sqlite";
       }
-      throw fail(`Cannot tell which SQL engine "${url}" is`, {
-        url,
-      });
+      const named = schemeOf(url);
+      throw fail(
+        named === undefined
+          ? `Cannot tell which SQL engine the URL is for: it has no scheme. ${SCHEMES_EXPECTED}`
+          : `Cannot tell which SQL engine a "${named}" URL is for. ${SCHEMES_EXPECTED}`,
+        named === undefined ? {} : { scheme: named },
+      );
+    }
   }
 }

@@ -63,7 +63,9 @@ package declares `sideEffects: false` (proved by
 `dialectFor(adapter)` answers one engine's way of doing everything engines
 disagree about. `detectAdapter(url)` reads the engine from a URL
 (`postgres:`, `postgresql:`, `mysql:`, `mariadb:`, `sqlite:`, `file:`, a
-path or `:memory:`).
+path or `:memory:`). Any other URL is refused with a `ConfigError` that names
+its scheme alone (`details.scheme`, such as `"postgress:"`), never the rest of
+the URL, so a typo in a scheme does not put the URL's password in a log.
 
 ```ts
 import { detectAdapter, dialectFor } from "@kingsleyweb/bun-sql/dialect";
