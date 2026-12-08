@@ -28,7 +28,7 @@
  *   `QUERY` alone. `@All()` answers `QUERY` too.
  * - Bun's `Request` upper-cases a lowercase method it knows, so `"query"`
  *   arrives as `QUERY`; a mixed-case `"Query"` becomes `GET`
- *   (oven-sh/bun#42497). Send `"QUERY"`. `../bun-common`'s
+ *   (oven-sh/bun#42497). Send `"QUERY"`. `../common`'s
  *   `02-routing/verbs-and-params.ts` shows both.
  * - Every request below is sent twice, over the socket and through
  *   `adapter.fetch()`, and each check asserts that the two agree.

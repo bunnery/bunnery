@@ -70,7 +70,7 @@ describe("one export of ./envelope in a browser bundle", () => {
     // `lib/errors.ts` re-exports bun-contract's `ConfigError` (#966), which a
     // copy outside the repository cannot resolve: the copy takes the class.
     cpSync(
-      resolve(LIB, "../../bun-contract/lib/errors.ts"),
+      resolve(LIB, "../../contract/lib/errors.ts"),
       join(copy, "errors.ts"),
     );
     const signing = join(copy, "envelope/signing.ts");

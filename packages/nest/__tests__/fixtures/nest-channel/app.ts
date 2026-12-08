@@ -9,7 +9,7 @@
  * what it writes, regenerated from the bun-nest package directory with:
  *
  * ```bash
- * bun ../bun-client/lib/codegen/cli.ts generate --module __tests__/fixtures/nest-channel/app.ts --out __tests__/fixtures/nest-channel/chat.gen.ts --zod __tests__/fixtures/nest-channel/chat.zod.gen.ts
+ * bun ../client/lib/codegen/cli.ts generate --module __tests__/fixtures/nest-channel/app.ts --out __tests__/fixtures/nest-channel/chat.gen.ts --zod __tests__/fixtures/nest-channel/chat.zod.gen.ts
  * ```
  *
  * (from bun-nest's directory: Bun reads the decorator options from the
