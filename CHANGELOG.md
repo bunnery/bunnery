@@ -4,6 +4,38 @@ Every package under `packages/` is released together, at one version.
 Newest first. `bun scripts/changelog.ts <version>` writes an entry from the
 commits since the previous tag; `docs/releasing.md` is the whole flow.
 
+## 3.5.1 (2026-12-08)
+
+<!-- changelog: hand-written; scripts/changelog.ts never replaces it -->
+
+A patch release of all ten packages, at one version, so that npm users on
+TypeScript 7 can install them again.
+
+- **npm refused to install 3.5.0 beside TypeScript 7**
+  ([#1068](https://github.com/kingsloob1/bun-node/issues/1068),
+  [#1069](https://github.com/kingsloob1/bun-node/pull/1069)). Nine packages
+  declare `typescript` as an optional peer, and its range stopped at
+  `^6.0.0`, so npm 11 answered `ERESOLVE` when a project already had
+  `typescript` 7.0.2, npm's `latest`. The range is now
+  `^5.9.3 || ^6.0.0 || ^7.0.0` in all nine, and the shipped declarations
+  are checked against TypeScript 7.0.2 as well as 6. The READMEs that state
+  the range say the same.
+- **Nothing else changed.** There is no change to any API, behaviour or
+  dependency, and `@kingsleyweb/bun-ui`, which declares no `typescript`
+  peer, is released at 3.5.1 only to keep the one version. Each README's
+  note that the package moves to `@bunnery/<x>` from 4.0.0 stays as it is.
+
+Changes since v3.5.0 ([compare](https://github.com/kingsloob1/bun-node/compare/v3.5.0...v3.5.1)).
+
+### Fixes
+
+- accept TypeScript 7 as the optional typescript peer ([#1069](https://github.com/kingsloob1/bun-node/pull/1069))
+
+### Docs
+
+- **bun-bugs**
+  - bun install --frozen-lockfile passes a changed workspace peer range, with a lock guard ([#1070](https://github.com/kingsloob1/bun-node/pull/1070))
+
 ## 3.5.0 (2026-12-08)
 
 <!-- changelog: hand-written; scripts/changelog.ts never replaces it -->
