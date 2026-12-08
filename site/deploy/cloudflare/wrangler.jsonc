@@ -1,0 +1,17 @@
+// The site on Cloudflare: Workers static assets, with no Worker code.
+// `bun scripts/deploy.ts --to cloudflare` uploads `dist/` with it.
+// The address is attached in Cloudflare's dashboard, not here, so the
+// site's address lives in one place: `SITE.url` in `src/sections.ts`.
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "bunnery-docs",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    // The built site. `_redirects` in it answers the moved pages with a real 301.
+    "directory": "../../dist",
+    // A missing address answers 404, with the site's own 404.html.
+    "not_found_handling": "404-page",
+    // `/security/rate-limits` goes to `/security/rate-limits/`.
+    "html_handling": "auto-trailing-slash",
+  },
+}
