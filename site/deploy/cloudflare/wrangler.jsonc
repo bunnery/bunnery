@@ -6,6 +6,8 @@
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "bunnery-docs",
   "compatibility_date": "2026-12-01",
+  // The site answers at its own address only, not also at a *.workers.dev one.
+  "workers_dev": false,
   "assets": {
     // The built site. `_redirects` in it answers the moved pages with a real 301.
     "directory": "../../dist",
