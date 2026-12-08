@@ -1,6 +1,6 @@
 /**
  * What every UI's mount function takes (`mountJobsUi`, `mountSecurityUi`,
- * `mountDocsUi`; plan `docs/plans/bun-ui/embedding.md` §2): the kit's
+ * `mountDocsUi`): the kit's
  * {@link MountOptions}, beside each UI's own config. Browser-safe: types,
  * frozen constants and pure functions, no domain package, nothing done at
  * load. Each UI's `/<ui>/browser` entry re-exports it.
@@ -37,7 +37,7 @@ export function isUiShell(value: unknown): value is UiShell {
 /** The `shell` a shell page draws when the option is unset. */
 export const DEFAULT_PAGE_SHELL: UiShell = "full";
 
-/** The `shell` a mounted UI draws when the option is unset (embedding.md §12, decision 4). */
+/** The `shell` a mounted UI draws when the option is unset: none, since the host page draws the frame. */
 export const DEFAULT_MOUNT_SHELL: UiShell = "none";
 
 /**
@@ -85,7 +85,7 @@ export interface MountLayout {
   density: UiDensity;
 }
 
-/** The layout a mounted UI has when `layout` is unset, or a field of it is (embedding.md §6). */
+/** The layout a mounted UI has when `layout` is unset, or a field of it is. */
 export const DEFAULT_MOUNT_LAYOUT: Readonly<MountLayout> = Object.freeze({
   align: "left",
   scope: "content",
@@ -131,7 +131,7 @@ export function resolveMountLayout(options?: MountLayoutOptions): MountLayout {
 
 /**
  * The options every UI's mount function takes besides its own config
- * (embedding.md §2, §5 to §7). Every field is optional.
+ * (its frame, layout, theme and sections). Every field is optional.
  */
 export interface MountOptions {
   /** How much of its own frame the UI draws. Default: {@link DEFAULT_MOUNT_SHELL}, `"none"`. */

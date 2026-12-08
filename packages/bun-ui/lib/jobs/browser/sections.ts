@@ -1,7 +1,7 @@
 /**
  * The jobs UI's sections, the list its own nav reads
- * (`app/jobs/layout/nav.ts`) and a host's side menu is built from
- * (embedding.md §2). Each names the bun-jobs API action it needs
+ * (`app/jobs/layout/nav.ts`) and a host's side menu is built
+ * from. Each names the bun-jobs API action it needs
  * (`JobsApiAction`, spelled out here so this browser-safe entry imports no
  * domain package; the app's nav holds each to that union). Overview needs
  * either of two (the user's decision, 2026-11-18).

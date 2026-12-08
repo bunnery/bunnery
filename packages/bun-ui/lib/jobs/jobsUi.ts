@@ -49,7 +49,7 @@ export { ASSET_CACHE_CONTROL, ASSETS_SUBPATH };
 const fail: ConfigFail = (message, context) =>
   new ConfigError(message, context);
 
-/** Its problems' `type` is the API's: `urn:bun-jobs:error:<code>` (contract §2.1). */
+/** Its problems' `type` is the API's: `urn:bun-jobs:error:<code>`. */
 const sendProblem = problemSender("urn:bun-jobs:error:");
 
 // The option's defaults, kept here for `./lib/jobsUi` importers; the
@@ -309,8 +309,9 @@ export function jobsUi(options: JobsUiOptions): JobsUi {
 
 /**
  * The tags a host page includes to mount this UI from its router
- * (embedding.md §3): the mount stylesheets and module by their hashed URLs,
- * with SRI. Waits for the bundle (an in-memory build on its first use).
+ * (for a host that does not bundle it): the mount stylesheets and module by
+ * their hashed URLs, with SRI. Waits for the bundle (an in-memory build on its
+ * first use).
  *
  * ```ts
  * const tags = await jobsUiMountTags(ui);

@@ -1,5 +1,5 @@
 /**
- * The security UI's browser-safe configuration contract (ui.md §1): what
+ * The security UI's browser-safe configuration contract: what
  * `securityUi()` injects into the shell and the app reads at boot.
  * Published as `@kingsleyweb/bun-ui/security/browser`; no runtime import
  * beyond constants.

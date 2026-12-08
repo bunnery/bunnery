@@ -1,5 +1,5 @@
 /**
- * `@kingsleyweb/bun-ui/security/mount`'s types (embedding.md §2, §3): what
+ * `@kingsleyweb/bun-ui/security/mount`'s types: what
  * a host page mounting the security UI in its own layout imports. The
  * function is the prebuilt browser module `dist/security/mount/index.js`
  * (React bundled in), which `exports["./security/mount"]` points at; this

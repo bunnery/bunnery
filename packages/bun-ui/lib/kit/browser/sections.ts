@@ -1,5 +1,5 @@
 /**
- * A UI's sections as data (embedding.md §2): the one list a UI's own nav
+ * A UI's sections as data: the one list a UI's own nav
  * reads and a host's side menu is built from (`JOBS_SECTIONS`,
  * `SECURITY_SECTIONS`, `DOCS_SECTIONS`, each from its `/<ui>/browser`
  * entry), and {@link sectionsFor}, the permission filter both apply.

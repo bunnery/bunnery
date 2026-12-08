@@ -1,6 +1,6 @@
 /**
- * Where a UI's API is, as the browser will reach it (moved from `jobsUi()`
- * for the security UI, PR-U1): `apiUrl` checked, a same-origin absolute
+ * Where a UI's API is, as the browser will reach it (shared by the jobs
+ * and security UIs): `apiUrl` checked, a same-origin absolute
  * path or an `http(s)` URL, with each UI's own `ConfigError` (`fail`).
  */
 import type { ConfigFail } from "./options";
