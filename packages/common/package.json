@@ -6,7 +6,7 @@
   "description": "An Express-like HTTP layer for Bun.serve: BunRouter with Express 5 semantics, BunHttpAdapter, BunRequest/BunResponse, Standard Schema validation, CORS, static files, compression, multipart uploads, WebSockets and structured logging",
   "author": "okafor obinna <kingsloob1@gmail.com>",
   "license": "MIT",
-  "homepage": "https://github.com/bunnery/bunnery/tree/develop/packages/common#readme",
+  "homepage": "https://bunnery.kingsleyweb.net/common/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/bunnery/bunnery.git",

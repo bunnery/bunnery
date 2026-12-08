@@ -2,6 +2,9 @@
 
 > Formerly `@kingsleyweb/bun-security` (3.x and earlier).
 
+The guides, a quick start and the reference are on
+[the documentation site](https://bunnery.kingsleyweb.net/security/).
+
 A request-defence engine for Bun services. It decides every request locally,
 from a policy compiled once, before your handler sees it.
 

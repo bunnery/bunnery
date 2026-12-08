@@ -2,6 +2,9 @@
 
 > Formerly `@kingsleyweb/bun-cache` (3.x and earlier).
 
+The guides, a quick start and the reference are on
+[the documentation site](https://bunnery.kingsleyweb.net/cache/).
+
 Caching over pluggable drivers, for Bun. One typed API — TTLs, tags,
 single-flight `getOrSet`, stale-while-revalidate and stale-if-error, counters,
 events and statistics — over a byte-level driver contract, built on

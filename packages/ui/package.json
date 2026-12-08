@@ -24,7 +24,7 @@
     "url": "git+https://github.com/bunnery/bunnery.git",
     "directory": "packages/ui"
   },
-  "homepage": "https://github.com/bunnery/bunnery/tree/develop/packages/ui#readme",
+  "homepage": "https://bunnery.kingsleyweb.net/ui/",
   "bugs": {
     "url": "https://github.com/bunnery/bunnery/issues"
   },

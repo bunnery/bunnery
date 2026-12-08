@@ -2,6 +2,9 @@
 
 > Formerly `@kingsleyweb/bun-auth` (3.x and earlier).
 
+The guides, a quick start and the reference are on
+[the documentation site](https://bunnery.kingsleyweb.net/auth/).
+
 [better-auth](https://www.better-auth.com) on bunnery. The app brings its own
 `betterAuth({...})` instance; @bunnery/auth mounts it on @bunnery/common (or a plain
 `Bun.serve`), puts the session typed from that instance on the request, and

@@ -2,6 +2,9 @@
 
 > Formerly `@kingsleyweb/bun-sql` (3.x and earlier).
 
+The guides, a quick start and the reference are on
+[the documentation site](https://bunnery.kingsleyweb.net/sql/).
+
 The SQL layer @bunnery/jobs, @bunnery/cache and @bunnery/security share: what differs
 between Postgres, MySQL, MariaDB and SQLite, table and index definitions
 rendered to DDL, a schema sync that changes only what cannot stall a running

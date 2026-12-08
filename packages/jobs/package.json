@@ -29,7 +29,7 @@
   "bugs": {
     "url": "https://github.com/bunnery/bunnery/issues"
   },
-  "homepage": "https://github.com/bunnery/bunnery/tree/develop/packages/jobs#readme",
+  "homepage": "https://bunnery.kingsleyweb.net/jobs/",
   "exports": {
     ".": {
       "@bunnery/source": "./lib/index.ts",

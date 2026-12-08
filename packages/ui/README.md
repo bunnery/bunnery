@@ -2,6 +2,9 @@
 
 > Formerly `@kingsleyweb/bun-ui` (3.x and earlier).
 
+The guides, a quick start and the reference are on
+[the documentation site](https://bunnery.kingsleyweb.net/ui/).
+
 Every bunnery browser UI in one package, each behind its own subpath. A UI is
 a React app prebuilt into `dist/<ui>/` and served by a @bunnery/common router you
 mount on any @bunnery/common `BunHttpAdapter`, `BunRouter` or @bunnery/nest's

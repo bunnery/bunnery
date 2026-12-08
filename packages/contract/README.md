@@ -2,6 +2,9 @@
 
 > Formerly `@kingsleyweb/bun-contract` (3.x and earlier).
 
+The guides, a quick start and the reference are on
+[the documentation site](https://bunnery.kingsleyweb.net/contract/).
+
 The transport-agnostic **contract core** of the bun-\* packages, on its own:
 no dependency, no Bun or Node API, safe in a browser bundle.
 
