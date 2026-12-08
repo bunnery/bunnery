@@ -25,7 +25,7 @@ wants the server's own checks without bun-common's dependencies.
 - [Guard options](#guard-options)
 - [Logging](#logging)
 - [What it exports](#what-it-exports)
-- [Browser safety](#browser-safety)
+- [Browser safety and tree-shaking](#browser-safety-and-tree-shaking)
 
 ## Requirements
 

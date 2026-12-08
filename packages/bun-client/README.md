@@ -172,7 +172,7 @@ const api = createClient<Routes>({ baseUrl: "/api", manifest });
 Exit status: `0` written (or fresh), `1` stale under `--check`, `2` a usage
 error or a source that could not be read.
 
-#### Choosing the documents: `--include`
+### Choosing the documents: `--include`
 
 By default a client covers every document its source has: the routes from
 the OpenAPI document and, when there is an AsyncAPI one, its WebSocket
