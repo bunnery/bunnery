@@ -1,0 +1,129 @@
+---
+title: Send signed-out visitors to your sign-in page
+navTitle: Send visitors to sign in
+description: Put a bun-ui dashboard behind your app's sign-in. A visitor who is not signed in is sent to your sign-in page, and back to the screen they asked for afterwards.
+---
+
+A dashboard shows your app's inner workings, so only your team should see it. Two checks protect it. The API's `authorize` guards the data: nothing reaches the page without it. The dashboard's own `authorize` guards the page itself, and with `unauthorized` it sends a visitor who is not signed in to your sign-in page, instead of showing them an error.
+
+This builds on [Add a jobs dashboard to your Bun app](/ui/quick-start/). The sign-in here is a stand-in that signs anyone in; your app's real sign-in, such as [bun-auth](/auth/), takes its place.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir private-dashboard
+cd private-dashboard
+bun init -y
+bun add @kingsleyweb/bun-common @kingsleyweb/bun-jobs @kingsleyweb/bun-ui
+```
+
+## 2. Guard the data and the page
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/ui/how-to/send-visitors-to-sign-in/server.ts"
+import type { BunRequest } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunJobs, createJobsApi } from "@kingsleyweb/bun-jobs";
+import { jobsUi } from "@kingsleyweb/bun-ui/jobs";
+
+const jobs = new BunJobs({ namespace: "my-app", publishEvents: true });
+
+// Your app's own sign-in decides this. Here: a demo cookie.
+const signedIn = (req: BunRequest) => req.cookies?.session === "demo-session";
+
+// 401 means "not signed in"; the dashboard sends those to the sign-in page.
+const mustSignIn = (req: BunRequest) =>
+  signedIn(req) || { allow: false, status: 401 as const };
+
+// The API guards the data...
+const api = createJobsApi({
+  jobs,
+  basePath: "/admin/jobs-api",
+  authorize: signedIn,
+});
+// ...and the dashboard guards its page, sending visitors to /login.
+const ui = jobsUi({
+  api,
+  basePath: "/admin/jobs",
+  authorize: mustSignIn,
+  unauthorized: { redirectTo: "/login" },
+});
+
+const app = new BunHttpAdapter();
+app.use(api.basePath, api.router);
+app.use(ui.basePath, ui.router);
+
+// A stand-in sign-in page: it signs you in and sends you back.
+app.get("/login", (req, res) => {
+  const back = typeof req.query.returnTo === "string" ? req.query.returnTo : "";
+  // Only go back inside the dashboard, never to another site.
+  const target = back.startsWith("/admin/jobs") ? back : "/admin/jobs";
+  res.cookie("session", "demo-session", { httpOnly: true, sameSite: "lax" });
+  res.redirect(target);
+});
+
+await app.listen(3000);
+console.log("Open http://localhost:3000/admin/jobs");
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Open http://localhost:3000/admin/jobs
+```
+
+- **The API's `authorize`** answers `true` or `false`. `false` refuses the call with `403`, and the dashboard's screens show nothing.
+- **The dashboard's `authorize`** answers `{ allow: false, status: 401 }` for a visitor who is not signed in. `401` means "sign in first", and only that status sends them to the sign-in page. A plain `false` answers `403`, for someone signed in who may not see the dashboard.
+- **`unauthorized: { redirectTo: "/login" }`** names the sign-in page. A browser that opens a dashboard page without being signed in is sent there, with the page it asked for in `returnTo`.
+- **The sign-in page checks `returnTo`** before sending the visitor back. The dashboard never takes the address from the request, but your sign-in page must still refuse to send anyone to another site.
+
+## 3. Try it
+
+In a second terminal, ask for a dashboard page as a browser would, without the cookie:
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" -H "Accept: text/html" http://localhost:3000/admin/jobs/queues
+```
+
+```text title="You should see"
+303 http://localhost:3000/login?returnTo=%2Fadmin%2Fjobs%2Fqueues
+```
+
+The API refuses a call without the cookie, and answers one with it:
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code}\n" http://localhost:3000/admin/jobs-api/queues
+```
+
+```text title="You should see"
+403
+```
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code}\n" -b session=demo-session http://localhost:3000/admin/jobs-api/queues
+```
+
+```text title="You should see"
+200
+```
+
+The sign-in page will not send anyone to another site:
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code} %{redirect_url}\n" "http://localhost:3000/login?returnTo=https://example.com/"
+```
+
+```text title="You should see"
+302 http://localhost:3000/admin/jobs
+```
+
+In a browser, open `http://localhost:3000/admin/jobs/queues`: you pass through `/login`, which signs you in, and land on the Queues screen.
+
+## Good to know
+
+- **Only a page the browser opens is redirected.** The page's own files and the API's calls keep their `401` or `403`, which a program can read. When a call fails that way while the page is open, the page itself goes to the sign-in page, once.
+- **`statuses: [401, 403]`** sends `403` answers to the sign-in page too, for an app where "not allowed" also means "sign in as someone else".
+- **`returnParam`** renames `returnTo`, or turns it off with `false`.

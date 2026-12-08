@@ -1,0 +1,46 @@
+---
+title: "bun-ui: ready-made dashboards for your Bun app"
+heading: bun-ui
+navTitle: bun-ui
+description: What bun-ui's dashboards show for background jobs, request security and API documentation, when you need them, and which guide to read first.
+---
+
+bun-ui gives your app ready-made pages for the parts that usually run out of sight. Each is a dashboard you mount on your server with one line, at a path of your own. There is nothing to build and no other site to load from: the pages come prebuilt, and your server serves them.
+
+Think of a car's dashboard. The engine works the same without it, but with it you see the speed, the fuel and the warning lights at a glance, and you notice a problem before it stops you.
+
+![The jobs dashboard's Overview: counts of jobs by state, the queues and the workers](/ui/jobs-overview-light.webp)
+
+## The dashboards
+
+- **Jobs**, for [bun-jobs](/jobs/): the queues, each job and its result or error, the workers, the scheduled runners, and live events. You can retry or remove a job, and pause a queue, from it.
+- **Security**, for [bun-security](/security/): the traffic it refused, the rules and limits, bans, the audit log and approvals. The [bun-security course](/security/course/control-plane/) sets it up step by step.
+- **Docs viewer**, for any API: your OpenAPI or AsyncAPI document as a readable reference, with a panel to try each HTTP call.
+
+Every dashboard follows the visitor's light or dark mode, fits a phone, and takes your colours.
+
+## When you need it
+
+- **You run background jobs or bun-security**, and your team needs to see and act on them without reading logs or the database.
+- **You want your API's reference on your own server**, on a private network, or under a strict security policy.
+
+## When you do not
+
+- **Your team already watches jobs and requests in another tool**, and is happy there. The dashboards add nothing the API does not already answer.
+- **Nobody but programs reads your API's document.** Serve the document alone.
+
+## Where to start
+
+[Add a jobs dashboard to your Bun app](/ui/quick-start/) serves the jobs dashboard beside some running jobs, in about ten minutes.
+
+Then:
+
+- [Docs viewer](/ui/docs-viewer/): your API's reference, from your own server.
+- [Themes and layout](/ui/themes-and-layout/): your colours, the width and the menu.
+- [Send visitors to sign in](/ui/how-to/send-visitors-to-sign-in/): the dashboard behind your app's sign-in.
+
+The reference pages cover what these leave out, such as showing a dashboard inside a page of your own app.
+
+## Next
+
+[Add a jobs dashboard to your Bun app](/ui/quick-start/) is the first step.

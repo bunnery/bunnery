@@ -1,0 +1,36 @@
+---
+title: "bun-sql: one schema for four databases in Bun"
+heading: bun-sql
+navTitle: bun-sql
+description: What bun-sql does for code that keeps its own tables on SQLite, Postgres, MySQL or MariaDB, when you need it and when you do not, and where to start.
+---
+
+bun-sql helps code that keeps its own database tables, and has to run on more than one database. It describes tables as data and writes the SQL each database needs. It keeps an existing database in step with your code, pages through long lists quickly, and opens connections the same way everywhere. It works on SQLite, Postgres, MySQL and MariaDB, and keeps MongoDB's indexes in step too.
+
+It is not an ORM. You still write your own queries. bun-sql answers the questions each database answers differently: which type a column takes, how to write "insert or update", whether `CREATE INDEX` can say `IF NOT EXISTS`, and which indexes are safe to drop. bun-jobs and bun-cache keep their tables with it.
+
+## When you need it
+
+- **Your code keeps its own tables**, and must run on whichever database the app uses: a library, a plugin, a self-hosted app.
+- **You ship changes to those tables**, and existing databases must get them without anyone writing a migration by hand.
+- **You list rows a page at a time**, and want each page to be quick however deep the reader goes.
+
+## When you do not
+
+- **Your app uses one database and a migration tool.** Keep the tool; bun-sql adds nothing there.
+- **You want objects instead of SQL.** Use an ORM.
+- **You use bun-jobs or bun-cache only.** They use bun-sql already, and you do not call it yourself.
+
+## Where to start
+
+[Create database tables that work on four databases](/sql/quick-start/) creates a table in SQLite and prints it for Postgres, in about ten minutes and with no server.
+
+Then one idea at a time:
+
+- [Schema sync](/sql/schema-sync/): changing tables that already hold data.
+- [Cursors](/sql/cursors/): listing rows a page at a time.
+- [Connections](/sql/connections/): one URL setting for every database.
+
+## Next
+
+[Create database tables that work on four databases](/sql/quick-start/) is the first step.

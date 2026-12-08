@@ -1,0 +1,147 @@
+---
+title: Create database tables that work on four databases
+navTitle: Quick start
+description: Describe a table once as data, create it on SQLite with bun-sql, save rows with an upsert, and print the same table for Postgres. About ten minutes, no server.
+---
+
+Every database speaks a slightly different SQL. Postgres calls a big number `BIGINT` and SQLite `INTEGER`; MySQL has no `CREATE INDEX IF NOT EXISTS`; each one writes "insert, or update if it is there" its own way. bun-sql answers those questions for you. In this guide you describe a table once, as data, create it in a SQLite file, save some rows, and then print the same table as Postgres would need it.
+
+It takes about ten minutes. You need [Bun](https://bun.com/docs/installation) 1.4.2 or later. SQLite comes with Bun, so there is no database server to install.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir notes
+cd notes
+bun init -y
+bun add @kingsleyweb/bun-sql
+```
+
+## 2. Describe the table
+
+Create `schema.ts`:
+
+```ts title="schema.ts" from="examples/docs/sql/quick-start/schema.ts"
+import type { SqlDialect } from "@kingsleyweb/bun-sql/dialect";
+import type { SchemaDefinition } from "@kingsleyweb/bun-sql/schema";
+
+// The tables, as data. The dialect fills in each database's own types.
+export function notesSchema(dialect: SqlDialect): SchemaDefinition {
+  return {
+    tables: [
+      {
+        name: "notes",
+        primaryKey: ["id"],
+        columns: [
+          { name: "id", type: dialect.idType, suffix: "NOT NULL" },
+          { name: "title", type: dialect.longTextType, suffix: "NOT NULL" },
+          { name: "updated_at", type: dialect.timeType, suffix: "NOT NULL" },
+        ],
+      },
+    ],
+    indexes: [
+      { name: "ix_notes_updated", table: "notes", columns: ["updated_at"] },
+    ],
+  };
+}
+```
+
+- **A schema is plain data**: a list of tables, each with its columns, and a list of indexes. Nothing touches a database yet.
+- **`dialect`** is one database's answers. `dialect.idType` is the right type for an id on that database, and `dialect.timeType` the right one for a time stored as milliseconds.
+- **`suffix`** is the rest of the column's definition, written as SQL.
+- **Index names start with `ix_`.** That is how bun-sql knows an index is yours to manage, as [Add a column to a live database](/sql/schema-sync/) explains.
+
+## 3. Create it and save some rows
+
+Create `notes.ts`:
+
+```ts title="notes.ts" from="examples/docs/sql/quick-start/notes.ts"
+import { openSqlClient } from "@kingsleyweb/bun-sql/connection";
+import { detectAdapter, dialectFor } from "@kingsleyweb/bun-sql/dialect";
+import { createSchema } from "@kingsleyweb/bun-sql/schema";
+import { notesSchema } from "./schema";
+
+const url = "./notes.sqlite";
+const adapter = detectAdapter(url); // "sqlite"
+const dialect = dialectFor(adapter);
+const sql = openSqlClient(adapter, { url }, "The notes database");
+
+// Create the tables. Each statement is safe to run again.
+for (const statement of createSchema(notesSchema(dialect), dialect)) {
+  await sql.unsafe(statement);
+}
+
+// Insert a note, or update it when its id is already there.
+const save = dialect.upsert(
+  "notes",
+  ["id", "title", "updated_at"],
+  ["id"],
+  ["title", "updated_at"],
+);
+await sql.unsafe(save, ["n1", "Buy bread", Date.now()]);
+await sql.unsafe(save, ["n1", "Buy bread and milk", Date.now()]);
+await sql.unsafe(save, ["n2", "Call the bank", Date.now()]);
+
+const rows: { id: string; title: string }[] = await sql.unsafe(
+  "SELECT id, title FROM notes ORDER BY id",
+);
+for (const row of rows) console.log(row.id, row.title);
+await sql.close();
+```
+
+```sh title="Terminal"
+bun notes.ts
+```
+
+```text title="You should see"
+n1 Buy bread and milk
+n2 Call the bank
+```
+
+- **`detectAdapter(url)`** reads which database a URL names. A path such as `./notes.sqlite` is SQLite; `postgres://…` is Postgres.
+- **`dialectFor(adapter)`** gives that database's answers.
+- **`openSqlClient`** opens Bun's own SQL client with the right settings. The third argument names the database in error messages.
+- **`createSchema`** turns the schema into SQL statements. Each one is safe to run again: run `bun notes.ts` twice and you get the same two notes.
+- **`dialect.upsert`** writes an insert that updates the row when its id is already there. That is why `n1` holds the second title, not the first.
+
+## 4. See the same table for Postgres
+
+Create `show.ts`:
+
+```ts title="show.ts" from="examples/docs/sql/quick-start/show.ts"
+import { dialectFor } from "@kingsleyweb/bun-sql/dialect";
+import { createSchema } from "@kingsleyweb/bun-sql/schema";
+import { notesSchema } from "./schema";
+
+// The same tables, written for another database.
+const dialect = dialectFor("postgres");
+for (const statement of createSchema(notesSchema(dialect), dialect)) {
+  console.log(`${statement};`);
+}
+```
+
+```sh title="Terminal"
+bun show.ts
+```
+
+```text title="You should see"
+CREATE TABLE IF NOT EXISTS notes (
+      id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      updated_at BIGINT NOT NULL,
+      PRIMARY KEY (id)
+    );
+CREATE INDEX IF NOT EXISTS ix_notes_updated ON notes (updated_at);
+```
+
+The schema did not change; only the dialect did. On Postgres the time column is a `BIGINT`, where SQLite used `INTEGER`. The same is true for MySQL and MariaDB: give `dialectFor` their name, or a URL to `detectAdapter`, and the rest of your code stays as it is.
+
+## Not working?
+
+**`SQLiteError: no such table: notes`.** The `SELECT` ran before the table was created. Keep the `createSchema` loop above it, and `await` each statement.
+
+**`ConfigError: Cannot tell which SQL engine a "…" URL is for`.** The URL starts with something bun-sql does not know. Use a path that starts with `./` or `/`, `:memory:`, or a URL that starts with `postgres:`, `mysql:`, `mariadb:`, `sqlite:` or `file:`.
+
+## Next
+
+[Add a column to a live database](/sql/schema-sync/) changes this table after it holds data, without losing any.

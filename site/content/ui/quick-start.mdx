@@ -1,0 +1,114 @@
+---
+title: Add a jobs dashboard to your Bun app
+navTitle: Quick start
+description: Serve bun-ui's ready-made jobs dashboard beside your app's background jobs and watch them run in the browser. One file, about ten minutes, no build step.
+---
+
+Background jobs run out of sight. When one fails at 3 am, or a queue piles up, you want a page that shows it. bun-ui has that page ready-made. In this guide you start some jobs, serve the dashboard beside them, and open it in your browser.
+
+It takes about ten minutes. You need [Bun](https://bun.com/docs/installation) 1.4.2 or later and a web browser. There is nothing to build: the dashboard comes ready to serve.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir jobs-dashboard
+cd jobs-dashboard
+bun init -y
+bun add @kingsleyweb/bun-common @kingsleyweb/bun-jobs @kingsleyweb/bun-ui
+```
+
+- **bun-common** serves the pages.
+- **bun-jobs** runs the jobs, and its management API reads them.
+- **bun-ui** is the dashboard that shows what the API reads.
+
+## 2. Serve the jobs and the dashboard
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/ui/quick-start/server.ts"
+import type { BunRequest } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunJobs, createJobsApi } from "@kingsleyweb/bun-jobs";
+import { jobsUi } from "@kingsleyweb/bun-ui/jobs";
+
+// Some work to look at: an email job that takes a second.
+const jobs = new BunJobs({ namespace: "my-app", publishEvents: true });
+jobs.define<{ to: string }>("send-email", async (job) => {
+  await Bun.sleep(1000);
+  return `sent to ${job.data.to}`;
+});
+await jobs.start({ concurrency: 1 });
+for (const to of ["ada@example.com", "grace@example.com", "alan@example.com"]) {
+  await jobs.now("send-email", { to });
+}
+
+// Only you, on this computer, for now.
+const fromThisComputer = (req: BunRequest) =>
+  ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.ip);
+
+// The API holds the data; the UI is the page that shows it.
+const api = createJobsApi({
+  jobs,
+  basePath: "/admin/jobs-api",
+  authorize: fromThisComputer,
+});
+const ui = jobsUi({ api, basePath: "/admin/jobs" });
+
+const app = new BunHttpAdapter();
+app.use(api.basePath, api.router);
+app.use(ui.basePath, ui.router);
+api.websocket?.attach(app); // live updates
+await app.listen(3000);
+console.log("Open http://localhost:3000/admin/jobs");
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Open http://localhost:3000/admin/jobs
+```
+
+- **`jobs.define` and `jobs.now`** make three email jobs, each taking a second. A worker started by `jobs.start` runs them one at a time.
+- **`createJobsApi`** is the management API, at `/admin/jobs-api`. It holds the data, and its `authorize` decides who may read it. Here it lets in only requests from this computer.
+- **`jobsUi`** is the dashboard, at `/admin/jobs`. It holds no data of its own: everything it shows comes from the API, through the API's `authorize`.
+- **`api.websocket?.attach(app)`** gives the dashboard live updates. Without it, the dashboard asks the API again every 5 seconds.
+
+Check that the page is served, in a second terminal:
+
+```sh title="Terminal"
+curl -s -o /dev/null -w "%{http_code}\n" http://localhost:3000/admin/jobs
+```
+
+```text title="You should see"
+200
+```
+
+## 3. Open it
+
+Open `http://localhost:3000/admin/jobs` in your browser. The Overview shows the three jobs, completed one by one:
+
+![The Overview screen: a side menu, cards counting 3 completed jobs and 0 in every other state, 1 queue and 1 worker, and a table with the queue "jobs"](/ui/jobs-overview-light.webp)
+
+The badge at the top right says **Live** while the dashboard follows events as they happen. The menu on the left reaches the queues, the workers, the job runners and the API's own documentation.
+
+On a phone, the menu folds behind a button, and the dashboard follows the phone's dark mode:
+
+![The same Overview on a phone, in dark colours: a menu button, the Live badge, and the job counts in two columns](/ui/jobs-overview-dark-phone.webp)
+
+## Before you put it online
+
+The check in `server.ts` lets in only this computer, which is right for trying it out. Before the dashboard goes on a server, replace `fromThisComputer` with your app's own check of who is signed in. [Send signed-out visitors to sign in](/ui/how-to/send-visitors-to-sign-in/) shows how, for the page and the API both.
+
+## Not working?
+
+**`Cannot find module "@kingsleyweb/bun-jobs"`.** The dashboard's entry needs bun-jobs. Run `bun add @kingsleyweb/bun-jobs` in this folder.
+
+**The page loads, but shows no jobs.** The API refused the browser with `403`. You probably opened the page through your machine's network address, which the check does not count as this computer. Open `http://localhost:3000/admin/jobs`.
+
+**`Failed to start server. Is port 3000 in use?`** Another program has port 3000, often a copy of this server in another terminal. Stop it with Ctrl+C, or change `3000` to `3001` in `server.ts` and in the address you open.
+
+## Next
+
+[Match the dashboards to your brand](/ui/themes-and-layout/) changes the colours, the width and the menu.

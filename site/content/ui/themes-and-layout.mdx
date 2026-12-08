@@ -1,0 +1,117 @@
+---
+title: Match bun-ui's dashboards to your brand
+navTitle: Themes and layout
+description: Give bun-ui's dashboards your own colours in light and dark, choose where the content sits on a wide screen, and how much of their own frame they draw.
+---
+
+bun-ui's dashboards come in a neutral blue, centred on wide screens, with their own header and side menu. Three options change that, on every dashboard alike (the jobs UI, the security UI and the docs viewer): `theme` for the colours, `layout` for where the content sits, and `shell` for how much frame they draw. The options are checked when the dashboard is created, so a mistake stops the server at start-up instead of showing a broken page.
+
+This builds on [Add a jobs dashboard to your Bun app](/ui/quick-start/). You need the same three packages.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir branded-dashboard
+cd branded-dashboard
+bun init -y
+bun add @kingsleyweb/bun-common @kingsleyweb/bun-jobs @kingsleyweb/bun-ui
+```
+
+## 2. Set the colours and the layout
+
+Create `server.ts`. It is the quick start's server, with a title, colours, a layout and a logger:
+
+```ts title="server.ts" from="examples/docs/ui/themes-and-layout/server.ts"
+import type { BunRequest } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunJobs, createJobsApi } from "@kingsleyweb/bun-jobs";
+import { jobsUi } from "@kingsleyweb/bun-ui/jobs";
+
+const jobs = new BunJobs({ namespace: "my-app", publishEvents: true });
+jobs.define<{ to: string }>("send-email", async (job) => {
+  await Bun.sleep(1000);
+  return `sent to ${job.data.to}`;
+});
+await jobs.start({ concurrency: 1 });
+for (const to of ["ada@example.com", "grace@example.com", "alan@example.com"]) {
+  await jobs.now("send-email", { to });
+}
+
+const fromThisComputer = (req: BunRequest) =>
+  ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.ip);
+
+const api = createJobsApi({
+  jobs,
+  basePath: "/admin/jobs-api",
+  authorize: fromThisComputer,
+});
+const ui = jobsUi({
+  api,
+  basePath: "/admin/jobs",
+  title: "Acme jobs",
+  // Your colours, for either scheme. Leave a token out to keep its colour.
+  theme: {
+    mode: "system",
+    light: { accent: "#0f766e", focus: "#0f766e" },
+    dark: { accent: "#2dd4bf", accentContrast: "#04201c", bg: "#0b1220" },
+  },
+  // Where the content sits on a wide screen, and how wide it may grow.
+  layout: { align: "left", maxWidth: 960 },
+  // Print the UI's warnings plainly, such as a colour pair that is hard to read.
+  logger: (event) => console.log(`${event.level}: ${event.message}`),
+});
+
+const app = new BunHttpAdapter();
+app.use(api.basePath, api.router);
+app.use(ui.basePath, ui.router);
+api.websocket?.attach(app);
+await app.listen(3000);
+console.log("Open http://localhost:3000/admin/jobs");
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Open http://localhost:3000/admin/jobs
+```
+
+Open `http://localhost:3000/admin/jobs`. In dark mode, the background is your deep blue and the accent your teal; the content sits on the left, no wider than 960 pixels:
+
+![The jobs dashboard titled Acme jobs on its Queues screen in dark colours: the queue's name is a teal link, and the table sits on the left, ending well before the right edge](/ui/themes-dark.webp)
+
+The accent marks links and the dashboard's own highlights, such as the queue's name in the table. In light mode it is your darker teal:
+
+![The same Queues screen in light colours, with the queue's name as a dark teal link](/ui/themes-light.webp)
+
+## What each option does
+
+- **`theme.mode`** is where the page starts: `"system"` follows the visitor's device, or `"light"` or `"dark"`. The visitor can still switch with the button in the header.
+- **`theme.light` and `theme.dark`** set colours by name, such as `accent` (links and main buttons), `accentContrast` (the text on them), `bg` (the page) and `surface` (the panels). A name you leave out keeps its colour, so one line can change the accent alone. Each value is `#rgb` or `#rrggbb`.
+- **`layout.align`** places the content on a screen wider than `maxWidth`: `"center"` (the default), `"left"` or `"right"`. `maxWidth` is in pixels, 1400 by default and at least 320.
+- **`shell`** is how much frame the dashboard draws: `"full"` (the default) is the header and the side menu, `"tabs"` a compact row of tabs, and `"none"` the screen alone, for a page whose own menu is the navigation.
+- **`logger`** receives the dashboard's warnings. Here it prints them on one line each.
+
+## Colours that are hard to read
+
+Every pair of colours the dashboard draws is checked against the contrast that the WCAG accessibility guidelines ask for, and a pair below it is reported when the server starts. Try a pale accent, `light: { accent: "#8ab4f8" }`, and the logger prints:
+
+```text
+warn: theme.light: accent #8ab4f8 on bg #f6f7f9 is 1.97:1, below 4.5:1 (links)
+warn: theme.light: accent #8ab4f8 on surface #ffffff is 2.11:1, below 4.5:1 (links)
+warn: theme.light: accent #8ab4f8 on surface2 #f0f2f5 is 1.88:1, below 4.5:1 (links)
+warn: theme.light: accentContrast #ffffff on accent #8ab4f8 is 2.11:1, below 4.5:1 (primary buttons, accent badges)
+```
+
+It warns rather than refuses: the colours are yours. Each line names the two colours and where they are drawn, so you know which to darken.
+
+A value that is not a colour at all is refused, and the server does not start:
+
+```text
+ConfigError: theme.light.accent must be a colour as "#rgb" or "#rrggbb"
+```
+
+## Next
+
+[Send signed-out visitors to sign in](/ui/how-to/send-visitors-to-sign-in/) puts the dashboard behind your app's sign-in.

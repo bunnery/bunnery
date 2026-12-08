@@ -7,9 +7,13 @@
  *
  * Packing is `bun pm pack --ignore-scripts`: it resolves `workspace:` and
  * `catalog:` as a release does, without building `dts/`, which nothing run
- * needs. A tarball that still names either protocol is refused.
+ * needs. A tarball that still names either protocol is refused. A package
+ * that ships a built `dist/` (bun-ui's prebuilt dashboards) is built first
+ * with its `build` script, as its `prepack` would, because its code reads
+ * `dist/` at run time; a `dist/` the build made is removed after packing, so
+ * the checkout is left as it was.
  */
-import { mkdir, readdir } from "node:fs/promises";
+import { mkdir, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import {
   readPackedManifest,
@@ -64,19 +68,74 @@ async function workspacePackages(repo: string): Promise<Map<string, string>> {
   return found;
 }
 
-/** Packs one package into its own folder under `dir`. */
-async function pack(folder: string, dir: string): Promise<Packed> {
+/** Runs a command in `cwd`, and its output and exit status. */
+async function run(command: string[], cwd: string) {
+  const child = Bun.spawn(command, { cwd, stdout: "pipe", stderr: "pipe" });
+  const [out, err, code] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  return { out, err, code };
+}
+
+/** Whether a package ships a `dist/` its `build` script makes. */
+export function buildsDist(manifest: {
+  scripts?: Record<string, string>;
+  files?: string[];
+}): boolean {
+  return (
+    manifest.scripts?.build !== undefined &&
+    (manifest.files ?? []).some((entry) => entry.replace(/\/$/, "") === "dist")
+  );
+}
+
+/**
+ * Packs one package into its own folder under `dir`, building its `dist/`
+ * first when it ships one ({@link buildsDist}); `build: false` skips that,
+ * for the test's negative control.
+ */
+export async function pack(
+  folder: string,
+  dir: string,
+  { build = true }: { build?: boolean } = {},
+): Promise<Packed> {
   const into = join(dir, folder.replace(/^.*\//, ""));
   await mkdir(into, { recursive: true });
-  const run = Bun.spawn(
+  const source = (await Bun.file(join(folder, "package.json")).json()) as {
+    scripts?: Record<string, string>;
+    files?: string[];
+  };
+  const dist = join(folder, "dist");
+  const building = build && buildsDist(source);
+  // Only a dist/ this call makes is removed afterwards. Two runs packing the
+  // same package of one checkout at once can race here; run them apart.
+  const made =
+    building &&
+    !(await readdir(dist).then(
+      () => true,
+      () => false,
+    ));
+  try {
+    if (building) {
+      const built = await run(["bun", "run", "build"], folder);
+      if (built.code !== 0)
+        throw new Error(
+          `bun run build in ${folder} failed: ${built.out}${built.err}`,
+        );
+    }
+    return await packBuilt(folder, into);
+  } finally {
+    if (made) await rm(dist, { recursive: true, force: true });
+  }
+}
+
+/** `bun pm pack` of a package whose files are ready. */
+async function packBuilt(folder: string, into: string): Promise<Packed> {
+  const { out, err, code } = await run(
     ["bun", "pm", "pack", "--ignore-scripts", "--quiet", "--destination", into],
-    { cwd: folder, stdout: "pipe", stderr: "pipe" },
+    folder,
   );
-  const [out, err, code] = await Promise.all([
-    new Response(run.stdout).text(),
-    new Response(run.stderr).text(),
-    run.exited,
-  ]);
   const files = (await readdir(into)).filter((name) => name.endsWith(".tgz"));
   if (code !== 0 || files.length !== 1)
     throw new Error(`bun pm pack in ${folder} failed: ${out}${err}`);

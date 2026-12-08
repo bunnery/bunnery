@@ -1,0 +1,53 @@
+---
+title: bun-sql errors and how to fix them
+navTitle: Common mistakes
+description: The messages bun-sql and the databases under it show when a URL, a schema, a sync or a cursor is wrong, what each one means, and the fix.
+---
+
+Each heading below is a message you may see, word for word. The names in them, such as `notes` or `ix_note_id`, are your own. Search this page for yours with your browser's Find (Ctrl+F, or Cmd+F on a Mac).
+
+## `ConfigError: A SQL driver needs a url, or an explicit adapter with connection options`
+
+`detectAdapter` was given no URL, usually because an environment variable such as `DATABASE_URL` is not set where the code runs. Set it, or give a default as `process.env.DATABASE_URL ?? "./app.sqlite"` does in [Connect to SQLite, Postgres, MySQL or MariaDB](/sql/connections/).
+
+## `ConfigError: Cannot tell which SQL engine a "postgress:" URL is for`
+
+The URL starts with something bun-sql does not know, often a typo such as `postgress:`. Use `postgres:`, `postgresql:`, `mysql:`, `mariadb:`, `sqlite:` or `file:`, or a SQLite path that starts with `/` or `./`. A path such as `app.sqlite`, with no `./`, is not read as SQLite.
+
+When there is no scheme to name, as in `localhost/app`, the message says so instead: `Cannot tell which SQL engine the URL is for: it has no scheme`. Either way it names the scheme alone, never the rest of the URL. In bun-sql 3.4.0 and earlier it quoted the whole URL, password included ([#1048](https://github.com/kingsloob1/bun-node/issues/1048), fixed in 3.5.0): if your logs kept such an error, change that password.
+
+## `ConfigError: Unsupported SQL adapter "…"`
+
+`dialectFor` was given a name it does not know. The names are `postgres`, `mysql`, `mariadb` and `sqlite`, in lower case.
+
+## `ConfigError: The SQL schema's index "…" is on a table it does not define`
+
+An index names a table that is not in the schema's `tables`, often because of a typo. Make the index's `table` match a table's `name`.
+
+## `SQLiteError: no such table: main.notes`
+
+The schema sync ran on a database where the table does not exist yet. The sync changes tables; it does not create them. Run `createSchema`'s statements first, as the [quick start](/sql/quick-start/) does, and the sync after.
+
+## `SQLiteError: Cannot add a NOT NULL column with default value NULL`
+
+The sync added a `NOT NULL` column to a table that already has rows, and gave those rows nothing to hold. Add a default to the column's `suffix`, such as `NOT NULL DEFAULT 0`, as [Add a column to a live database](/sql/schema-sync/) does.
+
+## `ConfigError: cursor is not one this walk issued`
+
+The cursor is not one `encodePageCursor` made with this prefix and list name: it was cut short, changed by hand, or made by another list. Start from the first page again, without a cursor.
+
+## `ConfigError: this cursor belongs to another walk`
+
+The cursor is real, but it was made for another filter or order of the same list, such as a page of one person's notes sent back while asking for another's. Start from the first page of the new list.
+
+## A column's type changed in the schema, but the sync did not change it
+
+Changing a column's type rewrites the table and blocks every read and write while it does, so the sync lists it with `applied: false` and waits for `alterColumns: true`. On SQLite it cannot change a type at all. See [Add a column to a live database](/sql/schema-sync/).
+
+## An index you added by hand is not in the sync's plan
+
+That is on purpose. The sync drops or rebuilds only indexes whose names start with `ix_`. Give your own indexes that prefix, in the schema, if you want the sync to manage them.
+
+## Next
+
+[bun-sql](/sql/) lists every guide.

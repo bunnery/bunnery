@@ -1,0 +1,123 @@
+---
+title: Serve your Bun API's reference from your own server
+navTitle: Docs viewer
+description: Show an OpenAPI or AsyncAPI document as a readable reference with bun-ui's docs viewer, served by your Bun app itself, with nothing loaded from another site.
+---
+
+Your API describes itself in an OpenAPI document: every route, what it takes and what it answers. A document is for programs; people want a page they can read and search. bun-ui's docs viewer is that page. Your app serves it, and the page loads nothing from any other site, so it works on a private network and passes a strict security policy.
+
+This guide uses the to-do API from [Generate OpenAPI docs for a Bun API](/common/api-docs/), which explains how the routes describe themselves. You need [Bun](https://bun.com/docs/installation) 1.4.2 or later and a web browser.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir todo-docs
+cd todo-docs
+bun init -y
+bun add @kingsleyweb/bun-common @kingsleyweb/bun-ui zod
+```
+
+## 2. Serve the API and its reference
+
+Create `server.ts`:
+
+```ts title="server.ts" from="examples/docs/ui/docs-viewer/server.ts"
+import { BunHttpAdapter, validate } from "@kingsleyweb/bun-common";
+import { generateOpenApi } from "@kingsleyweb/bun-common/lib/docs";
+import { docsUi } from "@kingsleyweb/bun-ui/docs";
+import { z } from "zod";
+
+const NewTodo = z.object({
+  title: z.string().min(1),
+  done: z.boolean().default(false),
+});
+const Todo = z.object({
+  id: z.number(),
+  title: z.string(),
+  done: z.boolean(),
+});
+
+const app = new BunHttpAdapter();
+const todos: z.infer<typeof Todo>[] = [];
+
+app
+  .get("/todos", (req, res) => {
+    res.json(todos);
+  })
+  .describe({
+    summary: "List the to-dos",
+    tags: ["To-dos"],
+    responses: { 200: z.array(Todo) },
+  });
+
+app
+  .post(
+    "/todos",
+    validate({ body: NewTodo }, { responses: { 201: Todo } }),
+    (req, res) => {
+      const todo = { id: todos.length + 1, ...req.body };
+      todos.push(todo);
+      res.status(201).json(todo);
+    },
+  )
+  .describe({ summary: "Add a to-do", tags: ["To-dos"] });
+
+// The viewer, served from this app: no CDN, nothing to build.
+// The filter keeps the viewer's own routes (its page, scripts and
+// styles) out of the document, so readers see only the API.
+const docs = docsUi({
+  document: () =>
+    generateOpenApi(app, {
+      title: "To-do API",
+      version: "1.0.0",
+      filter: (route) => !route.path.startsWith("/docs"),
+    }).document,
+  basePath: "/docs",
+  title: "To-do API",
+});
+app.use(docs.basePath, docs.router);
+
+await app.listen(3000);
+console.log(`Docs at ${app.url}/docs`);
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Docs at http://127.0.0.1:3000/docs
+```
+
+- **`docsUi`** makes the viewer. Its `router` serves the page at `basePath`, here `/docs`.
+- **`document`** is a function that returns the document. The viewer serves what it returns at `/docs/document.json`, and the page reads it from there. It can also be the address of a document your app already serves, such as `"/openapi.json"`.
+- **`filter`** leaves the viewer's own routes out of the document. The viewer is part of your app, so without it the reference would list the viewer's page, scripts and styles as if they were your API.
+- **An AsyncAPI document works too**, for a WebSocket API. The document's `openapi` or `asyncapi` field tells the viewer which kind it is.
+
+Check that the document is served:
+
+```sh title="Terminal"
+curl -s http://localhost:3000/docs/document.json | head -c 40
+```
+
+```text title="You should see"
+{"openapi":"3.1.2","info":{"title":"To-d
+```
+
+## 3. Open it
+
+Open `http://localhost:3000/docs` in your browser. The two routes are listed under their tag, and nothing else: the viewer's own routes stay out, thanks to `filter`.
+
+![The docs viewer: the To-do API's title, a search box, 2 operations, GET /todos and POST /todos under the To-dos tag, and the server address the requests go to](/ui/docs-viewer-light.webp)
+
+Open an operation to see its body and answers, and try it against the running server. On a phone the reference fills the screen:
+
+![The docs viewer on a phone, in dark colours: the title, the search box and the two operations, with the server address below them](/ui/docs-viewer-dark-phone.webp)
+
+## Already using `docsRouter`?
+
+bun-common's `docsRouter` can show the same viewer instead of one loaded from a CDN. With bun-ui installed, set `viewer: { openapi: "self-hosted" }`.
+
+## Next
+
+[Match the dashboards to your brand](/ui/themes-and-layout/) applies to this viewer as well: the same `theme` and `layout` options.
