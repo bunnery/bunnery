@@ -31,12 +31,12 @@ lists enumerable own properties only. Code that hides a property from logs by
 making it non-enumerable — a common Node idiom for back-references and
 secrets — leaks it under Bun.
 
-## How bun-node works around it
+## How bunnery works around it
 
 The adapters attach the request to an unhandled error as `err.req`, so the
 error handlers can reach it. Printed in full, a `BunRequest` is hundreds of
 lines, and a logger printing the error printed it all. `defineHidden()` now
-attaches it non-enumerable. That suffices for every error bun-node creates
+attaches it non-enumerable. That suffices for every error bunnery creates
 (a thrown primitive is wrapped in an `Error`), since Bun hides
 non-enumerable properties of an `Error`. It does **not** hide `req` on a
 plain object a handler throws (`throw { status: 400 }`): that object is passed

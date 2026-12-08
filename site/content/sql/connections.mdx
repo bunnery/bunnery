@@ -76,7 +76,7 @@ Instead of a URL you can pass the parts: `{ connection: { host, port, user, pass
 
 Keep the URL in an environment variable, never in code. When @bunnery/sql cannot read a URL, such as one that starts `postgress:`, its error names the scheme alone, never the password.
 
-In @bunnery/sql 3.4.0 and earlier, that error quoted the whole URL, password included (issue [#1048](https://github.com/kingsloob1/bun-node/issues/1048), fixed in 3.5.0). On those versions, check the scheme yourself before you pass the URL in, or replace the error's message before you log it.
+In @bunnery/sql 3.4.0 and earlier, that error quoted the whole URL, password included (issue [#1048](https://github.com/bunnery/bunnery/issues/1048), fixed in 3.5.0). On those versions, check the scheme yourself before you pass the URL in, or replace the error's message before you log it.
 
 ## Next
 

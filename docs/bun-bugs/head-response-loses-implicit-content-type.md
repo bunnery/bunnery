@@ -39,7 +39,7 @@ body, which `HEAD` skips (see the companion report,
 [`response-headers-miss-body-content-type.md`](./response-headers-miss-body-content-type.md):
 the type is not in `response.headers` either). [I]
 
-## How bun-node works around it
+## How bunnery works around it
 
 `BunResponse` sends a text or JSON body with no `Headers` object when no
 header was set, which halves the cost of `res.send()`. That relies on Bun

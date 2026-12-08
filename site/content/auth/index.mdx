@@ -14,7 +14,7 @@ Think of a festival. better-auth is the ticket office: it checks who you are and
 flowchart LR
   A[A request arrives] --> B{Under /api/auth?}
   B -- yes --> C[better-auth answers: sign up, sign in, sign out]
-  B -- no --> D[bun-auth looks up the session]
+  B -- no --> D["@bunnery/auth looks up the session"]
   D --> E{Signed in?}
   E -- yes --> F[Your code runs]
   E -- no --> G[401: sign in first]

@@ -19,7 +19,7 @@ with `'Emulation.setDeviceMetricsOverride' wasn't found`. After one
 `width`/`height` size a fresh view. The error names a CDP method Chrome
 supports, so it reads like a protocol or version mismatch.
 
-## How bun-node works around it
+## How bunnery works around it
 
 The responsive e2e opens a screen once before its first `resize()`, and
 the security layout e2e (`screens.e2e.test.ts`) navigates its view once in

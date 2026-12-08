@@ -1,6 +1,6 @@
 /**
  * A small GraphQL-over-HTTP endpoint for the `./graphql` tests, written by
- * hand (no GraphQL library; `graphql.md` §1: bun-node serves none). It
+ * hand (no GraphQL library; `graphql.md` §1: bunnery serves none). It
  * reads a request as the spec says (a `POST` of JSON `{ query, variables,
  * operationName, extensions }`, or a `GET` with those as URL parameters,
  * `variables` and `extensions` JSON-encoded), dispatches on the operation

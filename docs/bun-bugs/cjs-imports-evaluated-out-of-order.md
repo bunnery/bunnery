@@ -24,7 +24,7 @@ Node keeps it for CommonJS packages imported this way: `big then shared then
 small`. A package whose evaluation order matters, such as one that enters a
 `require` cycle from one end only, breaks under Bun at random.
 
-## How bun-node met it, and works around it
+## How bunnery met it, and works around it
 
 On Nest 11.2.10 and later, `@nestjs/websockets/socket-module` requires
 `./adapters/ws-adapter`, which requires `@nestjs/core`, whose

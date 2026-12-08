@@ -110,7 +110,7 @@ try {
 
   // Negative control: the operation names come from the manifest. A client
   // built without it has none (and checks no route's statuses, so a 401 is
-  // answered as { ok: false } either way: kingsloob1/bun-node#915).
+  // answered as { ok: false } either way: bunnery/bunnery#915).
   const bare = createAuthClient<Routes>({
     baseUrl,
     headers: browserHeaders,

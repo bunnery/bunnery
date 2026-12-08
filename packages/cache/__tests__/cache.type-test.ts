@@ -453,7 +453,7 @@ type _DriverPfAdd = Expect<
   >
 >;
 
-// cacheBusOf (bun-node#804): the cache's bus, or undefined; a namespace view
+// cacheBusOf (bunnery#804): the cache's bus, or undefined; a namespace view
 // and any schema take it.
 type _CacheBusOf = Expect<
   Equal<

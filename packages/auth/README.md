@@ -1,14 +1,14 @@
 # @bunnery/auth
 
-> From 4.0.0 this package is `@bunnery/auth`.
+> Formerly `@kingsleyweb/bun-auth` (3.x and earlier).
 
-[better-auth](https://www.better-auth.com) on bun-node. The app brings its own
+[better-auth](https://www.better-auth.com) on bunnery. The app brings its own
 `betterAuth({...})` instance; @bunnery/auth mounts it on @bunnery/common (or a plain
 `Bun.serve`), puts the session typed from that instance on the request, and
 guards routes with it.
 
 It does not do authentication: better-auth does. What @bunnery/auth adds is the
-fitting between better-auth and bun-node:
+fitting between better-auth and bunnery:
 
 - **the body as received.** @bunnery/common reads a request's body before the
   first handler, so handing better-auth `req.request` fails with `Body
@@ -609,7 +609,7 @@ handlers. Its options:
 | `logger` | @bunnery/common's console logger | where a better-auth answer it hands to the error handlers is logged |
 
 What it does that a hand-written page has to get right, all measured on
-better-auth 1.7.27 (kingsloob1/bun-node#937):
+better-auth 1.7.27 (bunnery/bunnery#937):
 
 - **The password step forwards none of the session's cookies.** When a
   password still needs its code, better-auth answers by expiring the
@@ -702,7 +702,7 @@ The security UI follows it with no more setup: its Sessions screen turns
 the timeout on, its warning, lock screen and signed-out screen read the
 control plane's `GET /session` (how long the timeout is, `idle.timeoutMs`,
 and how much is left), and its lock screen's **Unlock** reaches `verify`.
-[`examples/auth/04-security/idle-timeout.ts`](https://github.com/kingsloob1/bun-node/tree/develop/examples/auth/04-security/idle-timeout.ts)
+[`examples/auth/04-security/idle-timeout.ts`](https://github.com/bunnery/bunnery/tree/develop/examples/auth/04-security/idle-timeout.ts)
 runs it end to end: locked, unlocked with the password, then signed out with
 the better-auth session deleted and its cookies cleared.
 

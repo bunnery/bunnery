@@ -1,10 +1,10 @@
 ---
-title: Which bun-node package do I need?
+title: Which bunnery package do I need?
 navTitle: Which package?
-description: Pick the bun-node package for what your Bun server should do, from routes and sign-in to background jobs, caching and security. Most apps need one or two.
+description: Pick the bunnery package for what your Bun server should do, from routes and sign-in to background jobs, caching and security. Most apps need one or two.
 ---
 
-bun-node is ten packages, and you install only the ones you need. Each solves one problem. Find your problem below, and start with the package beside it. A package installs the packages it is built on, such as @bunnery/common, so you never add those by hand.
+bunnery is ten packages, and you install only the ones you need. Each solves one problem. Find your problem below, and start with the package beside it. A package installs the packages it is built on, such as @bunnery/common, so you never add those by hand.
 
 ## Pick by what your server should do
 
@@ -27,13 +27,13 @@ Install a package by its name, such as `bun add @bunnery/security`. @bunnery/aut
 
 ```mermaid
 flowchart TB
-  B[Bun.serve] --> C[bun-common: routes]
-  C --> N[bun-nest: NestJS]
-  C --> S[bun-security]
-  C --> A[bun-auth]
-  C --> J[bun-jobs]
-  C --> K[bun-cache]
-  J --> U[bun-ui: dashboards]
+  B[Bun.serve] --> C["@bunnery/common: routes"]
+  C --> N["@bunnery/nest: NestJS"]
+  C --> S["@bunnery/security"]
+  C --> A["@bunnery/auth"]
+  C --> J["@bunnery/jobs"]
+  C --> K["@bunnery/cache"]
+  J --> U["@bunnery/ui: dashboards"]
   S --> U
 ```
 

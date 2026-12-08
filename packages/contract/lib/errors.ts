@@ -1,6 +1,6 @@
 /**
- * The configuration error every package of bun-node throws for a caller's
- * mistake (kingsloob1/bun-node#966). It lives here, in the dependency-free
+ * The configuration error every package of bunnery throws for a caller's
+ * mistake (bunnery/bunnery#966). It lives here, in the dependency-free
  * and browser-safe core, so a browser entry can throw the very class a
  * server one does: @bunnery/common re-exports it from its `lib/errors` and its
  * root, unchanged, so `instanceof` holds across every spelling.

@@ -1,6 +1,6 @@
 # @bunnery/contract
 
-> From 4.0.0 this package is `@bunnery/contract`.
+> Formerly `@kingsleyweb/bun-contract` (3.x and earlier).
 
 The transport-agnostic **contract core** of the bun-\* packages, on its own:
 no dependency, no Bun or Node API, safe in a browser bundle.
@@ -12,7 +12,7 @@ A transport declares the **parts** its messages carry on each **side**
 against it: a **receiver** parses what a side gets, a **sender** checks what
 it sends.
 
-[`@bunnery/common`](https://github.com/kingsloob1/bun-node/tree/develop/packages/common#readme)
+[`@bunnery/common`](https://github.com/bunnery/bunnery/tree/develop/packages/common#readme)
 depends on this package and re-exports it, unchanged, as
 `@bunnery/common/contract`: its `validate()`, `defineChannel()`,
 documents and route listing are built on it. A server keeps importing from
@@ -93,9 +93,9 @@ no schema, or a guard under `"off"`, is the identity (`guard.checks` is
 The full guide (policies, `onIssues`, keyed sides, `describeContract`,
 `mergeContracts`, carrying a contract on a middleware, channels) is
 @bunnery/common's
-[Contracts](https://github.com/kingsloob1/bun-node/tree/develop/packages/common#contracts)
+[Contracts](https://github.com/bunnery/bunnery/tree/develop/packages/common#contracts)
 section: every name there is this package's, under either import path. Its
-[Writing a transport](https://github.com/kingsloob1/bun-node/tree/develop/packages/common#writing-a-transport)
+[Writing a transport](https://github.com/bunnery/bunnery/tree/develop/packages/common#writing-a-transport)
 shows a complete transport (UDP request and reply) built on the four calls
 above.
 

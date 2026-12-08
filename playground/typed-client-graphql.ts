@@ -2,7 +2,7 @@
  * The typed-client section's GraphQL endpoint (`/playground/client/graphql`),
  * the target of the "A typed GraphQL operation" scenario in `typed-client.ts`.
  *
- * - **bun-node serves no GraphQL.** The "server" here is a few lines that
+ * - **bunnery serves no GraphQL.** The "server" here is a few lines that
  *   answer two operations by hand (GraphQL over HTTP: a POST with a JSON
  *   body, or a GET with the operation in the query string), standing in for
  *   someone else's API. No GraphQL library is a dependency of the playground;

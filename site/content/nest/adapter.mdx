@@ -13,7 +13,7 @@ Think of an interpreter between two people who speak different languages. NestJS
 ```mermaid
 flowchart LR
   A[Bun.serve] --> B[BunHttpAdapter]
-  B --> C[bun-common router]
+  B --> C["@bunnery/common router"]
   C --> D[NestJS middleware, guards, pipes]
   D --> E[Your controller]
 ```

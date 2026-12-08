@@ -513,7 +513,7 @@ export async function mountSecurityDemo(
   const ui = securityUi({
     api,
     basePath: SECURITY_UI_BASE,
-    title: "bun-node playground: security",
+    title: "bunnery playground: security",
     dev: true,
     // Closed by default: the shell and the bundle only for a signed-in operator.
     authorize: options.auth.uiAuthorize,

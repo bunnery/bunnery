@@ -43,7 +43,7 @@ export {
  * **Links.** A relative link must name a file that exists and stays inside
  * the package (the docs ship in the tarball, where nothing outside it
  * exists), and its `#anchor`, if any, a heading in it. A link to this repo
- * on GitHub (`https://github.com/kingsloob1/bun-node/{blob,tree}/develop/…`)
+ * on GitHub (`https://github.com/bunnery/bunnery/{blob,tree}/develop/…`)
  * must name a path that exists here, or on `origin/develop` when this tree
  * is behind it. Other absolute links are not fetched.
  *
@@ -112,7 +112,7 @@ export function compileSnippets(blocks: readonly CodeBlock[]): string[] {
 
 /** This repo on GitHub, on the develop branch. */
 const GITHUB =
-  /^https:\/\/github\.com\/kingsloob1\/bun-node\/(?:blob|tree)\/develop\/([^#?]+)(?:#(.*))?$/;
+  /^https:\/\/github\.com\/bunnery\/bunnery\/(?:blob|tree)\/develop\/([^#?]+)(?:#(.*))?$/;
 
 /** Whether a path exists on `origin/develop`; `false` when git or the ref is not there. */
 export function onOriginDevelop(path: string): boolean {

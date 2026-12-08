@@ -1,4 +1,4 @@
-# bun-node
+# bunnery
 
 Bun-first libraries for building servers: an Express-like HTTP layer for
 `Bun.serve`, a NestJS adapter built on it, and background jobs and queues.
@@ -40,7 +40,7 @@ prefer Bun and native APIs over third-party dependencies.
 | [@bunnery/cache](packages/cache/README.md) | `@bunnery/cache` | Caching over pluggable drivers: one typed API (TTLs, tags, single-flight, stale-while-revalidate, counters, an L1 memory tier kept coherent by a bus) over memory, file, SQLite, Postgres, MySQL, MariaDB, Redis, MongoDB, S3, Azure Blob Storage and Cloudflare drivers, an HTTP response cache for @bunnery/common and a Keyv store. |
 | [@bunnery/security](packages/security/README.md) | `@bunnery/security` | A request-defence engine for Bun services, decided locally per request from a policy compiled once: client identity on @bunnery/common's trusted-proxy foundation (IPv6 keyed by /64, service identities, trust misconfiguration detection), allow and deny lists over a CIDR trie, rate limits, counted rules, bans with an offence score, request rules, honeypots and canary credentials, sign-in protection, challenges, IP intelligence, verified crawlers, API keys, shared state across processes, dry run and `explain()`; integrations for a plain `Bun.serve` (`./serve`), @bunnery/common (`./http`) and NestJS (@bunnery/nest's `./security`); a security store (a policy file, SQLite or Postgres, secrets sealed at rest); a control plane (`./control`: services and groups, signed policy bundles, approvals, an audit log, analytics and alerts) with agents that keep a fleet current (`./agent`); and attack simulators for testing a policy (`./testing`). Its management UI is @bunnery/ui's `/security`. |
 | [@bunnery/sql](packages/sql/README.md) | `@bunnery/sql` | The SQL layer the other packages share: one dialect per engine (Postgres, MySQL, MariaDB, SQLite), table and index definitions rendered to DDL, a schema sync that adds what is missing and changes only what cannot stall a running service unless asked, connection helpers, opaque keyset page cursors and a MongoDB index sync, one subpath per area. |
-| [@bunnery/auth](packages/auth/README.md) | `@bunnery/auth` | [better-auth](https://www.better-auth.com) on bun-node, with the app's own `betterAuth()` instance as a peer: `mountAuth` hands each request to it on @bunnery/common with the body as received and the client's address @bunnery/common resolved, `withAuth` does the same on a plain `Bun.serve`, the session typed from the instance goes on the request, `requireSession` answers `401`/`403` as problem+json, and warnings name the settings that hide errors or trust a forgeable address; `./sql` is better-auth's database on @bunnery/sql, `./password` its hashing on `Bun.password`, `./authorize` decides the jobs API, the UIs and the security control plane by role and organisation, `./client` is a typed, browser-safe client for the app's better-auth routes on @bunnery/client, and `./security` gives @bunnery/security's control plane its operator, its step-up (by the session's age and, with the `sessionFactors()` plugin, the factors that made it) and the step-up page's routes. @bunnery/nest's `./auth` brings it to Nest. |
+| [@bunnery/auth](packages/auth/README.md) | `@bunnery/auth` | [better-auth](https://www.better-auth.com) on bunnery, with the app's own `betterAuth()` instance as a peer: `mountAuth` hands each request to it on @bunnery/common with the body as received and the client's address @bunnery/common resolved, `withAuth` does the same on a plain `Bun.serve`, the session typed from the instance goes on the request, `requireSession` answers `401`/`403` as problem+json, and warnings name the settings that hide errors or trust a forgeable address; `./sql` is better-auth's database on @bunnery/sql, `./password` its hashing on `Bun.password`, `./authorize` decides the jobs API, the UIs and the security control plane by role and organisation, `./client` is a typed, browser-safe client for the app's better-auth routes on @bunnery/client, and `./security` gives @bunnery/security's control plane its operator, its step-up (by the session's age and, with the `sessionFactors()` plugin, the factors that made it) and the step-up page's routes. @bunnery/nest's `./auth` brings it to Nest. |
 | [@bunnery/ui](packages/ui/README.md) | `@bunnery/ui` | Every browser UI of the repo in one package, one subpath each: `@bunnery/ui/jobs` is the React management UI for @bunnery/jobs' management API, served by a `jobsUi()` router that mounts beside `createJobsApi` (@bunnery/jobs is an optional peer only that subpath needs); `@bunnery/ui/security` is the management UI of @bunnery/security's control plane, served by a `securityUi()` router beside `createSecurityApi` (@bunnery/security an optional peer only it needs); `@bunnery/ui/docs` is a self-hosted viewer for one OpenAPI 3.1 or AsyncAPI 3.0 document, served by a `docsUi()` handler under a strict self-only CSP. |
 
 @bunnery/nest, @bunnery/jobs, @bunnery/cache, @bunnery/security, @bunnery/sql, @bunnery/auth and @bunnery/ui
@@ -106,8 +106,8 @@ release at the end).
 ## Development
 
 ```bash
-git clone https://github.com/kingsloob1/bun-node.git
-cd bun-node
+git clone https://github.com/bunnery/bunnery.git
+cd bunnery
 bun install
 ```
 
@@ -194,21 +194,20 @@ bun queue.ts --save-baseline    # re-record after a deliberate change
 ## Repository layout
 
 ```text
-bun-node/
+bunnery/
 ├── packages/
-│   ├── bun-common/        # HTTP layer: lib/, __tests__/, bench/, playground/, scripts/
-│   ├── bun-contract/      # the contract core, no dependency: lib/, __tests__/
-│   ├── bun-nest/          # NestJS adapter: lib/, __tests__/
-│   ├── bun-jobs/          # jobs and queues: lib/, __tests__/, bench/ (its own package)
-│   ├── bun-client/        # the typed HTTP client, no dependency: lib/, __tests__/
-│   ├── bun-security/      # the request-defence engine: lib/, __tests__/
-│   ├── bun-sql/           # the shared SQL layer: lib/, __tests__/
-│   └── bun-auth/          # better-auth on bun-node: lib/, __tests__/
-├── examples/
-│   ├── bun-common/        # one runnable project per package
-│   ├── bun-nest/
-│   ├── bun-jobs/
-│   └── bun-ui/            # jobs/, security/: a folder per UI
+│   ├── common/            # HTTP layer: lib/, __tests__/, bench/, playground/, scripts/
+│   ├── contract/          # the contract core, no dependency: lib/, __tests__/
+│   ├── nest/              # NestJS adapter: lib/, __tests__/
+│   ├── jobs/              # jobs and queues: lib/, __tests__/, bench/ (its own package)
+│   ├── ui/                # every browser UI, one subpath each: lib/, app/, __tests__/
+│   ├── cache/             # caching over pluggable drivers: lib/, __tests__/, bench/ (its own package)
+│   ├── client/            # the typed HTTP client, no dependency: lib/, __tests__/
+│   ├── security/          # the request-defence engine: lib/, __tests__/
+│   ├── sql/               # the shared SQL layer: lib/, __tests__/
+│   └── auth/              # better-auth on bunnery: lib/, __tests__/
+├── examples/              # one runnable project per package: common/, nest/, jobs/, ui/, …
+├── site/                  # the documentation site (its own package)
 ├── benchmarks/            # router benchmarks (its own package)
 ├── scripts/
 │   ├── typecheck.ts       # type-checks every project
@@ -217,7 +216,7 @@ bun-node/
 ├── tsconfig.json
 ├── lerna.json
 ├── nx.json
-└── package.json           # Bun workspaces for the three packages
+└── package.json           # Bun workspaces for the ten packages
 ```
 
 ## Contributing

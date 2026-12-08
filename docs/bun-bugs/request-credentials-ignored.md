@@ -20,7 +20,7 @@ The Fetch Standard sets a request's credentials mode from the init, and
 that builds a `Request` with a chosen mode cannot be checked on Bun through
 the `Request` it built.
 
-## How bun-node works around it
+## How bunnery works around it
 
 @bunnery/auth's `createAuthClient` defaults @bunnery/client's `credentials` to
 `"include"`. Its test cannot read that from the request the client sends, so

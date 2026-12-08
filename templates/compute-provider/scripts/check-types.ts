@@ -4,7 +4,7 @@
  * project of their own with nothing but @bunnery/jobs beside it, and type-checked
  * with the declarations it ships.
  *
- * 1. Packs every `file:` directory in `overrides` (inside the bun-node repo,
+ * 1. Packs every `file:` directory in `overrides` (inside the bunnery repo,
  *    @bunnery/jobs and @bunnery/common, which are not on a registry there), as a
  *    publish would, declarations built, and any dependency of theirs found
  *    beside them (@bunnery/common's @bunnery/contract). With no such overrides,
@@ -210,7 +210,7 @@ function siblingPackage(dir: string, name: string): string | undefined {
 
 // 1. The packages the overrides point at, packed as a publish would, and
 // the dependencies of theirs that sit beside them, packed too: inside the
-// bun-node repo, @bunnery/common depends on @bunnery/contract, which no registry has
+// bunnery repo, @bunnery/common depends on @bunnery/contract, which no registry has
 // either, so its tarball's install would fail without one.
 const overrides: Record<string, string> = {};
 const toPack: [string, string][] = [];

@@ -1,5 +1,5 @@
 {
-  // The bun-node VS Code extension (docs/plans/bun-lint-fmt/ §5). Its own
+  // The bunnery VS Code extension (docs/plans/bun-lint-fmt/ §5). Its own
   // project, listed in `scripts/typecheck.ts`; run `bun install
   // --frozen-lockfile` here first, for `@types/vscode`.
   "extends": "../../tsconfig.base.json",

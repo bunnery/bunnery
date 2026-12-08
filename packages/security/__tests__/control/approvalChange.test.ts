@@ -8,7 +8,7 @@
  * beside `approvals:read` (the estimate also `rules:test`); an approval
  * that changes no policy answers `404`. And a bulk lift's approval is
  * decided on `bans:write`, the permission the lift itself needs
- * (kingsloob1/bun-node#859).
+ * (bunnery/bunnery#859).
  */
 import type { SecurityApiPermission } from "../../lib/control/contract/index";
 import type { SecurityEvent } from "../../lib/store/index";

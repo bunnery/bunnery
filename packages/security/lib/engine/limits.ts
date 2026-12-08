@@ -3,7 +3,7 @@
  * no rate limiter of its own. Each limit of the policy is a @bunnery/common
  * `throttle()` with that one named limit, counted by key with the
  * throttle's `count()` and read by `explain()` with `peekCount()`, which
- * consumes nothing (kingsloob1/bun-node#791: no stand-in request any more).
+ * consumes nothing (bunnery/bunnery#791: no stand-in request any more).
  * The engine decides which limits apply to a request and under which key;
  * the throttle counts it — its algorithms, its window placement, its store
  * calls.

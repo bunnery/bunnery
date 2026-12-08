@@ -8,7 +8,7 @@
  * bun 14-typed-client/graphql.ts
  * ```
  *
- * - **bun-node serves no GraphQL.** The "server" below is a few lines that
+ * - **bunnery serves no GraphQL.** The "server" below is a few lines that
  *   answer two operations by hand, standing in for someone else's API; the
  *   client is the point. No GraphQL library is a dependency of the client or
  *   of this example.

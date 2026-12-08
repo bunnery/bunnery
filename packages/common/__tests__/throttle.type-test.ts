@@ -101,7 +101,7 @@ router.post("/login", throttle({ limit: 5 }), (req, res) => {
   res.send(String(results?.length));
 });
 
-// Counting without a request (bun-node#791): one key or a key per limit
+// Counting without a request (bunnery#791): one key or a key per limit
 // name, an optional cost and scope, results as the middleware's.
 const direct = throttle({ limits: { login: { limit: 5, window: "1m" } } });
 const counted = direct.count({ login: "203.0.113.9|alice" });
@@ -122,7 +122,7 @@ void direct.count({ login: 7 });
 // @ts-expect-error -- the cost is a number, not a function of a request
 void direct.count("k", { cost: () => 1 });
 
-// memoryThrottleStore's evictions (bun-node#819): a read-only count and a
+// memoryThrottleStore's evictions (bunnery#819): a read-only count and a
 // callback told the key and the reason.
 const evicting = memoryThrottleStore({
   maxKeys: 10,

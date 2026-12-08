@@ -105,7 +105,7 @@ if (import.meta.main) {
   await app.listen(port, "127.0.0.1");
 
   console.log(`
-bun-node playground: the validated gateway (bun-validate V9)
+bunnery playground: the validated gateway (bun-validate V9)
 
   Gateway  ws://localhost:${httpAdapter.listeningPort}  (the adapter's packet format — see this file's header)
 

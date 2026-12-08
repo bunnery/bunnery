@@ -14,7 +14,7 @@ import { runBun } from "../src/core/bun";
 const ROOT = join(import.meta.dir, "..");
 const REPO = join(ROOT, "../..");
 const VSIX = join(ROOT, "dist/vscode-bun-lint.vsix");
-const BLOB = "https://github.com/kingsloob1/bun-node/blob/develop/";
+const BLOB = "https://github.com/bunnery/bunnery/blob/develop/";
 
 /**
  * Runs `unzip` on the package.

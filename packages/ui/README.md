@@ -1,8 +1,8 @@
 # @bunnery/ui
 
-> From 4.0.0 this package is `@bunnery/ui`.
+> Formerly `@kingsleyweb/bun-ui` (3.x and earlier).
 
-Every bun-node browser UI in one package, each behind its own subpath. A UI is
+Every bunnery browser UI in one package, each behind its own subpath. A UI is
 a React app prebuilt into `dist/<ui>/` and served by a @bunnery/common router you
 mount on any @bunnery/common `BunHttpAdapter`, `BunRouter` or @bunnery/nest's
 `BunHttpAdapter`: hash-named immutable assets, computed Subresource Integrity
@@ -768,10 +768,10 @@ stylesheets the `/docs/embed` screens import.
   (screens, scopes, what each element needs, live updates, step-up,
   break-glass, the idle timeout, accessibility).
 - [guides/docs.md](guides/docs.md): the docs viewer and embedding.
-- [examples/ui/jobs](https://github.com/kingsloob1/bun-node/tree/develop/examples/ui/jobs):
+- [examples/ui/jobs](https://github.com/bunnery/bunnery/tree/develop/examples/ui/jobs):
   runnable examples, from a quick start to deployments and options.
-- [examples/ui/security](https://github.com/kingsloob1/bun-node/tree/develop/examples/ui/security):
+- [examples/ui/security](https://github.com/bunnery/bunnery/tree/develop/examples/ui/security):
   the security UI's permissions table checked against its API, mounting it,
   its step-up page and its idle timeout.
-- [examples/common/13-api-docs](https://github.com/kingsloob1/bun-node/tree/develop/examples/common/13-api-docs):
+- [examples/common/13-api-docs](https://github.com/bunnery/bunnery/tree/develop/examples/common/13-api-docs):
   `docsRouter`, including the self-hosted viewer.

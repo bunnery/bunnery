@@ -27,7 +27,7 @@ class WhoController {
 
 @Controller()
 class ClientController {
-  /** `req.ip` beside the security-oriented `req.clientAddress` (bun-node#787). */
+  /** `req.ip` beside the security-oriented `req.clientAddress` (bunnery#787). */
   @Get("client")
   client(@Ip() ip: string, @Req() request: BunRequest) {
     return { ip, ips: request.ips, clientAddress: request.clientAddress };

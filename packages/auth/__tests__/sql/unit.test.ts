@@ -328,7 +328,7 @@ describe("options", () => {
 
   // A bare path (absolute, or relative from `./`) names a SQLite file, with no adapter
   // given. Bun reads a URL with no scheme as Postgres, so this needs @bunnery/sql
-  // to open the client with the SQLite adapter named (kingsloob1/bun-node#886,
+  // to open the client with the SQLite adapter named (bunnery/bunnery#886,
   // fixed there; @bunnery/auth no longer rewrites the path to `file:` itself).
   test("opens a bare file path as a SQLite file, absolute or relative", async () => {
     const absolute = join(tmpdir(), `${runPrefix()}bare.sqlite`);

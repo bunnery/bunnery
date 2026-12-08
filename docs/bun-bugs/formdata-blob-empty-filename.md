@@ -29,7 +29,7 @@ uploaded by a client vanishes from the files (measured:
 `packages/client/__tests__/bodies.test.ts`, "control: appended bare, a
 typed Blob reaches busboy as a field").
 
-## How bun-node works around it
+## How bunnery works around it
 
 @bunnery/client's multipart builder turns every `Blob` that is not a named `File`
 into `new File([blob], "blob", { type })` before it is checked and appended,

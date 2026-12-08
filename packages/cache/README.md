@@ -1,11 +1,11 @@
 # @bunnery/cache
 
-> From 4.0.0 this package is `@bunnery/cache`.
+> Formerly `@kingsleyweb/bun-cache` (3.x and earlier).
 
 Caching over pluggable drivers, for Bun. One typed API — TTLs, tags,
 single-flight `getOrSet`, stale-while-revalidate and stale-if-error, counters,
 events and statistics — over a byte-level driver contract, built on
-[`@bunnery/common`](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md).
+[`@bunnery/common`](https://github.com/bunnery/bunnery/blob/develop/packages/common/README.md).
 
 **Requires Bun ≥ 1.4.2.** Bun runs the shipped TypeScript source (`main` is
 `lib/index.ts`); your type checker reads the built declarations in `dts/`.
@@ -83,9 +83,9 @@ bun add mongodb            # only if you use mongoDriver()
 | `@bunnery/cache/cloudflare-worker` | the Worker you deploy for the Cloudflare drivers ([The Cloudflare KV driver](#the-cloudflare-kv-driver)) |
 
 Every entry is ESM with named exports. Runnable examples for each area are
-in [`examples/cache`](https://github.com/kingsloob1/bun-node/tree/develop/examples/cache).
+in [`examples/cache`](https://github.com/bunnery/bunnery/tree/develop/examples/cache).
 In a NestJS app, @bunnery/nest's
-[cache module](https://github.com/kingsloob1/bun-node/blob/develop/packages/nest/README.md#the-cache-module)
+[cache module](https://github.com/bunnery/bunnery/blob/develop/packages/nest/README.md#the-cache-module)
 provides these caches with decorators and a response interceptor.
 
 ### Contents
@@ -2731,7 +2731,7 @@ every request (authentication, rate limits, request ids): a hit runs nothing
 behind it. Put `compression()` **ahead** of it: misses are captured
 uncompressed and hits are compressed per request. In Nest, guards and
 interceptors do not run before router middleware, so use @bunnery/nest's
-[`BunCacheInterceptor`](https://github.com/kingsloob1/bun-node/blob/develop/packages/nest/README.md#the-cache-interceptor)
+[`BunCacheInterceptor`](https://github.com/bunnery/bunnery/blob/develop/packages/nest/README.md#the-cache-interceptor)
 for anything behind a guard.
 
 **The cache.** Pass an untyped cache (`createCache()` with no schema) with a
@@ -3099,7 +3099,7 @@ purge was accepted, not done. @bunnery/cache ships no CDN client.
 [Keyv](https://github.com/jaredwray/keyv) store, for an app already on
 `@nestjs/cache-manager` or cache-manager, whose only storage seam is a Keyv
 store. A new Nest app is better served by @bunnery/nest's
-[`BunCacheModule`](https://github.com/kingsloob1/bun-node/blob/develop/packages/nest/README.md#the-cache-module),
+[`BunCacheModule`](https://github.com/bunnery/bunnery/blob/develop/packages/nest/README.md#the-cache-module),
 which keeps everything below that Keyv loses.
 
 ```ts
@@ -3231,12 +3231,12 @@ app.use(liveInvalidation(app, { authorize, bus: cacheLiveBus(bus) }));
   which arrives as a gap: the receivers' clients invalidate everything.
 - What a gap is, the ordering and what happens while the bus is down are
   @bunnery/common's: see its README,
-  [Live invalidation](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md#live-invalidation-bunnerycommonlive).
+  [Live invalidation](https://github.com/bunnery/bunnery/blob/develop/packages/common/README.md#live-invalidation-bunnerycommonlive).
 
 ## Throttling
 
 `@bunnery/cache/throttle` is a store for @bunnery/common's
-[`throttle()`](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md#throttling):
+[`throttle()`](https://github.com/bunnery/bunnery/blob/develop/packages/common/README.md#throttling):
 the counts live in the cache's backend, so one limit holds across every
 process that shares it. @bunnery/common's default store is in memory, per
 process: behind three instances, a limit of 100 lets 300 through.

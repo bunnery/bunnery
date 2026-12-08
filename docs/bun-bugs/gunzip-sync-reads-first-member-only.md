@@ -34,7 +34,7 @@ over. `Bun.gunzipSync` reads the trailer of the member it decoded and stops
 there (`gunzip_or_inflate_sync` in `src/runtime/api/BunObject.rs` reads to
 the first `Z_STREAM_END`). [S]
 
-## How bun-node works around it
+## How bunnery works around it
 
 @bunnery/cache decodes a small gzip entry with `Bun.gunzipSync` when its length
 proves the output fits the entry limit (the decompression cap). This cache

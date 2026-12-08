@@ -6,14 +6,14 @@
   "description": "The SQL layer @bunnery/jobs, @bunnery/cache and @bunnery/security share: one dialect per engine (Postgres, MySQL, MariaDB, SQLite) answering what each does its own way, table and index definitions rendered to DDL, a schema sync that adds what is missing and changes only what cannot stall a running service unless asked, a collation guard, connection helpers (MySQL's allowPublicKeyRetrieval passed as the option Bun honours, transient-lock retries), opaque keyset page cursors bound to their walk, and a MongoDB index sync",
   "author": "okafor obinna <kingsloob1@gmail.com>",
   "license": "MIT",
-  "homepage": "https://github.com/kingsloob1/bun-node/tree/develop/packages/sql#readme",
+  "homepage": "https://github.com/bunnery/bunnery/tree/develop/packages/sql#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/kingsloob1/bun-node.git",
+    "url": "git+https://github.com/bunnery/bunnery.git",
     "directory": "packages/sql"
   },
   "bugs": {
-    "url": "https://github.com/kingsloob1/bun-node/issues"
+    "url": "https://github.com/bunnery/bunnery/issues"
   },
   "keywords": [
     "bun",

@@ -1,6 +1,6 @@
 /**
  * `ThrottleHandler.count()` and `peekCount()`: the throttle's counting
- * without a request (bun-node#791). A caller that decided the key from plain
+ * without a request (bunnery#791). A caller that decided the key from plain
  * data counts in the same store entries as the middleware, under the same
  * algorithms, `failMode` and `update()`, and nothing else the middleware
  * does (headers, `onLimited`, `getThrottleResults`) happens. Every count

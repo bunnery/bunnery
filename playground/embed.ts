@@ -256,7 +256,7 @@ export function mountEmbedDemo(app: BunHttpAdapter, uis: EmbedDemoUis): void {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Host shell · bun-node playground</title>
+<title>Host shell · bunnery playground</title>
 <style nonce="${nonce}">${STYLE}</style>
 ${tags.jobs.html}
 ${tags.security.html}

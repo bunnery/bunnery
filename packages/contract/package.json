@@ -6,14 +6,14 @@
   "description": "The transport-agnostic contract core of the bun-* packages, with no dependencies and safe in a browser: transports and contracts over any Standard Schema, guards that check what a side sends or receives, contract descriptions and merges, and WebSocket channel contracts. Re-exported by @bunnery/common as ./contract",
   "author": "okafor obinna <kingsloob1@gmail.com>",
   "license": "MIT",
-  "homepage": "https://github.com/kingsloob1/bun-node/tree/develop/packages/contract#readme",
+  "homepage": "https://github.com/bunnery/bunnery/tree/develop/packages/contract#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/kingsloob1/bun-node.git",
+    "url": "git+https://github.com/bunnery/bunnery.git",
     "directory": "packages/contract"
   },
   "bugs": {
-    "url": "https://github.com/kingsloob1/bun-node/issues"
+    "url": "https://github.com/bunnery/bunnery/issues"
   },
   "keywords": [
     "bun",

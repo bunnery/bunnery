@@ -20,7 +20,7 @@ Bun documents `Bun.semver` as compatible with node-semver, whose
 (`semver.validRange("foo") === null`). Code asking "is this string a range?"
 or "is this an exact version?" through `satisfies` gets yes for every string.
 
-## How bun-node works around it
+## How bunnery works around it
 
 `scripts/publish.ts` refuses an npm dist-tag that reads as a version by its
 shape (`/^v?\d/`), not with `Bun.semver.satisfies("0.0.0", tag)`, which

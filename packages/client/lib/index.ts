@@ -1,5 +1,5 @@
 /**
- * `@bunnery/client`: a typed HTTP client for the bun-node servers.
+ * `@bunnery/client`: a typed HTTP client for the bunnery servers.
  *
  * Browser-safe: this entry imports nothing at run time but its checks
  * module, loaded with `import()` only when a call validates (that module

@@ -1,6 +1,6 @@
 # vscode-bun-lint
 
-The bun-node repository's VS Code extension for `bun lint` and `bun fmt`
+The bunnery repository's VS Code extension for `bun lint` and `bun fmt`
 ([`docs/plans/bun-lint-fmt/`](../../docs/plans/bun-lint-fmt/README.md), §5).
 It shows `bun lint`'s findings as you type, offers its fixes and suggestions as
 quick fixes, and formats with `bun fmt`. It replaces the ESLint extension when

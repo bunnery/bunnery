@@ -1,7 +1,7 @@
 # A third-party document (typed-client plan §12.1: "a third-party OpenAPI
 # document (no x-bun-*) generates"): written by hand in the shape of the
 # classic petstore, OpenAPI 3.0 and YAML, so the keys come from the paths,
-# `nullable` is 3.0's, and nothing carries a bun-node extension.
+# `nullable` is 3.0's, and nothing carries a bunnery extension.
 openapi: 3.0.3
 info:
   title: Petstore

@@ -1,6 +1,6 @@
 /**
  * Whether a request is counted by two rate limiters: better-auth's own and
- * one of bun-node's, @bunnery/security's or a @bunnery/common `throttle()` ahead of
+ * one of bunnery's, @bunnery/security's or a @bunnery/common `throttle()` ahead of
  * the handler (one owner per concern). @bunnery/auth only warns; it
  * never turns either off.
  *

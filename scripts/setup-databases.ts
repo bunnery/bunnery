@@ -251,7 +251,7 @@ export function azureOauthCertDir(
 ): string {
   const base =
     env.BUN_NODE_TEST_CERTS ||
-    resolve(root, "..", "_scratch", "bun-node", "test-certs");
+    resolve(root, "..", "_scratch", "bunnery", "test-certs");
   return `${base}/azure-oauth`;
 }
 
@@ -1738,7 +1738,7 @@ export const MARIADB_LIMIT_FILE = "99-bun-jobs.cnf";
  */
 export function mariadbLimitCnf(target: number): string {
   return [
-    "# Written by bun-node's scripts/setup-databases.ts. The bun-jobs test",
+    "# Written by bunnery's scripts/setup-databases.ts. The bun-jobs test",
     "# suites run in parallel, and each worker opens its own connection pools,",
     "# which MariaDB's default of 151 connections does not cover.",
     "# Delete this file to manage max_connections yourself.",

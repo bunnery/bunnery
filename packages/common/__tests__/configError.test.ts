@@ -1,5 +1,5 @@
 /**
- * `ConfigError` lives in @bunnery/contract since kingsloob1/bun-node#966, so a
+ * `ConfigError` lives in @bunnery/contract since bunnery/bunnery#966, so a
  * browser entry can throw it without @bunnery/common; @bunnery/common re-exports the
  * same class. These hold that it is one class across every spelling: an
  * error made through one is `instanceof` the class imported through any

@@ -2,9 +2,9 @@
  * The rate-limit warning (plan §8.4, Q3): once, when better-auth's own
  * limiter is on and a limit of @bunnery/security (or a @bunnery/common `throttle()`)
  * also counted the request; not when @bunnery/security only checked it
- * (kingsloob1/bun-node#974). @bunnery/auth never turns either off. On a plain
+ * (bunnery/bunnery#974). @bunnery/auth never turns either off. On a plain
  * `Bun.serve` too, `withAuth` under @bunnery/security's `withSecurity`
- * (kingsloob1/bun-node#986).
+ * (bunnery/bunnery#986).
  */
 import type { BunRequest } from "@bunnery/common";
 import type { SecurityPolicy } from "@bunnery/security";

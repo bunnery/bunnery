@@ -24,7 +24,7 @@ missing `Host`. Two `Host` lines are how host-header injection and
 virtual-host confusion are attempted: a proxy and the app can each read a
 different one.
 
-## How bun-node works around it
+## How bunnery works around it
 
 @bunnery/security's L6 refuses a request whose `Host` value holds a comma (a valid
 `Host` never does), with `400` and rule `shape.host`, on by default.

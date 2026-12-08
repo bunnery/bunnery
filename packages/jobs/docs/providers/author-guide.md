@@ -31,8 +31,8 @@ function, no identity, no schema.
 ## 2. Start from the template
 
 The template is
-[`templates/compute-provider/`](https://github.com/kingsloob1/bun-node/tree/develop/templates/compute-provider)
-in the bun-node repo:
+[`templates/compute-provider/`](https://github.com/bunnery/bunnery/tree/develop/templates/compute-provider)
+in the bunnery repo:
 
 ```text
 src/index.ts             the provider: identity, capabilities, summon, status, cancel, validate
@@ -51,12 +51,12 @@ Copy the directory, rename the package `bun-jobs-provider-<platform>` (or
 README. It passes the conformance kit as it stands, so every change you make
 from there is checked.
 
-**Installing outside the bun-node repo.** The template's `package.json` has
+**Installing outside the bunnery repo.** The template's `package.json` has
 `overrides` pointing `@bunnery/jobs` and `@bunnery/common` at
 the repo's own package directories, which works only inside the repo. A copy
 elsewhere removes `overrides` and installs `@bunnery/jobs` from npm
 (3.0.0, on the `latest` tag); to build
-against an unreleased checkout of bun-node, it packs the packages from it
+against an unreleased checkout of bunnery, it packs the packages from it
 (`bun pm pack`) and points `overrides` at the tarballs, as the template's
 README describes in step 2. Not at the checkout's directories:
 installed that way from outside the repo, @bunnery/common arrives without its own
@@ -394,7 +394,7 @@ summon: (config) => ({
 ## 7. Map errors
 
 One table from the platform's codes to the six `ProviderError` kinds, in
-[`src/errors.ts`](https://github.com/kingsloob1/bun-node/blob/develop/templates/compute-provider/src/errors.ts):
+[`src/errors.ts`](https://github.com/bunnery/bunnery/blob/develop/templates/compute-provider/src/errors.ts):
 
 <!-- excerpt: templates/compute-provider/src/errors.ts -->
 

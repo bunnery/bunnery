@@ -164,7 +164,7 @@ describe("the docs checks themselves (negative controls)", () => {
       "[missing](./nope.md)",
       "[anchor](./security.md#no-such-heading)",
       "[outside](../../../../CLAUDE.md)",
-      "[github](https://github.com/kingsloob1/bun-node/blob/develop/no/such/file.ts)",
+      "[github](https://github.com/bunnery/bunnery/blob/develop/no/such/file.ts)",
       "`[code](./ignored.md)`",
     ].join("\n");
     const report = checkLinks("docs/providers/fake.md", markdown, () => false);
@@ -178,7 +178,7 @@ describe("the docs checks themselves (negative controls)", () => {
     // A GitHub path this tree lacks passes only when origin/develop has it.
     const accepted = checkLinks(
       "docs/providers/fake.md",
-      "[github](https://github.com/kingsloob1/bun-node/blob/develop/no/such/file.ts)",
+      "[github](https://github.com/bunnery/bunnery/blob/develop/no/such/file.ts)",
       () => true,
     );
     expect(accepted.broken).toEqual([]);

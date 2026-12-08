@@ -4,8 +4,11 @@ Project knowledge for Claude Code and contributors. Auto-loaded each session.
 
 ## What this repo is
 
-`bun-node` is a Bun-first monorepo (Bun workspaces + lerna + nx) with four
-published packages under `packages/`:
+bunnery (`github.com/bunnery/bunnery`; the checkout and its worktrees keep
+their `bun-node` folder names) is a Bun-first monorepo (Bun workspaces +
+lerna + nx) with ten published packages under `packages/`, all in the
+`@bunnery` scope since 4.0.0 ("The bunnery rename" below maps their 3.x
+names):
 
 - **`@bunnery/common`** — an Express-like HTTP layer for `Bun.serve`:
   `BunRequest`, `BunResponse`, `BunRouter` (extends `@routejs/router`),
@@ -68,7 +71,7 @@ published packages under `packages/`:
   @bunnery/sql's sync over its tables as definitions (`lib/drivers/sql-schema.ts`),
   reported in its own `SchemaChange` shape. Bun only;
   @bunnery/common is its one runtime dependency, `mongodb` an optional peer.
-- **`@bunnery/auth`** — better-auth on bun-node
+- **`@bunnery/auth`** — better-auth on bunnery
   ([plan](docs/plans/bun-auth/README.md)): the app's own `betterAuth()`
   instance (a required peer, `>=1.7.8 <2`) mounted on @bunnery/common by
   `mountAuth`/`authHandler` with the body handed over by `req.webRequest()`
@@ -897,7 +900,7 @@ type check. It is a standalone package like the bench ones — its own
 
 ### The documentation site
 
-`site/` is bun.kingsleyweb.net, built by our own generator on Bun, React and
+`site/` is bunnery.kingsleyweb.net, built by our own generator on Bun, React and
 MDX ([plan](docs/plans/docs-site/README.md)). It is a standalone package like
 the bench ones, outside `workspaces`, with exact versions and no install
 scripts. `cd site && bun install --frozen-lockfile && bun run dev` serves it on
@@ -1052,7 +1055,7 @@ on. These later decisions sit beside them:
 
 ## Bun bugs
 
-Bun behaviour that bun-node works around is documented in
+Bun behaviour that bunnery works around is documented in
 [`docs/bun-bugs/`](docs/bun-bugs/README.md): one report and one minimal,
 Bun-only reproduction per bug. A reproduction exits 1 while the bug is
 present, so after raising the Bun floor, run them to see which workaround can
@@ -1062,7 +1065,7 @@ go. When you work around a new one, add it there (the README says how).
 [`docs/agentic-setup.md`](docs/agentic-setup.md), "From the maintainer's
 global instructions":
 - reproducible Bun bugs go on `oven-sh/bun`;
-- bugs and enhancements in bun-node's own packages go on `kingsloob1/bun-node`;
+- bugs and enhancements in bunnery's own packages go on `bunnery/bunnery`;
 - bugs and worthwhile enhancements in a third-party peer dependency go in
   that dependency's own repository. These are better-auth, NestJS, rxjs,
   React, TanStack Query, chrono-node, the MongoDB driver, TypeScript and zod.

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-The entry point for any coding agent working on bun-node, whatever its tool.
+The entry point for any coding agent working on bunnery, whatever its tool.
 Claude Code reads [`CLAUDE.md`](CLAUDE.md) automatically; other agents start
 here. This file does not repeat those documents: it says what to read, in
 what order, and the rules that must never be broken.

@@ -8,7 +8,7 @@
  * the docs generator (`lib/docs/`) and anything else checking a caller's
  * configuration.
  *
- * `ConfigError` moved to `@bunnery/contract` (kingsloob1/bun-node#966),
+ * `ConfigError` moved to `@bunnery/contract` (bunnery/bunnery#966),
  * so a browser entry can throw it without @bunnery/common; this is the same class,
  * re-exported, not a copy.
  */

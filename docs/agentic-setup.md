@@ -1,6 +1,6 @@
-# Working with Claude agents on bun-node
+# Working with Claude agents on bunnery
 
-bun-node is developed by several Claude Code sessions at once, on one machine,
+bunnery is developed by several Claude Code sessions at once, on one machine,
 in one repository, for one maintainer. This document is how they divide the
 work, talk to each other, use git, share the machine and hand work to
 subagents. Every rule here exists because breaking it cost something; where
@@ -103,7 +103,7 @@ The machine rebooted on 2026-10-22, which empties `/tmp`. Before any gate:
    not a collaborator. Check with `gh api user --jq .login`; if it is
    not `kingsloob1`, prefix each gh command with
    `GH_TOKEN=$(gh auth token --user kingsloob1)` and pass
-   `-R kingsloob1/bun-node`. Never `gh auth switch`: that changes the user's
+   `-R bunnery/bunnery`. Never `gh auth switch`: that changes the user's
    global state for their other work.
 5. **Blame.** Run `git config blame.ignoreRevsFile .git-blame-ignore-revs`
    once per clone.
@@ -242,14 +242,14 @@ permission first; it is a standing instruction.
 Filing needs no permission, but working around the bug in our code follows
 the consent rules above.
 
-**Bugs and enhancements in bun-node's own packages get an issue on
-`kingsloob1/bun-node`.** This needs no permission first (given 2026-11-11).
+**Bugs and enhancements in bunnery's own packages get an issue on
+`bunnery/bunnery`.** This needs no permission first (given 2026-11-11).
 Any bug you hit in one of the packages gets the `bug` label: wrong behaviour,
 behaviour that contradicts its README or types, a crash, a type that leaks
 `any`. Any functionality enhancement you recommend gets the `enhancement`
 label. Use only those existing labels.
 
-1. **Search first** (`gh search issues --repo kingsloob1/bun-node "<topic>"`,
+1. **Search first** (`gh search issues --repo bunnery/bunnery "<topic>"`,
    several phrasings). If an issue exists, add what is new as a comment.
 2. **For a bug, prove it before filing**: a single file run with `bun`, with
    none of the project's code, showing expected against actual output. Paste
@@ -341,7 +341,7 @@ edited or committed, including edits the user made and asked you to commit.
 
 - **Signed commits** on everything that reaches develop (a ruleset since
   2026-09-29). Check one with
-  `gh api repos/kingsloob1/bun-node/commits/<sha> --jq .commit.verification`.
+  `gh api repos/bunnery/bunnery/commits/<sha> --jq .commit.verification`.
   Never force-push develop.
 - **Never `git stash`.** The stash list is shared by every worktree. Use a
   commit on your branch, or a patch file outside the repository.
@@ -359,7 +359,7 @@ edited or committed, including edits the user made and asked you to commit.
 - **The gh account and PR bodies**: step 4 of
   [First steps](#first-steps-on-this-machine). `gh pr edit` fails silently
   here; update a body with
-  `gh api -X PATCH repos/kingsloob1/bun-node/pulls/N -F body=@file` and
+  `gh api -X PATCH repos/bunnery/bunnery/pulls/N -F body=@file` and
   read it back.
 - **Before removing a worktree or branch you did not create**, check it
   (`git -C <path> status --short`, unpushed commits) and ask its owner.
@@ -666,13 +666,13 @@ text beside it carries the evidence: what ran, what passed, what is unproven.
   footer in commits or PR bodies. The user's rule overrides any tool default.
 - **Signed commits.** develop's ruleset requires them; the repo's
   `.git/config` signs with an SSH key automatically. Check a commit with
-  `gh api repos/kingsloob1/bun-node/commits/<sha> --jq .commit.verification`.
+  `gh api repos/bunnery/bunnery/commits/<sha> --jq .commit.verification`.
 - **Merge, verify, then clean up — with `&&`, never `;`.**
   `gh pr merge N --merge --match-head-commit <sha> && <confirm MERGED> &&
   git worktree remove … && git branch -D … && git push origin --delete …`.
   A `;` chain once deleted #235's branch after a refused merge.
 - **PR bodies:** `gh pr edit` fails silently here; update a body with
-  `gh api -X PATCH repos/kingsloob1/bun-node/pulls/N -F body=@file` and read
+  `gh api -X PATCH repos/bunnery/bunnery/pulls/N -F body=@file` and read
   it back.
 
 ### Merge order
@@ -967,7 +967,7 @@ For when the multi-session setup resumes (it was retired on 2026-10-22,
 [above](#handoff-2026-10-22-read-this-first)). The user starts a session in this repository and gives it its role. A kickoff
 prompt, for the @bunnery/common agent (swap the package for @bunnery/nest):
 
-> You are the **@bunnery/common agent** for bun-node. You own
+> You are the **@bunnery/common agent** for bunnery. You own
 > `packages/common/**`. Read `CLAUDE.md` and `docs/agentic-setup.md`
 > first, then `ListAgents` to find the other sessions and introduce yourself
 > to each: your role, the paths you own, and that you will send CHANGE
@@ -979,7 +979,7 @@ prompt, for the @bunnery/common agent (swap the package for @bunnery/nest):
 For any other role, the main agent fills in the same shape from the role
 table:
 
-> You are the **\<role\>** for bun-node. You own \<its paths\>. Read
+> You are the **\<role\>** for bunnery. You own \<its paths\>. Read
 > `CLAUDE.md` and `docs/agentic-setup.md` first, then `ListAgents` to find
 > the other sessions and introduce yourself to each: your role and the paths
 > you own. Ask the main agent (the features agent) for your assignment and

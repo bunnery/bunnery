@@ -1,7 +1,7 @@
-# Bun bugs bun-node works around
+# Bun bugs bunnery works around
 
 Each entry is Bun behaviour that differs from a standard or from what
-bun-node needs, with a minimal reproduction that uses no bun-node code. A
+bunnery needs, with a minimal reproduction that uses no bunnery code. A
 reproduction exits **1 while the behaviour is present and 0 once it is
 fixed**, so re-running them after a Bun upgrade (`bun docs/bun-bugs/<file>.ts`)
 says which workaround can go. Each report names the code that works around

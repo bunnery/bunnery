@@ -1,9 +1,9 @@
 # @bunnery/jobs
 
-> From 4.0.0 this package is `@bunnery/jobs`.
+> Formerly `@kingsleyweb/bun-jobs` (3.x and earlier).
 
 Background work for Bun, built on
-[`@bunnery/common`](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md).
+[`@bunnery/common`](https://github.com/bunnery/bunnery/blob/develop/packages/common/README.md).
 Two subsystems share one storage contract and one required namespace:
 
 - **Queue** (`BunQueue` / `BunQueueWorker`). Queue and process many small jobs
@@ -396,11 +396,11 @@ The third type parameter narrows the job names that `add` accepts.
 
 Examples:
 
-- [`02-queues/producer-and-worker.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/02-queues/producer-and-worker.ts)
-- [`02-queues/job-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/02-queues/job-options.ts)
-- [`02-queues/bulk-and-management.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/02-queues/bulk-and-management.ts)
-- [`10-options/job-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/job-options.ts)
-- [`10-options/queue-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/queue-options.ts)
+- [`02-queues/producer-and-worker.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/02-queues/producer-and-worker.ts)
+- [`02-queues/job-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/02-queues/job-options.ts)
+- [`02-queues/bulk-and-management.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/02-queues/bulk-and-management.ts)
+- [`10-options/job-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/job-options.ts)
+- [`10-options/queue-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/queue-options.ts)
 
 ### Job options
 
@@ -763,7 +763,7 @@ new work without letting them rewrite a backlog. `limits.maxApplyDefaults`
 caps one call's `limit`.
 
 Example:
-[`10-options/job-defaults.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/job-defaults.ts).
+[`10-options/job-defaults.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/job-defaults.ts).
 
 ## Workers
 
@@ -794,8 +794,8 @@ The processor receives the [`Job`](#the-job-api) and a `ProcessorContext`:
 
 Examples:
 
-- [`10-options/worker-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/worker-options.ts)
-- [`06-failures/`](https://github.com/kingsloob1/bun-node/tree/develop/examples/jobs/06-failures)
+- [`10-options/worker-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/worker-options.ts)
+- [`06-failures/`](https://github.com/bunnery/bunnery/tree/develop/examples/jobs/06-failures)
 
 ### Worker options
 
@@ -944,7 +944,7 @@ For a worker you construct yourself, pass `backoffStrategies`. Workers created
 by `BunJobs` receive every strategy registered with `defineBackoff`.
 
 Example:
-[`06-failures/retries-and-backoff.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/06-failures/retries-and-backoff.ts).
+[`06-failures/retries-and-backoff.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/06-failures/retries-and-backoff.ts).
 
 ### Rate and concurrency limits
 
@@ -982,8 +982,8 @@ concurrency the same way. Every built-in driver can store limits.
 
 Examples:
 
-- [`05-flow-control/rate-and-concurrency-limits.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/05-flow-control/rate-and-concurrency-limits.ts)
-- [`03-job-registry/per-name-concurrency.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/03-job-registry/per-name-concurrency.ts)
+- [`05-flow-control/rate-and-concurrency-limits.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/05-flow-control/rate-and-concurrency-limits.ts)
+- [`03-job-registry/per-name-concurrency.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/03-job-registry/per-name-concurrency.ts)
 
 ### Dead letters
 
@@ -1012,7 +1012,7 @@ Once the cause is fixed, re-drive a backlog with, for example,
 `queue.retryAll("dead", { reason: /ECONNREFUSED/ })`.
 
 Example:
-[`06-failures/dead-letter-queue.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/06-failures/dead-letter-queue.ts).
+[`06-failures/dead-letter-queue.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/06-failures/dead-letter-queue.ts).
 
 ### Pause, resume and shutdown
 
@@ -1059,8 +1059,8 @@ Example:
 
 Examples:
 
-- [`09-integrations/graceful-shutdown.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/09-integrations/graceful-shutdown.ts)
-- [`06-failures/timeouts-and-cancellation.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/06-failures/timeouts-and-cancellation.ts)
+- [`09-integrations/graceful-shutdown.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/09-integrations/graceful-shutdown.ts)
+- [`06-failures/timeouts-and-cancellation.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/06-failures/timeouts-and-cancellation.ts)
 
 ### Controlling workers from another process
 
@@ -1190,7 +1190,7 @@ published before `run()`, and every later change carries `previous`, a
 [`workers`](#events-and-jobsnotifier) option.
 
 Example:
-[`10-options/cross-process-control.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/cross-process-control.ts).
+[`10-options/cross-process-control.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/cross-process-control.ts).
 
 ### Stalled jobs
 
@@ -1273,7 +1273,7 @@ methods of the same name do: the queue or worker the job came from emits the
 event locally, and publishes it when it publishes.
 
 Example:
-[`02-queues/job-lifecycle.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/02-queues/job-lifecycle.ts).
+[`02-queues/job-lifecycle.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/02-queues/job-lifecycle.ts).
 
 ### Failing a job
 
@@ -1335,7 +1335,7 @@ that act on a job from outside its attempt are. Over the management API it is
 `DELETE /queues/:queue/jobs/:id/logs` — see [Routes](#routes).
 
 Example:
-[`10-options/run-logs-and-clears.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/run-logs-and-clears.ts).
+[`10-options/run-logs-and-clears.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/run-logs-and-clears.ts).
 
 ## The BunJobs registry and builder
 
@@ -1375,10 +1375,10 @@ module that exports the queue, as above.
 
 Examples:
 
-- [`01-quick-start/index.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/01-quick-start/index.ts)
-- [`03-job-registry/`](https://github.com/kingsloob1/bun-node/tree/develop/examples/jobs/03-job-registry)
-- [`10-options/bunjobs-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/bunjobs-options.ts)
-- [`10-options/draft-and-process-every.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/draft-and-process-every.ts)
+- [`01-quick-start/index.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/01-quick-start/index.ts)
+- [`03-job-registry/`](https://github.com/bunnery/bunnery/tree/develop/examples/jobs/03-job-registry)
+- [`10-options/bunjobs-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/bunjobs-options.ts)
+- [`10-options/draft-and-process-every.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/draft-and-process-every.ts)
 
 ### BunJobs options
 
@@ -1762,7 +1762,7 @@ issues come from @bunnery/common's `validateStandard`, which scrubs a vendor's
 message that quotes it, and a warning logs only the job's name, queue, id
 and the issues.
 
-Example: [`03-job-registry/validating-job-data.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/03-job-registry/validating-job-data.ts).
+Example: [`03-job-registry/validating-job-data.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/03-job-registry/validating-job-data.ts).
 
 #### Flows and schemas
 
@@ -1881,7 +1881,7 @@ await jobs.queue("jobs").addFlow(report);
   map built on it:
   `type Jobs = JobMapFromSchemas<typeof schemas> & { report: { data: ...; children: ... } }`.
 
-Example: [`03-job-registry/validating-flows.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/03-job-registry/validating-flows.ts).
+Example: [`03-job-registry/validating-flows.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/03-job-registry/validating-flows.ts).
 
 ### Builder methods
 
@@ -1912,7 +1912,7 @@ await jobs.schedule("sendMails").withOptions({ every: "2 days", data: list, atte
 | `start()` | Adds the job. |
 
 Example:
-[`03-job-registry/builder-with-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/03-job-registry/builder-with-options.ts).
+[`03-job-registry/builder-with-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/03-job-registry/builder-with-options.ts).
 
 ### Sending a job to another queue
 
@@ -2017,8 +2017,8 @@ export const job = await draft.save();
 
 Examples:
 
-- [`03-job-registry/jobs-create.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/03-job-registry/jobs-create.ts)
-- [`10-options/draft-and-process-every.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/draft-and-process-every.ts)
+- [`03-job-registry/jobs-create.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/03-job-registry/jobs-create.ts)
+- [`10-options/draft-and-process-every.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/draft-and-process-every.ts)
 
 ### Registry polling
 
@@ -2054,8 +2054,8 @@ driver's `maxBlockSeconds`.
 
 Examples:
 
-- [`03-job-registry/process-every.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/03-job-registry/process-every.ts)
-- [`10-options/draft-and-process-every.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/draft-and-process-every.ts)
+- [`03-job-registry/process-every.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/03-job-registry/process-every.ts)
+- [`10-options/draft-and-process-every.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/draft-and-process-every.ts)
 
 ### Dates in words
 
@@ -2074,8 +2074,8 @@ relative to that moment.
 
 Examples:
 
-- [`04-scheduling/human-schedules.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/04-scheduling/human-schedules.ts)
-- [`04-scheduling/custom-date-parser.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/04-scheduling/custom-date-parser.ts)
+- [`04-scheduling/human-schedules.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/04-scheduling/human-schedules.ts)
+- [`04-scheduling/custom-date-parser.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/04-scheduling/custom-date-parser.ts)
 
 ## Scheduling and repeatable jobs
 
@@ -2187,8 +2187,8 @@ Schedule helpers, shared with the runner:
 
 Examples:
 
-- [`04-scheduling/repeatable-jobs.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/04-scheduling/repeatable-jobs.ts)
-- [`04-scheduling/cron-helpers.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/04-scheduling/cron-helpers.ts)
+- [`04-scheduling/repeatable-jobs.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/04-scheduling/repeatable-jobs.ts)
+- [`04-scheduling/cron-helpers.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/04-scheduling/cron-helpers.ts)
 
 ## Debounce and throttle
 
@@ -2212,8 +2212,8 @@ await queue.add("digest", { userId }, { throttle: { id: `digest:${userId}`, ttl:
 
 Examples:
 
-- [`05-flow-control/debounce.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/05-flow-control/debounce.ts)
-- [`05-flow-control/throttle.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/05-flow-control/throttle.ts)
+- [`05-flow-control/debounce.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/05-flow-control/debounce.ts)
+- [`05-flow-control/throttle.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/05-flow-control/throttle.ts)
 
 ## Flows
 
@@ -2290,7 +2290,7 @@ parent in `waiting-children` until its children settle.
   already buried the parent once does not bury the retried parent again.
 
   Example:
-  [`10-options/cross-process-control.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/cross-process-control.ts).
+  [`10-options/cross-process-control.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/cross-process-control.ts).
 
   A failed child that has since been removed counts as unsettled, so
   the flow heal fails the parent again (see below).
@@ -2376,11 +2376,11 @@ export const everyone = await jobs.listWorkers();
 ```
 
 Runnable on any backend:
-[`searching-and-paging.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/02-queues/searching-and-paging.ts)
+[`searching-and-paging.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/02-queues/searching-and-paging.ts)
 for the filters, totals and `getJobs`, and
-[`workers-and-throughput.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/02-queues/workers-and-throughput.ts)
+[`workers-and-throughput.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/02-queues/workers-and-throughput.ts)
 for workers, throughput and a queue dashboard. The
-[`read-apis.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/read-apis.ts)
+[`read-apis.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/read-apis.ts)
 tour asserts every option and edge below, including each driver fallback.
 
 **Search and name filters.** `name` is exact — case and accents count — and an
@@ -2436,7 +2436,7 @@ export const summary = { outstanding, capped };
   `cap`). On a driver of your own without `countDemand`, a fallback over
   `countJobs` answers with `exact: false`.
 
-Example: [`02-queues/demand.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/02-queues/demand.ts).
+Example: [`02-queues/demand.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/02-queues/demand.ts).
 
 **From the management API: the depth endpoint.** A scaler polls demand over
 HTTP. `GET /queues/:queue/demand` (`queues.read`) answers one queue's
@@ -2471,7 +2471,7 @@ scalers read an absent series as 0, which would scale to zero over a backlog.
 driver without `countDemand`); `/meta`'s `features.demand` says only that the
 routes are served.
 
-Example: [`11-management-api/demand-for-a-scaler.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/11-management-api/demand-for-a-scaler.ts).
+Example: [`11-management-api/demand-for-a-scaler.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/11-management-api/demand-for-a-scaler.ts).
 
 For KEDA, Azure Container Apps, CREMA and a GKE HPA reading it, and the
 scaler's own read-only API, see
@@ -2621,8 +2621,8 @@ platform's grace, see [Summoned workers: `runSummoned`](#summoned-workers-runsum
 
 Examples:
 
-- [`10-options/read-apis.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/read-apis.ts)
-- [`10-options/jobs-api-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/jobs-api-options.ts)
+- [`10-options/read-apis.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/read-apis.ts)
+- [`10-options/jobs-api-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/jobs-api-options.ts)
 
 **Aggregates.** `jobs.getQueueSummaries()` lives on `BunJobs` because it is a
 question about the namespace, which the context owns; a `BunQueue` knows only
@@ -2916,7 +2916,7 @@ worker in a `switch (queue)` instead.
   who builds whole workers inside threads must pass `summon` in `workerData`
   and cannot use `runSummoned`.
 
-Examples: [`02-queues/summoned-worker.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/02-queues/summoned-worker.ts), with the entry file it runs in [`02-queues/helpers/summoned-entry.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/02-queues/helpers/summoned-entry.ts); for a unit serving several queues, [`02-queues/summoned-unit.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/02-queues/summoned-unit.ts), with [`02-queues/helpers/summoned-unit-entry.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/02-queues/helpers/summoned-unit-entry.ts).
+Examples: [`02-queues/summoned-worker.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/02-queues/summoned-worker.ts), with the entry file it runs in [`02-queues/helpers/summoned-entry.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/02-queues/helpers/summoned-entry.ts); for a unit serving several queues, [`02-queues/summoned-unit.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/02-queues/summoned-unit.ts), with [`02-queues/helpers/summoned-unit-entry.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/02-queues/helpers/summoned-unit-entry.ts).
 
 ## Who ran a job: worker attribution
 
@@ -3073,7 +3073,7 @@ definition every backend is compared against), `attributionFilter` and
 settle.
 
 Example:
-[`10-options/analytics-and-attribution.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/analytics-and-attribution.ts).
+[`10-options/analytics-and-attribution.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/analytics-and-attribution.ts).
 
 ## Jobs added in a range, and sorting by creation time
 
@@ -3211,7 +3211,7 @@ definition every backend is compared against), `inAddedRange`,
 `JobListSort` and `MAX_ADDED_BY_STATE_SPAN_MS`.
 
 Example:
-[`10-options/analytics-and-attribution.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/analytics-and-attribution.ts).
+[`10-options/analytics-and-attribution.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/analytics-and-attribution.ts).
 
 ## Where attempts run: `target`
 
@@ -3769,8 +3769,8 @@ sends the job to `dead`.
 
 Examples:
 
-- [`02-queues/isolated-processors.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/02-queues/isolated-processors.ts)
-- [`10-options/worker-targets.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/worker-targets.ts)
+- [`02-queues/isolated-processors.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/02-queues/isolated-processors.ts)
+- [`10-options/worker-targets.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/worker-targets.ts)
 
 ## Summoning a worker
 
@@ -4110,9 +4110,9 @@ export const api = createJobsApi({ jobs, basePath: "/admin/jobs", authorize, act
 
 Examples:
 
-- [`11-management-api/summon-routes.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/11-management-api/summon-routes.ts)
-- [`02-queues/summon-controller.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/02-queues/summon-controller.ts)
-- [`02-queues/summon-failures.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/02-queues/summon-failures.ts)
+- [`11-management-api/summon-routes.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/11-management-api/summon-routes.ts)
+- [`02-queues/summon-controller.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/02-queues/summon-controller.ts)
+- [`02-queues/summon-failures.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/02-queues/summon-failures.ts)
 
 ### One policy for several queues
 
@@ -4301,7 +4301,7 @@ for the controller's kind; `reset({ group: true, budget: true })` also clears
 the group's counts (and the queue's own); `reset({ budget: true })` alone
 leaves the group alone.
 
-Example: [`02-queues/summon-group-budget.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/02-queues/summon-group-budget.ts), with a second process in the group in [`02-queues/helpers/summon-group-member.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/02-queues/helpers/summon-group-member.ts).
+Example: [`02-queues/summon-group-budget.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/02-queues/summon-group-budget.ts), with a second process in the group in [`02-queues/helpers/summon-group-member.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/02-queues/helpers/summon-group-member.ts).
 
 ### One unit for several queues: `group.unit: "shared"`
 
@@ -4558,7 +4558,7 @@ entry of the `summon` option's array form, several queues written as one
 policy, which shares nothing by itself. A group's shared state is read back
 as `SummonGroupStatus` (`SummonGroupStatusDto` in the management API).
 
-Example: [`02-queues/summon-shared-unit.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/02-queues/summon-shared-unit.ts), with the unit's entry file in [`02-queues/helpers/summoned-unit-entry.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/02-queues/helpers/summoned-unit-entry.ts).
+Example: [`02-queues/summon-shared-unit.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/02-queues/summon-shared-unit.ts), with the unit's entry file in [`02-queues/helpers/summoned-unit-entry.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/02-queues/helpers/summoned-unit-entry.ts).
 
 ### Summon policy
 
@@ -4748,7 +4748,7 @@ if (response.status === 429) {
   the stop signal may be killed before it settles. `defineSummoner`'s default
   grace (10 s) never does, and a `signal` of `"none"` has no grace to check.
 
-Example: [`02-queues/custom-provider.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/02-queues/custom-provider.ts), a provider over HTTP whose
+Example: [`02-queues/custom-provider.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/02-queues/custom-provider.ts), a provider over HTTP whose
 `ready` rejects and then times out, with `misconfigured`, `transient` and
 `throttled` answers injected into its fake platform.
 
@@ -4787,8 +4787,8 @@ and renders as a Markdown checklist with `report.toMarkdown()`. Passing means
 the provider behaves correctly against its own fake, not that the platform
 behaves as the fake does.
 
-Example: [`02-queues/custom-provider.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/02-queues/custom-provider.ts), a provider and its fake
-([`02-queues/helpers/nimbus-platform.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/02-queues/helpers/nimbus-platform.ts))
+Example: [`02-queues/custom-provider.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/02-queues/custom-provider.ts), a provider and its fake
+([`02-queues/helpers/nimbus-platform.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/02-queues/helpers/nimbus-platform.ts))
 conforming, and a copy calling the global `fetch` failing `summon.routing.through-ctx-fetch`.
 
 ### Compute providers
@@ -4886,8 +4886,8 @@ typed with `defineHandler`. Nothing starts in the constructor; call `start()`.
 
 Examples:
 
-- [`07-runner/`](https://github.com/kingsloob1/bun-node/tree/develop/examples/jobs/07-runner)
-- [`10-options/runner-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/runner-options.ts)
+- [`07-runner/`](https://github.com/bunnery/bunnery/tree/develop/examples/jobs/07-runner)
+- [`10-options/runner-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/runner-options.ts)
 
 ### Runner options
 
@@ -5080,8 +5080,8 @@ processes. `updateSchedule(schedule)` replaces and persists the schedule.
 
 Examples:
 
-- [`07-runner/manual-trigger.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/07-runner/manual-trigger.ts)
-- [`07-runner/single-run-lock.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/07-runner/single-run-lock.ts)
+- [`07-runner/manual-trigger.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/07-runner/manual-trigger.ts)
+- [`07-runner/single-run-lock.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/07-runner/single-run-lock.ts)
 
 ### Handlers, messages and kills
 
@@ -5137,7 +5137,7 @@ bounded the same way, for its thread to go. A killed or timed-out run's
 `timeout`.
 
 Example:
-[`07-runner/thread-deadline.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/07-runner/thread-deadline.ts).
+[`07-runner/thread-deadline.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/07-runner/thread-deadline.ts).
 
 Runner events:
 
@@ -5162,9 +5162,9 @@ Runner events:
 
 Examples:
 
-- [`07-runner/messages-progress-kill.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/07-runner/messages-progress-kill.ts)
-- [`07-runner/execution-modes.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/07-runner/execution-modes.ts)
-- [`07-runner/runner-enqueues-jobs.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/07-runner/runner-enqueues-jobs.ts)
+- [`07-runner/messages-progress-kill.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/07-runner/messages-progress-kill.ts)
+- [`07-runner/execution-modes.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/07-runner/execution-modes.ts)
+- [`07-runner/runner-enqueues-jobs.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/07-runner/runner-enqueues-jobs.ts)
 
 ### Run logs
 
@@ -5213,7 +5213,7 @@ short one. A line the per-line cap cut carries `truncated: true` rather than
 passing for a whole line.
 
 Example:
-[`10-options/run-logs-and-clears.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/run-logs-and-clears.ts).
+[`10-options/run-logs-and-clears.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/run-logs-and-clears.ts).
 
 #### Writing a line
 
@@ -5404,7 +5404,7 @@ The runner's own emitter does not raise it; it is published for other
 processes.
 
 Example:
-[`10-options/run-logs-and-clears.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/run-logs-and-clears.ts).
+[`10-options/run-logs-and-clears.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/run-logs-and-clears.ts).
 
 #### Where they are stored, and how to read them
 
@@ -5441,7 +5441,7 @@ The management API serves the lines at
   [Changing a runner's configuration remotely](#changing-a-runners-configuration-remotely).
 
 Example:
-[`07-runner/scheduled-runner.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/07-runner/scheduled-runner.ts).
+[`07-runner/scheduled-runner.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/07-runner/scheduled-runner.ts).
 
 ### Clearing run history
 
@@ -5505,7 +5505,7 @@ would drop the runs in progress too. Over the management API it is
 `DELETE /runners/:runner/history` — see [Routes](#routes).
 
 Example:
-[`10-options/run-logs-and-clears.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/run-logs-and-clears.ts).
+[`10-options/run-logs-and-clears.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/run-logs-and-clears.ts).
 
 ### Changing a runner's configuration remotely
 
@@ -5613,7 +5613,7 @@ A `RunnerController` for a runner the backend does not know throws
 which is off by default. See [Routes](#routes).
 
 Example:
-[`10-options/cross-process-control.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/cross-process-control.ts).
+[`10-options/cross-process-control.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/cross-process-control.ts).
 
 ### BunRunnerManager
 
@@ -5707,8 +5707,8 @@ Limits:
 
 Examples:
 
-- [`07-runner/manager.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/07-runner/manager.ts)
-- [`07-runner/controller.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/07-runner/controller.ts)
+- [`07-runner/manager.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/07-runner/manager.ts)
+- [`07-runner/controller.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/07-runner/controller.ts)
 
 ## Events and JobsNotifier
 
@@ -5803,9 +5803,9 @@ for await (const event of notifier) {
 
 Examples:
 
-- [`02-queues/events.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/02-queues/events.ts)
-- [`09-integrations/live-dashboard.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/09-integrations/live-dashboard.ts)
-- [`10-options/notifier.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/notifier.ts)
+- [`02-queues/events.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/02-queues/events.ts)
+- [`09-integrations/live-dashboard.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/09-integrations/live-dashboard.ts)
+- [`10-options/notifier.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/notifier.ts)
 
 ## Analytics
 
@@ -5824,7 +5824,7 @@ queue's own count is one more `HINCRBY` inside the script that already settles
 the job.
 
 Example:
-[`10-options/analytics-and-attribution.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/analytics-and-attribution.ts).
+[`10-options/analytics-and-attribution.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/analytics-and-attribution.ts).
 
 ### The `metrics` option
 
@@ -6546,7 +6546,7 @@ on every broad channel: a queue `authorize` refuses is neither followed for
 the session nor announced by a gap.
 
 Example:
-[`11-management-api/live-events-delivery.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/11-management-api/live-events-delivery.ts).
+[`11-management-api/live-events-delivery.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/11-management-api/live-events-delivery.ts).
 
 Worker routes reach workers in any process too. `:worker` is one
 **incarnation**, the id a worker's record carries, and `authorize` sees it as
@@ -6715,7 +6715,7 @@ export const api = createJobsApi({ jobs, basePath: "/admin/jobs", authorize, act
 ```
 
 Example:
-[`11-management-api/provider-routes.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/11-management-api/provider-routes.ts).
+[`11-management-api/provider-routes.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/11-management-api/provider-routes.ts).
 
 #### Which facts are served
 
@@ -7107,7 +7107,7 @@ Each OpenAPI operation lists its problem statuses only (no `default`
 response; `components.responses.Problem` describes the body any other status
 carries), each with its codes in `x-bun-jobs-codes`, and every code of the
 operation in `x-bun-errors`, sorted: the extension
-[`bun-client generate`](https://github.com/kingsloob1/bun-node/blob/develop/packages/client/README.md) narrows each error body's
+[`bun-client generate`](https://github.com/bunnery/bunnery/blob/develop/packages/client/README.md) narrows each error body's
 `code` to.
 
 ### Checking responses (`validateResponses`)
@@ -7206,7 +7206,7 @@ published before then was missed. One per pass, however many queues it found;
 a queue created in the server's own process causes none.
 
 Example:
-[`11-management-api/live-events-delivery.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/11-management-api/live-events-delivery.ts).
+[`11-management-api/live-events-delivery.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/11-management-api/live-events-delivery.ts).
 
 A resume may be split over several `subscribe`s — a different `events` filter
 per group of channels, or more than 256 channels — each carrying the same
@@ -7574,12 +7574,12 @@ attached, so an adapter installed afterwards still receives its connections.
 
 Examples:
 
-- [`11-management-api/mounting-and-auth.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/11-management-api/mounting-and-auth.ts)
-- [`11-management-api/live-events.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/11-management-api/live-events.ts)
-- [`11-management-api/live-events-delivery.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/11-management-api/live-events-delivery.ts)
-- [`11-management-api/openapi-and-docs.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/11-management-api/openapi-and-docs.ts)
-- [`10-options/jobs-api-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/jobs-api-options.ts)
-- [`10-options/jobs-api-socket-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/jobs-api-socket-options.ts)
+- [`11-management-api/mounting-and-auth.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/11-management-api/mounting-and-auth.ts)
+- [`11-management-api/live-events.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/11-management-api/live-events.ts)
+- [`11-management-api/live-events-delivery.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/11-management-api/live-events-delivery.ts)
+- [`11-management-api/openapi-and-docs.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/11-management-api/openapi-and-docs.ts)
+- [`10-options/jobs-api-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/jobs-api-options.ts)
+- [`10-options/jobs-api-socket-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/jobs-api-socket-options.ts)
 
 ## Recipes: summoning workers and scaling on demand
 
@@ -7801,7 +7801,7 @@ from their docs (September 2026):
 ### Scaling on the depth endpoint
 
 Every URL, figure and metric below is checked against a real API by
-[`11-management-api/scaler-recipes.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/11-management-api/scaler-recipes.ts),
+[`11-management-api/scaler-recipes.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/11-management-api/scaler-recipes.ts),
 which reads the recipes from this README.
 
 On Kubernetes or ACA the platform's scaler can start workers itself, polling
@@ -8218,8 +8218,8 @@ and `runSummoned`'s idle check to 1; a controller raises it to
 
 Examples:
 
-- [`08-drivers/`](https://github.com/kingsloob1/bun-node/tree/develop/examples/jobs/08-drivers)
-- [`10-options/driver-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/driver-options.ts)
+- [`08-drivers/`](https://github.com/bunnery/bunnery/tree/develop/examples/jobs/08-drivers)
+- [`10-options/driver-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/driver-options.ts)
 
 ### Choosing a driver
 
@@ -8689,7 +8689,7 @@ The memory, file and Redis drivers have no schema, and do not implement
 `syncSchema`.
 
 Example:
-[`08-drivers/sqlite-and-schema-sync.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/08-drivers/sqlite-and-schema-sync.ts).
+[`08-drivers/sqlite-and-schema-sync.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/08-drivers/sqlite-and-schema-sync.ts).
 
 ## High availability
 
@@ -8867,15 +8867,15 @@ A subclass can carry a code of its own. @bunnery/nest's `JobForbiddenError` (a
 guard denied a job) is an `UnrecoverableJobError` whose `code` is
 `JOB_FORBIDDEN`, so once the job is stored, `job.failedReason.code` tells a
 denial from any other unrecoverable failure. It is documented in
-[@bunnery/nest's README](https://github.com/kingsloob1/bun-node/blob/develop/packages/nest/README.md).
+[@bunnery/nest's README](https://github.com/bunnery/bunnery/blob/develop/packages/nest/README.md).
 
 Example:
-[`10-options/errors.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/errors.ts).
+[`10-options/errors.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/errors.ts).
 
 ## Logging
 
 Every `logger` option accepts a `LoggerLike`, from
-[@bunnery/common's structured logger](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md). It can
+[@bunnery/common's structured logger](https://github.com/bunnery/bunnery/blob/develop/packages/common/README.md). It can
 be any of these:
 
 - a @bunnery/common `Logger`;
@@ -8912,13 +8912,13 @@ export const jobs = new BunJobs({ namespace: "shop", driver, logger: pino() });
 ```
 
 Example:
-[`09-integrations/logging.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/09-integrations/logging.ts).
+[`09-integrations/logging.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/09-integrations/logging.ts).
 
 ## Benchmarks
 
 Benchmarks against BullMQ, bee-queue, pg-boss, Agenda, Bree and others, ranked
 within each backend, are in
-[`packages/jobs/bench`](https://github.com/kingsloob1/bun-node/tree/develop/packages/jobs/bench).
+[`packages/jobs/bench`](https://github.com/bunnery/bunnery/tree/develop/packages/jobs/bench).
 
 ## Examples
 
@@ -8926,11 +8926,11 @@ within each backend, are in
 
 | Project | What it covers |
 |---|---|
-| [`examples/jobs`](https://github.com/kingsloob1/bun-node/tree/develop/examples/jobs) | This package: queues, workers, the registry, scheduling, flow control, failures, the runner, every driver, integrations, and 20 option tours that assert every option. |
-| [`examples/common`](https://github.com/kingsloob1/bun-node/tree/develop/examples/common) | The HTTP layer: routing, the HTTP adapter, requests and responses, validation, CORS and static files, multipart uploads, WebSockets, logging and utilities, with option tours. |
-| [`examples/nest`](https://github.com/kingsloob1/bun-node/tree/develop/examples/nest) | NestJS on Bun: the HTTP adapter, file upload interceptors and the WebSocket adapter, with option tours. |
+| [`examples/jobs`](https://github.com/bunnery/bunnery/tree/develop/examples/jobs) | This package: queues, workers, the registry, scheduling, flow control, failures, the runner, every driver, integrations, and 20 option tours that assert every option. |
+| [`examples/common`](https://github.com/bunnery/bunnery/tree/develop/examples/common) | The HTTP layer: routing, the HTTP adapter, requests and responses, validation, CORS and static files, multipart uploads, WebSockets, logging and utilities, with option tours. |
+| [`examples/nest`](https://github.com/bunnery/bunnery/tree/develop/examples/nest) | NestJS on Bun: the HTTP adapter, file upload interceptors and the WebSocket adapter, with option tours. |
 
-See [`examples/README.md`](https://github.com/kingsloob1/bun-node/blob/develop/examples/README.md)
+See [`examples/README.md`](https://github.com/bunnery/bunnery/blob/develop/examples/README.md)
 for the conventions they share.
 
 ### @bunnery/jobs examples
@@ -8938,68 +8938,68 @@ for the conventions they share.
 Each file is a script whose opening comment says what it shows. Examples that
 are not about one backend read `EXAMPLE_DRIVER`, so the same script runs on
 any backend; the
-[examples README](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/README.md)
+[examples README](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/README.md)
 says how to run them.
 
 | Folder | File | Shows |
 |---|---|---|
-| [`01-quick-start`](https://github.com/kingsloob1/bun-node/tree/develop/examples/jobs/01-quick-start) | [`index.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/01-quick-start/index.ts) | `BunJobs`: define a job, add it now and in words, process it, read its log, shut down |
-| [`02-queues`](https://github.com/kingsloob1/bun-node/tree/develop/examples/jobs/02-queues) | [`producer-and-worker.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/02-queues/producer-and-worker.ts) | `BunQueue` and `BunQueueWorker` directly, typed payloads and results, progress, shutdown |
-| | [`job-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/02-queues/job-options.ts) | priority, `delay` / `runAt`, attempts and backoff, `timeout`, `jobId` idempotency, retention |
-| | [`job-lifecycle.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/02-queues/job-lifecycle.ts) | `updateData`, `setPriority`, `reschedule`, `promote`, progress, job logs, retrying a dead job, `remove` |
-| | [`events.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/02-queues/events.ts) | every queue and worker event, name-scoped events, `subscribe` / `publish` |
-| | [`bulk-and-management.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/02-queues/bulk-and-management.ts) | `addBulk`, `count`, `list`, `update`, cluster-wide `pause` / `resume`, `drain`, `clean` |
-| | [`searching-and-paging.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/02-queues/searching-and-paging.ts) | `list` narrowed by `name` and `search`, `page` with the total a paginated table needs, `getJobs` by id |
-| | [`workers-and-throughput.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/02-queues/workers-and-throughput.ts) | `listWorkers` and `reportInterval`, `getThroughput` a minute at a time, `getQueueSummaries`, printed as a dashboard |
-| | [`isolated-processors.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/02-queues/isolated-processors.ts) | a processor file run in-process, in a `Worker` and in a child process; a runaway stopped by its timeout |
-| | [`processors/`](https://github.com/kingsloob1/bun-node/tree/develop/examples/jobs/02-queues/processors) | `thumbnail.ts`, `runaway.ts`: the processor files it runs |
-| [`03-job-registry`](https://github.com/kingsloob1/bun-node/tree/develop/examples/jobs/03-job-registry) | [`define-and-run.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/03-job-registry/define-and-run.ts) | `define` with defaults, `now`, `run().in()`, `process().on()`, `schedule().every().limit()` |
-| | [`builder-with-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/03-job-registry/builder-with-options.ts) | the full builder chain, `withOptions()`, what is refused and why |
-| | [`per-name-concurrency.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/03-job-registry/per-name-concurrency.ts) | `define(..., { concurrency })` enforced across two service instances |
-| | [`jobs-create.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/03-job-registry/jobs-create.ts) | `jobs.create()` drafts: setters, `save()`, saving once, `unique` across drafts, repeating and debounced drafts, a failed save corrected |
-| | [`process-every.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/03-job-registry/process-every.ts) | `processEvery` as an option and a method, against `start()`'s options, while paused; a worker's runtime `pollInterval` / `maxBlock` |
-| | [`validating-job-data.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/03-job-registry/validating-job-data.ts) | `schema: { data, result }` (zod) on `define()`, a queue and a worker: bad adds rejected with nothing written, `addBulk` all or nothing, the handler given the parsed output and a `worker-thread` target its JSON copy, deploy skew to `dead`, `resultValidation`, the policies, and the API's 400 |
-| | [`validating-flows.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/03-job-registry/validating-flows.ts) | `addFlow` checking every node before the first write: a refused grandchild (`flowPath`, nothing written on any queue), a second queue's schema against a bare queue's, `"warn"` and `"off"` per node, the flows route's 400 at `children.N.data`, and a parent typed through `FlowChildrenValues` with an `ignoreFailure` child possibly `undefined` |
-| [`04-scheduling`](https://github.com/kingsloob1/bun-node/tree/develop/examples/jobs/04-scheduling) | [`repeatable-jobs.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/04-scheduling/repeatable-jobs.ts) | `repeat`: intervals, six-field cron, `startAt` / `endAt`, `limit`, keys, `listRepeatables`, `removeRepeatable` |
-| | [`human-schedules.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/04-scheduling/human-schedules.ts) | "tomorrow at 9am", "every 2 weeks starting next monday", windows in words |
-| | [`custom-date-parser.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/04-scheduling/custom-date-parser.ts) | a `DateParser` that understands "payday" and "month end" |
-| | [`cron-helpers.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/04-scheduling/cron-helpers.ts) | `validateCron`, `parseCron`, `nextCronDate` across time zones, `normalizeSchedule`, `nextFireDate` |
-| [`05-flow-control`](https://github.com/kingsloob1/bun-node/tree/develop/examples/jobs/05-flow-control) | [`debounce.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/05-flow-control/debounce.ts) | many adds become one job with the latest data; `cleanWindows` |
-| | [`throttle.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/05-flow-control/throttle.ts) | at most one job per id per window |
-| | [`rate-and-concurrency-limits.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/05-flow-control/rate-and-concurrency-limits.ts) | `setLimits`: rate, concurrency and a per-name cap, enforced by two workers, lifted live |
-| [`06-failures`](https://github.com/kingsloob1/bun-node/tree/develop/examples/jobs/06-failures) | [`retries-and-backoff.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/06-failures/retries-and-backoff.ts) | every built-in backoff, measured; a custom `defineBackoff` |
-| | [`unrecoverable-errors.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/06-failures/unrecoverable-errors.ts) | `UnrecoverableJobError`: dead now, attempts left or not |
-| | [`dead-letter-queue.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/06-failures/dead-letter-queue.ts) | `deadLetterQueue` / `deadLetter`, a `DeadLetter` consumer, re-driving with `retryAll` |
-| | [`timeouts-and-cancellation.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/06-failures/timeouts-and-cancellation.ts) | `ctx.signal`, graceful `close`, a consumer killed with `SIGKILL` and its job recovered as stalled |
-| | [`helpers/crashing-consumer.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/06-failures/helpers/crashing-consumer.ts) | the consumer process that example kills |
-| [`07-runner`](https://github.com/kingsloob1/bun-node/tree/develop/examples/jobs/07-runner) | [`scheduled-runner.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/07-runner/scheduled-runner.ts) | `BunRunner` on an interval, then cron; events, `history`, `stats`, `info` |
-| | [`manual-trigger.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/07-runner/manual-trigger.ts) | `trigger()` outcomes; `single` vs `parallel`; pause and `force` |
-| | [`execution-modes.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/07-runner/execution-modes.ts) | one handler in `in-process`, `worker-thread` and `child-process` |
-| | [`single-run-lock.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/07-runner/single-run-lock.ts) | three instances of one runner: one runs, one skips, one queues |
-| | [`messages-progress-kill.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/07-runner/messages-progress-kill.ts) | progress, logs and messages across a process boundary; `kill`; run timeouts |
-| | [`runner-enqueues-jobs.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/07-runner/runner-enqueues-jobs.ts) | a spawned runner fanning work out as queue jobs with `jobsFromContext` |
-| | [`manager.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/07-runner/manager.ts) | `jobs.runners`: `startAll`, `info`, state shared by a second instance, `remove` |
-| | [`controller.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/07-runner/controller.ts) | `controller(id)`: pause, reschedule, resume and trigger a runner owned by another process (`helpers/runner-owner.ts`); `info`, `history`, `stats`; no remote kill |
-| | [`thread-deadline.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/07-runner/thread-deadline.ts) | a `worker-thread` run ended by its `timeout`, `kill()` or `stop()` is reported ended once its thread has stopped |
-| | [`handlers/`](https://github.com/kingsloob1/bun-node/tree/develop/examples/jobs/07-runner/handlers) | `busy-heartbeat.ts`, `cleanup.ts`, `long-task.ts`, `nightly-report.ts`, `whoami.ts`: handler files written with `defineHandler` |
-| [`08-drivers`](https://github.com/kingsloob1/bun-node/tree/develop/examples/jobs/08-drivers) | [`choosing-a-driver.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/08-drivers/choosing-a-driver.ts) | every config shape, capabilities, one workload on each available backend |
-| | [`sqlite-and-schema-sync.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/08-drivers/sqlite-and-schema-sync.ts) | `SqlDriver` on SQLite, `tablePrefix`, `syncSchema` repairing a drifted schema |
-| | [`postgres-and-mysql.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/08-drivers/postgres-and-mysql.ts) | Postgres, MySQL and MariaDB via `Bun.sql`, connection fields, `NOTIFY` wake-ups |
-| | [`redis.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/08-drivers/redis.ts) | blocking waits, pushed events, the key layout |
-| | [`mongodb.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/08-drivers/mongodb.ts) | `MongoDriver`, competing workers, index sync |
-| | [`cross-process/main.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/08-drivers/cross-process/main.ts) | two producer and three consumer processes (`producer.ts`, `consumer.ts`); every job exactly once; `SIGTERM` shutdown |
-| [`09-integrations`](https://github.com/kingsloob1/bun-node/tree/develop/examples/jobs/09-integrations) | [`http-api.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/09-integrations/http-api.ts) | a `202 Accepted` plus status-URL API with @bunnery/common's `BunHttpAdapter` |
-| | [`logging.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/09-integrations/logging.ts) | structured logs with bound job fields; a sink; pino, winston or console |
-| | [`graceful-shutdown.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/09-integrations/graceful-shutdown.ts) | `SIGTERM` / `SIGINT` handling for a worker service |
-| | [`namespaces.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/09-integrations/namespaces.ts) | two services on one backend with identical queue names and job ids, isolated |
-| | [`live-dashboard.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/09-integrations/live-dashboard.ts) | `JobsNotifier`: one live stream of every event in a namespace, from any process |
-| [`11-management-api`](https://github.com/kingsloob1/bun-node/tree/develop/examples/jobs/11-management-api) | [`mounting-and-auth.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/11-management-api/mounting-and-auth.ts) | mounting on a `BunHttpAdapter`, an `authorize` hook with roles, a walk through the route groups, `close()` |
-| | [`live-events.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/11-management-api/live-events.ts) | the socket: several channels at once, `seq` / `epoch`, resuming from the replay ring, two deliberate gaps |
-| | [`live-events-delivery.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/11-management-api/live-events-delivery.ts) | what the socket delivers on any backend: a queue or runner nothing has discovered, `retried` / `cleaned` on a job's channel, broad channels hiding what the host denies, and the `workers` channel following new queues (one `queue-discovered` gap for another process's) |
-| | [`openapi-and-docs.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/11-management-api/openapi-and-docs.ts) | `openapi()` / `asyncapi()` and their endpoints; `docs.ui` off and on, pinned and locked down |
-| | [`typed-client.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/11-management-api/typed-client.ts) | a typed client built on `@bunnery/jobs/api/contract` alone: `GET /meta` as its configuration, `/meta/permissions?channel=` before a socket, `encodeJobId` for a job channel, and a browser build proving the contract drags no server code along |
-| [`shared`](https://github.com/kingsloob1/bun-node/tree/develop/examples/jobs/shared) | [`backend.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/shared/backend.ts), [`console.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/shared/console.ts), [`check.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/shared/check.ts) | picking a driver from `EXAMPLE_DRIVER`; printing and waiting on conditions; the assertions the tours use |
-| | [`run-all.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/run-all.ts) | runs every example, or the folders named |
+| [`01-quick-start`](https://github.com/bunnery/bunnery/tree/develop/examples/jobs/01-quick-start) | [`index.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/01-quick-start/index.ts) | `BunJobs`: define a job, add it now and in words, process it, read its log, shut down |
+| [`02-queues`](https://github.com/bunnery/bunnery/tree/develop/examples/jobs/02-queues) | [`producer-and-worker.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/02-queues/producer-and-worker.ts) | `BunQueue` and `BunQueueWorker` directly, typed payloads and results, progress, shutdown |
+| | [`job-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/02-queues/job-options.ts) | priority, `delay` / `runAt`, attempts and backoff, `timeout`, `jobId` idempotency, retention |
+| | [`job-lifecycle.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/02-queues/job-lifecycle.ts) | `updateData`, `setPriority`, `reschedule`, `promote`, progress, job logs, retrying a dead job, `remove` |
+| | [`events.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/02-queues/events.ts) | every queue and worker event, name-scoped events, `subscribe` / `publish` |
+| | [`bulk-and-management.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/02-queues/bulk-and-management.ts) | `addBulk`, `count`, `list`, `update`, cluster-wide `pause` / `resume`, `drain`, `clean` |
+| | [`searching-and-paging.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/02-queues/searching-and-paging.ts) | `list` narrowed by `name` and `search`, `page` with the total a paginated table needs, `getJobs` by id |
+| | [`workers-and-throughput.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/02-queues/workers-and-throughput.ts) | `listWorkers` and `reportInterval`, `getThroughput` a minute at a time, `getQueueSummaries`, printed as a dashboard |
+| | [`isolated-processors.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/02-queues/isolated-processors.ts) | a processor file run in-process, in a `Worker` and in a child process; a runaway stopped by its timeout |
+| | [`processors/`](https://github.com/bunnery/bunnery/tree/develop/examples/jobs/02-queues/processors) | `thumbnail.ts`, `runaway.ts`: the processor files it runs |
+| [`03-job-registry`](https://github.com/bunnery/bunnery/tree/develop/examples/jobs/03-job-registry) | [`define-and-run.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/03-job-registry/define-and-run.ts) | `define` with defaults, `now`, `run().in()`, `process().on()`, `schedule().every().limit()` |
+| | [`builder-with-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/03-job-registry/builder-with-options.ts) | the full builder chain, `withOptions()`, what is refused and why |
+| | [`per-name-concurrency.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/03-job-registry/per-name-concurrency.ts) | `define(..., { concurrency })` enforced across two service instances |
+| | [`jobs-create.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/03-job-registry/jobs-create.ts) | `jobs.create()` drafts: setters, `save()`, saving once, `unique` across drafts, repeating and debounced drafts, a failed save corrected |
+| | [`process-every.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/03-job-registry/process-every.ts) | `processEvery` as an option and a method, against `start()`'s options, while paused; a worker's runtime `pollInterval` / `maxBlock` |
+| | [`validating-job-data.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/03-job-registry/validating-job-data.ts) | `schema: { data, result }` (zod) on `define()`, a queue and a worker: bad adds rejected with nothing written, `addBulk` all or nothing, the handler given the parsed output and a `worker-thread` target its JSON copy, deploy skew to `dead`, `resultValidation`, the policies, and the API's 400 |
+| | [`validating-flows.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/03-job-registry/validating-flows.ts) | `addFlow` checking every node before the first write: a refused grandchild (`flowPath`, nothing written on any queue), a second queue's schema against a bare queue's, `"warn"` and `"off"` per node, the flows route's 400 at `children.N.data`, and a parent typed through `FlowChildrenValues` with an `ignoreFailure` child possibly `undefined` |
+| [`04-scheduling`](https://github.com/bunnery/bunnery/tree/develop/examples/jobs/04-scheduling) | [`repeatable-jobs.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/04-scheduling/repeatable-jobs.ts) | `repeat`: intervals, six-field cron, `startAt` / `endAt`, `limit`, keys, `listRepeatables`, `removeRepeatable` |
+| | [`human-schedules.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/04-scheduling/human-schedules.ts) | "tomorrow at 9am", "every 2 weeks starting next monday", windows in words |
+| | [`custom-date-parser.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/04-scheduling/custom-date-parser.ts) | a `DateParser` that understands "payday" and "month end" |
+| | [`cron-helpers.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/04-scheduling/cron-helpers.ts) | `validateCron`, `parseCron`, `nextCronDate` across time zones, `normalizeSchedule`, `nextFireDate` |
+| [`05-flow-control`](https://github.com/bunnery/bunnery/tree/develop/examples/jobs/05-flow-control) | [`debounce.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/05-flow-control/debounce.ts) | many adds become one job with the latest data; `cleanWindows` |
+| | [`throttle.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/05-flow-control/throttle.ts) | at most one job per id per window |
+| | [`rate-and-concurrency-limits.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/05-flow-control/rate-and-concurrency-limits.ts) | `setLimits`: rate, concurrency and a per-name cap, enforced by two workers, lifted live |
+| [`06-failures`](https://github.com/bunnery/bunnery/tree/develop/examples/jobs/06-failures) | [`retries-and-backoff.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/06-failures/retries-and-backoff.ts) | every built-in backoff, measured; a custom `defineBackoff` |
+| | [`unrecoverable-errors.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/06-failures/unrecoverable-errors.ts) | `UnrecoverableJobError`: dead now, attempts left or not |
+| | [`dead-letter-queue.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/06-failures/dead-letter-queue.ts) | `deadLetterQueue` / `deadLetter`, a `DeadLetter` consumer, re-driving with `retryAll` |
+| | [`timeouts-and-cancellation.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/06-failures/timeouts-and-cancellation.ts) | `ctx.signal`, graceful `close`, a consumer killed with `SIGKILL` and its job recovered as stalled |
+| | [`helpers/crashing-consumer.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/06-failures/helpers/crashing-consumer.ts) | the consumer process that example kills |
+| [`07-runner`](https://github.com/bunnery/bunnery/tree/develop/examples/jobs/07-runner) | [`scheduled-runner.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/07-runner/scheduled-runner.ts) | `BunRunner` on an interval, then cron; events, `history`, `stats`, `info` |
+| | [`manual-trigger.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/07-runner/manual-trigger.ts) | `trigger()` outcomes; `single` vs `parallel`; pause and `force` |
+| | [`execution-modes.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/07-runner/execution-modes.ts) | one handler in `in-process`, `worker-thread` and `child-process` |
+| | [`single-run-lock.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/07-runner/single-run-lock.ts) | three instances of one runner: one runs, one skips, one queues |
+| | [`messages-progress-kill.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/07-runner/messages-progress-kill.ts) | progress, logs and messages across a process boundary; `kill`; run timeouts |
+| | [`runner-enqueues-jobs.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/07-runner/runner-enqueues-jobs.ts) | a spawned runner fanning work out as queue jobs with `jobsFromContext` |
+| | [`manager.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/07-runner/manager.ts) | `jobs.runners`: `startAll`, `info`, state shared by a second instance, `remove` |
+| | [`controller.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/07-runner/controller.ts) | `controller(id)`: pause, reschedule, resume and trigger a runner owned by another process (`helpers/runner-owner.ts`); `info`, `history`, `stats`; no remote kill |
+| | [`thread-deadline.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/07-runner/thread-deadline.ts) | a `worker-thread` run ended by its `timeout`, `kill()` or `stop()` is reported ended once its thread has stopped |
+| | [`handlers/`](https://github.com/bunnery/bunnery/tree/develop/examples/jobs/07-runner/handlers) | `busy-heartbeat.ts`, `cleanup.ts`, `long-task.ts`, `nightly-report.ts`, `whoami.ts`: handler files written with `defineHandler` |
+| [`08-drivers`](https://github.com/bunnery/bunnery/tree/develop/examples/jobs/08-drivers) | [`choosing-a-driver.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/08-drivers/choosing-a-driver.ts) | every config shape, capabilities, one workload on each available backend |
+| | [`sqlite-and-schema-sync.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/08-drivers/sqlite-and-schema-sync.ts) | `SqlDriver` on SQLite, `tablePrefix`, `syncSchema` repairing a drifted schema |
+| | [`postgres-and-mysql.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/08-drivers/postgres-and-mysql.ts) | Postgres, MySQL and MariaDB via `Bun.sql`, connection fields, `NOTIFY` wake-ups |
+| | [`redis.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/08-drivers/redis.ts) | blocking waits, pushed events, the key layout |
+| | [`mongodb.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/08-drivers/mongodb.ts) | `MongoDriver`, competing workers, index sync |
+| | [`cross-process/main.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/08-drivers/cross-process/main.ts) | two producer and three consumer processes (`producer.ts`, `consumer.ts`); every job exactly once; `SIGTERM` shutdown |
+| [`09-integrations`](https://github.com/bunnery/bunnery/tree/develop/examples/jobs/09-integrations) | [`http-api.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/09-integrations/http-api.ts) | a `202 Accepted` plus status-URL API with @bunnery/common's `BunHttpAdapter` |
+| | [`logging.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/09-integrations/logging.ts) | structured logs with bound job fields; a sink; pino, winston or console |
+| | [`graceful-shutdown.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/09-integrations/graceful-shutdown.ts) | `SIGTERM` / `SIGINT` handling for a worker service |
+| | [`namespaces.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/09-integrations/namespaces.ts) | two services on one backend with identical queue names and job ids, isolated |
+| | [`live-dashboard.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/09-integrations/live-dashboard.ts) | `JobsNotifier`: one live stream of every event in a namespace, from any process |
+| [`11-management-api`](https://github.com/bunnery/bunnery/tree/develop/examples/jobs/11-management-api) | [`mounting-and-auth.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/11-management-api/mounting-and-auth.ts) | mounting on a `BunHttpAdapter`, an `authorize` hook with roles, a walk through the route groups, `close()` |
+| | [`live-events.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/11-management-api/live-events.ts) | the socket: several channels at once, `seq` / `epoch`, resuming from the replay ring, two deliberate gaps |
+| | [`live-events-delivery.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/11-management-api/live-events-delivery.ts) | what the socket delivers on any backend: a queue or runner nothing has discovered, `retried` / `cleaned` on a job's channel, broad channels hiding what the host denies, and the `workers` channel following new queues (one `queue-discovered` gap for another process's) |
+| | [`openapi-and-docs.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/11-management-api/openapi-and-docs.ts) | `openapi()` / `asyncapi()` and their endpoints; `docs.ui` off and on, pinned and locked down |
+| | [`typed-client.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/11-management-api/typed-client.ts) | a typed client built on `@bunnery/jobs/api/contract` alone: `GET /meta` as its configuration, `/meta/permissions?channel=` before a socket, `encodeJobId` for a job channel, and a browser build proving the contract drags no server code along |
+| [`shared`](https://github.com/bunnery/bunnery/tree/develop/examples/jobs/shared) | [`backend.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/shared/backend.ts), [`console.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/shared/console.ts), [`check.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/shared/check.ts) | picking a driver from `EXAMPLE_DRIVER`; printing and waiting on conditions; the assertions the tours use |
+| | [`run-all.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/run-all.ts) | runs every example, or the folders named |
 
 The **option tours** in `10-options` assert behaviour rather than just showing
 it. A failed check prints what was expected and what happened, then fails the
@@ -9008,53 +9008,53 @@ script. That makes `bun run-all.ts` a test of every option on whichever backend
 
 | Tour | Covers |
 |---|---|
-| [`job-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/job-options.ts) | every `JobOptions`, `RepeatOptions` and `DebounceOptions` field, retention forms, every backoff form |
-| [`queue-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/queue-options.ts) | every `BunQueueOptions` field, `BunQueue` method and queue event |
-| [`worker-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/worker-options.ts) | every `BunQueueWorkerOptions` field, worker method and event, `ProcessorContext`, the in-flight `Job` |
-| [`worker-targets.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/worker-targets.ts) | `target` in each local kind; what works inside an isolated job; an awaited `updateProgress` is in the store before the completion is |
-| [`job-methods.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/job-methods.ts) | `job.fail()` inside a processor and from outside (a pending job buried at once, an active one's worker aborting at its next heartbeat); `schedule()`, `update()` and `this \| null`; `disable()` / `enable()` on an occurrence; the queue's `disableRepeatable()` / `enableRepeatable()`; `remove()` / `promote()` / `retry()` emitting and publishing; `progress` as `RunProgress \| null` and `extendLock()` only from the processor's view |
-| [`runner-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/runner-options.ts) | every `BunRunnerOptions` field, `RunContext`, runner method and event, `BunRunnerManager` and `controller()` |
-| [`bunjobs-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/bunjobs-options.ts) | every `BunJobsOptions` field and `BunJobs` method, `jobsFromContext` |
-| [`draft-and-process-every.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/draft-and-process-every.ts) | every `JobDraft` member and `RepeatEveryOptions` field, saving twice; `processEvery` and a worker's runtime `pollInterval` / `maxBlock`, per driver |
-| [`read-apis.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/read-apis.ts) | every `ListJobsOptions` field; `search` taken literally and folded for case per engine; `page` totals; `getJobs` order, gaps and repeats; `listWorkers` fields, `reportInterval` and a lapsed record; `getThroughput` bounds, buckets and retried failures; `getQueueSummaries`; each driver fallback |
-| [`notifier.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/notifier.ts) | every `JobsNotifierOptions` field and member, every published event and payload |
-| [`driver-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/driver-options.ts) | every option of every driver and connection helper |
-| [`errors.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/errors.ts) | every error class, triggered through the public API, with its `code` and fields |
-| [`utilities.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/utilities.ts) | every exported helper: cron, schedules, repeats, options, backoff, JSON, ids, keys, connection, constants |
-| [`ids-and-keys.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/ids-and-keys.ts) | job ids and repeat keys at every entry point: what is refused, derived ids fitted to the tightest store, repeat keys as listed and removed, debounce and throttle windows, per-engine name limits |
-| [`jobs-api-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/jobs-api-options.ts) | every `createJobsApi` option: construction `ConfigError`s, `mode` / `readOnly` / `actions` / capability pruning against `/meta` and `/meta/permissions`, RFC 9457 problems, `authorize` asked once, a request failing a check still against the target its path names, `limits`, `cors` / `csrf` / `trustProxy`, `serialize`, `docs`, `validateResponses` |
-| [`jobs-api-socket-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/jobs-api-socket-options.ts) | every `websocket` option, per-channel subscribe refusals, replay and resume, coalesced progress, the client limits and every close code |
-| [`job-defaults.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/job-defaults.ts) | queue job defaults: the stored override and its precedence, propagation, the `applyJobDefaults()` walk and its refusals, and the four API routes with their opt-ins |
-| [`analytics-and-attribution.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/analytics-and-attribution.ts) | the `metrics` option, what is recorded, range resolution and every clamp reason, the analytics routes; `processedBy` and the worker filters; `countAdded()` and `sort: "createdAt"`, and their fallbacks per driver |
-| [`run-logs-and-clears.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/run-logs-and-clears.ts) | run-log capture per execution mode, the `logs` hint, the caps and redaction; clearing a job's log and a runner's history, on every driver |
-| [`cross-process-control.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/cross-process-control.ts) | `WorkerController` lifecycle and configuration, how long a stop lasts, the API's 409s, a runner's configuration changed by one owner and adopted by another; a buried flow retried in either order |
+| [`job-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/job-options.ts) | every `JobOptions`, `RepeatOptions` and `DebounceOptions` field, retention forms, every backoff form |
+| [`queue-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/queue-options.ts) | every `BunQueueOptions` field, `BunQueue` method and queue event |
+| [`worker-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/worker-options.ts) | every `BunQueueWorkerOptions` field, worker method and event, `ProcessorContext`, the in-flight `Job` |
+| [`worker-targets.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/worker-targets.ts) | `target` in each local kind; what works inside an isolated job; an awaited `updateProgress` is in the store before the completion is |
+| [`job-methods.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/job-methods.ts) | `job.fail()` inside a processor and from outside (a pending job buried at once, an active one's worker aborting at its next heartbeat); `schedule()`, `update()` and `this \| null`; `disable()` / `enable()` on an occurrence; the queue's `disableRepeatable()` / `enableRepeatable()`; `remove()` / `promote()` / `retry()` emitting and publishing; `progress` as `RunProgress \| null` and `extendLock()` only from the processor's view |
+| [`runner-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/runner-options.ts) | every `BunRunnerOptions` field, `RunContext`, runner method and event, `BunRunnerManager` and `controller()` |
+| [`bunjobs-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/bunjobs-options.ts) | every `BunJobsOptions` field and `BunJobs` method, `jobsFromContext` |
+| [`draft-and-process-every.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/draft-and-process-every.ts) | every `JobDraft` member and `RepeatEveryOptions` field, saving twice; `processEvery` and a worker's runtime `pollInterval` / `maxBlock`, per driver |
+| [`read-apis.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/read-apis.ts) | every `ListJobsOptions` field; `search` taken literally and folded for case per engine; `page` totals; `getJobs` order, gaps and repeats; `listWorkers` fields, `reportInterval` and a lapsed record; `getThroughput` bounds, buckets and retried failures; `getQueueSummaries`; each driver fallback |
+| [`notifier.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/notifier.ts) | every `JobsNotifierOptions` field and member, every published event and payload |
+| [`driver-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/driver-options.ts) | every option of every driver and connection helper |
+| [`errors.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/errors.ts) | every error class, triggered through the public API, with its `code` and fields |
+| [`utilities.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/utilities.ts) | every exported helper: cron, schedules, repeats, options, backoff, JSON, ids, keys, connection, constants |
+| [`ids-and-keys.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/ids-and-keys.ts) | job ids and repeat keys at every entry point: what is refused, derived ids fitted to the tightest store, repeat keys as listed and removed, debounce and throttle windows, per-engine name limits |
+| [`jobs-api-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/jobs-api-options.ts) | every `createJobsApi` option: construction `ConfigError`s, `mode` / `readOnly` / `actions` / capability pruning against `/meta` and `/meta/permissions`, RFC 9457 problems, `authorize` asked once, a request failing a check still against the target its path names, `limits`, `cors` / `csrf` / `trustProxy`, `serialize`, `docs`, `validateResponses` |
+| [`jobs-api-socket-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/jobs-api-socket-options.ts) | every `websocket` option, per-channel subscribe refusals, replay and resume, coalesced progress, the client limits and every close code |
+| [`job-defaults.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/job-defaults.ts) | queue job defaults: the stored override and its precedence, propagation, the `applyJobDefaults()` walk and its refusals, and the four API routes with their opt-ins |
+| [`analytics-and-attribution.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/analytics-and-attribution.ts) | the `metrics` option, what is recorded, range resolution and every clamp reason, the analytics routes; `processedBy` and the worker filters; `countAdded()` and `sort: "createdAt"`, and their fallbacks per driver |
+| [`run-logs-and-clears.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/run-logs-and-clears.ts) | run-log capture per execution mode, the `logs` hint, the caps and redaction; clearing a job's log and a runner's history, on every driver |
+| [`cross-process-control.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/10-options/cross-process-control.ts) | `WorkerController` lifecycle and configuration, how long a stop lasts, the API's 409s, a runner's configuration changed by one owner and adopted by another; a buried flow retried in either order |
 
 Supporting files for the tours:
 
-- [`handlers/`](https://github.com/kingsloob1/bun-node/tree/develop/examples/jobs/10-options/handlers):
+- [`handlers/`](https://github.com/bunnery/bunnery/tree/develop/examples/jobs/10-options/handlers):
   runner handlers
-- [`processors/`](https://github.com/kingsloob1/bun-node/tree/develop/examples/jobs/10-options/processors):
+- [`processors/`](https://github.com/bunnery/bunnery/tree/develop/examples/jobs/10-options/processors):
   processor files for the worker-target tours
-- [`helpers/`](https://github.com/kingsloob1/bun-node/tree/develop/examples/jobs/10-options/helpers):
+- [`helpers/`](https://github.com/bunnery/bunnery/tree/develop/examples/jobs/10-options/helpers):
   child scripts for the error and notifier tours
 
 The full list of files is in the
-[examples README](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/README.md).
+[examples README](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/README.md).
 
 ## Related packages
 
-- [`@bunnery/common`](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md):
+- [`@bunnery/common`](https://github.com/bunnery/bunnery/blob/develop/packages/common/README.md):
   the HTTP layer and utilities this package builds on (logging, backoff, error
   serialisation), and the router the management API mounts on.
-- [`@bunnery/nest`](https://github.com/kingsloob1/bun-node/blob/develop/packages/nest/README.md):
+- [`@bunnery/nest`](https://github.com/bunnery/bunnery/blob/develop/packages/nest/README.md):
   a NestJS adapter built on @bunnery/common. Its `./jobs` entry (`BunJobsModule`,
   `BunJobsApiModule`, `@DefineJob`, `./jobs/testing` and the
   `./jobs/terminus` health indicator) runs this package inside a Nest
   application.
-- [`@bunnery/ui`](https://github.com/kingsloob1/bun-node/blob/develop/packages/ui/README.md):
+- [`@bunnery/ui`](https://github.com/bunnery/bunnery/blob/develop/packages/ui/README.md):
   its `./jobs` entry (`jobsUi()`) is a browser management UI for this
   package's [management API](#management-api).
-- [`@bunnery/client`](https://github.com/kingsloob1/bun-node/blob/develop/packages/client/README.md):
+- [`@bunnery/client`](https://github.com/bunnery/bunnery/blob/develop/packages/client/README.md):
   a typed HTTP client, which `bun-client generate` can type from the
   management API's OpenAPI document.
 

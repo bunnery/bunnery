@@ -8,7 +8,7 @@
  * quoted identifiers (see `identifiers.ts`). On top of @bunnery/sql it creates the
  * tables that are missing and the unique indexes, which @bunnery/sql's definitions
  * cannot express.
- * kingsloob1/bun-node#889 proposes both (quoted identifiers through the sync,
+ * bunnery/bunnery#889 proposes both (quoted identifiers through the sync,
  * unique indexes in a definition); once @bunnery/sql has them, this module shrinks
  * to building the definition.
  *

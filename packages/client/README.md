@@ -1,8 +1,8 @@
 # @bunnery/client
 
-> From 4.0.0 this package is `@bunnery/client`.
+> Formerly `@kingsleyweb/bun-client` (3.x and earlier).
 
-A typed HTTP client for the bun-node servers. Each verb
+A typed HTTP client for the bunnery servers. Each verb
 takes the server's own path literal (`api.get("/users/:id", …)`), so a search
 finds both ends. The params, query and body are typed from a route map, and a
 call returns a result discriminated by status. It also has named operations
@@ -1751,7 +1751,7 @@ const room = channel(api, chat, { codec: "bun-nest" });
 
 ## GraphQL (`/graphql`)
 
-bun-node serves no GraphQL, so this is a client for someone else's GraphQL
+bunnery serves no GraphQL, so this is a client for someone else's GraphQL
 API: one typed call over the client's own request path, typed by the document
 your GraphQL tool already makes. Nothing of `graphql` is imported, and no
 GraphQL library is a dependency or a peer.
@@ -1854,7 +1854,7 @@ adds 0.2 KiB to `./query`.
 
 `connectPeer` connects two WebRTC peers over a typed signalling channel:
 @bunnery/common's `signallingContract()`, served by its `signallingRelay`
-([@bunnery/common's README](https://github.com/kingsloob1/bun-node/tree/develop/packages/common#webrtc-signalling-signallingcontract-and-signallingrelay))
+([@bunnery/common's README](https://github.com/bunnery/bunnery/tree/develop/packages/common#webrtc-signalling-signallingcontract-and-signallingrelay))
 and opened with [`channel()`](#websocket-channels-channel). The relay needs
 no WebRTC; the peers bring their own `RTCPeerConnection`: a browser's, or in
 Bun (which has none) node-datachannel's or werift's.

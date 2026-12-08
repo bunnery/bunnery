@@ -1,9 +1,9 @@
-# The documentation site: bun.kingsleyweb.net
+# The documentation site: bunnery.kingsleyweb.net
 
 Status: **plan written 2026-12-05** against `develop` at `1f448a12`
 (3.4.0). D1, the site itself, is built in `site/`; D2, the checks that keep its
 code true, in `site/` and `examples/docs/`. The tool and the host are decided ([§12](#12-decisions)).
-Issue: [#976](https://github.com/kingsloob1/bun-node/issues/976).
+Issue: [#976](https://github.com/bunnery/bunnery/issues/976).
 
 ## In plain words
 
@@ -215,7 +215,7 @@ Every package has the same seven parts. Addresses are short and permanent. They
 have no version and no number, so a page can move in the menu without moving.
 
 ```text
-/                              What bun-node is, and a chooser by problem
+/                              What bunnery is, and a chooser by problem
 /start/                        Which package do I need?
 /words/                        Every term, in one sentence each
 /<package>/                    What is it? When do I need it, and when not?
@@ -480,7 +480,7 @@ quiet.
   a job every night", "Remember slow results".
 
 ```text
-bun-node                                   [ Search ] [ Dark ]
+bunnery                                    [ Search ] [ Dark ]
 -------------------------------------------------------------
 bun-security     Limit login attempts in Bun    On this page
   Quick start    Someone who wants to break…    1. Make a project
@@ -537,7 +537,7 @@ page can go out between releases.
 
 | | When |
 |---|---|
-| Sign in to Cloudflare once (`wrangler login`), and allow `bun.kingsleyweb.net` to point at the site | before going live |
+| Sign in to Cloudflare once (`wrangler login`), and allow `bunnery.kingsleyweb.net` to point at the site | before going live |
 | Add the site to Google Search Console and Bing Webmaster Tools, with one DNS record | the day it goes live |
 | Set the repository's website field on GitHub | the day it goes live |
 | Approve each release of the site, as with npm | each time |

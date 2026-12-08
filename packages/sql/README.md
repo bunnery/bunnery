@@ -1,6 +1,6 @@
 # @bunnery/sql
 
-> From 4.0.0 this package is `@bunnery/sql`.
+> Formerly `@kingsleyweb/bun-sql` (3.x and earlier).
 
 The SQL layer @bunnery/jobs, @bunnery/cache and @bunnery/security share: what differs
 between Postgres, MySQL, MariaDB and SQLite, table and index definitions

@@ -1,4 +1,4 @@
-# bun-node playground
+# bunnery playground
 
 A place to try things by hand and see how they look: `bun-jobs`, its
 management API (`createJobsApi`) and the @bunnery/ui jobs app on one

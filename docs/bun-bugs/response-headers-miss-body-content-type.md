@@ -29,7 +29,7 @@ a served client sees it. Code that reads the `Response` object does not: a
 socket-free test, a middleware or proxy inspecting `response.headers`, or a
 `Request` forwarded to a server that relies on the header.
 
-## How bun-node works around it
+## How bunnery works around it
 
 @bunnery/common's socket-free `fetch()` (router and both adapters) promises the
 same answer a served request gets. A text response sent without a `Headers`

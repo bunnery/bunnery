@@ -683,7 +683,7 @@ describe("explain", () => {
   });
 });
 
-describe("counting by key (lib/engine/limits.ts, kingsloob1/bun-node#791)", () => {
+describe("counting by key (lib/engine/limits.ts, bunnery/bunnery#791)", () => {
   it("counts in the entries a throttle's count() with the same prefix and scope reads", () => {
     const clock = fakeClock();
     const store = memoryThrottleStore({ now: clock.now });

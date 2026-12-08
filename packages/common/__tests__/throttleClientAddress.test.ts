@@ -1,5 +1,5 @@
 /**
- * `throttle()`'s default key on `req.clientAddress` (bun-node#792): the
+ * `throttle()`'s default key on `req.clientAddress` (bunnery#792): the
  * client `req.ip` names, normalised, and never a malformed `X-Forwarded-For`
  * entry. The issue's reproduction, the key a junk entry falls back to, the
  * custom `ipv6Subnet` path, and the compatibility property the switch rests

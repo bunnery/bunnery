@@ -124,7 +124,7 @@ function page(options: {
   const purpose = `Signing in brings you back to <code>${escapeHtml(options.back)}</code>.`;
   return `<!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><title>Sign in · bun-node playground</title></head>
+<head><meta charset="utf-8"><title>Sign in · bunnery playground</title></head>
 <body>
   <main>
   <h1>Sign in</h1>

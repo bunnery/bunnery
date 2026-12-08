@@ -77,7 +77,7 @@ console.log(`Control plane on ${admin.url}`);
 ```
 
 - **`store`** keeps the policies in `security.sqlite`, a file next to `server.ts`.
-- **`authenticate`** says who is calling. It gets each request and returns the person, or `null` for nobody. Here one token stands for Ada. Your app's own sign-in goes there; [@bunnery/auth](https://github.com/kingsloob1/bun-node/tree/develop/packages/auth#readme) provides one.
+- **`authenticate`** says who is calling. It gets each request and returns the person, or `null` for nobody. Here one token stands for Ada. Your app's own sign-in goes there; [@bunnery/auth](https://github.com/bunnery/bunnery/tree/develop/packages/auth#readme) provides one.
 - **`owners`** names who may do everything at first. Owners give everyone else their roles.
 - **`signing`** is the key that signs bundles. **`audit`** has a second key, which signs the log of every change, and `checkpoints.jsonl`, a copy of that log's progress kept outside the store.
 - **`secureAdmin`** starts the server on `127.0.0.1`, your own computer only. A control plane must never face the internet.
@@ -176,7 +176,7 @@ The policy was written for `global`, which covers every service, so `shop` recei
 - **Approvals.** With `approvals: "two-person"`, a dangerous change, such as a new allow entry, waits until a second person approves it.
 - **The audit log** records every change, who made it, and from where, in a chain that shows if anyone edits it afterwards.
 - **Agents** carry bundles to services on other machines. A service runs `connectAgent`, and keeps its last policy if the control plane is down.
-- **The dashboard** is a ready-made page for all of it, in [@bunnery/ui](https://github.com/kingsloob1/bun-node/blob/develop/packages/ui/guides/security.md).
+- **The dashboard** is a ready-made page for all of it, in [@bunnery/ui](https://github.com/bunnery/bunnery/blob/develop/packages/ui/guides/security.md).
 
 ## Before you go live
 

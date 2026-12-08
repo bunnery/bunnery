@@ -31,7 +31,7 @@ declared size; above it, it streams into a growing buffer with no limit, so a
 declared size gives no protection and a few KiB of input can allocate
 hundreds of MiB.
 
-## How bun-node works around it
+## How bunnery works around it
 
 @bunnery/cache reads entries anyone with write access to the store could have
 planted, so decompression is bounded by the cache's entry limit. The native

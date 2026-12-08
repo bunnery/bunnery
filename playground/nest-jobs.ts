@@ -358,7 +358,7 @@ if (import.meta.main) {
 
   const url = `http://localhost:${adapter.listeningPort}`;
   console.log(`
-bun-node playground: bun-jobs under Nest
+bunnery playground: bun-jobs under Nest
 
   Start    ${url}
   UI       ${url}/jobs       (sign in first: ${url}/sign-in?role=admin)

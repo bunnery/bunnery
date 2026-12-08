@@ -14,7 +14,7 @@
  * Only the entry's public names are exported here: the contract helpers,
  * the types a transport author needs to name, and the logger and Standard Schema types an option or a
  * schema is written in, and `ConfigError` (moved from @bunnery/common for a
- * browser entry to throw, kingsloob1/bun-node#966; @bunnery/common re-exports the
+ * browser entry to throw, bunnery/bunnery#966; @bunnery/common re-exports the
  * same class). The remaining helpers stay internal, reachable only
  * by deep import (`@bunnery/contract/lib/<module>`).
  */

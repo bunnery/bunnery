@@ -1,5 +1,5 @@
 /**
- * `stepUpHandler` (kingsloob1/bun-node#937): the routes a step-up
+ * `stepUpHandler` (bunnery/bunnery#937): the routes a step-up
  * page calls to sign the signed-in user in again with a password and a TOTP
  * code, making the fresh session `sessionStepUp` asks for, without signing
  * the tab that asked out on the way. JSON in and out; the page is the app's,
@@ -336,7 +336,7 @@ async function readUpstream(response: Response): Promise<Upstream> {
 }
 
 /**
- * The routes a step-up page calls (kingsloob1/bun-node#937): the signed-in
+ * The routes a step-up page calls (bunnery/bunnery#937): the signed-in
  * user enters their password, then a TOTP code, and gets a new session that
  * `sessionStepUp` counts as fresh (with `sessionFactors()`, made with
  * `password` and `totp`), without the tab that asked being signed out on

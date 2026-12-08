@@ -535,7 +535,7 @@ export const localCompute: ComputeProvider<
   kind: "local",
   displayName: "Local processes",
   homepage:
-    "https://github.com/kingsloob1/bun-node/blob/develop/packages/jobs/docs/providers/user-guide.md#summoning-on-this-host-localcompute",
+    "https://github.com/bunnery/bunnery/blob/develop/packages/jobs/docs/providers/user-guide.md#summoning-on-this-host-localcompute",
   apiVersion: {
     core: COMPUTE_PROVIDER_API.core,
     summon: COMPUTE_PROVIDER_API.summon,

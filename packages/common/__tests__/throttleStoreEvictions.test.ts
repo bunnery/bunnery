@@ -1,5 +1,5 @@
 /**
- * `memoryThrottleStore`'s evictions (bun-node#819): `evictions` counts the
+ * `memoryThrottleStore`'s evictions (bunnery#819): `evictions` counts the
  * live counters pushed out at `maxKeys`, and `onEvict(key, reason)` reports
  * each counter the store drops on its own (`"cap"` or `"expired"`) as it
  * happens. A cap eviction is told apart from an expired counter dropped on

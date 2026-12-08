@@ -110,7 +110,7 @@ export function playgroundOpenApi(
   const described = (own.tags ?? []).filter((tag) => jobsTags.has(tag.name));
 
   return generateOpenApi(app, {
-    title: "bun-node playground",
+    title: "bunnery playground",
     version: "1.0.0",
     filter: documentedRoute,
     tags: {

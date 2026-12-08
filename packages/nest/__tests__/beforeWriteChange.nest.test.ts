@@ -1,5 +1,5 @@
 /**
- * `addBeforeWriteHook` with @bunnery/common's contract (bun-node#801): a hook
+ * `addBeforeWriteHook` with @bunnery/common's contract (bunnery#801): a hook
  * changes headers in place or returns a replacement `Response`, holds or
  * refuses, and does so in phase `"error"` too, which covers the answers the
  * adapter's error handling writes on a response of its own: a middleware's

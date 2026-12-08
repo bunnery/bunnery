@@ -1,5 +1,5 @@
 /**
- * `stepUpHandler` (kingsloob1/bun-node#937) over a real `betterAuth()` with
+ * `stepUpHandler` (bunnery/bunnery#937) over a real `betterAuth()` with
  * `twoFactor()` and `sessionFactors()`, mounted beside better-auth on a
  * @bunnery/common adapter, driven by a cookie jar as a browser would: the tab's
  * session survives the password step, the code makes a new session that

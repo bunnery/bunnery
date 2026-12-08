@@ -1,5 +1,5 @@
 /**
- * The security UI's step-up page's address (kingsloob1/bun-node#966), from
+ * The security UI's step-up page's address (bunnery/bunnery#966), from
  * the UI's `basePath` alone, so an app can name it as @bunnery/auth's
  * `sessionStepUp({ challenge })` before either the API or the UI exists.
  * `securityUi()` takes its `basePath` and its `stepUpUrl` from here, so the

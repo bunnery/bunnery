@@ -2,7 +2,7 @@
   // A plugin's own config, as a third party would write it: strict, bundler
   // resolution, Bun's types, and no custom conditions, so
   // `@bunnery/jobs` resolves to its published declarations (`dts/`).
-  // Inside the bun-node repo those are not built, so the repo checks these
+  // Inside the bunnery repo those are not built, so the repo checks these
   // files through `../tsconfig.json` instead; `scripts/check-types.ts` checks
   // them with this config against the packed package.
   "compilerOptions": {

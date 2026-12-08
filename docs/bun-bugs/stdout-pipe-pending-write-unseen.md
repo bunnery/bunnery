@@ -23,7 +23,7 @@ Node reports the pending bytes (`writableLength` 4194305,
 earlier writes, so both checks are a safe way to exit with the output
 complete. Bun has the same API and breaks both.
 
-## How bun-node works around it
+## How bunnery works around it
 
 The `bun-client` bin ends its process once a command is done (a `--module`
 may have started a server). It waits for the callback of its **last real

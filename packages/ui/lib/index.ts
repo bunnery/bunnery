@@ -1,5 +1,5 @@
 /**
- * `@bunnery/ui`: every bun-node browser UI, one subpath each.
+ * `@bunnery/ui`: every bunnery browser UI, one subpath each.
  *
  * - `@bunnery/ui/jobs`: `jobsUi()`, the @bunnery/jobs management UI
  *   (needs the optional peer `@bunnery/jobs`);

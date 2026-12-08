@@ -1,5 +1,5 @@
 /**
- * A `/0` range (bun-node#822): every address of a family. It is refused
+ * A `/0` range (bunnery#822): every address of a family. It is refused
  * wherever a policy or an option takes a range — a list entry's `ip`, the
  * internal ranges, a request rule's `client.cidr`, `ipIntel()`'s static
  * ranges and `ban()` — and the refusal says why, instead of calling a valid

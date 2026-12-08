@@ -1,13 +1,13 @@
 ---
 name: bun-node-check
 description: >-
-  Verify changes to the bun-node monorepo (the @bunnery/common,
+  Verify changes to the bunnery monorepo (the @bunnery/common,
   @bunnery/nest and @bunnery/jobs packages). Use after editing anything under
   packages/*/lib or packages/*/__tests__, or when asked to check / validate /
   verify the build, types, lint, or tests for this repo.
 ---
 
-# bun-node verification
+# bunnery verification
 
 Run the full quality gate for the affected package(s) of this Bun monorepo.
 Everything runs with **Bun** (`bun` / `bunx`). Source ships as raw `.ts`.

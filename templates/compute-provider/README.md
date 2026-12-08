@@ -25,16 +25,16 @@ The summon facet only: @bunnery/jobs has no execute facet yet.
    (or `@<scope>/bun-jobs-provider-<platform>`). Keep the keywords
    `bun-jobs-provider` and `bun-jobs-provider-summon`: they make it findable.
 2. **Remove `private`** from `package.json`, and **`overrides`**:
-   `overrides` points the install at the bun-node repo's own packages, and
+   `overrides` points the install at the bunnery repo's own packages, and
    works only inside that repo. Without it, `@bunnery/jobs` comes
    from npm (3.5.1, on the `latest` tag).
-   To build against an unreleased checkout of bun-node instead, pack the
+   To build against an unreleased checkout of bunnery instead, pack the
    packages from it (with `@bunnery/contract`, which @bunnery/common
    depends on, and `@bunnery/sql`, which @bunnery/jobs depends on) and
    point `overrides` at the tarballs:
 
    ```bash
-   cd /path/to/bun-node && bun install
+   cd /path/to/bunnery && bun install
    (cd packages/contract && bun pm pack --destination /path/to/tarballs)
    (cd packages/common && bun pm pack --destination /path/to/tarballs)
    (cd packages/sql && bun pm pack --destination /path/to/tarballs)
