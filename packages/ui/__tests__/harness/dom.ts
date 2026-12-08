@@ -101,9 +101,10 @@ export interface SetupDomOptions {
 
 /**
  * Installs the DOM for the calling test file: registered at `options.url`
- * before its tests, cleaned between them (rendered trees, storage, URL,
- * theme), unregistered after them, so happy-dom's `fetch`/`Request`/
- * `Response` never leak into server tests sharing the process. A UI's
+ * before its tests, cleaned between them (rendered trees, `localStorage` and
+ * `sessionStorage`, URL, theme), unregistered after them, so happy-dom's
+ * `fetch`/`Request`/`Response` never leak into server tests sharing the
+ * process. A UI's
  * `dom.ts` binds it; each DOM test file calls that once at the top level.
  */
 export function setupDom(options: SetupDomOptions): void {
@@ -117,10 +118,14 @@ export function setupDom(options: SetupDomOptions): void {
     cleanup();
     await settle();
     document.body.innerHTML = "";
-    try {
-      localStorage.clear();
-    } catch {
-      // Storage may be unavailable; nothing to clear.
+    // Both storages: the security UI keeps its break-glass session in
+    // sessionStorage, and one left behind signed the next test in (#1074).
+    for (const storage of ["localStorage", "sessionStorage"] as const) {
+      try {
+        window[storage].clear();
+      } catch {
+        // Storage may be unavailable; nothing to clear.
+      }
     }
     delete document.documentElement.dataset.theme;
     window.history.replaceState(null, "", url);
