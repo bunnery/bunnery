@@ -4,7 +4,7 @@
  * `fetch()`, so no port is bound.
  *
  * ```bash
- * cd examples/bun-nest && bun 15-jobs/remote-executor.ts
+ * cd examples/nest && bun 15-jobs/remote-executor.ts
  * ```
  *
  * A remote executor is an HTTP endpoint a bun-jobs worker elsewhere calls to
@@ -35,7 +35,7 @@
  * guards do not apply to it: `@UseGuards` applies to each handler.
  *
  * Decorators on parameters need the working directory's `tsconfig.json`
- * (oven-sh/bun#28605): run this from `examples/bun-nest`.
+ * (oven-sh/bun#28605): run this from `examples/nest`.
  */
 import type { RemoteContext, RemoteJob } from "@kingsleyweb/bun-jobs/remote";
 import { signEnvelope } from "@kingsleyweb/bun-jobs/remote";

@@ -28,9 +28,9 @@ names approved the same day (§13.9).** What changed:
 - **Every code claim §1–§6 rests on was re-read at `0a8e580`.** Lines that
   moved are updated in place; where the reading changed the design, §4.0 lists
   the correction, its source and what it changes. Every `file:line` in this
-  document is now at `0a8e580` and relative to `packages/bun-jobs/lib/` unless
+  document is now at `0a8e580` and relative to `packages/jobs/lib/` unless
   it says otherwise; read `BunQueueWorker.ts:2162` as
-  `0a8e580:packages/bun-jobs/lib/queue/BunQueueWorker.ts:2162`. Citations of
+  `0a8e580:packages/jobs/lib/queue/BunQueueWorker.ts:2162`. Citations of
   lines a slice will change are written in that pinned form, so they cannot
   drift once the slice lands.
 - **§6.4 is now the `countDemand` spec** the bun-jobs session asked for before
@@ -351,7 +351,7 @@ provider.
 | 2 | **The trigger is `demand > 0`, and demand is not "waiting > 0".** | With no worker, due delayed jobs and due retries never reach `waiting`: every claim path requires `state = 'waiting'` (SQL `claimWindowFilter`, `drivers/sql/dialect.ts:866-879`; memory `#firstClaimable`) [S], and `promoteDelayed` has exactly one caller, `queue/BunQueueWorker.ts:2162` (was `:2119` at `d54d1fe`; `git grep 'promoteDelayed('` over `lib/`, `examples/`, `playground/`, `bun-jobs-ui/lib` and `bun-nest/lib` finds no other) [S]. Stalled recovery is a worker sweep too (`#armMaintenance`, `BunQueueWorker.ts:4368-4424`) [S]. So demand = waiting + due + stalled, zero while paused, and "active jobs with no live worker" also calls for a worker. §4.2 |
 | 3 | **An in-flight marker in queue state guards every summon.** Platform dedupe is only a second line. | A worker writes its heartbeat record only after `connect()` (`BunQueueWorker.ts:1310`), `ensureQueue()` (`:1311`) and a report that is not awaited (`:1329`), whose **first** write is preceded by a duplicate-id read (`#detectDuplicateId`, `:4161-4164`, a `listWorkerRecords`) before `registerWorkerRecord` (`:4177`) [S]. Throughout a platform's cold start, "work and no live worker" stays true. Several platforms have no dedupe at all: Cloud Run `jobs.run` [V~, google-azure §3.2], ACA `jobs/start` [V, google-azure §4.2], Render jobs [V, paas-ssh §4.2], Lambda async [V, aws §4.4]. §4.3 |
 | 4 | **Prefer "set a count" to "launch one".** | A scale-a-service call is idempotent. A launch-a-task call doubles up on a race. So the marker is written *before* the call, and every launch request is a pure function of its dedupe key (ECS `clientToken` only dedupes identical requests: [V, aws §4.1]). §4.6 |
-| 5 | **The summoned worker installs the signal handlers. The package does not install them globally.** | Nothing in `lib/` handles SIGTERM, SIGINT or SIGTSTP: `git grep 'process\.on(\|process\.once(\|SIGTERM\|SIGINT\|SIGTSTP'` over `packages/bun-jobs/lib` finds only the runner child's IPC listener (`runner/bootstrap/spawn-entry.ts:19`) and the executors *sending* `SIGTERM` to their children (`runner/executors/spawn.ts:182`) [S; re-checked at `0a8e580`]. Shutdown budgets differ by about 60×. `runSummoned()` takes the budget as an input. §5 |
+| 5 | **The summoned worker installs the signal handlers. The package does not install them globally.** | Nothing in `lib/` handles SIGTERM, SIGINT or SIGTSTP: `git grep 'process\.on(\|process\.once(\|SIGTERM\|SIGINT\|SIGTSTP'` over `packages/jobs/lib` finds only the runner child's IPC listener (`runner/bootstrap/spawn-entry.ts:19`) and the executors *sending* `SIGTERM` to their children (`runner/executors/spawn.ts:182`) [S; re-checked at `0a8e580`]. Shutdown budgets differ by about 60×. `runSummoned()` takes the budget as an input. §5 |
 | 6 | **`countDemand` is an optional driver method, bounded by a cap.** | `countJobs` on SQL is a `GROUP BY state` over the queue's whole retained history, plus, since #159, a `UNION ALL` branch per guarded state (`drivers/sql/sql-driver.ts:4320-4340`; the guard is `#countNotNull`, `:4570-4580`) [S]. Polling that every 30 s is the wrong cost. §6.4 |
 | 7 | **The depth endpoint returns `demand` and `outstanding`, and does not reuse `/counts`.** | Reading `waiting` has the blind spot in decision 2. On an app-style scaler, a `waiting`-only metric also SIGTERMs a busy worker after cooldown [I, google-azure §6.3]. §6 |
 | 8 | **No cloud SDK. Providers ship as subpaths with no dependencies.** | `CLAUDE.md`'s dependency policy. A SigV4 signer reproduced AWS's published signatures for 5 vectors and differed on 2 [M, aws §5.2]. The Google and Azure token helper is 65 lines [M, google-azure §2.3], and was never run against either cloud [U]. §8 |
@@ -3354,7 +3354,7 @@ L1, L2 and L4. Code citations are at `develop` `a3c66d0d`.*
      - the WS schema text (`api/ws/events.ts`, ~`:160`) says an empty id
        means `budget-exhausted` or `released`;
      - the UI's "Failed" hint describes a call;
-     - `examples/bun-jobs/02-queues/summon-group-budget.ts:395` treats
+     - `examples/jobs/02-queues/summon-group-budget.ts:395` treats
        `id === ""` as `budget-exhausted` only.
    - The request's `argv` is still built (purity, the 8 KiB check) and
      handed to the provider, which compares it with the pool's instead of
@@ -4087,7 +4087,7 @@ analytics, limits and events are unchanged.
 | the badge and handle on the Workers page and worker screen | `WorkerDto.summon` | the features session (DTO, PR-2); the UI session (render) |
 | the `summon` events in the event feed and filters | `QUEUE_EVENT_TYPES` + AsyncAPI | the features session (contract, PR-6); the UI session (filters) |
 | the element-rules table | `packages/bun-jobs-ui/README.md` `### What each element needs`, parsed by `examples/bun-jobs-ui/04-screens/permissions.ts` (`CLAUDE.md`) | the UI session writes the rows; **the examples session must be told before merge** |
-| an example per first-party summoner, run against a fake platform (§11) | `examples/bun-jobs/` | the examples session |
+| an example per first-party summoner, run against a fake platform (§11) | `examples/jobs/` | the examples session |
 
 `SummonStatusDto` mirrors `SummonStatus` (§4.10). `summoner.facts` comes only
 from `describe()`, which the contract says is secret-free. The serializer
@@ -4271,7 +4271,7 @@ say which choice incurs which line.
   in an unpublished package, like `bench/` (`worker-runtimes/README.md` §7.2).
 
 **Tier 3: live platforms, by hand, before the release that ships each
-adapter.** This is a script under an unpublished `packages/bun-jobs/e2e/`. For
+adapter.** This is a script under an unpublished `packages/jobs/e2e/`. For
 each first-party summoner it makes one real summon against a small queue and
 records:
 
@@ -4776,12 +4776,12 @@ now ──► PR-2 ────────────────────�
 | `lib/summon/index.ts` | PR-3, PR-4 | low: export lists |
 | `api/contract/types.ts` | PR-2, PR-5, PR-6 | medium: all three add DTOs; land PR-5 before PR-6 |
 | `api/routes/queues.ts`, OpenAPI pinned lists in `__tests__/api/` | PR-5, PR-6 | medium: hence PR-6 after PR-5 |
-| `packages/bun-jobs/README.md` | every PR (its own section), PR-7 most | low |
+| `packages/jobs/README.md` | every PR (its own section), PR-7 most | low |
 
 **The hot path, and the benchmark guard.** Only **PR-3** touches it: an
 `added` listener on the add path (`BunQueue.#addSimple` `:645-656`, `addBulk`
 `:715-726`) and `BunJobs` wiring. PR-3's gate therefore includes `cd
-packages/bun-jobs/bench && bun queue.ts --compare` with a controller attached
+packages/jobs/bench && bun queue.ts --compare` with a controller attached
 to all six scenarios (§4.8, §11.2), on every backend in
 `baselines/queue.json`, and `bun runner.ts --compare` unchanged. The claim
 loop and `#process` (`BunQueueWorker.ts:1798`, `:2188`) are touched by
@@ -4790,11 +4790,11 @@ loop and `#process` (`BunQueueWorker.ts:1798`, `:2188`) are touched by
 prelude.
 
 **The gate every PR passes** (`CLAUDE.md`): `bun scripts/typecheck.ts`;
-`CI=1 bunx eslint .` in `packages/bun-jobs` (README linted alone first if a
+`CI=1 bunx eslint .` in `packages/jobs` (README linted alone first if a
 table is touched); `bun test` and `bun test --randomize` with two seeds,
 **with the five server URLs exported** so the driver suites run rather than
 skip (and the report quotes what ran, not what was green); `bun
-scripts/consumer-check.ts packages/bun-jobs` for any PR that changes an
+scripts/consumer-check.ts packages/jobs` for any PR that changes an
 export; the affected examples on memory plus one server, and the full sweep
 once per merge window, not per PR. PRs 2, 5 and 6 change the management API's
 contract, so they also run `bun test` in `packages/bun-jobs-ui` and `bun
@@ -5062,7 +5062,7 @@ run-all.ts` in `examples/bun-jobs-ui`.
 
 ### 13.8 PR-7 — Recipes
 
-- **Scope.** `packages/bun-jobs/README.md`: placement (§3.2); the worker
+- **Scope.** `packages/jobs/README.md`: placement (§3.2); the worker
   recipe; the shutdown-budget table (§5.2); the depth endpoint with KEDA
   ScaledJob and ScaledObject, ACA event jobs, CREMA and GKE HPA; the scaler's
   second `createJobsApi`; PR-1's measured plans. Each code PR already carries
@@ -5145,7 +5145,7 @@ complete; added 2026-10-13). Both are part of 1.5d's work, not extra effort:
      (`app/screens/queues/panels/summonText.ts`, ~`:62`: "The summoner's
      call failed…") describes a call and must cover a release too;
    - to the **examples agent**:
-     `examples/bun-jobs/02-queues/summon-group-budget.ts` (~`:395`)
+     `examples/jobs/02-queues/summon-group-budget.ts` (~`:395`)
      keeps "the attempt events" by `event.id !== ""`, so a failed release
      would be left out of them;
    - and in both, what else changes on the wire: the group circuit's
@@ -5227,7 +5227,7 @@ same tree: 0.
 | # | What | Approved name | Was | Reason | Collision check |
 |---|---|---|---|---|---|
 | S1 | the controller class | `SummonController` | (kept) | Since Phase 0 a `…Controller` in bun-jobs acts on a queue's workers from elsewhere (`WorkerController` pauses and stops them, `queue/WorkerController.ts:203`); this one starts them, so the suffix fits | unused |
-| S2 | its options type | `SummonPolicy` | (kept) | It is also the value of `BunJobsOptions.summon`'s map, where "options" would read as the controller's constructor argument | unused; no `*Policy` type in `packages/bun-jobs/lib` (only the `Content-Security-Policy`/`Referrer-Policy` headers, `api/docs/html.ts:65-67`) |
+| S2 | its options type | `SummonPolicy` | (kept) | It is also the value of `BunJobsOptions.summon`'s map, where "options" would read as the controller's constructor argument | unused; no `*Policy` type in `packages/jobs/lib` (only the `Content-Security-Policy`/`Referrer-Policy` headers, `api/docs/html.ts:65-67`) |
 | S3 | the escape hatch, and the summoner type | `defineSummoner({ invoke })`, `Summoner` | (kept) | They follow the package's `define*` factories (`defineHandler`, `defineProcessor`, `defineProcessors`); 1.5p's `defineComputeProvider` is the provider-shaped one | unused |
 | S4 | the worker-side runner | `runSummoned(worker, options)` | `drainAndExit` | In bun-jobs "drain" means **delete pending jobs** (`jobs.drain()`, `BunJobs.ts:1016-1021`; `queue.drain()`, `queue/BunQueue.ts:2108-2109`; `drainQueue`, `drivers/driver.ts:2615`; the action `queues.drain`), so `drainAndExit` read as "delete the backlog and quit". `runUntilIdle` misdescribed `"until-stopped"`; `runUntilDone` is a test helper (`__tests__/fix-attempt-write-ordering.test.ts:242`). Its options type follows: `RunSummonedOptions` (was `DrainAndExitOptions`) | `runSummoned` unused |
 | S5 | its modes | `"exit-on-idle" \| "until-stopped" \| "in-invocation"` | `"launch" \| "service" \| "in-handler"` | The modes say what the worker does; `"launch"` is already a value of `SummonCapabilities.style`, a different axis (a launch-style Lambda runs the in-invocation mode). `WorkerSummonProvenance.mode` and `BUN_JOBS_SUMMON_MODE` carry the same three values | unused; `"launch"` in use as a style (plugins §7.1) |
@@ -5256,7 +5256,7 @@ note says so. The open questions' outcomes are after their table.
 
 Written against `origin/develop` at `54ace84`, after all seven 1.5a/1.5b PRs
 merged. **No code was changed.** Every `file:line` here is at `54ace84` and
-relative to `packages/bun-jobs/` unless it says otherwise. The design is
+relative to `packages/jobs/` unless it says otherwise. The design is
 [`compute-provider-plugins.md`](../compute-provider-plugins.md) (cited as
 "plugins §n"); this section only slices it, and records where the code has
 moved under it.
@@ -5284,7 +5284,7 @@ read** [S].
 | P12 | The template's `tsconfig` has no `customConditions` (plugins §11.3) | In-repo projects resolve `@kingsleyweb/*` through the source condition, so `scripts/typecheck.ts` passes with `dts/` absent (`CLAUDE.md`) | The template ships a consumer `tsconfig`; the repo checks it through a second config with the condition, and `scripts/check-types.ts` is the consumer view [I] |
 | P13 | `consumer-check.json`'s `./provider` snippet declares `passes: "env"`, and the entry lists execute types (plugins §11.1) | `"env"` was withdrawn on 2026-09-26 (§5.5); no execute facet exists | The snippet uses `"argv"`; the execute types and `runExecuteConformance` wait for Phase 2 |
 | P14 | The summon gate covers "all three `passes` values" (plugins §10.4; 1.5s) | Two remain: `"argv"` and `"none"` | 1.5s checks two |
-| P15 | Docs ship from `packages/bun-jobs/docs/providers/` (plugins §15.1) | No `docs/` in the package; `files` is `["dts", "lib"]` | PR-p5 adds both |
+| P15 | Docs ship from `packages/jobs/docs/providers/` (plugins §15.1) | No `docs/` in the package; `files` is `["dts", "lib"]` | PR-p5 adds both |
 
 #### The PRs
 
@@ -5308,7 +5308,7 @@ credentials; PR-p4 and PR-p5 teach it.
 `ATTACH_QUEUE`, the `BunJobs` wiring), the claim loop or `#process`. PR-p1 and
 PR-p2 change the controller's constructor, `#call` and the result path, which
 run once per attempt. PR-3's rule stands: a diff that touches `ATTACH_QUEUE`,
-`#trigger` or `BunJobs` runs `cd packages/bun-jobs/bench && bun queue.ts
+`#trigger` or `BunJobs` runs `cd packages/jobs/bench && bun queue.ts
 --compare`.
 
 **What each PR contains, briefly.**
@@ -5379,7 +5379,7 @@ now ──► PR-p1 ──┬──► PR-p2 ──┐
 | `lib/provider/index.ts` | PR-p1 creates it; PR-p2 adds `ProviderError` | low: export lists |
 | `lib/index.ts`, `package.json` (`exports`, `files`), `consumer-check.json` | PR-p1 (`./provider`), PR-p2 (`ProviderError`), PR-p3 (`./provider/testing`), PR-p5 (`files`) | low: list merges |
 | `__tests__/summon-controller.test.ts` | PR-p1 (the spread summoners); PR-p2 (the error kinds) | low |
-| `packages/bun-jobs/README.md` | PR-p1 (the policy row `:3121`), PR-p2 (errors), PR-p5 (the providers section) | low. Lint it alone first; never the Recipes section |
+| `packages/jobs/README.md` | PR-p1 (the policy row `:3121`), PR-p2 (errors), PR-p5 (the providers section) | low. Lint it alone first; never the Recipes section |
 | `lib/api/**`, `__tests__/api/api-contract.type-test.ts` | none, unless Q-p1 declares the execute slot or PR-p6 lands | — |
 
 #### The DTO, before and after
@@ -5492,7 +5492,7 @@ given.
 #### The gate, per PR
 
 Every PR passes §13.1's gate: `bun scripts/typecheck.ts`; `CI=1 bunx eslint .`
-in `packages/bun-jobs` (the README alone first when it is touched); `bun test`
+in `packages/jobs` (the README alone first when it is touched); `bun test`
 and `bun test --randomize` with two seeds, **with the five server URLs
 exported**, quoting what ran, not what was green. In addition:
 

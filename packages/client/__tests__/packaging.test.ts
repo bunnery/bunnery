@@ -3,7 +3,7 @@
  * dependency rules (plan §10, CLAUDE.md "Packaging types").
  *
  * The end-to-end proof is the consumer check against a packed tarball
- * (`bun scripts/consumer-check.ts packages/bun-client` from the repo root),
+ * (`bun scripts/consumer-check.ts packages/client` from the repo root),
  * too slow for `bun test`. These are the invariants it depends on.
  */
 import { existsSync, readdirSync, statSync } from "node:fs";
@@ -207,7 +207,7 @@ describe("dependencies (plan D17, §10.1)", () => {
       "@kingsleyweb/bun-contract": expect.any(String) as string,
     });
     const contract = (await Bun.file(
-      join(ROOT, "..", "bun-contract", "package.json"),
+      join(ROOT, "..", "contract", "package.json"),
     ).json()) as Manifest;
     expect(contract.dependencies ?? {}).toEqual({});
   });
@@ -255,7 +255,7 @@ describe("dependencies (plan D17, §10.1)", () => {
                 : [],
       });
     expect(checkConfig.workspaceDependencies ?? []).toEqual([
-      "packages/bun-contract",
+      "packages/contract",
     ]);
   });
 

@@ -366,7 +366,7 @@ export async function generateFrameVectors(): Promise<FrameVectors> {
   return {
     description:
       "Text frame test vectors for the bun-jobs remote-worker protocol, version 1 (remote-transports.md §4.3.1, §4.4.1). Every MAC is HMAC-SHA256 keyed with the UTF-8 bytes of `secret`.",
-    generatedBy: "packages/bun-jobs/scripts/generate-frame-vectors.ts",
+    generatedBy: "packages/jobs/scripts/generate-frame-vectors.ts",
     secret: VECTOR_SECRET,
     frameFormat: '"BJ1" SP seq SP ack SP mac SP json',
     macInputFormat: '"BJ1" LF sid LF dir LF seq LF ack LF json',

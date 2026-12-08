@@ -4,7 +4,7 @@
  * that runs `runSummonedApplication`, drains the queue through DI and exits.
  *
  * ```bash
- * cd examples/bun-nest && bun 15-jobs/summoned.ts
+ * cd examples/nest && bun 15-jobs/summoned.ts
  * ```
  *
  * Two applications are involved, and the example is the first of them:
@@ -36,7 +36,7 @@
  * `runSummoned` owns the process's signals, so the worker must not call
  * `enableShutdownHooks`. Decorators need the working directory's
  * `tsconfig.json` (oven-sh/bun#28605): `localCompute` is given `cwd` here, and
- * the example is run from `examples/bun-nest`.
+ * the example is run from `examples/nest`.
  */
 import type {
   BunQueue,

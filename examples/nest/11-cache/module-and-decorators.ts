@@ -6,7 +6,7 @@
  * which cache at shutdown.
  *
  * ```bash
- * cd examples/bun-nest && bun 11-cache/module-and-decorators.ts
+ * cd examples/nest && bun 11-cache/module-and-decorators.ts
  * ```
  *
  * Worth knowing:
@@ -23,7 +23,7 @@
  *   neither, the key is `ClassName.method:` and a hash of the arguments.
  * - Constructor parameter decorators (`@InjectCache()`) need
  *   `emitDecoratorMetadata`, which Bun reads from the **working directory's**
- *   `tsconfig.json` (oven-sh/bun#28605): run this from `examples/bun-nest`.
+ *   `tsconfig.json` (oven-sh/bun#28605): run this from `examples/nest`.
  * - The classes are declared before the first top-level `await`, so no
  *   `await` sits between decorator evaluations.
  *

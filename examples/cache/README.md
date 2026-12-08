@@ -1,7 +1,7 @@
 # `@kingsleyweb/bun-cache` examples
 
 Runnable examples for
-[`@kingsleyweb/bun-cache`](../../packages/bun-cache): caching over pluggable
+[`@kingsleyweb/bun-cache`](../../packages/cache): caching over pluggable
 drivers — TTLs, tags, single-flight `getOrSet`, staleness, counters, events
 and stats, typed keys, runtime-checked reads, HTTP response caching (`@kingsleyweb/bun-cache/http`), and a shared store for bun-common's `throttle()` (`@kingsleyweb/bun-cache/throttle`).
 
@@ -10,7 +10,7 @@ it; its output narrates what happened, and the `✓` lines are assertions (a
 failed one exits non-zero, so `run-all.ts` reports it).
 
 ```bash
-cd examples/bun-cache
+cd examples/cache
 bun 01-core/basics.ts              # start here
 bun run-all.ts                     # every example; prints ok / skip / FAIL
 bun run-all.ts 01 03               # only folders 01-* and 03-*

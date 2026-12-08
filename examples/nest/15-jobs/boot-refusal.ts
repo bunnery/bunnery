@@ -3,7 +3,7 @@
  * the application with a `ConfigError`, rather than running the job unguarded.
  *
  * ```bash
- * cd examples/bun-nest && bun 15-jobs/boot-refusal.ts
+ * cd examples/nest && bun 15-jobs/boot-refusal.ts
  * ```
  *
  * Nest finds the class given to `@UseGuards(Guard)` by scanning the module's
@@ -20,7 +20,7 @@
  *   every Nest).
  *
  * Decorators on parameters need the working directory's `tsconfig.json`
- * (oven-sh/bun#28605): run this from `examples/bun-nest`.
+ * (oven-sh/bun#28605): run this from `examples/nest`.
  */
 import type { CanActivate, Type } from "@nestjs/common";
 import { ConfigError } from "@kingsleyweb/bun-common";

@@ -1,6 +1,6 @@
 /**
  * The checks that keep code in documentation true, shared by bun-jobs'
- * `docs/providers/` (`packages/bun-jobs/__tests__/provider/docsCheck.ts`) and
+ * `docs/providers/` (`packages/jobs/__tests__/provider/docsCheck.ts`) and
  * the documentation site (`site/src/snippets.ts`, docs/plans/docs-site/ §6).
  * It imports nothing from either, and runs nothing when imported.
  *

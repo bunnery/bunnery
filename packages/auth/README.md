@@ -222,7 +222,7 @@ with `trustProxy` there instead. An error better-auth throws rejects, for
 ## A SQL database
 
 `bunSqlAdapter` is better-auth's database adapter on
-[bun-sql](../bun-sql/README.md): Postgres, MySQL, MariaDB and SQLite through
+[bun-sql](../sql/README.md): Postgres, MySQL, MariaDB and SQLite through
 Bun's own `SQL` client, with no driver to install.
 
 ```ts
@@ -366,7 +366,7 @@ none), and `./authorize` needs both.
 ## A typed client
 
 `./client` calls the app's better-auth routes through
-[bun-client](../bun-client/README.md), typed by a route map generated from the
+[bun-client](../client/README.md), typed by a route map generated from the
 app's own instance, so the routes, bodies and answers are those of the app's
 plugin set. bun-auth ships no map of its own: one map for every app would
 type routes an app does not serve.
@@ -443,8 +443,8 @@ adds about 400 bytes to bun-client's `createClient`.
 ## bun-security and bun-cache
 
 `@kingsleyweb/bun-auth/security` puts better-auth beside
-[bun-security](../bun-security/README.md) and
-[bun-cache](../bun-cache/README.md). Nothing in it imports either at load:
+[bun-security](../security/README.md) and
+[bun-cache](../cache/README.md). Nothing in it imports either at load:
 `authSignInProfiles` requires bun-security and `authRateLimitStorage`
 bun-cache when called (a `ConfigError` naming the package when it is not
 installed), and its types are bun-auth's own, shaped as theirs.
@@ -702,7 +702,7 @@ The security UI follows it with no more setup: its Sessions screen turns
 the timeout on, its warning, lock screen and signed-out screen read the
 control plane's `GET /session` (how long the timeout is, `idle.timeoutMs`,
 and how much is left), and its lock screen's **Unlock** reaches `verify`.
-[`examples/bun-auth/04-security/idle-timeout.ts`](https://github.com/kingsloob1/bun-node/tree/develop/examples/bun-auth/04-security/idle-timeout.ts)
+[`examples/auth/04-security/idle-timeout.ts`](https://github.com/kingsloob1/bun-node/tree/develop/examples/auth/04-security/idle-timeout.ts)
 runs it end to end: locked, unlocked with the password, then signed out with
 the better-auth session deleted and its cookies cleared.
 
@@ -857,7 +857,7 @@ order. The kit's order dependence is reported upstream as
 The other tests run a real `betterAuth()` on better-auth's memory adapter, mounted
 on bun-common's adapter under its default body options, `deferBody` and
 `retainBuffer: false`, and on a plain `Bun.serve`. `bun
-scripts/consumer-check.ts packages/bun-auth` from the repository root checks
+scripts/consumer-check.ts packages/auth` from the repository root checks
 the packed package as a consumer sees it.
 
 ## License

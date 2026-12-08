@@ -24,7 +24,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { scopeStylesheet } from "./scopeCss";
 
-/** The package root (`packages/bun-ui`, or `node_modules/@kingsleyweb/bun-ui`). */
+/** The package root (`packages/ui`, or `node_modules/@kingsleyweb/bun-ui`). */
 export const PACKAGE_DIR = resolve(import.meta.dir, "..", "..");
 
 /** A UI's React app entry point, `app/<ui>/main.tsx`, bundled by {@link buildAssets}. */

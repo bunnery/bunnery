@@ -11,12 +11,9 @@ import type {
   WebSocketClientData,
   WebSocketUpgradeHook,
 } from "@kingsleyweb/bun-common";
-import type { RawResponseHead } from "../../bun-common/__tests__/helpers";
+import type { RawResponseHead } from "../../common/__tests__/helpers";
 import { describe, expect, it } from "bun:test";
-import {
-  negotiatedProtocol,
-  rawUpgrade,
-} from "../../bun-common/__tests__/helpers";
+import { negotiatedProtocol, rawUpgrade } from "../../common/__tests__/helpers";
 import { BunHttpAdapter } from "../lib/BunHttpAdapter";
 import { BunWebSocketAdapter } from "../lib/BunWebSocketAdapter";
 

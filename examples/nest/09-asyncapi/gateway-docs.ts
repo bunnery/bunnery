@@ -20,7 +20,7 @@
  * Where `@nestjs/websockets` or zod is absent (both resolve from the repo's
  * root `node_modules` here) this example prints a line starting `skipped:`
  * and exits 0. Decorator metadata comes from the working directory's
- * `tsconfig.json` (oven-sh/bun#28605): run this from `examples/bun-nest`.
+ * `tsconfig.json` (oven-sh/bun#28605): run this from `examples/nest`.
  */
 import process from "node:process";
 import { check, checkEqual, summary } from "../shared/check";

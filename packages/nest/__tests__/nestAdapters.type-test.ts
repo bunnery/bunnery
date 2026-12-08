@@ -157,7 +157,7 @@ ws.bindClientConnect(undefined, (client, _server) => {
 });
 
 // A subclass may still declare the wider `WebSocketClient` in its override
-// (as examples/bun-nest/04-websockets/custom-adapter.ts does).
+// (as examples/nest/04-websockets/custom-adapter.ts does).
 class _AuditedAdapter extends BunNestWebsocketAdapter {
   override bindClientConnect(
     server: BunWebSocketServerType | undefined,

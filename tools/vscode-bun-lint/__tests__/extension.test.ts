@@ -94,7 +94,7 @@ async function diagnosticsOf(
 let doc: Doc;
 beforeEach(() => {
   doc = new FakeDocument(
-    join(REPO, "packages/bun-common/lib/__probe_extension__.ts"),
+    join(REPO, "packages/common/lib/__probe_extension__.ts"),
     SOURCE,
     "typescript",
   );
@@ -181,7 +181,7 @@ describe("diagnostics", () => {
     writeFileSync(old, "#!/bin/sh\necho 1.4.3\n");
     chmodSync(old, 0o755);
     const other = new FakeDocument(
-      join(REPO, "packages/bun-nest/lib/__probe__.ts"),
+      join(REPO, "packages/nest/lib/__probe__.ts"),
       SOURCE,
       "typescript",
     );
@@ -286,7 +286,7 @@ describe("formatting", () => {
   test("Format Document and Format Selection return bun fmt's edit", async () => {
     const text = "const a = {b:1,   c:2}\nconst z = {b:1,   c:2}\n";
     const fdoc = new FakeDocument(
-      join(REPO, "packages/bun-common/lib/__probe_format__.ts"),
+      join(REPO, "packages/common/lib/__probe_format__.ts"),
       text,
       "typescript",
     );
@@ -318,7 +318,7 @@ describe("formatting", () => {
 
   test("a syntax error formats nothing and raises no notification", async () => {
     const bad = new FakeDocument(
-      join(REPO, "packages/bun-common/lib/__probe_format__.ts"),
+      join(REPO, "packages/common/lib/__probe_format__.ts"),
       "const a = {\n",
       "typescript",
     );

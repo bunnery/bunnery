@@ -150,7 +150,7 @@ describe.skipIf(skipReason !== undefined)(
           // compositor (2026-10-20) left the page rendering no frames, so the
           // suite hung. Bun.WebView cannot unset Chrome's environment; with GL
           // disabled Chrome never opens the display. As in
-          // examples/bun-ui/jobs/shared/browser.ts.
+          // examples/ui/jobs/shared/browser.ts.
           argv: ["--use-gl=disabled"],
         },
         // Chrome always writes a profile; owning the directory is what lets

@@ -7,7 +7,7 @@
  * Its default export documents the app with no server left running, which is
  * what `bun-client generate --module` reads; `api.gen.ts` and
  * `api.zod.gen.ts` beside it are committed output of (from
- * `examples/bun-nest`, because Bun reads the decorator options from the
+ * `examples/nest`, because Bun reads the decorator options from the
  * working directory's `tsconfig.json`, oven-sh/bun#28605):
  *
  * ```bash

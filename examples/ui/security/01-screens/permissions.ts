@@ -8,7 +8,7 @@
  * The UI decides nothing about access. Before it draws a section, a button
  * or a panel, it asks the API (`GET /meta/permissions?scope=<scope>`), and
  * the API asks the host's `authorize`. The package guide states every gate
- * in its table "What each element needs" (`packages/bun-ui/guides/security.md`),
+ * in its table "What each element needs" (`packages/ui/guides/security.md`),
  * and this example **parses that table and checks it**, three ways:
  *
  * - **The nav.** Each section in the UI's nav (`app/security/layout/nav.ts`)
@@ -29,7 +29,7 @@ import { BunHttpAdapter } from "@kingsleyweb/bun-common";
 import { createSecurityApi } from "@kingsleyweb/bun-security/control";
 import { SECURITY_API_PERMISSIONS } from "@kingsleyweb/bun-security/control/contract";
 import { memoryStore } from "@kingsleyweb/bun-security/store";
-import { SECTIONS } from "../../../../packages/bun-ui/app/security/layout/nav";
+import { SECTIONS } from "../../../../packages/ui/app/security/layout/nav";
 import { check, checkEqual, summary } from "../../jobs/shared/check";
 import { step, title } from "../../jobs/shared/console";
 
@@ -262,7 +262,7 @@ interface Row {
 /** The package's security guide: its table is the contract checked here. */
 const GUIDE = join(
   import.meta.dir,
-  "../../../../packages/bun-ui/guides/security.md",
+  "../../../../packages/ui/guides/security.md",
 );
 
 /** The rows under `### What each element needs`. */

@@ -4,7 +4,7 @@
  * the whole packet (`{ type: <MessageEventTypes>, namespace, id?, data:
  * [event, payload] }`), the ack as the receive operation's reply. The shape
  * here is that document's, cut down; bun-nest's suite generates from a real
- * gateway's (`packages/bun-nest/__tests__/channelClient.nest.test.ts`, its
+ * gateway's (`packages/nest/__tests__/channelClient.nest.test.ts`, its
  * golden `fixtures/nest-channel/chat.gen.ts`).
  */
 import { describe, expect, it } from "bun:test";

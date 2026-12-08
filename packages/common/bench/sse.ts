@@ -7,7 +7,7 @@
  * app writes by hand). One fresh server process per cell; the clients are raw
  * TCP sockets in another process (`fetch` queues past 256 per process).
  *
- *   cd packages/bun-common/bench
+ *   cd packages/common/bench
  *   bun sse.ts                    # print the table
  *   bun sse.ts --compare          # fail if res.sse() regressed or was overtaken
  *   bun sse.ts --save-baseline    # record baselines/sse.json, after a deliberate change

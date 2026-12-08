@@ -38,8 +38,8 @@
     "typescript": "^6.0.3"
   },
   "overrides": {
-    "@kingsleyweb/bun-common": "file:../../packages/bun-common",
-    "@kingsleyweb/bun-jobs": "file:../../packages/bun-jobs"
+    "@kingsleyweb/bun-common": "file:../../packages/common",
+    "@kingsleyweb/bun-jobs": "file:../../packages/jobs"
   },
   "bun-jobs": {
     "facets": [

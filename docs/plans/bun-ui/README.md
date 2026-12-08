@@ -310,7 +310,7 @@ them in its own shell.
 ### 3.3 Source layout [D]
 
 ```
-packages/bun-ui/
+packages/ui/
 ├── package.json  consumer-check.json  tsconfig.json  tsconfig.build.json
 ├── README.md                      the index: install, one quick start per UI
 ├── guides/jobs.md  guides/docs.md today's two READMEs, moved (Q9); jobs.md keeps
@@ -571,7 +571,7 @@ the move. A new file's own relative imports still need the codemod's rule.
 `git blame` follows a whole-file rename by default.
 
 BU-2 moves bun-jobs-ui (it becomes the package: `packages/bun-jobs-ui` →
-`packages/bun-ui`, `lib/*` → `lib/jobs/*`, `lib/shared` → `lib/jobs/browser`,
+`packages/ui`, `lib/*` → `lib/jobs/*`, `lib/shared` → `lib/jobs/browser`,
 `app/*` → `app/jobs/*`, `__tests__/{server,app,e2e}` →
 `__tests__/jobs/{…}`, `README.md` → `guides/jobs.md`). BU-3 moves
 bun-api-docs-ui's files into it (`lib/*` → `lib/docs/*`, `lib/shared` →
@@ -587,7 +587,7 @@ other, so the kept copy carries the history.
 | `lib/docs/selfHosted.ts:30` `HOSTED_SUBPATH` | `` `${SELF_HOSTED_PACKAGE}/docs/hosted` `` |
 | `lib/docs/router.ts:49`, `lib/docs/index.ts:14`, `selfHosted.ts:1-17` (JSDoc) | name bun-ui's `/docs` |
 | `package.json:150,159,201` | optional peer and devDependency `@kingsleyweb/bun-ui` |
-| `consumer-check.json:463-466` | `peers: ["@kingsleyweb/bun-ui"]`, `workspaceDependencies` `packages/bun-ui` |
+| `consumer-check.json:463-466` | `peers: ["@kingsleyweb/bun-ui"]`, `workspaceDependencies` `packages/ui` |
 | `__tests__/docs/selfHosted.test.ts` | the package name in its assertions; its missing-package test unchanged |
 
 The `"self-hosted"` option value, `SelfHostedViewerOptions` and the served
@@ -600,18 +600,18 @@ optional peer bun-jobs is not installed in that consumer [I].
 
 bun-nest's `lib/` names neither package. What changes: its `README.md:254`
 and `:443-452` (the jobs UI beside `BunJobsApiModule`), and
-`examples/bun-nest/06-jobs-ui/mount.ts`. The Nest matrix runs bun-jobs-ui's
+`examples/nest/06-jobs-ui/mount.ts`. The Nest matrix runs bun-jobs-ui's
 `__tests__/server/nest.nest.test.ts` (`scripts/nest-matrix.ts:73,105,1180-1182`):
-the column becomes `packages/bun-ui`, `__tests__/jobs/server/nest.nest.test.ts`.
+the column becomes `packages/ui`, `__tests__/jobs/server/nest.nest.test.ts`.
 
 ### 6.4 The playground, examples and templates [S]
 
 | Where | Change |
 |---|---|
 | `playground/index.ts:50,392`, `playground/sign-in.ts:3,21`, `playground/package.json`, `playground/README.md` | the new spellings |
-| `examples/bun-jobs-ui/**` (25 files name the package; `04-screens/permissions.ts` parses the README's table) | `git mv` to `examples/bun-ui/jobs/` with the project files at `examples/bun-ui/` (Q10); the parser reads `packages/bun-ui/guides/jobs.md` |
+| `examples/bun-jobs-ui/**` (25 files name the package; `04-screens/permissions.ts` parses the README's table) | `git mv` to `examples/ui/jobs/` with the project files at `examples/ui/` (Q10); the parser reads `packages/ui/guides/jobs.md` |
 | `examples/bun-jobs-ui/06-browser/unauthorized-redirect.ts:44` | `docsUi` from `/docs` |
-| `examples/bun-common/13-api-docs/sections.ts:5` | the JSDoc |
+| `examples/common/13-api-docs/sections.ts:5` | the JSDoc |
 | `examples/README.md:12`, root `README.md:41-44,58,209` | the package tables and tree |
 | `templates/` | names neither package |
 
@@ -619,17 +619,17 @@ the column becomes `packages/bun-ui`, `__tests__/jobs/server/nest.nest.test.ts`.
 
 | Where | Change | PR |
 |---|---|---|
-| root `package.json` `workspaces.packages` (`:24-25`) | `packages/bun-ui` replaces both | BU-2, BU-3 |
+| root `package.json` `workspaces.packages` (`:24-25`) | `packages/ui` replaces both | BU-2, BU-3 |
 | `bun.lock` | re-resolved, in its own commit (the rule) | BU-2, BU-3 |
 | `lerna.json` | none: `packages/*` | — |
 | `workspaces.catalog` | none | — |
-| `scripts/typecheck.ts:50-52,66` | `packages/bun-ui/tsconfig.json`, `app/tsconfig.json`, `__tests__/jobs/app/pkg/tsconfig.json` | BU-2, BU-3 |
+| `scripts/typecheck.ts:50-52,66` | `packages/ui/tsconfig.json`, `app/tsconfig.json`, `__tests__/jobs/app/pkg/tsconfig.json` | BU-2, BU-3 |
 | `scripts/publish.ts` | none: it discovers workspace members (`:14-21`); its header comment's example (`:28`) | BU-3 |
 | `scripts/__tests__/publish.test.ts:68-105,401-405` | fixture names (a fixture, may stay) | BU-3 |
 | `scripts/consumer-check.ts:43,368` | comments; the per-peer-set consumers (D6) | BU-1 |
 | `scripts/reformat.ts:50-53` `COPIED_FILE_SETS` | `bun-jobs-ui` → `bun-ui` | BU-2 |
 | `bun-common/__tests__/buildDeclarations.test.ts:285-293` `PUBLISHED` | `bun-ui` replaces both (eight copies become seven) | BU-2, BU-3 |
-| `bunfig.toml:357` React override | `packages/bun-ui/**`, `examples/bun-ui/**`; the docs app then gets the React rules: **1 error and 2 warnings to fix** [M, `evidence/react-lint-docs.txt`] | BU-2, BU-3 |
+| `bunfig.toml:357` React override | `packages/ui/**`, `examples/ui/**`; the docs app then gets the React rules: **1 error and 2 warnings to fix** [M, `evidence/react-lint-docs.txt`] | BU-2, BU-3 |
 | `tools/vscode-bun-lint/__tests__/{config,directories,format}.test.ts` | the probe paths (`packages/bun-jobs-ui/app/…`) | BU-2 |
 | `scripts/nest-matrix.ts` | §6.3 | BU-2 |
 | `.claude/skills/bun-node-check/SKILL.md:28` | the package list | BU-2 |
@@ -899,11 +899,11 @@ until a measurement says otherwise [I].
 ### 9.3 Each PR's gate
 
 `bun scripts/typecheck.ts`; `bun run lint` and `bun run format:check` in
-`packages/bun-ui`, `examples/bun-ui`, `playground` and any touched directory;
+`packages/ui`, `examples/ui`, `playground` and any touched directory;
 `bun run test` and two `--randomize` seeds in bun-ui (wrapped);
-`bun scripts/consumer-check.ts packages/bun-ui` and, in BU-1 and BU-3, for
-bun-nest and bun-common; `bun run-all.ts` in `examples/bun-ui` and
-`examples/bun-nest` (and `examples/bun-common` in BU-3); bun-common's suite
+`bun scripts/consumer-check.ts packages/ui` and, in BU-1 and BU-3, for
+bun-nest and bun-common; `bun run-all.ts` in `examples/ui` and
+`examples/nest` (and `examples/common` in BU-3); bun-common's suite
 and bun-jobs' `test:seeded` when bun-common changes (BU-3); the Nest matrix's
 11.2.7 column when the Nest test moves (BU-2).
 
@@ -917,7 +917,7 @@ session a change report before merging, and lists its new names (§13).
 | PR | What it ships | Depends on | Effort |
 |---|---|---|---|
 | **BU-1** consumer per peer set | `scripts/consumer-check.ts`: one consumer per distinct `peers` set, installing only those peers; tests in `scripts/__tests__/consumer-check.test.ts` with a negative control (an entry that needs a peer it does not list fails); bun-nest's check re-run (`./jobs` without bun-cache, `./cache` without bun-jobs). Touches no package | — | ~1 d |
-| **BU-2** bun-ui from bun-jobs-ui | the pure move and the fix-up (§6.1); `./jobs`, `./jobs/browser`, the root (§3.1); bun-jobs an optional peer scoped to `/jobs`; `dist/jobs/`; `entryIsolation.test.ts`; still depends on bun-api-docs-ui; every reference in §6.3–§6.6 for the jobs side; `examples/bun-jobs-ui` → `examples/bun-ui/jobs`; CLAUDE.md's section renamed; CHANGELOG | BU-1 | ~3.5 d |
+| **BU-2** bun-ui from bun-jobs-ui | the pure move and the fix-up (§6.1); `./jobs`, `./jobs/browser`, the root (§3.1); bun-jobs an optional peer scoped to `/jobs`; `dist/jobs/`; `entryIsolation.test.ts`; still depends on bun-api-docs-ui; every reference in §6.3–§6.6 for the jobs side; `examples/bun-jobs-ui` → `examples/ui/jobs`; CLAUDE.md's section renamed; CHANGELOG | BU-1 | ~3.5 d |
 | **BU-3** bun-api-docs-ui into bun-ui | the pure move and the fix-up; `./docs`, `./docs/browser`, `./docs/hosted`, `./docs/embed*`; the jobs app's 11 imports to `@kingsleyweb/bun-ui/docs/embed*`; bun-common's viewer (§6.2); the React lint override over the docs app (fix 1 error, 2 warnings); `domLeak` over the docs tests; the docs smoke e2e; merged timings; the docs side of §6.4–§6.6; the bun-api-docs-ui member removed | BU-2 | ~3 d |
 | **BU-5** the jobs-shaped names | Q6's renames in `/jobs/browser` and the app; CHANGELOG | BU-2 | ~0.5 d |
 | **BU-4** the kit | §5: one `lib/kit/` (shell, CSP, connect sources, assets with the error factory, serving, options, `unauthorized`), `app/kit/` (the design system, the hook), `__tests__/harness/`; `scripts/build.ts` builds every UI; one budget test with a row per UI. No public name or wire change | BU-3 | ~3 d |
@@ -973,7 +973,7 @@ it waits for BU-3.
 | R6 | **rc.0 users' imports break** | certain / low | a prerelease; the npm deprecation names the new spelling; CHANGELOG's table (§1.2) |
 | R7 | **The React rules flag the docs app** | certain / low | measured: 1 error, 2 warnings [M]; fixed in BU-3 |
 | R8 | **Self-reference to `@kingsleyweb/bun-ui/docs/embed`** from inside the package does not resolve under `Bun.build` or `bun test` | low / low | it resolves through the workspace symlink like any package [I]; BU-3 checks it first, and falls back to relative imports if it does not |
-| R9 | **The suite's history and timings reset**: the heavy-run wrapper has no estimate for `packages/bun-ui`, and `bun-timings.json` moves | certain / low | `auto` gives an unknown job a slot; `bun run test:timings` after BU-3 |
+| R9 | **The suite's history and timings reset**: the heavy-run wrapper has no estimate for `packages/ui`, and `bun-timings.json` moves | certain / low | `auto` gives an unknown job a slot; `bun run test:timings` after BU-3 |
 | R10 | **rc.1 waits on the moves** | low / medium | BU-1, BU-2, BU-3, BU-5 are ~8 d of mostly mechanical work; BU-4 may follow rc.1 |
 
 ---
@@ -996,7 +996,7 @@ written.** The Recommendation column is therefore the decision.
 | Q7 | **Export the kit** (`./kit`) for third-party UI recipes | **Not yet**: internal, reachable only through the deep `./lib/*` patterns; export it when a UI outside the repo asks |
 | Q8 | **Source maps in the tarball** (71% of the bytes) | **Keep them** for rc.1: they are what makes a production stack trace readable; revisit if the tarball passes ~5 MB |
 | Q9 | **The README**: one long README, or an index plus a guide per UI | **An index `README.md` plus `guides/<ui>.md`**; the jobs guide keeps the parsed "What each element needs" table, and its parser moves with it |
-| Q10 | **The examples**: `examples/bun-ui/` with a folder per UI (`jobs/`, later `docs/`, `security/`), or keep `examples/bun-jobs-ui` | **`examples/bun-ui/`, one project, a folder per UI**, mirroring the package; the examples session owns the move inside BU-2 |
+| Q10 | **The examples**: `examples/ui/` with a folder per UI (`jobs/`, later `docs/`, `security/`), or keep `examples/bun-jobs-ui` | **`examples/ui/`, one project, a folder per UI**, mirroring the package; the examples session owns the move inside BU-2 |
 | Q11 | **`/jobs`'s peer**: bun-jobs optional and scoped (§4.4), or required as today | **Optional and scoped**: required would make every `/docs` user install bun-jobs; every `/jobs` user has it already |
 | Q12 | **Ownership**: bun-ui as one package owned by the UI role (today bun-jobs-ui's), with the docs viewer's former owner reviewing `/docs` | **Yes**; agentic-setup's rows updated in BU-2 |
 
@@ -1012,7 +1012,7 @@ written.** The Recommendation column is therefore the decision.
 | `JobsUiConfig`, `JobsUiSections`, `JOBS_UI_CONFIG_ELEMENT_ID` | renames of `UiConfig`, `UiSections`, `UI_CONFIG_ELEMENT_ID` | `/jobs/browser` (Q6) |
 | `UiTheme` at the root; `DocsUiTheme` as its alias | types | root, `/docs/browser` (Q6) |
 | `guides/<ui>.md` | file layout | bun-ui (Q9) |
-| `examples/bun-ui/` | directory | examples (Q10) |
+| `examples/ui/` | directory | examples (Q10) |
 
 Every existing exported name of the two packages (`jobsUi`, `docsUi`, the
 `JobsUi*` and `DocsUi*` types, the constants) keeps its name; only its

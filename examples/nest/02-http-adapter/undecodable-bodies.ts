@@ -23,7 +23,7 @@
  *   setting.
  * - Which route decides when several could, and the per-route
  *   `acceptUndecodableBody()` marker for a bun-common route:
- *   `examples/bun-common/04-request/undecodable-bodies.ts`.
+ *   `examples/common/04-request/undecodable-bodies.ts`.
  */
 import type { BunRequest } from "@kingsleyweb/bun-nest";
 import type {

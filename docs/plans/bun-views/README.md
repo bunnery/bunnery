@@ -32,7 +32,7 @@ and each measurement there can be re-run with one command.
 
 **The contract this builds on has landed.** PR #320 (the features agent's
 Express-compatibility work for bun-nest) merged into `develop` at `b7e20891`:
-bun-common now has `BunViews` (`packages/bun-common/lib/views.ts`) and
+bun-common now has `BunViews` (`packages/common/lib/views.ts`) and
 `BunResponse.render`, and bun-nest's adapter has `engine`, `setViewEngine`,
 `setBaseViewsDir`, `setLocal` and `set` on Express's semantics. **bun-common's
 own adapter and router do not have a `views` option yet**: that follow-up is
@@ -128,7 +128,7 @@ it every time.
 
 | # | Decision | Why |
 |---|---|---|
-| D1 | **The engine is Express's contract, `fn(path, options, callback)`, and nothing more for the string path.** [C] | It is what PR #320 built `res.render`, `@Render` and `setViewEngine` on (`packages/bun-common/lib/views.ts:35`, `ViewEngine`). The same function also works on real Express on Bun [M, §12.6, §12.9]. §4.1 |
+| D1 | **The engine is Express's contract, `fn(path, options, callback)`, and nothing more for the string path.** [C] | It is what PR #320 built `res.render`, `@Render` and `setViewEngine` on (`packages/common/lib/views.ts:35`, `ViewEngine`). The same function also works on real Express on Bun [M, §12.6, §12.9]. §4.1 |
 | D2 | **React's default mode is "buffered": `renderToReadableStream` + `allReady`, collected to a string.** `"string"` and `"stream"` are opt-in, per engine or per view. | `renderToString` sends Suspense fallbacks and drops async component data [M, §12.2]. Buffered supports every React 19 server feature and still lets an error become a 500 before anything is sent. It costs about 1.9 ms more per render on the mid-size page (3.7 ms against 1.8 ms at the median) [M, §12.1]. §5.2 |
 | D3 | **Streaming is an optional capability on the engine function**, used by `res.render` only when no callback is passed and the view streams. [C] | Express's callback takes a string, so streaming cannot go through it. A capability keeps the contract intact: an engine without one (EJS, Pug) behaves exactly as Express. §4.7.1 |
 | D4 | **Views are imported by path.** Bun loads `.tsx`/`.jsx` natively; an adapter whose files Bun cannot load registers its compile step with `Bun.plugin`. In development a watcher drops the changed files' modules from `require.cache`; production caches them. | Query-string busting reloads only the entry module and leaks ~10 MB per 300 reloads; deleting `require.cache` entries reloads the graph with no measurable growth [M, §12.5]. §4.2 |
@@ -177,7 +177,7 @@ what each PR proves.
 
 Since PR #320 (`b7e20891`):
 
-- **`BunViews`** [S, `packages/bun-common/lib/views.ts:202`] is Express's
+- **`BunViews`** [S, `packages/common/lib/views.ts:202`] is Express's
   view system: `root` (the `views` setting, a string or an array, default
   `./views`), `defaultEngine` (`view engine`), `cache` (`view cache`, on
   under `NODE_ENV=production`), `engines` by extension, `locals`
@@ -192,14 +192,14 @@ Since PR #320 (`b7e20891`):
   question about Express's `require("tsx")`.
 - **`BunResponse.render(view, locals?, callback?)`** renders through the
   `views` the response was constructed with, or a default `BunViews`
-  [S, `packages/bun-common/lib/BunResponse.ts:2447-2480`, option at `:1040`].
+  [S, `packages/common/lib/BunResponse.ts:2447-2480`, option at `:1040`].
   Without a callback the HTML is sent as `text/html; charset=utf-8` and an
   error goes to `next(err)`, or a 500 with no pipeline.
 - `BunViews`, `ViewEngine`, `RenderCallback` and `RenderLocals` are exported
   from the root [S, `lib/index.ts:352-355`].
 - **bun-common's own `BunHttpAdapter.render(response, view, options)` still
   sends the file at `view`** (`Bun.file(view)`) [S,
-  `packages/bun-common/lib/BunHttpAdapter.ts:1342-1346`], and neither it nor
+  `packages/common/lib/BunHttpAdapter.ts:1342-1346`], and neither it nor
   `BunRouter` takes a `views` option. PR-C2 (in progress) adds one. Until it
   lands, a bun-common application constructs a `BunViews` and hands it to its
   responses, or renders through the engine function directly.
@@ -215,7 +215,7 @@ Since PR #320 (`b7e20891`):
 ### 2.2 bun-nest: `@Render` on Express's semantics
 
 Since PR #320, bun-nest's adapter has a `views: BunViews`
-[S, `packages/bun-nest/lib/BunHttpAdapter.ts:197`], `render(response, view,
+[S, `packages/nest/lib/BunHttpAdapter.ts:197`], `render(response, view,
 options)` calls `response.render(view, options)` (`:1253-1259`), and
 `setViewEngine` (`:3189`), `setBaseViewsDir` (`:3199`), `engine` (`:3208`),
 `setLocal` and `set` (the view settings only) set it, as
@@ -1125,8 +1125,8 @@ plan only says what views need from it:
 
 #### 4.9.3 A regression guard [D]
 
-`packages/bun-views/bench/`, a separate unpublished package like
-`packages/bun-jobs/bench/` (its comparators, Express and Node, stay out of
+`packages/views/bench/`, a separate unpublished package like
+`packages/jobs/bench/` (its comparators, Express and Node, stay out of
 the published tree), with `--compare` and `--save-baseline` as CLAUDE.md's
 "Benchmark regression guard" describes:
 
@@ -1612,7 +1612,7 @@ at all is §14 Q17.
 
 ### 9.1 One package, a subpath per framework [D]
 
-**`packages/bun-views`, published as `@kingsleyweb/bun-views`.** Considered:
+**`packages/views`, published as `@kingsleyweb/bun-views`.** Considered:
 
 | | One package, subpaths (chosen) | A package per framework (`bun-react-views`, `bun-vue-views`, …) | A bun-common subpath |
 |---|---|---|---|
@@ -1819,7 +1819,7 @@ it [I]. The README says so.
 ### 11.2 Examples (the examples agent)
 
 Self-asserting, as the repo's examples are, in a new `examples/bun-views/`
-and in `examples/bun-nest/`:
+and in `examples/nest/`:
 
 1. `01-quick-start`: `createViews` with React, a view, `res.render`; asserts
    the HTML.
@@ -1833,7 +1833,7 @@ and in `examples/bun-nest/`:
    `examples/bun-jobs-ui`'s runner does); asserts the click.
 6. `06-errors`: a render error answered by an error handler; traversal
    refused.
-7. `examples/bun-nest/…/views.ts`: `BunViewsModule`, `@Render`,
+7. `examples/nest/…/views.ts`: `BunViewsModule`, `@Render`,
    `@RenderComponent`, a filter rendering a 404 page.
 8. One example per later adapter (`07-vue`, `08-svelte`, …), with its PR.
 
@@ -2202,7 +2202,7 @@ reported to the examples agent before merging.
 | **PR-C** | PR-C | (#320) bun-common's `BunViews`, `res.render`; bun-nest's `@Render`, `engine`, `setViewEngine`, `setBaseViewsDir`, `setLocal`, `set` | — | **merged** | — |
 | **PR-C2** | — | (in progress, `fix/bun-common-express-parity`) bun-common's adapter and router: a `views` option and `engine()` | PR-C | in flight | — |
 | **PR-1** | PR-1 | the `renderToStream` capability in `res.render`; `escapeHtml`, `jsonForScript`, `createNonce` in `native.ts` (replacing bun-common's two private copies) | PR-C | ~1.5 d | yes |
-| **PR-2** | PR-2, core half | `packages/bun-views`: the adapter interface, `createViews`, `engine()`, `install()`, loading with `Bun.plugin` registration, props, the shell and title, errors and logging, the deadline, path containment, `preload`, the `NODE_ENV` warning, the registry types, `PropsOf`, `bun-views types`; the conformance kit (`./testing`) and a fake fragment adapter; dts recipe, consumer check | PR-C (PR-1 for streams) | ~3.5 d | yes |
+| **PR-2** | PR-2, core half | `packages/views`: the adapter interface, `createViews`, `engine()`, `install()`, loading with `Bun.plugin` registration, props, the shell and title, errors and logging, the deadline, path containment, `preload`, the `NODE_ENV` warning, the registry types, `PropsOf`, `bun-views types`; the conformance kit (`./testing`) and a fake fragment adapter; dts recipe, consumer check | PR-C (PR-1 for streams) | ~3.5 d | yes |
 | **PR-3** | PR-2, React half | `./react`: modes, document and layouts, React's `onError`, its props resolver; the kit against it | PR-2 | ~2.5 d | no |
 | **PR-4** | PR-3 | development reload: watcher, `require.cache` invalidation, compile-step files, `liveReload` over SSE | PR-2 | ~1.5 d | no |
 | **PR-5** | PR-4 | hydration: virtual client entries, `Bun.build` once per process and `bun-views build`, the asset router, CSP and SRI, props transport and checks, React's entry and `./react/client`, the Chrome e2e and a bundle budget | PR-3, PR-1 | ~5 d | no |
@@ -2236,7 +2236,7 @@ Every new public name. None is built.
 
 | Name | Kind | Where | Why this name |
 |---|---|---|---|
-| `@kingsleyweb/bun-views` | package | `packages/bun-views` | the family's `bun-` prefix; plural, as it renders views of any kind (the user said "bun-view"; §14 Q1) |
+| `@kingsleyweb/bun-views` | package | `packages/views` | the family's `bun-` prefix; plural, as it renders views of any kind (the user said "bun-view"; §14 Q1) |
 | `@kingsleyweb/bun-views/react`, `/vue`, `/svelte`, `/preact`, `/solid` | subpaths | the adapters | the framework's own name |
 | `@kingsleyweb/bun-views/react/client` | subpath | React's hydration runtime (browser entry) | as `./client` in the React plan |
 | `@kingsleyweb/bun-views/testing` | subpath | the adapter conformance kit | as bun-jobs' provider kit |

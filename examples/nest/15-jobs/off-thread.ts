@@ -4,7 +4,7 @@
  * injection.
  *
  * ```bash
- * cd examples/bun-nest && bun 15-jobs/off-thread.ts
+ * cd examples/nest && bun 15-jobs/off-thread.ts
  * ```
  *
  * A `@Process` method runs in the application's process, and any other

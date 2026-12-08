@@ -1,6 +1,6 @@
 # `@kingsleyweb/bun-jobs` examples
 
-Runnable examples for [`@kingsleyweb/bun-jobs`](../../packages/bun-jobs):
+Runnable examples for [`@kingsleyweb/bun-jobs`](../../packages/jobs):
 background work for Bun — a **queue** for many small jobs across processes and
 services, and a **runner** for one file on a schedule or on demand — over
 memory, file, SQLite, Postgres, MySQL, MariaDB, MongoDB and Redis.
@@ -9,7 +9,7 @@ Each file is a script. Its opening comment says what it shows and how to run
 it; its output narrates what happened, with timings.
 
 ```bash
-cd examples/bun-jobs
+cd examples/jobs
 bun 01-quick-start/index.ts        # start here
 bun run-all.ts                     # every example; prints ok / skip / FAIL
 bun run-all.ts 05 06               # only folders 05-* and 06-*
@@ -208,8 +208,8 @@ of every option on whichever backend `EXAMPLE_DRIVER` names.
 The examples are a project of their own, held to the same bar as the packages:
 
 ```bash
-bun scripts/typecheck.ts        # from the repo root — includes examples/bun-jobs
-cd examples/bun-jobs
+bun scripts/typecheck.ts        # from the repo root — includes examples/jobs
+cd examples/jobs
 bun run lint                    # the package's lint rules, minus no-console
 bun run format:check            # bun fmt --check
 bun run-all.ts                  # run them all

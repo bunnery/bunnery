@@ -6,7 +6,7 @@
  * mutation invalidates its own queries). Each step is asserted.
  *
  * ```bash
- * bun 12-typed-client/invalidates.ts   # from examples/bun-nest
+ * bun 12-typed-client/invalidates.ts   # from examples/nest
  * ```
  *
  * - **Mount `liveInvalidation()` first**, on the adapter's instance, before

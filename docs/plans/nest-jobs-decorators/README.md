@@ -7,7 +7,7 @@ bun-jobs' `beforeExit` hook, #736), PR-n8 #738, PR-n9 #742, PR-n10 #747. Follow-
 after them: the `runJob` and `drainJobs` lookup (#745), the health indicator's parked,
 ended and default-queues fixes (#746), `JOB_FORBIDDEN` (#748), and bun-jobs' error codes
 `REPEAT_EXHAUSTED` and `NO_SUMMON_POLICY` (#732). The examples are
-`examples/bun-nest/15-jobs/` (#725, #749). PR-n1 to PR-n9 shipped in 3.0.0-rc.2; the
+`examples/nest/15-jobs/` (#725, #749). PR-n1 to PR-n9 shipped in 3.0.0-rc.2; the
 follow-ups and the playground are on `develop` for the next release. The playground is
 `playground/nest-jobs.ts`, an entry of its own beside `nest-gateway.ts`, since `index.ts`
 stays Nest-free; it is checked through `fetch` (`playground/nest-jobs-smoke.ts`), and the
@@ -184,19 +184,19 @@ worker (§2.2).
 
 | # | Decision | Why |
 |---|---|---|
-| D1 | **One worker per queue, dispatching on `job.name` to the `@Process(name)` methods of the `@Processor` classes on that queue.** No method-level workers. | A bun-jobs worker claims **every** job on its queue, whatever its name: `BunQueueWorkerOptions` has no name filter (`packages/bun-jobs/lib/queue/types.ts:1119-1422`; its `name` only names the worker, `:1182`) [S]. `BunJobs.start()` fails a name it has no handler for with a retryable `ConfigError` (`packages/bun-jobs/lib/BunJobs.ts:1478-1487`) [S]. So one worker per method would claim the other methods' jobs and fail them. `@nestjs/bull` had a worker per method, and `@nestjs/bullmq` dropped that because "it caused confusion" [V, PA §2]. §5.1 |
+| D1 | **One worker per queue, dispatching on `job.name` to the `@Process(name)` methods of the `@Processor` classes on that queue.** No method-level workers. | A bun-jobs worker claims **every** job on its queue, whatever its name: `BunQueueWorkerOptions` has no name filter (`packages/jobs/lib/queue/types.ts:1119-1422`; its `name` only names the worker, `:1182`) [S]. `BunJobs.start()` fails a name it has no handler for with a retryable `ConfigError` (`packages/jobs/lib/BunJobs.ts:1478-1487`) [S]. So one worker per method would claim the other methods' jobs and fail them. `@nestjs/bull` had a worker per method, and `@nestjs/bullmq` dropped that because "it caused confusion" [V, PA §2]. §5.1 |
 | D2 | **Handlers run through ECC under the context type `"bun-jobs"`**, with parameters stored under Nest's own `ROUTE_ARGS_METADATA`. | It is the seam Nest's maintainer points library authors to (nestjs/nest#9017) [V, PA §9]. Its `create()` signature is the same in 11.2.7 and 12.2.0, and it is still a root export of `@nestjs/core` on 12.2.0 (`node_modules/@nestjs/core/helpers/index.d.ts:2`) [S]. Using Nest's own metadata key is what lets a user's `createParamDecorator` work on a job, measured on both majors [M]. §7.1 |
 | D3 | **Workers start in `onApplicationBootstrap`.** Each processor's worker drains **in its own instance's `onModuleDestroy`**, with a fallback drain in the jobs module. | `onApplicationBootstrap` comes after every `onModuleInit`, so connections opened there are ready. bullmq starts workers inside `onModuleInit` [V, PA §1]. Of eight measured drain points, only the per-instance one let a job in flight finish against a service in an imported or global module, on Nest 11 and on 12 [M, `results-lifecycle.txt`, `rerun-2026-11-08/lifecycle-*.txt`]. On Nest 12 it also covers a service in the processor's own module, because 12 runs a module's hooks in dependency order. §6.3 |
 | D4 | **Global enhancers apply to jobs, as Nest applies them to microservices and GraphQL.** The docs give the `getType()` idiom. | ECC copies `APP_GUARD` and `useGlobal*` when a handler is built, and nothing public can exclude them [V, PA §7]; measured on both majors [M]. Fighting it would need Nest internals. bun-nest's own global enhancers already pass a non-HTTP context through (§2.3). §7.6 |
 | D5 | **A guard's denial ends the job, with no retry**, as a `JobForbiddenError` that bun-jobs treats as unrecoverable. It can be configured per processor (Q4). | Measured, a denial is ECC's `ForbiddenException`, which bun-jobs retried until its attempts ran out [M]. A retry asks the same guard the same question. §7.5 |
 | D6 | **A filter that returns a value completes the job with that value.** That is Nest's semantics, and it is documented loudly. A shipped `UnrecoverableOn(...)` filter covers the common mapping. | Measured [M]. Changing it would mean replacing Nest's exception proxy. §7.5 |
 | D7 | **Request-scoped processors use only public API**: `ContextIdFactory.getByRequest(job)`, `registerRequestByContextId` and `moduleRef.resolve`, as `@nestjs/cqrs` does. `REQUEST` is the job. | bullmq does this through Nest's internal `Injector` [V, PA §1]. The public route measured about 35 to 80 µs per job extra [M], and a durable strategy sees the `Job` on both majors [M, `rerun-2026-11-08/refresh-*.txt`]. §5.5 |
-| D8 | **DI processors run in-process only.** Off-thread work stays a processor **file**, with a helper that builds a Nest context inside it. The per-attempt cost is stated: about 115 to 130 ms on top of bun-jobs' own ~135 ms. | A function cannot cross to another thread or process (`packages/bun-jobs/lib/queue/workerTarget.ts:545-550`) [S]. bun-jobs starts a fresh thread or process per attempt, so the whole Nest bootstrap is paid every time [M, `results-boot-cost.txt`, not re-run]. §5.4 |
-| D9 | **`@Cron` and `@Every` are bun-jobs repeat jobs: once per occurrence across every replica.** They coexist with `@nestjs/schedule` and do not replace it. | A repeat occurrence's id comes from the series key and its due time (`packages/bun-jobs/lib/queue/repeat.ts:20-32`), so several producers schedule it once [S]. #693 made advancing a series atomic (`updateRepeat`) without changing that. `@nestjs/schedule` runs a timer in every replica [V, PA §3]. §8 |
+| D8 | **DI processors run in-process only.** Off-thread work stays a processor **file**, with a helper that builds a Nest context inside it. The per-attempt cost is stated: about 115 to 130 ms on top of bun-jobs' own ~135 ms. | A function cannot cross to another thread or process (`packages/jobs/lib/queue/workerTarget.ts:545-550`) [S]. bun-jobs starts a fresh thread or process per attempt, so the whole Nest bootstrap is paid every time [M, `results-boot-cost.txt`, not re-run]. §5.4 |
+| D9 | **`@Cron` and `@Every` are bun-jobs repeat jobs: once per occurrence across every replica.** They coexist with `@nestjs/schedule` and do not replace it. | A repeat occurrence's id comes from the series key and its due time (`packages/jobs/lib/queue/repeat.ts:20-32`), so several producers schedule it once [S]. #693 made advancing a series atomic (`updateRepeat`) without changing that. `@nestjs/schedule` runs a timer in every replica [V, PA §3]. §8 |
 | D10 | **Typed queues use a named abstract class token**: `@QueueToken("emails") export abstract class EmailsQueue extends BunQueue<Email, string, "welcome"> {}`. | It is the injection token and the type at once: a wrong payload or name is a compile error. A factory returning an anonymous class fails declaration emit with `TS4094` [M, `results-types.txt`; re-run, `rerun-2026-11-08/types.txt`: now 64 of them]. §10 |
-| D11 | **Everything ships on the existing `./jobs` subpath.** New subpaths only where a new optional peer starts: `./jobs/terminus` (`@nestjs/terminus`). Plus `./jobs/testing`, so test helpers stay out of the production import graph. **No `./jobs-ui`** (Q17). | `./jobs` already depends on bun-jobs alone, and `consumer-check.json`'s `peers`, the per-peer-set consumers (#666) and the barrel-isolation test already guard it (`packages/bun-nest/consumer-check.json:113-134`, `scripts/consumer-check.ts:45-52`, `packages/bun-nest/__tests__/jobsApiBarrelIsolation.nest.test.ts`) [S]. The UI has no Nest module by the repo's own documented choice (`examples/bun-nest/06-jobs-ui/mount.ts:11-12`) [S]. §3.5, §9.5 |
+| D11 | **Everything ships on the existing `./jobs` subpath.** New subpaths only where a new optional peer starts: `./jobs/terminus` (`@nestjs/terminus`). Plus `./jobs/testing`, so test helpers stay out of the production import graph. **No `./jobs-ui`** (Q17). | `./jobs` already depends on bun-jobs alone, and `consumer-check.json`'s `peers`, the per-peer-set consumers (#666) and the barrel-isolation test already guard it (`packages/nest/consumer-check.json:113-134`, `scripts/consumer-check.ts:45-52`, `packages/nest/__tests__/jobsApiBarrelIsolation.nest.test.ts`) [S]. The UI has no Nest module by the repo's own documented choice (`examples/nest/06-jobs-ui/mount.ts:11-12`) [S]. §3.5, §9.5 |
 | D12 | **`BunJobsApiModule` is unchanged, and its `jobs` option becomes optional when `BunJobsModule` is imported.** Its `authorize`, and the jobs UI's, can be built from Nest guards with `guardsAuthorize(...)`. | That is additive. A guard decided `authorize` using only Nest's public `ExecutionContext` interface, on both majors [M, `results-authorize.txt`, `rerun-2026-11-08/authorize-*.txt`]. §9.4 |
-| D13 | **Validation is bun-validate V6's** (`StandardSchemaPipe`, `SchemaDto` with `StandardValidationPipe`), and **`@JobData()` is recorded as Nest's BODY parameter type**, as microservices' `@Payload()` is. A validation failure ends the job with no retry (Q18). | V6 is merged and already tested under ECC as `"bun-jobs"` (`packages/bun-nest/__tests__/validationExternalContext.nest.test.ts`) [S]. Nest tells pipes `"body"` only for BODY; `StandardValidationPipe`, Nest's `ValidationPipe` and Nest 12's `StandardSchemaValidationPipe` all skip a `"custom"` parameter, measured [M, `rerun-2026-11-08/refresh-*.txt`]. `RpcParamtype.PAYLOAD` is 3 for the same reason (`node_modules/@nestjs/microservices/enums/rpc-paramtype.enum.js:3`) [S]. Q19. §7.3, §7.4 |
+| D13 | **Validation is bun-validate V6's** (`StandardSchemaPipe`, `SchemaDto` with `StandardValidationPipe`), and **`@JobData()` is recorded as Nest's BODY parameter type**, as microservices' `@Payload()` is. A validation failure ends the job with no retry (Q18). | V6 is merged and already tested under ECC as `"bun-jobs"` (`packages/nest/__tests__/validationExternalContext.nest.test.ts`) [S]. Nest tells pipes `"body"` only for BODY; `StandardValidationPipe`, Nest's `ValidationPipe` and Nest 12's `StandardSchemaValidationPipe` all skip a `"custom"` parameter, measured [M, `rerun-2026-11-08/refresh-*.txt`]. `RpcParamtype.PAYLOAD` is 3 for the same reason (`node_modules/@nestjs/microservices/enums/rpc-paramtype.enum.js:3`) [S]. Q19. §7.3, §7.4 |
 | D14 | **The module's own code follows bun-nest's current conventions**: `Module`, `Injectable` and `Inject` applied by call with explicit tokens, a hand-written `forRoot`/`forRootAsync` (Q13), boot checks collected into one bun-common `ConfigError`. | oven-sh/bun#28605 (R3) is still open and still reproduces on `1.4.4-canary.1+11c367163` [M, `rerun-2026-11-08/decorator-config.txt`]; every bun-nest module since `bbe1120` is written this way (§2.3) [S]. |
 
 ### 1.3 What it costs
@@ -227,20 +227,20 @@ for any of it. The bun-common helper this plan once asked for,
 
 `@kingsleyweb/bun-nest/jobs` exports `BunJobsApiModule` (`forRoot`,
 `forRootAsync`), `InjectJobsApi`, and the tokens `BUN_JOBS_API` and
-`BUN_JOBS_API_OPTIONS` (`packages/bun-nest/lib/jobs/index.ts:28-34`), and
+`BUN_JOBS_API_OPTIONS` (`packages/nest/lib/jobs/index.ts:28-34`), and
 re-exports the types `JobsApi`, `JobsApiAction`, `JobsApiAuthorize` and
 `JobsApiConfig` from bun-jobs (`:42-47`) [S]. (The first version of this plan
 cited `:220-239`; the file has 47 lines.) The tokens are plain `Symbol(...)`
 (`lib/jobs/tokens.ts:10`, `:13`) [S]. The module does not build a `BunJobs`:
 the app passes one, typically by injecting a `BunJobs` that the app provides
-itself (`packages/bun-nest/README.md:2582`, "The jobs API module") [S].
+itself (`packages/nest/README.md:2582`, "The jobs API module") [S].
 `forRootAsync` takes `useFactory` only (`BunJobsApiModule.ts:57-67`), and
 neither form sets `global` (`:136-162`) [S]. Its lifecycle hooks, unchanged
 since `bbe1120`:
 
 | Hook | What it does | Source |
 |---|---|---|
-| `onModuleInit` | mounts the router | `packages/bun-nest/lib/jobs/BunJobsApiModule.ts:165-167` [S] |
+| `onModuleInit` | mounts the router | `packages/nest/lib/jobs/BunJobsApiModule.ts:165-167` [S] |
 | `onApplicationBootstrap` | attaches the socket | `:171-181` [S] |
 | `beforeApplicationShutdown` | closes the API, while the transport is still up | `:184-186` [S] |
 | `onApplicationShutdown` | closes it again, harmlessly, for a host that skipped the earlier hook | `:189-191` [S] |
@@ -258,11 +258,11 @@ in its header comment (`:18-44`). Two details matter here:
 Packaging is the precedent this plan follows:
 
 - bun-jobs is an **optional peer**, as is bun-cache since the `./cache` entry
-  (`packages/bun-nest/package.json:106-136`) [S]. Nest is
+  (`packages/nest/package.json:106-136`) [S]. Nest is
   `^11.1.20 || ^12.0.0` (`:109-112`) [S].
 - Only the `./jobs` and `./lib/jobs` entries reach bun-jobs [S].
 - `consumer-check.json` marks those entries `"peers": ["@kingsleyweb/bun-jobs"]`
-  (`packages/bun-nest/consumer-check.json:113-134`) [S].
+  (`packages/nest/consumer-check.json:113-134`) [S].
 - **Since #666, the consumer check installs one consumer per distinct peer
   set** (`scripts/consumer-check.ts:45-52`, `planConsumers` `:562-585`) [S].
   An entry is checked with exactly the optional peers it lists and none of
@@ -270,7 +270,7 @@ Packaging is the precedent this plan follows:
   silently needs a second peer fails.
 - The build's `checkPeerScopes` fails if any entry can reach a declaration
   that imports an optional peer it does not list
-  (`packages/bun-nest/scripts/build-declarations.ts:273-341`) [S].
+  (`packages/nest/scripts/build-declarations.ts:273-341`) [S].
 - `jobsApiBarrelIsolation.nest.test.ts` proves at runtime that the barrel
   loads without bun-jobs and without bun-cache, and that each subpath fails
   naming its own missing peer [S].
@@ -282,9 +282,9 @@ V6 test (§2.3) [S].
 
 ### 2.2 bun-jobs' public surface, and where each part lands
 
-`packages/bun-jobs/lib/index.ts` (1,021 lines; 998 at `bbe1120`) and the
+`packages/jobs/lib/index.ts` (1,021 lines; 998 at `bbe1120`) and the
 package README (9,027 lines; 7,939) were read again for this inventory [S].
-Paths are under `packages/bun-jobs/` unless they say otherwise. Every
+Paths are under `packages/jobs/` unless they say otherwise. Every
 user-facing feature is listed below with the Nest surface this plan gives
 it, or the reason it needs none. The subpath exports are unchanged since
 `bbe1120`, and bun-jobs still depends on bun-common alone [S].
@@ -308,11 +308,11 @@ it, or the reason it needs none. The subpath exports are unchanged since
 | Summoning (`summon` policies, groups, **shared units** (new), `runSummoned`, `summonedFromArgs`) | `lib/summon/types.ts:220`, `:482`; `lib/summon/groups.ts:33`; `lib/summon/group.ts`; `lib/summon/worker.ts:1686-1707`; `lib/summon/args.ts:239` | module option; `registerQueue({ summon })`; `runSummonedApplication()` | 9.1 |
 | Remote executors (`createRemoteExecutor`) and the planned gateway (still not built: GW's PR-g2 is "Not started") | `lib/remote/index.ts:29`; `docs/plans/worker-runtimes/worker-gateway-and-isolation.md:60` | `@RemoteHandler(name)` with `BunRemoteExecutorModule`; the gateway module is GW's PR-g2 | 9.2 |
 | Management API (`createJobsApi`, `authorize`, live-events socket). **New:** a closed `ApiErrorCode` and per-operation `x-bun-errors` (#648); origin and CSRF checks that follow the app's `trustProxy` (#691); OpenAPI, AsyncAPI and docs endpoints | `lib/api/createJobsApi.ts:210`; `lib/api/config.ts:77-156`, `:543`, `:578-598`; `lib/api/contract/types.ts:94`; `lib/api/contract/constants.ts:1105-1178`; `lib/api/spec/openapi.ts:244` | `BunJobsApiModule`, unchanged; `guardsAuthorize()` | 9.4 |
-| The typed client (new): bun-ui's jobs screens call the API through `createClient` over a route map generated from `createJobsApi().openapi()` | `packages/bun-ui/app/jobs/api/typed.ts:49`; `packages/bun-ui/scripts/jobs/routes-openapi.ts:26-55` | none: it is the UI's, and works against the API whichever module mounts it | 9.4 |
-| The jobs UI (`jobsUi()`, now `@kingsleyweb/bun-ui/jobs`) | `packages/bun-ui/lib/jobs/jobsUi.ts:707` | **none**: the documented `adapter.use()` recipe; `guardsAuthorize()` for its `authorize` (Q17) | 9.5 |
+| The typed client (new): bun-ui's jobs screens call the API through `createClient` over a route map generated from `createJobsApi().openapi()` | `packages/ui/app/jobs/api/typed.ts:49`; `packages/ui/scripts/jobs/routes-openapi.ts:26-55` | none: it is the UI's, and works against the API whichever module mounts it | 9.4 |
+| The jobs UI (`jobsUi()`, now `@kingsleyweb/bun-ui/jobs`) | `packages/ui/lib/jobs/jobsUi.ts:707` | **none**: the documented `adapter.use()` recipe; `guardsAuthorize()` for its `authorize` (Q17) | 9.5 |
 | Analytics and the `metrics` option | `lib/drivers/metrics.ts:910`; `lib/api/routes/analytics.ts:1204` | a module option only | 9.7 |
 | Worker and runner control from another process (`jobs.workers.controller`, `jobs.runners.controller`) | `lib/BunJobs.ts:383-389`; `lib/queue/WorkerController.ts:609` | none: methods on the injected context | 9.10 |
-| Logging (`LoggerLike`) | `packages/bun-common/lib/logging.ts:1027` (`resolveLogger`); `lib/BunJobs.ts:108` | defaults to a Nest `Logger`, detected by bun-common's `resolveLogger` | 3.4 |
+| Logging (`LoggerLike`) | `packages/common/lib/logging.ts:1027` (`resolveLogger`); `lib/BunJobs.ts:108` | defaults to a Nest `Logger`, detected by bun-common's `resolveLogger` | 3.4 |
 | Errors (`JobsError` family, `UnrecoverableJobError`, **new** `JobDataValidationError`, `JobsClosedError`; bun-jobs' own `ConfigError`) | `lib/shared/errors.ts:34`, `:143`, `:168`, `:437`, `:478` | `UnrecoverableOn(...)` filter; `JobForbiddenError` | 7.5 |
 | Drivers, driver configs, schema sync | `lib/drivers/driver.ts:101` (`ping`), `:116` (`syncSchema`); `lib/drivers/create-driver.ts:23` | module options (`driver`, `syncSchema` inside the config) | 3.2 |
 | Dates in words (`dateParser`) | `lib/shared/humanTime.ts:396`; `lib/BunJobs.ts:125` | a module option | 3.2 |
@@ -325,18 +325,18 @@ work from this plan or sets a convention the new module should follow.
 
 | What | Where [S] | What it means here |
 |---|---|---|
-| **bun-validate V6**: `StandardSchemaPipe`, `SchemaDto` + global `StandardValidationPipe`, `StandardValidationException` (a `BadRequestException` with `{ target, message, path }` issues), `ValidationExceptionFilter`, `StandardValidationModule`, all at bun-nest's root | `packages/bun-nest/lib/validation.ts:313`, `:396`, `:452-488`, `:217-240`, `:682`, `:856`; plan `docs/plans/bun-validate/README.md:1808-1817` | §7.4 uses them as they are. Its header names "a job handler built with Nest's `ExternalContextCreator`" (`:6-7`), and `__tests__/validationExternalContext.nest.test.ts` runs both pipes under ECC as `"bun-jobs"`, with a `@JobData` recorded as BODY (`:25-50`, `:88-145`). `StandardValidationPipe` skips `"custom"` parameters (`:476`). `ValidationExceptionFilter` rethrows for any context type but `http`, `ws` and `rpc` (`:738-740`), so a global one leaves job errors alone |
-| `validateStandard(schema, value, target, …)`, the single-value helper this plan asked bun-common for | `packages/bun-contract/lib/issues.ts:382`, exported from bun-common's root (`packages/bun-common/lib/index.ts:525`) | the ask is withdrawn: it exists |
-| `BunThrottlerModule`, `@Throttle`, `@SkipThrottle`, `BunThrottlerGuard` (#656, #673) | `packages/bun-nest/lib/throttler/module.ts:225`; `guard.ts:254` | **the pattern for `BunJobsModule`**: a hand-written `forRoot` and `forRootAsync` with `useFactory`, `useClass` and `useExisting` (`module.ts:232-279`); options token `Symbol.for(...)` "so two copies of the package agree" (`:24-30`); a boot check in `onApplicationBootstrap` that collects every problem into one bun-common `ConfigError` (`:79-157`); Nest metadata keys read by value, not by deep import (`module.ts:33-35`). Its guard returns `true` for a non-HTTP context (`guard.ts:278`), so `globalGuard: true` never touches a job |
-| `./cache`: `BunCacheModule`, `@InjectCache`, `@Cacheable`/`@CachePut`/`@CacheEvict` | `packages/bun-nest/lib/cache/BunCacheModule.ts:164`; `registry.ts:62` | the second optional-peer subpath beside `./jobs`; discovery through an injected `DiscoveryService` with `DiscoveryModule` imported (`registry.ts:153`, `:186`), which is what §5.2's explorer does too. Its interceptor passes non-HTTP contexts through (`interceptor.ts:346`) |
-| `@Invalidates`, `@Describe`, `DevTypesModule` (typed-client N2–N4) | `packages/bun-nest/lib/invalidates.ts:155`; `devTypesModule.ts:233` | `@Invalidates`' interceptor skips non-HTTP contexts (`invalidates.ts:77`). The typed-client plan withdrew its `LiveModule` in favour of `app.use(...)` (`docs/plans/typed-client/nest-typed-routes.md:45`), the same choice as the jobs UI's (Q17) |
-| **Decorators applied by call** | `packages/bun-nest/lib/throttler/guard.ts:550-556`; `cache/BunCacheModule.ts:240-246`; `devTypesModule.ts:213-220` | every module since `bbe1120` writes `Injectable()(Class)`, `Inject(TOKEN)(Class, undefined, 0)` and `Module({...})(Class)`, citing oven-sh/bun#28605, so bun-nest's own classes work whatever the working directory's tsconfig says (R3, D14) |
-| `trustProxy` on both adapters | `packages/bun-common/lib/trustProxy.ts:40`; `packages/bun-nest/lib/BunHttpAdapter.ts:1211` | `guardsAuthorize`'s guards see `req.ip`, `req.protocol` and `req.hostname` as the app's `trustProxy` says, and so does the jobs API's origin check (#691) |
-| `throttle()` in bun-common | `packages/bun-common/lib/throttle.ts:1011` | nothing for jobs: a job has bun-jobs' own `rate` and `throttle` options |
-| `fetch({ remoteAddress })`, socket-free requests with a peer address | `packages/bun-common/lib/BunRouter.ts:642`; `packages/bun-nest/lib/BunHttpAdapter.ts:2125` | `./jobs/testing` and PR-n6's tests drive `guardsAuthorize` and IP-based guards without a socket (§9.9) |
-| `parseDuration` and `toDurationMs` | `packages/bun-common/lib/utils/duration.ts:76`, `:132` | what bun-jobs' `every` reads, so `@Every("5 minutes")` means what bun-jobs means |
-| Nest 12 support, and `beforeClose` on the adapter (503 during the shutdown hooks) | `docs/plans/nestjs-12-parity/README.md:20-28`; `packages/bun-nest/lib/BunHttpAdapter.ts:3395` | every PR here runs the 11.2.7 column, and its lifecycle tests assert per major (§6.3) |
-| bun-common's `ConfigError` and bun-jobs' own `ConfigError` are two classes | `packages/bun-common/lib/errors.ts:19`; `packages/bun-jobs/lib/shared/errors.ts:478` | the module's boot checks throw bun-common's, as bun-nest's other modules do; errors bun-jobs throws pass through as they are |
+| **bun-validate V6**: `StandardSchemaPipe`, `SchemaDto` + global `StandardValidationPipe`, `StandardValidationException` (a `BadRequestException` with `{ target, message, path }` issues), `ValidationExceptionFilter`, `StandardValidationModule`, all at bun-nest's root | `packages/nest/lib/validation.ts:313`, `:396`, `:452-488`, `:217-240`, `:682`, `:856`; plan `docs/plans/bun-validate/README.md:1808-1817` | §7.4 uses them as they are. Its header names "a job handler built with Nest's `ExternalContextCreator`" (`:6-7`), and `__tests__/validationExternalContext.nest.test.ts` runs both pipes under ECC as `"bun-jobs"`, with a `@JobData` recorded as BODY (`:25-50`, `:88-145`). `StandardValidationPipe` skips `"custom"` parameters (`:476`). `ValidationExceptionFilter` rethrows for any context type but `http`, `ws` and `rpc` (`:738-740`), so a global one leaves job errors alone |
+| `validateStandard(schema, value, target, …)`, the single-value helper this plan asked bun-common for | `packages/contract/lib/issues.ts:382`, exported from bun-common's root (`packages/common/lib/index.ts:525`) | the ask is withdrawn: it exists |
+| `BunThrottlerModule`, `@Throttle`, `@SkipThrottle`, `BunThrottlerGuard` (#656, #673) | `packages/nest/lib/throttler/module.ts:225`; `guard.ts:254` | **the pattern for `BunJobsModule`**: a hand-written `forRoot` and `forRootAsync` with `useFactory`, `useClass` and `useExisting` (`module.ts:232-279`); options token `Symbol.for(...)` "so two copies of the package agree" (`:24-30`); a boot check in `onApplicationBootstrap` that collects every problem into one bun-common `ConfigError` (`:79-157`); Nest metadata keys read by value, not by deep import (`module.ts:33-35`). Its guard returns `true` for a non-HTTP context (`guard.ts:278`), so `globalGuard: true` never touches a job |
+| `./cache`: `BunCacheModule`, `@InjectCache`, `@Cacheable`/`@CachePut`/`@CacheEvict` | `packages/nest/lib/cache/BunCacheModule.ts:164`; `registry.ts:62` | the second optional-peer subpath beside `./jobs`; discovery through an injected `DiscoveryService` with `DiscoveryModule` imported (`registry.ts:153`, `:186`), which is what §5.2's explorer does too. Its interceptor passes non-HTTP contexts through (`interceptor.ts:346`) |
+| `@Invalidates`, `@Describe`, `DevTypesModule` (typed-client N2–N4) | `packages/nest/lib/invalidates.ts:155`; `devTypesModule.ts:233` | `@Invalidates`' interceptor skips non-HTTP contexts (`invalidates.ts:77`). The typed-client plan withdrew its `LiveModule` in favour of `app.use(...)` (`docs/plans/typed-client/nest-typed-routes.md:45`), the same choice as the jobs UI's (Q17) |
+| **Decorators applied by call** | `packages/nest/lib/throttler/guard.ts:550-556`; `cache/BunCacheModule.ts:240-246`; `devTypesModule.ts:213-220` | every module since `bbe1120` writes `Injectable()(Class)`, `Inject(TOKEN)(Class, undefined, 0)` and `Module({...})(Class)`, citing oven-sh/bun#28605, so bun-nest's own classes work whatever the working directory's tsconfig says (R3, D14) |
+| `trustProxy` on both adapters | `packages/common/lib/trustProxy.ts:40`; `packages/nest/lib/BunHttpAdapter.ts:1211` | `guardsAuthorize`'s guards see `req.ip`, `req.protocol` and `req.hostname` as the app's `trustProxy` says, and so does the jobs API's origin check (#691) |
+| `throttle()` in bun-common | `packages/common/lib/throttle.ts:1011` | nothing for jobs: a job has bun-jobs' own `rate` and `throttle` options |
+| `fetch({ remoteAddress })`, socket-free requests with a peer address | `packages/common/lib/BunRouter.ts:642`; `packages/nest/lib/BunHttpAdapter.ts:2125` | `./jobs/testing` and PR-n6's tests drive `guardsAuthorize` and IP-based guards without a socket (§9.9) |
+| `parseDuration` and `toDurationMs` | `packages/common/lib/utils/duration.ts:76`, `:132` | what bun-jobs' `every` reads, so `@Every("5 minutes")` means what bun-jobs means |
+| Nest 12 support, and `beforeClose` on the adapter (503 during the shutdown hooks) | `docs/plans/nestjs-12-parity/README.md:20-28`; `packages/nest/lib/BunHttpAdapter.ts:3395` | every PR here runs the 11.2.7 column, and its lifecycle tests assert per major (§6.3) |
+| bun-common's `ConfigError` and bun-jobs' own `ConfigError` are two classes | `packages/common/lib/errors.ts:19`; `packages/jobs/lib/shared/errors.ts:478` | the module's boot checks throw bun-common's, as bun-nest's other modules do; errors bun-jobs throws pass through as they are |
 
 ### 2.4 Prior art, and what each piece teaches
 
@@ -412,7 +412,7 @@ export class EmailsModule {}
 - **Written by hand, the way `BunThrottlerModule` is** (Q13): `forRoot`, and
   `forRootAsync` with `useFactory` (+ `inject`, `imports`), `useClass` and
   `useExisting`, both built by one internal `moduleOf()` that returns the
-  `DynamicModule` (`packages/bun-nest/lib/throttler/module.ts:160-199`,
+  `DynamicModule` (`packages/nest/lib/throttler/module.ts:160-199`,
   `:232-279`) [S]. A `forRootAsync` with none of the three is a bun-common
   `ConfigError` (`:263-266`) [S].
   - The first version recommended `ConfigurableModuleBuilder`. It still
@@ -515,9 +515,9 @@ subpath, with bun-jobs-ui as a second optional peer. bun-jobs-ui no longer
 exists; its successor is `@kingsleyweb/bun-ui/jobs` (§2.2), which bun-nest
 does not depend on in any way today. The repo's documented position is that
 the UI has no Nest module, because it is a bun-common router that the
-adapter mounts like the API (`examples/bun-nest/06-jobs-ui/mount.ts:11-12`,
-`packages/bun-ui/__tests__/jobs/server/nest.nest.test.ts:2-3`,
-`packages/bun-nest/README.md:440-467`), and bun-ui's own plan schedules
+adapter mounts like the API (`examples/nest/06-jobs-ui/mount.ts:11-12`,
+`packages/ui/__tests__/jobs/server/nest.nest.test.ts:2-3`,
+`packages/nest/README.md:440-467`), and bun-ui's own plan schedules
 none (`docs/plans/bun-ui/README.md:542-548`) [S]. A module would reverse
 that, and add bun-ui as a third optional peer of bun-nest for a
 `jobsUi()` call and one `adapter.use()`. §9.5 keeps the recipe and adds
@@ -549,7 +549,7 @@ Each entry provides `getQueueToken(name, context)` as
 
 - **A queue's options apply on the first call that creates it.** A later
   call with different options is ignored, with one warning
-  (`packages/bun-jobs/lib/BunJobs.ts:644-676`, `:701-757`, `#warnIgnoredQueueOptions` `:762`) [S]. Two
+  (`packages/jobs/lib/BunJobs.ts:644-676`, `:701-757`, `#warnIgnoredQueueOptions` `:762`) [S]. Two
   feature modules registering `emails` with different options therefore
   get the first module's options and a bun-jobs warning. The module
   **adds a check**: when two `registerQueue` calls for one queue in one
@@ -702,7 +702,7 @@ rather than letting it half work.
 - **How it gets `DiscoveryService`.** The module imports `DiscoveryModule`
   and injects `DiscoveryService` and `ExternalContextCreator` by token, as the
   prototype does on both majors [M] and as bun-nest's cache registry does
-  (`packages/bun-nest/lib/cache/registry.ts:153`, `:186`) [S]. bun-nest has
+  (`packages/nest/lib/cache/registry.ts:153`, `:186`) [S]. bun-nest has
   two other discovery styles, and both are avoided: the throttler's boot
   check reads Nest's internal `container` through `Reflect.get`
   (`lib/throttler/module.ts:94`), and gateway docs build
@@ -713,7 +713,7 @@ rather than letting it half work.
   catch-alls, an off-thread `target`, an undecorated parameter, a bad cron)
   is listed in one bun-common `ConfigError`, rather than the first one alone.
 - **`useFactory` and `useValue` processors lose enhancer classes, on both
-  majors** [M, `packages/bun-nest/__tests__/jobsPipeline.nest.test.ts`; corrected
+  majors** [M, `packages/nest/__tests__/jobsPipeline.nest.test.ts`; corrected
   by PR-n3]. This first said the loss might happen on Nest 11 alone [I]; measured, it
   is wider. Nest finds a class given to `@UseGuards` and its kind by scanning
   `providers: [Class]`, and scans nothing for a custom provider, so on 11.2.7 and
@@ -757,7 +757,7 @@ that.
   - `id`, `key`, `name`, `service`;
   - the worker's job checks (bun-validate V5): `schema`, `dataValidation`
     and `resultValidation` (`WorkerValidationOptions`,
-    `packages/bun-jobs/lib/queue/jobSchema.ts:160`) [S]. One worker serves
+    `packages/jobs/lib/queue/jobSchema.ts:160`) [S]. One worker serves
     the whole queue (below), so its `schema` covers every name on it; a
     per-name check is a pipe (§7.4).
 
@@ -942,7 +942,7 @@ that.
 ### 5.6 What the handler receives [D]
 
 A handler with **no** parameter decorators is called as `(job, ctx)`: the
-bun-jobs `Job` and `ProcessorContext` (`packages/bun-jobs/lib/queue/types.ts:1002-1026`) [S].
+bun-jobs `Job` and `ProcessorContext` (`packages/jobs/lib/queue/types.ts:1002-1026`) [S].
 ECC passes the original arguments through when no parameter metadata exists
 (`helpers/external-context-creator.js:77-82`) [S, `node_modules/@nestjs/core`, 12.2.0].
 **Once any parameter is decorated, every parameter must be**: ECC fills only
@@ -988,8 +988,8 @@ bun-jobs has four event sources, and each gets a decorator:
 
 | Decorator | Source | Where it may sit | Hears |
 |---|---|---|---|
-| `@OnWorkerEvent(event)` | the class's queue's worker, which classes on one queue share (§5.3) | a `@Processor` class | this process's worker. Events: `ready`, `active`, `progress`, `completed`, `failed`, `retrying`, `dead`, `deadLettered`, `stalled`, `lockLost`, `drained`, `paused`, `resumed`, `closing`, `closed`, `error` (`packages/bun-jobs/lib/queue/types.ts:1667-1714`), and the `event:name` scoped form, such as `completed:welcome`, of the job events that have one (`JobScopedEvent`, `:1538-1551`, thirteen in all; a worker has seven of them, `active` … `deadLettered`, and a queue all thirteen; not `stalled`, `lockLost`, `drained` or the worker's own) [S]. The decorator's type refuses a scoped form of any other event |
-| `@OnQueueEvent(queue, event, { context? })` | the injected queue's emitter | any singleton provider | that queue's events. These are local, unless the queue was registered with `subscribe: true`, in which case other processes' published events are re-emitted (README "Queue options") [S]. Events: `added`, `completed`, `failed`, `dead`, `retried`, `debounced`, `throttled`, `repeatScheduled`, `summon`, `cleaned`, … (`packages/bun-jobs/lib/queue/types.ts:1579-1657`) [S] |
+| `@OnWorkerEvent(event)` | the class's queue's worker, which classes on one queue share (§5.3) | a `@Processor` class | this process's worker. Events: `ready`, `active`, `progress`, `completed`, `failed`, `retrying`, `dead`, `deadLettered`, `stalled`, `lockLost`, `drained`, `paused`, `resumed`, `closing`, `closed`, `error` (`packages/jobs/lib/queue/types.ts:1667-1714`), and the `event:name` scoped form, such as `completed:welcome`, of the job events that have one (`JobScopedEvent`, `:1538-1551`, thirteen in all; a worker has seven of them, `active` … `deadLettered`, and a queue all thirteen; not `stalled`, `lockLost`, `drained` or the worker's own) [S]. The decorator's type refuses a scoped form of any other event |
+| `@OnQueueEvent(queue, event, { context? })` | the injected queue's emitter | any singleton provider | that queue's events. These are local, unless the queue was registered with `subscribe: true`, in which case other processes' published events are re-emitted (README "Queue options") [S]. Events: `added`, `completed`, `failed`, `dead`, `retried`, `debounced`, `throttled`, `repeatScheduled`, `summon`, `cleaned`, … (`packages/jobs/lib/queue/types.ts:1579-1657`) [S] |
 | `@OnJobsEvent({ kind?, type?, target? })` | a `JobsNotifier` the module opens on first use | any singleton provider | **every process's** published events in the namespace: queue, runner and worker events (`control`, `state`, `config`) and summon events (README "Events and JobsNotifier") [S] |
 | `@OnRunnerEvent(id, event)` | a registered runner (§8.4) | any singleton provider | `started`, `finished`, `failed`, `timeout`, `killed`, `skipped`, `queued`, … (README "Handlers, messages and kills") [S] |
 
@@ -1004,7 +1004,7 @@ bun-jobs has four event sources, and each gets a decorator:
 - **Errors in listeners are caught and logged, never rethrown.** bun-jobs'
   `safeEmit` swallows a **synchronous** throw in silence, so that "a
   failing metrics listener must not fail the job it observed"
-  (`packages/bun-jobs/lib/shared/emitter.ts:166-179`) [S]. An `async` listener's rejection
+  (`packages/jobs/lib/shared/emitter.ts:166-179`) [S]. An `async` listener's rejection
   would escape as an unhandled rejection. The explorer therefore wraps each
   listener, awaiting it and logging any error at `error` with the class,
   method and event. That is the same default as `@nestjs/event-emitter`'s
@@ -1127,7 +1127,7 @@ So:
    `onModuleDestroy` may still enqueue a job, an "account closed" email
    for example. Then the context is closed, if the module built it (§3.2).
    After that, bun-jobs refuses a new queue or worker with
-   `JobsClosedError` (`packages/bun-jobs/lib/shared/errors.ts:437`) [S], so a
+   `JobsClosedError` (`packages/jobs/lib/shared/errors.ts:437`) [S], so a
    late `onApplicationShutdown` enqueue fails loudly rather than reopening
    a driver.
 4. **The caveat (F) is Nest 11's only**: there, a resource provider in the
@@ -1152,7 +1152,7 @@ signal aborted, and its lock left to lapse for the stalled sweep (README
 
 **The adapter's `beforeClose`.** bun-nest's `BunHttpAdapter` implements
 Nest 12's `beforeClose` and answers 503 while the shutdown hooks run
-(`packages/bun-nest/lib/BunHttpAdapter.ts:3395`; gap G7 in `docs/plans/nestjs-12-parity/README.md:716-717`, closed by PR-6b, #447) [S]. So an
+(`packages/nest/lib/BunHttpAdapter.ts:3395`; gap G7 in `docs/plans/nestjs-12-parity/README.md:716-717`, closed by PR-6b, #447) [S]. So an
 HTTP request that would enqueue a job during a drain gets a 503 rather than
 a job added to a closing process. Nothing here depends on it.
 
@@ -1288,8 +1288,8 @@ integration's own: what Nest tells a pipe a job's data is.
 
 | Layer | Where | Checks | On failure |
 |---|---|---|---|
-| **bun-jobs' job schemas** (bun-validate V5) | `registerQueue({ options: { schema } })` at enqueue; `@Processor(queue, { schema })` before the handler; `@DefineJob(name, { schema })` per defined name (`packages/bun-jobs/lib/queue/jobSchema.ts:131`, `:160`) [S] | every job on the queue (one worker serves it all, §5.3), in **every** process that adds or runs it, Nest or not | enqueue: `JobDataValidationError`, nothing written; processing: the attempt fails as `UnrecoverableJobError` (`jobSchema.ts:55-60`) [S] |
-| **V6's pipes** on a handler's parameter | `@JobData(new StandardSchemaPipe(S))`, `@JobData({ schema: S })`, or a `SchemaDto` type under a global `StandardValidationPipe` (`packages/bun-nest/lib/validation.ts:313`, `:396`, `:452`) [S] | one `@Process` method's input, after the guards, inside the Nest pipeline | `StandardValidationException`, a `BadRequestException` with `{ target, message, path }` issues (`validation.ts:217-240`) [S]; the integration ends the job without a retry (Q18) |
+| **bun-jobs' job schemas** (bun-validate V5) | `registerQueue({ options: { schema } })` at enqueue; `@Processor(queue, { schema })` before the handler; `@DefineJob(name, { schema })` per defined name (`packages/jobs/lib/queue/jobSchema.ts:131`, `:160`) [S] | every job on the queue (one worker serves it all, §5.3), in **every** process that adds or runs it, Nest or not | enqueue: `JobDataValidationError`, nothing written; processing: the attempt fails as `UnrecoverableJobError` (`jobSchema.ts:55-60`) [S] |
+| **V6's pipes** on a handler's parameter | `@JobData(new StandardSchemaPipe(S))`, `@JobData({ schema: S })`, or a `SchemaDto` type under a global `StandardValidationPipe` (`packages/nest/lib/validation.ts:313`, `:396`, `:452`) [S] | one `@Process` method's input, after the guards, inside the Nest pipeline | `StandardValidationException`, a `BadRequestException` with `{ target, message, path }` issues (`validation.ts:217-240`) [S]; the integration ends the job without a retry (Q18) |
 
 The README recommends the first for data that crosses a deployment
 boundary, since it is checked at the producer too, and the second for a
@@ -1317,7 +1317,7 @@ app's existing global validation applies to job data with no change, as it
 does to a microservice's `@Payload()`, which is the same numeric type
 (`RpcParamtype.PAYLOAD = 3`, `node_modules/@nestjs/microservices/enums/rpc-paramtype.enum.js:3`)
 [S]. V6's own ECC test records its `@JobData` the same way
-(`packages/bun-nest/__tests__/validationExternalContext.nest.test.ts:25-50`)
+(`packages/nest/__tests__/validationExternalContext.nest.test.ts:25-50`)
 [S]. The cost is that a global pipe written for request bodies now sees job
 data, and an issue's `target` reads `"body"`. Q19 asks the user.
 
@@ -1359,7 +1359,7 @@ validation failures as errors, which §7.5 then maps.
 | A filter rethrows | the job fails with what it threw | unchanged. `UnrecoverableOn(...types)` is a shipped `@Catch(...types)` filter that rethrows as `UnrecoverableJobError` with the original as `cause` |
 | **A filter returns a value** | **the job completes with that value**, measured: `completed: "recovered"` | unchanged, because it is Nest's semantics, and a filter author may want exactly that. `BaseJobExceptionFilter`'s JSDoc and the README say it first: *to fail the job, throw* |
 | No filter matches | Nest's `ExternalExceptionFilter` logs the error at `error`, with its stack, then rethrows. Measured: `ERROR [ExceptionsHandler] Error: plain failure` | kept, as microservices do (Q5). A catch-all `@Catch()` filter on the class that rethrows keeps it quiet, measured |
-| A pipe throws `StandardValidationException` (V6) | the job fails with it, and bun-jobs retries it like any error not named `UnrecoverableJobError` (`packages/bun-jobs/lib/queue/BunQueueWorker.ts:4273-4281`) [S] | **Ends the job with no retry**, rethrown as `UnrecoverableJobError` with the original as `cause` and its `issues` kept, as bun-jobs' own processing check does (`jobSchema.ts:55-60`) [S]. `onInvalid: "retry"` per processor keeps the retry (Q18). The match is on V6's class, so a user's own `BadRequestException` is left alone |
+| A pipe throws `StandardValidationException` (V6) | the job fails with it, and bun-jobs retries it like any error not named `UnrecoverableJobError` (`packages/jobs/lib/queue/BunQueueWorker.ts:4273-4281`) [S] | **Ends the job with no retry**, rethrown as `UnrecoverableJobError` with the original as `cause` and its `issues` kept, as bun-jobs' own processing check does (`jobSchema.ts:55-60`) [S]. `onInvalid: "retry"` per processor keeps the retry (Q18). The match is on V6's class, so a user's own `BadRequestException` is left alone |
 | `UnrecoverableJobError` or `job.fail()` | passes through | unchanged: bun-jobs sends the job to `dead` |
 | `JobTimeoutError` or a lost lock | the signal aborts; the error passes through the filters | unchanged. Filters see it, and should rethrow |
 
@@ -1463,8 +1463,8 @@ occurrence to the method, through the pipeline:
 - **`@Every(interval)`** accepts what `every` accepts: milliseconds, or a
   string read as a duration (`"5 minutes"`, `"1h 30m"`), else as a cron
   expression, else as words (`"every monday"`)
-  (`packages/bun-jobs/lib/queue/repeat.ts:198-238`) [S]. Durations are bun-common's `parseDuration` since #692
-  (`packages/bun-common/lib/utils/duration.ts:76`) [S], the same parser
+  (`packages/jobs/lib/queue/repeat.ts:198-238`) [S]. Durations are bun-common's `parseDuration` since #692
+  (`packages/common/lib/utils/duration.ts:76`) [S], the same parser
   bun-common's own options use. `@Cron(expr)` is `{ repeat: { cron: expr } }`,
   with six fields when seconds are given.
 - **Validated at bootstrap.** `validateCron(expr, { tz })` [S] runs before
@@ -1480,12 +1480,12 @@ occurrence to the method, through the pipeline:
   it, for parity.
 - **Re-adding at every boot stays safe after #693.** That PR made advancing
   a series one atomic step, through the new optional driver method
-  `updateRepeat` (`packages/bun-jobs/lib/drivers/driver.ts:2843`, in all five
+  `updateRepeat` (`packages/jobs/lib/drivers/driver.ts:2843`, in all five
   built-in drivers), so a series removed while a worker schedules its next
-  occurrence stays removed (`packages/bun-jobs/lib/queue/repeatControl.ts:246`)
+  occurrence stays removed (`packages/jobs/lib/queue/repeatControl.ts:246`)
   [S]. Adding a series still goes through `upsertRepeat`: create or update,
   keeping `count` and `createdAt` of a stored series
-  (`packages/bun-jobs/lib/queue/BunQueue.ts:3423`, `:3457-3460`) [S]. So N
+  (`packages/jobs/lib/queue/BunQueue.ts:3423`, `:3457-3460`) [S]. So N
   replicas adding the same `@Cron` at boot is still idempotent, and
   `pruneSchedules` (§8.2) removing an undeclared series cannot be undone by
   a worker in flight. N replicas creating a brand-new `every` series in the same
@@ -1691,7 +1691,7 @@ docs say so.
   of `BunJobsModule` (or `getBunJobsToken(context)` with a new `context`
   option), injected as optional. With neither source, `createJobsApi`'s own
   bun-jobs `ConfigError` stands, "createJobsApi needs `jobs`, or
-  `queues`/`runners` to manage" (`packages/bun-jobs/lib/api/config.ts:1254`)
+  `queues`/`runners` to manage" (`packages/jobs/lib/api/config.ts:1254`)
   [S]. (The first version called it "today's `ConfigError`" of the module;
   the module throws none of its own, only a `TypeError` for a non-Bun
   adapter, `BunJobsApiModule.ts:99-102`.) Existing apps that pass `jobs` see
@@ -1699,14 +1699,14 @@ docs say so.
 - **What the API gained since `bbe1120` needs nothing from Nest** [S]:
   - its errors are a closed `ApiErrorCode`, and each operation lists its
     codes under `x-bun-errors` in the OpenAPI document (#648;
-    `packages/bun-jobs/lib/api/contract/types.ts:94`,
+    `packages/jobs/lib/api/contract/types.ts:94`,
     `lib/api/spec/openapi.ts:244`). A denial from `guardsAuthorize` is the
     API's own `UNAUTHORIZED` or `FORBIDDEN` problem, as the re-run shows
     (`urn:bun-jobs:error:FORBIDDEN`, `rerun-2026-11-08/authorize-*.txt`) [M];
   - its origin and CSRF checks follow the app's `trustProxy` unless the
     API's own `trustProxy` says otherwise (#691; `lib/api/config.ts:578-598`,
     `lib/api/auth.ts:482-602`). Behind a proxy, a Nest app sets `trustProxy`
-    on `BunHttpAdapter` (`packages/bun-nest/lib/BunHttpAdapter.ts:1211`) and
+    on `BunHttpAdapter` (`packages/nest/lib/BunHttpAdapter.ts:1211`) and
     both the API and the guards see the client's address and scheme.
 - **`guardsAuthorize(moduleRef, guards, options?)`** builds an `authorize`
   from Nest guards, for the API and for the jobs UI (§9.5):
@@ -1729,13 +1729,13 @@ docs say so.
   - `jobsApiContextOf(context)` returns the API's
     `JobsApiAuthorizeContext`, or `undefined` on a context it did not build, so one
     guard can sit on a controller too: action, mutation, queue, jobId, transport,
-    channel (`packages/bun-jobs/lib/api/config.ts:77-156`) [S]. A guard on
+    channel (`packages/jobs/lib/api/config.ts:77-156`) [S]. A guard on
     the UI reads the UI's `{ asset, path }` the same way, typed by the
     caller (`jobsApiContextOf<JobsUiAuthorizeContext>(context)`), so bun-nest
     needs no type from bun-ui.
   - The function it returns is `(req, context) => Promise<JobsApiAuthorizeResult>`.
     The UI's `JobsUiAuthorize` takes the same request and answers the same
-    result type (`packages/bun-ui/lib/jobs/types.ts:10-36`) [S], so one
+    result type (`packages/ui/lib/jobs/types.ts:10-36`) [S], so one
     `guardsAuthorize(...)` value fits either option.
   - **Measured** with a `Reflector`-based role guard [M, `results-authorize.txt`]:
     - a reader was allowed `GET /queues` (200) and refused `POST
@@ -1746,7 +1746,7 @@ docs say so.
     Re-run unchanged on Nest 12.2.0 and 11.2.7
     [M, `rerun-2026-11-08/authorize-*.txt`].
   - Tests drive it socket-free with `adapter.fetch(path, { remoteAddress })`
-    (`packages/bun-common/lib/BunRouter.ts:642`), so an IP-based guard is
+    (`packages/common/lib/BunRouter.ts:642`), so an IP-based guard is
     tested without a port.
   - The `ExecutionContext` is built from the **public interface** alone:
     no `ExecutionContextHost` import.
@@ -1774,15 +1774,15 @@ docs say so.
 (D11, Q17):
 
 - `@kingsleyweb/bun-jobs-ui` is gone. The UI is `jobsUi()` from
-  `@kingsleyweb/bun-ui/jobs` (`packages/bun-ui/lib/jobs/jobsUi.ts:707`),
+  `@kingsleyweb/bun-ui/jobs` (`packages/ui/lib/jobs/jobsUi.ts:707`),
   returning `{ router, basePath, config }` (`types.ts:151-161`), with either
   `api` or `apiUrl` (`types.ts:119-143`) [S].
 - The repo documents the UI under Nest as **a recipe with no module**:
   `jobsUi({ api: app.get(BUN_JOBS_API), basePath, authorize })`, then
-  `adapter.use(ui.basePath, ui.router)` (`examples/bun-nest/06-jobs-ui/mount.ts:11-12`,
-  `:91-106`; `packages/bun-nest/README.md:440-467`; bun-ui's
+  `adapter.use(ui.basePath, ui.router)` (`examples/nest/06-jobs-ui/mount.ts:11-12`,
+  `:91-106`; `packages/nest/README.md:440-467`; bun-ui's
   `guides/jobs.md:57-70`), and the Nest matrix runs bun-ui's test of exactly
-  that (`packages/bun-ui/__tests__/jobs/server/nest.nest.test.ts`,
+  that (`packages/ui/__tests__/jobs/server/nest.nest.test.ts`,
   `scripts/nest-matrix.ts:1180-1187`) [S].
 - bun-ui is not a peer of bun-nest at all, and bun-ui's plan schedules no
   Nest module (`docs/plans/bun-ui/README.md:542-548`) [S]. The typed-client
@@ -1947,8 +1947,8 @@ const outcome = await runJob(app, "emails", "welcome", { to: "ada@example.com" }
   driver, so tests in parallel files (`bun test --parallel`) cannot meet.
 - **The HTTP side of the same app** is tested socket-free with
   `adapter.fetch(...)`, which since `3b1edaa4` takes a `remoteAddress`
-  (`packages/bun-nest/lib/BunHttpAdapter.ts:2125`;
-  `packages/bun-common/lib/BunRouter.ts:642`) [S]. A test that enqueues
+  (`packages/nest/lib/BunHttpAdapter.ts:2125`;
+  `packages/common/lib/BunRouter.ts:642`) [S]. A test that enqueues
   through a controller and then calls `drainJobs` needs no port, and an
   IP-keyed guard or throttle sees the address the test gives. The README's
   testing section shows the pair.
@@ -2005,7 +2005,7 @@ export abstract class EmailsQueue extends BunQueue<Email, string, "welcome" | "d
   --check` in the folder reports the same 71 [M, `rerun-2026-11-08/types.txt`].
   bun-nest ships `dts/`, and so may its users.
 - **A token can take its types from job schemas.** bun-jobs now exports
-  `JobMapFromSchemas` (`packages/bun-jobs/lib/queue/jobSchema.ts:219`) [S].
+  `JobMapFromSchemas` (`packages/jobs/lib/queue/jobSchema.ts:219`) [S].
   A queue registered with `schema` can be typed by a token class written
   against the same schemas, so the compile-time types and the runtime check
   come from one object. A type test covers one such token [M, PR-n1, PR-n3].
@@ -2097,7 +2097,7 @@ is V6's, from bun-nest's root.
 | `@Processor("emails", workerOptions)` + `class extends WorkerHost { process(job) }` | `@Processor("emails", options)` + `class extends JobsHost { process(job, ctx) }` | `JobsHost` is a catch-all `@Process()`, plus an explicit drain hook (§6.3) and a `worker` getter |
 | `switch (job.name)` inside `process` | `@Process("name")` per method | optional, and recommended (§5.1) |
 | `WorkerHost.worker` | `this.worker` on `JobsHost`, or `@InjectWorker(P)` | |
-| `@OnWorkerEvent("completed")` | `@OnWorkerEvent("completed")` | the same name. Payloads follow bun-jobs (`packages/bun-jobs/lib/queue/types.ts:1667-1714`) |
+| `@OnWorkerEvent("completed")` | `@OnWorkerEvent("completed")` | the same name. Payloads follow bun-jobs (`packages/jobs/lib/queue/types.ts:1667-1714`) |
 | `@QueueEventsListener("emails")` + `@OnQueueEvent("completed")` | `@OnJobsEvent({ kind: "queue", target: "emails", type: "completed" })`, or `@OnQueueEvent("emails", "completed")` on a subscribing queue | cross-process needs `publishEvents` in the producer of the events |
 | `@Processor({ name, scope: Scope.REQUEST })` | `@Processor(name, { scope: Scope.REQUEST })` | the job is `REQUEST` in both |
 | sandboxed `processors: [path]` | `registerWorker({ queue, processor: path, options: { target: "child-process" \| "worker-thread" } })` | |
@@ -2143,7 +2143,7 @@ visible.
 
 ### 12.2 Examples the examples agent would write
 
-In `examples/bun-nest/`, a new folder `15-jobs/`: 07 to 14 are taken
+In `examples/nest/`, a new folder `15-jobs/`: 07 to 14 are taken
 (validation, openapi, asyncapi, options, cache, typed-client, trust-proxy,
 throttle) [S]. The examples agent owns the numbering:
 
@@ -2168,7 +2168,7 @@ throttle) [S]. The examples agent owns the numbering:
 | `migrate-from-bullmq.ts` | §11.3 as running code |
 | `10-options/jobs-module-options.ts` | every module, processor and process option, the way the other option tours do |
 
-Each example asserts with `examples/bun-nest/shared/check.ts`, as the
+Each example asserts with `examples/nest/shared/check.ts`, as the
 existing ones do [S]. For the driver-backed ones,
 `EXAMPLE_DRIVER` plus the URLs apply (CLAUDE.md "Running the examples").
 
@@ -2179,7 +2179,7 @@ existing ones do [S]. For the driver-backed ones,
 | # | Risk | Likelihood | Mitigation |
 |---|---|---|---|
 | R1 | **ECC is undocumented.** A Nest major could change it | low: unchanged since v6.2, kept in the root export by Nest 12.2.0 (`helpers/index.d.ts:2`) [S], and endorsed for libraries [V, PA §9]. 12.2 did change its internals (a module-key fallback, `schema` passed to pipes) without changing the signature [S] | one internal module (`jobs/pipeline.ts`) holds every ECC call; a conformance test per enhancer type (§12.1) fails loudly on a change; `enhancers: false` is the escape hatch |
-| R2 | **Two Nest majors behave differently in places this design touches.** bun-nest supports `^11.1.20 \|\| ^12.0.0` (`packages/bun-nest/package.json:109-112`) [S]. Found so far: a module's hook order (§6.3: F completes on 12, fails on 11), `StandardSchemaValidationPipe` and `{ schema }` (12.2 only, §7.4), ECC's module-key fallback (12.2 only, §5.2) [M, S] | certain: they exist | every PR runs the 11.2.7 column (§12.1), and the floors 11.1.20 and 12.0.0 once per merge window; a per-major behaviour is asserted per major; nothing depends on a 12-only API (`{ schema }` becomes V6's pipe). The deep imports are avoided (§7.1) |
+| R2 | **Two Nest majors behave differently in places this design touches.** bun-nest supports `^11.1.20 \|\| ^12.0.0` (`packages/nest/package.json:109-112`) [S]. Found so far: a module's hook order (§6.3: F completes on 12, fails on 11), `StandardSchemaValidationPipe` and `{ schema }` (12.2 only, §7.4), ECC's module-key fallback (12.2 only, §5.2) [M, S] | certain: they exist | every PR runs the 11.2.7 column (§12.1), and the floors 11.1.20 and 12.0.0 once per merge window; a per-major behaviour is asserted per major; nothing depends on a 12-only API (`{ schema }` becomes V6's pipe). The deep imports are avoided (§7.1) |
 | R3 | **Bun reads `experimentalDecorators` and `emitDecoratorMetadata` from the working directory's `tsconfig.json`, not the file's.** With them off, parameter decorators are silently not applied, and Nest injects `undefined` [M, `results-decorator-config.txt`] | real: it hit the spikes, and still reproduces on `1.4.4-canary.1+11c367163` [M, `rerun-2026-11-08/decorator-config.txt`]. Any app run from a directory whose tsconfig lacks the flags | bun-nest's own classes apply their decorators by call, as every module since `bbe1120` does (D14), so the module's wiring cannot be dropped. For the user's processors, the README states it: run from the app's root, or put the flags in the root tsconfig. The module checks at boot, and throws a `ConfigError` naming the cause, only when **two signals agree** (as built; the user kept it): a decorated probe of its own has no `design:paramtypes`, **and** some provider or controller has constructor parameters and no metadata at all, which it names. The probe alone would refuse a healthy app built ahead of time and run with no `tsconfig.json`, since bun-nest's shipped `.ts` is transpiled under the working directory's options (measured under `node_modules`) while the app's classes already carry their metadata. **Reported upstream** on oven-sh/bun#28605 (below) |
 | R4 | `reflect-metadata` must be loaded once, before decorators run | as for any Nest app | `@nestjs/core` imports it itself [S, `node_modules/@nestjs/core/index.js:7`, `index.d.ts:1`]; the README keeps Nest's usual `import "reflect-metadata"` |
 | R5 | **The per-instance drain hook** is an own property on a user's instance | low | documented; chained to the class's own `onModuleDestroy`; `JobsHost` offers the explicit form; a test asserts the user's hook still runs, once |
@@ -2245,7 +2245,7 @@ after the table with the reason.
 
 | # | Question | Recommendation |
 |---|---|---|
-| **Q1** | Workers per **class** (`@Processor` + `@Process(name)`), or per **method** (`@QueueWorker(queue)` on any service method)? | **Per class** (§5.1). A per-method worker claims other methods' jobs and fails them, because a bun-jobs worker still claims any name on its queue (no name filter, `packages/bun-jobs/lib/queue/types.ts:1119-1422`). The user's "a method in a service" is met by putting `@Processor` on the service |
+| **Q1** | Workers per **class** (`@Processor` + `@Process(name)`), or per **method** (`@QueueWorker(queue)` on any service method)? | **Per class** (§5.1). A per-method worker claims other methods' jobs and fails them, because a bun-jobs worker still claims any name on its queue (no name filter, `packages/jobs/lib/queue/types.ts:1119-1422`). The user's "a method in a service" is met by putting `@Processor` on the service |
 | Q2 | Ship on `./jobs` (plus `./jobs/terminus` and `./jobs/testing`), or as a new package? | **`./jobs` and the two subpaths** (§3.5). Since #666 each peer set gets its own consumer check, so the optional-peer split is now proven per entry, not just per package |
 | **Q3** | Global enhancers apply to jobs (Nest's semantics), or should the module exclude them? | **Apply, with the `getType()` idiom documented** (D4). Excluding them needs Nest internals; `enhancers: false` remains. bun-nest's own global enhancers already skip jobs (§7.6), so only the app's own need the idiom |
 | **Q4** | A guard's denial: dead at once (`JobForbiddenError`), or retried like any error? | **Dead at once by default**; `onDenied: "retry"` per processor (§7.5) |
@@ -2278,24 +2278,24 @@ after the table with the reason.
 ## 15. PR slicing and effort
 
 Focused days for someone who knows the code, as in the other plans. Every
-PR is in `packages/bun-nest/**`, owned by the Nest role
+PR is in `packages/nest/**`, owned by the Nest role
 (`docs/agentic-setup.md`, "Ownership"; with the roles collapsed, whoever
 holds it). Each passes bun-nest's gate alone (CLAUDE.md "Dev workflow"):
 
 - `bun scripts/typecheck.ts` from the root;
-- in `packages/bun-nest`: `bun run check`, `bun run lint`,
+- in `packages/nest`: `bun run check`, `bun run lint`,
   `bun run format:check`, `bun run test`;
-- `bun scripts/consumer-check.ts packages/bun-nest` (one consumer per peer
+- `bun scripts/consumer-check.ts packages/nest` (one consumer per peer
   set since #666);
 - the **11.2.7 column**, `bun scripts/nest-matrix.ts --run 11.2.7`, through
   the heavy-run wrapper (CLAUDE.md "Nest versions": every PR touching
   bun-nest);
-- `examples/bun-nest`'s `run-all.ts`.
+- `examples/nest`'s `run-all.ts`.
 
 The first version's `CI=1 bunx eslint .` is gone: `bun lint` and `bun fmt`
 are the gate since bun-lint-fmt's PR E. Each PR sends the examples agent a
-CHANGE REPORT. None changes `packages/bun-jobs/**`, `packages/bun-common/**`
-or `packages/bun-ui/**`.
+CHANGE REPORT. None changes `packages/jobs/**`, `packages/common/**`
+or `packages/ui/**`.
 
 | PR | What it ships | Depends on | Effort | Other owners |
 |---|---|---|---|---|
@@ -2324,7 +2324,7 @@ and what the user asked to build first. In detail:
 
 - **PR-n1** is buildable on the answers to Q13 and Q14, and Q2 (the
   subpath). It ships no worker: an app can inject queues and add jobs, and
-  nothing yet consumes them under Nest. Files: `packages/bun-nest/lib/jobs/`
+  nothing yet consumes them under Nest. Files: `packages/nest/lib/jobs/`
   gains `BunJobsModule.ts`, `tokens.ts` (grown), `decorators/inject.ts`,
   `queueToken.ts`, `bootCheck.ts`, and, as built, `registry.ts` and `metadata.ts`;
   `index.ts` re-exports them; `consumer-check.json` lists the names; the barrel test

@@ -803,7 +803,7 @@ day.
 
 | Phase | PR | What | Depends on | Effort |
 |---|---|---|---|---|
-| A | **PR-1** | Candidate index in `BunRouter.getMatchedLayers()` miss path; original route indices kept; lazy rebuild; `clearRouteCache()` drops it. Ring-buffer FIFO eviction for the route cache. Tests: unit tests of the disjointness rule, the differential fuzz moved into `packages/bun-common/__tests__/` (fetch-based, seconds, fixed seeds, `routeSpecificity` on and off, cache on and off) with its negative control, and a `benchmarks/dispatch.ts` `cardinality` check. | — | 2–3 d |
+| A | **PR-1** | Candidate index in `BunRouter.getMatchedLayers()` miss path; original route indices kept; lazy rebuild; `clearRouteCache()` drops it. Ring-buffer FIFO eviction for the route cache. Tests: unit tests of the disjointness rule, the differential fuzz moved into `packages/common/__tests__/` (fetch-based, seconds, fixed seeds, `routeSpecificity` on and off, cache on and off) with its negative control, and a `benchmarks/dispatch.ts` `cardinality` check. | — | 2–3 d |
 | A | **PR-2a** | Spike: the observable-state list for a bodiless, query-less, cookie-less request, before/after, on both suites. Output: a go/no-go note on PR-2b. | — | 0.5–1 d |
 | A | **PR-2b** | Parse fast path in `BunRequest`. Tests: every field and event from PR-2a, both adapters, `bun test --randomize`. Bench: `static`/`param`/`middleware` vs PR-1. | PR-2a | 2–3 d |
 | B | **PR-3** | Static responses: README section on `server.routes` (every method, no middleware, ETag), optional `staticRoute()` with a shadowing warning. | — | 0.5–1 d |
@@ -815,7 +815,7 @@ routing cliff and PR-2 carries most of the rest of the gain.
 
 Each PR runs the repo's gate: `bun scripts/typecheck.ts`, `bunx eslint .` in
 the package, `bun test` and `bun test --randomize` in bun-common and bun-nest,
-and `bun run-all.ts` in `examples/bun-nest` (routing is shared).
+and `bun run-all.ts` in `examples/nest` (routing is shared).
 
 ## 12. Typed overloads, `fetch()` parity and the tests
 
@@ -1406,7 +1406,7 @@ start returning `false` past the high-water mark, as Node's does.
 | **PR-sse1** | **Streaming correctness in bun-common.** (1) `headersSent` stops counting `socket.setKeepAlive`. (2) `socket.setTimeout(0)` calls `server.timeout(request, 0)`; the fetch stub gets a no-op `timeout`. (3) The adapter and `router.fetch()` return a response with a streaming body at once (bun-nest's race, ported and widened; bun-nest takes the wider condition too). (4) An error after headers runs the error handlers, and if still unhandled aborts the stream. (5) `res.writableEnded`. Tests: every §16.2 row, served and `fetch()`; `@Sse()` edge tests in bun-nest; `--randomize` | — | 2–3 d | bun-common, plus a few lines in bun-nest's adapter; no new export; no size change |
 | **PR-sse2** (merged 2026-11-03, #633, see the §16 Status) | **The helpers.** `lib/sse/`: `formatSseEvent`, `encodeSseEvent`, `SseWriter`, `sseResponse`, the test reader (or the lifted parser, §16.7); `res.sse()`; the `./sse` subpath (exports, `consumer-check.json` incl. `browser`); `res.write` on the byte-length queue if S10 says yes; README "Server-sent events"; a fan-out benchmark guard | PR-sse1 | 3–4 d | bun-common; ~9 KB source (prototype 8.5 KB), ~4 KB of declarations [I]; no dependency |
 | **PR-sse3** | **bun-nest.** README section: `@Sse()` is supported, with its edges (Nest's encoder drops falsy `data`; the idle exemption; `app.close()` cuts streams); `@Res() res.sse()` for imperative use; the backpressure caveat | PR-sse1 (PR-sse2 for the `res.sse()` docs) | 0.5–1 d | bun-nest docs and tests only |
-| **PR-sse4** | **Docs and examples**: a change report to the examples session. `examples/bun-common/05-response/files-and-streams.ts` gains `res.sse()`. The stale line in `examples/bun-nest/02-http-adapter/controllers-and-routing.ts` ("`@Sse()` fails …") is wrong today [M] and must go. A new bun-nest `@Sse()` example | PR-sse2, PR-sse3 | 0.5 d here; the examples session's own time | examples only |
+| **PR-sse4** | **Docs and examples**: a change report to the examples session. `examples/common/05-response/files-and-streams.ts` gains `res.sse()`. The stale line in `examples/nest/02-http-adapter/controllers-and-routing.ts` ("`@Sse()` fails …") is wrong today [M] and must go. A new bun-nest `@Sse()` example | PR-sse2, PR-sse3 | 0.5 d here; the examples session's own time | examples only |
 | PR-sse5 | **bun-jobs** imports the parser (and, for its executor's `http-stream` writer, the encoder) from `@kingsleyweb/bun-common/sse` | PR-2a2, PR-sse2 | 0.5 d | Phase 2 session |
 | **PR-sse2b** | **Broadcast channels** (§16.14): `createSseChannel()`/`SseChannel` in `lib/sse/`, exported from the root and `./sse`; initial state, bounded replay keyed by `Last-Event-ID`, topics, `sendList`, one channel heartbeat, the transport interface and an in-memory bus for tests; the tests and controls of `channel-prototype.test.ts`; a fan-out benchmark guard cell with one stalled subscriber; README "Broadcast channels" | PR-sse2 (and the writer's shared promises, C2) | 2–2.5 d | bun-common; no dependency |
 | PR-sse3 (delta) | `channelObservable(channel, opts)` in bun-nest, for `@Sse()`, with `@SseSignal()` used when present (Nest ≥ 11.2.0); the heartbeat comment on Nest ≥ 11.2 (C8); tests on 11.1.27, 11.2.7 and 12.1.3 (the matrix), both adapters | PR-sse2b | +0.5–1 d | bun-nest, built under bun-node-15's review |
@@ -1423,9 +1423,9 @@ PR-sse1 alone makes `@Sse()` production-safe.
   No parsed README table is touched.
 - **The gate** for each PR is the usual one: `bun scripts/typecheck.ts`, `CI=1
   bunx eslint .` in each package, `bun test` and `bun test --randomize` in
-  bun-common and bun-nest, `bun run-all.ts` in `examples/bun-common` and
-  `examples/bun-nest`, and for PR-sse2 `bun scripts/consumer-check.ts
-  packages/bun-common`.
+  bun-common and bun-nest, `bun run-all.ts` in `examples/common` and
+  `examples/nest`, and for PR-sse2 `bun scripts/consumer-check.ts
+  packages/common`.
 - **Order against PR-1 to PR-4:** independent of PR-1 to PR-3, and ahead of
   PR-4 (§16.8). It can start now.
 
@@ -1669,7 +1669,7 @@ subscribers may hold several.
   `@SseSignal()` abort fires on disconnect, completion and error on 11.2.7 and
   12.1.3, as on Express. PR-sse2 must keep the Nest agent's permanent tests
   green, as nestjs-12-parity §6.4 already requires:
-  `packages/bun-nest/__tests__/sseSignal.nest.test.ts` (gated on `typeof
+  `packages/nest/__tests__/sseSignal.nest.test.ts` (gated on `typeof
   common.SseSignal === "function"`) and `sseSocketContract.nest.test.ts`
   (ungated: the socket's `'close'` and `destroyed` contract). They are on
   branch `test/nest-sse-signal`, not merged yet, so **PR-sse2 waits for them

@@ -24,7 +24,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { parseArgs } from "node:util";
-import { BunHttpAdapter } from "../packages/bun-common/lib/index";
+import { BunHttpAdapter } from "../packages/common/lib/index";
 
 /* ------------------------------------------------------------------ *
  * Types

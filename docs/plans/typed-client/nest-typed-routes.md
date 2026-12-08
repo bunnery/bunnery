@@ -489,7 +489,7 @@ Revised 2026-11-02 (was ~13 d):
 | ~~PR-N5 typed gateways~~ | **built** (V9); the client codec is TC PR-W3 | — | — |
 | | **Total** | | **~4 d** |
 
-Examples: `examples/bun-nest/09-typed-client/` (a controller app, its
+Examples: `examples/nest/09-typed-client/` (a controller app, its
 generated client, the dev sync, a gateway through the `"bun-nest"` codec),
 reported to the examples with each PR.
 

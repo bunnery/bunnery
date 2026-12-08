@@ -1,7 +1,7 @@
 /**
  * `toStandardSchema` (bun-common's `lib/BunValidate.ts`) takes an optional
  * JSON Schema. It stays here; `recordOf`'s JSON Schema tests live with the
- * core in `packages/bun-contract/__tests__/describe.test.ts`.
+ * core in `packages/contract/__tests__/describe.test.ts`.
  */
 import { describe, expect, it } from "bun:test";
 import { toStandardSchema } from "../../lib/BunValidate";

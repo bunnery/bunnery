@@ -4,7 +4,7 @@
  * Nest's own overrides, and beside `adapter.fetch()` for the HTTP side.
  *
  * ```bash
- * cd examples/bun-nest && bun 15-jobs/testing.ts
+ * cd examples/nest && bun 15-jobs/testing.ts
  * ```
  *
  * This is a script that does what a test file does, with the same `check()`
@@ -29,7 +29,7 @@
  * repository's `node_modules`; a project of your own installs it.
  *
  * Decorators on parameters need the working directory's `tsconfig.json`
- * (oven-sh/bun#28605): run this from `examples/bun-nest`.
+ * (oven-sh/bun#28605): run this from `examples/nest`.
  */
 import type { BunQueue, Job } from "@kingsleyweb/bun-jobs";
 import type { CanActivate, ExecutionContext } from "@nestjs/common";

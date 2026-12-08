@@ -6,11 +6,11 @@
     "description": "What bun-common needs, how to install it, which subpath holds what and whether it runs in a browser, and the quick start from its README.",
     "intro": "What bun-common needs, how to install it, and where each part is imported from. For a first server, start with [Build a REST API in Bun the Express way](/common/quick-start/).",
     "from": [
-      "packages/bun-common/README.md#contents",
-      "packages/bun-common/README.md#requirements",
-      "packages/bun-common/README.md#installation",
-      "packages/bun-common/README.md#entry-points",
-      "packages/bun-common/README.md#quick-start"
+      "packages/common/README.md#contents",
+      "packages/common/README.md#requirements",
+      "packages/common/README.md#installation",
+      "packages/common/README.md#entry-points",
+      "packages/common/README.md#quick-start"
     ]
   },
   {
@@ -20,8 +20,8 @@
     "description": "BunRouter's path syntax, its Express 5 pipeline, route order and specificity, router options, sub-routers, named routes, defineRoutes and typed routes.",
     "intro": "How `BunRouter` matches a path and runs its handlers, and how a handler's types come from the path. For a guided example, read [Routes and URL parameters in Bun](/common/routing/).",
     "from": [
-      "packages/bun-common/README.md#bunrouter",
-      "packages/bun-common/README.md#typed-routes"
+      "packages/common/README.md#bunrouter",
+      "packages/common/README.md#typed-routes"
     ]
   },
   {
@@ -30,7 +30,7 @@
     "navTitle": "Adapter",
     "description": "Every BunHttpAdapter option, native static routes, listen and close, bun --hot, not-found and error handlers, hooks, fetch() testing and the helpers.",
     "intro": "How `BunHttpAdapter` puts a router on `Bun.serve`: its options, starting and stopping, and testing with no socket. For a first server, start with [Build a REST API in Bun the Express way](/common/quick-start/).",
-    "from": ["packages/bun-common/README.md#bunhttpadapter"]
+    "from": ["packages/common/README.md#bunhttpadapter"]
   },
   {
     "url": "/common/reference/request/",
@@ -39,8 +39,8 @@
     "description": "Every BunRequest property and option, query and body parsing, per-route parsing, content negotiation, cookies, trustProxy and compressed request bodies.",
     "intro": "What a handler can read from `req`, and how bun-common parses the query and the body. For a guided example, read [Read the request in Bun: params, query, body](/common/requests/).",
     "from": [
-      "packages/bun-common/README.md#bunrequest",
-      "packages/bun-common/README.md#body-decoding"
+      "packages/common/README.md#bunrequest",
+      "packages/common/README.md#body-decoding"
     ]
   },
   {
@@ -49,7 +49,7 @@
     "navTitle": "Response",
     "description": "How BunResponse sends a body, sets headers and cookies, serves files and byte ranges, redirects, renders views, streams and sends server-sent events.",
     "intro": "What a handler can send with `res`. For a guided example, read [Send JSON, files and redirects from Bun](/common/responses/).",
-    "from": ["packages/bun-common/README.md#bunresponse"]
+    "from": ["packages/common/README.md#bunresponse"]
   },
   {
     "url": "/common/reference/validation/",
@@ -57,7 +57,7 @@
     "navTitle": "Validation",
     "description": "How validate() checks a request with any Standard Schema, class DTOs, checked responses, streamed bodies and response variants in bun-common.",
     "intro": "How `validate()` checks what a request carries and what a handler answers. For a guided example, read [Validate a request body in Bun with zod](/common/validation/).",
-    "from": ["packages/bun-common/README.md#validation"]
+    "from": ["packages/common/README.md#validation"]
   },
   {
     "url": "/common/reference/contracts/",
@@ -65,7 +65,7 @@
     "navTitle": "Contracts",
     "description": "bun-common's contracts: checking responses outside the router, writing a transport of your own, and the route model listRoutes() returns.",
     "intro": "The contract layer under validation: one description of a route that the router, the documents and a client all read.",
-    "from": ["packages/bun-common/README.md#contracts"]
+    "from": ["packages/common/README.md#contracts"]
   },
   {
     "url": "/common/reference/api-docs/",
@@ -74,12 +74,12 @@
     "description": "How bun-common turns routes into OpenAPI 3.1 and AsyncAPI 3.0 documents: JSON Schema, tags, the typed client's model, docsRouter and dev type sync.",
     "intro": "How bun-common writes your API's documents and serves a viewer for them. For a guided example, read [Generate OpenAPI docs for a Bun API](/common/api-docs/).",
     "from": [
-      "packages/bun-common/README.md#converting-a-schema-to-json-schema-tojsonschema",
-      "packages/bun-common/README.md#generating-the-documents-generateopenapi-and-generateasyncapi",
-      "packages/bun-common/README.md#the-documents-as-a-typed-clients-model-x-bun--and-typeshash",
-      "packages/bun-common/README.md#sections-and-subsections-tags-and-taggroups",
-      "packages/bun-common/README.md#serving-and-viewing-the-documents-docsrouter",
-      "packages/bun-common/README.md#dev-type-sync-devtypes"
+      "packages/common/README.md#converting-a-schema-to-json-schema-tojsonschema",
+      "packages/common/README.md#generating-the-documents-generateopenapi-and-generateasyncapi",
+      "packages/common/README.md#the-documents-as-a-typed-clients-model-x-bun--and-typeshash",
+      "packages/common/README.md#sections-and-subsections-tags-and-taggroups",
+      "packages/common/README.md#serving-and-viewing-the-documents-docsrouter",
+      "packages/common/README.md#dev-type-sync-devtypes"
     ]
   },
   {
@@ -89,10 +89,10 @@
     "description": "bun-common's CORS options, static file serving, response compression and transforms, and the Cache-Control helpers that build and parse the header.",
     "intro": "The middleware for the HTTP details every API meets. For guided examples, read [Enable CORS in Bun for one website](/common/how-to/enable-cors/) and [Serve static files and HTML pages in Bun](/common/how-to/serve-static-files/).",
     "from": [
-      "packages/bun-common/README.md#cors",
-      "packages/bun-common/README.md#static-files",
-      "packages/bun-common/README.md#response-compression",
-      "packages/bun-common/README.md#cache-control"
+      "packages/common/README.md#cors",
+      "packages/common/README.md#static-files",
+      "packages/common/README.md#response-compression",
+      "packages/common/README.md#cache-control"
     ]
   },
   {
@@ -101,7 +101,7 @@
     "navTitle": "Throttling",
     "description": "bun-common's throttle: limits, keys and scopes, per-route overrides, algorithms and stores, changing limits while serving, and counting with no request.",
     "intro": "How `throttle()` counts requests and refuses the ones over a limit. For a guided example, read [Rate limit requests in Bun with throttle](/common/rate-limits/).",
-    "from": ["packages/bun-common/README.md#throttling"]
+    "from": ["packages/common/README.md#throttling"]
   },
   {
     "url": "/common/reference/uploads/",
@@ -109,7 +109,7 @@
     "navTitle": "Uploads",
     "description": "Every option of bun-common's multipart uploads: the handlers, limits, disk and memory storage, and the records each file and field gives you.",
     "intro": "How bun-common reads a multipart form and stores its files. For a guided example, read [Upload files to a Bun server](/common/uploads/).",
-    "from": ["packages/bun-common/README.md#multipart-uploads"]
+    "from": ["packages/common/README.md#multipart-uploads"]
   },
   {
     "url": "/common/reference/websockets/",
@@ -117,7 +117,7 @@
     "navTitle": "WebSockets",
     "description": "bun-common's WebSockets: the upgrade and its headers, validated channels, live cache invalidation and the WebRTC signalling relay.",
     "intro": "How bun-common serves WebSockets, checks their messages and relays live updates. For a guided example, read [Real-time chat with WebSockets in Bun](/common/websockets/).",
-    "from": ["packages/bun-common/README.md#websockets"]
+    "from": ["packages/common/README.md#websockets"]
   },
   {
     "url": "/common/reference/utilities/",
@@ -126,9 +126,9 @@
     "description": "bun-common's structured logger and its adapters, the dependency-free helpers in native.ts, and the signed envelope for messages between services.",
     "intro": "The logger every package shares, and the small helpers bun-common exports. For a guided example, read [Add structured logging to a Bun server](/common/logging/).",
     "from": [
-      "packages/bun-common/README.md#structured-logging",
-      "packages/bun-common/README.md#native-utilities",
-      "packages/bun-common/README.md#signed-envelope-kingsleywebbun-commonenvelope"
+      "packages/common/README.md#structured-logging",
+      "packages/common/README.md#native-utilities",
+      "packages/common/README.md#signed-envelope-kingsleywebbun-commonenvelope"
     ]
   },
   {
@@ -138,9 +138,9 @@
     "description": "Every bun-common example program and what it shows, the packages built on bun-common, and its licence.",
     "intro": "The example programs in the repository, each a script that runs on its own, and the packages built on bun-common.",
     "from": [
-      "packages/bun-common/README.md#examples",
-      "packages/bun-common/README.md#related-packages",
-      "packages/bun-common/README.md#license"
+      "packages/common/README.md#examples",
+      "packages/common/README.md#related-packages",
+      "packages/common/README.md#license"
     ]
   }
 ]

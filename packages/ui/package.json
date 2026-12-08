@@ -22,9 +22,9 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/kingsloob1/bun-node.git",
-    "directory": "packages/bun-ui"
+    "directory": "packages/ui"
   },
-  "homepage": "https://github.com/kingsloob1/bun-node/tree/develop/packages/bun-ui#readme",
+  "homepage": "https://github.com/kingsloob1/bun-node/tree/develop/packages/ui#readme",
   "bugs": {
     "url": "https://github.com/kingsloob1/bun-node/issues"
   },

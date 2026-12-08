@@ -781,7 +781,7 @@ async function main(): Promise<number> {
     : `env ${unset.map((key) => `-u ${key}`).join(" ")} `;
   for (const result of results) {
     console.log(
-      `\nshard ${result.index} (${result.log}), serially, from packages/bun-jobs:`,
+      `\nshard ${result.index} (${result.log}), serially, from packages/jobs:`,
     );
     console.log(
       `  ${envPrefix}bun ${shardArgs(result.files, options.seed).join(" ")}`,

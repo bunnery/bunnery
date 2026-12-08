@@ -2,7 +2,7 @@
  * The published shape: `exports`, the declaration build, and no dependency.
  *
  * The end-to-end proof is the consumer check against a packed tarball
- * (`bun scripts/consumer-check.ts packages/bun-contract` from the repo root),
+ * (`bun scripts/consumer-check.ts packages/contract` from the repo root),
  * which is too slow for `bun test`. These are the invariants that check
  * depends on, cheap enough to hold on every run, and the one property the
  * package exists for (typed-client plan §10.1, D20): a frontend installing it

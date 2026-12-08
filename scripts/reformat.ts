@@ -22,7 +22,7 @@
  * changes nothing (idempotence), `bun fmt --check` over the scope is clean,
  * and each set of copied files is still identical (the four
  * `scripts/build-declarations.ts` and the four `tsconfig.build.json`, one file
- * in four places, `packages/bun-common/__tests__/buildDeclarations.test.ts`).
+ * in four places, `packages/common/__tests__/buildDeclarations.test.ts`).
  * It also names every Markdown excerpt (`<!-- excerpt: <path> -->`) of a file
  * it changed: Markdown is not formatted, so the quote is updated by hand, in
  * the same commit, or bun-jobs' docs test fails.
@@ -47,10 +47,10 @@ import process from "node:process";
 
 /** Files that are one file in several places: each set must stay byte-identical. */
 export const COPIED_FILE_SETS: readonly (readonly string[])[] = [
-  ["bun-common", "bun-nest", "bun-jobs", "bun-ui"].map(
+  ["common", "nest", "jobs", "ui"].map(
     (p) => `packages/${p}/scripts/build-declarations.ts`,
   ),
-  ["bun-common", "bun-nest", "bun-jobs", "bun-ui"].map(
+  ["common", "nest", "jobs", "ui"].map(
     (p) => `packages/${p}/tsconfig.build.json`,
   ),
 ];

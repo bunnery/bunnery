@@ -7,7 +7,7 @@
  * fallback, exceptions never stored, and stale-while-revalidate.
  *
  * ```bash
- * cd examples/bun-nest && bun 11-cache/interceptor.ts
+ * cd examples/nest && bun 11-cache/interceptor.ts
  * ```
  *
  * Worth knowing:
@@ -29,7 +29,7 @@
  * - **Only `GET`** is cached. A `POST` that answers 2xx drops its path.
  * - Method decorators are written with `@`, which needs the working
  *   directory's `tsconfig.json` (Bun reads the decorator options from it,
- *   oven-sh/bun#28605): run this from `examples/bun-nest`. No top-level
+ *   oven-sh/bun#28605): run this from `examples/nest`. No top-level
  *   `await` sits between the classes' decorators: the one before them (the
  *   optional `@nestjs/cache-manager` import) finishes first.
  * - `@nestjs/cache-manager`'s own `@CacheKey()` and `@CacheTTL()` are read

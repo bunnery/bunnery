@@ -345,7 +345,7 @@ describe("the registry", () => {
       const output = `${await new Response(add.stdout).text()}${await new Response(add.stderr).text()}`;
       expect({ code: await add.exited, output }).toMatchObject({ code: 0 });
       const ours = (path: string) =>
-        readFileSync(join(REPO, "packages/bun-contract", path), "utf8");
+        readFileSync(join(REPO, "packages/contract", path), "utf8");
       const installed = join(project, "node_modules/@kingsleyweb/bun-contract");
       expect(readFileSync(join(installed, "lib/index.ts"), "utf8")).toBe(
         ours("lib/index.ts"),

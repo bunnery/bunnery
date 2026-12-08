@@ -4,7 +4,7 @@
  * builder add it, and a name nobody defines is refused.
  *
  * ```bash
- * cd examples/bun-nest && bun 15-jobs/registry.ts
+ * cd examples/nest && bun 15-jobs/registry.ts
  * ```
  *
  * The registry gives every job of a name its defaults (attempts, backoff,
@@ -29,7 +29,7 @@
  * That is the package README's statement and is not checked here.
  *
  * Decorators on parameters need the working directory's `tsconfig.json`
- * (oven-sh/bun#28605): run this from `examples/bun-nest`.
+ * (oven-sh/bun#28605): run this from `examples/nest`.
  */
 import type { BunQueueWorker, Job } from "@kingsleyweb/bun-jobs";
 import { BunJobs, ConfigError as JobsConfigError } from "@kingsleyweb/bun-jobs";

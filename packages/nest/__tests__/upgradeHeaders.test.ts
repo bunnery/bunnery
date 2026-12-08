@@ -5,12 +5,9 @@
  * The 101 is read off a raw TCP socket with bun-common's test helpers, since
  * a `WebSocket` client exposes only the negotiated protocol.
  */
-import type { RawResponseHead } from "../../bun-common/__tests__/helpers";
+import type { RawResponseHead } from "../../common/__tests__/helpers";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import {
-  negotiatedProtocol,
-  rawUpgrade,
-} from "../../bun-common/__tests__/helpers";
+import { negotiatedProtocol, rawUpgrade } from "../../common/__tests__/helpers";
 import { BunHttpAdapter } from "../lib/BunHttpAdapter";
 
 /** The subprotocol the server picks from the client's offer. */

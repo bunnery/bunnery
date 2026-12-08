@@ -4,7 +4,7 @@
  * `ContextIdStrategy` can share one tree per tenant.
  *
  * ```bash
- * cd examples/bun-nest && bun 15-jobs/request-scope.ts
+ * cd examples/nest && bun 15-jobs/request-scope.ts
  * ```
  *
  * With `scope: Scope.REQUEST` on `@Processor`, or a dependency on a
@@ -28,7 +28,7 @@
  * draining"). The strategy is process-global, so the example removes it.
  *
  * Decorators on parameters need the working directory's `tsconfig.json`
- * (oven-sh/bun#28605): run this from `examples/bun-nest`.
+ * (oven-sh/bun#28605): run this from `examples/nest`.
  */
 import type { BunQueue, Job } from "@kingsleyweb/bun-jobs";
 import type { ContextIdStrategy, HostComponentInfo } from "@nestjs/core";

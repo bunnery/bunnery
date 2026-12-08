@@ -5,7 +5,7 @@
  * `/health` route, called through `adapter.fetch()` (no port).
  *
  * ```bash
- * cd examples/bun-nest && bun 15-jobs/health.ts
+ * cd examples/nest && bun 15-jobs/health.ts
  * ```
  *
  * `@nestjs/terminus` is an **optional peer** of bun-nest, which is why the
@@ -34,7 +34,7 @@
  *   what the backend knows.
  *
  * Decorators on parameters need the working directory's `tsconfig.json`
- * (oven-sh/bun#28605): run this from `examples/bun-nest`.
+ * (oven-sh/bun#28605): run this from `examples/nest`.
  */
 import type { BunQueue } from "@kingsleyweb/bun-jobs";
 import type { BunJobsHealthIndicator as Indicator } from "@kingsleyweb/bun-nest/jobs/terminus";

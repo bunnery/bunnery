@@ -17,16 +17,16 @@
   },
   "workspaces": {
     "packages": [
-      "packages/bun-contract",
-      "packages/bun-common",
-      "packages/bun-nest",
-      "packages/bun-jobs",
-      "packages/bun-ui",
-      "packages/bun-cache",
-      "packages/bun-client",
-      "packages/bun-security",
-      "packages/bun-sql",
-      "packages/bun-auth"
+      "packages/contract",
+      "packages/common",
+      "packages/nest",
+      "packages/jobs",
+      "packages/ui",
+      "packages/cache",
+      "packages/client",
+      "packages/security",
+      "packages/sql",
+      "packages/auth"
     ],
     "catalog": {
       "@asyncapi/specs": "^6.11.1",

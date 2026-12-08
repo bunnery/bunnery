@@ -317,8 +317,8 @@ describe("resolveWorkDir", () => {
   afterAll(() => rmSync(cache, { recursive: true, force: true }));
 
   it("gives every run without --work a fresh directory of its own", () => {
-    const a = resolveWorkDir("/repo/packages/bun-common", undefined, cache);
-    const b = resolveWorkDir("/repo/packages/bun-common", undefined, cache);
+    const a = resolveWorkDir("/repo/packages/common", undefined, cache);
+    const b = resolveWorkDir("/repo/packages/common", undefined, cache);
     // The old default was one fixed path per package, so two runs shared it.
     expect(a.dir).not.toBe(b.dir);
     expect(a.ephemeral).toBe(true);
@@ -327,7 +327,7 @@ describe("resolveWorkDir", () => {
   });
 
   it("puts it under <cache>/consumer-check, named for the package", () => {
-    const { dir } = resolveWorkDir("/repo/packages/bun-nest", undefined, cache);
+    const { dir } = resolveWorkDir("/repo/packages/nest", undefined, cache);
     expect(dir.startsWith(join(cache, "consumer-check", "bun-nest-"))).toBe(
       true,
     );
@@ -335,13 +335,13 @@ describe("resolveWorkDir", () => {
 
   it("uses an explicit --work as given, creates nothing and calls it not ephemeral", () => {
     const explicit = join(cache, "mine", "..", "mine");
-    const w = resolveWorkDir("/repo/packages/bun-nest", explicit, cache);
+    const w = resolveWorkDir("/repo/packages/nest", explicit, cache);
     expect(w).toEqual({ dir: join(cache, "mine"), ephemeral: false });
     expect(existsSync(w.dir)).toBe(false);
   });
 
   it("defaults the cache root to ~/.cache, never /tmp", () => {
-    const { dir } = resolveWorkDir("/repo/packages/bun-nest", undefined);
+    const { dir } = resolveWorkDir("/repo/packages/nest", undefined);
     try {
       expect(dir.startsWith("/tmp/")).toBe(false);
       expect(dir).toContain("/consumer-check/bun-nest-");

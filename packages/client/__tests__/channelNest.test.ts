@@ -4,7 +4,7 @@
  * (`MessageEventTypes`: `EVENT` 2, `ACK` 3, `ERROR` 4, `BINARY_EVENT` 5,
  * `BINARY_ACK` 6), so every packet shape is pinned here; bun-nest's own
  * suite runs the codec against a real gateway
- * (`packages/bun-nest/__tests__/channelClient.nest.test.ts`).
+ * (`packages/nest/__tests__/channelClient.nest.test.ts`).
  *
  * Covered: what a send and a request write (data-less, a numeric id, bytes
  * as base64 in a `BINARY_EVENT`); an `ACK` resolving the request of its id

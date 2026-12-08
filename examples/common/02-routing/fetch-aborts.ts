@@ -22,7 +22,7 @@
  *   being read, or only an adapter's not-found handler is running, takes
  *   effect once that step ends. Cancelling a buffered body leaves `req.signal`
  *   alone, as served. The package README's
- *   [Testing without a socket](../../../packages/bun-common/README.md#testing-without-a-socket)
+ *   [Testing without a socket](../../../packages/common/README.md#testing-without-a-socket)
  *   lists the differences that remain.
  *
  * Every wait here is on an event, with a deadline, so a signal that never

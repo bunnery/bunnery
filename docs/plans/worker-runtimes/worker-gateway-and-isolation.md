@@ -13,7 +13,7 @@ Research and implementation plan for two additions to
    ways to ensure host machine is protected".
 
 Written 2026-09-29 against `develop` at `8d3df4d`. **No code was changed.**
-Every `file:line` is at `8d3df4d` and relative to `packages/bun-jobs/`
+Every `file:line` is at `8d3df4d` and relative to `packages/jobs/`
 unless it says otherwise. The evidence is in
 [`evidence/worker-gateway-and-isolation/`](evidence/worker-gateway-and-isolation/README.md),
 and every measurement there can be re-run with one command.
@@ -41,7 +41,7 @@ the unary reference executor. 2a4 onward has not started.
 
 | PR | State | PRs | What exists | What is left |
 |---|---|---|---|---|
-| PR-i0 `child-process` hardening | **Done** | #260 (2026-10-01) | Env allowlist by default (`CHILD_BASE_ENV`, `lib/shared/childEnv.ts`), plus `passEnv`, literal `env` and `env: "inherit"`, built from the *live* `process.env` (`runner/executors/spawn.ts:101`). Also `uid`/`gid`, a per-child cgroup v2 group with `memory`/`pids`/`cpus`, `maxBuffer` with `OutputLimitError`, and `--no-env-file` (`runner/executors/spawnHardening.ts`). The README has "Hardening a child process" (`packages/bun-jobs/README.md:2939`), and says `worker-thread` is not a boundary (`:2865`). `localCompute` (#268) reuses the allowlist and the cgroup | — |
+| PR-i0 `child-process` hardening | **Done** | #260 (2026-10-01) | Env allowlist by default (`CHILD_BASE_ENV`, `lib/shared/childEnv.ts`), plus `passEnv`, literal `env` and `env: "inherit"`, built from the *live* `process.env` (`runner/executors/spawn.ts:101`). Also `uid`/`gid`, a per-child cgroup v2 group with `memory`/`pids`/`cpus`, `maxBuffer` with `OutputLimitError`, and `--no-env-file` (`runner/executors/spawnHardening.ts`). The README has "Hardening a child process" (`packages/jobs/README.md:2939`), and says `worker-thread` is not a boundary (`:2865`). `localCompute` (#268) reuses the allowlist and the cgroup | — |
 | PR-i1 `container` target | **Done** | #287 (2026-10-09) | `"container"` in `WORKER_TARGET_KINDS` (`shared/workers.ts:221-227`); `ContainerTarget` (`queue/container/target.ts`), exported from the root and `./queue`; the CLI engine, the start-up probe and `IsolationUnavailableError` (`shared/errors.ts:410`) with `context.step` set to `engine`, `runtime`, `image` or `probe`; the stdio channel (`runner/bootstrap/container-frames.ts`); the `./container-entry` package entry; fixed hardening and refusals; the orphan sweep by labels. The Workers screen shows "Container" with the image and runtime (`bun-jobs-ui/app/screens/workers/target.ts`). Tests: four container suites with a fake engine, plus a real-Docker suite (`container-docker.test.ts`, 18 tests) that skips visibly without Docker | — |
 | PR-i2 the pool | **Not started** | — | Each attempt starts a fresh container **on demand**. There is no `spares` and no `reuse` option (no hits in `lib/`), so every attempt pays the cold start (§7.3: ~277 ms) | Everything in the row: spares (the default, per I2), `reuse: "worker"`, recycling, and pool state on the heartbeat record |
 | PR-i3 policy details | **Partial** | #287 | Shipped in PR-i1: mount validation (stricter than §5.8), the `runtime` check against the engine, `security { seccomp, apparmor }`, and the snap NNP message | `network: { name }` (only `"none"` is taken: `target.ts:104`, `:770-778`). The hostile-job conformance test: the real-Docker suite checks the basics (`fixtures/container/hardening.ts` says the full check "is the plan's PR-i3"). The `fill-tmp`, `limits`, `sockconnect` and `envdump` fixtures are in the tree but no test uses them |
@@ -72,7 +72,7 @@ PR-2a1 (#261), PR-2a2 (#263) and PR-2a3 (#270). Not started: PR-2a4
 
 - **Examples:** none yet. No example or playground file uses a `container`
   target. A worker's PR-i0 options appear only through `localCompute`
-  (`examples/bun-jobs/02-queues/local-compute.ts`).
+  (`examples/jobs/02-queues/local-compute.ts`).
 - **UI:** the `container` badge is done (#287). Executor sessions on the
   Workers page wait for 2r.
 
@@ -1489,7 +1489,7 @@ code has not reached it), or **open**. Only Q1 is still open.
    boundary: a thread shares the process.
    **Status 2026-10-11: settled by code**, in PR-i0 (#260). The allowlist is
    the default (`runner/executors/spawn.ts:101`), with `env: "inherit"`. The
-   README says a thread is not a boundary (`packages/bun-jobs/README.md:2865`).
+   README says a thread is not a boundary (`packages/jobs/README.md:2865`).
 8. **An `unsafe` escape hatch** for privileged or extra Docker flags? **No**
    in v1. Every request can be read then as a missing typed option.
    **Status 2026-10-11: settled by code**, in PR-i1 (#287). The argv is built

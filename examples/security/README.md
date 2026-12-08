@@ -1,7 +1,7 @@
 # `@kingsleyweb/bun-security` examples
 
 Runnable examples for
-[`@kingsleyweb/bun-security`](../../packages/bun-security): the
+[`@kingsleyweb/bun-security`](../../packages/security): the
 request-defence engine on a plain `Bun.serve`, on bun-common's
 `BunHttpAdapter` and in a NestJS application, from lists, bans and limits to
 sign-in protection, challenges, verified crawlers, API keys, shared state,
@@ -15,7 +15,7 @@ it; its output narrates what happened, and the `✓` lines are assertions (a
 failed one exits non-zero, so `run-all.ts` reports it).
 
 ```bash
-cd examples/bun-security
+cd examples/security
 bun 01-serve/install-security.ts   # start here
 bun run-all.ts                     # every example; prints ok / skip / FAIL
 bun run-all.ts 09 10               # only folders 09-* and 10-*

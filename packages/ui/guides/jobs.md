@@ -1,7 +1,7 @@
 # The jobs UI: `@kingsleyweb/bun-ui/jobs`
 
 A management UI and API documentation viewer for the
-[`@kingsleyweb/bun-jobs`](https://github.com/kingsloob1/bun-node/tree/develop/packages/bun-jobs) management API. It is a React app,
+[`@kingsleyweb/bun-jobs`](https://github.com/kingsloob1/bun-node/tree/develop/packages/jobs) management API. It is a React app,
 prebuilt into `dist/jobs/`, served by a `jobsUi()` router that mounts beside
 `createJobsApi` on any bun-common router: a bun-common `BunHttpAdapter`, a
 `BunRouter`, or bun-nest's `BunHttpAdapter`.
@@ -975,7 +975,7 @@ These `data-testid` hooks are stable:
   `ws-try-unavailable`, `ws-try-disabled`, `ws-try-reason`.
 
 Runnable Chrome flows that use these hooks are in the repository's
-examples ([`examples/bun-ui/jobs/06-browser/`](https://github.com/kingsloob1/bun-node/tree/develop/examples/bun-ui/jobs/06-browser)):
+examples ([`examples/ui/jobs/06-browser/`](https://github.com/kingsloob1/bun-node/tree/develop/examples/ui/jobs/06-browser)):
 pausing a runner and reading "Runner hidden" (`pause-and-retry.ts`), the live
 badge and the Events console tailing a queue (`live-events.ts`), both API
 references with try-it (`api-docs.ts`), and the Providers screen and the

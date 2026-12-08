@@ -780,10 +780,10 @@ describe("heavy-run.sh: history and keys", () => {
       .map((line) => line.split("\t"));
   }
 
-  /** A git repository with `examples/bun-jobs/run.sh` exiting `$1`. */
+  /** A git repository with `examples/jobs/run.sh` exiting `$1`. */
   async function clone(box: Box, name: string): Promise<string> {
     const top = join(box.dir, name);
-    const cwd = join(top, "examples", "bun-jobs");
+    const cwd = join(top, "examples", "jobs");
     mkdirSync(cwd, { recursive: true });
     expect(
       (await exec(["git", "init", "-q", top], { env: box.env() })).code,
@@ -800,7 +800,7 @@ describe("heavy-run.sh: history and keys", () => {
       // is history that sends clone-b's straight to "direct". The key is the
       // same either way; this keeps the case on the slot path it was written for.
       const env = { EXAMPLE_DRIVER: "memory", HEAVY_MODE: "slot" };
-      const key = "examples/bun-jobs: bash ./run.sh 0 [EXAMPLE_DRIVER=memory]";
+      const key = "examples/jobs: bash ./run.sh 0 [EXAMPLE_DRIVER=memory]";
       for (const name of ["clone-a", "clone-b"]) {
         const cwd = await clone(box, name);
         expect((await box.run(command, { cwd, env }).done).code).toBe(0);
@@ -830,7 +830,7 @@ describe("heavy-run.sh: history and keys", () => {
       });
       expect((await failing.done).code).toBe(4);
       expect(history(box)[2].slice(1, 2)).toEqual([
-        "examples/bun-jobs: bash ./run.sh 4 [exclusive]",
+        "examples/jobs: bash ./run.sh 4 [exclusive]",
       ]);
       expect(history(box)[2][3]).toBe("4");
 
@@ -870,7 +870,7 @@ describe("heavy-run.sh: history and keys", () => {
 
       // The last 10 successful runs count: two older outliers, failures and
       // another kind of job do not.
-      const key = "examples/bun-jobs: bash ./long.sh";
+      const key = "examples/jobs: bash ./long.sh";
       const now = Math.floor(Date.now() / 1000);
       const lines = [
         [key, 9999, 0],

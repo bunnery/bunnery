@@ -6,7 +6,7 @@
  * has neither), and a `limit` that depends on the request.
  *
  * ```bash
- * cd examples/bun-nest && bun 14-throttle/refunds.ts
+ * cd examples/nest && bun 14-throttle/refunds.ts
  * ```
  *
  * - **A sign-in that counts failed attempts only**:
@@ -28,7 +28,7 @@
  * Requests go through `adapter.fetch()` (no socket), so the tracker reads
  * the client from an `x-client` header. Method decorators need the working
  * directory's `tsconfig.json` (oven-sh/bun#28605): run this from
- * `examples/bun-nest`.
+ * `examples/nest`.
  */
 import type { BunRequest, BunResponse } from "@kingsleyweb/bun-nest";
 import type { ExecutionContext, INestApplication } from "@nestjs/common";

@@ -15,7 +15,7 @@
  * `index.ts` never imports this: the main playground stays Nest-free.
  *
  * Poke it with any WebSocket client speaking the adapter's packet format
- * (`examples/bun-nest/04-websockets/fixtures/ws-client.ts` has a small one):
+ * (`examples/nest/04-websockets/fixtures/ws-client.ts` has a small one):
  * an event is a text frame `{"type":2,"namespace":"/","data":["<event>",
  * <payload>]}`, with `"id": <n>` to ask for an ack; an ack arrives as
  * `{"type":3,"id":<n>,"data":[<ack>]}`, an event as

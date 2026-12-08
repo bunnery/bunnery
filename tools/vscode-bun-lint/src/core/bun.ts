@@ -42,7 +42,7 @@ export function childEnv(env: Env = process.env): Env {
  * `lint` script, `bun lint` runs that script (Bun's "your script wins"), from
  * the `package.json`'s directory, so a relative name would be resolved from
  * there rather than from the working directory we chose (measured: `zz.ts`
- * sent from `lib/` came back as `packages/bun-common/zz.ts`).
+ * sent from `lib/` came back as `packages/common/zz.ts`).
  * @param filePath The file the buffer belongs to, absolute.
  * @returns The arguments after `bun`.
  */

@@ -743,7 +743,7 @@ step("Differs from Express, on purpose (README: Known differences)");
 
 /** The package README's "Known differences" section, whitespace collapsed. */
 const readme = await Bun.file(
-  join(import.meta.dir, "../../../packages/bun-nest/README.md"),
+  join(import.meta.dir, "../../../packages/nest/README.md"),
 ).text();
 const knownDifferences = (
   readme

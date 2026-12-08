@@ -1854,7 +1854,7 @@ adds 0.2 KiB to `./query`.
 
 `connectPeer` connects two WebRTC peers over a typed signalling channel:
 bun-common's `signallingContract()`, served by its `signallingRelay`
-([bun-common's README](https://github.com/kingsloob1/bun-node/tree/develop/packages/bun-common#webrtc-signalling-signallingcontract-and-signallingrelay))
+([bun-common's README](https://github.com/kingsloob1/bun-node/tree/develop/packages/common#webrtc-signalling-signallingcontract-and-signallingrelay))
 and opened with [`channel()`](#websocket-channels-channel). The relay needs
 no WebRTC; the peers bring their own `RTCPeerConnection`: a browser's, or in
 Bun (which has none) node-datachannel's or werift's.

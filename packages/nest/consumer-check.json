@@ -1,13 +1,13 @@
 {
-  "$comment": "Import spellings a consumer of @kingsleyweb/bun-nest writes, checked against the packed tarball by `bun scripts/consumer-check.ts packages/bun-nest` from the repo root. Every spelling here worked at some point; removing one hides a regression. An entry's `peers` names the optional peers it legitimately needs: it is checked in a consumer that has them, and every other entry in one that has none. `./auth`'s `consumerLib: [\"DOM\"]` is better-auth's (bun-auth's peer): its declarations name `HeadersInit` and `JsonWebKey`, which Bun's types do not declare globally (see bun-auth's README).",
+  "$comment": "Import spellings a consumer of @kingsleyweb/bun-nest writes, checked against the packed tarball by `bun scripts/consumer-check.ts packages/nest` from the repo root. Every spelling here worked at some point; removing one hides a regression. An entry's `peers` names the optional peers it legitimately needs: it is checked in a consumer that has them, and every other entry in one that has none. `./auth`'s `consumerLib: [\"DOM\"]` is better-auth's (bun-auth's peer): its declarations name `HeadersInit` and `JsonWebKey`, which Bun's types do not declare globally (see bun-auth's README).",
   "workspaceDependencies": [
-    "packages/bun-contract",
-    "packages/bun-common",
-    "packages/bun-jobs",
-    "packages/bun-cache",
-    "packages/bun-security",
-    "packages/bun-sql",
-    "packages/bun-auth"
+    "packages/contract",
+    "packages/common",
+    "packages/jobs",
+    "packages/cache",
+    "packages/security",
+    "packages/sql",
+    "packages/auth"
   ],
   "consumerDependencies": [
     "@nestjs/terminus@^12.1.0",

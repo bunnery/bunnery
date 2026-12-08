@@ -19,8 +19,8 @@
  */
 import type { SqlAdapter, SqlDialect } from "../../lib/index";
 import { describe, expect, it } from "bun:test";
-import { dialectFor as jobsDialectFor } from "../../../bun-jobs/lib/drivers/sql/dialect";
-import { ConfigError as JobsConfigError } from "../../../bun-jobs/lib/shared/errors";
+import { dialectFor as jobsDialectFor } from "../../../jobs/lib/drivers/sql/dialect";
+import { ConfigError as JobsConfigError } from "../../../jobs/lib/shared/errors";
 import { dialectFor } from "../../lib/index";
 
 /** bun-jobs' members bun-sql leaves to bun-jobs. */
@@ -256,7 +256,7 @@ describe("bun-sql's dialects against bun-jobs'", () => {
 
   it("dialectFor and detectAdapter refuse alike", async () => {
     const { detectAdapter: jobsDetect } =
-      await import("../../../bun-jobs/lib/drivers/sql/dialect");
+      await import("../../../jobs/lib/drivers/sql/dialect");
     const { detectAdapter } = await import("../../lib/index");
     const urls = [
       "postgres://h/db",

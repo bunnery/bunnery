@@ -338,10 +338,7 @@ interface DocumentedParam {
 
 /** That table, one entry per parameter: a row may name several. */
 async function documentedParams(): Promise<DocumentedParam[]> {
-  const path = join(
-    import.meta.dir,
-    "../../../../packages/bun-ui/guides/jobs.md",
-  );
+  const path = join(import.meta.dir, "../../../../packages/ui/guides/jobs.md");
   const lines = (await Bun.file(path).text()).split("\n");
   const heading = lines.findIndex(
     (line) => line.trim() === "### URL parameters",

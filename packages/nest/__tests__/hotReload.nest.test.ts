@@ -19,9 +19,9 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { HotChild, HotEvent } from "../../bun-common/__tests__/hotChild";
-import { bodyAt, startChild } from "../../bun-common/__tests__/hotChild";
-import { getPort } from "../../bun-common/lib/utils/native";
+import type { HotChild, HotEvent } from "../../common/__tests__/hotChild";
+import { bodyAt, startChild } from "../../common/__tests__/hotChild";
+import { getPort } from "../../common/lib/utils/native";
 
 /** This package's directory: the children's working directory. */
 const PACKAGE_DIR = join(import.meta.dir, "..");

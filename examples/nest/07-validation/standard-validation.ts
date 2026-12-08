@@ -16,7 +16,7 @@
  *   plain value, not an instance of its class.
  * - `SchemaDto` is found through Nest's `design:paramtypes`, so the app needs
  *   `emitDecoratorMetadata`, which Bun reads from the **working directory's**
- *   `tsconfig.json` (oven-sh/bun#28605): run this from `examples/bun-nest`.
+ *   `tsconfig.json` (oven-sh/bun#28605): run this from `examples/nest`.
  * - A refused value is a `StandardValidationException`, a
  *   `BadRequestException`. With no filter, Nest answers its own 400 body,
  *   one `message` line per issue; the issues themselves, `{ target, message,

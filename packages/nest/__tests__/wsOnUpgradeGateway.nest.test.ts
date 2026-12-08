@@ -17,10 +17,7 @@ import { Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { WebSocketGateway } from "@nestjs/websockets";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import {
-  negotiatedProtocol,
-  rawUpgrade,
-} from "../../bun-common/__tests__/helpers";
+import { negotiatedProtocol, rawUpgrade } from "../../common/__tests__/helpers";
 import { BunHttpAdapter } from "../lib/BunHttpAdapter";
 import { BunWebSocketAdapter } from "../lib/BunWebSocketAdapter";
 import "reflect-metadata";

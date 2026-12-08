@@ -6,14 +6,14 @@ results honest (plan [`docs/plans/bun-cache/`](../../../docs/plans/bun-cache/REA
 §14.3, §15). It also holds the Keyv compatibility harness PR-K1 runs
 `toKeyvStore` through (§13.1, §10.4).
 
-This is a **separate, unpublished package**, like `packages/bun-jobs/bench/`:
+This is a **separate, unpublished package**, like `packages/jobs/bench/`:
 its own `package.json`, `bun.lock` and `node_modules`, outside the root
 `workspaces`, so no comparator reaches a published package's dependency tree.
 
 ## Setup
 
 ```bash
-cd packages/bun-cache/bench
+cd packages/cache/bench
 bun install --frozen-lockfile
 ```
 
@@ -200,7 +200,7 @@ bun cache.ts --compare          # fails if anything regressed against baselines/
 bun cache.ts --save-baseline    # re-record, after a deliberate change
 ```
 
-The design is bun-jobs' (`../../bun-jobs/bench/lib/compare.ts`), copied:
+The design is bun-jobs' (`../../jobs/bench/lib/compare.ts`), copied:
 
 - `baselines/cache.json` records each of bun-cache's figures, **the best
   rival's figure and who led**, the platform and the Bun version and revision.

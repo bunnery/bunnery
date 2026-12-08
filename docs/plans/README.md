@@ -73,7 +73,7 @@ blindly.
 | Branch | Head | What it holds |
 |---|---|---|
 | `wip/stash-2026-10-07-playground-local-compute` | `49befc34` | the playground's switch to the library's `localCompute()` as it stood on 2026-10-07 (`playground/index.ts`, `compute/platform.ts`, `summoning.ts`), and in its untracked part an early `playground/compute/obinna-queue-worker.ts`. The feature merged since, in its own form (`3c070a38`, "summon on the library localCompute()"). The untracked `playground/compute/obinna-queue-worker.ts.orig` in the main checkout is that same file, byte for byte |
-| `wip/stash-2026-09-23-examples-read-apis` | `f0d975a8` | a draft of `examples/bun-jobs/10-options/read-apis.ts` and an edit to `jobs-api-options.ts`, stashed on `docs/maintenance-split`; `read-apis.ts` has been on develop in its own, later form for weeks |
+| `wip/stash-2026-09-23-examples-read-apis` | `f0d975a8` | a draft of `examples/jobs/10-options/read-apis.ts` and an edit to `jobs-api-options.ts`, stashed on `docs/maintenance-split`; `read-apis.ts` has been on develop in its own, later form for weeks |
 
 ## Index
 
@@ -339,7 +339,7 @@ blindly.
 - **[`nest-jobs-decorators/`](nest-jobs-decorators/README.md)** — bun-jobs in
   NestJS: modules, decorators and the Nest pipeline for jobs. **Complete**
   (2026-11-10): every PR merged, PR-n1 to PR-n9 in 3.0.0-rc.2, with examples in
-  `examples/bun-nest/15-jobs/`.
+  `examples/nest/15-jobs/`.
   - Evidence: [`nest-jobs-decorators/evidence/`](nest-jobs-decorators/evidence/README.md) —
     bun-jobs in NestJS through decorators, **measured** on Bun 1.4.3 and Nest
     11.1.27 against a throwaway prototype: the Nest pipeline (guards,
@@ -365,7 +365,7 @@ blindly.
     member; **measured** in repo copies with Nest 12.1.3 or 11.x installed
     (`nest-mirror.sh`), on Bun 1.4.2, 1.4.3 and 1.4.4-canary: bun-nest's
     suite (420/427 on 12) with the seven failures root-caused and prototype
-    patches (427/427 on both majors), `examples/bun-nest`, consumer-check on
+    patches (427/427 on both majors), `examples/nest`, consumer-check on
     TS 6.0 and 5.9, the Nest 11 floor bisect (11.1.20); a routing
     differential (175 requests, platform-express against `BunHttpAdapter`,
     Nest 11 and 12); twelve feature probes (cookies, CSRF and security

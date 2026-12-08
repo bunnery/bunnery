@@ -4,7 +4,7 @@
  * a typed `@QueueToken` class adding jobs.
  *
  * ```bash
- * cd examples/bun-nest && bun 15-jobs/producers.ts
+ * cd examples/nest && bun 15-jobs/producers.ts
  * ```
  *
  * - **`forRoot`** builds the context (global by default). `@InjectBunJobs()`
@@ -21,7 +21,7 @@
  *   them back.
  *
  * Decorators on constructor parameters need the working directory's
- * `tsconfig.json` (oven-sh/bun#28605): run this from `examples/bun-nest`.
+ * `tsconfig.json` (oven-sh/bun#28605): run this from `examples/nest`.
  */
 import {
   BunJobs,

@@ -7,7 +7,7 @@ import { Document, SEARCH } from "./layout";
 import type { Rendered } from "./markdown";
 import { plainMarkdown, renderMarkdown } from "./markdown";
 import { referencePages } from "./reference";
-import { SITE, sections } from "./sections";
+import { SITE, packageFolder, packageName, sections } from "./sections";
 
 /** The site: what a server sends for each path, such as `security/index.html`. */
 export type Files = Map<string, string | Uint8Array>;
@@ -168,9 +168,9 @@ async function readPages(
     if (own.length === 0 || pages.has(url)) continue;
     pages.set(url, {
       url,
-      title: `${section.package}: ${section.job.toLowerCase()}`,
-      heading: section.package,
-      navTitle: section.package,
+      title: `${packageName(section)}: ${section.job.toLowerCase()}`,
+      heading: packageName(section),
+      navTitle: packageName(section),
       description: section.about,
       modified: own
         .map((page) => page.modified)
@@ -263,19 +263,19 @@ export async function buildSite(options: BuildOptions = {}): Promise<Files> {
     files,
   );
   const versions = new Map<string, string>();
-  for (const { package: name } of sections) {
+  for (const section of sections) {
     const { version } = (await Bun.file(
-      join(repo, "packages", name, "package.json"),
+      join(repo, packageFolder(section), "package.json"),
     ).json()) as {
       version: string;
     };
-    versions.set(name, version.replace(/\.\d+$/, ""));
+    versions.set(section.slug, version.replace(/\.\d+$/, ""));
   }
   const build: Build = {
     pages,
     assets: await buildAssets(files),
     production: options.production ?? false,
-    version: (name) => versions.get(name)!,
+    version: (slug) => versions.get(slug)!,
   };
   const html = (page?: Page) =>
     `<!doctype html>${renderToStaticMarkup(

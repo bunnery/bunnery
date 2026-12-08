@@ -41,7 +41,7 @@ It has three parts:
 
 Attack simulators for testing a policy are in `./testing`. The control
 plane's management UI is
-[`@kingsleyweb/bun-ui/security`](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-ui/guides/security.md).
+[`@kingsleyweb/bun-ui/security`](https://github.com/kingsloob1/bun-node/blob/develop/packages/ui/guides/security.md).
 
 ```sh
 bun add @kingsleyweb/bun-security
@@ -52,7 +52,7 @@ and `@kingsleyweb/bun-sql` (the store's SQL layer); `./stores` and
 `./sealing` need `@kingsleyweb/bun-cache` (an optional peer).
 
 Runnable examples of everything below, each asserting what it shows, are in
-[`examples/bun-security`](https://github.com/kingsloob1/bun-node/tree/develop/examples/bun-security):
+[`examples/security`](https://github.com/kingsloob1/bun-node/tree/develop/examples/security):
 `Bun.serve`, bun-common and NestJS integrations, client identity, lists and
 bans, limits, presets, request rules, deception, sign-in protection,
 challenges, IP intelligence, verified crawlers, API keys, shared stores,
@@ -1507,7 +1507,7 @@ const admin = await secureAdmin({ port: 9443, api }); // 127.0.0.1 unless told o
     it is break-glass or someone acting on another's behalf, and when
     `factors` does not list what the setting asks for. A session locked for
     90 days is signed out.
-  - [`examples/bun-security/20-control/idle-timeout.ts`](https://github.com/kingsloob1/bun-node/tree/develop/examples/bun-security/20-control/idle-timeout.ts)
+  - [`examples/security/20-control/idle-timeout.ts`](https://github.com/kingsloob1/bun-node/tree/develop/examples/security/20-control/idle-timeout.ts)
     runs it on a fake clock: the length and what is left, polling that never
     counts, the warning window, the sign-out, and a lock opened with the
     password.

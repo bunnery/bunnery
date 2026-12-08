@@ -11,7 +11,7 @@
  * never a runtime failure — the fix is to the configuration, not a retry.
  * bun-jobs keeps its own `ConfigError` (a `JobsError`); the modules of
  * bun-jobs' that moved to bun-common throw this one, and bun-jobs' shims
- * translate it back (`packages/bun-jobs/lib/api/spec/security.ts`).
+ * translate it back (`packages/jobs/lib/api/spec/security.ts`).
  */
 export class ConfigError extends Error {
   /** The offending values, safe to log. */

@@ -143,11 +143,11 @@ describe("audit", () => {
     [GUIDE, 'property="og:title"', 'property="title"', "it has no og:title"],
     [
       GUIDE,
-      "/cards/bun-security.png",
+      "/cards/security.png",
       "/cards/none.png",
       "its preview picture does not exist",
     ],
-    [GUIDE, "/cards/bun-security.png", "/icon.png", "is not 1200 by 630"],
+    [GUIDE, "/cards/security.png", "/icon.png", "is not 1200 by 630"],
     [GUIDE, '{"@context"', '{"@context', "structured data cannot be read"],
     [GUIDE, '"dateModified"', '"date"', "no TechArticle with a dateModified"],
     [GUIDE, "SecurityModule", "Securitymodule", "its HTML lacks the text"],

@@ -5,7 +5,7 @@
  * turning a denial back into an ordinary retry.
  *
  * ```bash
- * cd examples/bun-nest && bun 15-jobs/pipeline.ts
+ * cd examples/nest && bun 15-jobs/pipeline.ts
  * ```
  *
  * A handler runs behind the guards, interceptors, pipes and filters a
@@ -25,7 +25,7 @@
  * real claim: three were allowed.
  *
  * Decorators on parameters need the working directory's `tsconfig.json`
- * (oven-sh/bun#28605): run this from `examples/bun-nest`.
+ * (oven-sh/bun#28605): run this from `examples/nest`.
  */
 import type { Job } from "@kingsleyweb/bun-jobs";
 import type {

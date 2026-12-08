@@ -11,7 +11,7 @@ import { CompletionBatcher } from "../lib/drivers/completeBatch";
  * completion added in that gap saw a write "in flight", queued itself behind
  * it, and was never written. Its job stayed `active` under a live lock with no
  * event, and `close()` hung on it. On SQLite, whose writes answer almost at
- * once, `examples/bun-jobs/10-options/job-options.ts` hit it on roughly one
+ * once, `examples/jobs/10-options/job-options.ts` hit it on roughly one
  * run in three.
  */
 

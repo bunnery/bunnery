@@ -1,5 +1,5 @@
 {
-  "$comment": "Import spellings a consumer of @kingsleyweb/bun-contract writes, checked against the packed tarball by `bun scripts/consumer-check.ts packages/bun-contract` from the repo root. Every spelling here worked at some point; removing one hides a regression. The whole package is browser-safe, so every entry is also checked as a browser entry. It has no dependency, so it needs no workspaceDependencies.",
+  "$comment": "Import spellings a consumer of @kingsleyweb/bun-contract writes, checked against the packed tarball by `bun scripts/consumer-check.ts packages/contract` from the repo root. Every spelling here worked at some point; removing one hides a regression. The whole package is browser-safe, so every entry is also checked as a browser entry. It has no dependency, so it needs no workspaceDependencies.",
   "entries": [
     {
       "spelling": "@kingsleyweb/bun-contract",

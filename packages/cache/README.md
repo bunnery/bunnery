@@ -5,7 +5,7 @@
 Caching over pluggable drivers, for Bun. One typed API — TTLs, tags,
 single-flight `getOrSet`, stale-while-revalidate and stale-if-error, counters,
 events and statistics — over a byte-level driver contract, built on
-[`@kingsleyweb/bun-common`](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-common/README.md).
+[`@kingsleyweb/bun-common`](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md).
 
 **Requires Bun ≥ 1.4.2.** Bun runs the shipped TypeScript source (`main` is
 `lib/index.ts`); your type checker reads the built declarations in `dts/`.
@@ -83,9 +83,9 @@ bun add mongodb            # only if you use mongoDriver()
 | `@kingsleyweb/bun-cache/cloudflare-worker` | the Worker you deploy for the Cloudflare drivers ([The Cloudflare KV driver](#the-cloudflare-kv-driver)) |
 
 Every entry is ESM with named exports. Runnable examples for each area are
-in [`examples/bun-cache`](https://github.com/kingsloob1/bun-node/tree/develop/examples/bun-cache).
+in [`examples/cache`](https://github.com/kingsloob1/bun-node/tree/develop/examples/cache).
 In a NestJS app, bun-nest's
-[cache module](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-nest/README.md#the-cache-module)
+[cache module](https://github.com/kingsloob1/bun-node/blob/develop/packages/nest/README.md#the-cache-module)
 provides these caches with decorators and a response interceptor.
 
 ### Contents
@@ -1771,7 +1771,7 @@ hash past 63 characters). The table keys are the `SqlCacheTable` type.
 **Schema.** The tables are created automatically on first use, with
 `CREATE TABLE IF NOT EXISTS` (and `CREATE INDEX IF NOT EXISTS`), once per
 connection. `syncSchema()` compares the tables with what the driver defines,
-with [bun-sql](../bun-sql/README.md)'s schema sync: a schema the driver
+with [bun-sql](../sql/README.md)'s schema sync: a schema the driver
 created answers `[]`; a missing column or `ix_…` index is reported, and added
 unless `dryRun`; an `ix_…` index the driver no longer defines is dropped (an
 index under any other name is never touched); a column of another type is
@@ -1876,7 +1876,7 @@ type.
 `CREATE TABLE IF NOT EXISTS` (and `IF NOT EXISTS` indexes on Postgres; the
 indexes are inline in `CREATE TABLE` on MySQL and MariaDB), once per driver;
 connecting never drops anything. `syncSchema()` compares the tables with
-what the driver defines, with [bun-sql](../bun-sql/README.md)'s schema sync,
+what the driver defines, with [bun-sql](../sql/README.md)'s schema sync,
 as the SQLite driver's does (above): a schema the driver created answers
 `[]`; a missing column or `ix_…` index is reported, and added unless `dryRun`
 (on Postgres `CONCURRENTLY`; InnoDB builds online); an `ix_…` index the
@@ -2731,7 +2731,7 @@ every request (authentication, rate limits, request ids): a hit runs nothing
 behind it. Put `compression()` **ahead** of it: misses are captured
 uncompressed and hits are compressed per request. In Nest, guards and
 interceptors do not run before router middleware, so use bun-nest's
-[`BunCacheInterceptor`](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-nest/README.md#the-cache-interceptor)
+[`BunCacheInterceptor`](https://github.com/kingsloob1/bun-node/blob/develop/packages/nest/README.md#the-cache-interceptor)
 for anything behind a guard.
 
 **The cache.** Pass an untyped cache (`createCache()` with no schema) with a
@@ -3099,7 +3099,7 @@ purge was accepted, not done. bun-cache ships no CDN client.
 [Keyv](https://github.com/jaredwray/keyv) store, for an app already on
 `@nestjs/cache-manager` or cache-manager, whose only storage seam is a Keyv
 store. A new Nest app is better served by bun-nest's
-[`BunCacheModule`](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-nest/README.md#the-cache-module),
+[`BunCacheModule`](https://github.com/kingsloob1/bun-node/blob/develop/packages/nest/README.md#the-cache-module),
 which keeps everything below that Keyv loses.
 
 ```ts
@@ -3231,12 +3231,12 @@ app.use(liveInvalidation(app, { authorize, bus: cacheLiveBus(bus) }));
   which arrives as a gap: the receivers' clients invalidate everything.
 - What a gap is, the ordering and what happens while the bus is down are
   bun-common's: see its README,
-  [Live invalidation](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-common/README.md#live-invalidation-kingsleywebbun-commonlive).
+  [Live invalidation](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md#live-invalidation-kingsleywebbun-commonlive).
 
 ## Throttling
 
 `@kingsleyweb/bun-cache/throttle` is a store for bun-common's
-[`throttle()`](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-common/README.md#throttling):
+[`throttle()`](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md#throttling):
 the counts live in the cache's backend, so one limit holds across every
 process that shares it. bun-common's default store is in memory, per
 process: behind three instances, a limit of 100 lets 300 through.

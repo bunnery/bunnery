@@ -8,7 +8,7 @@
  *   someone else's API. No GraphQL library is a dependency of the playground;
  *   the client, `createGraphQLClient` from `@kingsleyweb/bun-client/graphql`,
  *   is the point. It is the same stand-in as
- *   `examples/bun-common/14-typed-client/graphql.ts`.
+ *   `examples/common/14-typed-client/graphql.ts`.
  * - **The documents are typed by hand**, as a `TypedString<Result, Variables>`
  *   (what gql.tada's or graphql-codegen's string documents are), so the
  *   client's results and variables are typed without a code generator.

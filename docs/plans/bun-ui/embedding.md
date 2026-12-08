@@ -20,7 +20,7 @@ the shape:
    (CLAUDE.md: an option every UI shares lives in the kit).
 
 Written against `develop` at `22b6bad6`. `file:line` references are relative
-to `packages/bun-ui/`.
+to `packages/ui/`.
 
 ---
 

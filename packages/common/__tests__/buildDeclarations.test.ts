@@ -284,15 +284,15 @@ describe("rewrite, on the parsed specifiers", () => {
 
 /** Every other published package, each with its own copy of the recipe's files. */
 const PUBLISHED = [
-  "bun-contract",
-  "bun-nest",
-  "bun-jobs",
-  "bun-ui",
-  "bun-cache",
-  "bun-client",
-  "bun-security",
-  "bun-sql",
-  "bun-auth",
+  "contract",
+  "nest",
+  "jobs",
+  "ui",
+  "cache",
+  "client",
+  "security",
+  "sql",
+  "auth",
 ];
 
 describe("build-declarations copies", () => {
@@ -328,7 +328,7 @@ describe("build-declarations copies", () => {
     const shipping = (await readdir(join(ROOT, "..")))
       .filter(
         (pkg) =>
-          pkg !== "bun-common" &&
+          pkg !== "common" &&
           existsSync(join(ROOT, "..", pkg, "scripts/build-declarations.ts")),
       )
       .sort();

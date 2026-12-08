@@ -8,7 +8,7 @@ modules, controllers, guards, pipes, interceptors, exception filters,
 versioning, CORS, static files, file uploads and WebSocket gateways.
 
 Underneath, routing is
-[`@kingsleyweb/bun-common`](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-common/README.md)'s
+[`@kingsleyweb/bun-common`](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md)'s
 `BunRouter` (Express 5 semantics). Every request is a `BunRequest` /
 `BunResponse` pair, which is what `@Req()` and `@Res()` hand you.
 
@@ -231,7 +231,7 @@ await app.close(); // lets in-flight requests finish (at most 10 s), then stops 
 ```
 
 `app.listen(0)` asks the OS for a free port; `app.getUrl()` reports it. See
-[`01-quick-start/index.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/01-quick-start/index.ts).
+[`01-quick-start/index.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/01-quick-start/index.ts).
 
 ## NestJS 12
 
@@ -423,11 +423,11 @@ class under a second name. Its constructor is
 | `etag` | `boolean \| "weak" \| "strong" \| (body) => string \| undefined` | `false` | How every response is tagged with an `ETag`, so a matching `If-None-Match` is answered `304`: `true`/`"strong"`, `"weak"`, or a function returning the tag. A controller overrules it for its own response with `@Res({ passthrough: true }) res` and `res.setEtag(false)` (or `res.etag = "weak"`); see bun-common's `setEtag`. |
 | `logger` | NestJS `Logger` | `new Logger()` | Logger for adapter diagnostics: bind failures and unhandled errors. |
 | `closeDrainTimeout` | `number` (ms) | `10_000` | The longest `close()` (and `app.close()`) waits for in-flight requests before cutting them. `0` waits for nothing; `forceCloseConnections: true` skips the wait whatever it says. A negative or non-finite value throws a `RangeError` at construction. See [`listen()` and `close()`](#listen-and-close). |
-| `server` | `BunServeNormalOptions` | `{}` | Base `Bun.serve` options (TLS, `idleTimeout`, `maxRequestBodySize`, …). `port`, `hostname`, `fetch`, `websocket`, `error` and `development` are set by the adapter and override these. `routes` serves constants (a health check, `robots.txt`) natively, ahead of Nest: every method, no middleware, guards or interceptors; see bun-common's [Native static routes](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-common/README.md#native-static-routes-serverroutes). |
+| `server` | `BunServeNormalOptions` | `{}` | Base `Bun.serve` options (TLS, `idleTimeout`, `maxRequestBodySize`, …). `port`, `hostname`, `fetch`, `websocket`, `error` and `development` are set by the adapter and override these. `routes` serves constants (a health check, `robots.txt`) natively, ahead of Nest: every method, no middleware, guards or interceptors; see bun-common's [Native static routes](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md#native-static-routes-serverroutes). |
 | `websocket` | `Partial<WebsocketOptions>` | bound to this adapter | Overrides for the built-in WebSocket adapter. See [the `websocket` option](#the-websocket-option). |
 | `trustProxy` | `boolean \| number \| string \| string[] \| (addr, i) => boolean` | `false` | Which proxies to believe about the client, as Express's `trust proxy`; `app.set("trust proxy", value)` sets it too. See [Client IP behind proxies](#client-ip-behind-proxies-trust-proxy). |
 | `clientIpHeader` | `string` | none | A header carrying the client address as one value (`"cf-connecting-ip"`), believed only when `trustProxy` trusts the whole chain. bun-common's `behindCloudflare()` sets both. |
-| `maxForwardedHops` | `number` | none (read every entry) | The most `X-Forwarded-For` entries a request reads, closest first; `adapter.maxForwardedHops` reads it. Wins over `router.maxForwardedHops` and `request.maxForwardedHops`. `@Ip()` stays Express's `req.ip`; `@Req() request: BunRequest` gives `request.clientAddress`, the normalised client a rate limit or ban should key on. See bun-common's [security view](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-common/README.md#the-security-view-reqclientaddress). |
+| `maxForwardedHops` | `number` | none (read every entry) | The most `X-Forwarded-For` entries a request reads, closest first; `adapter.maxForwardedHops` reads it. Wins over `router.maxForwardedHops` and `request.maxForwardedHops`. `@Ip()` stays Express's `req.ip`; `@Req() request: BunRequest` gives `request.clientAddress`, the normalised client a rate limit or ban should key on. See bun-common's [security view](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md#the-security-view-reqclientaddress). |
 | `throttle` | `ThrottleOptions \| ThrottleHandler` | none | bun-common's `throttle()`, run first: ahead of every route, Nest middleware, guard and the not-found handler, so 404s count. Refused with bun-common's `429` before Nest sees the request; `@Throttle()`/`@SkipThrottle()` do not affect it. See [Throttling](#throttling). |
 
 ```ts
@@ -525,19 +525,19 @@ it `archive/:year{/:month}` and validate the year with a pipe.
 header as sent, without its port.
 
 Matching and validation otherwise behave exactly as in bun-common. See its
-[README](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-common/README.md)
+[README](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md)
 for route patterns, `routeSpecificity`, sub-routers and validators.
 Demonstrated in
-[`controllers-and-routing.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/02-http-adapter/controllers-and-routing.ts)
+[`controllers-and-routing.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/controllers-and-routing.ts)
 and
-[`adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/02-http-adapter/adapter-options.ts).
+[`adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/adapter-options.ts).
 
 #### Mounting a bun-common router
 
 `use()` mounts a bun-common `BunRouter` (or any `@routejs/router` `Router`) as
 it takes middleware, with or without a path prefix, and with no cast. That is
 how `BunJobsApiModule` mounts the jobs API, and how the
-[jobs UI](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-ui/guides/jobs.md)
+[jobs UI](https://github.com/kingsloob1/bun-node/blob/develop/packages/ui/guides/jobs.md)
 mounts on a Nest app:
 
 ```ts
@@ -557,11 +557,11 @@ adapter.use("/orgs/:org", validate({ query: PageQuery }), orgs);
 ```
 
 The mounting rules are bun-common's; see its
-[typed routes](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-common/README.md#typed-routes).
+[typed routes](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md#typed-routes).
 Like other raw routes, a mounted router runs below Nest's pipeline: guards,
 interceptors and `setGlobalPrefix` do not apply to it. Mount before
 `app.listen()` or `app.init()`. Demonstrated in
-[`06-jobs-ui/mount.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/06-jobs-ui/mount.ts).
+[`06-jobs-ui/mount.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/06-jobs-ui/mount.ts).
 
 ### Nest middleware
 
@@ -609,9 +609,9 @@ a trailing slash ignored. Earlier cores use path-to-regexp's defaults
   `exclude("users/login")` runs it on `/users/LOGIN`; earlier cores skip it.
 
 See
-[`middleware-and-versioning.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/02-http-adapter/middleware-and-versioning.ts)
+[`middleware-and-versioning.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/middleware-and-versioning.ts)
 and
-[`middleware-matching.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/02-http-adapter/middleware-matching.ts).
+[`middleware-matching.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/middleware-matching.ts).
 
 ### Responses: `@Redirect`, `StreamableFile`, `@Render`
 
@@ -654,9 +654,9 @@ export class PagesController {
 ```
 
 See
-[`controllers-and-routing.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/02-http-adapter/controllers-and-routing.ts),
+[`controllers-and-routing.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/controllers-and-routing.ts),
 and
-[`express-parity.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/02-http-adapter/express-parity.ts)
+[`express-parity.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/express-parity.ts)
 for redirect bodies by `Accept`.
 
 #### Views: `@Render()` and `res.render()`
@@ -692,7 +692,7 @@ A plain HTML file is not a view without an engine for `.html`: send it with
 `res.sendFile()`, `StreamableFile` or `useStaticAssets()`.
 
 See
-[`views.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/02-http-adapter/views.ts).
+[`views.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/views.ts).
 
 ### Server-sent events: `@Sse()`
 
@@ -761,7 +761,7 @@ What holds on `BunHttpAdapter`, and where it differs by Nest release:
   send the bytes through `res.sse()` writers.
 
 **Imperative streams: `@Res() res.sse()`.** `@Res()` is a `BunResponse`, so
-bun-common's [`res.sse()`](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-common/README.md#server-sent-events-ressse)
+bun-common's [`res.sse()`](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md#server-sent-events-ressse)
 works in a Nest handler. Its writer sets the headers (`no-cache,
 no-transform`), opens with a `: ok` comment, exempts the request from the
 idle timeout, sends a heartbeat, takes an `sse({ … })` contract, and has an
@@ -793,7 +793,7 @@ As with any `@Res()` handler, Nest's interceptors do not see the response,
 and once the stream is open an exception filter can no longer answer.
 
 **One event to many clients: `channelObservable()`.** bun-common's
-[broadcast channel](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-common/README.md#broadcast-channels-createssechannel)
+[broadcast channel](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md#broadcast-channels-createssechannel)
 (`createSseChannel()`: an initial state per client, `Last-Event-ID` replay,
 topics, a bus between processes) serves `@Sse()` through
 `channelObservable(channel, options)`:
@@ -850,7 +850,7 @@ so every Nest release writes it the same. Things to know:
   opens `res.sse()` and queues the channel's bytes as they are.
 
 See
-[`sse-channel.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/02-http-adapter/sse-channel.ts):
+[`sse-channel.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/sse-channel.ts):
 a channel behind `@Sse()` with `channelObservable()` and through `@Res()`
 with `channel.subscribe(req, res)`, the initial state, one `send()` reaching
 both, and a reconnect with `Last-Event-ID`.
@@ -886,7 +886,7 @@ app.enableVersioning({ type: VersioningType.HEADER, header: "X-API-Version" });
 ```
 
 See
-[`middleware-and-versioning.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/02-http-adapter/middleware-and-versioning.ts).
+[`middleware-and-versioning.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/middleware-and-versioning.ts).
 
 ### CORS
 
@@ -912,7 +912,7 @@ app.enableCors({
 ```
 
 See
-[`adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/02-http-adapter/adapter-options.ts).
+[`adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/adapter-options.ts).
 
 ### Security headers and CSRF protection
 
@@ -988,9 +988,9 @@ adapter.useStaticAssets(join(import.meta.dir, "public"), {
 ```
 
 See
-[`adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/02-http-adapter/adapter-options.ts)
+[`adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/adapter-options.ts)
 and
-[`http-adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/10-options/http-adapter-options.ts).
+[`http-adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/10-options/http-adapter-options.ts).
 
 ### Body parsing and raw bodies
 
@@ -1056,9 +1056,9 @@ app.useBodyParser("text", { limit: "1kb" });
 ```
 
 See
-[`adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/02-http-adapter/adapter-options.ts)
+[`adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/adapter-options.ts)
 and
-[`http-adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/10-options/http-adapter-options.ts).
+[`http-adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/10-options/http-adapter-options.ts).
 
 ### Per-route parsing with `requestParsing()`
 
@@ -1067,7 +1067,7 @@ so `consumer.apply()` takes it. It sets how a route's requests are parsed
 (query, cookies, body) for those requests only, and parses them that way
 before calling `next()`. The options and their semantics are bun-common's;
 see its
-[Per-route parsing](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-common/README.md#per-route-parsing-requestparsing).
+[Per-route parsing](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md#per-route-parsing-requestparsing).
 
 To let a route **raise** its body cap above the adapter's, two settings are
 needed:
@@ -1123,9 +1123,9 @@ app.use(compression({ threshold: 0 }));
 
 Its options (`threshold`, `filter`, `encodings`, dictionaries, …) are
 documented in the
-[bun-common README](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-common/README.md).
+[bun-common README](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md).
 See
-[`http-adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/10-options/http-adapter-options.ts).
+[`http-adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/10-options/http-adapter-options.ts).
 
 ### Error handling
 
@@ -1194,8 +1194,8 @@ adapter.setErrorHandler(((err, _req, res, _next) => {
 ```
 
 See
-[`pipeline.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/02-http-adapter/pipeline.ts),
-[`undecodable-bodies.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/02-http-adapter/undecodable-bodies.ts).
+[`pipeline.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/pipeline.ts),
+[`undecodable-bodies.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/undecodable-bodies.ts).
 
 ### Instrumentation hooks and response checks
 
@@ -1325,10 +1325,10 @@ entries are read; unset, every entry is, as on Express.
 bun-common's README covers the walk, the client address header, the
 Cloudflare and Railway helpers, a worked Cloudflare → Railway example and the
 spoofing traps:
-[Client address behind proxies](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-common/README.md#client-address-behind-proxies-trustproxy).
+[Client address behind proxies](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md#client-address-behind-proxies-trustproxy).
 
 Example:
-[`13-trust-proxy/client-ip.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/13-trust-proxy/client-ip.ts).
+[`13-trust-proxy/client-ip.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/13-trust-proxy/client-ip.ts).
 
 ### Testing with `fetch()`
 
@@ -1365,7 +1365,7 @@ await app.close();
   (bun-common's README, "Testing without a socket").
 
 See
-[`middleware-and-versioning.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/02-http-adapter/middleware-and-versioning.ts)
+[`middleware-and-versioning.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/middleware-and-versioning.ts)
 (one app per versioning type, none of them listening).
 
 ### `listen()` and `close()`
@@ -1406,7 +1406,7 @@ it.
   its address. Two adapters on one address in one process share a server
   under `--hot`, port `0` included; give each a `server: { id }` adapter
   option to keep them apart. The rest is in bun-common's
-  [`bun --hot`](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-common/README.md#bun---hot) section.
+  [`bun --hot`](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md#bun---hot) section.
 
 `close()` drains, as `@nestjs/platform-express` 12 does: it stops accepting
 connections (idle keep-alive connections close at once), lets the requests in
@@ -1436,7 +1436,7 @@ Routes and error and not-found handlers stay registered, so a closed adapter
 can listen again (no longer answering `503`) or be driven through `fetch()`.
 
 See
-[`http-adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/10-options/http-adapter-options.ts).
+[`http-adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/10-options/http-adapter-options.ts).
 
 ### Known differences from `@nestjs/platform-express`
 
@@ -1590,7 +1590,7 @@ on what happens, not on the frames, whose formats differ by design):
   port with `426 Upgrade Required`; this adapter does not.
 
 See the last section of
-[`express-parity.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/02-http-adapter/express-parity.ts),
+[`express-parity.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/express-parity.ts),
 which checks four of these against this list.
 
 ## File upload interceptors
@@ -1812,9 +1812,9 @@ export const adapter = new BunHttpAdapter(0, {
 ```
 
 See the last sections of
-[`interceptors.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/03-file-uploads/interceptors.ts)
+[`interceptors.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/03-file-uploads/interceptors.ts)
 and
-[`interceptor-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/10-options/interceptor-options.ts).
+[`interceptor-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/10-options/interceptor-options.ts).
 
 ### Upload errors
 
@@ -1925,7 +1925,7 @@ await app.listen(3000);
 | `port` | The real port of the server that accepted the upgrade. |
 
 See
-[`gateway-basics.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/04-websockets/gateway-basics.ts).
+[`gateway-basics.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/04-websockets/gateway-basics.ts).
 
 #### Gateways missing on Nest 11.2.10 and later (a Bun bug)
 
@@ -1991,7 +1991,7 @@ A port is a boundary.
   disconnect hooks.
 
 See
-[`adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/04-websockets/adapter-options.ts).
+[`adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/04-websockets/adapter-options.ts).
 
 ### Wire format
 
@@ -2030,7 +2030,7 @@ Every frame is JSON text; a binary frame holding the same JSON also works.
 clients.
 
 See
-[`message-formats.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/04-websockets/message-formats.ts).
+[`message-formats.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/04-websockets/message-formats.ts).
 
 ### Replies: `WsResponse`, Promises and Observables
 
@@ -2146,7 +2146,7 @@ class ChatGateway {
   for the client import (bun-client's README, "bun-nest gateways").
 
 Example:
-[`validated-gateway.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/04-websockets/validated-gateway.ts).
+[`validated-gateway.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/04-websockets/validated-gateway.ts).
 
 ### Flow control
 
@@ -2254,7 +2254,7 @@ used as is, with no router or response data merged in; headers are inherited
 all the same, and an explicit header wins per name (`inherit: false` sends only
 the call's own). With nothing set, the `101` is exactly Bun's default. The full
 rules are in bun-common's
-[Headers on the 101](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-common/README.md#headers-on-the-101).
+[Headers on the 101](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md#headers-on-the-101).
 
 ### Authentication on upgrade
 
@@ -2287,7 +2287,7 @@ await app.listen(3000);
 ```
 
 See
-[`adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/04-websockets/adapter-options.ts).
+[`adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/04-websockets/adapter-options.ts).
 
 ### Standalone and custom adapters
 
@@ -2341,9 +2341,9 @@ on its router at call time. Install the adapter before `app.listen()`; NestJS
 ignores one installed later.
 
 See
-[`custom-adapter.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/04-websockets/custom-adapter.ts)
+[`custom-adapter.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/04-websockets/custom-adapter.ts)
 and
-[`websocket-adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/10-options/websocket-adapter-options.ts).
+[`websocket-adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/10-options/websocket-adapter-options.ts).
 
 ### Closing
 
@@ -2391,9 +2391,9 @@ already validate a per-parameter schema; ours is the path on Nest 11, and the
 `metadata.schema`, and Nest's never reads a `SchemaDto`.
 
 Every row of this table runs, with each answer asserted, in
-[`07-validation/standard-validation.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/07-validation/standard-validation.ts):
+[`07-validation/standard-validation.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/07-validation/standard-validation.ts):
 all of them on Nest 12, and all but the last on Nest 11. `@Validate` runs in
-[`07-validation/validate-decorator.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/07-validation/validate-decorator.ts).
+[`07-validation/validate-decorator.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/07-validation/validate-decorator.ts).
 
 ### `@Validate`
 
@@ -2944,7 +2944,7 @@ adapter.use("/docs", docsRouter({ asyncapi: () => gatewayAsyncApi(app).document,
   documents.
 
 Example:
-[`09-asyncapi/gateway-docs.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/09-asyncapi/gateway-docs.ts).
+[`09-asyncapi/gateway-docs.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/09-asyncapi/gateway-docs.ts).
 
 ### `DevTypesModule`: the dev type sync
 
@@ -3073,7 +3073,7 @@ export class UsersController {
   needs `@kingsleyweb/bun-cache`), turns a bun-cache `redisBus()` or `pgBus()`
   into one. Its `namespace` option (default `DEFAULT_LIVE_NAMESPACE`,
   `"bun-common/live"`) must be the same in every instance. See bun-cache's
-  [live invalidation](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-cache/README.md#live-invalidation-across-processes).
+  [live invalidation](https://github.com/kingsloob1/bun-node/blob/develop/packages/cache/README.md#live-invalidation-across-processes).
 
   ```ts
   import { redisBus } from "@kingsleyweb/bun-cache";
@@ -3084,7 +3084,7 @@ export class UsersController {
 
 ## Jobs: `BunJobsModule`
 
-[`@kingsleyweb/bun-jobs`](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-jobs/README.md)
+[`@kingsleyweb/bun-jobs`](https://github.com/kingsloob1/bun-node/blob/develop/packages/jobs/README.md)
 as a Nest module, on the **`@kingsleyweb/bun-nest/jobs`** entry (bun-jobs is an
 optional peer, and the package's root never reaches it). One `BunJobs` context
 for the application, and injectable queues:
@@ -3128,7 +3128,7 @@ Every method on `BunJobs` and `BunQueue` (the builder, drafts, `addFlow`,
 it. A decorator exists where it attaches behaviour to a method or a class.
 
 The sections below are shown working, one file per topic, in
-[`examples/bun-nest/15-jobs`](https://github.com/kingsloob1/bun-node/tree/develop/examples/bun-nest/15-jobs).
+[`examples/nest/15-jobs`](https://github.com/kingsloob1/bun-node/tree/develop/examples/nest/15-jobs).
 
 ### The context: `forRoot` and `forRootAsync`
 
@@ -3939,7 +3939,7 @@ const settled = await drainJobs(app, { queues: ["emails"] });
 ```
 
 Example:
-[`15-jobs/testing.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/15-jobs/testing.ts).
+[`15-jobs/testing.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/15-jobs/testing.ts).
 
 ### Health: `./jobs/terminus`
 
@@ -4002,11 +4002,11 @@ wherever it is. `isHealthy(key, options?)` never rejects: anything that goes wro
   connection error say, goes to Nest's logger and not to the caller, since these endpoints are often public.
 
 Example:
-[`15-jobs/health.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/15-jobs/health.ts).
+[`15-jobs/health.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/15-jobs/health.ts).
 
 ## The jobs API module
 
-[`@kingsleyweb/bun-jobs`](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-jobs/README.md)'s
+[`@kingsleyweb/bun-jobs`](https://github.com/kingsloob1/bun-node/blob/develop/packages/jobs/README.md)'s
 management API — queues, jobs, runners, the OpenAPI and AsyncAPI documents and
 a live-events socket — mounts on a Nest application as a module. It lives on
 its own entry point, **`@kingsleyweb/bun-nest/jobs`**, never in the barrel:
@@ -4129,7 +4129,7 @@ await app.init();
 
 The UI must not sit at or under the API's `basePath`; `jobsUi()` throws a `ConfigError`. Nest's
 pipeline and `setGlobalPrefix` do not run for its routes. Demonstrated in
-[`mount.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/06-jobs-ui/mount.ts).
+[`mount.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/06-jobs-ui/mount.ts).
 
 ### Mounting, injection and shutdown
 
@@ -4198,7 +4198,7 @@ declaration that imports bun-jobs.
 
 ## The cache module
 
-[`@kingsleyweb/bun-cache`](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-cache/README.md)'s
+[`@kingsleyweb/bun-cache`](https://github.com/kingsloob1/bun-node/blob/develop/packages/cache/README.md)'s
 caches, provided to a Nest application by a module, with caching decorators
 for service methods and an interceptor caching routes' responses. It lives on
 its own entry point,
@@ -4240,7 +4240,7 @@ export class UsersService {
 `CacheModule.register({ stores: [toKeyvStore(cache)] })` puts any bun-cache
 driver under `CACHE_MANAGER` without this module — with `keyv` pinned to
 5.6.0, and without tags, the stale windows or cross-process locks. See bun-cache's
-[Keyv and `@nestjs/cache-manager`](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-cache/README.md#keyv-and-nestjscache-manager).
+[Keyv and `@nestjs/cache-manager`](https://github.com/kingsloob1/bun-node/blob/develop/packages/cache/README.md#keyv-and-nestjscache-manager).
 
 ### Modules, names and shutdown
 
@@ -4338,7 +4338,7 @@ their metadata.
 ### The cache interceptor
 
 `BunCacheInterceptor` caches a route's **responses**. It runs
-[`@kingsleyweb/bun-cache/http`](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-cache/README.md)'s
+[`@kingsleyweb/bun-cache/http`](https://github.com/kingsloob1/bun-node/blob/develop/packages/cache/README.md)'s
 `cacheResponse()` inside Nest's pipeline, on the route's own `BunRequest` and
 `BunResponse`, so it is the same response cache as on a router — keys,
 `Vary` variants, the refuse-to-store rules, `ETag` and `304`, `Age`,
@@ -4479,7 +4479,7 @@ Two layers, which can be used together:
   per client across the application, refused with bun-common's `429`
   problem document before Nest sees the request. Nest's decorators do not
   reach it. See bun-common's
-  [Throttling](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-common/README.md#throttling).
+  [Throttling](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md#throttling).
 - **`BunThrottlerModule` and `BunThrottlerGuard`** are
   [`@nestjs/throttler`](https://github.com/nestjs/throttler) 6's API over
   the same `throttle()`: named throttlers counted **per route per client**,
@@ -4663,7 +4663,7 @@ itself is in the package root and never reaches bun-cache.
 ## Request defence: `SecurityModule`
 
 `@kingsleyweb/bun-nest/security` puts
-[`@kingsleyweb/bun-security`](../bun-security/README.md) on a Nest
+[`@kingsleyweb/bun-security`](../security/README.md) on a Nest
 application served by `BunHttpAdapter`.
 bun-security is an optional peer: install it to use this subpath.
 
@@ -4760,12 +4760,12 @@ parsing, outside Nest's exception zone).
 `@kingsleyweb/bun-nest/auth` puts an app's own
 [better-auth](https://www.better-auth.com) instance on a Nest application
 served by `BunHttpAdapter`, through
-[`@kingsleyweb/bun-auth`](../bun-auth/README.md).
+[`@kingsleyweb/bun-auth`](../auth/README.md).
 bun-auth is an optional peer, and better-auth the app's own: install both to
 use this subpath. An app that type-checks its dependencies
 (`skipLibCheck: false`) adds `"DOM"` to its `lib`, because better-auth's
 declarations name `HeadersInit` and `JsonWebKey`
-([bun-auth's README](../bun-auth/README.md) says more); the consumer check
+([bun-auth's README](../auth/README.md) says more); the consumer check
 runs `./auth` that way (`consumerLib` on its entries), and bun-nest's other
 entries without it.
 
@@ -4856,7 +4856,7 @@ export class MeController {
 ## Exported API
 
 Everything below is exported from the package root; see
-[`lib/index.ts`](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-nest/lib/index.ts). The exceptions are
+[`lib/index.ts`](https://github.com/kingsloob1/bun-node/blob/develop/packages/nest/lib/index.ts). The exceptions are
 [`BunJobsModule`](#jobs-bunjobsmodule) and
 [the jobs API module](#the-jobs-api-module), which are exported **only** from
 `@kingsleyweb/bun-nest/jobs` (equivalently `@kingsleyweb/bun-nest/lib/jobs`),
@@ -4899,12 +4899,12 @@ programs that assert what they show. The ones closest to this package:
 
 | Project | What it covers |
 |---|---|
-| [`examples/bun-nest`](https://github.com/kingsloob1/bun-node/tree/develop/examples/bun-nest) | NestJS on Bun: this package's HTTP adapter, upload interceptors, WebSocket adapter, validation, documents, caching, throttling and jobs, plus option tours |
-| [`examples/bun-common`](https://github.com/kingsloob1/bun-node/tree/develop/examples/bun-common) | The HTTP layer on its own: routing, the adapter, requests and responses, validation, CORS, static files, compression, multipart, WebSockets, logging, utilities, plus option tours |
-| [`examples/bun-jobs`](https://github.com/kingsloob1/bun-node/tree/develop/examples/bun-jobs) | Background work: queues, workers, scheduling, flow control, failures, the runner, every driver, integrations, plus option tours |
-| [`examples/bun-cache`](https://github.com/kingsloob1/bun-node/tree/develop/examples/bun-cache) | bun-cache's caches and drivers |
-| [`examples/bun-ui`](https://github.com/kingsloob1/bun-node/tree/develop/examples/bun-ui) | The jobs UI and the docs viewer |
-| [`examples/bun-auth`](https://github.com/kingsloob1/bun-node/tree/develop/examples/bun-auth) | better-auth through bun-auth; its `03-nest` is this package's [`AuthModule`](#authentication-authmodule), `AuthGuard` and decorators on a Nest app |
+| [`examples/nest`](https://github.com/kingsloob1/bun-node/tree/develop/examples/nest) | NestJS on Bun: this package's HTTP adapter, upload interceptors, WebSocket adapter, validation, documents, caching, throttling and jobs, plus option tours |
+| [`examples/common`](https://github.com/kingsloob1/bun-node/tree/develop/examples/common) | The HTTP layer on its own: routing, the adapter, requests and responses, validation, CORS, static files, compression, multipart, WebSockets, logging, utilities, plus option tours |
+| [`examples/jobs`](https://github.com/kingsloob1/bun-node/tree/develop/examples/jobs) | Background work: queues, workers, scheduling, flow control, failures, the runner, every driver, integrations, plus option tours |
+| [`examples/cache`](https://github.com/kingsloob1/bun-node/tree/develop/examples/cache) | bun-cache's caches and drivers |
+| [`examples/ui`](https://github.com/kingsloob1/bun-node/tree/develop/examples/ui) | The jobs UI and the docs viewer |
+| [`examples/auth`](https://github.com/kingsloob1/bun-node/tree/develop/examples/auth) | better-auth through bun-auth; its `03-nest` is this package's [`AuthModule`](#authentication-authmodule), `AuthGuard` and decorators on a Nest app |
 
 [`examples/README.md`](https://github.com/kingsloob1/bun-node/blob/develop/examples/README.md)
 describes the conventions they share.
@@ -4913,73 +4913,73 @@ describes the conventions they share.
 
 | Folder | File | Shows |
 |---|---|---|
-| `01-quick-start` | [`index.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/01-quick-start/index.ts) | `NestFactory.create(AppModule, new BunHttpAdapter())`, a controller with params, query and body, `listen(0)`, `close()` |
-| `02-http-adapter` | [`controllers-and-routing.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/02-http-adapter/controllers-and-routing.ts) | every HTTP method decorator, parameter decorators, `@HttpCode`, `@Header`, `@Redirect`, `StreamableFile`, `@Render`, raw response access |
-| `02-http-adapter` | [`middleware-and-versioning.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/02-http-adapter/middleware-and-versioning.ts) | Nest middleware, a global prefix, every versioning type, `fetch()` without a socket |
-| `02-http-adapter` | [`pipeline.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/02-http-adapter/pipeline.ts) | guards, pipes (`StandardSchemaPipe` among them), exception filters and interceptors; not-found and error handlers |
-| `02-http-adapter` | [`adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/02-http-adapter/adapter-options.ts) | adapter options, `enableCors`, static assets, body parsing and raw bodies, the logger, server introspection, `fetch()`, `close()` |
-| `02-http-adapter` | [`views.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/02-http-adapter/views.ts) | `@Render()` and `res.render()` with a view engine: `setBaseViewsDir`, `setViewEngine`, `engine(ext, fn)`, `setLocal`, both view lookups, how locals merge, and the errors when a view or engine is missing |
-| `02-http-adapter` | [`express-parity.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/02-http-adapter/express-parity.ts) | what `@nestjs/platform-express` users rely on: `HEAD` on `@Get()`, late `next()`, the request timeout, redirect bodies, host matching, the static-prefix redirect, `clearCookie`, invalid JSON, and the [known differences](#known-differences-from-nestjsplatform-express) checked as deliberate |
-| `02-http-adapter` | [`undecodable-bodies.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/02-http-adapter/undecodable-bodies.ts) | a body that does not parse, refused before any guard by default; routed to the controllers with `router: { acceptUndecodableBody: true }` (guard first, `req.bodyDecodingError` through `@Req()`), or to a mounted bun-common router built with it |
-| `02-http-adapter` | [`per-route-parsing.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/02-http-adapter/per-route-parsing.ts) | `requestParsing()` applied per route with `consumer.apply()`, and raising one route's body limit |
-| `02-http-adapter` | [`query-method.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/02-http-adapter/query-method.ts) | HTTP `QUERY`: `@QueryMethod()` and `RequestMethod.QUERY` from Nest 11.2.0, the adapter's own `query()` on every version |
-| `02-http-adapter` | [`security.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/02-http-adapter/security.ts) | `useSecurityHeaders()` and `enableCsrfProtection()` (Nest 12.1): the `403` and its headers, the body read only once allowed, errors raised outside a route |
-| `02-http-adapter` | [`shutdown.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/02-http-adapter/shutdown.ts) | `app.close()` draining requests in flight (`closeDrainTimeout`), `return503OnClosing`, `forceCloseConnections`, `beforeClose`, `listen()` on a unix socket and a bad port |
-| `02-http-adapter` | [`responses.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/02-http-adapter/responses.ts) | a status Express refuses (`0`, `NaN`) on Nest 12, a `StreamableFile` whose client leaves, a handler that writes and then throws |
-| `02-http-adapter` | [`sse-channel.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/02-http-adapter/sse-channel.ts) | a broadcast channel behind `@Sse()` (`channelObservable()`) and through `@Res()` (`channel.subscribe()`) |
-| `02-http-adapter` | [`hooks.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/02-http-adapter/hooks.ts) | `setOnRequestHook`, `setOnResponseHook` and `addBeforeWriteHook`: refusing or holding a response before it is written |
-| `02-http-adapter` | [`route-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/02-http-adapter/route-options.ts) | Nest 12's `routeResolutionStrategy` and `routeConflictPolicy` (`NestFactory.create()` options), with duplicate and shadowed routes |
-| `02-http-adapter` | [`middleware-matching.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/02-http-adapter/middleware-matching.ts) | which requests a middleware runs for: `exclude()` matched as the router matches (`getRouteMatchingOptions()`, Nest 12.2.0), `forRoutes("*")` under a global prefix, and each `forRoutes` shape |
-| `03-file-uploads` | [`interceptors.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/03-file-uploads/interceptors.ts) | every upload interceptor, `@UploadedFile(s)`, memory, disk and custom storage, upload errors, interceptor-side parsing |
-| `03-file-uploads` | [`module-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/03-file-uploads/module-options.ts) | `MulterModule.register()` / `registerAsync()`, platform-express's own `MulterModule`, route options over the module's |
-| `03-file-uploads` | [`removal-errors.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/03-file-uploads/removal-errors.ts) | a custom storage whose `removeFile` rejects: the reply still sent, the failure logged through Nest's logger |
-| `04-websockets` | [`gateway-basics.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/04-websockets/gateway-basics.ts) | lifecycle hooks, `@MessageBody`, `@ConnectedSocket`, `WsResponse` vs a plain return, Promise and Observable replies, `@Ack` |
-| `04-websockets` | [`message-formats.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/04-websockets/message-formats.ts) | every packet type on the wire, binary frames, malformed and unroutable frames, exceptions |
-| `04-websockets` | [`adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/04-websockets/adapter-options.ts) | the `websocket` option, auth on upgrade, client data, namespaces, gateway ports, broadcasting, a standalone adapter |
-| `04-websockets` | [`custom-adapter.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/04-websockets/custom-adapter.ts) | subclassing the adapter and wiring it with `app.useWebSocketAdapter` |
-| `05-jobs-api` | [`module.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/05-jobs-api/module.ts) | `BunJobsApiModule.forRoot`, `@InjectJobsApi()`, authorized requests against the mounted API, and what `app.close()` closes |
-| `06-jobs-ui` | [`mount.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/06-jobs-ui/mount.ts) | the bun-jobs management UI, `jobsUi()`, mounted beside `BunJobsApiModule` with `adapter.use()` and served with and without a socket |
-| `08-openapi` | [`swagger-module.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/08-openapi/swagger-module.ts) | [OpenAPI with `@nestjs/swagger`](#openapi-with-nestjsswagger): `createDocument` + `SwaggerModule.setup` on `BunHttpAdapter`, the JSON document, the UI page and its bundled assets, a mutating route beside the docs |
-| `07-validation` | [`standard-validation.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/07-validation/standard-validation.ts) | [Validation](#validation): `StandardValidationModule` with a `SchemaDto` body, `StandardSchemaPipe` on a query and a param, `ValidationExceptionFilter` over HTTP, WebSocket and a microservice, a gateway's `@UsePipes(...StandardValidationModule.gatewayPipes())` (and the double run a plain `@UsePipes` gives on Nest 12), `stripProtoKeys`, Nest 12's `@Body({ schema })` beside them, `forRoot({ messages })` |
-| `04-websockets` | [`validated-gateway.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/04-websockets/validated-gateway.ts) | [Validated gateways](#validated-gateways-validatemessage-emits-typedsocket): `@ValidateMessage` (payload and ack), `@Emits`, `TypedSocket`, the `VALIDATION` exception frame |
-| `07-validation` | [`validate-decorator.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/07-validation/validate-decorator.ts) | [`@Validate`](#validate): a route's whole request and its responses checked, `@Validated(part)` and its aliases, `reply()` |
-| `09-asyncapi` | [`gateway-docs.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/09-asyncapi/gateway-docs.ts) | [`gatewayAsyncApi`](#gatewayasyncapi-an-asyncapi-document-from-gateways): the gateways' AsyncAPI document, served through bun-common's `docsRouter` |
-| `11-cache` | [`module-and-decorators.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/11-cache/module-and-decorators.ts), [`interceptor.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/11-cache/interceptor.ts) | [The cache module](#the-cache-module): `BunCacheModule`, `@InjectCache`, `@Cacheable`/`@CachePut`/`@CacheEvict`, and `BunCacheInterceptor` with `@CacheKey`, `@CacheTTL`, `@CacheTags` and `@NoCache` behind a guard |
-| `12-typed-client` | [`controller-client.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/12-typed-client/controller-client.ts), [`dev-types.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/12-typed-client/dev-types.ts), [`gateway-channel.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/12-typed-client/gateway-channel.ts), [`invalidates.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/12-typed-client/invalidates.ts) | [Typed clients](#typed-clients-documents-from-controllers): a client typed from controllers (`@Describe`), `DevTypesModule`, a gateway's typed channel, `@Invalidates` with `liveInvalidation()` |
-| `15-jobs` | [the folder](https://github.com/kingsloob1/bun-node/tree/develop/examples/bun-nest/15-jobs) | [Jobs](#jobs-bunjobsmodule): producers, consumers, the pipeline around a job (a guard's denial as `JobForbiddenError`), validation, request scope, the registry, events, `@Cron`/`@Every`, runners, summoned and off-thread workers, a remote executor, `./jobs/testing`, the API behind `guardsAuthorize`, and `./jobs/terminus` |
-| `14-throttle` | [`throttling.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/14-throttle/throttling.ts) | [Throttling](#throttling): `BunThrottlerModule` with a global per-route limit, `@Throttle()` with two per-route trackers, a route that replaces the default, `@SkipThrottle()`, a service exemption by `skipIf`, `headers: "legacy"`, the adapter's `throttle` option counting 404s, a store shared by two applications, and the boot check |
-| `14-throttle` | [`refunds.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/14-throttle/refunds.ts) | `skipSuccessfulRequests` and `skipFailedRequests` per module and per `@Throttle()`, `requestWasSuccessful`, a per-plan `limit` |
+| `01-quick-start` | [`index.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/01-quick-start/index.ts) | `NestFactory.create(AppModule, new BunHttpAdapter())`, a controller with params, query and body, `listen(0)`, `close()` |
+| `02-http-adapter` | [`controllers-and-routing.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/controllers-and-routing.ts) | every HTTP method decorator, parameter decorators, `@HttpCode`, `@Header`, `@Redirect`, `StreamableFile`, `@Render`, raw response access |
+| `02-http-adapter` | [`middleware-and-versioning.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/middleware-and-versioning.ts) | Nest middleware, a global prefix, every versioning type, `fetch()` without a socket |
+| `02-http-adapter` | [`pipeline.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/pipeline.ts) | guards, pipes (`StandardSchemaPipe` among them), exception filters and interceptors; not-found and error handlers |
+| `02-http-adapter` | [`adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/adapter-options.ts) | adapter options, `enableCors`, static assets, body parsing and raw bodies, the logger, server introspection, `fetch()`, `close()` |
+| `02-http-adapter` | [`views.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/views.ts) | `@Render()` and `res.render()` with a view engine: `setBaseViewsDir`, `setViewEngine`, `engine(ext, fn)`, `setLocal`, both view lookups, how locals merge, and the errors when a view or engine is missing |
+| `02-http-adapter` | [`express-parity.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/express-parity.ts) | what `@nestjs/platform-express` users rely on: `HEAD` on `@Get()`, late `next()`, the request timeout, redirect bodies, host matching, the static-prefix redirect, `clearCookie`, invalid JSON, and the [known differences](#known-differences-from-nestjsplatform-express) checked as deliberate |
+| `02-http-adapter` | [`undecodable-bodies.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/undecodable-bodies.ts) | a body that does not parse, refused before any guard by default; routed to the controllers with `router: { acceptUndecodableBody: true }` (guard first, `req.bodyDecodingError` through `@Req()`), or to a mounted bun-common router built with it |
+| `02-http-adapter` | [`per-route-parsing.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/per-route-parsing.ts) | `requestParsing()` applied per route with `consumer.apply()`, and raising one route's body limit |
+| `02-http-adapter` | [`query-method.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/query-method.ts) | HTTP `QUERY`: `@QueryMethod()` and `RequestMethod.QUERY` from Nest 11.2.0, the adapter's own `query()` on every version |
+| `02-http-adapter` | [`security.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/security.ts) | `useSecurityHeaders()` and `enableCsrfProtection()` (Nest 12.1): the `403` and its headers, the body read only once allowed, errors raised outside a route |
+| `02-http-adapter` | [`shutdown.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/shutdown.ts) | `app.close()` draining requests in flight (`closeDrainTimeout`), `return503OnClosing`, `forceCloseConnections`, `beforeClose`, `listen()` on a unix socket and a bad port |
+| `02-http-adapter` | [`responses.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/responses.ts) | a status Express refuses (`0`, `NaN`) on Nest 12, a `StreamableFile` whose client leaves, a handler that writes and then throws |
+| `02-http-adapter` | [`sse-channel.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/sse-channel.ts) | a broadcast channel behind `@Sse()` (`channelObservable()`) and through `@Res()` (`channel.subscribe()`) |
+| `02-http-adapter` | [`hooks.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/hooks.ts) | `setOnRequestHook`, `setOnResponseHook` and `addBeforeWriteHook`: refusing or holding a response before it is written |
+| `02-http-adapter` | [`route-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/route-options.ts) | Nest 12's `routeResolutionStrategy` and `routeConflictPolicy` (`NestFactory.create()` options), with duplicate and shadowed routes |
+| `02-http-adapter` | [`middleware-matching.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/middleware-matching.ts) | which requests a middleware runs for: `exclude()` matched as the router matches (`getRouteMatchingOptions()`, Nest 12.2.0), `forRoutes("*")` under a global prefix, and each `forRoutes` shape |
+| `03-file-uploads` | [`interceptors.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/03-file-uploads/interceptors.ts) | every upload interceptor, `@UploadedFile(s)`, memory, disk and custom storage, upload errors, interceptor-side parsing |
+| `03-file-uploads` | [`module-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/03-file-uploads/module-options.ts) | `MulterModule.register()` / `registerAsync()`, platform-express's own `MulterModule`, route options over the module's |
+| `03-file-uploads` | [`removal-errors.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/03-file-uploads/removal-errors.ts) | a custom storage whose `removeFile` rejects: the reply still sent, the failure logged through Nest's logger |
+| `04-websockets` | [`gateway-basics.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/04-websockets/gateway-basics.ts) | lifecycle hooks, `@MessageBody`, `@ConnectedSocket`, `WsResponse` vs a plain return, Promise and Observable replies, `@Ack` |
+| `04-websockets` | [`message-formats.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/04-websockets/message-formats.ts) | every packet type on the wire, binary frames, malformed and unroutable frames, exceptions |
+| `04-websockets` | [`adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/04-websockets/adapter-options.ts) | the `websocket` option, auth on upgrade, client data, namespaces, gateway ports, broadcasting, a standalone adapter |
+| `04-websockets` | [`custom-adapter.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/04-websockets/custom-adapter.ts) | subclassing the adapter and wiring it with `app.useWebSocketAdapter` |
+| `05-jobs-api` | [`module.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/05-jobs-api/module.ts) | `BunJobsApiModule.forRoot`, `@InjectJobsApi()`, authorized requests against the mounted API, and what `app.close()` closes |
+| `06-jobs-ui` | [`mount.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/06-jobs-ui/mount.ts) | the bun-jobs management UI, `jobsUi()`, mounted beside `BunJobsApiModule` with `adapter.use()` and served with and without a socket |
+| `08-openapi` | [`swagger-module.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/08-openapi/swagger-module.ts) | [OpenAPI with `@nestjs/swagger`](#openapi-with-nestjsswagger): `createDocument` + `SwaggerModule.setup` on `BunHttpAdapter`, the JSON document, the UI page and its bundled assets, a mutating route beside the docs |
+| `07-validation` | [`standard-validation.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/07-validation/standard-validation.ts) | [Validation](#validation): `StandardValidationModule` with a `SchemaDto` body, `StandardSchemaPipe` on a query and a param, `ValidationExceptionFilter` over HTTP, WebSocket and a microservice, a gateway's `@UsePipes(...StandardValidationModule.gatewayPipes())` (and the double run a plain `@UsePipes` gives on Nest 12), `stripProtoKeys`, Nest 12's `@Body({ schema })` beside them, `forRoot({ messages })` |
+| `04-websockets` | [`validated-gateway.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/04-websockets/validated-gateway.ts) | [Validated gateways](#validated-gateways-validatemessage-emits-typedsocket): `@ValidateMessage` (payload and ack), `@Emits`, `TypedSocket`, the `VALIDATION` exception frame |
+| `07-validation` | [`validate-decorator.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/07-validation/validate-decorator.ts) | [`@Validate`](#validate): a route's whole request and its responses checked, `@Validated(part)` and its aliases, `reply()` |
+| `09-asyncapi` | [`gateway-docs.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/09-asyncapi/gateway-docs.ts) | [`gatewayAsyncApi`](#gatewayasyncapi-an-asyncapi-document-from-gateways): the gateways' AsyncAPI document, served through bun-common's `docsRouter` |
+| `11-cache` | [`module-and-decorators.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/11-cache/module-and-decorators.ts), [`interceptor.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/11-cache/interceptor.ts) | [The cache module](#the-cache-module): `BunCacheModule`, `@InjectCache`, `@Cacheable`/`@CachePut`/`@CacheEvict`, and `BunCacheInterceptor` with `@CacheKey`, `@CacheTTL`, `@CacheTags` and `@NoCache` behind a guard |
+| `12-typed-client` | [`controller-client.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/12-typed-client/controller-client.ts), [`dev-types.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/12-typed-client/dev-types.ts), [`gateway-channel.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/12-typed-client/gateway-channel.ts), [`invalidates.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/12-typed-client/invalidates.ts) | [Typed clients](#typed-clients-documents-from-controllers): a client typed from controllers (`@Describe`), `DevTypesModule`, a gateway's typed channel, `@Invalidates` with `liveInvalidation()` |
+| `15-jobs` | [the folder](https://github.com/kingsloob1/bun-node/tree/develop/examples/nest/15-jobs) | [Jobs](#jobs-bunjobsmodule): producers, consumers, the pipeline around a job (a guard's denial as `JobForbiddenError`), validation, request scope, the registry, events, `@Cron`/`@Every`, runners, summoned and off-thread workers, a remote executor, `./jobs/testing`, the API behind `guardsAuthorize`, and `./jobs/terminus` |
+| `14-throttle` | [`throttling.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/14-throttle/throttling.ts) | [Throttling](#throttling): `BunThrottlerModule` with a global per-route limit, `@Throttle()` with two per-route trackers, a route that replaces the default, `@SkipThrottle()`, a service exemption by `skipIf`, `headers: "legacy"`, the adapter's `throttle` option counting 404s, a store shared by two applications, and the boot check |
+| `14-throttle` | [`refunds.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/14-throttle/refunds.ts) | `skipSuccessfulRequests` and `skipFailedRequests` per module and per `@Throttle()`, `requestWasSuccessful`, a per-plan `limit` |
 
 **Option tours** exercise every option of one part of the API and assert the
 result, so a failed check fails the script:
 
 | File | Covers |
 |---|---|
-| [`10-options/http-adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/10-options/http-adapter-options.ts) | every `BunHttpAdapter` constructor option and public method, inside and outside a Nest application |
-| [`10-options/interceptor-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/10-options/interceptor-options.ts) | every upload interceptor, its arguments, every `UploadOptions` field and `getMultipartRequest` |
-| [`10-options/websocket-adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/10-options/websocket-adapter-options.ts) | every WebSocket adapter constructor shape, method, option and packet type |
-| [`10-options/jobs-api-module-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/10-options/jobs-api-module-options.ts) | every `BunJobsApiModule` option, the `bunJobsApi` marker, registration order and attaching across an adapter swap |
-| [`13-trust-proxy/client-ip.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/13-trust-proxy/client-ip.ts) | `app.set("trust proxy")`, `@Ip()` and a host-scoped controller behind a trusted proxy, `behindCloudflare()`, a gateway client's `client.data.ip` |
+| [`10-options/http-adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/10-options/http-adapter-options.ts) | every `BunHttpAdapter` constructor option and public method, inside and outside a Nest application |
+| [`10-options/interceptor-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/10-options/interceptor-options.ts) | every upload interceptor, its arguments, every `UploadOptions` field and `getMultipartRequest` |
+| [`10-options/websocket-adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/10-options/websocket-adapter-options.ts) | every WebSocket adapter constructor shape, method, option and packet type |
+| [`10-options/jobs-api-module-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/10-options/jobs-api-module-options.ts) | every `BunJobsApiModule` option, the `bunJobsApi` marker, registration order and attaching across an adapter swap |
+| [`13-trust-proxy/client-ip.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/13-trust-proxy/client-ip.ts) | `app.set("trust proxy")`, `@Ip()` and a host-scoped controller behind a trusted proxy, `behindCloudflare()`, a gateway client's `client.data.ip` |
 
 The
-[bun-nest examples README](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-nest/README.md)
+[bun-nest examples README](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/README.md)
 lists every file and what each one asserts.
 
 ## Related packages
 
-- [`@kingsleyweb/bun-common`](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-common/README.md):
+- [`@kingsleyweb/bun-common`](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md):
   the Express-like HTTP layer this adapter is built on (`BunRouter`,
   `BunRequest`, `BunResponse`, validation, CORS, static files, compression,
   multipart, WebSockets, logging).
-- [`@kingsleyweb/bun-jobs`](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-jobs/README.md):
+- [`@kingsleyweb/bun-jobs`](https://github.com/kingsloob1/bun-node/blob/develop/packages/jobs/README.md):
   background jobs, queues and scheduled runners for Bun (the optional peer of
   `./jobs`).
-- [`@kingsleyweb/bun-cache`](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-cache/README.md):
+- [`@kingsleyweb/bun-cache`](https://github.com/kingsloob1/bun-node/blob/develop/packages/cache/README.md):
   caches over memory, SQLite, Redis, SQL and more (the optional peer of
   `./cache`).
-- [`@kingsleyweb/bun-ui`](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-ui/README.md):
+- [`@kingsleyweb/bun-ui`](https://github.com/kingsloob1/bun-node/blob/develop/packages/ui/README.md):
   the jobs management UI (`jobsUi()`) and the docs viewer.
-- [`@kingsleyweb/bun-client`](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-client/README.md):
+- [`@kingsleyweb/bun-client`](https://github.com/kingsloob1/bun-node/blob/develop/packages/client/README.md):
   the typed HTTP and WebSocket client generated from this package's
   documents.
 

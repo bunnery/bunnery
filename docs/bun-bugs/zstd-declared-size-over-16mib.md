@@ -5,7 +5,7 @@
 | **Bun** | 1.4.2, 1.4.3, 1.4.4-canary.1+11c367163, Linux x64 |
 | **Status** | Filed as [oven-sh/bun#48215](https://github.com/oven-sh/bun/issues/48215) (2026-11-08). The related no-size case is [oven-sh/bun#28162](https://github.com/oven-sh/bun/issues/28162) (no output limit) |
 | **Reproduction** | [`zstd-declared-size-over-16mib.ts`](./zstd-declared-size-over-16mib.ts) (exits 1 while present) |
-| **Worked around in** | `packages/bun-cache/lib/core/decompress.ts`: `nativeBound` and `NATIVE_LIMIT` (the native zstd decoder runs only on a payload whose frames all declare their size, the total at most 16 MiB and at most the cap; everything else goes to node:zlib with `maxOutputLength`) |
+| **Worked around in** | `packages/cache/lib/core/decompress.ts`: `nativeBound` and `NATIVE_LIMIT` (the native zstd decoder runs only on a payload whose frames all declare their size, the total at most 16 MiB and at most the cap; everything else goes to node:zlib with `maxOutputLength`) |
 
 ## What happens
 
@@ -40,7 +40,7 @@ the cap and to at most 16 MiB (`nativeBound`, `NATIVE_LIMIT`): every frame
 declares its size, and the declared total fits both. Anything else, a frame
 that declares no size (#28162) or more than 16 MiB, goes to node:zlib's
 `zstdDecompressSync` with `maxOutputLength`, which stops at the cap. Covered by
-`packages/bun-cache/__tests__/core/decompress.test.ts`.
+`packages/cache/__tests__/core/decompress.test.ts`.
 
 **When it is fixed** (the reproduction exits 0 on the Bun version
 `engines.bun` requires), `NATIVE_LIMIT` can rise for a payload whose frames

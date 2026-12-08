@@ -35,10 +35,10 @@ The summon facet only: bun-jobs has no execute facet yet.
 
    ```bash
    cd /path/to/bun-node && bun install
-   (cd packages/bun-contract && bun pm pack --destination /path/to/tarballs)
-   (cd packages/bun-common && bun pm pack --destination /path/to/tarballs)
-   (cd packages/bun-sql && bun pm pack --destination /path/to/tarballs)
-   (cd packages/bun-jobs && bun pm pack --destination /path/to/tarballs)
+   (cd packages/contract && bun pm pack --destination /path/to/tarballs)
+   (cd packages/common && bun pm pack --destination /path/to/tarballs)
+   (cd packages/sql && bun pm pack --destination /path/to/tarballs)
+   (cd packages/jobs && bun pm pack --destination /path/to/tarballs)
    ```
 
    ```json

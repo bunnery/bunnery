@@ -6,11 +6,11 @@
     "description": "How to install bun-ui and the peer each dashboard needs, every entry it publishes, what reaches a browser bundle, and the full guides.",
     "intro": "What to install for each dashboard, and every entry. For a guided first run, start with [Add a jobs dashboard to your Bun app](/ui/quick-start/).",
     "from": [
-      "packages/bun-ui/README.md#contents",
-      "packages/bun-ui/README.md#install",
-      "packages/bun-ui/README.md#the-browser-entries",
-      "packages/bun-ui/README.md#tree-shaking",
-      "packages/bun-ui/README.md#guides-and-examples"
+      "packages/ui/README.md#contents",
+      "packages/ui/README.md#install",
+      "packages/ui/README.md#the-browser-entries",
+      "packages/ui/README.md#tree-shaking",
+      "packages/ui/README.md#guides-and-examples"
     ]
   },
   {
@@ -19,7 +19,7 @@
     "navTitle": "Jobs dashboard",
     "description": "Every option of jobsUi(), the jobs dashboard for bun-jobs' management API, and how to mount it beside the API or on NestJS.",
     "intro": "Every option of the jobs dashboard. For a running example, read [Add a jobs dashboard to your Bun app](/ui/quick-start/).",
-    "from": ["packages/bun-ui/README.md#the-jobs-ui-jobs"]
+    "from": ["packages/ui/README.md#the-jobs-ui-jobs"]
   },
   {
     "url": "/ui/reference/security/",
@@ -27,7 +27,7 @@
     "navTitle": "Security dashboard",
     "description": "Every option of securityUi(), the dashboard for bun-security's control plane, and the screens it shows each operator.",
     "intro": "Every option of the security dashboard, and its screens. For a guided setup, follow the [bun-security course](/security/course/control-plane/).",
-    "from": ["packages/bun-ui/README.md#the-security-ui-security"]
+    "from": ["packages/ui/README.md#the-security-ui-security"]
   },
   {
     "url": "/ui/reference/docs/",
@@ -36,9 +36,9 @@
     "description": "Every option of docsUi(), serving the viewer from bun-common's docsRouter, and embedding its screens in a React app of your own.",
     "intro": "Every option of the docs viewer. For a running example, read [Serve your Bun API's reference from your own server](/ui/docs-viewer/).",
     "from": [
-      "packages/bun-ui/README.md#the-docs-viewer-docs",
-      "packages/bun-ui/README.md#serving-the-viewer-from-docsrouter-docshosted",
-      "packages/bun-ui/README.md#embedding-the-docs-screens-docsembed"
+      "packages/ui/README.md#the-docs-viewer-docs",
+      "packages/ui/README.md#serving-the-viewer-from-docsrouter-docshosted",
+      "packages/ui/README.md#embedding-the-docs-screens-docsembed"
     ]
   },
   {
@@ -47,7 +47,7 @@
     "navTitle": "Sign-in redirects",
     "description": "How a bun-ui dashboard's authorize guards its page, and the unauthorized option that sends a signed-out visitor to your sign-in page.",
     "intro": "The dashboard's own check and its sign-in redirect. For a running example, read [Send signed-out visitors to your sign-in page](/ui/how-to/send-visitors-to-sign-in/).",
-    "from": ["packages/bun-ui/README.md#authorization-and-sign-in-redirects"]
+    "from": ["packages/ui/README.md#authorization-and-sign-in-redirects"]
   },
   {
     "url": "/ui/reference/look/",
@@ -56,10 +56,10 @@
     "description": "Every colour token of bun-ui's themes, the layout and density options, the frame each dashboard draws, its sections as data, and its forms.",
     "intro": "Colours, layout, the frame and the forms. For a running example, read [Match bun-ui's dashboards to your brand](/ui/themes-and-layout/).",
     "from": [
-      "packages/bun-ui/README.md#colour-themes",
-      "packages/bun-ui/README.md#layout",
-      "packages/bun-ui/README.md#frame-and-sections",
-      "packages/bun-ui/README.md#forms"
+      "packages/ui/README.md#colour-themes",
+      "packages/ui/README.md#layout",
+      "packages/ui/README.md#frame-and-sections",
+      "packages/ui/README.md#forms"
     ]
   },
   {
@@ -69,8 +69,8 @@
     "description": "How to show a bun-ui dashboard in your own page's layout with mountJobsUi and its siblings, with or without a bundler, and its scoped stylesheet.",
     "intro": "A dashboard inside a page of your own app, with its scoped stylesheet. Read [Add a jobs dashboard to your Bun app](/ui/quick-start/) first.",
     "from": [
-      "packages/bun-ui/README.md#the-mount-stylesheet",
-      "packages/bun-ui/README.md#mounting-a-ui-in-your-page"
+      "packages/ui/README.md#the-mount-stylesheet",
+      "packages/ui/README.md#mounting-a-ui-in-your-page"
     ]
   },
   {
@@ -80,8 +80,8 @@
     "description": "The files and headers each bun-ui dashboard serves, its caching and security policy, and the problems people meet most often.",
     "intro": "What each dashboard answers, and the common problems. [bun-ui errors and how to fix them](/ui/mistakes/) has the messages word for word.",
     "from": [
-      "packages/bun-ui/README.md#what-a-ui-serves",
-      "packages/bun-ui/README.md#troubleshooting"
+      "packages/ui/README.md#what-a-ui-serves",
+      "packages/ui/README.md#troubleshooting"
     ]
   }
 ]

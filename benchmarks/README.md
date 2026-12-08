@@ -39,7 +39,7 @@ rule, 2026-10-17), and two checks hold it to that:
   `baselines/router.json`, a run recorded on another day, judged at **15%**
   net of the machine's drift.
 
-It is the router's counterpart of bun-jobs' guard (`packages/bun-jobs/bench`,
+It is the router's counterpart of bun-jobs' guard (`packages/jobs/bench`,
 CLAUDE.md "Benchmark regression guard").
 
 ```bash

@@ -62,7 +62,7 @@ first priority.
 | PR-7 bun-common request and multipart | merged, #456 (with #451, `next(object)` and `json()`'s Content-Type) |
 | PR-8 bun-nest uploads | merged, #449 |
 | PR-9 WS differential | merged, #458 (with #448 and #454, gateway routes unregistered on close); the floor columns fixed by #461 |
-| PR-10 examples | done: the example fixes stacked on each PR (#418, #437, #441, #443, #450, #453, #457, #459, #460), and the new examples #469 (WebSocket flow control, `removeRouteHandler`), #471 (uploads, `routeResolutionStrategy`/`routeConflictPolicy`, middleware matching) and this PR (`enableCsrfProtection`/`useSecurityHeaders`, `return503OnClosing` and the drain, the response and hook changes); examples/bun-nest passes on 12.2.0 and 11.2.7 |
+| PR-10 examples | done: the example fixes stacked on each PR (#418, #437, #441, #443, #450, #453, #457, #459, #460), and the new examples #469 (WebSocket flow control, `removeRouteHandler`), #471 (uploads, `routeResolutionStrategy`/`routeConflictPolicy`, middleware matching) and this PR (`enableCsrfProtection`/`useSecurityHeaders`, `return503OnClosing` and the drain, the response and hook changes); examples/nest passes on 12.2.0 and 11.2.7 |
 | PR-11 docs | merged, #467 (the bun-nest README's NestJS 12 section and compatibility table), with #473 and #474 |
 | `@SseSignal` parity (addition, 2026-10-17) | merged, #413 (tests only; no difference from Express on 11.2.7 and 12.1.3) |
 | Router benchmark guard (addition, the user's rule 2026-10-17: routing speed must not regress) | merged, #415, #422, #429 |
@@ -102,7 +102,7 @@ The marks the other plans use:
 
 "Express" below means `@nestjs/platform-express`'s `ExpressAdapter` unless it
 says Express itself. "Ours" or "the adapter" means bun-nest's
-`BunHttpAdapter` (`packages/bun-nest/lib/BunHttpAdapter.ts`). **G1–G20**
+`BunHttpAdapter` (`packages/nest/lib/BunHttpAdapter.ts`). **G1–G20**
 are the gaps of [`evidence/features/report.md`](evidence/features/report.md),
 **D1–D8** the routing differences of [`evidence/routing/`](evidence/routing/README.md).
 
@@ -122,13 +122,13 @@ changed [M]:
 
 - `bun --check` on bun-nest: clean (255 files); `scripts/typecheck.ts`: no
   project fails on 12 that passes on 11.
-- `scripts/consumer-check.ts packages/bun-nest`: 11 spellings × 6 cells all
+- `scripts/consumer-check.ts packages/nest`: 11 spellings × 6 cells all
   OK on TypeScript 6.0.3 and 5.9.3, Bun runtime import OK, with the consumer
   verifiably on 12.1.3; the shipped `dts/` built against 11 and 12 are
   byte-identical.
 - bun-nest's suite: **420 of 427 pass**. Five failures are Nest 12; two are
   an artefact of where the copy lived (§2.2).
-- `examples/bun-nest`: **15 of 20 pass**; the five failures are the same
+- `examples/nest`: **15 of 20 pass**; the five failures are the same
   three causes.
 - The routing differential (175 requests, 21 apps, Express against ours on
   both majors): **3 regressions on 12**, 5 where Nest 12 changed Express's
@@ -232,11 +232,11 @@ Measured in a copy with `@nestjs/{common,core,platform-express,websockets}`
 
 | Check | Nest 11 (develop's lock) | Nest 12.1.3 |
 |---|---|---|
-| `bun --check` in `packages/bun-nest` | clean | clean, 255 files |
+| `bun --check` in `packages/nest` | clean | clean, 255 files |
 | `bun scripts/typecheck.ts` (17 projects) | clean | clean |
 | consumer-check, TS 6.0.3 and 5.9.3 | 66/66 | 66/66 each, Bun import OK |
 | bun-nest `bun test --parallel` | 427 / 0 | **420 / 7** (Bun 1.4.2, 1.4.3, 1.4.4-canary.1 alike) |
-| `examples/bun-nest` `bun run-all.ts` | 20 passed | **15 passed, 5 failed** |
+| `examples/nest` `bun run-all.ts` | 20 passed | **15 passed, 5 failed** |
 | bun-jobs-ui `__tests__/server/nest.nest.test.ts` | 2 / 0 | 2 / 0 |
 
 The seven failures:
@@ -261,7 +261,7 @@ Only bun-nest imports `@nestjs/*` at runtime (`grep` over every package's
 
 | Piece | Where | What Nest reaches |
 |---|---|---|
-| `BunHttpAdapter` | `packages/bun-nest/lib/BunHttpAdapter.ts:146` (`BunNestHttpAdapter` alias at `:3534`) | extends `AbstractHttpAdapter` from `@nestjs/core/adapters/http-adapter.js` (`:84`); `instance` is a bun-common `BunRouter` built with `caseSensitive: true` (`:278-290`) |
+| `BunHttpAdapter` | `packages/nest/lib/BunHttpAdapter.ts:146` (`BunNestHttpAdapter` alias at `:3534`) | extends `AbstractHttpAdapter` from `@nestjs/core/adapters/http-adapter.js` (`:84`); `instance` is a bun-common `BunRouter` built with `caseSensitive: true` (`:278-290`) |
 | verb registration | `registerVerb` `:1586-1618`, typed overrides `:1688-3195` | the 16 verbs of 11's `RequestMethod`; no `query` |
 | method strings | `getRequestMethodStr` `:3264-3359` | no `QUERY` case: throws `InternalServerErrorException` |
 | middleware | `createMiddlewareFactory` `:3361-3378` | `instance.useMethod(method, path, cb)` |
@@ -272,19 +272,19 @@ Only bun-nest imports `@nestjs/*` at runtime (`grep` over every package's
 | request info | `getRequestHostname` `:1334-1336`, `getRequestMethod` `:1338`, `getRequestUrl` `:1342` | |
 | parsers, CORS, static, views | `registerParserMiddleware` `:1346`, `useBodyParser` `:916`, `enableCors` `:1354-1397`, `useStaticAssets` `:1318-1328`, `setViewEngine` `:3197`, `setBaseViewsDir` `:3207` | |
 | `getType()` | `:1420-1422` | returns `"express"` |
-| `BunNestWebsocketAdapter` | `packages/bun-nest/lib/BunWebSocketAdapter.ts` | implements `WebSocketAdapter` from `@nestjs/common` (`:10`) |
-| upload interceptors | `packages/bun-nest/lib/interceptors.ts` | multer-style, over `packages/bun-common/lib/multipart/**`; imports `HttpArgumentsHost` from `@nestjs/common/interfaces/index.js` (`:21`) |
-| `./jobs` | `packages/bun-nest/lib/jobs/BunJobsApiModule.ts` | `Module`, `Inject`, `HttpAdapterHost`; lifecycle hooks `:165-195` |
-| bun-common pieces Nest reaches | `BunRouter` (`packages/bun-common/lib/BunRouter.ts`), `BunRequest`, `BunResponse`, `cors`, `serveStatic`, `views`, multipart, `logging.ts`'s `fromNestLogger` | through the adapter |
-| peers | `packages/bun-nest/package.json:95-97` | `@nestjs/common`, `core`, `websockets` `^11.0.0`; devDeps `^11.1.27` (`:122-125`) |
+| `BunNestWebsocketAdapter` | `packages/nest/lib/BunWebSocketAdapter.ts` | implements `WebSocketAdapter` from `@nestjs/common` (`:10`) |
+| upload interceptors | `packages/nest/lib/interceptors.ts` | multer-style, over `packages/common/lib/multipart/**`; imports `HttpArgumentsHost` from `@nestjs/common/interfaces/index.js` (`:21`) |
+| `./jobs` | `packages/nest/lib/jobs/BunJobsApiModule.ts` | `Module`, `Inject`, `HttpAdapterHost`; lifecycle hooks `:165-195` |
+| bun-common pieces Nest reaches | `BunRouter` (`packages/common/lib/BunRouter.ts`), `BunRequest`, `BunResponse`, `cors`, `serveStatic`, `views`, multipart, `logging.ts`'s `fromNestLogger` | through the adapter |
+| peers | `packages/nest/package.json:95-97` | `@nestjs/common`, `core`, `websockets` `^11.0.0`; devDeps `^11.1.27` (`:122-125`) |
 | bun-jobs-ui | `packages/bun-jobs-ui/package.json:78-79` | devDeps `@nestjs/common`, `core` `^11.1.27` for `__tests__/server/nest.nest.test.ts` |
-| examples | `examples/bun-nest/**` (20 examples), `examples/bun-common/12-options/http-adapter-options.ts` | resolve Nest through the root `node_modules` |
+| examples | `examples/nest/**` (20 examples), `examples/common/12-options/http-adapter-options.ts` | resolve Nest through the root `node_modules` |
 
 ### 2.4 The tests that prove parity today [S]
 
 | Exists | What it proves |
 |---|---|
-| `packages/bun-nest/__tests__/expressCompat.nest.test.ts` + `expressCompat/{app,probes}.ts` | a **differential**: one Nest app per group booted on Express and ours, 130 probes compared on status, every header and body, with a `KNOWN` list (each still checked to differ). Response-level: replies, `@Render`, `@Redirect`, `StreamableFile`, exceptions, bodies, `res.*`, static, CORS, one prefix group |
+| `packages/nest/__tests__/expressCompat.nest.test.ts` + `expressCompat/{app,probes}.ts` | a **differential**: one Nest app per group booted on Express and ours, 130 probes compared on status, every header and body, with a `KNOWN` list (each still checked to differ). Response-level: replies, `@Render`, `@Redirect`, `StreamableFile`, exceptions, bodies, `res.*`, static, CORS, one prefix group |
 | `expressParity.nest.test.ts` | HEAD on `@Get`, late `next()` from middleware, the request timeout |
 | `express-use.test.ts`, `httpAdapter.test.ts` (1161 lines), `httpAdapterBodyParser.nest.test.ts`, `requestParsing.nest.test.ts`, `bodyParseErrors.nest.test.ts`, `undecodableBodyOptIn.nest.test.ts`, `etagOption.nest.test.ts` | the adapter's own behaviour, many against Express's documented semantics |
 | `sse.nest.test.ts` | `@Sse()` failures, silence, idle timeout |
@@ -455,8 +455,8 @@ won or lost.
 ### 5.2 How our router matches [S]
 
 - `BunHttpAdapter`'s `instance` is bun-common's `BunRouter`, built with
-  `caseSensitive: true` (`packages/bun-nest/lib/BunHttpAdapter.ts:278-290`;
-  `BunRouter`'s own default is `false`, `packages/bun-common/lib/BunRouter.ts:1239-1240`).
+  `caseSensitive: true` (`packages/nest/lib/BunHttpAdapter.ts:278-290`;
+  `BunRouter`'s own default is `false`, `packages/common/lib/BunRouter.ts:1239-1240`).
 - `BunRouter` compiles paths with `@routejs/router` 3.0.3, whose syntax is
   path-to-regexp-1-like: `*` is `(.*)`, `:x?` optional, `:x(\d+)`
   constraints, `{`/`}` literal (`node_modules/@routejs/router/src/path-regex.mjs:15-27`).
@@ -465,7 +465,7 @@ won or lost.
   `setRoute`, `:1216-1227`).
 - A wildcard is published as one decoded string under its position and its
   name, `{ "0": "a/b", path: "a/b" }` (`BunRouter.ts:4918-4948`); bun-common's
-  typed routes promise exactly that (`packages/bun-common/lib/types/routeParams.ts:7-12`).
+  typed routes promise exactly that (`packages/common/lib/types/routeParams.ts:7-12`).
 - Handlers run in **registration order** (Express 5); `routeSpecificity` is an
   opt-in re-ranking (`BunRouter.ts:1092`, `:4965-5005`). A route without its
   own HEAD handler answers HEAD with its GET (`:4870-4884`). `use(path)` is a
@@ -569,7 +569,7 @@ One change covers D3a–D3d, and it is mostly in bun-common:
    dependencies to "parsers where native is insufficient" and the route
    matcher's speed was the subject of the `bun-native-routes` plan
    (`../bun-native-routes/README.md`), whose route index
-   (`packages/bun-common/lib/utils/routeIndex.ts`, `routeTree.ts`) assumes
+   (`packages/common/lib/utils/routeIndex.ts`, `routeTree.ts`) assumes
    routejs regexps. If the fuzz cannot be made to agree, fall back to (a).
    **Decided (Q2, 2026-10-17): (b)**, with (a) only as that fallback.
 3. **The breaking part:** wildcard params become `string[]`, for Nest routes
@@ -592,13 +592,13 @@ One change covers D3a–D3d, and it is mostly in bun-common:
    on Nest 12 (§8.2). D7 has a cost — users lose Nest's JSON 404 and their
    exception filters for paths outside the prefix — and matching Express is
    still the recommendation, because "same answers as platform-express" is
-   bun-nest's contract (`packages/bun-nest/README.md:15`). **Decided (Q5):
+   bun-nest's contract (`packages/nest/README.md:15`). **Decided (Q5):
    match Express**, and document it.
 
 ### 5.6 The parity test: a routing differential [D]
 
 The harness in [`evidence/routing/harness/`](evidence/routing/harness/) is
-the prototype. It becomes `packages/bun-nest/__tests__/routingCompat.nest.test.ts`
+the prototype. It becomes `packages/nest/__tests__/routingCompat.nest.test.ts`
 in the shape of `expressCompat.nest.test.ts`:
 
 - **Same app, two adapters.** Each group is a Nest module plus a `configure`
@@ -650,10 +650,10 @@ in bun-common's request cookies, which Nest's `@Cookies()` prefers over its
 own header parse when `req.cookies` is an object:
 
 - **G17** with `request: { parseCookies: false }`, `@Cookies()` returns `{}`
-  (our getter allocates an object, `packages/bun-common/lib/BunRequest.ts:2972-2977`);
+  (our getter allocates an object, `packages/common/lib/BunRequest.ts:2972-2977`);
   it should be left undefined so Nest parses the header.
 - **G18** a quoted value keeps its quotes (`Bun.CookieMap`;
-  `packages/bun-common/lib/utils/native.ts:1268-1271`); cookie-parser and
+  `packages/common/lib/utils/native.ts:1268-1271`); cookie-parser and
   Nest unquote.
 - `@SignedCookies()` without any secret answers 200 `{}` on ours, 500 on
   Express. [D] Document one secret: `NestFactory.create(..., { cookies: { secret } })`
@@ -686,7 +686,7 @@ trusted origins, unmatched and unprefixed paths. Three gaps:
   (`expose`, `status === statusCode`) and still pass it (failures README).
 - **G20** `next(plainObject)` from `app.use()` middleware: Express 409 (Nest
   12 accepts plain `{statusCode, message}`), ours 500, because bun-common
-  wraps any non-`Error` (`packages/bun-common/lib/BunRouter.ts:5902-5904`).
+  wraps any non-`Error` (`packages/common/lib/BunRouter.ts:5902-5904`).
   On 11 as well.
 
 ### 6.4 Server-sent events (11.1.29–12.1.3)
@@ -733,7 +733,7 @@ at `:1210`).
   `close()` runs the hooks once (#18021), a busy port rejects.
 - Lifecycle hooks now run by hierarchy level (`d1c9ec5b3`) and shutdown hooks
   settle with `allSettled`: `BunJobsApiModule`'s documented order
-  (`packages/bun-nest/lib/jobs/BunJobsApiModule.ts:26-43`) is unchanged and its
+  (`packages/nest/lib/jobs/BunJobsApiModule.ts:26-43`) is unchanged and its
   tests pass on 12.
 
 ### 6.7 Body parsing and Standard Schema
@@ -755,12 +755,12 @@ text) are already in bun-nest's "Known differences" (README:735-781).
   are ignored, and `arr[4294967294]` builds a 4294967295-long sparse array:
   a memory hazard from one form field. bun-common's multipart needs both
   limits and the codes `LIMIT_FIELD_NESTING`, `LIMIT_FIELD_ARRAY_INDEX`,
-  `INVALID_FIELD_NAME` (`packages/bun-common/lib/multipart/errors.ts:29-49`,
-  `handlers.ts`), mapped in `packages/bun-nest/lib/interceptors.ts:120-171`.
+  `INVALID_FIELD_NAME` (`packages/common/lib/multipart/errors.ts:29-49`,
+  `handlers.ts`), mapped in `packages/nest/lib/interceptors.ts:120-171`.
 - **G13** no module-level upload options (`MulterModule.register()`'s
   `MULTER_MODULE_OPTIONS`) and no key-by-key `limits` merge (#17818).
 - **G15** multer-style options without `storageType` throw at bootstrap
-  (`packages/bun-common/lib/multipart/index.ts:227`): default to memory.
+  (`packages/common/lib/multipart/index.ts:227`): default to memory.
 - **G16** message drift: multer 2.4 says "Unexpected file field - other";
   ours "Only Field file accept one file" (`handlers.ts:208`, `:242`).
 
@@ -790,7 +790,7 @@ through `fetch()` and served; `Bun.serve` accepts the method.
 No call in our adapters passes a plain object after the message, so Nest
 12's structured params leave our output unchanged in text mode; in JSON mode
 an `Error` is now carried under `error`, which is better. bun-common's
-`fromNestLogger` (`packages/bun-common/lib/logging.ts:896-925`) passes
+`fromNestLogger` (`packages/common/lib/logging.ts:896-925`) passes
 `fields` as Nest's optional param: on Nest 12 they become structured params,
 which is what they are; a test pins it.
 
@@ -812,13 +812,13 @@ must cover an instrumented error middleware.
 
 | Package | Changes | Owner |
 |---|---|---|
-| **bun-nest** (`packages/bun-nest/**`) | the Nest 12 blockers (§4: `mapException`, `QUERY`, prefix-scoped not-found, the `$` marker, `isRouteOrderSensitive`, WS exception frames, disconnect reason, WS serialisation guard); `normalizePath` and `getRequestHostname` (§5); `beforeClose`/503/drain/listen errors, `StreamableFile`, `reply` status, MEDIA_TYPE, request/response hooks, security-hook gaps (§6); `MULTER_MODULE_OPTIONS` and the new upload codes; peers `^11.1.20 \|\| ^12.0.0`, devDeps 12.1.3; the routing differential test; the README's requirements, a Nest 12 section and its known differences; the two stale "no `exports` map" comments (`BunHttpAdapter.ts:31-33`, `interceptors.ts:18-20`) | bun-nest agent |
-| **bun-common** (`packages/bun-common/**`) | `BunRouter.query()` and its generated overloads (`scripts/generate-verb-overloads.ts`), and the same verb on bun-common's own `BunHttpAdapter`; path-to-regexp 8 semantics for `*name`, `{*name}` and `{…}` groups, with `routeParams.ts` typing `*name` as `string[]` (bare `*`, `:x?` and `:x(\d+)` stay, for direct users such as `packages/bun-jobs-ui/lib/jobsUi.ts:668` and bun-jobs' `"/*"` WS namespaces); `next(plainObject)` kept as an object; request cookies left undefined when parsing is off, quotes stripped; multipart `fieldNestingDepth`/`fieldArrayIndexLimit` and three codes, a memory default for `storageType`, the multer 2.4 messages; `finalErrorResponse` taking a message | built by the bun-nest agent, reviewed by the bun-common agent |
+| **bun-nest** (`packages/nest/**`) | the Nest 12 blockers (§4: `mapException`, `QUERY`, prefix-scoped not-found, the `$` marker, `isRouteOrderSensitive`, WS exception frames, disconnect reason, WS serialisation guard); `normalizePath` and `getRequestHostname` (§5); `beforeClose`/503/drain/listen errors, `StreamableFile`, `reply` status, MEDIA_TYPE, request/response hooks, security-hook gaps (§6); `MULTER_MODULE_OPTIONS` and the new upload codes; peers `^11.1.20 \|\| ^12.0.0`, devDeps 12.1.3; the routing differential test; the README's requirements, a Nest 12 section and its known differences; the two stale "no `exports` map" comments (`BunHttpAdapter.ts:31-33`, `interceptors.ts:18-20`) | bun-nest agent |
+| **bun-common** (`packages/common/**`) | `BunRouter.query()` and its generated overloads (`scripts/generate-verb-overloads.ts`), and the same verb on bun-common's own `BunHttpAdapter`; path-to-regexp 8 semantics for `*name`, `{*name}` and `{…}` groups, with `routeParams.ts` typing `*name` as `string[]` (bare `*`, `:x?` and `:x(\d+)` stay, for direct users such as `packages/bun-jobs-ui/lib/jobsUi.ts:668` and bun-jobs' `"/*"` WS namespaces); `next(plainObject)` kept as an object; request cookies left undefined when parsing is off, quotes stripped; multipart `fieldNestingDepth`/`fieldArrayIndexLimit` and three codes, a memory default for `storageType`, the multer 2.4 messages; `finalErrorResponse` taking a message | built by the bun-nest agent, reviewed by the bun-common agent |
 | **bun-jobs** | **none**: it imports nothing from `@nestjs/*`. It depends on bun-common, so every bun-common PR runs bun-jobs' checks (CLAUDE.md), and the bun-jobs agent reviews the `BunRouter` params change, which its management API router sits on | the bun-jobs agent reviews PR-1, PR-5 and PR-7 |
 | **bun-jobs-ui** | devDeps `@nestjs/common`/`core` to `^12.1.3` (`packages/bun-jobs-ui/package.json:78-79`) for `__tests__/server/nest.nest.test.ts` (2/2 on 12 already [M]); `jobsUi.ts:668`'s `"/*"` keeps working (bare `*` is unchanged) | bun-jobs-ui agent (its own file) |
 | **playground** | none: no Nest code (`grep`) | — |
-| **examples** | `examples/bun-nest/**` on both majors; new examples for `@QueryMethod`, `routeResolutionStrategy`/`routeConflictPolicy`, `enableCsrfProtection`/`useSecurityHeaders`, cookies, `return503OnClosing`; the checks that change: `02-http-adapter/controllers-and-routing.ts:241` (`files/*path` params become an array), `02-http-adapter/views.ts:191`, `04-websockets/message-formats.ts` and `10-options/websocket-adapter-options.ts` (exception frames, after Q4), `02-http-adapter/undecodable-bodies.ts`, `express-parity.ts`, `10-options/jobs-api-module-options.ts` (they pass again once `mapException` lands); bun-common's `02-routing/typed-routes.ts:103-118`, `02-routing/verbs-and-params.ts:182-186`, `12-options/router-options.ts:547-548`, `06-validation/typed-handlers.ts:59` (named wildcards become arrays) | examples agent |
-| **packaging** | `consumer-check` runs bun-nest against both majors (§9.4); `packages/bun-nest/__tests__/packaging.test.ts` unchanged (the `exports` shape does not move); no 12-only type (`@nestjs/common/internal`'s `RouteInfo`, `SecurityRequestHook`) in a shipped declaration (§8.3) | bun-nest agent |
+| **examples** | `examples/nest/**` on both majors; new examples for `@QueryMethod`, `routeResolutionStrategy`/`routeConflictPolicy`, `enableCsrfProtection`/`useSecurityHeaders`, cookies, `return503OnClosing`; the checks that change: `02-http-adapter/controllers-and-routing.ts:241` (`files/*path` params become an array), `02-http-adapter/views.ts:191`, `04-websockets/message-formats.ts` and `10-options/websocket-adapter-options.ts` (exception frames, after Q4), `02-http-adapter/undecodable-bodies.ts`, `express-parity.ts`, `10-options/jobs-api-module-options.ts` (they pass again once `mapException` lands); bun-common's `02-routing/typed-routes.ts:103-118`, `02-routing/verbs-and-params.ts:182-186`, `12-options/router-options.ts:547-548`, `06-validation/typed-handlers.ts:59` (named wildcards become arrays) | examples agent |
+| **packaging** | `consumer-check` runs bun-nest against both majors (§9.4); `packages/nest/__tests__/packaging.test.ts` unchanged (the `exports` shape does not move); no 12-only type (`@nestjs/common/internal`'s `RouteInfo`, `SecurityRequestHook`) in a shipped declaration (§8.3) | bun-nest agent |
 | **repo tooling** | `scripts/nest-matrix.ts` (§9.3) with tests under `scripts/__tests__/`; CLAUDE.md: the matrix, the Nest floor, the routing semantics | bun-nest agent; CLAUDE.md is shared: tell every agent, and the router section is the bun-common agent's to review |
 
 **CHANGE REPORTs** (docs/agentic-setup.md, "Talking to each other"): to the
@@ -833,7 +833,7 @@ agent for PR-3 (its devDeps) and PR-5 (`jobsUi.ts`'s router).
 
 ### 8.1 The floor we claim today is false [M]
 
-bun-nest's peers say `^11.0.0` (`packages/bun-nest/package.json:95-97`), but
+bun-nest's peers say `^11.0.0` (`packages/nest/package.json:95-97`), but
 the suite has only run on the lock's 11.1.27. Run on older 11.x, unchanged:
 
 | Nest | `bun --check` (bun-nest) | `sse.nest.test.ts` | full suite |
@@ -878,7 +878,7 @@ Support both majors from one build. Why it is cheap:
 **Cost:** the version matrix (§9.3, ~1.5 days once) and a second column in
 every bun-nest gate (seconds). **What must be tested on both:** bun-nest's
 whole suite (including both differentials), `bun --check` in bun-nest,
-`examples/bun-nest`, consumer-check, and bun-jobs-ui's `nest.nest.test.ts`.
+`examples/nest`, consumer-check, and bun-jobs-ui's `nest.nest.test.ts`.
 **On 12 only:** the Nest-12-only groups (`QUERY` on 11.1.x, specificity,
 conflicts, cookies, security, `beforeClose`).
 
@@ -918,7 +918,7 @@ negative control (shown failing on its base; docs/agentic-setup.md, Gates):
 | Change | Extend | New |
 |---|---|---|
 | `mapException` | `bodyParseErrors.nest.test.ts`, `undecodableBodyOptIn.nest.test.ts` (back to green), a direct unit test in `httpAdapter.test.ts` | — |
-| `QUERY` | bun-common's router tests (a `query()` route, HEAD unaffected, typed overloads via `verbTyping.type-test.ts`) | `packages/bun-nest/__tests__/queryMethod.nest.test.ts`: `@QueryMethod()` route, `forRoutes({ method: QUERY })`, skip on Nest < 11.2 |
+| `QUERY` | bun-common's router tests (a `query()` route, HEAD unaffected, typed overloads via `verbTyping.type-test.ts`) | `packages/nest/__tests__/queryMethod.nest.test.ts`: `@QueryMethod()` route, `forRoutes({ method: QUERY })`, skip on Nest < 11.2 |
 | not-found scoping, `$` marker | `expressCompat/probes.ts` group "prefix" (back to green); the routing differential | several apps on one adapter, trailing-slash prefix, versioned exclusions, HEAD |
 | WS exception frames, disconnect reason, serialisation guard | `websocketGatewayBinding.nest.test.ts`, `websocketGatewayFeatures.nest.test.ts`, `websocketAdapter.test.ts` | a deep-payload echo that must not exit the process |
 | `beforeClose`, 503, drain, `listen` errors | `httpAdapter.test.ts` (listen/close sections) | `shutdown.nest.test.ts`: 503 during the hooks, an in-flight request finishing, `forceCloseConnections`, invalid port, socket path |
@@ -975,8 +975,8 @@ All three are seconds long and part of bun-nest's suite (direct, not heavy).
   pins the four `@nestjs/*` devDependencies, widens bun-nest's peers, runs
   `bun install` and asserts `@kingsleyweb/*` resolve inside the copy.
 - `--run <version…>`: in each copy, bun-nest's `bun run test`, `bun --check`
-  in bun-nest, `examples/bun-nest`'s `bun run-all.ts`, bun-jobs-ui's
-  `nest.nest.test.ts`, and `bun scripts/consumer-check.ts packages/bun-nest
+  in bun-nest, `examples/nest`'s `bun run-all.ts`, bun-jobs-ui's
+  `nest.nest.test.ts`, and `bun scripts/consumer-check.ts packages/nest
   --work <copy>/cc` (never the default `/tmp/consumer-check-bun-nest`, which
   every session shares); prints one line per check, "what ran", and exits
   non-zero on any failure.
@@ -1001,7 +1001,7 @@ catches a 12-only type in `dts/` (§8.3). `packaging.test.ts` needs no change.
 
 ### 9.5 Examples
 
-`examples/bun-nest` runs in every bun-nest gate (direct) and in each matrix
+`examples/nest` runs in every bun-nest gate (direct) and in each matrix
 column; today 20/20 on 11 and 15/20 on 12 [M], 20/20 on both with the
 prototype fixes [M]. New examples per §7. bun-common's examples run after
 PR-5 (named wildcards) and PR-7.
@@ -1050,7 +1050,7 @@ code: `9847b5443` (PR-6b), `b59196c98` (PR-6c), `555c2ce23` (measured, §6.2).
 
 | # | Risk | Likelihood / impact | Mitigation [D] |
 |---|---|---|---|
-| R1 | PR-5's path-syntax work slows the router (the route index in `packages/bun-common/lib/utils/routeIndex.ts` and `routeTree.ts` assumes routejs regexps) | medium / high | translate at registration only, never per request; the bun-common bench and its `--compare` guard in the PR; the differential fuzz before any optimisation |
+| R1 | PR-5's path-syntax work slows the router (the route index in `packages/common/lib/utils/routeIndex.ts` and `routeTree.ts` assumes routejs regexps) | medium / high | translate at registration only, never per request; the bun-common bench and its `--compare` guard in the PR; the differential fuzz before any optimisation |
 | R2 | Named wildcards becoming `string[]` breaks code that reads a string, in this repo's examples and in anyone's direct `BunRouter` use | certain / medium | packages unpublished; bare `*` and `:x?`/`:x(\d+)` unchanged; CHANGE REPORT to the examples agent with every affected example (§7); the type change makes the compiler find the call sites |
 | R3 | The WS exception fix (Q4 option a) patches `BaseWsExceptionFilter.prototype` globally; a second `@nestjs/websockets` copy, or a Nest refactor of `emitMessage`, silently undoes it | medium / medium | scope by a marker symbol, cover it in `wsCompat` on every matrix column, so a Nest change fails a test the day it ships; or choose option b |
 | R4 | The differentials' reference is Express **on Bun's `node:http`**, so a Bun quirk can hide on both sides (the `//` fetch bug was one) | medium / medium | raw sockets where the client matters; once per merge window, run the Express side of the routing differential on Node 24 [I: Nest 12 needs Node 20.19+/22.12+, which this machine's Node 24.2.0 meets] |

@@ -2,7 +2,7 @@
  * A thenable-returning Standard Schema through bun-common's `validate()` and
  * its response gate (`variants()`): the router half of the thenable tests.
  * The core's half (`isPromiseLike`, `andThen`, `validateStandard`, the guard
- * receiver) is in `packages/bun-contract/__tests__/thenable.test.ts`.
+ * receiver) is in `packages/contract/__tests__/thenable.test.ts`.
  */
 import type { StandardSchemaV1 } from "../../lib/types/standardSchema";
 import type { RouterErrorMiddlewareHandler } from "../../lib/types/general";

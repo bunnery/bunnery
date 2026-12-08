@@ -24,7 +24,7 @@ import {
   noopLogger,
 } from "@kingsleyweb/bun-common";
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
-import { testServer } from "../../../bun-common/__tests__/helpers";
+import { testServer } from "../../../common/__tests__/helpers";
 import { resolveConfig } from "../../lib/api/config";
 import {
   buildJobsApi,

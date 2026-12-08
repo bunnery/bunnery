@@ -10,10 +10,10 @@
  */
 import { EventEmitter } from "node:events";
 import process from "node:process";
-import { BunRequest } from "../packages/bun-common/lib/BunRequest";
-import { BunResponse } from "../packages/bun-common/lib/BunResponse";
-import { BunHttpAdapter } from "../packages/bun-common/lib/index";
-import { etag } from "../packages/bun-common/lib/utils/native";
+import { BunRequest } from "../packages/common/lib/BunRequest";
+import { BunResponse } from "../packages/common/lib/BunResponse";
+import { BunHttpAdapter } from "../packages/common/lib/index";
+import { etag } from "../packages/common/lib/utils/native";
 
 const SYNC_ITERS = 300_000;
 const ASYNC_ITERS = 80_000;

@@ -1,6 +1,6 @@
 {
-  "$comment": "Import spellings a consumer of @kingsleyweb/bun-sql writes, checked against the packed tarball by `bun scripts/consumer-check.ts packages/bun-sql` from the repo root. Every spelling here worked at some point; removing one hides a regression.",
-  "workspaceDependencies": ["packages/bun-contract", "packages/bun-common"],
+  "$comment": "Import spellings a consumer of @kingsleyweb/bun-sql writes, checked against the packed tarball by `bun scripts/consumer-check.ts packages/sql` from the repo root. Every spelling here worked at some point; removing one hides a regression.",
+  "workspaceDependencies": ["packages/contract", "packages/common"],
   "entries": [
     {
       "$comment": "The barrel: every area's names, and the error seam.",

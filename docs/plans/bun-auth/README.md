@@ -638,7 +638,7 @@ The server entries are Bun-only and need none of this.
 
 ## 13. Examples and the playground
 
-- **`examples/bun-auth/`:**
+- **`examples/auth/`:**
   1. `01-serve` (`withAuth` on `Bun.serve`);
   2. `02-common` (`mountAuth`, `requireSession`, CORS);
   3. `03-nest` (`AuthModule`, the guard and decorators);
@@ -670,7 +670,7 @@ The server entries are Bun-only and need none of this.
 | **PR-A6** | `./sql`: the bun-sql adapter on four engines ([`sql-adapter.md`](sql-adapter.md)) | A1 | ~5 d |
 | **PR-A7** | `./client`: the generated route map, `createAuthClient`, `check:client`, browser-safety and tree-shaking tests | A1 | ~2 d |
 | **PR-A8** | `scripts/better-auth-matrix.ts` and its columns in CLAUDE.md | A1 | ~1.5 d |
-| **PR-A9** | `examples/bun-auth/` and the playground's sign-in | A2 to A7 | ~3.5 d |
+| **PR-A9** | `examples/auth/` and the playground's sign-in | A2 to A7 | ~3.5 d |
 | **PR-A4b** | `./security`: `sessionFactors()` and `sessionStepUp`'s `factors` (E18), approved by the user 2026-12-02 | A4 | ~1.5 d |
 | | **Total** | | **~24 d** |
 
@@ -707,7 +707,7 @@ A2 to A8 can run side by side once A1 lands.
 | Added in PR-A2, approved by the user (2026-12-02): the type `AuthModuleOptions<A>` (`forRoot`'s options: `auth`, `global` (Nest's module `global`, default `true`), and bun-auth's `BunAuthOptions` passed on to `mountAuth`) | bun-nest `./auth` |
 | Added in PR-A2, approved by the user (2026-12-02): `sessionRefusal(session, options)` and the type `SessionRefusal` (`{ status, code, title, detail }`), the checks of `requireSession` shared with bun-nest's `AuthGuard`; exported from `lib/session.ts` only (`@kingsleyweb/bun-auth/lib/session`), not from `.`; and consumer-check.json's per-entry `consumerLib` (repository tooling, for bun-nest's `./auth`) | bun-auth `./lib/session` |
 | `scripts/better-auth-matrix.ts` (`--prepare`, `--run`, `--list`, `--dir`) | repository |
-| `examples/bun-auth/` | repository |
+| `examples/auth/` | repository |
 
 ## 16. Open questions
 

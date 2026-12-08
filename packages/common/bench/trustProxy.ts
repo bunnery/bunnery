@@ -5,7 +5,7 @@
  * `Bun.serve` handler calls), with no socket, under four settings, reading
  * nothing, `req.ip`, `req.protocol`, `req.host`, or all three.
  *
- *   cd packages/bun-common/bench
+ *   cd packages/common/bench
  *   bun trustProxy.ts                   # print the table
  *   bun trustProxy.ts --compare         # fail on a regression (below)
  *   bun trustProxy.ts --save-baseline   # record baselines/trustProxy.json

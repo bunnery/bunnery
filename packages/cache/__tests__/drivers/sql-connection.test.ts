@@ -18,8 +18,8 @@
  */
 import { describe, expect, test } from "bun:test";
 import { SQL } from "bun";
-import * as jobsConnection from "../../../bun-jobs/lib/shared/connection";
-import * as jobsDialect from "../../../bun-jobs/lib/drivers/sql/dialect";
+import * as jobsConnection from "../../../jobs/lib/shared/connection";
+import * as jobsDialect from "../../../jobs/lib/drivers/sql/dialect";
 import {
   isTransientLockError,
   resolveConnectionUrl,

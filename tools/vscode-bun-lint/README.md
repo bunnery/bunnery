@@ -156,7 +156,7 @@ environment, the floor check, the report mapping, the edits), and
   `regexp/*` everywhere but the template, `no-console` off in `scripts/`,
   `playground/` and `examples/`, the type-aware `no-floating-promises`
   everywhere, and the React rules under their override
-  (`packages/bun-ui/**` and `examples/bun-ui/**`): `jsx-key` and
+  (`packages/ui/**` and `examples/ui/**`): `jsx-key` and
   `only-export-components` in a `.tsx` component, `rules-of-hooks` (error)
   and `exhaustive-deps` (warning) in a `.ts` hook in `app/` and `lib/`, and
   none of them in bun-common. In `__tests__/app/**`, the DOM-typed

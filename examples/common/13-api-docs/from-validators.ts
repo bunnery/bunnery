@@ -20,7 +20,7 @@
  *
  * The converter lives at the package root and at
  * `@kingsleyweb/bun-common/lib/docs`; see the package README's
- * [Converting a schema to JSON Schema](../../packages/bun-common/README.md#converting-a-schema-to-json-schema-tojsonschema).
+ * [Converting a schema to JSON Schema](../../packages/common/README.md#converting-a-schema-to-json-schema-tojsonschema).
  */
 import {
   BunRouter,

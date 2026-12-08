@@ -45,7 +45,7 @@
  * untargeted map, the queue's or runner's own map, the queue's detail, the
  * job and the runner. It is written as `GATES`, one entry per element of the
  * package README's table "What each element needs"
- * (`packages/bun-ui/guides/jobs.md`), and the next step **parses that table
+ * (`packages/ui/guides/jobs.md`), and the next step **parses that table
  * and compares it with `GATES`**, row for row and action for action, so the
  * two cannot drift apart unnoticed.
  *
@@ -2788,7 +2788,7 @@ interface ReadmeRow {
 /** The package's jobs guide, whose tables are the contract checked here. */
 const PACKAGE_README = join(
   import.meta.dir,
-  "../../../../packages/bun-ui/guides/jobs.md",
+  "../../../../packages/ui/guides/jobs.md",
 );
 
 /**
@@ -7844,7 +7844,7 @@ checkEqual(
 // The overlaps warning. The API names another summon group on `overlaps`
 // only when its controller's last check saw live workers summoned for that
 // group on its queues: two units starting in one cold start, which
-// `examples/bun-jobs/02-queues/summon-shared-unit.ts` produces with real
+// `examples/jobs/02-queues/summon-shared-unit.ts` produces with real
 // processes. Here no other group ever ran, so the real statuses carry none,
 // and the notice is shown on a status that does.
 const rendersStatus = unitOpen.statuses.renders!;
@@ -7883,7 +7883,7 @@ checkEqual(
 // coverage on each queue from the claims and the workers registered there:
 // none here, so every queue reads pending. A partial outcome needs a unit
 // that registered on some of its queues only, which
-// `examples/bun-jobs/02-queues/summon-shared-unit-coverage.ts` produces with
+// `examples/jobs/02-queues/summon-shared-unit-coverage.ts` produces with
 // a real process; here it is shown on a status given one.
 const coveredStatus = (
   await unitOpen.call<SummonStatusDto>("GET", "/queues/renders/summon")
@@ -8409,7 +8409,7 @@ step("Providers: the nav entry, cards, Test connection and the schema");
 // served (`features.providers`, false in `runner` mode alone); both actions
 // are opt-in. This host's summon policies use "Cumulus", made up, written
 // with `defineComputeProvider` over the conformance kit's `fakePlatform()` —
-// the pattern of `examples/bun-jobs/11-management-api/provider-routes.ts` —
+// the pattern of `examples/jobs/11-management-api/provider-routes.ts` —
 // with a preflight and a config schema, and a plain `defineSummoner` with
 // neither.
 

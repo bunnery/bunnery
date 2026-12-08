@@ -5,7 +5,7 @@
  * folder prefix narrows the run (`bun run-all.ts 01`).
  *
  * ```bash
- * cd examples/bun-ui/security
+ * cd examples/ui/security
  * bun run-all.ts
  * ```
  */

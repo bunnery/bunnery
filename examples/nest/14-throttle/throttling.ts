@@ -4,7 +4,7 @@
  * `throttle()`), and the adapter's `throttle` option in front of Nest.
  *
  * ```bash
- * cd examples/bun-nest && bun 14-throttle/throttling.ts
+ * cd examples/nest && bun 14-throttle/throttling.ts
  * ```
  *
  * What it shows, on a served application (so the default tracker sees a
@@ -40,7 +40,7 @@
  *   client that keeps hammering stays refused until it slows down.
  * - Method decorators are written with `@`, which needs the working
  *   directory's `tsconfig.json` (Bun reads the decorator options from it,
- *   oven-sh/bun#28605): run this from `examples/bun-nest`.
+ *   oven-sh/bun#28605): run this from `examples/nest`.
  *
  * Each check below is asserted with `shared/check.ts`; a failed one fails the
  * script.

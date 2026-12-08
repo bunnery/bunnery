@@ -252,16 +252,16 @@ describe("the manifests and the consumer", () => {
       name: "root",
       workspaces: ["packages/*"],
     }),
-    "packages/bun-auth/package.json": JSON.stringify({
+    "packages/auth/package.json": JSON.stringify({
       name: "@kingsleyweb/bun-auth",
       devDependencies: { "better-auth": "1.7.27" },
       scripts: { "gen:client": "bun-client generate" },
     }),
-    "packages/bun-nest/package.json": JSON.stringify({
+    "packages/nest/package.json": JSON.stringify({
       name: "@kingsleyweb/bun-nest",
       peerDependencies: { "@kingsleyweb/bun-auth": "workspace:^" },
     }),
-    "packages/bun-auth/node_modules/x/package.json": JSON.stringify({
+    "packages/auth/node_modules/x/package.json": JSON.stringify({
       dependencies: { "better-auth": "1" },
     }),
     ".hidden/package.json": JSON.stringify({
@@ -274,15 +274,15 @@ describe("the manifests and the consumer", () => {
 
   it("finds the manifests that name better-auth, skipping node_modules, dot directories and docs/", () => {
     expect(findAuthManifests(root)).toEqual([
-      join("packages", "bun-auth", "package.json"),
+      join("packages", "auth", "package.json"),
     ]);
-    expect(authConsumers(root)).toEqual([join("packages", "bun-auth")]);
+    expect(authConsumers(root)).toEqual([join("packages", "auth")]);
   });
 
   it("sees bun-auth's gen:client (PR-A7) only where the base has it", () => {
     expect(hasGenClient(root)).toBe(true);
     const without = tree("no-gen", {
-      "packages/bun-auth/package.json": JSON.stringify({ scripts: {} }),
+      "packages/auth/package.json": JSON.stringify({ scripts: {} }),
     });
     expect(hasGenClient(without)).toBe(false);
   });
@@ -316,7 +316,7 @@ describe("the manifests and the consumer", () => {
   it("pins the repository's own bun-auth consumer-check.json the same way", () => {
     const config = JSON.parse(
       readFileSync(
-        join(REPO_ROOT, "packages/bun-auth/consumer-check.json"),
+        join(REPO_ROOT, "packages/auth/consumer-check.json"),
         "utf8",
       ),
     ) as Record<string, unknown>;
@@ -338,17 +338,17 @@ describe("the checks", () => {
     });
     const plans = checkPlans(dir, CHECKS, "bun");
     expect(plans.map((p) => [p.name, p.cwd, p.cmd.join(" ")])).toEqual([
-      ["suite", "packages/bun-auth", "bun run test"],
-      ["check", "packages/bun-auth", "bun --check"],
+      ["suite", "packages/auth", "bun run test"],
+      ["check", "packages/auth", "bun --check"],
       [
         "nest",
-        "packages/bun-nest",
+        "packages/nest",
         "bun test --check ./__tests__/auth.nest.test.ts ./__tests__/authGateway.nest.test.ts",
       ],
       [
         "consumer",
         ".",
-        `bun scripts/consumer-check.ts packages/bun-auth --work ${consumerWorkDir(dir)} --save ${join(dir, "matrix-logs", "consumer-check.json")}`,
+        `bun scripts/consumer-check.ts packages/auth --work ${consumerWorkDir(dir)} --save ${join(dir, "matrix-logs", "consumer-check.json")}`,
       ],
     ]);
     expect(plans.filter((p) => p.checkerEnv).map((p) => p.name)).toEqual([
@@ -484,11 +484,11 @@ describe("output", () => {
     ]);
     expect(code).toBe(0);
     expect(out).toContain(
-      "packages/bun-auth/package.json: devDependencies better-auth: ",
+      "packages/auth/package.json: devDependencies better-auth: ",
     );
     expect(out).toContain("better-auth@1.7.0");
     expect(out).toContain("bun run test");
-    expect(out).toContain("consumer-check.ts packages/bun-auth");
+    expect(out).toContain("consumer-check.ts packages/auth");
     expect(() => readFileSync(join(base, "1.7.0", "package.json"))).toThrow();
   });
 });

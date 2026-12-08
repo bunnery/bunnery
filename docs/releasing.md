@@ -50,9 +50,9 @@ the tarball with npm.
    is one minor wide while the provider API is `0.x`
    (`>=<version> <major.minor+1.0>`), and its dev range is `~<version>`.
    Its `overrides` keep their `file:` paths.
-3. Set `JOBS_VERSION` in `packages/bun-jobs/lib/shared/constants.ts` (a test
+3. Set `JOBS_VERSION` in `packages/jobs/lib/shared/constants.ts` (a test
    pins it to the manifest), and any install line or version a README states.
-   Then run `bun run gen:client` in `packages/bun-ui`: the jobs API's document
+   Then run `bun run gen:client` in `packages/ui`: the jobs API's document
    carries the version, so `app/jobs/api/routes.gen.ts`'s recorded hash goes
    stale with it, and `bun run check:client` fails until it is rewritten. The
    3.0.0-rc.2 bump missed this (#744).

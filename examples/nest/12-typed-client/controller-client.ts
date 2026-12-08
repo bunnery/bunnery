@@ -5,7 +5,7 @@
  * calls are typed from it. Each step is asserted.
  *
  * ```bash
- * bun 12-typed-client/controller-client.ts   # from examples/bun-nest
+ * bun 12-typed-client/controller-client.ts   # from examples/nest
  * bun run gen:client                         # rewrite helpers/api.gen.ts and api.zod.gen.ts
  * bun run check:client                       # the same with --check
  * ```
@@ -22,7 +22,7 @@
  * - **Validation on the client** is the generated zod module as the client's
  *   `schemas`: a body the controller's own `@Validate` would refuse is
  *   refused before it is sent.
- * - Run it from `examples/bun-nest`: Bun reads the decorator options from the
+ * - Run it from `examples/nest`: Bun reads the decorator options from the
  *   working directory's `tsconfig.json` (oven-sh/bun#28605).
  */
 import {

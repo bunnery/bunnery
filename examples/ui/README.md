@@ -1,6 +1,6 @@
 # `@kingsleyweb/bun-ui` examples
 
-Runnable examples for [`@kingsleyweb/bun-ui`](../../packages/bun-ui), one
+Runnable examples for [`@kingsleyweb/bun-ui`](../../packages/ui), one
 folder per UI, mirroring the package's subpaths:
 
 | Folder | UI | Runner |
@@ -13,7 +13,7 @@ The folders are one project: one `package.json`, one `tsconfig.json`
 lint and format rules.
 
 ```bash
-cd examples/bun-ui
+cd examples/ui
 bun jobs/run-all.ts        # every jobs example; prints ok / skip / FAIL
 bun security/run-all.ts    # every security example
 bun run lint && bun run format:check

@@ -201,7 +201,7 @@ Two rules for `bun lint --fix`, which no directory may break:
 
 - **The copied files are one file.** The four `scripts/build-declarations.ts`
   and the four `tsconfig.build.json` change together or not at all
-  (`packages/bun-common/__tests__/buildDeclarations.test.ts`): never let a
+  (`packages/common/__tests__/buildDeclarations.test.ts`): never let a
   per-package `--fix` edit one copy alone; make the same change to all four, or
   revert it.
 - **`@typescript-eslint/no-duplicate-type-constituents` is never autofixed.**
@@ -307,7 +307,7 @@ So plain `bun test` is still the one-process run, as is
     five `BUN_JOBS_TEST_*_URL`s set. bun-ui keeps its serial
     `--randomize` seeds in its own gate, unchanged.
 - **bun-auth's order check is its own `bun run test:seeded`** too
-  (`packages/bun-auth/scripts/test-seeded.ts`): one serial `--randomize` run
+  (`packages/auth/scripts/test-seeded.ts`): one serial `--randomize` run
   of every file except better-auth's adapter conformance kit
   (`__tests__/sql/conformance.*`), which then runs in file order, because the
   kit is order-dependent by design and fails shuffled on every engine (#926;
@@ -437,7 +437,7 @@ So plain `bun test` is still the one-process run, as is
 **Running the examples.** Each `examples/*/run-all.ts` runs four examples at a
 time (two in `bun-ui/jobs`, where each drives Chrome). `--jobs N` or
 `EXAMPLE_JOBS=N` changes the width; `--serial` restores one-at-a-time, whose
-output is identical to the old runner's. Measured on `examples/bun-jobs`: 220 s
+output is identical to the old runner's. Measured on `examples/jobs`: 220 s
 serial against 146 s pooled on one backend.
 
 A handful of examples are held back and run alone afterwards, listed in
@@ -459,14 +459,14 @@ ordinary names appear everywhere.
 alone does nothing, so `EXAMPLE_MYSQL_URL=… bun run-all.ts` is a memory run that
 looks like a MySQL one.
 
-**examples/bun-cache** reads the same URL names but needs no driver variable:
+**examples/cache** reads the same URL names but needs no driver variable:
 `04-drivers/sql.ts` runs on each SQL engine whose `EXAMPLE_POSTGRES_URL`,
 `EXAMPLE_MYSQL_URL` or `EXAMPLE_MARIADB_URL` is set, names the ones it skipped,
 and skips visibly with none (a set but unreachable URL fails). bun-cache's own
 suites read `BUN_CACHE_TEST_POSTGRES_URL`, `…_MYSQL_URL` and `…_MARIADB_URL`
 (database `bun_cache_test`; `bun scripts/setup-databases.ts --print-env`
 prints them), falling back to the `BUN_JOBS_TEST_*_URL`s. Its benchmarks
-(`packages/bun-cache/bench`) read
+(`packages/cache/bench`) read
 `BUN_CACHE_BENCH_{REDIS,POSTGRES,MYSQL,MARIADB,MONGODB}_URL`: database
 `bun_cache_bench` on the same servers and user (Redis database 12; MongoDB
 creates its own on the first write), which `setup-databases.ts` creates and
@@ -520,7 +520,7 @@ obvious guess, because the two conflict on 3306 so MySQL runs as a container
 on 3307.
 
 So quote what **ran**, not what was green: "68 passed, 3 skipped" and
-"examples/bun-jobs is green" are both true, and together they imply a coverage
+"examples/jobs is green" are both true, and together they imply a coverage
 of the driver-backed paths that neither supports. And before concluding a URL is
 broken, read what `setup-databases.ts` below says about MySQL — probing one by
 hand tests a constructor these examples never use, and it looks broken when it
@@ -615,7 +615,7 @@ depend on bun-common). There may be a
 couple of intentional `no-console` *warnings* (error logging in catch
 blocks with no logger in scope); warnings do not fail lint.
 
-`packages/bun-jobs/bench/` is a **separate, unpublished package** with its own
+`packages/jobs/bench/` is a **separate, unpublished package** with its own
 `package.json`, lockfile and `node_modules` (the same shape as the root
 `benchmarks/`, and excluded from the root `workspaces` list). It holds the
 third-party comparators — BullMQ, bee-queue, node-resque, pg-boss,
@@ -626,13 +626,13 @@ bun-jobs' `bun run lint` both cover it.
 It benchmarks against its own databases (`bun_jobs_bench`, Redis database 14),
 never the test suite's, so the two can never disturb each other.
 
-`packages/bun-common/bench/` has the same shape: its own `package.json`,
+`packages/common/bench/` has the same shape: its own `package.json`,
 `bun.lock` and `node_modules`, and it is not in `workspaces`. It declares the
 XML benchmark's comparators, `fast-xml-parser` and `htmlparser2`. Before this
 package existed nothing declared them, and its typecheck passed only where an
 old install had left them in the root `node_modules`.
 
-`packages/bun-cache/bench/` is the third (plan `docs/plans/bun-cache/` §14.3,
+`packages/cache/bench/` is the third (plan `docs/plans/bun-cache/` §14.3,
 §15): its own `package.json`, `bun.lock` and `node_modules`, not in
 `workspaces`. It holds the cache comparators, pinned exactly — cache-manager
 and Keyv with Keyv's stores, lru-cache, BentoCache, cacheable — and the Keyv
@@ -644,8 +644,8 @@ its guard, against `baselines/cache.json`.
 `scripts/typecheck.ts` and bun-cache's `bun run lint` both cover it.
 
 Run `bun install --frozen-lockfile` in each of the four bench directories
-(`packages/bun-common/bench`, `packages/bun-jobs/bench`,
-`packages/bun-cache/bench`, `benchmarks/`), in
+(`packages/common/bench`, `packages/jobs/bench`,
+`packages/cache/bench`, `benchmarks/`), in
 `templates/compute-provider/` (below), in `site/` (the documentation site), in
 `tools/vscode-bun-lint/` (the editor extension, for `@types/vscode`) and in
 `examples/docs/client/how-to/bundle-arktype-schemas/` (a guide's files, a
@@ -716,7 +716,7 @@ majors. `--prepare` pins every `@nestjs/*` to the column's version except the
 few whose line is not Nest's: the script's `NEST_PACKAGE_OVERRIDES` is
 consulted first (`@nestjs/swagger` pins 11.4.6 in an 11 column, 12.0.4 in a
 12 one — api-docs-generation phase (d)). `--run` runs bun-nest's suite, a bare `bun --check` in bun-nest,
-`examples/bun-nest`, bun-ui's `__tests__/jobs/server/nest.nest.test.ts` and consumer-check
+`examples/nest`, bun-ui's `__tests__/jobs/server/nest.nest.test.ts` and consumer-check
 (its consumer pinned to the column's Nest, its work in
 `<base>/cc-<version>/`), one line per check with counts, full output in
 `<copy>/matrix-logs/`. `--dry-run` prints the plan, `--list` the copies.
@@ -768,7 +768,7 @@ consumer to the column, installs, and asserts that
 `gen:client` script (PR-A7) it then regenerates the `./client` tests' route
 map from the column's better-auth, since the committed map is the lock's.
 `--run` runs bun-auth's suite, a bare `bun --check` in bun-auth, bun-nest's
-`./auth` tests (the files in `packages/bun-nest/__tests__` that import
+`./auth` tests (the files in `packages/nest/__tests__` that import
 bun-auth, better-auth or `./authFixtures`, reported as skipped on a base
 without them) and bun-auth's consumer-check (its work in
 `<base>/cc-<version>/`), one line per check with counts, full output in
@@ -1031,8 +1031,8 @@ bun run check                     # the same, at the root; in a package, its pro
 ```
 
 Run that rather than `bun run check` in one package — the packages are not
-the only projects. There are also `packages/bun-common/bench`,
-`packages/bun-common/playground`, `packages/bun-jobs/bench` and the standalone
+the only projects. There are also `packages/common/bench`,
+`packages/common/playground`, `packages/jobs/bench` and the standalone
 `benchmarks/`, each a nested project with its own config because it resolves
 third-party comparators from its own `node_modules`; the examples; the
 compute-provider template (`templates/tsconfig.json`); the root `scripts/`
@@ -1128,7 +1128,7 @@ a test — it just makes a figure smaller, and nobody reads a benchmark table
 carefully on a Tuesday. So the table is an assertion:
 
 ```bash
-cd packages/bun-jobs/bench
+cd packages/jobs/bench
 bun queue.ts --compare          # fails if anything regressed
 bun runner.ts --compare
 bun queue.ts --save-baseline    # re-record, after a deliberate change
@@ -1151,7 +1151,7 @@ O(n), a wakeup lost for a whole second, a table analysed on every insert. A
 baseline is only meaningful on the machine that recorded it, which is why the
 file records the platform and Bun version.
 
-bun-cache's bench copies the design (`cd packages/bun-cache/bench && bun
+bun-cache's bench copies the design (`cd packages/cache/bench && bun
 cache.ts --compare`, `baselines/cache.json`) with one difference: a lead is
 lost only when the rival is now ahead by more than 10% (`OVERTAKE_MARGIN`),
 because several cache scenarios are near-ties by construction (a `stampede`
@@ -1214,7 +1214,7 @@ Two rules that keep it from doing harm:
 
 ## bun-ui (the browser UIs)
 
-`packages/bun-ui` (`@kingsleyweb/bun-ui`, plan
+`packages/ui` (`@kingsleyweb/bun-ui`, plan
 [`docs/plans/bun-ui/`](docs/plans/bun-ui/README.md)) holds every browser UI,
 one subpath each, laid out **layer first** so the packaging recipe's one
 `lib/` → `dts/` build holds:
@@ -1342,8 +1342,8 @@ serial `--randomize` process:
 `bun run format:check` and `bun run check:client` in the package; `bun run test` plus `bun test --randomize` with a couple of seeds
 (serial — the only check left for order leaks, since `--parallel` isolates
 files); and
-`bun run-all.ts` in every `examples/bun-ui/<ui>` and in `examples/bun-nest`
-(and `examples/bun-common/13-api-docs` for a `/docs` change).
+`bun run-all.ts` in every `examples/ui/<ui>` and in `examples/nest`
+(and `examples/common/13-api-docs` for a `/docs` change).
 
 ### The jobs UI (`/jobs`)
 
@@ -1371,7 +1371,7 @@ one `info` line saying so; `dev: true` always builds, `dev: false` requires
 `dist/jobs/`. **A `dist/` left behind hides later changes**: unset, `dev`
 prefers a `dist/<ui>/` that exists, and anything that packs the package
 (`prepack`, so `consumer-check.ts`) writes one, which `git status` does not
-show. When a UI change does not appear, check `ls -ld packages/bun-ui/dist/*`
+show. When a UI change does not appear, check `ls -ld packages/ui/dist/*`
 before debugging; delete it and restart (the build is once per process), or
 pass `dev: true`, as the playground does (2026-09-22: a stale build hid a
 day of changes). `__tests__/budget.test.ts` caps each UI's entry module and
@@ -1403,7 +1403,7 @@ per its comment).
   they load the DOM side by dynamic import.
 
 **The guide is parsed.** `guides/jobs.md`'s `### What each element needs`
-table is read by `examples/bun-ui/jobs/04-screens/permissions.ts`, which fails
+table is read by `examples/ui/jobs/04-screens/permissions.ts`, which fails
 on any drift from the UI's rules. A change to a row is a change to that
 example: report it to the examples session before merging.
 
@@ -1493,7 +1493,7 @@ sideways scroll), which `a11y.e2e.test.ts` runs on every screen at 375 and
 visibly without Chrome.
 
 **The guide is parsed.** `guides/security.md`'s `### What each element
-needs` table is read by `examples/bun-ui/security/01-screens/permissions.ts`,
+needs` table is read by `examples/ui/security/01-screens/permissions.ts`,
 which checks every row's gate against the API's permissions and the nav,
 with negative controls for each kind of drift. A change to a row is a
 change to that example.
@@ -1512,7 +1512,7 @@ Prefer native/Bun APIs and the in-repo helpers over third-party libraries;
 keep the dependency surface small.
 
 - bun-common's small/old deps were replaced with native code in
-  **`packages/bun-common/lib/utils/native.ts`** (type guards, `get/set/merge/
+  **`packages/common/lib/utils/native.ts`** (type guards, `get/set/merge/
   cloneDeep/orderBy/omit/pick/each`, `etag`, cookie parse/serialize/sign,
   `fresh`, `rangeParser`, `appendVary`, `encodeUrl`, `getPort`,
   `createDeferred`, `waitUntil`, `sleep`, `withTimeout`, `computeBackoff`,
@@ -1689,7 +1689,7 @@ in the package `.gitignore`, `./scripts/**/*` in its `tsconfig.json`
   in bun-nest's emit: its declarations name bun-common types through
   `@kingsleyweb/bun-common`, which exports them.
 
-## Logging (`packages/bun-common/lib/logging.ts`)
+## Logging (`packages/common/lib/logging.ts`)
 
 `Logger` is **structured, not console-shaped**: six levels (`trace` `debug`
 `info` `warn` `error` `fatal`), each `(message: string | Error, fields?)`,
@@ -1727,7 +1727,7 @@ adapter's call mapping in `__tests__/logging.test.ts`.
 
 ## Router — Express 5 semantics
 
-`BunRouter.handle()` (`packages/bun-common/lib/BunRouter.ts`) is a single-pass
+`BunRouter.handle()` (`packages/common/lib/BunRouter.ts`) is a single-pass
 Express 5 pipeline walk over `getMatchedLayers()` — every callback of every
 matched route.
 
@@ -1807,7 +1807,7 @@ is declared without `override` and is still generated; the generator prints
 the verbs it found. **Do not edit them by hand** — regenerate:
 
 ```bash
-cd packages/bun-common
+cd packages/common
 bun scripts/generate-verb-overloads.ts          # rewrite both packages
 bun scripts/generate-verb-overloads.ts --check  # CI: fail if stale
 ```
@@ -1904,13 +1904,13 @@ mount's *output*, not the raw query.
 
 Compile-time assertions live in `__tests__/verbTyping.type-test.ts`,
 `__tests__/mountTyping.type-test.ts` and
-`packages/bun-nest/__tests__/nestVerbTyping.type-test.ts`; they are checked by
+`packages/nest/__tests__/nestVerbTyping.type-test.ts`; they are checked by
 `bun run check`, not `bun test` (`--check` covers test files only). Runtime coverage for mounting is in
 `__tests__/bunValidate.test.ts`.
 
 ## bun-nest's WebSocket adapter and Nest gateways
 
-`BunWebSocketAdapter` (`packages/bun-nest/lib/BunWebSocketAdapter.ts`)
+`BunWebSocketAdapter` (`packages/nest/lib/BunWebSocketAdapter.ts`)
 follows socket.io's semantics where Nest's own adapters do:
 
 - **Namespaces:** a gateway's handlers fire only for clients connected on its
@@ -1962,9 +1962,9 @@ request built without `fetch()`.
 
 ## Testing conventions & gotchas
 
-- Reuse the test helpers: `packages/bun-common/__tests__/helpers.ts`
+- Reuse the test helpers: `packages/common/__tests__/helpers.ts`
   (`testServer`, `makeRequest`, `makeResponse`) and
-  `packages/bun-nest/__tests__/helpers.ts` (`makeMultipartRequest`,
+  `packages/nest/__tests__/helpers.ts` (`makeMultipartRequest`,
   `makeExecutionContext`, `makeCallHandler`). Don't stand up servers by hand.
 - Always listen on port `0` (OS-assigned). A bare `Bun.serve({ fetch })` with
   no port defaults to 3000 and will collide with anything already on 3000.
@@ -2015,7 +2015,7 @@ request built without `fetch()`.
   ```
 
   `RouterErrorMiddlewareHandler` is exported from
-  `packages/bun-common/lib/types/general.ts`.
+  `packages/common/lib/types/general.ts`.
 
 ## Working preferences
 

@@ -3,7 +3,7 @@
  * channel: the message maps' normalization, the implicit `error` frame, the
  * declaration TypeErrors and the meta the typed client reads. Socket-free; the
  * server binding (bun-common's `defineChannel`) is covered in
- * packages/bun-common/__tests__/channel.test.ts.
+ * packages/common/__tests__/channel.test.ts.
  */
 import type { StandardSchemaV1 } from "../lib/standardSchema";
 import { describe, expect, it } from "bun:test";

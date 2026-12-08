@@ -5,7 +5,7 @@
 | **Bun** | 1.4.2 (`744846f8`), Linux x64 |
 | **Status** | Filed: [oven-sh/bun#46337](https://github.com/oven-sh/bun/issues/46337) (2026-10-21, still present on 1.4.4-canary.1+6bb5dc195) |
 | **Reproduction** | [`head-response-loses-implicit-content-type.ts`](./head-response-loses-implicit-content-type.ts) (exits 1 while present) |
-| **Worked around in** | `packages/bun-common/lib/BunResponse.ts`, `#respondToHead` |
+| **Worked around in** | `packages/common/lib/BunResponse.ts`, `#respondToHead` |
 
 ## What happens
 

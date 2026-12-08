@@ -338,7 +338,7 @@ on.
 ### What each element needs
 
 This table is parsed and checked by
-[`examples/bun-ui/security/01-screens/permissions.ts`](../../../examples/bun-ui/security/01-screens/permissions.ts):
+[`examples/ui/security/01-screens/permissions.ts`](../../../examples/ui/security/01-screens/permissions.ts):
 every row must have a gate there, every permission it names is one the API
 checks, the nav gates as the table says, and each element that makes one
 call is refused by the API without its permission. A row changed here is a

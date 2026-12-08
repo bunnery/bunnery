@@ -3,7 +3,7 @@ import { Buffer } from "node:buffer";
 /**
  * XML parser micro-benchmark.
  *
- *   cd packages/bun-common/bench
+ *   cd packages/common/bench
  *   bun install
  *   bun xml.ts
  *

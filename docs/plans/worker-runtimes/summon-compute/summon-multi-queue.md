@@ -20,7 +20,7 @@ for its state, but not (A)'s sharing rules. The user can approve (A) alone.
 
 Written 2026-10-06 against `develop` at `5bbce9e`. **No product code was
 changed.** Every `file:line` is at `5bbce9e` and relative to
-`packages/bun-jobs/` unless it says otherwise. The evidence is in
+`packages/jobs/` unless it says otherwise. The evidence is in
 [`evidence/summon-multi-queue/`](evidence/summon-multi-queue/README.md), and
 each measurement there can be re-run with one command.
 
@@ -1089,7 +1089,7 @@ unreachable fails.
    provider. The two-queue handoff (should) on the template, run by its
    gate (`templates/compute-provider`: `bun test && bun
    scripts/check-types.ts`).
-10. **Examples** (the examples session): `examples/bun-jobs/…/summon-group-budget.ts`
+10. **Examples** (the examples session): `examples/jobs/…/summon-group-budget.ts`
     and `…/summon-shared-unit.ts`, on all eight backends, run alone if they
     assert a duration (`RUN_ALONE`).
 

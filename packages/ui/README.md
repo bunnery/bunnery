@@ -768,10 +768,10 @@ stylesheets the `/docs/embed` screens import.
   (screens, scopes, what each element needs, live updates, step-up,
   break-glass, the idle timeout, accessibility).
 - [guides/docs.md](guides/docs.md): the docs viewer and embedding.
-- [examples/bun-ui/jobs](https://github.com/kingsloob1/bun-node/tree/develop/examples/bun-ui/jobs):
+- [examples/ui/jobs](https://github.com/kingsloob1/bun-node/tree/develop/examples/ui/jobs):
   runnable examples, from a quick start to deployments and options.
-- [examples/bun-ui/security](https://github.com/kingsloob1/bun-node/tree/develop/examples/bun-ui/security):
+- [examples/ui/security](https://github.com/kingsloob1/bun-node/tree/develop/examples/ui/security):
   the security UI's permissions table checked against its API, mounting it,
   its step-up page and its idle timeout.
-- [examples/bun-common/13-api-docs](https://github.com/kingsloob1/bun-node/tree/develop/examples/bun-common/13-api-docs):
+- [examples/common/13-api-docs](https://github.com/kingsloob1/bun-node/tree/develop/examples/common/13-api-docs):
   `docsRouter`, including the self-hosted viewer.

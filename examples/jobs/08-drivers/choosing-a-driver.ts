@@ -168,5 +168,5 @@ console.log();
 console.table(rows);
 console.log(
   `(${JOBS} jobs, concurrency 10, one process. A figure measures this machine,`,
-  "not the backend in production — see packages/bun-jobs/bench for that.)",
+  "not the backend in production — see packages/jobs/bench for that.)",
 );

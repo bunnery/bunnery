@@ -2,7 +2,7 @@
  * `channelContract()` refuses a `variants()` entry on a send. `variants()` is
  * bun-common's (`lib/responseBodies.ts`), so this case stays here while the
  * rest of the channel contract's tests live with the core in
- * `packages/bun-contract/__tests__/channel.test.ts`.
+ * `packages/contract/__tests__/channel.test.ts`.
  */
 import { describe, expect, it } from "bun:test";
 import { z } from "zod";

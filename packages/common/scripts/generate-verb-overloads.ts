@@ -64,7 +64,7 @@ const TARGETS: {
     host: "THost",
   },
   {
-    file: "../../bun-nest/lib/BunHttpAdapter.ts",
+    file: "../../nest/lib/BunHttpAdapter.ts",
     mountPath: '""',
     mountShape: "EmptyShape",
   },

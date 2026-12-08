@@ -2,7 +2,7 @@
  * The published shape: `exports` and the declaration build.
  *
  * The end-to-end proof is the consumer check against a packed tarball
- * (`bun scripts/consumer-check.ts packages/bun-ui` from the repo root),
+ * (`bun scripts/consumer-check.ts packages/ui` from the repo root),
  * which is too slow for `bun test`. These are the invariants that check
  * depends on, cheap enough to hold on every run.
  */
@@ -336,7 +336,7 @@ describe("this package's peers and the browser bundle", () => {
       workspaceDependencies?: string[];
     };
     expect(workspaceDependencies).toEqual(
-      expect.arrayContaining(["packages/bun-common", "packages/bun-jobs"]),
+      expect.arrayContaining(["packages/common", "packages/jobs"]),
     );
   });
 

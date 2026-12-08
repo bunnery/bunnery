@@ -3,7 +3,7 @@
  * asks for a minimal logger, and bun-common's contract entry installs its
  * own `resolveLogger` as the resolution, so a guard's or a merge's `logger`
  * option means what it did before the core moved out. The package's own
- * resolution is tested in `packages/bun-contract/__tests__/logger.test.ts`.
+ * resolution is tested in `packages/contract/__tests__/logger.test.ts`.
  */
 import type { ContractLoggerLike } from "../../lib/contract/index";
 import type { LogEvent, PinoLike } from "../../lib/logging";

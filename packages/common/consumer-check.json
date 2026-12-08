@@ -1,5 +1,5 @@
 {
-  "$comment": "Import spellings a consumer of @kingsleyweb/bun-common writes, checked against the packed tarball by `bun scripts/consumer-check.ts packages/bun-common` from the repo root. Every spelling here worked at some point; removing one hides a regression.",
+  "$comment": "Import spellings a consumer of @kingsleyweb/bun-common writes, checked against the packed tarball by `bun scripts/consumer-check.ts packages/common` from the repo root. Every spelling here worked at some point; removing one hides a regression.",
   "entries": [
     {
       "spelling": "@kingsleyweb/bun-common",
@@ -556,5 +556,5 @@
       "peers": ["@kingsleyweb/bun-ui"]
     }
   ],
-  "workspaceDependencies": ["packages/bun-contract", "packages/bun-ui"]
+  "workspaceDependencies": ["packages/contract", "packages/ui"]
 }

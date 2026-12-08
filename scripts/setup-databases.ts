@@ -170,7 +170,7 @@ export const POSTGRES_DATA_ROOT = "/var/lib/postgresql";
 export const CACHE_DATABASE = "bun_cache_test";
 
 /**
- * The database bun-cache's benchmarks (`packages/bun-cache/bench`) use on the
+ * The database bun-cache's benchmarks (`packages/cache/bench`) use on the
  * Postgres, MariaDB, MySQL and MongoDB servers (`BUN_CACHE_BENCH_*_URL`): same
  * server, user and password as the suites, but never their database, so a
  * benchmark's load cannot disturb a test run or the other way round.
@@ -1588,7 +1588,7 @@ let lastSqlError = "";
  * is a JDBC-style parameter, so a URL carrying it connects exactly as though it
  * were absent, and against MySQL 8.4's `caching_sha2_password` that means it
  * does not connect at all. The driver already does this (`takeBooleanParam` in
- * `packages/bun-jobs/lib/shared/connection.ts`); this check did not, so it
+ * `packages/jobs/lib/shared/connection.ts`); this check did not, so it
  * called a perfectly good MySQL server unreachable and then waited four minutes
  * to say so. Duplicated rather than imported: nothing else in `scripts/` loads
  * a workspace package, and the root declares no dependency on one.
@@ -3096,7 +3096,7 @@ function hmacSha256(key: string | Uint8Array, data: string): Uint8Array {
 /**
  * Signs a request with AWS Signature Version 4 (`UNSIGNED-PAYLOAD`, every
  * header given signed). Copied from bun-cache's
- * `packages/bun-cache/lib/drivers/s3-sign.ts` (`signS3Request`), cut to what
+ * `packages/cache/lib/drivers/s3-sign.ts` (`signS3Request`), cut to what
  * the bucket requests need: nothing in `scripts/` loads a workspace package.
  * Bun's `S3Client` cannot create a bucket, hence a signed `fetch`.
  */
@@ -3321,7 +3321,7 @@ export function parseAzureTestUrl(url: string): {
 /**
  * Signs a Blob service request with Shared Key (the 2009-09-19 and later
  * string to sign; every header empty but the `x-ms-*` ones). Copied from
- * bun-cache's `packages/bun-cache/lib/drivers/azure-sign.ts`
+ * bun-cache's `packages/cache/lib/drivers/azure-sign.ts`
  * (`signAzureRequest`), cut to the bodiless requests a blob container needs:
  * nothing in `scripts/` loads a workspace package.
  */
@@ -4187,7 +4187,7 @@ function printEnv(options: Options): void {
 
   console.log(
     colour.dim(
-      "\n  Then: cd packages/bun-jobs && bun test (or packages/bun-cache)" +
+      "\n  Then: cd packages/jobs && bun test (or packages/cache)" +
         "\n  A suite whose variable is unset skips, visibly. One whose variable is set\n  but whose server cannot be reached fails, so missing coverage cannot pass.",
     ),
   );

@@ -21,7 +21,7 @@ lockfile and `node_modules`, so the comparators never reach
 ## Setup
 
 ```bash
-cd packages/bun-common/bench
+cd packages/common/bench
 bun install
 ```
 

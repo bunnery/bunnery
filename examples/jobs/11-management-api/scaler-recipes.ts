@@ -48,7 +48,7 @@ title("The scaler recipes, held to the API");
 step("Read the recipes out of the package README");
 
 const README = readFileSync(
-  new URL("../../../packages/bun-jobs/README.md", import.meta.url),
+  new URL("../../../packages/jobs/README.md", import.meta.url),
   "utf8",
 );
 /** The section, from its heading to the next top-level one. */

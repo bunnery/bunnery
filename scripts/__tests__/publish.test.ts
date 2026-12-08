@@ -342,10 +342,10 @@ describe("discovery and order", () => {
   it("finds the members from workspaces.packages globs, with ! exclusions, and orders them from the graph", () => {
     const root = workspace(
       { ...EIGHT, scratchpad: { name: "@fx/scratchpad", private: true } },
-      { patterns: ["packages/*", "!packages/bun-cache"] },
+      { patterns: ["packages/*", "!packages/cache"] },
     );
     const members = discoverMembers(root);
-    expect(members.map((m) => m.dir)).not.toContain("packages/bun-cache");
+    expect(members.map((m) => m.dir)).not.toContain("packages/cache");
     expect(members.map((m) => m.dir)).toContain("packages/scratchpad");
     const publishable = members.filter((m) => !m.manifest.private);
     expect(publishOrder(publishable).map((m) => m.manifest.name)).toEqual(
@@ -430,7 +430,7 @@ describe("discovery and order", () => {
     });
     const { io, world } = fakes();
     const reasons = await refusal({ root }, io);
-    const at = "packages/bun-auth (@fx/bun-auth)";
+    const at = "packages/auth (@fx/bun-auth)";
     expect(reasons).toEqual([
       `${at}: version 3.0.0-rc.1, not lerna.json's 3.0.0-rc.0`,
       `${at}: a scoped package needs "publishConfig": { "access": "public" }`,
@@ -455,7 +455,7 @@ describe("discovery and order", () => {
 });
 
 describe("sideEffects", () => {
-  const at = "packages/bun-auth (@fx/bun-auth)";
+  const at = "packages/auth (@fx/bun-auth)";
 
   /** A workspace of the eight and a ninth member with `sideEffects` as given (`undefined`: none). */
   function withNinth(sideEffects: Manifest["sideEffects"]): string {

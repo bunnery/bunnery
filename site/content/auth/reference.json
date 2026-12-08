@@ -6,11 +6,11 @@
     "description": "What bun-auth needs, which entry holds what, its quick start, and the two better-auth settings it recommends and warns about.",
     "intro": "What bun-auth needs, where each part is imported from, and the better-auth settings it recommends. For a first server, start with [Add sign-up and sign-in to a Bun server](/auth/quick-start/).",
     "from": [
-      "packages/bun-auth/README.md#contents",
-      "packages/bun-auth/README.md#requirements",
-      "packages/bun-auth/README.md#entry-points",
-      "packages/bun-auth/README.md#quick-start",
-      "packages/bun-auth/README.md#the-recommended-configuration"
+      "packages/auth/README.md#contents",
+      "packages/auth/README.md#requirements",
+      "packages/auth/README.md#entry-points",
+      "packages/auth/README.md#quick-start",
+      "packages/auth/README.md#the-recommended-configuration"
     ]
   },
   {
@@ -20,9 +20,9 @@
     "description": "How bun-auth mounts better-auth on bun-common or a plain Bun.serve, and puts the typed session and user on the request.",
     "intro": "How better-auth's routes reach your server, and how a handler reads who is signed in. For guided examples, read [Read the signed-in user in a Bun server](/auth/sessions/) and [Require sign-in for a route in Bun](/auth/protecting-routes/).",
     "from": [
-      "packages/bun-auth/README.md#mounting",
-      "packages/bun-auth/README.md#the-session-on-the-request",
-      "packages/bun-auth/README.md#a-plain-bunserve"
+      "packages/auth/README.md#mounting",
+      "packages/auth/README.md#the-session-on-the-request",
+      "packages/auth/README.md#a-plain-bunserve"
     ]
   },
   {
@@ -32,8 +32,8 @@
     "description": "bun-auth's bunSqlAdapter, better-auth's database adapter on bun-sql, and bunPassword, which hashes passwords with Bun.password.",
     "intro": "Where better-auth keeps its users, and how their passwords are hashed. For guided examples, read [Use better-auth with SQLite, Postgres or MySQL](/auth/database/) and [Hash better-auth passwords with argon2 in Bun](/auth/passwords/).",
     "from": [
-      "packages/bun-auth/README.md#a-sql-database",
-      "packages/bun-auth/README.md#passwords-on-bunpassword"
+      "packages/auth/README.md#a-sql-database",
+      "packages/auth/README.md#passwords-on-bunpassword"
     ]
   },
   {
@@ -43,7 +43,7 @@
     "description": "How bun-auth decides who may use the jobs and security APIs and bun-ui's dashboards, from the session's roles and organisation memberships.",
     "intro": "How bun-auth turns a session's roles into the `authorize` callbacks of the management APIs and dashboards. For a guided example, read [Give users roles and admin-only pages in Bun](/auth/roles/).",
     "from": [
-      "packages/bun-auth/README.md#authorizing-the-jobs-and-security-apis-and-uis"
+      "packages/auth/README.md#authorizing-the-jobs-and-security-apis-and-uis"
     ]
   },
   {
@@ -52,7 +52,7 @@
     "navTitle": "Typed client",
     "description": "bun-auth's createAuthClient: a typed client for your app's better-auth routes, built on bun-client and safe in a browser.",
     "intro": "How a browser calls your better-auth routes with types. For a guided example, read [Call better-auth from the browser with types](/auth/typed-client/).",
-    "from": ["packages/bun-auth/README.md#a-typed-client"]
+    "from": ["packages/auth/README.md#a-typed-client"]
   },
   {
     "url": "/auth/reference/security/",
@@ -60,7 +60,7 @@
     "navTitle": "bun-security and bun-cache",
     "description": "bun-auth's security entry: operators, step-up, the step-up handler, idle sessions, sign-in profiles and better-auth's rate limit storage on bun-cache.",
     "intro": "How bun-auth connects sign-in to bun-security's control plane and to bun-cache. For a guided example, read [Sign out idle admins of the security dashboard](/auth/idle-timeout/).",
-    "from": ["packages/bun-auth/README.md#bun-security-and-bun-cache"]
+    "from": ["packages/auth/README.md#bun-security-and-bun-cache"]
   },
   {
     "url": "/auth/reference/warnings/",
@@ -69,11 +69,11 @@
     "description": "The warnings bun-auth logs about better-auth's configuration, what happens to its errors, better-auth's telemetry, and the package's own checks.",
     "intro": "What bun-auth warns about, and where an error goes. For the usual fixes, read [Common mistakes with bun-auth and better-auth](/auth/mistakes/).",
     "from": [
-      "packages/bun-auth/README.md#warnings",
-      "packages/bun-auth/README.md#errors",
-      "packages/bun-auth/README.md#telemetry",
-      "packages/bun-auth/README.md#testing",
-      "packages/bun-auth/README.md#license"
+      "packages/auth/README.md#warnings",
+      "packages/auth/README.md#errors",
+      "packages/auth/README.md#telemetry",
+      "packages/auth/README.md#testing",
+      "packages/auth/README.md#license"
     ]
   }
 ]

@@ -5,7 +5,7 @@
  * through. Each behaviour is asserted.
  *
  * ```bash
- * bun 12-typed-client/dev-types.ts   # from examples/bun-nest
+ * bun 12-typed-client/dev-types.ts   # from examples/nest
  * ```
  *
  * In development, mount it and leave the watcher beside the app:

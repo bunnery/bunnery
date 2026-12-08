@@ -6,8 +6,8 @@
     "description": "How to create a bun-client client, each way to call a route, and the shape of the route map and manifest it reads.",
     "intro": "How to create a client and the shape of the route map it reads. For a first run, start with [Call your Bun API with a typed client](/client/quick-start/).",
     "from": [
-      "packages/bun-client/README.md#usage",
-      "packages/bun-client/README.md#the-route-map"
+      "packages/client/README.md#usage",
+      "packages/client/README.md#the-route-map"
     ]
   },
   {
@@ -16,9 +16,7 @@
     "navTitle": "Generate and watch",
     "description": "Every flag of bun-client generate and bun-client watch: sources, --check, --zod, one client per frontend and the targets file.",
     "intro": "Every flag of the generator and the watcher. For a guided round, read [Keep a typed client in step with your Bun API](/client/generate/).",
-    "from": [
-      "packages/bun-client/README.md#generating-the-map-bun-client-generate"
-    ]
+    "from": ["packages/client/README.md#generating-the-map-bun-client-generate"]
   },
   {
     "url": "/client/reference/results/",
@@ -27,8 +25,8 @@
     "description": "What a bun-client call returns or throws for each outcome, and every client option: retries, timeouts, middleware and the token refresh.",
     "intro": "What a call answers for each outcome, and every option a client, a route and a call take. For a running example, read [Handle errors from a typed Bun API client](/client/results-and-errors/).",
     "from": [
-      "packages/bun-client/README.md#results-and-errors",
-      "packages/bun-client/README.md#configuration"
+      "packages/client/README.md#results-and-errors",
+      "packages/client/README.md#configuration"
     ]
   },
   {
@@ -37,7 +35,7 @@
     "navTitle": "Validation",
     "description": "How bun-client checks requests and answers: where its schemas come from, how to configure the checks, and what the generated zod and arktype modules hold.",
     "intro": "How the client checks what it sends and receives. For a running example, read [Check requests in the browser before sending](/client/validation/).",
-    "from": ["packages/bun-client/README.md#validation"]
+    "from": ["packages/client/README.md#validation"]
   },
   {
     "url": "/client/reference/query/",
@@ -45,7 +43,7 @@
     "navTitle": "Query layer",
     "description": "bun-client's routes on TanStack Query: query keys, cache tags, ETag revalidation, optimistic updates and live invalidation.",
     "intro": "The client's routes on TanStack's query core, with cache tags and live updates. Read [Call your Bun API with a typed client](/client/quick-start/) first.",
-    "from": ["packages/bun-client/README.md#the-query-layer-query"]
+    "from": ["packages/client/README.md#the-query-layer-query"]
   },
   {
     "url": "/client/reference/react/",
@@ -54,8 +52,8 @@
     "description": "Typed React hooks over bun-client's query layer, and keeping the query cache in IndexedDB across page loads.",
     "intro": "Typed React hooks over the query layer, and a cache that survives a reload. Read [Call your Bun API with a typed client](/client/quick-start/) first.",
     "from": [
-      "packages/bun-client/README.md#react-react",
-      "packages/bun-client/README.md#persistence-persist"
+      "packages/client/README.md#react-react",
+      "packages/client/README.md#persistence-persist"
     ]
   },
   {
@@ -65,8 +63,8 @@
     "description": "How bun-client types and sends multipart uploads and forms, reads downloads and streams, and writes the query string.",
     "intro": "Bodies that are not JSON, and how the query string is written. Read [Call your Bun API with a typed client](/client/quick-start/) first.",
     "from": [
-      "packages/bun-client/README.md#bodies-beyond-json",
-      "packages/bun-client/README.md#the-query-string"
+      "packages/client/README.md#bodies-beyond-json",
+      "packages/client/README.md#the-query-string"
     ]
   },
   {
@@ -75,7 +73,7 @@
     "navTitle": "Server-sent events",
     "description": "Typed, validated and resumable server-sent events with bun-client's sse(), and how it reconnects.",
     "intro": "Reading a server's event stream with types. Read [Call your Bun API with a typed client](/client/quick-start/) first.",
-    "from": ["packages/bun-client/README.md#server-sent-events-sse"]
+    "from": ["packages/client/README.md#server-sent-events-sse"]
   },
   {
     "url": "/client/reference/channels/",
@@ -83,7 +81,7 @@
     "navTitle": "WebSocket channels",
     "description": "A WebSocket channel with typed, validated messages both ways in bun-client: requests, reconnection and backpressure.",
     "intro": "A WebSocket channel with typed messages both ways. Read [Call your Bun API with a typed client](/client/quick-start/) first.",
-    "from": ["packages/bun-client/README.md#websocket-channels-channel"]
+    "from": ["packages/client/README.md#websocket-channels-channel"]
   },
   {
     "url": "/client/reference/graphql/",
@@ -91,7 +89,7 @@
     "navTitle": "GraphQL",
     "description": "Typed GraphQL calls over bun-client, typed by the app's gql.tada or graphql-codegen documents.",
     "intro": "GraphQL calls over the client. Read [Call your Bun API with a typed client](/client/quick-start/) first.",
-    "from": ["packages/bun-client/README.md#graphql-graphql"]
+    "from": ["packages/client/README.md#graphql-graphql"]
   },
   {
     "url": "/client/reference/webrtc/",
@@ -99,7 +97,7 @@
     "navTitle": "WebRTC",
     "description": "WebRTC peers over a typed signalling channel with bun-client, and typed data channels between them.",
     "intro": "WebRTC peers and their data channels. Read [Call your Bun API with a typed client](/client/quick-start/) first.",
-    "from": ["packages/bun-client/README.md#webrtc-webrtc"]
+    "from": ["packages/client/README.md#webrtc-webrtc"]
   },
   {
     "url": "/client/reference/packaging/",
@@ -107,6 +105,6 @@
     "navTitle": "Packaging",
     "description": "Every entry bun-client publishes, the optional peer each one needs, and what reaches a browser bundle.",
     "intro": "Every entry of the package and what each needs. Read [Call your Bun API with a typed client](/client/quick-start/) first.",
-    "from": ["packages/bun-client/README.md#packaging"]
+    "from": ["packages/client/README.md#packaging"]
   }
 ]

@@ -4,7 +4,7 @@
  *
  * The grammar is the one bun-jobs wrote, moved here (bun-jobs depends on
  * bun-common, not the other way round), and bun-jobs now reads its durations
- * through this function (`packages/bun-jobs/lib/shared/humanTime.ts`), so a
+ * through this function (`packages/jobs/lib/shared/humanTime.ts`), so a
  * change here is a change to bun-jobs' `every()`, `delay()`, rate limits and
  * windows too: one or more `<number><unit>` pairs,
  * with or without spaces, units from `ms` to `y` in their short and long

@@ -14,7 +14,7 @@ thirteen do.
 ## Setup
 
 ```bash
-cd packages/bun-jobs/bench
+cd packages/jobs/bench
 bun install
 ```
 

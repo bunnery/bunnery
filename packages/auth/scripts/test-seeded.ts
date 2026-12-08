@@ -376,7 +376,7 @@ async function main(): Promise<number> {
   if (failed.length > 0) {
     for (const result of failed) {
       console.log(
-        `\n${result.name} failed (${result.problem}); from packages/bun-auth:\n  bun ${testArgs(result.files, result.seed).join(" ")}`,
+        `\n${result.name} failed (${result.problem}); from packages/auth:\n  bun ${testArgs(result.files, result.seed).join(" ")}`,
       );
     }
     return 1;

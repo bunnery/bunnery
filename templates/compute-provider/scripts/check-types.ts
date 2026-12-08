@@ -194,7 +194,7 @@ const results: {
 
 /**
  * The directory beside `dir` that holds the package `name`
- * (`packages/bun-contract` beside `packages/bun-common`), or `undefined`.
+ * (`packages/contract` beside `packages/common`), or `undefined`.
  */
 function siblingPackage(dir: string, name: string): string | undefined {
   const candidate = join(dirname(dir), name.split("/").pop()!);

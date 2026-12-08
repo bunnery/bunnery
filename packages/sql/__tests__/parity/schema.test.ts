@@ -13,15 +13,15 @@ import type { SQL } from "bun";
 import type { SqlAdapter } from "../../lib/index";
 import type { SqlBackend } from "../helpers/backends";
 import { afterAll, afterEach, describe, expect, it } from "bun:test";
-import { resolveSyncOptions as jobsResolve } from "../../../bun-jobs/lib/drivers/schemaSync";
-import { dialectFor as jobsDialectFor } from "../../../bun-jobs/lib/drivers/sql/dialect";
+import { resolveSyncOptions as jobsResolve } from "../../../jobs/lib/drivers/schemaSync";
+import { dialectFor as jobsDialectFor } from "../../../jobs/lib/drivers/sql/dialect";
 import {
   createSchema as jobsCreateSchema,
   renderIndex as jobsRenderIndex,
   schemaDefinition,
-} from "../../../bun-jobs/lib/drivers/sql/schema";
-import { SQL_TABLES } from "../../../bun-jobs/lib/drivers/sql/sql-driver";
-import { syncSqlSchema as jobsSync } from "../../../bun-jobs/lib/drivers/sql/sync";
+} from "../../../jobs/lib/drivers/sql/schema";
+import { SQL_TABLES } from "../../../jobs/lib/drivers/sql/sql-driver";
+import { syncSqlSchema as jobsSync } from "../../../jobs/lib/drivers/sql/sync";
 import {
   createSchema,
   dialectFor,

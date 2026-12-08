@@ -29,7 +29,7 @@ can write guides for different packages at once without meeting.
    Write the file, then run `bun run snippets --write`: it copies the file's
    text into the page. A file can also show part of an existing program, the
    lines between `// #region <name>` and `// #endregion`:
-   `from="examples/bun-security/05-limits/limits-and-counted-rules.ts#<name>"`.
+   `from="examples/security/05-limits/limits-and-counted-rules.ts#<name>"`.
    A file the page's own command writes, such as `bun-client generate`'s
    `api.gen.ts`, is kept in the folder so it type-checks, needs no block, and
    ends in `.gen.ts`; regenerate it with the page's command when it changes.
@@ -69,7 +69,7 @@ Nothing is copied, so a page cannot drift from the README.
        "navTitle": "Lists",
        "description": "Every field of a bun-security list entry: …",
        "intro": "Every field of an entry in the policy's `lists`. For a guided example, read [Block or allow an IP address in Bun](/security/allow-and-deny/).",
-       "from": ["packages/bun-security/README.md#lists"]
+       "from": ["packages/security/README.md#lists"]
      }
    ]
    ```

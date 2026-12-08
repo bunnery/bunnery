@@ -5,7 +5,7 @@
  * guard what is being decided.
  *
  * ```bash
- * cd examples/bun-nest && bun 15-jobs/api-guards.ts
+ * cd examples/nest && bun 15-jobs/api-guards.ts
  * ```
  *
  * The API's routes are a router mounted on the adapter, so Nest guards do not
@@ -35,7 +35,7 @@
  *   ack's `rejected` while `queue/emails` is allowed.
  *
  * Decorators on parameters need the working directory's `tsconfig.json`
- * (oven-sh/bun#28605): run this from `examples/bun-nest`.
+ * (oven-sh/bun#28605): run this from `examples/nest`.
  */
 import type { BunRequest } from "@kingsleyweb/bun-nest";
 import { noopLogger } from "@kingsleyweb/bun-common";

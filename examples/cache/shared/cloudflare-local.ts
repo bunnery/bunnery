@@ -44,7 +44,7 @@ export async function startLocalWorker(): Promise<LocalWorker | undefined> {
     ({ Miniflare } = await import("miniflare"));
   } catch (error) {
     console.log(
-      `skipped: miniflare could not be loaded (${String(error)}); it is a devDependency of packages/bun-cache, so run \`bun install\` at the repository root`,
+      `skipped: miniflare could not be loaded (${String(error)}); it is a devDependency of packages/cache, so run \`bun install\` at the repository root`,
     );
     return undefined;
   }

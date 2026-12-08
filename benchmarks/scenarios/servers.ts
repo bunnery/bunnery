@@ -117,7 +117,7 @@ async function start(target: string | undefined): Promise<number> {
       // Default options (query, cookie and body parsing on, as an app has
       // them), doing no work the other frameworks skip: no body bytes kept,
       // no file-type sniffing of uploads.
-      const lib = await import("../../packages/bun-common/lib/index");
+      const lib = await import("../../packages/common/lib/index");
       const adapter = new lib.BunHttpAdapter(0, {
         request: { retainBuffer: false, parseBody: BENCH_PARSE_BODY },
       });

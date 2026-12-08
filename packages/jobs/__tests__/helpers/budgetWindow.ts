@@ -9,7 +9,7 @@
  * allows the limit again (a race round of a limit of 5 once made 8 calls on
  * MongoDB, straddling 12:00 UTC). So before such a span it calls
  * {@link withinOneHour}. The same guard as the examples'
- * `examples/bun-jobs/shared/budget-window.ts`, copied: a package's tests import
+ * `examples/jobs/shared/budget-window.ts`, copied: a package's tests import
  * nothing from `examples/`.
  */
 

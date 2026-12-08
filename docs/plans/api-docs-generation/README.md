@@ -112,8 +112,8 @@ Emitting `asyncapi: "3.0.0"` — §9.1's 3.1.0 question decided for 3.0.0,
 matching bun-jobs. Every document validates against the official
 `@asyncapi/specs` 3.0.0 schema (ajv's draft-07 build, the embedded draft-07
 `$schema` definition deleted first — bun-jobs' own workarounds).
-The examples: `examples/bun-common/13-api-docs/asyncapi-channels.ts`,
-`examples/bun-nest/09-asyncapi/gateway-docs.ts`; the playground's docs router
+The examples: `examples/common/13-api-docs/asyncapi-channels.ts`,
+`examples/nest/09-asyncapi/gateway-docs.ts`; the playground's docs router
 serves the chat channel's AsyncAPI document.
 **Tag groups merged 2026-11-03, #629** (the maintainer's decisions of 2026-11-03):
 `OpenApiOptions.tagGroups`, `readonly { name; tags }[]`, emitted as the
@@ -134,7 +134,7 @@ whose own `.describe()` declares none (own tags, `[]` included, win); the
 tags it supplies count as used (`tags`, descriptions, `tagGroups`). The
 playground uses it for the jobs API's routes, in place of copying tags from
 `api.openapi()` afterwards. `x-tagGroups` in bun-jobs' own
-document (`createJobsApi`) is deferred (2026-11-03). The example: `examples/bun-common/13-api-docs/sections.ts`.
+document (`createJobsApi`) is deferred (2026-11-03). The example: `examples/common/13-api-docs/sections.ts`.
 Every claim about
 existing code cites a file; every claim marked **measured** was produced by
 running code against this checkout (Bun 1.4.3-canary.1, 2026-09-22). Claims
@@ -145,7 +145,7 @@ marked **assumed** were not executed.
 ## 1. Executive summary
 
 `bun-jobs` already ships a complete OpenAPI 3.1 + AsyncAPI 3.0 generator
-(`packages/bun-jobs/lib/api/spec/`, ~1,800 lines) validated against both
+(`packages/jobs/lib/api/spec/`, ~1,800 lines) validated against both
 official meta-schemas. It works because bun-jobs **declares** its routes
 through `defineRoute()` — a closed set of 60-odd definitions carrying
 `operationId`, `summary`, `tags`, `responses`, `errors` and schemas built with
@@ -274,7 +274,7 @@ fragment). When both are present the validator wins and `.describe()`'s
 disagree. §3.4 states the rule.
 
 Three results, all **spiked against the real `BunRouter`** (a full copy of
-`packages/bun-common` with the changes applied — CLAUDE.md records that the
+`packages/common` with the changes applied — CLAUDE.md records that the
 per-position-shape idea worked in isolation and collapsed in the real class,
 so isolation was not an option):
 
@@ -303,7 +303,7 @@ owns its response type is not.
 
 ## 2. What metadata exists today vs what must be added
 
-### 2.1 `bun-common` — `BunRouter` (`packages/bun-common/lib/BunRouter.ts`)
+### 2.1 `bun-common` — `BunRouter` (`packages/common/lib/BunRouter.ts`)
 
 `routes()` returns `@routejs/router` `Route` objects
 (`node_modules/@routejs/router/src/route.mjs`) tagged by `setRoute`
@@ -336,7 +336,7 @@ a regex-constrained param:
 | **Security applied by middleware** | **no** | undiscoverable — see §10 |
 | Per-route metadata slot | **no** | must be added |
 
-### 2.2 `bun-common` — `BunValidate` (`packages/bun-common/lib/BunValidate.ts`)
+### 2.2 `bun-common` — `BunValidate` (`packages/common/lib/BunValidate.ts`)
 
 | Metadata | Exists? | Where |
 |---|---|---|
@@ -346,7 +346,7 @@ a regex-constrained param:
 | `replace: false` (validated values not written back) | **yes**, on the instance | matters: a `replace: false` validator documents the *request*, not the handler's view |
 | `hooks.normalize` / `hooks.transform` | **yes**, on the instance | opaque functions — a `transform`'s output type is invisible at runtime (see §10) |
 
-### 2.3 `bun-common` — `BunWebSocket` (`packages/bun-common/lib/BunWebSocket.ts`)
+### 2.3 `bun-common` — `BunWebSocket` (`packages/common/lib/BunWebSocket.ts`)
 
 | Metadata | Exists? | Where |
 |---|---|---|
@@ -367,7 +367,7 @@ a regex-constrained param:
 | Controller routes in the router table | **yes** | `registerVerb` (`BunHttpAdapter.ts:1432`) delegates to `this.instance[verb](path, ...callbacks)`, so Nest routes land in the same `BunRouter.routes()` table. **Assumed** end-to-end (not executed): whether the path already carries `setGlobalPrefix` |
 | `@Get`/`@Body`/`@Param`/`@Query` + DTO classes | **yes**, in Nest's own `Reflect` metadata | not reachable from the router callback (Nest wraps handlers in a `RouterProxy` closure) |
 | Nest middleware | **yes** | `createMiddlewareFactory` (`:3138`) uses `useMethod`, so `isEndpoint` stays false and it is never mistaken for a handler |
-| `@SubscribeMessage` event names | **yes**, in `@nestjs/websockets` metadata | `MESSAGE_METADATA = 'message'` on the method descriptor; read by `gateway-metadata-explorer.js`, **never by bun-nest** (a grep for `Reflect.getMetadata` in `packages/bun-nest/lib/` returns zero hits) |
+| `@SubscribeMessage` event names | **yes**, in `@nestjs/websockets` metadata | `MESSAGE_METADATA = 'message'` on the method descriptor; read by `gateway-metadata-explorer.js`, **never by bun-nest** (a grep for `Reflect.getMetadata` in `packages/nest/lib/` returns zero hits) |
 | WS channel path | **yes**, derived | `resolveRoute` (`BunWebSocketAdapter.ts:557`) concatenates `GATEWAY_OPTIONS.path` + `.namespace` into a URL path |
 | WS wire format | **yes**, fixed | socket.io-shaped `MessageEventTypes` enum (`BunWebSocketAdapter.ts:134`), frames `{type, namespace, id?, data:[event, ...args]}` |
 | Ack contract per handler | **yes** | `isAckHandledManually` from `hasAckDecorator` (`gateway-metadata-explorer.js:36`) |
@@ -390,7 +390,7 @@ a regex-constrained param:
 
 ## 3. Public API design
 
-New module: `packages/bun-common/lib/docs/`. Nothing in `lib/index.ts` changes
+New module: `packages/common/lib/docs/`. Nothing in `lib/index.ts` changes
 behaviour; the whole feature is inert until `.describe()` or `generateOpenApi()`
 is called.
 
@@ -750,7 +750,7 @@ That last row is the reason `.describe({ responses })` is not deleted.
 ### 3.5 Runtime response validation
 
 Prior art, reused rather than reinvented: bun-jobs' `responseMismatch`
-(`packages/bun-jobs/lib/api/routes/define.ts`) validates a handler's result
+(`packages/jobs/lib/api/routes/define.ts`) validates a handler's result
 against the declared schema for its status, and on a mismatch **logs** —
 `logger.error("jobs api response did not match its schema", { operationId,
 status, mismatch })` — rather than failing the request. That is the right
@@ -1028,7 +1028,7 @@ nothing"*), and **measured**, a handler written `(req, res) => res.json(x)`
 returns `BunResponse`, which is not the body type — so return-typing rejects
 the repo's own dominant style.
 
-**What it takes.** Four files, spiked as a full copy of `packages/bun-common`:
+**What it takes.** Four files, spiked as a full copy of `packages/common`:
 
 | File | Change |
 |---|---|
@@ -1115,9 +1115,9 @@ Nest registers routes through its own explorer, so there is no
 The equivalent must be a Nest construct.
 
 **Where it runs: an interceptor, following `interceptors.ts`.**
-`packages/bun-nest/lib/decorators.ts` is one line
+`packages/nest/lib/decorators.ts` is one line
 (`export { UploadedFile, UploadedFiles } from "@nestjs/common"`), so there is
-no decorator infrastructure to extend; `packages/bun-nest/lib/interceptors.ts`
+no decorator infrastructure to extend; `packages/nest/lib/interceptors.ts`
 (351 lines) is the precedent — mixin classes from a factory, with
 `getMultipartRequest(ctx)` reaching the underlying bun-common request and
 `transformUploadException` mapping failures to Nest exceptions. Reuse both.
@@ -1353,7 +1353,7 @@ half.
 
 ### 4.1 There is now an official companion spec — use it, but do not trust it alone
 
-`packages/bun-common/lib/types/standardSchema.ts` declares
+`packages/common/lib/types/standardSchema.ts` declares
 `~standard: { version, vendor, validate, types }` — spec **1.0.0**. Spec
 **1.1.0** (2025-12-15, PR standard-schema#134 by Colin Hacks) added two things
 this plan depends on:
@@ -1385,7 +1385,7 @@ Two caveats, and the second is why the vendor registry still exists:
 ### 4.2 Per-vendor status — all figures measured against this checkout
 
 All five libraries are already devDependencies of `bun-common`
-(`packages/bun-common/package.json`), for exactly this kind of verification.
+(`packages/common/package.json`), for exactly this kind of verification.
 
 | Vendor string | Version tested | Primary path | Fallback path | Needs an import? | Fidelity / gaps |
 |---|---|---|---|---|---|
@@ -1581,7 +1581,7 @@ Three problems, one of them measured and nasty.
    rule is worth copying verbatim.
 
 Unreferenced components are dropped by `pruneSchemaComponents`, lifted from
-`packages/bun-jobs/lib/api/spec/refs.ts` (§6).
+`packages/jobs/lib/api/spec/refs.ts` (§6).
 
 ---
 
@@ -1684,7 +1684,7 @@ document and a defensible split.
 
 ---
 
-## 6. Reuse vs rewrite: `packages/bun-jobs/lib/api/spec/`
+## 6. Reuse vs rewrite: `packages/jobs/lib/api/spec/`
 
 ### 6.1 Module-by-module
 
@@ -1861,7 +1861,7 @@ were the regression net for it: unchanged through the migration.
   `index.ts`** — `./lib/*` would map `lib/docs` to a nonexistent `lib/docs.ts`.
   So the addition is exactly one key.
 
-### 8.2 `package.json` delta for `packages/bun-common`
+### 8.2 `package.json` delta for `packages/common`
 
 ```jsonc
 {
@@ -1966,13 +1966,13 @@ and the recommendation is what the package README ships.
 ### 8.6 The `@nestjs/swagger` verification — the bun-nest half is mostly "verify + document"
 
 **Executed 2026-10-25 (phase (d))** — the verification below is no longer a
-read: `packages/bun-nest/__tests__/swagger.nest.test.ts` boots a real Nest app
+read: `packages/nest/__tests__/swagger.nest.test.ts` boots a real Nest app
 on `BunHttpAdapter` and on `@nestjs/platform-express`, and
-`examples/bun-nest/08-openapi/swagger-module.ts` carries the recipe. What the
+`examples/nest/08-openapi/swagger-module.ts` carries the recipe. What the
 first read found is kept here with its citations refreshed to today.
 
-`@nestjs/swagger` is a **devDependency of `packages/bun-nest` and
-`examples/bun-nest`** (12.0.4, pinned; the maintainer's decision of
+`@nestjs/swagger` is a **devDependency of `packages/nest` and
+`examples/nest`** (12.0.4, pinned; the maintainer's decision of
 2026-10-25 — no peer entry, no declaration import, and no direct
 `swagger-ui-dist`: swagger bundles its own, 5.34.0 at 12.0.4). The checkout
 runs it against Nest 12.2.0; the nest-matrix columns run 11.2.7 with swagger
@@ -2028,7 +2028,7 @@ The gaps above are all **closed or answered, 2026-10-25**:
 2. ~~End-to-end `SwaggerModule.setup()` has not been executed~~ — executed:
    `__tests__/swagger.nest.test.ts` (12 tests, differential against
    platform-express, `createDocument` outputs byte-identical) and
-   `examples/bun-nest/08-openapi/swagger-module.ts`, on the checkout (Nest
+   `examples/nest/08-openapi/swagger-module.ts`, on the checkout (Nest
    12.2.0, swagger 12.0.4) and in the nest-matrix columns 11.2.7 (swagger
    11.4.6) and 12.0.0. **No hole found** — no `./lib/swagger` fallback was
    needed.
@@ -2059,7 +2059,7 @@ reinvented.
 
 | Document | Schema source | Validator |
 |---|---|---|
-| OpenAPI 3.1 | **vendor** the meta-schema into `packages/bun-common/__tests__/fixtures/schemas/oas-3.1.json`, as bun-jobs does (its copy is from `spec.openapis.org/oas/3.1/schema/2022-10-07`, fetched 2026-09-15). Record the source URL and date in the file's `$id` and in a comment | `ajv@^8` `ajv/dist/2020` + `ajv-formats`, both **devDependencies** |
+| OpenAPI 3.1 | **vendor** the meta-schema into `packages/common/__tests__/fixtures/schemas/oas-3.1.json`, as bun-jobs does (its copy is from `spec.openapis.org/oas/3.1/schema/2022-10-07`, fetched 2026-09-15). Record the source URL and date in the file's `$id` and in a comment | `ajv@^8` `ajv/dist/2020` + `ajv-formats`, both **devDependencies** |
 | AsyncAPI 3.0 | `@asyncapi/specs@^6.11.1` devDependency, `schemas/3.0.0.json` — a draft-07 bundle, so compile with ajv's **draft-07** build and delete the embedded `http://json-schema.org/draft-07/schema` definition first |  same |
 
 **Which spec version to emit.** Reported by research, to be re-checked against
@@ -2160,7 +2160,7 @@ it already exists as working code:
   not aspirational: they pin §3.7's documented limits so a later "improvement"
   that closes one is a deliberate decision, not a silent behaviour change.
 
-`packages/bun-nest/__tests__/validate.type-test.ts` (phase g) carries spike D:
+`packages/nest/__tests__/validate.type-test.ts` (phase g) carries spike D:
 a method whose return type matches no declared response is
 `@ts-expect-error`'d; one that matches compiles; `@Validate` with no
 `responses` imposes nothing (control); and `@ValidatedBody(S) body: string`
@@ -2176,22 +2176,22 @@ place** so a later reader sees the parsed value.
 ### 9.6 The `examples/` obligation
 
 CLAUDE.md's examples protocol applies: a user-facing change means a CHANGE
-REPORT to the examples peer, and `examples/bun-common/run-all.ts` must pass
+REPORT to the examples peer, and `examples/common/run-all.ts` must pass
 before merge. New folders:
 
-- `examples/bun-common/13-api-docs/` — `annotating-routes.ts`,
+- `examples/common/13-api-docs/` — `annotating-routes.ts`,
   `from-validators.ts`, `serving-and-viewing.ts`, and `10-options/`'s
   `openapi-options.ts` (the repo's convention is one `10-options/` file per
   options interface).
-- `examples/bun-common/13-api-docs/response-contracts.ts` (phase b1) and
+- `examples/common/13-api-docs/response-contracts.ts` (phase b1) and
   `class-dtos.ts` (b2). The DTO example must skip visibly
   (`skipped: class-validator is not installed`) rather than fail, since
   neither library is a dependency — and its own `tsconfig` must set
   `experimentalDecorators`, which is a useful demonstration in itself.
-- `examples/bun-nest/08-validate/` (phase g) — `route-decorator.ts`,
+- `examples/nest/08-validate/` (phase g) — `route-decorator.ts`,
   `controller-scope.ts`, `swagger-bridge.ts`, plus `10-options/validate-options.ts`
   per the repo's one-file-per-options-interface convention.
-- `examples/bun-nest/08-openapi/swagger-module.ts` — the end-to-end
+- `examples/nest/08-openapi/swagger-module.ts` — the end-to-end
   `SwaggerModule.setup()` proof from §8.6, skipping visibly
   (`skipped: …`) when `@nestjs/swagger` or `swagger-ui-dist` is absent.
 
@@ -2204,7 +2204,7 @@ must skip cleanly where no port can be bound.
 `bun test` and `bun test --randomize` (a couple of seeds) in bun-common,
 bun-nest **and bun-jobs** — bun-jobs is downstream of every bun-common change
 and its spec tests are the extraction's regression net;
-`bun run-all.ts` in `examples/bun-common` and `examples/bun-nest`.
+`bun run-all.ts` in `examples/common` and `examples/nest`.
 
 ---
 
@@ -2444,7 +2444,7 @@ Ordered by how much they can hurt.
 14. **`@valibot/to-json-schema` is not a declared dependency of this repo.** My
     measurements used **1.8.0** resolved through Bun's auto-install from the
     global cache (`~/.bun/install/cache/@valibot/to-json-schema@1.8.0@@@1`);
-    `Bun.resolveSync` from `packages/bun-common` fails. For the converter test
+    `Bun.resolveSync` from `packages/common` fails. For the converter test
     it must become a devDependency of bun-common, pinned, or the valibot test
     must skip visibly.
 
@@ -2495,15 +2495,15 @@ engineer-days for someone who wrote this code.
 
 | Phase | Scope | Ships | Est. |
 |---|---|---|---|
-| **(a) Route metadata + manual annotation → OpenAPI** — **merged 2026-10-25, #531** | `ConfigError` in bun-common; move `spec/refs.ts` and `spec/security.ts` from bun-jobs (re-export shims left behind); `lib/docs/` with `RouteDoc`, `.describe()`, the `WeakMap` keyed on the terminal callback, ~~`DiscoveredRoute`~~ V12's `listRoutes` (subsumed), path→template with the wildcard/optional/regex rules of §10.2, the generator, `strict`/`lenient` + warnings; OAS 3.1 meta-schema test; golden fixture; type tests; `examples/bun-common/13-api-docs/annotating-routes.ts` | A working OpenAPI 3.1 document from any `BunRouter`, hand-annotated. **bun-jobs unaffected except for two import moves** | **6–8** |
+| **(a) Route metadata + manual annotation → OpenAPI** — **merged 2026-10-25, #531** | `ConfigError` in bun-common; move `spec/refs.ts` and `spec/security.ts` from bun-jobs (re-export shims left behind); `lib/docs/` with `RouteDoc`, `.describe()`, the `WeakMap` keyed on the terminal callback, ~~`DiscoveredRoute`~~ V12's `listRoutes` (subsumed), path→template with the wildcard/optional/regex rules of §10.2, the generator, `strict`/`lenient` + warnings; OAS 3.1 meta-schema test; golden fixture; type tests; `examples/common/13-api-docs/annotating-routes.ts` | A working OpenAPI 3.1 document from any `BunRouter`, hand-annotated. **bun-jobs unaffected except for two import moves** | **6–8** |
 | **(a2) `defineRoute`-style registrar** *(optional, same phase)* — **merged 2026-10-26, #534** | A `routes([...])` helper over `.describe()` for people who prefer bun-jobs' shape — built as **`defineRoutes(mount, build)`** (the rename to the typed-client plan's §8.5 shape, and its names, approved 2026-10-25/26: `defineRoutes`, `RoutesOf`, `RouteDef`, the return's `.mount`/`.router` fields, the six common verbs on the builder, no options on the inner router). `lib/defineRoutes.ts` at bun-common's root (`RoutesOf` ships now, pure type, TC's packaging table expects it there); each definition registers on a fresh `BunRouter` and its property name becomes the `operationId` through `.describe()`'s own store; `app.use(users.mount, users.router)` mounts it as an ordinary sub-router. No router or overload change — `generate-verb-overloads.ts --check` stays green | Ergonomics, no new capability; the registry exists **for inference** (TC's D3), not instead of generation | 1–2 |
 | **(b0) Update the vendored spec types** — **merged 2026-10-24, #527** | `lib/types/standardSchema.ts` → `@standard-schema/spec` 1.1.0: `StandardTypedV1`, `StandardJSONSchemaV1`, `StandardSchemaV1.Options`. Its own commit, before (b) | The type surface every validator is checked against, current | **0.5–1** |
 | **(b) Standard Schema auto-derivation** — **merged 2026-10-25, #529** | ~~`__schemas` on the validator middleware~~ (superseded — the contracts of V1 and V12's `listRoutes` already carry the schemas; decided 2026-10-24); the `~standard.jsonSchema` primary path; the vendor registry; zod/arktype/yup/bun-jobs fallbacks; `valibotConverter(toJsonSchema)`; `withJsonSchema`; the `$defs`→`components` lift with recursion rewriting; the agreement tests of §9.3; `from-validators.ts` example | **The headline feature.** Existing validated routes document themselves | **4–6** |
 | **(b1) Response contracts** — **merged as bun-validate's V3a, #482** (§3.6's note) | `responses` on `BunValidateOptions`; `BunResponse` gains `TResponses`, `status()` narrows, `json()` constrains, `protected setStatusRaw` (§3.7); `TypedRouteHandler`/`MountedHandler` thread `TRes`; runtime checking at response finalisation with bun-jobs' `responseMismatch` semantics (§3.5); `responses.type-test.ts` carrying the spike's four negative controls plus the `send()`/helper-escape boundary cases; `generate-verb-overloads.ts --check` must stay green; `consumer-check` re-run for the `BunResponse` surface change | Declared responses **enforced** at compile time and optionally at runtime. Feeds (a)'s document for free | **4–5** |
 | **(b2) Class DTOs** — **merged 2026-10-26, #535** (names approved 2026-10-26, all final; as-built corrections in §3.6's header block) | `useClassDtos` / `fromDto` (§3.6); widen the **six** `ValidationSchemas` keys (V2 made them six), `ResponseSpec`'s schema positions, and `RouteDoc.request.*`/`RouteResponseDoc.schema` to `StandardSchemaV1 \| DtoClass`; a `"class-validator"` converter reading the injected `toJsonSchema` through a `WeakMap<StandardSchemaV1, DtoClass>`; class-validator 0.15.1 + class-transformer 0.5.1 + class-validator-jsonschema 5.2.0 as **devDependencies** of bun-common for the tests (pinned exact); an unregistered adapter is a `ConfigError` naming `useClassDtos`; test isolation by the internal, unexported `resetClassDtos()` (with an internal `unregisterJsonSchemaConverter`); the `experimentalDecorators`-off negative test proving the documented crash (a child-process fixture with its own tsconfig, run as `bun dto.ts` with the fixture dir as cwd — Bun reads tsconfig from the cwd, oven-sh/bun#28605) plus its control; bun-nest untouched on purpose | DTO users reach both validation and the document | **2–3** |
 | **(c) Serving and viewing** — **merged 2026-10-25, #532** | `docsRouter()` (names approved 2026-10-25: `docsRouter`, `DocsRouterOptions`, `DocsCdnOptions`, `docsPageHeaders`, `swaggerUiPage`, `asyncApiUiPage`, `resolveDocsCdn`, `ResolvedDocsCdn`, `PinnedAsset`, `AssetIntegrity`, `assetUrl`, bun-common's own `DOCS_CDN`); `docs/html.ts` + `docs/cdn.ts` moved to `lib/docs/viewer.ts` parameterised (pins injected, `requestHeaders` generalising the CSRF line, the document URL resolved per request from `req.baseUrl`); the `viewer` option with five pinned viewers (§7.1's as-built note — Scalar the OpenAPI default, `"swagger-ui"`/`"redoc"`/`"rapidoc"`, the official component the AsyncAPI default); the `./lib/docs/types` browser-safe entry (`OpenApiDocument` + `JsonSchemaLike`) with its `consumer-check` cell and bundle-safety test; CSP/nonce/SRI tests from `api-docs.test.ts` plus the hidden/`authorize`/`req.baseUrl`/thunk tests; every docs route `.describe({ hidden: true })` (as-built); `serving-and-viewing.ts` example; the playground mount. bun-jobs keeps its own pins, shims and routes (`routes/docs.ts` needed no change); its `api-docs.test.ts` passes unmodified | Documents served and browsable, pages off by default | **3–4** |
-| **(d) bun-nest — verify `@nestjs/swagger`** — **merged 2026-10-26, #533** | Executed `SwaggerModule.setup()` against `BunHttpAdapter` end-to-end (`__tests__/swagger.nest.test.ts`, differential against platform-express; the checkout's Nest 12.2.0 with swagger 12.0.4, and the 11.2.7 and 12.0.0 nest-matrix columns, swagger pinned per major by `NEST_PACKAGE_OVERRIDES`); the §8.6 gaps closed with measured answers; `examples/bun-nest/08-openapi/swagger-module.ts`; the README section (recipe, mixed-app caveat, `setGlobalPrefix`, the `@Render` note, the two-bundles note). **No hole found**, so no `./lib/swagger` helper | A documented, proven path. **Cheapest phase per unit of value** — and the phase that decides whether (g) is worth building | **2–3** |
-| **(g) bun-nest swagger bridge** — **dropped 2026-11-10** (the user's decision) *(the validation half shipped: `@Validate` landed in bun-validate's V7a/V7b)* | What remains is `useSwaggerBridge` alone (§3.8.2): emitting `ApiBody`/`ApiQuery`/`ApiParam`/`ApiHeader`/`ApiResponse` from `@Validate`'s schemas through the §4 registry at `target: "openapi-3.0"`, the decorators injected structurally. ~~The interceptor, the decorator's method/class forms, the return-type constraint, the `Infer<>` helper, `examples/bun-nest/08-validate/`~~ — shipped with V7a/V7b (`07-validation/`) | One declaration for validation + response contract + document. **Gate on (d)** — see risk 1h | **2–3** |
+| **(d) bun-nest — verify `@nestjs/swagger`** — **merged 2026-10-26, #533** | Executed `SwaggerModule.setup()` against `BunHttpAdapter` end-to-end (`__tests__/swagger.nest.test.ts`, differential against platform-express; the checkout's Nest 12.2.0 with swagger 12.0.4, and the 11.2.7 and 12.0.0 nest-matrix columns, swagger pinned per major by `NEST_PACKAGE_OVERRIDES`); the §8.6 gaps closed with measured answers; `examples/nest/08-openapi/swagger-module.ts`; the README section (recipe, mixed-app caveat, `setGlobalPrefix`, the `@Render` note, the two-bundles note). **No hole found**, so no `./lib/swagger` helper | A documented, proven path. **Cheapest phase per unit of value** — and the phase that decides whether (g) is worth building | **2–3** |
+| **(g) bun-nest swagger bridge** — **dropped 2026-11-10** (the user's decision) *(the validation half shipped: `@Validate` landed in bun-validate's V7a/V7b)* | What remains is `useSwaggerBridge` alone (§3.8.2): emitting `ApiBody`/`ApiQuery`/`ApiParam`/`ApiHeader`/`ApiResponse` from `@Validate`'s schemas through the §4 registry at `target: "openapi-3.0"`, the decorators injected structurally. ~~The interceptor, the decorator's method/class forms, the return-type constraint, the `Infer<>` helper, `examples/nest/08-validate/`~~ — shipped with V7a/V7b (`07-validation/`) | One declaration for validation + response contract + document. **Gate on (d)** — see risk 1h | **2–3** |
 | **(e) AsyncAPI 3.0** — **merged 2026-10-26, #539** (the maintainer's decisions of 2026-10-26, all final; the names recorded in the status header) | Public WS route accessor on `BunWebSocket` (`wsRoutes()`, read-only); `WsChannelDoc` + `describeChannel()` (re-scoped: raw-`ws()` enrichment — `defineChannel` documents itself); the bun-common generator `generateAsyncApi` (servers/channels/parameters/messages/operations; the frame-envelope payloads; the SSE channels and the `x-bun-common-sse-fallback` cross-reference); bun-nest's `gatewayAsyncApi` metadata explorer reading `GATEWAY_OPTIONS`/`PORT_METADATA`/`MESSAGE_METADATA`, the `MessageEventTypes` envelope and the new `"bun:validate:message"` metadata; the AsyncAPI 3.0.0 meta-schema test via `@asyncapi/specs`; examples | AsyncAPI for both adapters | **7–9** |
 | **(f) Generic self-hosted viewer** — **merged 2026-10-27, #541 and #542** (F1: `@kingsleyweb/bun-api-docs-ui`, the package, merged #541, since moved into bun-ui's `/docs` by #709; F2, merged #542: the `"self-hosted"` `docsRouter` viewer + bun-jobs-ui's migration) | Extracted `bun-jobs-ui/app/screens/docs/**` into `@kingsleyweb/bun-api-docs-ui` (the models read `x-*` extensions through a configurable prefix list, `["x-bun-common", "x-bun-jobs"]` by default); the `"self-hosted"` viewer name on `docsRouter` serves the package's bundle from the mount's own origin (optional peer, SRI over the local bytes, the strict self-only CSP); bun-jobs-ui renders the package's screens with its seams injected (the Events-console links, the contract's address rules, the permission probe, the limits vocabulary); the golden WS fixtures kept netting, unchanged | An offline, CSP-strict viewer and one fewer fork | **10–14** |
 

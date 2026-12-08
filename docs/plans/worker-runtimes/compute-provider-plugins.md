@@ -86,7 +86,7 @@ is corrected here by a source read (§2.5).
 ## Status (2026-10-11)
 
 Checked against `origin/develop` at `e7246b69`: merged PRs, the code, the
-tests and the examples. Paths are relative to `packages/bun-jobs/` unless
+tests and the examples. Paths are relative to `packages/jobs/` unless
 they say otherwise. Nothing in this section relies on this plan's own earlier
 status claims.
 
@@ -119,7 +119,7 @@ kit and execute kits. On the summon side, the six first-party summoners
 | PR-p5: `docs/providers/` (§15.1–§15.4, §15.6) | DONE | #245, #256. Five pages; `files` is `["docs", "dts", "lib"]`. `__tests__/provider/docs.test.ts` (every `ts` block is an excerpt or compiles; links resolve) and `reference.test.ts` (drift, both directions, with a negative control) | The execute chapters, `runtime-adapters.md`, and all of `docs/remote/` (Phases 2–3). **In flight:** B4 edits the author guide, the reference and the user guide |
 | PR-p6: provider routes (§14.1) | DONE. 1.5p took it in, although `summon-compute/README.md` Q-p4 had said "later" | #246, #250. `GET /providers`, `POST /providers/:id/validate`, `GET /providers/:id/schema` (`api/routes/providers.ts:883`, `:909`, `:932`). Actions `providers.read`, `providers.validate` (`api/contract/constants.ts:32-33`) | — |
 | UI for providers (§14.2, §14.3) | PARTIAL | #247 (+ examples #254, #257). The Summon panel names the provider and its capabilities and has Test connection (`bun-jobs-ui/app/screens/queues/panels/SummonPanel.tsx:478-552`). There is a Providers screen (`app/screens/providers/`), and the README rows are in place (`bun-jobs-ui/README.md:407`, `:444-447`) | No experimental badge, no registration-warning badge, no homepage link (none of the three appears anywhere under `app/`). The config schema is shown read-only rather than as a form, because no route sets a provider's config |
-| Example: a custom summon provider that passes the kit (§15.5) | DONE, under another name | #244, #248: `examples/bun-jobs/02-queues/custom-provider.ts` (Nimbus; `runProviderConformance` and `assertConformance` at `:846-901`). Also `11-management-api/provider-routes.ts` (#251), `bun-jobs-ui/06-browser/providers.ts` (#257) and playground #255 | Counts toward §10.4's "outside provider", since the examples session wrote it |
+| Example: a custom summon provider that passes the kit (§15.5) | DONE, under another name | #244, #248: `examples/jobs/02-queues/custom-provider.ts` (Nimbus; `runProviderConformance` and `assertConformance` at `:846-901`). Also `11-management-api/provider-routes.ts` (#251), `bun-jobs-ui/06-browser/providers.ts` (#257) and playground #255 | Counts toward §10.4's "outside provider", since the examples session wrote it |
 | `localCompute`, a first-party provider that runs units as child processes on this host | DONE (not in this plan) | #268. `lib/providers/local.ts:528`, exported from `./provider` (not from a `./providers/local` key), under the first-party import rule. Examples #303, playground #301 | Not one of §10.4's six summoners |
 | Summon facet `0.2`: `SummonRequest.queues`, `.group`, `.demands`, and `SummonReleaseRequest.queues`, `.group` (all additive) | DONE (summon groups) | #294 (PR-B1). `provider/version.ts:22-31` | The template follows in B4 |
 | `./provider/auth`: SigV4, the credential chain, Google and Azure tokens (§6.4) | NOT STARTED | No `lib/provider/auth/`. `summon-compute/README.md` Q-p2 put it in 1.5c | With 1.5c; Q-P2 is decided there |
@@ -1653,7 +1653,7 @@ From 1.0 of a facet [D]:
   (`summon-compute/README.md` §5.5; the type is `"argv" | "none"`), so "all three
   `passes` values" now means both: `argv` (ECS, Render) and `none` (Fly, ACA).
 - **The outside provider:** the examples session's
-  `examples/bun-jobs/02-queues/custom-provider.ts` (#244) passes the kit, so
+  `examples/jobs/02-queues/custom-provider.ts` (#244) passes the kit, so
   it already qualifies.
 - **Execute:** nothing in this row exists yet.
 
@@ -1839,7 +1839,7 @@ of its plugins [W].
 `templates/compute-provider/` at the repo root: an unpublished directory with
 its own `package.json` and lockfile, outside `workspaces`, typechecked by
 `scripts/typecheck.ts` and linted from its directory, exactly as
-`packages/bun-jobs/bench/` is (`CLAUDE.md`) [D]. Layout:
+`packages/jobs/bench/` is (`CLAUDE.md`) [D]. Layout:
 
 ```
 templates/compute-provider/
@@ -2336,7 +2336,7 @@ located and tested like code [D].
 
 ### 15.1 Where it lives
 
-`packages/bun-jobs/docs/providers/`, **shipped in the npm package** by adding
+`packages/jobs/docs/providers/`, **shipped in the npm package** by adding
 `"docs"` to `files` (today `["dts", "lib"]`, `package.json:78-81`) [S/D]. A
 plugin author reading `node_modules/@kingsleyweb/bun-jobs/docs/providers/`
 then reads the guide that matches the version installed. The package README
@@ -2510,7 +2510,7 @@ Installing and configuring a third-party provider [D]:
 
 ### 15.5 Examples, for the examples session
 
-Two new examples in `examples/bun-jobs/` [D], each against a local fake,
+Two new examples in `examples/jobs/` [D], each against a local fake,
 each passing its kit, each run by `run-all.ts`:
 
 - **`NN-providers/custom-summon-provider.ts`**: defines a tiny summon
@@ -2547,7 +2547,7 @@ for the examples session to decide [I].
 
 **As built (2026-10-11).**
 - **The summon example was built under another name:**
-  `examples/bun-jobs/02-queues/custom-provider.ts` (#244, #248), the "Nimbus"
+  `examples/jobs/02-queues/custom-provider.ts` (#244, #248), the "Nimbus"
   platform. It runs `runProviderConformance` and `assertConformance`
   (`:846-901`), and on the memory backend it uses a temporary SQLite file.
 - **Also built:** `11-management-api/provider-routes.ts` (#251),

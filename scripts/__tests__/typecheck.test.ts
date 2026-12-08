@@ -106,9 +106,9 @@ describe("classify", () => {
 describe("rebase", () => {
   it("names a file relative to the base rather than the project", () => {
     const line =
-      "../../packages/bun-jobs/lib/a.ts(3,5): error TS2322: Type 'string' is not assignable to type 'number'.";
-    expect(rebase(line, "/repo/examples/bun-jobs", "/repo")).toBe(
-      "packages/bun-jobs/lib/a.ts(3,5): error TS2322: Type 'string' is not assignable to type 'number'.",
+      "../../packages/jobs/lib/a.ts(3,5): error TS2322: Type 'string' is not assignable to type 'number'.";
+    expect(rebase(line, "/repo/examples/jobs", "/repo")).toBe(
+      "packages/jobs/lib/a.ts(3,5): error TS2322: Type 'string' is not assignable to type 'number'.",
     );
   });
 

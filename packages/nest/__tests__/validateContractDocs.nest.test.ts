@@ -3,7 +3,7 @@
  * `attachContract` also writes reflect metadata, which NestJS's
  * `RouterExplorer.copyMetadataToCallback` carries onto the route handler it
  * wraps the method in — so `listRoutes`/`generateOpenApi` see it. (The
- * bun-common half has its own unit test in `packages/bun-contract/__tests__/guards.test.ts`.)
+ * bun-common half has its own unit test in `packages/contract/__tests__/guards.test.ts`.)
  *
  * `reflect-metadata` is imported last per the import-sort rule.
  */
@@ -13,8 +13,8 @@ import { NestFactory } from "@nestjs/core";
 import { describe, expect, it } from "bun:test";
 import { z } from "zod";
 import { BunHttpAdapter, Validate } from "../lib";
-import { generateOpenApi } from "../../bun-common/lib/docs";
-import { listRoutes } from "../../bun-common/lib/routeModel";
+import { generateOpenApi } from "../../common/lib/docs";
+import { listRoutes } from "../../common/lib/routeModel";
 import "reflect-metadata";
 
 /** A create-user payload. */

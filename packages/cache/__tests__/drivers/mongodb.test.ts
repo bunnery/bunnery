@@ -24,7 +24,7 @@ import {
   test,
 } from "bun:test";
 import { BSON, MongoClient } from "mongodb";
-import * as jobsConnection from "../../../bun-jobs/lib/shared/connection";
+import * as jobsConnection from "../../../jobs/lib/shared/connection";
 import type { BusMessage, StoredEntry } from "../../lib/index";
 import { createCache, mongoDriver } from "../../lib/index";
 import type { MongoDriverOptions } from "../../lib/drivers/mongo";

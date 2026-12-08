@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 /** What the whole site says about itself. */
 export const SITE = {
   name: "bun-node",
@@ -11,8 +14,6 @@ export const SITE = {
 export interface Section {
   /** The first part of every address in the section. Permanent. */
   slug: string;
-  /** The package's name, without its scope. */
-  package: string;
   /** What a reader wants done, as an answer to the home page's question. */
   job: string;
   /** One sentence for the section's own page and for search engines. */
@@ -25,7 +26,6 @@ export interface Section {
 export const sections: Section[] = [
   {
     slug: "security",
-    package: "bun-security",
     job: "Refuse bots and password guessing",
     about:
       "Guides to bun-security, which refuses password guessing, bots and floods of requests before they reach your Bun server's code.",
@@ -98,7 +98,6 @@ export const sections: Section[] = [
   },
   {
     slug: "jobs",
-    package: "bun-jobs",
     job: "Run work later, or every night",
     about: "Queues, schedules and workers for Bun.",
     menu: [
@@ -154,7 +153,6 @@ export const sections: Section[] = [
   },
   {
     slug: "common",
-    package: "bun-common",
     job: "Answer requests, the Express way",
     about:
       "Guides to bun-common, which gives Bun's own server Express-style routes, middleware, req and res, with uploads, WebSockets and validation.",
@@ -211,7 +209,6 @@ export const sections: Section[] = [
   },
   {
     slug: "auth",
-    package: "bun-auth",
     job: "Let people sign in",
     about: "Sessions, roles and passwords on Bun.",
     menu: [
@@ -258,7 +255,6 @@ export const sections: Section[] = [
   },
   {
     slug: "cache",
-    package: "bun-cache",
     job: "Remember slow results",
     about: "One cache for memory, files, Redis and SQL.",
     menu: [
@@ -307,7 +303,6 @@ export const sections: Section[] = [
   },
   {
     slug: "nest",
-    package: "bun-nest",
     job: "Run a NestJS app on Bun",
     about: "NestJS on Bun's own server.",
     menu: [
@@ -358,7 +353,6 @@ export const sections: Section[] = [
   },
   {
     slug: "ui",
-    package: "bun-ui",
     job: "Show it all on a dashboard",
     about:
       "Guides to bun-ui, the ready-made dashboards for background jobs, request security and API documentation.",
@@ -387,7 +381,6 @@ export const sections: Section[] = [
   },
   {
     slug: "client",
-    package: "bun-client",
     job: "Talk to my app in the browser",
     about:
       "Guides to bun-client, a typed client that calls your own Bun server from a browser page or a script.",
@@ -427,7 +420,6 @@ export const sections: Section[] = [
   },
   {
     slug: "sql",
-    package: "bun-sql",
     job: "Keep database tables up to date",
     about:
       "Guides to bun-sql, which describes tables once and keeps them in step on SQLite, Postgres, MySQL and MariaDB.",
@@ -460,7 +452,6 @@ export const sections: Section[] = [
   },
   {
     slug: "contract",
-    package: "bun-contract",
     job: "Check every message it gets",
     about:
       "Guides to bun-contract, which checks the messages a Bun program or a browser sends and receives against rules written once.",
@@ -486,3 +477,32 @@ export const sections: Section[] = [
     ],
   },
 ];
+
+/** The package's folder, from the repository's root: `packages/<slug>`. */
+export const packageFolder = (section: Section): string =>
+  `packages/${section.slug}`;
+
+/** Each package's npm name, read once from its manifest. */
+const names = new Map<string, string>();
+
+/** The package's npm name (`@bunnery/jobs`), read from its manifest. */
+export function packageName(section: Section): string {
+  let name = names.get(section.slug);
+  if (name === undefined) {
+    const manifest = JSON.parse(
+      readFileSync(
+        join(
+          import.meta.dir,
+          "..",
+          "..",
+          packageFolder(section),
+          "package.json",
+        ),
+        "utf8",
+      ),
+    ) as { name: string };
+    name = manifest.name;
+    names.set(section.slug, name);
+  }
+  return name;
+}

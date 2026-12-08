@@ -63,6 +63,6 @@ refused.
 - [The starter template](https://github.com/kingsloob1/bun-node/tree/develop/templates/compute-provider):
   a complete provider for a fictional platform, its fake and a green
   conformance test, to copy.
-- [A custom provider, as an example](https://github.com/kingsloob1/bun-node/blob/develop/examples/bun-jobs/02-queues/custom-provider.ts):
+- [A custom provider, as an example](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/02-queues/custom-provider.ts):
   a provider defined, tested with the conformance kit and used by a
   controller, in one runnable file.

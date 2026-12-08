@@ -6,7 +6,7 @@
  *
  * ```bash
  * bun 14-typed-client/generate-client.ts
- * bun run gen:client     # in examples/bun-common: rewrite the committed files
+ * bun run gen:client     # in examples/common: rewrite the committed files
  * bun run check:client   # the same with --check: exit 1 when they are stale
  * ```
  *
@@ -47,7 +47,7 @@ import type { Routes } from "./helpers/api.gen";
 
 title("The generator: bun-client generate, --check, and the generated map");
 
-/** `examples/bun-common`: where the committed files' relative paths start. */
+/** `examples/common`: where the committed files' relative paths start. */
 const root = join(import.meta.dir, "..");
 
 /** The arguments `bun run gen:client` passes, with the output under `out`. */

@@ -24,12 +24,12 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/kingsloob1/bun-node.git",
-    "directory": "packages/bun-jobs"
+    "directory": "packages/jobs"
   },
   "bugs": {
     "url": "https://github.com/kingsloob1/bun-node/issues"
   },
-  "homepage": "https://github.com/kingsloob1/bun-node/tree/develop/packages/bun-jobs#readme",
+  "homepage": "https://github.com/kingsloob1/bun-node/tree/develop/packages/jobs#readme",
   "exports": {
     ".": {
       "@kingsleyweb/source": "./lib/index.ts",

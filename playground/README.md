@@ -602,7 +602,7 @@ new cache, closes the old one and removes exactly its data. It starts on
   SIGKILL leaves a server opening's data behind (only the local directory is
   swept on the next start).
 - Cloudflare KV and D1 are listed as unavailable: they need miniflare or an
-  account (`examples/bun-cache/04-drivers/`).
+  account (`examples/cache/04-drivers/`).
 
 **At rest** (`cache-at-rest.ts`, bun-cache's encryption plan, PR-E3):
 `GET /playground/cache/at-rest` shows the last value written, and
@@ -666,7 +666,7 @@ value (`n`), which rows share a tag, and the sizes.
 
 There is no Nest route behind `BunCacheInterceptor` here: the playground is
 not a Nest app (`nest-gateway.ts` and `nest-jobs.ts` are separate entries), and
-`examples/bun-nest` covers the interceptor.
+`examples/nest` covers the interceptor.
 
 **The smoke check**, `bun playground/cache-smoke.ts` (with the server
 variables exported to cover them too): starts the playground on `PORT=0`,
@@ -731,7 +731,7 @@ scenario's start), what the API saw, and the client's warnings.
 | Server-sent events | `sse()` (`@kingsleyweb/bun-client/sse`) reads `GET /api/jobs/:id/events`, an `sse({ progress, done, gap })` route the verbs refuse: three events typed by name, checked with the generated zod `events`, `lastEventId` the last `id:` |
 | Resume with `Last-Event-ID` | `lastEventId: "1"` replays events 2 and 3; an id the server cannot resume from gets the declared `gap` first, and `on("$gap")` fires (the API's log shows both `Last-Event-ID`s) |
 | A WebSocket channel | `channel()` (`@kingsleyweb/bun-client/channel`) opens the chat channel (`/playground/chat/:room`) over the playground's real socket, typed by `chat.ts`'s shared `chatContract`: `request("say")` resolves with the `said` reply echoing its id, and an empty `say` is refused by the contract's sender guard before anything is written |
-| A typed GraphQL operation | `createGraphQLClient` (`@kingsleyweb/bun-client/graphql`) over the same HTTP client, against `/playground/client/graphql`, a hand-written resolver (`typed-client-graphql.ts`; no GraphQL library, as in `examples/bun-common/14-typed-client/graphql.ts`): a query typed by its `TypedString` document, a partial result (`ok` with `errors`: an unknown user), a mutation, a `method: "GET"` query, and `throwOnGraphQLErrors` throwing `GraphQLResponseError`. The endpoint is hidden from the OpenAPI document. Poke it: `curl -s localhost:4000/playground/client/graphql -H 'content-type: application/json' -d '{"operationName":"User","variables":{"id":"1"}}'` |
+| A typed GraphQL operation | `createGraphQLClient` (`@kingsleyweb/bun-client/graphql`) over the same HTTP client, against `/playground/client/graphql`, a hand-written resolver (`typed-client-graphql.ts`; no GraphQL library, as in `examples/common/14-typed-client/graphql.ts`): a query typed by its `TypedString` document, a partial result (`ok` with `errors`: an unknown user), a mutation, a `method: "GET"` query, and `throwOnGraphQLErrors` throwing `GraphQLResponseError`. The endpoint is hidden from the OpenAPI document. Poke it: `curl -s localhost:4000/playground/client/graphql -H 'content-type: application/json' -d '{"operationName":"User","variables":{"id":"1"}}'` |
 | A request that fails validation | the generated zod schema refuses the email: `ValidationError` before sending, and the API saw nothing |
 | A response that fails validation | `GET /api/drifted/:id` answers a `role` its schema refuses: one warning through the client's `logger`, and the body delivered as it arrived |
 | A query keyed by its route | `q.query()`'s `[routeKey, { params, query }]` and `meta.tags` (`user:42`, `users`), the data read back by the key |

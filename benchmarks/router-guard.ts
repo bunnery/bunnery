@@ -498,8 +498,8 @@ interface Built {
   options?: RouterOptions;
 }
 
-type BunCommon = typeof import("../packages/bun-common/lib/index");
-type BunNest = typeof import("../packages/bun-nest/lib/index");
+type BunCommon = typeof import("../packages/common/lib/index");
+type BunNest = typeof import("../packages/nest/lib/index");
 type NestCommon = typeof import("@nestjs/common");
 type NestCore = typeof import("@nestjs/core");
 type BunRouterLike = InstanceType<BunCommon["BunRouter"]>;
@@ -507,7 +507,7 @@ type BunRouterLike = InstanceType<BunCommon["BunRouter"]>;
 /** Loads a package's entry from the measured checkout, not from this one. */
 async function fromRoot<T>(
   specifier: string,
-  from = "packages/bun-nest",
+  from = "packages/nest",
 ): Promise<T> {
   return (await import(
     Bun.resolveSync(specifier, join(config.root, from))
@@ -596,7 +596,7 @@ function routeEntry(
 
 async function buildBunCommon(scenario: Scenario): Promise<Built> {
   const lib = (await import(
-    join(config.root, "packages/bun-common/lib/index.ts")
+    join(config.root, "packages/common/lib/index.ts")
   )) as BunCommon;
   // Parsing off, so the figure is routing rather than request pre-processing,
   // as dispatch.ts and bench.ts measure it.
@@ -726,7 +726,7 @@ async function buildNest(scenario: Scenario): Promise<Built> {
   const common = await fromRoot<NestCommon>("@nestjs/common");
   const core = await fromRoot<NestCore>("@nestjs/core");
   const bunNest = (await import(
-    join(config.root, "packages/bun-nest/lib/index.ts")
+    join(config.root, "packages/nest/lib/index.ts")
   )) as BunNest;
   const lib = await bunCommonLib();
   const {
@@ -1241,7 +1241,7 @@ function nestVersion(root: string): string {
   try {
     const pkg = Bun.resolveSync(
       "@nestjs/core/package.json",
-      join(root, "packages/bun-nest"),
+      join(root, "packages/nest"),
     );
     return (JSON.parse(readFileSync(pkg, "utf8")) as { version: string })
       .version;

@@ -12,7 +12,7 @@ A transport declares the **parts** its messages carry on each **side**
 against it: a **receiver** parses what a side gets, a **sender** checks what
 it sends.
 
-[`@kingsleyweb/bun-common`](https://github.com/kingsloob1/bun-node/tree/develop/packages/bun-common#readme)
+[`@kingsleyweb/bun-common`](https://github.com/kingsloob1/bun-node/tree/develop/packages/common#readme)
 depends on this package and re-exports it, unchanged, as
 `@kingsleyweb/bun-common/contract`: its `validate()`, `defineChannel()`,
 documents and route listing are built on it. A server keeps importing from
@@ -93,9 +93,9 @@ no schema, or a guard under `"off"`, is the identity (`guard.checks` is
 The full guide (policies, `onIssues`, keyed sides, `describeContract`,
 `mergeContracts`, carrying a contract on a middleware, channels) is
 bun-common's
-[Contracts](https://github.com/kingsloob1/bun-node/tree/develop/packages/bun-common#contracts)
+[Contracts](https://github.com/kingsloob1/bun-node/tree/develop/packages/common#contracts)
 section: every name there is this package's, under either import path. Its
-[Writing a transport](https://github.com/kingsloob1/bun-node/tree/develop/packages/bun-common#writing-a-transport)
+[Writing a transport](https://github.com/kingsloob1/bun-node/tree/develop/packages/common#writing-a-transport)
 shows a complete transport (UDP request and reply) built on the four calls
 above.
 

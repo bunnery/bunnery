@@ -184,13 +184,13 @@ describe("bun.lock's ranges match package.json", () => {
 
   it("negative control: a lock with one peer range changed is caught", () => {
     const stale = LOCK.replace(
-      /("packages\/bun-sql": \{[\s\S]*?"peerDependencies": \{[\s\S]*?"typescript": ")([^"]+)"/,
+      /("packages\/sql": \{[\s\S]*?"peerDependencies": \{[\s\S]*?"typescript": ")([^"]+)"/,
       '$1^5.9.3"',
     );
     expect(stale).not.toBe(LOCK);
     expect(rangeDrift(stale, repoManifest)).toEqual([
       expect.stringMatching(
-        /^packages\/bun-sql: peerDependencies typescript is ".+" in package\.json, "\^5\.9\.3" in bun\.lock$/,
+        /^packages\/sql: peerDependencies typescript is ".+" in package\.json, "\^5\.9\.3" in bun\.lock$/,
       ),
     ]);
   });
@@ -198,7 +198,7 @@ describe("bun.lock's ranges match package.json", () => {
   it("negative control: a loosened dependencies range is caught", () => {
     const drift = rangeDrift(
       LOCK,
-      edited("packages/bun-sql", (manifest) => ({
+      edited("packages/sql", (manifest) => ({
         ...manifest,
         dependencies: {
           ...manifest.dependencies,
@@ -207,14 +207,14 @@ describe("bun.lock's ranges match package.json", () => {
       })),
     );
     expect(drift).toEqual([
-      'packages/bun-sql: dependencies @kingsleyweb/bun-common is "workspace:*" in package.json, "workspace:^" in bun.lock',
+      'packages/sql: dependencies @kingsleyweb/bun-common is "workspace:*" in package.json, "workspace:^" in bun.lock',
     ]);
   });
 
   it("negative control: a peer no longer optional in package.json is caught", () => {
     const drift = rangeDrift(
       LOCK,
-      edited("packages/bun-sql", (manifest) => ({
+      edited("packages/sql", (manifest) => ({
         ...manifest,
         peerDependenciesMeta: {
           ...manifest.peerDependenciesMeta,
@@ -223,21 +223,21 @@ describe("bun.lock's ranges match package.json", () => {
       })),
     );
     expect(drift).toEqual([
-      expect.stringMatching(/^packages\/bun-sql: optional peers are /),
+      expect.stringMatching(/^packages\/sql: optional peers are /),
     ]);
   });
 
   it("negative control: a workspace version bumped without its lock is caught", () => {
     const drift = rangeDrift(
       LOCK,
-      edited("packages/bun-sql", (manifest) => ({
+      edited("packages/sql", (manifest) => ({
         ...manifest,
         version: "99.0.0",
       })),
     );
     expect(drift).toEqual([
       expect.stringMatching(
-        /^packages\/bun-sql: version is "99\.0\.0" in package\.json, ".+" in bun\.lock$/,
+        /^packages\/sql: version is "99\.0\.0" in package\.json, ".+" in bun\.lock$/,
       ),
     ]);
   });

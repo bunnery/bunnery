@@ -4,7 +4,7 @@
  * `@InjectJobsNotifier`.
  *
  * ```bash
- * cd examples/bun-nest && bun 15-jobs/events.ts
+ * cd examples/nest && bun 15-jobs/events.ts
  * ```
  *
  * bun-jobs has four event sources, and a decorator for each. This runs the
@@ -33,7 +33,7 @@
  *   its one `warn` reminder at boot; this example checks that line.
  *
  * Decorators on parameters need the working directory's `tsconfig.json`
- * (oven-sh/bun#28605): run this from `examples/bun-nest`.
+ * (oven-sh/bun#28605): run this from `examples/nest`.
  */
 import type { BunQueue, Job, JobsNotifier } from "@kingsleyweb/bun-jobs";
 import type { JobsEventOf } from "@kingsleyweb/bun-nest/jobs";

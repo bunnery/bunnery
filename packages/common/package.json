@@ -6,11 +6,11 @@
   "description": "An Express-like HTTP layer for Bun.serve: BunRouter with Express 5 semantics, BunHttpAdapter, BunRequest/BunResponse, Standard Schema validation, CORS, static files, compression, multipart uploads, WebSockets and structured logging",
   "author": "okafor obinna <kingsloob1@gmail.com>",
   "license": "MIT",
-  "homepage": "https://github.com/kingsloob1/bun-node/tree/develop/packages/bun-common#readme",
+  "homepage": "https://github.com/kingsloob1/bun-node/tree/develop/packages/common#readme",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/kingsloob1/bun-node.git",
-    "directory": "packages/bun-common"
+    "directory": "packages/common"
   },
   "bugs": {
     "url": "https://github.com/kingsloob1/bun-node/issues"

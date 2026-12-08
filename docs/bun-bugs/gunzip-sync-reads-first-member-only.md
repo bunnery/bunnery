@@ -5,7 +5,7 @@
 | **Bun** | 1.4.2 (`744846f8`), 1.4.3 (`c6da4a4d`), 1.4.4-canary.1+11c367163, Linux x64 |
 | **Status** | Filed as [oven-sh/bun#47341](https://github.com/oven-sh/bun/issues/47341) (2026-10-29; no earlier issue found) |
 | **Reproduction** | [`gunzip-sync-reads-first-member-only.ts`](./gunzip-sync-reads-first-member-only.ts) (exits 1 while present) |
-| **Worked around in** | `packages/bun-cache/lib/core/decompress.ts`, `decodeNative` (the ISIZE check) |
+| **Worked around in** | `packages/cache/lib/core/decompress.ts`, `decodeNative` (the ISIZE check) |
 
 ## What happens
 
@@ -43,7 +43,7 @@ program, may hold more. So after a native decode the output's length is held
 to the payload's last four bytes, the ISIZE of its last member (RFC 1952
 §2.3.1): when they differ, the payload is decoded again with `node:zlib`, whose
 answer is the one the cache always gave. Covered by
-`packages/bun-cache/__tests__/core/decompress.test.ts` ("a gzip payload of two
+`packages/cache/__tests__/core/decompress.test.ts` ("a gzip payload of two
 members, or with bytes after its member, reads as node:zlib reads it"). A
 crafted payload whose last member records the first member's size still reads
 as its first member alone; only an attacker who can already write any value

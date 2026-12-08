@@ -6,10 +6,10 @@
     "description": "How to install bun-nest, its quick start, and what changes between NestJS 11 and 12 on Bun: upgrading and the compatibility table.",
     "intro": "How to install bun-nest, and which NestJS versions it runs. For a first app, start with [Run a NestJS app on Bun](/nest/quick-start/).",
     "from": [
-      "packages/bun-nest/README.md#table-of-contents",
-      "packages/bun-nest/README.md#installation",
-      "packages/bun-nest/README.md#quick-start",
-      "packages/bun-nest/README.md#nestjs-12"
+      "packages/nest/README.md#table-of-contents",
+      "packages/nest/README.md#installation",
+      "packages/nest/README.md#quick-start",
+      "packages/nest/README.md#nestjs-12"
     ]
   },
   {
@@ -18,7 +18,7 @@
     "navTitle": "Adapter",
     "description": "Every BunHttpAdapter option, method and property, routing and typed routes, Nest middleware, responses and views, server-sent events and versioning.",
     "intro": "How bun-nest's adapter runs NestJS controllers on `Bun.serve`. For a guided example, read [Configure the NestJS HTTP adapter for Bun](/nest/adapter/).",
-    "from": ["packages/bun-nest/README.md#bunhttpadapter"]
+    "from": ["packages/nest/README.md#bunhttpadapter"]
   },
   {
     "url": "/nest/reference/adapter-http/",
@@ -27,17 +27,17 @@
     "description": "bun-nest's CORS, security headers and CSRF, static assets, body parsing and raw bodies, compression, errors, hooks, trust proxy, fetch() tests and listen.",
     "intro": "The HTTP details of bun-nest's adapter, from CORS to closing the server. For a guided example, read [Configure the NestJS HTTP adapter for Bun](/nest/adapter/).",
     "from": [
-      "packages/bun-nest/README.md#cors",
-      "packages/bun-nest/README.md#security-headers-and-csrf-protection",
-      "packages/bun-nest/README.md#static-assets",
-      "packages/bun-nest/README.md#body-parsing-and-raw-bodies",
-      "packages/bun-nest/README.md#per-route-parsing-with-requestparsing",
-      "packages/bun-nest/README.md#response-compression",
-      "packages/bun-nest/README.md#error-handling",
-      "packages/bun-nest/README.md#instrumentation-hooks-and-response-checks",
-      "packages/bun-nest/README.md#client-ip-behind-proxies-trust-proxy",
-      "packages/bun-nest/README.md#testing-with-fetch",
-      "packages/bun-nest/README.md#listen-and-close"
+      "packages/nest/README.md#cors",
+      "packages/nest/README.md#security-headers-and-csrf-protection",
+      "packages/nest/README.md#static-assets",
+      "packages/nest/README.md#body-parsing-and-raw-bodies",
+      "packages/nest/README.md#per-route-parsing-with-requestparsing",
+      "packages/nest/README.md#response-compression",
+      "packages/nest/README.md#error-handling",
+      "packages/nest/README.md#instrumentation-hooks-and-response-checks",
+      "packages/nest/README.md#client-ip-behind-proxies-trust-proxy",
+      "packages/nest/README.md#testing-with-fetch",
+      "packages/nest/README.md#listen-and-close"
     ]
   },
   {
@@ -47,7 +47,7 @@
     "description": "Where bun-nest's adapter behaves differently from @nestjs/platform-express, and why.",
     "intro": "What changes when a NestJS app moves from Express to bun-nest. For the steps, read [Move a NestJS app from Express to Bun](/nest/how-to/move-from-express/).",
     "from": [
-      "packages/bun-nest/README.md#known-differences-from-nestjsplatform-express"
+      "packages/nest/README.md#known-differences-from-nestjsplatform-express"
     ]
   },
   {
@@ -56,7 +56,7 @@
     "navTitle": "Uploads",
     "description": "bun-nest's file upload interceptors, their options and storages, MulterModule options, multipart limits and the errors an upload can raise.",
     "intro": "How bun-nest's interceptors read uploaded files. For a guided example, read [Upload files in NestJS on Bun](/nest/uploads/).",
-    "from": ["packages/bun-nest/README.md#file-upload-interceptors"]
+    "from": ["packages/nest/README.md#file-upload-interceptors"]
   },
   {
     "url": "/nest/reference/websockets/",
@@ -64,7 +64,7 @@
     "navTitle": "WebSockets",
     "description": "bun-nest's WebSocket adapter: gateways, namespaces, ports, the wire format, replies, acks, exceptions, validated gateways, flow control and auth on upgrade.",
     "intro": "How bun-nest runs NestJS WebSocket gateways on Bun. For a guided example, read [NestJS WebSocket gateways on Bun](/nest/websockets/).",
-    "from": ["packages/bun-nest/README.md#bunwebsocketadapter"]
+    "from": ["packages/nest/README.md#bunwebsocketadapter"]
   },
   {
     "url": "/nest/reference/validation/",
@@ -72,7 +72,7 @@
     "navTitle": "Validation",
     "description": "bun-nest's @Validate, StandardSchemaPipe, SchemaDto, StandardValidationPipe, the exception filter and module, and how they differ from Nest 12's pipe.",
     "intro": "How bun-nest checks requests with any Standard Schema. For a guided example, read [Validate NestJS request bodies with zod](/nest/validation/).",
-    "from": ["packages/bun-nest/README.md#validation"]
+    "from": ["packages/nest/README.md#validation"]
   },
   {
     "url": "/nest/reference/api-docs/",
@@ -81,8 +81,8 @@
     "description": "bun-nest with @nestjs/swagger, @Describe, AsyncAPI documents from gateways, DevTypesModule for dev type sync, and @Invalidates for live invalidation.",
     "intro": "How bun-nest documents a NestJS API and feeds a typed client. For a guided example, read [Swagger docs for NestJS on Bun](/nest/api-docs/).",
     "from": [
-      "packages/bun-nest/README.md#openapi-with-nestjsswagger",
-      "packages/bun-nest/README.md#typed-clients-documents-from-controllers"
+      "packages/nest/README.md#openapi-with-nestjsswagger",
+      "packages/nest/README.md#typed-clients-documents-from-controllers"
     ]
   },
   {
@@ -91,7 +91,7 @@
     "navTitle": "Jobs",
     "description": "bun-nest's BunJobsModule: the context, queues, workers, the Nest pipeline around a job, schedules, runners, events, testing jobs and health checks.",
     "intro": "How bun-nest runs bun-jobs queues and workers as NestJS providers. For a guided example, read [Background jobs in NestJS on Bun](/nest/jobs/).",
-    "from": ["packages/bun-nest/README.md#jobs-bunjobsmodule"]
+    "from": ["packages/nest/README.md#jobs-bunjobsmodule"]
   },
   {
     "url": "/nest/reference/jobs-api/",
@@ -99,7 +99,7 @@
     "navTitle": "Jobs API",
     "description": "How bun-nest mounts bun-jobs' management API and the jobs UI in a NestJS app, with Nest guards as its authorize callback.",
     "intro": "How a NestJS app serves the jobs management API and its dashboard. For what the API does, read [Add an admin API for background jobs in Bun](/jobs/management/).",
-    "from": ["packages/bun-nest/README.md#the-jobs-api-module"]
+    "from": ["packages/nest/README.md#the-jobs-api-module"]
   },
   {
     "url": "/nest/reference/cache/",
@@ -107,7 +107,7 @@
     "navTitle": "Cache",
     "description": "bun-nest's cache module: modules and names, @Cacheable, @CachePut and @CacheEvict, and the cache interceptor for whole responses.",
     "intro": "How bun-nest provides bun-cache caches to a NestJS app. For a guided example, read [Cache NestJS service results on Bun](/nest/cache/).",
-    "from": ["packages/bun-nest/README.md#the-cache-module"]
+    "from": ["packages/nest/README.md#the-cache-module"]
   },
   {
     "url": "/nest/reference/defence/",
@@ -116,9 +116,9 @@
     "description": "bun-nest's throttler module and guard, @Throttle and @SkipThrottle, moving from @nestjs/throttler, SecurityModule and AuthModule.",
     "intro": "How bun-nest limits, defends and signs in a NestJS app. For guided examples, read [Rate limit a NestJS app on Bun](/nest/security/) and [Sign-in for a NestJS app on Bun](/nest/auth/).",
     "from": [
-      "packages/bun-nest/README.md#throttling",
-      "packages/bun-nest/README.md#request-defence-securitymodule",
-      "packages/bun-nest/README.md#authentication-authmodule"
+      "packages/nest/README.md#throttling",
+      "packages/nest/README.md#request-defence-securitymodule",
+      "packages/nest/README.md#authentication-authmodule"
     ]
   },
   {
@@ -128,10 +128,10 @@
     "description": "Everything bun-nest exports and from which subpath, its example programs, the packages it works with, and its licence.",
     "intro": "What bun-nest exports, and where its example programs are.",
     "from": [
-      "packages/bun-nest/README.md#exported-api",
-      "packages/bun-nest/README.md#examples",
-      "packages/bun-nest/README.md#related-packages",
-      "packages/bun-nest/README.md#license"
+      "packages/nest/README.md#exported-api",
+      "packages/nest/README.md#examples",
+      "packages/nest/README.md#related-packages",
+      "packages/nest/README.md#license"
     ]
   }
 ]

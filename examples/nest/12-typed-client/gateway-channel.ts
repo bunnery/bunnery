@@ -7,7 +7,7 @@
  * shared maps the decorators take. Each step is asserted.
  *
  * ```bash
- * bun 12-typed-client/gateway-channel.ts   # from examples/bun-nest
+ * bun 12-typed-client/gateway-channel.ts   # from examples/nest
  * ```
  *
  * - **`request()` resolves with the handler's ack**, typed by

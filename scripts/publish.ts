@@ -116,7 +116,7 @@ export interface Manifest {
 
 /** A workspace member. */
 export interface Member {
-  /** Its directory, relative to the root, with `/` separators (`packages/bun-common`). */
+  /** Its directory, relative to the root, with `/` separators (`packages/common`). */
   dir: string;
   /** Its `package.json`. */
   manifest: Manifest;

@@ -1,6 +1,6 @@
 # `@kingsleyweb/bun-auth` examples
 
-Runnable examples for [`@kingsleyweb/bun-auth`](../../packages/bun-auth):
+Runnable examples for [`@kingsleyweb/bun-auth`](../../packages/auth):
 better-auth on a plain `Bun.serve`, on bun-common's `BunHttpAdapter` and on a
 Nest app (bun-nest's `AuthModule`), bun-security's control plane and login
 defences and bun-cache's counters beside it, the jobs API and UI authorized
@@ -12,7 +12,7 @@ it; its output narrates what happened, and the `✓` lines are assertions (a
 failed one exits non-zero, so `run-all.ts` reports it).
 
 ```bash
-cd examples/bun-auth
+cd examples/auth
 bun 01-serve/with-auth.ts   # start here
 bun run-all.ts              # every example; prints ok / skip / FAIL
 bun run-all.ts 02 08        # only folders 02-* and 08-*

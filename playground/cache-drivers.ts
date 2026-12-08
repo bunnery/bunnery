@@ -13,7 +13,7 @@
  *   unset one is listed as unavailable, naming its variable; a set one that
  *   cannot be reached fails the switch, and the lab stays where it was.
  * - Cloudflare KV and D1 need miniflare or an account, so the lab lists them
- *   as unavailable (`examples/bun-cache/04-drivers/` runs them).
+ *   as unavailable (`examples/cache/04-drivers/` runs them).
  *
  * Every opening gets a prefix naming this process and the opening's number
  * (`bun_cache_playground_<pid>_<n>_` for tables and collections,
@@ -135,13 +135,13 @@ export function labDrivers(): LabDriverInfo[] {
       kind: "cloudflare-kv",
       available: false,
       reason:
-        "needs miniflare or a Cloudflare account: examples/bun-cache/04-drivers/cloudflare-kv.ts",
+        "needs miniflare or a Cloudflare account: examples/cache/04-drivers/cloudflare-kv.ts",
     },
     {
       kind: "cloudflare-d1",
       available: false,
       reason:
-        "needs miniflare or a Cloudflare account: examples/bun-cache/04-drivers/cloudflare-d1.ts",
+        "needs miniflare or a Cloudflare account: examples/cache/04-drivers/cloudflare-d1.ts",
     },
   ];
 }
@@ -515,7 +515,7 @@ async function visitS3Objects(
 
 /**
  * The blobs under the prefix, deleted when `remove` is set. The listing and
- * the deletes are Shared Key signed here (as `examples/bun-cache/04-drivers/
+ * the deletes are Shared Key signed here (as `examples/cache/04-drivers/
  * azure.ts` does), so they do not lean on the driver's own signer.
  */
 async function visitAzureBlobs(

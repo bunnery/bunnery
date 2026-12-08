@@ -5,7 +5,7 @@
  * boot before anything is written.
  *
  * ```bash
- * cd examples/bun-nest && bun 15-jobs/cron.ts
+ * cd examples/nest && bun 15-jobs/cron.ts
  * ```
  *
  * Each decorator is a bun-jobs repeat series, added at bootstrap on the
@@ -31,7 +31,7 @@
  *   read is a `ConfigError` naming the class and method.
  *
  * Decorators on parameters need the working directory's `tsconfig.json`
- * (oven-sh/bun#28605): run this from `examples/bun-nest`.
+ * (oven-sh/bun#28605): run this from `examples/nest`.
  */
 import type { Job } from "@kingsleyweb/bun-jobs";
 import type { INestApplicationContext, LoggerService } from "@nestjs/common";

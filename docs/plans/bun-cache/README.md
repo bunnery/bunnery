@@ -49,7 +49,7 @@ decisions, all answered 2026-10-27:
 - The §21 names table approved as written, plus `azureBlobDriver`,
   `upstashDriver`, `cloudflareKvDriver`, `cloudflareD1Driver`.
 - One package: the cloud drivers are fetch/Bun-built-in only, so they live in
-  `packages/bun-cache` at the root — no new packages, no per-driver subpaths.
+  `packages/cache` at the root — no new packages, no per-driver subpaths.
 - The default codec is structured clone (Q5); V10's names approved
   (`createCache`'s `validate` option, `CacheSchemaFrom`) — V10 lands inside
   PR-C1, as bun-validate's §6 row 16 says.
@@ -75,7 +75,7 @@ in index mode with the fence — plus the stamps-mode read check, pulled
 forward so the kit proves both modes — counters, events, `stats()`, the
 failure policy and circuit, V10's `validate`), the memory driver, the
 conformance kit with `faulty` and `fakeClock`, the README,
-`examples/bun-cache/`, and the playground's `/playground/cache/*` demo. Two
+`examples/cache/`, and the playground's `/playground/cache/*` demo. Two
 additions to the approved §21 surface, both noted in the PR:
 `CacheDriver.getCounter` (so `get` on a counter key can answer, §3.8) and
 `CacheDriver.onEviction` (so the memory driver's caps reach the `evict`
@@ -89,7 +89,7 @@ sweeper with mtime caps, the polled `bus.log`), and the kit's two passes C1
 deferred: the two-process pass (a spawned worker, `crossProcess` in the kit's
 options — increments 100+100 exact from two processes, a 25+25-way lock taken
 once, cross-process stamp visibility) and the bus-gap case (`busGap` hook).
-README file-driver section and matrix row, `examples/bun-cache/04-drivers/`,
+README file-driver section and matrix row, `examples/cache/04-drivers/`,
 no playground item (the plan's PG row is PR-H1's).
 
 **The herd bug, found and fixed 2026-10-27** (the issue the previous status
@@ -243,8 +243,8 @@ driver unchanged under the new kit, 8 of 8 runs clean.
   frozen reinstall in `templates/compute-provider/` (its hardlinked
   bun-common copy did not have the new file: CLAUDE.md's 1.4.4-canary note).
   consumer-check 134 OK cells, 20 runtime imports, 0 broken. bun-nest suite
-  1248 pass, 7 skip, 0 fail. `examples/bun-common` 71/71,
-  `examples/bun-nest` 34/34. Nest 11.2.7 column 7 of 7 checks (suite 1146
+  1248 pass, 7 skip, 0 fail. `examples/common` 71/71,
+  `examples/nest` 34/34. Nest 11.2.7 column 7 of 7 checks (suite 1146
   pass, 126 skip, 0 fail; consumer-check 78/78). bun-jobs `bun run check`
   765 files clean; `test:seeded` (seed 2417390620) 5778 pass, 611 skip,
   1 fail: `spawn-hardening.test.ts`'s "runs the child as another user",
@@ -422,7 +422,7 @@ the sync tests; letting Postgres take a `bus` name fails its refusal test.
   lint 0 errors, suite 212 pass, 22 skip, 0 fail, the same under seeds 1 and
   2; `bun scripts/typecheck.ts` 21 projects clean; consumer-check 102 of 102
   cells OK, 17 runtime imports (the four new spellings among them); scripts
-  172 pass; `examples/bun-nest` 34 of 34; the Nest 11.2.7 column 7 of 7
+  172 pass; `examples/nest` 34 of 34; the Nest 11.2.7 column 7 of 7
   checks (suite 1205 pass, 126 skip, 0 fail; consumer-check 102/102).
   Negative controls: `noStore()` a no-op (2 fail), the decorator's
   constraint loosened (5 unused `@ts-expect-error`), and eleven runtime
@@ -603,7 +603,7 @@ Gate (Bun 1.4.4-canary.1+a0cc096ce, every test URL set): bun-cache suite
 420 pass, 26 skip (the kit's unadvertised cases), 0 fail, and the same
 under `--randomize --seed=1`, `=2`, `=3`; check 142 files clean, lint 0
 errors, format clean; `bun scripts/typecheck.ts` 21 projects clean;
-consumer-check 48/48 cells, 8/8 runtime imports; `examples/bun-cache` 5
+consumer-check 48/48 cells, 8/8 runtime imports; `examples/cache` 5
 passed, 1 skipped on memory, `sql.ts` 65 checks with the SQL URLs.
 
 **PR-C5 merged 2026-10-28, #555**: `redisDriver`
@@ -684,7 +684,7 @@ the driver's bus — no second copy. What it does, and where it departs from
   `tags.stamps`, not advertised); check 160 files clean, lint 0 errors,
   format clean; `bun scripts/typecheck.ts` 21 projects clean; consumer-check
   60/60 cells, 10/10 runtime imports; scripts 177 pass;
-  `examples/bun-cache` 15 passed, 2 skipped on memory. The first run found
+  `examples/cache` 15 passed, 2 skipped on memory. The first run found
   `sqlSuite.ts` passing its MySQL `busGap` to Postgres too, which the kit's
   new push-bus gating then ran (1 fail); it now goes to MySQL and MariaDB
   only. Negative controls, each failing its test (1–2 fails): old tag
@@ -793,7 +793,7 @@ on, removed afterwards). What it does, and where it departs from §7.6:
   6 of 6 rounds, before the rebase); check 163 files clean, lint 0 errors;
   `bun scripts/typecheck.ts` 21 projects clean; consumer-check 60/60 cells,
   10/10 runtime imports with no `mongodb` installed; scripts 178 pass;
-  `examples/bun-cache` 16 passed, 2 skipped on memory.
+  `examples/cache` 16 passed, 2 skipped on memory.
 - `setup-databases.ts` prints `BUN_CACHE_TEST_MONGODB_URL=mongodb://127.0.0.1:27017/bun_cache_test`
   (MongoDB creates the database on first write: nothing to create); the
   suite falls back to `BUN_JOBS_TEST_MONGODB_URL`, uses collections
@@ -978,7 +978,7 @@ writes the first SigV4 signer. What it does, and where it departs from §7.8:
   `=3`; the S3 file 45 pass, 5 skip (the unadvertised bus and `tags.index`
   cases); check 168 files clean, lint 0 errors, format clean;
   `bun scripts/typecheck.ts` 21 projects clean; consumer-check 60/60 cells,
-  10/10 runtime imports; scripts 186 pass; `examples/bun-cache` 15 passed,
+  10/10 runtime imports; scripts 186 pass; `examples/cache` 15 passed,
   4 skipped on memory; `bun-timings.json` refreshed with every URL.
 
 **At-rest encryption, name hashing and pluggable compression, planned
@@ -1116,7 +1116,7 @@ does, and where it departs from the S3 driver it mirrors:
   lint 0 errors (no warnings in the new files), format clean;
   `bun scripts/typecheck.ts` 21 projects clean; consumer-check 60/60 cells,
   10/10 runtime imports; scripts lint 0 errors, format clean, tests 191 pass;
-  root format check 2178 files; `examples/bun-cache` 15 passed, 5 skipped on
+  root format check 2178 files; `examples/cache` 15 passed, 5 skipped on
   memory, and `04-drivers/s3.ts` on SeaweedFS 35 checks passed. The container
   measured empty after every run.
 
@@ -1184,7 +1184,7 @@ built, and where it departs from or adds to §9.4:
   added a test; `=2` then failed only in the MongoDB replica-set cases); `__tests__/http` 15/15 repeat runs and
   40/40 eight-wide runs clean; check 172 files clean, lint 0 errors, format
   clean; `bun scripts/typecheck.ts` 21 projects clean; consumer-check 60/60
-  cells, 10/10 runtime imports; `examples/bun-cache` 15 passed, 5 skipped on
+  cells, 10/10 runtime imports; `examples/cache` 15 passed, 5 skipped on
   memory; `bun-timings.json` refreshed. Seen meanwhile, unrelated: the
   MongoDB replica-set bus cases (`__tests__/drivers/mongodb.test.ts`) timed
   out in 2 of 6 full runs and 1 of 3 runs of that file alone (load 7–16).
@@ -1341,7 +1341,7 @@ the pieces PR-C11's D1 driver reuses.
   on `getMore` is server-wide, so any other client of the shared replica
   set can take its one hit (an `appName` filter would scope it; not fixed
   here); consumer-check 76 of 76 cells, 12 of 12 runtime imports;
-  `examples/bun-cache` 15 passed, 5 skipped; `bun-timings.json` refreshed;
+  `examples/cache` 15 passed, 5 skipped; `bun-timings.json` refreshed;
   `--frozen-lockfile` clean after the lock change (miniflare's
   `@cspotcode/source-map-support` pins `@jridgewell/trace-mapping` 0.3.9,
   which Bun now hoists; 0.3.31 stays nested where it was asked for).
@@ -1496,7 +1496,7 @@ is built, and where it departs from §10.3:
   fail, the same under `--randomize --seed=1`, check 191 files clean, lint 0
   errors, format clean; `bun scripts/typecheck.ts` 21 projects clean;
   consumer-check bun-nest 102/102 cells, 17/17 runtime imports, bun-cache
-  76/76, 12/12; `examples/bun-nest` 35 of 35; `examples/bun-cache` 20
+  76/76, 12/12; `examples/nest` 35 of 35; `examples/cache` 20
   passed, 6 skipped on memory. The Nest 11.2.7 column ran on the first build
   (on a0cc096ce): 7 of 7 checks (suite 1242 pass, 126 skip, 0 fail;
   `bun --check` 402 files; examples 35/35; consumer-check 102/102, 17/17);
@@ -1627,8 +1627,8 @@ of it afterwards — has a later `createdAt` than the stamps and is stored.
   replacing its 2 ms wait).
 - **Sleeps removed** that existed only for this: `__tests__/http/methods.test.ts`
   (PUT, then GET), `__tests__/drivers/redisSuite.ts` (the bus case),
-  `examples/bun-cache/05-http/invalidation.ts` (four, and the header note)
-  and `examples/bun-cache/04-drivers/file.ts`.
+  `examples/cache/05-http/invalidation.ts` (four, and the header note)
+  and `examples/cache/04-drivers/file.ts`.
 - **Gate** (Bun 1.4.4-canary.1+11c367163, every local URL, on develop
   `17cc3ab8`): `bun scripts/typecheck.ts` 21 projects clean; bun-cache check
   204 files clean, lint 0 errors, format clean (133 files), root format clean
@@ -1636,7 +1636,7 @@ of it afterwards — has a later `createdAt` than the stamps and is stored.
   pass, 60 skip, 0 fail; `--seed=2` 1144/60/1 (KV's 300 ms TTL case, a timing
   case with no tags: 39 of 39 on three seed-2 re-runs of the file), then 1145
   pass, 60 skip, 0 fail on a full re-run; bun-nest's cache tests 100 pass, its
-  suite 1349 pass, 7 skip, 0 fail; examples/bun-cache `run-all.ts` with every
+  suite 1349 pass, 7 skip, 0 fail; examples/cache `run-all.ts` with every
   `EXAMPLE_*_URL` 31 of 31 (the first run, at load ~12, failed `04-drivers/s3.ts`
   in its untagged sweep step; 5 of 5 alone afterwards, 31 of 31 on the re-run).
   Negative controls: the wait removed (12–13 fail; example 05 3 of 3), the
@@ -1645,7 +1645,7 @@ of it afterwards — has a later `createdAt` than the stamps and is stored.
   each).
 
 **PR-B1 merged 2026-10-29, #576** (branch `feat/bun-cache-b1-bench`, on develop
-`ffea0175`, PR-E2): the bench package, `packages/bun-cache/bench/` (§14.3,
+`ffea0175`, PR-E2): the bench package, `packages/cache/bench/` (§14.3,
 §15), and a core bug it found, fixed here (the user's choice of 2026-10-29).
 The bench is separate and unpublished like bun-jobs', its own `package.json`,
 `bun.lock` and `node_modules`, every comparator pinned exactly (cache-manager
@@ -4397,7 +4397,7 @@ now" idea is already folded into the section named.
 
 | Suite | What | Where |
 |---|---|---|
-| Core unit tests | Codecs, the header, expiry, SWR, SIE, timeouts, jitter, XFetch, single-flight, the fence, events, the failure policy and typed-cache runtime, against the memory driver and a **fake clock** (`createCache({ now })`, internal) | `packages/bun-cache/__tests__/core/` |
+| Core unit tests | Codecs, the header, expiry, SWR, SIE, timeouts, jitter, XFetch, single-flight, the fence, events, the failure policy and typed-cache runtime, against the memory driver and a **fake clock** (`createCache({ now })`, internal) | `packages/cache/__tests__/core/` |
 | Driver conformance | `runCacheDriverConformance` (§6.2) against every built-in driver, and every backend that is configured | `__tests__/drivers/*.test.ts` |
 | Cross-process | Locks, increments, the fence, and bus delivery from two processes, using bun-jobs' `spawn.ts` pattern | `__tests__/crossprocess/` |
 | Fault injection | `faulty(inner, { failRate, failOn, hangMs, lagMs, down })` from `./testing`: the failure policy, circuits, timeouts, and the redundant combinator (§5.5) | `__tests__/resilience/` |
@@ -4476,7 +4476,7 @@ Each new check is shown to fail on the base before it is trusted
 ### 14.1 `@kingsleyweb/bun-cache` [D]
 
 ```
-packages/bun-cache/
+packages/cache/
   lib/
     index.ts            createCache, the drivers, types, errors
     core/               cache, header, codecs, flight, fence, events, policy
@@ -4528,8 +4528,8 @@ packages/bun-cache/
 
 ### 14.3 bench [D]
 
-`packages/bun-cache/bench/` is a **separate, unpublished package**, like
-`packages/bun-jobs/bench/`. It is outside `workspaces`, with its own
+`packages/cache/bench/` is a **separate, unpublished package**, like
+`packages/jobs/bench/`. It is outside `workspaces`, with its own
 `package.json`, `bun.lock` and `node_modules`, and is covered by
 `scripts/typecheck.ts` and `bunx eslint .`.
 
@@ -4578,7 +4578,7 @@ databases (`bun_cache_bench`, Redis database 12).
 
 The user asked whether bun-jobs would benefit from redundant drivers too.
 This is an assessment, not a plan. Paths below are relative to
-`packages/bun-jobs/`.
+`packages/jobs/`.
 
 ### 16.1 Why a queue is harder than a cache
 
@@ -4707,7 +4707,7 @@ Each question has a recommended answer.
    schema-sync engine is extracted into a shared package when bun-cache's
    schema first changes, under its own plan and the bun-jobs agent's review.
 3. **Who maintains bun-cache?** **Recommended:** a new **bun-cache agent**
-   role, owning `packages/bun-cache/**`, its bench and README, started when
+   role, owning `packages/cache/**`, its bench and README, started when
    PR-C1 is approved for building.
    - Until that agent exists, the features agent builds it, as it builds
      cross-package work today.
@@ -4803,7 +4803,7 @@ Every new public name.
 
 | Name | Kind | Where | Why this name |
 |---|---|---|---|
-| `@kingsleyweb/bun-cache` | package | `packages/bun-cache` | the repo's `bun-*` pattern |
+| `@kingsleyweb/bun-cache` | package | `packages/cache` | the repo's `bun-*` pattern |
 | `./http`, `./keyv`, `./testing` | subpaths | bun-cache | what each holds |
 | `./cache` | subpath | bun-nest | beside `./jobs` |
 | `createCache`, `Cache<Schema, Tag>`, `CreateCacheOptions` | function, types | root | the common name across libraries |

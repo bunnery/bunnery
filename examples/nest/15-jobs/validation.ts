@@ -5,7 +5,7 @@
  * global `StandardValidationPipe`).
  *
  * ```bash
- * cd examples/bun-nest && bun 15-jobs/validation.ts
+ * cd examples/nest && bun 15-jobs/validation.ts
  * ```
  *
  * Which layer to use:
@@ -30,7 +30,7 @@
  * error instead, and the last scenario counts two attempts.
  *
  * Decorators on parameters need the working directory's `tsconfig.json`
- * (oven-sh/bun#28605): run this from `examples/bun-nest`.
+ * (oven-sh/bun#28605): run this from `examples/nest`.
  */
 import type { BunQueue } from "@kingsleyweb/bun-jobs";
 import type { Outcome } from "./helpers/outcomes";

@@ -10,7 +10,7 @@
  * (the default), the sliding window (the default), a limit no client
  * reaches, 1,000 clients in turn: the allowed path, which is every request's.
  *
- *   cd packages/bun-cache/bench
+ *   cd packages/cache/bench
  *   bun throttle.ts                    # print the table
  *   bun throttle.ts --compare          # fail if a cell regressed (below)
  *   bun throttle.ts --save-baseline    # record baselines/throttle.json

@@ -3,7 +3,7 @@
  * HTTP guard from breaking them, and a guard can choose to apply to jobs.
  *
  * ```bash
- * cd examples/bun-nest && bun 15-jobs/app-guard.ts
+ * cd examples/nest && bun 15-jobs/app-guard.ts
  * ```
  *
  * Global guards, interceptors, pipes and filters (`APP_GUARD`, or
@@ -28,7 +28,7 @@
  * same guard is seen from both sides.
  *
  * Decorators on parameters need the working directory's `tsconfig.json`
- * (oven-sh/bun#28605): run this from `examples/bun-nest`.
+ * (oven-sh/bun#28605): run this from `examples/nest`.
  */
 import type { BunRequest } from "@kingsleyweb/bun-nest";
 import type { BunQueue, Job } from "@kingsleyweb/bun-jobs";

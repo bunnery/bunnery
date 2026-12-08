@@ -3,7 +3,7 @@
  * and `@OnRunnerEvent`.
  *
  * ```bash
- * cd examples/bun-nest && bun 15-jobs/runners.ts
+ * cd examples/nest && bun 15-jobs/runners.ts
  * ```
  *
  * A `BunRunner` runs a **file**, on a schedule or on demand, so a method on a
@@ -23,7 +23,7 @@
  * - **`app.close()` stops it.**
  *
  * Decorators on parameters need the working directory's `tsconfig.json`
- * (oven-sh/bun#28605): run this from `examples/bun-nest`.
+ * (oven-sh/bun#28605): run this from `examples/nest`.
  */
 import type { BunRunner } from "@kingsleyweb/bun-jobs";
 import type { SweepArgs } from "./helpers/sweep";

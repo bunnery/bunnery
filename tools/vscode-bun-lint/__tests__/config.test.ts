@@ -11,8 +11,8 @@ const REPO = join(import.meta.dir, "../../..");
 
 describe("workingDirectory", () => {
   test("is the file's own directory (plan §5)", () => {
-    expect(workingDirectory("/r/packages/bun-common/lib/BunRouter.ts")).toBe(
-      "/r/packages/bun-common/lib",
+    expect(workingDirectory("/r/packages/common/lib/BunRouter.ts")).toBe(
+      "/r/packages/common/lib",
     );
   });
 });
@@ -53,14 +53,14 @@ describe("nearestBunfig / isConfigured", () => {
   });
 
   test("in this repository: the root's and the template's own", () => {
-    expect(nearestBunfig(join(REPO, "packages/bun-common/lib"))?.path).toBe(
+    expect(nearestBunfig(join(REPO, "packages/common/lib"))?.path).toBe(
       join(REPO, "bunfig.toml"),
     );
     expect(
       nearestBunfig(join(REPO, "templates/compute-provider/src"))?.path,
     ).toBe(join(REPO, "templates/compute-provider/bunfig.toml"));
     for (const file of [
-      "packages/bun-ui/app/jobs/App.tsx",
+      "packages/ui/app/jobs/App.tsx",
       "templates/compute-provider/src/config.ts",
       "scripts/typecheck.ts",
     ]) {

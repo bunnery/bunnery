@@ -4,7 +4,7 @@
  * job that is still running.
  *
  * ```bash
- * cd examples/bun-nest && bun 15-jobs/consumers.ts
+ * cd examples/nest && bun 15-jobs/consumers.ts
  * ```
  *
  * - **One worker per queue, a method per name.** `welcome` is called as
@@ -21,7 +21,7 @@
  *   package README's "starting and draining").
  *
  * Decorators on parameters need the working directory's `tsconfig.json`
- * (oven-sh/bun#28605): run this from `examples/bun-nest`.
+ * (oven-sh/bun#28605): run this from `examples/nest`.
  */
 import type { Job, ProcessorContext } from "@kingsleyweb/bun-jobs";
 import { BunQueue } from "@kingsleyweb/bun-jobs";

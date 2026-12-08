@@ -14,13 +14,13 @@
  * repository has. No server is needed.
  */
 import { describe, expect, test } from "bun:test";
-import * as cacheConnection from "../../../bun-cache/lib/drivers/sql-connection";
-import * as jobsCursor from "../../../bun-jobs/lib/drivers/pageCursor";
-import * as jobsGuard from "../../../bun-jobs/lib/drivers/sql/collation-guard";
-import * as jobsDialect from "../../../bun-jobs/lib/drivers/sql/dialect";
-import * as jobsSync from "../../../bun-jobs/lib/drivers/sql/sync";
-import * as jobsConnection from "../../../bun-jobs/lib/shared/connection";
-import { ConfigError as JobsConfigError } from "../../../bun-jobs/lib/shared/errors";
+import * as cacheConnection from "../../../cache/lib/drivers/sql-connection";
+import * as jobsCursor from "../../../jobs/lib/drivers/pageCursor";
+import * as jobsGuard from "../../../jobs/lib/drivers/sql/collation-guard";
+import * as jobsDialect from "../../../jobs/lib/drivers/sql/dialect";
+import * as jobsSync from "../../../jobs/lib/drivers/sql/sync";
+import * as jobsConnection from "../../../jobs/lib/shared/connection";
+import { ConfigError as JobsConfigError } from "../../../jobs/lib/shared/errors";
 import * as sql from "../../lib/index";
 
 /** What a call did: its value, or that it threw (the message and class). */

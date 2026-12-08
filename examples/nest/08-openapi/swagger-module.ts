@@ -10,7 +10,7 @@
  * ```
  *
  * This is the verified recipe of api-docs-generation phase (d) (plan
- * `docs/plans/api-docs-generation` §8.6); `packages/bun-nest`'s
+ * `docs/plans/api-docs-generation` §8.6); `packages/nest`'s
  * `__tests__/swagger.nest.test.ts` holds the full matrix, including the
  * differential against `@nestjs/platform-express`.
  *
@@ -31,10 +31,10 @@
  *   its own pinned viewer from a CDN. The two never share a route or an
  *   origin.
  * - Decorator metadata comes from the **working directory's** `tsconfig.json`
- *   (oven-sh/bun#28605): run this from `examples/bun-nest`.
+ *   (oven-sh/bun#28605): run this from `examples/nest`.
  * - What `setGlobalPrefix` does to each half, and what `@Render` needs, are
  *   in the package README's
- *   [OpenAPI with `@nestjs/swagger`](../../packages/bun-nest/README.md#openapi-with-nestjsswagger).
+ *   [OpenAPI with `@nestjs/swagger`](../../packages/nest/README.md#openapi-with-nestjsswagger).
  */
 import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
 import process from "node:process";
@@ -55,7 +55,7 @@ const SWAGGER_INSTALLED = (() => {
 
 if (!SWAGGER_INSTALLED) {
   console.log(
-    "skipped: @nestjs/swagger is not installed (a devDependency of examples/bun-nest)",
+    "skipped: @nestjs/swagger is not installed (a devDependency of examples/nest)",
   );
   process.exit(0);
 }
