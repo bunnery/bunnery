@@ -86,6 +86,7 @@ describe("clear history: the confirmation", () => {
         executionMode: "worker-thread",
         runMode: "single",
         maxConcurrency: null,
+        scheduleScope: "cluster",
       },
       overridden: [],
       seq: 1,

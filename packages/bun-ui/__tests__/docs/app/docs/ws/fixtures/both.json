@@ -2186,7 +2186,7 @@
         },
         "required": ["v", "kind", "type", "target", "at", "payload"],
         "additionalProperties": false,
-        "description": "A controller changed the runner's state, queued a trigger, or changed its executor and overlap configuration."
+        "description": "A controller changed the runner's state, queued a trigger, or changed its executor, overlap or schedule-scope configuration."
       },
       "RunnerControlEventMessage": {
         "type": "object",
@@ -2211,7 +2211,7 @@
         },
         "required": ["type", "seq", "epoch", "subscriptions", "event"],
         "additionalProperties": false,
-        "description": "A controller changed the runner's state, queued a trigger, or changed its executor and overlap configuration."
+        "description": "A controller changed the runner's state, queued a trigger, or changed its executor, overlap or schedule-scope configuration."
       },
       "RunnerControlPayload": {
         "type": "object",
@@ -3926,13 +3926,13 @@
       "runner.control": {
         "name": "runner.control",
         "title": "Runner control",
-        "summary": "A controller changed the runner's state, queued a trigger, or changed its executor and overlap configuration.",
+        "summary": "A controller changed the runner's state, queued a trigger, or changed its executor, overlap or schedule-scope configuration.",
         "contentType": "application/json",
         "payload": { "$ref": "#/components/schemas/RunnerControlEventMessage" },
         "examples": [
           {
             "name": "runner.control",
-            "summary": "A controller changed the runner's state, queued a trigger, or changed its executor and overlap configuration.",
+            "summary": "A controller changed the runner's state, queued a trigger, or changed its executor, overlap or schedule-scope configuration.",
             "payload": {
               "type": "event",
               "seq": 43,

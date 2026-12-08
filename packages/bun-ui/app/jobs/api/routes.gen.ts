@@ -4,7 +4,7 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: 67d304c640953478
+ * typesHash: d5b0767952f7b82e
  */
 import type { RouteManifest } from "@kingsleyweb/bun-client";
 
@@ -12,7 +12,7 @@ import type { RouteManifest } from "@kingsleyweb/bun-client";
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@kingsleyweb/bun-client/persist`).
  */
-export const typesHash = "67d304c640953478";
+export const typesHash = "d5b0767952f7b82e";
 
 /** One job of a flow, with the jobs it waits on. A flow holds at most 100 jobs and nests at most 10 levels (the top job is level 1); more is 400 VALIDATION at the first job past the bound. */
 export interface AddFlowNode {
@@ -976,7 +976,9 @@ export interface RunnerConfig {
   effective: RunnerConfigValues;
   code?: RunnerConfigValues;
   /** Setting names, in `RUNNER_CONFIG_KEYS` order. */
-  overridden: ("executionMode" | "runMode" | "maxConcurrency")[];
+  overridden: (
+    "executionMode" | "runMode" | "maxConcurrency" | "scheduleScope"
+  )[];
   /** The execution modes an override may choose and this runner's owner can adopt: its `allowedOverrides.executionModes`, less `child-process` and `worker-thread` when it was built from a driver instance (unless one is its code's own mode). May be empty. Absent means all three. */
   allowed?: ("child-process" | "worker-thread" | "in-process")[];
   seq: number;
@@ -987,7 +989,7 @@ export interface RunnerConfig {
     at: number;
     message: string;
     /** The settings the owner refused, in `RUNNER_CONFIG_KEYS` order; every other overridden setting was adopted. A whole-override refusal names every overridden key. `[]` on an error an owner recorded before this field existed. */
-    keys: ("executionMode" | "runMode" | "maxConcurrency")[];
+    keys: ("executionMode" | "runMode" | "maxConcurrency" | "scheduleScope")[];
   };
   updatedAt?: number;
 }
@@ -1003,12 +1005,15 @@ export interface RunnerConfigBody {
         maxConcurrency: number | null;
       }
     | null;
+  scheduleScope?: "cluster" | "process" | null;
 }
 
 export interface RunnerConfigValues {
   executionMode: "child-process" | "worker-thread" | "in-process";
   runMode: "parallel" | "single";
   maxConcurrency: number | null;
+  /** Where the schedule fires: `cluster`, once per fire across every process that owns the runner (the first to tick claims it, the others skip it with `fire-claimed`), or `process`, in each of them. */
+  scheduleScope: "cluster" | "process";
 }
 
 /** Runs that **finished** in the bucket. `minMs`/`maxMs`/`meanMs` are exact; `p50Ms`/`p95Ms` come from a 24-bin log histogram (ratio 2) and are always within a factor of 2 of the truth, typically within 20–30%. */
@@ -1053,6 +1058,8 @@ export interface RunnerInfo {
   queueRuns?: boolean;
   maxQueuedRuns?: number;
   maxConcurrency?: number;
+  /** Where the schedule fires: `cluster`, once per fire across every process that owns the runner (the first to tick claims it, the others skip it with `fire-claimed`), or `process`, in each of them. */
+  scheduleScope?: "cluster" | "process";
   isPaused: boolean;
   isRunning: boolean;
   runningOn?: {
@@ -1578,7 +1585,8 @@ export type TriggerOutcome =
         | "lock-held"
         | "max-concurrency"
         | "queue-full"
-        | "stopped";
+        | "stopped"
+        | "fire-claimed";
     };
 
 export interface Worker {
@@ -7474,7 +7482,7 @@ export interface Routes {
       };
     };
   };
-  /** Override the runner's executor and overlap settings */
+  /** Override the runner's executor, overlap and schedule-scope settings */
   "PUT /runners/:runner/config": {
     operationId: "configureRunner";
     params: {
