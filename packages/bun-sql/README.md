@@ -1,5 +1,7 @@
 # @kingsleyweb/bun-sql
 
+> From 4.0.0 this package is `@bunnery/sql`.
+
 The SQL layer bun-jobs, bun-cache and bun-security share: what differs
 between Postgres, MySQL, MariaDB and SQLite, table and index definitions
 rendered to DDL, a schema sync that changes only what cannot stall a running

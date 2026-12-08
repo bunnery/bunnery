@@ -1,5 +1,7 @@
 # @kingsleyweb/bun-jobs
 
+> From 4.0.0 this package is `@bunnery/jobs`.
+
 Background work for Bun, built on
 [`@kingsleyweb/bun-common`](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-common/README.md).
 Two subsystems share one storage contract and one required namespace:

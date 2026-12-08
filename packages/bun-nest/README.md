@@ -1,5 +1,7 @@
 # `@kingsleyweb/bun-nest`
 
+> From 4.0.0 this package is `@bunnery/nest`.
+
 Run NestJS applications on `Bun.serve`. Pass `new BunHttpAdapter()` to
 `NestFactory.create` and the rest of the application stays plain NestJS:
 modules, controllers, guards, pipes, interceptors, exception filters,

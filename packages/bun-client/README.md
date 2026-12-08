@@ -1,5 +1,7 @@
 # @kingsleyweb/bun-client
 
+> From 4.0.0 this package is `@bunnery/client`.
+
 A typed HTTP client for the bun-node servers. Each verb
 takes the server's own path literal (`api.get("/users/:id", …)`), so a search
 finds both ends. The params, query and body are typed from a route map, and a
