@@ -255,8 +255,12 @@ pass, each listed in `.git-blame-ignore-revs` under `# rename: --<pass>`.
   evidence, and `CHANGELOG.md` before 4.0.0.
 
 `bun scripts/rename.ts --check` fails on an old scope spelling outside the
-kept names and the records, on any `@bunnery/bun-`, and on an old path;
-`scripts/__tests__/rename.test.ts` runs it in `bun run test:scripts`.
+kept names and the records, on any `@bunnery/bun-`, on an old path, and on a
+line `--prose` or `--messages` would still change (a whole `bun-<x>` in prose,
+a `"bun-<x>: "` message prefix), since `.git-blame-ignore-revs` lists those
+passes; `scripts/__tests__/rename.test.ts` runs it in `bun run test:scripts`.
+A README's ``Formerly `@kingsleyweb/bun-<x>` (3.x and earlier).`` note is
+a record.
 
 **To rebase a branch over the rename**, in five steps. `<folders>` is the
 commit `.git-blame-ignore-revs` lists under `# rename: --folders`.

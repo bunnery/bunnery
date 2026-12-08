@@ -16,3 +16,10 @@
 849117165d1e8e4635155c653e5c2cbeb6cb61f7
 # rename: --names
 df247ff4f53be71f34e12777580e7b8ea1f55eec
+
+# The bunnery rename, R2: the prose and message passes (the message commit
+# also holds hand edits to message texts).
+# rename: --prose
+8506fa9999f04772c210482b2465b2f169261bcf
+# rename: --messages
+4cff72794ca5640b4ad7c95d284cf7d014e994df

@@ -12,7 +12,7 @@
  * bun scripts/rename.ts --prose      # a whole bun-<x> in prose → @bunnery/<x>
  * bun scripts/rename.ts --messages   # "bun-<x>: …" literals in lib/ → "@bunnery/<x>: …"
  * bun scripts/rename.ts              # the passes .git-blame-ignore-revs lists (a rebased branch's step 4)
- * bun scripts/rename.ts --check      # change nothing; exit 1 on anything a pass would still change
+ * bun scripts/rename.ts --check      # change nothing; exit 1 on anything a made pass would still change
  * bun scripts/rename.ts --resolve    # in a rebase over the rename: settle its conflicts
  * bun scripts/rename.ts --list-bare  # every quoted "bun-<x>" in code, for sorting into path or value
  * ```
@@ -295,13 +295,17 @@ export function readText(root: string, file: string): string | undefined {
   return buf.toString("utf8");
 }
 
-/** For each line of `text`, whether it sits in a `rename-map` region (the markers included). */
+/** A README's note of the package's former name, under its title: a record, kept whole. */
+const FORMER_NAME_RE =
+  /^(?:> )?Formerly `@kingsleyweb\/bun-[a-z]+` \(3\.x and earlier\)\.$/;
+
+/** For each line of `text`, whether it sits in a `rename-map` region (the markers included) or is a former-name note. */
 export function frozenLines(lines: readonly string[]): boolean[] {
   const out: boolean[] = [];
   let frozen = false;
   for (const line of lines) {
     if (line.includes(FREEZE_BEGIN)) frozen = true;
-    out.push(frozen);
+    out.push(frozen || FORMER_NAME_RE.test(line));
     if (line.includes(FREEZE_END)) frozen = false;
   }
   return out;
@@ -985,7 +989,11 @@ export function listBare(root: string): string[] {
 
 /** Options for {@link check}. */
 export interface CheckOptions {
-  /** Also fail on a line `--prose` or `--messages` would change (from R2 on). Default `false`. */
+  /**
+   * Also fail on a line `--prose` or `--messages` would change. Default: each
+   * of the two that `.git-blame-ignore-revs` lists as made (from R2 on, both),
+   * so a tree from before R2 is not held to it.
+   */
   prose?: boolean;
 }
 
@@ -994,6 +1002,10 @@ export function check(root: string, options: CheckOptions = {}): string[] {
   const out: string[] = [];
   const bunneryBun =
     /@bunnery(?:\\?\/|%2[fF])bun-|bunnery[-_]bun-[a-z]|bunnerybun-/;
+  const listed = new Set(renameRevs(root, []).map((r) => r.pass));
+  const prosePasses = (["prose", "messages"] as const).filter(
+    (pass) => options.prose ?? listed.has(pass),
+  );
   for (const f of trackedFiles(root)) {
     if (isUntouchable(f)) continue;
     const t = readText(root, f);
@@ -1009,8 +1021,8 @@ export function check(root: string, options: CheckOptions = {}): string[] {
       if (pathsText(line, f) !== line)
         out.push(`${f}:${i + 1}: ${line.trim()} (old path)`);
     });
-    if (options.prose) {
-      const p = applyPasses(t, f, ["prose", "messages"]);
+    if (prosePasses.length > 0) {
+      const p = applyPasses(t, f, prosePasses);
       if (p !== t) {
         const a = t.split("\n");
         const b = p.split("\n");
@@ -1262,7 +1274,7 @@ export function main(argv: readonly string[]): number {
   }
 
   if (argv.includes("--check")) {
-    const found = check(root, { prose: argv.includes("--prose") });
+    const found = check(root, argv.includes("--prose") ? { prose: true } : {});
     for (const f of found) console.log(f);
     console.log(
       found.length > 0

@@ -12,6 +12,7 @@ import process from "node:process";
 import { afterAll, describe, expect, it } from "bun:test";
 import {
   anchorsOf,
+  applyPasses,
   brokenAnchors,
   check,
   fencesOf,
@@ -577,12 +578,50 @@ describe("the passes on a repository", () => {
       `packages/jobs/lib/late.ts:1: import "@kingsleyweb/bun-common"; (old scope)`,
     ]);
     expect(quiet(["--root", root, "--check"])).toBe(1);
-    // Prose is checked only when asked (from R2 on).
+    // Prose is checked when asked, or once the blame list names the prose pass (R2).
     expect(
       check(root, { prose: true }).some((l) => l.endsWith("(prose)")),
     ).toBe(false);
     write(root, "packages/jobs/README.md", "Uses bun-common.\n");
     expect(check(root, { prose: true })).toContain(
+      "packages/jobs/README.md:1: Uses bun-common. (prose)",
+    );
+    expect(check(root).some((l) => l.endsWith("(prose)"))).toBe(false);
+    const head = git(root, "rev-parse", "HEAD").trim();
+    write(
+      root,
+      ".git-blame-ignore-revs",
+      `${read(root, ".git-blame-ignore-revs")}# rename: --prose\n${head}\n# rename: --messages\n${head}\n`,
+    );
+    expect(check(root)).toContain(
+      "packages/jobs/README.md:1: Uses bun-common. (prose)",
+    );
+    // A README's former-name note is a record: no pass and no check touches it.
+    write(
+      root,
+      "packages/jobs/README.md",
+      "# @bunnery/jobs\n\n> Formerly `@kingsleyweb/bun-jobs` (3.x and earlier).\n",
+    );
+    expect(
+      check(root).filter((l) => l.startsWith("packages/jobs/README.md")),
+    ).toEqual([]);
+    expect(
+      applyPasses(
+        read(root, "packages/jobs/README.md"),
+        "packages/jobs/README.md",
+        ["paths", "names", "prose"],
+      ),
+    ).toBe(read(root, "packages/jobs/README.md"));
+    write(
+      root,
+      "packages/jobs/README.md",
+      "Formerly `@kingsleyweb/bun-jobs`, and more.\n",
+    );
+    expect(check(root)).toContain(
+      "packages/jobs/README.md:1: Formerly `@kingsleyweb/bun-jobs`, and more. (old scope)",
+    );
+    write(root, "packages/jobs/README.md", "Uses bun-common.\n");
+    expect(check(root, { prose: false })).not.toContain(
       "packages/jobs/README.md:1: Uses bun-common. (prose)",
     );
   });
