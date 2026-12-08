@@ -33,7 +33,7 @@
   },
   {
     "url": "/client/reference/validation/",
-    "title": "bun-client validation options and generated zod",
+    "title": "bun-client validation, zod and arktype schemas",
     "navTitle": "Validation",
     "description": "How bun-client checks requests and answers: where its schemas come from, how to configure the checks, and what the generated zod and arktype modules hold.",
     "intro": "How the client checks what it sends and receives. For a running example, read [Check requests in the browser before sending](/client/validation/).",

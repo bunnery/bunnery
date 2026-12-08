@@ -124,6 +124,7 @@ export const sections: Section[] = [
           "how-to/stop-duplicate-jobs",
           "how-to/run-a-task-every-night",
           "how-to/limit-calls-to-an-api",
+          "how-to/run-one-schedule-on-several-servers",
         ],
       },
       { title: "When it goes wrong", pages: ["mistakes"] },

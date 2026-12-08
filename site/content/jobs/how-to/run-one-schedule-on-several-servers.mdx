@@ -1,0 +1,129 @@
+---
+title: Run a schedule once across several Bun servers
+navTitle: Run one schedule on several servers
+description: Your app runs on three servers and each starts the same bun-jobs runner. Make each scheduled time run once, not three times, and watch it happen.
+---
+
+Your app runs on several servers, or several containers of one service, and each one starts the same runner when it starts. Each runner has its own timetable, so without care a report due every hour runs once per server every hour. This recipe makes each scheduled time run once across all of them. [Runner](/jobs/runner/#several-servers) explains how that works; here you watch it.
+
+You need [Bun](https://bun.com/docs/installation) 1.4.2 or later.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir one-schedule
+cd one-schedule
+bun init -y
+bun add @kingsleyweb/bun-jobs
+```
+
+## 2. The script and the runner
+
+Create `report.ts`, the script the schedule runs. It writes one line per run, saying which server ran it and in which two-second slot:
+
+```ts title="report.ts" from="examples/docs/jobs/how-to/run-one-schedule-on-several-servers/report.ts"
+import { appendFileSync } from "node:fs";
+import { defineHandler } from "@kingsleyweb/bun-jobs";
+
+interface Args {
+  server: string;
+}
+
+export default defineHandler<Args, void>((ctx) => {
+  // One line per run: which two-second slot it ran in, and on which server.
+  const slot = Math.floor(Date.now() / 2000);
+  appendFileSync("runs.log", `${slot} ${ctx.args.server}\n`);
+});
+```
+
+Create `server.ts`, the part of your app that starts the runner. It runs for seven seconds, then stops:
+
+```ts title="server.ts" from="examples/docs/jobs/how-to/run-one-schedule-on-several-servers/server.ts"
+import { BunRunner } from "@kingsleyweb/bun-jobs";
+
+const server = Bun.argv[2] ?? "a";
+const scope = Bun.argv[3] === "process" ? "process" : "cluster";
+
+const runner = new BunRunner({
+  id: "report",
+  namespace: "my-app",
+  file: new URL("./report.ts", import.meta.url),
+  schedule: "*/2 * * * * *", // every 2 seconds, so you can watch it
+  args: { server },
+  // Every server shares one store: this is where the claim lives.
+  driver: { type: "sql", url: "sqlite://jobs.db" },
+  // Runs may overlap, so no lock; the claim keeps one run per time.
+  runMode: "parallel",
+  scheduleScope: scope,
+});
+
+await runner.start();
+await Bun.sleep(7000);
+await runner.stop();
+```
+
+- **`driver`** is the store every server shares. When a scheduled time comes, the first server to reach it claims it in the store, and the others skip it. Without a shared store, each server keeps its own claims and every server runs every time. A SQLite file is shared only by programs on one computer; on real servers, use Redis or Postgres. [Storage](/jobs/storage/) lists the stores.
+- **`runMode: "parallel"`** lets runs overlap, which a slow report might. A parallel runner runs on every server by default, so **`scheduleScope: "cluster"`** is what keeps one run per scheduled time. In the default `single` mode, `cluster` is already the default, and you can leave `scheduleScope` out.
+
+## 3. Start three servers
+
+Create `replicas.ts`. It starts three copies of `server.ts`, as three servers would, waits for them, and then counts how many servers ran each scheduled time:
+
+```ts title="replicas.ts" from="examples/docs/jobs/how-to/run-one-schedule-on-several-servers/replicas.ts"
+import { rmSync } from "node:fs";
+
+// Three copies of the same app, as three servers would run it.
+const scope = Bun.argv[2] ?? "cluster";
+rmSync("runs.log", { force: true });
+rmSync("jobs.db", { force: true });
+
+const servers = ["a", "b", "c"].map((name) =>
+  Bun.spawn(["bun", "server.ts", name, scope], { stdout: "inherit" }),
+);
+await Promise.all(servers.map((s) => s.exited));
+
+// How many servers ran each scheduled time.
+const lines = (await Bun.file("runs.log").text()).trim().split("\n");
+const perSlot = new Map<string, number>();
+for (const line of lines) {
+  const [slot = ""] = line.split(" ");
+  perSlot.set(slot, (perSlot.get(slot) ?? 0) + 1);
+}
+console.log(
+  `Most runs of one scheduled time: ${Math.max(...perSlot.values())}`,
+);
+```
+
+```sh title="Terminal"
+bun replicas.ts
+```
+
+```text title="You should see"
+Most runs of one scheduled time: 1
+```
+
+Each scheduled time ran on one server. Open `runs.log` to see which: a different server can win each time.
+
+## 4. See what it prevents
+
+Run it again with `scheduleScope: "process"`, which lets every server run every scheduled time:
+
+```sh title="Terminal"
+bun replicas.ts process
+```
+
+```text title="You should see"
+Most runs of one scheduled time: 3
+```
+
+That is a parallel runner's default, and what happens when the servers do not share a store.
+
+## Before you ship it
+
+- **Upgrade every server together.** A server on a version of bun-jobs from before the claim still runs every scheduled time itself.
+- **A claim that cannot be checked is skipped.** If the store fails when a time comes, no server runs that time, and the runner reports an `error`. A missed time is safer than one run twice.
+- **Only the schedule is claimed.** A run you start by hand with `trigger()` runs on the server you call it on.
+
+## Next
+
+[A runner's script ran on every server](/jobs/mistakes/) lists the other causes. For every runner option, read [BunRunner options, triggers and run logs](/jobs/reference/runner/).
