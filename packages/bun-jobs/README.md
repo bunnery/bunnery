@@ -4898,6 +4898,7 @@ Examples:
 | `schedule` | `ScheduleInput` | none (manual only) | A cron string (five or six fields), interval ms, a `Date`, `{ cron, tz }`, `{ every, anchor }` or `{ at }`. |
 | `executionMode` | `"child-process" \| "worker-thread" \| "in-process"` | `"child-process"` | Where runs execute: a fresh child process, a `Worker` thread, or the owner's own event loop. The same words a worker's `target` uses. The spellings before them, `"spawn"` and `"worker"`, are a `ConfigError` naming the current one; see [Upgrading from `"spawn"` and `"worker"`](#upgrading-from-spawn-and-worker). |
 | `runMode` | `"single" \| "parallel"` | `"single"` | `single` holds a cluster-wide lock. `parallel` lets runs overlap up to `maxConcurrency`, with no lock. |
+| `scheduleScope` | `"cluster" \| "process"` | `"cluster"` in `single`, `"process"` in `parallel` | Where the schedule fires when several processes own the runner. `cluster` runs each scheduled time once across them; `process` lets every process run it. Left out, it follows the `runMode` in force. See [Several processes, one schedule](#triggers-and-run-modes). |
 | `queueRuns` | `boolean` | `false` | Queue a trigger that cannot start now, instead of dropping it. |
 | `maxQueuedRuns` | `number` | `100` | Trigger queue cap. |
 | `maxConcurrency` | `number` | unlimited | Concurrency cap in `parallel` mode. |
@@ -5006,7 +5007,8 @@ throwing. It resolves to one of these outcomes:
 - `{ outcome: "started", runId }`;
 - `{ outcome: "queued", position }`;
 - `{ outcome: "skipped", reason }`, where `reason` is `paused`, `busy`,
-  `lock-held`, `max-concurrency`, `queue-full` or `stopped`.
+  `lock-held`, `max-concurrency`, `queue-full`, `stopped` or
+  `fire-claimed` (a scheduled time another process took; see below).
 
 `force` runs even while paused. A manual trigger on a stopped runner throws
 `RunnerStoppedError`.
@@ -5038,6 +5040,38 @@ In `single` mode, the lock lives in the driver, so one run happens at a time
 across every process sharing the backend. Queued triggers are also stored in
 the driver, so they survive the lock holder crashing, and whoever holds the
 lock drains them when its run finishes.
+
+**Several processes, one schedule.** Each process that starts a runner has
+its own ticker, so the same service in three replicas ticks three times for
+each scheduled time. The lock only stops those runs overlapping: a short run
+has finished, and released the lock, by the time a slower replica ticks, and
+with `queueRuns` every replica's tick is queued and run. `scheduleScope`
+decides what happens:
+
+- `"cluster"` (the default in `single` mode): the first process to tick
+  claims that scheduled time in the driver, and runs it. The others skip it
+  with `fire-claimed` and do not queue it, whatever `queueRuns` says, so each
+  scheduled time runs once across the cluster. A claim lasts nine tenths of
+  the way to the next scheduled time, so clocks a little apart still agree.
+  An interval with no `anchor` starts counting in each process when it
+  starts, so its replicas tick at different moments; there the claim means at
+  most one run per interval, from whichever process ticks first.
+- `"process"` (the default in `parallel` mode): every process runs every
+  scheduled time itself, which is how runners behaved before this option.
+
+Only scheduled runs are claimed. `trigger()`, a `triggerNow` resume and
+queued triggers run as before. A paused or stopped runner skips the tick
+without claiming it. A claim that cannot be checked (the driver fails) skips
+the tick, reports an `error` and does not run it: a scheduled time missed is
+safer than one run twice. A custom driver without `getQueueState()` and
+`setQueueState()` cannot hold the claim, so there every process fires, and
+the runner logs a warning once.
+
+**Upgrading:** before this option, every process fired the schedule itself,
+in both modes. Upgrade every process that owns a runner together. In a fleet
+mixing versions, an older process still runs every scheduled time, and only
+the new ones skip the times a peer took. The claim is a new record in the
+driver, so there is nothing to migrate.
 
 `pause()` and `resume({ triggerNow? })` are persisted flags, shared across
 processes. `updateSchedule(schedule)` replaces and persists the schedule.
@@ -5473,9 +5507,9 @@ Example:
 
 ### Changing a runner's configuration remotely
 
-A runner's executor and overlap settings, `executionMode`, `runMode` and
-`maxConcurrency`, can be overridden without changing its code or restarting
-it. The override is stored in the driver against the runner's id, so every
+A runner's executor, overlap and schedule-scope settings, `executionMode`,
+`runMode`, `maxConcurrency` and `scheduleScope`, can be overridden without
+changing its code or restarting it. The override is stored in the driver against the runner's id, so every
 process that owns the runner adopts it, and so does one started later.
 
 ```ts
@@ -5490,6 +5524,7 @@ await report.start();
 const controller = await jobs.runners.controller("report");
 await controller.updateConfig({ executionMode: "worker-thread" });
 await controller.updateConfig({ concurrency: { runMode: "parallel", maxConcurrency: 3 } });
+await controller.updateConfig({ scheduleScope: "cluster" }); // each scheduled time once
 export const config = await controller.config(); // effective, code, overridden, seq, ...
 await controller.resetConfig(); // back to what the code asks for
 ```
@@ -5506,18 +5541,24 @@ await controller.resetConfig(); // back to what the code asks for
   only means something in `parallel` mode: `{ runMode: "single" }`, or
   `{ runMode: "parallel", maxConcurrency }` with a whole number from 1 to 1000,
   or `null` for unlimited.
+- `scheduleScope` is `"cluster"` or `"process"`, from the next scheduled time
+  on. `null` clears it: the runner goes back to its code's `scheduleScope`, or,
+  when its code set none, to the default for the `runMode` in force. A runner
+  whose code sets none follows its run mode under an override too, so
+  switching it to `parallel` remotely also returns it to firing in every
+  process.
 
 `resetConfig()` clears every override. Both resolve to a `RunnerConfigInfo`:
 
 | Field | Meaning |
 |---|---|
-| `effective` | What the owner runs with now: `{ executionMode, runMode, maxConcurrency }`, `null` meaning unlimited. |
-| `code` | What the owner's own options asked for. |
+| `effective` | What the owner runs with now: `{ executionMode, runMode, maxConcurrency, scheduleScope }`, `null` meaning unlimited. |
+| `code` | What the owner's own options asked for. A `scheduleScope` the code left out reads as the default for the code's `runMode`; an owner last started before the setting existed reads as `"process"`, which is what it does. |
 | `overridden` | Which settings an override is stored for, including one the owner refused. |
 | `allowed` | The execution modes the owner's `allowedOverrides` permits. |
 | `seq` | The override's version, `0` when nothing was ever stored. |
 | `appliedSeq` | The version an owner has adopted. Below `seq`, no owner has picked it up yet. |
-| `error` | `{ at, message, keys }`, when an owner refused all or part of the override. `keys` names the refused settings in `executionMode, runMode, maxConcurrency` order; every other overridden setting was adopted. A whole refusal names every overridden key, and an error stored by an older owner reads as `keys: []`. |
+| `error` | `{ at, message, keys }`, when an owner refused all or part of the override. `keys` names the refused settings in `executionMode, runMode, maxConcurrency, scheduleScope` order; every other overridden setting was adopted. A whole refusal names every overridden key, and an error stored by an older owner reads as `keys: []`. |
 | `updatedAt` | When the override was last written, epoch ms. |
 
 The same three members are on `BunRunner` itself: `runner.updateConfig(patch)`
@@ -5552,15 +5593,17 @@ also costs it `ctx.driver`, which the owner logs as a warning.
 **Errors.** A refused call throws a `ConfigError` whose `context.reason` says
 why:
 
-- `"empty"`: the patch sets neither field (`updateConfig()`);
-- `"invalid"`: an unknown mode or `runMode`, or a `maxConcurrency` out of
-  bounds (`updateConfig()`);
+- `"empty"`: the patch sets none of the fields (`updateConfig()`);
+- `"invalid"`: an unknown mode, `runMode` or `scheduleScope`, or a
+  `maxConcurrency` out of bounds (`updateConfig()`);
 - `"not-allowed"`: an execution mode the runner's `allowedOverrides` forbids, or
   one it cannot adopt for want of a `childDriver` (`updateConfig()`);
 - `"not-configurable"`: from a `RunnerController` for a runner registered in
   another process, when no owner has started since remote configuration
   shipped, so nothing would ever adopt the override (`updateConfig()` and
-  `resetConfig()`).
+  `resetConfig()`), or, for a `scheduleScope`, when the owner was last
+  started by a version without that setting (`updateConfig()`; clearing it
+  with `null` is still allowed).
 
 A `RunnerController` for a runner the backend does not know throws
 `RunnerNotFoundError`. Over the management API this is
@@ -6447,14 +6490,16 @@ Neither touches a counter or an analytics series. A backend without the
 driver method each needs — `clearJobLogs`, `removeRuns` — has the route
 pruned, so it is absent from `GET /meta/permissions` and never answers 501.
 
-`PUT /runners/:runner/config` overrides a runner's executor and overlap
-settings from outside its process, as a merge patch: a field left out is
+`PUT /runners/:runner/config` overrides a runner's executor, overlap and
+schedule-scope settings from outside its process, as a merge patch: a field left out is
 untouched, and `null` clears that override. `DELETE` drops every override, so
 the runner goes back to what its own code asks for. Each owner adopts the
 override when it hears of it and applies it from the **next** run, so a run in
 flight is never killed. An execution mode the runner's code does not permit is
 409 `CONFIG_NOT_ALLOWED`, and a runner no owner has started since remote
-configuration shipped is 409 `RUNNER_NOT_CONFIGURABLE`. Both routes need
+configuration shipped is 409 `RUNNER_NOT_CONFIGURABLE`, as is a
+`scheduleScope` for a runner whose owner was last started by a version without
+that setting. Both routes need
 `runners.configure`, which is off by default, and a driver that keeps runner
 state; every built-in driver does. See
 [Changing a runner's configuration remotely](#changing-a-runners-configuration-remotely).

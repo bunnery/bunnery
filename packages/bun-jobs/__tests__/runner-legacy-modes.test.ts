@@ -961,11 +961,13 @@ describe("the serializers, as the second guard", () => {
         executionMode: "worker" as ExecutionMode,
         runMode: "single",
         maxConcurrency: null,
+        scheduleScope: "cluster",
       },
       code: {
         executionMode: "spawn" as ExecutionMode,
         runMode: "single",
         maxConcurrency: null,
+        scheduleScope: "cluster",
       },
       overridden: ["executionMode"],
       allowed: ["spawn", "worker", "in-process"] as ExecutionMode[],

@@ -4,11 +4,13 @@ import type {
   RunnerConfigKey,
   RunnerConfigPatch,
   RunnerConfigValues,
+  ScheduleScope,
 } from "./types";
 import {
   EXECUTION_MODES,
   RUNNER_CONFIG_BOUNDS,
   RUNNER_CONFIG_KEYS,
+  SCHEDULE_SCOPES,
 } from "../api/contract/constants";
 import { ConfigError } from "../shared/errors";
 
@@ -16,8 +18,8 @@ import { ConfigError } from "../shared/errors";
  * Runner configuration from another process: where the override lives, how a
  * controller writes it, and how an owner resolves what to run with.
  *
- * The override cannot live in the `executionMode`/`runMode`/`maxConcurrency`
- * state fields the runner already writes, because `BunRunner.start()`
+ * The override cannot live in the `executionMode`/`runMode`/`maxConcurrency`/
+ * `scheduleScope` state fields the runner already writes, because `BunRunner.start()`
  * rewrites those from code on every start and would clobber it. It lives in
  * its own `config:*` family instead, **one state field per setting**: the
  * driver's `setState` has no compare-and-set, so two controllers writing
@@ -32,8 +34,9 @@ import { ConfigError } from "../shared/errors";
 
 /**
  * The state fields the override lives in. The owner keeps writing the plain
- * `executionMode`/`runMode`/`maxConcurrency` fields with the **effective**
- * values, so `RunnerController.info()` and older clients are unchanged.
+ * `executionMode`/`runMode`/`maxConcurrency`/`scheduleScope` fields with the
+ * **effective** values, so `RunnerController.info()` and older clients are
+ * unchanged.
  */
 export const RUNNER_CONFIG_STATE = {
   /** The execution-mode override; absent when there is none. */
@@ -42,6 +45,8 @@ export const RUNNER_CONFIG_STATE = {
   runMode: "config:runMode",
   /** The concurrency-cap override, a number or `"unlimited"`. */
   maxConcurrency: "config:maxConcurrency",
+  /** The schedule-scope override, `"cluster"` or `"process"`. */
+  scheduleScope: "config:scheduleScope",
   /** What the owner's own options asked for, as JSON. */
   code: "config:code",
   /** The execution modes the owner's code permits, as a JSON array. */
@@ -89,11 +94,13 @@ export interface StoredRunnerOverride {
   runMode?: string;
   /** The raw `config:maxConcurrency` value. */
   maxConcurrency?: string;
+  /** The raw `config:scheduleScope` value. */
+  scheduleScope?: string;
 }
 
 /** Everything the `config:*` fields hold, parsed but not yet validated. */
 export interface StoredRunnerConfig {
-  /** The three override fields, as stored. */
+  /** The override fields, as stored. */
   override: StoredRunnerOverride;
   /** What the owner's code asked for, when an owner has written it. */
   code?: RunnerConfigValues;
@@ -266,6 +273,36 @@ function isRunMode(value: string): value is "parallel" | "single" {
   return (RUN_MODES as readonly string[]).includes(value);
 }
 
+/** Whether a value names a schedule scope. */
+export function isScheduleScope(value: unknown): value is ScheduleScope {
+  return (
+    typeof value === "string" &&
+    (SCHEDULE_SCOPES as readonly string[]).includes(value)
+  );
+}
+
+/**
+ * The schedule scope a runner whose code chose none uses: `cluster` under
+ * `single`, `process` under `parallel`.
+ */
+export function defaultScheduleScope(
+  runMode: "parallel" | "single",
+): ScheduleScope {
+  return runMode === "single" ? "cluster" : "process";
+}
+
+/**
+ * Whether the owner that wrote this state can adopt a `scheduleScope`
+ * override: one that predates the setting wrote a `config:code` without it,
+ * and fires in every process whatever is stored.
+ */
+export function ownerHasScheduleScope(state: Record<string, string>): boolean {
+  const code = parseJson<Record<string, unknown>>(
+    state[RUNNER_CONFIG_STATE.code],
+  );
+  return isScheduleScope(code?.scheduleScope);
+}
+
 /** Turns a cap into the number the runner gates on; `null` is unlimited. */
 export function toRunnerConcurrency(value: number | null): number {
   return value ?? Number.POSITIVE_INFINITY;
@@ -312,6 +349,11 @@ function parseValues(raw: string | undefined): RunnerConfigValues | undefined {
     runMode: parsed.runMode,
     maxConcurrency:
       typeof parsed.maxConcurrency === "number" ? parsed.maxConcurrency : null,
+    // An owner that predates the setting wrote none, and fires the schedule
+    // in every process: that is what its code amounts to.
+    scheduleScope: isScheduleScope(parsed.scheduleScope)
+      ? parsed.scheduleScope
+      : "process",
   };
 }
 
@@ -367,6 +409,9 @@ export function readStoredRunnerConfig(
         : {}),
       ...(state[RUNNER_CONFIG_STATE.maxConcurrency] !== undefined
         ? { maxConcurrency: state[RUNNER_CONFIG_STATE.maxConcurrency] }
+        : {}),
+      ...(state[RUNNER_CONFIG_STATE.scheduleScope] !== undefined
+        ? { scheduleScope: state[RUNNER_CONFIG_STATE.scheduleScope] }
         : {}),
     },
     ...(code ? { code } : {}),
@@ -461,6 +506,20 @@ export interface ResolveRunnerConfigInput {
 export function resolveRunnerConfig(
   input: ResolveRunnerConfigInput,
 ): ResolvedRunnerConfig {
+  return resolveOwnerConfig(input, false);
+}
+
+/**
+ * {@link resolveRunnerConfig} as an owner runs it. `scheduleScopeFollowsRunMode`
+ * is whether the owner's code left `scheduleScope` out, so that without an
+ * override of it the scope follows the **effective** `runMode` — a remote
+ * switch to `parallel` also goes back to firing in every process. Internal:
+ * only the owner knows whether its code chose a scope.
+ */
+export function resolveOwnerConfig(
+  input: ResolveRunnerConfigInput,
+  scheduleScopeFollowsRunMode: boolean,
+): ResolvedRunnerConfig {
   const { override, code, allowed, hasChildDriver } = input;
   const refusals: string[] = [];
   const refused = new Set<RunnerConfigKey>();
@@ -535,8 +594,23 @@ export function resolveRunnerConfig(
     }
   }
 
+  let scheduleScope = scheduleScopeFollowsRunMode
+    ? defaultScheduleScope(runMode)
+    : code.scheduleScope;
+  const rawScope = override.scheduleScope;
+  if (rawScope !== undefined) {
+    if (isScheduleScope(rawScope)) {
+      scheduleScope = rawScope;
+    } else {
+      refuse(
+        "scheduleScope",
+        `scheduleScope "${rawScope}" is not a schedule scope`,
+      );
+    }
+  }
+
   return {
-    effective: { executionMode, runMode, maxConcurrency },
+    effective: { executionMode, runMode, maxConcurrency, scheduleScope },
     overridden: overriddenKeys(override),
     refusals,
     refusedKeys: RUNNER_CONFIG_KEYS.filter((key) => refused.has(key)),
@@ -625,9 +699,24 @@ export function runnerConfigFields(
     }
   }
 
+  if ("scheduleScope" in patch) {
+    const scope = patch.scheduleScope;
+    if (scope === null) {
+      fields[RUNNER_CONFIG_STATE.scheduleScope] = null;
+    } else if (scope !== undefined) {
+      if (!isScheduleScope(scope)) {
+        throw new ConfigError(
+          `scheduleScope must be one of ${SCHEDULE_SCOPES.join(", ")}`,
+          { reason: "invalid", field: "scheduleScope", scheduleScope: scope },
+        );
+      }
+      fields[RUNNER_CONFIG_STATE.scheduleScope] = scope;
+    }
+  }
+
   if (Object.keys(fields).length === 0) {
     throw new ConfigError(
-      "A runner configuration patch must set executionMode or concurrency",
+      "A runner configuration patch must set executionMode, concurrency or scheduleScope",
       { reason: "empty" },
     );
   }
@@ -662,6 +751,7 @@ export function runnerConfigResetFields(): Record<string, string | null> {
     [RUNNER_CONFIG_STATE.executionMode]: null,
     [RUNNER_CONFIG_STATE.runMode]: null,
     [RUNNER_CONFIG_STATE.maxConcurrency]: null,
+    [RUNNER_CONFIG_STATE.scheduleScope]: null,
   };
 }
 
@@ -728,6 +818,11 @@ export function describeRunnerConfig(
           : rawEffectiveCap !== undefined
             ? null
             : stored.code.maxConcurrency,
+      // An owner that predates the setting writes none, and fires in every
+      // process.
+      scheduleScope: isScheduleScope(state.scheduleScope)
+        ? state.scheduleScope
+        : "process",
     },
     code: stored.code,
     overridden: overriddenKeys(stored.override),

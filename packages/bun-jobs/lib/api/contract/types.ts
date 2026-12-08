@@ -14,6 +14,7 @@ import type {
   RunLogLevel,
   RunLogStream,
   RunnerConfigKey,
+  ScheduleScope,
   SummonOutcomeKind,
   SummonPolicyKey,
   SummonReason,
@@ -3690,7 +3691,7 @@ export interface RunnerStatsDto {
   total: number;
 }
 
-/** A runner's executor and overlap settings, as one set of values. */
+/** A runner's executor, overlap and schedule-scope settings, as one set of values. */
 export interface RunnerConfigValues {
   /** Where a run executes. */
   executionMode: ExecutionModeDto;
@@ -3698,6 +3699,14 @@ export interface RunnerConfigValues {
   runMode: "parallel" | "single";
   /** Most concurrent runs in `parallel`, or `null` for unlimited. Meaningless in `single`. */
   maxConcurrency: number | null;
+  /**
+   * Where the schedule fires: `cluster`, once per fire across every owning
+   * process, or `process`, in each of them. In `code`, a runner whose code
+   * chose none reports the default for its run mode (`cluster` in `single`,
+   * `process` in `parallel`), and one last started by a version without the
+   * setting reports `process`, which is what it does.
+   */
+  scheduleScope: ScheduleScope;
 }
 
 /**
@@ -3733,6 +3742,15 @@ export interface RunnerConfigBody {
         maxConcurrency: number | null;
       }
     | null;
+  /**
+   * Where the schedule fires, from the next fire on: `cluster` (once per fire
+   * across every owning process) or `process` (in each of them). `null`
+   * clears the override, so the runner's code applies again, or, when its
+   * code chose none, the default for its run mode. Refused 409
+   * `RUNNER_NOT_CONFIGURABLE` when the runner's owner was last started by a
+   * version without this setting.
+   */
+  scheduleScope?: ScheduleScope | null;
 }
 
 /**
@@ -3744,7 +3762,7 @@ export interface RunnerConfigDto {
   effective: RunnerConfigValues;
   /** What the owner's code asked for; absent until an owner has started since remote config shipped. */
   code?: RunnerConfigValues;
-  /** Which of the three an override replaces, in the order above; `[]` when there is none. */
+  /** Which settings an override replaces, in `RUNNER_CONFIG_KEYS` order; `[]` when there is none. */
   overridden: RunnerConfigKey[];
   /**
    * The execution modes an override may choose and this runner's owner can adopt:
@@ -3803,6 +3821,12 @@ export interface RunnerInfoDto {
   maxQueuedRuns?: number;
   /** Most concurrent runs. */
   maxConcurrency?: number;
+  /**
+   * Where the schedule fires: once across the cluster, or in each process.
+   * Absent when its owner was last started by a version without the setting,
+   * which fires in every process.
+   */
+  scheduleScope?: ScheduleScope;
   /** Whether it is paused. */
   isPaused: boolean;
   /** Whether a run is in flight anywhere. */
@@ -3821,9 +3845,10 @@ export interface RunnerInfoDto {
   /** Triggers waiting. */
   queuedTriggers: number;
   /**
-   * Its executor and overlap configuration, with the code/effective split and
-   * any stored override. Absent on a runner from a deployment that predates
-   * remote configuration — treat that as not configurable.
+   * Its executor, overlap and schedule-scope configuration, with the
+   * code/effective split and any stored override. Absent on a runner from a
+   * deployment that predates remote configuration — treat that as not
+   * configurable.
    */
   config?: RunnerConfigDto;
   /** Lifetime counters. */
@@ -4071,7 +4096,8 @@ export type TriggerOutcomeDto =
         | "lock-held"
         | "max-concurrency"
         | "queue-full"
-        | "stopped";
+        | "stopped"
+        | "fire-claimed";
     };
 
 /** `POST /runners/:runner/pause` and `…/resume`. */

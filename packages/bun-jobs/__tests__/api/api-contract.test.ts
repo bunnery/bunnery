@@ -406,10 +406,12 @@ describe("one definition of each constant", () => {
       "executionMode",
       "runMode",
       "maxConcurrency",
+      "scheduleScope",
     ]);
+    expect(Contract.SCHEDULE_SCOPES).toEqual(["cluster", "process"]);
     // Every key a form shows is either bounded or enumerated — none is left
     // with no way to build an input for it.
-    const enumerated = new Set(["executionMode", "runMode"]);
+    const enumerated = new Set(["executionMode", "runMode", "scheduleScope"]);
     for (const key of Contract.RUNNER_CONFIG_KEYS) {
       expect({
         key,

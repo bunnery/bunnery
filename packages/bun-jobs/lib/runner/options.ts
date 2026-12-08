@@ -5,10 +5,11 @@ import type {
   ResolvedRunLogCaptureOptions,
   ResolvedRunnerOptions,
   RunLogCaptureOptions,
+  ScheduleScope,
 } from "./types";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { EXECUTION_MODES } from "../api/contract/constants";
+import { EXECUTION_MODES, SCHEDULE_SCOPES } from "../api/contract/constants";
 import { resolveDriver, resolveMetricsOptions } from "../drivers/index";
 import {
   DEFAULT_CLOSE_TIMEOUT,
@@ -94,6 +95,27 @@ function resolveExecutionModes(
   // De-duplicated in the canonical order, so `config:allowed` reads the same
   // however the option was written.
   return EXECUTION_MODES.filter((mode) => modes.includes(mode));
+}
+
+/**
+ * Checks the `scheduleScope` option. `undefined` stays `undefined`: the
+ * runner then follows its effective `runMode`, which a remote override may
+ * change after this point.
+ */
+function resolveScheduleScope(scope: unknown): ScheduleScope | undefined {
+  if (scope === undefined) {
+    return undefined;
+  }
+  if (
+    typeof scope !== "string" ||
+    !(SCHEDULE_SCOPES as readonly string[]).includes(scope)
+  ) {
+    throw new ConfigError(
+      `scheduleScope must be one of ${SCHEDULE_SCOPES.join(", ")}, not ${JSON.stringify(scope)}`,
+      { scheduleScope: scope },
+    );
+  }
+  return scope as ScheduleScope;
 }
 
 /**
@@ -251,6 +273,7 @@ export function resolveRunnerOptions<TArgs>(options: BunRunnerOptions<TArgs>): {
     schedule: normalizeSchedule(options.schedule),
     executionMode: resolveExecutionMode(options.executionMode),
     runMode: options.runMode ?? "single",
+    scheduleScope: resolveScheduleScope(options.scheduleScope),
     queueRuns: options.queueRuns ?? false,
     maxQueuedRuns: options.maxQueuedRuns ?? DEFAULT_MAX_QUEUED_RUNS,
     maxConcurrency: options.maxConcurrency ?? Number.POSITIVE_INFINITY,

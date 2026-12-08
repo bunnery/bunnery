@@ -200,6 +200,8 @@ for (const { name, config, available } of READY) {
           executionMode: "worker-thread",
           runMode: "parallel",
           maxConcurrency: 2,
+          // Left out in code, the scope follows the run mode in force.
+          scheduleScope: "process",
         });
 
         await remote.resetConfig();

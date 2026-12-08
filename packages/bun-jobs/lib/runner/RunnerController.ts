@@ -27,6 +27,8 @@ import {
   normalizeExecutionMode,
   normalizeRunRecord,
   normalizeRunRecords,
+  isScheduleScope,
+  ownerHasScheduleScope,
   readStoredRunnerConfig,
   runnerConfigFields,
   runnerConfigResetFields,
@@ -222,7 +224,7 @@ export class RunnerController<TArgs = unknown, TResult = unknown> {
   }
 
   /**
-   * Overrides the runner's executor or overlap settings for every process
+   * Overrides the runner's executor, overlap or schedule-scope settings for every process
    * that owns it.
    *
    * A merge patch — a field left out is untouched, `null` clears that
@@ -246,7 +248,8 @@ export class RunnerController<TArgs = unknown, TResult = unknown> {
    * @throws ConfigError with `context.reason` `"empty"`, `"invalid"`,
    * `"not-allowed"` (the runner's `allowedOverrides` forbids that execution mode)
    * or `"not-configurable"` (no owner has started since remote configuration
-   * shipped, so nothing would ever adopt it).
+   * shipped, or, for `scheduleScope`, since that setting shipped, so nothing
+   * would ever adopt it).
    */
   async updateConfig(patch: RunnerConfigPatch): Promise<RunnerConfigInfo> {
     if (this.#local) {
@@ -259,6 +262,23 @@ export class RunnerController<TArgs = unknown, TResult = unknown> {
     const state = await this.driver.getState(this.namespace, this.#key);
     const stored = readStoredRunnerConfig(state);
     this.#assertConfigurable(stored.code !== undefined);
+    if (
+      patch.scheduleScope !== undefined &&
+      patch.scheduleScope !== null &&
+      !ownerHasScheduleScope(state)
+    ) {
+      // Its owner predates the setting: it would store the override, bump
+      // `appliedSeq` and go on firing in every process.
+      throw new ConfigError(
+        `The runner "${this.id}" was last started by a version without scheduleScope, so an override of it would never be adopted`,
+        {
+          reason: "not-configurable",
+          field: "scheduleScope",
+          runner: this.id,
+          ns: this.namespace,
+        },
+      );
+    }
 
     const fields = runnerConfigFields(patch, {
       ...(stored.allowed ? { allowed: stored.allowed } : {}),
@@ -513,6 +533,13 @@ export class RunnerController<TArgs = unknown, TResult = unknown> {
         state.maxConcurrency === undefined
           ? local?.maxConcurrency
           : Number(state.maxConcurrency),
+      // Absent when the owner predates the setting (it fires in every
+      // process) and none is registered here.
+      ...(isScheduleScope(state.scheduleScope)
+        ? { scheduleScope: state.scheduleScope }
+        : local
+          ? { scheduleScope: local.scheduleScope }
+          : {}),
       // The owner's own view when it is here — current without waiting for
       // its next write — and what it persisted otherwise.
       ...(local

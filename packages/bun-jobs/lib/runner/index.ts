@@ -94,6 +94,7 @@ export {
   type RunnerHandler,
   type RunnerInfo,
   type RunnerStats,
+  type ScheduleScope,
   type RunnerStatus,
   type RunProgress,
   type SharedRunnerInfo,

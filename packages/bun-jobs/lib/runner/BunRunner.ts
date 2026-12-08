@@ -37,6 +37,7 @@ import type {
   RunnerInfo,
   RunnerStats,
   RunnerStatus,
+  ScheduleScope,
   TriggerOutcome,
 } from "./types";
 import {
@@ -62,10 +63,11 @@ import {
 import { clearRunnerHistory } from "./clearHistory";
 import {
   adoptableExecutionModes,
+  defaultScheduleScope,
   fromRunnerConcurrency,
   normalizeRunRecords,
   readStoredRunnerConfig,
-  resolveRunnerConfig,
+  resolveOwnerConfig,
   RUNNER_CONFIG_STATE,
   runnerConfigFields,
   runnerConfigResetFields,
@@ -73,6 +75,7 @@ import {
   writeRunnerConfig,
 } from "./config";
 import { InProcessExecutor } from "./executors/in-process";
+import { claimFire, fireClaimUntil, supportsFireClaim } from "./fireClaim";
 import { SpawnExecutor } from "./executors/spawn";
 import { WorkerExecutor } from "./executors/worker";
 import { resolveRunnerOptions } from "./options";
@@ -199,6 +202,10 @@ export class BunRunner<
   #runMode: "parallel" | "single";
   /** The concurrency cap in `parallel`, live; `Infinity` means unlimited. */
   #maxConcurrency: number;
+  /** Where the schedule fires, live: the adopted override, else the code's choice or the default for {@link #runMode}. */
+  #scheduleScope: ScheduleScope;
+  /** Whether `scheduleScope: "cluster"` has been found unusable on this driver and said so, once. */
+  #fireClaimWarned = false;
   /** What this process's own options asked for, before any override. */
   readonly #codeConfig: RunnerConfigValues;
   /** The execution modes this runner's code permits an override to choose (`allowedOverrides.executionModes`). */
@@ -332,6 +339,8 @@ export class BunRunner<
     this.#executionMode = resolved.executionMode;
     this.#runMode = resolved.runMode;
     this.#maxConcurrency = resolved.maxConcurrency;
+    this.#scheduleScope =
+      resolved.scheduleScope ?? defaultScheduleScope(resolved.runMode);
     this.#permittedModes = resolved.allowedOverrides.executionModes;
     this.#allowedModes = adoptableExecutionModes(
       resolved.allowedOverrides.executionModes,
@@ -342,6 +351,7 @@ export class BunRunner<
       executionMode: resolved.executionMode,
       runMode: resolved.runMode,
       maxConcurrency: fromRunnerConcurrency(resolved.maxConcurrency),
+      scheduleScope: this.#scheduleScope,
     };
 
     this.#executor = this.#createExecutor();
@@ -404,6 +414,14 @@ export class BunRunner<
   }
 
   /**
+   * Where the schedule fires now: `"cluster"`, once per fire across every
+   * process that owns this runner, or `"process"`, in each of them.
+   */
+  get scheduleScope(): ScheduleScope {
+    return this.#scheduleScope;
+  }
+
+  /**
    * What this instance runs with, what its code asked for, and whether it has
    * adopted the stored override. Read from this process's own view, so it is
    * current without a driver round trip.
@@ -414,6 +432,7 @@ export class BunRunner<
         executionMode: this.#executionMode,
         runMode: this.#runMode,
         maxConcurrency: fromRunnerConcurrency(this.#maxConcurrency),
+        scheduleScope: this.#scheduleScope,
       },
       code: { ...this.#codeConfig },
       overridden: [...this.#overridden],
@@ -885,6 +904,7 @@ export class BunRunner<
       runMode: this.#runMode,
       queueRuns: this.options.queueRuns,
       maxConcurrency: this.#maxConcurrency,
+      scheduleScope: this.#scheduleScope,
       config: this.config,
       status: this.#status,
       isPaused: state.paused === "1",
@@ -974,11 +994,11 @@ export class BunRunner<
 
     this.#ticker = createTicker(
       this.#schedule,
-      () => {
+      (scheduledAt) => {
         // Must return synchronously: Bun.cron computes its next fire only
         // after the handler's promise settles, so awaiting here would make a
         // long run suppress the cadence.
-        void this.trigger({ source: "schedule" }).catch((error: unknown) => {
+        void this.#fire(scheduledAt).catch((error: unknown) => {
           this.#emitError(error, "tick");
         });
       },
@@ -986,6 +1006,62 @@ export class BunRunner<
     );
 
     this.safeEmit("scheduled", this.#ticker.next());
+  }
+
+  /**
+   * One scheduled fire. Under `scheduleScope: "cluster"` the fire is claimed
+   * first, so it runs once across every process that owns this runner: a
+   * process that loses the claim skips the fire with `"fire-claimed"`, and
+   * does not queue it whatever `queueRuns` says — the winner has it. Paused
+   * or stopped, the trigger's own refusal is the outcome, so no claim is
+   * spent on a fire nobody will run.
+   */
+  async #fire(scheduledAt: Date): Promise<TriggerOutcome> {
+    if (
+      this.#scheduleScope === "cluster" &&
+      this.#status === "running" &&
+      !this.#paused &&
+      !(await this.#claimFire(scheduledAt))
+    ) {
+      return await this.#skip("fire-claimed");
+    }
+    return await this.trigger({ source: "schedule" });
+  }
+
+  /**
+   * Claims the fire at `scheduledAt`, failing closed: a driver error reports
+   * it and answers `false`. A driver without queue state's compare-and-set
+   * cannot hold the claim, so there every process fires, and that is said
+   * once.
+   */
+  async #claimFire(scheduledAt: Date): Promise<boolean> {
+    if (!supportsFireClaim(this.driver)) {
+      if (!this.#fireClaimWarned) {
+        this.#fireClaimWarned = true;
+        this.#logger.warn(
+          'scheduleScope "cluster" needs the driver\'s getQueueState()/setQueueState(), which this driver lacks: every process fires the schedule',
+          { runnerId: this.id },
+        );
+      }
+      return true;
+    }
+
+    try {
+      return await claimFire(
+        this.driver,
+        this.namespace,
+        this.id,
+        fireClaimUntil(this.#schedule, scheduledAt, this.options.lockTtl),
+        scheduledAt,
+        newToken(this.id),
+        Date.now(),
+      );
+    } catch (error) {
+      // Fail closed, like the lock: a fire that might run twice is worse
+      // than one that does not run here.
+      this.#emitError(error, "claimFire");
+      return false;
+    }
   }
 
   /** Arms the periodic re-read of cluster-wide state. */
@@ -1089,7 +1165,7 @@ export class BunRunner<
   /* --- configuration ---------------------------------------------------- */
 
   /**
-   * Overrides this runner's executor or overlap settings for every process
+   * Overrides this runner's executor, overlap or schedule-scope settings for every process
    * that owns it, and adopts the change here at once.
    *
    * A merge patch: a field left out is untouched, `null` clears that
@@ -1173,20 +1249,25 @@ export class BunRunner<
     options: { persist: boolean },
   ): Promise<void> {
     const stored = readStoredRunnerConfig(state);
-    const resolved = resolveRunnerConfig({
-      override: stored.override,
-      code: this.#codeConfig,
-      // The code's list, not the published one, so an override stored before
-      // this owner started is refused with the specific reason.
-      allowed: this.#permittedModes,
-      hasChildDriver: this.options.childDriver !== undefined,
-    });
+    const resolved = resolveOwnerConfig(
+      {
+        override: stored.override,
+        code: this.#codeConfig,
+        // The code's list, not the published one, so an override stored before
+        // this owner started is refused with the specific reason.
+        allowed: this.#permittedModes,
+        hasChildDriver: this.options.childDriver !== undefined,
+      },
+      // Left out in code, the scope follows the runMode in force.
+      this.options.scheduleScope === undefined,
+    );
 
     const previousRunMode = this.#runMode;
     const previous = {
       executionMode: this.#executionMode,
       runMode: this.#runMode,
       maxConcurrency: this.#maxConcurrency,
+      scheduleScope: this.#scheduleScope,
     };
 
     if (resolved.effective.executionMode !== this.#executionMode) {
@@ -1199,6 +1280,7 @@ export class BunRunner<
     this.#maxConcurrency = toRunnerConcurrency(
       resolved.effective.maxConcurrency,
     );
+    this.#scheduleScope = resolved.effective.scheduleScope;
 
     this.#overridden = resolved.overridden;
     this.#configUpdatedAt = stored.updatedAt;
@@ -1223,7 +1305,8 @@ export class BunRunner<
     const changed =
       previous.executionMode !== this.#executionMode ||
       previous.runMode !== this.#runMode ||
-      previous.maxConcurrency !== this.#maxConcurrency;
+      previous.maxConcurrency !== this.#maxConcurrency ||
+      previous.scheduleScope !== this.#scheduleScope;
     const adopted = stored.seq !== this.#configSeq;
     this.#configSeq = stored.seq;
 
@@ -1261,6 +1344,7 @@ export class BunRunner<
       executionMode: this.#executionMode,
       runMode: this.#runMode,
       maxConcurrency: String(this.#maxConcurrency),
+      scheduleScope: this.#scheduleScope,
       [RUNNER_CONFIG_STATE.code]: JSON.stringify(this.#codeConfig),
       [RUNNER_CONFIG_STATE.allowed]: JSON.stringify(this.#allowedModes),
       [RUNNER_CONFIG_STATE.appliedSeq]: this.#configSeq,
