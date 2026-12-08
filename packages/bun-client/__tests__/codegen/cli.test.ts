@@ -727,3 +727,126 @@ describe("watch's targets (#768)", () => {
     }
   });
 });
+
+describe("the bin ends the process once its output is flushed (#1044)", () => {
+  /** Spawns the bin and waits at most `ms`: its status, signal and output. */
+  async function spawnWithin(
+    ms: number,
+    cwd: string,
+    ...argv: string[]
+  ): Promise<{
+    code: number | null;
+    signal: string | null;
+    stdout: string;
+    stderr: string;
+  }> {
+    const child = Bun.spawn([process.execPath, BIN, ...argv], {
+      cwd,
+      stdout: "pipe",
+      stderr: "pipe",
+      timeout: ms,
+      killSignal: "SIGKILL",
+    });
+    const [stdout, stderr] = await Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+    ]);
+    await child.exited;
+    return {
+      code: child.exitCode,
+      signal: child.signalCode,
+      stdout,
+      stderr,
+    };
+  }
+
+  it("exits after writing, though the --module started a server and a timer", async () => {
+    const out = join(dir, "listening.gen.ts");
+    const result = await spawnWithin(
+      15_000,
+      join(import.meta.dir, "..", ".."),
+      "generate",
+      "--module",
+      "__tests__/codegen/fixtures/listening.ts",
+      "--export",
+      "app",
+      "--out",
+      out,
+    );
+    expect({ code: result.code, signal: result.signal }).toEqual({
+      code: 0,
+      signal: null,
+    });
+    expect(result.stdout).toContain("wrote ");
+    expect(await readFile(out, "utf8")).toContain('"GET /hello"');
+  }, 30_000);
+
+  it("exits with --check's status too", async () => {
+    const result = await spawnWithin(
+      15_000,
+      join(import.meta.dir, "..", ".."),
+      "generate",
+      "--module",
+      "__tests__/codegen/fixtures/listening.ts",
+      "--export",
+      "app",
+      "--out",
+      join(dir, "listening-missing.gen.ts"),
+      "--check",
+    );
+    expect({ code: result.code, signal: result.signal }).toEqual({
+      code: 1,
+      signal: null,
+    });
+  }, 30_000);
+
+  it("delivers all of a module larger than a pipe's buffer to stdout", async () => {
+    // Enough routes that the module is several times a pipe's 64 KiB.
+    const paths: Record<string, object> = {};
+    for (let i = 0; i < 2000; i++) {
+      paths[`/resource-${i}/:id`] = {
+        get: {
+          operationId: `getResource${i}`,
+          responses: {
+            200: {
+              description: "ok",
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    properties: {
+                      id: { type: "string" },
+                      n: { type: "integer" },
+                    },
+                    required: ["id"],
+                  },
+                },
+              },
+            },
+          },
+        },
+      };
+    }
+    await writeFile(
+      join(dir, "large.openapi.json"),
+      JSON.stringify({
+        openapi: "3.1.0",
+        info: { title: "large", version: "1" },
+        paths,
+      }),
+    );
+    const inProcess = await run("generate", "--openapi", "large.openapi.json");
+    expect(inProcess.code).toBe(0);
+    expect(inProcess.stdout.length).toBeGreaterThan(4 * 65_536);
+    const spawned = await spawnWithin(
+      20_000,
+      dir,
+      "generate",
+      "--openapi",
+      "large.openapi.json",
+    );
+    expect(spawned.code).toBe(0);
+    expect(spawned.stdout.length).toBe(inProcess.stdout.length);
+    expect(spawned.stdout).toBe(inProcess.stdout);
+  }, 30_000);
+});
