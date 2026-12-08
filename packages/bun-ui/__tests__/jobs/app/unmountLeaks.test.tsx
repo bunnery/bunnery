@@ -45,7 +45,10 @@ import {
   JOB_POLL_MS,
   LOG_POLL_MS,
 } from "../../../app/jobs/screens/job/polling";
-import { QUEUE_REFRESH } from "../../../app/jobs/screens/queues/live";
+import {
+  QUEUE_REFRESH,
+  RANGE_LIVE_DELAY_MS,
+} from "../../../app/jobs/screens/queues/live";
 import { RUNNER_REFRESH } from "../../../app/jobs/screens/runners/live";
 import { WORKER_REFRESH } from "../../../app/jobs/screens/workers/live";
 import {
@@ -318,12 +321,12 @@ function clock(): Handle[] {
   );
 }
 
-/** `useLiveInvalidation`'s coalescing timeouts, open or not. */
-function coalescing(): Handle[] {
+/** `useLiveInvalidation`'s coalescing timeouts of `ms` (the default 250 ms unless given), open or not. */
+function coalescing(ms: number = LIVE_INVALIDATION_DELAY_MS): Handle[] {
   return ledger.opened(
     "timeout",
     (handle) =>
-      handle.detail === `${LIVE_INVALIDATION_DELAY_MS}ms` &&
+      handle.detail === `${ms}ms` &&
       handle.origin.startsWith("app/jobs/live/live.ts"),
   );
 }
@@ -401,6 +404,8 @@ interface ScreenCase {
   event?: Omit<EventWire, "v" | "at">;
   /** What the event must do instead of arming the coalescing timeout. */
   onEvent?: () => void;
+  /** Longer gathering delays (ms, `useLiveInvalidation`'s `delayMs`) the event must arm too, each closed once away. */
+  delays?: number[];
   /** Whether it runs the shared clock (`useNow`, `RelativeTime`). */
   clock?: boolean;
   /** Whether it observes an element (`useInView`). */
@@ -455,6 +460,8 @@ const CASES: ScreenCase[] = [
     intervals: [relaxed(POLL_INTERVAL_MS), 30_000],
     channels: [liveChannels.queues],
     event: completed(),
+    // The "Over the range" panel's reads, gathered for longer.
+    delays: [RANGE_LIVE_DELAY_MS],
     observes: true,
   },
   {
@@ -709,6 +716,9 @@ describe("screens leave nothing behind when they unmount", () => {
           // Received, and gathered for 250 ms before one invalidation.
           expect(coalescing().some((handle) => handle.open)).toBe(true);
         }
+        for (const ms of screen.delays ?? []) {
+          expect(coalescing(ms).some((handle) => handle.open)).toBe(true);
+        }
       }
       // The job case: the next read of the job hangs, in flight at unmount.
       let inFlight: Handle[] = [];
@@ -733,6 +743,9 @@ describe("screens leave nothing behind when they unmount", () => {
       await navigate("/docs");
       await eventually(() => assertReleased(socket, screen.channels));
       expect(coalescing().filter((handle) => handle.open)).toEqual([]);
+      for (const ms of screen.delays ?? []) {
+        expect(coalescing(ms).filter((handle) => handle.open)).toEqual([]);
+      }
       expect(started.filter((handle) => handle.open)).toEqual([]);
       if (inFlight.length > 0) {
         expect(inFlight.map((handle) => handle.closedBy)).toEqual(

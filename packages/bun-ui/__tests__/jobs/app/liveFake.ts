@@ -49,6 +49,8 @@ export interface FakeInvalidation {
   events: readonly EventName[] | undefined;
   /** Whether it is enabled. */
   enabled: boolean;
+  /** Its gathering delay in ms, as the screen asked; `undefined` for the default. The fake invalidates at once either way. */
+  delayMs: number | undefined;
   /** The screen's query client. */
   queryClient: QueryClient;
 }
@@ -283,7 +285,11 @@ function useFakeLiveSubscription(subscription: LiveSubscription) {
 function useFakeLiveInvalidation(
   channels: readonly string[],
   keys: readonly QueryKey[],
-  options: { events?: readonly EventName[]; enabled?: boolean } = {},
+  options: {
+    events?: readonly EventName[];
+    enabled?: boolean;
+    delayMs?: number;
+  } = {},
 ): void {
   const queryClient = useQueryClient();
   const entry: FakeInvalidation = {
@@ -291,6 +297,7 @@ function useFakeLiveInvalidation(
     keys,
     events: options.events,
     enabled: options.enabled ?? true,
+    delayMs: options.delayMs,
     queryClient,
   };
   const ref = useRef(entry);

@@ -844,6 +844,7 @@ depend on that.
 | Screen | Channel | Events | Refetches |
 |---|---|---|---|
 | Overview | `queues` | every event that moves a job (not `progress`, `duplicate`, `throttled` or `debounced`) | the totals and the queue table |
+| Overview | `queues` | the same, gathered for 2 s rather than 250 ms | the "Over the range" tile: the range's jobs series and, where served, the added-by-state counts. A steady stream of events re-reads it once every 2 s, since those reads aggregate the whole range |
 | Queue list | `queues` | the same | its pages |
 | Queue | `queue/<queue>` | the same | the counts and the jobs page; never on `progress` |
 | Queue | `queue/<queue>` | `paused`, `resumed`, `drained`, `cleaned`, `retried` | the detail (paused badge, limits) |
