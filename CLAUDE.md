@@ -660,6 +660,18 @@ and turned `scripts/typecheck.ts` from 17/17 to 16/17; frozen stayed 17/17
 bun-common's dependencies, no longer matches). Change a lock on purpose, in
 its own commit.
 
+**A frozen install does not prove the lock matches the manifests.** It fails
+when the installed packages would change (one added, one removed, a version
+changed), but passes a range edit that keeps every package at its locked
+version: a loosened `dependencies` range, a widened or newly optional peer, a
+moved dependency, a workspace's new `version`. That is Bun's documented
+behaviour (its install docs; oven-sh/bun#50232, closed as intended), and
+`npm ci` does the same. So after changing any range, peer or version in a
+`package.json`, run a plain `bun install` at the root and commit `bun.lock`
+with it. `scripts/__tests__/lockRanges.test.ts` (`bun run test:scripts`)
+enforces it: every workspace's ranges, optional peers and version in
+`bun.lock`, and the root's catalog, must equal its `package.json`'s.
+
 **A pull can leave a stale nested copy** (oven-sh/bun#29793, open). With the
 hoisted linker, when a workspace's `package.json` and `bun.lock` arrive
 changed together (a `git pull`, a checkout of a merged PR), `bun install`

@@ -27,7 +27,6 @@ it and the test that guards it.
 | [`Request#credentials` always reads `"include"`, ignoring the init and the `same-origin` default](./request-credentials-ignored.md) | 1.2.2 to 1.4.5-canary.1 | [#49880](https://github.com/oven-sh/bun/issues/49880) (first reported as [#17052](https://github.com/oven-sh/bun/issues/17052)) | bun-auth's `./client` credentials test |
 | [`Bun.WebView#resize()` rejects on a Chrome view that has not navigated](./webview-resize-before-navigate.md) | 1.4.5-canary.1 | [#49900](https://github.com/oven-sh/bun/issues/49900) | bun-ui's responsive e2e (`responsive.e2e.test.ts`) and the security layout e2e (`screens.e2e.test.ts`) |
 | [On a pipe, `process.stdout` reports nothing pending while a write is, so `process.exit()` cuts the output off](./stdout-pipe-pending-write-unseen.md) | 1.4.5-canary.1 | [#46187](https://github.com/oven-sh/bun/issues/46187) (`child.stdin`; our case [commented](https://github.com/oven-sh/bun/issues/46187#issuecomment-7500086855)) | bun-client's `bun-client` bin (`lib/codegen/cli.ts`) |
-| [`bun install --frozen-lockfile` passes when a workspace's `peerDependencies` range changed](./frozen-lockfile-ignores-peer-range.md) | 1.4.5-canary.1 | [#50232](https://github.com/oven-sh/bun/issues/50232) | `scripts/__tests__/lockPeers.test.ts` (`test:scripts`) |
 
 Found earlier, while planning native routes, and filed upstream; their
 reproductions live with that plan's evidence

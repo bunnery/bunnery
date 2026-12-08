@@ -421,6 +421,12 @@ edited or committed, including edits the user made and asked you to commit.
 - **Frozen lockfile installs** in the bench directories, `benchmarks/`, the
   template and the VS Code extension. A plain install rewrites the lock
   against the registry. Change a lock on purpose, in its own commit.
+- **A frozen install passes a range edit that keeps the same versions**
+  (Bun's documented behaviour, as `npm ci`'s): it catches an added, removed
+  or re-versioned package, not a loosened range, a widened peer or a new
+  workspace `version`. After changing any of those in a `package.json`, run a
+  plain `bun install` at the root and commit `bun.lock` with it;
+  `scripts/__tests__/lockRanges.test.ts` (`test:scripts`) enforces it.
 - **A bun-common change runs bun-jobs' `test:seeded` and `bun run check`**,
   not a subset. (2026-10-21: a gate that ran only `__tests__/api` let V1
   break `runner-legacy-modes.test.ts`.)
@@ -743,6 +749,9 @@ short:
   modules, and that noise hides real errors in the same projects. Frozen,
   because a plain install re-resolves and rewrites the lock, so the gate would
   check whatever the registry served that day (`CLAUDE.md`, "Dev workflow").
+  A frozen install still passes a range edit that keeps the same versions, so
+  `bun run test:scripts` (its `lockRanges.test.ts`) is what proves the root
+  lock matches the manifests.
 - `bun run lint` (0 errors) and `bun run format:check` (clean) in each
   changed package or examples directory (`bun run lint:scripts` and
   `bun run format:check:scripts` from the root for `scripts/`; `bun run
