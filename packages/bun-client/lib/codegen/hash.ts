@@ -1,12 +1,12 @@
 /**
- * The documents' hash (typed-client plan §3.0): bun-common's `typesHash`
+ * The documents' hash: bun-common's `typesHash`
  * (`bun-common/lib/docs/hash.ts`), copied rather than imported, because the
  * generator must run where bun-common is not installed (a third-party API,
  * a separate client repo). `__tests__/codegen/hash.test.ts` asserts the two
  * agree, so a change to one that the other lacks fails.
  *
  * It is what a generated file's header records, and what the dev endpoint
- * (PR-M2) serves as its `ETag`, so the watcher (PR-C3) can compare them.
+ * serves as its `ETag`, so the watcher can compare them.
  */
 
 /** JSON with every object's keys sorted, at every depth; arrays keep their order. */

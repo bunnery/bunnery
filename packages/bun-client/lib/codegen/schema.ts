@@ -1,10 +1,10 @@
 /**
- * JSON Schema to TypeScript (typed-client plan §3.2, §4.1): the schemas of an
+ * JSON Schema to TypeScript: the schemas of an
  * OpenAPI 3.1 document (JSON Schema 2020-12), and OpenAPI 3.0's `nullable`,
  * as {@link TsType}s.
  *
  * The documents' schemas are already the **wire** side (bun-common converts
- * request and response schemas from the input side, plan §4.1), so a schema
+ * request and response schemas from the input side), so a schema
  * types what crosses as it is: no input/output choice is made here.
  *
  * - A `$ref` to `#/components/schemas/<name>` is that component's named type,

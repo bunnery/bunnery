@@ -1,8 +1,8 @@
 /**
- * `createClient`: the request builder and its pipeline (typed-client plan
- * §6.1, §6.2). One call runs, in order:
+ * `createClient`: the request builder and its pipeline. One call runs, in
+ * order:
  *
- * 1. the configuration, merged global → route → call (§6.2's table);
+ * 1. the configuration, merged global → route → call;
  * 2. the URL (params into the path literal, the query serialised as
  *    bun-common's parser reads it) and the body (JSON; a form's fields and
  *    files as `multipart/form-data` or urlencoded; or passed through);
@@ -18,7 +18,7 @@
  *    `AsyncIterable`); an undeclared one thrown (or returned, under
  *    `undeclaredStatus: "result"`).
  *
- * **Validation** (§5, PR-C4) wraps it: the params, query and body are
+ * **Validation** wraps it: the params, query and body are
  * checked before the URL is built, the headers on the first attempt before
  * the middleware, and a declared status's body and declared headers after
  * the body is read (the headers alone for a body left unread). The checks
@@ -26,14 +26,14 @@
  * something to check, so a client with validation off loads neither it nor
  * bun-contract.
  *
- * **Bodies beyond JSON** (PR-C9, `other-transports.md` §3–§4) live in
+ * **Bodies beyond JSON** live in
  * `./bodies`, imported the same way only when a call sends files or a
  * multipart body, or a response streams.
  *
  * A `timeout` covers the request, retries and their waits included (not
  * the iteration of a streamed body, which the caller's `signal` can still
  * end). The client imports nothing at run time but those lazy modules: it
- * is browser-safe, and an HTTP-only bundle carries nothing more (D17).
+ * is browser-safe, and an HTTP-only bundle carries nothing more.
  */
 import type { FilesInput } from "./bodies";
 import type {
@@ -67,7 +67,7 @@ import { backoffDelay, retryAfterMs } from "./retry";
 /** {@link RetryConfig} with every default filled in. */
 type ResolvedRetry = Required<RetryConfig>;
 
-/** The built-in retry defaults (§6.2). */
+/** The built-in retry defaults. */
 const DEFAULT_RETRY: Readonly<ResolvedRetry> = Object.freeze({
   attempts: 2,
   methods: Object.freeze(["GET", "HEAD", "OPTIONS", "PUT", "DELETE"]),
@@ -78,7 +78,7 @@ const DEFAULT_RETRY: Readonly<ResolvedRetry> = Object.freeze({
   respectRetryAfter: true,
 });
 
-/** The default `timeout`, ms (§6.2). */
+/** The default `timeout`, ms. */
 const DEFAULT_TIMEOUT = 30_000;
 
 /** Statuses whose response carries no body. */
@@ -179,7 +179,7 @@ declare const process: {
 };
 
 /**
- * The mode when the configuration names none (§5.5): `process.env.NODE_ENV`
+ * The mode when the configuration names none: `process.env.NODE_ENV`
  * written out, so a bundler's define replaces it; where nothing replaced it
  * and there is no `process` (a browser), development.
  */
@@ -398,7 +398,7 @@ class AuthState {
 }
 
 /**
- * Creates a typed client over a route map (§6.1).
+ * Creates a typed client over a route map.
  *
  * ```ts
  * const api = createClient<Routes>({ baseUrl: "/api" });
@@ -440,7 +440,7 @@ export function createClient(
       }),
     ));
 
-  /** The configuration for one call, every level merged (§6.2). */
+  /** The configuration for one call, every level merged. */
   const resolve = (key: string, call: RuntimeOptions): Resolved => {
     const route = routes[key] ?? {};
     return {
@@ -549,7 +549,7 @@ export function createClient(
     return { response: await run(0), generation };
   };
 
-  /** Attempts with retries (§6.1): statuses, network failures, `Retry-After`, backoff. */
+  /** Attempts with retries: statuses, network failures, `Retry-After`, backoff. */
   const withRetries = async (
     ctxBase: Omit<RequestContext, "request" | "attempt">,
     url: string,
@@ -620,7 +620,7 @@ export function createClient(
     }
   };
 
-  /** Turns a response into the call's value (§4.3, §4.4). */
+  /** Turns a response into the call's value. */
   const finish = async (
     response: Response,
     key: string,
@@ -679,11 +679,10 @@ export function createClient(
   };
 
   /**
-   * Encodes the body once for every attempt (§6.1, `other-transports.md`
-   * §3): files, or a plain object for a multipart route, as `FormData`; a
-   * plain object for an urlencoded route as a form; a `FormData`,
-   * `URLSearchParams`, `Blob`, buffer or stream as it is; anything else as
-   * JSON.
+   * Encodes the body once for every attempt: files, or a plain object for a
+   * multipart route, as `FormData`; a plain object for an urlencoded route as a
+   * form; a `FormData`, `URLSearchParams`, `Blob`, buffer or stream as it is;
+   * anything else as JSON.
    */
   const encode = async (
     options: RuntimeOptions,

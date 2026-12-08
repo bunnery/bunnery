@@ -1,23 +1,23 @@
 /**
- * The client's types (typed-client plan §4, §6.1, §6.2): the route map, a
+ * The client's types: the route map, a
  * call's options derived from one entry, and the {@link Result} it returns.
  *
- * A map is flat and keyed like the server, `"GET /users/:id"` (§3.0). In
- * PR-C1 it is written by hand or read off a registry with bun-common's
- * `RoutesOf`; from PR-C2 the generator writes it from the OpenAPI document.
- * All three produce the same shape.
+ * A map is flat and keyed like the server, `"GET /users/:id"`. It is
+ * written by hand, read off a registry with bun-common's `RoutesOf`, or
+ * written by the generator from the OpenAPI document. All three produce
+ * the same shape.
  */
 import type { StandardSchemaV1 } from "@kingsleyweb/bun-contract";
 import type { ValidationError } from "./errors";
 import type { Jsonify } from "./jsonify";
 import type { PathParamValue } from "./path";
 
-/** What a status may say about a failed call: thrown, or returned as a result (§4.3). */
+/** What a status may say about a failed call: thrown, or returned as a result. */
 export type UndeclaredStatus = "throw" | "result";
 
 /**
  * One route of a {@link RouteMap}: what a client needs of it. Every field is
- * the **wire** side (plan D5): what is sent (each field's input, coerced
+ * the **wire** side: what is sent (each field's input, coerced
  * values as strings) and what comes back (before `Jsonify`, which the client
  * applies).
  *
@@ -25,11 +25,10 @@ export type UndeclaredStatus = "throw" | "result";
  *   undeclared, and loosely typed at the call; `query: Record<never, never>`
  *   declares "none", and `body: undefined` declares "no body".
  * - `responses`: the body type per status; left out, `{ 200: unknown }`. A
- *   download is `Blob`, a streamed body `AsyncIterable` of its values
- *   (`other-transports.md` §4).
+ *   download is `Blob`, a streamed body `AsyncIterable` of its values.
  * - `responseHeaders`: the headers each status declares, by lower-case name.
- * - `send`/`receive`: the sender and receiver views the plan's §8.5 adds to
- *   `RoutesOf` (PR-M1); when present they win over the fields above.
+ * - `send`/`receive`: the sender and receiver views of bun-common's
+ *   `RoutesOf`; when present they win over the fields above.
  */
 export interface RouteEntry {
   /** The route's `operationId`, the name `api.op` calls it by. Default: none (not in `op`). */
@@ -56,17 +55,17 @@ export interface RouteEntry {
   responses?: object;
   /**
    * Response headers the route declares, by status, then by lower-case
-   * name: what the client checks on arrival (§5.6), each value a string as
+   * name: what the client checks on arrival, each value a string as
    * it arrives. Read them from the result's `response.headers`. Default:
    * undeclared.
    */
   responseHeaders?: object;
-  /** The sender view (`RoutesOf`, plan §8.5): `params`, `query`, `headers`, `body`. */
+  /** The sender view (`RoutesOf`): `params`, `query`, `headers`, `body`. */
   send?: object;
-  /** The receiver view (`RoutesOf`, plan §8.5): response bodies by status. */
+  /** The receiver view (`RoutesOf`): response bodies by status. */
   receive?: object;
   /**
-   * `"sse"`: the route answers a `text/event-stream` (`sse.md` §3.1). It is
+   * `"sse"`: the route answers a `text/event-stream`. It is
    * read with `sse()` from `@kingsleyweb/bun-client/sse`, and the verbs,
    * `request` and `op` do not offer it. Default: an ordinary route.
    */
@@ -99,7 +98,7 @@ export type EntryAt<R, K> = K extends keyof R ? R[K] : never;
 
 /**
  * The keys of `R` an HTTP call takes: every key but an event stream's
- * (`stream: "sse"`), which `sse()` reads (`sse.md` §3.1).
+ * (`stream: "sse"`), which `sse()` reads.
  */
 export type HttpKeyOf<R> = {
   [K in keyof R]: R[K] extends { stream: "sse" } ? never : K;
@@ -198,7 +197,7 @@ type HeadersPart<E> =
     : { headers?: HeadersOption };
 
 /**
- * The `files` option for entry `E` (`other-transports.md` §3): the entry's
+ * The `files` option for entry `E`: the entry's
  * declared file fields, else any record of files, one or several per field.
  * Given, the body is sent as `multipart/form-data`.
  */
@@ -215,7 +214,7 @@ export type CallParts<E> = ParamsPart<E> &
   FilesPart<E>;
 
 /**
- * How a download is delivered (`other-transports.md` §4): a body the client
+ * How a download is delivered: a body the client
  * reads as a `Blob` (a media type neither JSON nor text) as a `"blob"`, as
  * the unread `"stream"`, or as an `"arrayBuffer"`.
  */
@@ -225,7 +224,7 @@ export type DownloadAs = "blob" | "stream" | "arrayBuffer";
  * A call's options for entry `E`: its typed parts plus {@link CallConfig}.
  * `T` and `U` carry the call's `throwOnError` and `undeclaredStatus`, so the
  * return type follows them; `V` its `validate.response`, so a BYO response
- * schema's output types the status it is set for (§5.4).
+ * schema's output types the status it is set for.
  */
 export type CallOptions<
   E,
@@ -238,18 +237,18 @@ export type CallOptions<
   "headers" | "throwOnError" | "undeclaredStatus" | "as" | "validate"
 > &
   CallParts<E> & {
-    /** This call's `throwOnError` (§4.4). Default: the client's. */
+    /** This call's `throwOnError`. Default: the client's. */
     throwOnError?: T;
-    /** This call's `undeclaredStatus` (§4.3). Default: the client's. */
+    /** This call's `undeclaredStatus`. Default: the client's. */
     undeclaredStatus?: U;
     /** How a download is delivered ({@link CallConfig.as}). Default: `"blob"`. */
     as?: A;
     /**
      * Validation for this call, merged per key over the route's and the
-     * client's (§6.2); `false` turns it all off, BYO schemas included. A BYO
+     * client's; `false` turns it all off, BYO schemas included. A BYO
      * schema set here for a response status (`response: { 200: { custom } }`)
      * types that status's `data` (or `error`) as the schema's output, which
-     * is what the client delivers when the check passes (§5.4); a failed
+     * is what the client delivers when the check passes; a failed
      * check under `"warn"` or a hook that returns delivers the body as it
      * arrived, so a route whose BYO schema transforms is safest with
      * `onFailure: { response: "throw" }`. Only `response` is captured (`V`),
@@ -278,7 +277,7 @@ type ToStatus<K> = K extends number
     : never;
 
 /**
- * bun-common's `RoutesOf` today (before PR-M1's `receive` view) holds each
+ * bun-common's `RoutesOf` (without its `receive` view) holds each
  * status's handler spec, `{ json, send, headers, cookies }`; its `json` is
  * the body a handler sends, which is the wire body.
  */
@@ -332,7 +331,7 @@ type Streamed<T> =
  * which is how the client returns a body that is neither JSON nor text
  * (`readBody`), delivered as the call's `as` asks, and a streamed body
  * (`AsyncIterable`, an NDJSON route's lines or a raw one's chunks), which
- * the client iterates (`other-transports.md` §4).
+ * the client iterates.
  */
 type WireBody<T, A = undefined> =
   | Jsonify<Exclude<T, Blob | AsyncIterable<unknown>>>
@@ -343,7 +342,7 @@ type WireBody<T, A = undefined> =
  * The BYO schema a call's `validate.response` (`V`) sets for status `S`,
  * wrapped as `{ schema }`; `never` when it sets none, or turns it off
  * (`response: false`, or `false` for the status; `validate: false` leaves
- * `V` unset). The call is the last level (§6.2), so what it sets is what runs.
+ * `V` unset). The call is the last level, so what it sets is what runs.
  */
 type CustomAt<V, S> = [V] extends [object]
   ? (
@@ -362,7 +361,7 @@ type CustomAt<V, S> = [V] extends [object]
   : never;
 
 /**
- * A body as a BYO schema with output `O` delivers it (§5.4): its output in
+ * A body as a BYO schema with output `O` delivers it: its output in
  * place of the wire body, a streamed body's values one by one, and a
  * download read as `"stream"` left as it is (an unread body is never
  * checked).
@@ -396,20 +395,20 @@ type BodyAt<E, S, A = undefined, V = undefined> = S extends unknown
   : never;
 
 /**
- * What a call returns (§4.4): one member per declared status, discriminated
+ * What a call returns: one member per declared status, discriminated
  * by `ok` and `status`, so `if (r.ok)` narrows to the 2xx members and
  * `r.status === 404` to that one.
  *
  * `response` is the `Response`, its body already read into `data` or
  * `error`. With `undeclaredStatus: "result"` (`U`), a status the route does
  * not declare comes back as the catch-all member `{ ok: false, status:
- * number, error: unknown }`, which stops `status` narrowing much (§4.3).
+ * number, error: unknown }`, which stops `status` narrowing much.
  *
  * @typeParam E The route's entry.
  * @typeParam U `"result"` to include the catch-all member.
  * @typeParam A The call's `as`: how a download is delivered.
  * @typeParam V The call's `validate.response`: a BYO schema set there for a
- *   status types its body as the schema's output (§5.4).
+ *   status types its body as the schema's output.
  */
 export type Result<
   E,
@@ -568,7 +567,7 @@ type OperationIdOf<E> = E extends { operationId: infer O extends string }
   ? O
   : never;
 
-/** `api.op`: one call per `operationId` in the map (other-transports.md §2), event streams left out. */
+/** `api.op`: one call per `operationId` in the map, event streams left out. */
 export type Operations<R, F> = {
   [K in HttpKeyOf<R> as OperationIdOf<R[K]>]: Call<R[K], F>;
 };
@@ -594,7 +593,7 @@ export type UrlArgs<R, P extends string> =
 /**
  * The runtime facts a map's types cannot carry, per route key: its
  * `operationId` (for `api.op`) and its declared statuses (for
- * `undeclaredStatus`). The generator (PR-C2) writes it beside the map; a
+ * `undeclaredStatus`). The generator writes it beside the map; a
  * hand-written map writes it by hand, checked against the map by this type.
  *
  * A route without an entry here has no statuses known at run time: every
@@ -609,7 +608,7 @@ export type RouteManifest<R> = {
     readonly statuses?: readonly StatusOf<R[K]>[];
     /**
      * The route's cache tags (`x-bun-cache`, bun-common's
-     * `.describe({ cache })`), read by the query layer (`./query`, §6.4):
+     * `.describe({ cache })`), read by the query layer (`./query`):
      * `tags` its queries are filed under, `invalidates` what a successful
      * call invalidates. A template names the route's path params in braces
      * (`"user:{id}"`). The core client ignores it. Default: none.
@@ -621,7 +620,7 @@ export type RouteManifest<R> = {
       readonly invalidates?: readonly string[];
     };
     /**
-     * How a plain-object `body` is sent (`other-transports.md` §3):
+     * How a plain-object `body` is sent:
      * `"json"`; `"multipart"`, a `multipart/form-data` `FormData` of its
      * fields (and the call's `files`); `"urlencoded"`, an
      * `application/x-www-form-urlencoded` form. A call with `files` is sent
@@ -630,14 +629,14 @@ export type RouteManifest<R> = {
      */
     readonly bodyType?: "json" | "multipart" | "urlencoded";
     /**
-     * How an event stream's data is decoded (`sse.md` §3.1, `x-sse-data`,
+     * How an event stream's data is decoded (`x-sse-data`,
      * bun-common's `sse(events, { data })`): `"json"`, or `"text"`,
      * delivered as it arrives. `sse()`'s own `data` option wins. Default:
      * `"json"`.
      */
     readonly sseData?: "json" | "text";
     /**
-     * The statuses whose body streams (`other-transports.md` §4), by how
+     * The statuses whose body streams, by how
      * it is cut, as bun-common's `chunks()` says: `"ndjson"`, one JSON value
      * per line, each checked as the status's response schema; `"raw"`, the
      * bytes as they arrive (`Uint8Array`s). The call's `data` is then an
@@ -681,7 +680,7 @@ export interface RequestContext {
 }
 
 /**
- * A middleware: an onion of `(ctx, next) => Promise<Response>` (§6.1). Call
+ * A middleware: an onion of `(ctx, next) => Promise<Response>`. Call
  * `next()` to send `ctx.request` (through the inner middleware), or return a
  * `Response` without calling it (a mock, a cache). Runs once per attempt.
  */
@@ -690,7 +689,7 @@ export type ClientMiddleware = (
   next: () => Promise<Response>,
 ) => Promise<Response>;
 
-/** Retries (§6.2). */
+/** Retries. */
 export interface RetryConfig {
   /** Attempts after the first. Default: `2`. */
   attempts?: number;
@@ -709,7 +708,7 @@ export interface RetryConfig {
 }
 
 /**
- * Token and refresh (§6.1). The token goes out as `Authorization: Bearer
+ * Token and refresh. The token goes out as `Authorization: Bearer
  * <token>` unless the request already has an `Authorization` header.
  */
 export interface AuthConfig {
@@ -735,7 +734,7 @@ export interface AuthConfig {
 }
 
 /**
- * What a failed check does (§6.2): `"throw"` a {@link ValidationError};
+ * What a failed check does: `"throw"` a {@link ValidationError};
  * `"warn"` through the client's `logger` and carry on (send the request, or
  * deliver the response as it arrived); or a hook, called with the error,
  * which may throw it (or anything) to fail the call, and otherwise carries
@@ -744,7 +743,7 @@ export interface AuthConfig {
 export type FailureMode = "throw" | "warn" | ((error: ValidationError) => void);
 
 /**
- * One part's validation (§5.4, §6.2): `true` runs the built-in schema,
+ * One part's validation: `true` runs the built-in schema,
  * `false` turns the part off (a BYO schema included), or an object.
  */
 export type PartValidation =
@@ -753,7 +752,7 @@ export type PartValidation =
       /** Run the built-in schema. Default: the level's `request`/`response` switch. */
       enabled?: boolean;
       /**
-       * A Standard Schema run after the built-in one (§5.4), on the built-in
+       * A Standard Schema run after the built-in one, on the built-in
        * one's output when that passed and on the raw value when it failed,
        * so both report at once. What it returns is what is sent (a request
        * part) or delivered (a response). A set `custom` runs whatever the
@@ -770,7 +769,7 @@ export type PartValidation =
     };
 
 /**
- * Validation switches and BYO schemas (§5.4–§5.5, §6.2), at any level of the
+ * Validation switches and BYO schemas, at any level of the
  * configuration. Levels merge per key, later winning; a `false` (the whole
  * object, `request`, `response` or a part) turns everything under it off,
  * BYO schemas included, until a later level turns it back on.
@@ -802,7 +801,7 @@ export interface ValidationConfig {
    */
   files?: PartValidation;
   /**
-   * Responses, each status's body and the headers it declares (§5.6): one
+   * Responses, each status's body and the headers it declares: one
    * switch for every status (`false` turns them off, BYO schemas included),
    * or one entry per status (a status not listed keeps the earlier levels'
    * setting). A BYO schema checks the body. Default: built-in schemas on in
@@ -811,7 +810,7 @@ export interface ValidationConfig {
   response?: boolean | { readonly [status: number]: PartValidation };
   /**
    * What a failure does, for both directions or each. Default:
-   * `{ request: "throw", response: "warn" }` (§5.5).
+   * `{ request: "throw", response: "warn" }`.
    */
   onFailure?:
     | FailureMode
@@ -837,7 +836,7 @@ export interface ValidationConfig {
 }
 
 /**
- * One route's runtime schemas (§5.1): any Standard Schema per request part,
+ * One route's runtime schemas: any Standard Schema per request part,
  * and the response body's per status (`null`: the status has no body). The
  * generated `zod/mini` module (`bun-client generate --zod`) writes these, and
  * so may a browser-safe module of the server's own schemas.
@@ -866,7 +865,7 @@ export interface RouteSchemas {
    */
   readonly responses?: { readonly [status: number]: StandardSchemaV1 | null };
   /**
-   * Response headers by status (§5.6): an object of the headers as they
+   * Response headers by status: an object of the headers as they
    * arrived, by lower-case name, each a string (a repeated header joined
    * with `", "`, as `Headers.get` reads it). Checked under the status's
    * response switch and failure mode, like its body; a BYO schema
@@ -877,7 +876,7 @@ export interface RouteSchemas {
    */
   readonly responseHeaders?: { readonly [status: number]: StandardSchemaV1 };
   /**
-   * An event stream's events by name (`sse.md` §3.3): the schema of each
+   * An event stream's events by name: the schema of each
    * event's `data` after it is decoded, `null` for an event that carries
    * none. An event whose name is not listed is a validation issue (the
    * server's rule). A bun-common `sse({ … })` declaration as the stream
@@ -888,7 +887,7 @@ export interface RouteSchemas {
 }
 
 /**
- * Where the built-in schemas come from (§5.1, §5.2): a module exporting
+ * Where the built-in schemas come from: a module exporting
  * `schemas`, one {@link RouteSchemas} per route key. Usually given as
  * `() => import("./api.zod.gen")`, so the schemas (and zod) load only when a
  * check first needs them.
@@ -899,7 +898,7 @@ export interface SchemaSource<R> {
 }
 
 /**
- * Per-route overrides (§6.2): the subset of {@link ClientConfig} that makes
+ * Per-route overrides: the subset of {@link ClientConfig} that makes
  * sense for one route. `throwOnError` and `undeclaredStatus` are not here:
  * they decide a call's return type, which the client's type argument and
  * the call's own options carry.
@@ -914,16 +913,16 @@ export interface RouteConfig {
   /** Middleware for this route, inside the client's. Default: none. */
   middleware?: readonly ClientMiddleware[];
   /**
-   * Validation for this route, merged per key over the client's (§6.2);
+   * Validation for this route, merged per key over the client's;
    * `false` turns it all off, BYO schemas included. Default: the client's.
    */
   validate?: ValidationConfig | false;
 }
 
-/** Per-call options beside the typed parts (§6.2): the route subset again, plus a signal. */
+/** Per-call options beside the typed parts: the route subset again, plus a signal. */
 export interface CallConfig extends RouteConfig {
   /**
-   * How a download is delivered (`other-transports.md` §4): a response
+   * How a download is delivered: a response
    * whose media type is neither JSON nor text arrives as a `Blob`
    * (`"blob"`), the unread body (`"stream"`, which nothing checks), or an
    * `ArrayBuffer` (`"arrayBuffer"`). A JSON or text body (an error's
@@ -966,7 +965,7 @@ export interface ClientConfig<R = Record<string, RouteEntry>> {
   /**
    * A status the route does not declare: `"throw"` an `UnexpectedStatusError`,
    * or return it as `{ ok: false, status: number, error: unknown }`. Needs the
-   * route's statuses in {@link manifest}. Default: `"throw"` (§4.3).
+   * route's statuses in {@link manifest}. Default: `"throw"`.
    */
   undeclaredStatus?: UndeclaredStatus;
   /** Middleware, outermost first. Default: none. */
@@ -974,14 +973,14 @@ export interface ClientConfig<R = Record<string, RouteEntry>> {
   /** Token and refresh. Default: none. */
   auth?: AuthConfig;
   /**
-   * Which defaults apply (§5.5): `"development"` turns validation on,
+   * Which defaults apply: `"development"` turns validation on,
    * `"production"` off. Default: `"production"` when
    * `process.env.NODE_ENV === "production"` (read as a bundler replaces it;
    * where there is no `process`, `"development"`), else `"development"`.
    */
   mode?: "development" | "production";
   /**
-   * The built-in runtime schemas (§5.1): the generated module
+   * The built-in runtime schemas: the generated module
    * (`bun-client generate --zod`) or a browser-safe module of the server's
    * own, given as a function so they load on first use:
    * `() => import("./api.zod.gen")`. Default: none, so only BYO schemas run.
@@ -1001,7 +1000,7 @@ export interface ClientConfig<R = Record<string, RouteEntry>> {
   manifest?: RouteManifest<R>;
 }
 
-/** The client `createClient` returns (§6.1). */
+/** The client `createClient` returns. */
 export interface Client<R, F extends ClientFlags = Record<never, never>> {
   /** `GET` a path of the map. */
   get: Verb<R, "GET", F>;

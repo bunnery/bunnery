@@ -1,6 +1,6 @@
 /**
  * `@kingsleyweb/bun-client/graphql`: a typed GraphQL call over the client's
- * own request path (typed-client plan, `graphql.md` §3.1 (a2), PR-G1).
+ * own request path.
  *
  * ```ts
  * import { graphql } from "./graphql";                 // the app's gql.tada setup
@@ -227,7 +227,7 @@ interface Failed {
 }
 
 /**
- * What a call resolves to (`graphql.md` §3.1): a 2xx GraphQL response, its
+ * What a call resolves to: a 2xx GraphQL response, its
  * `data` typed by the document (complete when `errors` is absent), or a
  * failed status.
  *
@@ -242,7 +242,7 @@ export type GraphQLResult<R = unknown, G = false, H = false> =
 /* Options and the client                                               */
 /* ------------------------------------------------------------------ */
 
-/** Validation for one call (TC §5.6: GraphQL's is a BYO result schema only). */
+/** Validation for one call: GraphQL's is a BYO result schema only. */
 interface ResultValidation<S> {
   /**
    * A Standard Schema for the response's `data`, run on a 2xx response
@@ -250,7 +250,7 @@ interface ResultValidation<S> {
    * delivered as `data`, typed by its output. Default: none.
    */
   result?: S;
-  /** What a failure does, as a response's (TC §5.5). Default: the client's, `"warn"`. */
+  /** What a failure does, as a response's. Default: the client's, `"warn"`. */
   onFailure?: FailureMode;
 }
 
@@ -374,7 +374,7 @@ const CONFIG = Symbol.for("@kingsleyweb/bun-client");
 /** The symbol a GraphQL client keeps {@link GraphQLInternals} under, for `./query`. */
 const INTERNALS = Symbol.for("@kingsleyweb/bun-client/graphql");
 
-/** What a call asks for (GraphQL over HTTP §Accept). */
+/** What a call asks for (the GraphQL over HTTP specification's `Accept` rules). */
 const ACCEPT = "application/graphql-response+json, application/json;q=0.9";
 
 /** A name, after whitespace, commas and comments (the lexer's ignored tokens). */
@@ -531,7 +531,7 @@ type RuntimeRequest = (
 }>;
 
 /**
- * Creates a GraphQL client over an HTTP client (`graphql.md` §3.1).
+ * Creates a GraphQL client over an HTTP client.
  *
  * ```ts
  * const gh = createGraphQLClient({ client: api, url: "/graphql", print });

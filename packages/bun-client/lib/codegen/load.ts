@@ -1,9 +1,9 @@
 /**
- * Where the generator's documents come from (typed-client plan §3.2): a URL,
+ * Where the generator's documents come from: a URL,
  * files, or a module imported in process.
  *
  * - **A URL** serving one OpenAPI document (JSON or YAML), or the dev
- *   endpoint's `{ hash, openapi, asyncapi }` (plan §3.3, PR-M2's
+ *   endpoint's `{ hash, openapi, asyncapi }` (bun-common's
  *   `/__bun/types`). Nothing here depends on the endpoint's code: it reads
  *   what the URL answers.
  * - **Files**: an OpenAPI document, and optionally an AsyncAPI one, as JSON
@@ -65,7 +65,7 @@ export interface AsyncApiFileSource {
   readonly asyncapiFile: string;
 }
 
-/** The document options a module's router is documented with: the dev sync's example's (plan §8.3). */
+/** The document options a module's router is documented with: the dev sync's example's. */
 const MODULE_DOCUMENT_INFO = { title: "API", version: "1" } as const;
 
 /** What bun-common's documents entry provides, as far as the loader uses it. */

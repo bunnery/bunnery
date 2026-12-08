@@ -1,5 +1,5 @@
 /**
- * `@kingsleyweb/bun-client/zod` (typed-client plan §5.2, §10.1): the glue
+ * `@kingsleyweb/bun-client/zod`: the glue
  * between zod schemas and the client's built-in validation. The module
  * `bun-client generate --zod` writes calls {@link schemasFromZod}; so may a
  * hand-written module of the server's own zod schemas.

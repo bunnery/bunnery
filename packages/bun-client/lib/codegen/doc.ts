@@ -1,11 +1,11 @@
 /**
- * A small document printer for the generator's output (typed-client plan
- * §3.2, R10): the algorithm Prettier prints with (Wadler's, as Prettier's
- * `printDocToString` runs it), over the handful of commands the emitter
- * needs. The emitter builds its TypeScript as these documents, laid out the
- * way Prettier lays out the same constructs, so a generated file is already
- * formatted: `bun fmt` and Prettier leave it unchanged
- * (`__tests__/codegen/format.test.ts` proves it on every golden file).
+ * A small document printer for the generator's output: the algorithm Prettier
+ * prints with (Wadler's, as Prettier's `printDocToString` runs it), over the
+ * handful of commands the emitter needs. The emitter builds its TypeScript as
+ * these documents, laid out the way Prettier lays out the same constructs, so a
+ * generated file is already formatted: `bun fmt` and Prettier leave it
+ * unchanged (`__tests__/codegen/format.test.ts` proves it on every golden
+ * file).
  *
  * Nothing here knows TypeScript: `./print` and `./zod` do. Beside Prettier's
  * `group`, `indent`, `line` and `ifBreak` there are its `conditionalGroup`

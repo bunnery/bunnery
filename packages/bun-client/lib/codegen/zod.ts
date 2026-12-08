@@ -1,5 +1,5 @@
 /**
- * OpenAPI to runtime zod schemas (typed-client plan §5.2, PR-C4): the module
+ * OpenAPI to runtime zod schemas: the module
  * `bun-client generate --zod` writes beside the route map, which the client
  * loads lazily as its built-in schemas (`schemas: () => import(…)`).
  *
@@ -9,7 +9,7 @@
  *   which both flavours have; only the import and the annotation differ.
  * - **Loose objects** (`z.looseObject`), requests included: a client
  *   checking a response must not reject a field a newer server added, and
- *   the server is the authority on unknown keys (§5.2).
+ *   the server is the authority on unknown keys.
  * - **Components** are exported constants, annotated with zod's base type
  *   so recursion needs no inference, each written after the components it
  *   refers to. A schema refers to itself through `z.lazy(() => Name)`; a
@@ -33,7 +33,7 @@
  *   numeric status: a JSON body's schema, an NDJSON stream's line schema,
  *   `z.string()` for a text one, `null` for none; and an event stream's
  *   `events` (`x-sse-events`): each event's data schema by name, `null` for
- *   one that carries none (`sse.md` §3.3), and under `x-sse-data: "text"`
+ *   one that carries none, and under `x-sse-data: "text"`
  *   checked as text, as a header is (below). A part, or a status, with
  *   nothing to check (a raw body, an event stream's status, a binary
  *   download, a raw stream) is left out. `responseHeaders` by numeric

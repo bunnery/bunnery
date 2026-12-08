@@ -1,6 +1,6 @@
 /**
- * `@kingsleyweb/bun-client/persist`: the query cache kept in IndexedDB
- * (typed-client plan §6.4, PR-C8). {@link idbPersister} is a persister for
+ * `@kingsleyweb/bun-client/persist`: the query cache kept in IndexedDB.
+ * {@link idbPersister} is a persister for
  * query-core's own `persistQueryClient` (`@tanstack/query-persist-client-core`),
  * written against the platform's IndexedDB API, with no IndexedDB library:
  *

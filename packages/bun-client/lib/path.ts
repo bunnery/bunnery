@@ -216,7 +216,7 @@ export interface PathParamInfo {
 }
 
 /**
- * The params a path literal declares, in order: what the generator (PR-C2)
+ * The params a path literal declares, in order: what the generator
  * types a route's `params` from, read by the same tokenizer that writes the
  * URL, so the two cannot disagree.
  */

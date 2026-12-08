@@ -1,11 +1,10 @@
 /**
- * Finding a running dev server through its token file (typed-client plan
- * §3.3): bun-common's `devTypes()` writes `{ url, ws, token, pid }`, mode
- * `0600`, to `node_modules/.cache/bun-types/<port>.json` (relative to the
- * server's working directory) once it listens, and removes it on close and
- * at exit. `bun-client watch` reads it to find the server and its bearer
- * token, and `bun-client generate --url` reads it to authorize a request to
- * a dev endpoint.
+ * Finding a running dev server through its token file: bun-common's
+ * `devTypes()` writes `{ url, ws, token, pid }`, mode `0600`, to
+ * `node_modules/.cache/bun-types/<port>.json` (relative to the server's working
+ * directory) once it listens, and removes it on close and at exit. `bun-client
+ * watch` reads it to find the server and its bearer token, and `bun-client
+ * generate --url` reads it to authorize a request to a dev endpoint.
  *
  * Reading is split from deciding: {@link readDevServers} and
  * {@link tokenDirectory} touch the file system; {@link parseTokenFile},

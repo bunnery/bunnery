@@ -1,6 +1,5 @@
 /**
- * `@kingsleyweb/bun-client`: a typed HTTP client for the bun-node servers
- * (typed-client plan, `docs/plans/typed-client/`, PR-C1, PR-C4).
+ * `@kingsleyweb/bun-client`: a typed HTTP client for the bun-node servers.
  *
  * Browser-safe: this entry imports nothing at run time but its checks
  * module, loaded with `import()` only when a call validates (that module

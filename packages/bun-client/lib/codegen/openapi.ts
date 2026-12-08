@@ -1,6 +1,6 @@
 /**
- * OpenAPI 3.1 to the client's route map (typed-client plan §3.0, §3.2, §4,
- * PR-C2): {@link generateRoutes} writes a TypeScript module holding
+ * OpenAPI 3.1 to the client's route map: {@link generateRoutes} writes a
+ * TypeScript module holding
  *
  * - every `components.schemas` entry as a named type (an `interface` for an
  *   object, a `type` otherwise), so a `$ref` reads as `User` and a
@@ -14,12 +14,12 @@
  *   tag templates for the query layer, `./query`), checked against `Routes`
  *   by `RouteManifest<Routes>`.
  *
- * Each entry is the wire side (plan §4.1): `params`, `query`, `headers` and
+ * Each entry is the wire side: `params`, `query`, `headers` and
  * `body` are what a sender writes, `responses` what arrives, which the
  * client reads through `Jsonify`. `x-bun-errors` narrows the `code` of every
- * declared error body (§4.3); `x-bun-cache` becomes `cache`; a response
+ * declared error body; `x-bun-cache` becomes `cache`; a response
  * declaring `x-sse-events` (or served as `text/event-stream`) marks the entry
- * `stream: "sse"` with its `events` by name (`sse.md` S-D1); under
+ * `stream: "sse"` with its `events` by name; under
  * `x-sse-data: "text"` each event's data is the text as it arrives (its
  * schema's type when that describes strings, `string` otherwise), and the
  * manifest's `sseData: "text"` tells `sse()` to deliver it undecoded.
@@ -83,9 +83,9 @@ export interface CodegenWarning {
 export interface GenerateRoutesOptions {
   /**
    * The server's AsyncAPI document, when it has one: covered by the header's
-   * hash (so it equals the dev endpoint's, plan §3.3), and its WebSocket
+   * hash (so it equals the dev endpoint's), and its WebSocket
    * channels written as `Channels` (their types, the `channel()` client's,
-   * `websocket.md` §3) and `channels` (each one's descriptor), with
+   * by the server's names) and `channels` (each one's descriptor), with
    * `channelSchemas` in the zod module. Default: none.
    */
   readonly asyncapi?: object;
@@ -102,7 +102,7 @@ export interface GenerateRoutesOptions {
    */
   readonly clientModule?: string;
   /**
-   * Also write the runtime zod module (plan §5.2, PR-C4), returned as the
+   * Also write the runtime zod module, returned as the
    * result's `zod`: the built-in schemas the client validates with. Default:
    * none.
    */
@@ -1013,7 +1013,7 @@ const BLOB: TsType = { kind: "ref", name: "Blob" };
 
 /**
  * `requestBody` (or its `$ref`) as the types a call's `body` and `files`
- * take (`other-transports.md` §3): a JSON body's schema; a multipart body's
+ * take: a JSON body's schema; a multipart body's
  * fields (its files taken out into `files`, `Blob` or `Blob[]` each) or a
  * `FormData`; an urlencoded body's fields or a `URLSearchParams` (a
  * pre-built body passes through, unchecked); anything else a raw body. The manifest's
@@ -1229,7 +1229,7 @@ function buildResponses(
 }
 
 /**
- * The headers each numeric status declares (§5.6), as the entry's
+ * The headers each numeric status declares, as the entry's
  * `responseHeaders`: by lower-case name, optional unless `required`, a
  * value typed by its schema when the schema describes strings and `string`
  * otherwise (a header arrives as a string; `./headers`). `undefined` when
@@ -1429,7 +1429,7 @@ function codeProperty(
 }
 
 /**
- * The error body with its `code` narrowed to the route's codes (plan §4.3):
+ * The error body with its `code` narrowed to the route's codes:
  * an inline object gets the union as its `code`'s type; a named one becomes
  * `Omit<Name, "code"> & { code: … }`; a `oneOf`/`anyOf` is narrowed member
  * by member. `undefined` when nothing has a `code` property.
@@ -1495,8 +1495,8 @@ function objectOf(members: readonly TsMember[]): TsType {
 }
 
 /**
- * The route module's `Channels` map and `channels` descriptors
- * (`websocket.md` §3.1): each channel's entry in the server's names
+ * The route module's `Channels` map and `channels` descriptors:
+ * each channel's entry in the server's names
  * (`params`, `query` when declared, `receives`, `sends`, `replies`), each
  * message's data its JSON Schema's type (`undefined` for none), and each
  * descriptor's runtime facts (`path`, `idField` when not `"id"`, `replies`,

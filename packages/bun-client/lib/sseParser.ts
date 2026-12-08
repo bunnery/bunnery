@@ -1,8 +1,7 @@
 /**
- * The event-stream parser `sse()` reads with (typed-client plan, `sse.md`
- * §3.1): the HTML standard's "interpreting an event stream" rules, written
- * for the browser (no `EventSource`: it sends no custom headers, and Bun has
- * none, S-D2).
+ * The event-stream parser `sse()` reads with: the HTML standard's "interpreting
+ * an event stream" rules, written for the browser (no `EventSource`: it sends
+ * no custom headers, and Bun has none, S-D2).
  *
  * - Lines end in CRLF, LF or CR, also across chunk boundaries (a CR ending
  *   one chunk and an LF opening the next are one line end).

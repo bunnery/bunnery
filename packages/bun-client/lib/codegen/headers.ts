@@ -1,5 +1,5 @@
 /**
- * Headers as the generator reads them (typed-client plan §5.6): the headers a
+ * Headers as the generator reads them: the headers a
  * response declares (`responses.<status>.headers`), and which header schemas
  * a header's value can satisfy as it is, a string.
  *

@@ -2,7 +2,7 @@
  * The query serialiser: the inverse of bun-common's parser, picoquery with
  * `nesting: true`, `nestingSyntax: "js"`, `arrayRepeat: true` and
  * `arrayRepeatSyntax: "repeat"` (`DEFAULT_PARSE_QUERY_OPTS`,
- * `bun-common/lib/BunRequest.ts`; typed-client plan §6.1).
+ * `bun-common/lib/BunRequest.ts`).
  *
  * - An object nests with dots: `{ a: { b: 1 } }` → `a.b=1`.
  * - An array of two or more scalars repeats its key: `{ t: ["x", "y"] }` →

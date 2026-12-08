@@ -1,10 +1,9 @@
 /**
  * `Jsonify<T>`: the type `JSON.parse(JSON.stringify(value))` produces for a
- * `T`, which is what a response body is once it has crossed the wire
- * (typed-client plan §4.1, D5).
+ * `T`, which is what a response body is once it has crossed the wire.
  *
  * A copy of bun-common's `Jsonify` (`bun-common/lib/utils/native.ts`), not an
- * import: the client must not pull bun-common into a frontend (plan D17).
+ * import: the client must not pull bun-common into a frontend.
  * `__tests__/jsonify.type-test.ts` asserts the two agree over a corpus, so
  * a change to one that the other lacks fails the check.
  */

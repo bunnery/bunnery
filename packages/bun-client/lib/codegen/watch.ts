@@ -1,5 +1,5 @@
 /**
- * `bun-client watch` (typed-client plan §3.3, PR-C3): keeps generated files
+ * `bun-client watch`: keeps generated files
  * in step with a running dev server's documents.
  *
  * 1. It finds the server through its token file (`./devServer`), re-read on
@@ -61,7 +61,7 @@ export interface WatchTarget {
   /** The file as the user named it, for messages. */
   readonly display: string;
   /**
-   * The zod module to keep generated beside it (`--zod`, plan §5.2), with
+   * The zod module to keep generated beside it (`--zod`), with
    * its name as the user gave it. Default: none.
    */
   readonly zod?: ZodTarget & {
@@ -95,7 +95,7 @@ export interface WatchOptions {
   readonly stdout: (text: string) => void;
   /** Receives refusals, failures and warnings. */
   readonly stderr: (text: string) => void;
-  /** The reconnection backoff: the first delay and the cap, in milliseconds. Default: `{ initialMs: 50, maxMs: 2000 }` (plan §3.3). */
+  /** The reconnection backoff: the first delay and the cap, in milliseconds. Default: `{ initialMs: 50, maxMs: 2000 }`. */
   readonly backoff?: {
     /** The first delay. Default: `50`. */
     readonly initialMs: number;

@@ -1,6 +1,6 @@
 /**
- * `@kingsleyweb/bun-client/query`: the data layer on `@tanstack/query-core`
- * (typed-client plan §6.3, §6.4, §7.2, PR-C5). What it adds over query-core,
+ * `@kingsleyweb/bun-client/query`: the data layer on `@tanstack/query-core`.
+ * What it adds over query-core,
  * and nothing more:
  *
  * - **Keys**: `[routeKey, { params, query }]`, so `invalidateQueries({
@@ -29,15 +29,15 @@
  *   query, typed from it.
  * - {@link observe}: a framework-free `subscribe`/`getSnapshot` store over a
  *   `QueryObserver` (or an `InfiniteQueryObserver`), whose snapshot keeps
- *   its identity until something in it changes (§6.3).
+ *   its identity until something in it changes.
  *
  * Everything else (dedupe, stale-while-revalidate, focus and online
  * refetches, intervals, gc, the query's own retries) is query-core's, set on
  * the `QueryClient` or spread over what the factories return.
  *
- * `@tanstack/query-core` is an optional peer (Q3): only this entry imports
+ * `@tanstack/query-core` is an optional peer: only this entry imports
  * it, and the core client (`.`) imports nothing of this module.
- * {@link live} (PR-W4) keeps the observed queries fresh over bun-common's
+ * {@link live} keeps the observed queries fresh over bun-common's
  * live channel, through {@link tagsOfQuery}; its implementation
  * (`./live`) loads lazily.
  */
@@ -102,7 +102,7 @@ type ErrorOf<E> = HttpError<E> | ClientError;
  *
  * @typeParam V The call's `validate.response`, as `q.query()` and
  *   `q.infinite()` capture it: a BYO schema set there for a 2xx status
- *   types the query's data as the schema's output (§5.4), as on the HTTP
+ *   types the query's data as the schema's output, as on the HTTP
  *   client. Default: any, typing nothing.
  */
 export type QueryCallOptions<
@@ -114,7 +114,7 @@ export type QueryCallOptions<
      * Validation for this call, merged per key over the route's and the
      * client's; `false` turns it all off. A BYO schema set for a success
      * status (`response: { 200: { custom } }`) types the data as its output,
-     * which is what the client delivers when the check passes (§5.4; a
+     * which is what the client delivers when the check passes (a
      * failed check under `"warn"` delivers the body as it arrived, so
      * `onFailure: { response: "throw" }` is the safe pairing). The query's
      * key does not hold it: two queries of one route and params share one
@@ -175,7 +175,7 @@ type PageFunction<TData, TPage> = (
 ) => TPage | undefined | null;
 
 /**
- * The third argument of `q.infinite()` (§6.4): which query field carries the
+ * The third argument of `q.infinite()`: which query field carries the
  * page, and how to find the next one.
  *
  * @typeParam TData A page's data: the route's success body.
@@ -232,7 +232,7 @@ type OptimisticWriters<R, V> = {
  * @typeParam R The route map.
  * @typeParam V The mutation's variables.
  * @typeParam S Its `validate.response`, captured so a BYO schema set for a
- *   success status types the mutation's data (§5.4). Default: any, typing
+ *   success status types the mutation's data. Default: any, typing
  *   nothing.
  */
 export interface MutationConfig<
@@ -241,8 +241,8 @@ export interface MutationConfig<
   S extends ValidationConfig["response"] = ValidationConfig["response"],
 > {
   /**
-   * Writes to the cache before the request is sent, put back if it fails
-   * (§6.4): per GET route key, a function from a cached query's data and the
+   * Writes to the cache before the request is sent, put back if it fails:
+   * per GET route key, a function from a cached query's data and the
    * mutation's variables to the new data (`undefined` leaves that query as
    * it is). It is applied to each cached query of that route whose params
    * agree with the mutation's on every name both have, so a `PATCH
@@ -256,7 +256,7 @@ export interface MutationConfig<
    * Validation for every call of the mutation, as a call's `validate`
    * (merged per key over the route's and the client's). A BYO schema set
    * for a success status (`response: { 201: { custom } }`) types the
-   * mutation's data as the schema's output (§5.4). Variables that carry
+   * mutation's data as the schema's output. Variables that carry
    * their own `validate` use it instead of this one. Default: the route's.
    */
   validate?: false | (ValidationConfig & { response?: S });
@@ -330,7 +330,7 @@ export interface QueriesOptions<R> {
   manifest?: RouteManifest<R>;
 }
 
-/** The factories {@link queries} returns over a client (§6.4). */
+/** The factories {@link queries} returns over a client. */
 export interface Queries<R> {
   /**
    * A key for route `key` (`[key, { params, query }]`), for `getQueryData`,
@@ -349,7 +349,7 @@ export interface Queries<R> {
   /**
    * Query options for a GET route, by path: `q.query("/users/:id", { params:
    * { id } })`. A BYO schema in the options' `validate.response` for a
-   * success status types the data as its output (§5.4).
+   * success status types the data as its output.
    */
   query: <
     P extends PathsOf<R, "GET">,
@@ -363,7 +363,7 @@ export interface Queries<R> {
     `GET ${P}`
   >;
   /**
-   * Infinite query options for a GET route (§6.4), the page in one of its
+   * Infinite query options for a GET route, the page in one of its
    * query's fields: `q.infinite("/users", { query: { q } }, { pageParam:
    * "page", next: (last) => last.next })`. That field may be left out of
    * the options' query.
@@ -389,7 +389,7 @@ export interface Queries<R> {
   /**
    * Mutation options for any route, by key: `q.mutation("POST /users", {
    * optimistic })`. A BYO schema in the config's `validate.response` for a
-   * success status types the data as its output (§5.4).
+   * success status types the data as its output.
    */
   mutation: <
     K extends keyof R & string,
@@ -404,7 +404,7 @@ export interface Queries<R> {
     K
   >;
   /**
-   * Query options for a GraphQL query (`graphql.md` §3.1), over a client
+   * Query options for a GraphQL query, over a client
    * from `./graphql`'s `createGraphQLClient`: `q.graphql(gh, UserQuery, {
    * id })`. The key is `[url, operationName, variables]` (an anonymous
    * operation's text in place of its name); the query function resolves
@@ -604,7 +604,7 @@ export function tagsOfQuery(client: QueryClient, query: Query): string[] {
 }
 
 /**
- * Invalidates every query carrying one of `tags` (§6.4): a tag its route
+ * Invalidates every query carrying one of `tags`: a tag its route
  * declares (`meta.tags`) or one its last response sent in `Cache-Tag` or
  * `Surrogate-Key`. bun-cache's verb, for the client cache. Matching is
  * exact and case sensitive. Resolves when the refetches it started settle,
@@ -667,7 +667,7 @@ let liveModule: Promise<typeof import("./live")> | undefined;
 
 /**
  * Keeps `queryClient`'s observed queries fresh over bun-common's live
- * channel (`websocket.md` §9; `liveInvalidation()` on the server): it
+ * channel (`liveInvalidation()` on the server): it
  * subscribes to the tags of every query with an observer ({@link
  * tagsOfQuery}: the route's declared tags and its responses' `Cache-Tag` /
  * `Surrogate-Key`), refcounted, and invalidates the queries under a tag
@@ -792,7 +792,7 @@ function asRecord(value: unknown): Readonly<Record<string, unknown>> {
 }
 
 /**
- * Typed query, infinite query and mutation options over a client (§6.4).
+ * Typed query, infinite query and mutation options over a client.
  *
  * ```ts
  * import { QueryClient } from "@tanstack/query-core";
@@ -1168,7 +1168,7 @@ export function queries<R extends RouteMap<R>, F extends ClientFlags>(
 /* observe()                                                            */
 /* ------------------------------------------------------------------ */
 
-/** What {@link observe} reports of a query (§6.3). */
+/** What {@link observe} reports of a query. */
 export interface QuerySnapshot<TData, TError> {
   /** `"pending"` (no data yet), `"success"` or `"error"`. */
   readonly status: "pending" | "success" | "error";
@@ -1200,7 +1200,7 @@ export interface InfiniteQuerySnapshot<TData, TError> extends QuerySnapshot<
 }
 
 /**
- * A query as an external store (§6.3): what a binding subscribes to
+ * A query as an external store: what a binding subscribes to
  * (`useSyncExternalStore(o.subscribe, o.getSnapshot)`) and what a vanilla
  * app uses directly.
  */
@@ -1248,7 +1248,7 @@ type AnyInfiniteOptions<TData, TError, TPage, TKey extends QueryKey> = {
   TPage
 >;
 
-/** The snapshot of an observer's result, by the fields §6.3 names. */
+/** The snapshot of an observer's result: the fields a hook reads. */
 function snapshotOf(
   result: QueryObserverResult<unknown, unknown>,
   infinite: boolean,
@@ -1282,7 +1282,7 @@ function sameSnapshot(
 }
 
 /**
- * Observes a query without a framework (§6.3): a `subscribe`/`getSnapshot`
+ * Observes a query without a framework: a `subscribe`/`getSnapshot`
  * store over query-core's `QueryObserver`, or its `InfiniteQueryObserver`
  * for infinite options (`q.infinite()`'s, or any with `getNextPageParam`).
  *

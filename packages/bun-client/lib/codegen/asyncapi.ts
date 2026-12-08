@@ -1,14 +1,13 @@
 /**
- * AsyncAPI 3.0 to the client's channels (typed-client plan, `websocket.md`
- * §3, PR-W2): {@link readChannels} reads every WebSocket channel of a
- * document — bun-common's `generateAsyncApi`, or any AsyncAPI 3.0 server's —
- * into one {@link ParsedChannel} each, which `./openapi` writes as the route
- * module's `Channels` map and `channels` descriptors, and `./zod` as the zod
- * module's `channelSchemas`.
+ * AsyncAPI 3.0 to the client's channels: {@link readChannels} reads every
+ * WebSocket channel of a document — bun-common's `generateAsyncApi`, or any
+ * AsyncAPI 3.0 server's — into one {@link ParsedChannel} each, which
+ * `./openapi` writes as the route module's `Channels` map and `channels`
+ * descriptors, and `./zod` as the zod module's `channelSchemas`.
  *
  * - **The key** is the channel's address as a route path (`/rooms/{room}` →
  *   `/rooms/:room`, the OpenAPI rule).
- * - **The sides keep the server's names** (`websocket.md` §3.3): a `receive`
+ * - **The sides keep the server's names**: a `receive`
  *   operation's messages are what the server `receives` (the client sends
  *   them), a `send` operation's what it `sends`.
  * - **A message** is read off bun-common's envelope (`{ type: { const },

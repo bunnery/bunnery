@@ -1,10 +1,10 @@
 /**
- * A channel's checks (typed-client plan, `websocket.md` §5, PR-W2): what the
+ * A channel's checks: what the
  * client sends through the contract's **sender** over its `inbound` side
  * (the server's receives), what arrives through its **receiver** over
- * `outbound` (the server's sends), the very guards `defineChannel` runs
- * (D20); then a BYO schema per message type, on the same policy as HTTP
- * (TC §5.6): built-in first, BYO after on the built-in's output (or the raw
+ * `outbound` (the server's sends), the very guards `defineChannel` runs;
+ * then a BYO schema per message type, on the same policy as HTTP:
+ * built-in first, BYO after on the built-in's output (or the raw
  * data when it failed), `replace` dropping the built-in, a passing BYO
  * schema's output being what is sent or delivered.
  *

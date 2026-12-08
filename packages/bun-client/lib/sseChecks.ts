@@ -1,5 +1,5 @@
 /**
- * An event stream's checks (typed-client plan, `sse.md` §3.3, PR-S1): each
+ * An event stream's checks: each
  * event by the server's rules (`bun-common/lib/responseValidation.ts`),
  * then a BYO schema on the whole event.
  *
@@ -13,7 +13,7 @@ import type { RouteSchemas } from "./types";
 import type { Checked, PartPlan } from "./validation";
 import { builtinIssues, customIssues, validateStandard } from "./validation";
 
-/** One event of an event stream, as `sse()` delivers it (`sse.md` §3.1). */
+/** One event of an event stream, as `sse()` delivers it. */
 export interface StreamEvent {
   /** The event's name. */
   readonly event: string;
@@ -37,7 +37,7 @@ function eventIssue(name: string, message: string): ValidationErrorIssue {
 }
 
 /**
- * A route's events for status `status` (`sse.md` §3.3): its `events`, else
+ * A route's events for status `status`: its `events`, else
  * a bun-common `sse({ … })` declaration as the status's response (a
  * server's own schema module may hold one).
  */
@@ -55,7 +55,7 @@ function eventsOf(route: RouteSchemas, status: number): RouteSchemas["events"] {
 }
 
 /**
- * Checks one event of an event stream (`sse.md` §3.3) by the server's rules
+ * Checks one event of an event stream by the server's rules
  * (`bun-common/lib/responseValidation.ts`): an undeclared name, data on an
  * event declared to carry none, data that is not JSON, then the event's
  * schema on its data; then the BYO schema, on the whole event (`{ event,
