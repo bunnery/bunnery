@@ -75,7 +75,10 @@ the tarball with npm.
      the GitHub release's notes.
 5. `bun install` at the root: it rewrites only `bun.lock`'s workspace
    section. Then `bun install --frozen-lockfile` must pass at the root and
-   in `templates/compute-provider`. The template's frozen install fails
+   in `templates/compute-provider`, and `bun run test:scripts` must pass:
+   a frozen install passes a lock whose workspace versions and ranges are
+   stale (Bun's documented behaviour), and `scripts/__tests__/lockRanges.test.ts`
+   is what fails it. The template's frozen install fails
    until its own `bun.lock` names the new ranges: edit its two
    `@kingsleyweb/bun-jobs` ranges there by hand, to match step 2 (a plain
    install there fails, see `CLAUDE.md`'s template section). The lock
