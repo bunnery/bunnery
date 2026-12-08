@@ -82,10 +82,17 @@ export function createDriver(
         autoReconnect: config.autoReconnect,
         metrics: config.metrics,
       });
-    default:
-      throw new ConfigError("Unrecognised driver config", {
-        config,
-      });
+    default: {
+      // Only the type: the rest of a config is its url or connection, which
+      // can hold a password, and an error's context reaches logs.
+      const type: unknown = (config as { type?: unknown }).type;
+      throw new ConfigError(
+        typeof type === "string"
+          ? `Unrecognised driver config type ${JSON.stringify(type.slice(0, 64))}`
+          : "Unrecognised driver config: it has no type",
+        { type: typeof type === "string" ? type.slice(0, 64) : typeof type },
+      );
+    }
   }
 }
 

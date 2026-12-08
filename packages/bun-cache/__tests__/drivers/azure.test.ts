@@ -268,6 +268,51 @@ describe("azureBlobDriver options", () => {
     expect(() => parseConnectionString("AccountName")).toThrow("name=value");
   });
 
+  test("a refused connection string or endpoint never repeats a key or a signature (#1048)", () => {
+    const key = "c2VjcmV0LWFjY291bnQta2V5";
+    /** The message of what `run` throws. */
+    const message = (run: () => unknown): string => {
+      try {
+        run();
+      } catch (error) {
+        return `${(error as Error).message}\n${Bun.inspect(error)}`;
+      }
+      throw new Error("expected a throw");
+    };
+
+    // A key pasted without its name: the part is not quoted, only counted.
+    const stray = message(() =>
+      parseConnectionString(`AccountName=acct;${key};BlobEndpoint=https://h`),
+    );
+    expect(stray).toContain("part 2 is not name=value");
+    expect(stray).not.toContain(key);
+    // A setting's bare name is still quoted, as it helps and is no secret.
+    expect(message(() => parseConnectionString("AccountName"))).toContain(
+      'part 1 is not name=value: "AccountName"',
+    );
+
+    // A connection string pasted as the endpoint holds the account key.
+    const endpoint = message(() =>
+      resolveAzureTarget({
+        connection: {
+          accountName: "acct",
+          accountKey: key,
+          container: "c",
+          endpoint: `DefaultEndpointsProtocol=https;AccountName=acct;AccountKey=${key}`,
+        },
+      }),
+    );
+    expect(endpoint).toContain("endpoint must be http(s)://host[:port][/path]");
+    expect(endpoint).not.toContain(key);
+
+    // The negative control: the checks see a message that does repeat it.
+    expect(
+      message(() => {
+        throw new TypeError(`azureBlobDriver: got ${JSON.stringify(key)}`);
+      }),
+    ).toContain(key);
+  });
+
   test("the URL wins over the fields, which win over the connection string; what is missing is named", () => {
     const target = resolveAzureTarget({
       url: "azure://u:dXJs@h.example/from-url",

@@ -365,14 +365,22 @@ export function parseAzureUrl(url: string): AzureBlobConnection {
  */
 export function parseConnectionString(text: string): AzureBlobConnection {
   const fields = new Map<string, string>();
-  for (const part of text.split(";")) {
+  for (const [index, part] of text.split(";").entries()) {
     const at = part.indexOf("=");
     if (part.trim() === "") {
       continue;
     }
     if (at <= 0) {
+      // The part is quoted only when it reads as a setting's name: a part
+      // with no "=" may be a stray key or signature, which must not reach a
+      // log.
+      const shown = part.trim();
       throw new TypeError(
-        `azureBlobDriver: the connection string has a part with no name=value: ${JSON.stringify(part.split("=")[0])}`,
+        `azureBlobDriver: the connection string's part ${index + 1} is not name=value${
+          at === -1 && /^[a-z]{1,40}$/i.test(shown)
+            ? `: ${JSON.stringify(shown)}`
+            : ""
+        }`,
       );
     }
     fields.set(
@@ -483,8 +491,10 @@ export function resolveAzureTarget(
     merged.endpoint ?? `https://${merged.accountName}.blob.core.windows.net`
   ).replace(/\/+$/, "");
   if (!/^https?:\/\/[^/]/.test(endpoint)) {
+    // Never the value itself: a connection string pasted here holds the
+    // account key.
     throw new TypeError(
-      `azureBlobDriver: endpoint must be http(s)://host[:port][/path]; got ${JSON.stringify(endpoint)}`,
+      "azureBlobDriver: endpoint must be http(s)://host[:port][/path]",
     );
   }
   return { endpoint, container: merged.container, auth };
