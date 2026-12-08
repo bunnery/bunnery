@@ -1,0 +1,187 @@
+---
+title: Keep a typed client in step with your Bun API
+navTitle: Generate the types
+description: Regenerate bun-client's route map when your Bun API changes, catch a forgotten one in CI with --check, and keep it current while you work with bun-client watch.
+---
+
+The typed client is only as right as its route map, `api.gen.ts`. When someone adds a field to the server and forgets to regenerate the map, the client's types describe yesterday's API. This page shows the three ways to keep them together: regenerate by hand, let CI refuse a stale map, and let a watcher rewrite it while you work.
+
+## When you need it
+
+- **Every time a route, a body or an answer changes on the server.**
+- **In CI**, so a change that forgets the map fails before it is merged.
+
+## Regenerate after a change
+
+This page starts from the project of [Call your Bun API with a typed client](/client/quick-start/). Make it again in a new folder, with its `app.ts`:
+
+```sh title="Terminal"
+mkdir todo-types
+cd todo-types
+bun init -y
+bun add @kingsleyweb/bun-common @kingsleyweb/bun-client zod
+```
+
+```ts title="app.ts" from="examples/docs/client/generate/app.ts"
+import { BunHttpAdapter, validate } from "@kingsleyweb/bun-common";
+import { z } from "zod";
+
+const NewTodo = z.object({ title: z.string().min(1) });
+const Todo = z.object({ id: z.number(), title: z.string() });
+const NotFound = z.object({ error: z.string() });
+
+const todos: z.infer<typeof Todo>[] = [{ id: 1, title: "Buy bread" }];
+
+export const app = new BunHttpAdapter();
+
+app.get(
+  "/todos/:id",
+  validate(
+    { params: z.object({ id: z.coerce.number() }) },
+    { responses: { 200: Todo, 404: NotFound } },
+  ),
+  (req, res) => {
+    const todo = todos.find((one) => one.id === req.params.id);
+    if (!todo) {
+      res.status(404).json({ error: "No such to-do" });
+      return;
+    }
+    res.json(todo);
+  },
+);
+
+app.post(
+  "/todos",
+  validate({ body: NewTodo }, { responses: { 201: Todo } }),
+  (req, res) => {
+    const todo = { id: todos.length + 1, title: req.body.title };
+    todos.push(todo);
+    res.status(201).json(todo);
+  },
+);
+```
+
+```sh title="Terminal"
+bunx bun-client generate --module ./app.ts --export app --out api.gen.ts
+```
+
+```text title="You should see"
+bun-client generate: wrote api.gen.ts (typesHash a5075fbc9f67d8a5)
+```
+
+Now the server changes: each to-do gets a `done` field. Replace `app.ts` with this version:
+
+```ts title="app.ts" from="examples/docs/client/generate/app-done.ts"
+import { BunHttpAdapter, validate } from "@kingsleyweb/bun-common";
+import { z } from "zod";
+
+const NewTodo = z.object({ title: z.string().min(1) });
+const Todo = z.object({
+  id: z.number(),
+  title: z.string(),
+  done: z.boolean(),
+});
+const NotFound = z.object({ error: z.string() });
+
+const todos: z.infer<typeof Todo>[] = [
+  { id: 1, title: "Buy bread", done: false },
+];
+
+export const app = new BunHttpAdapter();
+
+app.get(
+  "/todos/:id",
+  validate(
+    { params: z.object({ id: z.coerce.number() }) },
+    { responses: { 200: Todo, 404: NotFound } },
+  ),
+  (req, res) => {
+    const todo = todos.find((one) => one.id === req.params.id);
+    if (!todo) {
+      res.status(404).json({ error: "No such to-do" });
+      return;
+    }
+    res.json(todo);
+  },
+);
+
+app.post(
+  "/todos",
+  validate({ body: NewTodo }, { responses: { 201: Todo } }),
+  (req, res) => {
+    const todo = {
+      id: todos.length + 1,
+      title: req.body.title,
+      done: false,
+    };
+    todos.push(todo);
+    res.status(201).json(todo);
+  },
+);
+```
+
+Ask whether the map is still current, with `--check`. It writes nothing:
+
+```sh title="Terminal"
+bunx bun-client generate --module ./app.ts --export app --out api.gen.ts --check
+```
+
+```text title="You should see"
+bun-client generate: api.gen.ts is stale (it records typesHash a5075fbc9f67d8a5, the documents hash da5018a6d659507b); run the same command without --check
+```
+
+The fingerprint in the file no longer matches the server's, so `--check` says the map is stale, and exits with status `1`. Run the command without `--check` to rewrite it:
+
+```sh title="Terminal"
+bunx bun-client generate --module ./app.ts --export app --out api.gen.ts
+```
+
+```text title="You should see"
+bun-client generate: wrote api.gen.ts (typesHash da5018a6d659507b)
+```
+
+`api.gen.ts` now has `done: boolean` in every to-do, and your editor shows it on `found.data.done`.
+
+## Refuse a stale map in CI
+
+Put the `--check` command in a script of your `package.json`:
+
+```json
+{
+  "scripts": {
+    "check:client": "bun-client generate --module ./app.ts --export app --out api.gen.ts --check"
+  }
+}
+```
+
+and run `bun run check:client` in your CI. It exits `1` when someone changed the server and forgot the map, so the change fails before it is merged.
+
+## Regenerate while you work
+
+While you work on the server, a watcher can rewrite the map each time a route changes, so you never run the command yourself. The server serves its documents to the watcher through bun-common's `devTypes()`, only in development. Create `dev-server.ts`:
+
+```ts title="dev-server.ts" from="examples/docs/client/generate/dev-server.ts"
+import { devTypes } from "@kingsleyweb/bun-common/lib/docs";
+import { app } from "./app";
+
+// Serves the API's documents to the watcher, in development only.
+app.use(devTypes(app, { enabled: Bun.env.NODE_ENV !== "production" }));
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+Start it with `bun --watch dev-server.ts`, which restarts the server when you save a file. Then, in a second terminal, leave the watcher running: `bunx bun-client watch --out api.gen.ts`.
+
+It finds the running server by itself, writes the map, and writes it again whenever a route changes, with one line each time, such as `bun-client watch: wrote api.gen.ts (typesHash …, 16 ms)`. Stop it with Ctrl-C.
+
+## Other ways to read the API
+
+`--module` imports your app. Two other sources need no import:
+
+- **`--url <address>`** reads the OpenAPI document a running server serves, such as the `/docs/openapi.json` of [Generate OpenAPI docs for a Bun API](/common/api-docs/).
+- **`--openapi ./openapi.json`** reads a document from a file, for an API that is not yours.
+
+## Next
+
+[Handle errors from a typed Bun API client](/client/results-and-errors/) shows every answer a call can give, and what to do with each.

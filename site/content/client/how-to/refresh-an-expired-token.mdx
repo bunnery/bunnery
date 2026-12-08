@@ -1,0 +1,156 @@
+---
+title: Refresh an expired token once with bun-client
+navTitle: Refresh an expired token
+description: When a sign-in token expires, let bun-client get a new one once and send the failed calls again, even when several calls fail together.
+---
+
+Many APIs sign people in with a token that expires after a while, plus a way to get a new one. When it expires, every call answers `401 Unauthorized`. A page that loads three things at once then gets three `401`s together, and naive code asks for three new tokens. bun-client asks once, waits, and sends each failed call again with the new token. In this recipe three calls share one refresh.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir token-refresh
+cd token-refresh
+bun init -y
+bun add @kingsleyweb/bun-common @kingsleyweb/bun-client zod
+```
+
+## 2. The server
+
+Create `app.ts`. Its tokens are `token-1`, `token-2` and so on, and only the latest one works. `POST /refresh` hands out the next, and `GET /refreshes` says how many it handed out:
+
+```ts title="app.ts" from="examples/docs/client/how-to/refresh-an-expired-token/app.ts"
+import { BunHttpAdapter, validate } from "@kingsleyweb/bun-common";
+import { z } from "zod";
+
+const Profile = z.object({ name: z.string() });
+const Denied = z.object({ error: z.string() });
+const Token = z.object({ token: z.string() });
+
+let current = "token-1";
+let refreshes = 0;
+
+export const app = new BunHttpAdapter();
+
+// Every token but the latest has expired.
+app.get(
+  "/me",
+  validate({}, { responses: { 200: Profile, 401: Denied } }),
+  (req, res) => {
+    if (req.get("authorization") !== `Bearer ${current}`) {
+      res.status(401).json({ error: "Expired token" });
+      return;
+    }
+    res.json({ name: "Ada" });
+  },
+);
+
+app.post(
+  "/refresh",
+  validate({}, { responses: { 200: Token } }),
+  (req, res) => {
+    refreshes += 1;
+    current = `token-${refreshes + 1}`;
+    res.json({ token: current });
+  },
+);
+
+app.get(
+  "/refreshes",
+  validate({}, { responses: { 200: z.number() } }),
+  (req, res) => {
+    res.json(refreshes);
+  },
+);
+```
+
+```ts title="server.ts" from="examples/docs/client/how-to/refresh-an-expired-token/server.ts"
+import { app } from "./app";
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+```sh title="Terminal"
+bunx bun-client generate --module ./app.ts --export app --out api.gen.ts
+```
+
+```text title="You should see"
+bun-client generate: wrote api.gen.ts (typesHash 50382a25ec49b5f2)
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+## 3. The client
+
+Create `client.ts`:
+
+```ts title="client.ts" from="examples/docs/client/how-to/refresh-an-expired-token/client.ts"
+import { createClient } from "@kingsleyweb/bun-client";
+import { manifest } from "./api.gen";
+import type { Routes } from "./api.gen";
+
+// The page kept an old token from yesterday.
+let token = "token-0";
+
+const api = createClient<Routes>({
+  baseUrl: "http://localhost:3000",
+  manifest,
+  auth: {
+    token: () => token,
+    // Runs once, however many calls failed with 401 at the same time.
+    refresh: async () => {
+      const renewed = await api.post("/refresh");
+      if (!renewed.ok) return null;
+      token = renewed.data.token;
+      return token;
+    },
+  },
+});
+
+// Three calls at once, all with the expired token.
+const answers = await Promise.all([
+  api.get("/me"),
+  api.get("/me"),
+  api.get("/me"),
+]);
+for (const answer of answers) {
+  console.log(answer.status, answer.ok ? answer.data.name : "");
+}
+
+const count = await api.get("/refreshes");
+if (count.ok) console.log("Refreshed", count.data, "time");
+```
+
+- **`token`** is read before every call and sent as `Authorization: Bearer …`.
+- **`refresh`** gets a new token and returns it. bun-client calls it when a call answers `401`, then sends that call again with the new token.
+- **Returning `null`** means "no new token": the `401` is then the call's answer, and your page can send the person to sign in.
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun client.ts
+```
+
+```text title="You should see"
+200 Ada
+200 Ada
+200 Ada
+Refreshed 1 time
+```
+
+All three calls failed with the old token, and all three succeeded after one refresh. A call that still fails after the refresh is not tried a third time: its `401` is the answer.
+
+## Before you go live
+
+Here the page keeps the token in a variable. In a real page it comes from where your sign-in keeps it, and `refresh` usually calls your sign-in service. If the server sets the token as a cookie instead, you need none of this: the browser sends the cookie by itself.
+
+## Next
+
+[Handle errors from a typed Bun API client](/client/results-and-errors/) covers the other answers a call can give.

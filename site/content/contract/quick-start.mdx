@@ -1,0 +1,122 @@
+---
+title: Check messages against a contract in Bun
+navTitle: Quick start
+description: Write the rules a message must follow once, with zod, and check every message against them with bun-contract. One file of rules, one script, about five minutes.
+---
+
+Every message your program gets from outside can be wrong: a field missing, a number where text should be, a date that is not a date. In this guide you write the rules for one kind of message, called a contract, and check messages against it. Good messages come through with their values converted, and bad ones are refused with a reason for each problem.
+
+It takes about five minutes. You need [Bun](https://bun.com/docs/installation) 1.4.2 or later, and nothing else: no server and no database.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir order-checks
+cd order-checks
+bun init -y
+bun add @kingsleyweb/bun-contract zod
+```
+
+zod is a library for describing what data looks like. bun-contract works with any library that follows the [Standard Schema](https://standardschema.dev) format, and zod is one of them.
+
+## 2. Write the contract
+
+Create `contract.ts`:
+
+```ts title="contract.ts" from="examples/docs/contract/quick-start/contract.ts"
+import { defineTransport } from "@kingsleyweb/bun-contract";
+import { z } from "zod";
+
+// What an order message carries, in each direction.
+const orders = defineTransport({
+  name: "orders",
+  inbound: { parts: ["data"] },
+  outbound: { parts: ["result"] },
+});
+
+// The rules for each part.
+export const placeOrder = orders.contract({
+  inbound: {
+    data: z.object({
+      item: z.string().min(1),
+      quantity: z.number().int().positive(),
+      deliverOn: z.coerce.date(),
+    }),
+  },
+  outbound: {
+    result: z.object({ orderId: z.string() }),
+  },
+});
+```
+
+- **`defineTransport`** names the way your messages travel, here `orders`, and the parts each message carries. An incoming message has a `data` part; an outgoing one has a `result` part.
+- **`inbound` and `outbound`** are the two sides: what you receive and what you send.
+- **`orders.contract`** gives each part its rules. An order needs an item name, a whole number above zero, and a delivery date.
+- **`z.coerce.date()`** accepts the date as text, as it arrives in JSON, and turns it into a `Date`.
+
+## 3. Check some messages
+
+Create `check.ts`:
+
+```ts title="check.ts" from="examples/docs/contract/quick-start/check.ts"
+import {
+  ContractError,
+  createReceiver,
+  createSender,
+} from "@kingsleyweb/bun-contract";
+import { placeOrder } from "./contract";
+
+const receive = createReceiver(placeOrder, "inbound");
+const send = createSender(placeOrder, "outbound");
+
+// A message that follows the rules.
+const good = await receive({
+  data: { item: "bread", quantity: 2, deliverOn: "2026-12-24" },
+});
+if (!(good instanceof ContractError)) {
+  // deliverOn arrives as a Date, not as text.
+  const day = good.data.deliverOn.toISOString().slice(0, 10);
+  console.log("Accepted:", good.data.item, "on", day);
+}
+
+// A message that breaks two of them.
+const bad = await receive({
+  data: { item: "", quantity: 2.5, deliverOn: "2026-12-24" },
+});
+if (bad instanceof ContractError) {
+  for (const issue of bad.issues) {
+    console.log("Refused:", issue.path, "-", issue.message);
+  }
+}
+
+// What you send is checked too.
+const reply = await send({ result: { orderId: "o-1" } });
+console.log("Sending", JSON.stringify(reply));
+```
+
+```sh title="Terminal"
+bun check.ts
+```
+
+```text title="You should see"
+Accepted: bread on 2026-12-24
+Refused: item - Too small: expected string to have >=1 characters
+Refused: quantity - Invalid input: expected int, received number
+Sending {"result":{"orderId":"o-1"}}
+```
+
+- **`createReceiver(contract, "inbound")`** makes a function that checks what you receive. It hands back the message with each part converted, so `deliverOn` is a real `Date`.
+- **`await` each check.** zod checks at once, but another schema may check in the background, so TypeScript types the answer as one that may still be on its way. `await` makes it the message, whatever the schema. When every schema checks at once, as zod's do, `receive.sync(message)` gives the answer without `await`. It throws a `TypeError` if a schema does check in the background.
+- **A bad message is not thrown.** The receiver hands back a `ContractError`, with one entry in `issues` for each problem. Check for it with `instanceof`, as the script does.
+- **`createSender(contract, "outbound")`** checks what you send, and hands back the very same message, ready to go out.
+- **An issue never repeats the value that was sent**, so a password typed into the wrong field cannot reach a log.
+
+## Not working?
+
+**`Cannot find package 'zod'`.** zod was not installed in this folder. Run `bun add zod` in `order-checks` and try again.
+
+**Every message is accepted, even a bad one.** Check that you test the answer with `instanceof ContractError`. A `try` and `catch` around the call catches nothing, because the receiver does not throw.
+
+## Next
+
+[Choose what happens when a message breaks a contract](/contract/policies/) shows how to log a bad message instead of refusing it, and how to count the problems.

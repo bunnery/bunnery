@@ -1,0 +1,86 @@
+---
+title: Write a bun-contract contract with valibot
+navTitle: Use valibot
+description: Use valibot instead of zod for a bun-contract contract. Its schemas plug in as they are, and a message that quotes a sent value is replaced.
+---
+
+bun-contract reads any schema that follows the [Standard Schema](https://standardschema.dev) format, so you can write a contract with the library you already use. valibot is one of them; its schemas are small, which suits a page in a browser. In this recipe you write an order contract with valibot and check two messages.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir valibot-orders
+cd valibot-orders
+bun init -y
+bun add @kingsleyweb/bun-contract valibot
+```
+
+## 2. Write the contract
+
+Create `contract.ts`. The parts are the same as with zod; only the schemas change:
+
+```ts title="contract.ts" from="examples/docs/contract/how-to/use-valibot/contract.ts"
+import { defineTransport } from "@kingsleyweb/bun-contract";
+import * as v from "valibot";
+
+const orders = defineTransport({
+  name: "orders",
+  inbound: { parts: ["data"] },
+});
+
+export const placeOrder = orders.contract({
+  inbound: {
+    data: v.object({
+      item: v.pipe(v.string(), v.minLength(1)),
+      quantity: v.pipe(v.number(), v.integer(), v.minValue(1)),
+    }),
+  },
+});
+```
+
+`v.pipe` runs a schema, then each check after it, in order. This transport has only an `inbound` side, because the program only receives orders.
+
+## 3. Check two orders
+
+Create `check.ts`:
+
+```ts title="check.ts" from="examples/docs/contract/how-to/use-valibot/check.ts"
+import { ContractError, createReceiver } from "@kingsleyweb/bun-contract";
+import { placeOrder } from "./contract";
+
+const receive = createReceiver(placeOrder, "inbound");
+
+for (const data of [
+  { item: "bread", quantity: 2 },
+  { item: "", quantity: 0 },
+]) {
+  const message = await receive({ data });
+  if (message instanceof ContractError) {
+    for (const issue of message.issues) {
+      console.log("Refused:", issue.path, "-", issue.message);
+    }
+  } else {
+    console.log("Accepted:", message.data.item);
+  }
+}
+```
+
+```sh title="Terminal"
+bun check.ts
+```
+
+```text title="You should see"
+Accepted: bread
+Refused: item - Invalid length: Expected >=1 but received 0
+Refused: quantity - Invalid value (min_value)
+```
+
+The two refusals read differently on purpose. valibot's message for `item` names the length it got, `0`, which is not what was sent. Its message for `quantity` quoted the number that was sent, so bun-contract replaced it with `Invalid value` and valibot's code for the check, `min_value`. A problem never carries a value from the message, so a password sent in the wrong field cannot end up in a log.
+
+## Other libraries
+
+arktype, yup and zod work the same way: pass their schema where this page passes valibot's, and keep the `await`. With valibot, arktype or zod, `receive.sync(message)` works as well; with yup it throws, because yup checks in the background.
+
+## Next
+
+[Log or refuse messages that break a contract](/contract/policies/) shows what else a guard can do with a bad message.

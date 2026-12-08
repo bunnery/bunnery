@@ -1,0 +1,177 @@
+---
+title: Share one contract between a browser and Bun
+navTitle: Share with the server
+description: Write a contract once and check a form in the browser and the same request on a Bun server with it, so the page never sends what the server will refuse.
+---
+
+A sign-up form checks the email before it sends it, and the server checks it again, because anyone can call the server without the form. When the two sets of rules are written twice, they drift apart: the page accepts what the server refuses. In this guide the browser and a Bun server import one contract file, so they always agree.
+
+## When you need it
+
+- **A page sends data to your own server**, and you want the page to show problems before it sends anything.
+- **Your server answers in a known shape**, and the page should notice when it does not.
+
+If the page and the server are in different projects, publish the contract file as a small package of its own that both install.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir shared-rules
+cd shared-rules
+bun init -y
+bun add @kingsleyweb/bun-common @kingsleyweb/bun-contract zod
+```
+
+## 2. Write the contract once
+
+Create `contract.ts`. A request carries a `body`, and so does the answer:
+
+```ts title="contract.ts" from="examples/docs/contract/share-with-the-server/contract.ts"
+import { defineTransport } from "@kingsleyweb/bun-contract";
+import { z } from "zod";
+
+// A request carries a body; an answer carries a body back.
+const api = defineTransport({
+  name: "signup",
+  inbound: { parts: ["body"] },
+  outbound: { parts: ["body"] },
+});
+
+export const signUp = api.contract({
+  inbound: {
+    body: z.object({
+      email: z.email(),
+      name: z.string().min(2).max(50),
+    }),
+  },
+  outbound: {
+    body: z.object({ welcome: z.string() }),
+  },
+});
+```
+
+## 3. Check it on the server
+
+Create `server.ts`. A bun-common server imports the same functions from `@kingsleyweb/bun-common/contract`: bun-common depends on bun-contract and gives you the very same code under that name, so you install nothing more.
+
+```ts title="server.ts" from="examples/docs/contract/share-with-the-server/server.ts"
+import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import {
+  ContractError,
+  createReceiver,
+  createSender,
+} from "@kingsleyweb/bun-common/contract";
+import { signUp } from "./contract";
+
+const receive = createReceiver(signUp, "inbound");
+const reply = createSender(signUp, "outbound");
+
+const app = new BunHttpAdapter();
+
+app.post("/signup", async (req, res) => {
+  const request = await receive({ body: req.body });
+  if (request instanceof ContractError) {
+    res.status(400).json({ issues: request.issues });
+    return;
+  }
+  const answer = await reply({
+    body: { welcome: `Welcome, ${request.body.name}` },
+  });
+  if (answer instanceof ContractError) throw answer;
+  res.status(201).json(answer.body);
+});
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+- **The receiver checks the request.** A bad one is answered `400`, with the list of problems.
+- **The sender checks the answer** before it leaves, so a mistake in your own code cannot send the page a shape it does not expect.
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+## 4. Check it in the browser
+
+Create `client.ts`, the code your page runs. It imports only `@kingsleyweb/bun-contract`, which has no dependency and uses no Bun or Node.js feature, so a bundler can put it in a page:
+
+```ts title="client.ts" from="examples/docs/contract/share-with-the-server/client.ts"
+import {
+  ContractError,
+  createReceiver,
+  createSender,
+} from "@kingsleyweb/bun-contract";
+import { signUp } from "./contract";
+
+// The browser checks with the server's own rules.
+const check = createSender(signUp, "inbound");
+const read = createReceiver(signUp, "outbound");
+
+export async function signUpWith(email: string, name: string) {
+  const request = await check({ body: { email, name } });
+  if (request instanceof ContractError) {
+    // Show the problems next to the form, and send nothing.
+    return request.issues.map((issue) => issue.path).join(", ");
+  }
+  const response = await fetch("http://localhost:3000/signup", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request.body),
+  });
+  const body: unknown = await response.json();
+  const answer = await read({ body });
+  if (answer instanceof ContractError) return "Unexpected answer";
+  return answer.body.welcome;
+}
+```
+
+- **`createSender(signUp, "inbound")`** checks the form before it is sent. The page and the server are two ends of one conversation, so what the page sends is the server's inbound side.
+- **`createReceiver(signUp, "outbound")`** reads the server's answer.
+
+## 5. Try it
+
+Create `try.ts`. It calls the page's code as a browser would, then calls the server directly, without the page:
+
+```ts title="try.ts" from="examples/docs/contract/share-with-the-server/try.ts"
+import { signUpWith } from "./client";
+
+console.log(await signUpWith("ada@example.com", "Ada"));
+console.log("Fix:", await signUpWith("not-an-email", "A"));
+
+// Someone skipping the page and calling the server directly.
+const response = await fetch("http://localhost:3000/signup", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ email: "ada@example.com" }),
+});
+console.log(response.status, await response.text());
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+Welcome, Ada
+Fix: email, name
+400 {"issues":[{"target":"body","message":"Invalid input: expected string, received undefined","path":"name"}]}
+```
+
+- **The good form is sent**, and the page reads the welcome.
+- **The bad form never leaves the page.** The page has the names of the two fields to mark.
+- **The server still refuses** the request that skipped the page.
+
+## For a real page
+
+Bundle `client.ts` with your page, for example with `bun build client.ts --target browser`, and call `signUpWith` from the form's submit handler. Change the address in `fetch` to your server's path, such as `/signup`.
+
+## Next
+
+[Validate a request body in Bun with zod](/common/validation/) shows bun-common's `validate()`, which checks a route's body, query and parameters with the same machinery and answers `400` for you.

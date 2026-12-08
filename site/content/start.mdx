@@ -8,18 +8,18 @@ bun-node is ten packages, and you install only the ones you need. Each solves on
 
 ## Pick by what your server should do
 
-| Your server should                                                                              | Use                                                                                              |
-| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Answer requests the Express way: routes, middleware, uploads and WebSockets on Bun's own server | [bun-common](/common/)                                                                           |
-| Run an existing NestJS app on Bun, keeping your controllers as they are                         | [bun-nest](/nest/)                                                                               |
-| Let people sign up and sign in                                                                  | [bun-auth](/auth/)                                                                               |
-| Refuse bots, floods and password guessing                                                       | [bun-security](/security/)                                                                       |
-| Run work later, every night, or on many servers: queues, workers, schedules and retries for Bun | [bun-jobs](/jobs/)                                                                               |
-| Remember slow results in memory, SQLite, Redis or SQL, so the next visitor gets them at once    | [bun-cache](/cache/)                                                                             |
-| Show jobs or security on a ready-made dashboard                                                 | [bun-ui](https://github.com/kingsloob1/bun-node/tree/develop/packages/bun-ui#readme)             |
-| Call your own server from a browser, with types                                                 | [bun-client](https://github.com/kingsloob1/bun-node/tree/develop/packages/bun-client#readme)     |
-| Describe database tables once, for Postgres, MySQL, MariaDB and SQLite                          | [bun-sql](https://github.com/kingsloob1/bun-node/tree/develop/packages/bun-sql#readme)           |
-| Check every message a browser and a server send each other                                      | [bun-contract](https://github.com/kingsloob1/bun-node/tree/develop/packages/bun-contract#readme) |
+| Your server should                                                                              | Use                                                                                    |
+| ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Answer requests the Express way: routes, middleware, uploads and WebSockets on Bun's own server | [bun-common](/common/)                                                                 |
+| Run an existing NestJS app on Bun, keeping your controllers as they are                         | [bun-nest](/nest/)                                                                     |
+| Let people sign up and sign in                                                                  | [bun-auth](/auth/)                                                                     |
+| Refuse bots, floods and password guessing                                                       | [bun-security](/security/)                                                             |
+| Run work later, every night, or on many servers: queues, workers, schedules and retries for Bun | [bun-jobs](/jobs/)                                                                     |
+| Remember slow results in memory, SQLite, Redis or SQL, so the next visitor gets them at once    | [bun-cache](/cache/)                                                                   |
+| Show jobs or security on a ready-made dashboard                                                 | [bun-ui](https://github.com/kingsloob1/bun-node/tree/develop/packages/bun-ui#readme)   |
+| Call your own server from a browser, with types                                                 | [bun-client](/client/)                                                                 |
+| Describe database tables once, for Postgres, MySQL, MariaDB and SQLite                          | [bun-sql](https://github.com/kingsloob1/bun-node/tree/develop/packages/bun-sql#readme) |
+| Check every message a browser and a server send each other                                      | [bun-contract](/contract/)                                                             |
 
 Install a package by its name, such as `bun add @kingsleyweb/bun-security`. bun-auth also needs better-auth, the sign-in library it builds on: `bun add @kingsleyweb/bun-auth better-auth`. Every package needs [Bun](https://bun.com/docs/installation) 1.4.2 or later.
 

@@ -1,0 +1,50 @@
+---
+title: "bun-client: a typed client for your Bun API"
+heading: bun-client
+navTitle: bun-client
+description: What bun-client does, when a page or a script calling your Bun server needs it and when it does not, and which guide to read first.
+---
+
+bun-client calls your own server from a browser page or a script, with types. It reads your server's routes and writes them down as a route map. Then your editor knows every address, what each one takes and what it can answer, and TypeScript refuses a call the server would refuse. It works in browsers and in Bun.
+
+Think of a phone with your contacts saved, against dialling each number from memory. With the contacts, you pick a name and the right number is dialled. When someone changes their number, you update the contact once, and every call after that is right.
+
+## When you need it
+
+- **A page or an app calls your own bun-common or bun-nest server**, and you want a typo in a path or a field caught before anyone clicks.
+- **You want each answer typed by its status**: the data on success, and the right error body for a `404`.
+- **You want retries, timeouts and a token refresh** without writing them yourself.
+
+## When you do not
+
+- **You call another company's API once or twice.** Plain `fetch` is enough. bun-client can still read their OpenAPI document if they publish one.
+- **Your page and your server are one Bun program with no browser code.** Call the functions directly.
+
+## The parts
+
+```mermaid
+flowchart LR
+  A[Your server's routes] -- bun-client generate --> B[api.gen.ts: the route map]
+  B --> C[createClient]
+  C -- api.get, api.post --> A
+```
+
+- The **route map** is `api.gen.ts`: every route, with its parameters, body and answers. You generate it, and commit it.
+- The **manifest** is a small object in the same file with what the client needs while it runs, such as each route's statuses.
+- The **client** is what `createClient` makes. Each call takes the route's path exactly as the server writes it, such as `"/todos/:id"`.
+
+## Where to start
+
+[Call your Bun API with a typed client](/client/quick-start/) generates a client for a small API and calls it, in about ten minutes.
+
+Then one idea at a time:
+
+- [Generate the types](/client/generate/): keeping the map in step with the server, in CI too.
+- [Results and errors](/client/results-and-errors/): every answer a call can give.
+- [Validation](/client/validation/): checking a request before it is sent.
+
+The reference pages cover what these guides leave out: the query layer for TanStack Query, React hooks, server-sent events, WebSocket channels, GraphQL and WebRTC.
+
+## Next
+
+[Call your Bun API with a typed client](/client/quick-start/) is the first step.
