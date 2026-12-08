@@ -7,5 +7,5 @@
     "types": ["bun"],
     "typeRoots": ["./node_modules/@types"]
   },
-  "include": ["src", "scripts", "__tests__"]
+  "include": ["src", "scripts", "deploy", "__tests__"]
 }

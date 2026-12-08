@@ -557,6 +557,26 @@ Sizes are rough. A page is 60 to 150 lines of MDX.
 | D5 | bun-security's recipes, mistakes, and reference from the README | 25 pages, 10 of them generated |
 | D6 | Deploy scripts, `redirects.json`, the release step, links from npm and the README | small: 300 |
 
+**D6 notes (built 2026-12-08, the user's decisions of that day).** D6 is built
+but not live: the site goes live once, at `bunnery.kingsleyweb.net`, with the
+4.0.0 rename ([rename plan](../rename-bunnery/README.md)). Nothing was uploaded,
+no login was made and no DNS changed.
+- `site/scripts/deploy.ts --to cloudflare|github|server [--dry-run]`;
+  `site/deploy/cloudflare/wrangler.jsonc` (Workers static assets, no Worker
+  code, `404-page`, `auto-trailing-slash`); `site/deploy/serve.ts`;
+  `site/deploy/nginx/` (an untested sketch, with `map.ts` turning `_redirects`
+  into an nginx map). The step is in `docs/releasing.md`, marked as waiting.
+- `wrangler` is an exact devDependency of `site/` (the user's approval). It
+  works with its two install scripts blocked (`esbuild`, `workerd`), and
+  `wrangler deploy --dry-run` works without a login.
+- `redirects.json` already gave both the pages that send the reader on and
+  `_redirects` (D1); nothing changed there.
+- The address stays in one place, `SITE.url` (`site/src/sections.ts`), which
+  the rename's R2 changes once. The Cloudflare config names no address.
+- **Waiting for the rename:** the links from npm (each package's `homepage`)
+  and from the root README, because the address changes then. The live checks
+  run on the first real deploy.
+
 Then it goes live. Someone who has never used bun-security follows the quick start
 alone, and we fix where they stop.
 

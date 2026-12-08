@@ -36,6 +36,8 @@ the tarball with npm.
    A final version such as 3.0.0 is published to `latest` for every package;
    then point `next` at it too, so `@next` does not install an older
    candidate. For a candidate, move `latest` where it supersedes one.
+8. **Deploy the docs site** ([Deploying the docs site](#deploying-the-docs-site)).
+   Not yet: the site goes live once, at its new address, with the rename.
 
 ## The version-bump PR
 
@@ -171,6 +173,57 @@ that: bun-common, bun-client, bun-ui, and bun-nest (twice). lerna
 also has no support for `catalog:` at all. It packs the manifest as it is,
 with npm-packlist and tar, so every `catalog:` devDependency would ship
 verbatim.
+
+## Deploying the docs site
+
+> **Waiting for the rename.** The site goes live once, at
+> `bunnery.kingsleyweb.net`, with 4.0.0
+> ([rename plan](plans/rename-bunnery/README.md)). Until then, nothing is
+> uploaded: no `wrangler deploy`, no login, no DNS. `--dry-run` is safe to run
+> at any time.
+
+The site (`site/`) is static files. One command builds them with
+`--production`, audits them, uploads them and then asks the live site four
+things: a page answers 200, a moved page answers a real 301, a missing address
+answers 404 with the site's own page, and an address without its last `/` is
+sent to the one with it.
+
+```bash
+cd site
+bun install --frozen-lockfile
+bun scripts/deploy.ts --to cloudflare --dry-run   # the plan and wrangler's own dry run
+bun scripts/deploy.ts --to cloudflare             # build, audit, upload, check
+```
+
+- **`--to cloudflare`** (the host chosen): `wrangler deploy` with
+  `site/deploy/cloudflare/wrangler.jsonc`, Workers static assets with no
+  Worker code. `_redirects` gives the moved pages a real 301; a missing
+  address gets `404.html` with a 404.
+- **`--to github`**: pushes `dist/` to the `gh-pages` branch, with `CNAME` and
+  `.nojekyll`. GitHub Pages has no real 301, so a moved page is the page the
+  build writes at the old address, which sends the reader on.
+- **`--to server --target user@host:/path`**: `rsync` to a server of your own.
+  `bun site/deploy/serve.ts` serves the folder with the real 301s and 404s;
+  `site/deploy/nginx/` is a sketch for nginx.
+- `--dist <folder>` uploads a folder already built with
+  `bun run build --production`; `--url` checks another address than the
+  site's own.
+
+The site's address is in one place: `SITE.url` in `site/src/sections.ts`.
+Canonical links, the sitemap, the GitHub Pages `CNAME` and the live checks read
+it. On Cloudflare the address is attached in the dashboard, not in the config.
+
+A fix to a page can go out between releases: the same command.
+
+**What only the maintainer can do**, before going live:
+
+| | When |
+|---|---|
+| `wrangler login`, once, on the machine that deploys | before the first deploy |
+| Attach the site's address to the deployed site in Cloudflare | the first deploy |
+| Add the site to Google Search Console and Bing Webmaster Tools, with one DNS record | the day it goes live |
+| Set the repository's website field on GitHub, and the packages' `homepage` | the day it goes live |
+| Approve each deploy, as each publish | each time |
 
 ## Prereleases and promotion
 

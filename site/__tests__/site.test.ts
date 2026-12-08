@@ -1,6 +1,14 @@
 /** The build, and the audit that guards it: each of its checks must fire when it should. */
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  setDefaultTimeout,
+  test,
+} from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { $ } from "bun";
@@ -8,7 +16,16 @@ import { audit } from "../src/audit";
 import type { Files } from "../src/build";
 import { buildSite, changes, closeSearch } from "../src/build";
 import { plainMarkdown, renderMarkdown, webpSize } from "../src/markdown";
+import { serveSite } from "../deploy/serve";
+import { describe as describePlan, liveChecks, plan } from "../scripts/deploy";
+import { defaultRoot, REPO } from "../src/pages";
+import { SITE } from "../src/sections";
 import { answer } from "../src/serve";
+
+// Most tests here audit the whole site, which takes longer with every page:
+// at about 255 pages, several passed bun:test's 5 s in a parallel run on a
+// busy machine (7 to 10 s), while the same file alone took about 1 s a test.
+setDefaultTimeout(30_000);
 
 let built: Files;
 beforeAll(async () => {
@@ -420,5 +437,250 @@ describe("pages", () => {
       "shallow clone",
     );
     await rm(folder, { recursive: true });
+  });
+});
+
+/**
+ * The deploy: `deploy/serve.ts` serving the build above as a host must (a
+ * page, a moved page's real 301, a 404 with the site's page, the slash rule),
+ * the live checks `deploy.ts` runs after an upload, asked of that server, and
+ * `deploy.ts --dry-run`'s plan. It reuses this file's build rather than making
+ * another: a third whole build in a parallel run slowed the others' tests past
+ * their limits. Nothing here reaches the network.
+ */
+describe("deploy", () => {
+  const home = join(import.meta.dir, "..");
+  /** The moved page planted in the build above: `redirects.json` has none yet. */
+  const MOVED: [string, string] = [
+    "/security/throttling/",
+    "/security/rate-limits/",
+  ];
+  let scratch: string;
+  let dist: string;
+  let bare: string;
+  let server: Bun.Server<undefined>;
+  let withoutRules: Bun.Server<undefined>;
+
+  beforeAll(async () => {
+    const root = defaultRoot(REPO);
+    await mkdir(root, { recursive: true });
+    scratch = await mkdtemp(join(root, "deploy-test-"));
+    dist = join(scratch, "dist");
+    bare = join(scratch, "bare");
+    for (const [name, content] of built) {
+      await Bun.write(join(dist, name), content);
+      // The negative control: the same site with no `_redirects`, as a host
+      // that ignores the file serves it.
+      if (name !== "_redirects") await Bun.write(join(bare, name), content);
+    }
+    server = await serveSite(dist, 0);
+    withoutRules = await serveSite(bare, 0);
+  }, 60_000);
+
+  afterAll(async () => {
+    await server?.stop(true);
+    await withoutRules?.stop(true);
+    await rm(scratch, { recursive: true, force: true });
+  });
+
+  const ask = (path: string, at = server) =>
+    fetch(new URL(path, at.url), { redirect: "manual" });
+
+  describe("deploy/serve.ts", () => {
+    test("a page answers 200 with its HTML", async () => {
+      const page = await ask("/start/");
+      expect(page.status).toBe(200);
+      expect(page.headers.get("content-type")).toContain("text/html");
+      expect(await page.text()).toBe(
+        readFileSync(join(dist, "start/index.html"), "utf8"),
+      );
+    });
+
+    test("a moved page answers a real 301 to a page that exists", async () => {
+      for (const from of [MOVED[0], MOVED[0].slice(0, -1)]) {
+        const moved = await ask(from);
+        expect(moved.status).toBe(301);
+        expect(moved.headers.get("location")).toBe(MOVED[1]);
+      }
+      expect((await ask(MOVED[1])).status).toBe(200);
+      // The negative control: without `_redirects`, the old address is the
+      // page the build wrote there, which sends the reader on, with a 200.
+      const page = await ask(MOVED[0], withoutRules);
+      expect(page.status).toBe(200);
+      expect(await page.text()).toContain(`url=${MOVED[1]}"`);
+    });
+
+    test("a missing address answers 404 with the site's 404.html", async () => {
+      for (const path of [
+        "/no-such-page/",
+        "/no-such-page",
+        "/start/nope.txt",
+      ]) {
+        const lost = await ask(path);
+        expect(lost.status).toBe(404);
+        expect(await lost.text()).toBe(
+          readFileSync(join(dist, "404.html"), "utf8"),
+        );
+      }
+    });
+
+    test("an address without its last / goes to the one with it", async () => {
+      const bareAddress = await ask("/start");
+      expect(bareAddress.status).toBe(301);
+      expect(bareAddress.headers.get("location")).toBe("/start/");
+      // The negative control: a file is served as it is, not sent on.
+      expect((await ask("/robots.txt")).status).toBe(200);
+    });
+
+    test("nothing outside the folder is reachable", async () => {
+      for (const path of ["/%2e%2e/package.json", "/..%2fpackage.json"])
+        expect((await ask(path)).status).toBe(404);
+    });
+  });
+
+  describe("the live checks", () => {
+    test("pass against a host that answers as it should", async () => {
+      const checks = await liveChecks({
+        url: server.url.href,
+        page: "/start/",
+        moved: MOVED,
+        target: "server",
+      });
+      expect(checks.filter((c) => !c.ok)).toEqual([]);
+      expect(checks).toHaveLength(4);
+    });
+
+    test("fail on a host with no real 301, and accept it from GitHub Pages", async () => {
+      const options = {
+        url: withoutRules.url.href,
+        page: "/start/",
+        moved: MOVED,
+      };
+      const asServer = await liveChecks({ ...options, target: "server" });
+      expect(asServer.filter((c) => !c.ok).map((c) => c.what)).toEqual([
+        `${MOVED[0]} answers 301 to ${MOVED[1]}`,
+      ]);
+      const asPages = await liveChecks({ ...options, target: "github" });
+      expect(asPages.filter((c) => !c.ok)).toEqual([]);
+    });
+
+    test("fail on a host that answers 200 for everything", async () => {
+      const always = Bun.serve({
+        port: 0,
+        fetch: () => new Response("<!doctype html>", { status: 200 }),
+      });
+      try {
+        const checks = await liveChecks({
+          url: always.url.href,
+          page: "/start/",
+          moved: MOVED,
+          target: "cloudflare",
+        });
+        expect(checks.filter((c) => !c.ok)).toHaveLength(3);
+      } finally {
+        await always.stop(true);
+      }
+    });
+  });
+
+  describe("deploy.ts --dry-run", () => {
+    test("the plan for each host", () => {
+      const cloudflare = plan("cloudflare", { dist });
+      expect(cloudflare.files).toBe(
+        readdirSync(dist, { recursive: true, withFileTypes: true }).filter(
+          (e) => e.isFile(),
+        ).length,
+      );
+      expect(cloudflare.url).toBe(SITE.url);
+      expect(cloudflare.upload[0].command.slice(1)).toEqual([
+        "deploy",
+        "--config",
+        "deploy/cloudflare/wrangler.jsonc",
+      ]);
+      const github = plan("github", { dist });
+      expect(github.extras).toEqual({
+        ".nojekyll": "",
+        CNAME: `${new URL(SITE.url).host}\n`,
+      });
+      expect(github.upload.at(-1)?.command).toEqual([
+        "git",
+        "push",
+        "--force",
+        "origin",
+        "<commit>:refs/heads/gh-pages",
+      ]);
+      const server = plan("server", { dist, target: "me@host:/srv/docs" });
+      expect(server.upload[0].command).toEqual([
+        "rsync",
+        "--archive",
+        "--compress",
+        "--delete",
+        `${dist}/`,
+        "me@host:/srv/docs",
+      ]);
+      expect(() => plan("server", { dist })).toThrow("--target");
+      expect(describePlan(server)).toContain(
+        `rsync --archive --compress --delete ${dist}/ me@host:/srv/docs`,
+      );
+    });
+
+    test("prints the plan, runs wrangler's own dry run, and uploads nothing", async () => {
+      // Any request would go to a proxy that is not there.
+      const nowhere = "http://127.0.0.1:9";
+      const child = Bun.spawn(
+        [
+          "bun",
+          "scripts/deploy.ts",
+          "--to",
+          "cloudflare",
+          "--dry-run",
+          "--dist",
+          dist,
+        ],
+        {
+          cwd: home,
+          env: {
+            ...Bun.env,
+            HTTPS_PROXY: nowhere,
+            HTTP_PROXY: nowhere,
+            https_proxy: nowhere,
+            http_proxy: nowhere,
+          },
+          stdout: "pipe",
+          stderr: "pipe",
+        },
+      );
+      const out = await new Response(child.stdout).text();
+      expect(await child.exited).toBe(0);
+      expect(out).toContain(
+        `Deploy to cloudflare: ${plan("cloudflare", { dist }).files} files`,
+      );
+      expect(out).toContain("deploy --config deploy/cloudflare/wrangler.jsonc");
+      expect(out).toContain("--dry-run: exiting now.");
+      expect(out).toContain(
+        "Dry run: nothing was uploaded, and nothing was checked.",
+      );
+      // The extras for GitHub Pages are written only by a real deploy.
+      expect(await Bun.file(join(dist, "CNAME")).exists()).toBe(false);
+    }, 60_000);
+  });
+
+  describe("the build", () => {
+    test("never reads deploy/", () => {
+      const reads = (source: string) =>
+        /["'`/]deploy\b|\bdeploy\//.test(source);
+      for (const name of readdirSync(join(home, "src")))
+        if (/\.tsx?$/.test(name))
+          expect(reads(readFileSync(join(home, "src", name), "utf8"))).toBe(
+            false,
+          );
+      expect(reads(readFileSync(join(home, "scripts/build.ts"), "utf8"))).toBe(
+        false,
+      );
+      // The negative control: a build that joined the folder in would be caught.
+      expect(
+        reads(`await Bun.file(join(home, "deploy", "serve.ts")).text()`),
+      ).toBe(true);
+    });
   });
 });

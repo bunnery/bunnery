@@ -4,6 +4,11 @@ bun.kingsleyweb.net: MDX pages in `content/`, rendered to static files by our
 own generator on Bun and React ([plan](../docs/plans/docs-site/README.md)).
 `bun install --frozen-lockfile`, then `bun run dev` serves it on port 4321.
 
+Putting it live is one command, `bun scripts/deploy.ts --to cloudflare`
+(`--dry-run` to see the plan): see "Deploying the docs site" in
+[`docs/releasing.md`](../docs/releasing.md#deploying-the-docs-site). `deploy/`
+holds the hosts' files; the build never reads it.
+
 ## How to add a guide
 
 A guide touches its own files, and one line of a shared one. Several people
