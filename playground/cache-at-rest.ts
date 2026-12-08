@@ -24,13 +24,13 @@
  * write (one is made at startup); `POST /playground/cache/at-rest?note=&key=`
  * writes a new value through both caches and shows it.
  */
-import type { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import type { Cache } from "@kingsleyweb/bun-cache";
+import type { BunHttpAdapter } from "@bunnery/common";
+import type { Cache } from "@bunnery/cache";
 import { deserialize } from "bun:jsc";
 import { Database } from "bun:sqlite";
 import { Buffer } from "node:buffer";
 import { createDecipheriv, createHmac, hkdfSync } from "node:crypto";
-import { createCache, sqliteDriver } from "@kingsleyweb/bun-cache";
+import { createCache, sqliteDriver } from "@bunnery/cache";
 
 /** The namespace both caches write under: one name, two stores, so the rows compare directly. */
 const NAMESPACE = "playground-at-rest";

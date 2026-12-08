@@ -16,7 +16,7 @@ If you followed step 1, you have every file this step needs: go to section 1. To
 mkdir my-app
 cd my-app
 bun init -y
-bun add @kingsleyweb/bun-security
+bun add @bunnery/security
 ```
 
 ```ts title="server.ts" from="examples/docs/security/course/who-is-calling/server.ts"
@@ -32,8 +32,8 @@ console.log(`Listening on ${server.url}`);
 Replace `app.ts`. Two things change: `withSecurity` gets `trustProxy`, and the home page greets the visitor by the address the guard found.
 
 ```ts title="app.ts" from="examples/docs/security/course/who-is-calling/app.ts"
-import { requestSecurity } from "@kingsleyweb/bun-security/http";
-import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { requestSecurity } from "@bunnery/security/http";
+import { withSecurity } from "@bunnery/security/serve";
 import { security } from "./security";
 
 // What the login form sends.
@@ -74,7 +74,7 @@ export const handler = withSecurity(security, routes, {
 Replace `security.ts`. It loses `internal: false`:
 
 ```ts title="security.ts" from="examples/docs/security/course/who-is-calling/security.ts"
-import { createSecurity } from "@kingsleyweb/bun-security";
+import { createSecurity } from "@bunnery/security";
 
 export const security = createSecurity({
   policy: {

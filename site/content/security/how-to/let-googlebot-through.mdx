@@ -14,7 +14,7 @@ This recipe uses bun-common, which knows when no route matched a request. A plai
 mkdir crawl-app
 cd crawl-app
 bun init -y
-bun add @kingsleyweb/bun-common @kingsleyweb/bun-security
+bun add @bunnery/common @bunnery/security
 ```
 
 ## 2. Write the server
@@ -22,12 +22,12 @@ bun add @kingsleyweb/bun-common @kingsleyweb/bun-security
 Create `server.ts`. Its only page is `/`:
 
 ```ts title="server.ts" from="examples/docs/security/how-to/let-googlebot-through/server.ts"
-import type { BunRequest } from "@kingsleyweb/bun-common";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import { createSecurity } from "@kingsleyweb/bun-security";
-import type { SecurityPolicy } from "@kingsleyweb/bun-security";
-import { installSecurity } from "@kingsleyweb/bun-security/http";
-import { crawlerFeeds, ipIntel } from "@kingsleyweb/bun-security/intel";
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import { createSecurity } from "@bunnery/security";
+import type { SecurityPolicy } from "@bunnery/security";
+import { installSecurity } from "@bunnery/security/http";
+import { crawlerFeeds, ipIntel } from "@bunnery/security/intel";
 
 const policy: SecurityPolicy = {
   // Five missing pages in a minute: a scanner. Ban it.

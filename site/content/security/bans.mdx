@@ -32,7 +32,7 @@ You tell bun-security when something happened, such as a wrong password. That is
 mkdir bans-app
 cd bans-app
 bun init -y
-bun add @kingsleyweb/bun-security
+bun add @bunnery/security
 ```
 
 ## 2. Write the server
@@ -40,9 +40,9 @@ bun add @kingsleyweb/bun-security
 Create `server.ts`. Its only page is a login that knows one password, `correct horse`:
 
 ```ts title="server.ts" from="examples/docs/security/bans/server.ts"
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { requestSecurity } from "@kingsleyweb/bun-security/http";
-import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { createSecurity } from "@bunnery/security";
+import { requestSecurity } from "@bunnery/security/http";
+import { withSecurity } from "@bunnery/security/serve";
 
 const security = createSecurity({
   policy: {
@@ -144,7 +144,7 @@ A banned visitor is not told how long the ban lasts. An attacker learns nothing 
 You can also ban by hand, for example from an admin page or a script. Create `admin.ts`:
 
 ```ts title="admin.ts" from="examples/docs/security/bans/admin.ts"
-import { createSecurity } from "@kingsleyweb/bun-security";
+import { createSecurity } from "@bunnery/security";
 
 const security = createSecurity({ policy: {} });
 

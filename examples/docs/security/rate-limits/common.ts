@@ -1,7 +1,7 @@
-import type { BunRequest } from "@kingsleyweb/bun-common";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { installSecurity } from "@kingsleyweb/bun-security/http";
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import { createSecurity } from "@bunnery/security";
+import { installSecurity } from "@bunnery/security/http";
 
 const security = createSecurity<BunRequest>({
   policy: {

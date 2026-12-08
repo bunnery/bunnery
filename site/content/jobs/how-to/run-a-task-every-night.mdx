@@ -11,13 +11,13 @@ You want something to happen at 2:00 every night: delete old rows, send yesterda
 In a folder with bun-jobs installed:
 
 ```sh title="Terminal"
-bun add @kingsleyweb/bun-jobs
+bun add @bunnery/jobs
 ```
 
 Create `schedule.ts`:
 
 ```ts title="schedule.ts" from="examples/docs/jobs/how-to/run-a-task-every-night/schedule.ts"
-import { BunQueue } from "@kingsleyweb/bun-jobs";
+import { BunQueue } from "@bunnery/jobs";
 
 const tasks = new BunQueue("tasks", {
   namespace: "my-app",
@@ -67,7 +67,7 @@ The schedule only stores the next run. Something must be running at 2:00 to do i
 
 ```ts title="worker.ts" from="examples/docs/jobs/how-to/run-a-task-every-night/worker.ts"
 import process from "node:process";
-import { BunQueueWorker } from "@kingsleyweb/bun-jobs";
+import { BunQueueWorker } from "@bunnery/jobs";
 
 const worker = new BunQueueWorker<{ days: number }>(
   "tasks",

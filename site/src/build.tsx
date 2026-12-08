@@ -7,7 +7,7 @@ import { Document, SEARCH } from "./layout";
 import type { Rendered } from "./markdown";
 import { plainMarkdown, renderMarkdown } from "./markdown";
 import { referencePages } from "./reference";
-import { SITE, sections } from "./sections";
+import { SITE, packageFolder, sections } from "./sections";
 
 /** The site: what a server sends for each path, such as `security/index.html`. */
 export type Files = Map<string, string | Uint8Array>;
@@ -263,13 +263,13 @@ export async function buildSite(options: BuildOptions = {}): Promise<Files> {
     files,
   );
   const versions = new Map<string, string>();
-  for (const { package: name } of sections) {
+  for (const section of sections) {
     const { version } = (await Bun.file(
-      join(repo, "packages", name, "package.json"),
+      join(repo, packageFolder(section), "package.json"),
     ).json()) as {
       version: string;
     };
-    versions.set(name, version.replace(/\.\d+$/, ""));
+    versions.set(section.package, version.replace(/\.\d+$/, ""));
   }
   const build: Build = {
     pages,

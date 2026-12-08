@@ -1,4 +1,4 @@
-import { BunRunner } from "@kingsleyweb/bun-jobs";
+import { BunRunner } from "@bunnery/jobs";
 
 const server = Bun.argv[2] ?? "a";
 const scope = Bun.argv[3] === "process" ? "process" : "cluster";

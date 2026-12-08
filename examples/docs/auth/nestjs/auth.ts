@@ -1,6 +1,6 @@
 import type { SQL } from "bun";
-import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
-import { bunSqlAdapter } from "@kingsleyweb/bun-auth/sql";
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
 import { betterAuth } from "better-auth";
 
 /** better-auth on the app's own database connection. */

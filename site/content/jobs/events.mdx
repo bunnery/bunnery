@@ -13,7 +13,7 @@ Use events to log what your workers do, to alert someone when a job dies, or to 
 Queues, workers and runners all have an `on()` method. You have already met it on the [workers](/jobs/workers/) page:
 
 ```ts title="listen.ts" from="examples/docs/jobs/events/listen.ts"
-import { BunQueueWorker } from "@kingsleyweb/bun-jobs";
+import { BunQueueWorker } from "@bunnery/jobs";
 
 const worker = new BunQueueWorker("emails", () => "sent", {
   namespace: "my-app",
@@ -51,13 +51,13 @@ Add the job's name to hear one kind only: `worker.on("completed:welcome", …)`.
 A **notifier** collects the events of every queue and runner in a namespace into one stream. Try it in a folder with bun-jobs installed:
 
 ```sh title="Terminal"
-bun add @kingsleyweb/bun-jobs
+bun add @bunnery/jobs
 ```
 
 Create `notifier.ts`:
 
 ```ts title="notifier.ts" from="examples/docs/jobs/events/notifier.ts"
-import { BunJobs } from "@kingsleyweb/bun-jobs";
+import { BunJobs } from "@bunnery/jobs";
 
 const jobs = new BunJobs({
   namespace: "my-app",

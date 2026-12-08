@@ -221,7 +221,7 @@ returns `Page<T> { items, next?, previous?, totalEstimate? }`:
 
 ### 4.2 Recommendation (Q22): option D [D]
 
-A new, small package **`@kingsleyweb/bun-sql`** (name for approval):
+A new, small package **`@bunnery/sql`** (name for approval):
 
 - from **bun-jobs**: `SqlDialect` and the four dialects (`sql/dialect.ts`),
   table and index definitions and their renderers (`sql/schema.ts`), the
@@ -357,7 +357,7 @@ resolved before the codec is built, since the codec is synchronous.
 
 ## 9. The conformance kit
 
-`@kingsleyweb/bun-security/testing` exports
+`@bunnery/security/testing` exports
 `runSecurityStoreConformance(factory, options)`, in bun-cache's style
 (`runCacheDriverConformance`, `testing/conformance.ts:342`) [S]:
 
@@ -385,7 +385,7 @@ A third-party driver passes the kit to be listed in the README.
 
 | PR | What it ships | Depends on | Effort |
 |---|---|---|---|
-| **PR-D0** shared SQL module | `@kingsleyweb/bun-sql`: dialects, schema, sync, collation guard, connections, keyset cursors, the MongoDB sync helper; its own tests; packaging recipe | — | ~4 d |
+| **PR-D0** shared SQL module | `@bunnery/sql`: dialects, schema, sync, collation guard, connections, keyset cursors, the MongoDB sync helper; its own tests; packaging recipe | — | ~4 d |
 | **PR-D1** store interface, memory, SQLite, conformance kit | `SecurityStoreDriver`, capabilities, `memoryStore`, `sqliteStore`, `policyFile`, `runSecurityStoreConformance` | PR-D0, PR-S1 | ~4.5 d |
 | **PR-D2** Postgres | `postgresStore`, `LISTEN/NOTIFY` feed, `inet` CIDR queries, the conformance run | PR-D1 | ~2.5 d |
 | **PR-D3** bun-cache `./encryption` | the field envelope exported; bun-security's field sealing | — | ~1 d |

@@ -16,7 +16,7 @@ Make a project and install bun-cache:
 mkdir my-app
 cd my-app
 bun init -y
-bun add @kingsleyweb/bun-cache
+bun add @bunnery/cache
 ```
 
 Put the Redis address in a file called `.env`, which Bun reads when your program starts:
@@ -29,7 +29,7 @@ Create `shop.ts`. It holds the database, the cache, and two functions: one reads
 
 ```ts title="shop.ts" from="examples/docs/cache/how-to/cache-database-queries-with-redis/shop.ts"
 import { Database } from "bun:sqlite";
-import { createCache, redisDriver } from "@kingsleyweb/bun-cache";
+import { createCache, redisDriver } from "@bunnery/cache";
 
 interface Product {
   name: string;

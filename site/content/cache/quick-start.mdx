@@ -16,7 +16,7 @@ Run these commands in a terminal. They create a folder, set up a Bun project in 
 mkdir my-app
 cd my-app
 bun init -y
-bun add @kingsleyweb/bun-cache
+bun add @bunnery/cache
 ```
 
 ## 2. Write the program
@@ -24,7 +24,7 @@ bun add @kingsleyweb/bun-cache
 Create a file called `weather.ts` in the `my-app` folder, and paste this into it:
 
 ```ts title="weather.ts" from="examples/docs/cache/quick-start/weather.ts"
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
+import { createCache, memoryDriver } from "@bunnery/cache";
 
 const cache = createCache<Record<string, string>>({
   driver: memoryDriver(),
@@ -92,7 +92,7 @@ The first call waited a second for the service. The next two came from the cache
 
 **The value never seems to be kept.** Check the TTL is in milliseconds. `ttl: 2` keeps a value for two thousandths of a second.
 
-**`Cannot find package '@kingsleyweb/bun-cache'`.** Run `bun add @kingsleyweb/bun-cache` in the `my-app` folder, the one that holds `weather.ts`.
+**`Cannot find package '@bunnery/cache'`.** Run `bun add @bunnery/cache` in the `my-app` folder, the one that holds `weather.ts`.
 
 ## Next
 

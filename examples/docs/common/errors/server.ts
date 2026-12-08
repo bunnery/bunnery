@@ -1,5 +1,5 @@
-import type { RouterErrorMiddlewareHandler } from "@kingsleyweb/bun-common";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import type { RouterErrorMiddlewareHandler } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
 
 class HttpError extends Error {
   constructor(

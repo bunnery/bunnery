@@ -19,13 +19,13 @@ You do not need this on day one. One worker with a little `concurrency` handles 
 To decide whether you need more workers, ask the queue. In a folder with bun-jobs installed:
 
 ```sh title="Terminal"
-bun add @kingsleyweb/bun-jobs
+bun add @bunnery/jobs
 ```
 
 Create `demand.ts`:
 
 ```ts title="demand.ts" from="examples/docs/jobs/scaling/demand.ts"
-import { BunQueue } from "@kingsleyweb/bun-jobs";
+import { BunQueue } from "@bunnery/jobs";
 
 const emails = new BunQueue("emails", {
   namespace: "my-app",
@@ -66,7 +66,7 @@ Five jobs and no workers: this queue needs a worker.
 More workers means more calls to whatever the jobs talk to. A mail provider might allow 100 messages a minute, however many workers you run. A **limit** stored on the queue is kept by every worker in every program. Create `limits.ts`:
 
 ```ts title="limits.ts" from="examples/docs/jobs/scaling/limits.ts"
-import { BunQueue } from "@kingsleyweb/bun-jobs";
+import { BunQueue } from "@bunnery/jobs";
 
 const emails = new BunQueue("emails", {
   namespace: "my-app",
@@ -103,7 +103,7 @@ The duration is stored in milliseconds. Running workers read the new limits with
 
 On a host that adds and removes copies of your app, such as Kubernetes, an **autoscaler** decides how many copies to run. Point it at the management API's demand route, `GET /queues/emails/demand`, which answers the same three figures. Scale on `outstanding`: scaling on `demand` would stop a worker in the middle of a long job, because `demand` is already zero while the last job runs.
 
-bun-jobs can also start workers itself, on a platform you describe, when demand appears. The package's README covers both, with recipes for each platform: [scaling on demand](https://github.com/kingsloob1/bun-node/blob/develop/packages/bun-jobs/README.md#recipes-summoning-workers-and-scaling-on-demand).
+bun-jobs can also start workers itself, on a platform you describe, when demand appears. The package's README covers both, with recipes for each platform: [scaling on demand](https://github.com/kingsloob1/bun-node/blob/develop/packages/jobs/README.md#recipes-summoning-workers-and-scaling-on-demand).
 
 ## Next
 

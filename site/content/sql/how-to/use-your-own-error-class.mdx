@@ -12,7 +12,7 @@ When bun-sql refuses something, such as a schema with an index on a table it doe
 mkdir own-errors
 cd own-errors
 bun init -y
-bun add @kingsleyweb/bun-sql
+bun add @bunnery/sql
 ```
 
 ## 2. Write the error class
@@ -39,8 +39,8 @@ export class SchemaError extends Error {
 Create `create.ts`:
 
 ```ts title="create.ts" from="examples/docs/sql/how-to/use-your-own-error-class/create.ts"
-import { dialectFor } from "@kingsleyweb/bun-sql/dialect";
-import { createSchema } from "@kingsleyweb/bun-sql/schema";
+import { dialectFor } from "@bunnery/sql/dialect";
+import { createSchema } from "@bunnery/sql/schema";
 import { SchemaError } from "./errors";
 
 // Every bun-sql function that can refuse takes the same option.

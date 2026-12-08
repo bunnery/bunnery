@@ -1,8 +1,4 @@
-import {
-  ContractError,
-  createReceiver,
-  createSender,
-} from "@kingsleyweb/bun-contract";
+import { ContractError, createReceiver, createSender } from "@bunnery/contract";
 import { signUp } from "./contract";
 
 // The browser checks with the server's own rules.

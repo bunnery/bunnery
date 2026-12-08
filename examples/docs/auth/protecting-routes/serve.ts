@@ -1,4 +1,4 @@
-import { withAuth } from "@kingsleyweb/bun-auth/serve";
+import { withAuth } from "@bunnery/auth/serve";
 import { auth } from "./auth";
 
 async function app(request: Request) {

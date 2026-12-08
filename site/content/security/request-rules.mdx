@@ -20,7 +20,7 @@ You do not need a rule for what a visitor does over time, such as too many login
 mkdir rules-app
 cd rules-app
 bun init -y
-bun add @kingsleyweb/bun-security
+bun add @bunnery/security
 ```
 
 ## 2. Write the server
@@ -28,8 +28,8 @@ bun add @kingsleyweb/bun-security
 Create `server.ts`:
 
 ```ts title="server.ts" from="examples/docs/security/request-rules/server.ts"
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { createSecurity } from "@bunnery/security";
+import { withSecurity } from "@bunnery/security/serve";
 
 const security = createSecurity({
   policy: {
@@ -136,7 +136,7 @@ A regular expression (`regex`, a pattern language for text) is checked before it
 bun-security ships a set of rules for the paths scanners try most: `.env` files, `.git` folders, WordPress and phpMyAdmin logins, and more. They start in dry run: they record what they would refuse, and refuse nothing. To turn them on:
 
 ```ts title="policy.ts" from="examples/docs/security/request-rules/managed.ts"
-import type { SecurityPolicy } from "@kingsleyweb/bun-security";
+import type { SecurityPolicy } from "@bunnery/security";
 
 export const policy: SecurityPolicy = {
   requestRules: {

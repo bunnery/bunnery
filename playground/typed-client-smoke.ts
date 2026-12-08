@@ -29,7 +29,7 @@ import { existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
-import { runCli } from "@kingsleyweb/bun-client/codegen";
+import { runCli } from "@bunnery/client/codegen";
 import type { DiffLine, ScenarioName, ScenarioRun } from "./typed-client";
 import { FILES, GENERATE_ARGS, headerHash, SCENARIOS } from "./typed-client";
 

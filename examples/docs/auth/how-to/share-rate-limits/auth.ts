@@ -1,7 +1,7 @@
-import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
-import { authRateLimitStorage } from "@kingsleyweb/bun-auth/security";
-import { bunSqlAdapter } from "@kingsleyweb/bun-auth/sql";
-import { createCache, sqliteDriver } from "@kingsleyweb/bun-cache";
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { authRateLimitStorage } from "@bunnery/auth/security";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
+import { createCache, sqliteDriver } from "@bunnery/cache";
 import { betterAuth } from "better-auth";
 
 // One cache file, opened by every server on this computer.

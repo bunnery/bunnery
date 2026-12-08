@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 /** What the whole site says about itself. */
 export const SITE = {
   name: "bun-node",
@@ -486,3 +489,32 @@ export const sections: Section[] = [
     ],
   },
 ];
+
+/** The package's folder, from the repository's root: `packages/<slug>`. */
+export const packageFolder = (section: Section): string =>
+  `packages/${section.slug}`;
+
+/** Each package's npm name, read once from its manifest. */
+const names = new Map<string, string>();
+
+/** The package's npm name (`@bunnery/jobs`), read from its manifest. */
+export function packageName(section: Section): string {
+  let name = names.get(section.slug);
+  if (name === undefined) {
+    const manifest = JSON.parse(
+      readFileSync(
+        join(
+          import.meta.dir,
+          "..",
+          "..",
+          packageFolder(section),
+          "package.json",
+        ),
+        "utf8",
+      ),
+    ) as { name: string };
+    name = manifest.name;
+    names.set(section.slug, name);
+  }
+  return name;
+}

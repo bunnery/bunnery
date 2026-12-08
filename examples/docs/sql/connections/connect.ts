@@ -1,6 +1,6 @@
 import process from "node:process";
-import { openSqlClient, withLockRetry } from "@kingsleyweb/bun-sql/connection";
-import { detectAdapter, dialectFor } from "@kingsleyweb/bun-sql/dialect";
+import { openSqlClient, withLockRetry } from "@bunnery/sql/connection";
+import { detectAdapter, dialectFor } from "@bunnery/sql/dialect";
 
 // One setting picks the database: a file path for SQLite, or a server's URL.
 const url = process.env.DATABASE_URL ?? "./app.sqlite";

@@ -6,15 +6,15 @@
  *   answer two operations by hand (GraphQL over HTTP: a POST with a JSON
  *   body, or a GET with the operation in the query string), standing in for
  *   someone else's API. No GraphQL library is a dependency of the playground;
- *   the client, `createGraphQLClient` from `@kingsleyweb/bun-client/graphql`,
+ *   the client, `createGraphQLClient` from `@bunnery/client/graphql`,
  *   is the point. It is the same stand-in as
- *   `examples/bun-common/14-typed-client/graphql.ts`.
+ *   `examples/common/14-typed-client/graphql.ts`.
  * - **The documents are typed by hand**, as a `TypedString<Result, Variables>`
  *   (what gql.tada's or graphql-codegen's string documents are), so the
  *   client's results and variables are typed without a code generator.
  */
-import type { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import type { TypedString } from "@kingsleyweb/bun-client/graphql";
+import type { BunHttpAdapter } from "@bunnery/common";
+import type { TypedString } from "@bunnery/client/graphql";
 
 /** The result of {@link UserQuery}. */
 export interface UserData {

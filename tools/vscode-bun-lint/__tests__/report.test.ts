@@ -7,12 +7,12 @@ import {
 } from "../src/core/report";
 
 // Real `bun lint --stdin -f json` output (1.4.4-canary.1+5f5799ed1), from
-// packages/bun-common with the root bunfig.toml, for:
+// packages/common with the root bunfig.toml, for:
 //   const a = 1;
 //   var b = 2;
 //   export async function f() { Promise.resolve(1); return a + b; }
 //   console.log(a as number);
-const FILE = "/repo/packages/bun-common/lib/zz.ts";
+const FILE = "/repo/packages/common/lib/zz.ts";
 const REPORT = JSON.stringify([
   {
     filePath: FILE,
@@ -145,9 +145,9 @@ describe("resultFor", () => {
   test("matches by path only", () => {
     const results = parseLintReport(REPORT);
     expect(resultFor(results, FILE)).toBe(results[0]);
-    expect(
-      resultFor(results, "/repo/packages/bun-common/lib/../lib/zz.ts"),
-    ).toBe(results[0]);
+    expect(resultFor(results, "/repo/packages/common/lib/../lib/zz.ts")).toBe(
+      results[0],
+    );
     expect(resultFor(results, "/repo/other.ts")).toBeUndefined();
   });
 });

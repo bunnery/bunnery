@@ -1,4 +1,4 @@
-import type { AuthSession } from "@kingsleyweb/bun-auth";
+import type { AuthSession } from "@bunnery/auth";
 import type { createAuth } from "../auth";
 
 /** The signed-in person, typed from your better-auth setup. */

@@ -42,7 +42,7 @@ interface Case {
   regexp: boolean;
   /**
    * Whether to plant JSX and a DOM-typed line: a `.tsx` component file under
-   * the React override (`packages/bun-ui/**`; `examples/bun-ui/**`
+   * the React override (`packages/ui/**`; `examples/ui/**`
    * has no `.tsx`). The hooks rules, which also fire in `.ts`, and the test
    * override are planted separately below.
    */
@@ -51,28 +51,28 @@ interface Case {
 
 const CASES: Case[] = [
   {
-    dir: "packages/bun-common",
+    dir: "packages/common",
     file: "lib/cors.ts",
     console: true,
     regexp: true,
     react: false,
   },
   {
-    dir: "packages/bun-nest",
+    dir: "packages/nest",
     file: "lib/decorators.ts",
     console: true,
     regexp: true,
     react: false,
   },
   {
-    dir: "packages/bun-jobs",
+    dir: "packages/jobs",
     file: "lib/api/body.ts",
     console: true,
     regexp: true,
     react: false,
   },
   {
-    dir: "packages/bun-ui",
+    dir: "packages/ui",
     file: "app/jobs/App.tsx",
     console: true,
     regexp: true,
@@ -100,28 +100,28 @@ const CASES: Case[] = [
     react: false,
   },
   {
-    dir: "examples/bun-common",
+    dir: "examples/common",
     file: "01-quick-start/index.ts",
     console: false,
     regexp: true,
     react: false,
   },
   {
-    dir: "examples/bun-nest",
+    dir: "examples/nest",
     file: "01-quick-start/index.ts",
     console: false,
     regexp: true,
     react: false,
   },
   {
-    dir: "examples/bun-jobs",
+    dir: "examples/jobs",
     file: "01-quick-start/index.ts",
     console: false,
     regexp: true,
     react: false,
   },
   {
-    dir: "examples/bun-ui",
+    dir: "examples/ui",
     file: "jobs/06-browser/helpers/page.ts",
     console: false,
     regexp: true,
@@ -246,7 +246,7 @@ describe.each(CASES)("$dir", (c) => {
 });
 
 test("control: the DOM line is not clean in a DOM-free project, so the bun-ui plant can fail", async () => {
-  const path = join(REPO, "packages/bun-ui/lib/__probe__.ts");
+  const path = join(REPO, "packages/ui/lib/__probe__.ts");
   const rules = (await lintText(path, `${DOM_LINE}\n`, { bunPath }))
     .map((p) => p.rule)
     .sort();
@@ -303,37 +303,37 @@ describe("bun-ui beyond .tsx: the hooks rules and the test override", () => {
 
   test("app/hooks/*.ts: rules-of-hooks (error) and exhaustive-deps (warning)", async () => {
     expect(
-      await lintVirtual("packages/bun-ui/app/jobs/hooks/__probe__.ts", HOOK),
+      await lintVirtual("packages/ui/app/jobs/hooks/__probe__.ts", HOOK),
     ).toEqual([
       ["react-hooks/rules-of-hooks", 5, "error"],
       ["react-hooks/exhaustive-deps", 10, "warning"],
     ]);
   });
 
-  test("lib/*.ts and examples/bun-ui: the same hooks rules (no DOM in lib, so line 9 is unsafe)", async () => {
+  test("lib/*.ts and examples/ui: the same hooks rules (no DOM in lib, so line 9 is unsafe)", async () => {
     const expected: Finding[] = [
       ["react-hooks/rules-of-hooks", 5, "error"],
       ["@typescript-eslint/no-unsafe-member-access", 9, "warning"],
       ["react-hooks/exhaustive-deps", 10, "warning"],
     ];
-    expect(await lintVirtual("packages/bun-ui/lib/__probe__.ts", HOOK)).toEqual(
+    expect(await lintVirtual("packages/ui/lib/__probe__.ts", HOOK)).toEqual(
       expected,
     );
-    expect(await lintVirtual("examples/bun-ui/__probe__.ts", HOOK)).toEqual(
+    expect(await lintVirtual("examples/ui/__probe__.ts", HOOK)).toEqual(
       expected,
     );
   });
 
   test("control: outside the React override the hooks plant reports no hooks rule", async () => {
-    expect(
-      await lintVirtual("packages/bun-common/lib/__probe__.ts", HOOK),
-    ).toEqual([["@typescript-eslint/no-unsafe-member-access", 9, "warning"]]);
+    expect(await lintVirtual("packages/common/lib/__probe__.ts", HOOK)).toEqual(
+      [["@typescript-eslint/no-unsafe-member-access", 9, "warning"]],
+    );
   });
 
   test("__tests__/app/**: the DOM-typed assertion is reported, the no-unsafe-* lines are not", async () => {
     expect(
       await lintVirtual(
-        "packages/bun-ui/__tests__/jobs/app/__probe__.test.ts",
+        "packages/ui/__tests__/jobs/app/__probe__.test.ts",
         DOM_TEST,
       ),
     ).toEqual([
@@ -344,7 +344,7 @@ describe("bun-ui beyond .tsx: the hooks rules and the test override", () => {
   test("control: without the DOM lib the assertion is not reported", async () => {
     expect(
       await lintVirtual(
-        "packages/bun-ui/__tests__/jobs/server/__probe__.test.ts",
+        "packages/ui/__tests__/jobs/server/__probe__.test.ts",
         DOM_TEST,
       ),
     ).toEqual([]);
@@ -352,7 +352,7 @@ describe("bun-ui beyond .tsx: the hooks rules and the test override", () => {
 
   test("control: outside a test file the no-unsafe-* lines are reported", async () => {
     expect(
-      await lintVirtual("packages/bun-ui/app/jobs/__probe__.ts", DOM_TEST),
+      await lintVirtual("packages/ui/app/jobs/__probe__.ts", DOM_TEST),
     ).toEqual([
       ["@typescript-eslint/no-unnecessary-type-assertion", 3, "warning"],
       ["@typescript-eslint/no-unsafe-assignment", 4, "warning"],

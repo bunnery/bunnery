@@ -11,13 +11,13 @@ A visitor clicks "Pay" twice, or a webhook is sent again, and your app adds two 
 In a folder with bun-jobs installed:
 
 ```sh title="Terminal"
-bun add @kingsleyweb/bun-jobs
+bun add @bunnery/jobs
 ```
 
 Create `duplicates.ts`:
 
 ```ts title="duplicates.ts" from="examples/docs/jobs/how-to/stop-duplicate-jobs/duplicates.ts"
-import { BunQueue } from "@kingsleyweb/bun-jobs";
+import { BunQueue } from "@bunnery/jobs";
 
 const emails = new BunQueue<{ order: number }>("emails", {
   namespace: "my-app",
@@ -58,7 +58,7 @@ Make the id from what makes the work unique, such as the order number. It lasts 
 Some work only needs doing once things have settled: re-indexing a document someone keeps saving. **Debounce** keeps one waiting job per id, replaces its data with each new add, and waits until the adds stop. Create `debounce.ts`:
 
 ```ts title="debounce.ts" from="examples/docs/jobs/how-to/stop-duplicate-jobs/debounce.ts"
-import { BunQueue } from "@kingsleyweb/bun-jobs";
+import { BunQueue } from "@bunnery/jobs";
 
 const search = new BunQueue<{ text: string }>("search", {
   namespace: "my-app",

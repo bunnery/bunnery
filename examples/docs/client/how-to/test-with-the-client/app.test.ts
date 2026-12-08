@@ -1,4 +1,4 @@
-import { createClient } from "@kingsleyweb/bun-client";
+import { createClient } from "@bunnery/client";
 import { expect, test } from "bun:test";
 import { manifest } from "./api.gen";
 import type { Routes } from "./api.gen";

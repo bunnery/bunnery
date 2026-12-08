@@ -6,10 +6,10 @@
     "description": "Every option for putting bun-security in front of Bun.serve or a bun-common app: withSecurity, hardenServe, installSecurity, headers, CSRF and WebSockets.",
     "intro": "How bun-security sits in front of your code: on a plain `Bun.serve`, on a bun-common app, and on a WebSocket. For a first server, start with [Limit login attempts in Bun](/security/quick-start/).",
     "from": [
-      "packages/bun-security/README.md#a-plain-bunserve",
-      "packages/bun-security/README.md#a-bun-common-adapter",
-      "packages/bun-security/README.md#connection-limits-and-outcomes",
-      "packages/bun-security/README.md#websocket-message-limits"
+      "packages/security/README.md#a-plain-bunserve",
+      "packages/security/README.md#a-bun-common-adapter",
+      "packages/security/README.md#connection-limits-and-outcomes",
+      "packages/security/README.md#websocket-message-limits"
     ]
   },
   {
@@ -18,7 +18,7 @@
     "navTitle": "Client identity",
     "description": "How bun-security decides who the visitor is: trustProxy, IPv6 prefixes, sibling services with a token, and the check that warns of a wrong proxy setting.",
     "intro": "How bun-security finds the visitor's address, and how a service you run proves who it is. For a guided example, read [Get the real visitor IP behind a proxy](/security/behind-a-proxy/).",
-    "from": ["packages/bun-security/README.md#who-the-client-is"]
+    "from": ["packages/security/README.md#who-the-client-is"]
   },
   {
     "url": "/security/reference/lists/",
@@ -26,7 +26,7 @@
     "navTitle": "Lists",
     "description": "Every field of a bun-security list entry: addresses, ranges, users, API keys, countries, actions, scopes, expiry, and the built-in internal list.",
     "intro": "Every field of an entry in the policy's `lists`, and which entry wins when several match. For a guided example, read [Block or allow an IP address in Bun](/security/allow-and-deny/).",
-    "from": ["packages/bun-security/README.md#lists"]
+    "from": ["packages/security/README.md#lists"]
   },
   {
     "url": "/security/reference/limits/",
@@ -35,9 +35,9 @@
     "description": "Every option of bun-security's rate limits, counted rules and built-in presets: keys, routes, windows, algorithms, events and what each preset counts.",
     "intro": "Every option of a rate limit, a counted rule and the built-in presets. For how counting works, with a server to copy, read [Rate limit an API in Bun](/security/rate-limits/).",
     "from": [
-      "packages/bun-security/README.md#rate-limits",
-      "packages/bun-security/README.md#counted-rules",
-      "packages/bun-security/README.md#presets"
+      "packages/security/README.md#rate-limits",
+      "packages/security/README.md#counted-rules",
+      "packages/security/README.md#presets"
     ]
   },
   {
@@ -46,7 +46,7 @@
     "navTitle": "Bans",
     "description": "How bun-security bans work: ban(), unban() and bans(), how bans merge, the limit on how many are held, and the offence score and its ladder.",
     "intro": "Every option of a ban, and of the offence score that turns repeated offences into longer bans. For a guided example, read [Ban an IP address after failed logins in Bun](/security/bans/).",
-    "from": ["packages/bun-security/README.md#bans"]
+    "from": ["packages/security/README.md#bans"]
   },
   {
     "url": "/security/reference/request-rules/",
@@ -55,9 +55,9 @@
     "description": "Every target, matcher and action of bun-security's request rules, the request shape checks, the managed probe set, honeypots, canaries and trap fields.",
     "intro": "What bun-security refuses by the look of a request: the shape checks, your own request rules, and the traps that catch a scanner. For a guided example, read [Block requests by path or User-Agent in Bun](/security/request-rules/).",
     "from": [
-      "packages/bun-security/README.md#request-shape",
-      "packages/bun-security/README.md#request-rules",
-      "packages/bun-security/README.md#deception"
+      "packages/security/README.md#request-shape",
+      "packages/security/README.md#request-rules",
+      "packages/security/README.md#deception"
     ]
   },
   {
@@ -67,8 +67,8 @@
     "description": "Every option of bun-security's sign-in, code and reset defences, device cookies, identifier checks, and challenges: proof of work, Turnstile and hCaptcha.",
     "intro": "The defences on routes where people sign in, and the challenges that ask a visitor to prove they are a person. For guided examples, read [Protect a login page from password guessing](/security/sign-in/) and [Add a CAPTCHA or proof of work to Bun](/security/challenges/).",
     "from": [
-      "packages/bun-security/README.md#sensitive-endpoints",
-      "packages/bun-security/README.md#challenges"
+      "packages/security/README.md#sensitive-endpoints",
+      "packages/security/README.md#challenges"
     ]
   },
   {
@@ -78,9 +78,9 @@
     "description": "Every option of bun-security's IP intelligence (countries, ASNs, Tor and hosting ranges), its verified search engine crawlers, and its API key checks.",
     "intro": "What bun-security knows about an address, which crawlers it lets through, and how it watches your API keys. For guided examples, read [Let Googlebot crawl your Bun site](/security/crawlers/) and [Rate limit an API per API key in Bun](/security/api-keys/).",
     "from": [
-      "packages/bun-security/README.md#ip-intelligence",
-      "packages/bun-security/README.md#verified-crawlers",
-      "packages/bun-security/README.md#api-keys"
+      "packages/security/README.md#ip-intelligence",
+      "packages/security/README.md#verified-crawlers",
+      "packages/security/README.md#api-keys"
     ]
   },
   {
@@ -90,9 +90,9 @@
     "description": "How a bun-security policy is checked and loaded, kept in a file or a store, sealed at rest, and how evaluate() and explain() decide a request.",
     "intro": "The policy itself: how it is checked, where it can be kept, and how a request is decided against it. For trying a rule safely, read [Test a security rule without blocking anyone](/security/dry-run/).",
     "from": [
-      "packages/bun-security/README.md#the-policy",
-      "packages/bun-security/README.md#a-policy-from-a-file-or-a-store",
-      "packages/bun-security/README.md#deciding-and-explaining"
+      "packages/security/README.md#the-policy",
+      "packages/security/README.md#a-policy-from-a-file-or-a-store",
+      "packages/security/README.md#deciding-and-explaining"
     ]
   },
   {
@@ -101,7 +101,7 @@
     "navTitle": "Shared state",
     "description": "Every option for sharing bun-security's limits, bans and scores between processes: where a limit counts, store failures, ban sync and scopes.",
     "intro": "How several copies of your app share one count, one set of bans and one score for each address. For a guided example, read [Share rate limits and bans between servers](/security/shared-state/).",
-    "from": ["packages/bun-security/README.md#shared-state-across-processes"]
+    "from": ["packages/security/README.md#shared-state-across-processes"]
   },
   {
     "url": "/security/reference/testing/",
@@ -110,7 +110,7 @@
     "description": "The attacks bun-security's testing module simulates, from credential stuffing to path scans, and how runAttack sends them to your app with no network.",
     "intro": "The attacks you can run against your own app in a test, to prove a rule stops them. Each runs in milliseconds on a fake clock.",
     "from": [
-      "packages/bun-security/README.md#testing-your-policy-with-simulated-attacks"
+      "packages/security/README.md#testing-your-policy-with-simulated-attacks"
     ]
   },
   {
@@ -119,9 +119,7 @@
     "navTitle": "Control plane",
     "description": "The bun-security control plane's management API: scopes, drafts, publishing, approvals, step-up, roles, bundles, the audit log and break-glass.",
     "intro": "The management API that keeps every service's policy in one place. For a guided example, read [Manage security for many Bun services](/security/control-plane/).",
-    "from": [
-      "packages/bun-security/README.md#the-control-planes-management-api"
-    ]
+    "from": ["packages/security/README.md#the-control-planes-management-api"]
   },
   {
     "url": "/security/reference/analytics/",
@@ -130,9 +128,9 @@
     "description": "How bun-security counts and records what it decides, what an event keeps, the live updates and analytics reads, and the control plane's alerts.",
     "intro": "The numbers and events bun-security records, how the control plane streams and charts them, and the alerts it sends.",
     "from": [
-      "packages/bun-security/README.md#events-and-analytics",
-      "packages/bun-security/README.md#live-updates-and-the-analytics-reads",
-      "packages/bun-security/README.md#alerts"
+      "packages/security/README.md#events-and-analytics",
+      "packages/security/README.md#live-updates-and-the-analytics-reads",
+      "packages/security/README.md#alerts"
     ]
   },
   {
@@ -142,7 +140,7 @@
     "description": "How a bun-security agent keeps a service on another host in step with the control plane: signed bundles and bans, ban reports, heartbeats and rotation.",
     "intro": "The agent that keeps a service on another computer on the control plane's policy and bans.",
     "from": [
-      "packages/bun-security/README.md#agents-the-control-plane-on-other-hosts"
+      "packages/security/README.md#agents-the-control-plane-on-other-hosts"
     ]
   }
 ]

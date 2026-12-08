@@ -13,7 +13,7 @@ Use a schedule when the work belongs to a queue: it should run on whichever work
 In a folder with bun-jobs installed:
 
 ```sh title="Terminal"
-bun add @kingsleyweb/bun-jobs
+bun add @bunnery/jobs
 ```
 
 Create `every.ts`. It adds a job that repeats every second, three times, and starts a worker to run it.
@@ -23,7 +23,7 @@ import {
   BunQueue, // holds the jobs
   BunQueueWorker, // runs them
   MemoryDriver, // keeps them in memory
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 
 const driver = new MemoryDriver();
 const options = { namespace: "my-app", driver };
@@ -104,7 +104,7 @@ A sixth field in front adds seconds: `*/10 * * * * *` is every ten seconds.
 **Name the time zone.** Without `tz`, cron is read in the server's own time zone, and many hosts run in UTC. With `tz: "Europe/London"`, 9:00 means 9:00 in London all year, summer time included. Create `next.ts` to see it:
 
 ```ts title="next.ts" from="examples/docs/jobs/schedules/next.ts"
-import { nextCronDate } from "@kingsleyweb/bun-jobs";
+import { nextCronDate } from "@bunnery/jobs";
 
 // Every day at 9:00 in the morning, London time.
 const cron = "0 9 * * *";
@@ -134,7 +134,7 @@ The times are printed in UTC. The clocks in London go forward on 29 March, so 9:
 On a queue, the same timetable is one option:
 
 ```ts title="digest.ts" from="examples/docs/jobs/schedules/digest.ts"
-import { BunQueue } from "@kingsleyweb/bun-jobs";
+import { BunQueue } from "@bunnery/jobs";
 
 const reports = new BunQueue("reports", {
   namespace: "my-app",

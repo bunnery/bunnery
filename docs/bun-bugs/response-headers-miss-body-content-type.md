@@ -5,7 +5,7 @@
 | **Bun** | 1.4.2 (`744846f8`), Linux x64 |
 | **Status** | Not filed upstream yet |
 | **Reproduction** | [`response-headers-miss-body-content-type.ts`](./response-headers-miss-body-content-type.ts) (exits 1 while present) |
-| **Worked around in** | `packages/bun-common/lib/BunResponse.ts`, `toFetchResponse` (used by every socket-free `fetch()`) |
+| **Worked around in** | `packages/common/lib/BunResponse.ts`, `toFetchResponse` (used by every socket-free `fetch()`) |
 
 ## What happens
 

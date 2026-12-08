@@ -1,7 +1,7 @@
 # Where a `BunQueueWorker` can run
 
 Research and implementation plan for making `BunQueueWorker` in
-`@kingsleyweb/bun-jobs` runnable somewhere other than the process that defines
+`@bunnery/jobs` runnable somewhere other than the process that defines
 it — as a configurable execution target, and as a published contract a foreign
 system can implement.
 
@@ -120,7 +120,7 @@ them.
 
 Checked on 2026-10-11 against `origin/develop` at `e7246b69` (#369): the
 merged PRs, the code under `packages/`, `examples/` and `playground/`, and the
-tests. Paths are under `packages/bun-jobs/` unless they say otherwise.
+tests. Paths are under `packages/jobs/` unless they say otherwise.
 
 **In one paragraph.** Phases 0, 1 and 1r have merged. So have the parts of
 Phase 1.5 that need no cloud provider, tracked in
@@ -202,7 +202,7 @@ stands:
    - the feature strings are 11, with `replay-protection` added;
    - there are 23 `op`s;
    - `HealthCheck` shipped as `RemoteHealthCheck`.
-6. §5 named the spec `packages/bun-jobs/PROTOCOL.md`. The slicing moved it to
+6. §5 named the spec `packages/jobs/PROTOCOL.md`. The slicing moved it to
    `docs/remote/PROTOCOL.md` (PR-2a11), and it is not written.
 7. §2.9 said a whole worker loop in another process was "not built".
    `runSummoned` (#195) and `localCompute` (#268) now do that.
@@ -336,7 +336,7 @@ point; [Status (2026-10-11)](#status-2026-10-11) says what has changed since.
 
 ### 2.1 `BunQueueWorker` — the loop, and every place it is in-process
 
-`packages/bun-jobs/lib/queue/BunQueueWorker.ts`, 4,251 lines. The lifecycle,
+`packages/jobs/lib/queue/BunQueueWorker.ts`, 4,251 lines. The lifecycle,
 method by method:
 
 | Step | Method | What it does |
@@ -362,7 +362,7 @@ method by method:
    `JobProcessor<TData, TResult>` is a function value held in a field. A
    closure cannot be serialised; this is the single hardest constraint on
    "run it elsewhere".
-3. **`Job` holds the driver.** `packages/bun-jobs/lib/queue/Job.ts`: 21
+3. **`Job` holds the driver.** `packages/jobs/lib/queue/Job.ts`: 21
    readonly fields plus `updateProgress`, `extendLock`, `log`, `getLogs`,
    `retry`, `promote`, `fail`, `update`, `getChildrenValues`,
    `getChildrenFailures`, `refresh`. Everything but the fields needs a driver.
@@ -384,7 +384,7 @@ method by method:
 
 This was the most important finding for the ask, and it was a naming
 collision. Before Phase 0 the class lived in
-`packages/bun-jobs/lib/queue/RemoteWorker.ts` under the name `RemoteWorker`;
+`packages/jobs/lib/queue/RemoteWorker.ts` under the name `RemoteWorker`;
 Phase 0 renamed it `WorkerController` (`lib/queue/WorkerController.ts`). It is
 a **control plane for workers
 wherever they run**: `pause`, `resume`, `stop`, `start`, `setConfig`,
@@ -409,7 +409,7 @@ in another process" is **non-local**.
 
 ### 2.3 `IsolatedProcessor` — off-thread execution already ships
 
-`packages/bun-jobs/lib/queue/isolation.ts` + the `isolation` /
+`packages/jobs/lib/queue/isolation.ts` + the `isolation` /
 `isolationOptions` options on `BunQueueWorkerOptions` (types.ts:1071-1089).
 A worker constructed with a **file** instead of a function runs each attempt
 through `runner/executors`:
@@ -439,7 +439,7 @@ generalise.
 
 ### 2.4 The runner's executor abstraction
 
-`packages/bun-jobs/lib/runner/`:
+`packages/jobs/lib/runner/`:
 
 | File | What it gives |
 |---|---|
@@ -512,7 +512,7 @@ authorizable actions (`JOBS_API_ACTIONS`), `authorize` + static
 (`api/schema/builder.ts`) that both validates and emits OpenAPI, a WS protocol
 (`api/ws/protocol.ts`) with `subscribe`/`ack`/`gap`/`heartbeat`, and a
 browser-safe contract entry (`api/contract/`, exported as
-`@kingsleyweb/bun-jobs/api/contract`, checked with `"browser": true` in
+`@bunnery/jobs/api/contract`, checked with `"browser": true` in
 `consumer-check.json`).
 
 `routes/workers.ts` already exposes the control plane over HTTP, queue-scoped,
@@ -1337,7 +1337,7 @@ resolution stories, and the API must not pretend otherwise.
 at `688d376` (Phase 0 merged at `a29b06e`), and **reconciled the same day with
 the implementation** on `feat/bun-jobs-worker-target` (base `688d376`). §4.2–§4.5
 now describe what was built, not a proposal. Every `file:line` in them is
-against that implementation; paths are under `packages/bun-jobs/` unless they
+against that implementation; paths are under `packages/jobs/` unless they
 say otherwise. A citation of the code as it stood *before* Phase 1 is pinned
 to its commit and written `688d376:<path>:<line>`, so it cannot drift. Four
 decisions by the user frame it:
@@ -1360,7 +1360,7 @@ records each choice, the alternatives it was chosen over, and why).
 
 ```ts
 // On BunQueueWorkerOptions (queue/types.ts:1091-1129), replacing `isolation`
-// and `isolationOptions` (688d376:packages/bun-jobs/lib/queue/types.ts:1091-1109).
+// and `isolationOptions` (688d376:packages/jobs/lib/queue/types.ts:1091-1109).
 
 /**
  * Where each attempt runs. Defaults to `"in-process"`.
@@ -1604,7 +1604,7 @@ new names are exported beside them (`lib/index.ts:508` `defineProcessors`;
 **Why the tuning moved into the target.** `isolationOptions` was a sibling
 option that applied to two of three modes, and its type let a `"worker"`
 worker carry `spawn` options that were silently ignored
-(`688d376:packages/bun-jobs/lib/queue/isolation.ts:64-76` was one flat
+(`688d376:packages/jobs/lib/queue/isolation.ts:64-76` was one flat
 interface). A per-kind object makes `spawn` a type error on a `worker-thread`
 target (asserted, with a negative control, in
 `__tests__/workerTarget.type-test.ts`) and removes one option name. From plain
@@ -1648,8 +1648,8 @@ has any side effects. It builds nothing. In this order:
 
    These keep one prefix, `target must be`, so one pattern matches all of
    them. The old message was `isolation must be …`
-   (`688d376:packages/bun-jobs/lib/queue/isolation.ts:128`), which
-   `688d376:examples/bun-jobs/10-options/worker-isolation.ts:1102` asserts with
+   (`688d376:packages/jobs/lib/queue/isolation.ts:128`), which
+   `688d376:examples/jobs/10-options/worker-isolation.ts:1102` asserts with
    `/isolation must be/`. That assertion moves to `/target must be/` in the
    examples PR.
 
@@ -1667,16 +1667,16 @@ has any side effects. It builds nothing. In this order:
    be sent to another process or Worker`, with context `{ target:
    "child-process" }` (`:472-480`). The wording deliberately keeps `needs a
    processor file`, the old phrase
-   (`688d376:packages/bun-jobs/lib/queue/BunQueueWorker.ts:907`), because
+   (`688d376:packages/jobs/lib/queue/BunQueueWorker.ts:907`), because
    three example checks match on exactly that and nothing else:
-   `688d376:examples/bun-jobs/10-options/errors.ts:333` and
-   `688d376:examples/bun-jobs/10-options/worker-isolation.ts:1072,1082`. With that phrase kept, they pass
+   `688d376:examples/jobs/10-options/errors.ts:333` and
+   `688d376:examples/jobs/10-options/worker-isolation.ts:1072,1082`. With that phrase kept, they pass
    unchanged. Only their labels and the option keys they build with move.
 4. **A factory** is accepted with either kind of processor (`:462-468`), and
    is called by `buildTargetExecutor` (`:717-767`) from the constructor at
    `BunQueueWorker.ts:1057`, once `this.id` (`:945`) and `#logger` (`:1047`)
    exist. Before Phase 1 the `IsolatedProcessor` was built before both
-   (`688d376:packages/bun-jobs/lib/queue/BunQueueWorker.ts:916`), so the
+   (`688d376:packages/jobs/lib/queue/BunQueueWorker.ts:916`), so the
    construction moved down while validation (steps 1–3, 5) stayed at the top.
    **What the factory returns is validated**: anything but `{ name, run,
    close? }` with a `name` of 1 to 64 characters and functions for `run` and
@@ -1684,7 +1684,7 @@ has any side effects. It builds nothing. In this order:
    name of 1 to 64 characters`* (`:740-758`).
 5. **A file processor that does not resolve** keeps its message, `Cannot
    resolve the processor file …` (`queue/workerTarget.ts:907-914`), asserted by
-   `688d376:examples/bun-jobs/10-options/worker-isolation.ts:1112`. A
+   `688d376:examples/jobs/10-options/worker-isolation.ts:1112`. A
    processor that is **neither a function nor a path or URL** (plain
    JavaScript) throws *`A worker's processor must be a function, or a
    processor file's path or URL`* (`:892-897`) rather than a `TypeError` from
@@ -1705,7 +1705,7 @@ Every message above is asserted in `__tests__/worker-target.test.ts:638-768`
 persisted or sent anywhere. On `688d376`, `git grep -i isolat` finds nothing in
 `lib/api/**` (the contract, `serialize.ts`, the schemas, the OpenAPI and
 AsyncAPI emitters), nothing in `WorkerInfo`
-(`688d376:packages/bun-jobs/lib/drivers/driver.ts:1426-1574`; now
+(`688d376:packages/jobs/lib/drivers/driver.ts:1426-1574`; now
 `drivers/driver.ts:1427-1591`), nothing in `WORKER_CONFIG_KEYS`
 (`shared/workers.ts:44-54`, `api/contract/constants.ts:488-498`), and nothing in the config-override
 store (`WorkerConfigOverride`, `queue/workerControl.ts:206-217`). So its
@@ -1961,9 +1961,9 @@ candidate this check recommended. "Unused" in the last column means `git grep
 
 | # | Replaces | **Approved** | Chosen over | Reason | Collision check |
 |---|---|---|---|---|---|
-| **N1** | `IsolationMode` (`688d376:packages/bun-jobs/lib/queue/isolation.ts:61`, root export `688d376:packages/bun-jobs/lib/index.ts:513`), and the worker-level spellings `"worker"`/`"spawn"` | **`WorkerTargetMode`** = `"in-process" \| "worker-thread" \| "child-process"`; `IsolationMode` is **removed**, not renamed in place | `LocalTargetMode`; `WorkerTargetKind` | Its values change (U1), so it is a new type, not a rename. `WorkerTargetMode` keeps the `WorkerTarget*` family and is the name the draft already used. `WorkerTargetKind` is kept for the record's wider union (N8) | unused in code |
-| **N2** | `IsolationOptions` (`688d376:packages/bun-jobs/lib/queue/isolation.ts:64`, root export `688d376:packages/bun-jobs/lib/index.ts:514`) and the option `isolationOptions` | **Per-kind target objects, no options type**: `LocalWorkerTarget` = `InProcessTarget` \| `WorkerThreadTarget` (`closeTimeout?`, `worker?`) \| `ChildProcessTarget` (`closeTimeout?`, `killTimeout?`, `spawn?`), with the string modes as shorthand. The target has no `file` field: the processor file is the constructor's processor argument | (b) the draft's `{ kind: "file", file, mode, options }` with `LocalTargetOptions`; (c) a sibling `targetOptions: WorkerTargetOptions` | Removes an option, makes options for the wrong kind (`spawn` on a `worker-thread` target) a type error where today they are silently ignored, and gives Phase 2's `{ kind: "endpoint", … }` a uniform place. (b) mixes *where* with *what* and needs a rule for a file given twice; (c) is the smallest diff and keeps the flaw | all unused |
-| **N3** | `IsolatedProcessor` (`688d376:packages/bun-jobs/lib/queue/isolation.ts:105`; root export `688d376:packages/bun-jobs/lib/index.ts:512`, `688d376:packages/bun-jobs/lib/queue/index.ts:29`) | **`FileTargetExecutor`, internal** (not exported from `lib/index.ts` or `lib/queue/index.ts`); now `queue/workerTarget.ts:556`, and its `name` is its kind | `LocalTargetExecutor`, internal; public `ProcessorFileExecutor` | It was exported as a value, but no consumer could use it: `run()` took a `Runner` whose type is not exported (`688d376:packages/bun-jobs/lib/queue/isolation.ts:95-102`). Nothing outside `lib/` constructed it, and `consumer-check.json` did not list it. Making it internal removes a public name instead of renaming one | unused |
+| **N1** | `IsolationMode` (`688d376:packages/jobs/lib/queue/isolation.ts:61`, root export `688d376:packages/jobs/lib/index.ts:513`), and the worker-level spellings `"worker"`/`"spawn"` | **`WorkerTargetMode`** = `"in-process" \| "worker-thread" \| "child-process"`; `IsolationMode` is **removed**, not renamed in place | `LocalTargetMode`; `WorkerTargetKind` | Its values change (U1), so it is a new type, not a rename. `WorkerTargetMode` keeps the `WorkerTarget*` family and is the name the draft already used. `WorkerTargetKind` is kept for the record's wider union (N8) | unused in code |
+| **N2** | `IsolationOptions` (`688d376:packages/jobs/lib/queue/isolation.ts:64`, root export `688d376:packages/jobs/lib/index.ts:514`) and the option `isolationOptions` | **Per-kind target objects, no options type**: `LocalWorkerTarget` = `InProcessTarget` \| `WorkerThreadTarget` (`closeTimeout?`, `worker?`) \| `ChildProcessTarget` (`closeTimeout?`, `killTimeout?`, `spawn?`), with the string modes as shorthand. The target has no `file` field: the processor file is the constructor's processor argument | (b) the draft's `{ kind: "file", file, mode, options }` with `LocalTargetOptions`; (c) a sibling `targetOptions: WorkerTargetOptions` | Removes an option, makes options for the wrong kind (`spawn` on a `worker-thread` target) a type error where today they are silently ignored, and gives Phase 2's `{ kind: "endpoint", … }` a uniform place. (b) mixes *where* with *what* and needs a rule for a file given twice; (c) is the smallest diff and keeps the flaw | all unused |
+| **N3** | `IsolatedProcessor` (`688d376:packages/jobs/lib/queue/isolation.ts:105`; root export `688d376:packages/jobs/lib/index.ts:512`, `688d376:packages/jobs/lib/queue/index.ts:29`) | **`FileTargetExecutor`, internal** (not exported from `lib/index.ts` or `lib/queue/index.ts`); now `queue/workerTarget.ts:556`, and its `name` is its kind | `LocalTargetExecutor`, internal; public `ProcessorFileExecutor` | It was exported as a value, but no consumer could use it: `run()` took a `Runner` whose type is not exported (`688d376:packages/jobs/lib/queue/isolation.ts:95-102`). Nothing outside `lib/` constructed it, and `consumer-check.json` did not list it. Making it internal removes a public name instead of renaming one | unused |
 | **N4** | the file `lib/queue/isolation.ts` | **`lib/queue/workerTarget.ts`**, moved with `git mv` as its own step | `lib/queue/target.ts`; `lib/queue/targets.ts` | Matches its neighbours `workerControl.ts`, `workerMetrics.ts`, `attemptWrites.ts`; a separate move keeps blame following the file | no such file in the repo |
 | **N5** | (new) what a `WorkerTargetFactory` returns | **`WorkerTargetExecutor`** (`{ readonly name; run(attempt); close?() }`), with **`WorkerTargetAttempt`** and **`WorkerTargetContext`**; the factory is `(ctx: WorkerTargetContext) => WorkerTargetExecutor` | `TargetExecutor` / `TargetAttempt`; `AttemptRunner` | Keeps the family prefix, so `WorkerTarget`, `WorkerTargetFactory` and `WorkerTargetExecutor` read as one API. `TargetExecutor` reads as the runner's `Executor` family (`SpawnExecutor`, `WorkerExecutor`) | all unused |
 | **N6** | (new) the record's field and its types | field **`target`**; types **`WorkerTargetInfo`** (runtime, in `shared/workers.ts`; §4.2.4) / **`WorkerTargetInfoDto`** (contract); OpenAPI schema **`"WorkerTargetInfo"`** | `WorkerTargetDto` with schema `"WorkerTarget"`; a field named `runtime` | The field has the option's name. `Info`/`Dto` keeps the house pairing while avoiding a schema component that shares its name with the option type (§4.2.4). `runtime` would collide with Phase 2's `remote.runtime` and with "runtime" meaning Bun | types unused. `target` exists on event envelopes (the queue name) and validation issues, never on a worker record |
@@ -2111,15 +2111,15 @@ Phase 1 to `688d376`, the right one cites the implementation.
 
 | Where, before (`688d376`) | Change, as implemented |
 |---|---|
-| `688d376:packages/bun-jobs/lib/queue/types.ts:28` imported `IsolationMode`, `IsolationOptions` from `./isolation`; `:1091-1109` declared `isolation?` and `isolationOptions?` | one option, `target?: WorkerTarget` (`queue/types.ts:1091-1129`, §4.2.1), imported from `./workerTarget` (`:30`, N4) |
-| constructor, `688d376:packages/bun-jobs/lib/queue/BunQueueWorker.ts:900-921`: the function-processor check (`:901-911`), then `new IsolatedProcessor(processor, options.isolation ?? "in-process", options.isolationOptions)` (`:916-920`) | validation (§4.2.3 steps 1–3 and 5) at the top, `resolveWorkerTarget` (`BunQueueWorker.ts:917-920`). The executor is built **after `this.id` (`:945`) and `#logger` (`:1047`)**, by `buildTargetExecutor` (`:1057-1062`), because a factory's context needs both. Two fields result: `#target: WorkerTargetExecutor \| undefined` (`:601`; undefined only for a function processor with an in-process target) and `#targetInfo: WorkerTargetInfo` (`:606`), derived once by `describeTarget` from the same resolved target (`:1063`) |
-| `#isolated` field, `688d376:packages/bun-jobs/lib/queue/BunQueueWorker.ts:589` | became `#target` (above) |
-| `#process()`, `688d376:packages/bun-jobs/lib/queue/BunQueueWorker.ts:2217-2229`: `this.#isolated ? this.#isolated.run(job, record, context, controller, { namespace, queue, workerId }) : Promise.resolve(this.#processor!(job, context))` | `this.#target ? this.#target.run({ job, record, context }) : Promise.resolve(this.#processor!(job, context))` (`BunQueueWorker.ts:2260-2266`). **The function-processor branch is byte-identical**: it is the hot path the bench guard measures, and an attempt object per job there buys nothing. The diff touches only the condition and the target branch, and `#target` is undefined in exactly the case `#isolated` was. `controller` is no longer passed: `context.signal` *is* `controller.signal` (`:2240`), and it was the only use of `controller` inside the target. The per-worker runner identity moved to `FileTargetExecutor`'s constructor and the factory's context, given once |
-| the timeout, the abort, the heartbeat interval, `AttemptWrites` and the settle path (`688d376:packages/bun-jobs/lib/queue/BunQueueWorker.ts:2160`, `:2231-2248`, `#awaitWrites` `:2334-2360`) | **untouched** (now `BunQueueWorker.ts:2203`, `:2267-2290`, `#awaitWrites` `:2371-2397`). See §4.5's invariants |
-| `close()`: `#unregister()` on both paths (`688d376:packages/bun-jobs/lib/queue/BunQueueWorker.ts:1623` forced, `:1675` normal) | `await this.#closeTarget()` just before each (`BunQueueWorker.ts:1630` forced, `:1683` normal), once the active attempts have settled or been abandoned. `#closeTarget` (`:1708-1733`) calls the target's optional `close()` **bounded by `DEFAULT_CLOSE_TIMEOUT`** (5000 ms, the built-in kinds' `closeTimeout` default): **on expiry or rejection it logs at `warn` and continues closing**, since the worker's own state has settled by then. It is new: `IsolatedProcessor` held executors and never released them — harmless for the built-in ones (`FileTargetExecutor` has no `close`), but not for a custom target holding a connection. **Gate test:** `__tests__/worker-target.test.ts:983`, a target whose `close()` never resolves, must not stop `worker.close()` returning; its negative control, run side by side, is the same `close()` awaited without a bound, which must still be pending when the bounded close has returned. Removing the bound was measured to fail it ("closed" expected, "hung" received). A rejecting `close()` is covered at `:1040`, and close ordering and once-only at `:940` |
-| `#report()`, the `registerWorkerRecord` call at `688d376:packages/bun-jobs/lib/queue/BunQueueWorker.ts:4139-4165` | `target: this.#targetInfo` (`BunQueueWorker.ts:4206`) beside `sweeps: this.#sweeps` (`:4202`), which is the precedent: written from the value the worker acts on. It is always written, so absence means only an older worker |
-| `688d376:packages/bun-jobs/lib/queue/isolation.ts` → `queue/workerTarget.ts` | moved with `git mv` first. `IsolatedProcessor` became the internal `FileTargetExecutor` (`queue/workerTarget.ts:556-710`, N3), implementing `WorkerTargetExecutor`, with `name` set to its kind (`:558`). Its constructor validation (`688d376:packages/bun-jobs/lib/queue/isolation.ts:126-131`) became §4.2.3's messages in `resolveWorkerTarget`; its executor choice (`#executorFor`, `:698-709`) switches on the kind; `RunContext.mode` is mapped to the runner vocabulary (`:613`, §4.2.5). `defineProcessor` (`:271-275`) moved with it, unchanged, beside the new `defineProcessors` (§4.4) |
-| `688d376:packages/bun-jobs/lib/queue/index.ts:27-32`, `688d376:packages/bun-jobs/lib/index.ts:506-514` | export `defineProcessors`, `WorkerTarget`, `WorkerTargetMode`, `LocalWorkerTarget` and its three members, `WorkerTargetFactory`, `WorkerTargetContext`, `WorkerTargetExecutor` and `WorkerTargetAttempt` (`queue/index.ts:209-222`; `lib/index.ts`, §4.2.2), plus `WORKER_TARGET_KINDS`, `WorkerTargetKind` and `WorkerTargetInfo` from `shared/workers.ts`. `IsolatedProcessor`, `IsolationMode` and `IsolationOptions` are no longer exported (removed, not aliased) |
+| `688d376:packages/jobs/lib/queue/types.ts:28` imported `IsolationMode`, `IsolationOptions` from `./isolation`; `:1091-1109` declared `isolation?` and `isolationOptions?` | one option, `target?: WorkerTarget` (`queue/types.ts:1091-1129`, §4.2.1), imported from `./workerTarget` (`:30`, N4) |
+| constructor, `688d376:packages/jobs/lib/queue/BunQueueWorker.ts:900-921`: the function-processor check (`:901-911`), then `new IsolatedProcessor(processor, options.isolation ?? "in-process", options.isolationOptions)` (`:916-920`) | validation (§4.2.3 steps 1–3 and 5) at the top, `resolveWorkerTarget` (`BunQueueWorker.ts:917-920`). The executor is built **after `this.id` (`:945`) and `#logger` (`:1047`)**, by `buildTargetExecutor` (`:1057-1062`), because a factory's context needs both. Two fields result: `#target: WorkerTargetExecutor \| undefined` (`:601`; undefined only for a function processor with an in-process target) and `#targetInfo: WorkerTargetInfo` (`:606`), derived once by `describeTarget` from the same resolved target (`:1063`) |
+| `#isolated` field, `688d376:packages/jobs/lib/queue/BunQueueWorker.ts:589` | became `#target` (above) |
+| `#process()`, `688d376:packages/jobs/lib/queue/BunQueueWorker.ts:2217-2229`: `this.#isolated ? this.#isolated.run(job, record, context, controller, { namespace, queue, workerId }) : Promise.resolve(this.#processor!(job, context))` | `this.#target ? this.#target.run({ job, record, context }) : Promise.resolve(this.#processor!(job, context))` (`BunQueueWorker.ts:2260-2266`). **The function-processor branch is byte-identical**: it is the hot path the bench guard measures, and an attempt object per job there buys nothing. The diff touches only the condition and the target branch, and `#target` is undefined in exactly the case `#isolated` was. `controller` is no longer passed: `context.signal` *is* `controller.signal` (`:2240`), and it was the only use of `controller` inside the target. The per-worker runner identity moved to `FileTargetExecutor`'s constructor and the factory's context, given once |
+| the timeout, the abort, the heartbeat interval, `AttemptWrites` and the settle path (`688d376:packages/jobs/lib/queue/BunQueueWorker.ts:2160`, `:2231-2248`, `#awaitWrites` `:2334-2360`) | **untouched** (now `BunQueueWorker.ts:2203`, `:2267-2290`, `#awaitWrites` `:2371-2397`). See §4.5's invariants |
+| `close()`: `#unregister()` on both paths (`688d376:packages/jobs/lib/queue/BunQueueWorker.ts:1623` forced, `:1675` normal) | `await this.#closeTarget()` just before each (`BunQueueWorker.ts:1630` forced, `:1683` normal), once the active attempts have settled or been abandoned. `#closeTarget` (`:1708-1733`) calls the target's optional `close()` **bounded by `DEFAULT_CLOSE_TIMEOUT`** (5000 ms, the built-in kinds' `closeTimeout` default): **on expiry or rejection it logs at `warn` and continues closing**, since the worker's own state has settled by then. It is new: `IsolatedProcessor` held executors and never released them — harmless for the built-in ones (`FileTargetExecutor` has no `close`), but not for a custom target holding a connection. **Gate test:** `__tests__/worker-target.test.ts:983`, a target whose `close()` never resolves, must not stop `worker.close()` returning; its negative control, run side by side, is the same `close()` awaited without a bound, which must still be pending when the bounded close has returned. Removing the bound was measured to fail it ("closed" expected, "hung" received). A rejecting `close()` is covered at `:1040`, and close ordering and once-only at `:940` |
+| `#report()`, the `registerWorkerRecord` call at `688d376:packages/jobs/lib/queue/BunQueueWorker.ts:4139-4165` | `target: this.#targetInfo` (`BunQueueWorker.ts:4206`) beside `sweeps: this.#sweeps` (`:4202`), which is the precedent: written from the value the worker acts on. It is always written, so absence means only an older worker |
+| `688d376:packages/jobs/lib/queue/isolation.ts` → `queue/workerTarget.ts` | moved with `git mv` first. `IsolatedProcessor` became the internal `FileTargetExecutor` (`queue/workerTarget.ts:556-710`, N3), implementing `WorkerTargetExecutor`, with `name` set to its kind (`:558`). Its constructor validation (`688d376:packages/jobs/lib/queue/isolation.ts:126-131`) became §4.2.3's messages in `resolveWorkerTarget`; its executor choice (`#executorFor`, `:698-709`) switches on the kind; `RunContext.mode` is mapped to the runner vocabulary (`:613`, §4.2.5). `defineProcessor` (`:271-275`) moved with it, unchanged, beside the new `defineProcessors` (§4.4) |
+| `688d376:packages/jobs/lib/queue/index.ts:27-32`, `688d376:packages/jobs/lib/index.ts:506-514` | export `defineProcessors`, `WorkerTarget`, `WorkerTargetMode`, `LocalWorkerTarget` and its three members, `WorkerTargetFactory`, `WorkerTargetContext`, `WorkerTargetExecutor` and `WorkerTargetAttempt` (`queue/index.ts:209-222`; `lib/index.ts`, §4.2.2), plus `WORKER_TARGET_KINDS`, `WorkerTargetKind` and `WorkerTargetInfo` from `shared/workers.ts`. `IsolatedProcessor`, `IsolationMode` and `IsolationOptions` are no longer exported (removed, not aliased) |
 | `drivers/driver.ts` `WorkerInfo`, `api/contract/constants.ts`, `api/contract/types.ts` `WorkerDto`, `api/schemas/workers.ts` `WorkerSchema`, `api/serialize.ts` `toWorkerDto`, `api/config.ts` (the N7 flag) | §4.2.4, with every citation there. `lib/drivers/**` changed only additively (`driver.ts:14` import, `:1565-1579` the field) |
 | nothing else | claim, lease, settle, control, limits, maintenance and `WORKER_CONFIG_KEYS` are unaware. `target` is **not** a remotely configurable key: changing where code runs is a rebuild, and `WORKER_CONFIG_KEYS` admits only what "can be applied to a running worker in place" (`shared/workers.ts:36-43`) |
 
@@ -2196,7 +2196,7 @@ export function defineProcessors(
   stay that way rather than becoming an option — a file that builds a
   `BunJobs`, calls `jobs.worker(...)`, and `await worker.run()`, started by
   `BunRunner` with `mode: "spawn"` and `single: true`. Add it to the README
-  and to `examples/bun-jobs/07-runner/` rather than to the API. A `target`
+  and to `examples/jobs/07-runner/` rather than to the API. A `target`
   value that forked *the whole worker* would have to move the driver config,
   the control subscription and the heartbeat record into the child, and would
   then be a second, worse `BunRunner`.
@@ -2265,14 +2265,14 @@ keys `spawn`/`worker` are on its do-not-change list.
 - **Other senses, never renamed:**
   - *test isolation*, which is every match in `packages/bun-jobs-ui` (7 lines:
     `__tests__/app/queryIsolation.test.ts`, `__tests__/app/isolation/*`,
-    `domLeak.test.ts:105`, `e2e/profile.ts:23`), in `packages/bun-nest` (13
+    `domLeak.test.ts:105`, `e2e/profile.ts:23`), in `packages/nest` (13
     lines), and `bun-jobs/__tests__/namespace.test.ts:84,194` and
     `helpers/driverContract.ts:7449-7450`;
   - English in `bun-common` and `benchmarks/`, `CLAUDE.md:460,587`,
     `mongo-driver.ts:484` and `README.md:4824,5428` (`:4722,5325` on
     `688d376`);
   - the runner's own "isolation" prose in `bench/**`,
-    `688d376:examples/bun-jobs/07-runner/execution-modes.ts:9` and
+    `688d376:examples/jobs/07-runner/execution-modes.ts:9` and
     `scheduled-runner.ts:32`.
 
   §11's inventory counts them.
@@ -2281,7 +2281,7 @@ keys `spawn`/`worker` are on its do-not-change list.
   (`runner/bootstrap/child-runtime.ts:434`, asserted at runtime by
   `__tests__/worker-target.test.ts:568,594` — the renamed
   `worker-isolation.test.ts` — and
-  `688d376:examples/bun-jobs/10-options/worker-isolation.ts:20,792`). Kept, as
+  `688d376:examples/jobs/10-options/worker-isolation.ts:20,792`). Kept, as
   N9 decided.
 - **Every existing `WorkerInfo`/`WorkerDto` field**, and the do-not-change
   list of `control-plane-rename.md` §6.
@@ -2411,7 +2411,7 @@ This is the centrepiece: a versioned wire specification precise enough to
 implement in Python with no access to this repo. Everything below is
 **push** (§3.2). Pull needs a driver and is out of scope (§10.1).
 
-Working name for the spec document: `packages/bun-jobs/PROTOCOL.md`, emitted
+Working name for the spec document: `packages/jobs/PROTOCOL.md`, emitted
 into the OpenAPI document the same way `api/spec/` already emits the
 management API's. It ships with a `LIMITATIONS.md` beside it (§3.8.1).
 *(Superseded 2026-10-01 by the Phase 2 slicing: the path is
@@ -2473,7 +2473,7 @@ concrete reasons, in order of weight:
    has no place for `invoke`, because invoking is not an administrative
    action anybody should be able to grant from a dashboard.
 3. **Bundle.** The reference executor must load in a V8 isolate. `lib/api/`
-   imports `@kingsleyweb/bun-common` (`BunRouter`), the drivers and `node:*`.
+   imports `@bunnery/common` (`BunRouter`), the drivers and `node:*`.
    `api/contract/` is browser-safe precisely because it is *not* `api/`.
 4. **Blast radius.** A bug in the invoke path must not be able to reach
    `jobs.remove` or `queues.drain`. Separate router, separate secret, separate
@@ -2572,7 +2572,7 @@ attempts, for a response that was lost), both SHOULD.
   "protocols": [1],
   "name": "orders-cf",
   "runtime": "workerd",
-  "sdk": "@kingsleyweb/bun-jobs/remote@2.3.0",
+  "sdk": "@bunnery/jobs/remote@2.3.0",
   "names": ["resize-image", "send-welcome"],
   "maxBatch": 25,
   "maxDurationMs": 25000,
@@ -3321,7 +3321,7 @@ hold the driver.
 ### 6.2 Where the code lives, and the dependency rule
 
 **The rule, from `CLAUDE.md`: no cloud SDK enters a published package's
-dependency tree.** `packages/bun-jobs/bench/` is a separate unpublished
+dependency tree.** `packages/jobs/bench/` is a separate unpublished
 package with its own `package.json`, lockfile and `node_modules` precisely so
 BullMQ, pg-boss, Agenda and the rest never reach a published tree.
 
@@ -3330,7 +3330,7 @@ Three options, and the recommendation:
 | Option | Dependency isolation | Discovery | Packaging cost |
 |---|---|---|---|
 | A new package `@kingsleyweb/bun-jobs-adapters` | perfect | poor — another thing to find and version | a fifth `dts/`, `consumer-check.json`, release |
-| `./adapters/*` subpaths of `@kingsleyweb/bun-jobs` with optional peers | good, *if no adapter needs a runtime dep* | best | one `exports` block, `checkPeerScopes` wiring |
+| `./adapters/*` subpaths of `@bunnery/jobs` with optional peers | good, *if no adapter needs a runtime dep* | best | one `exports` block, `checkPeerScopes` wiring |
 | Examples only, no shipped adapters | perfect | worst | none |
 
 **Recommendation: option B, and make it cost nothing by writing the platform
@@ -3370,24 +3370,24 @@ typecheck, not `bun test`). The real SDK types are devDependencies of
 ### 6.3 The exact `package.json` shape
 
 Following `CLAUDE.md` to the letter — every entry is
-`{ "@kingsleyweb/source": lib, "types": dts, "default": lib }` in that order,
+`{ "@bunnery/source": lib, "types": dts, "default": lib }` in that order,
 one explicit key per directory with an `index.ts`, never a fallback array:
 
 ```jsonc
 {
   "exports": {
-    ".": { "@kingsleyweb/source": "./lib/index.ts", "types": "./dts/index.d.ts", "default": "./lib/index.ts" },
+    ".": { "@bunnery/source": "./lib/index.ts", "types": "./dts/index.d.ts", "default": "./lib/index.ts" },
     "./api/contract": { "...": "unchanged" },
 
     // New. `./remote` is the protocol + the reference executor: browser-safe,
     // like `./api/contract`, because it must load inside an isolate.
     "./remote": {
-      "@kingsleyweb/source": "./lib/remote/index.ts",
+      "@bunnery/source": "./lib/remote/index.ts",
       "types": "./dts/remote/index.d.ts",
       "default": "./lib/remote/index.ts"
     },
     "./adapters/cloudflare": {
-      "@kingsleyweb/source": "./lib/remote/adapters/cloudflare.ts",
+      "@bunnery/source": "./lib/remote/adapters/cloudflare.ts",
       "types": "./dts/remote/adapters/cloudflare.d.ts",
       "default": "./lib/remote/adapters/cloudflare.ts"
     },
@@ -3411,13 +3411,13 @@ is `"browser": true`**:
 
 ```jsonc
 {
-  "spelling": "@kingsleyweb/bun-jobs/remote",
+  "spelling": "@bunnery/jobs/remote",
   "browser": true,
   "values": ["createRemoteExecutor", "WORKER_PROTOCOL_VERSION", "signEnvelope", "verifyEnvelope"],
   "types": ["RemoteJobHandler", "InvokeEnvelope", "InvokeResultEnvelope", "HandshakeEnvelope"]
 },
 {
-  "spelling": "@kingsleyweb/bun-jobs/adapters/cloudflare",
+  "spelling": "@bunnery/jobs/adapters/cloudflare",
   "browser": true,
   "values": ["createCloudflareHandler"]
 }
@@ -3461,7 +3461,7 @@ One `dts/` consequence: `lib/remote/**` is new source under `rootDir: lib`, so
 **Cloudflare Workers** (`src/index.ts`, plus `wrangler.toml`):
 
 ```ts
-import { createCloudflareHandler } from "@kingsleyweb/bun-jobs/adapters/cloudflare";
+import { createCloudflareHandler } from "@bunnery/jobs/adapters/cloudflare";
 
 interface Env { BUN_JOBS_SECRET: string; JOBS_KV: KVNamespace }
 
@@ -3487,7 +3487,7 @@ export default createCloudflareHandler<Env>({
 **AWS Lambda** (Function URL or API Gateway v2):
 
 ```ts
-import { createLambdaHandler } from "@kingsleyweb/bun-jobs/adapters/lambda";
+import { createLambdaHandler } from "@bunnery/jobs/adapters/lambda";
 
 export const handler = createLambdaHandler({
   secret: process.env.BUN_JOBS_SECRET!,
@@ -3512,7 +3512,7 @@ export const handler = createLambdaHandler({
 — it is just an HTTP server):
 
 ```ts
-import { createRemoteExecutor } from "@kingsleyweb/bun-jobs/remote";
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
 
 const execute = createRemoteExecutor({
   secret: process.env.BUN_JOBS_SECRET!,
@@ -3537,7 +3537,7 @@ runtime (public beta, `"bunVersion": "1.4.x"` in `vercel.json`), so the
 adapter runs there with no transpilation and no shims:
 
 ```ts
-import { createRemoteExecutor } from "@kingsleyweb/bun-jobs/remote";
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
 
 const execute = createRemoteExecutor({
   secret: process.env.BUN_JOBS_SECRET!,
@@ -3596,7 +3596,7 @@ shape as the summon kit ([`compute-provider-plugins.md`](compute-provider-plugin
  * behind a function URL, or anything else that answers HTTP.
  *
  * ```bash
- * bunx --bun @kingsleyweb/bun-jobs conform https://localhost:8787/bun-jobs \
+ * bunx --bun @bunnery/jobs conform https://localhost:8787/bun-jobs \
  *   --secret $BUN_JOBS_SECRET --name echo
  * ```
  */
@@ -3661,7 +3661,7 @@ The rule: **no cloud credentials in `bun test`, ever.** Three tiers.
 **Tier 1 — in-repo, always run, no network.** A `MemoryDriver`, a
 `BunQueueWorker` with `target: { endpoint }` pointed at a `Bun.serve` on port
 0 running the reference `createRemoteExecutor()` handler. This is the
-`testServer` pattern from `packages/bun-common/__tests__/helpers.ts` and it
+`testServer` pattern from `packages/common/__tests__/helpers.ts` and it
 covers the entire protocol, both halves, including signing, batching,
 idempotency and fencing. Use `router.fetch()`/adapter `fetch()` where no
 socket is needed — `CLAUDE.md` is emphatic that this is the production path,
@@ -3691,13 +3691,13 @@ convention (the Chrome E2E tests skip with a visible message when
 | Deno Deploy | `deno` binary locally | **Marginal.** One smoke test if `deno` is on PATH, same skip convention. |
 
 Cloudflare's emulator dependency (`miniflare` / `wrangler`) must **not** enter
-`packages/bun-jobs/package.json`. It goes where the third-party comparators
+`packages/jobs/package.json`. It goes where the third-party comparators
 already go — a separate, unpublished package with its own `package.json`,
 lockfile and `node_modules`, excluded from the root `workspaces` list. The
 `bench/` precedent is exactly this, and `scripts/typecheck.ts` and
 `bunx eslint .` already cover such a directory.
 
-**Tier 3 — real platforms.** A manual script under `packages/bun-jobs/e2e/`
+**Tier 3 — real platforms.** A manual script under `packages/jobs/e2e/`
 (unpublished, same shape) that deploys the reference adapter and runs
 `conformRemoteExecutor` against it. Run before a release, by hand, by
 somebody with credentials. **Not in CI.** The cost is real money and real
@@ -3890,7 +3890,7 @@ slow endpoint.
 
 ### 9.3 Bench scenarios to add
 
-`packages/bun-jobs/bench/` is a separate unpublished package with its own
+`packages/jobs/bench/` is a separate unpublished package with its own
 `package.json`, lockfile and `node_modules` — exactly the right place for any
 comparator that pulls in a cloud SDK or `miniflare`.
 
@@ -4250,7 +4250,7 @@ rename's mapping.
 | Work | Effort |
 |---|---|
 | Mechanical rename, prose pass, the non-local strings, and the two option families (`control-plane-rename.md` §8.1: roughly 8–10 h across (a), D3 and D2 (b)) | ~1 d |
-| Gate: `scripts/typecheck.ts`, lint, suites, `examples/bun-jobs` on 8 backends | ~0.5 d |
+| Gate: `scripts/typecheck.ts`, lint, suites, `examples/jobs` on 8 backends | ~0.5 d |
 | **Total** | **~1.5 d**, plus the examples session's own PR |
 
 ### Phase 1 — the `target` option, local only
@@ -4321,13 +4321,13 @@ only a run shows the mismatch. UNCOUPLED lines are names a consumer chose.
 
 | Area | Owner (role) | Compile | Runtime | Uncoupled | Survives | Prose | **Total lines / occ. / files** |
 |---|---|--:|--:|--:|--:|--:|---|
-| `packages/bun-jobs/lib` | the bun-jobs session | 28 | 2 (the two messages, §4.2.3) | 3 (`#isolated`) | 1 | 16 | **50 / 62 / 6** |
-| `packages/bun-jobs/__tests__` | the bun-jobs session | 31 | 0 | 15 | 4 | 10 | **60 / 63 / 6** |
-| `packages/bun-jobs/README.md` | the bun-jobs session | — | — | — | — | 24 (including the option table, `:775-776`, and the sample, `:2373-2374`) | **24 / 40 / 1** |
-| `examples/bun-jobs` | the examples session | 46 | 2 (`10-options/worker-isolation.ts:239`, `:1102`) | 58 | 3 | 43 | **154 / 189 / 15** (plus 2 lines to keep: `:1158`, `:1164`) |
+| `packages/jobs/lib` | the bun-jobs session | 28 | 2 (the two messages, §4.2.3) | 3 (`#isolated`) | 1 | 16 | **50 / 62 / 6** |
+| `packages/jobs/__tests__` | the bun-jobs session | 31 | 0 | 15 | 4 | 10 | **60 / 63 / 6** |
+| `packages/jobs/README.md` | the bun-jobs session | — | — | — | — | 24 (including the option table, `:775-776`, and the sample, `:2373-2374`) | **24 / 40 / 1** |
+| `examples/jobs` | the examples session | 46 | 2 (`10-options/worker-isolation.ts:239`, `:1102`) | 58 | 3 | 43 | **154 / 189 / 15** (plus 2 lines to keep: `:1158`, `:1164`) |
 | `playground` | the UI session | 8 (`isolated.ts:87-88,123-124,156-157,183-184`) | 0 | 16 | 0 | 41 | **65 / 85 / 7** |
 | `packages/bun-jobs-ui` | the UI session | 0 | 0 | 0 | 0 | 0 | **0**: every match is test isolation. Excluded from the rename table |
-| `packages/bun-nest`, `bun-common`, `benchmarks/`, `bench/` | — | 0 | 0 | 0 | 0 | 0 | **0 W**. All other senses |
+| `packages/nest`, `bun-common`, `benchmarks/`, `bench/` | — | 0 | 0 | 0 | 0 | 0 | **0 W**. All other senses |
 
 `consumer-check.json` has no isolation entry; it lists `defineProcessor`
 (`:24`) and gains `defineProcessors`. `lib/runner/**` has one W line, the
@@ -4348,7 +4348,7 @@ lines. `10-options/worker-isolation.ts` alone is 84 of the lines.
 
 **Runtime-only couplings the compiler will not catch:**
 
-- `examples/bun-jobs/10-options/worker-isolation.ts:237-239` asserts
+- `examples/jobs/10-options/worker-isolation.ts:237-239` asserts
   `BUN_JOBS_MODE === mode`. That is false once `mode` is `"worker-thread"`
   (§4.2.5). It must compare against the runner spelling.
 - `worker-isolation.ts:1102` asserts `/isolation must be/`, which becomes
@@ -4393,8 +4393,8 @@ lines. `10-options/worker-isolation.ts` alone is 84 of the lines.
 | `isolation.ts` → `workerTarget.ts` (`git mv`); `IsolatedProcessor` → internal `FileTargetExecutor`; `WorkerTargetExecutor` / factory / `close()`; the `RunContext.mode` mapping | bun-jobs | 1.5 d |
 | `defineProcessors()` + a registry-dispatch fixture | bun-jobs | 0.5 d |
 | `WorkerInfo.target`, `WORKER_TARGET_KINDS`, both `WorkerDto`s, the schema, `toWorkerDto` + the N7 flag, and the two drift tests (§4.2.4) | bun-jobs | 1 d |
-| Tests: the four I4 files re-pointed; parity across the three targets (the `688d376:packages/bun-jobs/__tests__/worker-isolation.test.ts:82` loop, now `worker-target.test.ts:103`); every `ConfigError`; a custom target, including the I1–I3 cases; the record's `target`, present and absent | bun-jobs | 1.5 d |
-| README: the target section replacing "Isolated processors" (`688d376:packages/bun-jobs/README.md:2347-2469`; now `README.md:2361-2571`), the option table (`:775-776`; now `:778`), the mapping sentence, the TOC (`:98`; now `:98-101`) | bun-jobs | 0.5 d |
+| Tests: the four I4 files re-pointed; parity across the three targets (the `688d376:packages/jobs/__tests__/worker-isolation.test.ts:82` loop, now `worker-target.test.ts:103`); every `ConfigError`; a custom target, including the I1–I3 cases; the record's `target`, present and absent | bun-jobs | 1.5 d |
+| README: the target section replacing "Isolated processors" (`688d376:packages/jobs/README.md:2347-2469`; now `README.md:2361-2571`), the option table (`:775-776`; now `:778`), the mapping sentence, the TOC (`:98`; now `:98-101`) | bun-jobs | 0.5 d |
 | The mechanical sweep of `__tests__` (60 lines) and the 8 playground lines | bun-jobs | 0.5 d |
 | Gate (below) | bun-jobs | 0.5 d |
 | **Total, the library PR** | | **~7 d** (was ~7.5 d including the UI's 1 d; the `WorkerTarget` row is gone, Phase 0 settled it) |
@@ -4423,17 +4423,17 @@ lines. `10-options/worker-isolation.ts` alone is 84 of the lines.
    only on the `WorkerDto.target` contract, so it can be built against PR 1's
    branch while PR 1 is in review.
 
-**Gate** (PR 2's head, a fresh worktree, `@kingsleyweb/*` resolving inside
+**Gate** (PR 2's head, a fresh worktree, `@bunnery/*` resolving inside
 it):
 
 - `bun scripts/typecheck.ts`;
-- `CI=1 bunx eslint .` in `packages/bun-jobs`, `examples/bun-jobs` and
+- `CI=1 bunx eslint .` in `packages/jobs`, `examples/jobs` and
   `playground`;
-- `bun run build:types` and `bun scripts/consumer-check.ts packages/bun-jobs`,
+- `bun run build:types` and `bun scripts/consumer-check.ts packages/jobs`,
   where the baseline is 96/96 and `defineProcessors` is added;
-- `bun test` in `packages/bun-jobs` with every database URL exported, with
+- `bun test` in `packages/jobs` with every database URL exported, with
   **the four I4 files named as required-green**;
-- `bun run-all.ts` in `examples/bun-jobs` on memory plus one server, and the
+- `bun run-all.ts` in `examples/jobs` on memory plus one server, and the
   full 8-backend sweep once (71 of 71 per backend, all five URLs exported),
   quoting what ran;
 - the §4.5 do-not-change check: the X lines and the runner vocabulary
@@ -4441,24 +4441,24 @@ it):
 
 **Gate record — PR 1 alone, measured 2026-09-25** on
 `feat/bun-jobs-worker-target` (base `688d376`), after `bun install` at the
-root and in the three bench directories, with every `@kingsleyweb/*` package
+root and in the three bench directories, with every `@bunnery/*` package
 resolving inside the worktree and no `dts/` or `bun-jobs-ui/dist` present:
 
 | Check | Result |
 |---|---|
-| `bun scripts/typecheck.ts` | **15 of 16 projects clean.** The one failure is `examples/bun-jobs`: 23 errors, every one an isolation name (`isolation` as an option key ×21 in `02-queues/isolated-processors.ts`, `10-options/errors.ts` and `10-options/worker-isolation.ts`; the removed `IsolationMode` and `IsolationOptions` imports ×2). Closed by the stacked examples PR, as Sequencing step 3 expects |
-| `CI=1 bunx eslint .` | `packages/bun-jobs`: 0 errors (31 `no-console` warnings, none from this change's code); `playground`: 0 errors, 0 warnings |
+| `bun scripts/typecheck.ts` | **15 of 16 projects clean.** The one failure is `examples/jobs`: 23 errors, every one an isolation name (`isolation` as an option key ×21 in `02-queues/isolated-processors.ts`, `10-options/errors.ts` and `10-options/worker-isolation.ts`; the removed `IsolationMode` and `IsolationOptions` imports ×2). Closed by the stacked examples PR, as Sequencing step 3 expects |
+| `CI=1 bunx eslint .` | `packages/jobs`: 0 errors (31 `no-console` warnings, none from this change's code); `playground`: 0 errors, 0 warnings |
 | bun-jobs `bun test`, all five URLs exported (MariaDB 3306, MySQL 3307, Postgres, Redis, MongoDB) | **5,147 pass, 20 skip, 0 fail** (5,167 tests, 185 files), first run. The 20 skips are `skipIf` guards unrelated to the backends (an opt-in docs-network suite, optional validators); a set but unreachable URL would have failed the run |
 | The four I4 files (§4.5), required-green | `fix-attempt-write-ordering`, `fix-progress-ordering`, `fix-progress-timeout` and `worker-target`: green in the full run, and 82 of 82 on a re-run of the four alone |
 | bun-jobs-ui `bun test` | **1,566 pass, 0 fail** in file order, under `--randomize --seed=1234`, and under `--seed=98765`. The optional `WorkerDto.target` needed no fixture change |
-| `bun run build:types`, then `bun scripts/consumer-check.ts packages/bun-jobs` | declarations verified; **96/96 cells OK**, every spelling loading under Bun, with the new names added to `consumer-check.json` |
+| `bun run build:types`, then `bun scripts/consumer-check.ts packages/jobs` | declarations verified; **96/96 cells OK**, every spelling loading under Bun, with the new names added to `consumer-check.json` |
 | Mutation checks | removing the bound in `#closeTarget` makes the close gate test fail ("closed" expected, "hung" received); removing the `@ts-expect-error` from the wrong-kind case in `workerTarget.type-test.ts` makes the typecheck fail (`TS2353`, `spawn` does not exist on `WorkerThreadTarget`) |
 | Stale identifiers | a scoped grep for the worker-sense names finds 71 lines on `688d376` (the negative control) and, after, only the intentional ones: the leftover-key guard, its test, the type-test's negative control, and three playground prose lines the UI session owns |
 | §4.5 do-not-change | the eight `isolat` lines in `lib/drivers/**` identical in text and line number; the runner vocabulary and child-side name counts identical in every file but the moved one, whose extra lines are the new mapping code |
 | Function-processor hot path | byte-identical: the `#process()` diff touches only the condition and the target branch (§4.3) |
 
 Not yet run, because it needs PR 2's head: the typecheck with the examples
-green, `CI=1 bunx eslint .` in `examples/bun-jobs`, and the `run-all.ts`
+green, `CI=1 bunx eslint .` in `examples/jobs`, and the `run-all.ts`
 sweeps. The benchmarks were not run; peers schedule quiet windows for them.
 *(2026-10-11: PR 2 merged as #167, the same day as PR 1. The combined head's
 gate was not recorded in this plan and was not re-run for this update.)*
@@ -4517,7 +4517,7 @@ departs from the text above it.
 - The size table was an upper bound from a different pattern. The classified
   inventory below replaces it.
 - **Path change pending in the examples session** (done: #168, 2026-09-25):
-  `examples/bun-jobs/10-options/worker-isolation.ts` is being renamed to
+  `examples/jobs/10-options/worker-isolation.ts` is being renamed to
   `10-options/worker-targets.ts`, with the same content and the same 111
   checks. Line numbers below cite the file as it is on `0a8e580`. Read them
   against the new name once that commit lands.
@@ -5102,14 +5102,14 @@ figures as ±5%.
 
 | Area | Owner (role) | COMPILE | RUNTIME | SURVIVES | PROSE | KEEP | **M lines / occ. / files** |
 |---|---|--:|--:|--:|--:|--:|---|
-| `packages/bun-jobs/lib` | bun-jobs session (the examples session reviews `lib/runner/**`) | 9 | 9 | 144 | 62 | 2 | **226 / 317 / 29** |
-| `packages/bun-jobs/__tests__` | bun-jobs session | 69 (+5 outside the grep) | 45 | 206 | 23 | 5 | **348 / 467 / 60** |
-| `packages/bun-jobs/README.md` | bun-jobs session | — | — | — | 34 | — | **34 / 57 / 1** |
-| `packages/bun-jobs/bench` | bun-jobs session | 1 | 7 | 0 | 1 | 0 | **9 / 11 / 3** |
+| `packages/jobs/lib` | bun-jobs session (the examples session reviews `lib/runner/**`) | 9 | 9 | 144 | 62 | 2 | **226 / 317 / 29** |
+| `packages/jobs/__tests__` | bun-jobs session | 69 (+5 outside the grep) | 45 | 206 | 23 | 5 | **348 / 467 / 60** |
+| `packages/jobs/README.md` | bun-jobs session | — | — | — | 34 | — | **34 / 57 / 1** |
+| `packages/jobs/bench` | bun-jobs session | 1 | 7 | 0 | 1 | 0 | **9 / 11 / 3** |
 | `packages/bun-jobs-ui/app` | UI session | 2 | 0 | 47 | 3 | 0 | **52 / 64 / 11** |
 | `packages/bun-jobs-ui/__tests__` | UI session | 19 | 28 | 74 | 5 | 0 | **126 / 163 / 17** |
 | `packages/bun-jobs-ui/README.md` | UI session | — | — | — | 1 | — | **1 / 1 / 1** |
-| `examples/bun-jobs` | examples session | 22 | 32 | 78 | 41 | 0 | **173 / 232 / 35** |
+| `examples/jobs` | examples session | 22 | 32 | 78 | 41 | 0 | **173 / 232 / 35** |
 | `examples/bun-jobs-ui` | examples session | 3 | 9 | 26 | 8 | 0 | **46 / 55 / 8** |
 | `playground` | UI session | 2 (`runners.ts:39,80`) | 2 (the two `BUN_JOBS_MODE` reads) | 5 | 29 (much of it the `isolation`-era prose already being rewritten) | 0 | **38 / 49 / 7** |
 | `bun-nest`, `bun-common`, `benchmarks/`, `scripts/` | — | 0 | 0 | 0 | 0 | 0 | **0**: every hit is another sense |
@@ -5180,13 +5180,13 @@ landed as one merge commit so `develop` is never red.
      and the hint;
    - **the UI session for the contract diff above.**
 3. **PR 2, the examples** (the examples session, stacked on PR 1). It covers
-   the 66 coupled lines and 49 prose lines in `examples/bun-jobs` and
+   the 66 coupled lines and 49 prose lines in `examples/jobs` and
    `examples/bun-jobs-ui`, including:
    - under D3(a), removing `BUN_JOBS_MODE_ON` and rewriting the now-false
      mapping sentences in the tour (`worker-targets.ts` once renamed) and
      `07-runner/execution-modes.ts`;
    - the raw state writes in `cross-process-control.ts`;
-   - `examples/bun-jobs/README.md:156`.
+   - `examples/jobs/README.md:156`.
 4. **PR 3, the UI and the playground** (the UI session, which will do its
    half itself, stacked on PR 1). It covers:
    - `app/`: the label keys and text, and the 3 prose lines;
@@ -5203,11 +5203,11 @@ landed as one merge commit so `develop` is never red.
    playground with the UI session's sign-off, and PR 3 follows. The UI session
    has said it will take its half, so the stacked form is proposed.
 
-**Gate** (the combined head, a fresh worktree, `@kingsleyweb/*` resolving
+**Gate** (the combined head, a fresh worktree, `@bunnery/*` resolving
 inside it):
 
 - `bun scripts/typecheck.ts`: 16 of 16. `CI=1 bunx eslint .` in
-  `packages/bun-jobs`, `packages/bun-jobs-ui`, `examples/bun-jobs`,
+  `packages/jobs`, `packages/bun-jobs-ui`, `examples/jobs`,
   `examples/bun-jobs-ui` and `playground`.
 - **The old-spelling read suite**, required-green (proposed
   `__tests__/runner-legacy-modes.test.ts`, an unused name). It runs on
@@ -5258,12 +5258,12 @@ inside it):
     runners assert only `spawn` (`runner-modes.test.ts:151`);
   - ~~`Equal<WorkerTargetMode, ExecutionMode>`~~ — dropped: D4 was decided
     as two separate declarations, and this test would pin them together.
-- `bun test` in `packages/bun-jobs` with all five URLs exported.
+- `bun test` in `packages/jobs` with all five URLs exported.
 - `bun test` in `packages/bun-jobs-ui`, and `--randomize` with two seeds.
-- `bun run build:types` and `bun scripts/consumer-check.ts packages/bun-jobs`:
+- `bun run build:types` and `bun scripts/consumer-check.ts packages/jobs`:
   96 of 96. No new export is proposed; if the normaliser is exported, add it
   to `consumer-check.json`.
-- **Examples:** `bun run-all.ts` in `examples/bun-jobs` and
+- **Examples:** `bun run-all.ts` in `examples/jobs` and
   `examples/bun-jobs-ui` on memory plus one server. Then **the full 8-backend
   sweep**: 71 of 71 per backend, all five URLs exported, quoting what ran. It
   includes `07-runner/execution-modes.ts` and the history examples
@@ -5585,7 +5585,7 @@ are updated below. The other rows are as of `2973212`.
 **Sliced 2026-10-01, not yet approved.** Written against `develop` at
 `2973212`, after all of 1.5p merged (#243 the template, #245 the docs, #246 the
 provider routes, #250 the hardening). **No code was changed.** Every
-`file:line` is at `2973212` and relative to `packages/bun-jobs/` unless it
+`file:line` is at `2973212` and relative to `packages/jobs/` unless it
 says otherwise. The designs are §4–§8 here, [`remote-transports.md`](remote-transports.md)
 ("RT"), [`compute-provider-plugins.md`](compute-provider-plugins.md) §8 and §12
 ("CPP") and Part 1 of [`worker-gateway-and-isolation.md`](worker-gateway-and-isolation.md)
@@ -5710,7 +5710,7 @@ WebSocket and resumption; after PR-g2 an app mounts a gateway; after PR-g3 no
 remote holds a long-lived key; after PR-g5 summon can start executors.
 
 **Hot path.** Only **PR-g1a** changes the claim loop, so it runs `cd
-packages/bun-jobs/bench && bun queue.ts --compare`. PR-2a4 adds a target kind
+packages/jobs/bench && bun queue.ts --compare`. PR-2a4 adds a target kind
 at construction and leaves `#process` alone; PR-2a5 changes only what
 `RemoteTarget.run` does inside an attempt.
 
@@ -5763,8 +5763,8 @@ Thick arrows are the critical path.
 | `lib/remote/**` | every 2a, 2b and 2r PR | low: new code, one owner at a time along the path |
 | `package.json` `exports`, `consumer-check.json` | PR-2a1, 2a6, 2a8, 2b2, g2 | low: list merges |
 | `lib/summon/{args,controller,worker}.ts` | PR-g5 | PR-g5 only |
-| `packages/bun-nest/lib/jobs/**` | PR-g2 | PR-g2 only |
-| `packages/bun-jobs/README.md` | PR-2a12, 2b3, g6 | low. Lint it alone; never the Recipes section, which `scaler-recipes.ts` parses |
+| `packages/nest/lib/jobs/**` | PR-g2 | PR-g2 only |
+| `packages/jobs/README.md` | PR-2a12, 2b3, g6 | low. Lint it alone; never the Recipes section, which `scaler-recipes.ts` parses |
 
 #### Public names each PR introduces
 
@@ -5836,7 +5836,7 @@ exported**, quoting what ran, not what was green. In addition:
 | PR-2b3 | no | — | docs as PR-2a11 |
 | PR-g1a | yes | `websocket-reverse.ts` (with g1b's executor, once it lands) | **`bun queue.ts --compare`**; worker suites on all eight backends |
 | PR-g1b | yes | `websocket-reverse.ts` | — |
-| PR-g2 | yes (`./gateway`; bun-nest `./jobs` with its `peers`) | a gateway example; `bun run-all.ts` in `examples/bun-nest` | bun-nest's typecheck, lint and tests; bun-jobs-ui tests |
+| PR-g2 | yes (`./gateway`; bun-nest `./jobs` with its `peers`) | a gateway example; `bun run-all.ts` in `examples/nest` | bun-nest's typecheck, lint and tests; bun-jobs-ui tests |
 | PR-g3 | yes | the gateway example | the CAS on SQLite, the file driver, Redis, Postgres, MySQL, MariaDB and MongoDB |
 | PR-g4 | yes | the `http-poll` example | the buffering proxy fake |
 | PR-g5 | yes (`./summon`) | the summoned-executor example; `02-queues/summon-controller.ts`, `summoned-worker.ts` | the summon suites on SQLite, the file driver, Redis and Postgres |

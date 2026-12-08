@@ -1,5 +1,5 @@
-import { bunPassword } from "@kingsleyweb/bun-auth/password";
-import { bunSqlAdapter } from "@kingsleyweb/bun-auth/sql";
+import { bunPassword } from "@bunnery/auth/password";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
 import { betterAuth } from "better-auth";
 
 export const auth = betterAuth({

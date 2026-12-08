@@ -1,4 +1,4 @@
-import type { BunJobs, BunRunner } from "@kingsleyweb/bun-jobs";
+import type { BunJobs, BunRunner } from "@bunnery/jobs";
 import { playgroundDriver } from "./backend";
 
 /**

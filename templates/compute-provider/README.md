@@ -1,6 +1,6 @@
 # bun-jobs-provider-example
 
-A starter template for a bun-jobs (`@kingsleyweb/bun-jobs`) compute provider:
+A starter template for a bun-jobs (`@bunnery/jobs`) compute provider:
 a package that teaches bun-jobs' summon controller to start workers on a
 platform. It is written for **Acme Compute**, a fictional platform, so it can
 never go stale against a real API, and it passes the conformance kit as it
@@ -26,28 +26,28 @@ The summon facet only: bun-jobs has no execute facet yet.
    `bun-jobs-provider` and `bun-jobs-provider-summon`: they make it findable.
 2. **Remove `private`** from `package.json`, and **`overrides`**:
    `overrides` points the install at the bun-node repo's own packages, and
-   works only inside that repo. Without it, `@kingsleyweb/bun-jobs` comes
+   works only inside that repo. Without it, `@bunnery/jobs` comes
    from npm (3.5.1, on the `latest` tag).
    To build against an unreleased checkout of bun-node instead, pack the
-   packages from it (with `@kingsleyweb/bun-contract`, which bun-common
-   depends on, and `@kingsleyweb/bun-sql`, which bun-jobs depends on) and
+   packages from it (with `@bunnery/contract`, which bun-common
+   depends on, and `@bunnery/sql`, which bun-jobs depends on) and
    point `overrides` at the tarballs:
 
    ```bash
    cd /path/to/bun-node && bun install
-   (cd packages/bun-contract && bun pm pack --destination /path/to/tarballs)
-   (cd packages/bun-common && bun pm pack --destination /path/to/tarballs)
-   (cd packages/bun-sql && bun pm pack --destination /path/to/tarballs)
-   (cd packages/bun-jobs && bun pm pack --destination /path/to/tarballs)
+   (cd packages/contract && bun pm pack --destination /path/to/tarballs)
+   (cd packages/common && bun pm pack --destination /path/to/tarballs)
+   (cd packages/sql && bun pm pack --destination /path/to/tarballs)
+   (cd packages/jobs && bun pm pack --destination /path/to/tarballs)
    ```
 
    ```json
    {
      "overrides": {
-       "@kingsleyweb/bun-jobs": "file:/path/to/tarballs/kingsleyweb-bun-jobs-3.5.1.tgz",
-       "@kingsleyweb/bun-common": "file:/path/to/tarballs/kingsleyweb-bun-common-3.5.1.tgz",
-       "@kingsleyweb/bun-contract": "file:/path/to/tarballs/kingsleyweb-bun-contract-3.5.1.tgz",
-       "@kingsleyweb/bun-sql": "file:/path/to/tarballs/kingsleyweb-bun-sql-3.5.1.tgz"
+       "@bunnery/jobs": "file:/path/to/tarballs/bunnery-jobs-3.5.1.tgz",
+       "@bunnery/common": "file:/path/to/tarballs/bunnery-common-3.5.1.tgz",
+       "@bunnery/contract": "file:/path/to/tarballs/bunnery-contract-3.5.1.tgz",
+       "@bunnery/sql": "file:/path/to/tarballs/bunnery-sql-3.5.1.tgz"
      }
    }
    ```

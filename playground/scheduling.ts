@@ -4,7 +4,7 @@ import type {
   BunQueueWorker,
   DeadLetter,
   Job,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 
 /**
  * Every way bun-jobs lets you say *when*, *how often* and *what if it fails*,

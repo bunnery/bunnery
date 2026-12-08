@@ -22,7 +22,7 @@ Choose bun-security instead when you also want bans, allow and deny lists, limit
 mkdir limit-demo
 cd limit-demo
 bun init -y
-bun add @kingsleyweb/bun-common
+bun add @bunnery/common
 ```
 
 ## 2. Write the server
@@ -30,7 +30,7 @@ bun add @kingsleyweb/bun-common
 Create `server.ts`:
 
 ```ts title="server.ts" from="examples/docs/common/rate-limits/server.ts"
-import { BunHttpAdapter, throttle } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, throttle } from "@bunnery/common";
 
 const app = new BunHttpAdapter();
 
@@ -97,7 +97,7 @@ By default each visitor is counted by IP address, the number that identifies the
 To count by account as well, give each limit a `key`, a function that answers who the request counts against. This file allows 10 tries a minute on each account, and 30 a minute from each address:
 
 ```ts title="by-account.ts" from="examples/docs/common/rate-limits/by-account.ts"
-import { BunHttpAdapter, throttle } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, throttle } from "@bunnery/common";
 
 const app = new BunHttpAdapter();
 
@@ -132,7 +132,7 @@ Every limit counts each request, and any one of them can refuse it. So someone w
 Give `throttle` to the app itself, and it runs before every route, even for addresses that do not exist. `skipThrottle()` turns it off for one route:
 
 ```ts title="whole-app.ts" from="examples/docs/common/rate-limits/whole-app.ts"
-import { BunHttpAdapter, skipThrottle } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, skipThrottle } from "@bunnery/common";
 
 // 0: no time limit on a request. Then the options.
 const app = new BunHttpAdapter(0, {

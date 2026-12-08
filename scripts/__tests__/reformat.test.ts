@@ -109,19 +109,19 @@ describe("reformat", () => {
   it("reports a copied-file set whose copies differ", () => {
     const same = `{ "compilerOptions": {} }\n`;
     const root = repo("copies", {
-      "packages/bun-common/tsconfig.build.json": same,
-      "packages/bun-nest/tsconfig.build.json": same,
+      "packages/common/tsconfig.build.json": same,
+      "packages/nest/tsconfig.build.json": same,
     });
     expect(divergentCopies(root)).toEqual([]);
     write(
       root,
-      "packages/bun-nest/tsconfig.build.json",
+      "packages/nest/tsconfig.build.json",
       `{ "compilerOptions": { "strict": true } }\n`,
     );
     expect(divergentCopies(root)).toEqual([
       [
-        "packages/bun-common/tsconfig.build.json",
-        "packages/bun-nest/tsconfig.build.json",
+        "packages/common/tsconfig.build.json",
+        "packages/nest/tsconfig.build.json",
       ],
     ]);
   });

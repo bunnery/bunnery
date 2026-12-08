@@ -1,4 +1,4 @@
-import { createLogger } from "@kingsleyweb/bun-common";
+import { createLogger } from "@bunnery/common";
 
 const logger = createLogger({ name: "payments" });
 

@@ -1,5 +1,5 @@
-import { requestSecurity } from "@kingsleyweb/bun-security/http";
-import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { requestSecurity } from "@bunnery/security/http";
+import { withSecurity } from "@bunnery/security/serve";
 import { security } from "./security";
 
 // What the login form sends.

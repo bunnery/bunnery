@@ -29,11 +29,11 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
-import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
-import { BunHttpAdapter, getPort } from "@kingsleyweb/bun-common";
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { BunHttpAdapter, getPort } from "@bunnery/common";
 import { afterEach, describe, expect, it } from "bun:test";
-import type { StepUpHandlerInternals } from "@kingsleyweb/bun-auth/lib/security/stepUpHandler";
-import { createStepUpHandler } from "@kingsleyweb/bun-auth/lib/security/stepUpHandler";
+import type { StepUpHandlerInternals } from "@bunnery/auth/lib/security/stepUpHandler";
+import { createStepUpHandler } from "@bunnery/auth/lib/security/stepUpHandler";
 import type { PlaygroundAuth } from "./auth";
 import type { SecurityDemo } from "./security";
 import { createPlaygroundAuth, OPERATOR_PASSWORD, OPERATORS } from "./auth";

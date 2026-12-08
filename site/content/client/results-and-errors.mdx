@@ -16,13 +16,13 @@ Make a project as in [Call your Bun API with a typed client](/client/quick-start
 mkdir client-errors
 cd client-errors
 bun init -y
-bun add @kingsleyweb/bun-common @kingsleyweb/bun-client zod
+bun add @bunnery/common @bunnery/client zod
 ```
 
 Create `app.ts`, with three routes: one that answers `404` for any to-do but the first, one that is busy for its first two calls, and one that takes two seconds:
 
 ```ts title="app.ts" from="examples/docs/client/results-and-errors/app.ts"
-import { BunHttpAdapter, validate } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, validate } from "@bunnery/common";
 import { z } from "zod";
 
 const Todo = z.object({ id: z.number(), title: z.string() });
@@ -109,7 +109,7 @@ import {
   HttpError,
   NetworkError,
   TimeoutError,
-} from "@kingsleyweb/bun-client";
+} from "@bunnery/client";
 import { manifest } from "./api.gen";
 import type { Routes } from "./api.gen";
 

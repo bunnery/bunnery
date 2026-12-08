@@ -1,5 +1,5 @@
-import { mountAuth } from "@kingsleyweb/bun-auth";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { mountAuth } from "@bunnery/auth";
+import { BunHttpAdapter } from "@bunnery/common";
 import { auth } from "./auth";
 
 const app = new BunHttpAdapter();

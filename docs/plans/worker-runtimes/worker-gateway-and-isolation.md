@@ -1,7 +1,7 @@
 # Remote workers without the driver, and a sandbox for the job
 
 Research and implementation plan for two additions to
-`@kingsleyweb/bun-jobs` that the user asked for on 2026-09-29:
+`@bunnery/jobs` that the user asked for on 2026-09-29:
 
 1. **A worker gateway.** A worker on remote or summoned compute that does
    not connect to the driver. It talks to the driver through any active
@@ -13,7 +13,7 @@ Research and implementation plan for two additions to
    ways to ensure host machine is protected".
 
 Written 2026-09-29 against `develop` at `8d3df4d`. **No code was changed.**
-Every `file:line` is at `8d3df4d` and relative to `packages/bun-jobs/`
+Every `file:line` is at `8d3df4d` and relative to `packages/jobs/`
 unless it says otherwise. The evidence is in
 [`evidence/worker-gateway-and-isolation/`](evidence/worker-gateway-and-isolation/README.md),
 and every measurement there can be re-run with one command.
@@ -41,7 +41,7 @@ the unary reference executor. 2a4 onward has not started.
 
 | PR | State | PRs | What exists | What is left |
 |---|---|---|---|---|
-| PR-i0 `child-process` hardening | **Done** | #260 (2026-10-01) | Env allowlist by default (`CHILD_BASE_ENV`, `lib/shared/childEnv.ts`), plus `passEnv`, literal `env` and `env: "inherit"`, built from the *live* `process.env` (`runner/executors/spawn.ts:101`). Also `uid`/`gid`, a per-child cgroup v2 group with `memory`/`pids`/`cpus`, `maxBuffer` with `OutputLimitError`, and `--no-env-file` (`runner/executors/spawnHardening.ts`). The README has "Hardening a child process" (`packages/bun-jobs/README.md:2939`), and says `worker-thread` is not a boundary (`:2865`). `localCompute` (#268) reuses the allowlist and the cgroup | — |
+| PR-i0 `child-process` hardening | **Done** | #260 (2026-10-01) | Env allowlist by default (`CHILD_BASE_ENV`, `lib/shared/childEnv.ts`), plus `passEnv`, literal `env` and `env: "inherit"`, built from the *live* `process.env` (`runner/executors/spawn.ts:101`). Also `uid`/`gid`, a per-child cgroup v2 group with `memory`/`pids`/`cpus`, `maxBuffer` with `OutputLimitError`, and `--no-env-file` (`runner/executors/spawnHardening.ts`). The README has "Hardening a child process" (`packages/jobs/README.md:2939`), and says `worker-thread` is not a boundary (`:2865`). `localCompute` (#268) reuses the allowlist and the cgroup | — |
 | PR-i1 `container` target | **Done** | #287 (2026-10-09) | `"container"` in `WORKER_TARGET_KINDS` (`shared/workers.ts:221-227`); `ContainerTarget` (`queue/container/target.ts`), exported from the root and `./queue`; the CLI engine, the start-up probe and `IsolationUnavailableError` (`shared/errors.ts:410`) with `context.step` set to `engine`, `runtime`, `image` or `probe`; the stdio channel (`runner/bootstrap/container-frames.ts`); the `./container-entry` package entry; fixed hardening and refusals; the orphan sweep by labels. The Workers screen shows "Container" with the image and runtime (`bun-jobs-ui/app/screens/workers/target.ts`). Tests: four container suites with a fake engine, plus a real-Docker suite (`container-docker.test.ts`, 18 tests) that skips visibly without Docker | — |
 | PR-i2 the pool | **Not started** | — | Each attempt starts a fresh container **on demand**. There is no `spares` and no `reuse` option (no hits in `lib/`), so every attempt pays the cold start (§7.3: ~277 ms) | Everything in the row: spares (the default, per I2), `reuse: "worker"`, recycling, and pool state on the heartbeat record |
 | PR-i3 policy details | **Partial** | #287 | Shipped in PR-i1: mount validation (stricter than §5.8), the `runtime` check against the engine, `security { seccomp, apparmor }`, and the snap NNP message | `network: { name }` (only `"none"` is taken: `target.ts:104`, `:770-778`). The hostile-job conformance test: the real-Docker suite checks the basics (`fixtures/container/hardening.ts` says the full check "is the plan's PR-i3"). The `fill-tmp`, `limits`, `sockconnect` and `envdump` fixtures are in the tree but no test uses them |
@@ -72,7 +72,7 @@ PR-2a1 (#261), PR-2a2 (#263) and PR-2a3 (#270). Not started: PR-2a4
 
 - **Examples:** none yet. No example or playground file uses a `container`
   target. A worker's PR-i0 options appear only through `localCompute`
-  (`examples/bun-jobs/02-queues/local-compute.ts`).
+  (`examples/jobs/02-queues/local-compute.ts`).
 - **UI:** the `container` badge is done (#287). Executor sessions on the
   Workers page wait for 2r.
 
@@ -492,8 +492,8 @@ unavailable, and says so, as it already does in a child process.
 ### 4.3 The host side: a mountable gateway
 
 ```ts
-import { BunJobs } from "@kingsleyweb/bun-jobs";
-import { createWorkerGateway } from "@kingsleyweb/bun-jobs/gateway";
+import { BunJobs } from "@bunnery/jobs";
+import { createWorkerGateway } from "@bunnery/jobs/gateway";
 
 const jobs = new BunJobs({ driver: { type: "sqlite", url: "file:jobs.db" } });
 
@@ -785,8 +785,8 @@ This adds a second thing it can start:
 
 ```ts
 // remote entry script, on the summoned compute
-import { createRemoteExecutor } from "@kingsleyweb/bun-jobs/remote";
-import { runSummonedExecutor } from "@kingsleyweb/bun-jobs/remote/serve";
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import { runSummonedExecutor } from "@bunnery/jobs/remote/serve";
 import handlers from "./handlers";
 
 await runSummonedExecutor(createRemoteExecutor({ handlers, maxConcurrency: 8 }));
@@ -856,8 +856,8 @@ management API mounts both, each at its own path.
 **On a long-running remote**, which is not summoned:
 
 ```ts
-import { createRemoteExecutor } from "@kingsleyweb/bun-jobs/remote";
-import { dialHttp, dialWebSocket } from "@kingsleyweb/bun-jobs/remote/serve";
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import { dialHttp, dialWebSocket } from "@bunnery/jobs/remote/serve";
 
 const executor = createRemoteExecutor({ handlers, maxConcurrency: 16 });
 const credential = process.env.BUN_JOBS_EXECUTOR_CREDENTIAL!; // minted on a host: gateway.mint({...})
@@ -985,7 +985,7 @@ await worker.run();
   hijacked connection. So: the CLI [D].
 - **Inside the image** the command is `bun <entry> <processor>`, where the
   entry is a small runner shipped by bun-jobs
-  (`@kingsleyweb/bun-jobs/container-entry`) that speaks the channel of §5.7
+  (`@bunnery/jobs/container-entry`) that speaks the channel of §5.7
   and imports the processor. The image is the user's (`FROM oven/bun`, the
   app and its dependencies installed). The docs say to pin by digest.
   `oven/bun:1.4.3` did not exist on 2026-09-29 (`oven/bun:1` was 1.4.2)
@@ -1012,7 +1012,7 @@ code differs from the bullets above:
 - **The heartbeat record** carries the `image` as configured, not a resolved
   digest, plus the `runtime` and never the env (`api/serialize.ts:1299-1302`).
 - **The command** is `bun -e <bootstrap> <prefix> <processor>`. The
-  bootstrap imports `@kingsleyweb/bun-jobs/container-entry` from the
+  bootstrap imports `@bunnery/jobs/container-entry` from the
   processor's directory, and the entry runs the processor in a `Worker`. Its
   main thread watches stdin and `SIGTERM`, so a processor that blocks its own
   thread still stops, and `process.exit(n)` ends the attempt with `n`
@@ -1489,7 +1489,7 @@ code has not reached it), or **open**. Only Q1 is still open.
    boundary: a thread shares the process.
    **Status 2026-10-11: settled by code**, in PR-i0 (#260). The allowlist is
    the default (`runner/executors/spawn.ts:101`), with `env: "inherit"`. The
-   README says a thread is not a boundary (`packages/bun-jobs/README.md:2865`).
+   README says a thread is not a boundary (`packages/jobs/README.md:2865`).
 8. **An `unsafe` escape hatch** for privileged or extra Docker flags? **No**
    in v1. Every request can be read then as a missing typed option.
    **Status 2026-10-11: settled by code**, in PR-i1 (#287). The argv is built
@@ -1647,7 +1647,7 @@ shipped. Names are approved PR by PR, and WR §11 lists the 2r names per PR.
 | `"container"` | target kind | `WORKER_TARGET_KINDS`, `WorkerTargetKind` | what it is | **shipped**, #287 |
 | `ContainerTarget` | type | root and `./queue` | as `ChildProcessTarget` | **shipped**, #287 (root and `./queue`) |
 | `IsolationUnavailableError` | error class (a `ConfigError`) | root | says what failed | **shipped**, #287 |
-| `@kingsleyweb/bun-jobs/container-entry` | package entry | `exports` | the runner inside the image | **shipped**, #287 (`package.json` `exports`) |
+| `@bunnery/jobs/container-entry` | package entry | `exports` | the runner inside the image | **shipped**, #287 (`package.json` `exports`) |
 | `handOverJobLock` | optional driver method | `QueueDriver` | **only if Q5 is yes** | not built (deferred, Q5) |
 | `abandonAfterMs`, `orphanTimeoutMs`, `pollHoldMs`, `rekeyLeadMs` | options | executor and gateway | timing names in RT's style | not built (PR-g1b, PR-g5, PR-g4, PR-g3) |
 

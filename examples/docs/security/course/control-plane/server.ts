@@ -1,4 +1,4 @@
-import { connectAgent } from "@kingsleyweb/bun-security/agent";
+import { connectAgent } from "@bunnery/security/agent";
 import { handler } from "./app";
 import { recorder, ring, security } from "./security";
 

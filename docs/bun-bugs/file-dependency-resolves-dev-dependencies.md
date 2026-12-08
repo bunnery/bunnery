@@ -30,7 +30,7 @@ template is outside the workspaces and reaches bun-common and bun-jobs
 through `file:../../packages/…` overrides, so a plain `bun install` there now
 fails on the packages' devDependencies (measured: `eslint-config-prettier`,
 `typescript`, `valibot`, `yup`, `zod` `@catalog:` and
-`@kingsleyweb/bun-contract@workspace:^`). The committed lock still installs
+`@bunnery/contract@workspace:^`). The committed lock still installs
 with `--frozen-lockfile`, which is what every gate runs, so nothing is
 broken until the template's own dependencies need to change.
 

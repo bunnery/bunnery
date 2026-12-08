@@ -19,7 +19,7 @@ If the page and the server are in different projects, publish the contract file 
 mkdir shared-rules
 cd shared-rules
 bun init -y
-bun add @kingsleyweb/bun-common @kingsleyweb/bun-contract zod
+bun add @bunnery/common @bunnery/contract zod
 ```
 
 ## 2. Write the contract once
@@ -27,7 +27,7 @@ bun add @kingsleyweb/bun-common @kingsleyweb/bun-contract zod
 Create `contract.ts`. A request carries a `body`, and so does the answer:
 
 ```ts title="contract.ts" from="examples/docs/contract/share-with-the-server/contract.ts"
-import { defineTransport } from "@kingsleyweb/bun-contract";
+import { defineTransport } from "@bunnery/contract";
 import { z } from "zod";
 
 // A request carries a body; an answer carries a body back.
@@ -52,15 +52,15 @@ export const signUp = api.contract({
 
 ## 3. Check it on the server
 
-Create `server.ts`. A bun-common server imports the same functions from `@kingsleyweb/bun-common/contract`: bun-common depends on bun-contract and gives you the very same code under that name, so you install nothing more.
+Create `server.ts`. A bun-common server imports the same functions from `@bunnery/common/contract`: bun-common depends on bun-contract and gives you the very same code under that name, so you install nothing more.
 
 ```ts title="server.ts" from="examples/docs/contract/share-with-the-server/server.ts"
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 import {
   ContractError,
   createReceiver,
   createSender,
-} from "@kingsleyweb/bun-common/contract";
+} from "@bunnery/common/contract";
 import { signUp } from "./contract";
 
 const receive = createReceiver(signUp, "inbound");
@@ -98,14 +98,10 @@ Listening on http://127.0.0.1:3000
 
 ## 4. Check it in the browser
 
-Create `client.ts`, the code your page runs. It imports only `@kingsleyweb/bun-contract`, which has no dependency and uses no Bun or Node.js feature, so a bundler can put it in a page:
+Create `client.ts`, the code your page runs. It imports only `@bunnery/contract`, which has no dependency and uses no Bun or Node.js feature, so a bundler can put it in a page:
 
 ```ts title="client.ts" from="examples/docs/contract/share-with-the-server/client.ts"
-import {
-  ContractError,
-  createReceiver,
-  createSender,
-} from "@kingsleyweb/bun-contract";
+import { ContractError, createReceiver, createSender } from "@bunnery/contract";
 import { signUp } from "./contract";
 
 // The browser checks with the server's own rules.

@@ -18,7 +18,7 @@ Make a project. `@nestjs/websockets` holds NestJS's gateway decorators:
 mkdir my-app
 cd my-app
 bun init -y
-bun add @kingsleyweb/bun-nest
+bun add @bunnery/nest
 bun add @nestjs/common @nestjs/core @nestjs/websockets
 bun add reflect-metadata rxjs
 ```
@@ -45,7 +45,7 @@ Replace `tsconfig.json` with the one from the quick start, which turns on decora
 The gateway. It remembers who is connected, greets each newcomer, and passes on whatever anyone says:
 
 ```ts title="chat.gateway.ts" from="examples/docs/nest/websockets/chat.gateway.ts"
-import type { BunNestWebSocketClient } from "@kingsleyweb/bun-nest";
+import type { BunNestWebSocketClient } from "@bunnery/nest";
 import {
   MessageBody,
   SubscribeMessage,
@@ -91,7 +91,7 @@ export class AppModule {}
 
 ```ts title="main.ts" from="examples/docs/nest/websockets/main.ts"
 import "reflect-metadata";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter } from "@bunnery/nest";
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module";
 

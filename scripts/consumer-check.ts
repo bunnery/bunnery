@@ -25,14 +25,14 @@
  * run before anything is installed.
  *
  * ```bash
- * bun scripts/consumer-check.ts packages/bun-common                      # run, print the table
- * bun scripts/consumer-check.ts packages/bun-common --save base.json     # record a baseline
- * bun scripts/consumer-check.ts packages/bun-common --baseline base.json # fail on any problem not in the baseline
- * bun scripts/consumer-check.ts packages/bun-common --tarball x.tgz      # check a pre-packed tarball
- * bun scripts/consumer-check.ts packages/bun-common --typescript 5.9.3   # a different compiler
- * bun scripts/consumer-check.ts packages/bun-common --typescript 7.0.2   # TypeScript 7 (the native tsc; same flags and tsconfig)
+ * bun scripts/consumer-check.ts packages/common                      # run, print the table
+ * bun scripts/consumer-check.ts packages/common --save base.json     # record a baseline
+ * bun scripts/consumer-check.ts packages/common --baseline base.json # fail on any problem not in the baseline
+ * bun scripts/consumer-check.ts packages/common --tarball x.tgz      # check a pre-packed tarball
+ * bun scripts/consumer-check.ts packages/common --typescript 5.9.3   # a different compiler
+ * bun scripts/consumer-check.ts packages/common --typescript 7.0.2   # TypeScript 7 (the native tsc; same flags and tsconfig)
  * bun scripts/consumer-check.ts --show after.json --baseline base.json   # re-print a saved run
- * bun scripts/consumer-check.ts packages/bun-common --work ~/dir         # a work directory of your own
+ * bun scripts/consumer-check.ts packages/common --work ~/dir         # a work directory of your own
  * ```
  *
  * Without `--work`, each run packs and installs in a fresh directory of its
@@ -103,7 +103,7 @@ export interface EntryConfig {
   runtime?: boolean;
   /**
    * Optional peers this entry legitimately needs (e.g. bun-nest's `./jobs`
-   * needs `@kingsleyweb/bun-jobs`). The entry is checked in a consumer that
+   * needs `@bunnery/jobs`). The entry is checked in a consumer that
    * has exactly these optional peers installed and none of the package's
    * others, which proves it needs no peer it does not list; every entry
    * without `peers` is checked in one that has none of them, which is what

@@ -20,7 +20,7 @@ Make a project with bun-cache:
 mkdir my-app
 cd my-app
 bun init -y
-bun add @kingsleyweb/bun-nest @kingsleyweb/bun-cache
+bun add @bunnery/nest @bunnery/cache
 bun add @nestjs/common @nestjs/core
 bun add reflect-metadata rxjs
 ```
@@ -62,7 +62,7 @@ The service. One method reads a price slowly, and the other changes one:
 
 ```ts title="prices.service.ts" from="examples/docs/nest/cache/prices.service.ts"
 import type { Price } from "./prices.interface";
-import { Cacheable, CacheEvict } from "@kingsleyweb/bun-nest/cache";
+import { Cacheable, CacheEvict } from "@bunnery/nest/cache";
 import { Injectable } from "@nestjs/common";
 
 const list = new Map([
@@ -132,8 +132,8 @@ export class PricesController {
 ```
 
 ```ts title="app.module.ts" from="examples/docs/nest/cache/app.module.ts"
-import { memoryDriver } from "@kingsleyweb/bun-cache";
-import { BunCacheModule } from "@kingsleyweb/bun-nest/cache";
+import { memoryDriver } from "@bunnery/cache";
+import { BunCacheModule } from "@bunnery/nest/cache";
 import { Module } from "@nestjs/common";
 import { PricesController } from "./prices.controller";
 import { PricesService } from "./prices.service";
@@ -157,7 +157,7 @@ export class AppModule {}
 
 ```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
 import "reflect-metadata";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter } from "@bunnery/nest";
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module";
 
@@ -222,7 +222,7 @@ The second bread answer is the remembered one: `lookups` stayed at `1`, and it c
 
 ## Cache whole answers
 
-`@Cacheable` remembers what a service method returns. To remember a route's whole answer instead, put `@UseInterceptors(BunCacheInterceptor)` on the controller, from the same `@kingsleyweb/bun-nest/cache`. It replaces `@nestjs/cache-manager`'s `CacheInterceptor`, and reads its `@CacheKey()` and `@CacheTTL()`.
+`@Cacheable` remembers what a service method returns. To remember a route's whole answer instead, put `@UseInterceptors(BunCacheInterceptor)` on the controller, from the same `@bunnery/nest/cache`. It replaces `@nestjs/cache-manager`'s `CacheInterceptor`, and reads its `@CacheKey()` and `@CacheTTL()`.
 
 ## Next
 

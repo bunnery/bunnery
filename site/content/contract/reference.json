@@ -6,10 +6,10 @@
     "description": "What bun-contract needs, how to install it, and a transport, a contract, a receiver and a sender in one example.",
     "intro": "What bun-contract needs, and its whole surface in one example. For a guided first run, start with [Check messages against a contract in Bun](/contract/quick-start/).",
     "from": [
-      "packages/bun-contract/README.md#contents",
-      "packages/bun-contract/README.md#requirements",
-      "packages/bun-contract/README.md#installation",
-      "packages/bun-contract/README.md#usage"
+      "packages/contract/README.md#contents",
+      "packages/contract/README.md#requirements",
+      "packages/contract/README.md#installation",
+      "packages/contract/README.md#usage"
     ]
   },
   {
@@ -19,8 +19,8 @@
     "description": "Every option of createReceiver and createSender: the policy, the logger, onIssues, unknown keys, redacted paths, generic messages and prototype keys.",
     "intro": "Every option a receiver and a sender take, and where their log lines go. For the policies with a running example, read [Log or refuse messages that break a contract](/contract/policies/).",
     "from": [
-      "packages/bun-contract/README.md#guard-options",
-      "packages/bun-contract/README.md#logging"
+      "packages/contract/README.md#guard-options",
+      "packages/contract/README.md#logging"
     ]
   },
   {
@@ -30,8 +30,8 @@
     "description": "Every function, error and type bun-contract exports, and why it is safe in a browser bundle: no server API, no dependency, no side effects.",
     "intro": "Every name the package exports, and what makes it safe to bundle for a browser. For a page that uses it in a browser, read [Share one contract between a browser and Bun](/contract/share-with-the-server/).",
     "from": [
-      "packages/bun-contract/README.md#what-it-exports",
-      "packages/bun-contract/README.md#browser-safety-and-tree-shaking"
+      "packages/contract/README.md#what-it-exports",
+      "packages/contract/README.md#browser-safety-and-tree-shaking"
     ]
   }
 ]

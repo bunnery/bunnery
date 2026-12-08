@@ -1,5 +1,5 @@
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { createSecurity } from "@bunnery/security";
+import { withSecurity } from "@bunnery/security/serve";
 
 // Your keys, and the id of each.
 // A real app keeps them in a database.

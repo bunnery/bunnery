@@ -5,11 +5,7 @@
  * thousand `/r<i>/:id` routes are one generated controller each.
  */
 import type { MiddlewareConsumer, NestMiddleware } from "@nestjs/common";
-import {
-  BunHttpAdapter,
-  FileInterceptor,
-  UploadedFile,
-} from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter, FileInterceptor, UploadedFile } from "@bunnery/nest";
 import {
   Body,
   Controller,

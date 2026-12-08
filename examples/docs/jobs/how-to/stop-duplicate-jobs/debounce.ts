@@ -1,4 +1,4 @@
-import { BunQueue } from "@kingsleyweb/bun-jobs";
+import { BunQueue } from "@bunnery/jobs";
 
 const search = new BunQueue<{ text: string }>("search", {
   namespace: "my-app",

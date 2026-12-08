@@ -1,6 +1,6 @@
 # bun-ui: one package for every bun-node UI
 
-Plan for **`@kingsleyweb/bun-ui`**, one package holding every browser UI the
+Plan for **`@bunnery/ui`**, one package holding every browser UI the
 repository ships, each behind its own subpath: the bun-jobs management UI at
 `/jobs`, the API-docs viewer at `/docs`, the bun-security management UI at
 `/security` (built since, in the bun-security plan's U1 to U6), and later
@@ -19,7 +19,7 @@ and approved, through the coordinator, on the same day:
 - planning it now, and **building it before 3.0.0-rc.1**;
 - naming each UI's browser-safe entry **`/<ui>/browser`** (`/jobs/browser`,
   `/docs/browser`, `/security/browser`), not `/<ui>/client`, so it is never
-  confused with `@kingsleyweb/bun-client`.
+  confused with `@bunnery/client`.
 
 **Status: approved by the user on 2026-11-08, every open question (§12)
 answered with its recommendation, and every name in §13 with it.** BU-1
@@ -89,7 +89,7 @@ and the docs viewer (`docsUi()`). **An entry** is a subpath of the package
 
 ### 1.1 The answer
 
-**`@kingsleyweb/bun-ui` is made by moving the two packages into one with
+**`@bunnery/ui` is made by moving the two packages into one with
 `git mv`, layer by layer (`lib/<ui>/`, `app/<ui>/`, `__tests__/<ui>/`), so
 the packaging recipe's single `lib/` → `dts/` build still holds and history
 follows every file. Each UI keeps its own React app, its own prebuilt bundle
@@ -101,7 +101,7 @@ needs bun-jobs, `/security` will need bun-security, `/docs` needs neither,
 and that is enforced at the type level by the existing `checkPeerScopes`, at
 run time by a consumer check that gets one consumer per peer set, and in the
 repo by an entry-isolation test. bun-common's `"self-hosted"` docs viewer
-loads `@kingsleyweb/bun-ui/docs/hosted` instead of bun-api-docs-ui. The two
+loads `@bunnery/ui/docs/hosted` instead of bun-api-docs-ui. The two
 old packages are deprecated on npm, not shimmed.** The move is about 11
 focused days in six PRs; the four that fix the public shape (BU-1, BU-2,
 BU-3, BU-5, ~8 d) land before rc.1, and the kit's deduplication (BU-4) is
@@ -111,21 +111,21 @@ internal and may follow.
 
 | Today (rc.0) | With bun-ui |
 |---|---|
-| `import { jobsUi } from "@kingsleyweb/bun-jobs-ui"` | `import { jobsUi } from "@kingsleyweb/bun-ui/jobs"` |
-| `import type { UiConfig } from "@kingsleyweb/bun-jobs-ui/lib/shared/config"` | `import type { JobsUiConfig } from "@kingsleyweb/bun-ui/jobs/browser"` (rename: Q6) |
-| `import { docsUi } from "@kingsleyweb/bun-api-docs-ui"` | `import { docsUi } from "@kingsleyweb/bun-ui/docs"` |
-| `import … from "@kingsleyweb/bun-api-docs-ui/lib/shared/config"` | `import … from "@kingsleyweb/bun-ui/docs/browser"` |
-| `import { HttpReference } from "@kingsleyweb/bun-api-docs-ui/embed"` | `import { HttpReference } from "@kingsleyweb/bun-ui/docs/embed"` |
-| `"@kingsleyweb/bun-api-docs-ui/embed/unauthorized"` (and the other six `./embed/*`) | `"@kingsleyweb/bun-ui/docs/embed/unauthorized"` (and the same six) |
-| `docsRouter({ viewer: { openapi: "self-hosted" } })` with `bun add @kingsleyweb/bun-api-docs-ui` | the same call, with `bun add @kingsleyweb/bun-ui` |
-| `bun add @kingsleyweb/bun-jobs-ui @kingsleyweb/bun-jobs` | `bun add @kingsleyweb/bun-ui @kingsleyweb/bun-jobs` |
-| (planned) `@kingsleyweb/bun-security-ui` | `@kingsleyweb/bun-ui/security`, `/security/browser` |
+| `import { jobsUi } from "@kingsleyweb/bun-jobs-ui"` | `import { jobsUi } from "@bunnery/ui/jobs"` |
+| `import type { UiConfig } from "@kingsleyweb/bun-jobs-ui/lib/shared/config"` | `import type { JobsUiConfig } from "@bunnery/ui/jobs/browser"` (rename: Q6) |
+| `import { docsUi } from "@kingsleyweb/bun-api-docs-ui"` | `import { docsUi } from "@bunnery/ui/docs"` |
+| `import … from "@kingsleyweb/bun-api-docs-ui/lib/shared/config"` | `import … from "@bunnery/ui/docs/browser"` |
+| `import { HttpReference } from "@kingsleyweb/bun-api-docs-ui/embed"` | `import { HttpReference } from "@bunnery/ui/docs/embed"` |
+| `"@kingsleyweb/bun-api-docs-ui/embed/unauthorized"` (and the other six `./embed/*`) | `"@bunnery/ui/docs/embed/unauthorized"` (and the same six) |
+| `docsRouter({ viewer: { openapi: "self-hosted" } })` with `bun add @kingsleyweb/bun-api-docs-ui` | the same call, with `bun add @bunnery/ui` |
+| `bun add @kingsleyweb/bun-jobs-ui @bunnery/jobs` | `bun add @bunnery/ui @bunnery/jobs` |
+| (planned) `@kingsleyweb/bun-security-ui` | `@bunnery/ui/security`, `/security/browser` |
 
 ### 1.3 The decisions
 
 | # | Decision | Why |
 |---|---|---|
-| D1 | **One package, `@kingsleyweb/bun-ui`, one subpath per UI** (`/jobs`, `/docs`; `/security`, `/auth`, `/blog` later), each with a browser-safe `/<ui>/browser` | the user's decision (2026-11-08); the name is free on npm [V] |
+| D1 | **One package, `@bunnery/ui`, one subpath per UI** (`/jobs`, `/docs`; `/security`, `/auth`, `/blog` later), each with a browser-safe `/<ui>/browser` | the user's decision (2026-11-08); the name is free on npm [V] |
 | D2 | **Layer-first source layout**: `lib/<ui>/`, `app/<ui>/`, `__tests__/<ui>/`, `dist/<ui>/`, with the shared code in `lib/kit/` and `app/kit/` | the packaging recipe has one `lib/` and `rootDir: lib` (`bun-jobs-ui/tsconfig.build.json`, `scripts/build-declarations.ts:501-515`) [S], and its two files must stay identical in every package (CLAUDE.md); a UI-first layout (`jobs/lib`, `docs/lib`) would need a different copy. §3.3 |
 | D3 | **One React app per UI over a shared kit, not one app shell** | the UIs are mounted by different hosts, on different listeners (bun-security's UI on an admin listener, the docs viewer on a public one), each under its own CSP and budget; one shell would make every host pay for every UI. §3.4 |
 | D4 | **Each UI keeps its own bundle** (`dist/<ui>/`, its own manifest, SRI and budget); a UI's bundle is read only when it is mounted | `resolveAssetSource` runs when `jobsUi()`/`docsUi()` is called (`bun-jobs-ui/lib/assets.ts:409-415`) [S], so an app mounting `/docs` never reads `dist/jobs`. §8 |
@@ -133,9 +133,9 @@ internal and may follow.
 | D6 | **The consumer check gets one consumer per distinct peer set**, not two | it installs one consumer with no optional peer and one with **all** of them (`scripts/consumer-check.ts:629-635`) [S], so `/jobs` is checked with bun-security present and could need it unseen; bun-nest has the same gap today with bun-jobs and bun-cache. §4.3 |
 | D7 | **Shared kit code never imports a domain package; each UI passes its own error class** | bun-jobs-ui's `lib/assets.ts:14` imports `ConfigError` from bun-jobs at run time, where bun-api-docs-ui's copy imports bun-common's [S]: lifted into the kit as is, `/docs` would need bun-jobs. The kit takes a factory, the pattern `lib/unauthorized.ts` already uses (`UnauthorizedConfigError`, `bun-api-docs-ui/lib/unauthorized.ts:24`) [S], so `jobsUi()` keeps throwing bun-jobs' `ConfigError` and `docsUi()` bun-common's. §5 |
 | D8 | **Move with `git mv` in a pure-rename commit, then a fix-up commit**, inside one PR merged with a merge commit | rename detection then carries every file's history, and a branch written before the move rebases with its edits following the files [M, `evidence/rename-rebase.out`]. §6.1 |
-| D9 | **bun-common's `"self-hosted"` viewer keeps its name** and loads `@kingsleyweb/bun-ui/docs/hosted` | the name says where the viewer is served from, not which package it is; the peer and the message change, the option does not (Q4). §6.2 |
+| D9 | **bun-common's `"self-hosted"` viewer keeps its name** and loads `@bunnery/ui/docs/hosted` | the name says where the viewer is served from, not which package it is; the peer and the message change, the option does not (Q4). §6.2 |
 | D10 | **The old packages are deprecated on npm, not shimmed** | both exist only as `3.0.0-rc.0` (and a `0.0.0-stage`) [V]; a shim is two more workspace members with the whole recipe for a prerelease nobody was promised (Q2). §6.7 |
-| D11 | **The jobs app keeps importing the docs screens through the public embed spelling** (`@kingsleyweb/bun-ui/docs/embed`), a self-reference, not a relative path | the jobs UI is today the only in-repo consumer of `./embed`, its coverage (`bun-api-docs-ui/consumer-check.json` `$comment`) [S]; a relative import would leave the published embed untested [I]. §3.4 |
+| D11 | **The jobs app keeps importing the docs screens through the public embed spelling** (`@bunnery/ui/docs/embed`), a self-reference, not a relative path | the jobs UI is today the only in-repo consumer of `./embed`, its coverage (`bun-api-docs-ui/consumer-check.json` `$comment`) [S]; a relative import would leave the published embed untested [I]. §3.4 |
 | D12 | **The DOM-test rules extend to every UI**: one harness, one `domLeak` guard over all of `__tests__/`, seeds over the whole suite | bun-api-docs-ui has `setupDom()` but no `domLeak.test.ts` [S]; in one package its tests share a serial `--randomize` process with the jobs tests. §9 |
 
 ### 1.4 Cost
@@ -268,7 +268,7 @@ Both packages exist on the registry only as `3.0.0-rc.0` (2026-11-04) and a
 4,338,681 bytes (106 files) and 2,422,195 (97). Each was downloaded about
 310–320 times in the week to 2026-11-07, the same as bun-jobs; npm counts
 mirrors and CI, so how many real users that is is unknown [U].
-`@kingsleyweb/bun-ui` is free.
+`@bunnery/ui` is free.
 
 ---
 
@@ -279,20 +279,20 @@ mirrors and CI, so how many real users that is is unknown [U].
 | Entry | What | Peers it needs | Environment |
 |---|---|---|---|
 | `.` | the domain-free shared surface only: `UiTheme`, `UiUnauthorized`, `UiUnauthorizedStatus`, `UnauthorizedOptions`, `DEFAULT_RETURN_PARAM`, `DEFAULT_UNAUTHORIZED_STATUSES`, `ASSET_CACHE_CONTROL`. No UI (Q3) | none | browser-safe |
-| `./jobs` | `jobsUi()`, `JobsUi*` types, `DEFAULT_BASE_PATH`, `DEFAULT_TITLE`; today's bun-jobs-ui root | `@kingsleyweb/bun-jobs` | Bun |
+| `./jobs` | `jobsUi()`, `JobsUi*` types, `DEFAULT_BASE_PATH`, `DEFAULT_TITLE`; today's bun-jobs-ui root | `@bunnery/jobs` | Bun |
 | `./jobs/browser` | today's `lib/shared`: `JobsUiConfig`, `JobsUiSections`, `JOBS_UI_CONFIG_ELEMENT_ID` (names: Q6), `UiTheme`, the `unauthorized` types | none | browser-safe |
 | `./docs` | `docsUi()`, `DocsUi*` types and constants; today's bun-api-docs-ui root | none | Bun |
 | `./docs/browser` | today's `lib/shared`: `DocsUiConfig`, `DOCS_UI_CONFIG_ELEMENT_ID`, `DEFAULT_EXTENSION_PREFIXES`, and the browser-safe `unauthorized` helpers | none | browser-safe |
 | `./docs/hosted` | today's `lib/hosted`, for bun-common's `"self-hosted"` viewer: `resolveHostedAssets`, the shell and CSP builders | none | Bun |
 | `./docs/embed`, `./docs/embed/{routing,router,context,permissions,client,errors,unauthorized}` | today's `./embed` family, TSX source for a host that bundles it | none (the host brings React) | bundler |
-| `./security`, `./security/browser` | bun-security's UI (§7), when it is built | `@kingsleyweb/bun-security` | Bun / browser-safe |
+| `./security`, `./security/browser` | bun-security's UI (§7), when it is built | `@bunnery/security` | Bun / browser-safe |
 | `./auth`, `./blog`, … | later UI recipes, each the same pair | its domain package, if any | |
 
 Beside them, the recipe's keys: `./lib`, one explicit `./lib/<dir>` per
 directory with an `index.ts` (`./lib/jobs`, `./lib/jobs/browser`,
 `./lib/docs`, …), `./lib/*.ts`, `./lib/*.js`, `./lib/*`, `./package.json`
 (CLAUDE.md, "Packaging types"). Every non-embed entry is
-`{ "@kingsleyweb/source": lib, "types": dts, "default": lib }`. The kit is
+`{ "@bunnery/source": lib, "types": dts, "default": lib }`. The kit is
 reachable only through the deep `./lib/*` patterns, as bun-jobs-ui's
 `assets.ts` is today (Q7).
 
@@ -310,7 +310,7 @@ them in its own shell.
 ### 3.3 Source layout [D]
 
 ```
-packages/bun-ui/
+packages/ui/
 ├── package.json  consumer-check.json  tsconfig.json  tsconfig.build.json
 ├── README.md                      the index: install, one quick start per UI
 ├── guides/jobs.md  guides/docs.md today's two READMEs, moved (Q9); jobs.md keeps
@@ -375,9 +375,9 @@ load pays, would merge. A host that wants several UIs mounts several routers,
 each at its own `basePath`. A combined "console" with one navigation over
 several mounted UIs can come later, as a UI of its own (Q5).
 
-**The jobs app's docs section imports `@kingsleyweb/bun-ui/docs/embed`**, its
+**The jobs app's docs section imports `@bunnery/ui/docs/embed`**, its
 own package by name (D11). In the workspace that resolves through
-`node_modules/@kingsleyweb/bun-ui`, the package's own symlink, and in a
+`node_modules/@bunnery/ui`, the package's own symlink, and in a
 consumer through its own `exports` [I; BU-3 confirms it under `Bun.build`].
 It keeps the jobs UI the in-repo consumer of the published embed surface.
 
@@ -406,8 +406,8 @@ package, no copy of the recipe, no new workspace member.
 
 | Kind | What |
 |---|---|
-| `dependencies` | `@kingsleyweb/bun-common` (every server entry builds a `BunRouter`) |
-| `peerDependencies`, all optional | `@kingsleyweb/bun-jobs` (for `/jobs`), later `@kingsleyweb/bun-security` (for `/security`), `@types/bun` (as every package) |
+| `dependencies` | `@bunnery/common` (every server entry builds a `BunRouter`) |
+| `peerDependencies`, all optional | `@bunnery/jobs` (for `/jobs`), later `@bunnery/security` (for `/security`), `@types/bun` (as every package) |
 | `devDependencies` | bun-jobs, bun-client, bun-nest and the Nest packages (the Nest test), React, react-dom, TanStack Query, happy-dom, Testing Library, the `@types/*`, bun-types, TypeScript, through the catalog as today |
 
 React and TanStack stay bundled, never peers (bun-jobs-ui and
@@ -447,7 +447,7 @@ dependency: its code is inside.
    Nothing in `lib/kit/` imports a domain package.
 3. **An entry-isolation test in the package** (`__tests__/entryIsolation.test.ts`):
    for each server and browser entry, walk its static import graph from
-   `lib/` with `Bun.Transpiler.scanImports` and assert the `@kingsleyweb/*`
+   `lib/` with `Bun.Transpiler.scanImports` and assert the `@bunnery/*`
    packages it reaches against a table (`/docs`, `/docs/hosted`, the root
    and every `/<ui>/browser`: bun-common at most; `/jobs`: bun-common and
    bun-jobs). A negative control plants a bun-jobs import in `lib/kit/` and
@@ -459,7 +459,7 @@ dependency: its code is inside.
    bun-api-docs-ui) [S], and the docs bundle additionally for any jobs or
    security screen marker.
 5. **consumer-check.json**: `/jobs` and its deep spellings list
-   `peers: ["@kingsleyweb/bun-jobs"]`; `workspaceDependencies` are
+   `peers: ["@bunnery/jobs"]`; `workspaceDependencies` are
    bun-contract, bun-common and bun-jobs (later bun-security).
 
 ### 4.4 Behaviour that changes for `/jobs`
@@ -571,7 +571,7 @@ the move. A new file's own relative imports still need the codemod's rule.
 `git blame` follows a whole-file rename by default.
 
 BU-2 moves bun-jobs-ui (it becomes the package: `packages/bun-jobs-ui` →
-`packages/bun-ui`, `lib/*` → `lib/jobs/*`, `lib/shared` → `lib/jobs/browser`,
+`packages/ui`, `lib/*` → `lib/jobs/*`, `lib/shared` → `lib/jobs/browser`,
 `app/*` → `app/jobs/*`, `__tests__/{server,app,e2e}` →
 `__tests__/jobs/{…}`, `README.md` → `guides/jobs.md`). BU-3 moves
 bun-api-docs-ui's files into it (`lib/*` → `lib/docs/*`, `lib/shared` →
@@ -583,11 +583,11 @@ other, so the kept copy carries the history.
 
 | Where [S] | Change |
 |---|---|
-| `lib/docs/selfHosted.ts:27` `SELF_HOSTED_PACKAGE` | `"@kingsleyweb/bun-ui"` |
+| `lib/docs/selfHosted.ts:27` `SELF_HOSTED_PACKAGE` | `"@bunnery/ui"` |
 | `lib/docs/selfHosted.ts:30` `HOSTED_SUBPATH` | `` `${SELF_HOSTED_PACKAGE}/docs/hosted` `` |
 | `lib/docs/router.ts:49`, `lib/docs/index.ts:14`, `selfHosted.ts:1-17` (JSDoc) | name bun-ui's `/docs` |
-| `package.json:150,159,201` | optional peer and devDependency `@kingsleyweb/bun-ui` |
-| `consumer-check.json:463-466` | `peers: ["@kingsleyweb/bun-ui"]`, `workspaceDependencies` `packages/bun-ui` |
+| `package.json:150,159,201` | optional peer and devDependency `@bunnery/ui` |
+| `consumer-check.json:463-466` | `peers: ["@bunnery/ui"]`, `workspaceDependencies` `packages/ui` |
 | `__tests__/docs/selfHosted.test.ts` | the package name in its assertions; its missing-package test unchanged |
 
 The `"self-hosted"` option value, `SelfHostedViewerOptions` and the served
@@ -600,18 +600,18 @@ optional peer bun-jobs is not installed in that consumer [I].
 
 bun-nest's `lib/` names neither package. What changes: its `README.md:254`
 and `:443-452` (the jobs UI beside `BunJobsApiModule`), and
-`examples/bun-nest/06-jobs-ui/mount.ts`. The Nest matrix runs bun-jobs-ui's
+`examples/nest/06-jobs-ui/mount.ts`. The Nest matrix runs bun-jobs-ui's
 `__tests__/server/nest.nest.test.ts` (`scripts/nest-matrix.ts:73,105,1180-1182`):
-the column becomes `packages/bun-ui`, `__tests__/jobs/server/nest.nest.test.ts`.
+the column becomes `packages/ui`, `__tests__/jobs/server/nest.nest.test.ts`.
 
 ### 6.4 The playground, examples and templates [S]
 
 | Where | Change |
 |---|---|
 | `playground/index.ts:50,392`, `playground/sign-in.ts:3,21`, `playground/package.json`, `playground/README.md` | the new spellings |
-| `examples/bun-jobs-ui/**` (25 files name the package; `04-screens/permissions.ts` parses the README's table) | `git mv` to `examples/bun-ui/jobs/` with the project files at `examples/bun-ui/` (Q10); the parser reads `packages/bun-ui/guides/jobs.md` |
+| `examples/bun-jobs-ui/**` (25 files name the package; `04-screens/permissions.ts` parses the README's table) | `git mv` to `examples/ui/jobs/` with the project files at `examples/ui/` (Q10); the parser reads `packages/ui/guides/jobs.md` |
 | `examples/bun-jobs-ui/06-browser/unauthorized-redirect.ts:44` | `docsUi` from `/docs` |
-| `examples/bun-common/13-api-docs/sections.ts:5` | the JSDoc |
+| `examples/common/13-api-docs/sections.ts:5` | the JSDoc |
 | `examples/README.md:12`, root `README.md:41-44,58,209` | the package tables and tree |
 | `templates/` | names neither package |
 
@@ -619,17 +619,17 @@ the column becomes `packages/bun-ui`, `__tests__/jobs/server/nest.nest.test.ts`.
 
 | Where | Change | PR |
 |---|---|---|
-| root `package.json` `workspaces.packages` (`:24-25`) | `packages/bun-ui` replaces both | BU-2, BU-3 |
+| root `package.json` `workspaces.packages` (`:24-25`) | `packages/ui` replaces both | BU-2, BU-3 |
 | `bun.lock` | re-resolved, in its own commit (the rule) | BU-2, BU-3 |
 | `lerna.json` | none: `packages/*` | — |
 | `workspaces.catalog` | none | — |
-| `scripts/typecheck.ts:50-52,66` | `packages/bun-ui/tsconfig.json`, `app/tsconfig.json`, `__tests__/jobs/app/pkg/tsconfig.json` | BU-2, BU-3 |
+| `scripts/typecheck.ts:50-52,66` | `packages/ui/tsconfig.json`, `app/tsconfig.json`, `__tests__/jobs/app/pkg/tsconfig.json` | BU-2, BU-3 |
 | `scripts/publish.ts` | none: it discovers workspace members (`:14-21`); its header comment's example (`:28`) | BU-3 |
 | `scripts/__tests__/publish.test.ts:68-105,401-405` | fixture names (a fixture, may stay) | BU-3 |
 | `scripts/consumer-check.ts:43,368` | comments; the per-peer-set consumers (D6) | BU-1 |
 | `scripts/reformat.ts:50-53` `COPIED_FILE_SETS` | `bun-jobs-ui` → `bun-ui` | BU-2 |
 | `bun-common/__tests__/buildDeclarations.test.ts:285-293` `PUBLISHED` | `bun-ui` replaces both (eight copies become seven) | BU-2, BU-3 |
-| `bunfig.toml:357` React override | `packages/bun-ui/**`, `examples/bun-ui/**`; the docs app then gets the React rules: **1 error and 2 warnings to fix** [M, `evidence/react-lint-docs.txt`] | BU-2, BU-3 |
+| `bunfig.toml:357` React override | `packages/ui/**`, `examples/ui/**`; the docs app then gets the React rules: **1 error and 2 warnings to fix** [M, `evidence/react-lint-docs.txt`] | BU-2, BU-3 |
 | `tools/vscode-bun-lint/__tests__/{config,directories,format}.test.ts` | the probe paths (`packages/bun-jobs-ui/app/…`) | BU-2 |
 | `scripts/nest-matrix.ts` | §6.3 | BU-2 |
 | `.claude/skills/bun-node-check/SKILL.md:28` | the package list | BU-2 |
@@ -657,8 +657,8 @@ the column becomes `packages/bun-ui`, `__tests__/jobs/server/nest.nest.test.ts`.
 **Recommendation: deprecate both old packages** once rc.1 is on the registry:
 
 ```bash
-npm deprecate @kingsleyweb/bun-jobs-ui "moved into @kingsleyweb/bun-ui: import from @kingsleyweb/bun-ui/jobs"
-npm deprecate @kingsleyweb/bun-api-docs-ui "moved into @kingsleyweb/bun-ui: import from @kingsleyweb/bun-ui/docs"
+npm deprecate @kingsleyweb/bun-jobs-ui "moved into @bunnery/ui: import from @bunnery/ui/jobs"
+npm deprecate @kingsleyweb/bun-api-docs-ui "moved into @bunnery/ui: import from @bunnery/ui/docs"
 ```
 
 The maintainer runs these (they need the npm login and a one-time code;
@@ -689,7 +689,7 @@ and the optional ~2 d shared-module PR (Q14) is this plan's BU-4.
 
 | Where | Today | Becomes |
 |---|---|---|
-| README §1.2 **D1** | "**Two packages**: `@kingsleyweb/bun-security` (…) and `@kingsleyweb/bun-security-ui` (bun-jobs-ui's shape)" | "**The engine package and a UI entry**: `@kingsleyweb/bun-security` (…) and the management UI as `@kingsleyweb/bun-ui/security` (with `/security/browser`), bun-security an optional peer of that entry only ([`bun-ui`](../bun-ui/README.md))". The "Why" keeps: protected services never install the UI's bundle **through bun-security**; bun-security never depends on bun-ui |
+| README §1.2 **D1** | "**Two packages**: `@bunnery/security` (…) and `@kingsleyweb/bun-security-ui` (bun-jobs-ui's shape)" | "**The engine package and a UI entry**: `@bunnery/security` (…) and the management UI as `@bunnery/ui/security` (with `/security/browser`), bun-security an optional peer of that entry only ([`bun-ui`](../bun-ui/README.md))". The "Why" keeps: protected services never install the UI's bundle **through bun-security**; bun-security never depends on bun-ui |
 | README §16 **Q1** | "a separate `@kingsleyweb/bun-security-ui`" | "the UI as bun-ui's `/security` entry (the user's decision of 2026-11-08, [`bun-ui`](../bun-ui/README.md))"; the answer stays **Yes** |
 | README §16 **Q14** | "copy again, or extract a shared internal module first → **Extract** (optional PR, ~2 d) before PR-U1" | "**Done by bun-ui's kit** (BU-4), before PR-U1" |
 | ui.md **§1** | "The package, and why it is separate": its own package, reasons 1–4 | "**The `/security` entry, and why it is not in bun-security**": the four reasons argue against a `./ui` subpath of bun-security and all still hold. Reason 1 changes: the engine's package never pulls the UI; a service that serves no UI installs no UI code; a service that installs bun-ui for `/docs` carries the security bundle as inert files that nothing mounts without `securityUi()` and the bun-security peer (§11 R2 here). Reason 3 (cadence) goes: every package releases together at one version anyway (CHANGELOG.md, line 3) |
@@ -701,7 +701,7 @@ and the optional ~2 d shared-module PR (Q14) is this plan's BU-4.
 -systems; and a management UI with a live **analytics page**,
 -**`@kingsleyweb/bun-security-ui`**. The user asked, on 2026-11-07:
 +systems; and a management UI with a live **analytics page**, the
-+**`/security`** entry of **`@kingsleyweb/bun-ui`** (the user's decision of
++**`/security`** entry of **`@bunnery/ui`** (the user's decision of
 +2026-11-08, [`bun-ui`](../bun-ui/README.md)). The user asked, on 2026-11-07:
 
  README.md, Contents, line 80
@@ -727,22 +727,22 @@ and the optional ~2 d shared-module PR (Q14) is this plan's BU-4.
 -### 3.2 `@kingsleyweb/bun-security-ui` [D]
 -
 -bun-jobs-ui's shape; ui.md §1 argues the split. Dependencies:
--`@kingsleyweb/bun-common` (runtime, the served router),
--`@kingsleyweb/bun-security` (peer, for `api` mode, the bun-jobs-ui pattern),
+-`@bunnery/common` (runtime, the served router),
+-`@bunnery/security` (peer, for `api` mode, the bun-jobs-ui pattern),
 -React, TanStack and bun-client bundled.
-+### 3.2 `@kingsleyweb/bun-ui/security` [D]
++### 3.2 `@bunnery/ui/security` [D]
 +
 +An entry of bun-ui ([`bun-ui`](../bun-ui/README.md) §3), built on its kit;
 +ui.md §1 argues why it is not in bun-security. `/security` (server:
 +`securityUi()`) and `/security/browser` (the browser-safe config and types).
-+`@kingsleyweb/bun-security` is an **optional peer scoped to those two
++`@bunnery/security` is an **optional peer scoped to those two
 +entries** (`consumer-check.json` `peers`, checked by `checkPeerScopes` and a
 +consumer of its own); bun-common is bun-ui's runtime dependency; React,
 +TanStack and bun-client bundled into `dist/security/`.
 
  README.md, §11.6, last bullet
 -  packages.
-+  bun-security and bun-ui's `/security` entry (`peers: ["@kingsleyweb/bun-security"]`).
++  bun-security and bun-ui's `/security` entry (`peers: ["@bunnery/security"]`).
  (the bullet today reads "The Nest matrix columns for `./security`; consumer-check for both packages.")
 
  README.md, §14, R9 mitigation
@@ -767,9 +767,9 @@ and the optional ~2 d shared-module PR (Q14) is this plan's BU-4.
 +| **M3 the UI** | U1–U6, X2, the remaining examples | ~32 d | …
 
  README.md, §17
--| `@kingsleyweb/bun-security`, `@kingsleyweb/bun-security-ui` | packages | new |
-+| `@kingsleyweb/bun-security` | package | new |
-+| `@kingsleyweb/bun-ui/security`, `@kingsleyweb/bun-ui/security/browser` | subpaths | bun-ui |
+-| `@bunnery/security`, `@kingsleyweb/bun-security-ui` | packages | new |
++| `@bunnery/security` | package | new |
++| `@bunnery/ui/security`, `@bunnery/ui/security/browser` | subpaths | bun-ui |
 -| `securityUi` | function | bun-security-ui |
 +| `securityUi` | function | bun-ui `/security` |
 
@@ -899,11 +899,11 @@ until a measurement says otherwise [I].
 ### 9.3 Each PR's gate
 
 `bun scripts/typecheck.ts`; `bun run lint` and `bun run format:check` in
-`packages/bun-ui`, `examples/bun-ui`, `playground` and any touched directory;
+`packages/ui`, `examples/ui`, `playground` and any touched directory;
 `bun run test` and two `--randomize` seeds in bun-ui (wrapped);
-`bun scripts/consumer-check.ts packages/bun-ui` and, in BU-1 and BU-3, for
-bun-nest and bun-common; `bun run-all.ts` in `examples/bun-ui` and
-`examples/bun-nest` (and `examples/bun-common` in BU-3); bun-common's suite
+`bun scripts/consumer-check.ts packages/ui` and, in BU-1 and BU-3, for
+bun-nest and bun-common; `bun run-all.ts` in `examples/ui` and
+`examples/nest` (and `examples/common` in BU-3); bun-common's suite
 and bun-jobs' `test:seeded` when bun-common changes (BU-3); the Nest matrix's
 11.2.7 column when the Nest test moves (BU-2).
 
@@ -917,8 +917,8 @@ session a change report before merging, and lists its new names (§13).
 | PR | What it ships | Depends on | Effort |
 |---|---|---|---|
 | **BU-1** consumer per peer set | `scripts/consumer-check.ts`: one consumer per distinct `peers` set, installing only those peers; tests in `scripts/__tests__/consumer-check.test.ts` with a negative control (an entry that needs a peer it does not list fails); bun-nest's check re-run (`./jobs` without bun-cache, `./cache` without bun-jobs). Touches no package | — | ~1 d |
-| **BU-2** bun-ui from bun-jobs-ui | the pure move and the fix-up (§6.1); `./jobs`, `./jobs/browser`, the root (§3.1); bun-jobs an optional peer scoped to `/jobs`; `dist/jobs/`; `entryIsolation.test.ts`; still depends on bun-api-docs-ui; every reference in §6.3–§6.6 for the jobs side; `examples/bun-jobs-ui` → `examples/bun-ui/jobs`; CLAUDE.md's section renamed; CHANGELOG | BU-1 | ~3.5 d |
-| **BU-3** bun-api-docs-ui into bun-ui | the pure move and the fix-up; `./docs`, `./docs/browser`, `./docs/hosted`, `./docs/embed*`; the jobs app's 11 imports to `@kingsleyweb/bun-ui/docs/embed*`; bun-common's viewer (§6.2); the React lint override over the docs app (fix 1 error, 2 warnings); `domLeak` over the docs tests; the docs smoke e2e; merged timings; the docs side of §6.4–§6.6; the bun-api-docs-ui member removed | BU-2 | ~3 d |
+| **BU-2** bun-ui from bun-jobs-ui | the pure move and the fix-up (§6.1); `./jobs`, `./jobs/browser`, the root (§3.1); bun-jobs an optional peer scoped to `/jobs`; `dist/jobs/`; `entryIsolation.test.ts`; still depends on bun-api-docs-ui; every reference in §6.3–§6.6 for the jobs side; `examples/bun-jobs-ui` → `examples/ui/jobs`; CLAUDE.md's section renamed; CHANGELOG | BU-1 | ~3.5 d |
+| **BU-3** bun-api-docs-ui into bun-ui | the pure move and the fix-up; `./docs`, `./docs/browser`, `./docs/hosted`, `./docs/embed*`; the jobs app's 11 imports to `@bunnery/ui/docs/embed*`; bun-common's viewer (§6.2); the React lint override over the docs app (fix 1 error, 2 warnings); `domLeak` over the docs tests; the docs smoke e2e; merged timings; the docs side of §6.4–§6.6; the bun-api-docs-ui member removed | BU-2 | ~3 d |
 | **BU-5** the jobs-shaped names | Q6's renames in `/jobs/browser` and the app; CHANGELOG | BU-2 | ~0.5 d |
 | **BU-4** the kit | §5: one `lib/kit/` (shell, CSP, connect sources, assets with the error factory, serving, options, `unauthorized`), `app/kit/` (the design system, the hook), `__tests__/harness/`; `scripts/build.ts` builds every UI; one budget test with a row per UI. No public name or wire change | BU-3 | ~3 d |
 | **BU-6** npm | after rc.1 is published: the two `npm deprecate` commands (§6.7), run by the maintainer | rc.1 | ~0.1 d |
@@ -972,8 +972,8 @@ it waits for BU-3.
 | R5 | **DOM leaks across UIs** in one serial `--randomize` process | medium / medium | one harness, one `domLeak` guard over all tests, two seeds in each gate |
 | R6 | **rc.0 users' imports break** | certain / low | a prerelease; the npm deprecation names the new spelling; CHANGELOG's table (§1.2) |
 | R7 | **The React rules flag the docs app** | certain / low | measured: 1 error, 2 warnings [M]; fixed in BU-3 |
-| R8 | **Self-reference to `@kingsleyweb/bun-ui/docs/embed`** from inside the package does not resolve under `Bun.build` or `bun test` | low / low | it resolves through the workspace symlink like any package [I]; BU-3 checks it first, and falls back to relative imports if it does not |
-| R9 | **The suite's history and timings reset**: the heavy-run wrapper has no estimate for `packages/bun-ui`, and `bun-timings.json` moves | certain / low | `auto` gives an unknown job a slot; `bun run test:timings` after BU-3 |
+| R8 | **Self-reference to `@bunnery/ui/docs/embed`** from inside the package does not resolve under `Bun.build` or `bun test` | low / low | it resolves through the workspace symlink like any package [I]; BU-3 checks it first, and falls back to relative imports if it does not |
+| R9 | **The suite's history and timings reset**: the heavy-run wrapper has no estimate for `packages/ui`, and `bun-timings.json` moves | certain / low | `auto` gives an unknown job a slot; `bun run test:timings` after BU-3 |
 | R10 | **rc.1 waits on the moves** | low / medium | BU-1, BU-2, BU-3, BU-5 are ~8 d of mostly mechanical work; BU-4 may follow rc.1 |
 
 ---
@@ -987,16 +987,16 @@ written.** The Recommendation column is therefore the decision.
 
 | # | Question | Recommendation |
 |---|---|---|
-| Q1 | **Package name**: `@kingsleyweb/bun-ui`, or another (`bun-console`, `bun-admin-ui`) | **`@kingsleyweb/bun-ui`**, the user's own name, free on npm [V] |
+| Q1 | **Package name**: `@bunnery/ui`, or another (`bun-console`, `bun-admin-ui`) | **`@bunnery/ui`**, the user's own name, free on npm [V] |
 | Q2 | **The old names on npm**: deprecate, or publish thin re-export shims for one major | **Deprecate** (§6.7): both are rc-only; a shim is two more members with the whole recipe |
-| Q3 | **What the root `.` exports**: nothing, the domain-free shared surface (§3.1), or every UI | **The domain-free shared surface** (`UiTheme`, the `unauthorized` types and defaults, `ASSET_CACHE_CONTROL`), browser-safe and peer-free; never a UI, so `import "@kingsleyweb/bun-ui"` can never pull a domain |
+| Q3 | **What the root `.` exports**: nothing, the domain-free shared surface (§3.1), or every UI | **The domain-free shared surface** (`UiTheme`, the `unauthorized` types and defaults, `ASSET_CACHE_CONTROL`), browser-safe and peer-free; never a UI, so `import "@bunnery/ui"` can never pull a domain |
 | Q4 | **`docsRouter`'s viewer name**: keep `"self-hosted"`, or rename (`"bun-ui"`) | **Keep `"self-hosted"`**: it says where the viewer is served from; only the peer it loads and the message change |
 | Q5 | **One React app shell for every UI, or one app per UI over a shared kit** | **One app per UI over a shared kit** (§3.4); a combined console later, as a UI of its own, if wanted |
 | Q6 | **The jobs UI's generic names** (`UiConfig`, `UiSections`, `UI_CONFIG_ELEMENT_ID`), which read as package-wide in bun-ui | **Rename** to `JobsUiConfig`, `JobsUiSections`, `JOBS_UI_CONFIG_ELEMENT_ID` in BU-5, before rc.1, without aliases; **keep `UiTheme`** as the one shared theme type (the root and every `/<ui>/browser`), with `DocsUiTheme` an alias of it (the same union today) |
 | Q7 | **Export the kit** (`./kit`) for third-party UI recipes | **Not yet**: internal, reachable only through the deep `./lib/*` patterns; export it when a UI outside the repo asks |
 | Q8 | **Source maps in the tarball** (71% of the bytes) | **Keep them** for rc.1: they are what makes a production stack trace readable; revisit if the tarball passes ~5 MB |
 | Q9 | **The README**: one long README, or an index plus a guide per UI | **An index `README.md` plus `guides/<ui>.md`**; the jobs guide keeps the parsed "What each element needs" table, and its parser moves with it |
-| Q10 | **The examples**: `examples/bun-ui/` with a folder per UI (`jobs/`, later `docs/`, `security/`), or keep `examples/bun-jobs-ui` | **`examples/bun-ui/`, one project, a folder per UI**, mirroring the package; the examples session owns the move inside BU-2 |
+| Q10 | **The examples**: `examples/ui/` with a folder per UI (`jobs/`, later `docs/`, `security/`), or keep `examples/bun-jobs-ui` | **`examples/ui/`, one project, a folder per UI**, mirroring the package; the examples session owns the move inside BU-2 |
 | Q11 | **`/jobs`'s peer**: bun-jobs optional and scoped (§4.4), or required as today | **Optional and scoped**: required would make every `/docs` user install bun-jobs; every `/jobs` user has it already |
 | Q12 | **Ownership**: bun-ui as one package owned by the UI role (today bun-jobs-ui's), with the docs viewer's former owner reviewing `/docs` | **Yes**; agentic-setup's rows updated in BU-2 |
 
@@ -1006,13 +1006,13 @@ written.** The Recommendation column is therefore the decision.
 
 | Name | Kind | Where |
 |---|---|---|
-| `@kingsleyweb/bun-ui` | package | new (Q1) |
+| `@bunnery/ui` | package | new (Q1) |
 | `./jobs`, `./jobs/browser`, `./docs`, `./docs/browser`, `./docs/hosted`, `./docs/embed` and `./docs/embed/{routing,router,context,permissions,client,errors,unauthorized}` | subpaths | bun-ui |
 | `./security`, `./security/browser` | subpaths | bun-ui, with bun-security (§7) |
 | `JobsUiConfig`, `JobsUiSections`, `JOBS_UI_CONFIG_ELEMENT_ID` | renames of `UiConfig`, `UiSections`, `UI_CONFIG_ELEMENT_ID` | `/jobs/browser` (Q6) |
 | `UiTheme` at the root; `DocsUiTheme` as its alias | types | root, `/docs/browser` (Q6) |
 | `guides/<ui>.md` | file layout | bun-ui (Q9) |
-| `examples/bun-ui/` | directory | examples (Q10) |
+| `examples/ui/` | directory | examples (Q10) |
 
 Every existing exported name of the two packages (`jobsUi`, `docsUi`, the
 `JobsUi*` and `DocsUi*` types, the constants) keeps its name; only its
@@ -1049,7 +1049,7 @@ Decisions taken here:
 - **The consumer check on a packed bun-ui**: there is no package to pack yet.
   §4.2's account of what it proves is read from `scripts/consumer-check.ts`
   [S], not run.
-- **Self-reference** from the jobs app to `@kingsleyweb/bun-ui/docs/embed`
+- **Self-reference** from the jobs app to `@bunnery/ui/docs/embed`
   under `Bun.build` and `bun test` [I] (R8).
 - **The suite's behaviour in one process**: whether the docs and jobs DOM
   tests leak into each other under `--randomize` is unknown until BU-3 runs

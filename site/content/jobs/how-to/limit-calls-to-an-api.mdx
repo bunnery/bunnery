@@ -11,7 +11,7 @@ The services your jobs call have limits of their own: a text-message provider al
 In a folder with bun-jobs installed:
 
 ```sh title="Terminal"
-bun add @kingsleyweb/bun-jobs
+bun add @bunnery/jobs
 ```
 
 Create `limit.ts`. It adds six messages, allows two a second, and runs a worker that could do five at once:
@@ -21,7 +21,7 @@ import {
   BunQueue, // holds the jobs
   BunQueueWorker, // runs them
   MemoryDriver, // keeps them in memory
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 
 const driver = new MemoryDriver();
 const options = { namespace: "my-app", driver };

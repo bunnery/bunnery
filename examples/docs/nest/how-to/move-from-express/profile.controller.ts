@@ -1,5 +1,5 @@
-import type { BunRequest, StorageFile } from "@kingsleyweb/bun-nest";
-import { FileInterceptor, UploadedFile } from "@kingsleyweb/bun-nest";
+import type { BunRequest, StorageFile } from "@bunnery/nest";
+import { FileInterceptor, UploadedFile } from "@bunnery/nest";
 import { Controller, Get, Post, Req, UseInterceptors } from "@nestjs/common";
 
 @Controller("profile")

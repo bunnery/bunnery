@@ -26,7 +26,7 @@ This is the whole of `main.ts` in the [quick start](/nest/quick-start/). The ada
 
 ```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
 import "reflect-metadata";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter } from "@bunnery/nest";
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module";
 
@@ -52,14 +52,14 @@ One install of bun-nest serves NestJS 11 and 12; your code never names the versi
 
 ## What it replaces
 
-| On Express you use                                    | With bun-nest you use                          |
-| ----------------------------------------------------- | ---------------------------------------------- |
-| `@nestjs/platform-express`                            | `BunHttpAdapter`                               |
-| `FileInterceptor` from `@nestjs/platform-express`     | `FileInterceptor` from `@kingsleyweb/bun-nest` |
-| `@nestjs/platform-socket.io` or `@nestjs/platform-ws` | `adapter.webSocketAdapter`                     |
-| `@nestjs/cache-manager`                               | `BunCacheModule`                               |
-| `@nestjs/throttler`                                   | `BunThrottlerModule`, or `SecurityModule`      |
-| `@nestjs/bullmq`                                      | `BunJobsModule`                                |
+| On Express you use                                    | With bun-nest you use                     |
+| ----------------------------------------------------- | ----------------------------------------- |
+| `@nestjs/platform-express`                            | `BunHttpAdapter`                          |
+| `FileInterceptor` from `@nestjs/platform-express`     | `FileInterceptor` from `@bunnery/nest`    |
+| `@nestjs/platform-socket.io` or `@nestjs/platform-ws` | `adapter.webSocketAdapter`                |
+| `@nestjs/cache-manager`                               | `BunCacheModule`                          |
+| `@nestjs/throttler`                                   | `BunThrottlerModule`, or `SecurityModule` |
+| `@nestjs/bullmq`                                      | `BunJobsModule`                           |
 
 ## What is in it
 

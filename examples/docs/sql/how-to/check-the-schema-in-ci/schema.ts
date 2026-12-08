@@ -1,5 +1,5 @@
-import type { SqlDialect } from "@kingsleyweb/bun-sql/dialect";
-import type { SchemaDefinition } from "@kingsleyweb/bun-sql/schema";
+import type { SqlDialect } from "@bunnery/sql/dialect";
+import type { SchemaDefinition } from "@bunnery/sql/schema";
 
 // The tables, as data. The dialect fills in each database's own types.
 export function notesSchema(dialect: SqlDialect): SchemaDefinition {

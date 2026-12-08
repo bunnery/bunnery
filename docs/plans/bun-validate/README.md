@@ -106,7 +106,7 @@ each, with its examples PR.
 | PR | Branch, head | What | State |
 |---|---|---|---|
 | **#515** | `feat/bun-validate-v5c-flows`, `d4046e65` | **V5c**, flows: `addFlow`'s pre-write pass, the flows route's 400 `VALIDATION` at body paths, typed `getChildrenValues()` (`FlowChildrenValues`, `JobChildrenOf`, `TChildren`, per-child `optional`), and `6aa72631`: in `addBulk` and `addFlow`, a `"warn"` entry's "written anyway" warning waits until **every entry's check has passed**, so a bulk or flow another entry refuses warns nothing (it is still logged before the write, not after it: an open follow-up, below) | gated on develop `666ad4b5` (the PR body has every figure: 1723 pass / 0 fail targeted with all five database URLs, `test:seeded` passed, 18 projects clean, consumer-check 160/160, lint and format clean, 5 negative controls). **Approved** by the bun-common agent (the plan's lead), including its re-review of `6aa72631`. The seeded re-run after `6aa72631` exited 0 but its log was not kept, so the re-gate below is not optional. Q-C9 and its names were approved by the user on 2026-10-21. The bench `--compare` it was allowed failed 7 rows, which the user **accepted on the code evidence** (the PR body says why). **Now conflicting with develop**, in this file only (below) |
-| **#517** | `examples/v5c-warn-refused`, `c3dc87c2` | the examples check for `6aa72631`: a refused flow holding a `"warn"` node logs no "written anyway" warning (`examples/bun-jobs/03-job-registry/validating-flows.ts`) | its base is #515's branch, not develop; gated on `d4046e65` (30/30 on memory ×3, postgres, redis, sqlite), with a negative control on `3a96f61c` |
+| **#517** | `examples/v5c-warn-refused`, `c3dc87c2` | the examples check for `6aa72631`: a refused flow holding a `"warn"` node logs no "written anyway" warning (`examples/jobs/03-job-registry/validating-flows.ts`) | its base is #515's branch, not develop; gated on `d4046e65` (30/30 on memory ×3, postgres, redis, sqlite), with a negative control on `3a96f61c` |
 
 **To land them**, in this order, each step asked of the user separately
 (commit, PR, merge):
@@ -121,18 +121,18 @@ each, with its examples PR.
    origin/feat/bun-validate-v5c-flows` names only this file).
 3. Re-gate the rebased head, in a **fresh** worktree:
    - `bun install` at the root, then `bun install --frozen-lockfile` in
-     `packages/bun-common/bench`, `packages/bun-jobs/bench`, `benchmarks/`,
+     `packages/common/bench`, `packages/jobs/bench`, `benchmarks/`,
      `templates/compute-provider/` and `tools/vscode-bun-lint/`;
    - `bun scripts/typecheck.ts` (18 projects);
-   - in `packages/bun-jobs`: `bun run check`, `bun run lint`,
+   - in `packages/jobs`: `bun run check`, `bun run lint`,
      `bun run format:check`; the targeted run with all five
      `BUN_JOBS_TEST_*_URL`s (`bun test job-schema flow typed-registry
      job-ids job-fail fix-mongo fix-redis-slots mongo-driver __tests__/api
      __tests__/remote`, path filters, the set #515 ran); and
      `bun run test:seeded` through the heavy-run wrapper (CLAUDE.md, "Tests
      run in parallel");
-   - `bun scripts/consumer-check.ts packages/bun-jobs` (160/160 before);
-   - `examples/bun-jobs`: `03-job-registry/validating-flows.ts` on memory and
+   - `bun scripts/consumer-check.ts packages/jobs` (160/160 before);
+   - `examples/jobs`: `03-job-registry/validating-flows.ts` on memory and
      one server (`EXAMPLE_DRIVER` **and** the URL), then `bun run-all.ts` for
      the merge window.
    - **No bench run**: the one allowed is spent, and the user's rule is no
@@ -169,7 +169,7 @@ each caller logs the collected warnings only after its write has succeeded —
 a refused entry or a failed write (a driver error) warns nothing. `update()`
 and `Job.updateData()` were out of the agreed scope and still log before
 their write. The wording "written anyway" is unchanged: the examples
-(`examples/bun-jobs/03-job-registry/validating-flows.ts` and the V5a ones)
+(`examples/jobs/03-job-registry/validating-flows.ts` and the V5a ones)
 match it.
 
 #### Decisions taken but not yet recorded elsewhere
@@ -197,7 +197,7 @@ match it.
   - param decorators are applied by call in tests,
     `Inject(TOKEN)(target, undefined, 0)`, because Bun drops decorators that
     the cwd's tsconfig does not enable (oven-sh/bun#28605);
-  - child-process Nest fixtures set their cwd to `packages/bun-nest`;
+  - child-process Nest fixtures set their cwd to `packages/nest`;
   - deep imports carry `.js`; bun-common is imported from its root only;
   - every new export goes in `lib/index.ts` and `consumer-check.json`;
   - responses go through PR-6c's before-write hook
@@ -214,14 +214,14 @@ match it.
     - in bun-nest: `bun run check`, `bun run lint`, `bun run format:check`,
       `bun run test`, and a `bun test --randomize --seed=N`;
     - `bun scripts/typecheck.ts`;
-    - `examples/bun-nest`'s `bun run-all.ts`;
+    - `examples/nest`'s `bun run-all.ts`;
     - consumer-check, 66/66 plus the new cells;
     - `scripts/nest-matrix.ts --run 11.2.7`, and for V7a also 11.1.20 and
       12.0.0;
     - expressCompat and routingCompat green, with new probes against
       platform-express;
     - no speed A/B.
-- **V7a's example lives at `examples/bun-nest/07-validation/validate-decorator.ts`**
+- **V7a's example lives at `examples/nest/07-validation/validate-decorator.ts`**
   (agreed by the bun-common and examples agents), not the `08-validate/` the
   plan once named.
 - **V5b's question, answered by the user on 2026-10-25**: when a flow is
@@ -375,7 +375,7 @@ which logs a mismatch and nothing more.
 | A1 | Response validated at runtime? | **No** | a body breaking a declared schema goes out `200` [M `R1`]; no response target (`bun-common/lib/BunValidate.ts:9`); bun-jobs' API alone checks, and only logs (`bun-jobs/lib/api/routes/define.ts:289-297`) |
 | A2 | Response typed? | **No** | `res` is a bare `BunResponse` in every typed handler (`bun-common/lib/types/general.ts:447-458`); `res.status(418).json({ anything })` compiles after a validator; a `responses` option is TS2353 [M `T2`–`T4`, `T9`] |
 | A3 | Request side | **Yes, with 3 defects** | targets `params`/`query`/`body`/`headers`; output-typed `req.*`; but an explicit `status: undefined` answers a failed request **200** [M `R2h`], a `cookies` schema is silently ignored [M `R5`, `T7`], headers are validated but never typed [M `T6`] |
-| A4 | bun-nest decorator, pipe, interceptor, filter | **No** | `bun-nest/lib/decorators.ts` is one re-export line; `interceptors.ts` is multipart only (`:182-321`); the examples hand-rolled a `SchemaPipe` (`examples/bun-nest/02-http-adapter/pipeline.ts:137-160` at ab01c57a; since #503 the example uses V6's `StandardSchemaPipe`, `packages/bun-nest/lib/validation.ts`) |
+| A4 | bun-nest decorator, pipe, interceptor, filter | **No** | `bun-nest/lib/decorators.ts` is one re-export line; `interceptors.ts` is multipart only (`:182-321`); the examples hand-rolled a `SchemaPipe` (`examples/nest/02-http-adapter/pipeline.ts:137-160` at ab01c57a; since #503 the example uses V6's `StandardSchemaPipe`, `packages/nest/lib/validation.ts`) |
 | A5 | WebSocket messages | **No** | messages are `string \| Buffer` (`bun-common/lib/BunWebSocket.ts:393-411`) [M `T10`]; bun-nest casts parsed JSON (`bun-nest/lib/BunWebSocketAdapter.ts:962-964`) |
 | A6 | bun-jobs data and results | **No** | typed by type arguments only; `{ to: 42 }` reached a `BunQueue<{ to: string }>` worker [M `R8`]; `define()` has no schema option [M `T11`]. `s` **is** a Standard Schema [M `R7`] |
 | A7 | bun cache | **No code**; BC plans `validate` on read | BC §3.13 |
@@ -509,9 +509,9 @@ Defects and gaps found:
   proxy, so no `__shape` reaches it (NTR §2) [S, P].
 - **Users write the pipe themselves today**: the bun-nest pipeline example
   defines a 20-line `SchemaPipe` over `~standard.validate`
-  (`examples/bun-nest/02-http-adapter/pipeline.ts:137-160`, at ab01c57a) [S].
+  (`examples/nest/02-http-adapter/pipeline.ts:137-160`, at ab01c57a) [S].
   Since #503 the example uses V6's `StandardSchemaPipe`
-  (`packages/bun-nest/lib/validation.ts`) instead.
+  (`packages/nest/lib/validation.ts`) instead.
 
 Against the "full set" asked for:
 
@@ -561,7 +561,7 @@ Against the "full set" asked for:
   validating synchronously against its own JSON Schema; bun-common's
   `validate()` already takes it (`define.ts:515`) [S, M `R7`]. It carries its
   JSON Schema as `.json`, **not** as `~standard.jsonSchema` [M `R7c`], and is
-  exported from `@kingsleyweb/bun-jobs/lib/api` only, not the package root
+  exported from `@bunnery/jobs/lib/api` only, not the package root
   (`lib/api/index.ts:161-178`) [S].
 - **`lib/api/schema/coerce.ts`** turns query and path strings into numbers,
   booleans and arrays **inside validation** for a schema wrapped in
@@ -583,7 +583,7 @@ Against the "full set" asked for:
 ### 2.7 A7 — bun cache: **no code; validation is planned**
 
 - No cache package or value cache exists (BC §2.1, re-checked: no
-  `packages/bun-cache`) [S].
+  `packages/cache`) [S].
 - BC §3.13 types a cache by a key-pattern map (`createCache<Schema>`) and
   offers `validate: { "user:*": UserSchema }`, any Standard Schema, checked
   on read; a failing value is a miss with an `error` event [P].
@@ -971,8 +971,8 @@ cached `checksKey(key)` for routers and topic tables.
 
 #### 4.1.8 Where it lives
 
-`packages/bun-common/lib/contract/`, exported from the package root **and**
-from a **browser-safe subpath** (`@kingsleyweb/bun-common/contract`), as
+`packages/common/lib/contract/`, exported from the package root **and**
+from a **browser-safe subpath** (`@bunnery/common/contract`), as
 `./sse` is for the SSE parser (bun-native-routes §16). Its browser user is a
 **shared contract module**, a channel's or a route's contract imported by both
 the server and a browser client (§4.12, m12); the typed client itself needs
@@ -1904,7 +1904,7 @@ passes them through, so both can be global.
 **A name clash to document** [A]: class-validator exports a `@Validate(constraint)`
 decorator (its public API; not installed in this repo). An app using both
 imports one under an alias (`import { Validate as ValidateRoute } from
-"@kingsleyweb/bun-nest"`); the README shows it. `@Validated` clashes with
+"@bunnery/nest"`); the README shows it. `@Validated` clashes with
 nothing in Nest 11 or 12.
 
 ### 4.6 WebSockets [D]
@@ -2231,20 +2231,20 @@ mutant run, as both spikes do (`check-types.sh`, `run.sh` step c).
 
 | PR | Runtime tests | Type tests | Examples (bun-node-74) |
 |---|---|---|---|
-| V0 | `bunValidate.test.ts`: explicit `undefined` keeps 400 (base: 200, R2h); an unknown target throws `ConfigError` (base: passes, R5) | `validate.type-test.ts` unchanged | `examples/bun-common/12-options/validate-options.ts` |
+| V0 | `bunValidate.test.ts`: explicit `undefined` keeps 400 (base: 200, R2h); an unknown target throws `ConfigError` (base: passes, R5) | `validate.type-test.ts` unchanged | `examples/common/12-options/validate-options.ts` |
 | V1 | new `__tests__/contract/*.test.ts` from `contract-core/run.ts`: sync vs Promise per vendor; receiver parses, sender returns the same object; policies; undeclared key/part/media; the no-value scrub against **each supported vendor** (C11); the no-schema path (C13–C15); `onIssues` (C16); `getContract`/`describeContract` (C20); declaration errors (C22); a UDP adapter test on port 0 (C1–C6); a bundle-safety test for the browser subpath; BunValidate's existing suite unchanged. **§4.12's, each with a negative control:** `describeContract`'s `sides` for `202: {}` and for an empty and an absent outbound (B1: the spike drops them); `mergeContracts` (outermost inbound wins, route over router outbound, `origin` on every row: M3); `forwardContract` through a wrapper (M5: `getContract` on the wrapper is `undefined` without it); `kind` rows and `sse()` expanded into event rows (M4); `documented(json)` documents and never checks (M6); each part's `encoding` (m3); the canonical row order (m1) | `contract.type-test.ts` from `types.probe.ts` (24 controls), plus a `WireInput` control: `{ page: "x" }` against `z.coerce.number()` must fail (M1; the spike's per-part `SendOf` lets it compile) | "Writing a transport" with the UDP adapter |
 | V2 | `bunValidate.test.ts`: cookies, signedCookies (genuine, forged, tampered: H49–H51), typed coerced header on `req.valid` with raw `req.headers` untouched and `accepts`/busboy working (H46), H47, H48; bun-jobs `ProblemIssueDto` round trip | `validate.type-test.ts`: `req.cookies`, `req.signedCookies`, `req.valid` types; a `string[]` wildcard param case; the lifted inline limit (5 lines of `verbTyping.type-test.ts`) | `06-validation/cookies-and-headers.ts` (new) |
 | V3a | new `bunValidate.responses.test.ts`: H1–H20, H25–H38, H41–H45 (buffered kinds × modes × zod/yup; status, headers, cookies, media type; exemptions); `commonResponses`; router- and adapter-level defaults | new `responses.type-test.ts` from `http-complete/types.probe.ts` (N1–N18, L1); `verbTyping`, `mountTyping` and `nestVerbTyping` response cases; `generate-verb-overloads.ts --check`; `consumer-check.ts` for all four packages (the `BunResponse` and `BunRequest` surfaces) | `06-validation/responses.ts` (new) |
 | V3b | streams, `write()`/`end()`, SSE per event, H21–H24, H39, H40; a cut-off stream reaches the client as an error | `chunks()`/`sse()`/`opaque()` types | `06-validation/streaming-responses.ts` (new) |
 | V3c | new `bunValidate.variants.test.ts` from `response-variants/run.ts` (RV1–RV28), through `router.fetch()` and the adapter, under `"warn"` and `"error"`, zod and yup: a whole match per variant; parts from two variants refused (RV2); **the leak** refused with the excluded variant named (RV3), **with its negative control**: the same handler on V3a's per-part union is answered 200; no applicable variant (RV5); header and cookie discriminants with `values` (`string`, `true`, `null`), an unknown value listed without itself (RV6, RV7); `res.variant()` agreeing and disagreeing with the discriminant (RV8); `refine` scrubbed against every part (RV9); no validator (`req.valid` `{}`) and `commonResponses` with `UntypedValid` (RV11); `when` call counts, and 0 with no variants (RV12); the loose-subset limit and its strict fix (RV17); an async `when` awaited, a sync one leaving the verdict sync, a non-boolean, throwing or rejecting one a failed check (RV10a–e); `.variant()`'s adjust (RV18–RV28): the discriminant, literal headers and cookies, the status and `Content-Type` filled, literal body fields filled at depth and in array elements, undeclared fields stripped (counted, never named), the handler's object unmutated, a wrong value the handler set kept and refused, a non-literal field left to the check, `when` decided before any adjust, the leak fixed on RV17's loose table (RV25), valibot not adjustable with its declaration `warn`, union and record limits, under `"off"` too (Q-H29), the re-serialised body on the wire, a `.variant()` after the commit warned once; declaration `TypeError`s (RV14); whole replacement under `commonResponses` and a mount; a streamed variant with survivors per chunk; `describeContract`'s `variant` rows and `sides.outbound.variants`; planted values in no issue or log line | `responses.type-test.ts` gains VT1–VT21 from `response-variants/types.probe.ts` (an async `when` allowed, a non-boolean refused; literal fields optional after `.variant()` for zod, required for valibot and on the union), plus B1 made a control (a discriminant's `null` refuses `set()`); `when`'s parameter asserted equal to the parsed parts; `nestVerbTyping.type-test.ts` gains a variants case; `generate-verb-overloads.ts --check`; `consumer-check.ts` for all four packages | `06-validation/response-variants.ts` (new): an admin header, a session cookie, a mode header |
-| V6 | the pipe, the global pipe (with and without, `results-nest.txt`), the filter, through `adapter.fetch()`, on Nest 11 and 12 | `SchemaDto` instance type; TS2509 for unions | `examples/bun-nest/02-http-adapter/pipeline.ts` drops its hand-written pipe for `StandardSchemaPipe` (`packages/bun-nest/lib/validation.ts`; #503) |
-| V7a | `@Validate` request side: every part, `@Validated(part)`; the skip rule both ways (a `@Body({ schema })` with the pipe in effect is not checked twice; without the pipe, or with `@Query('page', { schema })`, `@Validate` still checks); on 11 and 12 | parameter and return types; a `string[]` wildcard | `examples/bun-nest/08-validate/` (AD) |
+| V6 | the pipe, the global pipe (with and without, `results-nest.txt`), the filter, through `adapter.fetch()`, on Nest 11 and 12 | `SchemaDto` instance type; TS2509 for unions | `examples/nest/02-http-adapter/pipeline.ts` drops its hand-written pipe for `StandardSchemaPipe` (`packages/nest/lib/validation.ts`; #503) |
+| V7a | `@Validate` request side: every part, `@Validated(part)`; the skip rule both ways (a `@Body({ schema })` with the pipe in effect is not checked twice; without the pipe, or with `@Query('page', { schema })`, `@Validate` still checks); on 11 and 12 | parameter and return types; a `string[]` wildcard | `examples/nest/08-validate/` (AD) |
 | V7b | responses: the status and `@Header()` headers seen in `map()` (each row of §4.5.4's table), a thrown 409 checked in `catchError`, redirects and `StreamableFile` through the before-write hook, plain `@Res()` skipped without a throw, `@Sse` with a sync and an async first event, both serializer placements; `ResponseValidationInterceptor` | `reply()` per-status types | the same folder |
 | V8 | frames: valid, invalid → error frame, unknown type, order with an async vendor, `closeOnInvalid`, outgoing modes; the upgrade request's parts checked before the upgrade (M7); `receives: { typing: null }` normalised to `{ data: null }` (P5 throws in the spike); the implicit `error` frame listed as a declared outbound key; the pure channel contract bundles browser-safe, its server binding does not (m12) | handler `msg` types; `send` rejects an undeclared type | a WebSocket channel example |
-| V9 | as NTR §9.1, plus `WsValidationFilter` | as NTR | `examples/bun-nest/04-websockets/` |
+| V9 | as NTR §9.1, plus `WsValidationFilter` | as NTR | `examples/nest/04-websockets/` |
 | V11 | `SseWriter.send` refuses a bad event before encoding under `"error"`; Nest `@Sse` per event | `send({ event, data })` typed | an SSE example on each adapter |
-| V4 | bun-jobs `__tests__/api/*`: `validateResponses: "error"`; `s` `~standard.jsonSchema` equals `.json` | — | `examples/bun-jobs/10-options/jobs-api-options.ts` |
-| V5a | every write in §4.8.2's table rejects and writes nothing (the debounce: the pending job keeps its data); each site's policy (`"warn"` at processing runs the stored input); processing failure to `dead` with `attemptsMade=1`; the parsed value reaches the handler in-process and what reaches an isolated target; result modes and the absent `completed` event; on memory plus one SQL and Redis; `bench/queue.ts --compare` passes | `define` infers `job.data`; `JobMapFromSchemas` | `examples/bun-jobs/` `job-schemas.ts` (new); a playground addition (bun-node-99 reviews) |
+| V4 | bun-jobs `__tests__/api/*`: `validateResponses: "error"`; `s` `~standard.jsonSchema` equals `.json` | — | `examples/jobs/10-options/jobs-api-options.ts` |
+| V5a | every write in §4.8.2's table rejects and writes nothing (the debounce: the pending job keeps its data); each site's policy (`"warn"` at processing runs the stored input); processing failure to `dead` with `attemptsMade=1`; the parsed value reaches the handler in-process and what reaches an isolated target; result modes and the absent `completed` event; on memory plus one SQL and Redis; `bench/queue.ts --compare` passes | `define` infers `job.data`; `JobMapFromSchemas` | `examples/jobs/` `job-schemas.ts` (new); a playground addition (bun-node-99 reviews) |
 | V5c | flows: a bad child writes nothing for the whole flow; each node against its own definition; typed `getChildrenValues` | the parent's typed children | a flow example |
 | V5b | the API's add, update and flows routes answer 400 `VALIDATION` with issues even under `"off"` (a flow's at body paths); `/definitions` publishes JSON Schema | the `api/contract` DTOs; bun-jobs-ui's fixtures | — |
 | V10 (in BC) | **merged 2026-10-27** with BC's PR-C1 (#544): `validate` checked on read, a failing value is a miss plus an `error` event (issues target `"cache"`, value-free), the schema's output is what a read returns; a passing and a failing read, a non-matching pattern, async vendors, zod | `CacheSchemaFrom` (with a type test) | BC's |
@@ -2319,9 +2319,9 @@ user reorders. Group 4's V12 can follow V3a.
 | V3a, V3b | `responses`, `responseValidation`, `ResponseValidationError`, `commonResponses`, `chunks`/`sse`/`opaque`; the `BunResponse` and `BunRequest` type parameters (bun-jobs' `define.ts` and bun-jobs-ui's server use `BunResponse` and must still check) |
 | V3c | `variants()` (`when`, sync or async, `by`, `refine`, `description`), `refine` on a plain status, `res.variant()`, which **adjusts the response** (fills single literals, the discriminant, the status and `Content-Type`; strips undeclared JSON body fields), also under `"off"`; the optional `variant` field on issues and on `describeContract` rows, and `sides.outbound.variants` (to 99: TC reads them); a variants status replaces a `commonResponses` one whole; the `RS` constraint change on `validate()` (to 15/bun-node-a9: bun-nest's type surface) |
 | V13 | the `"parse"` mode: a response may now differ from what the handler passed (the schema's output) |
-| V6, V7a, V7b, V9 | new bun-nest exports; `examples/bun-nest/02-http-adapter/pipeline.ts` drops its `SchemaPipe` for V6's `StandardSchemaPipe` (`packages/bun-nest/lib/validation.ts`; #503) |
+| V6, V7a, V7b, V9 | new bun-nest exports; `examples/nest/02-http-adapter/pipeline.ts` drops its `SchemaPipe` for V6's `StandardSchemaPipe` (`packages/nest/lib/validation.ts`; #503) |
 | V8, V11 | channel API; typed SSE writer |
-| V4, V5a, V5c, V5b | from e9; V5b changes `api/contract` (to 99); `examples/bun-jobs/11-management-api/mounting-and-auth.ts:283-286` prints the whole `/definitions` body |
+| V4, V5a, V5c, V5b | from e9; V5b changes `api/contract` (to 99); `examples/jobs/11-management-api/mounting-and-auth.ts:283-286` prints the whole `/definitions` body |
 
 ---
 
@@ -2426,7 +2426,7 @@ it names.
 - **Q-C6** **A cached `checksKey(key)`** so a router or topic table skips the
   ~15 ns lookup for keys with no schema? **Recommended: yes, in V1.** ✅ **Answered 2026-10-20: yes, as recommended.** Built as a guard method, `guard.checksKey(key)` (2026-10-21).
 - **Q-C7** ★ **Where the core lives**: bun-common's root **and** a
-  browser-safe subpath `@kingsleyweb/bun-common/contract`? **Recommended:
+  browser-safe subpath `@bunnery/common/contract`? **Recommended:
   yes.** ✅ **Answered 2026-10-17: yes, as recommended.**
 - **Q-C8** **An in-process broker checks on publish and delivery.**
   **Recommended: keep both by default** (right across services); measure

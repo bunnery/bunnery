@@ -2,8 +2,8 @@ import type {
   FakePlatform,
   FakePlatformState,
   FakeUnit,
-} from "@kingsleyweb/bun-jobs/provider/testing";
-import { fakePlatform } from "@kingsleyweb/bun-jobs/provider/testing";
+} from "@bunnery/jobs/provider/testing";
+import { fakePlatform } from "@bunnery/jobs/provider/testing";
 
 /**
  * A fake of Acme Compute's API, for the conformance kit: the routes the

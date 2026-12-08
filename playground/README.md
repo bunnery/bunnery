@@ -259,7 +259,7 @@ run's because capture attributes each `console` call to the run that made it
 
 Eleven queues have **no** always-on worker. When one has work, its summon
 controller asks its summoner for one, and the library's **`localCompute()`**
-(from `@kingsleyweb/bun-jobs/provider`) starts a real worker process on this
+(from `@bunnery/jobs/provider`) starts a real worker process on this
 machine: a child of the playground, in a process group of its own. The worker
 drains the queue under `runSummoned` and exits once there is nothing left for
 it.
@@ -344,7 +344,7 @@ else (the bursts, the units, the faults) is unchanged.
 | `compute/cgroup.ts` | the run's cgroup when `PLAYGROUND_CGROUP` asks for one |
 | `compute/leftovers.ts` | records every unit this run starts, and at startup stops the units a killed run (or a `--watch` reload) left running |
 
-**The `localCompute()` instances** (Providers screen, `@kingsleyweb/bun-jobs:local@0.1.0~1` to `~5`):
+**The `localCompute()` instances** (Providers screen, `@bunnery/jobs:local@0.1.0~1` to `~5`):
 
 | Instance | Options | What to see |
 |---|---|---|
@@ -358,7 +358,7 @@ else (the bursts, the units, the faults) is unchanged.
 
 | Use case | Where | What to watch in the UI | How to trigger it |
 |---|---|---|---|
-| A **group** with **overrides**, merged one level deep | `renders`, `transcodes`, `thumbnails`, `marathon`, `brittle` | each queue's Summon panel of its own, all naming the one summoner (Provider: Local processes, `@kingsleyweb/bun-jobs:local 0.1.0`), each with its own failures, backoff, circuit and budget. On screen, the budget line shows the merge: `transcodes` reads "… of 30 this hour, … of 2,000 today" — its override's `perHour` beside the group's `perDay` — where the others read "of 240 this hour", except `brittle`, whose override turns its own budget off (below). The rest of each policy is in the panel's Policy section (the "Policy visible" row below), and acts in the rows below | always on: a burst every minute (`PLAYGROUND_SUMMON_EVERY_MS`) |
+| A **group** with **overrides**, merged one level deep | `renders`, `transcodes`, `thumbnails`, `marathon`, `brittle` | each queue's Summon panel of its own, all naming the one summoner (Provider: Local processes, `@bunnery/jobs:local 0.1.0`), each with its own failures, backoff, circuit and budget. On screen, the budget line shows the merge: `transcodes` reads "… of 30 this hour, … of 2,000 today" — its override's `perHour` beside the group's `perDay` — where the others read "of 240 this hour", except `brittle`, whose override turns its own budget off (below). The rest of each policy is in the panel's Policy section (the "Policy visible" row below), and acts in the rows below | always on: a burst every minute (`PLAYGROUND_SUMMON_EVERY_MS`) |
 | **One budget for the group** (`group: { name: "media" }`) | the five queues of the media group | each queue's own budget as before, and the group's usage, limits, reset times and each queue's share as `group` on `GET /queues/renders/summon`; from API docs → HTTP, `GET /summon/groups/media` reads the same from storage, so any process on the namespace answers it, and `POST /summon/groups/media/reset` with `{ "budget": true }` clears the group's counts (a queue's own reset leaves them alone) | always on |
 | **Groups and records mixed** in `summon: [...]` | `obinna-queue`, `ledger`, `secure-exports` | Summon panels like the group's, each naming its own summoner: Local processes (`obinna-queue`), `local-replicas` (`ledger`), Vault Compute (`secure-exports`) | always on |
 | **One entry file serving a group's queues** | `compute/worker.ts` | Workers → `compute`: `compute.renders.render`, `compute.thumbnails.thumbnail`, `compute.marathon.leg`… one per queue, all the same file | always on |
@@ -602,7 +602,7 @@ new cache, closes the old one and removes exactly its data. It starts on
   SIGKILL leaves a server opening's data behind (only the local directory is
   swept on the next start).
 - Cloudflare KV and D1 are listed as unavailable: they need miniflare or an
-  account (`examples/bun-cache/04-drivers/`).
+  account (`examples/cache/04-drivers/`).
 
 **At rest** (`cache-at-rest.ts`, bun-cache's encryption plan, PR-E3):
 `GET /playground/cache/at-rest` shows the last value written, and
@@ -666,7 +666,7 @@ value (`n`), which rows share a tag, and the sizes.
 
 There is no Nest route behind `BunCacheInterceptor` here: the playground is
 not a Nest app (`nest-gateway.ts` and `nest-jobs.ts` are separate entries), and
-`examples/bun-nest` covers the interceptor.
+`examples/nest` covers the interceptor.
 
 **The smoke check**, `bun playground/cache-smoke.ts` (with the server
 variables exported to cover them too): starts the playground on `PORT=0`,
@@ -687,7 +687,7 @@ how many such misses it saw.
 ## The typed client
 
 `/playground/client` (`typed-client.ts`, the page in `typed-client-page.ts`)
-is `@kingsleyweb/bun-client` on the playground's adapter, against a small API
+is `@bunnery/client` on the playground's adapter, against a small API
 of its own, `typed-client-api.ts`: a `defineRoutes` registry with zod
 schemas, in the shape of bun-client's codegen fixture app, mounted at
 `/playground/client/api`. Its route map is generated from the API's OpenAPI
@@ -728,17 +728,17 @@ scenario's start), what the API saw, and the client's warnings.
 | `Retry-After` | a ticket's first request is a 503 with `Retry-After: 1`; the retry is sent about a second later |
 | A timeout | a 2 s answer against `timeout: 250`: `TimeoutError` |
 | Middleware | one sets `x-request-id` (the API's log shows it) and logs; another answers a route itself, so nothing is sent |
-| Server-sent events | `sse()` (`@kingsleyweb/bun-client/sse`) reads `GET /api/jobs/:id/events`, an `sse({ progress, done, gap })` route the verbs refuse: three events typed by name, checked with the generated zod `events`, `lastEventId` the last `id:` |
+| Server-sent events | `sse()` (`@bunnery/client/sse`) reads `GET /api/jobs/:id/events`, an `sse({ progress, done, gap })` route the verbs refuse: three events typed by name, checked with the generated zod `events`, `lastEventId` the last `id:` |
 | Resume with `Last-Event-ID` | `lastEventId: "1"` replays events 2 and 3; an id the server cannot resume from gets the declared `gap` first, and `on("$gap")` fires (the API's log shows both `Last-Event-ID`s) |
-| A WebSocket channel | `channel()` (`@kingsleyweb/bun-client/channel`) opens the chat channel (`/playground/chat/:room`) over the playground's real socket, typed by `chat.ts`'s shared `chatContract`: `request("say")` resolves with the `said` reply echoing its id, and an empty `say` is refused by the contract's sender guard before anything is written |
-| A typed GraphQL operation | `createGraphQLClient` (`@kingsleyweb/bun-client/graphql`) over the same HTTP client, against `/playground/client/graphql`, a hand-written resolver (`typed-client-graphql.ts`; no GraphQL library, as in `examples/bun-common/14-typed-client/graphql.ts`): a query typed by its `TypedString` document, a partial result (`ok` with `errors`: an unknown user), a mutation, a `method: "GET"` query, and `throwOnGraphQLErrors` throwing `GraphQLResponseError`. The endpoint is hidden from the OpenAPI document. Poke it: `curl -s localhost:4000/playground/client/graphql -H 'content-type: application/json' -d '{"operationName":"User","variables":{"id":"1"}}'` |
+| A WebSocket channel | `channel()` (`@bunnery/client/channel`) opens the chat channel (`/playground/chat/:room`) over the playground's real socket, typed by `chat.ts`'s shared `chatContract`: `request("say")` resolves with the `said` reply echoing its id, and an empty `say` is refused by the contract's sender guard before anything is written |
+| A typed GraphQL operation | `createGraphQLClient` (`@bunnery/client/graphql`) over the same HTTP client, against `/playground/client/graphql`, a hand-written resolver (`typed-client-graphql.ts`; no GraphQL library, as in `examples/common/14-typed-client/graphql.ts`): a query typed by its `TypedString` document, a partial result (`ok` with `errors`: an unknown user), a mutation, a `method: "GET"` query, and `throwOnGraphQLErrors` throwing `GraphQLResponseError`. The endpoint is hidden from the OpenAPI document. Poke it: `curl -s localhost:4000/playground/client/graphql -H 'content-type: application/json' -d '{"operationName":"User","variables":{"id":"1"}}'` |
 | A request that fails validation | the generated zod schema refuses the email: `ValidationError` before sending, and the API saw nothing |
 | A response that fails validation | `GET /api/drifted/:id` answers a `role` its schema refuses: one warning through the client's `logger`, and the body delivered as it arrived |
 | A query keyed by its route | `q.query()`'s `[routeKey, { params, query }]` and `meta.tags` (`user:42`, `users`), the data read back by the key |
 | `ETag` and 304 | the refetch sends `If-None-Match`; the 304 keeps the cached object, `dataUpdatedAt` moved |
 | A mutation's `invalidates` | `POST /api/users` invalidates `users`: the active list query refetches before the mutation settles (the scenario deletes the user it created, so the API keeps its seed) |
 | Tags from `Cache-Tag` | `GET /api/orgs/:id` is behind bun-cache's `cacheResponse({ surrogateKeys: "Cache-Tag" })` with `addCacheTags(res, "team:<team>")`; `invalidateTags(["team:blue"])` refetches org 7 and not org 8 |
-| Live invalidation | `live()` (`@kingsleyweb/bun-client/query`) over bun-common's `liveInvalidation()` (`@kingsleyweb/bun-common/live`, mounted on the playground's adapter before the API, the API's cache as a source): the observed list's `users` tag is subscribed over the real socket at `/__live`, then a plain `POST /api/users` (not this query client's mutation) is published by the route's `invalidates` and refetches the list (the scenario deletes the user it created). With `PLAYGROUND_LIVE_BUS` set (a `redis://` or `postgres://` URL), the invalidations also go out on bun-cache's `cacheLiveBus` (`@kingsleyweb/bun-cache/live`): start a second playground with the same variable and `PORT=4001`, open `/playground/client` in both, and a `POST /api/users` on one refetches the observed list on the other |
+| Live invalidation | `live()` (`@bunnery/client/query`) over bun-common's `liveInvalidation()` (`@bunnery/common/live`, mounted on the playground's adapter before the API, the API's cache as a source): the observed list's `users` tag is subscribed over the real socket at `/__live`, then a plain `POST /api/users` (not this query client's mutation) is published by the route's `invalidates` and refetches the list (the scenario deletes the user it created). With `PLAYGROUND_LIVE_BUS` set (a `redis://` or `postgres://` URL), the invalidations also go out on bun-cache's `cacheLiveBus` (`@bunnery/cache/live`): start a second playground with the same variable and `PORT=4001`, open `/playground/client` in both, and a `POST /api/users` on one refetches the observed list on the other |
 
 Each run gets a fresh `QueryClient`, with `staleTime: Infinity`, so only an
 invalidation or an explicit `staleTime: 0` refetches. The org route has a

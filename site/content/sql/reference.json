@@ -6,10 +6,10 @@
     "description": "What bun-sql needs, how to install it, every entry point with what each one holds, and its licence.",
     "intro": "What bun-sql needs and what each entry holds. For a guided first run, start with [Create database tables that work on four databases](/sql/quick-start/).",
     "from": [
-      "packages/bun-sql/README.md#contents",
-      "packages/bun-sql/README.md#requirements",
-      "packages/bun-sql/README.md#entry-points",
-      "packages/bun-sql/README.md#license"
+      "packages/sql/README.md#contents",
+      "packages/sql/README.md#requirements",
+      "packages/sql/README.md#entry-points",
+      "packages/sql/README.md#license"
     ]
   },
   {
@@ -18,7 +18,7 @@
     "navTitle": "Dialects",
     "description": "Every member of a bun-sql dialect: the column types, the statements, the JSON helpers and the behaviour that differ between Postgres, MySQL, MariaDB and SQLite.",
     "intro": "What a dialect answers for each database. For a running example, read [Create database tables that work on four databases](/sql/quick-start/).",
-    "from": ["packages/bun-sql/README.md#dialects"]
+    "from": ["packages/sql/README.md#dialects"]
   },
   {
     "url": "/sql/reference/schemas/",
@@ -27,8 +27,8 @@
     "description": "How bun-sql renders a schema to DDL, and every option of the schema sync: what it adds, drops and rebuilds, and what it leaves alone.",
     "intro": "How a schema becomes SQL, and every option of the sync. For a running example, read [Add a column to a live database](/sql/schema-sync/).",
     "from": [
-      "packages/bun-sql/README.md#schemas",
-      "packages/bun-sql/README.md#schema-sync"
+      "packages/sql/README.md#schemas",
+      "packages/sql/README.md#schema-sync"
     ]
   },
   {
@@ -37,7 +37,7 @@
     "navTitle": "Keyset cursors",
     "description": "How bun-sql's keyset cursors are made, bound to their list and read back, and the seek condition keysetAfter writes for each database.",
     "intro": "Cursors and the seek they write. For a running example, read [Page through database rows with bun-sql cursors](/sql/cursors/).",
-    "from": ["packages/bun-sql/README.md#keyset-cursors"]
+    "from": ["packages/sql/README.md#keyset-cursors"]
   },
   {
     "url": "/sql/reference/connections/",
@@ -46,9 +46,9 @@
     "description": "How bun-sql opens a connection from a URL or its parts, the MySQL key option, lock retries, its own error class option and how its tests run.",
     "intro": "Connections, lock retries and errors. For a running example, read [Connect to SQLite, Postgres, MySQL or MariaDB](/sql/connections/).",
     "from": [
-      "packages/bun-sql/README.md#connections",
-      "packages/bun-sql/README.md#errors",
-      "packages/bun-sql/README.md#testing"
+      "packages/sql/README.md#connections",
+      "packages/sql/README.md#errors",
+      "packages/sql/README.md#testing"
     ]
   },
   {
@@ -57,6 +57,6 @@
     "navTitle": "MongoDB indexes",
     "description": "How bun-sql keeps a MongoDB database's indexes in step with a list, and why it drops only the indexes you retire by name.",
     "intro": "MongoDB's indexes, kept in step with a list. Read [Add a column to a live database](/sql/schema-sync/) first: the same rules apply.",
-    "from": ["packages/bun-sql/README.md#mongodb-indexes"]
+    "from": ["packages/sql/README.md#mongodb-indexes"]
   }
 ]

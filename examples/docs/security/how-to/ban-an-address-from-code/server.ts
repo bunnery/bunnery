@@ -1,6 +1,6 @@
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { requestSecurity } from "@kingsleyweb/bun-security/http";
-import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { createSecurity } from "@bunnery/security";
+import { requestSecurity } from "@bunnery/security/http";
+import { withSecurity } from "@bunnery/security/serve";
 
 const security = createSecurity({ policy: {} });
 

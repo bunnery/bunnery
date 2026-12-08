@@ -1,4 +1,4 @@
-import { devTypes } from "@kingsleyweb/bun-common/lib/docs";
+import { devTypes } from "@bunnery/common/lib/docs";
 import { app } from "./app";
 
 // Serves the API's documents to the watcher, in development only.

@@ -14,7 +14,7 @@ You need [Bun](https://bun.com/docs/installation) 1.4.2 or later. Every step end
 mkdir my-app
 cd my-app
 bun init -y
-bun add @kingsleyweb/bun-security
+bun add @bunnery/security
 ```
 
 ## 2. Write the app
@@ -28,7 +28,7 @@ bun add @kingsleyweb/bun-security
 Create `security.ts`:
 
 ```ts title="security.ts" from="examples/docs/security/course/protect-one-route/security.ts"
-import { createSecurity } from "@kingsleyweb/bun-security";
+import { createSecurity } from "@bunnery/security";
 
 export const security = createSecurity({
   policy: {
@@ -52,7 +52,7 @@ export const security = createSecurity({
 Create `app.ts`. Its login page knows two accounts, and every other address answers with a greeting:
 
 ```ts title="app.ts" from="examples/docs/security/course/protect-one-route/app.ts"
-import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { withSecurity } from "@bunnery/security/serve";
 import { security } from "./security";
 
 // What the login form sends.

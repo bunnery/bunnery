@@ -16,7 +16,7 @@ Run these commands in a terminal. They create a folder, set up a Bun project in 
 mkdir my-app
 cd my-app
 bun init -y
-bun add @kingsleyweb/bun-security
+bun add @bunnery/security
 ```
 
 ## 2. Write the server
@@ -24,8 +24,8 @@ bun add @kingsleyweb/bun-security
 Create a file called `server.ts` in the `my-app` folder, and paste this into it:
 
 ```ts title="server.ts" from="examples/docs/security/quick-start/server.ts"
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { createSecurity } from "@bunnery/security";
+import { withSecurity } from "@bunnery/security/serve";
 
 const security = createSecurity({
   policy: {

@@ -1,4 +1,4 @@
-import { AuthGuard, AuthModule } from "@kingsleyweb/bun-nest/auth";
+import { AuthGuard, AuthModule } from "@bunnery/nest/auth";
 import { Module } from "@nestjs/common";
 import { APP_GUARD } from "@nestjs/core";
 import { createAuth } from "../auth";

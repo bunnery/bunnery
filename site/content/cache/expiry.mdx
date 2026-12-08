@@ -19,7 +19,7 @@ Every time in bun-cache is in **milliseconds**, thousandths of a second. `60_000
 Create `expiry.ts`:
 
 ```ts title="expiry.ts" from="examples/docs/cache/expiry/expiry.ts"
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
+import { createCache, memoryDriver } from "@bunnery/cache";
 
 const cache = createCache({
   driver: memoryDriver(),

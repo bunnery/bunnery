@@ -1,4 +1,4 @@
-import { createSecurity, requestFacts } from "@kingsleyweb/bun-security";
+import { createSecurity, requestFacts } from "@bunnery/security";
 
 const security = createSecurity({
   policy: {

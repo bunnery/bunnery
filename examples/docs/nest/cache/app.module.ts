@@ -1,5 +1,5 @@
-import { memoryDriver } from "@kingsleyweb/bun-cache";
-import { BunCacheModule } from "@kingsleyweb/bun-nest/cache";
+import { memoryDriver } from "@bunnery/cache";
+import { BunCacheModule } from "@bunnery/nest/cache";
 import { Module } from "@nestjs/common";
 import { PricesController } from "./prices.controller";
 import { PricesService } from "./prices.service";

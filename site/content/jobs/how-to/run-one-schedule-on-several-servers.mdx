@@ -14,7 +14,7 @@ You need [Bun](https://bun.com/docs/installation) 1.4.2 or later.
 mkdir one-schedule
 cd one-schedule
 bun init -y
-bun add @kingsleyweb/bun-jobs
+bun add @bunnery/jobs
 ```
 
 ## 2. The script and the runner
@@ -23,7 +23,7 @@ Create `report.ts`, the script the schedule runs. It writes one line per run, sa
 
 ```ts title="report.ts" from="examples/docs/jobs/how-to/run-one-schedule-on-several-servers/report.ts"
 import { appendFileSync } from "node:fs";
-import { defineHandler } from "@kingsleyweb/bun-jobs";
+import { defineHandler } from "@bunnery/jobs";
 
 interface Args {
   server: string;
@@ -39,7 +39,7 @@ export default defineHandler<Args, void>((ctx) => {
 Create `server.ts`, the part of your app that starts the runner. It runs for seven seconds, then stops:
 
 ```ts title="server.ts" from="examples/docs/jobs/how-to/run-one-schedule-on-several-servers/server.ts"
-import { BunRunner } from "@kingsleyweb/bun-jobs";
+import { BunRunner } from "@bunnery/jobs";
 
 const server = Bun.argv[2] ?? "a";
 const scope = Bun.argv[3] === "process" ? "process" : "cluster";

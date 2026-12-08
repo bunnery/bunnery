@@ -1,4 +1,4 @@
-import { BunQueue } from "@kingsleyweb/bun-jobs";
+import { BunQueue } from "@bunnery/jobs";
 
 const payments = new BunQueue("payments", {
   namespace: "my-app",

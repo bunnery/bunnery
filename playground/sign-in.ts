@@ -23,10 +23,10 @@
  * page saying so). The seeded operators are in the start-up banner, with
  * their `otpauth://` URIs.
  */
-import type { BunHttpAdapter, BunRequest } from "@kingsleyweb/bun-common";
-import type { DocsUiUnauthorizedOptions } from "@kingsleyweb/bun-ui/docs";
+import type { BunHttpAdapter, BunRequest } from "@bunnery/common";
+import type { DocsUiUnauthorizedOptions } from "@bunnery/ui/docs";
 import type { PlaygroundAuth } from "./auth";
-import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
 import { OPERATOR_PASSWORD, OPERATORS } from "./auth";
 
 /** The sign-in page's path. */

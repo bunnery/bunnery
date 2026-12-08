@@ -65,7 +65,7 @@ describe("same text", () => {
   test("from must name a file under examples/, or a page", () => {
     const block = (from: string) =>
       checkPage("p.mdx", `\`\`\`ts from="${from}"\nx\n\`\`\`\n`, read).problems;
-    expect(block("packages/bun-security/lib/index.ts")[0]).toContain(
+    expect(block("packages/security/lib/index.ts")[0]).toContain(
       "must name a file under examples/",
     );
     expect(block("examples/../package.json")[0]).toContain(
@@ -169,7 +169,7 @@ describe("types", () => {
         "---",
         "",
         "```ts",
-        'import { createSecurity } from "@kingsleyweb/bun-security";',
+        'import { createSecurity } from "@bunnery/security";',
         "export const security: ReturnType<typeof createSecurity> = 1;",
         "```",
         "",

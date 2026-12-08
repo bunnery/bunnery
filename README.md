@@ -32,16 +32,16 @@ prefer Bun and native APIs over third-party dependencies.
 
 | Package | npm | Description |
 |---|---|---|
-| [bun-common](packages/bun-common/README.md) | `@kingsleyweb/bun-common` | An Express-like HTTP layer for `Bun.serve`: `BunRouter` with Express 5 semantics, `BunRequest`, `BunResponse`, `BunHttpAdapter`, validation with any Standard Schema, CORS, static files, compression, multipart uploads, WebSockets and structured logging. |
-| [bun-contract](packages/bun-contract/README.md) | `@kingsleyweb/bun-contract` | bun-common's transport-agnostic contract core on its own: transports, contracts over any Standard Schema, guards, contract descriptions and channel contracts, and `ConfigError`, with no dependency and safe in a browser. bun-common re-exports it as `@kingsleyweb/bun-common/contract`, and re-exports the same `ConfigError` class. |
-| [bun-nest](packages/bun-nest/README.md) | `@kingsleyweb/bun-nest` | Run NestJS 11 or 12 on Bun: `BunHttpAdapter` in place of `@nestjs/platform-express`, multer-style file upload interceptors, and `BunWebSocketAdapter` for gateways over Bun's native WebSockets. |
-| [bun-jobs](packages/bun-jobs/README.md) | `@kingsleyweb/bun-jobs` | Background work for Bun: `BunRunner` runs a JS/TS file on a schedule or on demand (child process, `Worker` or in-process), and `BunQueue` / `BunQueueWorker` process jobs across processes and services over memory, file, Redis, SQL and MongoDB drivers. |
-| [bun-client](packages/bun-client/README.md) | `@kingsleyweb/bun-client` | A typed HTTP client for these servers, with no dependency and safe in a browser: one call per verb keyed by the server's own path literal, named operations, results discriminated by status, retries with `Retry-After`, timeouts, middleware and single-flight auth refresh; `./query` puts the routes on TanStack's query-core (an optional peer) with cache tags, `ETag` revalidation and optimistic updates. |
-| [bun-cache](packages/bun-cache/README.md) | `@kingsleyweb/bun-cache` | Caching over pluggable drivers: one typed API (TTLs, tags, single-flight, stale-while-revalidate, counters, an L1 memory tier kept coherent by a bus) over memory, file, SQLite, Postgres, MySQL, MariaDB, Redis, MongoDB, S3, Azure Blob Storage and Cloudflare drivers, an HTTP response cache for bun-common and a Keyv store. |
-| [bun-security](packages/bun-security/README.md) | `@kingsleyweb/bun-security` | A request-defence engine for Bun services, decided locally per request from a policy compiled once: client identity on bun-common's trusted-proxy foundation (IPv6 keyed by /64, service identities, trust misconfiguration detection), allow and deny lists over a CIDR trie, rate limits, counted rules, bans with an offence score, request rules, honeypots and canary credentials, sign-in protection, challenges, IP intelligence, verified crawlers, API keys, shared state across processes, dry run and `explain()`; integrations for a plain `Bun.serve` (`./serve`), bun-common (`./http`) and NestJS (bun-nest's `./security`); a security store (a policy file, SQLite or Postgres, secrets sealed at rest); a control plane (`./control`: services and groups, signed policy bundles, approvals, an audit log, analytics and alerts) with agents that keep a fleet current (`./agent`); and attack simulators for testing a policy (`./testing`). Its management UI is bun-ui's `/security`. |
-| [bun-sql](packages/bun-sql/README.md) | `@kingsleyweb/bun-sql` | The SQL layer the other packages share: one dialect per engine (Postgres, MySQL, MariaDB, SQLite), table and index definitions rendered to DDL, a schema sync that adds what is missing and changes only what cannot stall a running service unless asked, connection helpers, opaque keyset page cursors and a MongoDB index sync, one subpath per area. |
-| [bun-auth](packages/bun-auth/README.md) | `@kingsleyweb/bun-auth` | [better-auth](https://www.better-auth.com) on bun-node, with the app's own `betterAuth()` instance as a peer: `mountAuth` hands each request to it on bun-common with the body as received and the client's address bun-common resolved, `withAuth` does the same on a plain `Bun.serve`, the session typed from the instance goes on the request, `requireSession` answers `401`/`403` as problem+json, and warnings name the settings that hide errors or trust a forgeable address; `./sql` is better-auth's database on bun-sql, `./password` its hashing on `Bun.password`, `./authorize` decides the jobs API, the UIs and the security control plane by role and organisation, `./client` is a typed, browser-safe client for the app's better-auth routes on bun-client, and `./security` gives bun-security's control plane its operator, its step-up (by the session's age and, with the `sessionFactors()` plugin, the factors that made it) and the step-up page's routes. bun-nest's `./auth` brings it to Nest. |
-| [bun-ui](packages/bun-ui/README.md) | `@kingsleyweb/bun-ui` | Every browser UI of the repo in one package, one subpath each: `@kingsleyweb/bun-ui/jobs` is the React management UI for bun-jobs' management API, served by a `jobsUi()` router that mounts beside `createJobsApi` (bun-jobs is an optional peer only that subpath needs); `@kingsleyweb/bun-ui/security` is the management UI of bun-security's control plane, served by a `securityUi()` router beside `createSecurityApi` (bun-security an optional peer only it needs); `@kingsleyweb/bun-ui/docs` is a self-hosted viewer for one OpenAPI 3.1 or AsyncAPI 3.0 document, served by a `docsUi()` handler under a strict self-only CSP. |
+| [bun-common](packages/common/README.md) | `@bunnery/common` | An Express-like HTTP layer for `Bun.serve`: `BunRouter` with Express 5 semantics, `BunRequest`, `BunResponse`, `BunHttpAdapter`, validation with any Standard Schema, CORS, static files, compression, multipart uploads, WebSockets and structured logging. |
+| [bun-contract](packages/contract/README.md) | `@bunnery/contract` | bun-common's transport-agnostic contract core on its own: transports, contracts over any Standard Schema, guards, contract descriptions and channel contracts, and `ConfigError`, with no dependency and safe in a browser. bun-common re-exports it as `@bunnery/common/contract`, and re-exports the same `ConfigError` class. |
+| [bun-nest](packages/nest/README.md) | `@bunnery/nest` | Run NestJS 11 or 12 on Bun: `BunHttpAdapter` in place of `@nestjs/platform-express`, multer-style file upload interceptors, and `BunWebSocketAdapter` for gateways over Bun's native WebSockets. |
+| [bun-jobs](packages/jobs/README.md) | `@bunnery/jobs` | Background work for Bun: `BunRunner` runs a JS/TS file on a schedule or on demand (child process, `Worker` or in-process), and `BunQueue` / `BunQueueWorker` process jobs across processes and services over memory, file, Redis, SQL and MongoDB drivers. |
+| [bun-client](packages/client/README.md) | `@bunnery/client` | A typed HTTP client for these servers, with no dependency and safe in a browser: one call per verb keyed by the server's own path literal, named operations, results discriminated by status, retries with `Retry-After`, timeouts, middleware and single-flight auth refresh; `./query` puts the routes on TanStack's query-core (an optional peer) with cache tags, `ETag` revalidation and optimistic updates. |
+| [bun-cache](packages/cache/README.md) | `@bunnery/cache` | Caching over pluggable drivers: one typed API (TTLs, tags, single-flight, stale-while-revalidate, counters, an L1 memory tier kept coherent by a bus) over memory, file, SQLite, Postgres, MySQL, MariaDB, Redis, MongoDB, S3, Azure Blob Storage and Cloudflare drivers, an HTTP response cache for bun-common and a Keyv store. |
+| [bun-security](packages/security/README.md) | `@bunnery/security` | A request-defence engine for Bun services, decided locally per request from a policy compiled once: client identity on bun-common's trusted-proxy foundation (IPv6 keyed by /64, service identities, trust misconfiguration detection), allow and deny lists over a CIDR trie, rate limits, counted rules, bans with an offence score, request rules, honeypots and canary credentials, sign-in protection, challenges, IP intelligence, verified crawlers, API keys, shared state across processes, dry run and `explain()`; integrations for a plain `Bun.serve` (`./serve`), bun-common (`./http`) and NestJS (bun-nest's `./security`); a security store (a policy file, SQLite or Postgres, secrets sealed at rest); a control plane (`./control`: services and groups, signed policy bundles, approvals, an audit log, analytics and alerts) with agents that keep a fleet current (`./agent`); and attack simulators for testing a policy (`./testing`). Its management UI is bun-ui's `/security`. |
+| [bun-sql](packages/sql/README.md) | `@bunnery/sql` | The SQL layer the other packages share: one dialect per engine (Postgres, MySQL, MariaDB, SQLite), table and index definitions rendered to DDL, a schema sync that adds what is missing and changes only what cannot stall a running service unless asked, connection helpers, opaque keyset page cursors and a MongoDB index sync, one subpath per area. |
+| [bun-auth](packages/auth/README.md) | `@bunnery/auth` | [better-auth](https://www.better-auth.com) on bun-node, with the app's own `betterAuth()` instance as a peer: `mountAuth` hands each request to it on bun-common with the body as received and the client's address bun-common resolved, `withAuth` does the same on a plain `Bun.serve`, the session typed from the instance goes on the request, `requireSession` answers `401`/`403` as problem+json, and warnings name the settings that hide errors or trust a forgeable address; `./sql` is better-auth's database on bun-sql, `./password` its hashing on `Bun.password`, `./authorize` decides the jobs API, the UIs and the security control plane by role and organisation, `./client` is a typed, browser-safe client for the app's better-auth routes on bun-client, and `./security` gives bun-security's control plane its operator, its step-up (by the session's age and, with the `sessionFactors()` plugin, the factors that made it) and the step-up page's routes. bun-nest's `./auth` brings it to Nest. |
+| [bun-ui](packages/ui/README.md) | `@bunnery/ui` | Every browser UI of the repo in one package, one subpath each: `@bunnery/ui/jobs` is the React management UI for bun-jobs' management API, served by a `jobsUi()` router that mounts beside `createJobsApi` (bun-jobs is an optional peer only that subpath needs); `@bunnery/ui/security` is the management UI of bun-security's control plane, served by a `securityUi()` router beside `createSecurityApi` (bun-security an optional peer only it needs); `@bunnery/ui/docs` is a self-hosted viewer for one OpenAPI 3.1 or AsyncAPI 3.0 document, served by a `docsUi()` handler under a strict self-only CSP. |
 
 bun-nest, bun-jobs, bun-cache, bun-security, bun-sql, bun-auth and bun-ui
 depend on bun-common, which depends on bun-contract; bun-jobs, bun-cache and
@@ -55,14 +55,14 @@ project per package. Each example is a single script you run with `bun`.
 
 | Project | Covers |
 |---|---|
-| [`examples/bun-common`](examples/bun-common/README.md) | Routing, the HTTP adapter, requests and responses, validation, CORS, static files, compression, multipart uploads, WebSockets, logging and utilities, plus option tours |
-| [`examples/bun-nest`](examples/bun-nest/README.md) | NestJS on Bun: the HTTP adapter, file upload interceptors and the WebSocket adapter, plus option tours |
-| [`examples/bun-jobs`](examples/bun-jobs/README.md) | Queues, workers, the job registry, scheduling, flow control, failures, the runner, every driver and integrations, plus option tours |
-| [`examples/bun-ui`](examples/bun-ui/README.md) | bun-ui, a folder per UI; `jobs/`: the management UI beside the management API: mounting, the shell and bundle with their security headers, a cross-origin API, plus an option tour; `security/`: the security UI's permissions table checked against its API |
+| [`examples/common`](examples/common/README.md) | Routing, the HTTP adapter, requests and responses, validation, CORS, static files, compression, multipart uploads, WebSockets, logging and utilities, plus option tours |
+| [`examples/nest`](examples/nest/README.md) | NestJS on Bun: the HTTP adapter, file upload interceptors and the WebSocket adapter, plus option tours |
+| [`examples/jobs`](examples/jobs/README.md) | Queues, workers, the job registry, scheduling, flow control, failures, the runner, every driver and integrations, plus option tours |
+| [`examples/ui`](examples/ui/README.md) | bun-ui, a folder per UI; `jobs/`: the management UI beside the management API: mounting, the shell and bundle with their security headers, a cross-origin API, plus an option tour; `security/`: the security UI's permissions table checked against its API |
 
 ```bash
 bun install                 # at the repo root
-cd examples/bun-nest
+cd examples/nest
 bun run-all.ts              # every example in the project; prints ok / skip / FAIL
 ```
 
@@ -86,9 +86,9 @@ example follows.
 Use [Bun](https://bun.sh/) to install the packages you need:
 
 ```bash
-bun add @kingsleyweb/bun-common
-bun add @kingsleyweb/bun-nest @nestjs/common @nestjs/core rxjs reflect-metadata
-bun add @kingsleyweb/bun-jobs
+bun add @bunnery/common
+bun add @bunnery/nest @nestjs/common @nestjs/core rxjs reflect-metadata
+bun add @bunnery/jobs
 ```
 
 **3.5.1** is on npm's `latest` tag, all ten packages at one version, so
@@ -139,7 +139,7 @@ After changing bun-common, run bun-nest's and bun-jobs' checks too.
 bun-common's typed route overloads, which bun-nest carries too, are generated:
 
 ```bash
-cd packages/bun-common
+cd packages/common
 bun scripts/generate-verb-overloads.ts          # rewrite both packages
 bun scripts/generate-verb-overloads.ts --check  # fail if stale
 ```
@@ -169,22 +169,22 @@ published package's dependency tree.
 | Project | Measures |
 |---|---|
 | [`benchmarks/`](benchmarks/README.md) | `BunRouter` throughput against Express 5, `Bun.serve` routes, Elysia and Hono |
-| [`packages/bun-jobs/bench/`](packages/bun-jobs/bench/README.md) | `BunQueue` against BullMQ, bee-queue, node-resque, pg-boss, graphile-worker and Agenda; `BunRunner` against Bree, Agenda and cron timers |
-| [`packages/bun-common/bench/`](packages/bun-common/bench/README.md) | `parseXmlToObject` against fast-xml-parser, htmlparser2 and `HTMLRewriter` |
+| [`packages/jobs/bench/`](packages/jobs/bench/README.md) | `BunQueue` against BullMQ, bee-queue, node-resque, pg-boss, graphile-worker and Agenda; `BunRunner` against Bree, Agenda and cron timers |
+| [`packages/common/bench/`](packages/common/bench/README.md) | `parseXmlToObject` against fast-xml-parser, htmlparser2 and `HTMLRewriter` |
 
 Install a project's comparators inside its own directory before running or
 type-checking it:
 
 ```bash
 (cd benchmarks && bun install)
-(cd packages/bun-jobs/bench && bun install)
-(cd packages/bun-common/bench && bun install)
+(cd packages/jobs/bench && bun install)
+(cd packages/common/bench && bun install)
 ```
 
 The bun-jobs benchmarks double as a regression guard:
 
 ```bash
-cd packages/bun-jobs/bench
+cd packages/jobs/bench
 bun install
 bun queue.ts --compare          # fails if a figure regressed or a rival overtook
 bun runner.ts --compare

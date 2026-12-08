@@ -5,7 +5,7 @@
 | **Bun** | 1.4.4-canary.1 (`11c367163`), Linux x64 |
 | **Status** | Filed upstream before us: [oven-sh/bun#35439](https://github.com/oven-sh/bun/issues/35439) (divergence 1 of 5; also #14725, #22762); still present on 1.4.4-canary.1+11c367163, where its divergence 5 is fixed ([our comment](https://github.com/oven-sh/bun/issues/35439#issuecomment-6596845696), 2026-11-03) |
 | **Reproduction** | [`formdata-blob-empty-filename.ts`](./formdata-blob-empty-filename.ts) (exits 1 while present) |
-| **Worked around in** | `packages/bun-client/lib/bodies.ts`, `asFile` |
+| **Worked around in** | `packages/client/lib/bodies.ts`, `asFile` |
 
 ## What happens
 
@@ -26,7 +26,7 @@ not a `File` `"blob"` when no file name is given. With `filename=""`, busboy
 (bun-common's multipart parser) reads a part whose type is not
 `application/octet-stream` as a text **field**, not a file: a typed `Blob`
 uploaded by a client vanishes from the files (measured:
-`packages/bun-client/__tests__/bodies.test.ts`, "control: appended bare, a
+`packages/client/__tests__/bodies.test.ts`, "control: appended bare, a
 typed Blob reaches busboy as a field").
 
 ## How bun-node works around it

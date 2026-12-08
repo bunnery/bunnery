@@ -5,7 +5,7 @@
 | **Bun** | 1.4.4-canary.1+11c367163, Linux x64 |
 | **Status** | Filed as [oven-sh/bun#47787](https://github.com/oven-sh/bun/issues/47787) (2026-11-02; related, not the same: #40077's third item, #29524, #36328) |
 | **Reproduction** | [`hot-misses-rename-outside-cwd.ts`](./hot-misses-rename-outside-cwd.ts) (exits 1 while present) |
-| **Worked around in** | `packages/bun-common/__tests__/hotChild.ts` (fixtures rewritten in place); the bun-common README's `bun --hot` notes (start it from the project root) |
+| **Worked around in** | `packages/common/__tests__/hotChild.ts` (fixtures rewritten in place); the bun-common README's `bun --hot` notes (start it from the project root) |
 
 ## What happens
 

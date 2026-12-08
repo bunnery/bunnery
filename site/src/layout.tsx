@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import type { Heading } from "./markdown";
 import type { Section } from "./sections";
-import { SITE, sections } from "./sections";
+import { SITE, packageFolder, packageName, sections } from "./sections";
 
 /** Everything the frame needs to know about a page. */
 export interface Page {
@@ -459,8 +459,8 @@ const Footer = ({ page, build }: { page?: Page; build: Build }) => (
         <a
           href={
             page?.section
-              ? `https://www.npmjs.com/package/@kingsleyweb/${page.section.package}`
-              : "https://www.npmjs.com/search?q=%40kingsleyweb%20bun"
+              ? `https://www.npmjs.com/package/${packageName(page.section)}`
+              : "https://www.npmjs.com/search?q=%40bunnery%20bun"
           }
         >
           npm
@@ -474,7 +474,7 @@ const Footer = ({ page, build }: { page?: Page; build: Build }) => (
 const placeOf = (section: Section, build: Build) =>
   build.pages.has(`/${section.slug}/`)
     ? `/${section.slug}/`
-    : `${SITE.repo}/tree/develop/packages/${section.package}#readme`;
+    : `${SITE.repo}/tree/develop/${packageFolder(section)}#readme`;
 
 /** The home page's answers: one row for each package. */
 const Jobs = ({ build }: { build: Build }) => (

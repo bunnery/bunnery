@@ -14,7 +14,7 @@ This guide uses the to-do API from [Generate OpenAPI docs for a Bun API](/common
 mkdir todo-docs
 cd todo-docs
 bun init -y
-bun add @kingsleyweb/bun-common @kingsleyweb/bun-ui zod
+bun add @bunnery/common @bunnery/ui zod
 ```
 
 ## 2. Serve the API and its reference
@@ -22,9 +22,9 @@ bun add @kingsleyweb/bun-common @kingsleyweb/bun-ui zod
 Create `server.ts`:
 
 ```ts title="server.ts" from="examples/docs/ui/docs-viewer/server.ts"
-import { BunHttpAdapter, validate } from "@kingsleyweb/bun-common";
-import { generateOpenApi } from "@kingsleyweb/bun-common/lib/docs";
-import { docsUi } from "@kingsleyweb/bun-ui/docs";
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import { generateOpenApi } from "@bunnery/common/lib/docs";
+import { docsUi } from "@bunnery/ui/docs";
 import { z } from "zod";
 
 const NewTodo = z.object({

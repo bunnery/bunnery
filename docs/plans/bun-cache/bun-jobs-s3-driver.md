@@ -1,7 +1,7 @@
 # bun-jobs on S3: a driver, a blob store, or an archive?
 
 A plan for adding Bun's S3 support (`Bun.s3`, `S3Client`) to
-`@kingsleyweb/bun-jobs`. The user asked for it in these words: *"the plan
+`@bunnery/jobs`. The user asked for it in these words: *"the plan
 should see how it can add an additional driver to bun-jobs which is the bun
 file s3 file storage."*
 
@@ -31,7 +31,7 @@ the bun-jobs-ui README moved. Every citation into them is re-pinned. The
 changelogs' "pinned to `7e1841fe`" headings record the base each round was
 checked against. The changelogs are at the end of
 §1. **No product code was changed.** Every `file:line` is
-relative to `packages/bun-jobs/` unless it says otherwise. The evidence is in
+relative to `packages/jobs/` unless it says otherwise. The evidence is in
 [`evidence/bun-jobs-s3-driver/`](evidence/bun-jobs-s3-driver/README.md).
 
 ### Contents
@@ -599,7 +599,7 @@ Today:
 
 - job `data` is stored inline (`driver.ts:1161`);
 - the only check is `assertJsonSafe` (`shared/json.ts:34-40`), which is
-  bun-common's `jsonClone` (`packages/bun-common/lib/utils/native.ts:2727-2735`):
+  bun-common's `jsonClone` (`packages/common/lib/utils/native.ts:2727-2735`):
   a `JSON.stringify` and a `JSON.parse`, with the string discarded;
 - nothing caps the size;
 - the runner already caps *its* results: `maxResultBytes`, 16 KiB by default
@@ -1088,7 +1088,7 @@ from corrupting an offloaded job.
     | the worker's `autorun` (`BunQueueWorker.ts:1273-1276`) | already `.catch(…#emitError…)` | none |
     | `runSummoned` (`summon/worker.ts:717`) | handles a rejection already | none beyond item 2 |
     | the playground (`playground/mailer.ts:70`, `scheduling.ts:511`, `simulation.ts:146`, `targets.ts:278`) | `void worker.run()` | none needed until the playground configures `blobs`; PR-S1's playground addition catches (bun-jobs-ui agent reviews) |
-    | the examples (about 95 call sites in `examples/bun-jobs`, 33 in `examples/bun-jobs-ui`) | mostly `void worker.run()` | none needed: none configures `blobs`, so none can reach the release path. The (b) examples catch |
+    | the examples (about 95 call sites in `examples/jobs`, 33 in `examples/bun-jobs-ui`) | mostly `void worker.run()` | none needed: none configures `blobs`, so none can reach the release path. The (b) examples catch |
     | the bun-jobs README (8 snippets) | `worker.run()` | the snippet in the (b) section catches; the `run()` reference notes the new rejection |
     | bun-nest, templates | no worker `run()` calls | — |
   - **The contract, in all six drivers, with a contract case for each
@@ -1982,7 +1982,7 @@ Each question has a recommended answer.
    - the **bun-jobs agent as the proposed owner** of PR-S0. It is a shared
      `scripts/` change and not yet scheduled; bun-cache's PR-C7 reuses it.
 9. **Who builds (b0), (b) and (c)?** **Recommended:** the bun-jobs agent,
-   which owns `packages/bun-jobs/**`, or the features agent under its
+   which owns `packages/jobs/**`, or the features agent under its
    review.
    - The bun-jobs-ui agent adds the offloaded-data view and, later, the
      archive browser.

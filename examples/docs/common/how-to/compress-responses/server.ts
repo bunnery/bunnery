@@ -1,4 +1,4 @@
-import { BunHttpAdapter, compression } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, compression } from "@bunnery/common";
 
 const app = new BunHttpAdapter();
 

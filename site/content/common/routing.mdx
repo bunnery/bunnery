@@ -31,13 +31,13 @@ Make a project for this page. If you followed the [quick start](/common/quick-st
 mkdir routing-demo
 cd routing-demo
 bun init -y
-bun add @kingsleyweb/bun-common
+bun add @bunnery/common
 ```
 
 Create `server.ts` with five routes:
 
 ```ts title="server.ts" from="examples/docs/common/routing/server.ts"
-import { BunHttpAdapter, BunRouter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, BunRouter } from "@bunnery/common";
 
 const app = new BunHttpAdapter();
 
@@ -130,7 +130,7 @@ Paths follow Express 5's rules. Matching ignores upper and lower case, and a sla
 Routes are tried in the order you add them. Add `/books/:id` before `/books/new`, and a request for `/books/new` reaches the first route with `id` set to `"new"`. Add the fixed path first:
 
 ```ts title="order.ts" from="examples/docs/common/routing/order.ts"
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 
 const app = new BunHttpAdapter();
 

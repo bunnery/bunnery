@@ -15,7 +15,7 @@ Use a flow when the parts can run apart and the last step needs all of them. If 
 In a folder with bun-jobs installed:
 
 ```sh title="Terminal"
-bun add @kingsleyweb/bun-jobs
+bun add @bunnery/jobs
 ```
 
 Create `flow.ts`. The parent adds up the orders that two children counted.
@@ -25,7 +25,7 @@ import {
   BunQueue, // holds the jobs
   BunQueueWorker, // runs them
   MemoryDriver, // keeps them in memory
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 
 const driver = new MemoryDriver();
 const options = { namespace: "my-app", driver };
@@ -103,7 +103,7 @@ By default, a child that has used all its tries fails its parent too. The parent
 When a part is optional, mark it:
 
 ```ts title="optional.ts" from="examples/docs/jobs/flows/optional.ts"
-import { BunQueue } from "@kingsleyweb/bun-jobs";
+import { BunQueue } from "@bunnery/jobs";
 
 const reports = new BunQueue("reports", {
   namespace: "my-app",

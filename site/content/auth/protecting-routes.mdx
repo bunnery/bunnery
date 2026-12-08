@@ -16,16 +16,16 @@ Make a project as in [Add sign-up and sign-in to a Bun server](/auth/quick-start
 mkdir my-app
 cd my-app
 bun init -y
-bun add better-auth @kingsleyweb/bun-auth
-bun add @kingsleyweb/bun-common
-bun add @kingsleyweb/bun-sql
+bun add better-auth @bunnery/auth
+bun add @bunnery/common
+bun add @bunnery/sql
 ```
 
 `auth.ts` is the same as there:
 
 ```ts title="auth.ts" from="examples/docs/auth/protecting-routes/auth.ts"
-import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
-import { bunSqlAdapter } from "@kingsleyweb/bun-auth/sql";
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
 import { betterAuth } from "better-auth";
 
 export const auth = betterAuth({
@@ -50,10 +50,10 @@ The server has an open page, `/`, and a private one, `/account`. Choose the serv
 <Tab title="bun-common">
 
 ```ts title="server.ts" from="examples/docs/auth/protecting-routes/common.ts"
-import type { AuthRequest } from "@kingsleyweb/bun-auth";
-import type { BunResponse } from "@kingsleyweb/bun-common";
-import { mountAuth, requireSession } from "@kingsleyweb/bun-auth";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import type { AuthRequest } from "@bunnery/auth";
+import type { BunResponse } from "@bunnery/common";
+import { mountAuth, requireSession } from "@bunnery/auth";
+import { BunHttpAdapter } from "@bunnery/common";
 import { auth } from "./auth";
 
 const app = new BunHttpAdapter();
@@ -83,7 +83,7 @@ To guard every route under one address, put it on the address instead: `app.use(
 <Tab title="Bun.serve">
 
 ```ts title="server.ts" from="examples/docs/auth/protecting-routes/serve.ts"
-import { withAuth } from "@kingsleyweb/bun-auth/serve";
+import { withAuth } from "@bunnery/auth/serve";
 import { auth } from "./auth";
 
 async function app(request: Request) {

@@ -1,4 +1,4 @@
-import { BunQueueWorker } from "@kingsleyweb/bun-jobs";
+import { BunQueueWorker } from "@bunnery/jobs";
 
 const worker = new BunQueueWorker("emails", () => "sent", {
   namespace: "my-app",

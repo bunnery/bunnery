@@ -1,8 +1,8 @@
 ---
 name: bun-node-check
 description: >-
-  Verify changes to the bun-node monorepo (the @kingsleyweb/bun-common,
-  @kingsleyweb/bun-nest and @kingsleyweb/bun-jobs packages). Use after editing anything under
+  Verify changes to the bun-node monorepo (the @bunnery/common,
+  @bunnery/nest and @bunnery/jobs packages). Use after editing anything under
   packages/*/lib or packages/*/__tests__, or when asked to check / validate /
   verify the build, types, lint, or tests for this repo.
 ---
@@ -24,8 +24,8 @@ Developing needs **Bun ≥ 1.4.4**, the canary until it is stable
    `tools/vscode-bun-lint/` and `examples/docs/client/how-to/bundle-arktype-schemas/`
    first. It filters no error code.
 
-Then, for **each affected package** (`packages/bun-common`, `packages/bun-nest`,
-`packages/bun-jobs`, `packages/bun-ui`), from that package's directory:
+Then, for **each affected package** (`packages/common`, `packages/nest`,
+`packages/jobs`, `packages/ui`), from that package's directory:
 
 2. **Lint and format** — `bun run lint` (`bun lint`, type-aware, over the
    whole package, against the root `bunfig.toml`) must report **0 errors**;
@@ -54,7 +54,7 @@ already typechecks it.
 - New tests must reuse the helpers (`__tests__/helpers.ts` in each package)
   and bind servers to **port `0`**. A bare `Bun.serve` defaulting to port 3000
   will collide and fail intermittently.
-- Prefer native/Bun APIs and `packages/bun-common/lib/utils/native.ts` over
+- Prefer native/Bun APIs and `packages/common/lib/utils/native.ts` over
   new dependencies.
 - `BunHttpAdapter.close()` must `stop(true)` (force-close) so ports are fully
   released — see CLAUDE.md "Port-release pitfall".

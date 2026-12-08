@@ -1,4 +1,4 @@
-import { StandardValidationModule } from "@kingsleyweb/bun-nest";
+import { StandardValidationModule } from "@bunnery/nest";
 import { Module } from "@nestjs/common";
 import { SignupsController } from "./signups.controller";
 

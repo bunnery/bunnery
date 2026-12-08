@@ -29,7 +29,7 @@ table{border-collapse:collapse;font-size:12px}td,th{padding:2px 6px;border-botto
 code.cmd{display:block;padding:6px 8px;border:1px solid var(--line);margin:4px 0;white-space:pre-wrap;word-break:break-all}
 </style></head><body>
 <h1>Playground typed client</h1>
-<p><code>@kingsleyweb/bun-client</code> against a small API mounted here (<code>playground/typed-client-api.ts</code>,
+<p><code>@bunnery/client</code> against a small API mounted here (<code>playground/typed-client-api.ts</code>,
 at <code>${base}/api</code>): its route map is generated from the API's OpenAPI document by
 <code>bun-client generate</code> and committed (<code>typed-client-api.gen.ts</code>, with the zod schemas in
 <code>typed-client-api.zod.gen.ts</code>). Every call below runs on the server through

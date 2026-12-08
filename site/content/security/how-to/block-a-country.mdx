@@ -14,7 +14,7 @@ Block a country only when you have a reason to: a law, or attacks that come from
 mkdir country-app
 cd country-app
 bun init -y
-bun add @kingsleyweb/bun-security
+bun add @bunnery/security
 ```
 
 ## 2. Download a country database
@@ -58,9 +58,9 @@ Saved country.mmdb
 Create `server.ts`. It blocks the United States, because its addresses are the easiest to test with. Put your own country's two-letter code in its place:
 
 ```ts title="server.ts" from="examples/docs/security/how-to/block-a-country/server.ts"
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { ipIntel } from "@kingsleyweb/bun-security/intel";
-import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { createSecurity } from "@bunnery/security";
+import { ipIntel } from "@bunnery/security/intel";
+import { withSecurity } from "@bunnery/security/serve";
 
 // Which country each address is in.
 const databases = ["country.mmdb"];

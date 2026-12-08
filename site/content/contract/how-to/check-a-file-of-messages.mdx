@@ -12,7 +12,7 @@ Files of records arrive from other systems: an export, a nightly drop, a log. On
 mkdir order-import
 cd order-import
 bun init -y
-bun add @kingsleyweb/bun-contract zod
+bun add @bunnery/contract zod
 ```
 
 ## 2. The contract and the file
@@ -20,7 +20,7 @@ bun add @kingsleyweb/bun-contract zod
 Create `contract.ts`, the order contract from [Check messages against a contract in Bun](/contract/quick-start/):
 
 ```ts title="contract.ts" from="examples/docs/contract/how-to/check-a-file-of-messages/contract.ts"
-import { defineTransport } from "@kingsleyweb/bun-contract";
+import { defineTransport } from "@bunnery/contract";
 import { z } from "zod";
 
 // What an order message carries, in each direction.
@@ -59,7 +59,7 @@ Then `orders.jsonl`, with two good orders and two bad ones:
 Create `import.ts`:
 
 ```ts title="import.ts" from="examples/docs/contract/how-to/check-a-file-of-messages/import.ts"
-import { ContractError, createReceiver } from "@kingsleyweb/bun-contract";
+import { ContractError, createReceiver } from "@bunnery/contract";
 import { placeOrder } from "./contract";
 
 const receive = createReceiver(placeOrder, "inbound");

@@ -21,9 +21,9 @@ Run these commands in a terminal. They create a folder, set up a Bun project in 
 mkdir my-app
 cd my-app
 bun init -y
-bun add better-auth @kingsleyweb/bun-auth
-bun add @kingsleyweb/bun-common
-bun add @kingsleyweb/bun-sql
+bun add better-auth @bunnery/auth
+bun add @bunnery/common
+bun add @bunnery/sql
 ```
 
 ## 2. Set up better-auth
@@ -31,8 +31,8 @@ bun add @kingsleyweb/bun-sql
 Create a file called `auth.ts` in the `my-app` folder, and paste this into it:
 
 ```ts title="auth.ts" from="examples/docs/auth/quick-start/auth.ts"
-import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
-import { bunSqlAdapter } from "@kingsleyweb/bun-auth/sql";
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
 import { betterAuth } from "better-auth";
 
 export const auth = betterAuth({
@@ -62,10 +62,10 @@ The last two settings are the ones bun-auth recommends. `onAPIError` sends bette
 Create `server.ts` beside it:
 
 ```ts title="server.ts" from="examples/docs/auth/quick-start/server.ts"
-import type { AuthRequest } from "@kingsleyweb/bun-auth";
-import type { BunResponse } from "@kingsleyweb/bun-common";
-import { mountAuth, requireSession } from "@kingsleyweb/bun-auth";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import type { AuthRequest } from "@bunnery/auth";
+import type { BunResponse } from "@bunnery/common";
+import { mountAuth, requireSession } from "@bunnery/auth";
+import { BunHttpAdapter } from "@bunnery/common";
 import { auth } from "./auth";
 
 const app = new BunHttpAdapter();

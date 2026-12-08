@@ -1,5 +1,5 @@
 import type { Price } from "./prices.interface";
-import { Cacheable, CacheEvict } from "@kingsleyweb/bun-nest/cache";
+import { Cacheable, CacheEvict } from "@bunnery/nest/cache";
 import { Injectable } from "@nestjs/common";
 
 const list = new Map([

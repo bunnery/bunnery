@@ -1,4 +1,4 @@
-import type { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import type { BunHttpAdapter } from "@bunnery/common";
 import type {
   BunJobs,
   SummonController,
@@ -6,16 +6,16 @@ import type {
   SummonFailure,
   SummonListDto,
   SummonListItemDto,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import type {
   ProviderCallContext,
   SummonFacet,
   SummonRequest,
   SummonResult,
   UnitStatus,
-} from "@kingsleyweb/bun-jobs/provider";
-import { noopLogger } from "@kingsleyweb/bun-common";
-import { ConfigError } from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs/provider";
+import { noopLogger } from "@bunnery/common";
+import { ConfigError } from "@bunnery/jobs";
 
 /**
  * The playground's view of the units the library's `localCompute()` starts,

@@ -1,8 +1,4 @@
-import type {
-  BackoffStrategy,
-  BunJobs,
-  BunQueueWorker,
-} from "@kingsleyweb/bun-jobs";
+import type { BackoffStrategy, BunJobs, BunQueueWorker } from "@bunnery/jobs";
 import type { ChecksumData, ChecksumResult } from "./processors/checksum";
 import type { PreviewData, PreviewResult } from "./processors/preview";
 import type { WedgeData, WedgeResult } from "./processors/wedge";

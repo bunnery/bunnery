@@ -26,17 +26,17 @@ This app mounts better-auth and bun-security's control plane side by side. Make 
 mkdir my-app
 cd my-app
 bun init -y
-bun add better-auth @kingsleyweb/bun-auth
-bun add @kingsleyweb/bun-common
-bun add @kingsleyweb/bun-security
-bun add @kingsleyweb/bun-sql
+bun add better-auth @bunnery/auth
+bun add @bunnery/common
+bun add @bunnery/security
+bun add @bunnery/sql
 ```
 
 `auth.ts` has better-auth's admin plugin, for the `admin` role:
 
 ```ts title="auth.ts" from="examples/docs/auth/idle-timeout/auth.ts"
-import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
-import { bunSqlAdapter } from "@kingsleyweb/bun-auth/sql";
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
 import { betterAuth } from "better-auth";
 import { admin } from "better-auth/plugins";
 
@@ -60,16 +60,13 @@ export const auth = betterAuth({
 The server:
 
 ```ts title="server.ts" from="examples/docs/auth/idle-timeout/server.ts"
-import { mountAuth } from "@kingsleyweb/bun-auth";
-import {
-  authorizeSecurityApi,
-  roleRules,
-} from "@kingsleyweb/bun-auth/authorize";
-import { authSessions, sessionStepUp } from "@kingsleyweb/bun-auth/security";
+import { mountAuth } from "@bunnery/auth";
+import { authorizeSecurityApi, roleRules } from "@bunnery/auth/authorize";
+import { authSessions, sessionStepUp } from "@bunnery/auth/security";
 import { generateKeyPairSync } from "node:crypto";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import { createSecurityApi } from "@kingsleyweb/bun-security/control";
-import { memoryStore } from "@kingsleyweb/bun-security/store";
+import { BunHttpAdapter } from "@bunnery/common";
+import { createSecurityApi } from "@bunnery/security/control";
+import { memoryStore } from "@bunnery/security/store";
 import { auth } from "./auth";
 
 const app = new BunHttpAdapter();
@@ -116,7 +113,7 @@ Listening on http://localhost:3000/
 `try.ts` signs up, asks the control plane how long the session has left, then ends it, as the control plane does when the time is up:
 
 ```ts title="try.ts" from="examples/docs/auth/idle-timeout/try.ts"
-import type { SessionStateDto } from "@kingsleyweb/bun-security/control/contract";
+import type { SessionStateDto } from "@bunnery/security/control/contract";
 
 const base = "http://localhost:3000";
 

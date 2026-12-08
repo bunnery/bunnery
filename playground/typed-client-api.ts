@@ -34,20 +34,15 @@
  * "add a route" button mounts at run time: the dev endpoint's hash moves, so
  * a running `bun-client watch` rewrites its file.
  */
-import type { Cache } from "@kingsleyweb/bun-cache";
+import type { Cache } from "@bunnery/cache";
 import type {
   BunRequest,
   BunResponse,
   RouterErrorMiddlewareHandler,
-} from "@kingsleyweb/bun-common";
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
-import { addCacheTags, cacheResponse } from "@kingsleyweb/bun-cache/http";
-import {
-  BunRouter,
-  defineRoutes,
-  sse,
-  validate,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
+import { createCache, memoryDriver } from "@bunnery/cache";
+import { addCacheTags, cacheResponse } from "@bunnery/cache/http";
+import { BunRouter, defineRoutes, sse, validate } from "@bunnery/common";
 import { z } from "zod";
 
 export const Role = z.enum(["admin", "member"]).meta({ id: "Role" });

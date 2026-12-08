@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { createCache, redisDriver } from "@kingsleyweb/bun-cache";
+import { createCache, redisDriver } from "@bunnery/cache";
 
 interface Product {
   name: string;

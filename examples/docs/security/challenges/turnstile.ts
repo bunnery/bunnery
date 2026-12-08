@@ -1,6 +1,6 @@
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { challenges, turnstile } from "@kingsleyweb/bun-security/challenge";
-import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { createSecurity } from "@bunnery/security";
+import { challenges, turnstile } from "@bunnery/security/challenge";
+import { withSecurity } from "@bunnery/security/serve";
 
 const security = createSecurity({
   policy: {

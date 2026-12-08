@@ -14,11 +14,11 @@
  * to `<base>/<version>/`, pins every `@nestjs/*` dependency to the version
  * (`NEST_PACKAGE_OVERRIDES` first: `@nestjs/swagger`'s line is not Nest's),
  * widens bun-nest's peer range so the version is admitted, runs `bun install`
- * and asserts the copy resolves `@kingsleyweb/*` from itself and exactly one
+ * and asserts the copy resolves `@bunnery/*` from itself and exactly one
  * `@nestjs/core`, at the version. It installs, so it is not a heavy run.
  *
  * `--run` runs, in each copy, bun-nest's suite, a bare `bun --check` in
- * bun-nest, `examples/bun-nest`'s `run-all.ts`, bun-ui's jobs Nest test and
+ * bun-nest, `examples/nest`'s `run-all.ts`, bun-ui's jobs Nest test and
  * consumer-check, printing one line per check with what ran, and exits 1 on
  * any failure. It is a heavy run: through the wrapper, in the background.
  * Separate invocations may run at once (bun-nest's suite binds only port 0);
@@ -67,16 +67,16 @@ export const NEST_PACKAGES = [
 
 /** The workspace packages a copy must resolve from itself. */
 export const OWN_PACKAGES = [
-  "@kingsleyweb/bun-contract",
-  "@kingsleyweb/bun-common",
-  "@kingsleyweb/bun-nest",
-  "@kingsleyweb/bun-jobs",
-  "@kingsleyweb/bun-ui",
-  "@kingsleyweb/bun-cache",
-  "@kingsleyweb/bun-client",
-  "@kingsleyweb/bun-security",
-  "@kingsleyweb/bun-sql",
-  "@kingsleyweb/bun-auth",
+  "@bunnery/contract",
+  "@bunnery/common",
+  "@bunnery/nest",
+  "@bunnery/jobs",
+  "@bunnery/ui",
+  "@bunnery/cache",
+  "@bunnery/client",
+  "@bunnery/security",
+  "@bunnery/sql",
+  "@bunnery/auth",
 ] as const;
 
 /**
@@ -112,9 +112,9 @@ export const NEST_PACKAGE_OVERRIDES: Readonly<
 
 /** Directories (relative to a copy) from which `@nestjs/core` must resolve to one copy. */
 export const NEST_CONSUMERS = [
-  "packages/bun-nest",
-  "examples/bun-nest",
-  "packages/bun-ui",
+  "packages/nest",
+  "examples/nest",
+  "packages/ui",
 ] as const;
 
 /** Names left out of the copy, at any depth. */
@@ -279,7 +279,7 @@ export const USAGE = `usage: bun scripts/nest-matrix.ts [--prepare <version…>]
   --prepare <v…>  copy the checkout to <base>/<v>/, pin @nestjs/* to <v>,
                   widen bun-nest's peers, bun install, assert resolution
   --run <v…>      in each copy: bun-nest \`bun run test\`, \`bun --check\` in
-                  bun-nest, examples/bun-nest \`run-all.ts\`, bun-ui's jobs
+                  bun-nest, examples/nest \`run-all.ts\`, bun-ui's jobs
                   nest.nest.test.ts, consumer-check (--work <base>/cc-<v>)
   --dir <base>    where the copies live (or NEST_MATRIX_DIR); default
                   <checkout>/../_scratch/bun-node/nest-matrix. No segment
@@ -1023,18 +1023,18 @@ function prepare(version: string, base: string, fresh: boolean): CheckResult[] {
     const { manifest, changes } = rewriteManifest(
       JSON.parse(readFileSync(path, "utf8")) as Manifest,
       version,
-      { widenPeers: rel === join("packages", "bun-nest", "package.json") },
+      { widenPeers: rel === join("packages", "nest", "package.json") },
     );
     writeFileSync(path, `${JSON.stringify(manifest, null, 2)}\n`);
     for (const c of changes) console.log(`  ${rel}: ${c}`);
   }
-  const ccPath = join(dir, "packages", "bun-nest", "consumer-check.json");
+  const ccPath = join(dir, "packages", "nest", "consumer-check.json");
   writeFileSync(
     ccPath,
     `${JSON.stringify(pinConsumerCheck(JSON.parse(readFileSync(ccPath, "utf8")) as Record<string, unknown>, version), null, 2)}\n`,
   );
   console.log(
-    `  packages/bun-nest/consumer-check.json: consumerDependencies @nestjs/{common,core,websockets}@${version}`,
+    `  packages/nest/consumer-check.json: consumerDependencies @nestjs/{common,core,websockets}@${version}`,
   );
 
   const install = runLogged(
@@ -1073,7 +1073,7 @@ export function assertResolution(version: string, dir: string): CheckResult[] {
   );
   results.push({
     version,
-    label: "@kingsleyweb/* resolve",
+    label: "@bunnery/* resolve",
     ok: outside.length === 0,
     detail: `${own.length - outside.length} of ${own.length} resolve inside the copy`,
     problems: outside.map(
@@ -1086,7 +1086,7 @@ export function assertResolution(version: string, dir: string): CheckResult[] {
   let resolved = 0;
   let wanted = 0;
   for (const from of NEST_CONSUMERS) {
-    for (const name of from === "packages/bun-nest"
+    for (const name of from === "packages/nest"
       ? NEST_PACKAGES
       : (["@nestjs/common", "@nestjs/core"] as const)) {
       wanted++;
@@ -1109,7 +1109,7 @@ export function assertResolution(version: string, dir: string): CheckResult[] {
   // resolves at its override, not at the column's version — assert that where
   // the copy's bun-nest declares it.
   const bunNestManifest = JSON.parse(
-    readFileSync(join(dir, "packages", "bun-nest", "package.json"), "utf8"),
+    readFileSync(join(dir, "packages", "nest", "package.json"), "utf8"),
   ) as Manifest;
   const declared = new Set([
     ...Object.keys(bunNestManifest.dependencies ?? {}),
@@ -1118,9 +1118,9 @@ export function assertResolution(version: string, dir: string): CheckResult[] {
   for (const [name, override] of Object.entries(NEST_PACKAGE_OVERRIDES)) {
     if (!declared.has(name)) continue;
     const pin = override(version);
-    const r = resolvePackage(name, join(dir, "packages", "bun-nest"));
+    const r = resolvePackage(name, join(dir, "packages", "nest"));
     if (!r) {
-      problems.push(`${name} unresolved from packages/bun-nest`);
+      problems.push(`${name} unresolved from packages/nest`);
       continue;
     }
     if (r.version !== pin)
@@ -1183,21 +1183,21 @@ export function checkPlans(
       name: "suite",
       label: "bun-nest suite",
       cmd: [bun, "run", "test"],
-      cwd: "packages/bun-nest",
+      cwd: "packages/nest",
       checkerEnv: false,
     },
     {
       name: "check",
       label: "bun-nest bun --check",
       cmd: [bun, "--check"],
-      cwd: "packages/bun-nest",
+      cwd: "packages/nest",
       checkerEnv: true,
     },
     {
       name: "examples",
-      label: "examples/bun-nest",
+      label: "examples/nest",
       cmd: [bun, "run-all.ts"],
-      cwd: "examples/bun-nest",
+      cwd: "examples/nest",
       checkerEnv: false,
     },
     {
@@ -1209,7 +1209,7 @@ export function checkPlans(
         "--check",
         "./__tests__/jobs/server/nest.nest.test.ts",
       ],
-      cwd: "packages/bun-ui",
+      cwd: "packages/ui",
       checkerEnv: false,
     },
     {
@@ -1218,7 +1218,7 @@ export function checkPlans(
       cmd: [
         bun,
         "scripts/consumer-check.ts",
-        "packages/bun-nest",
+        "packages/nest",
         "--work",
         consumerWorkDir(dir),
         "--save",
@@ -1350,12 +1350,12 @@ function dryRun(args: MatrixArgs, base: string): void {
       const { changes } = rewriteManifest(
         JSON.parse(readFileSync(join(REPO_ROOT, rel), "utf8")) as Manifest,
         version,
-        { widenPeers: rel === join("packages", "bun-nest", "package.json") },
+        { widenPeers: rel === join("packages", "nest", "package.json") },
       );
       for (const c of changes) console.log(`  ${rel}: ${c}`);
     }
     console.log(
-      `  packages/bun-nest/consumer-check.json: consumerDependencies @nestjs/{common,core,websockets}@${version}`,
+      `  packages/nest/consumer-check.json: consumerDependencies @nestjs/{common,core,websockets}@${version}`,
     );
     console.log(`  (cd ${dir} && bun install)`);
     console.log(`  assert: ${OWN_PACKAGES.join(", ")} resolve inside ${dir}`);

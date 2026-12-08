@@ -1,4 +1,4 @@
-import { createSecurity } from "@kingsleyweb/bun-security";
+import { createSecurity } from "@bunnery/security";
 
 export const security = createSecurity({
   policy: {

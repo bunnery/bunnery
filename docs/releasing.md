@@ -50,9 +50,9 @@ the tarball with npm.
    is one minor wide while the provider API is `0.x`
    (`>=<version> <major.minor+1.0>`), and its dev range is `~<version>`.
    Its `overrides` keep their `file:` paths.
-3. Set `JOBS_VERSION` in `packages/bun-jobs/lib/shared/constants.ts` (a test
+3. Set `JOBS_VERSION` in `packages/jobs/lib/shared/constants.ts` (a test
    pins it to the manifest), and any install line or version a README states.
-   Then run `bun run gen:client` in `packages/bun-ui`: the jobs API's document
+   Then run `bun run gen:client` in `packages/ui`: the jobs API's document
    carries the version, so `app/jobs/api/routes.gen.ts`'s recorded hash goes
    stale with it, and `bun run check:client` fails until it is rewritten. The
    3.0.0-rc.2 bump missed this (#744).
@@ -80,7 +80,7 @@ the tarball with npm.
    stale (Bun's documented behaviour), and `scripts/__tests__/lockRanges.test.ts`
    is what fails it. The template's frozen install fails
    until its own `bun.lock` names the new ranges: edit its two
-   `@kingsleyweb/bun-jobs` ranges there by hand, to match step 2 (a plain
+   `@bunnery/jobs` ranges there by hand, to match step 2 (a plain
    install there fails, see `CLAUDE.md`'s template section). The lock
    changes are their own commit.
 6. Gate as for any change (`CLAUDE.md`), plus:

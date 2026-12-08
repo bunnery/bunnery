@@ -13,7 +13,7 @@ You need one worker, at least, for every queue you add jobs to. Without one, job
 In a folder with bun-jobs installed:
 
 ```sh title="Terminal"
-bun add @kingsleyweb/bun-jobs
+bun add @bunnery/jobs
 ```
 
 Create `worker.ts`. It adds three jobs, the last one with a higher priority, and then starts a worker that runs them one at a time and stops when the queue is empty.
@@ -24,7 +24,7 @@ import {
   BunQueue, // holds the jobs
   BunQueueWorker, // runs them
   MemoryDriver, // keeps them in memory
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 
 // One store, shared by the queue and the worker.
 const driver = new MemoryDriver();
@@ -101,7 +101,7 @@ That is the `process.on("SIGTERM", …)` line. `close({ timeout: 10_000 })` wait
 A long job should check the signal between steps, so it can stop early:
 
 ```ts title="long-job.ts" from="examples/docs/jobs/workers/long-job.ts"
-import { BunQueueWorker } from "@kingsleyweb/bun-jobs";
+import { BunQueueWorker } from "@bunnery/jobs";
 
 export const worker = new BunQueueWorker<{ ids: number[] }>(
   "exports",

@@ -1,5 +1,5 @@
 import type { AppUser } from "./app.interface";
-import { AllowAnonymous, CurrentUser } from "@kingsleyweb/bun-nest/auth";
+import { AllowAnonymous, CurrentUser } from "@bunnery/nest/auth";
 import { Controller, Get } from "@nestjs/common";
 
 @Controller()

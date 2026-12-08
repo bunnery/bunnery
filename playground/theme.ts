@@ -14,7 +14,7 @@
  * Every preset but `low-contrast` passes the UIs' WCAG AA contrast checks
  * (`theme.test.ts` in bun-ui checks the same pairs).
  */
-import type { UiThemeOptions } from "@kingsleyweb/bun-ui";
+import type { UiThemeOptions } from "@bunnery/ui";
 import process from "node:process";
 
 /** The presets, by name. */

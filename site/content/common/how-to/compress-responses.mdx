@@ -12,7 +12,7 @@ Text compresses well: a long answer full of repeated words can shrink to a fifti
 mkdir my-report
 cd my-report
 bun init -y
-bun add @kingsleyweb/bun-common
+bun add @bunnery/common
 ```
 
 ## Add compression
@@ -20,7 +20,7 @@ bun add @kingsleyweb/bun-common
 Save this as `server.ts`. It sends the same long answer twice: once to a caller that does not ask for compression, and once to one that asks for gzip.
 
 ```ts title="server.ts" from="examples/docs/common/how-to/compress-responses/server.ts"
-import { BunHttpAdapter, compression } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, compression } from "@bunnery/common";
 
 const app = new BunHttpAdapter();
 

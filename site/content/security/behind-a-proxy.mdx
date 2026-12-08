@@ -32,7 +32,7 @@ Anyone can send that header, so bun-security ignores it by default. It reads the
 mkdir proxy-app
 cd proxy-app
 bun init -y
-bun add @kingsleyweb/bun-security
+bun add @bunnery/security
 ```
 
 ## 2. Write the server
@@ -40,9 +40,9 @@ bun add @kingsleyweb/bun-security
 Create `server.ts`. It allows each visitor two visits a minute, and greets them by the address bun-security found:
 
 ```ts title="server.ts" from="examples/docs/security/behind-a-proxy/server.ts"
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { requestSecurity } from "@kingsleyweb/bun-security/http";
-import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { createSecurity } from "@bunnery/security";
+import { requestSecurity } from "@bunnery/security/http";
+import { withSecurity } from "@bunnery/security/serve";
 
 const security = createSecurity({
   policy: {
@@ -127,7 +127,7 @@ On a real server you trust your host's proxy instead of `"loopback"`. `trustProx
 | `...behindCloudflare()` | Cloudflare's published addresses, spread into the options    |
 | `...behindRailway()`    | Railway's two proxies                                        |
 
-`behindCloudflare` and `behindRailway` come from `@kingsleyweb/bun-common`. They return the options, so you spread them in with `...`. Your host's documentation names the addresses its proxies use.
+`behindCloudflare` and `behindRailway` come from `@bunnery/common`. They return the options, so you spread them in with `...`. Your host's documentation names the addresses its proxies use.
 
 Trust only the proxies you have. With `trustProxy: true`, anyone can write any address into the header, and a refused visitor claims a new address on every request.
 

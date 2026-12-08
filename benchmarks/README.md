@@ -1,6 +1,6 @@
 # Router benchmarks
 
-Throughput comparison of **BunRouter** (`@kingsleyweb/bun-common`) against
+Throughput comparison of **BunRouter** (`@bunnery/common`) against
 **Express 5**, **Bun.serve** native routes, **Elysia 1.4**, **Elysia 2** (beta, the `elysia2` alias),
 **Hono** and **hyper-express** (uWebSockets.js, in its own process under Node.js
 and under Bun — see [`hyper-express/README.md`](hyper-express/README.md); it does
@@ -39,7 +39,7 @@ rule, 2026-10-17), and two checks hold it to that:
   `baselines/router.json`, a run recorded on another day, judged at **15%**
   net of the machine's drift.
 
-It is the router's counterpart of bun-jobs' guard (`packages/bun-jobs/bench`,
+It is the router's counterpart of bun-jobs' guard (`packages/jobs/bench`,
 CLAUDE.md "Benchmark regression guard").
 
 ```bash

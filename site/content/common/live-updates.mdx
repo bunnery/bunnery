@@ -30,13 +30,13 @@ Make a project with bun-common:
 mkdir my-scores
 cd my-scores
 bun init -y
-bun add @kingsleyweb/bun-common
+bun add @bunnery/common
 ```
 
 Create `server.ts`:
 
 ```ts title="server.ts" from="examples/docs/common/live-updates/server.ts"
-import { BunHttpAdapter, createSseChannel } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, createSseChannel } from "@bunnery/common";
 
 let goals = 0;
 
@@ -91,7 +91,7 @@ Listening on http://127.0.0.1:3000
 Create `try.ts`. It opens the stream the way a page would, then scores a goal after each event it reads, and stops after three.
 
 ```ts title="try.ts" from="examples/docs/common/live-updates/try.ts"
-import { readSse } from "@kingsleyweb/bun-common/sse";
+import { readSse } from "@bunnery/common/sse";
 
 const site = "http://127.0.0.1:3000";
 const stop = new AbortController();
@@ -145,7 +145,7 @@ The stream opened with the current score, `0`. Each goal then reached the one li
 - **A page that reconnects can miss events.** Pass `replay: 100` to keep the last 100 events. A page that comes back within them gets what it missed, and one that was away longer gets the `initial` state again.
 - **Stopping your server waits for open streams.** `app.close()` waits up to 10 seconds for requests to finish, and a stream never finishes by itself. Call `scores.close()` first: it ends every stream, and later requests get status `204`, which tells `EventSource` to stop reconnecting.
 
-For a stream of one's own, such as the progress of one upload, `res.sse()` opens one inside any route, and `send()` writes to it alone. To tell a browser that its saved data is out of date, `@kingsleyweb/bun-common/live` sends that news over the same kind of stream.
+For a stream of one's own, such as the progress of one upload, `res.sse()` opens one inside any route, and `send()` writes to it alone. To tell a browser that its saved data is out of date, `@bunnery/common/live` sends that news over the same kind of stream.
 
 ## Next
 

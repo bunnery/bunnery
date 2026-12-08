@@ -12,7 +12,7 @@ A **static file** is one your server sends as it is, without running code for it
 mkdir my-shop
 cd my-shop
 bun init -y
-bun add @kingsleyweb/bun-common
+bun add @bunnery/common
 ```
 
 Make a folder called `public`, and put a page in it as `public/index.html`:
@@ -28,7 +28,7 @@ Make a folder called `public`, and put a page in it as `public/index.html`:
 Save this as `server.ts`, beside the `public` folder:
 
 ```ts title="server.ts" from="examples/docs/common/how-to/serve-static-files/server.ts"
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 
 const app = new BunHttpAdapter();
 
@@ -87,7 +87,7 @@ Your page and your API route answer from one server. The type of each file comes
 To keep your files apart from your routes, give them a path of their own. With this line, `public/logo.png` is at `/static/logo.png`:
 
 ```ts title="server.ts"
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 
 const app = new BunHttpAdapter();
 

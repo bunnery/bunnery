@@ -12,7 +12,7 @@ Some abuse only your own code can recognise: a comment full of spam links, or an
 mkdir spam-app
 cd spam-app
 bun init -y
-bun add @kingsleyweb/bun-security
+bun add @bunnery/security
 ```
 
 ## 2. Write the server
@@ -20,9 +20,9 @@ bun add @kingsleyweb/bun-security
 Create `server.ts`. It accepts comments, and bans whoever posts a link to `cheap-pills.example`:
 
 ```ts title="server.ts" from="examples/docs/security/how-to/ban-an-address-from-code/server.ts"
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { requestSecurity } from "@kingsleyweb/bun-security/http";
-import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { createSecurity } from "@bunnery/security";
+import { requestSecurity } from "@bunnery/security/http";
+import { withSecurity } from "@bunnery/security/serve";
 
 const security = createSecurity({ policy: {} });
 

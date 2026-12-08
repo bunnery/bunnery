@@ -147,7 +147,7 @@ each refused shape. The two shapes and the two `hashNames` shapes are exported a
 
 Written 2026-10-28 against `develop` at `251a64f1` (#560). **No product code
 was changed.** Every `file:line` is at `251a64f1`, relative to
-`packages/bun-cache/` unless it says otherwise. The marks are the main
+`packages/cache/` unless it says otherwise. The marks are the main
 plan's: [S] source-read, [M] measured, [W] read on the web, [I] inference,
 [D] design.
 
@@ -1046,7 +1046,7 @@ matters most (§7.2).
 ### 10.1 Example [D]
 
 ```ts
-import { createCache, redisDriver } from "@kingsleyweb/bun-cache";
+import { createCache, redisDriver } from "@bunnery/cache";
 
 const cache = createCache({
   driver: redisDriver({ url }),

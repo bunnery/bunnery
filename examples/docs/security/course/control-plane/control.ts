@@ -3,10 +3,10 @@ import {
   bundlePublicKey,
   createSecurityApi,
   secureAdmin,
-} from "@kingsleyweb/bun-security/control";
-import type { Operator } from "@kingsleyweb/bun-security/control";
-import { memoryStore } from "@kingsleyweb/bun-security/store";
-import { securityUi } from "@kingsleyweb/bun-ui/security";
+} from "@bunnery/security/control";
+import type { Operator } from "@bunnery/security/control";
+import { memoryStore } from "@bunnery/security/store";
+import { securityUi } from "@bunnery/ui/security";
 
 // Who may sign in, by a token in their cookie. Your
 // app's own sign-in replaces this.

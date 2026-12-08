@@ -12,7 +12,7 @@ Many APIs sign people in with a token that expires after a while, plus a way to 
 mkdir token-refresh
 cd token-refresh
 bun init -y
-bun add @kingsleyweb/bun-common @kingsleyweb/bun-client zod
+bun add @bunnery/common @bunnery/client zod
 ```
 
 ## 2. The server
@@ -20,7 +20,7 @@ bun add @kingsleyweb/bun-common @kingsleyweb/bun-client zod
 Create `app.ts`. Its tokens are `token-1`, `token-2` and so on, and only the latest one works. `POST /refresh` hands out the next, and `GET /refreshes` says how many it handed out:
 
 ```ts title="app.ts" from="examples/docs/client/how-to/refresh-an-expired-token/app.ts"
-import { BunHttpAdapter, validate } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, validate } from "@bunnery/common";
 import { z } from "zod";
 
 const Profile = z.object({ name: z.string() });
@@ -92,7 +92,7 @@ Listening on http://127.0.0.1:3000
 Create `client.ts`:
 
 ```ts title="client.ts" from="examples/docs/client/how-to/refresh-an-expired-token/client.ts"
-import { createClient } from "@kingsleyweb/bun-client";
+import { createClient } from "@bunnery/client";
 import { manifest } from "./api.gen";
 import type { Routes } from "./api.gen";
 

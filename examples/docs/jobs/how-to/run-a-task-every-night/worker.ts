@@ -1,5 +1,5 @@
 import process from "node:process";
-import { BunQueueWorker } from "@kingsleyweb/bun-jobs";
+import { BunQueueWorker } from "@bunnery/jobs";
 
 const worker = new BunQueueWorker<{ days: number }>(
   "tasks",

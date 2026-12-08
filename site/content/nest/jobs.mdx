@@ -20,7 +20,7 @@ Make a project with bun-jobs:
 mkdir my-app
 cd my-app
 bun init -y
-bun add @kingsleyweb/bun-nest @kingsleyweb/bun-jobs
+bun add @bunnery/nest @bunnery/jobs
 bun add @nestjs/common @nestjs/core
 bun add reflect-metadata rxjs
 ```
@@ -57,9 +57,9 @@ export interface WelcomeEmail {
 The worker is an ordinary service, with two decorators:
 
 ```ts title="emails.service.ts" from="examples/docs/nest/jobs/emails.service.ts"
-import type { Job } from "@kingsleyweb/bun-jobs";
+import type { Job } from "@bunnery/jobs";
 import type { WelcomeEmail } from "./emails.interface";
-import { Process, Processor } from "@kingsleyweb/bun-nest/jobs";
+import { Process, Processor } from "@bunnery/nest/jobs";
 
 @Processor("emails")
 export class EmailsService {
@@ -81,8 +81,8 @@ The controller adds the job, and has a second route to show what was sent:
 
 ```ts title="signups.controller.ts" from="examples/docs/nest/jobs/signups.controller.ts"
 import type { WelcomeEmail } from "./emails.interface";
-import { BunQueue } from "@kingsleyweb/bun-jobs";
-import { InjectQueue } from "@kingsleyweb/bun-nest/jobs";
+import { BunQueue } from "@bunnery/jobs";
+import { InjectQueue } from "@bunnery/nest/jobs";
 import { Body, Controller, Get, HttpCode, Post } from "@nestjs/common";
 import { EmailsService } from "./emails.service";
 
@@ -113,7 +113,7 @@ export class SignupsController {
 The module sets up bun-jobs once, and the queue:
 
 ```ts title="app.module.ts" from="examples/docs/nest/jobs/app.module.ts"
-import { BunJobsModule } from "@kingsleyweb/bun-nest/jobs";
+import { BunJobsModule } from "@bunnery/nest/jobs";
 import { Module } from "@nestjs/common";
 import { EmailsService } from "./emails.service";
 import { SignupsController } from "./signups.controller";
@@ -140,7 +140,7 @@ export class AppModule {}
 
 ```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
 import "reflect-metadata";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter } from "@bunnery/nest";
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module";
 
@@ -201,7 +201,7 @@ The sign-up answered before the email was sent. The worker sent it in the backgr
 
 ## Run something every night
 
-`@Cron("0 3 * * *")` on a method runs it at three every morning, once across all copies of your app, as a job. `@Every("5 minutes")` runs it every five minutes. Both come from `@kingsleyweb/bun-nest/jobs`, and are stored by the same driver as your jobs. [Run a task every night in Bun](/jobs/how-to/run-a-task-every-night/) explains the timetable.
+`@Cron("0 3 * * *")` on a method runs it at three every morning, once across all copies of your app, as a job. `@Every("5 minutes")` runs it every five minutes. Both come from `@bunnery/nest/jobs`, and are stored by the same driver as your jobs. [Run a task every night in Bun](/jobs/how-to/run-a-task-every-night/) explains the timetable.
 
 ## Next
 

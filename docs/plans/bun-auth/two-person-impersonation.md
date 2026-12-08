@@ -64,7 +64,7 @@ The user's, 2026-12-02:
 
 ## How two-person approval works today
 
-All in `packages/bun-security/lib/control/`:
+All in `packages/security/lib/control/`:
 
 - **The modes** (`options.ts`, `resolveSecurityApiOptions`):
   - `guard: "hook"` when a `stepUp` hook is set;
@@ -100,7 +100,7 @@ All in `packages/bun-security/lib/control/`:
     (`ix_<prefix>audit_actor`, `["actor", "n"]`, `store/sql.ts`). The chain
     check compares that column with the hashed body's `actor.id`
     (`audit/log.ts`, the verify pass), and the audit query filters by it.
-- **The UI** (`packages/bun-ui/app/security/`):
+- **The UI** (`packages/ui/app/security/`):
   - `screens/approvals/ApprovalDetail.tsx` hides Approve and Reject when
     `approval.author === me.id`.
   - The approvals list and detail show `author` as an id.
@@ -258,7 +258,7 @@ under the default, `onBehalfOf: "allow"`.
 | **PR-T1** | `Operator.realActor`; `onBehalfOf` (`"allow"` default, `"read-only"`, `"refuse"`) with `403 acting_on_behalf`; the overlap check in `#decideNow`; `ApprovalDto.authorRealActor` and `decidedByRealActor`; `AuditActorDto.realActor` and the `real_actor` column with its index, query filter and chain check; `/operators/me` returns `realActor`; bun-ui's `routes.gen.ts` regenerated. Docs: control-plane.md §5.4 and §6.1 | bun-security (+ bun-ui's generated map) | — | ~2 d |
 | **PR-T2** | The security UI: the banner, Approve and Reject hidden on overlap, "B (by X)"; `guides/security.md` and its parsed example | bun-ui | T1 | ~1 d |
 | **PR-T3** | `authOperator` sets `realActor` (with the name lookup); the start-up chain warning; README and plan §8.1 | bun-auth | T1, #929 | ~0.5 d |
-| **PR-T4** | `examples/bun-auth/04-security/impersonation.ts`, in the 04 style | examples | T3 | ~0.5 d |
+| **PR-T4** | `examples/auth/04-security/impersonation.ts`, in the 04 style | examples | T3 | ~0.5 d |
 | | **Total** | | | **~4 d** |
 
 Agent 1 builds PR-T1 and PR-T3.

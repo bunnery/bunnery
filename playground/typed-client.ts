@@ -1,6 +1,6 @@
 /**
  * The typed-client section of the playground (`/playground/client`, the page
- * in `typed-client-page.ts`): `@kingsleyweb/bun-client` against a small API
+ * in `typed-client-page.ts`): `@bunnery/client` against a small API
  * (`typed-client-api.ts`) mounted on the playground's adapter, with its
  * generated route map (`typed-client-api.gen.ts`) and zod schemas
  * (`typed-client-api.zod.gen.ts`) committed beside it.
@@ -27,9 +27,9 @@
  *   time, so the endpoint's hash moves and a running `bun-client watch`
  *   rewrites its file. The page shows the command.
  */
-import type { BunHttpAdapter, BunServer } from "@kingsleyweb/bun-common";
-import type { DevTypesRouter } from "@kingsleyweb/bun-common/lib/docs";
-import type { ClientMiddleware } from "@kingsleyweb/bun-client";
+import type { BunHttpAdapter, BunServer } from "@bunnery/common";
+import type { DevTypesRouter } from "@bunnery/common/lib/docs";
+import type { ClientMiddleware } from "@bunnery/client";
 import type { ServerHit } from "./typed-client-api";
 import type { Routes } from "./typed-client-api.gen";
 import { join } from "node:path";
@@ -38,32 +38,32 @@ import {
   devTypes,
   generateAsyncApi,
   generateOpenApi,
-} from "@kingsleyweb/bun-common/lib/docs";
+} from "@bunnery/common/lib/docs";
 import {
   createClient,
   HttpError,
   TimeoutError,
   UnexpectedStatusError,
   ValidationError,
-} from "@kingsleyweb/bun-client";
-import type { LiveBus } from "@kingsleyweb/bun-common/live";
-import { liveInvalidation } from "@kingsleyweb/bun-common/live";
-import { pgBus, redisBus } from "@kingsleyweb/bun-cache";
-import { cacheLiveBus } from "@kingsleyweb/bun-cache/live";
-import { runCli } from "@kingsleyweb/bun-client/codegen";
-import { channel } from "@kingsleyweb/bun-client/channel";
+} from "@bunnery/client";
+import type { LiveBus } from "@bunnery/common/live";
+import { liveInvalidation } from "@bunnery/common/live";
+import { pgBus, redisBus } from "@bunnery/cache";
+import { cacheLiveBus } from "@bunnery/cache/live";
+import { runCli } from "@bunnery/client/codegen";
+import { channel } from "@bunnery/client/channel";
 import {
   createGraphQLClient,
   GraphQLResponseError,
-} from "@kingsleyweb/bun-client/graphql";
-import { sse } from "@kingsleyweb/bun-client/sse";
+} from "@bunnery/client/graphql";
+import { sse } from "@bunnery/client/sse";
 import {
   invalidateTags,
   live,
   observe,
   queries,
   tagsOfQuery,
-} from "@kingsleyweb/bun-client/query";
+} from "@bunnery/client/query";
 import { MutationObserver, QueryClient } from "@tanstack/query-core";
 import { z } from "zod/mini";
 import { chatContract } from "./chat";
@@ -254,7 +254,7 @@ export const SCENARIOS: readonly ScenarioInfo[] = [
     section: "calls",
     title: "Server-sent events",
     about:
-      "sse() from @kingsleyweb/bun-client/sse reads GET /api/jobs/:id/events: each event typed by its name, checked with the generated zod events, its id kept as lastEventId",
+      "sse() from @bunnery/client/sse reads GET /api/jobs/:id/events: each event typed by its name, checked with the generated zod events, its id kept as lastEventId",
   },
   {
     name: "sse-resume",
@@ -268,14 +268,14 @@ export const SCENARIOS: readonly ScenarioInfo[] = [
     section: "calls",
     title: "A WebSocket channel",
     about:
-      "channel() from @kingsleyweb/bun-client/channel opens the playground's chat channel over a real socket, typed by its shared contract: a request resolved by the reply echoing its id, and a send the contract refuses before anything is written",
+      "channel() from @bunnery/client/channel opens the playground's chat channel over a real socket, typed by its shared contract: a request resolved by the reply echoing its id, and a send the contract refuses before anything is written",
   },
   {
     name: "graphql",
     section: "calls",
     title: "A typed GraphQL operation",
     about:
-      "createGraphQLClient (@kingsleyweb/bun-client/graphql) over the HTTP client: a query typed by its document, a partial result (data with errors), a mutation, a GET query, and throwOnGraphQLErrors; the endpoint is a hand-written resolver, no GraphQL library",
+      "createGraphQLClient (@bunnery/client/graphql) over the HTTP client: a query typed by its document, a partial result (data with errors), a mutation, a GET query, and throwOnGraphQLErrors; the endpoint is a hand-written resolver, no GraphQL library",
   },
   {
     name: "request-invalid",
@@ -324,7 +324,7 @@ export const SCENARIOS: readonly ScenarioInfo[] = [
     section: "query",
     title: "Live invalidation",
     about:
-      "live() from @kingsleyweb/bun-client/query over bun-common's liveInvalidation(): another client's POST /api/users (invalidates \"users\") refetches the observed list over the socket, with no mutation in this query client",
+      "live() from @bunnery/client/query over bun-common's liveInvalidation(): another client's POST /api/users (invalidates \"users\") refetches the observed list over the socket, with no mutation in this query client",
   },
 ];
 

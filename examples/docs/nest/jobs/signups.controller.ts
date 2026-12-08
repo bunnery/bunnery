@@ -1,6 +1,6 @@
 import type { WelcomeEmail } from "./emails.interface";
-import { BunQueue } from "@kingsleyweb/bun-jobs";
-import { InjectQueue } from "@kingsleyweb/bun-nest/jobs";
+import { BunQueue } from "@bunnery/jobs";
+import { InjectQueue } from "@bunnery/nest/jobs";
 import { Body, Controller, Get, HttpCode, Post } from "@nestjs/common";
 import { EmailsService } from "./emails.service";
 

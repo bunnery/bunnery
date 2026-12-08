@@ -1,5 +1,5 @@
-import { BunHttpAdapter, validate } from "@kingsleyweb/bun-common";
-import { docsRouter, generateOpenApi } from "@kingsleyweb/bun-common/lib/docs";
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import { docsRouter, generateOpenApi } from "@bunnery/common/lib/docs";
 import { z } from "zod";
 
 const NewTodo = z.object({

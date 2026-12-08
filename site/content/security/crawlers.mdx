@@ -29,7 +29,7 @@ A visitor that claims to be Googlebot and fails both checks is a fake, and is bl
 mkdir crawler-app
 cd crawler-app
 bun init -y
-bun add @kingsleyweb/bun-security
+bun add @bunnery/security
 ```
 
 ## 2. Write the server
@@ -37,10 +37,10 @@ bun add @kingsleyweb/bun-security
 Create `server.ts`. Everyone gets two visits a minute, except a real Googlebot:
 
 ```ts title="server.ts" from="examples/docs/security/crawlers/server.ts"
-import { createSecurity } from "@kingsleyweb/bun-security";
-import type { SecurityPolicy } from "@kingsleyweb/bun-security";
-import { crawlerFeeds, ipIntel } from "@kingsleyweb/bun-security/intel";
-import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { createSecurity } from "@bunnery/security";
+import type { SecurityPolicy } from "@bunnery/security";
+import { crawlerFeeds, ipIntel } from "@bunnery/security/intel";
+import { withSecurity } from "@bunnery/security/serve";
 
 const policy: SecurityPolicy = {
   limits: [{ id: "visits", limit: 2, window: "1m" }],

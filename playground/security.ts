@@ -55,13 +55,13 @@ import { generateKeyPairSync } from "node:crypto";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
-import type { BunRequest, LoggerLike } from "@kingsleyweb/bun-common";
-import { createSecurity } from "@kingsleyweb/bun-security";
-import type { Security, SecurityPolicy } from "@kingsleyweb/bun-security";
-import type { IntelLookup, IntelRecord } from "@kingsleyweb/bun-security/intel";
-import { connectAgent } from "@kingsleyweb/bun-security/agent";
-import type { SecurityAgent } from "@kingsleyweb/bun-security/agent";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
+import type { BunRequest, LoggerLike } from "@bunnery/common";
+import { createSecurity } from "@bunnery/security";
+import type { Security, SecurityPolicy } from "@bunnery/security";
+import type { IntelLookup, IntelRecord } from "@bunnery/security/intel";
+import { connectAgent } from "@bunnery/security/agent";
+import type { SecurityAgent } from "@bunnery/security/agent";
 import {
   analyticsHook,
   analyticsMaintenance,
@@ -69,16 +69,16 @@ import {
   createAnalyticsRecorder,
   createEventRing,
   createRedactor,
-} from "@kingsleyweb/bun-security/analytics";
-import { createSecurityApi } from "@kingsleyweb/bun-security/control";
-import type { SecurityApi } from "@kingsleyweb/bun-security/control";
-import type { SessionPolicy } from "@kingsleyweb/bun-security/control/contract";
+} from "@bunnery/security/analytics";
+import { createSecurityApi } from "@bunnery/security/control";
+import type { SecurityApi } from "@bunnery/security/control";
+import type { SessionPolicy } from "@bunnery/security/control/contract";
 import {
   installSecurity,
   securityProfile,
   uniformAuthResponse,
-} from "@kingsleyweb/bun-security/http";
-import { memoryStore } from "@kingsleyweb/bun-security/store";
+} from "@bunnery/security/http";
+import { memoryStore } from "@bunnery/security/store";
 import {
   apiKeyAbuse,
   credentialStuffing,
@@ -89,22 +89,19 @@ import {
   runAttack,
   spoofedCrawler,
   staticCrawlerResolver,
-} from "@kingsleyweb/bun-security/testing";
-import type { Attack } from "@kingsleyweb/bun-security/testing";
-import { securityStepUpUrl, securityUi } from "@kingsleyweb/bun-ui/security";
-import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
+} from "@bunnery/security/testing";
+import type { Attack } from "@bunnery/security/testing";
+import { securityStepUpUrl, securityUi } from "@bunnery/ui/security";
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
 import {
   authOperator,
   authSessions,
   sessionStepUp,
   stepUpHandler,
-} from "@kingsleyweb/bun-auth/security";
+} from "@bunnery/auth/security";
 import { INTERNAL_OPERATORS, OPERATORS, STEP_UP_MAX_AGE } from "./auth";
 import { playgroundUnauthorized, SIGN_IN_PATH } from "./sign-in";
-import type {
-  SecurityUi,
-  SecurityUiOptions,
-} from "@kingsleyweb/bun-ui/security";
+import type { SecurityUi, SecurityUiOptions } from "@bunnery/ui/security";
 
 /** Where the control plane is mounted. */
 export const SECURITY_API_BASE = "/security-api";

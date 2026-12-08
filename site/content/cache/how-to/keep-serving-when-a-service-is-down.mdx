@@ -11,13 +11,13 @@ A service you depend on will fail now and then. If your cache still holds its la
 In a folder with bun-cache installed:
 
 ```sh title="Terminal"
-bun add @kingsleyweb/bun-cache
+bun add @bunnery/cache
 ```
 
 Create `rates.ts`. It reads an exchange rate while the service is up, then again after the service goes down:
 
 ```ts title="rates.ts" from="examples/docs/cache/how-to/keep-serving-when-a-service-is-down/rates.ts"
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
+import { createCache, memoryDriver } from "@bunnery/cache";
 
 const cache = createCache<Record<string, string>>({
   driver: memoryDriver(),

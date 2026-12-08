@@ -25,7 +25,7 @@ WARN  [bun-auth] bun-auth: better-auth reads the client's address from x-forward
 better-auth counts sign-in attempts per address, to slow down password guessing. By default it reads the address from a header any visitor can write, so an attacker sends a new address with each guess and is never counted. bun-auth puts the real address in its own header. Tell better-auth to read that one:
 
 ```ts title="auth.ts"
-import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
 import { betterAuth } from "better-auth";
 
 export const auth = betterAuth({

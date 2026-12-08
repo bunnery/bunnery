@@ -1,0 +1,89 @@
+/**
+ * `@bunnery/contract`: the transport-agnostic contract core,
+ * extracted from bun-common so a browser client can use the
+ * server's own guards without bun-common's dependencies. bun-common depends
+ * on it and re-exports this entry, unchanged, as
+ * `@bunnery/common/contract`.
+ *
+ * Nothing under `lib/` imports a Bun or Node API or another package: the
+ * Standard Schema types are vendored (`standardSchema.ts`) and the logger is
+ * a minimal interface (`logger.ts`). `__tests__/browserSafety.test.ts` checks
+ * a browser bundle of this entry, and `__tests__/packaging.test.ts` that the
+ * package has no dependency.
+ *
+ * Only the entry's public names are exported here: the contract helpers,
+ * the types a transport author needs to name, and the logger and Standard Schema types an option or a
+ * schema is written in, and `ConfigError` (moved from bun-common for a
+ * browser entry to throw, kingsloob1/bun-node#966; bun-common re-exports the
+ * same class). The remaining helpers stay internal, reachable only
+ * by deep import (`@bunnery/contract/lib/<module>`).
+ */
+export {
+  type ContractDescription,
+  type ContractEntry,
+  describeContract,
+  mergeContracts,
+} from "./describe";
+export {
+  ContractError,
+  createReceiver,
+  createSender,
+  type Guard,
+} from "./guard";
+export { ConfigError } from "./errors";
+export { validateStandard } from "./issues";
+export {
+  type AnyContract,
+  type Carries,
+  CONTRACT,
+  type Contract,
+  type ContractDef,
+  type ContractEncoding,
+  type ContractKind,
+  type ContractMeta,
+  type ContractWire,
+  type GuardOptions,
+  type IssueContext,
+  type MediaMap,
+  type Policy,
+  type Received,
+  type Sent,
+  type Side,
+  type SideSpec,
+  type StandardOutcome,
+  type Transport,
+  type TransportSpec,
+  type ValidationIssue,
+  type WireInput,
+} from "./model";
+export { documented, recordOf } from "./schemas";
+export {
+  channelContract,
+  channelErrorFrame,
+  type ChannelContract,
+  type ChannelErrorCode,
+  type ChannelErrorFrame,
+  type ChannelMessage,
+  type ChannelMessages,
+  type ChannelMeta,
+  type ChannelRequestSchemas,
+  type ChannelSpec,
+  wsTransport,
+} from "./channel";
+export {
+  attachContract,
+  defineTransport,
+  forwardContract,
+  getContract,
+} from "./transport";
+export type {
+  ContractLogEvent,
+  ContractLogger,
+  ContractLoggerLike,
+  ContractLogSink,
+} from "./logger";
+export type {
+  StandardJSONSchemaV1,
+  StandardSchemaV1,
+  StandardTypedV1,
+} from "./standardSchema";

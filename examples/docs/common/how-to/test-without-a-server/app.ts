@@ -1,4 +1,4 @@
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 
 // Builds the app, without starting it.
 export function createApp() {

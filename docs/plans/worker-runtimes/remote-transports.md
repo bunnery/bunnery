@@ -45,7 +45,7 @@ newer.
 > PR slicing in [`worker-runtimes/README.md` §11, "Phase 2 as
 > PRs"](README.md#phase-2-as-prs-2a-2b-and-2r) (its R1–R24
 > reconciliation, and Q-2.1 to Q-2.13, all accepted 2026-10-01), and the
-> merged code under `packages/bun-jobs/lib/remote/`.
+> merged code under `packages/jobs/lib/remote/`.
 
 ### Status (2026-10-11)
 
@@ -95,7 +95,7 @@ reconciled ones of `worker-runtimes/README.md` §11.
 | **2f**: HTTP/2 flag, informative `.proto` | NOT STARTED | — | §7.9, appendices F and G | ~1.5 d / ~1.5 d |
 | **Phase 3**, this plan's part (§13.2) | NOT STARTED | — | The per-binding conformance, the shipped fakes, the session-shape kit checks, "Writing a transport" | ~5.5 d |
 | **Phase 4**, this plan's part (§13.2) | NOT STARTED | — | Per-binding bench scenarios, the tier-3 real-network script (Appendix B) | ~4 d |
-| Examples session (§11.6) | NOT STARTED | — | Nine examples and the failure demos; nothing under `examples/bun-jobs/` uses `./remote` | ~6 d |
+| Examples session (§11.6) | NOT STARTED | — | Nine examples and the failure demos; nothing under `examples/jobs/` uses `./remote` | ~6 d |
 | UI session (§12) | NOT STARTED | — | Binding badge, health state, canary result, session counts, health filter. Q-2.12: built once, after PR-2a7 | ~2 d |
 
 **Remaining effort:** about **68.5 d** of Phase 2 transport work
@@ -111,8 +111,8 @@ The PRs are those sliced in `worker-runtimes/README.md` §11.
 | PR | State | Evidence | Left |
 |---|---|---|---|
 | PR-2a1 messages and signing | **DONE**, #261 | `lib/remote/constants.ts` (`REMOTE_OPS`, `WORKER_PROTOCOL_FEATURES`, `REMOTE_PROBLEM_CODES`); `lib/remote/schemas.ts` (11 HTTP envelopes, 20 session messages); `signEnvelope`/`verifyEnvelope` (`lib/remote/signing.ts:463`, `:480`); `createRemoteNonceCache` (`lib/remote/nonce.ts:50`); the MAC seam, Q-2.10 (`lib/remote/mac.ts`, `lib/remote/host/mac.ts`); entries `./remote` and `./lib/remote` (`package.json`, `consumer-check.json:240`, `:366`); `__tests__/remote/remote-signing.test.ts`, `remote-schemas.test.ts`, `remote-bundle.test.ts` | — |
-| PR-2a2 text frames | **DONE**, #263 | `encodeTextFrame`/`decodeTextFrame` and `frameMacInput` (`lib/remote/protocol/frame.ts:231`, `:452`, `:196`); `admitHello` (`:555`); `TextFrameWindow` (`lib/remote/protocol/sequence.ts:69`); `SseParser`, `readSse` (`lib/remote/protocol/sse.ts:71`, `:226`); vectors from `packages/bun-jobs/scripts/generate-frame-vectors.ts` into `__tests__/remote/fixtures/text-frame-vectors.json`, checked by `remote-frame-vectors.test.ts`; the `EventSource` ban (`remote-eventsource-ban.test.ts`). Internal, per Q-2.3 | The vectors wait for `PROTOCOL.md`'s appendix V (PR-2a11) |
-| PR-2a3 reference executor, unary | **DONE**, #270 | `createRemoteExecutor` (`lib/remote/executor/executor.ts:1046`); `createRemoteExecutorStore` (`executor/store.ts:73`); `REMOTE_CANARY_JOB` (`executor/canary.ts:17`); `RemoteMessageTooLargeError` (`lib/shared/errors.ts:520`); package README "Remote executors" (`packages/bun-jobs/README.md:4245`); `__tests__/remote/remote-executor*.test.ts` (five files) | `RemoteExecutor` is the fetch handler only: `acceptSession`, `readiness` and `drain` are PR-2a7's (§9) |
+| PR-2a2 text frames | **DONE**, #263 | `encodeTextFrame`/`decodeTextFrame` and `frameMacInput` (`lib/remote/protocol/frame.ts:231`, `:452`, `:196`); `admitHello` (`:555`); `TextFrameWindow` (`lib/remote/protocol/sequence.ts:69`); `SseParser`, `readSse` (`lib/remote/protocol/sse.ts:71`, `:226`); vectors from `packages/jobs/scripts/generate-frame-vectors.ts` into `__tests__/remote/fixtures/text-frame-vectors.json`, checked by `remote-frame-vectors.test.ts`; the `EventSource` ban (`remote-eventsource-ban.test.ts`). Internal, per Q-2.3 | The vectors wait for `PROTOCOL.md`'s appendix V (PR-2a11) |
+| PR-2a3 reference executor, unary | **DONE**, #270 | `createRemoteExecutor` (`lib/remote/executor/executor.ts:1046`); `createRemoteExecutorStore` (`executor/store.ts:73`); `REMOTE_CANARY_JOB` (`executor/canary.ts:17`); `RemoteMessageTooLargeError` (`lib/shared/errors.ts:520`); package README "Remote executors" (`packages/jobs/README.md:4245`); `__tests__/remote/remote-executor*.test.ts` (five files) | `RemoteExecutor` is the fetch handler only: `acceptSession`, `readiness` and `drain` are PR-2a7's (§9) |
 | PR-2a4 `RemoteTarget`, `RemoteWorker` | NOT STARTED | `WORKER_TARGET_KINDS` has no `"endpoint"` (`lib/shared/workers.ts:221-227`); no `RemoteWorker`, `jobs.remoteWorker` or `HandlerNotFoundError` class (0 hits); the unrecoverable check (`BunQueueWorker.ts:3992-3993`) does not know it yet | ~4 d |
 | PR-2a5 batching, attempt state machine | NOT STARTED | No `RemoteAttemptLostError` (0 hits) | ~3.75 d |
 | PR-2a6 execute facet, exchange shape | NOT STARTED | `COMPUTE_PROVIDER_API` is `{ core: "0.1", summon: "0.2" }` and an `execute` facet is still a `ConfigError` (`lib/provider/version.ts:81-83`); no `httpsExecute`, `ExecuteFacet`, `TransportCapabilities` (0 hits) | ~2.75 d |
@@ -120,7 +120,7 @@ The PRs are those sliced in `worker-runtimes/README.md` §11.
 | PR-2a8 `http-stream`, `serveHttp` | NOT STARTED | No `./remote/serve` entry, no `serveHttp` (0 hits) | ~3.25 d |
 | PR-2a9 fakes, frozen executor, re-measure | NOT STARTED | No `bufferingHttpProxy`, `idleCuttingProxy`, `spawnExecutor` (0 hits). Bun 1.4.3 was released 2026-10-10 and the spikes have not been re-run on it | ~2.25 d |
 | PR-2a10 `RemoteRunner` | NOT STARTED | `InvokeEnvelope.kind` is `"job"` only (`lib/remote/types.ts:327`). The Q-2.8 spec is unwritten | ~3 d |
-| PR-2a11 `PROTOCOL.md`, `LIMITATIONS.md` | NOT STARTED | `packages/bun-jobs/docs/` holds only `providers/` | ~3 d |
+| PR-2a11 `PROTOCOL.md`, `LIMITATIONS.md` | NOT STARTED | `packages/jobs/docs/` holds only `providers/` | ~3 d |
 | PR-2a12 guides | NOT STARTED | No `docs/remote/` | ~2.5 d |
 | PR-2b1 reliability layer | NOT STARTED | — | ~4 d |
 | PR-2b2 WebSocket forward | NOT STARTED | No `wsExecute`, `serveWebSocket` (0 hits) | ~4 d |
@@ -383,7 +383,7 @@ Where each is hostable is in §7.7 and §7.8, taken from the matrix.
 
 | What | Where | Used for |
 |---|---|---|
-| Per-attempt lease renewal on a timer, for the whole attempt | `packages/bun-jobs/lib/queue/BunQueueWorker.ts:2228-2232` [S] | The gateway holds the lease while an attempt is remote, whatever the transport (§5.6) |
+| Per-attempt lease renewal on a timer, for the whole attempt | `packages/jobs/lib/queue/BunQueueWorker.ts:2228-2232` [S] | The gateway holds the lease while an attempt is remote, whatever the transport (§5.6) |
 | `#heartbeat()`: `extendJobLock`; a lost lock emits `lockLost` and aborts the attempt | `BunQueueWorker.ts:3429-3458` [S] | A lost lock sends `cancel` to the executor (§4.7) |
 | `heartbeatInterval` defaults to `max(250, lockDuration / 3)`; `lockDuration` defaults to 30,000 ms | `BunQueueWorker.ts:961-968`, `shared/constants.ts:135` [S] | The lease cadence is independent of the remote heartbeat (§5.2) |
 | `UnrecoverableJobError` matched by class and by name | `BunQueueWorker.ts:3235-3236` [S] | `failed-fatal` and `handler-not-found` stay fatal after crossing a wire (`worker-runtimes/README.md` §11 Phase 2) |
@@ -591,7 +591,7 @@ so the gateway can refuse a stale one.
 
 // welcome
 {"op":"welcome","v":1,"protocol":1,"role":"executor","nonce":"Ym9iX2V4ZWN1dG9yX25vbg",
- "name":"media-ws","runtime":"bun","sdk":"@kingsleyweb/bun-jobs/remote@2.3.0",
+ "name":"media-ws","runtime":"bun","sdk":"@bunnery/jobs/remote@2.3.0",
  "names":["resize-image"],"maxBatch":25,"maxDurationMs":3300000,"maxMessageBytes":1048576,
  "timing":{"keepaliveMs":10000,"heartbeatMs":10000},
  "capacity":{"inFlight":0,"max":8,"accepting":true},
@@ -1334,7 +1334,7 @@ it must handle.**
 | Health | Canary as a POST; `/healthz` and `/readyz` on the same server |
 | Hostable | Wherever there is inbound HTTP [V platform §1.1] |
 | Bun | `fetch`'s `timeout` is an idle timer with an ~8 s floor, so the invoke's deadline is `AbortSignal.timeout(deadline)` [M bun §1.11, §1.6]. `fetch` queues above 256 in flight (`BUN_CONFIG_MAX_HTTP_REQUESTS`) [V bun §1.12], so `maxInFlight` above 256 needs that raised, and the docs say so |
-| Status (2026-10-11) | **Executor side DONE** (#270): `createRemoteExecutor` answers the `GET` handshake, `POST` `invoke`, `cancel`, `ping`, `health` and `status`, with `/healthz` and `/readyz`. A job's failure is a `fail` outcome inside a 200, never an HTTP error. The defaults are `maxBatch` 1, `maxDurationMs` 300,000, `maxBodyBytes` 1 MiB, `maxConcurrency` 64 and `idempotencyTtl` 600,000 (README "Remote executors", `packages/bun-jobs/README.md:4245`). **Gateway side NOT STARTED** (PR-2a4, PR-2a5) |
+| Status (2026-10-11) | **Executor side DONE** (#270): `createRemoteExecutor` answers the `GET` handshake, `POST` `invoke`, `cancel`, `ping`, `health` and `status`, with `/healthz` and `/readyz`. A job's failure is a `fail` outcome inside a 200, never an HTTP error. The defaults are `maxBatch` 1, `maxDurationMs` 300,000, `maxBodyBytes` 1 MiB, `maxConcurrency` 64 and `idempotencyTtl` 600,000 (README "Remote executors", `packages/jobs/README.md:4245`). **Gateway side NOT STARTED** (PR-2a4, PR-2a5) |
 
 ### 7.3 HTTP with a streamed response (`http-stream`)
 
@@ -1374,7 +1374,7 @@ the global `EventSource`, which typechecks and throws.
 > BOM, CR, LF and CRLF line ends (split across chunks too), comments
 > returned, no dispatch without data, digits-only `retry`, and
 > `maxEventLength`. An AST test bans `EventSource` in `lib/`. The parser
-> now lives in `@kingsleyweb/bun-common/sse` (lifted verbatim in PR-sse2,
+> now lives in `@bunnery/common/sse` (lifted verbatim in PR-sse2,
 > #633); since PR-sse5, `lib/remote/protocol/sse.ts` re-exports that copy
 > and bun-common's encoder (`encodeSseEvent`) for the executor's writer,
 > and bun-jobs keeps only the protocol's own SSE tests. The stream
@@ -1940,8 +1940,8 @@ security: the executor core does that.
 shortest, for WebSocket:
 
 ```ts
-import { createRemoteExecutor } from "@kingsleyweb/bun-jobs/remote";
-import { serveWebSocket } from "@kingsleyweb/bun-jobs/remote/serve";
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import { serveWebSocket } from "@bunnery/jobs/remote/serve";
 
 const executor = createRemoteExecutor({
   secret: process.env.BUN_JOBS_SECRET!,
@@ -2012,7 +2012,7 @@ plugin) and runs one suite over it.
 
 - **Status note (2026-10-11).** Nothing of §10 is built beyond tier-1
   tests for the executor and the protocol core: 17 files in
-  `packages/bun-jobs/__tests__/remote/`, with known-answer vectors and
+  `packages/jobs/__tests__/remote/`, with known-answer vectors and
   mutation checks (#261, #263, #270). Per WR §11 R15, 2a's own fakes
   (`bufferingHttpProxy`, `idleCuttingProxy`, `spawnExecutor`) are built
   first as test helpers under `__tests__/helpers/` in PR-2a9. Phase 3 moves
@@ -2031,7 +2031,7 @@ plugin) and runs one suite over it.
   session and never deliver a truncated frame; one that declares
   `ordered: true` must not reorder under the chunker; `send()` must reject,
   not drop, above its buffer.
-- The CLI: `bunx --bun @kingsleyweb/bun-jobs conform <url> --secret …`
+- The CLI: `bunx --bun @bunnery/jobs conform <url> --secret …`
   accepts every scheme.
 - **Everything runs in `bun test` with no network beyond loopback.** The
   measurements loopback cannot make are Appendix B's, and belong to the tier-3
@@ -2047,7 +2047,7 @@ the pattern `compute-provider-plugins.md` §15 set [D].
 
 ### 11.1 The files
 
-All under `packages/bun-jobs/docs/`, shipped in the package (`files` gains
+All under `packages/jobs/docs/`, shipped in the package (`files` gains
 `"docs"`, `compute-provider-plugins.md` §15.1).
 
 | File | Audience | Content |
@@ -2063,9 +2063,9 @@ All under `packages/bun-jobs/docs/`, shipped in the package (`files` gains
 | `docs/remote/polyglot/python-tcp/executor.py` | implementers | A stdlib-only Python executor over `tcp+tls` (§11.3) |
 
 > **Status note (2026-10-11).** No file in this table exists yet.
-> `packages/bun-jobs/docs/` holds only `providers/`, and `files` already
+> `packages/jobs/docs/` holds only `providers/`, and `files` already
 > ships `docs` (WR §11 R6). What exists is the package README's "Remote
-> executors: `createRemoteExecutor`" section (`packages/bun-jobs/README.md:4245`,
+> executors: `createRemoteExecutor`" section (`packages/jobs/README.md:4245`,
 > #270). It covers the options, mounting the executor where the body is
 > untouched, and what the store remembers. The first pages are PR-2a11
 > (`PROTOCOL.md`, `LIMITATIONS.md`) and PR-2a12 (`README.md`,
@@ -2191,7 +2191,7 @@ The vectors are generated by a script and checked by a test, so the document
 cannot drift from the code [D].
 
 > **Status note (2026-10-11).** The text-frame vectors are built (#263).
-> `packages/bun-jobs/scripts/generate-frame-vectors.ts` writes
+> `packages/jobs/scripts/generate-frame-vectors.ts` writes
 > `__tests__/remote/fixtures/text-frame-vectors.json` and exits 1 with
 > `--check` when they are stale. `remote-frame-vectors.test.ts` checks them,
 > and they were cross-checked with `openssl`. The HTTP signature has its
@@ -2200,7 +2200,7 @@ cannot drift from the code [D].
 
 ### 11.6 Runnable examples, for the examples session
 
-A new directory, `examples/bun-jobs/NN-transports/`, each example against a
+A new directory, `examples/jobs/NN-transports/`, each example against a
 local executor, each demonstrating **health checks and progress**, with **a
 failure demo per binding** [D]:
 
@@ -2234,7 +2234,7 @@ sub-phase that lands a binding, and the examples session writes and runs that
 binding's examples before the README links them.
 
 > **Status note (2026-10-11).** None of these examples exists, and nothing
-> under `examples/` imports `@kingsleyweb/bun-jobs/remote`. The first,
+> under `examples/` imports `@bunnery/jobs/remote`. The first,
 > `http.ts`, needs PR-2a4's gateway, and the failure demos need PR-2a9.
 
 ### 11.7 How the documentation stays true

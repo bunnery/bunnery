@@ -1,7 +1,7 @@
-import type { AuthRequest } from "@kingsleyweb/bun-auth";
-import type { BunResponse } from "@kingsleyweb/bun-common";
-import { mountAuth, requireSession } from "@kingsleyweb/bun-auth";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import type { AuthRequest } from "@bunnery/auth";
+import type { BunResponse } from "@bunnery/common";
+import { mountAuth, requireSession } from "@bunnery/auth";
+import { BunHttpAdapter } from "@bunnery/common";
 import { auth } from "./auth";
 
 // The proxy runs on this computer, so trust it.

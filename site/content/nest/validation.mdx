@@ -22,7 +22,7 @@ Make a project with zod:
 mkdir my-app
 cd my-app
 bun init -y
-bun add @kingsleyweb/bun-nest zod
+bun add @bunnery/nest zod
 bun add @nestjs/common @nestjs/core
 bun add reflect-metadata rxjs
 ```
@@ -49,7 +49,7 @@ Replace `tsconfig.json` with the one from the quick start, which turns on decora
 The DTO, the class that describes the body. `SchemaDto` makes it from the schema:
 
 ```ts title="signups.dto.ts" from="examples/docs/nest/validation/signups.dto.ts"
-import { SchemaDto } from "@kingsleyweb/bun-nest";
+import { SchemaDto } from "@bunnery/nest";
 import { z } from "zod";
 
 const signup = z.object({
@@ -84,7 +84,7 @@ export class SignupsController {
 `StandardValidationModule` turns the checks on for the whole app:
 
 ```ts title="app.module.ts" from="examples/docs/nest/validation/app.module.ts"
-import { StandardValidationModule } from "@kingsleyweb/bun-nest";
+import { StandardValidationModule } from "@bunnery/nest";
 import { Module } from "@nestjs/common";
 import { SignupsController } from "./signups.controller";
 
@@ -101,7 +101,7 @@ It adds two things to every controller. A **pipe**, a NestJS class that checks o
 
 ```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
 import "reflect-metadata";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter } from "@bunnery/nest";
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module";
 

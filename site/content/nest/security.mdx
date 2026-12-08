@@ -18,7 +18,7 @@ Make a project with bun-security:
 mkdir my-app
 cd my-app
 bun init -y
-bun add @kingsleyweb/bun-nest @kingsleyweb/bun-security
+bun add @bunnery/nest @bunnery/security
 bun add @nestjs/common @nestjs/core
 bun add reflect-metadata rxjs
 ```
@@ -60,7 +60,7 @@ export class LoginController {
 The module installs bun-security with its **policy**, the list of rules it follows:
 
 ```ts title="app.module.ts" from="examples/docs/nest/security/app.module.ts"
-import { SecurityModule } from "@kingsleyweb/bun-nest/security";
+import { SecurityModule } from "@bunnery/nest/security";
 import { Module } from "@nestjs/common";
 import { LoginController } from "./login.controller";
 
@@ -92,7 +92,7 @@ export class AppModule {}
 
 ```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
 import "reflect-metadata";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter } from "@bunnery/nest";
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module";
 
@@ -164,7 +164,7 @@ Three decorators change it for one method or controller:
 | `@SkipSecurity()`           | Leaves the route out of the checks that run before your method         |
 | `@InjectSecurity()`         | Hands bun-security to a service, to report a wrong password, say       |
 
-All three come from `@kingsleyweb/bun-nest/security`. Its options are bun-security's own, so every bun-security guide applies: put its `policy` in `SecurityModule.forRoot()`.
+All three come from `@bunnery/nest/security`. Its options are bun-security's own, so every bun-security guide applies: put its `policy` in `SecurityModule.forRoot()`.
 
 ## Coming from `@nestjs/throttler`?
 

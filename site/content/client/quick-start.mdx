@@ -14,7 +14,7 @@ It takes about ten minutes. You need [Bun](https://bun.com/docs/installation) 1.
 mkdir todo-client
 cd todo-client
 bun init -y
-bun add @kingsleyweb/bun-common @kingsleyweb/bun-client zod
+bun add @bunnery/common @bunnery/client zod
 ```
 
 ## 2. Write the API
@@ -22,7 +22,7 @@ bun add @kingsleyweb/bun-common @kingsleyweb/bun-client zod
 Create `app.ts`. It builds a small to-do API with bun-common, without starting it:
 
 ```ts title="app.ts" from="examples/docs/client/quick-start/app.ts"
-import { BunHttpAdapter, validate } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, validate } from "@bunnery/common";
 import { z } from "zod";
 
 const NewTodo = z.object({ title: z.string().min(1) });
@@ -99,7 +99,7 @@ Listening on http://127.0.0.1:3000
 Create `client.ts`:
 
 ```ts title="client.ts" from="examples/docs/client/quick-start/client.ts"
-import { createClient } from "@kingsleyweb/bun-client";
+import { createClient } from "@bunnery/client";
 import { manifest } from "./api.gen";
 import type { Routes } from "./api.gen";
 

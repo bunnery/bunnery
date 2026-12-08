@@ -16,7 +16,7 @@ If you followed step 4, you have every file this step needs: go to section 1. To
 mkdir my-app
 cd my-app
 bun init -y
-bun add @kingsleyweb/bun-security
+bun add @bunnery/security
 ```
 
 ```ts title="server.ts" from="examples/docs/security/course/bans/server.ts"
@@ -32,8 +32,8 @@ console.log(`Listening on ${server.url}`);
 Only your code knows whether a password is right. Replace `app.ts`. Three lines are new, right before the `401`:
 
 ```ts title="app.ts" from="examples/docs/security/course/bans/app.ts"
-import { requestSecurity } from "@kingsleyweb/bun-security/http";
-import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { requestSecurity } from "@bunnery/security/http";
+import { withSecurity } from "@bunnery/security/serve";
 import { security } from "./security";
 
 // What the login form sends.
@@ -78,7 +78,7 @@ export const handler = withSecurity(security, routes, {
 Replace `security.ts`. It has a new `countedRules` section:
 
 ```ts title="security.ts" from="examples/docs/security/course/bans/security.ts"
-import { createSecurity } from "@kingsleyweb/bun-security";
+import { createSecurity } from "@bunnery/security";
 
 // What the login form sends.
 interface Login {

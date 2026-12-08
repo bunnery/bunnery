@@ -7,3 +7,12 @@
 
 # The one-time `bun fmt` reformat of docs/plans/bun-lint-fmt (PR E):
 879310e090a8ea248aae46fab8f799958ec94963
+
+# The bunnery rename, R1 (scripts/rename.ts; the rebase recipe is in the
+# project guide). --resolve reads the "# rename: --<pass>" labels.
+# rename: --folders
+5953cac316cfa4bcbb7254df719d0fb046b862c1
+# rename: --paths
+849117165d1e8e4635155c653e5c2cbeb6cb61f7
+# rename: --names
+df247ff4f53be71f34e12777580e7b8ea1f55eec

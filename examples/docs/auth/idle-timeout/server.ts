@@ -1,13 +1,10 @@
-import { mountAuth } from "@kingsleyweb/bun-auth";
-import {
-  authorizeSecurityApi,
-  roleRules,
-} from "@kingsleyweb/bun-auth/authorize";
-import { authSessions, sessionStepUp } from "@kingsleyweb/bun-auth/security";
+import { mountAuth } from "@bunnery/auth";
+import { authorizeSecurityApi, roleRules } from "@bunnery/auth/authorize";
+import { authSessions, sessionStepUp } from "@bunnery/auth/security";
 import { generateKeyPairSync } from "node:crypto";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import { createSecurityApi } from "@kingsleyweb/bun-security/control";
-import { memoryStore } from "@kingsleyweb/bun-security/store";
+import { BunHttpAdapter } from "@bunnery/common";
+import { createSecurityApi } from "@bunnery/security/control";
+import { memoryStore } from "@bunnery/security/store";
 import { auth } from "./auth";
 
 const app = new BunHttpAdapter();

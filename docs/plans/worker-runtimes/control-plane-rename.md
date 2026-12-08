@@ -72,10 +72,10 @@ What is left:
 | `docs/plans/worker-runtimes/README.md` references, and a line saying the name is free | DONE | #157 | `worker-runtimes/README.md:17-20,242-264,1204` | — |
 | `playground/` option spelling | DONE | #157 | `playground/scheduling.ts:145` | — |
 | PR 2: examples follow the mapping | DONE | #158 | 16 of 16 projects typecheck; 71 of 71 on all 8 backends (#158 body) | — |
-| §7.1 example file names | DONE | #161 | `07-runner/controller.ts`, `10-options/cross-process-control.ts`; `RUN_ALONE` at `examples/bun-jobs/run-all.ts:59` | — |
+| §7.1 example file names | DONE | #161 | `07-runner/controller.ts`, `10-options/cross-process-control.ts`; `RUN_ALONE` at `examples/jobs/run-all.ts:59` | — |
 | §7.1 `helpers/remote-process.ts` → `other-process.ts`, with `RemoteProcess` / `startRemoteWorker` | NOT STARTED (the examples session's schedule, as the plan says) | — | `examples/bun-jobs-ui/06-browser/helpers/remote-process.ts` and `remote-worker.ts` still exist. 40 lines in 8 example files still use the examples' own *remote*-for-another-process names | The examples session's call |
 | Gate (§8) | DONE, as reported in the PR bodies | #157, #158, #160 | bun-jobs 5,121 pass / 0 fail with all five databases; bun-jobs-ui 1,566 pass, plus `--randomize` with two seeds; old names 0 against 342 in `packages/` + `playground/`; the consumer check was 96/96 but exited 1 because of a scanner bug, fixed by #160 | — |
-| §9 step 6: optional test-file renames (`runner-remote*.test.ts`, `runner-remote.type-test.ts`, `followups-remote-u4.test.ts`) | NOT STARTED (optional, uncoupled) | — | All four files are still in `packages/bun-jobs/__tests__/` | The bun-jobs session's call |
+| §9 step 6: optional test-file renames (`runner-remote*.test.ts`, `runner-remote.type-test.ts`, `followups-remote-u4.test.ts`) | NOT STARTED (optional, uncoupled) | — | All four files are still in `packages/jobs/__tests__/` | The bun-jobs session's call |
 | §11: one line in `CLAUDE.md` ("*Controller* = control plane; `Remote*` is reserved for remote execution") | NOT STARTED | — | No such line in `CLAUDE.md` or `docs/agentic-setup.md` | One line. Worth doing now that Phase 2 is shipping `Remote*` names |
 
 **Remaining effort.** The plan gives no day estimates. Measured by its own
@@ -94,7 +94,7 @@ names are optional, and each owner decides when.
 
   Pattern 2 still prints 0, and neither old file exists. To re-run §10.1
   today, drop `\bWorkerTarget\b` from the pattern and exclude
-  `packages/bun-jobs/lib/remote/`.
+  `packages/jobs/lib/remote/`.
 - **The §10.2 grep no longer prints 0.** It prints 616 lines. Most are the
   new execution sense of *remote*:
   - `lib/remote/**`;
@@ -120,7 +120,7 @@ names are optional, and each owner decides when.
   literals were spot-checked on 2026-10-11, among them `r:${`, `wcfg:`,
   `wctl:`, `wstop:`, `"__win:"`, `"jl1."`, `"rh1."`, both cursor kinds,
   `"natural"`, `config:allowed`, `appliedSeq`, `stopPersistence` and both
-  error titles. All 17 have identical counts in `packages/bun-jobs/lib` on
+  error titles. All 17 have identical counts in `packages/jobs/lib` on
   `d54d1fe` and `a29b06ea`. (`config:allowed` and `config:executionMode` have
   grown since, from new uses, not from renamed ones.)
 
@@ -322,8 +322,8 @@ A name that still contains *remote* after this rename stays by decision:
 | error titles "Worker cannot be controlled remotely", "Runner cannot be configured remotely" | `api/errors.ts:124,129` | wire, and accurate (§6.3) |
 | details "was started without remote control" / "predates remote control"; "has no owner that supports remote configuration" | `api/routes/workers.ts:179-180`; `runner/RemoteRunner.ts:568` | wire, accurate |
 | capability prose: "remote control", "remote configuration", "remotely", "a remote controller", "remote override", "There is no remote kill" | ~100 lines in lib/app/README (Appendix B) | describes controlling from afar, which stays true |
-| README anchor `#changing-a-runners-configuration-remotely` | `packages/bun-jobs/README.md:106,2517,2637,2921,3915` | accurate. Renaming it breaks in-page links |
-| example files `07-runner/remote-control.ts`, `10-options/remote-control.ts` (in `RUN_ALONE`, `examples/bun-jobs/run-all.ts:59`) | examples | the examples session's call. *Superseded: #161 renamed them `07-runner/controller.ts` and `10-options/cross-process-control.ts` (§7.1)* |
+| README anchor `#changing-a-runners-configuration-remotely` | `packages/jobs/README.md:106,2517,2637,2921,3915` | accurate. Renaming it breaks in-page links |
+| example files `07-runner/remote-control.ts`, `10-options/remote-control.ts` (in `RUN_ALONE`, `examples/jobs/run-all.ts:59`) | examples | the examples session's call. *Superseded: #161 renamed them `07-runner/controller.ts` and `10-options/cross-process-control.ts` (§7.1)* |
 | data: runner ids `remote`, `remote-sync`, `remote-owned`; namespaces `remote-control`, `tour-remote`, `fu-remote`; the notifier example's queue `remote` | tests, examples | data, not names |
 | unrelated: `BunQueue#onRemoteEvent` (`queue/BunQueue.ts:492,2947`), "remote server", "remote document", `remoteAddress`, `--remote-debugging-port` | various | not this concept |
 
@@ -383,19 +383,19 @@ not a git repository, so every search below uses plain `grep -r`.
 
 | Project | Result |
 |---|---|
-| `packages/bun-common` | ok |
-| `packages/bun-common/bench` | ok |
-| `packages/bun-common/playground` | ok |
-| `packages/bun-nest` | ok |
-| `packages/bun-jobs` | ok |
-| `packages/bun-jobs/bench` | ok |
+| `packages/common` | ok |
+| `packages/common/bench` | ok |
+| `packages/common/playground` | ok |
+| `packages/nest` | ok |
+| `packages/jobs` | ok |
+| `packages/jobs/bench` | ok |
 | `packages/bun-jobs-ui` | ok |
 | `packages/bun-jobs-ui/app` | ok |
 | `benchmarks` | ok |
 | `playground` | ok |
-| `examples/bun-jobs` | ok |
-| `examples/bun-common` | ok |
-| `examples/bun-nest` | ok |
+| `examples/jobs` | ok |
+| `examples/common` | ok |
+| `examples/nest` | ok |
 | `examples/bun-jobs-ui` | ok |
 | `packages/bun-jobs-ui/__tests__/app/pkg` | ok |
 | `scripts` | ok |
@@ -410,7 +410,7 @@ not a git repository, so every search below uses plain `grep -r`.
 
 **The other checks on `full2`:**
 
-- Do-not-change: all 65 literals are present in `packages/bun-jobs/lib`, with
+- Do-not-change: all 65 literals are present in `packages/jobs/lib`, with
   identical counts on base and head.
 - The case-insensitive residual (§10.2): 35 lines, the same 35 as Appendix C.
   The KEEP set is 102 lines, as in Appendix B.
@@ -420,7 +420,7 @@ the one hand edit):
 
 - **Lint.** `CI=1 bunx eslint .` gave formatting and import-order errors only.
   After `bunx eslint . --fix` (twice in bun-jobs), `packages/bun-jobs-ui`,
-  `examples/bun-jobs`, `examples/bun-jobs-ui` and `playground` were clean.
+  `examples/jobs`, `examples/bun-jobs-ui` and `playground` were clean.
   **One** manual edit remained: `__tests__/fix-core-keystop.test.ts:89`, where
   `antfu/consistent-chaining` and prettier disagree about a method chain.
   Split the chain.
@@ -556,7 +556,7 @@ names misses the new ones. No test or example asserts on them.
 
 ### 6.5 Examples that would catch a wire change
 
-- `examples/bun-jobs/10-options/remote-control.ts`: stored control state,
+- `examples/jobs/10-options/remote-control.ts`: stored control state,
   read back by a second process.
 - `examples/bun-jobs-ui/06-browser/workers.ts` and `live-events.ts`: socket
   payloads and serialised worker records, including `control.enabled`.
@@ -581,20 +581,20 @@ every file.
 
 **Lines changed by the mechanical mapping**, measured on `full2` against a
 fresh base, before `eslint --fix` (which re-wraps a few more). The
-`packages/bun-jobs/lib` row includes the two moved files: 21 lines in
+`packages/jobs/lib` row includes the two moved files: 21 lines in
 `WorkerController.ts` and 24 in `RunnerController.ts`.
 
 | Area | Files | Lines |
 |---|--:|--:|
-| `packages/bun-jobs/lib` | 29 | 223 |
-| `packages/bun-jobs/__tests__` | 26 | 172 |
-| `packages/bun-jobs/README.md` | 1 | 46 |
-| `packages/bun-jobs/consumer-check.json` | 1 | 1 |
+| `packages/jobs/lib` | 29 | 223 |
+| `packages/jobs/__tests__` | 26 | 172 |
+| `packages/jobs/README.md` | 1 | 46 |
+| `packages/jobs/consumer-check.json` | 1 | 1 |
 | `packages/bun-jobs-ui/app` | 8 | 19 |
 | `packages/bun-jobs-ui/__tests__` | 15 | 60 |
 | `packages/bun-jobs-ui/README.md` | 1 | 4 |
 | `playground` | 2 | 2 |
-| **`examples/bun-jobs`** | **10** | **52** |
+| **`examples/jobs`** | **10** | **52** |
 | **`examples/bun-jobs-ui`** | **4** | **15** |
 
 **The examples half, resized for D2 (b).** It is 67 lines in 14 files.
@@ -621,7 +621,7 @@ Per file:
 | `10-options/runner-options.ts` | 13 |
 | `11-management-api/helpers/discovered-queue.ts` | 1 |
 | `11-management-api/live-events-delivery.ts` | 1 |
-| `examples/bun-jobs/README.md` | 3 |
+| `examples/jobs/README.md` | 3 |
 | `04-screens/permissions.ts` | 3 |
 | `06-browser/live-events.ts` | 2 |
 | `06-browser/runner-and-job-tools.ts` | 8 |
@@ -654,14 +654,14 @@ of this section.
 - **Clearing the type errors is not the definition of done.** Three couplings
   are invisible to the compiler: eleven prose sites naming the method as a
   bare `remote(id)` with no leading dot; the *expected* value at
-  `examples/bun-jobs/10-options/runner-options.ts:295` inside a `checkEqual`,
+  `examples/jobs/10-options/runner-options.ts:295` inside a `checkEqual`,
   where typecheck flags only the actual at `:264`; and the
   `runner-remote-hint` testid. The mapping listed all three — its bare
   `remote(id)` / `remote()` rows included — but applying only the rows that
   produced compiler errors missed them. **Apply the whole mapping; do not
   drive a rename from the error list.** Measured on the stack (`dbff58f` +
   `d729732`): 16 of 16 projects typecheck; `examples/bun-jobs-ui` 17 of 17;
-  `examples/bun-jobs` 71 of 71 on each of the eight backends, nothing skipped —
+  `examples/jobs` 71 of 71 on each of the eight backends, nothing skipped —
   including `10-options/remote-control.ts`, whose control state a second
   process reads back from the store, which confirms end to end that nothing
   persisted changed.
@@ -670,11 +670,11 @@ of this section.
   `remote-note` have no hits in `examples/**`.
 - **No example asserts the user-visible copy** ("Remote" badge, "N remote
   runners", "No (remote)").
-- **Coupled prose:** `examples/bun-jobs/10-options/remote-control.ts:860` has a
+- **Coupled prose:** `examples/jobs/10-options/remote-control.ts:860` has a
   check *name* containing `RemoteRunner.config()`. Leaving it would make the
   check name false, so it is in PR 2 — coupled, not uncoupled.
 - **Excluded, so a sweep never reaches it:**
-  `examples/bun-common/12-options/native-utilities.ts` has `name: "Remote"`,
+  `examples/common/12-options/native-utilities.ts` has `name: "Remote"`,
   which is demo data for a native helper and unrelated to this rename.
 
 **Decision — example file names follow the subject, in a follow-up PR, not in
@@ -682,12 +682,12 @@ this window.** The examples session's call as owner:
 
 | Old | New | Why |
 |---|---|---|
-| `examples/bun-jobs/10-options/remote-control.ts` | `10-options/cross-process-control.ts` | Its subject is controlling workers and runners from another process. After the rename no single option names it (`control` on workers, `allowedOverrides` on runners), and its siblings are subject-named (`worker-options.ts`, `driver-options.ts`, `job-defaults.ts`) |
-| `examples/bun-jobs/07-runner/remote-control.ts` | `07-runner/controller.ts` | The API is the name after the rename — `BunRunnerManager.controller(id)` — and it sits beside `manager.ts`, mirroring `BunRunnerManager` / `RunnerController` |
+| `examples/jobs/10-options/remote-control.ts` | `10-options/cross-process-control.ts` | Its subject is controlling workers and runners from another process. After the rename no single option names it (`control` on workers, `allowedOverrides` on runners), and its siblings are subject-named (`worker-options.ts`, `driver-options.ts`, `job-defaults.ts`) |
+| `examples/jobs/07-runner/remote-control.ts` | `07-runner/controller.ts` | The API is the name after the rename — `BunRunnerManager.controller(id)` — and it sits beside `manager.ts`, mirroring `BunRunnerManager` / `RunnerController` |
 | `examples/bun-jobs-ui/06-browser/helpers/remote-process.ts` | `other-process.ts` (later, owner's schedule, with `RemoteProcess` / `startRemoteWorker`) | It starts a worker in a second OS process on the same machine — the non-local sense, not remote execution |
 
 *As built:* rows 1 and 2 landed in #161 (2026-09-25), with the six README
-links, `RUN_ALONE` (`examples/bun-jobs/run-all.ts:59`) and the examples
+links, `RUN_ALONE` (`examples/jobs/run-all.ts:59`) and the examples
 README rows. Row 3 has not been done: `06-browser/helpers/remote-process.ts`
 and `remote-worker.ts` are still there.
 
@@ -696,9 +696,9 @@ subject, not after the option it currently demonstrates** — the subject
 survives the next rename.
 
 Why a follow-up rather than this window: moving the two `remote-control.ts`
-files also changes six links in `packages/bun-jobs/README.md` (`:1130`,
+files also changes six links in `packages/jobs/README.md` (`:1130`,
 `:1829`, `:3084`, `:3179`, `:5314`, `:5361`), which the bun-jobs session owns,
-plus `examples/bun-jobs/run-all.ts:59` (`RUN_ALONE`), a cross-reference in the
+plus `examples/jobs/run-all.ts:59` (`RUN_ALONE`), a cross-reference in the
 first file's header, and two examples-README rows. Inside a 67-line identifier
 rename that is noise; on its own it is a five-minute review where a missed link
 is obvious. `run-all.ts`'s stale-list guard fails loudly if `RUN_ALONE` names a
@@ -708,9 +708,9 @@ missing file, so a half-done file rename cannot pass quietly.
 
 Owners, by role:
 
-- **the bun-jobs session** owns `packages/bun-jobs/**`;
+- **the bun-jobs session** owns `packages/jobs/**`;
 - **the examples session** owns `examples/**`, and reviews public-surface
-  changes in `packages/bun-jobs/lib/runner/**` (the bun-jobs session
+  changes in `packages/jobs/lib/runner/**` (the bun-jobs session
   implements there);
 - **the UI session** owns `packages/bun-jobs-ui/**` and `playground/**`;
 - **the features session** drives this rename.
@@ -766,25 +766,25 @@ at 13:35 UTC, before the rename window).
 
 **Gate**, on the stacked head, in a fresh worktree:
 
-1. `bun install`, and assert `@kingsleyweb/*` resolves inside the worktree.
-   Run `bun install` in `packages/bun-jobs/bench`, `packages/bun-common/bench`
-   and `benchmarks/`. Delete `packages/bun-jobs/dts/` and
+1. `bun install`, and assert `@bunnery/*` resolves inside the worktree.
+   Run `bun install` in `packages/jobs/bench`, `packages/common/bench`
+   and `benchmarks/`. Delete `packages/jobs/dts/` and
    `packages/bun-jobs-ui/dist/`.
 2. `bun scripts/typecheck.ts`: clean.
-3. `CI=1 bunx eslint .` in `packages/bun-jobs`, `packages/bun-jobs-ui`,
-   `examples/bun-jobs`, `examples/bun-jobs-ui` and `playground`.
-4. `bun run build:types` in `packages/bun-jobs`, then
-   `bun scripts/consumer-check.ts packages/bun-jobs`. The baseline is 96/96.
+3. `CI=1 bunx eslint .` in `packages/jobs`, `packages/bun-jobs-ui`,
+   `examples/jobs`, `examples/bun-jobs-ui` and `playground`.
+4. `bun run build:types` in `packages/jobs`, then
+   `bun scripts/consumer-check.ts packages/jobs`. The baseline is 96/96.
    Its values now say `RunnerController`; add `WorkerController`.
    *As built:* both are listed (`consumer-check.json:13-14`). On #157 the
    check reported 96/96 cells OK but exited 1, because its leak scanner read
    a prose comment as an import. #160 fixed the scanner.
-5. `bun test` in `packages/bun-jobs` with every database URL exported.
+5. `bun test` in `packages/jobs` with every database URL exported.
    `bun test` and `bun test --randomize` (two seeds) in `packages/bun-jobs-ui`.
-6. `bun run-all.ts` in `examples/bun-jobs`, `examples/bun-jobs-ui` and
-   `examples/bun-nest`. Run the **full 8-backend sweep** once, with
+6. `bun run-all.ts` in `examples/jobs`, `examples/bun-jobs-ui` and
+   `examples/nest`. Run the **full 8-backend sweep** once, with
    `EXAMPLE_DRIVER` per backend and all five URLs exported, and expect **71
-   of 71** per backend in `examples/bun-jobs`. Quote what ran.
+   of 71** per backend in `examples/jobs`. Quote what ran.
 7. §10 and the do-not-change check.
 
 ## 9. Method
@@ -808,7 +808,7 @@ mapping.*
   - The rows never match bare `remote` outside a file scope. Data strings
     (runner ids, namespaces) are untouched.
 - **`rename-do-not-change.txt`**: 65 literals, one per line. The check:
-  `grep -rF -- "$literal" packages/bun-jobs/lib | wc -l` must be equal on the
+  `grep -rF -- "$literal" packages/jobs/lib | wc -l` must be equal on the
   base and the head for every line.
 - `rename/apply.pl`: the applier used for the simulation (`perl apply.pl
   <tsv> <root>`).
@@ -874,7 +874,7 @@ git grep -n -I -E '\bRemote(Worker|Runner)(Manager|Options|Info|Controller)?\b|R
   -- packages examples playground
 git grep -n -I -E 'REMOTE_LATENCY_NOTE|REMOTE_RUNNER_NOTE|REMOTE_ACTIVE|remoteOnly|remoteRunner|remoteHint|remote-note|"No \(remote\)"|remotePage|PausedRemote|>Remote<|^\s+Remote$' \
   -- packages
-test ! -e packages/bun-jobs/lib/queue/RemoteWorker.ts && test ! -e packages/bun-jobs/lib/runner/RemoteRunner.ts
+test ! -e packages/jobs/lib/queue/RemoteWorker.ts && test ! -e packages/jobs/lib/runner/RemoteRunner.ts
 ```
 
 On `full2`, both print 0 lines. On the base they print 475 and 69 (§4).
@@ -883,7 +883,7 @@ On `full2`, both print 0 lines. On the base they print 475 and 69 (§4).
 (`e7246b69`) the first prints 23 lines, both intended: 22 are Phase 1's new
 `WorkerTarget` (#164) and one is a comment naming Phase 2's `RemoteRunner`
 (`lib/remote/types.ts:325`). To re-run it, drop `\bWorkerTarget\b` from the
-pattern and exclude `packages/bun-jobs/lib/remote/`.
+pattern and exclude `packages/jobs/lib/remote/`.
 
 ### 10.2 The final case-insensitive grep
 
@@ -943,8 +943,8 @@ is retired now.
 ```sh
 L=/tmp/claude-1000/-home-kingsloob1-Desktop-projects-mine-bun-node/ae3600c2-7626-4de2-ab39-b5ca45258d5b/scratchpad/rename-do-not-change.txt
 while IFS= read -r l; do
-  b=$(git grep -F -- "$l" d54d1fe -- packages/bun-jobs/lib | wc -l)
-  h=$(git grep -F -- "$l" -- packages/bun-jobs/lib | wc -l)
+  b=$(git grep -F -- "$l" d54d1fe -- packages/jobs/lib | wc -l)
+  h=$(git grep -F -- "$l" -- packages/jobs/lib | wc -l)
   [ "$b" = "$h" ] || echo "CHANGED: $l ($b -> $h)"
 done < "$L"
 ```
@@ -959,7 +959,7 @@ of its literals on 2026-10-11 found the same counts on `d54d1fe` and
 
 Run on the simulated head, with no database URLs set, so the SQL, Redis and MongoDB suites skip visibly:
 
-- **`packages/bun-jobs`: 3,095 pass, 405 skip, 1 fail**, across 185 files.
+- **`packages/jobs`: 3,095 pass, 405 skip, 1 fail**, across 185 files.
   - The one failure is `queue-worker.test.ts` › "aborts an attempt that
     outlives its timeout". That file is byte-identical on base and head.
   - It is a **pre-existing flake**. On an untouched `d54d1fe` copy it failed
@@ -981,7 +981,7 @@ Run on the simulated head, with no database URLs set, so the SQL, Redis and Mong
   - #157: bun-jobs **5,121 pass, 0 fail** with all five database backends
     live; bun-jobs-ui **1,566 pass, 0 fail**, also under `--randomize` with
     two seeds; lint 0 errors.
-  - #158: typecheck **16 of 16**; `examples/bun-jobs` **71 of 71** on each
+  - #158: typecheck **16 of 16**; `examples/jobs` **71 of 71** on each
     of the 8 backends; `examples/bun-jobs-ui` **17 of 17**.
 
 ## 11. Risks
@@ -1111,7 +1111,7 @@ with two hits counts twice.
 
 #### C1 class/type — 39 files, 175 lines, 185 occurrences
 
-By area: `docs` 9 lines / 10 occ.; `examples/bun-jobs` 7 lines / 8 occ.; `examples/bun-jobs-ui` 5 lines / 5 occ.; `packages/bun-jobs` 153 lines / 161 occ.; `packages/bun-jobs-ui` 1 lines / 1 occ.
+By area: `docs` 9 lines / 10 occ.; `examples/jobs` 7 lines / 8 occ.; `examples/bun-jobs-ui` 5 lines / 5 occ.; `packages/jobs` 153 lines / 161 occ.; `packages/bun-jobs-ui` 1 lines / 1 occ.
 
 | File | Lines | Occ. |
 |---|--:|--:|
@@ -1119,179 +1119,179 @@ By area: `docs` 9 lines / 10 occ.; `examples/bun-jobs` 7 lines / 8 occ.; `exampl
 | `examples/bun-jobs-ui/06-browser/helpers/remote-process.ts` | 1 | 1 |
 | `examples/bun-jobs-ui/06-browser/live-events.ts` | 2 | 2 |
 | `examples/bun-jobs-ui/06-browser/workers.ts` | 2 | 2 |
-| `examples/bun-jobs/10-options/remote-control.ts` | 5 | 5 |
-| `examples/bun-jobs/10-options/run-logs-and-clears.ts` | 1 | 1 |
-| `examples/bun-jobs/README.md` | 1 | 2 |
+| `examples/jobs/10-options/remote-control.ts` | 5 | 5 |
+| `examples/jobs/10-options/run-logs-and-clears.ts` | 1 | 1 |
+| `examples/jobs/README.md` | 1 | 2 |
 | `packages/bun-jobs-ui/app/screens/runners/actions/explain.ts` | 1 | 1 |
-| `packages/bun-jobs/README.md` | 16 | 17 |
-| `packages/bun-jobs/__tests__/api/api-clear.test.ts` | 1 | 1 |
-| `packages/bun-jobs/__tests__/api/api-sources.test.ts` | 2 | 2 |
-| `packages/bun-jobs/__tests__/api/api-workers.test.ts` | 1 | 1 |
-| `packages/bun-jobs/__tests__/clear-actions.test.ts` | 1 | 1 |
-| `packages/bun-jobs/__tests__/followups-remote-u4.test.ts` | 6 | 6 |
-| `packages/bun-jobs/__tests__/runner-force.test.ts` | 1 | 1 |
-| `packages/bun-jobs/__tests__/runner-remote.test.ts` | 2 | 2 |
-| `packages/bun-jobs/__tests__/runner-remote.type-test.ts` | 13 | 13 |
-| `packages/bun-jobs/__tests__/worker-control.test.ts` | 10 | 10 |
-| `packages/bun-jobs/__tests__/worker-first-state.test.ts` | 2 | 2 |
-| `packages/bun-jobs/consumer-check.json` | 1 | 1 |
-| `packages/bun-jobs/lib/BunJobs.ts` | 3 | 3 |
-| `packages/bun-jobs/lib/api/config.ts` | 2 | 2 |
-| `packages/bun-jobs/lib/api/errors.ts` | 1 | 1 |
-| `packages/bun-jobs/lib/api/index.ts` | 1 | 1 |
-| `packages/bun-jobs/lib/api/routes/workers.ts` | 13 | 16 |
-| `packages/bun-jobs/lib/api/serialize.ts` | 5 | 5 |
-| `packages/bun-jobs/lib/api/sources.ts` | 7 | 8 |
-| `packages/bun-jobs/lib/index.ts` | 8 | 8 |
-| `packages/bun-jobs/lib/queue/RemoteWorker.ts` | 12 | 12 |
-| `packages/bun-jobs/lib/queue/index.ts` | 4 | 4 |
-| `packages/bun-jobs/lib/runner/BunRunner.ts` | 3 | 3 |
-| `packages/bun-jobs/lib/runner/BunRunnerManager.ts` | 4 | 5 |
-| `packages/bun-jobs/lib/runner/RemoteRunner.ts` | 18 | 18 |
-| `packages/bun-jobs/lib/runner/clearHistory.ts` | 2 | 2 |
-| `packages/bun-jobs/lib/runner/config.ts` | 1 | 1 |
-| `packages/bun-jobs/lib/runner/index.ts` | 3 | 5 |
-| `packages/bun-jobs/lib/runner/types.ts` | 8 | 8 |
-| `packages/bun-jobs/lib/shared/errors.ts` | 1 | 1 |
-| `packages/bun-jobs/lib/shared/events.ts` | 1 | 1 |
+| `packages/jobs/README.md` | 16 | 17 |
+| `packages/jobs/__tests__/api/api-clear.test.ts` | 1 | 1 |
+| `packages/jobs/__tests__/api/api-sources.test.ts` | 2 | 2 |
+| `packages/jobs/__tests__/api/api-workers.test.ts` | 1 | 1 |
+| `packages/jobs/__tests__/clear-actions.test.ts` | 1 | 1 |
+| `packages/jobs/__tests__/followups-remote-u4.test.ts` | 6 | 6 |
+| `packages/jobs/__tests__/runner-force.test.ts` | 1 | 1 |
+| `packages/jobs/__tests__/runner-remote.test.ts` | 2 | 2 |
+| `packages/jobs/__tests__/runner-remote.type-test.ts` | 13 | 13 |
+| `packages/jobs/__tests__/worker-control.test.ts` | 10 | 10 |
+| `packages/jobs/__tests__/worker-first-state.test.ts` | 2 | 2 |
+| `packages/jobs/consumer-check.json` | 1 | 1 |
+| `packages/jobs/lib/BunJobs.ts` | 3 | 3 |
+| `packages/jobs/lib/api/config.ts` | 2 | 2 |
+| `packages/jobs/lib/api/errors.ts` | 1 | 1 |
+| `packages/jobs/lib/api/index.ts` | 1 | 1 |
+| `packages/jobs/lib/api/routes/workers.ts` | 13 | 16 |
+| `packages/jobs/lib/api/serialize.ts` | 5 | 5 |
+| `packages/jobs/lib/api/sources.ts` | 7 | 8 |
+| `packages/jobs/lib/index.ts` | 8 | 8 |
+| `packages/jobs/lib/queue/RemoteWorker.ts` | 12 | 12 |
+| `packages/jobs/lib/queue/index.ts` | 4 | 4 |
+| `packages/jobs/lib/runner/BunRunner.ts` | 3 | 3 |
+| `packages/jobs/lib/runner/BunRunnerManager.ts` | 4 | 5 |
+| `packages/jobs/lib/runner/RemoteRunner.ts` | 18 | 18 |
+| `packages/jobs/lib/runner/clearHistory.ts` | 2 | 2 |
+| `packages/jobs/lib/runner/config.ts` | 1 | 1 |
+| `packages/jobs/lib/runner/index.ts` | 3 | 5 |
+| `packages/jobs/lib/runner/types.ts` | 8 | 8 |
+| `packages/jobs/lib/shared/errors.ts` | 1 | 1 |
+| `packages/jobs/lib/shared/events.ts` | 1 | 1 |
 
 #### C2 accessor — 39 files, 132 lines, 132 occurrences
 
-By area: `examples/bun-jobs` 31 lines / 31 occ.; `examples/bun-jobs-ui` 4 lines / 4 occ.; `packages/bun-jobs` 95 lines / 95 occ.; `packages/bun-jobs-ui` 2 lines / 2 occ.
+By area: `examples/jobs` 31 lines / 31 occ.; `examples/bun-jobs-ui` 4 lines / 4 occ.; `packages/jobs` 95 lines / 95 occ.; `packages/bun-jobs-ui` 2 lines / 2 occ.
 
 | File | Lines | Occ. |
 |---|--:|--:|
 | `examples/bun-jobs-ui/06-browser/live-events.ts` | 2 | 2 |
 | `examples/bun-jobs-ui/06-browser/workers.ts` | 2 | 2 |
-| `examples/bun-jobs/07-runner/remote-control.ts` | 6 | 6 |
-| `examples/bun-jobs/10-options/errors.ts` | 2 | 2 |
-| `examples/bun-jobs/10-options/notifier.ts` | 1 | 1 |
-| `examples/bun-jobs/10-options/remote-control.ts` | 7 | 7 |
-| `examples/bun-jobs/10-options/run-logs-and-clears.ts` | 2 | 2 |
-| `examples/bun-jobs/10-options/runner-options.ts` | 10 | 10 |
-| `examples/bun-jobs/11-management-api/live-events-delivery.ts` | 1 | 1 |
-| `examples/bun-jobs/README.md` | 2 | 2 |
+| `examples/jobs/07-runner/remote-control.ts` | 6 | 6 |
+| `examples/jobs/10-options/errors.ts` | 2 | 2 |
+| `examples/jobs/10-options/notifier.ts` | 1 | 1 |
+| `examples/jobs/10-options/remote-control.ts` | 7 | 7 |
+| `examples/jobs/10-options/run-logs-and-clears.ts` | 2 | 2 |
+| `examples/jobs/10-options/runner-options.ts` | 10 | 10 |
+| `examples/jobs/11-management-api/live-events-delivery.ts` | 1 | 1 |
+| `examples/jobs/README.md` | 2 | 2 |
 | `packages/bun-jobs-ui/__tests__/app/pkg/worker-actions.integration.test.ts` | 1 | 1 |
 | `packages/bun-jobs-ui/__tests__/app/pkg/worker-transitions.integration.test.ts` | 1 | 1 |
-| `packages/bun-jobs/README.md` | 15 | 15 |
-| `packages/bun-jobs/__tests__/api/api-clear.test.ts` | 1 | 1 |
-| `packages/bun-jobs/__tests__/api/api-runners.test.ts` | 3 | 3 |
-| `packages/bun-jobs/__tests__/clear-actions.test.ts` | 5 | 5 |
-| `packages/bun-jobs/__tests__/fix-core-keystop.test.ts` | 2 | 2 |
-| `packages/bun-jobs/__tests__/fix-runner-b17.test.ts` | 1 | 1 |
-| `packages/bun-jobs/__tests__/fixtures/processes/runner-owner.ts` | 1 | 1 |
-| `packages/bun-jobs/__tests__/followups-remote-u4.test.ts` | 1 | 1 |
-| `packages/bun-jobs/__tests__/runner-config-crossprocess.test.ts` | 2 | 2 |
-| `packages/bun-jobs/__tests__/runner-config-error-keys.test.ts` | 1 | 1 |
-| `packages/bun-jobs/__tests__/runner-config.test.ts` | 21 | 21 |
-| `packages/bun-jobs/__tests__/runner-force.test.ts` | 1 | 1 |
-| `packages/bun-jobs/__tests__/runner-pause-gate.test.ts` | 1 | 1 |
-| `packages/bun-jobs/__tests__/runner-remote-crossprocess.test.ts` | 2 | 2 |
-| `packages/bun-jobs/__tests__/runner-remote.test.ts` | 21 | 21 |
-| `packages/bun-jobs/__tests__/runner-remote.type-test.ts` | 2 | 2 |
-| `packages/bun-jobs/__tests__/runner.test.ts` | 1 | 1 |
-| `packages/bun-jobs/__tests__/worker-control.test.ts` | 1 | 1 |
-| `packages/bun-jobs/lib/BunJobs.ts` | 1 | 1 |
-| `packages/bun-jobs/lib/api/routes/workers.ts` | 1 | 1 |
-| `packages/bun-jobs/lib/index.ts` | 1 | 1 |
-| `packages/bun-jobs/lib/queue/RemoteWorker.ts` | 2 | 2 |
-| `packages/bun-jobs/lib/runner/BunRunnerManager.ts` | 3 | 3 |
-| `packages/bun-jobs/lib/runner/RemoteRunner.ts` | 2 | 2 |
-| `packages/bun-jobs/lib/runner/types.ts` | 1 | 1 |
-| `packages/bun-jobs/lib/shared/errors.ts` | 1 | 1 |
-| `packages/bun-jobs/lib/shared/events.ts` | 1 | 1 |
+| `packages/jobs/README.md` | 15 | 15 |
+| `packages/jobs/__tests__/api/api-clear.test.ts` | 1 | 1 |
+| `packages/jobs/__tests__/api/api-runners.test.ts` | 3 | 3 |
+| `packages/jobs/__tests__/clear-actions.test.ts` | 5 | 5 |
+| `packages/jobs/__tests__/fix-core-keystop.test.ts` | 2 | 2 |
+| `packages/jobs/__tests__/fix-runner-b17.test.ts` | 1 | 1 |
+| `packages/jobs/__tests__/fixtures/processes/runner-owner.ts` | 1 | 1 |
+| `packages/jobs/__tests__/followups-remote-u4.test.ts` | 1 | 1 |
+| `packages/jobs/__tests__/runner-config-crossprocess.test.ts` | 2 | 2 |
+| `packages/jobs/__tests__/runner-config-error-keys.test.ts` | 1 | 1 |
+| `packages/jobs/__tests__/runner-config.test.ts` | 21 | 21 |
+| `packages/jobs/__tests__/runner-force.test.ts` | 1 | 1 |
+| `packages/jobs/__tests__/runner-pause-gate.test.ts` | 1 | 1 |
+| `packages/jobs/__tests__/runner-remote-crossprocess.test.ts` | 2 | 2 |
+| `packages/jobs/__tests__/runner-remote.test.ts` | 21 | 21 |
+| `packages/jobs/__tests__/runner-remote.type-test.ts` | 2 | 2 |
+| `packages/jobs/__tests__/runner.test.ts` | 1 | 1 |
+| `packages/jobs/__tests__/worker-control.test.ts` | 1 | 1 |
+| `packages/jobs/lib/BunJobs.ts` | 1 | 1 |
+| `packages/jobs/lib/api/routes/workers.ts` | 1 | 1 |
+| `packages/jobs/lib/index.ts` | 1 | 1 |
+| `packages/jobs/lib/queue/RemoteWorker.ts` | 2 | 2 |
+| `packages/jobs/lib/runner/BunRunnerManager.ts` | 3 | 3 |
+| `packages/jobs/lib/runner/RemoteRunner.ts` | 2 | 2 |
+| `packages/jobs/lib/runner/types.ts` | 1 | 1 |
+| `packages/jobs/lib/shared/errors.ts` | 1 | 1 |
+| `packages/jobs/lib/shared/events.ts` | 1 | 1 |
 
 #### C3 log name — 2 files, 2 lines, 2 occurrences
 
-By area: `packages/bun-jobs` 2 lines / 2 occ.
+By area: `packages/jobs` 2 lines / 2 occ.
 
 | File | Lines | Occ. |
 |---|--:|--:|
-| `packages/bun-jobs/lib/queue/RemoteWorker.ts` | 1 | 1 |
-| `packages/bun-jobs/lib/runner/RemoteRunner.ts` | 1 | 1 |
+| `packages/jobs/lib/queue/RemoteWorker.ts` | 1 | 1 |
+| `packages/jobs/lib/runner/RemoteRunner.ts` | 1 | 1 |
 
 #### O1 remoteControl — 43 files, 111 lines, 123 occurrences
 
-By area: `examples/bun-jobs` 13 lines / 14 occ.; `packages/bun-jobs` 93 lines / 104 occ.; `packages/bun-jobs-ui` 3 lines / 3 occ.; `playground` 2 lines / 2 occ.
+By area: `examples/jobs` 13 lines / 14 occ.; `packages/jobs` 93 lines / 104 occ.; `packages/bun-jobs-ui` 3 lines / 3 occ.; `playground` 2 lines / 2 occ.
 
 | File | Lines | Occ. |
 |---|--:|--:|
-| `examples/bun-jobs/07-runner/helpers/runner-owner.ts` | 1 | 1 |
-| `examples/bun-jobs/07-runner/remote-control.ts` | 1 | 1 |
-| `examples/bun-jobs/10-options/notifier.ts` | 1 | 1 |
-| `examples/bun-jobs/10-options/remote-control.ts` | 5 | 5 |
-| `examples/bun-jobs/10-options/runner-options.ts` | 3 | 4 |
-| `examples/bun-jobs/11-management-api/helpers/discovered-queue.ts` | 1 | 1 |
-| `examples/bun-jobs/README.md` | 1 | 1 |
+| `examples/jobs/07-runner/helpers/runner-owner.ts` | 1 | 1 |
+| `examples/jobs/07-runner/remote-control.ts` | 1 | 1 |
+| `examples/jobs/10-options/notifier.ts` | 1 | 1 |
+| `examples/jobs/10-options/remote-control.ts` | 5 | 5 |
+| `examples/jobs/10-options/runner-options.ts` | 3 | 4 |
+| `examples/jobs/11-management-api/helpers/discovered-queue.ts` | 1 | 1 |
+| `examples/jobs/README.md` | 1 | 1 |
 | `packages/bun-jobs-ui/__tests__/app/pkg/runner-config.integration.test.ts` | 1 | 1 |
 | `packages/bun-jobs-ui/__tests__/app/pkg/worker-first-start.integration.test.ts` | 2 | 2 |
-| `packages/bun-jobs/README.md` | 17 | 21 |
-| `packages/bun-jobs/__tests__/api/api-runners.test.ts` | 2 | 2 |
-| `packages/bun-jobs/__tests__/api/api-workers.test.ts` | 1 | 1 |
-| `packages/bun-jobs/__tests__/fix-core-control.test.ts` | 1 | 1 |
-| `packages/bun-jobs/__tests__/fix-core-idle-stop.test.ts` | 1 | 1 |
-| `packages/bun-jobs/__tests__/fix-core-keystop.test.ts` | 2 | 2 |
-| `packages/bun-jobs/__tests__/fixtures/processes/runner-owner.ts` | 1 | 2 |
-| `packages/bun-jobs/__tests__/followups-remote-u4.test.ts` | 2 | 2 |
-| `packages/bun-jobs/__tests__/notifier.test.ts` | 1 | 1 |
-| `packages/bun-jobs/__tests__/runner-config-crossprocess.test.ts` | 1 | 1 |
-| `packages/bun-jobs/__tests__/runner-config.test.ts` | 17 | 18 |
-| `packages/bun-jobs/__tests__/runner-pause-gate.test.ts` | 2 | 2 |
-| `packages/bun-jobs/__tests__/runner-remote-crossprocess.test.ts` | 3 | 3 |
-| `packages/bun-jobs/__tests__/runner-remote.test.ts` | 7 | 7 |
-| `packages/bun-jobs/__tests__/worker-control.test.ts` | 5 | 5 |
-| `packages/bun-jobs/__tests__/worker-first-state.test.ts` | 1 | 1 |
-| `packages/bun-jobs/lib/BunJobs.ts` | 2 | 2 |
-| `packages/bun-jobs/lib/api/contract/types.ts` | 2 | 2 |
-| `packages/bun-jobs/lib/api/routes/runners.ts` | 1 | 1 |
-| `packages/bun-jobs/lib/api/routes/support.ts` | 1 | 2 |
-| `packages/bun-jobs/lib/api/routes/workers.ts` | 1 | 1 |
-| `packages/bun-jobs/lib/api/schemas/workers.ts` | 1 | 1 |
-| `packages/bun-jobs/lib/drivers/driver.ts` | 1 | 1 |
-| `packages/bun-jobs/lib/index.ts` | 1 | 1 |
-| `packages/bun-jobs/lib/queue/BunQueueWorker.ts` | 1 | 1 |
-| `packages/bun-jobs/lib/queue/index.ts` | 1 | 1 |
-| `packages/bun-jobs/lib/queue/types.ts` | 2 | 3 |
-| `packages/bun-jobs/lib/runner/BunRunner.ts` | 3 | 3 |
-| `packages/bun-jobs/lib/runner/RemoteRunner.ts` | 2 | 2 |
-| `packages/bun-jobs/lib/runner/options.ts` | 6 | 9 |
-| `packages/bun-jobs/lib/runner/types.ts` | 3 | 3 |
-| `packages/bun-jobs/lib/shared/events.ts` | 1 | 1 |
+| `packages/jobs/README.md` | 17 | 21 |
+| `packages/jobs/__tests__/api/api-runners.test.ts` | 2 | 2 |
+| `packages/jobs/__tests__/api/api-workers.test.ts` | 1 | 1 |
+| `packages/jobs/__tests__/fix-core-control.test.ts` | 1 | 1 |
+| `packages/jobs/__tests__/fix-core-idle-stop.test.ts` | 1 | 1 |
+| `packages/jobs/__tests__/fix-core-keystop.test.ts` | 2 | 2 |
+| `packages/jobs/__tests__/fixtures/processes/runner-owner.ts` | 1 | 2 |
+| `packages/jobs/__tests__/followups-remote-u4.test.ts` | 2 | 2 |
+| `packages/jobs/__tests__/notifier.test.ts` | 1 | 1 |
+| `packages/jobs/__tests__/runner-config-crossprocess.test.ts` | 1 | 1 |
+| `packages/jobs/__tests__/runner-config.test.ts` | 17 | 18 |
+| `packages/jobs/__tests__/runner-pause-gate.test.ts` | 2 | 2 |
+| `packages/jobs/__tests__/runner-remote-crossprocess.test.ts` | 3 | 3 |
+| `packages/jobs/__tests__/runner-remote.test.ts` | 7 | 7 |
+| `packages/jobs/__tests__/worker-control.test.ts` | 5 | 5 |
+| `packages/jobs/__tests__/worker-first-state.test.ts` | 1 | 1 |
+| `packages/jobs/lib/BunJobs.ts` | 2 | 2 |
+| `packages/jobs/lib/api/contract/types.ts` | 2 | 2 |
+| `packages/jobs/lib/api/routes/runners.ts` | 1 | 1 |
+| `packages/jobs/lib/api/routes/support.ts` | 1 | 2 |
+| `packages/jobs/lib/api/routes/workers.ts` | 1 | 1 |
+| `packages/jobs/lib/api/schemas/workers.ts` | 1 | 1 |
+| `packages/jobs/lib/drivers/driver.ts` | 1 | 1 |
+| `packages/jobs/lib/index.ts` | 1 | 1 |
+| `packages/jobs/lib/queue/BunQueueWorker.ts` | 1 | 1 |
+| `packages/jobs/lib/queue/index.ts` | 1 | 1 |
+| `packages/jobs/lib/queue/types.ts` | 2 | 3 |
+| `packages/jobs/lib/runner/BunRunner.ts` | 3 | 3 |
+| `packages/jobs/lib/runner/RemoteRunner.ts` | 2 | 2 |
+| `packages/jobs/lib/runner/options.ts` | 6 | 9 |
+| `packages/jobs/lib/runner/types.ts` | 3 | 3 |
+| `packages/jobs/lib/shared/events.ts` | 1 | 1 |
 | `playground/README.md` | 1 | 1 |
 | `playground/scheduling.ts` | 1 | 1 |
 
 #### O2 remoteConfig — 22 files, 54 lines, 56 occurrences
 
-By area: `examples/bun-jobs` 2 lines / 2 occ.; `examples/bun-jobs-ui` 7 lines / 7 occ.; `packages/bun-jobs` 38 lines / 40 occ.; `packages/bun-jobs-ui` 7 lines / 7 occ.
+By area: `examples/jobs` 2 lines / 2 occ.; `examples/bun-jobs-ui` 7 lines / 7 occ.; `packages/jobs` 38 lines / 40 occ.; `packages/bun-jobs-ui` 7 lines / 7 occ.
 
 | File | Lines | Occ. |
 |---|--:|--:|
 | `examples/bun-jobs-ui/06-browser/runner-and-job-tools.ts` | 7 | 7 |
-| `examples/bun-jobs/10-options/remote-control.ts` | 2 | 2 |
+| `examples/jobs/10-options/remote-control.ts` | 2 | 2 |
 | `packages/bun-jobs-ui/__tests__/app/pkg/runner-config.integration.test.ts` | 3 | 3 |
 | `packages/bun-jobs-ui/__tests__/app/runners/actions/config.test.tsx` | 2 | 2 |
 | `packages/bun-jobs-ui/app/screens/runners/actions/ConfigEditorDialog.tsx` | 1 | 1 |
 | `packages/bun-jobs-ui/app/screens/runners/actions/explain.ts` | 1 | 1 |
-| `packages/bun-jobs/README.md` | 6 | 6 |
-| `packages/bun-jobs/__tests__/api/api-runner-config.test.ts` | 1 | 1 |
-| `packages/bun-jobs/__tests__/fix-runner-b17.test.ts` | 3 | 3 |
-| `packages/bun-jobs/__tests__/fixtures/processes/runner-owner.ts` | 1 | 1 |
-| `packages/bun-jobs/__tests__/runner-config-error-keys.test.ts` | 1 | 1 |
-| `packages/bun-jobs/__tests__/runner-config.test.ts` | 4 | 4 |
-| `packages/bun-jobs/__tests__/runner-config.type-test.ts` | 2 | 2 |
-| `packages/bun-jobs/lib/api/contract/types.ts` | 1 | 1 |
-| `packages/bun-jobs/lib/api/schemas/runners.ts` | 1 | 1 |
-| `packages/bun-jobs/lib/index.ts` | 1 | 1 |
-| `packages/bun-jobs/lib/runner/BunRunner.ts` | 4 | 4 |
-| `packages/bun-jobs/lib/runner/RemoteRunner.ts` | 1 | 1 |
-| `packages/bun-jobs/lib/runner/config.ts` | 1 | 1 |
-| `packages/bun-jobs/lib/runner/index.ts` | 1 | 1 |
-| `packages/bun-jobs/lib/runner/options.ts` | 5 | 5 |
-| `packages/bun-jobs/lib/runner/types.ts` | 5 | 7 |
+| `packages/jobs/README.md` | 6 | 6 |
+| `packages/jobs/__tests__/api/api-runner-config.test.ts` | 1 | 1 |
+| `packages/jobs/__tests__/fix-runner-b17.test.ts` | 3 | 3 |
+| `packages/jobs/__tests__/fixtures/processes/runner-owner.ts` | 1 | 1 |
+| `packages/jobs/__tests__/runner-config-error-keys.test.ts` | 1 | 1 |
+| `packages/jobs/__tests__/runner-config.test.ts` | 4 | 4 |
+| `packages/jobs/__tests__/runner-config.type-test.ts` | 2 | 2 |
+| `packages/jobs/lib/api/contract/types.ts` | 1 | 1 |
+| `packages/jobs/lib/api/schemas/runners.ts` | 1 | 1 |
+| `packages/jobs/lib/index.ts` | 1 | 1 |
+| `packages/jobs/lib/runner/BunRunner.ts` | 4 | 4 |
+| `packages/jobs/lib/runner/RemoteRunner.ts` | 1 | 1 |
+| `packages/jobs/lib/runner/config.ts` | 1 | 1 |
+| `packages/jobs/lib/runner/index.ts` | 1 | 1 |
+| `packages/jobs/lib/runner/options.ts` | 5 | 5 |
+| `packages/jobs/lib/runner/types.ts` | 5 | 7 |
 
 #### T3c non-local coupled — 13 files, 25 lines, 25 occurrences
 
-By area: `examples/bun-jobs-ui` 4 lines / 4 occ.; `packages/bun-jobs` 7 lines / 7 occ.; `packages/bun-jobs-ui` 14 lines / 14 occ.
+By area: `examples/bun-jobs-ui` 4 lines / 4 occ.; `packages/jobs` 7 lines / 7 occ.; `packages/bun-jobs-ui` 14 lines / 14 occ.
 
 | File | Lines | Occ. |
 |---|--:|--:|
@@ -1305,13 +1305,13 @@ By area: `examples/bun-jobs-ui` 4 lines / 4 occ.; `packages/bun-jobs` 7 lines / 
 | `packages/bun-jobs-ui/app/screens/runners/RunnerScreen.tsx` | 1 | 1 |
 | `packages/bun-jobs-ui/app/screens/runners/actions/TriggerDialog.tsx` | 1 | 1 |
 | `packages/bun-jobs-ui/app/screens/runners/actions/index.tsx` | 1 | 1 |
-| `packages/bun-jobs/lib/api/index.ts` | 1 | 1 |
-| `packages/bun-jobs/lib/api/routes/runners.ts` | 5 | 5 |
-| `packages/bun-jobs/lib/api/routes/support.ts` | 1 | 1 |
+| `packages/jobs/lib/api/index.ts` | 1 | 1 |
+| `packages/jobs/lib/api/routes/runners.ts` | 5 | 5 |
+| `packages/jobs/lib/api/routes/support.ts` | 1 | 1 |
 
 #### T3u non-local words/ids — 42 files, 120 lines, 125 occurrences
 
-By area: `examples/bun-jobs` 4 lines / 4 occ.; `examples/bun-jobs-ui` 15 lines / 17 occ.; `packages/bun-jobs` 23 lines / 23 occ.; `packages/bun-jobs-ui` 78 lines / 81 occ.
+By area: `examples/jobs` 4 lines / 4 occ.; `examples/bun-jobs-ui` 15 lines / 17 occ.; `packages/jobs` 23 lines / 23 occ.; `packages/bun-jobs-ui` 78 lines / 81 occ.
 
 | File | Lines | Occ. |
 |---|--:|--:|
@@ -1319,10 +1319,10 @@ By area: `examples/bun-jobs` 4 lines / 4 occ.; `examples/bun-jobs-ui` 15 lines /
 | `examples/bun-jobs-ui/06-browser/pause-and-retry.ts` | 1 | 1 |
 | `examples/bun-jobs-ui/06-browser/runner-and-job-tools.ts` | 4 | 5 |
 | `examples/bun-jobs-ui/README.md` | 2 | 3 |
-| `examples/bun-jobs/07-runner/remote-control.ts` | 1 | 1 |
-| `examples/bun-jobs/10-options/jobs-api-options.ts` | 1 | 1 |
-| `examples/bun-jobs/10-options/run-logs-and-clears.ts` | 1 | 1 |
-| `examples/bun-jobs/README.md` | 1 | 1 |
+| `examples/jobs/07-runner/remote-control.ts` | 1 | 1 |
+| `examples/jobs/10-options/jobs-api-options.ts` | 1 | 1 |
+| `examples/jobs/10-options/run-logs-and-clears.ts` | 1 | 1 |
+| `examples/jobs/README.md` | 1 | 1 |
 | `packages/bun-jobs-ui/README.md` | 5 | 5 |
 | `packages/bun-jobs-ui/__tests__/app/pagination.test.tsx` | 1 | 1 |
 | `packages/bun-jobs-ui/__tests__/app/pkg/clear-actions.integration.test.ts` | 12 | 13 |
@@ -1344,19 +1344,19 @@ By area: `examples/bun-jobs` 4 lines / 4 occ.; `examples/bun-jobs-ui` 15 lines /
 | `packages/bun-jobs-ui/app/screens/runners/actions/index.tsx` | 2 | 2 |
 | `packages/bun-jobs-ui/app/screens/runners/actions/triggerOutcome.tsx` | 1 | 1 |
 | `packages/bun-jobs-ui/app/screens/runners/runnerFormat.ts` | 6 | 6 |
-| `packages/bun-jobs/README.md` | 1 | 1 |
-| `packages/bun-jobs/__tests__/api/api-analytics.test.ts` | 1 | 1 |
-| `packages/bun-jobs/__tests__/api/api-runners.test.ts` | 3 | 3 |
-| `packages/bun-jobs/__tests__/api/api-sources.test.ts` | 3 | 3 |
-| `packages/bun-jobs/__tests__/followups-remote-u4.test.ts` | 1 | 1 |
-| `packages/bun-jobs/__tests__/runner-config-crossprocess.test.ts` | 2 | 2 |
-| `packages/bun-jobs/__tests__/runner-config.test.ts` | 4 | 4 |
-| `packages/bun-jobs/__tests__/runner-config.type-test.ts` | 1 | 1 |
-| `packages/bun-jobs/__tests__/runner-remote-crossprocess.test.ts` | 2 | 2 |
-| `packages/bun-jobs/lib/api/routes/analytics.ts` | 1 | 1 |
-| `packages/bun-jobs/lib/api/serialize.ts` | 1 | 1 |
-| `packages/bun-jobs/lib/index.ts` | 2 | 2 |
-| `packages/bun-jobs/lib/runner/config.ts` | 1 | 1 |
+| `packages/jobs/README.md` | 1 | 1 |
+| `packages/jobs/__tests__/api/api-analytics.test.ts` | 1 | 1 |
+| `packages/jobs/__tests__/api/api-runners.test.ts` | 3 | 3 |
+| `packages/jobs/__tests__/api/api-sources.test.ts` | 3 | 3 |
+| `packages/jobs/__tests__/followups-remote-u4.test.ts` | 1 | 1 |
+| `packages/jobs/__tests__/runner-config-crossprocess.test.ts` | 2 | 2 |
+| `packages/jobs/__tests__/runner-config.test.ts` | 4 | 4 |
+| `packages/jobs/__tests__/runner-config.type-test.ts` | 1 | 1 |
+| `packages/jobs/__tests__/runner-remote-crossprocess.test.ts` | 2 | 2 |
+| `packages/jobs/lib/api/routes/analytics.ts` | 1 | 1 |
+| `packages/jobs/lib/api/serialize.ts` | 1 | 1 |
+| `packages/jobs/lib/index.ts` | 2 | 2 |
+| `packages/jobs/lib/runner/config.ts` | 1 | 1 |
 
 #### D4 `WorkerTarget` — 4 files, 10 lines, 10 occurrences
 
@@ -1364,10 +1364,10 @@ These are the only uses in `packages/`, `examples/` and `playground/`.
 
 | File | Lines | Occ. |
 |---|--:|--:|
-| `packages/bun-jobs/README.md` | 1 | 1 |
-| `packages/bun-jobs/lib/index.ts` | 1 | 1 |
-| `packages/bun-jobs/lib/queue/RemoteWorker.ts` | 7 | 7 |
-| `packages/bun-jobs/lib/queue/index.ts` | 1 | 1 |
+| `packages/jobs/README.md` | 1 | 1 |
+| `packages/jobs/lib/index.ts` | 1 | 1 |
+| `packages/jobs/lib/queue/RemoteWorker.ts` | 7 | 7 |
+| `packages/jobs/lib/queue/index.ts` | 1 | 1 |
 
 ### Appendix B: the KEEP lines allowed in lib, app, READMEs and playground
 
@@ -1375,30 +1375,30 @@ This is the per-file count on the simulated head, after the mapping and before t
 
 | File | Lines |
 |---|--:|
-| `packages/bun-common/lib/utils/native.ts` | 1 |
-| `packages/bun-jobs/lib/api/contract/constants.ts` | 6 |
-| `packages/bun-jobs/lib/api/contract/types.ts` | 5 |
-| `packages/bun-jobs/lib/api/errors.ts` | 2 |
-| `packages/bun-jobs/lib/api/routes/runners.ts` | 2 |
-| `packages/bun-jobs/lib/api/routes/workers.ts` | 2 |
-| `packages/bun-jobs/lib/api/schemas/workers.ts` | 2 |
-| `packages/bun-jobs/lib/api/sources.ts` | 1 |
-| `packages/bun-jobs/lib/drivers/driver.ts` | 3 |
-| `packages/bun-jobs/lib/drivers/metrics.ts` | 1 |
-| `packages/bun-jobs/lib/drivers/mongo/mongo-driver.ts` | 2 |
-| `packages/bun-jobs/lib/queue/BunQueue.ts` | 4 |
-| `packages/bun-jobs/lib/queue/BunQueueWorker.ts` | 3 |
-| `packages/bun-jobs/lib/queue/jobDefaults.ts` | 1 |
-| `packages/bun-jobs/lib/queue/types.ts` | 2 |
-| `packages/bun-jobs/lib/runner/BunRunnerManager.ts` | 2 |
-| `packages/bun-jobs/lib/runner/BunRunner.ts` | 5 |
-| `packages/bun-jobs/lib/runner/config.ts` | 1 |
-| `packages/bun-jobs/lib/runner/options.ts` | 1 |
-| `packages/bun-jobs/lib/runner/RunnerController.ts` | 8 |
-| `packages/bun-jobs/lib/runner/types.ts` | 9 |
-| `packages/bun-jobs/lib/shared/events.ts` | 2 |
-| `packages/bun-jobs/lib/shared/workers.ts` | 1 |
-| `packages/bun-jobs/README.md` | 25 |
+| `packages/common/lib/utils/native.ts` | 1 |
+| `packages/jobs/lib/api/contract/constants.ts` | 6 |
+| `packages/jobs/lib/api/contract/types.ts` | 5 |
+| `packages/jobs/lib/api/errors.ts` | 2 |
+| `packages/jobs/lib/api/routes/runners.ts` | 2 |
+| `packages/jobs/lib/api/routes/workers.ts` | 2 |
+| `packages/jobs/lib/api/schemas/workers.ts` | 2 |
+| `packages/jobs/lib/api/sources.ts` | 1 |
+| `packages/jobs/lib/drivers/driver.ts` | 3 |
+| `packages/jobs/lib/drivers/metrics.ts` | 1 |
+| `packages/jobs/lib/drivers/mongo/mongo-driver.ts` | 2 |
+| `packages/jobs/lib/queue/BunQueue.ts` | 4 |
+| `packages/jobs/lib/queue/BunQueueWorker.ts` | 3 |
+| `packages/jobs/lib/queue/jobDefaults.ts` | 1 |
+| `packages/jobs/lib/queue/types.ts` | 2 |
+| `packages/jobs/lib/runner/BunRunnerManager.ts` | 2 |
+| `packages/jobs/lib/runner/BunRunner.ts` | 5 |
+| `packages/jobs/lib/runner/config.ts` | 1 |
+| `packages/jobs/lib/runner/options.ts` | 1 |
+| `packages/jobs/lib/runner/RunnerController.ts` | 8 |
+| `packages/jobs/lib/runner/types.ts` | 9 |
+| `packages/jobs/lib/shared/events.ts` | 2 |
+| `packages/jobs/lib/shared/workers.ts` | 1 |
+| `packages/jobs/README.md` | 25 |
 | `packages/bun-jobs-ui/app/screens/docs/schema/resolve.ts` | 1 |
 | `packages/bun-jobs-ui/app/screens/queues/panels/jobDefaults/draft.ts` | 1 |
 | `packages/bun-jobs-ui/app/screens/runners/actions/config.ts` | 1 |
@@ -1415,24 +1415,24 @@ This is the per-file count on the simulated head, after the mapping and before t
 These are the 35 lines on the simulated head that are neither mapped nor KEEP. They are line numbers of the simulated head, which equal base numbers in these files. Each must be reworded: non-local sense to "registered in another process" / "non-local"; the "Remote … control/configuration:" headers to "… from another process"; the README code samples' `remote` variable to the runner's name.
 
 ```text
-packages/bun-jobs/lib/runner/config.ts:16: * Remote runner configuration: where the override lives, how a controller
-packages/bun-jobs/lib/index.ts:138: * Remote runner configuration: the execution modes, the settings an override
-packages/bun-jobs/lib/index.ts:639: * Remote worker control: what a worker can be asked to be, what may be
-packages/bun-jobs/lib/index.ts:758:// Remote runner control: a runner registered by any process sharing the
-packages/bun-jobs/lib/queue/WorkerController.ts:441:      // second path a local worker could take and a remote one could not.
-packages/bun-jobs/lib/api/serialize.ts:670: * or a remote runner alike — then applies `serialize.runner`.
-packages/bun-jobs/README.md:2939:const remote = await jobs.runners.controller("cleanup");
-packages/bun-jobs/README.md:2940:await remote.clearHistory({ staleAfter: 3 * 86_400_000 });
-packages/bun-jobs/README.md:3006:const remote = await jobs.runners.controller("report");
-packages/bun-jobs/README.md:3007:await remote.updateConfig({ executionMode: "worker" });
-packages/bun-jobs/README.md:3008:await remote.updateConfig({ concurrency: { runMode: "parallel", maxConcurrency: 3 } });
-packages/bun-jobs/README.md:3009:export const config = await remote.config(); // effective, code, overridden, seq, ...
-packages/bun-jobs/README.md:3010:await remote.resetConfig(); // back to what the code asks for
-packages/bun-jobs/README.md:4123:reads no remote runner beyond it.
-packages/bun-jobs/lib/api/contract/types.ts:2968:     * Remote worker control: the backend can both list workers and record
-packages/bun-jobs/lib/api/routes/define.ts:56:  /** Runner lookup, local or remote. */
-packages/bun-jobs/lib/api/routes/analytics.ts:702: *   and does not read a remote runner beyond it;
-packages/bun-jobs/lib/api/routes/analytics.ts:1271:      description: `\`series\` is every runner's outcomes summed — the namespace roll-up, one read, when the API reaches the namespace's runners through a manager; the l…
+packages/jobs/lib/runner/config.ts:16: * Remote runner configuration: where the override lives, how a controller
+packages/jobs/lib/index.ts:138: * Remote runner configuration: the execution modes, the settings an override
+packages/jobs/lib/index.ts:639: * Remote worker control: what a worker can be asked to be, what may be
+packages/jobs/lib/index.ts:758:// Remote runner control: a runner registered by any process sharing the
+packages/jobs/lib/queue/WorkerController.ts:441:      // second path a local worker could take and a remote one could not.
+packages/jobs/lib/api/serialize.ts:670: * or a remote runner alike — then applies `serialize.runner`.
+packages/jobs/README.md:2939:const remote = await jobs.runners.controller("cleanup");
+packages/jobs/README.md:2940:await remote.clearHistory({ staleAfter: 3 * 86_400_000 });
+packages/jobs/README.md:3006:const remote = await jobs.runners.controller("report");
+packages/jobs/README.md:3007:await remote.updateConfig({ executionMode: "worker" });
+packages/jobs/README.md:3008:await remote.updateConfig({ concurrency: { runMode: "parallel", maxConcurrency: 3 } });
+packages/jobs/README.md:3009:export const config = await remote.config(); // effective, code, overridden, seq, ...
+packages/jobs/README.md:3010:await remote.resetConfig(); // back to what the code asks for
+packages/jobs/README.md:4123:reads no remote runner beyond it.
+packages/jobs/lib/api/contract/types.ts:2968:     * Remote worker control: the backend can both list workers and record
+packages/jobs/lib/api/routes/define.ts:56:  /** Runner lookup, local or remote. */
+packages/jobs/lib/api/routes/analytics.ts:702: *   and does not read a remote runner beyond it;
+packages/jobs/lib/api/routes/analytics.ts:1271:      description: `\`series\` is every runner's outcomes summed — the namespace roll-up, one read, when the API reaches the namespace's runners through a manager; the l…
 packages/bun-jobs-ui/app/screens/runners/RunnersListScreen.tsx:34: * One row: a local runner with its name and lifecycle status, or a remote id
 packages/bun-jobs-ui/app/screens/runners/runnerFormat.ts:60:/** The badge of a remote runner that is not paused. */
 packages/bun-jobs-ui/app/screens/runners/runnerFormat.ts:140: * The header's badges: the local instance's status (or, for a remote runner,

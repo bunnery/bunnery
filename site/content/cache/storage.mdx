@@ -28,13 +28,13 @@ Start with what you already run. If your app runs on one server, SQLite needs no
 SQLite is a database in a single file, built into Bun. In a folder with bun-cache installed:
 
 ```sh title="Terminal"
-bun add @kingsleyweb/bun-cache
+bun add @bunnery/cache
 ```
 
 Create `runs.ts`. It counts how many times it has run, in the cache:
 
 ```ts title="runs.ts" from="examples/docs/cache/storage/runs.ts"
-import { createCache, sqliteDriver } from "@kingsleyweb/bun-cache";
+import { createCache, sqliteDriver } from "@bunnery/cache";
 
 const cache = createCache({
   driver: sqliteDriver({ path: "cache.db" }),
@@ -72,7 +72,7 @@ import {
   postgresDriver,
   redisDriver,
   sqliteDriver,
-} from "@kingsleyweb/bun-cache";
+} from "@bunnery/cache";
 
 const url = Bun.env.CACHE_URL ?? "";
 

@@ -16,11 +16,11 @@ If you followed step 6, you have every file this step needs: go to section 1. To
 mkdir my-app
 cd my-app
 bun init -y
-bun add @kingsleyweb/bun-security
+bun add @bunnery/security
 ```
 
 ```ts title="security.ts" from="examples/docs/security/course/simulate-an-attack/security.ts"
-import { createSecurity } from "@kingsleyweb/bun-security";
+import { createSecurity } from "@bunnery/security";
 
 // What the login form sends.
 interface Login {
@@ -85,8 +85,8 @@ export const security = createSecurity({
 ```
 
 ```ts title="app.ts" from="examples/docs/security/course/simulate-an-attack/app.ts"
-import { requestSecurity } from "@kingsleyweb/bun-security/http";
-import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { requestSecurity } from "@bunnery/security/http";
+import { withSecurity } from "@bunnery/security/serve";
 import { security } from "./security";
 
 // What the login form sends.
@@ -142,7 +142,7 @@ import {
   credentialStuffing,
   handlerTarget,
   runAttack,
-} from "@kingsleyweb/bun-security/testing";
+} from "@bunnery/security/testing";
 import { handler } from "./app";
 
 test("a list of stolen passwords is stopped", async () => {

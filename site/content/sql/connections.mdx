@@ -12,7 +12,7 @@ Your app probably uses SQLite on a laptop and Postgres or MySQL in production. W
 mkdir connect
 cd connect
 bun init -y
-bun add @kingsleyweb/bun-sql
+bun add @bunnery/sql
 ```
 
 ## 2. Connect from one setting
@@ -21,8 +21,8 @@ Create `connect.ts`:
 
 ```ts title="connect.ts" from="examples/docs/sql/connections/connect.ts"
 import process from "node:process";
-import { openSqlClient, withLockRetry } from "@kingsleyweb/bun-sql/connection";
-import { detectAdapter, dialectFor } from "@kingsleyweb/bun-sql/dialect";
+import { openSqlClient, withLockRetry } from "@bunnery/sql/connection";
+import { detectAdapter, dialectFor } from "@bunnery/sql/dialect";
 
 // One setting picks the database: a file path for SQLite, or a server's URL.
 const url = process.env.DATABASE_URL ?? "./app.sqlite";

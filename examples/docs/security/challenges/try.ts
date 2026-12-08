@@ -1,5 +1,5 @@
-import { solvePowChallenge } from "@kingsleyweb/bun-security/challenge";
-import type { PowChallengeData } from "@kingsleyweb/bun-security/challenge";
+import { solvePowChallenge } from "@bunnery/security/challenge";
+import type { PowChallengeData } from "@bunnery/security/challenge";
 
 // What the server's answers hold.
 interface Problem {

@@ -14,14 +14,14 @@ bun-sql gives you three pieces: `encodePageCursor` makes the cursor, `decodePage
 mkdir notes
 cd notes
 bun init -y
-bun add @kingsleyweb/bun-sql
+bun add @bunnery/sql
 ```
 
 Create `schema.ts`, the table from the [quick start](/sql/quick-start/):
 
 ```ts title="schema.ts" from="examples/docs/sql/cursors/schema.ts"
-import type { SqlDialect } from "@kingsleyweb/bun-sql/dialect";
-import type { SchemaDefinition } from "@kingsleyweb/bun-sql/schema";
+import type { SqlDialect } from "@bunnery/sql/dialect";
+import type { SchemaDefinition } from "@bunnery/sql/schema";
 
 // The tables, as data. The dialect fills in each database's own types.
 export function notesSchema(dialect: SqlDialect): SchemaDefinition {
@@ -49,14 +49,14 @@ export function notesSchema(dialect: SqlDialect): SchemaDefinition {
 Create `pages.ts`:
 
 ```ts title="pages.ts" from="examples/docs/sql/cursors/pages.ts"
-import { openSqlClient } from "@kingsleyweb/bun-sql/connection";
+import { openSqlClient } from "@bunnery/sql/connection";
 import {
   decodePageCursor,
   encodePageCursor,
   keysetAfter,
-} from "@kingsleyweb/bun-sql/cursor";
-import { detectAdapter, dialectFor } from "@kingsleyweb/bun-sql/dialect";
-import { createSchema } from "@kingsleyweb/bun-sql/schema";
+} from "@bunnery/sql/cursor";
+import { detectAdapter, dialectFor } from "@bunnery/sql/dialect";
+import { createSchema } from "@bunnery/sql/schema";
 import { notesSchema } from "./schema";
 
 const url = ":memory:";

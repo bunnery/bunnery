@@ -183,7 +183,7 @@ describe("the copy's path", () => {
 
 describe("rewriteManifest", () => {
   const bunNest: Manifest = {
-    name: "@kingsleyweb/bun-nest",
+    name: "@bunnery/nest",
     peerDependencies: {
       "@nestjs/common": "^11.0.0",
       "@nestjs/core": "^11.0.0",
@@ -416,14 +416,14 @@ describe("installed copies", () => {
       JSON.stringify({ name: "@nestjs/core", version: v });
     const root = tree("copies", {
       "node_modules/@nestjs/core/package.json": pkg("12.1.3"),
-      "packages/bun-nest/node_modules/@nestjs/core/package.json": pkg("11.1.6"),
+      "packages/nest/node_modules/@nestjs/core/package.json": pkg("11.1.6"),
       "node_modules/other/node_modules/@nestjs/core/package.json":
         pkg("11.1.27"),
     });
     expect(findInstalledCopies(root, "@nestjs/core")).toEqual([
       "node_modules/@nestjs/core@12.1.3",
       "node_modules/other/node_modules/@nestjs/core@11.1.27",
-      "packages/bun-nest/node_modules/@nestjs/core@11.1.6",
+      "packages/nest/node_modules/@nestjs/core@11.1.6",
     ]);
   });
 });
@@ -611,16 +611,16 @@ describe("the checks", () => {
 
   it("runs the five checks of plan §9.3, in order", () => {
     expect(plans.map((p) => [p.cwd, p.cmd.join(" ")])).toEqual([
-      ["packages/bun-nest", "bun run test"],
-      ["packages/bun-nest", "bun --check"],
-      ["examples/bun-nest", "bun run-all.ts"],
+      ["packages/nest", "bun run test"],
+      ["packages/nest", "bun --check"],
+      ["examples/nest", "bun run-all.ts"],
       [
-        "packages/bun-ui",
+        "packages/ui",
         "bun test --check ./__tests__/jobs/server/nest.nest.test.ts",
       ],
       [
         ".",
-        `bun scripts/consumer-check.ts packages/bun-nest --work /home/u/bun-node-nest-matrix/cc-12.1.3 --save ${dir}/matrix-logs/consumer-check.json`,
+        `bun scripts/consumer-check.ts packages/nest --work /home/u/bun-node-nest-matrix/cc-12.1.3 --save ${dir}/matrix-logs/consumer-check.json`,
       ],
     ]);
     expect(checkPlans(dir, ["check"], "bun").map((p) => p.name)).toEqual([

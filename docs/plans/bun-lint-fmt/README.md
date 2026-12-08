@@ -216,7 +216,7 @@ no, `eslint` stays as the plugin's peer). The config with all three applied is
   the template carries none of the repo's lint dependencies), and one per
   `examples/*`. `benchmarks/` has none and is not linted.
 - **All are `@antfu/eslint-config` 9.0.0** with the same options
-  (`packages/bun-common/eslint.config.mjs:6-20`: `lessOpinionated`, double
+  (`packages/common/eslint.config.mjs:6-20`: `lessOpinionated`, double
   quotes, semicolons, 2-space indent, `typescript`, `vue`, `jsonc`, `yaml`,
   `toml`, `test`; bun-jobs-ui swaps `vue` for `react`), six stylistic rules
   turned off (`:21-30`), four `ts/` rules off (`:31-38`), and
@@ -225,7 +225,7 @@ no, `eslint` stays as the plugin's peer). The config with all three applied is
   no `.prettierignore`** anywhere.
 - **Conventions that rest on a rule**:
   - the `^_` pattern for unused bindings
-    (`packages/bun-common/eslint.config.mjs:75-88`,
+    (`packages/common/eslint.config.mjs:75-88`,
     `unused-imports/no-unused-vars`; also documented in CLAUDE.md, "Working
     preferences"). Bun's `no-unused-vars` has the same `^_` defaults.
   - `no-console: "warn"` (`:89`), turned off for CLI entry points in
@@ -243,17 +243,17 @@ no, `eslint` stays as the plugin's peer). The config with all three applied is
   ([`evidence/inventory/eslint-directives.txt`](evidence/inventory/eslint-directives.txt)):
   `no-console` 29, `ts/…` 19, `prefer-spread` 9, `react/no-array-index-key` 7,
   `no-new` 5, `perfectionist/sort-exports` 3, and 17
-  `<!-- eslint-skip -->` in `packages/bun-jobs/docs/providers/author-guide.md`,
-  which `packages/bun-jobs/__tests__/provider/docsCheck.ts:13,76` parses.
+  `<!-- eslint-skip -->` in `packages/jobs/docs/providers/author-guide.md`,
+  which `packages/jobs/__tests__/provider/docsCheck.ts:13,76` parses.
 - **What ESLint does for Markdown**: in the 17 READMEs and guides inside the
   lint scope it runs `@eslint/markdown`'s 15 rules and lints the 165 `ts`/`js`
   code blocks; it does **not** run Prettier on Markdown
-  (`packages/bun-common/eslint.config.mjs:39-49`, scoped away because Prettier
+  (`packages/common/eslint.config.mjs:39-49`, scoped away because Prettier
   reported a syntax error on the first heading). Two READMEs are parsed by
   examples (`examples/bun-jobs-ui/04-screens/permissions.ts` reads the
   bun-jobs-ui "What each element needs" table; `scaler-recipes.ts` reads the
   bun-jobs recipes), and the provider author guide by
-  `packages/bun-jobs/__tests__/provider/docs.test.ts`.
+  `packages/jobs/__tests__/provider/docs.test.ts`.
 - **The Prettier hang**: the memory note
   `prettier-hangs-on-long-md-cells` records ESLint hanging for more than 580 s
   on one README table wording (2026-09-24). `bun fmt` formatted every README
@@ -302,13 +302,13 @@ repository does not use it. Dropping oxlint is therefore a no-op.
   - `CLAUDE.md:29, 67, 73, 318-332, 340-345, 379-381, 389, 439-448, 504-505, 728`
   - `docs/agentic-setup.md:120, 275, 502`
   - `.claude/skills/bun-node-check/SKILL.md:22, 27, 31, 40`
-  - `README.md:108`, `examples/README.md:30, 35`, `examples/bun-common/README.md:150`,
-    `examples/bun-jobs-ui/README.md:140`, `examples/bun-jobs/README.md:211`,
-    `examples/bun-nest/README.md:93`, `packages/bun-common/README.md:1962`,
-    `packages/bun-jobs/README.md:8496`, `packages/bun-nest/README.md:1457`
+  - `README.md:108`, `examples/README.md:30, 35`, `examples/common/README.md:150`,
+    `examples/bun-jobs-ui/README.md:140`, `examples/jobs/README.md:211`,
+    `examples/nest/README.md:93`, `packages/common/README.md:1962`,
+    `packages/jobs/README.md:8496`, `packages/nest/README.md:1457`
   - no package has a `lint` or `format` script; the gate is typed by hand.
 - **What else knows about ESLint**: every package `tsconfig.json` includes
-  `eslint.config.mjs` (`packages/bun-common/tsconfig.json:16`,
+  `eslint.config.mjs` (`packages/common/tsconfig.json:16`,
   `bun-jobs-ui:16`, `bun-jobs:15`, `bun-nest:13`, `scripts/tsconfig.json:13`,
   `templates/tsconfig.json:16`); `scripts/typecheck.ts:69-76` filters the
   `TS2742`/`TS2883` noise from those configs and
@@ -392,12 +392,12 @@ Full results: [`evidence/format/`](evidence/format/README.md).
   the 78 above, `scripts/nest-matrix.ts` (added since), 3 files in
   `benchmarks/` (not linted, but not in `[fmt]`'s ignore list), 3 CSS files
   in `packages/bun-jobs-ui/app/`, 3 HTML files (bun-common's playground and
-  `examples/bun-common`) and `lerna.json`. Our ESLint config never formatted
+  `examples/common`) and `lerna.json`. Our ESLint config never formatted
   the CSS and HTML; ignoring them is one `ignorePatterns` entry. The reformat
   happens once, at the flip (§7, PR E), not as a Prettier 3.9 bump first (Q7).
 - **Style options.** Our inline Prettier options are Prettier's defaults
   except `singleAttributePerLine: true`
-  (`packages/bun-common/eslint.config.mjs:56-68`). Without it in `[fmt]`, 107
+  (`packages/common/eslint.config.mjs:56-68`). Without it in `[fmt]`, 107
   more `.tsx` files change. That is the only style key we need.
 - **Idempotent** on everything in the lint scope. On 4 plan-evidence files
   neither Prettier 3.9.10 nor `bun fmt` is idempotent, identically; `docs/**`
@@ -411,7 +411,7 @@ Full results: [`evidence/format/`](evidence/format/README.md).
   `bun scripts/generate-verb-overloads.ts --check` is green; no hunk falls
   inside a `BEGIN generated typed overloads` block (2026-10-16).
 - **`bunfig.toml` is found from the working directory up, not per file.**
-  `bun lint` in `packages/bun-common` used `../../bunfig.toml`; a
+  `bun lint` in `packages/common` used `../../bunfig.toml`; a
   `bunfig.toml` inside `templates/compute-provider` won when run from there
   and was ignored when run from the root (measured). So the repository gets
   **one root `bunfig.toml`**, with per-directory differences as
@@ -544,10 +544,10 @@ no formatter).
   `--range-end`) and format on save, through VS Code's formatter API from
   `bun fmt --stdin-filepath <file>`, for the languages `bun fmt` formats
   except Markdown (Q3).
-- **All 11 directories**: `packages/bun-common`, `packages/bun-nest`,
-  `packages/bun-jobs`, `packages/bun-jobs-ui`, `scripts`, `playground`,
-  `templates/compute-provider`, `examples/bun-common`, `examples/bun-nest`,
-  `examples/bun-jobs`, `examples/bun-jobs-ui`. A test opens one file in each
+- **All 11 directories**: `packages/common`, `packages/nest`,
+  `packages/jobs`, `packages/bun-jobs-ui`, `scripts`, `playground`,
+  `templates/compute-provider`, `examples/common`, `examples/nest`,
+  `examples/jobs`, `examples/bun-jobs-ui`. A test opens one file in each
   and expects the gate's findings for it.
 - **Fail visibly** when `bun` is older than the floor or lacks `lint`
   (`Script not found "lint"` on 1.4.3): one notification, not silence.
@@ -638,9 +638,9 @@ still waits for a stable release.
 
 | Short name | Agent | Owns |
 |---|---|---|
-| Common | Bun-Node Common, Validate & Cache Agent | `packages/bun-common` |
-| Nest | Bun-Node Nest Agent | `packages/bun-nest` |
-| Jobs | Bun-Node Jobs & Telemetry Agent | `packages/bun-jobs` |
+| Common | Bun-Node Common, Validate & Cache Agent | `packages/common` |
+| Nest | Bun-Node Nest Agent | `packages/nest` |
+| Jobs | Bun-Node Jobs & Telemetry Agent | `packages/jobs` |
 | UI | Bun-Node UI, Views & Client Agent | `packages/bun-jobs-ui`, `playground/` |
 | Tooling | Bun-Node Examples & Tooling Agent | `examples/**`, `scripts/`, the `templates/` tooling; leads this plan |
 | Main | the features (main) agent | reviews every edit to `CLAUDE.md` and `docs/agentic-setup.md`, which are shared files |
@@ -696,13 +696,13 @@ A ──┬── B-common, B-nest, B-jobs, B-tooling ──┐
   spelling both accept (listing both names in one directive is the first
   thing to try) or leaves them to PR E. Without the renames 91 findings
   reappear in `bun lint` (2026-10-16, at 930dd664). develop has gained one
-  since, `packages/bun-nest/lib/BunWebSocketAdapter.ts:80`
+  since, `packages/nest/lib/BunWebSocketAdapter.ts:80`
   (`ts/no-require-imports`, from #404), so PR A recounts on its own base and
   renames whatever is there.
 - **The 3 `no-throw-literal` directives name `@typescript-eslint/only-throw-error`**
-  (`examples/bun-common/12-options/native-utilities.ts:1991`,
-  `packages/bun-common/__tests__/fetch.test.ts:777`,
-  `packages/bun-nest/__tests__/httpAdapter.test.ts:742`), the rule that
+  (`examples/common/12-options/native-utilities.ts:1991`,
+  `packages/common/__tests__/fetch.test.ts:777`,
+  `packages/nest/__tests__/httpAdapter.test.ts:742`), the rule that
   `--type-aware` runs in `no-throw-literal`'s place. Bun today lets the old
   name silence its typescript-eslint twin, where ESLint would not and would
   call the directive unused
@@ -760,11 +760,11 @@ json`.
 
 | PR | Directories | Default rules: errors / warnings (not `no-console`) | Type-aware: errors / warnings | Notable | Effort, errors and defaults |
 |---|---|---|---|---|---|
-| **B-common** (Common) | `packages/bun-common` | 6 / 3 | 35 / 306 | 5 un-awaited `expect(…).rejects`, 1 duplicate test title (`__tests__/httpAdapter.test.ts:230`), 11 `no-floating-promises` | 0.5 |
-| **B-nest** (Nest) | `packages/bun-nest` | 3 / 0 | 8 / 261 | 1 duplicate title (`__tests__/httpAdapter.test.ts:192`), 2 `n/handle-callback-err` on overload signatures (`lib/interceptors.ts:121,123`), 5 `no-misused-promises` | 0.5 |
-| **B-jobs** (Jobs) | `packages/bun-jobs` | 16 / 30 | 145 / 4,684 | 6 un-awaited `expect(…).rejects`, `#addDefined` unused (`lib/BunJobs.ts:1375`), 86 `no-floating-promises`, 32 `unbound-method`, 11 `no-disabled-tests` | 1.5 |
+| **B-common** (Common) | `packages/common` | 6 / 3 | 35 / 306 | 5 un-awaited `expect(…).rejects`, 1 duplicate test title (`__tests__/httpAdapter.test.ts:230`), 11 `no-floating-promises` | 0.5 |
+| **B-nest** (Nest) | `packages/nest` | 3 / 0 | 8 / 261 | 1 duplicate title (`__tests__/httpAdapter.test.ts:192`), 2 `n/handle-callback-err` on overload signatures (`lib/interceptors.ts:121,123`), 5 `no-misused-promises` | 0.5 |
+| **B-jobs** (Jobs) | `packages/jobs` | 16 / 30 | 145 / 4,684 | 6 un-awaited `expect(…).rejects`, `#addDefined` unused (`lib/BunJobs.ts:1375`), 86 `no-floating-promises`, 32 `unbound-method`, 11 `no-disabled-tests` | 1.5 |
 | **B-ui** (UI) | `packages/bun-jobs-ui`, `playground` | 3 / 4 | 3 / 780 | 1 un-awaited `expect(…).rejects`, `#pinged` unused (`app/live/client.ts:313`), 2 `bun:test/no-export` outside `__tests__/helpers/`; 619 `no-unnecessary-type-assertion` | 0.5 |
-| **B-tooling** (Tooling) | `scripts`, `templates/compute-provider`, `examples/*` | 2 / 3 | 61 / 1,297 | 36 `no-floating-promises` and 364 `no-unsafe-member-access` in `examples/bun-jobs` | 1 |
+| **B-tooling** (Tooling) | `scripts`, `templates/compute-provider`, `examples/*` | 2 / 3 | 61 / 1,297 | 36 `no-floating-promises` and 364 `no-unsafe-member-access` in `examples/jobs` | 1 |
 
 The full list per directory is in
 [`evidence/type-aware/`](evidence/type-aware/README.md), one file each.

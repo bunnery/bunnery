@@ -14,7 +14,7 @@ Make a project and install bun-cache:
 mkdir my-app
 cd my-app
 bun init -y
-bun add @kingsleyweb/bun-cache
+bun add @bunnery/cache
 ```
 
 So that you can run this without an account anywhere, `api.ts` stands in for the weather API:
@@ -44,7 +44,7 @@ Listening on http://localhost:3000/
 Leave it running. Create `app.ts`, which asks for the weather in four places:
 
 ```ts title="app.ts" from="examples/docs/cache/how-to/cache-an-api-response/app.ts"
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
+import { createCache, memoryDriver } from "@bunnery/cache";
 
 interface Weather {
   city: string;

@@ -20,7 +20,7 @@ You do not need it on your own computer while you write a rule. There, a mistake
 mkdir dry-run-app
 cd dry-run-app
 bun init -y
-bun add @kingsleyweb/bun-security
+bun add @bunnery/security
 ```
 
 ## 2. Ask the guard directly
@@ -28,7 +28,7 @@ bun add @kingsleyweb/bun-security
 You do not need a server to see a decision. Create `check.ts`. It asks bun-security what it makes of one request:
 
 ```ts title="check.ts" from="examples/docs/security/dry-run/check.ts"
-import { createSecurity, requestFacts } from "@kingsleyweb/bun-security";
+import { createSecurity, requestFacts } from "@bunnery/security";
 
 const security = createSecurity({
   policy: {
@@ -86,8 +86,8 @@ The action is `log`: the request goes through, and the decision is recorded. The
 On a server, you want each would-be refusal in your logs. `onDecision` sees every decision. This server puts only the block entry in dry run, with `mode` on the entry, and logs what it would have done:
 
 ```ts title="server.ts" from="examples/docs/security/dry-run/server.ts"
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { createSecurity } from "@bunnery/security";
+import { withSecurity } from "@bunnery/security/serve";
 
 const security = createSecurity({
   policy: {

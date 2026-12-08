@@ -20,7 +20,7 @@ the shape:
    (CLAUDE.md: an option every UI shares lives in the kit).
 
 Written against `develop` at `22b6bad6`. `file:line` references are relative
-to `packages/bun-ui/`.
+to `packages/ui/`.
 
 ---
 
@@ -63,7 +63,7 @@ to `packages/bun-ui/`.
 One function per UI, from a new browser entry per UI, plus the sections:
 
 ```ts
-import { mountJobsUi, JOBS_SECTIONS } from "@kingsleyweb/bun-ui/jobs/mount";
+import { mountJobsUi, JOBS_SECTIONS } from "@bunnery/ui/jobs/mount";
 
 const ui = mountJobsUi(document.getElementById("jobs")!, {
   apiBase: "/admin/jobs-api",     // or the full config a shell would inject (`ui.config`)
@@ -114,11 +114,11 @@ ui.unmount();
   `scripts/build.ts` into `dist/<ui>/mount/` (an ES module and its CSS), and by
   the in-memory build (`lib/kit/assets.ts`) on request when `dist/` is absent.
 - **Two ways to load it**, both covered:
-  1. **A bundling host** imports `@kingsleyweb/bun-ui/jobs/mount`
+  1. **A bundling host** imports `@bunnery/ui/jobs/mount`
      (`exports["./jobs/mount"]`: `types` → `dts/` of a small typed facade in
      `lib/jobs/mount.ts`, `default` → `dist/jobs/mount/index.js`, the
      prebuilt module, so a host needs no TSX toolchain) and its stylesheet
-     `@kingsleyweb/bun-ui/jobs/mount.css`.
+     `@bunnery/ui/jobs/mount.css`.
   2. **A non-bundling host** loads the module from the UI's router:
      `jobsUi()` serves `/mount.js` and `/mount.css` under its `basePath`
      (hashed, SRI, `Cache-Control: immutable`), and a `jobsUiMountTags()`

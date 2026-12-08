@@ -44,7 +44,7 @@ reasons; this table is what holds now, and §9.3/§9.4 are revised to match.
 | `@Invalidates` (§4.3, N-D8, PR-N4) | **merged** (2026-11-03, #643, branch `feat/bun-nest-typed-client`): `Invalidates` (`bun-nest/lib/invalidates.ts`), an interceptor publishing with bun-common's `publishTags()` when the handler's observable completes, in `@CacheTags`' vocabulary (templates filled from the params with `fillTagTemplates`, or one function of the `ExecutionContext`; none: `@Describe`'s); templates are the route's documented `cache.invalidates`. bun-common's live route source leaves a route marked `"bun:invalidates"` to it (`bun-common/lib/live/server.ts`), so a success publishes once. **No `LiveModule`** (withdrawn in §9.5): the app mounts `liveInvalidation(adapter.getInstance(), …)` with `app.use()`. Tested end to end with bun-client's `live()` (`bun-nest/__tests__/invalidates.nest.test.ts`) |
 | `ProblemDetailsFilter` | **dropped**: V6's `ValidationExceptionFilter` answers validation failures; other problems are the app's |
 | `validateTarget` in bun-common (§8) | **superseded** by `validateStandard` in the contract core (`bun-common/lib/contract/index.ts:27`) |
-| `@kingsleyweb/bun-nest/typed` (§8, N-D10) | **withdrawn** (TC §14 Q21, approved 2026-11-02): `Describe`, `DevTypesModule` and `Invalidates` ship from bun-nest's root |
+| `@bunnery/nest/typed` (§8, N-D10) | **withdrawn** (TC §14 Q21, approved 2026-11-02): `Describe`, `DevTypesModule` and `Invalidates` ship from bun-nest's root |
 
 Markings as in TC: **[S]** source, **[M]** measured, **[V]** third party at a
 pinned version, **[I]** inference, **[U]** unverified, **[D]** decision.
@@ -88,7 +88,7 @@ client type-checked against it [M, `nest/results.txt`].
 | N-D7 | **A Standard Schema pipe is offered, secondary to `@Validate`**: `new StandardSchemaPipe(schema)` per parameter, its schema discovered from route-argument metadata. | The coordinator asked for pipes; AD explains why the interceptor is the primary tool (a pipe cannot replace `req.query` in place or see the response, AD §3.8). The pipe covers the per-parameter style Nest users know. §4.1 |
 | N-D8 | **`@Invalidates(...tags)` is an interceptor publishing cache tags to TC's live channel after a successful handler**, defaulting to the route's `@Describe({ cache: { invalidates } })`. | TC D15: live queries push invalidations. §4.3 |
 | N-D9 | **Typed gateways**: `@ValidateMessage(schema, { ack })` on a `@SubscribeMessage` handler and `@Emits({ event: schema })` on the gateway class; the explorer reads `MESSAGE_METADATA` and `GATEWAY_OPTIONS` into the model's `channels`. | bun-nest's `BunWebSocketAdapter` dispatches by event name and already types emits with `WsEventMap` (`bun-nest/lib/BunWebSocketAdapter.ts:54-65`) [S]; nothing validates or describes the payloads. Later, with TC PR-M4 and AD (e). §7 |
-| N-D10 | **Everything ships on one new subpath, `@kingsleyweb/bun-nest/typed`**, except `@Validate`, which AD puts in bun-nest's root decorators. | No new optional peer is introduced (bun-common is already a dependency; swagger is read structurally), so one subpath suffices. §8 |
+| N-D10 | **Everything ships on one new subpath, `@bunnery/nest/typed`**, except `@Validate`, which AD puts in bun-nest's root decorators. | No new optional peer is introduced (bun-common is already a dependency; swagger is read structurally), so one subpath suffices. §8 |
 
 **Cost: ~13 d** (§9.4), after AD (g) and TC PR-M1.
 
@@ -415,7 +415,7 @@ export class ChatGateway {
 
 ## 8. Packaging
 
-- **`@kingsleyweb/bun-nest/typed`** (new subpath): `Describe`,
+- **`@bunnery/nest/typed`** (new subpath): `Describe`,
   `StandardSchemaPipe`, `DevTypesModule`, `DevTypesGuard`, `Invalidates`,
   `LiveModule`, `ProblemDetailsFilter`, and later `ValidateMessage`, `Emits`,
   `TypedSocket`. Its `consumer-check.json` entry lists no `peers`: it needs
@@ -489,7 +489,7 @@ Revised 2026-11-02 (was ~13 d):
 | ~~PR-N5 typed gateways~~ | **built** (V9); the client codec is TC PR-W3 | — | — |
 | | **Total** | | **~4 d** |
 
-Examples: `examples/bun-nest/09-typed-client/` (a controller app, its
+Examples: `examples/nest/09-typed-client/` (a controller app, its
 generated client, the dev sync, a gateway through the `"bun-nest"` codec),
 reported to the examples with each PR.
 

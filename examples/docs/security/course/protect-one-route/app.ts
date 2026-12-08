@@ -1,4 +1,4 @@
-import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { withSecurity } from "@bunnery/security/serve";
 import { security } from "./security";
 
 // What the login form sends.

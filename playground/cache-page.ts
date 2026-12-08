@@ -27,8 +27,8 @@ pre{margin:4px 0;white-space:pre-wrap;word-break:break-word}.grid{display:grid;g
 .ok{color:var(--hit)}.bad{color:var(--unc)}
 </style></head><body>
 <h1>Playground cache</h1>
-<p><code>@kingsleyweb/bun-cache</code> on the playground's adapter: routes behind
-<code>cacheResponse()</code> (<code>@kingsleyweb/bun-cache/http</code>), one cache you can move between drivers,
+<p><code>@bunnery/cache</code> on the playground's adapter: routes behind
+<code>cacheResponse()</code> (<code>@bunnery/cache/http</code>), one cache you can move between drivers,
 compression algorithms and an L1 tier, and its live <code>stats()</code>. Each route takes about 120 ms to build,
 so a <span class="MISS">MISS</span> and a <span class="HIT">HIT</span> differ in time too. JSON: <a href="${base}/state">${base}/state</a>.</p>
 

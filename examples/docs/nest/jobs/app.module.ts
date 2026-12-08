@@ -1,4 +1,4 @@
-import { BunJobsModule } from "@kingsleyweb/bun-nest/jobs";
+import { BunJobsModule } from "@bunnery/nest/jobs";
 import { Module } from "@nestjs/common";
 import { EmailsService } from "./emails.service";
 import { SignupsController } from "./signups.controller";

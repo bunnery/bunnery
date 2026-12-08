@@ -12,7 +12,7 @@ A **webhook** is a request another service sends your server when something happ
 mkdir webhook-app
 cd webhook-app
 bun init -y
-bun add @kingsleyweb/bun-security
+bun add @bunnery/security
 ```
 
 ## 2. Write the server
@@ -20,8 +20,8 @@ bun add @kingsleyweb/bun-security
 Create `server.ts`. `198.51.100.0/24` stands for your provider's addresses: a range of 256 addresses that starts at `198.51.100.0`. Your provider lists its own in its documentation.
 
 ```ts title="server.ts" from="examples/docs/security/how-to/protect-a-webhook/server.ts"
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { createSecurity } from "@bunnery/security";
+import { withSecurity } from "@bunnery/security/serve";
 
 // The addresses your provider sends its webhooks from.
 const senders = ["198.51.100.0/24"];

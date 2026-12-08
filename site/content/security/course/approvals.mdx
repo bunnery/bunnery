@@ -16,19 +16,19 @@ If you followed step 8, you have every file this step needs: go to section 1. To
 mkdir my-app
 cd my-app
 bun init -y
-bun add @kingsleyweb/bun-security @kingsleyweb/bun-ui
+bun add @bunnery/security @bunnery/ui
 ```
 
 ```ts title="security.ts" from="examples/docs/security/course/approvals/security.ts"
-import { createSecurity } from "@kingsleyweb/bun-security";
-import type { SecurityPolicy } from "@kingsleyweb/bun-security";
+import { createSecurity } from "@bunnery/security";
+import type { SecurityPolicy } from "@bunnery/security";
 import {
   analyticsHook,
   analyticsSignalHook,
   createAnalyticsRecorder,
   createEventRing,
   createRedactor,
-} from "@kingsleyweb/bun-security/analytics";
+} from "@bunnery/security/analytics";
 
 // What the login form sends.
 interface Login {
@@ -96,8 +96,8 @@ export const security = createSecurity({
 ```
 
 ```ts title="app.ts" from="examples/docs/security/course/approvals/app.ts"
-import { requestSecurity } from "@kingsleyweb/bun-security/http";
-import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { requestSecurity } from "@bunnery/security/http";
+import { withSecurity } from "@bunnery/security/serve";
 import { security } from "./security";
 
 // What the login form sends.
@@ -136,7 +136,7 @@ export const handler = withSecurity(security, routes, {
 ```
 
 ```ts title="server.ts" from="examples/docs/security/course/approvals/server.ts"
-import { connectAgent } from "@kingsleyweb/bun-security/agent";
+import { connectAgent } from "@bunnery/security/agent";
 import { handler } from "./app";
 import { recorder, ring, security } from "./security";
 
@@ -174,10 +174,10 @@ import {
   bundlePublicKey,
   createSecurityApi,
   secureAdmin,
-} from "@kingsleyweb/bun-security/control";
-import type { Operator } from "@kingsleyweb/bun-security/control";
-import { memoryStore } from "@kingsleyweb/bun-security/store";
-import { securityUi } from "@kingsleyweb/bun-ui/security";
+} from "@bunnery/security/control";
+import type { Operator } from "@bunnery/security/control";
+import { memoryStore } from "@bunnery/security/store";
+import { securityUi } from "@bunnery/ui/security";
 
 // Who may sign in, by a token in their cookie, and the
 // code that stands in for their authenticator app. Your

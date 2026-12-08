@@ -1,0 +1,210 @@
+{
+  "name": "@bunnery/jobs",
+  "type": "module",
+  "version": "3.5.1",
+  "private": false,
+  "description": "Background work for Bun: run JS/TS files on a schedule or on demand (child process, Worker or in-process) and queue/process jobs across processes and services, over memory, file, Redis, SQL (postgres/mysql/mariadb/sqlite) and MongoDB drivers",
+  "author": "okafor obinna <kingsloob1@gmail.com>",
+  "license": "MIT",
+  "keywords": [
+    "bun",
+    "queue",
+    "jobs",
+    "job-queue",
+    "background-jobs",
+    "scheduler",
+    "cron",
+    "worker",
+    "redis",
+    "postgres",
+    "mysql",
+    "sqlite",
+    "mongodb"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kingsloob1/bun-node.git",
+    "directory": "packages/jobs"
+  },
+  "bugs": {
+    "url": "https://github.com/kingsloob1/bun-node/issues"
+  },
+  "homepage": "https://github.com/kingsloob1/bun-node/tree/develop/packages/jobs#readme",
+  "exports": {
+    ".": {
+      "@bunnery/source": "./lib/index.ts",
+      "types": "./dts/index.d.ts",
+      "default": "./lib/index.ts"
+    },
+    "./api/contract": {
+      "@bunnery/source": "./lib/api/contract/index.ts",
+      "types": "./dts/api/contract/index.d.ts",
+      "default": "./lib/api/contract/index.ts"
+    },
+    "./container-entry": {
+      "@bunnery/source": "./lib/runner/bootstrap/container-entry.ts",
+      "types": "./dts/runner/bootstrap/container-entry.d.ts",
+      "default": "./lib/runner/bootstrap/container-entry.ts"
+    },
+    "./provider": {
+      "@bunnery/source": "./lib/provider/index.ts",
+      "types": "./dts/provider/index.d.ts",
+      "default": "./lib/provider/index.ts"
+    },
+    "./provider/testing": {
+      "@bunnery/source": "./lib/provider/testing/index.ts",
+      "types": "./dts/provider/testing/index.d.ts",
+      "default": "./lib/provider/testing/index.ts"
+    },
+    "./remote": {
+      "@bunnery/source": "./lib/remote/index.ts",
+      "types": "./dts/remote/index.d.ts",
+      "default": "./lib/remote/index.ts"
+    },
+    "./summon": {
+      "@bunnery/source": "./lib/summon/index.ts",
+      "types": "./dts/summon/index.d.ts",
+      "default": "./lib/summon/index.ts"
+    },
+    "./lib": {
+      "@bunnery/source": "./lib/index.ts",
+      "types": "./dts/index.d.ts",
+      "default": "./lib/index.ts"
+    },
+    "./lib/api": {
+      "@bunnery/source": "./lib/api/index.ts",
+      "types": "./dts/api/index.d.ts",
+      "default": "./lib/api/index.ts"
+    },
+    "./lib/api/contract": {
+      "@bunnery/source": "./lib/api/contract/index.ts",
+      "types": "./dts/api/contract/index.d.ts",
+      "default": "./lib/api/contract/index.ts"
+    },
+    "./lib/drivers": {
+      "@bunnery/source": "./lib/drivers/index.ts",
+      "types": "./dts/drivers/index.d.ts",
+      "default": "./lib/drivers/index.ts"
+    },
+    "./lib/provider": {
+      "@bunnery/source": "./lib/provider/index.ts",
+      "types": "./dts/provider/index.d.ts",
+      "default": "./lib/provider/index.ts"
+    },
+    "./lib/provider/testing": {
+      "@bunnery/source": "./lib/provider/testing/index.ts",
+      "types": "./dts/provider/testing/index.d.ts",
+      "default": "./lib/provider/testing/index.ts"
+    },
+    "./lib/queue": {
+      "@bunnery/source": "./lib/queue/index.ts",
+      "types": "./dts/queue/index.d.ts",
+      "default": "./lib/queue/index.ts"
+    },
+    "./lib/remote": {
+      "@bunnery/source": "./lib/remote/index.ts",
+      "types": "./dts/remote/index.d.ts",
+      "default": "./lib/remote/index.ts"
+    },
+    "./lib/runner": {
+      "@bunnery/source": "./lib/runner/index.ts",
+      "types": "./dts/runner/index.d.ts",
+      "default": "./lib/runner/index.ts"
+    },
+    "./lib/summon": {
+      "@bunnery/source": "./lib/summon/index.ts",
+      "types": "./dts/summon/index.d.ts",
+      "default": "./lib/summon/index.ts"
+    },
+    "./lib/*.ts": {
+      "@bunnery/source": "./lib/*.ts",
+      "types": "./dts/*.d.ts",
+      "default": "./lib/*.ts"
+    },
+    "./lib/*.js": {
+      "@bunnery/source": "./lib/*.ts",
+      "types": "./dts/*.d.ts",
+      "default": "./lib/*.ts"
+    },
+    "./lib/*": {
+      "@bunnery/source": "./lib/*.ts",
+      "types": "./dts/*.d.ts",
+      "default": "./lib/*.ts"
+    },
+    "./package.json": "./package.json"
+  },
+  "main": "lib/index.ts",
+  "types": "dts/index.d.ts",
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "directories": {
+    "lib": "lib",
+    "test": "__tests__"
+  },
+  "sideEffects": [
+    "./lib/provider/testing/racer.ts",
+    "./lib/provider/testing/worker.ts",
+    "./lib/runner/bootstrap/container-entry.ts",
+    "./lib/runner/bootstrap/container-runtime.ts",
+    "./lib/runner/bootstrap/spawn-entry.ts",
+    "./lib/runner/bootstrap/worker-entry.ts"
+  ],
+  "files": [
+    "docs",
+    "dts",
+    "lib"
+  ],
+  "engines": {
+    "bun": ">=1.4.2"
+  },
+  "scripts": {
+    "build:types": "bun scripts/build-declarations.ts",
+    "bun-version": "bun --version",
+    "prepack": "bun scripts/build-declarations.ts",
+    "test": "bun test --check --parallel --timings=bun-timings.json",
+    "test:seeded": "bun scripts/test-seeded.ts",
+    "test:serial": "bun test --check",
+    "test:timings": "rm -f bun-timings.json && bun test --check --parallel --timings=bun-timings.json --update-timings",
+    "check": "bun check",
+    "lint": "bun lint",
+    "format": "bun fmt",
+    "format:check": "bun fmt --check"
+  },
+  "peerDependencies": {
+    "@types/bun": ">=1.4.2",
+    "chrono-node": ">=2.7.0 <3",
+    "mongodb": ">=6",
+    "typescript": "^5.9.3 || ^6.0.0 || ^7.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@types/bun": {
+      "optional": true
+    },
+    "chrono-node": {
+      "optional": true
+    },
+    "mongodb": {
+      "optional": true
+    },
+    "typescript": {
+      "optional": true
+    }
+  },
+  "dependencies": {
+    "@bunnery/common": "workspace:^",
+    "@bunnery/sql": "workspace:^"
+  },
+  "devDependencies": {
+    "@asyncapi/specs": "catalog:",
+    "@types/bun": "catalog:",
+    "ajv": "catalog:",
+    "ajv-formats": "catalog:",
+    "bun-types": "catalog:",
+    "chrono-node": "^2.7.0",
+    "mongodb": "catalog:",
+    "typescript": "catalog:",
+    "zod": "catalog:"
+  }
+}

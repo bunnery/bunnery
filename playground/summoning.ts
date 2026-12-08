@@ -1,18 +1,18 @@
-import type { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import type { BunHttpAdapter } from "@bunnery/common";
 import type {
   BunJobs,
   DriverConfig,
   SummonFailure,
   SummonGroup,
   SummonOption,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import type { Fault } from "./compute/units";
 import { join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { consoleSink, createLogger } from "@kingsleyweb/bun-common";
-import { defineSummoner } from "@kingsleyweb/bun-jobs";
-import { localCompute } from "@kingsleyweb/bun-jobs/provider";
+import { consoleSink, createLogger } from "@bunnery/common";
+import { defineSummoner } from "@bunnery/jobs";
+import { localCompute } from "@bunnery/jobs/provider";
 import { unitsLogFile } from "./backend";
 import { playgroundCgroup } from "./compute/cgroup";
 import {
@@ -30,7 +30,7 @@ import {
 /**
  * Summoning: queues nobody serves until a worker is **summoned** for them,
  * as a real child process started by the library's `localCompute()` (from
- * `@kingsleyweb/bun-jobs/provider`). README.md's "Summoning" section has the
+ * `@bunnery/jobs/provider`). README.md's "Summoning" section has the
  * table of use cases; in short:
  *
  * | Entry of `summon: [...]` | Queues | Summoner | Shows |

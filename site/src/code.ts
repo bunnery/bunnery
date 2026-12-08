@@ -38,7 +38,7 @@ function types(source: string): DecorationItem[] {
       target: ts.ScriptTarget.ESNext,
       module: ts.ModuleKind.Preserve,
       moduleResolution: ts.ModuleResolutionKind.Bundler,
-      customConditions: ["@kingsleyweb/source"],
+      customConditions: ["@bunnery/source"],
       types: ["bun"],
     },
   });

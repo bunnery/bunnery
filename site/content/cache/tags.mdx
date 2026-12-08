@@ -20,7 +20,7 @@ If a value belongs to exactly one key, `cache.delete(key)` is enough.
 Create `tags.ts`:
 
 ```ts title="tags.ts" from="examples/docs/cache/tags/tags.ts"
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
+import { createCache, memoryDriver } from "@bunnery/cache";
 
 const cache = createCache({
   driver: memoryDriver(),
@@ -65,7 +65,7 @@ post:3: Hi from Grace
 The usual pattern is two steps, in this order: change the database, then clear the tags. Create `edit.ts`:
 
 ```ts title="edit.ts" from="examples/docs/cache/tags/edit.ts"
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
+import { createCache, memoryDriver } from "@bunnery/cache";
 
 const cache = createCache<Record<string, string>>({
   driver: memoryDriver(),

@@ -32,10 +32,10 @@
  * (`compute/units.ts`, the page at `/playground/compute`): `crash`, `die`,
  * `slow-boot` and `ignore-stop`, each described there.
  */
-import type { DriverConfig, Job } from "@kingsleyweb/bun-jobs";
+import type { DriverConfig, Job } from "@bunnery/jobs";
 import process from "node:process";
-import { noopLogger } from "@kingsleyweb/bun-common";
-import { BunJobs, runSummoned, summonedFromArgs } from "@kingsleyweb/bun-jobs";
+import { noopLogger } from "@bunnery/common";
+import { BunJobs, runSummoned, summonedFromArgs } from "@bunnery/jobs";
 
 /** A job's data, on every queue this entry serves. */
 interface WorkData {

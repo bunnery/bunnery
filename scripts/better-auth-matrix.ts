@@ -21,14 +21,14 @@
  * `@better-auth/core` for `1.8.0-beta.12`) and puts the published ranges
  * back after it, so the tests read bun-auth's real manifest, pins bun-auth's
  * consumer-check consumer to it, runs `bun install`, and asserts the copy
- * resolves `@kingsleyweb/*` from itself and exactly one `better-auth` and one
+ * resolves `@bunnery/*` from itself and exactly one `better-auth` and one
  * `@better-auth/core`, at the version. When bun-auth has a `gen:client`
  * script (PR-A7), it then regenerates the `./client` tests' route map from
  * the column's better-auth, since the committed one is the lock's. It
  * installs, so it is not a heavy run.
  *
  * `--run` runs, in each copy, bun-auth's suite, a bare `bun --check` in
- * bun-auth, bun-nest's `./auth` tests (the files in `packages/bun-nest/__tests__`
+ * bun-auth, bun-nest's `./auth` tests (the files in `packages/nest/__tests__`
  * that import bun-auth or better-auth;
  * reported as skipped while the base has none) and bun-auth's
  * consumer-check, one line per check with what ran, and exits 1 on any
@@ -94,19 +94,19 @@ export const MARKER = "better-auth-matrix.json";
 export const LOG_DIR = "matrix-logs";
 
 /** bun-nest's test directory, relative to the copy: its `./auth` tests live there (PR-A2). */
-export const NEST_TESTS = join("packages", "bun-nest", "__tests__");
+export const NEST_TESTS = join("packages", "nest", "__tests__");
 
 /**
  * An import of bun-auth or better-auth, or of bun-nest's `./authFixtures`
  * (which builds the tests' `betterAuth()` instance).
  */
 const AUTH_IMPORT =
-  /\bfrom\s+["'](?:@kingsleyweb\/bun-auth|better-auth|@better-auth\/[^"'/]+|\.\/authFixtures)(?:\/[^"']*)?["']/;
+  /\bfrom\s+["'](?:@bunnery\/auth|better-auth|@better-auth\/[^"'/]+|\.\/authFixtures)(?:\/[^"']*)?["']/;
 
 /**
  * bun-nest's test files that exercise better-auth: those whose source
  * imports bun-auth, better-auth or `./authFixtures`, as `./__tests__/<file>`
- * paths for `bun test` in `packages/bun-nest`, sorted. Empty on a base
+ * paths for `bun test` in `packages/nest`, sorted. Empty on a base
  * without them (before PR-A2). A mention in a comment does not count.
  */
 export function nestAuthTests(dir: string): string[] {
@@ -269,7 +269,7 @@ export const USAGE = `usage: bun scripts/better-auth-matrix.ts [--prepare <versi
                   assert resolution, regenerate bun-auth's client test map
   --run <v…>      in each copy: bun-auth \`bun run test\`, \`bun --check\` in
                   bun-auth, bun-nest's ./auth tests (when the base has them),
-                  consumer-check packages/bun-auth (--work <base>/cc-<v>)
+                  consumer-check packages/auth (--work <base>/cc-<v>)
   --dir <base>    where the copies live (or BETTER_AUTH_MATRIX_DIR); default
                   <checkout>/../_scratch/bun-node/better-auth-matrix. No
                   segment may start with "."
@@ -543,12 +543,12 @@ export function rsyncCommand(source: string, dest: string): string[] {
 }
 
 /** bun-auth's `consumer-check.json`, relative to a copy. */
-const CONSUMER_CHECK = join("packages", "bun-auth", "consumer-check.json");
+const CONSUMER_CHECK = join("packages", "auth", "consumer-check.json");
 
 /** Whether the copy's bun-auth regenerates a client route map (`gen:client`, PR-A7). */
 export function hasGenClient(dir: string): boolean {
   const manifest = JSON.parse(
-    readFileSync(join(dir, "packages", "bun-auth", "package.json"), "utf8"),
+    readFileSync(join(dir, "packages", "auth", "package.json"), "utf8"),
   ) as Manifest & { scripts?: Record<string, string> };
   return typeof manifest.scripts?.["gen:client"] === "string";
 }
@@ -628,7 +628,7 @@ function prepare(version: string, base: string, fresh: boolean): CheckResult[] {
   if (results.every((r) => r.ok) && hasGenClient(dir)) {
     const gen = runLogged(
       [process.execPath, "run", "gen:client"],
-      join(dir, "packages", "bun-auth"),
+      join(dir, "packages", "auth"),
       join(dir, LOG_DIR, "gen-client.log"),
     );
     results.push({
@@ -665,7 +665,7 @@ export function assertResolution(version: string, dir: string): CheckResult[] {
   const results: CheckResult[] = [
     {
       version,
-      label: "@kingsleyweb/* resolve",
+      label: "@bunnery/* resolve",
       ok: outside.length === 0,
       detail: `${own.length - outside.length} of ${own.length} resolve inside the copy`,
       problems: outside.map(
@@ -748,21 +748,21 @@ export function checkPlans(
       name: "suite",
       label: "bun-auth suite",
       cmd: [bun, "run", "test"],
-      cwd: "packages/bun-auth",
+      cwd: "packages/auth",
       checkerEnv: false,
     },
     {
       name: "check",
       label: "bun-auth bun --check",
       cmd: [bun, "--check"],
-      cwd: "packages/bun-auth",
+      cwd: "packages/auth",
       checkerEnv: true,
     },
     {
       name: "nest",
       label: "bun-nest ./auth tests",
       cmd: nestTests.length > 0 ? [bun, "test", "--check", ...nestTests] : [],
-      cwd: "packages/bun-nest",
+      cwd: "packages/nest",
       checkerEnv: false,
       ...(nestTests.length > 0
         ? {}
@@ -776,7 +776,7 @@ export function checkPlans(
       cmd: [
         bun,
         "scripts/consumer-check.ts",
-        "packages/bun-auth",
+        "packages/auth",
         "--work",
         consumerWorkDir(dir),
         "--save",
@@ -968,7 +968,7 @@ function dryRun(args: MatrixArgs, base: string): void {
     );
     if (hasGenClient(REPO_ROOT))
       console.log(
-        `  (cd ${join(dir, "packages", "bun-auth")} && bun run gen:client)`,
+        `  (cd ${join(dir, "packages", "auth")} && bun run gen:client)`,
       );
   }
   for (const version of args.run) {

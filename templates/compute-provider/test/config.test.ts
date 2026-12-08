@@ -1,4 +1,4 @@
-import { ConfigError } from "@kingsleyweb/bun-jobs/provider";
+import { ConfigError } from "@bunnery/jobs/provider";
 import { describe, expect, it } from "bun:test";
 import { acme } from "../src/index";
 

@@ -17,13 +17,13 @@ Use `set` and `get` when the value is made in one place and read in another: a j
 In a folder with bun-cache installed:
 
 ```sh title="Terminal"
-bun add @kingsleyweb/bun-cache
+bun add @bunnery/cache
 ```
 
 Create `values.ts`:
 
 ```ts title="values.ts" from="examples/docs/cache/get-and-set/values.ts"
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
+import { createCache, memoryDriver } from "@bunnery/cache";
 
 const cache = createCache({
   driver: memoryDriver(),
@@ -73,7 +73,7 @@ The date came back as a real `Date`, not as text. bun-cache keeps dates, `Map`, 
 `wrap` gives you a new version of a function that checks the cache first. You say how to make a key from the function's arguments. Create `wrap.ts`:
 
 ```ts title="wrap.ts" from="examples/docs/cache/get-and-set/wrap.ts"
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
+import { createCache, memoryDriver } from "@bunnery/cache";
 
 const cache = createCache({
   driver: memoryDriver(),
@@ -117,7 +117,7 @@ User 1 was loaded once, and user 2 once. Each set of arguments needs its own key
 TypeScript can check that each key holds the right kind of value. Describe your keys in a type, and pass it to `createCache`. `` `user:${number}` `` means any key that starts with `user:` and ends with a number:
 
 ```ts title="typed.ts" from="examples/docs/cache/get-and-set/typed.ts"
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
+import { createCache, memoryDriver } from "@bunnery/cache";
 
 interface User {
   name: string;

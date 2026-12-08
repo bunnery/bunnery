@@ -30,7 +30,7 @@ A logger has a threshold. With `level: "info"`, it writes `info` and everything 
 mkdir log-demo
 cd log-demo
 bun init -y
-bun add @kingsleyweb/bun-common
+bun add @bunnery/common
 ```
 
 ## 2. Log something
@@ -41,11 +41,7 @@ Create `app.ts`. The first tab writes text for people. The second writes JSON, o
 <Tab title="Text">
 
 ```ts title="app.ts" from="examples/docs/common/logging/pretty.ts"
-import {
-  BunHttpAdapter,
-  consoleSink,
-  createLogger,
-} from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, consoleSink, createLogger } from "@bunnery/common";
 
 const logger = createLogger({
   name: "shop",
@@ -86,11 +82,7 @@ bun app.ts
 <Tab title="JSON">
 
 ```ts title="app.ts" from="examples/docs/common/logging/json.ts"
-import {
-  BunHttpAdapter,
-  consoleSink,
-  createLogger,
-} from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, consoleSink, createLogger } from "@bunnery/common";
 
 const logger = createLogger({
   name: "shop",
@@ -142,7 +134,7 @@ The `debug` record is missing from both, because it is below the `info` threshol
 Pass an error in the fields, under `error`:
 
 ```ts title="errors.ts" from="examples/docs/common/logging/errors.ts"
-import { createLogger } from "@kingsleyweb/bun-common";
+import { createLogger } from "@bunnery/common";
 
 const logger = createLogger({ name: "payments" });
 

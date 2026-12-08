@@ -1,15 +1,15 @@
-import type { Summoner } from "@kingsleyweb/bun-jobs";
+import type { Summoner } from "@bunnery/jobs";
 import type {
   ComputeProvider,
   StandardSchemaV1,
   SummonFacet,
-} from "@kingsleyweb/bun-jobs/provider";
+} from "@bunnery/jobs/provider";
 import type { ProviderFault, UnitBoard } from "./units";
 import {
   defineComputeProvider,
   ProviderError,
   toStandardSchema,
-} from "@kingsleyweb/bun-jobs/provider";
+} from "@bunnery/jobs/provider";
 import { PROVIDER_FAULTS } from "./units";
 
 /**

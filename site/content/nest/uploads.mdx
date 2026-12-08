@@ -28,7 +28,7 @@ Make a project. The file's type, `StorageFile`, comes from bun-nest too:
 mkdir my-app
 cd my-app
 bun init -y
-bun add @kingsleyweb/bun-nest
+bun add @bunnery/nest
 bun add @nestjs/common @nestjs/core
 bun add reflect-metadata rxjs
 ```
@@ -69,9 +69,9 @@ export interface SavedAvatar {
 The controller:
 
 ```ts title="avatars.controller.ts" from="examples/docs/nest/uploads/avatars.controller.ts"
-import type { StorageFile } from "@kingsleyweb/bun-nest";
+import type { StorageFile } from "@bunnery/nest";
 import type { SavedAvatar } from "./avatars.interface";
-import { FileInterceptor, UploadedFile } from "@kingsleyweb/bun-nest";
+import { FileInterceptor, UploadedFile } from "@bunnery/nest";
 import {
   BadRequestException,
   Controller,
@@ -123,7 +123,7 @@ export class AppModule {}
 
 ```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
 import "reflect-metadata";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter } from "@bunnery/nest";
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module";
 
@@ -192,7 +192,7 @@ Only the first file is in the `uploads` folder. `notes.png` has a picture's name
 
 ## The same options for every route
 
-`MulterModule.register(options)`, imported in a module, gives every upload interceptor in that module default options, as it does on Express. bun-nest's `MulterModule` comes from `@kingsleyweb/bun-nest`. A route's own options win over the module's.
+`MulterModule.register(options)`, imported in a module, gives every upload interceptor in that module default options, as it does on Express. bun-nest's `MulterModule` comes from `@bunnery/nest`. A route's own options win over the module's.
 
 ## Next
 

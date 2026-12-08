@@ -5,7 +5,7 @@
 | **Bun** | 1.4.2 (`744846f8`), Linux x64 |
 | **Status** | Not filed upstream yet |
 | **Reproduction** | [`inspect-shows-non-enumerable-properties.ts`](./inspect-shows-non-enumerable-properties.ts) (exits 1 while present) |
-| **Worked around in** | `packages/bun-common/lib/utils/native.ts`, `defineHidden` (callers: both adapters' `carryRequest` and body-error path, `BunWebSocket`) |
+| **Worked around in** | `packages/common/lib/utils/native.ts`, `defineHidden` (callers: both adapters' `carryRequest` and body-error path, `BunWebSocket`) |
 
 ## What happens
 

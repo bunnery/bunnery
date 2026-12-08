@@ -1,4 +1,4 @@
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@bunnery/common";
 
 // Your app's own check of who is signed in.
 declare function rolesOf(req: BunRequest): Promise<string[]>;

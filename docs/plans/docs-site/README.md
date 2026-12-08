@@ -321,7 +321,7 @@ idea page with a diagram, tabs and type hovers.
   as shown. They join `scripts/typecheck.ts`, so a package change that breaks a
   page fails in the same PR.
 - **The existing programs**, quoted by region for recipes
-  (`from="examples/bun-security/…#region"`), with a link to the whole program.
+  (`from="examples/security/…#region"`), with a link to the whole program.
 
 A code block names its file, and the code is also in the page:
 
@@ -358,7 +358,7 @@ the table above, or was decided while building:
 - **It runs** follows the reader through every block in order: files are
   written when the reader reaches them, every `Terminal` line runs (`cd`
   included), and each tab of a `<Tabs>` is a path of its own. `bun add
-  @kingsleyweb/…` runs as written: a registry on 127.0.0.1 answers our packages
+  @bunnery/…` runs as written: a registry on 127.0.0.1 answers our packages
   with this checkout's, packed by `bun pm pack --ignore-scripts`, and passes the
   rest to npm. Each run has its own home folder, so the machine's `~/.npmrc`
   (which names a registry for our scope) and its install cache never reach it.
@@ -372,7 +372,7 @@ the table above, or was decided while building:
 maps each README heading to an address:
 
 ```ts
-{ url: "/security/reference/lists/", from: "packages/bun-security/README.md#lists" }
+{ url: "/security/reference/lists/", from: "packages/security/README.md#lists" }
 ```
 
 The build reads that section, fixes its links and renders it in the site's
@@ -385,12 +385,12 @@ same PR. These files read READMEs today, and move with the text they read:
 
 | Reads | Where |
 |---|---|
-| the management API tables | `packages/bun-jobs/__tests__/api/readme-tables.test.ts` |
-| the "Compute providers" section and `docs/providers/` (5 pages that ship on npm, and stay there) | `packages/bun-jobs/__tests__/provider/docs.test.ts` |
-| the scaling recipes | `examples/bun-jobs/11-management-api/scaler-recipes.ts` |
-| "Known differences" | `examples/bun-nest/02-http-adapter/express-parity.ts` |
-| "What each element needs", and the deep links, of `guides/jobs.md` | `examples/bun-ui/jobs/04-screens/permissions.ts`, `deep-links.ts` |
-| "What each element needs" of `guides/security.md` | `examples/bun-ui/security/01-screens/permissions.ts` |
+| the management API tables | `packages/jobs/__tests__/api/readme-tables.test.ts` |
+| the "Compute providers" section and `docs/providers/` (5 pages that ship on npm, and stay there) | `packages/jobs/__tests__/provider/docs.test.ts` |
+| the scaling recipes | `examples/jobs/11-management-api/scaler-recipes.ts` |
+| "Known differences" | `examples/nest/02-http-adapter/express-parity.ts` |
+| "What each element needs", and the deep links, of `guides/jobs.md` | `examples/ui/jobs/04-screens/permissions.ts`, `deep-links.ts` |
+| "What each element needs" of `guides/security.md` | `examples/ui/security/01-screens/permissions.ts` |
 
 bun-security, bun-common, bun-cache, bun-client, bun-auth, bun-sql and
 bun-contract have no such reader, so they can go first.

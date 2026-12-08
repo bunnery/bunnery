@@ -29,7 +29,7 @@ can write guides for different packages at once without meeting.
    Write the file, then run `bun run snippets --write`: it copies the file's
    text into the page. A file can also show part of an existing program, the
    lines between `// #region <name>` and `// #endregion`:
-   `from="examples/bun-security/05-limits/limits-and-counted-rules.ts#<name>"`.
+   `from="examples/security/05-limits/limits-and-counted-rules.ts#<name>"`.
    A file the page's own command writes, such as `bun-client generate`'s
    `api.gen.ts`, is kept in the folder so it type-checks, needs no block, and
    ends in `.gen.ts`; regenerate it with the page's command when it changes.
@@ -69,7 +69,7 @@ Nothing is copied, so a page cannot drift from the README.
        "navTitle": "Lists",
        "description": "Every field of a bun-security list entry: …",
        "intro": "Every field of an entry in the policy's `lists`. For a guided example, read [Block or allow an IP address in Bun](/security/allow-and-deny/).",
-       "from": ["packages/bun-security/README.md#lists"]
+       "from": ["packages/security/README.md#lists"]
      }
    ]
    ```
@@ -124,7 +124,7 @@ How the run check reads a page (`src/pages.ts` has the details):
   ends. A command with nothing to see must finish with status 0.
 - Any other block with a `title` is a file, written into the current folder
   when the reader reaches it.
-- `bun add @kingsleyweb/…` installs this checkout's packages, packed on the
+- `bun add @bunnery/…` installs this checkout's packages, packed on the
   spot by a registry on 127.0.0.1 that sends every other package on to npm.
   So a guide is checked against the code it documents, and needs the network
   for everything else.

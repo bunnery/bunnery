@@ -3,9 +3,9 @@ import type {
   ProviderCheck,
   SummonCapabilities,
   UnitStatus,
-} from "@kingsleyweb/bun-jobs/provider";
+} from "@bunnery/jobs/provider";
 import type { AcmeConfig, ValidAcmeConfig } from "./config.js";
-import { defineComputeProvider } from "@kingsleyweb/bun-jobs/provider";
+import { defineComputeProvider } from "@bunnery/jobs/provider";
 import { acmeConfigSchema } from "./config.js";
 import { acmeError, unreachable } from "./errors.js";
 

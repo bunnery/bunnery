@@ -1,9 +1,9 @@
-import type { BunRequest } from "@kingsleyweb/bun-common";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import { createSecurity } from "@kingsleyweb/bun-security";
-import type { SecurityPolicy } from "@kingsleyweb/bun-security";
-import { installSecurity } from "@kingsleyweb/bun-security/http";
-import { crawlerFeeds, ipIntel } from "@kingsleyweb/bun-security/intel";
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import { createSecurity } from "@bunnery/security";
+import type { SecurityPolicy } from "@bunnery/security";
+import { installSecurity } from "@bunnery/security/http";
+import { crawlerFeeds, ipIntel } from "@bunnery/security/intel";
 
 const policy: SecurityPolicy = {
   // Five missing pages in a minute: a scanner. Ban it.

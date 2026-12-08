@@ -25,7 +25,7 @@ function apply(
 }
 
 describe("formatText", () => {
-  const file = join(REPO, "packages/bun-common/lib/__probe_format__.ts");
+  const file = join(REPO, "packages/common/lib/__probe_format__.ts");
 
   test("Format Document: the buffer becomes bun fmt's output, in one edit", async () => {
     const text = "const a = {b:1,   c:2}\nfunction  f( x ){return x}\n";
@@ -60,7 +60,7 @@ describe("formatText", () => {
   });
 
   test("the repository's [fmt] config applies (singleAttributePerLine)", async () => {
-    const tsx = join(REPO, "packages/bun-ui/app/jobs/__probe_format__.tsx");
+    const tsx = join(REPO, "packages/ui/app/jobs/__probe_format__.tsx");
     const text = 'export const X = () => <a href="/" title="t">x</a>;\n';
     const out = apply(text, await formatText(tsx, text, { bunPath }));
     expect(out).toBe(
@@ -69,7 +69,7 @@ describe("formatText", () => {
   });
 
   test("Markdown is not formatted (Q3: ignorePatterns)", async () => {
-    const md = join(REPO, "packages/bun-common/__probe__.md");
+    const md = join(REPO, "packages/common/__probe__.md");
     expect(await formatText(md, "#  a\n\n*  b\n", { bunPath })).toBeUndefined();
   });
 

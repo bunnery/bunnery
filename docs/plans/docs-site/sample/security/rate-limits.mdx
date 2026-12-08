@@ -28,8 +28,8 @@ The rule is the same everywhere. Only the way you install the guard changes.
 <Tab title="Bun.serve">
 
 ```ts title="server.ts" from="examples/docs/security/rate-limits/serve.ts"
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { createSecurity } from "@bunnery/security";
+import { withSecurity } from "@bunnery/security/serve";
 
 const security = createSecurity({
   policy: {
@@ -55,9 +55,9 @@ Bun.serve({
 <Tab title="bun-common">
 
 ```ts title="server.ts" from="examples/docs/security/rate-limits/common.ts"
-import { BunHttpAdapter, type BunRequest } from "@kingsleyweb/bun-common";
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { installSecurity } from "@kingsleyweb/bun-security/http";
+import { BunHttpAdapter, type BunRequest } from "@bunnery/common";
+import { createSecurity } from "@bunnery/security";
+import { installSecurity } from "@bunnery/security/http";
 
 const security = createSecurity<BunRequest>({
   policy: {
@@ -85,8 +85,8 @@ await app.listen(3000);
 <Tab title="NestJS">
 
 ```ts title="main.ts" from="examples/docs/security/rate-limits/nest.ts"
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
-import { SecurityModule } from "@kingsleyweb/bun-nest/security";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { SecurityModule } from "@bunnery/nest/security";
 import { Controller, Module, Post } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 
@@ -130,7 +130,7 @@ await app.listen(3000);
 Point at a name in the code below to see what it accepts.
 
 ```ts title="limits.ts" twoslash
-import type { SecurityPolicy } from "@kingsleyweb/bun-security";
+import type { SecurityPolicy } from "@bunnery/security";
 
 const limits: SecurityPolicy["limits"] = [
   { id: "login", limit: 3, window: "1m", routes: ["POST /login"] },

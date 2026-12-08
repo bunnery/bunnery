@@ -3,6 +3,25 @@
 The design and implementation plans for bun-node, and the measurements,
 probes and source surveys they rest on.
 
+<!-- rename-map:begin: the old names below are records; scripts/rename.ts and --check skip them -->
+
+> **The packages are renamed in 4.0.0**
+> ([rename plan](rename-bunnery/README.md)). The plans were written before it,
+> and their prose keeps the old names: read `bun-jobs` as `@bunnery/jobs`.
+> Their paths and their `@kingsleyweb/bun-<x>` names were rewritten. Evidence
+> was not: it records what ran, on the tree of its day, so re-run it against
+> today's tree before relying on it.
+>
+> | Until 3.5.0 | From 4.0.0 |
+> |---|---|
+> | `packages/bun-<x>`, `examples/bun-<x>` | `packages/<x>`, `examples/<x>` |
+> | `@kingsleyweb/bun-<x>`, for common, contract, nest, jobs, ui, cache, client, security, sql and auth | `@bunnery/<x>`, subpaths kept |
+> | `@kingsleyweb/bun-views` (the held bun-views plan) | `@bunnery/views`, in `packages/views` |
+> | `@kingsleyweb/source`, the custom condition | `@bunnery/source` |
+> | `@kingsleyweb/bun-security-ui`, `bun-otel`, `bun-nest-jobs`, `bun-jobs-adapters` (never shipped) | stay as written |
+
+<!-- rename-map:end -->
+
 ## How this folder is laid out
 
 Every main plan is a folder named after it (the user's decision, 2026-10-11):
@@ -73,7 +92,7 @@ blindly.
 | Branch | Head | What it holds |
 |---|---|---|
 | `wip/stash-2026-10-07-playground-local-compute` | `49befc34` | the playground's switch to the library's `localCompute()` as it stood on 2026-10-07 (`playground/index.ts`, `compute/platform.ts`, `summoning.ts`), and in its untracked part an early `playground/compute/obinna-queue-worker.ts`. The feature merged since, in its own form (`3c070a38`, "summon on the library localCompute()"). The untracked `playground/compute/obinna-queue-worker.ts.orig` in the main checkout is that same file, byte for byte |
-| `wip/stash-2026-09-23-examples-read-apis` | `f0d975a8` | a draft of `examples/bun-jobs/10-options/read-apis.ts` and an edit to `jobs-api-options.ts`, stashed on `docs/maintenance-split`; `read-apis.ts` has been on develop in its own, later form for weeks |
+| `wip/stash-2026-09-23-examples-read-apis` | `f0d975a8` | a draft of `examples/jobs/10-options/read-apis.ts` and an edit to `jobs-api-options.ts`, stashed on `docs/maintenance-split`; `read-apis.ts` has been on develop in its own, later form for weeks |
 
 ## Index
 
@@ -159,7 +178,7 @@ blindly.
     stage costs, `file-type` costs, Bun `formData()` against busboy (speed and
     20 behaviour probes), urlencoded parser comparison.
 - **[`typed-client/`](typed-client/README.md)** — a type-aware client
-  library for every transport bun-node serves (revised and approved by the user 2026-11-02; built 2026-11-02 to 2026-11-08, #592 to #689, as `@kingsleyweb/bun-client` and `@kingsleyweb/bun-contract`): types
+  library for every transport bun-node serves (revised and approved by the user 2026-11-02; built 2026-11-02 to 2026-11-08, #592 to #689, as `@bunnery/client` and `@bunnery/contract`): types
   from the server's contracts through its OpenAPI and AsyncAPI documents (or
   inferred in a monorepo), validation of both directions, an SWR data layer,
   live sync.
@@ -193,7 +212,7 @@ blindly.
     dependency-free SWR core with a React binding (27 tests); bundle sizes of
     every data layer and validator considered; and Nest controllers turned
     into the same model through `DiscoveryService` on bun-nest.
-- **[`bun-cache/`](bun-cache/README.md)** — `@kingsleyweb/bun-cache`: caching
+- **[`bun-cache/`](bun-cache/README.md)** — `@bunnery/cache`: caching
   over pluggable drivers, with HTTP and Nest utilities. **Complete**
   (2026-11-10): #544 to #623, #674, #676; PR-C9 deferred by the user.
   - [`bun-jobs-s3-driver.md`](bun-cache/bun-jobs-s3-driver.md) — bun-jobs on
@@ -228,7 +247,7 @@ blindly.
     HMAC and HKDF costs; a swap, tamper, tag-strip and replay attack run on
     the real `createCache`; zstd, gzip, deflate and Brotli at four sizes on
     JSON, HTML and incompressible bytes, sync and async.
-- **[`bun-security/`](bun-security/README.md)** — `@kingsleyweb/bun-security`
+- **[`bun-security/`](bun-security/README.md)** — `@bunnery/security`
   and its UI as bun-ui's `/security` (approved 2026-11-07, all open questions
   answered as recommended; the UI's package changed by the user on 2026-11-08,
   [`bun-ui/`](bun-ui/README.md); its foundations, trustProxy #653 and the
@@ -258,7 +277,7 @@ blindly.
     normalises request targets on raw sockets and which limits it enforces
     below the handler, a duplicate-`Host` reproduction, and the signing
     primitives (Ed25519, HMAC).
-- **[`bun-auth/`](bun-auth/README.md)** — `@kingsleyweb/bun-auth` (plan
+- **[`bun-auth/`](bun-auth/README.md)** — `@bunnery/auth` (plan
   only, written 2026-11-20; names and open questions await the user): a
   wrapper around better-auth, a peer the app configures itself. It covers
   mounting on `Bun.serve`, bun-common and bun-nest (the body hand-over and the
@@ -296,7 +315,7 @@ blindly.
   prose and the message prefixes, each pass its own commit, with `--check` and
   `--resolve`. Three PRs in one quiet window after 3.5.0; wire and stored names
   stay.
-- **[`bun-ui/`](bun-ui/README.md)** — `@kingsleyweb/bun-ui` (approved
+- **[`bun-ui/`](bun-ui/README.md)** — `@bunnery/ui` (approved
   2026-11-08, all open questions answered as recommended; BU-1, BU-2, BU-3 and BU-5
   merged, #666 and #708 to #710, and released in 3.0.0-rc.1; BU-4, the
   shared kit, built 2026-11-10 and awaiting landing): one package for every UI, `/jobs` and
@@ -318,7 +337,7 @@ blindly.
   to #542, #629, #632.
   - Evidence: [`api-docs-generation/evidence/`](api-docs-generation/evidence/README.md) —
     TypeScript spikes for response contracts, decorators and inference.
-- **[`bun-views/`](bun-views/README.md)** — `@kingsleyweb/bun-views`:
+- **[`bun-views/`](bun-views/README.md)** — `@bunnery/views`:
   rendering UI components to HTML per request, a framework-agnostic core with
   one adapter per framework, React first.
   - Evidence: [`bun-views/evidence/`](bun-views/evidence/README.md) — a
@@ -339,7 +358,7 @@ blindly.
 - **[`nest-jobs-decorators/`](nest-jobs-decorators/README.md)** — bun-jobs in
   NestJS: modules, decorators and the Nest pipeline for jobs. **Complete**
   (2026-11-10): every PR merged, PR-n1 to PR-n9 in 3.0.0-rc.2, with examples in
-  `examples/bun-nest/15-jobs/`.
+  `examples/nest/15-jobs/`.
   - Evidence: [`nest-jobs-decorators/evidence/`](nest-jobs-decorators/evidence/README.md) —
     bun-jobs in NestJS through decorators, **measured** on Bun 1.4.3 and Nest
     11.1.27 against a throwaway prototype: the Nest pipeline (guards,
@@ -365,7 +384,7 @@ blindly.
     member; **measured** in repo copies with Nest 12.1.3 or 11.x installed
     (`nest-mirror.sh`), on Bun 1.4.2, 1.4.3 and 1.4.4-canary: bun-nest's
     suite (420/427 on 12) with the seven failures root-caused and prototype
-    patches (427/427 on both majors), `examples/bun-nest`, consumer-check on
+    patches (427/427 on both majors), `examples/nest`, consumer-check on
     TS 6.0 and 5.9, the Nest 11 floor bisect (11.1.20); a routing
     differential (175 requests, platform-express against `BunHttpAdapter`,
     Nest 11 and 12); twelve feature probes (cookies, CSRF and security

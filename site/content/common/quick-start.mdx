@@ -16,7 +16,7 @@ Run these commands in a terminal. They create a folder, set up a Bun project in 
 mkdir my-api
 cd my-api
 bun init -y
-bun add @kingsleyweb/bun-common
+bun add @bunnery/common
 ```
 
 ## 2. Write the server
@@ -24,7 +24,7 @@ bun add @kingsleyweb/bun-common
 Create a file called `server.ts` in the `my-api` folder, and paste this into it:
 
 ```ts title="server.ts" from="examples/docs/common/quick-start/server.ts"
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 
 const app = new BunHttpAdapter();
 const todos = ["Buy bread"];

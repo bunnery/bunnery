@@ -33,13 +33,13 @@ Make a project with bun-common:
 mkdir my-chat
 cd my-chat
 bun init -y
-bun add @kingsleyweb/bun-common
+bun add @bunnery/common
 ```
 
 Create `server.ts`:
 
 ```ts title="server.ts" from="examples/docs/common/websockets/server.ts"
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 
 const app = new BunHttpAdapter();
 
@@ -126,7 +126,7 @@ Each person got a welcome of their own. Ana's message then reached both of them,
 The upgrade is an ordinary `GET` route. A function placed between the path and the handlers runs first, as middleware does on any route, so that is where you check who is connecting. Here a connection without a `session` cookie is refused with `401`, and never opens:
 
 ```ts title="server.ts" from="examples/docs/common/websockets/guarded.ts"
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 
 const app = new BunHttpAdapter();
 

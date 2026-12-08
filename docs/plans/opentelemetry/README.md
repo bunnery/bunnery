@@ -23,9 +23,9 @@ Three signals across three packages:
 
 ### 1.2 The dependency question — firm recommendation
 
-**Take `@opentelemetry/api` as an _optional peer_ of `@kingsleyweb/bun-common`
+**Take `@opentelemetry/api` as an _optional peer_ of `@bunnery/common`
 only, imported by exactly one file, reachable from exactly one new `exports`
-entry: `@kingsleyweb/bun-common/otel`. Everything else in the repo — every
+entry: `@bunnery/common/otel`. Everything else in the repo — every
 instrumented file, and all of bun-jobs and bun-nest — talks to a
 zero-dependency internal interface (`TelemetryHooks`) and never names an OTel
 type.**
@@ -74,7 +74,7 @@ optional peer. This is bun-nest's `./jobs` precedent, applied once.
 OTel peer and *no* new subpath: a consumer writes
 
 ```ts
-import { otelTelemetry } from "@kingsleyweb/bun-common/otel";
+import { otelTelemetry } from "@bunnery/common/otel";
 const jobs = new BunJobs({ namespace: "svc", telemetry: otelTelemetry() });
 ```
 
@@ -107,7 +107,7 @@ Two conclusions drive the design:
    instance field, not a null-object tracer**, and the traced path must live in
    a separate method so the hot path is one monomorphic branch.
 2. A recorded span is ~1.2 µs. Against `throughput/memory` at 127,762 jobs/s
-   (7.8 µs/job, `packages/bun-jobs/bench/baselines/queue.json`), a producer +
+   (7.8 µs/job, `packages/jobs/bench/baselines/queue.json`), a producer +
    consumer span pair is ~2.4 µs — **~31 % on the memory backend**, ~7 % on
    Redis (33 µs/job), ~1 % on Postgres. Telemetry-on must never be benchmarked
    against the existing baselines.
@@ -152,7 +152,7 @@ Two conclusions drive the design:
   That is exactly the shape needed: we own the per-request context, nobody
   leaks into it, and the `Worker` boundary must be crossed by serialising
   `traceparent` — which the runner protocol already has a slot for.
-- The repo already depends on this behaviour: `packages/bun-jobs/lib/runner/consoleCapture.ts:42`
+- The repo already depends on this behaviour: `packages/jobs/lib/runner/consoleCapture.ts:42`
   uses an `AsyncLocalStorage<ConsoleSink>` to attribute console calls per
   in-process run, for exactly the same reason.
 
@@ -174,7 +174,7 @@ Two conclusions drive the design:
 
 ## 2. Design — the public API surface
 
-### 2.1 The core interface (`packages/bun-common/lib/telemetry/index.ts`)
+### 2.1 The core interface (`packages/common/lib/telemetry/index.ts`)
 
 Zero dependencies. Every instrumented file imports only from here. Nothing in
 this file names an OpenTelemetry type, so it is safe for the root barrel.
@@ -336,10 +336,10 @@ export interface TelemetryHooks {
 
 `TelemetryHooks`, `SpanSpec`, `TelemetrySpan`, `TraceCarrier`, `Attributes`,
 `AttributeValue` and `SpanKindName` are re-exported from
-`packages/bun-common/lib/index.ts` — they name no peer, so `checkPeerScopes`
+`packages/common/lib/index.ts` — they name no peer, so `checkPeerScopes`
 is satisfied.
 
-### 2.2 The bridge (`packages/bun-common/lib/telemetry/otel.ts`)
+### 2.2 The bridge (`packages/common/lib/telemetry/otel.ts`)
 
 The only file in the repo that writes `from "@opentelemetry/api"`.
 
@@ -363,7 +363,7 @@ export interface OtelTelemetryOptions {
   propagator?: TextMapPropagator;
   /**
    * Instrumentation scope name recorded on every span. Defaults to
-   * `"@kingsleyweb/bun-common"`; pass the package name when bridging for
+   * `"@bunnery/common"`; pass the package name when bridging for
    * bun-jobs so a backend can filter by subsystem.
    */
   scope?: string;
@@ -390,7 +390,7 @@ export interface OtelTelemetryOptions {
  * Builds {@link TelemetryHooks} over the OpenTelemetry API.
  *
  * Requires `@opentelemetry/api` (an optional peer of this package). Importing
- * `@kingsleyweb/bun-common/otel` without it installed is a resolution error,
+ * `@bunnery/common/otel` without it installed is a resolution error,
  * which is the intended, loud failure.
  */
 export function otelTelemetry(options?: OtelTelemetryOptions): TelemetryHooks;
@@ -402,7 +402,7 @@ export function otelTelemetry(options?: OtelTelemetryOptions): TelemetryHooks;
 /**
  * Telemetry for this adapter. Absent (the default) means **off**: no span is
  * started, no attribute object is built, and the request path takes one
- * branch. Pass `otelTelemetry()` from `@kingsleyweb/bun-common/otel`, or any
+ * branch. Pass `otelTelemetry()` from `@bunnery/common/otel`, or any
  * {@link TelemetryHooks}.
  */
 telemetry?: TelemetryHooks | HttpTelemetryOptions;
@@ -472,14 +472,14 @@ export interface HttpTelemetryOptions {
 ```
 
 Both `BunRouter` and `BunHttpAdapter` accept it; the adapter forwards its own
-to the router it constructs (`packages/bun-common/lib/BunHttpAdapter.ts:303`,
+to the router it constructs (`packages/common/lib/BunHttpAdapter.ts:303`,
 the `super({...})` call), exactly as `logger` is forwarded today. A
 `setTelemetry()` setter mirrors `setLogger()`
-(`packages/bun-common/lib/BunRouter.ts:612`).
+(`packages/common/lib/BunRouter.ts:612`).
 
 ### 2.4 Turning it on — bun-jobs
 
-Added to `BunJobsOptions` (`packages/bun-jobs/lib/BunJobs.ts:57`), and to
+Added to `BunJobsOptions` (`packages/jobs/lib/BunJobs.ts:57`), and to
 `BunQueueOptions` (`lib/queue/types.ts:819`), `BunQueueWorkerOptions`,
 `BunRunnerOptions` and `JobsApiConfig` (`lib/api/config.ts:488`) — merged
 under each, the component's own winning, the same layering `metrics` and
@@ -589,7 +589,7 @@ export interface BunTelemetryModuleOptions extends HttpTelemetryOptions {
 ```
 
 The module follows `BunJobsApiModule`'s lifecycle discipline
-(`packages/bun-nest/lib/jobs/BunJobsApiModule.ts:113-200`): it resolves the
+(`packages/nest/lib/jobs/BunJobsApiModule.ts:113-200`): it resolves the
 adapter through `HttpAdapterHost` by token, checks it with the same
 `instanceof`-then-capability-probe pattern (`looksLikeBunAdapter`, line 73),
 and installs the hooks in `onModuleInit` — before Nest registers its
@@ -597,7 +597,7 @@ not-found and error handling, and before the first request.
 
 ### 2.6 Log correlation
 
-`LogEvent` (`packages/bun-common/lib/logging.ts:60`) gains two optional
+`LogEvent` (`packages/common/lib/logging.ts:60`) gains two optional
 fields, populated by the sink wrapper rather than by every call site:
 
 ```ts
@@ -633,14 +633,14 @@ Development.
 
 | Where | Detail |
 |---|---|
-| File | `packages/bun-common/lib/BunHttpAdapter.ts` |
+| File | `packages/common/lib/BunHttpAdapter.ts` |
 | Method | `protected async handleNativeRequest(nativeRequest, server)`, **line 344** |
 | Shape | add a guard at the very top: `if (this.#telemetry === undefined) return this.#handleNativeRequestPlain(nativeRequest, server);` — the existing body moves to `#handleNativeRequestPlain` verbatim, and `#handleNativeRequestTraced` wraps it. One branch on the hot path; nothing else changes. |
 | Span name | `` `${method} ${route}` `` when `http.route` is known, else the method alone. semconv: *"Instrumentation MUST NOT default to using URI path as a `{target}`."* |
 | Kind | `SERVER` |
 | Starts | immediately after `BunRequest.init` resolves (line 348-351) — the request must exist to read the method and path, and `init` may await body parsing which belongs inside the span. |
 | Ends | in a `finally` around the whole body, after the `Response` is resolved at line 452-456 (`res.settledResponse ?? await res.getNativeResponse(...)`), the 404 at line 460, and the upgrade returns at line 432/451. |
-| Parent | `hooks.extract(req.headers)` — `req.headers` is `packages/bun-common/lib/BunRequest.ts:3255`. |
+| Parent | `hooks.extract(req.headers)` — `req.headers` is `packages/common/lib/BunRequest.ts:3255`. |
 
 Attributes, and where each is read:
 
@@ -662,7 +662,7 @@ Attributes, and where each is read:
 
 **`http.route` is the hard part.** The route is not known when the span
 starts: it is decided inside `BunRouter.handle`
-(`packages/bun-common/lib/BunRouter.ts:4582`), where `matchedRoute` is
+(`packages/common/lib/BunRouter.ts:4582`), where `matchedRoute` is
 assigned at line 4646 from `layer.matched`. semconv permits this explicitly —
 *"if it becomes available later, instrumentation MUST populate it before the
 span ends"*. Implementation: `handle()` already returns
@@ -697,7 +697,7 @@ matter. `finalErrorResponse` already computes the status via `errorStatusCode`
 
 | Where | Detail |
 |---|---|
-| File | `packages/bun-common/lib/BunRouter.ts` |
+| File | `packages/common/lib/BunRouter.ts` |
 | Method | `override async handle(...)`, **line 4582** — the `for` loop at **line 4611** |
 | Start/end | around the invocation at **lines 4662-4676** (`layer.callback(...)` and the conditional `await`) |
 | Name | `middleware` / `handler` / `error handler` + the layer's registered path — from `layer.isErrorHandler`, `layer.isRouteHandler` and `layer.matched.path`, all already read by the debug log at **line 4694** |
@@ -763,7 +763,7 @@ there is one."*
 
 | Where | Detail |
 |---|---|
-| File | `packages/bun-jobs/lib/queue/BunQueue.ts` |
+| File | `packages/jobs/lib/queue/BunQueue.ts` |
 | Method | `#addSimple`, **line 614** (and `#addBulk`, **line 673**; `#addRepeatable`, **line 2620**; `#addFlowNode`, **line 1229**) |
 | Span | `` `enqueue ${this.name}` `` — `{messaging.operation.name} {destination}` |
 | Kind | `PRODUCER` |
@@ -803,7 +803,7 @@ nobody stored.
 
 | Where | Detail |
 |---|---|
-| File | `packages/bun-jobs/lib/queue/BunQueueWorker.ts` |
+| File | `packages/jobs/lib/queue/BunQueueWorker.ts` |
 | Claim | `#claimUpToConcurrency`, **line 1791** — `CLIENT` span `receive <queue>` around `claimJobBatch` (line 1827), `messaging.operation.type = "receive"`, `messaging.batch.message_count = records.length`. Off by default: the loop claims continuously and an empty claim is the common case. |
 | Process | `#process(record)`, **line 1941** |
 | Span | `` `process ${this.queueName}` `` |
@@ -867,7 +867,7 @@ plus its prototype chain, not from a static list.
 
 | Where | Detail |
 |---|---|
-| File | `packages/bun-jobs/lib/runner/BunRunner.ts` |
+| File | `packages/jobs/lib/runner/BunRunner.ts` |
 | Method | `#startRun`, **line 1551** |
 | Span | `` `run ${this.name}` ``, kind `INTERNAL` (it is not messaging — nothing is enqueued) |
 | Starts | after `runId` is minted (line 1552), before `appendHistory` (line 1566) |
@@ -937,7 +937,7 @@ without leaking between them.
 ### 4.4 Enqueue → process, across processes and days — **the hard part**
 
 **Wire format.** A new optional field on `JobRecord`
-(`packages/bun-jobs/lib/drivers/driver.ts:1031`):
+(`packages/jobs/lib/drivers/driver.ts:1031`):
 
 ```ts
 /**
@@ -966,7 +966,7 @@ trace?: TraceCarrier | null;
 
 SQL is the only real work, and there is an exact precedent to copy:
 `processed_by_id`/`_key`/`_host`/`_pid`
-(`packages/bun-jobs/lib/drivers/sql/schema.ts:50-53`), whose own comment says
+(`packages/jobs/lib/drivers/sql/schema.ts:50-53`), whose own comment says
 it is *"named by an insert only for a record carrying a stamp, and by a claim
 only while the table has them, so a table created before they existed keeps
 accepting jobs and claims until a sync adds them."* Add `trace` to
@@ -1029,7 +1029,7 @@ people expect from a demo. Its JSDoc must say what §9 says.
 
 ### 4.5 Runner child process and Worker
 
-`SerializableContext` (`packages/bun-jobs/lib/runner/protocol.ts:39`) is the
+`SerializableContext` (`packages/jobs/lib/runner/protocol.ts:39`) is the
 one structure both executors serialise, so one field covers spawn and worker:
 
 ```ts
@@ -1079,7 +1079,7 @@ W3C Trace Context has no WebSocket binding. Two levels:
   with any client, needs no protocol change.
 - **Message-level (opt-in):** for bun-nest's gateway protocol, whose packets
   are already structured objects (`eventPacket`,
-  `packages/bun-nest/lib/BunWebSocketAdapter.ts:768`), a `traceparent` key may
+  `packages/nest/lib/BunWebSocketAdapter.ts:768`), a `traceparent` key may
   be added to the envelope. This is a **wire-format change visible to
   browsers**, so it is opt-in, versioned, and out of scope before phase 6.
 
@@ -1089,7 +1089,7 @@ W3C Trace Context has no WebSocket binding. Two levels:
 
 ### 5.1 Principle
 
-Expose what is already counted. `packages/bun-jobs/lib/drivers/metrics.ts`
+Expose what is already counted. `packages/jobs/lib/drivers/metrics.ts`
 and `lib/queue/workerMetrics.ts` collect a complete set today and write it to
 the driver for the management API's analytics screens. An OTel meter must read
 those same increments, at the same call sites, and must not start a second
@@ -1166,7 +1166,7 @@ the exact failure mode `#closeDeadLetters` and `#disarmMaintenance`
 
 | Option | Verdict |
 |---|---|
-| **A. `@kingsleyweb/bun-common/otel` subpath** (recommended) | One entry, one `consumer-check.json` entry with `"peers": ["@opentelemetry/api"]`, no new package to version. bun-jobs and bun-nest get the bridge through bun-common, which they already depend on, and declare **no** OTel peer at all. |
+| **A. `@bunnery/common/otel` subpath** (recommended) | One entry, one `consumer-check.json` entry with `"peers": ["@opentelemetry/api"]`, no new package to version. bun-jobs and bun-nest get the bridge through bun-common, which they already depend on, and declare **no** OTel peer at all. |
 | B. A fifth package `@kingsleyweb/bun-otel` | Would need its own `dts/`, `tsconfig.build.json`, `scripts/build-declarations.ts` copy, `consumer-check.json`, packaging test, release lockstep with four other packages — and it would depend on bun-common for `TelemetryHooks` anyway. All of that to avoid one `exports` key. Reconsider only if the bridge grows package-specific code that cannot live in bun-common. |
 | C. A subpath in each of the three packages | Three peers to declare, three `checkPeerScopes` scopes to keep honest, three bridges to keep in step. No benefit: nothing in bun-jobs' or bun-nest's bridge would name an OTel type that bun-common's does not. |
 
@@ -1176,13 +1176,13 @@ the exact failure mode `#closeDeadLetters` and `#disarmMaintenance`
 {
   "exports": {
     ".": {
-      "@kingsleyweb/source": "./lib/index.ts",
+      "@bunnery/source": "./lib/index.ts",
       "types": "./dts/index.d.ts",
       "default": "./lib/index.ts"
     },
     // NEW — the bridge. The only entry that may reach @opentelemetry/api.
     "./otel": {
-      "@kingsleyweb/source": "./lib/telemetry/otel.ts",
+      "@bunnery/source": "./lib/telemetry/otel.ts",
       "types": "./dts/telemetry/otel.d.ts",
       "default": "./lib/telemetry/otel.ts"
     },
@@ -1191,7 +1191,7 @@ the exact failure mode `#closeDeadLetters` and `#disarmMaintenance`
     // (a `./lib/*` pattern would map `lib/telemetry` to a nonexistent
     // `lib/telemetry.ts`). Imports no peer, so the root may reach it.
     "./lib/telemetry": {
-      "@kingsleyweb/source": "./lib/telemetry/index.ts",
+      "@bunnery/source": "./lib/telemetry/index.ts",
       "types": "./dts/telemetry/index.d.ts",
       "default": "./lib/telemetry/index.ts"
     },
@@ -1239,16 +1239,16 @@ another library, and the spec's whole promise is that any `1.x` interoperates.
 ```jsonc
 {
   "entries": [
-    { "spelling": "@kingsleyweb/bun-common", "values": [ /* … */, "noopTelemetry" ],
+    { "spelling": "@bunnery/common", "values": [ /* … */, "noopTelemetry" ],
       "types": [ /* … */, "TelemetryHooks", "SpanSpec", "TelemetrySpan", "TraceCarrier" ] },
     {
-      "spelling": "@kingsleyweb/bun-common/otel",
+      "spelling": "@bunnery/common/otel",
       "peers": ["@opentelemetry/api"],
       "values": ["otelTelemetry", "correlatingSink"],
       "types": ["OtelTelemetryOptions"],
       "snippet": "const t = m.otelTelemetry();\nexport type _hooks = Expect<IsAny<typeof t.startSpan>>;"
     },
-    { "spelling": "@kingsleyweb/bun-common/lib/telemetry",
+    { "spelling": "@bunnery/common/lib/telemetry",
       "values": ["noopTelemetry"], "types": ["TelemetryHooks"] }
   ]
 }
@@ -1262,7 +1262,7 @@ What this buys, mechanically:
 - `checkPeerScopes` (**line 273**) then walks the declaration import graph from
   every literal `exports` key and every `consumer-check.json` spelling.
   `dts/telemetry/otel.d.ts` is reachable only from `exports["./otel"]` and the
-  `"@kingsleyweb/bun-common/otel"` spelling, which declares the peer. The root
+  `"@bunnery/common/otel"` spelling, which declares the peer. The root
   is **not** reachable to it, because `lib/index.ts` re-exports only
   `lib/telemetry/index.ts`. If someone later adds
   `export * from "./telemetry/otel"` to the barrel, the build fails with the
@@ -1300,7 +1300,7 @@ It is not the mongo case, and the `const specifier: string = "mongodb"`
 dynamic-import dance is unnecessary here — it would also make the bridge async
 for no reason. The check that proves it: `bun scripts/typecheck.ts` must pass
 with `@opentelemetry/api` uninstalled, which it will, because
-`customConditions: ["@kingsleyweb/source"]` resolves `./otel` to `lib/` only
+`customConditions: ["@bunnery/source"]` resolves `./otel` to `lib/` only
 when something imports it, and nothing in the workspace does except the tests
 (which have it as a devDependency).
 
@@ -1366,7 +1366,7 @@ is `spans: false`, not a sampler.
 measured 28 % spread on the Redis contention scenario. A 31 % telemetry-on
 regression on `throughput/memory` would slip under that. Therefore:
 
-- **Telemetry must never be enabled in `packages/bun-jobs/bench/`.** Add an
+- **Telemetry must never be enabled in `packages/jobs/bench/`.** Add an
   assertion to the harness that `jobs.telemetry === undefined`, so an
   accidental global SDK or a stray option cannot quietly halve a headline
   number and still pass.
@@ -1415,7 +1415,7 @@ failure as `register-dom` leaking `fetch`/`Response` into server tests, and it
 deserves the same treatment:
 
 ```ts
-// packages/bun-common/__tests__/otel.ts
+// packages/common/__tests__/otel.ts
 /**
  * Registers an in-memory OTel SDK for this file and unregisters it after,
  * so no other test file sees a provider. Call it at the top level of every
@@ -1615,7 +1615,7 @@ semconv bump as a minor-version change to the telemetry surface.
 **9.12 What happens with no SDK.** `otelTelemetry()` against the default
 global providers returns real objects whose spans are `NonRecordingSpan` —
 ~15-24 ns per span, no export, no memory growth. Safe. The failure mode to
-document is the other one: importing `@kingsleyweb/bun-common/otel` **without
+document is the other one: importing `@bunnery/common/otel` **without
 `@opentelemetry/api` installed** is a module-resolution error at import time.
 That is intentional and loud, and `consumer-check.json` asserts it.
 
@@ -1669,7 +1669,7 @@ Estimates are engineer-days for someone who knows this codebase.
 - `__tests__/otel.ts` (`setupOtel`), `otelLeak.test.ts`,
   `telemetry.type-test.ts`.
 - **Ships nothing user-visible.** Acceptance:
-  `bun scripts/consumer-check.ts packages/bun-common` at 104/104, green in
+  `bun scripts/consumer-check.ts packages/common` at 104/104, green in
   both the peer-bearing and peer-free consumers.
 
 ### Phase 2 — bun-common HTTP spans and metrics (4-5 d)

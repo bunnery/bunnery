@@ -1,5 +1,5 @@
-import type { BunJobsOptions, FlowChildrenValues } from "@kingsleyweb/bun-jobs";
-import { BunJobs, JobDataValidationError } from "@kingsleyweb/bun-jobs";
+import type { BunJobsOptions, FlowChildrenValues } from "@bunnery/jobs";
+import { BunJobs, JobDataValidationError } from "@bunnery/jobs";
 import { z } from "zod";
 
 /**

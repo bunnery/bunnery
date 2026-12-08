@@ -31,7 +31,7 @@ live updates and tests below are unchanged.
 
 ## 1. The `/security` entry, and why it is not in bun-security
 
-**The `/security` entry of `@kingsleyweb/bun-ui`** (with `/security/browser`),
+**The `/security` entry of `@bunnery/ui`** (with `/security/browser`),
 on bun-ui's kit [D] (Q1; the user's decision of 2026-11-08):
 
 - `lib/security/` — the server, Bun only, on bun-ui's kit: `securityUi({ api | apiUrl, basePath,
@@ -44,7 +44,7 @@ on bun-ui's kit [D] (Q1; the user's decision of 2026-11-08):
   `prepack`, built in memory when `dist/security/` is missing in the repo.
 - `lib/security/browser/` — the browser-safe config contract, published as `/security/browser`.
 
-`@kingsleyweb/bun-security` is an optional peer of those two entries only
+`@bunnery/security` is an optional peer of those two entries only
 (bun-ui §4). Why the UI is in bun-ui rather than a `./ui` subpath of
 bun-security:
 
