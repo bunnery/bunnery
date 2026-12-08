@@ -20,15 +20,15 @@ Leave it out for answers that differ per signed-in person, such as a basket or a
 Install bun-common, which runs the server, beside bun-cache:
 
 ```sh title="Terminal"
-bun add @kingsleyweb/bun-common @kingsleyweb/bun-cache
+bun add @bunnery/common @bunnery/cache
 ```
 
 Create `server.ts`:
 
 ```ts title="server.ts" from="examples/docs/cache/http-caching/server.ts"
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
-import { cacheResponse } from "@kingsleyweb/bun-cache/http";
+import { BunHttpAdapter } from "@bunnery/common";
+import { createCache, memoryDriver } from "@bunnery/cache";
+import { cacheResponse } from "@bunnery/cache/http";
 
 const cache = createCache({
   driver: memoryDriver(),

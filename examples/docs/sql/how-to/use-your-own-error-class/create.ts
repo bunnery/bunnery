@@ -1,5 +1,5 @@
-import { dialectFor } from "@kingsleyweb/bun-sql/dialect";
-import { createSchema } from "@kingsleyweb/bun-sql/schema";
+import { dialectFor } from "@bunnery/sql/dialect";
+import { createSchema } from "@bunnery/sql/schema";
 import { SchemaError } from "./errors";
 
 // Every bun-sql function that can refuse takes the same option.

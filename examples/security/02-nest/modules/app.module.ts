@@ -3,8 +3,8 @@
  * engine, installs its three stages on the bun-nest adapter, and registers
  * `SecurityGuard` as the global guard.
  */
-import type { BunRequest } from "@kingsleyweb/bun-common";
-import { SecurityModule } from "@kingsleyweb/bun-nest/security";
+import type { BunRequest } from "@bunnery/common";
+import { SecurityModule } from "@bunnery/nest/security";
 import { Module } from "@nestjs/common";
 import { AppController } from "./app.controller";
 

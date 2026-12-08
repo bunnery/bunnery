@@ -25,7 +25,7 @@ import {
 } from "@nestjs/websockets";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { z } from "zod";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import { BunHttpAdapter } from "../lib/BunHttpAdapter";
 import { gatewayAsyncApi } from "../lib/gateway-docs";
 import { Emits, ValidateMessage } from "../lib/wsValidation";

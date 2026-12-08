@@ -58,7 +58,7 @@
 import { Buffer } from "node:buffer";
 import { createHmac } from "node:crypto";
 import process from "node:process";
-import { azureBlobDriver, createCache } from "@kingsleyweb/bun-cache";
+import { azureBlobDriver, createCache } from "@bunnery/cache";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";
 

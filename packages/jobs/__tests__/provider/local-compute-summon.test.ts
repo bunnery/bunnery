@@ -2,7 +2,7 @@ import type { DriverConfig, SummonEventPayload } from "../../lib/index";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import {
   BunJobs,

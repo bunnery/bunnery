@@ -21,10 +21,10 @@
  * or `"worker-thread"`, and a run or an attempt sees that word as
  * `BUN_JOBS_MODE` and `ctx.mode`.
  */
-import type { ExecutionMode } from "@kingsleyweb/bun-jobs";
+import type { ExecutionMode } from "@bunnery/jobs";
 import type { WhoAmI } from "./handlers/whoami";
 import process from "node:process";
-import { BunRunner } from "@kingsleyweb/bun-jobs";
+import { BunRunner } from "@bunnery/jobs";
 import { exampleNamespace } from "../shared/backend";
 import { show, step, title } from "../shared/console";
 

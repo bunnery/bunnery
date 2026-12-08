@@ -1,5 +1,5 @@
 /**
- * Compile-time assertions for `@kingsleyweb/bun-common/webrtc` (typed-client
+ * Compile-time assertions for `@bunnery/common/webrtc` (typed-client
  * `webrtc.md` §3, PR-R1): `signallingContract` keeps the path literal and the
  * options given, with the fixed messages typed; `signallingRelay` spreads
  * into `ws()` on an adapter and a router, its path the literal, and takes

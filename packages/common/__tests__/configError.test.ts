@@ -7,8 +7,8 @@
  * same shape), which fails the check, so the check is about identity and not
  * structure.
  */
-import { ConfigError as FromContractRoot } from "@kingsleyweb/bun-contract";
-import { ConfigError as FromContractErrors } from "@kingsleyweb/bun-contract/lib/errors";
+import { ConfigError as FromContractRoot } from "@bunnery/contract";
+import { ConfigError as FromContractErrors } from "@bunnery/contract/lib/errors";
 import { describe, expect, it } from "bun:test";
 import { ConfigError as FromContractSubpath } from "../lib/contract/index";
 import { ConfigError as FromErrors } from "../lib/errors";

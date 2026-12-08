@@ -23,7 +23,7 @@ import type { Job } from "./Job";
 import type { JobProcessor, ProcessorContext } from "./types";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { deserializeError, serializeError } from "@kingsleyweb/bun-common";
+import { deserializeError, serializeError } from "@bunnery/common";
 import { legacyExecutionModeHint } from "../runner/config";
 import { toHandler } from "../runner/executors/executor";
 import { SpawnExecutor } from "../runner/executors/spawn";

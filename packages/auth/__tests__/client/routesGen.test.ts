@@ -9,7 +9,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { runCli } from "@kingsleyweb/bun-client/codegen";
+import { runCli } from "@bunnery/client/codegen";
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
 
 // Building the document starts a better-auth instance: seconds on a loaded machine.

@@ -1,5 +1,5 @@
 import type { ResolvedJobsApiConfig } from "../../lib/api/config";
-import { createTestLogger } from "@kingsleyweb/bun-common";
+import { createTestLogger } from "@bunnery/common";
 import { afterAll, afterEach, describe, expect, it } from "bun:test";
 import { DEFAULT_JOBS_API_LIMITS, resolveConfig } from "../../lib/api/config";
 import type { ApiErrorCode } from "../../lib/api/errors";

@@ -8,9 +8,9 @@
  * A browser keeps the session cookie itself; here {@link CookieJar} does,
  * through the client's own `headers` and `fetch` options.
  */
-import type { Client } from "@kingsleyweb/bun-client";
-import { UnexpectedStatusError } from "@kingsleyweb/bun-client";
-import { BunHttpAdapter, createTestLogger } from "@kingsleyweb/bun-common";
+import type { Client } from "@bunnery/client";
+import { UnexpectedStatusError } from "@bunnery/client";
+import { BunHttpAdapter, createTestLogger } from "@bunnery/common";
 import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { mountAuth } from "../../lib";
 import { createAuthClient } from "../../lib/client";

@@ -1,10 +1,10 @@
-import type { UploadErrorCode, UploadOptions } from "@kingsleyweb/bun-common";
+import type { UploadErrorCode, UploadOptions } from "@bunnery/common";
 import { createRequire } from "node:module";
 import {
   MemoryStorage,
   PayloadTooLargeError,
   UploadError,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import {
   BadRequestException,
   ForbiddenException,

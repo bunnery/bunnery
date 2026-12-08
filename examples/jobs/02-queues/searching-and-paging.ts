@@ -19,7 +19,7 @@
  *   states asked for. On a large backlog, pair a search with a small state or
  *   a name.
  */
-import { BunQueue, createDriver } from "@kingsleyweb/bun-jobs";
+import { BunQueue, createDriver } from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { show, step, title } from "../shared/console";
 

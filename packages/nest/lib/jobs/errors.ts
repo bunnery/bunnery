@@ -1,4 +1,4 @@
-import { UnrecoverableJobError } from "@kingsleyweb/bun-jobs";
+import { UnrecoverableJobError } from "@bunnery/jobs";
 
 /**
  * A guard denied a job. It goes to `dead` with no retry, because a retry would

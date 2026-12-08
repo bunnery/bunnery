@@ -6,12 +6,12 @@ import type {
   FactoryProvider,
   OnModuleInit,
 } from "@nestjs/common";
-import type { AuthInstance } from "@kingsleyweb/bun-auth";
+import type { AuthInstance } from "@bunnery/auth";
 import type {
   AuthModuleAsyncOptions,
   AuthModuleOptions,
 } from "./auth.interface";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import { Inject, Module, Scope } from "@nestjs/common";
 import { HttpAdapterHost, ModuleRef, Reflector } from "@nestjs/core";
 import { AUTH } from "./auth.constants";

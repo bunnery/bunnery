@@ -1,5 +1,5 @@
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
-import { SecurityModule } from "@kingsleyweb/bun-nest/security";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { SecurityModule } from "@bunnery/nest/security";
 import { Controller, Module, Post } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 

@@ -38,15 +38,12 @@ import type {
   ExecutionMode,
   RunLogRedactOptions,
   RunRecord,
-} from "@kingsleyweb/bun-jobs";
-import type {
-  RunLogLineDto,
-  RunLogPageDto,
-} from "@kingsleyweb/bun-jobs/api/contract";
+} from "@bunnery/jobs";
+import type { RunLogLineDto, RunLogPageDto } from "@bunnery/jobs/api/contract";
 import type { RunLogArgs, RunLogResult } from "./handlers/runlog-writer";
 import { hostname } from "node:os";
 import process from "node:process";
-import { BunRouter, createTestLogger } from "@kingsleyweb/bun-common";
+import { BunRouter, createTestLogger } from "@bunnery/common";
 import {
   BunJobs,
   createDriver,
@@ -59,7 +56,7 @@ import {
   planHistoryClear,
   RUN_LOG_HINT_MS,
   runnerKey,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";

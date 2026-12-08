@@ -8,7 +8,7 @@ import type {
 import type { Backend } from "./helpers/backends";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { Database } from "bun:sqlite";
 import { afterAll, describe, expect, it } from "bun:test";
 import {

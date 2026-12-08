@@ -4,12 +4,8 @@
  * as two processes on one backend would; on two caches they do not.
  */
 import { describe, expect, it } from "bun:test";
-import { BunHttpAdapter, ConfigError } from "@kingsleyweb/bun-common";
-import {
-  createCache,
-  fromSimpleDriver,
-  memoryDriver,
-} from "@kingsleyweb/bun-cache";
+import { BunHttpAdapter, ConfigError } from "@bunnery/common";
+import { createCache, fromSimpleDriver, memoryDriver } from "@bunnery/cache";
 import { mountAuth } from "../../lib";
 import {
   authRateLimitStorage,

@@ -7,7 +7,7 @@ import type {
   SummonRequest,
   SummonResult,
 } from "../lib/index";
-import { createTestLogger, noopLogger } from "@kingsleyweb/bun-common";
+import { createTestLogger, noopLogger } from "@bunnery/common";
 import {
   afterAll,
   afterEach,

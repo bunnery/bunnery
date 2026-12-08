@@ -2,7 +2,7 @@ import type { DateParser, DateParseResult } from "../lib/index";
 import {
   noopLogger,
   parseDuration as commonParseDuration,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { afterEach, describe, expect, it } from "bun:test";
 import {
   BunJobs,

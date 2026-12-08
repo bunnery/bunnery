@@ -7,7 +7,7 @@
  */
 import { Buffer } from "node:buffer";
 import { describe, expect, test } from "bun:test";
-import { BunRouter } from "@kingsleyweb/bun-common";
+import { BunRouter } from "@bunnery/common";
 import { createCache, memoryDriver } from "../../lib/index";
 import { memoryDriverDump } from "../../lib/drivers/memory";
 import { addCacheTags, cacheResponse } from "../../lib/http/index";

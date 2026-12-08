@@ -20,13 +20,13 @@ import type {
   RouterErrorMiddlewareHandler,
   RouterHandler,
   ThrottleStore,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import {
   BunRouter,
   createTestLogger,
   memoryThrottleStore,
   ThrottleStoreError,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { step, title } from "../shared/console";
 

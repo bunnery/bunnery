@@ -1,19 +1,19 @@
 /**
- * `@kingsleyweb/bun-nest/security` (PR-S6): bun-security's three stages on
+ * `@bunnery/nest/security` (PR-S6): bun-security's three stages on
  * a Nest application, the decorators, the module's options and its boot
  * self-test.
  */
-import type { BunRequest } from "@kingsleyweb/bun-common";
-import type { Security } from "@kingsleyweb/bun-security";
+import type { BunRequest } from "@bunnery/common";
+import type { Security } from "@bunnery/security";
 import type {
   ArgumentsHost,
   ExceptionFilter,
   INestApplication,
 } from "@nestjs/common";
 import type { SecurityModuleOptions } from "../lib/security/index";
-import { ConfigError } from "@kingsleyweb/bun-common";
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { requestSecurity } from "@kingsleyweb/bun-security/http";
+import { ConfigError } from "@bunnery/common";
+import { createSecurity } from "@bunnery/security";
+import { requestSecurity } from "@bunnery/security/http";
 import {
   Catch,
   Controller,
@@ -425,7 +425,7 @@ describe("SecurityModule: the route stage (SecurityGuard)", () => {
       catch(exception: SecurityRefusalException, host: ArgumentsHost) {
         const res = host
           .switchToHttp()
-          .getResponse<import("@kingsleyweb/bun-common").BunResponse>();
+          .getResponse<import("@bunnery/common").BunResponse>();
         res
           .status(exception.getStatus())
           .send(`refused: ${exception.decision.code ?? ""}`);
@@ -509,7 +509,7 @@ describe("SecurityModule: the response stage", () => {
       catch(exception: Error, host: ArgumentsHost) {
         host
           .switchToHttp()
-          .getResponse<import("@kingsleyweb/bun-common").BunResponse>()
+          .getResponse<import("@bunnery/common").BunResponse>()
           .status(500)
           .json({ message: exception.message, stack: exception.stack });
       }

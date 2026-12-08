@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { createTestLogger } from "@kingsleyweb/bun-common";
+import { createTestLogger } from "@bunnery/common";
 import { afterEach, describe, expect, it } from "bun:test";
 import { BunRunner, MemoryDriver } from "../lib/index";
 import { testNamespace } from "./helpers";

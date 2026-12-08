@@ -32,7 +32,7 @@
  * `denied`) instead of a stream.
  *
  * Nothing here imports a Bun or Node API or bun-common's server code: only
- * the contract core (`@kingsleyweb/bun-contract`), so a browser client can
+ * the contract core (`@bunnery/contract`), so a browser client can
  * bundle it.
  */
 import type { StandardSchemaV1 } from "../types/standardSchema";

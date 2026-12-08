@@ -8,11 +8,8 @@ import {
   compileTrustProxy,
   isTrustProxyOff,
   resolveClientAddress,
-} from "@kingsleyweb/bun-common";
-import type {
-  ProxyChainEntry,
-  TrustProxyOption,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
+import type { ProxyChainEntry, TrustProxyOption } from "@bunnery/common";
 import { canonicalPath } from "./path";
 
 /**

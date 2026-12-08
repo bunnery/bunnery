@@ -1,9 +1,9 @@
-import type { WsAddressOptions } from "@kingsleyweb/bun-ui/docs/embed";
+import type { WsAddressOptions } from "@bunnery/ui/docs/embed";
 import {
   encodeJobId,
   MAX_NAME_LENGTH,
   NAME_PARAM_PATTERN,
-} from "@kingsleyweb/bun-jobs/api/contract";
+} from "@bunnery/jobs/api/contract";
 
 /**
  * The contract's own rules for the WebSocket reference's try-it, injected

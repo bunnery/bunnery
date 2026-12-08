@@ -22,11 +22,8 @@
  * works as well: a `/chat/:room` route's handlers run, and see the room as
  * `ws.data.params.room`.
  */
-import type {
-  RouterMiddlewareHandler,
-  WebSocketClient,
-} from "@kingsleyweb/bun-common";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import type { RouterMiddlewareHandler, WebSocketClient } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
 import { show, step, title, waitFor } from "../shared/console";
 import { connect } from "./helpers/client";
 

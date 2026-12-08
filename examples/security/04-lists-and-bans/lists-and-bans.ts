@@ -15,7 +15,7 @@
  * - A ban answers `403` with `code: "banned"` and no `Retry-After`.
  * - The engine runs on a fake clock here (`now`), so an hour passes in a line.
  */
-import { createSecurity } from "@kingsleyweb/bun-security";
+import { createSecurity } from "@bunnery/security";
 import { checkEqual, summary } from "../shared/check";
 import { fakeClock, facts } from "../shared/facts";
 import { show, step, title } from "../shared/console";

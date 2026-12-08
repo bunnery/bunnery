@@ -1,6 +1,6 @@
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { ipIntel } from "@kingsleyweb/bun-security/intel";
-import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { createSecurity } from "@bunnery/security";
+import { ipIntel } from "@bunnery/security/intel";
+import { withSecurity } from "@bunnery/security/serve";
 
 // Which country each address is in.
 const databases = ["country.mmdb"];

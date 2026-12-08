@@ -9,7 +9,7 @@
  * bundled, hashed under `assets/` like the rest (the router serves them),
  * with `dist/<ui>/mount.css` and `dist/<ui>/mount/index.js` (re-exporting
  * the hashed module) beside them, what
- * `@kingsleyweb/bun-ui/<ui>/mount.css` and `/<ui>/mount` export for a
+ * `@bunnery/ui/<ui>/mount.css` and `/<ui>/mount` export for a
  * bundling host.
  *
  * Each bundle is type-checked first (`Bun.build`'s `check`, the app's

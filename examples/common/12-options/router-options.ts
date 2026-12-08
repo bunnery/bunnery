@@ -42,7 +42,7 @@ import type {
   RouterErrorMiddlewareHandler,
   RouterHandler,
   RouterVerbMethod,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -61,7 +61,7 @@ import {
   RouteClass,
   routeModulePath,
   toNativeRequest,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { step, title, waitFor } from "../shared/console";
 

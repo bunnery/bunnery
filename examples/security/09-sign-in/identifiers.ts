@@ -16,8 +16,8 @@
  *   rule can ban whoever keeps trying.
  * - `check(facts, "password", …)` asks your `breachedPassword` hook.
  */
-import { createSecurity, SecurityRefusal } from "@kingsleyweb/bun-security";
-import type { CheckKind, RequestFacts } from "@kingsleyweb/bun-security";
+import { createSecurity, SecurityRefusal } from "@bunnery/security";
+import type { CheckKind, RequestFacts } from "@bunnery/security";
 import { checkEqual, summary } from "../shared/check";
 import { facts } from "../shared/facts";
 import { show, step, title } from "../shared/console";

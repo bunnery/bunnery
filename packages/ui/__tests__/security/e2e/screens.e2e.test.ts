@@ -25,9 +25,9 @@
  * Skips visibly when no Chrome is found (`BUN_CHROME_PATH` overrides the
  * search).
  */
-import type { SecurityApi } from "@kingsleyweb/bun-security/control";
+import type { SecurityApi } from "@bunnery/security/control";
 import { existsSync } from "node:fs";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { DEFAULT_ENTRY } from "../../../lib/security/assets";
 import { createSecurityUi } from "../../../lib/security/securityUi";

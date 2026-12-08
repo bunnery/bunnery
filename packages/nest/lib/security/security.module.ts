@@ -13,7 +13,7 @@ import type {
   SecurityModuleSettings,
   SecuritySource,
 } from "./security.interface";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import { Inject, Module } from "@nestjs/common";
 import { APP_GUARD, HttpAdapterHost, ModuleRef, Reflector } from "@nestjs/core";
 import { BUN_SECURITY, BUN_SECURITY_OPTIONS } from "./security.constants";

@@ -7,9 +7,9 @@
  * `reflect-metadata` is imported last, as the other suites do.
  */
 import type { LoggerService, Type } from "@nestjs/common";
-import type { RemoteContext, RemoteJob } from "@kingsleyweb/bun-jobs/remote";
-import { ConfigError } from "@kingsleyweb/bun-common";
-import { signEnvelope } from "@kingsleyweb/bun-jobs/remote";
+import type { RemoteContext, RemoteJob } from "@bunnery/jobs/remote";
+import { ConfigError } from "@bunnery/common";
+import { signEnvelope } from "@bunnery/jobs/remote";
 import {
   Controller,
   Inject,

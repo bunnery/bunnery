@@ -6,7 +6,7 @@ import type {
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
-import { serializeError } from "@kingsleyweb/bun-common";
+import { serializeError } from "@bunnery/common";
 import { afterEach, describe, expect, it } from "bun:test";
 import { runChildProtocol } from "../lib/runner/bootstrap/child-runtime";
 import { CLOSE_EXIT_CODE, JOB_CHANNEL } from "../lib/runner/protocol";

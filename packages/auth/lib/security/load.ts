@@ -7,14 +7,14 @@
  * `authOperator` needs nothing else installed.
  */
 import { createRequire } from "node:module";
-import type { RouterMiddlewareHandler } from "@kingsleyweb/bun-common";
-import { ConfigError } from "@kingsleyweb/bun-common/lib/errors";
+import type { RouterMiddlewareHandler } from "@bunnery/common";
+import { ConfigError } from "@bunnery/common/lib/errors";
 
 /** bun-security's entry with `securityProfile`. */
-export const SECURITY_HTTP_ENTRY = "@kingsleyweb/bun-security/http";
+export const SECURITY_HTTP_ENTRY = "@bunnery/security/http";
 
 /** bun-cache's entry with `cacheThrottleStore`. */
-export const CACHE_THROTTLE_ENTRY = "@kingsleyweb/bun-cache/throttle";
+export const CACHE_THROTTLE_ENTRY = "@bunnery/cache/throttle";
 
 /** bun-security's `securityProfile(name, options)`. */
 export type SecurityProfileFactory = (name: string) => RouterMiddlewareHandler;
@@ -42,7 +42,7 @@ function load<T>(entry: string, name: string, where: string, peer: string): T {
     loaded = createRequire(import.meta.url)(entry) as Record<string, unknown>;
   } catch (error) {
     throw new ConfigError(
-      `${where} needs ${peer}, an optional peer of @kingsleyweb/bun-auth: install it beside bun-auth`,
+      `${where} needs ${peer}, an optional peer of @bunnery/auth: install it beside bun-auth`,
       { peer, error: error instanceof Error ? error.message : String(error) },
     );
   }
@@ -62,7 +62,7 @@ export function loadSecurityProfile(where: string): SecurityProfileFactory {
     SECURITY_HTTP_ENTRY,
     "securityProfile",
     where,
-    "@kingsleyweb/bun-security",
+    "@bunnery/security",
   );
 }
 
@@ -72,6 +72,6 @@ export function loadCounterStore(where: string): CounterStoreFactory {
     CACHE_THROTTLE_ENTRY,
     "cacheThrottleStore",
     where,
-    "@kingsleyweb/bun-cache",
+    "@bunnery/cache",
   );
 }

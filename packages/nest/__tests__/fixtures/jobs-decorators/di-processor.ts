@@ -4,7 +4,7 @@
  * which must not start from here.
  */
 import process from "node:process";
-import { defineProcessor } from "@kingsleyweb/bun-jobs";
+import { defineProcessor } from "@bunnery/jobs";
 import { Inject, Injectable, Module } from "@nestjs/common";
 import {
   BunJobsModule,

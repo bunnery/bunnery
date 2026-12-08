@@ -3,7 +3,7 @@
  * equivalent, as a bun-common before-write hook, so it reaches every answer
  * the adapter writes: a route's, a not-found page, an error, a refusal.
  */
-import type { BeforeWriteHook } from "@kingsleyweb/bun-common";
+import type { BeforeWriteHook } from "@bunnery/common";
 
 /** `Strict-Transport-Security`'s settings. */
 export interface HstsOptions {

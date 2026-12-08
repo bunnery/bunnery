@@ -3,7 +3,7 @@
   "type": "module",
   "version": "0.0.0",
   "private": true,
-  "description": "Runnable, commented examples for @kingsleyweb/bun-common: routing, the HTTP adapter, requests and responses, validation, CORS, static files, multipart uploads, WebSockets, logging, utilities and the typed client",
+  "description": "Runnable, commented examples for @bunnery/common: routing, the HTTP adapter, requests and responses, validation, CORS, static files, multipart uploads, WebSockets, logging, utilities and the typed client",
   "scripts": {
     "all": "bun run-all.ts",
     "lint": "bun lint",

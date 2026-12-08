@@ -1,4 +1,4 @@
-import type { SerializedError } from "@kingsleyweb/bun-common";
+import type { SerializedError } from "@bunnery/common";
 import type { RedisClient, RedisOptions } from "bun";
 import type {
   ConnectionInput,
@@ -79,7 +79,7 @@ import type { RunHistoryPage, RunHistoryQuery } from "../runHistory";
 import type { MetricsSeries } from "./keys";
 import type { RenderedScripts } from "./scripts";
 import { Buffer } from "node:buffer";
-import { jsonClone } from "@kingsleyweb/bun-common";
+import { jsonClone } from "@bunnery/common";
 import { RedisClient as BunRedis } from "bun";
 import {
   JOB_DEFAULT_KEYS,

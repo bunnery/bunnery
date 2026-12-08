@@ -1,5 +1,5 @@
 /**
- * `@kingsleyweb/bun-client/arktype`: the glue between arktype schemas and
+ * `@bunnery/client/arktype`: the glue between arktype schemas and
  * the client's built-in validation. The module `bun-client generate
  * --arktype` writes calls {@link schemasFromArktype}; so may a hand-written
  * module of the server's own arktype schemas.
@@ -10,7 +10,7 @@
  * validators `@ark/aot` precompiles them into. Nothing in the `.` entry
  * imports this one, so a bundle with validation off carries neither.
  */
-import type { StandardSchemaV1 } from "@kingsleyweb/bun-contract";
+import type { StandardSchemaV1 } from "@bunnery/contract";
 import type { SchemaSource } from "./types";
 
 /** The request parts a route's schemas may name. */

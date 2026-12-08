@@ -39,7 +39,7 @@ Source: [`lib/provider/context.ts`](../../lib/provider/context.ts),
 A provider lists the paths of its config that hold secrets:
 
 ```ts
-import { defineComputeProvider } from "@kingsleyweb/bun-jobs/provider";
+import { defineComputeProvider } from "@bunnery/jobs/provider";
 
 /** The validated config. */
 interface Config {

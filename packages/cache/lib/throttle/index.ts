@@ -1,13 +1,13 @@
 /**
- * `@kingsleyweb/bun-cache/throttle`: a `ThrottleStore` for bun-common's
+ * `@bunnery/cache/throttle`: a `ThrottleStore` for bun-common's
  * `throttle()` over a bun-cache `Cache`, so one limit holds across every
  * process that shares the cache's backend (Redis, Postgres, MySQL, MariaDB,
  * SQLite, MongoDB, …).
  *
  * ```ts
- * import { BunRouter } from "@kingsleyweb/bun-common";
- * import { createCache, redisDriver } from "@kingsleyweb/bun-cache";
- * import { cacheThrottleStore } from "@kingsleyweb/bun-cache/throttle";
+ * import { BunRouter } from "@bunnery/common";
+ * import { createCache, redisDriver } from "@bunnery/cache";
+ * import { cacheThrottleStore } from "@bunnery/cache/throttle";
  *
  * const cache = createCache({ driver: redisDriver({ url: process.env.REDIS_URL }) });
  * const router = new BunRouter({
@@ -67,8 +67,8 @@ import type {
   WindowCount,
   WindowCountRequest,
   WindowDeleteRequest,
-} from "@kingsleyweb/bun-common";
-import { ConfigError } from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
+import { ConfigError } from "@bunnery/common";
 import type { Cache, CacheDriver, CacheSchema } from "../core/types";
 import { cacheDriverOf } from "../core/cache";
 import { storedKey } from "../core/keys";

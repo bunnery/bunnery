@@ -15,14 +15,14 @@
  * `workerId`, `jobId`, `runnerId`, `runId`, ...), so a line from inside a job
  * already says which job without every call site repeating it.
  */
-import type { LogEvent } from "@kingsleyweb/bun-common";
+import type { LogEvent } from "@bunnery/common";
 import {
   collectSink,
   consoleSink,
   createLogger,
   multiSink,
-} from "@kingsleyweb/bun-common";
-import { BunJobs } from "@kingsleyweb/bun-jobs";
+} from "@bunnery/common";
+import { BunJobs } from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { show, step, title, waitFor } from "../shared/console";
 
@@ -116,4 +116,4 @@ await withSink.close();
 //   new BunJobs({ namespace, driver, logger: pino() })
 //   new BunJobs({ namespace, driver, logger: winston.createLogger(...) })
 //   new BunJobs({ namespace, driver, logger: console })
-// and silenced with `noopLogger` from @kingsleyweb/bun-common.
+// and silenced with `noopLogger` from @bunnery/common.

@@ -9,8 +9,8 @@
 import { Buffer } from "node:buffer";
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "bun:test";
-import type { BunRequest } from "@kingsleyweb/bun-common";
-import { BunHttpAdapter, ConfigError } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter, ConfigError } from "@bunnery/common";
 import type { BetterAuthOptions } from "better-auth";
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";

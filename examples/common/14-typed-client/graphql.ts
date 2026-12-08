@@ -1,6 +1,6 @@
 /**
  * A typed GraphQL operation through the client — `createGraphQLClient` from
- * `@kingsleyweb/bun-client/graphql` sends one typed call over the HTTP
+ * `@bunnery/client/graphql` sends one typed call over the HTTP
  * client's own request path, and `q.graphql()` puts it in the query layer.
  * Each behaviour is asserted.
  *
@@ -24,18 +24,14 @@
  * - **Through the client**: base URL, headers and auth apply, a query is
  *   retried as an idempotent request, a mutation never is.
  */
-import type { TypedString } from "@kingsleyweb/bun-client/graphql";
-import { createClient } from "@kingsleyweb/bun-client";
+import type { TypedString } from "@bunnery/client/graphql";
+import { createClient } from "@bunnery/client";
 import {
   createGraphQLClient,
   GraphQLResponseError,
-} from "@kingsleyweb/bun-client/graphql";
-import {
-  invalidateTags,
-  observe,
-  queries,
-} from "@kingsleyweb/bun-client/query";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
+} from "@bunnery/client/graphql";
+import { invalidateTags, observe, queries } from "@bunnery/client/query";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
 import { QueryClient } from "@tanstack/query-core";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";

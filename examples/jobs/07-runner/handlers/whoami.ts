@@ -4,7 +4,7 @@
  */
 import process from "node:process";
 import { isMainThread } from "node:worker_threads";
-import { defineHandler } from "@kingsleyweb/bun-jobs";
+import { defineHandler } from "@bunnery/jobs";
 
 /** What a whoami run reports. */
 export interface WhoAmI {

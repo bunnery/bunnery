@@ -1,5 +1,5 @@
 /**
- * `@kingsleyweb/bun-nest/cache`: `@Cacheable`, `@CacheEvict` and `@CachePut`
+ * `@bunnery/nest/cache`: `@Cacheable`, `@CacheEvict` and `@CachePut`
  * on services (plan §10.2), through real Nest application contexts over real
  * `createCache` caches on the memory driver — keys, conditions, `unless`, the
  * single-flight, errors and `undefined`, eviction timing, named caches, how
@@ -10,17 +10,13 @@
  * directory's tsconfig enables `experimentalDecorators`); constructor
  * parameter decorators are applied by call (oven-sh/bun#28605).
  */
-import type {
-  Cache,
-  CacheDriver,
-  CreateCacheOptions,
-} from "@kingsleyweb/bun-cache";
-import type { FakeClock } from "@kingsleyweb/bun-cache/testing";
+import type { Cache, CacheDriver, CreateCacheOptions } from "@bunnery/cache";
+import type { FakeClock } from "@bunnery/cache/testing";
 import type { INestApplicationContext } from "@nestjs/common";
 import { Buffer } from "node:buffer";
-import { memoryDriver } from "@kingsleyweb/bun-cache";
-import { memoryDriverDump } from "@kingsleyweb/bun-cache/lib/drivers/memory";
-import { fakeClock } from "@kingsleyweb/bun-cache/testing";
+import { memoryDriver } from "@bunnery/cache";
+import { memoryDriverDump } from "@bunnery/cache/lib/drivers/memory";
+import { fakeClock } from "@bunnery/cache/testing";
 import { Injectable, Module, Scope, SetMetadata } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { afterEach, describe, expect, it } from "bun:test";

@@ -358,7 +358,7 @@ the table above, or was decided while building:
 - **It runs** follows the reader through every block in order: files are
   written when the reader reaches them, every `Terminal` line runs (`cd`
   included), and each tab of a `<Tabs>` is a path of its own. `bun add
-  @kingsleyweb/…` runs as written: a registry on 127.0.0.1 answers our packages
+  @bunnery/…` runs as written: a registry on 127.0.0.1 answers our packages
   with this checkout's, packed by `bun pm pack --ignore-scripts`, and passes the
   rest to npm. Each run has its own home folder, so the machine's `~/.npmrc`
   (which names a registry for our scope) and its install cache never reach it.

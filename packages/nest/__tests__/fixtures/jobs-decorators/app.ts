@@ -7,9 +7,9 @@
  * which that tsconfig can silently drop) or `"by-call"` (the same service with
  * the decorator applied by call, which it cannot). Prints one `RESULT=` line.
  */
-import type { BunQueue } from "@kingsleyweb/bun-jobs";
+import type { BunQueue } from "@bunnery/jobs";
 import process from "node:process";
-import { MemoryDriver } from "@kingsleyweb/bun-jobs";
+import { MemoryDriver } from "@bunnery/jobs";
 import { Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { BunJobsModule, InjectQueue } from "../../../lib/jobs/index";

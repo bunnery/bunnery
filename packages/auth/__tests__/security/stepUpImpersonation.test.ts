@@ -7,7 +7,7 @@
  * pass by `maxAge` like any other.
  */
 import { describe, expect, it } from "bun:test";
-import { BunHttpAdapter, ConfigError } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, ConfigError } from "@bunnery/common";
 import { admin } from "better-auth/plugins";
 import { mountAuth } from "../../lib";
 import { sessionStepUp } from "../../lib/security";

@@ -45,7 +45,7 @@ interface BundleBudget {
  *   rather than move the Overview's range control and queue table out of the
  *   entry.
  * - Chunks, raised 2026-10-27 (the AD (f) F2 migration): the API docs chunk
- *   is the package's screens now (`@kingsleyweb/bun-ui/docs/embed`),
+ *   is the package's screens now (`@bunnery/ui/docs/embed`),
  *   measured 92.0 KiB (29.9 KiB gzipped), up from 66.7 KiB (21.2 KiB
  *   gzipped) on 2026-09-21. Why it grew: the package's screens bundled the
  *   package's own copies of the shared components (Card, Dialog, JsonView,

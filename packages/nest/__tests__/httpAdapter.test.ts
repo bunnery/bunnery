@@ -1,4 +1,4 @@
-import type { RouterMiddlewareHandler } from "@kingsleyweb/bun-common";
+import type { RouterMiddlewareHandler } from "@bunnery/common";
 import type { App } from "supertest/types";
 import { Buffer } from "node:buffer";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -13,7 +13,7 @@ import {
   RouteClass,
   signCookie,
   waitUntil,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import {
   BadRequestException,
   Logger,

@@ -31,7 +31,7 @@ Make a project with bun-common:
 mkdir my-api
 cd my-api
 bun init -y
-bun add @kingsleyweb/bun-common
+bun add @bunnery/common
 ```
 
 Create `server.ts`:
@@ -42,7 +42,7 @@ import {
   handleMultipartSingleFile,
   transformUploadOptions,
   UploadError,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 
 const photos = transformUploadOptions({
   storageType: "disk",

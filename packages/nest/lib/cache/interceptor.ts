@@ -2,7 +2,7 @@
  * `BunCacheInterceptor` and its decorators: response caching for Nest
  * routes (plan `docs/plans/bun-cache/` §10.3, §10.4).
  *
- * The interceptor runs `@kingsleyweb/bun-cache/http`'s `cacheResponse()`
+ * The interceptor runs `@bunnery/cache/http`'s `cacheResponse()`
  * from inside Nest's pipeline, on the request and response the route already
  * has (bun-common's `BunRequest` and `BunResponse`), so it is the **same
  * cache** as on a router — keys, `Vary` variants, the refuse-to-store rules,
@@ -29,16 +29,12 @@
  * why a cached route behind a guard caches here, not with `cacheResponse()`
  * on the adapter.
  */
-import type { Cache } from "@kingsleyweb/bun-cache";
+import type { Cache } from "@bunnery/cache";
 import type {
   CacheResponseMiddleware,
   CacheResponseOptions,
-} from "@kingsleyweb/bun-cache/http";
-import type {
-  BunRequest,
-  BunResponse,
-  NextFunction,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/cache/http";
+import type { BunRequest, BunResponse, NextFunction } from "@bunnery/common";
 import type {
   CallHandler,
   CustomDecorator,
@@ -48,7 +44,7 @@ import type {
 } from "@nestjs/common";
 import type { Observable } from "rxjs";
 import type { BunBeforeWriteContext } from "../BunHttpAdapter";
-import { cacheResponse } from "@kingsleyweb/bun-cache/http";
+import { cacheResponse } from "@bunnery/cache/http";
 import { Inject, Injectable, mixin, SetMetadata } from "@nestjs/common";
 import { HttpAdapterHost, ModuleRef } from "@nestjs/core";
 import { of } from "rxjs";
@@ -60,13 +56,13 @@ import { getCacheToken } from "./tokens";
  * ------------------------------------------------------------------ */
 
 /** `@CacheKey()`'s metadata key. */
-const KEY_METADATA = "@kingsleyweb/bun-nest/cache:key";
+const KEY_METADATA = "@bunnery/nest/cache:key";
 /** `@CacheTTL()`'s metadata key. */
-const TTL_METADATA = "@kingsleyweb/bun-nest/cache:ttl";
+const TTL_METADATA = "@bunnery/nest/cache:ttl";
 /** `@CacheTags()`'s metadata key. */
-const TAGS_METADATA = "@kingsleyweb/bun-nest/cache:tags";
+const TAGS_METADATA = "@bunnery/nest/cache:tags";
 /** `@NoCache()`'s metadata key. */
-const NO_CACHE_METADATA = "@kingsleyweb/bun-nest/cache:no-cache";
+const NO_CACHE_METADATA = "@bunnery/nest/cache:no-cache";
 
 /**
  * `@nestjs/cache-manager`'s `CACHE_KEY_METADATA` and `CACHE_TTL_METADATA`
@@ -133,7 +129,7 @@ export function CacheTTL(ttl: CacheTtlValue): CustomDecorator<string> {
 
 /**
  * Tags for every response the route stores, besides the path's own tag and
- * any `addCacheTags(res, …)` (`@kingsleyweb/bun-cache/http`) the handler
+ * any `addCacheTags(res, …)` (`@bunnery/cache/http`) the handler
  * adds: strings, or one function of the request's `ExecutionContext`.
  * `cache.invalidateTags([tag])` drops them. On a handler or a controller;
  * the handler's wins.
@@ -181,7 +177,7 @@ function checkTtl(where: string, ttl: unknown): number {
 
 /**
  * `BunCacheInterceptor.with()`'s options: `cacheResponse()`'s
- * (`@kingsleyweb/bun-cache/http`), less the three the decorators set per
+ * (`@bunnery/cache/http`), less the three the decorators set per
  * route (`key` is `@CacheKey`, `tags` is `@CacheTags`), plus which cache.
  */
 export interface BunCacheInterceptorOptions extends Omit<
@@ -362,7 +358,7 @@ export class BunCacheInterceptor implements NestInterceptor {
     const res = http.getResponse<unknown>();
     if (!isBunResponse(res)) {
       throw new TypeError(
-        `BunCacheInterceptor (${routeName(context)}) needs @kingsleyweb/bun-nest's BunHttpAdapter: the response is not a BunResponse`,
+        `BunCacheInterceptor (${routeName(context)}) needs @bunnery/nest's BunHttpAdapter: the response is not a BunResponse`,
       );
     }
     const cache = this.#resolveCache(context);

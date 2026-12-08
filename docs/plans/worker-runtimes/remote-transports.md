@@ -591,7 +591,7 @@ so the gateway can refuse a stale one.
 
 // welcome
 {"op":"welcome","v":1,"protocol":1,"role":"executor","nonce":"Ym9iX2V4ZWN1dG9yX25vbg",
- "name":"media-ws","runtime":"bun","sdk":"@kingsleyweb/bun-jobs/remote@2.3.0",
+ "name":"media-ws","runtime":"bun","sdk":"@bunnery/jobs/remote@2.3.0",
  "names":["resize-image"],"maxBatch":25,"maxDurationMs":3300000,"maxMessageBytes":1048576,
  "timing":{"keepaliveMs":10000,"heartbeatMs":10000},
  "capacity":{"inFlight":0,"max":8,"accepting":true},
@@ -1374,7 +1374,7 @@ the global `EventSource`, which typechecks and throws.
 > BOM, CR, LF and CRLF line ends (split across chunks too), comments
 > returned, no dispatch without data, digits-only `retry`, and
 > `maxEventLength`. An AST test bans `EventSource` in `lib/`. The parser
-> now lives in `@kingsleyweb/bun-common/sse` (lifted verbatim in PR-sse2,
+> now lives in `@bunnery/common/sse` (lifted verbatim in PR-sse2,
 > #633); since PR-sse5, `lib/remote/protocol/sse.ts` re-exports that copy
 > and bun-common's encoder (`encodeSseEvent`) for the executor's writer,
 > and bun-jobs keeps only the protocol's own SSE tests. The stream
@@ -1940,8 +1940,8 @@ security: the executor core does that.
 shortest, for WebSocket:
 
 ```ts
-import { createRemoteExecutor } from "@kingsleyweb/bun-jobs/remote";
-import { serveWebSocket } from "@kingsleyweb/bun-jobs/remote/serve";
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import { serveWebSocket } from "@bunnery/jobs/remote/serve";
 
 const executor = createRemoteExecutor({
   secret: process.env.BUN_JOBS_SECRET!,
@@ -2031,7 +2031,7 @@ plugin) and runs one suite over it.
   session and never deliver a truncated frame; one that declares
   `ordered: true` must not reorder under the chunker; `send()` must reject,
   not drop, above its buffer.
-- The CLI: `bunx --bun @kingsleyweb/bun-jobs conform <url> --secret …`
+- The CLI: `bunx --bun @bunnery/jobs conform <url> --secret …`
   accepts every scheme.
 - **Everything runs in `bun test` with no network beyond loopback.** The
   measurements loopback cannot make are Appendix B's, and belong to the tier-3
@@ -2234,7 +2234,7 @@ sub-phase that lands a binding, and the examples session writes and runs that
 binding's examples before the README links them.
 
 > **Status note (2026-10-11).** None of these examples exists, and nothing
-> under `examples/` imports `@kingsleyweb/bun-jobs/remote`. The first,
+> under `examples/` imports `@bunnery/jobs/remote`. The first,
 > `http.ts`, needs PR-2a4's gateway, and the failure demos need PR-2a9.
 
 ### 11.7 How the documentation stays true

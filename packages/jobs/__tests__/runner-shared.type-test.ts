@@ -10,7 +10,7 @@
  * Every `@ts-expect-error` below is a negative control: if the error ever
  * stops appearing, the build fails on the unused directive.
  */
-import type { LogLevel, SerializedError } from "@kingsleyweb/bun-common";
+import type { LogLevel, SerializedError } from "@bunnery/common";
 import type {
   BunRunner,
   BunRunnerEvents,

@@ -2,8 +2,8 @@
  * The session on the request (plan §5): `sessionMiddleware`, `requireSession`
  * with roles and an organization, `getAuthSession`, one lookup per request.
  */
-import type { BunRequest, BunResponse } from "@kingsleyweb/bun-common";
-import { BunHttpAdapter, ConfigError } from "@kingsleyweb/bun-common";
+import type { BunRequest, BunResponse } from "@bunnery/common";
+import { BunHttpAdapter, ConfigError } from "@bunnery/common";
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import type { AuthRequest, AuthSession } from "../lib";
 import {

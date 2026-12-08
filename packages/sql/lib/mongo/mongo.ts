@@ -1,5 +1,5 @@
 /**
- * MongoDB's half of a schema sync (`@kingsleyweb/bun-sql/mongo`), lifted from
+ * MongoDB's half of a schema sync (`@bunnery/sql/mongo`), lifted from
  * bun-jobs' MongoDB driver (`#syncSchema`) and bun-cache's, which each kept
  * their own.
  *

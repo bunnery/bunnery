@@ -11,18 +11,18 @@ import type {
   BunQueueWorker,
   Job,
   ProcessorContext,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import type { INestApplicationContext, Type } from "@nestjs/common";
 import type { ContextIdStrategy, HostComponentInfo } from "@nestjs/core";
 import process from "node:process";
-import { ConfigError, createDeferred } from "@kingsleyweb/bun-common";
+import { ConfigError, createDeferred } from "@bunnery/common";
 import {
   BunJobs,
   BunQueue as BunQueueClass,
   ConfigError as JobsConfigError,
   MemoryDriver,
   UnrecoverableJobError,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import { Controller, Inject, Injectable, Module, Scope } from "@nestjs/common";
 import { ContextIdFactory, NestFactory, REQUEST } from "@nestjs/core";
 import { afterEach, describe, expect, it, spyOn } from "bun:test";

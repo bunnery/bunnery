@@ -14,8 +14,8 @@
  * from — so `"every 2 weeks from payday"` is the interval `"every 2 weeks"`
  * plus the date `payday`.
  */
-import type { DateParser, DateParseResult } from "@kingsleyweb/bun-jobs";
-import { BunJobs, ConfigError } from "@kingsleyweb/bun-jobs";
+import type { DateParser, DateParseResult } from "@bunnery/jobs";
+import { BunJobs, ConfigError } from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { show, step, title } from "../shared/console";
 

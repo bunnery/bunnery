@@ -1,16 +1,16 @@
 import type { FetchLike } from "../../../../app/jobs/api/client";
-import { BunRouter, noopLogger } from "@kingsleyweb/bun-common";
+import { BunRouter, noopLogger } from "@bunnery/common";
 import {
   BunJobs,
   createJobsApi,
   JOBS_API_ACTIONS,
   MemoryDriver,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import {
   defineComputeProvider,
   ProviderError,
   toStandardSchema,
-} from "@kingsleyweb/bun-jobs/provider";
+} from "@bunnery/jobs/provider";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 
 /**

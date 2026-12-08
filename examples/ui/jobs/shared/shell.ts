@@ -1,5 +1,5 @@
-import type { JobsUiConfig } from "@kingsleyweb/bun-ui/jobs";
-import { JOBS_UI_CONFIG_ELEMENT_ID } from "@kingsleyweb/bun-ui/jobs";
+import type { JobsUiConfig } from "@bunnery/ui/jobs";
+import { JOBS_UI_CONFIG_ELEMENT_ID } from "@bunnery/ui/jobs";
 
 /**
  * Reading the HTML shell `jobsUi()` serves, the way a test would.

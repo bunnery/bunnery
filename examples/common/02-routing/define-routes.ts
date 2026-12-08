@@ -15,9 +15,9 @@
  *   client is built over. The registry exists *for* inference — generation
  *   (`generateOpenApi` over statement-style routes) remains the default.
  */
-import type { RoutesOf } from "@kingsleyweb/bun-common";
-import { BunRouter, defineRoutes, validate } from "@kingsleyweb/bun-common";
-import { generateOpenApi } from "@kingsleyweb/bun-common/lib/docs";
+import type { RoutesOf } from "@bunnery/common";
+import { BunRouter, defineRoutes, validate } from "@bunnery/common";
+import { generateOpenApi } from "@bunnery/common/lib/docs";
 import { z } from "zod";
 import { checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";

@@ -3,11 +3,7 @@
  * `@InjectWorker` and `registerWorker` catch. Checked by `bun run check`; each
  * `@ts-expect-error` is its own negative control (TS2578 when unused).
  */
-import type {
-  BunQueueWorker,
-  Job,
-  ProcessorContext,
-} from "@kingsleyweb/bun-jobs";
+import type { BunQueueWorker, Job, ProcessorContext } from "@bunnery/jobs";
 import type { WorkerRef } from "../lib/jobs/index";
 import { Scope } from "@nestjs/common";
 import { z } from "zod";

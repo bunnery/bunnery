@@ -38,16 +38,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { RedisClient, SQL } from "bun";
-import type { RouterErrorMiddlewareHandler } from "@kingsleyweb/bun-common";
-import { BunRouter } from "@kingsleyweb/bun-common";
-import type { CacheDriver } from "@kingsleyweb/bun-cache";
+import type { RouterErrorMiddlewareHandler } from "@bunnery/common";
+import { BunRouter } from "@bunnery/common";
+import type { CacheDriver } from "@bunnery/cache";
 import {
   createCache,
   postgresDriver,
   redisDriver,
   sqliteDriver,
-} from "@kingsleyweb/bun-cache";
-import { cacheThrottleStore } from "@kingsleyweb/bun-cache/throttle";
+} from "@bunnery/cache";
+import { cacheThrottleStore } from "@bunnery/cache/throttle";
 import { checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 

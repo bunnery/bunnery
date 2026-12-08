@@ -1,14 +1,14 @@
 /**
- * Injection tokens and metadata keys of `@kingsleyweb/bun-nest/auth`.
+ * Injection tokens and metadata keys of `@bunnery/nest/auth`.
  *
  * Kept in their own module, importing nothing, so a provider or a test can
- * name a token without pulling in the module or `@kingsleyweb/bun-auth`. The
+ * name a token without pulling in the module or `@bunnery/auth`. The
  * tokens are registered symbols (`Symbol.for`), so two copies of this
  * package loaded side by side still agree on them.
  */
 
 /** Provides the app's `betterAuth()` instance. Inject it with `@InjectAuth()`. */
-export const AUTH: unique symbol = Symbol.for("@kingsleyweb/bun-nest/auth");
+export const AUTH: unique symbol = Symbol.for("@bunnery/nest/auth");
 
 /** Where `@AllowAnonymous()` records that a handler or controller lets a request without a session through. */
 export const ALLOW_ANONYMOUS_METADATA = "bun-auth:allow-anonymous";

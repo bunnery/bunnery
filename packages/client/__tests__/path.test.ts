@@ -5,7 +5,7 @@
  * registered with the same literal, and the params the router matched must
  * be the ones given.
  */
-import { BunRouter } from "@kingsleyweb/bun-common";
+import { BunRouter } from "@bunnery/common";
 import { describe, expect, it } from "bun:test";
 import { ClientError } from "../lib/index";
 import { buildPath } from "../lib/path";

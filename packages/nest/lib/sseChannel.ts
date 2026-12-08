@@ -26,7 +26,7 @@ import type {
   SseEvents,
   SseMessage,
   SseSubscribeOptions,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import type { MessageEvent } from "@nestjs/common";
 import * as common from "@nestjs/common";
 import { Observable } from "rxjs";

@@ -1,12 +1,12 @@
-import { createSecurity } from "@kingsleyweb/bun-security";
-import type { SecurityPolicy } from "@kingsleyweb/bun-security";
+import { createSecurity } from "@bunnery/security";
+import type { SecurityPolicy } from "@bunnery/security";
 import {
   analyticsHook,
   analyticsSignalHook,
   createAnalyticsRecorder,
   createEventRing,
   createRedactor,
-} from "@kingsleyweb/bun-security/analytics";
+} from "@bunnery/security/analytics";
 
 // What the login form sends.
 interface Login {

@@ -14,7 +14,7 @@ You need this recipe when your shop's pages live at one origin and your API at a
 mkdir my-api
 cd my-api
 bun init -y
-bun add @kingsleyweb/bun-common
+bun add @bunnery/common
 ```
 
 ## Allow one website
@@ -22,7 +22,7 @@ bun add @kingsleyweb/bun-common
 Save this as `server.ts`. It allows the shop's website, then asks for prices twice: once from the shop and once from a site it does not know.
 
 ```ts title="server.ts" from="examples/docs/common/how-to/enable-cors/server.ts"
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 
 const app = new BunHttpAdapter();
 

@@ -7,9 +7,9 @@
  * `bun scripts/typecheck.ts`, not by `bun test`; every `@ts-expect-error` is
  * a negative control.
  */
-import type { StandardSchemaV1 } from "@kingsleyweb/bun-contract";
-import { channelContract } from "@kingsleyweb/bun-contract";
-import { signallingContract } from "@kingsleyweb/bun-common/lib/webrtc/signalling";
+import type { StandardSchemaV1 } from "@bunnery/contract";
+import { channelContract } from "@bunnery/contract";
+import { signallingContract } from "@bunnery/common/lib/webrtc/signalling";
 import { RTCPeerConnection } from "node-datachannel/polyfill";
 import { channel } from "../lib/channel";
 import { createClient } from "../lib/index";

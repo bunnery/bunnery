@@ -1,6 +1,6 @@
 # Summon groups: one budget for several queues, and one unit for several queues
 
-Implementation plan for two additions to `@kingsleyweb/bun-jobs` summoning.
+Implementation plan for two additions to `@bunnery/jobs` summoning.
 Both build on a third, cheaper change that is being built separately: **the
 expansion form**, in which `BunJobsOptions.summon` accepts one policy for a list
 of queues and expands it into one ordinary `SummonController` per queue, so

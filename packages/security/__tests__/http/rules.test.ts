@@ -4,8 +4,8 @@
  * route stage.
  */
 import { describe, expect, it } from "bun:test";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
+import type { BunRequest } from "@bunnery/common";
 import { createSecurity } from "../../lib/index";
 import type { SecurityPolicy } from "../../lib/index";
 import { installSecurity } from "../../lib/http/index";

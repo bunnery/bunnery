@@ -6,7 +6,7 @@ import type {
 } from "../lib/drivers/driver";
 import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { serializeError } from "@kingsleyweb/bun-common";
+import { serializeError } from "@bunnery/common";
 import { afterAll, describe, expect, it } from "bun:test";
 import { FileDriver } from "../lib/drivers/file-driver";
 import { encodeName } from "../lib/drivers/file-names";

@@ -1,5 +1,5 @@
-import type { BunQueueWorker } from "@kingsleyweb/bun-jobs";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import type { BunQueueWorker } from "@bunnery/jobs";
+import { ConfigError } from "@bunnery/common";
 
 /** What {@link BunJobsLifecycle} starts and stops: one context's workers. */
 export interface StartableWorkers {

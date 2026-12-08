@@ -19,13 +19,13 @@
  *   second dry run finds nothing left to do, and a user signs up and in
  *   through better-auth on the database.
  */
-import type { SqlAdapter } from "@kingsleyweb/bun-sql/dialect";
+import type { SqlAdapter } from "@bunnery/sql/dialect";
 import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
-import { bunSqlAdapter } from "@kingsleyweb/bun-auth/sql";
-import { openSqlClient } from "@kingsleyweb/bun-sql/connection";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
+import { openSqlClient } from "@bunnery/sql/connection";
 import { betterAuth } from "better-auth";
 import {
   cookieOf,

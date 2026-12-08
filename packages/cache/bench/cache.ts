@@ -19,7 +19,7 @@ import { runPeer, runScenario } from "./lib/scenarios";
 import { ALL_BACKENDS, ALL_SCENARIOS } from "./lib/types";
 
 /**
- * Cache benchmarks (plan `docs/plans/bun-cache/` §15): `@kingsleyweb/bun-cache`
+ * Cache benchmarks (plan `docs/plans/bun-cache/` §15): `@bunnery/cache`
  * against cache-manager over Keyv's stores, lru-cache, BentoCache and
  * cacheable, on every backend this machine can reach.
  *

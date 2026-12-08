@@ -27,7 +27,7 @@
  * Decorators on parameters need the working directory's `tsconfig.json`
  * (oven-sh/bun#28605): run this from `examples/nest`.
  */
-import type { Job } from "@kingsleyweb/bun-jobs";
+import type { Job } from "@bunnery/jobs";
 import type {
   CallHandler,
   CanActivate,
@@ -36,8 +36,8 @@ import type {
   NestInterceptor,
 } from "@nestjs/common";
 import type { Observable } from "rxjs";
-import { BunQueue } from "@kingsleyweb/bun-jobs";
-import { StandardSchemaPipe } from "@kingsleyweb/bun-nest";
+import { BunQueue } from "@bunnery/jobs";
+import { StandardSchemaPipe } from "@bunnery/nest";
 import {
   BunJobsExecutionContext,
   BunJobsModule,
@@ -47,7 +47,7 @@ import {
   Process,
   Processor,
   UnrecoverableOn,
-} from "@kingsleyweb/bun-nest/jobs";
+} from "@bunnery/nest/jobs";
 import {
   Catch,
   Injectable,

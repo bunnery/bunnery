@@ -504,7 +504,7 @@ describe("--url", () => {
 
 describe("--url against bun-common's devTypes() (PR-M2)", () => {
   it("generates the same module as --module, with the endpoint's hash; without the token it is refused", async () => {
-    const { devTypes } = await import("@kingsleyweb/bun-common/lib/docs");
+    const { devTypes } = await import("@bunnery/common/lib/docs");
     const { buildRouter } = await import("./fixtures/app");
     const app = buildRouter();
     const info = { title: "API", version: "1" };

@@ -1,5 +1,5 @@
 import type { BunQueue, JobsDriver, RepeatRecord } from "../lib/index";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { BunJobs, ConfigError, FileDriver, MemoryDriver } from "../lib/index";
 import { readDaySet, readRecurrence } from "../lib/shared/humanTime";

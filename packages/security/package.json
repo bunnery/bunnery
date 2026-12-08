@@ -1,5 +1,5 @@
 {
-  "name": "@kingsleyweb/bun-security",
+  "name": "@bunnery/security",
   "type": "module",
   "version": "3.5.1",
   "private": false,
@@ -34,157 +34,157 @@
   ],
   "exports": {
     ".": {
-      "@kingsleyweb/source": "./lib/index.ts",
+      "@bunnery/source": "./lib/index.ts",
       "types": "./dts/index.d.ts",
       "default": "./lib/index.ts"
     },
     "./lib": {
-      "@kingsleyweb/source": "./lib/index.ts",
+      "@bunnery/source": "./lib/index.ts",
       "types": "./dts/index.d.ts",
       "default": "./lib/index.ts"
     },
     "./serve": {
-      "@kingsleyweb/source": "./lib/serve/index.ts",
+      "@bunnery/source": "./lib/serve/index.ts",
       "types": "./dts/serve/index.d.ts",
       "default": "./lib/serve/index.ts"
     },
     "./lib/serve": {
-      "@kingsleyweb/source": "./lib/serve/index.ts",
+      "@bunnery/source": "./lib/serve/index.ts",
       "types": "./dts/serve/index.d.ts",
       "default": "./lib/serve/index.ts"
     },
     "./http": {
-      "@kingsleyweb/source": "./lib/http/index.ts",
+      "@bunnery/source": "./lib/http/index.ts",
       "types": "./dts/http/index.d.ts",
       "default": "./lib/http/index.ts"
     },
     "./lib/http": {
-      "@kingsleyweb/source": "./lib/http/index.ts",
+      "@bunnery/source": "./lib/http/index.ts",
       "types": "./dts/http/index.d.ts",
       "default": "./lib/http/index.ts"
     },
     "./stores": {
-      "@kingsleyweb/source": "./lib/stores/index.ts",
+      "@bunnery/source": "./lib/stores/index.ts",
       "types": "./dts/stores/index.d.ts",
       "default": "./lib/stores/index.ts"
     },
     "./lib/stores": {
-      "@kingsleyweb/source": "./lib/stores/index.ts",
+      "@bunnery/source": "./lib/stores/index.ts",
       "types": "./dts/stores/index.d.ts",
       "default": "./lib/stores/index.ts"
     },
     "./analytics": {
-      "@kingsleyweb/source": "./lib/analytics/index.ts",
+      "@bunnery/source": "./lib/analytics/index.ts",
       "types": "./dts/analytics/index.d.ts",
       "default": "./lib/analytics/index.ts"
     },
     "./lib/analytics": {
-      "@kingsleyweb/source": "./lib/analytics/index.ts",
+      "@bunnery/source": "./lib/analytics/index.ts",
       "types": "./dts/analytics/index.d.ts",
       "default": "./lib/analytics/index.ts"
     },
     "./sealing": {
-      "@kingsleyweb/source": "./lib/sealing/index.ts",
+      "@bunnery/source": "./lib/sealing/index.ts",
       "types": "./dts/sealing/index.d.ts",
       "default": "./lib/sealing/index.ts"
     },
     "./lib/sealing": {
-      "@kingsleyweb/source": "./lib/sealing/index.ts",
+      "@bunnery/source": "./lib/sealing/index.ts",
       "types": "./dts/sealing/index.d.ts",
       "default": "./lib/sealing/index.ts"
     },
     "./challenge": {
-      "@kingsleyweb/source": "./lib/challenge/index.ts",
+      "@bunnery/source": "./lib/challenge/index.ts",
       "types": "./dts/challenge/index.d.ts",
       "default": "./lib/challenge/index.ts"
     },
     "./lib/challenge": {
-      "@kingsleyweb/source": "./lib/challenge/index.ts",
+      "@bunnery/source": "./lib/challenge/index.ts",
       "types": "./dts/challenge/index.d.ts",
       "default": "./lib/challenge/index.ts"
     },
     "./intel": {
-      "@kingsleyweb/source": "./lib/intel/index.ts",
+      "@bunnery/source": "./lib/intel/index.ts",
       "types": "./dts/intel/index.d.ts",
       "default": "./lib/intel/index.ts"
     },
     "./lib/intel": {
-      "@kingsleyweb/source": "./lib/intel/index.ts",
+      "@bunnery/source": "./lib/intel/index.ts",
       "types": "./dts/intel/index.d.ts",
       "default": "./lib/intel/index.ts"
     },
     "./store": {
-      "@kingsleyweb/source": "./lib/store/index.ts",
+      "@bunnery/source": "./lib/store/index.ts",
       "types": "./dts/store/index.d.ts",
       "default": "./lib/store/index.ts"
     },
     "./lib/store": {
-      "@kingsleyweb/source": "./lib/store/index.ts",
+      "@bunnery/source": "./lib/store/index.ts",
       "types": "./dts/store/index.d.ts",
       "default": "./lib/store/index.ts"
     },
     "./testing": {
-      "@kingsleyweb/source": "./lib/testing/index.ts",
+      "@bunnery/source": "./lib/testing/index.ts",
       "types": "./dts/testing/index.d.ts",
       "default": "./lib/testing/index.ts"
     },
     "./lib/testing": {
-      "@kingsleyweb/source": "./lib/testing/index.ts",
+      "@bunnery/source": "./lib/testing/index.ts",
       "types": "./dts/testing/index.d.ts",
       "default": "./lib/testing/index.ts"
     },
     "./control": {
-      "@kingsleyweb/source": "./lib/control/index.ts",
+      "@bunnery/source": "./lib/control/index.ts",
       "types": "./dts/control/index.d.ts",
       "default": "./lib/control/index.ts"
     },
     "./lib/control": {
-      "@kingsleyweb/source": "./lib/control/index.ts",
+      "@bunnery/source": "./lib/control/index.ts",
       "types": "./dts/control/index.d.ts",
       "default": "./lib/control/index.ts"
     },
     "./control/contract": {
-      "@kingsleyweb/source": "./lib/control/contract/index.ts",
+      "@bunnery/source": "./lib/control/contract/index.ts",
       "types": "./dts/control/contract/index.d.ts",
       "default": "./lib/control/contract/index.ts"
     },
     "./lib/control/contract": {
-      "@kingsleyweb/source": "./lib/control/contract/index.ts",
+      "@bunnery/source": "./lib/control/contract/index.ts",
       "types": "./dts/control/contract/index.d.ts",
       "default": "./lib/control/contract/index.ts"
     },
     "./bundle": {
-      "@kingsleyweb/source": "./lib/bundle/index.ts",
+      "@bunnery/source": "./lib/bundle/index.ts",
       "types": "./dts/bundle/index.d.ts",
       "default": "./lib/bundle/index.ts"
     },
     "./lib/bundle": {
-      "@kingsleyweb/source": "./lib/bundle/index.ts",
+      "@bunnery/source": "./lib/bundle/index.ts",
       "types": "./dts/bundle/index.d.ts",
       "default": "./lib/bundle/index.ts"
     },
     "./agent": {
-      "@kingsleyweb/source": "./lib/agent/index.ts",
+      "@bunnery/source": "./lib/agent/index.ts",
       "types": "./dts/agent/index.d.ts",
       "default": "./lib/agent/index.ts"
     },
     "./lib/agent": {
-      "@kingsleyweb/source": "./lib/agent/index.ts",
+      "@bunnery/source": "./lib/agent/index.ts",
       "types": "./dts/agent/index.d.ts",
       "default": "./lib/agent/index.ts"
     },
     "./lib/*.ts": {
-      "@kingsleyweb/source": "./lib/*.ts",
+      "@bunnery/source": "./lib/*.ts",
       "types": "./dts/*.d.ts",
       "default": "./lib/*.ts"
     },
     "./lib/*.js": {
-      "@kingsleyweb/source": "./lib/*.ts",
+      "@bunnery/source": "./lib/*.ts",
       "types": "./dts/*.d.ts",
       "default": "./lib/*.ts"
     },
     "./lib/*": {
-      "@kingsleyweb/source": "./lib/*.ts",
+      "@bunnery/source": "./lib/*.ts",
       "types": "./dts/*.d.ts",
       "default": "./lib/*.ts"
     },
@@ -220,16 +220,16 @@
     "format:check": "bun fmt --check"
   },
   "dependencies": {
-    "@kingsleyweb/bun-common": "workspace:^",
-    "@kingsleyweb/bun-sql": "workspace:^"
+    "@bunnery/common": "workspace:^",
+    "@bunnery/sql": "workspace:^"
   },
   "peerDependencies": {
-    "@kingsleyweb/bun-cache": "workspace:^",
+    "@bunnery/cache": "workspace:^",
     "@types/bun": ">=1.4.2",
     "typescript": "^5.9.3 || ^6.0.0 || ^7.0.0"
   },
   "peerDependenciesMeta": {
-    "@kingsleyweb/bun-cache": {
+    "@bunnery/cache": {
       "optional": true
     },
     "@types/bun": {
@@ -240,7 +240,7 @@
     }
   },
   "devDependencies": {
-    "@kingsleyweb/bun-cache": "workspace:^",
+    "@bunnery/cache": "workspace:^",
     "@types/bun": "catalog:",
     "ajv": "catalog:",
     "bun-types": "catalog:",

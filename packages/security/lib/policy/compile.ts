@@ -6,8 +6,8 @@
  * windows in milliseconds and their routes parsed. Pure: the same policy
  * compiles to the same thing, and nothing about a request is decided here.
  */
-import { toDurationMs } from "@kingsleyweb/bun-common";
-import type { Duration } from "@kingsleyweb/bun-common";
+import { toDurationMs } from "@bunnery/common";
+import type { Duration } from "@bunnery/common";
 import { parseCidr } from "../ip/address";
 import { CidrTrie } from "../ip/trie";
 import { SecurityPolicyError } from "./errors";

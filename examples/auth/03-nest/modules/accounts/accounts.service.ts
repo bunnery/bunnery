@@ -4,7 +4,7 @@
  */
 import type { ExampleAuth } from "../../../shared/auth";
 import type { UsersAnswer } from "./accounts.interface";
-import { InjectAuth } from "@kingsleyweb/bun-nest/auth";
+import { InjectAuth } from "@bunnery/nest/auth";
 import { Injectable } from "@nestjs/common";
 
 @Injectable()

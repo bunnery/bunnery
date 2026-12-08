@@ -9,7 +9,7 @@
  * intervals is read back at each sync even with nothing to add, so another
  * process's offences, or its reset after a ban, reach it while it is in use.
  */
-import type { Logger } from "@kingsleyweb/bun-common";
+import type { Logger } from "@bunnery/common";
 import type { CompiledLadder } from "../policy/compile";
 import type { Scores } from "./scores";
 import type { SharedStateStore } from "./shared";

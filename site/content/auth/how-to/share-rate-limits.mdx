@@ -12,9 +12,9 @@ better-auth limits how often one address may try to sign in. It counts in the me
 mkdir shared-app
 cd shared-app
 bun init -y
-bun add better-auth @kingsleyweb/bun-auth
-bun add @kingsleyweb/bun-common @kingsleyweb/bun-sql
-bun add @kingsleyweb/bun-cache
+bun add better-auth @bunnery/auth
+bun add @bunnery/common @bunnery/sql
+bun add @bunnery/cache
 ```
 
 ## 2. Set up better-auth
@@ -22,10 +22,10 @@ bun add @kingsleyweb/bun-cache
 Create `auth.ts`:
 
 ```ts title="auth.ts" from="examples/docs/auth/how-to/share-rate-limits/auth.ts"
-import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
-import { authRateLimitStorage } from "@kingsleyweb/bun-auth/security";
-import { bunSqlAdapter } from "@kingsleyweb/bun-auth/sql";
-import { createCache, sqliteDriver } from "@kingsleyweb/bun-cache";
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { authRateLimitStorage } from "@bunnery/auth/security";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
+import { createCache, sqliteDriver } from "@bunnery/cache";
 import { betterAuth } from "better-auth";
 
 // One cache file, opened by every server on this computer.
@@ -67,8 +67,8 @@ export const auth = betterAuth({
 Create `server.ts`. It reads its port from the command:
 
 ```ts title="server.ts" from="examples/docs/auth/how-to/share-rate-limits/server.ts"
-import { mountAuth } from "@kingsleyweb/bun-auth";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { mountAuth } from "@bunnery/auth";
+import { BunHttpAdapter } from "@bunnery/common";
 import { auth } from "./auth";
 
 // The port comes from the command: bun server.ts 3000
@@ -146,7 +146,7 @@ Run `try.ts` again within the hour and every guess is refused, because the count
 A file is shared by the programs on one computer. Servers on several computers need a store they can all reach. Change the driver to Redis, and nothing else:
 
 ```ts
-import { createCache, redisDriver } from "@kingsleyweb/bun-cache";
+import { createCache, redisDriver } from "@bunnery/cache";
 
 const cache = createCache({
   driver: redisDriver({ url: Bun.env.REDIS_URL }),

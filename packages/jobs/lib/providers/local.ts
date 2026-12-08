@@ -492,7 +492,7 @@ async function probeBun(
  * Summons workers on this host, as child processes: each unit is
  * `bun <entry> [...args] --bun-jobs-summon-*=…`, started with `Bun.spawn`.
  *
- * Exported by `@kingsleyweb/bun-jobs/provider`:
+ * Exported by `@bunnery/jobs/provider`:
  *
  * ```ts
  * const jobs = new BunJobs({
@@ -530,7 +530,7 @@ export const localCompute: ComputeProvider<
   LocalComputeConfig,
   true
 > = defineComputeProvider<LocalComputeConfig, LocalComputeOptions>({
-  name: "@kingsleyweb/bun-jobs:local",
+  name: "@bunnery/jobs:local",
   version: "0.1.0",
   kind: "local",
   displayName: "Local processes",

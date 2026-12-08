@@ -21,7 +21,7 @@
  */
 import type { Subprocess } from "bun";
 import process from "node:process";
-import { BunQueue, createDriver } from "@kingsleyweb/bun-jobs";
+import { BunQueue, createDriver } from "@bunnery/jobs";
 import { crossProcessDriver, exampleNamespace } from "../../shared/backend";
 import { check, summary } from "../../shared/check";
 import { show, step, title, waitFor } from "../../shared/console";

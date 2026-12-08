@@ -1,5 +1,5 @@
 /**
- * The query layer — `@kingsleyweb/bun-client/query` puts the generated route
+ * The query layer — `@bunnery/client/query` puts the generated route
  * map on TanStack's `@tanstack/query-core` (no React, no DOM): keys from the
  * route, cache tags, `ETag` revalidation, tag-driven invalidation and an
  * optimistic write that rolls back. Each behaviour is asserted.
@@ -22,13 +22,13 @@
  * Live invalidation (a *different* client's change refetching this one's
  * queries) is `live-invalidation.ts`.
  */
-import { createClient } from "@kingsleyweb/bun-client";
+import { createClient } from "@bunnery/client";
 import {
   invalidateTags,
   observe,
   queries,
   tagsOfQuery,
-} from "@kingsleyweb/bun-client/query";
+} from "@bunnery/client/query";
 import { MutationObserver, QueryClient } from "@tanstack/query-core";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";

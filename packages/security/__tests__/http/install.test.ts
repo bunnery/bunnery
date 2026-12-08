@@ -6,8 +6,8 @@
  */
 import { connect } from "node:net";
 import { afterEach, describe, expect, it } from "bun:test";
-import { BunHttpAdapter, ConfigError } from "@kingsleyweb/bun-common";
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, ConfigError } from "@bunnery/common";
+import type { BunRequest } from "@bunnery/common";
 import { createSecurity } from "../../lib/index";
 import type { Decision, SecurityPolicy } from "../../lib/index";
 import type { Security } from "../../lib/engine/security";

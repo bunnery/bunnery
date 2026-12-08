@@ -25,9 +25,9 @@ import {
   defineChannel,
   sse,
   validate,
-} from "@kingsleyweb/bun-common";
-import type { AsyncApiDocument } from "@kingsleyweb/bun-common/lib/docs";
-import { docsRouter, generateAsyncApi } from "@kingsleyweb/bun-common/lib/docs";
+} from "@bunnery/common";
+import type { AsyncApiDocument } from "@bunnery/common/lib/docs";
+import { docsRouter, generateAsyncApi } from "@bunnery/common/lib/docs";
 import { z } from "zod";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";

@@ -24,7 +24,7 @@ const ROOT = resolve(import.meta.dir, "..");
 /** One conditional `exports` entry. */
 interface Conditions {
   /** In-repo source, selected by the repo's `customConditions`. */
-  "@kingsleyweb/source": string;
+  "@bunnery/source": string;
   /** The built declaration. */
   types: string;
   /** What Bun runs. */
@@ -64,11 +64,11 @@ describe("package.json exports", () => {
   it("lists the source condition first, then types, then default, in every entry", () => {
     for (const [, conditions] of conditional) {
       expect(Object.keys(conditions)).toEqual([
-        "@kingsleyweb/source",
+        "@bunnery/source",
         "types",
         "default",
       ]);
-      expect(conditions["@kingsleyweb/source"]).toBe(conditions.default);
+      expect(conditions["@bunnery/source"]).toBe(conditions.default);
     }
   });
 
@@ -244,7 +244,7 @@ describe("this package's optional peers", () => {
 
   it("checks the contract entry as browser-safe", () => {
     const contract = checkConfig.entries?.find(
-      (e) => e.spelling === "@kingsleyweb/bun-jobs/api/contract",
+      (e) => e.spelling === "@bunnery/jobs/api/contract",
     ) as { browser?: boolean } | undefined;
     expect(contract?.browser).toBe(true);
   });
@@ -254,13 +254,13 @@ describe("this package's optional peers", () => {
   // `exports` key, and the consumer check must keep importing it.
   it("publishes the container entry, and checks it like any other spelling", () => {
     expect(manifest.exports["./container-entry"]).toEqual({
-      "@kingsleyweb/source": "./lib/runner/bootstrap/container-entry.ts",
+      "@bunnery/source": "./lib/runner/bootstrap/container-entry.ts",
       types: "./dts/runner/bootstrap/container-entry.d.ts",
       default: "./lib/runner/bootstrap/container-entry.ts",
     });
     expect(
       checkConfig.entries?.some(
-        (e) => e.spelling === "@kingsleyweb/bun-jobs/container-entry",
+        (e) => e.spelling === "@bunnery/jobs/container-entry",
       ),
     ).toBe(true);
   });
@@ -269,8 +269,8 @@ describe("this package's optional peers", () => {
   // spellings are checked with no ambient Node or Bun types.
   it("checks the remote protocol entry as browser-safe, under both spellings", () => {
     for (const spelling of [
-      "@kingsleyweb/bun-jobs/remote",
-      "@kingsleyweb/bun-jobs/lib/remote",
+      "@bunnery/jobs/remote",
+      "@bunnery/jobs/lib/remote",
     ]) {
       const entry = checkConfig.entries?.find(
         (e) => e.spelling === spelling,
@@ -281,7 +281,7 @@ describe("this package's optional peers", () => {
       });
     }
     expect(manifest.exports["./remote"]).toEqual({
-      "@kingsleyweb/source": "./lib/remote/index.ts",
+      "@bunnery/source": "./lib/remote/index.ts",
       types: "./dts/remote/index.d.ts",
       default: "./lib/remote/index.ts",
     });

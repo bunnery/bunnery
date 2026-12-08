@@ -5,9 +5,9 @@ export {
   jobsUi,
 } from "./jobsUi";
 /**
- * `@kingsleyweb/bun-ui/jobs`: a management UI and API documentation viewer
- * for the `@kingsleyweb/bun-jobs` management API. Needs
- * `@kingsleyweb/bun-jobs`, an optional peer of the package that this entry
+ * `@bunnery/ui/jobs`: a management UI and API documentation viewer
+ * for the `@bunnery/jobs` management API. Needs
+ * `@bunnery/jobs`, an optional peer of the package that this entry
  * (and `./lib/jobs/*`) alone requires.
  *
  * ```ts

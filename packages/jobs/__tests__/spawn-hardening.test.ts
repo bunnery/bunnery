@@ -8,7 +8,7 @@ import type {
 import { accessSync, constants, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { afterEach, describe, expect, it } from "bun:test";
 import {
   BunQueue,

@@ -2,7 +2,7 @@ import type { Subprocess } from "bun";
 import type { DriverConfig, SummonedExit } from "../lib/index";
 import { join } from "node:path";
 import process from "node:process";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import {
   afterAll,
   afterEach,

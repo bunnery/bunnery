@@ -52,15 +52,11 @@
  * - **The CSP holds.** The page raises no Content-Security-Policy violation
  *   along the way, checked with a `ReportingObserver`.
  */
-import type {
-  BunRunner,
-  JobsApiAuthorize,
-  MetaDto,
-} from "@kingsleyweb/bun-jobs";
+import type { BunRunner, JobsApiAuthorize, MetaDto } from "@bunnery/jobs";
 import type { PagerView } from "./helpers/page";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
-import { BunJobs, createJobsApi, MemoryDriver } from "@kingsleyweb/bun-jobs";
-import { jobsUi } from "@kingsleyweb/bun-ui/jobs";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
+import { BunJobs, createJobsApi, MemoryDriver } from "@bunnery/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
 import {
   button,
   chromeOrSkip,

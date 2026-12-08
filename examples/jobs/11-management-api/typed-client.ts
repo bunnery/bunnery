@@ -7,7 +7,7 @@
  * ```
  *
  * The client, [`helpers/contract-client.ts`](./helpers/contract-client.ts),
- * imports nothing but `@kingsleyweb/bun-jobs/api/contract`. This script
+ * imports nothing but `@bunnery/jobs/api/contract`. This script
  * serves an API, drives it through that client, and builds the client for a
  * browser to show that the contract drags none of the server along.
  *
@@ -28,10 +28,10 @@
  * - **Adding a queue's first job creates it**: the client needs no queue to
  *   exist before it adds to one.
  */
-import type { JobsApiServerMessage } from "@kingsleyweb/bun-jobs/api/contract";
+import type { JobsApiServerMessage } from "@bunnery/jobs/api/contract";
 import type { FrameOf } from "./helpers/contract-client";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
-import { BunJobs, createDriver, createJobsApi } from "@kingsleyweb/bun-jobs";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
+import { BunJobs, createDriver, createJobsApi } from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";

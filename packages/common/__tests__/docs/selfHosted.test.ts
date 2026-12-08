@@ -1,5 +1,5 @@
 /**
- * The `"self-hosted"` docs viewer (AD (f) F2): the `@kingsleyweb/bun-ui/docs`
+ * The `"self-hosted"` docs viewer (AD (f) F2): the `@bunnery/ui/docs`
  * bundle served from this origin — the shell at the mount root (and
  * `/asyncapi`), the client-route fallbacks, the hashed assets under
  * `/assets/` with SRI over the local bytes, the strict self-only CSP, the

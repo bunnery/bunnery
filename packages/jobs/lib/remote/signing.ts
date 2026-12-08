@@ -1,7 +1,7 @@
 /**
  * Signing and verifying an HTTP envelope.
  *
- * The envelope moved to bun-common (`@kingsleyweb/bun-common/envelope`),
+ * The envelope moved to bun-common (`@bunnery/common/envelope`),
  * where bun-security's signed requests use
  * the same copy. This module binds it to bun-jobs: the same names, the same
  * wire format, the same checks and messages (`bun-jobs-signature`,
@@ -19,11 +19,11 @@ import type {
   SignEnvelopeOptions,
   VerifyEnvelopeOptions,
   VerifyEnvelopeResult,
-} from "@kingsleyweb/bun-common/envelope";
-import { envelopeCodec } from "@kingsleyweb/bun-common/envelope";
+} from "@bunnery/common/envelope";
+import { envelopeCodec } from "@bunnery/common/envelope";
 import { ConfigError } from "../shared/errors";
 
-export { REMOTE_ID_PATTERN } from "@kingsleyweb/bun-common/envelope";
+export { REMOTE_ID_PATTERN } from "@bunnery/common/envelope";
 export type {
   RemoteBody,
   RemoteSecret,
@@ -31,7 +31,7 @@ export type {
   SignEnvelopeOptions,
   VerifyEnvelopeOptions,
   VerifyEnvelopeResult,
-} from "@kingsleyweb/bun-common/envelope";
+} from "@bunnery/common/envelope";
 
 /**
  * The envelope with bun-jobs' errors and header names. Internal. Annotated

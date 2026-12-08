@@ -2,7 +2,7 @@
  * Sections and subsections — `.describe({ tags })` puts each operation under
  * a tag, and `generateOpenApi({ tagGroups })` groups the tags into sections:
  * the document's top-level `x-tagGroups`, which Redoc, Scalar and the
- * self-hosted viewer (`@kingsleyweb/bun-ui/docs`) show as a sidebar two
+ * self-hosted viewer (`@bunnery/ui/docs`) show as a sidebar two
  * levels deep.
  *
  * ```bash
@@ -14,8 +14,8 @@
  * nothing uses is left out with a warning, and two groups with one name are a
  * `ConfigError`.
  */
-import { BunRouter, ConfigError } from "@kingsleyweb/bun-common";
-import { generateOpenApi } from "@kingsleyweb/bun-common/lib/docs";
+import { BunRouter, ConfigError } from "@bunnery/common";
+import { generateOpenApi } from "@bunnery/common/lib/docs";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 

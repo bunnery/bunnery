@@ -15,9 +15,9 @@
  * and any other worker's stalled sweep returns the job to the queue. Work is
  * delayed, never lost.
  */
-import type { DriverConfig } from "@kingsleyweb/bun-jobs";
+import type { DriverConfig } from "@bunnery/jobs";
 import process from "node:process";
-import { BunQueue, BunQueueWorker, createDriver } from "@kingsleyweb/bun-jobs";
+import { BunQueue, BunQueueWorker, createDriver } from "@bunnery/jobs";
 import {
   crossProcessDriver,
   exampleDriver,

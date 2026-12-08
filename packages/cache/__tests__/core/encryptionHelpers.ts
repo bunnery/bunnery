@@ -5,8 +5,8 @@
  * AES-256-GCM that authenticates the AAD, sync or async, and one that does
  * not (the conformance kit's negative control).
  */
-import type { LogEvent } from "@kingsleyweb/bun-common";
-import { createTestLogger } from "@kingsleyweb/bun-common";
+import type { LogEvent } from "@bunnery/common";
+import { createTestLogger } from "@bunnery/common";
 import { Buffer } from "node:buffer";
 import { createCipheriv, createDecipheriv } from "node:crypto";
 import type {

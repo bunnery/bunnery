@@ -4,7 +4,7 @@ import type {
   SummonEventPayload,
 } from "../lib/index";
 import type { SpawningSummonerOptions } from "./helpers/summon";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import {
   afterAll,
   afterEach,

@@ -1,4 +1,4 @@
-import type { LogEvent } from "@kingsleyweb/bun-common";
+import type { LogEvent } from "@bunnery/common";
 import { Buffer } from "node:buffer";
 import { join } from "node:path";
 import {
@@ -6,7 +6,7 @@ import {
   createLogger,
   createTestLogger,
   noopLogger,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { afterAll, describe, expect, it } from "bun:test";
 import { BunQueue, createDriver, SummonController } from "../../lib/index";
 import {

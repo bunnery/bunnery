@@ -8,7 +8,7 @@ import type {
 } from "../lib/index";
 import { Buffer } from "node:buffer";
 import { join } from "node:path";
-import { createTestLogger, noopLogger } from "@kingsleyweb/bun-common";
+import { createTestLogger, noopLogger } from "@bunnery/common";
 import { afterEach, describe, expect, it } from "bun:test";
 import {
   BunRunner,

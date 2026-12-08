@@ -1,5 +1,5 @@
 import process from "node:process";
-import { noopLogger, sleep } from "@kingsleyweb/bun-common";
+import { noopLogger, sleep } from "@bunnery/common";
 import { BunJobs } from "../../../lib/index";
 
 /**

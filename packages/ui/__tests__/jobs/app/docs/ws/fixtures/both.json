@@ -247,7 +247,7 @@
           }
         },
         "jobId": {
-          "description": "A job id, escaped with `encodeJobId` (exported by `@kingsleyweb/bun-jobs/api/contract`): `encodeURIComponent`, except that a lone UTF-16 surrogate, which `encodeURIComponent` refuses, becomes `%uXXXX` (upper-case hex). `decodeJobId` reverses either form; the two cannot be confused, since `encodeURIComponent` escapes every `%`."
+          "description": "A job id, escaped with `encodeJobId` (exported by `@bunnery/jobs/api/contract`): `encodeURIComponent`, except that a lone UTF-16 surrogate, which `encodeURIComponent` refuses, becomes `%uXXXX` (upper-case hex). `decodeJobId` reverses either form; the two cannot be confused, since `encodeURIComponent` escapes every `%`."
         }
       },
       "messages": {

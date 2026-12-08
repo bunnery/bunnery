@@ -22,13 +22,13 @@ Make a folder for this guide, with bun-contract and zod:
 mkdir policies
 cd policies
 bun init -y
-bun add @kingsleyweb/bun-contract zod
+bun add @bunnery/contract zod
 ```
 
 It uses the contract from [Check messages against a contract in Bun](/contract/quick-start/). Copy its `contract.ts` into the folder, and create `policies.ts` beside it:
 
 ```ts title="contract.ts" from="examples/docs/contract/policies/contract.ts"
-import { defineTransport } from "@kingsleyweb/bun-contract";
+import { defineTransport } from "@bunnery/contract";
 import { z } from "zod";
 
 // What an order message carries, in each direction.
@@ -54,7 +54,7 @@ export const placeOrder = orders.contract({
 ```
 
 ```ts title="policies.ts" from="examples/docs/contract/policies/policies.ts"
-import { ContractError, createReceiver } from "@kingsleyweb/bun-contract";
+import { ContractError, createReceiver } from "@bunnery/contract";
 import { placeOrder } from "./contract";
 
 const bad = {

@@ -10,7 +10,7 @@
  * it needs the worker's process: `pause()` stops every worker on every host,
  * because the flag lives in the backend.
  */
-import { BunQueue, BunQueueWorker, createDriver } from "@kingsleyweb/bun-jobs";
+import { BunQueue, BunQueueWorker, createDriver } from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { show, step, title, waitFor } from "../shared/console";
 

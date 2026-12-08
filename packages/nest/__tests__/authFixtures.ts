@@ -6,7 +6,7 @@
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { admin } from "better-auth/plugins";
-import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
 
 /** The origin every fixture serves and trusts. */
 export const ORIGIN = "http://localhost";

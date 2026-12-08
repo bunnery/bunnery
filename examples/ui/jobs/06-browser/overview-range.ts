@@ -91,21 +91,12 @@ import type {
   JobsApiAction,
   JobsApiAuthorize,
   JobsDriver,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import type { OverviewView, RowView } from "./helpers/overview-page";
 import type { PagerView } from "./helpers/page";
-import {
-  BunHttpAdapter,
-  createDeferred,
-  noopLogger,
-} from "@kingsleyweb/bun-common";
-import {
-  BunJobs,
-  createJobsApi,
-  MemoryDriver,
-  runnerKey,
-} from "@kingsleyweb/bun-jobs";
-import { jobsUi } from "@kingsleyweb/bun-ui/jobs";
+import { BunHttpAdapter, createDeferred, noopLogger } from "@bunnery/common";
+import { BunJobs, createJobsApi, MemoryDriver, runnerKey } from "@bunnery/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
 import { chromeOrSkip, openView, textOf } from "../shared/browser";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";

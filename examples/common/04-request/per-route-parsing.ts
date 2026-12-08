@@ -32,7 +32,7 @@
 import type {
   RequestParsingOptions,
   RouterErrorMiddlewareHandler,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import {
   BunHttpAdapter,
   BunRequest,
@@ -40,7 +40,7 @@ import {
   PayloadTooLargeError,
   requestParsing,
   signCookie,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { check, checkEqual, summary } from "../shared/check";
 import { step, title } from "../shared/console";
 

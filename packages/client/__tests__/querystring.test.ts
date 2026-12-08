@@ -9,7 +9,7 @@
  * key, unencoded keys and values) and show the parser reads them differently,
  * so each rule in `lib/querystring.ts` is load-bearing.
  */
-import { BunRouter } from "@kingsleyweb/bun-common";
+import { BunRouter } from "@bunnery/common";
 import { describe, expect, it } from "bun:test";
 import { createClient } from "../lib/index";
 import { serializeQuery } from "../lib/querystring";

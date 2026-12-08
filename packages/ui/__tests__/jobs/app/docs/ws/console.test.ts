@@ -2,8 +2,8 @@ import {
   EVENT_TYPES,
   QUEUE_EVENT_TYPES,
   WORKER_EVENT_TYPES,
-} from "@kingsleyweb/bun-jobs/api/contract";
-import { wsModel } from "@kingsleyweb/bun-ui/docs/embed";
+} from "@bunnery/jobs/api/contract";
+import { wsModel } from "@bunnery/ui/docs/embed";
 import { describe, expect, it } from "bun:test";
 import { liveChannels } from "../../../../../app/jobs/live";
 import { eventsConsole } from "../../../../../app/jobs/screens/docs/ws/console";

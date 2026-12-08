@@ -1,4 +1,4 @@
-import { bunSqlAdapter } from "@kingsleyweb/bun-auth/sql";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
 import { createApp } from "./app";
 import { makeAuth } from "./auth";
 

@@ -28,7 +28,7 @@
  * report progress `1` once they are running, so the tour can tell a job
  * this unit is working on from one merely claimed.
  */
-import type { DriverConfig, JobsDriver } from "@kingsleyweb/bun-jobs";
+import type { DriverConfig, JobsDriver } from "@bunnery/jobs";
 import process from "node:process";
 import {
   BunJobs,
@@ -36,7 +36,7 @@ import {
   createDriver,
   runSummoned,
   summonedFromArgs,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 
 /** What a job carries. */
 interface Work {

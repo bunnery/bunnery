@@ -8,7 +8,7 @@
  * Checked over **every** route each configuration registers, not a sample,
  * with a negative control: a route whose contract is removed is reported.
  */
-import type { AnyContract, ContractEntry } from "@kingsleyweb/bun-common";
+import type { AnyContract, ContractEntry } from "@bunnery/common";
 import type { JobsApi, JobsApiConfig } from "../../lib/api/config";
 import type { AnyRouteDef } from "../../lib/api/routes/define";
 import type { Schema } from "../../lib/api/schema/builder";
@@ -17,7 +17,7 @@ import {
   CONTRACT,
   describeContract,
   getContract,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { afterAll, describe, expect, it } from "bun:test";
 import { resolveConfig } from "../../lib/api/config";
 import { JOBS_API_ACTIONS } from "../../lib/api/contract/constants";

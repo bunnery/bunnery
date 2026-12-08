@@ -3,8 +3,8 @@
  * `installSecurity` build for each request, for the examples that ask the
  * engine directly (`security.evaluate`, `explain`, `signal`).
  */
-import { requestFacts } from "@kingsleyweb/bun-security";
-import type { RequestFacts, SecurityIdentity } from "@kingsleyweb/bun-security";
+import { requestFacts } from "@bunnery/security";
+import type { RequestFacts, SecurityIdentity } from "@bunnery/security";
 
 /** What {@link facts} takes besides the client. */
 export interface FactsOptions {

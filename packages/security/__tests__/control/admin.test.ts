@@ -5,7 +5,7 @@
  * at or under the API's path is refused, the API under the UI's is served.
  */
 import { describe, expect, it } from "bun:test";
-import { BunRouter, ConfigError } from "@kingsleyweb/bun-common";
+import { BunRouter, ConfigError } from "@bunnery/common";
 import { isPrivateBind, secureAdmin } from "../../lib/control/index";
 import { testApi } from "./helpers";
 

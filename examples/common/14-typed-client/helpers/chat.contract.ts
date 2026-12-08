@@ -3,7 +3,7 @@
  * core, nothing of a server) that the server passes to `defineChannel()` and
  * the client to `channel()`. A helper, not an example.
  */
-import { channelContract } from "@kingsleyweb/bun-common/contract";
+import { channelContract } from "@bunnery/common/contract";
 import { z } from "zod";
 
 /** A line of chat. */

@@ -32,7 +32,7 @@ import type {
   RunRecord,
   WorkerInfo,
 } from "../../lib/index";
-import { serializeError } from "@kingsleyweb/bun-common";
+import { serializeError } from "@bunnery/common";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import {
   JOB_DEFAULTS_APPLY_STATES,

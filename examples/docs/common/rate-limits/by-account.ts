@@ -1,4 +1,4 @@
-import { BunHttpAdapter, throttle } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, throttle } from "@bunnery/common";
 
 const app = new BunHttpAdapter();
 

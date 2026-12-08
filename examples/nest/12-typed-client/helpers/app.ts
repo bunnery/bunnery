@@ -19,7 +19,7 @@
  * side-effect imports there; it still loads before any decorator runs.)
  */
 import type { DynamicModule, INestApplication } from "@nestjs/common";
-import type { TypedSocket } from "@kingsleyweb/bun-nest";
+import type { TypedSocket } from "@bunnery/nest";
 import {
   Body,
   Controller,
@@ -38,8 +38,8 @@ import {
   SubscribeMessage,
   WebSocketGateway,
 } from "@nestjs/websockets";
-import { generateOpenApi } from "@kingsleyweb/bun-common/lib/docs";
-import { liveInvalidation } from "@kingsleyweb/bun-common/live";
+import { generateOpenApi } from "@bunnery/common/lib/docs";
+import { liveInvalidation } from "@bunnery/common/live";
 import {
   BunHttpAdapter,
   Describe,
@@ -50,7 +50,7 @@ import {
   Validate,
   ValidateMessage,
   ValidationExceptionFilter,
-} from "@kingsleyweb/bun-nest";
+} from "@bunnery/nest";
 import { z } from "zod";
 import { chatEmits, Say, SayAck } from "./chat.shared";
 import "reflect-metadata";

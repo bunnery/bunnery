@@ -3,7 +3,7 @@ import type {
   JobProcessor,
   WorkerInfo,
 } from "../lib/index";
-import { createDeferred, createTestLogger } from "@kingsleyweb/bun-common";
+import { createDeferred, createTestLogger } from "@bunnery/common";
 import { afterEach, describe, expect, it } from "bun:test";
 import {
   BunJobs,

@@ -4,7 +4,7 @@
  * else does.
  */
 import type { LiveClientOptions } from "../../../../app/jobs/live/client";
-import { JOBS_API_WS_CLOSE } from "@kingsleyweb/bun-jobs/api/contract";
+import { JOBS_API_WS_CLOSE } from "@bunnery/jobs/api/contract";
 import { beforeEach, describe, expect, it } from "bun:test";
 import { LiveClient } from "../../../../app/jobs/live/client";
 import { FakeSocket, FakeTimers, hello, settle } from "./fakes";

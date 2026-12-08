@@ -8,7 +8,7 @@
  */
 import { generateKeyPairSync } from "node:crypto";
 import { describe, expect, it } from "bun:test";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import { createSecurityApi } from "../../lib/control/index";
 import { verifyBundle } from "../../lib/index";
 import { memoryStore } from "../../lib/store/index";
@@ -91,10 +91,9 @@ describe("authentication and CSRF", () => {
     expect(noHeader.status).toBe(201);
     const { call: call2, api } = testApi();
     const response = await (async () => {
-      const app = new (await import("@kingsleyweb/bun-common")).BunHttpAdapter(
-        0,
-        { logger: () => {} },
-      );
+      const app = new (await import("@bunnery/common")).BunHttpAdapter(0, {
+        logger: () => {},
+      });
       app.use(api.basePath, api.router);
       return await app.fetch(`${api.basePath}/groups`, {
         method: "POST",
@@ -862,7 +861,7 @@ describe("the built-in RBAC", () => {
 describe("the live stream", () => {
   it("streams policy, bundle and approval events to an operator who may read the scope", async () => {
     const { api, call } = testApi();
-    const { BunHttpAdapter } = await import("@kingsleyweb/bun-common");
+    const { BunHttpAdapter } = await import("@bunnery/common");
     const app = new BunHttpAdapter(0, { logger: () => {} });
     app.use(api.basePath, api.router);
     const response = await app.fetch(`${api.basePath}/live`, {

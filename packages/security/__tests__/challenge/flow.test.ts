@@ -3,7 +3,7 @@
  * request gets, the answer endpoint, and the clearance it mints. The proof
  * of work is solved in the test; a fake provider covers the rest.
  */
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import { describe, expect, it } from "bun:test";
 import { challenges } from "../../lib/challenge/flow";
 import { challengePage } from "../../lib/challenge/page";

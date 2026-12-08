@@ -7,7 +7,7 @@
  * theme that makes the warning or the lock unreadable is reported.
  */
 import { describe, expect, it } from "bun:test";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { CONTRAST_PAIRS } from "../../../lib/kit/contrast";
 import { themeContrastProblems } from "../../../lib/kit/theme";
 import { DEFAULT_ENTRY } from "../../../lib/security/assets";

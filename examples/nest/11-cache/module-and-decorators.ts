@@ -1,5 +1,5 @@
 /**
- * `BunCacheModule` and the caching decorators from `@kingsleyweb/bun-nest/cache`,
+ * `BunCacheModule` and the caching decorators from `@bunnery/nest/cache`,
  * asserted: two caches in one application, `@Cacheable` (one run for many
  * callers), `@CacheEvict` by tag, `@CachePut` keyed by an id the method
  * assigns, `unless`, a template key, `CacheNotReadyError`, and who closes
@@ -30,8 +30,8 @@
  * Each check below is asserted with `shared/check.ts`; a failed one fails the
  * script.
  */
-import type { Cache, CacheDriver } from "@kingsleyweb/bun-cache";
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
+import type { Cache, CacheDriver } from "@bunnery/cache";
+import { createCache, memoryDriver } from "@bunnery/cache";
 import {
   BUN_CACHE,
   BunCacheModule,
@@ -41,7 +41,7 @@ import {
   CachePut,
   getCacheToken,
   InjectCache,
-} from "@kingsleyweb/bun-nest/cache";
+} from "@bunnery/nest/cache";
 import { Injectable, Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";

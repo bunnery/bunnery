@@ -4,7 +4,7 @@
  * API's origin when it is elsewhere, and a dedicated socket port — never a
  * bare `ws:`/`wss:` that would allow a socket to any host.
  */
-import type { JobsApi } from "@kingsleyweb/bun-jobs";
+import type { JobsApi } from "@bunnery/jobs";
 import { describe, expect, it } from "bun:test";
 import { connectSources, cspHeader } from "../../../lib/jobs/shell";
 import { fixtureUi, parseCsp } from "./helpers";

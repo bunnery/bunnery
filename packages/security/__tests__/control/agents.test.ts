@@ -13,7 +13,7 @@ import { Database } from "bun:sqlite";
 import { generateKeyPairSync } from "node:crypto";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "bun:test";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import {
   AGENT_HEADER,
   AGENT_REQUEST_ID_HEADER,
@@ -514,7 +514,7 @@ describe("bodies", () => {
     const cp = await controlPlane({
       agents: { allowEphemeralStore: true, maxBodyBytes: 2_000 },
     });
-    const { BunHttpAdapter } = await import("@kingsleyweb/bun-common");
+    const { BunHttpAdapter } = await import("@bunnery/common");
     const deferred = new BunHttpAdapter(0, {
       logger: () => {},
       request: { deferBody: true },

@@ -35,7 +35,7 @@ import type {
   BunWebSocketServerType,
   WebSocketClient,
   WsAckFunction,
-} from "@kingsleyweb/bun-nest";
+} from "@bunnery/nest";
 import type {
   OnGatewayConnection,
   OnGatewayDisconnect,
@@ -43,7 +43,7 @@ import type {
   WsResponse,
 } from "@nestjs/websockets";
 import type { Observable } from "rxjs";
-import { BunHttpAdapter, MessageEventTypes } from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter, MessageEventTypes } from "@bunnery/nest";
 import { Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import {

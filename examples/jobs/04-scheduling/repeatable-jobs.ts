@@ -16,7 +16,7 @@
  * every process restarting; `catchUp: true` additionally runs the occurrences
  * missed while nothing was consuming (by default they are skipped).
  */
-import { BunQueue, BunQueueWorker, createDriver } from "@kingsleyweb/bun-jobs";
+import { BunQueue, BunQueueWorker, createDriver } from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { show, step, title, waitFor } from "../shared/console";
 

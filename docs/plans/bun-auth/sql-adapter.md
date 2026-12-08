@@ -39,7 +39,7 @@ Building on it is one more consumer of tested code, not a fifth SQL layer.
 
 ```ts
 import { betterAuth } from "better-auth";
-import { bunSqlAdapter } from "@kingsleyweb/bun-auth/sql";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
 
 export const auth = betterAuth({
   database: bunSqlAdapter({ url: process.env.DATABASE_URL }), // or { sql } with an existing Bun SQL client

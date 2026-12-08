@@ -406,7 +406,7 @@ Three mechanisms, all measured-cheap:
    *validator constructed* (not per request) and is invisible to
    `Object.keys`, `JSON.stringify` and spread.
 3. `generateOpenApi()` lives in `lib/docs/`, reachable only through
-   `@kingsleyweb/bun-common/lib/docs`. `lib/index.ts` re-exports **types only**
+   `@bunnery/common/lib/docs`. `lib/index.ts` re-exports **types only**
    (`export type { RouteDoc, OpenApiOptions }`), so a consumer who never
    imports the subpath never loads the generator, the converters or the
    `$ref` walker.
@@ -1849,7 +1849,7 @@ were the regression net for it: unchanged through the migration.
 
 ### 8.1 New entry point, not a new package
 
-`@kingsleyweb/bun-common/lib/docs`. Reasons:
+`@bunnery/common/lib/docs`. Reasons:
 
 - It has **no runtime dependency of its own** (§4.3): converters are
   structural, the viewer shell is string building, `refs` is a JSON walker.
@@ -1866,11 +1866,11 @@ were the regression net for it: unchanged through the migration.
 ```jsonc
 {
   "exports": {
-    ".": { "@kingsleyweb/source": "./lib/index.ts", "types": "./dts/index.d.ts", "default": "./lib/index.ts" },
+    ".": { "@bunnery/source": "./lib/index.ts", "types": "./dts/index.d.ts", "default": "./lib/index.ts" },
     "./lib": { "...": "unchanged" },
     // NEW — a directory with an index.ts needs its own key
     "./lib/docs": {
-      "@kingsleyweb/source": "./lib/docs/index.ts",
+      "@bunnery/source": "./lib/docs/index.ts",
       "types": "./dts/docs/index.d.ts",
       "default": "./lib/docs/index.ts"
     },
@@ -1905,7 +1905,7 @@ nothing to complain about.
 
 ```jsonc
 {
-  "spelling": "@kingsleyweb/bun-common/lib/docs",
+  "spelling": "@bunnery/common/lib/docs",
   "values": ["generateOpenApi", "generateAsyncApi", "docsRouter",
              "registerJsonSchemaConverter", "valibotConverter", "withJsonSchema"],
   "types":  ["RouteDoc", "OpenApiOptions", "OpenApiResult", "DiscoveredRoute",
@@ -1913,7 +1913,7 @@ nothing to complain about.
 },
 {
   // the browser half: a viewer bundles the *types*, never the generator
-  "spelling": "@kingsleyweb/bun-common/lib/docs/types",
+  "spelling": "@bunnery/common/lib/docs/types",
   "types": ["OpenApiDocument", "AsyncApiDocument", "JsonSchemaLike"],
   "browser": true
 }
@@ -1949,7 +1949,7 @@ snippet gains one line asserting `RouteDoc` is not `any`.
 `tsconfig.build.json` needs no change (`rootDir: lib` already covers
 `lib/docs/**`). `build-declarations.ts`'s verify step will require a
 declaration for every new `lib/docs/*.ts`, which is automatic. The
-`customConditions: ["@kingsleyweb/source"]` in `tsconfig.base.json` means
+`customConditions: ["@bunnery/source"]` in `tsconfig.base.json` means
 in-repo type-checking hits `lib/docs/index.ts`, never a stale `dts/`.
 
 ### 8.5 bun-nest
@@ -1959,7 +1959,7 @@ documented recommendation, not a dependency: it is not a peer bun-nest needs,
 and adding it would put a Swagger-shaped API in a package whose job is the
 adapter. If a helper does prove necessary it belongs at `./lib/swagger` with
 `"peers": ["@nestjs/swagger"]` in `consumer-check.json`, exactly the shape
-`./jobs` already uses for `@kingsleyweb/bun-jobs`. Phase (d) executed the
+`./jobs` already uses for `@bunnery/jobs`. Phase (d) executed the
 verification (§8.6, 2026-10-25) and found **no hole**: no helper was built,
 and the recommendation is what the package README ships.
 
@@ -2413,7 +2413,7 @@ Ordered by how much they can hurt.
 10. **Bundle size if a converter reaches the browser.** The converters are the
     reason to keep the generator out of `lib/index.ts`. A browser viewer needs
     only the *document* and the *types*; the day one imports
-    `@kingsleyweb/bun-common/lib/docs` for a type, a bundler that does not
+    `@bunnery/common/lib/docs` for a type, a bundler that does not
     erase type-only imports pulls the generator, `refs`, and every converter.
     Mitigation: a `lib/docs/types.ts` with **no runtime exports**, its own
     `exports` key and a `"browser": true` consumer-check entry (§8.3), plus a

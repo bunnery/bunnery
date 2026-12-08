@@ -9,8 +9,8 @@ import type {
   BunResponse,
   BunRouter,
   RouterHandler,
-} from "@kingsleyweb/bun-common";
-import { validate } from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
+import { validate } from "@bunnery/common";
 import type { CsrfGuard } from "../http/csrf";
 import type { SecurityApiPermission } from "./contract/constants";
 import type { PolicyScopeId } from "./contract/types";

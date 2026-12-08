@@ -20,7 +20,7 @@ import {
   normalizeSchedule,
   parseCron,
   validateCron,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import { show, step, title } from "../shared/console";
 
 title("Cron and schedule helpers");

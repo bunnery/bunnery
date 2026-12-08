@@ -10,7 +10,7 @@
  * It lives in bun-nest because Express is reached here through a declared
  * dependency (`@nestjs/platform-express`), not borrowed from a hoisted copy.
  */
-import type { TrustProxyOption } from "@kingsleyweb/bun-common";
+import type { TrustProxyOption } from "@bunnery/common";
 import type { Server } from "bun";
 import { createRequire } from "node:module";
 import {
@@ -19,7 +19,7 @@ import {
   compileTrustProxy,
   isIpAddress,
   parseIpAddress,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { ExpressAdapter } from "@nestjs/platform-express";
 import { describe, expect, it } from "bun:test";
 

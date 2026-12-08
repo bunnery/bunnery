@@ -8,11 +8,11 @@
  * absent from the nav.
  *
  * The list itself is the browser contract's `SECURITY_SECTIONS`
- * (`@kingsleyweb/bun-ui/security/browser`), so a host's side menu and this
+ * (`@bunnery/ui/security/browser`), so a host's side menu and this
  * nav are one list (embedding.md §2), filtered the same way
  * ({@link navSections}, the kit's `sectionsFor`).
  */
-import type { SecurityApiPermission } from "@kingsleyweb/bun-security/control/contract";
+import type { SecurityApiPermission } from "@bunnery/security/control/contract";
 import type { SecuritySection } from "../../../lib/security/browser/sections";
 import { sectionsFor } from "../../../lib/kit/browser/sections";
 import { SECURITY_SECTIONS } from "../../../lib/security/browser/sections";

@@ -7,7 +7,7 @@
  * ```
  *
  * - No Cloudflare account is needed. The example starts the Worker the package
- *   ships (`@kingsleyweb/bun-cache/cloudflare-worker`) in workerd through
+ *   ships (`@bunnery/cache/cloudflare-worker`) in workerd through
  *   miniflare (`../shared/cloudflare-local.ts`), on a port the OS picks, with
  *   an in-memory D1 database bound as `CACHE_DB`, and points the driver at it
  *   with `endpoint`. That is what you do with a deployed Worker, with its
@@ -37,7 +37,7 @@ import {
   cloudflareD1Driver,
   createCache,
   EntryTooLargeError,
-} from "@kingsleyweb/bun-cache";
+} from "@bunnery/cache";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { D1_BINDING, startLocalWorker } from "../shared/cloudflare-local";
 import { show, step, title } from "../shared/console";

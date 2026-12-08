@@ -1,9 +1,9 @@
 {
-  "name": "@kingsleyweb/bun-nest",
+  "name": "@bunnery/nest",
   "type": "module",
   "version": "3.5.1",
   "private": false,
-  "description": "NestJS on Bun: an HTTP adapter matching @nestjs/platform-express, multer-style file upload interceptors, a WebSocket adapter for @WebSocketGateway, and caching modules and decorators over @kingsleyweb/bun-cache, built on @kingsleyweb/bun-common",
+  "description": "NestJS on Bun: an HTTP adapter matching @nestjs/platform-express, multer-style file upload interceptors, a WebSocket adapter for @WebSocketGateway, and caching modules and decorators over @bunnery/cache, built on @bunnery/common",
   "author": "okafor obinna <kingsloob1@gmail.com>",
   "license": "MIT",
   "homepage": "https://github.com/kingsloob1/bun-node/tree/develop/packages/nest#readme",
@@ -28,87 +28,87 @@
   ],
   "exports": {
     ".": {
-      "@kingsleyweb/source": "./lib/index.ts",
+      "@bunnery/source": "./lib/index.ts",
       "types": "./dts/index.d.ts",
       "default": "./lib/index.ts"
     },
     "./cache": {
-      "@kingsleyweb/source": "./lib/cache/index.ts",
+      "@bunnery/source": "./lib/cache/index.ts",
       "types": "./dts/cache/index.d.ts",
       "default": "./lib/cache/index.ts"
     },
     "./security": {
-      "@kingsleyweb/source": "./lib/security/index.ts",
+      "@bunnery/source": "./lib/security/index.ts",
       "types": "./dts/security/index.d.ts",
       "default": "./lib/security/index.ts"
     },
     "./auth": {
-      "@kingsleyweb/source": "./lib/auth/index.ts",
+      "@bunnery/source": "./lib/auth/index.ts",
       "types": "./dts/auth/index.d.ts",
       "default": "./lib/auth/index.ts"
     },
     "./jobs": {
-      "@kingsleyweb/source": "./lib/jobs/index.ts",
+      "@bunnery/source": "./lib/jobs/index.ts",
       "types": "./dts/jobs/index.d.ts",
       "default": "./lib/jobs/index.ts"
     },
     "./jobs/testing": {
-      "@kingsleyweb/source": "./lib/jobs/testing/index.ts",
+      "@bunnery/source": "./lib/jobs/testing/index.ts",
       "types": "./dts/jobs/testing/index.d.ts",
       "default": "./lib/jobs/testing/index.ts"
     },
     "./jobs/terminus": {
-      "@kingsleyweb/source": "./lib/jobs/terminus/index.ts",
+      "@bunnery/source": "./lib/jobs/terminus/index.ts",
       "types": "./dts/jobs/terminus/index.d.ts",
       "default": "./lib/jobs/terminus/index.ts"
     },
     "./lib": {
-      "@kingsleyweb/source": "./lib/index.ts",
+      "@bunnery/source": "./lib/index.ts",
       "types": "./dts/index.d.ts",
       "default": "./lib/index.ts"
     },
     "./lib/cache": {
-      "@kingsleyweb/source": "./lib/cache/index.ts",
+      "@bunnery/source": "./lib/cache/index.ts",
       "types": "./dts/cache/index.d.ts",
       "default": "./lib/cache/index.ts"
     },
     "./lib/security": {
-      "@kingsleyweb/source": "./lib/security/index.ts",
+      "@bunnery/source": "./lib/security/index.ts",
       "types": "./dts/security/index.d.ts",
       "default": "./lib/security/index.ts"
     },
     "./lib/auth": {
-      "@kingsleyweb/source": "./lib/auth/index.ts",
+      "@bunnery/source": "./lib/auth/index.ts",
       "types": "./dts/auth/index.d.ts",
       "default": "./lib/auth/index.ts"
     },
     "./lib/jobs": {
-      "@kingsleyweb/source": "./lib/jobs/index.ts",
+      "@bunnery/source": "./lib/jobs/index.ts",
       "types": "./dts/jobs/index.d.ts",
       "default": "./lib/jobs/index.ts"
     },
     "./lib/jobs/terminus": {
-      "@kingsleyweb/source": "./lib/jobs/terminus/index.ts",
+      "@bunnery/source": "./lib/jobs/terminus/index.ts",
       "types": "./dts/jobs/terminus/index.d.ts",
       "default": "./lib/jobs/terminus/index.ts"
     },
     "./lib/jobs/testing": {
-      "@kingsleyweb/source": "./lib/jobs/testing/index.ts",
+      "@bunnery/source": "./lib/jobs/testing/index.ts",
       "types": "./dts/jobs/testing/index.d.ts",
       "default": "./lib/jobs/testing/index.ts"
     },
     "./lib/*.ts": {
-      "@kingsleyweb/source": "./lib/*.ts",
+      "@bunnery/source": "./lib/*.ts",
       "types": "./dts/*.d.ts",
       "default": "./lib/*.ts"
     },
     "./lib/*.js": {
-      "@kingsleyweb/source": "./lib/*.ts",
+      "@bunnery/source": "./lib/*.ts",
       "types": "./dts/*.d.ts",
       "default": "./lib/*.ts"
     },
     "./lib/*": {
-      "@kingsleyweb/source": "./lib/*.ts",
+      "@bunnery/source": "./lib/*.ts",
       "types": "./dts/*.d.ts",
       "default": "./lib/*.ts"
     },
@@ -145,10 +145,10 @@
     "format:check": "bun fmt --check"
   },
   "peerDependencies": {
-    "@kingsleyweb/bun-auth": "workspace:^",
-    "@kingsleyweb/bun-cache": "workspace:^",
-    "@kingsleyweb/bun-jobs": "workspace:^",
-    "@kingsleyweb/bun-security": "workspace:^",
+    "@bunnery/auth": "workspace:^",
+    "@bunnery/cache": "workspace:^",
+    "@bunnery/jobs": "workspace:^",
+    "@bunnery/security": "workspace:^",
     "@nestjs/common": "^11.1.20 || ^12.0.0",
     "@nestjs/core": "^11.1.20 || ^12.0.0",
     "@nestjs/microservices": "^11.1.20 || ^12.0.0",
@@ -159,16 +159,16 @@
     "typescript": "^5.9.3 || ^6.0.0 || ^7.0.0"
   },
   "peerDependenciesMeta": {
-    "@kingsleyweb/bun-auth": {
+    "@bunnery/auth": {
       "optional": true
     },
-    "@kingsleyweb/bun-cache": {
+    "@bunnery/cache": {
       "optional": true
     },
-    "@kingsleyweb/bun-jobs": {
+    "@bunnery/jobs": {
       "optional": true
     },
-    "@kingsleyweb/bun-security": {
+    "@bunnery/security": {
       "optional": true
     },
     "@nestjs/microservices": {
@@ -188,15 +188,15 @@
     }
   },
   "dependencies": {
-    "@kingsleyweb/bun-common": "workspace:^"
+    "@bunnery/common": "workspace:^"
   },
   "devDependencies": {
     "@better-auth/core": "1.7.27",
-    "@kingsleyweb/bun-auth": "workspace:^",
-    "@kingsleyweb/bun-cache": "workspace:^",
-    "@kingsleyweb/bun-client": "workspace:^",
-    "@kingsleyweb/bun-jobs": "workspace:^",
-    "@kingsleyweb/bun-security": "workspace:^",
+    "@bunnery/auth": "workspace:^",
+    "@bunnery/cache": "workspace:^",
+    "@bunnery/client": "workspace:^",
+    "@bunnery/jobs": "workspace:^",
+    "@bunnery/security": "workspace:^",
     "@nestjs/common": "catalog:",
     "@nestjs/core": "catalog:",
     "@nestjs/microservices": "^12.4.2",

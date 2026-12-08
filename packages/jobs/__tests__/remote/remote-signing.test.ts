@@ -1,11 +1,11 @@
-import type { RemoteNonceStore } from "@kingsleyweb/bun-jobs/remote";
+import type { RemoteNonceStore } from "@bunnery/jobs/remote";
 import type { HmacSha256 } from "../../lib/remote/mac";
 import {
   createRemoteNonceCache,
   REMOTE_SIGNATURE_WINDOW_MS,
   signEnvelope,
   verifyEnvelope,
-} from "@kingsleyweb/bun-jobs/remote";
+} from "@bunnery/jobs/remote";
 import { describe, expect, it } from "bun:test";
 import { nodeHmacSha256 } from "../../lib/remote/host/mac";
 import { constantTimeEqual, subtleHmacSha256 } from "../../lib/remote/mac";

@@ -1,5 +1,5 @@
 import type { DriverConfig, JobsDriver, QueueStateEntry } from "../lib/index";
-import { createDeferred, noopLogger } from "@kingsleyweb/bun-common";
+import { createDeferred, noopLogger } from "@bunnery/common";
 import { afterAll, afterEach, describe, expect, it } from "bun:test";
 import { BunQueueWorker, createDriver } from "../lib/index";
 import { testNamespace } from "./helpers";

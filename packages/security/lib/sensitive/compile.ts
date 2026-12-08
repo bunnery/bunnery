@@ -5,7 +5,7 @@
  * is bounded whatever it is). Compiled once per compiled policy, as the
  * request rules are.
  */
-import { toDurationMs } from "@kingsleyweb/bun-common";
+import { toDurationMs } from "@bunnery/common";
 import type { CompiledPolicy } from "../policy/compile";
 import type {
   FailureRatePolicy,

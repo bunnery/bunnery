@@ -30,7 +30,7 @@
  * refreshed in the background: at most once a second after an outcome, and
  * every 10 s otherwise, each refresh one read per slot.
  */
-import type { Logger, ThrottleStore } from "@kingsleyweb/bun-common";
+import type { Logger, ThrottleStore } from "@bunnery/common";
 import type { MaybePromise } from "../engine/maybe";
 import type { CompiledFailureRate } from "./compile";
 import { all, then } from "../engine/maybe";

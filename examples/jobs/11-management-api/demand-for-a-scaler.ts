@@ -27,9 +27,9 @@
  * - **No cap is taken over HTTP.** Each figure is counted to 10,000;
  *   `capped` (and `bunjobs_queue_demand_capped`) says when one went past.
  */
-import type { QueueDemandDto } from "@kingsleyweb/bun-jobs";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import { BunJobs, createJobsApi } from "@kingsleyweb/bun-jobs";
+import type { QueueDemandDto } from "@bunnery/jobs";
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";

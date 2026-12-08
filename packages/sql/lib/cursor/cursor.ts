@@ -5,7 +5,7 @@ import { failWith } from "../errors";
 
 /**
  * The shared encoding behind every **keyset** page cursor
- * (`@kingsleyweb/bun-sql/cursor`), moved from bun-jobs'
+ * (`@bunnery/sql/cursor`), moved from bun-jobs'
  * `drivers/pageCursor.ts`, and the
  * seek predicate a SQL listing pages with.
  *

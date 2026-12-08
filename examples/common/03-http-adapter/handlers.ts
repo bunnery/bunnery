@@ -26,10 +26,10 @@ import type {
   BunRequest,
   BunServer,
   WebSocketClientData,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import type { Buffer } from "node:buffer";
 import { join } from "node:path";
-import { BunHttpAdapter, createTestLogger } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, createTestLogger } from "@bunnery/common";
 import { show, step, title } from "../shared/console";
 
 title("Adapter handlers");

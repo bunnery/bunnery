@@ -24,13 +24,13 @@
  *   password, five tries at most.
  */
 import { generateKeyPairSync } from "node:crypto";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import { createSecurityApi } from "@kingsleyweb/bun-security/control";
+import { BunHttpAdapter } from "@bunnery/common";
+import { createSecurityApi } from "@bunnery/security/control";
 import type {
   SessionPolicy,
   SessionStateDto,
-} from "@kingsleyweb/bun-security/control/contract";
-import { memoryStore } from "@kingsleyweb/bun-security/store";
+} from "@bunnery/security/control/contract";
+import { memoryStore } from "@bunnery/security/store";
 import { check, checkEqual, summary } from "../shared/check";
 import { fakeClock } from "../shared/facts";
 import { show, step, title } from "../shared/console";

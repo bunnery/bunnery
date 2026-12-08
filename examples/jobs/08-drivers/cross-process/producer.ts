@@ -2,9 +2,9 @@
  * A producer process. Started by `main.ts`; everything arrives in the
  * environment. It knows nothing about consumers — only where to put jobs.
  */
-import type { DriverConfig } from "@kingsleyweb/bun-jobs";
+import type { DriverConfig } from "@bunnery/jobs";
 import process from "node:process";
-import { BunJobs } from "@kingsleyweb/bun-jobs";
+import { BunJobs } from "@bunnery/jobs";
 
 const producer = process.env.PRODUCER_ID ?? `producer-${process.pid}`;
 const count = Number(process.env.COUNT ?? 10);

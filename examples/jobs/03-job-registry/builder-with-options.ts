@@ -16,8 +16,8 @@
  *
  * No worker runs here: the example inspects what was stored.
  */
-import type { JobBuilderOptions } from "@kingsleyweb/bun-jobs";
-import { BunJobs, ConfigError } from "@kingsleyweb/bun-jobs";
+import type { JobBuilderOptions } from "@bunnery/jobs";
+import { BunJobs, ConfigError } from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { show, step, title } from "../shared/console";
 

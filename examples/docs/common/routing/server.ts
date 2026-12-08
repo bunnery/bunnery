@@ -1,4 +1,4 @@
-import { BunHttpAdapter, BunRouter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, BunRouter } from "@bunnery/common";
 
 const app = new BunHttpAdapter();
 

@@ -16,12 +16,12 @@ If you followed step 5, you have every file this step needs: go to section 1. To
 mkdir my-app
 cd my-app
 bun init -y
-bun add @kingsleyweb/bun-security
+bun add @bunnery/security
 ```
 
 ```ts title="app.ts" from="examples/docs/security/course/try-it-safely/app.ts"
-import { requestSecurity } from "@kingsleyweb/bun-security/http";
-import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { requestSecurity } from "@bunnery/security/http";
+import { withSecurity } from "@bunnery/security/serve";
 import { security } from "./security";
 
 // What the login form sends.
@@ -72,7 +72,7 @@ console.log(`Listening on ${server.url}`);
 You think five pages a minute is plenty for a person. Replace `security.ts`:
 
 ```ts title="security.ts" from="examples/docs/security/course/try-it-safely/security.ts"
-import { createSecurity } from "@kingsleyweb/bun-security";
+import { createSecurity } from "@bunnery/security";
 
 // What the login form sends.
 interface Login {
@@ -144,7 +144,7 @@ export const security = createSecurity({
 You do not need the server to see a decision. Create `explain.ts`. It uses the guard from `security.ts` directly:
 
 ```ts title="explain.ts" from="examples/docs/security/course/try-it-safely/explain.ts"
-import { requestFacts } from "@kingsleyweb/bun-security";
+import { requestFacts } from "@bunnery/security";
 import { security } from "./security";
 
 // One visitor opens the home page six times.

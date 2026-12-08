@@ -6,7 +6,7 @@ import type {
   LiveClientOptions,
   LiveClientState,
 } from "../../../../app/jobs/live/client";
-import { JOBS_API_WS_SUBPROTOCOL } from "@kingsleyweb/bun-jobs/api/contract";
+import { JOBS_API_WS_SUBPROTOCOL } from "@bunnery/jobs/api/contract";
 import { beforeEach, describe, expect, it } from "bun:test";
 import { LiveClient, liveSocketUrl } from "../../../../app/jobs/live/client";
 import { liveChannels } from "../../../../app/jobs/live/live";

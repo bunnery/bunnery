@@ -1,5 +1,5 @@
 /**
- * The SSE parser of `@kingsleyweb/bun-common/sse`, lifted verbatim from
+ * The SSE parser of `@bunnery/common/sse`, lifted verbatim from
  * bun-jobs' `lib/remote/protocol/sse.ts` with its tests (bun-native-routes
  * plan §16.7, S8): these cases are bun-jobs' `remote-sse.test.ts`, less its
  * last section (bun-jobs' signed text frames, which stays there).

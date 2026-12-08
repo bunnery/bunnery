@@ -1,5 +1,5 @@
 /**
- * `@kingsleyweb/bun-security/challenge`: challenges.
+ * `@bunnery/security/challenge`: challenges.
  *
  * - {@link challenges}: the flow `createSecurity`'s `challenge` option takes
  *   — the challenge page or problem, the answer endpoint, the clearance;

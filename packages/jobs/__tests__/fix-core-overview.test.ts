@@ -1,4 +1,4 @@
-import { BunRouter, noopLogger } from "@kingsleyweb/bun-common";
+import { BunRouter, noopLogger } from "@bunnery/common";
 import { afterEach, describe, expect, it } from "bun:test";
 import { createJobsApi } from "../lib/api/createJobsApi";
 import { BunJobs, MemoryDriver } from "../lib/index";

@@ -1,5 +1,5 @@
 /**
- * Connecting (`@kingsleyweb/bun-sql/connection`): a connection given as a URL
+ * Connecting (`@bunnery/sql/connection`): a connection given as a URL
  * or as fields, MySQL's `allowPublicKeyRetrieval` taken out of the URL and
  * passed as the client option Bun honours (Bun ignores it in a URL), and the
  * transient-lock retry every engine needs. Moved from bun-cache's

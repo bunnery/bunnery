@@ -8,7 +8,7 @@
  * engine reports back. Its negative control plants a drift and expects it
  * reported.
  */
-import type { SqlAdapter } from "@kingsleyweb/bun-sql/dialect";
+import type { SqlAdapter } from "@bunnery/sql/dialect";
 import type { BetterAuthOptions } from "better-auth";
 import type { AuthSchemaChange } from "../../lib/sql";
 import { afterAll, describe, expect, test } from "bun:test";

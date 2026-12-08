@@ -29,16 +29,16 @@
  *   to itself), and `javascript:`, `data:` and `//host` are refused, each with
  *   a `ConfigError`.
  */
-import type { BunRequest } from "@kingsleyweb/bun-common";
-import type { JobsUiAuthorize } from "@kingsleyweb/bun-ui/jobs";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@bunnery/common";
+import type { JobsUiAuthorize } from "@bunnery/ui/jobs";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
 import {
   BunJobs,
   ConfigError,
   createJobsApi,
   MemoryDriver,
-} from "@kingsleyweb/bun-jobs";
-import { jobsUi } from "@kingsleyweb/bun-ui/jobs";
+} from "@bunnery/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 import { parseShell } from "../shared/shell";

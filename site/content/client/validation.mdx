@@ -21,13 +21,13 @@ Make a project as in [Call your Bun API with a typed client](/client/quick-start
 mkdir client-checks
 cd client-checks
 bun init -y
-bun add @kingsleyweb/bun-common @kingsleyweb/bun-client zod
+bun add @bunnery/common @bunnery/client zod
 ```
 
 Create `app.ts`. It is the quick start's API, with one change on `POST /todos`: `onFailure: "respond"` makes the server answer a bad body with `400` and the list of problems, and declare that answer, so the client knows its shape:
 
 ```ts title="app.ts" from="examples/docs/client/validation/app.ts"
-import { BunHttpAdapter, validate } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, validate } from "@bunnery/common";
 import { z } from "zod";
 
 const NewTodo = z.object({ title: z.string().min(1) });
@@ -103,7 +103,7 @@ Listening on http://127.0.0.1:3000
 Create `client.ts`:
 
 ```ts title="client.ts" from="examples/docs/client/validation/client.ts"
-import { createClient, ValidationError } from "@kingsleyweb/bun-client";
+import { createClient, ValidationError } from "@bunnery/client";
 import { manifest } from "./api.gen";
 import type { Routes } from "./api.gen";
 

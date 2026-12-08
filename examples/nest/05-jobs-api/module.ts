@@ -1,4 +1,4 @@
-import type { JobsApi } from "@kingsleyweb/bun-nest/jobs";
+import type { JobsApi } from "@bunnery/nest/jobs";
 /**
  * The bun-jobs management API as a NestJS module: mount it, inject it, call it
  * with credentials, shut it down.
@@ -7,11 +7,11 @@ import type { JobsApi } from "@kingsleyweb/bun-nest/jobs";
  * bun 05-jobs-api/module.ts
  * ```
  *
- * `BunJobsApiModule.forRoot(...)` from `@kingsleyweb/bun-nest/jobs` mounts
- * `@kingsleyweb/bun-jobs`'s management API — queues, jobs, runners, an OpenAPI
+ * `BunJobsApiModule.forRoot(...)` from `@bunnery/nest/jobs` mounts
+ * `@bunnery/jobs`'s management API — queues, jobs, runners, an OpenAPI
  * document and a live-events socket — under a prefix of your choosing. The
  * module is on its own entry point, never the package barrel, because using it
- * requires `@kingsleyweb/bun-jobs` installed and most Nest applications have no
+ * requires `@bunnery/jobs` installed and most Nest applications have no
  * jobs at all.
  *
  * Worth knowing:
@@ -30,9 +30,9 @@ import type { JobsApi } from "@kingsleyweb/bun-nest/jobs";
  * - The memory driver keeps everything in this process, so the example needs no
  *   database.
  */
-import { BunJobs, MemoryDriver } from "@kingsleyweb/bun-jobs";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
-import { BunJobsApiModule, InjectJobsApi } from "@kingsleyweb/bun-nest/jobs";
+import { BunJobs, MemoryDriver } from "@bunnery/jobs";
+import { BunHttpAdapter } from "@bunnery/nest";
+import { BunJobsApiModule, InjectJobsApi } from "@bunnery/nest/jobs";
 import { Controller, Get, Injectable, Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { show, step, title } from "../shared/console";

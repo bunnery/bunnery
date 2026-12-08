@@ -17,7 +17,7 @@ const ROOT = resolve(import.meta.dir, "..");
 /** One conditional `exports` entry. */
 interface Conditions {
   /** In-repo source, selected by the repo's `customConditions`. */
-  "@kingsleyweb/source": string;
+  "@bunnery/source": string;
   /** The built declaration. */
   types: string;
   /** What Bun runs. */
@@ -58,11 +58,11 @@ describe("package.json exports", () => {
   it("lists the source condition first, then types, then default, in every entry", () => {
     for (const [, conditions] of conditional) {
       expect(Object.keys(conditions)).toEqual([
-        "@kingsleyweb/source",
+        "@bunnery/source",
         "types",
         "default",
       ]);
-      expect(conditions["@kingsleyweb/source"]).toBe(conditions.default);
+      expect(conditions["@bunnery/source"]).toBe(conditions.default);
     }
   });
 
@@ -108,39 +108,39 @@ describe("package.json exports", () => {
 
   it("checks the ./testing subpath, the custom-driver entry", () => {
     expect(manifest.exports["./testing"]).toEqual({
-      "@kingsleyweb/source": "./lib/testing/index.ts",
+      "@bunnery/source": "./lib/testing/index.ts",
       types: "./dts/testing/index.d.ts",
       default: "./lib/testing/index.ts",
     });
     expect(
       checkConfig.entries?.some(
-        (entry) => entry.spelling === "@kingsleyweb/bun-cache/testing",
+        (entry) => entry.spelling === "@bunnery/cache/testing",
       ),
     ).toBe(true);
   });
 
   it("checks the ./http subpath, the response cache", () => {
     expect(manifest.exports["./http"]).toEqual({
-      "@kingsleyweb/source": "./lib/http/index.ts",
+      "@bunnery/source": "./lib/http/index.ts",
       types: "./dts/http/index.d.ts",
       default: "./lib/http/index.ts",
     });
     expect(
       checkConfig.entries?.some(
-        (entry) => entry.spelling === "@kingsleyweb/bun-cache/http",
+        (entry) => entry.spelling === "@bunnery/cache/http",
       ),
     ).toBe(true);
   });
 
   it("checks the ./keyv subpath, the Keyv store for cache-manager", () => {
     expect(manifest.exports["./keyv"]).toEqual({
-      "@kingsleyweb/source": "./lib/keyv/index.ts",
+      "@bunnery/source": "./lib/keyv/index.ts",
       types: "./dts/keyv/index.d.ts",
       default: "./lib/keyv/index.ts",
     });
     expect(
       checkConfig.entries?.some(
-        (entry) => entry.spelling === "@kingsleyweb/bun-cache/keyv",
+        (entry) => entry.spelling === "@bunnery/cache/keyv",
       ),
     ).toBe(true);
   });
@@ -148,14 +148,14 @@ describe("package.json exports", () => {
   it("checks the ./throttle subpath, the shared store for bun-common's throttle()", () => {
     for (const key of ["./throttle", "./lib/throttle"]) {
       expect(manifest.exports[key]).toEqual({
-        "@kingsleyweb/source": "./lib/throttle/index.ts",
+        "@bunnery/source": "./lib/throttle/index.ts",
         types: "./dts/throttle/index.d.ts",
         default: "./lib/throttle/index.ts",
       });
     }
     expect(
       checkConfig.entries?.some(
-        (entry) => entry.spelling === "@kingsleyweb/bun-cache/throttle",
+        (entry) => entry.spelling === "@bunnery/cache/throttle",
       ),
     ).toBe(true);
   });
@@ -163,26 +163,26 @@ describe("package.json exports", () => {
   it("checks the ./live subpath, the bus for bun-common's live invalidation", () => {
     for (const key of ["./live", "./lib/live"]) {
       expect(manifest.exports[key]).toEqual({
-        "@kingsleyweb/source": "./lib/live/index.ts",
+        "@bunnery/source": "./lib/live/index.ts",
         types: "./dts/live/index.d.ts",
         default: "./lib/live/index.ts",
       });
     }
     expect(
       checkConfig.entries?.some(
-        (entry) => entry.spelling === "@kingsleyweb/bun-cache/live",
+        (entry) => entry.spelling === "@bunnery/cache/live",
       ),
     ).toBe(true);
   });
 
   it("checks the ./cloudflare-worker subpath, the Worker users deploy, as a browser entry", () => {
     expect(manifest.exports["./cloudflare-worker"]).toEqual({
-      "@kingsleyweb/source": "./lib/cloudflare/worker.ts",
+      "@bunnery/source": "./lib/cloudflare/worker.ts",
       types: "./dts/cloudflare/worker.d.ts",
       default: "./lib/cloudflare/worker.ts",
     });
     const entry = checkConfig.entries?.find(
-      (each) => each.spelling === "@kingsleyweb/bun-cache/cloudflare-worker",
+      (each) => each.spelling === "@bunnery/cache/cloudflare-worker",
     );
     // `browser` is consumer-check.ts's field; the build's CheckConfig does not read it.
     expect((entry as { browser?: boolean } | undefined)?.browser).toBe(true);
@@ -195,7 +195,7 @@ describe("this package's runtime dependencies", () => {
   // package, so bun-common stays a runtime dependency (plan §14.1), not a
   // peer or a devDependency.
   it("declares bun-common, which ./http's and ./throttle's declarations import", () => {
-    expect(manifest.dependencies["@kingsleyweb/bun-common"]).toBeDefined();
+    expect(manifest.dependencies["@bunnery/common"]).toBeDefined();
   });
 });
 

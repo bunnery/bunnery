@@ -9,9 +9,9 @@
  */
 import { generateKeyPairSync } from "node:crypto";
 import { describe, expect, it } from "bun:test";
-import { BunHttpAdapter, createTestLogger } from "@kingsleyweb/bun-common";
-import { createSecurityApi } from "@kingsleyweb/bun-security/control";
-import { memoryStore } from "@kingsleyweb/bun-security/store";
+import { BunHttpAdapter, createTestLogger } from "@bunnery/common";
+import { createSecurityApi } from "@bunnery/security/control";
+import { memoryStore } from "@bunnery/security/store";
 import { admin } from "better-auth/plugins";
 import { createAccessControl } from "better-auth/plugins/access";
 import { defaultStatements, adminAc } from "better-auth/plugins/admin/access";

@@ -1,4 +1,4 @@
-import { createCache, sqliteDriver } from "@kingsleyweb/bun-cache";
+import { createCache, sqliteDriver } from "@bunnery/cache";
 
 // Two caches on one file: two copies of your app.
 function openCache() {

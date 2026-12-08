@@ -14,7 +14,7 @@
  * shortest path: jobs of every name go through one queue (`"jobs"`), and one
  * worker dispatches them by name.
  */
-import { BunJobs } from "@kingsleyweb/bun-jobs";
+import { BunJobs } from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { show, title, waitFor } from "../shared/console";
 

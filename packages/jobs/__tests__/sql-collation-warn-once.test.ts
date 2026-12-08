@@ -1,4 +1,4 @@
-import type { LogEvent } from "@kingsleyweb/bun-common";
+import type { LogEvent } from "@bunnery/common";
 import type {
   BunRunnerOptions,
   DriverConfig,
@@ -7,7 +7,7 @@ import type {
 } from "../lib/index";
 import { join } from "node:path";
 import process from "node:process";
-import { createTestLogger, noopLogger } from "@kingsleyweb/bun-common";
+import { createTestLogger, noopLogger } from "@bunnery/common";
 import { SQL } from "bun";
 import {
   afterAll,
@@ -104,7 +104,7 @@ describe("collation warning: the guard", () => {
   it("is shared through globalThis, so a second copy of the package sees it", () => {
     claimCollationWarning("shared");
     const slot = (globalThis as unknown as Record<symbol, Set<string>>)[
-      Symbol.for("@kingsleyweb/bun-jobs/collation-drift-checked")
+      Symbol.for("@bunnery/jobs/collation-drift-checked")
     ];
     expect(slot?.has("shared")).toBe(true);
   });

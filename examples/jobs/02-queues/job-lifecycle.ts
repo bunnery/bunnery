@@ -11,7 +11,7 @@
  * view of the stored record; every method that changes it answers with a fresh
  * view, and `refresh()` re-reads what another process may have changed.
  */
-import { BunQueue, BunQueueWorker, createDriver } from "@kingsleyweb/bun-jobs";
+import { BunQueue, BunQueueWorker, createDriver } from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { show, step, title, waitFor } from "../shared/console";
 

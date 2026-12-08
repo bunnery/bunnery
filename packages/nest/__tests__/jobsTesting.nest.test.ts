@@ -1,9 +1,9 @@
 /**
- * `@kingsleyweb/bun-nest/jobs/testing` (plan §9.9): `BunJobsTestingModule`, `runJob` and
+ * `@bunnery/nest/jobs/testing` (plan §9.9): `BunJobsTestingModule`, `runJob` and
  * `drainJobs`, under the real `Test.createTestingModule`, with Nest's overrides, through the
  * real worker and pipeline, and beside `adapter.fetch()`.
  */
-import type { Job } from "@kingsleyweb/bun-jobs";
+import type { Job } from "@bunnery/jobs";
 import type {
   CanActivate,
   INestApplicationContext,
@@ -13,8 +13,8 @@ import type { TestingModule } from "@nestjs/testing";
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import process from "node:process";
-import { ConfigError } from "@kingsleyweb/bun-common";
-import { BunQueue } from "@kingsleyweb/bun-jobs";
+import { ConfigError } from "@bunnery/common";
+import { BunQueue } from "@bunnery/jobs";
 import {
   Controller,
   ForbiddenException,

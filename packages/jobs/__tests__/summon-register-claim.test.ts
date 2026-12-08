@@ -15,7 +15,7 @@ import type {
   SummonClaimExit,
 } from "../lib/summon/claim";
 import { join } from "node:path";
-import { createTestLogger, noopLogger } from "@kingsleyweb/bun-common";
+import { createTestLogger, noopLogger } from "@bunnery/common";
 import {
   afterAll,
   afterEach,

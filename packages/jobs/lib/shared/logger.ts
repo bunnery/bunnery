@@ -1,5 +1,5 @@
-import type { LogFields, Logger, LoggerLike } from "@kingsleyweb/bun-common";
-import { resolveLogger } from "@kingsleyweb/bun-common";
+import type { LogFields, Logger, LoggerLike } from "@bunnery/common";
+import { resolveLogger } from "@bunnery/common";
 
 /**
  * Logging for the jobs package.

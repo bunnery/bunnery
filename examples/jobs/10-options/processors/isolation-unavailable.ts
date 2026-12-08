@@ -6,7 +6,7 @@
  * these rejects, saying so. In-process the job is the real `Job` and they
  * work. Run by `worker-targets.ts`; not meant to be run on its own.
  */
-import { defineProcessor } from "@kingsleyweb/bun-jobs";
+import { defineProcessor } from "@bunnery/jobs";
 
 /** What an unavailable-operations job carries. */
 export interface UnavailableData {

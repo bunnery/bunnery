@@ -766,7 +766,7 @@ at 13:35 UTC, before the rename window).
 
 **Gate**, on the stacked head, in a fresh worktree:
 
-1. `bun install`, and assert `@kingsleyweb/*` resolves inside the worktree.
+1. `bun install`, and assert `@bunnery/*` resolves inside the worktree.
    Run `bun install` in `packages/jobs/bench`, `packages/common/bench`
    and `benchmarks/`. Delete `packages/jobs/dts/` and
    `packages/bun-jobs-ui/dist/`.

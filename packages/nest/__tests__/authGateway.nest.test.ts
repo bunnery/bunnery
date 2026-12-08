@@ -1,5 +1,5 @@
 /**
- * `@kingsleyweb/bun-nest/auth` on a gateway (bun-auth plan §6, PR-A2): the
+ * `@bunnery/nest/auth` on a gateway (bun-auth plan §6, PR-A2): the
  * session of a WebSocket handshake, looked up from the upgrade request's
  * cookie as the client connects, and `AuthGuard`, `@RequireRoles()`,
  * `@AllowAnonymous()`, `@Session()` and `@CurrentUser()` on its messages.
@@ -7,7 +7,7 @@
  * `reflect-metadata` is imported last per the import-sort rule. No top-level
  * `await`: it perturbs decorator metadata in other gateway test files.
  */
-import type { AuthSession } from "@kingsleyweb/bun-auth";
+import type { AuthSession } from "@bunnery/auth";
 import type { INestApplication } from "@nestjs/common";
 import type { BunNestWebSocketClient } from "../lib/BunWebSocketAdapter";
 import type { AppAuth } from "./authFixtures";

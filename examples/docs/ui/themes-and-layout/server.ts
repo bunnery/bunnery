@@ -1,7 +1,7 @@
-import type { BunRequest } from "@kingsleyweb/bun-common";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import { BunJobs, createJobsApi } from "@kingsleyweb/bun-jobs";
-import { jobsUi } from "@kingsleyweb/bun-ui/jobs";
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
 
 const jobs = new BunJobs({ namespace: "my-app", publishEvents: true });
 jobs.define<{ to: string }>("send-email", async (job) => {

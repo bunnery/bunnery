@@ -18,7 +18,7 @@
  * than a recovery.
  */
 import process from "node:process";
-import { BunJobs, BunQueue, createDriver } from "@kingsleyweb/bun-jobs";
+import { BunJobs, BunQueue, createDriver } from "@bunnery/jobs";
 import { crossProcessDriver, exampleNamespace } from "../shared/backend";
 import { show, title } from "../shared/console";
 

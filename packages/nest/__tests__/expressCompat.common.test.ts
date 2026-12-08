@@ -19,7 +19,7 @@
  */
 import type { Observed } from "./expressCompat/app";
 import type { KnownDifference } from "./expressCompat/probes";
-import { BunHttpAdapter as CommonHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter as CommonHttpAdapter } from "@bunnery/common";
 import { ExpressAdapter } from "@nestjs/platform-express";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import {

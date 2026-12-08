@@ -12,7 +12,7 @@ Tests that call your API with plain `fetch` repeat its paths and bodies as untyp
 mkdir client-tests
 cd client-tests
 bun init -y
-bun add @kingsleyweb/bun-common @kingsleyweb/bun-client zod
+bun add @bunnery/common @bunnery/client zod
 ```
 
 ## 2. The app and its types
@@ -20,7 +20,7 @@ bun add @kingsleyweb/bun-common @kingsleyweb/bun-client zod
 Create `app.ts`, the to-do API from [Call your Bun API with a typed client](/client/quick-start/):
 
 ```ts title="app.ts" from="examples/docs/client/how-to/test-with-the-client/app.ts"
-import { BunHttpAdapter, validate } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, validate } from "@bunnery/common";
 import { z } from "zod";
 
 const NewTodo = z.object({ title: z.string().min(1) });
@@ -71,7 +71,7 @@ bun-client generate: wrote api.gen.ts (typesHash a5075fbc9f67d8a5)
 Create `app.test.ts`:
 
 ```ts title="app.test.ts" from="examples/docs/client/how-to/test-with-the-client/app.test.ts"
-import { createClient } from "@kingsleyweb/bun-client";
+import { createClient } from "@bunnery/client";
 import { expect, test } from "bun:test";
 import { manifest } from "./api.gen";
 import type { Routes } from "./api.gen";

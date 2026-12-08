@@ -28,8 +28,8 @@ import {
   subjectFacts,
 } from "./banOps";
 import { eventView } from "./live/view";
-import type { Logger } from "@kingsleyweb/bun-common";
-import { ConfigError, noopLogger, toDurationMs } from "@kingsleyweb/bun-common";
+import type { Logger } from "@bunnery/common";
+import { ConfigError, noopLogger, toDurationMs } from "@bunnery/common";
 import type { SecurityApiPermission, SecurityRole } from "./contract/constants";
 import type {
   ApprovalDto,

@@ -1,6 +1,6 @@
 import type { JobsDriver, QueueRef } from "../lib/index";
 import { join } from "node:path";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { afterEach, describe, expect, it } from "bun:test";
 import { BunQueue, BunQueueWorker, MemoryDriver } from "../lib/index";
 import { LIMITER_STATE } from "../lib/queue/limits";

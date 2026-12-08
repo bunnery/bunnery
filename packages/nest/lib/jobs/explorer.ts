@@ -8,7 +8,7 @@ import type {
   JobsNotifierOptions,
   NameLimits,
   ProcessorContext,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import type { OnApplicationBootstrap, OnModuleDestroy } from "@nestjs/common";
 import type {
   DiscoveryService,
@@ -32,10 +32,10 @@ import type {
 import type { BunJobsApplicationRole } from "./applicationRole";
 import type { FailurePolicy } from "./pipeline";
 import type { BunJobsRegistry } from "./registry";
-import { ConfigError } from "@kingsleyweb/bun-common";
-import { UnrecoverableJobError, validateCron } from "@kingsleyweb/bun-jobs";
-import { normalizeLimits } from "@kingsleyweb/bun-jobs/lib/queue/limits";
-import { resolveRepeat } from "@kingsleyweb/bun-jobs/lib/queue/repeat";
+import { ConfigError } from "@bunnery/common";
+import { UnrecoverableJobError, validateCron } from "@bunnery/jobs";
+import { normalizeLimits } from "@bunnery/jobs/lib/queue/limits";
+import { resolveRepeat } from "@bunnery/jobs/lib/queue/repeat";
 import { Logger } from "@nestjs/common";
 import { ContextIdFactory, MetadataScanner } from "@nestjs/core";
 import { CACHE_WRAPPED_METADATA } from "../cache/tokens";

@@ -5,7 +5,7 @@
  * `onKeyCompromised` once per anomaly; revoke-and-ban. One process; the
  * shared-store, cross-process case is `__tests__/stores/apikeys.multiprocess.test.ts`.
  */
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
+import { createCache, memoryDriver } from "@bunnery/cache";
 import { describe, expect, it } from "bun:test";
 import type { Decision } from "../../lib/engine/decision";
 import type { RequestFacts } from "../../lib/engine/facts";

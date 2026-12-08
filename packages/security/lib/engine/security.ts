@@ -44,13 +44,13 @@ import {
   memoryThrottleStore,
   resolveLogger,
   toDurationMs,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import type {
   Duration,
   Logger,
   LoggerLike,
   ThrottleStore,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import {
   addressKey,
   normalizeAddress,
@@ -224,7 +224,7 @@ export interface CreateSecurityOptions<TRequest = Request> {
    * throttle foundation's stores. Default a `memoryThrottleStore` of the
    * engine's own, bounded by {@link maxKeys} (per process). Several
    * processes share limits through a shared store, such as
-   * `cacheThrottleStore(cache)` from `@kingsleyweb/bun-cache/throttle`.
+   * `cacheThrottleStore(cache)` from `@bunnery/cache/throttle`.
    */
   readonly throttleStore?: ThrottleStore;
   /**
@@ -243,7 +243,7 @@ export interface CreateSecurityOptions<TRequest = Request> {
   /**
    * The shared store: state shared with every process
    * that uses the same store, such as `cacheStore(cache)` from
-   * `@kingsleyweb/bun-security/stores`. Limits count there by default
+   * `@bunnery/security/stores`. Limits count there by default
    * (`shared`, or `hybrid` per limit), counted rules too, bans propagate
    * through it, offence scores sync through it. Without one every rule is
    * `local`, and a policy naming `shared` or `hybrid` is refused.
@@ -253,7 +253,7 @@ export interface CreateSecurityOptions<TRequest = Request> {
   readonly maxPendingBans?: number;
   /**
    * The challenge flow, from `challenges()` in
-   * `@kingsleyweb/bun-security/challenge`: with one, a `challenge` action
+   * `@bunnery/security/challenge`: with one, a `challenge` action
    * (a list entry's, a counted rule's, the ladder's step, a request rule's,
    * the bot signals') challenges the client, and a client holding a valid
    * clearance passes. Without one, every `challenge` falls back to a
@@ -278,7 +278,7 @@ export interface CreateSecurityOptions<TRequest = Request> {
   readonly breachedPassword?: (password: string) => boolean | Promise<boolean>;
   /**
    * IP intelligence, from `ipIntel()` in
-   * `@kingsleyweb/bun-security/intel`: the countries, ASNs and classes the
+   * `@bunnery/security/intel`: the countries, ASNs and classes the
    * policy's `country`/`asn` list entries, its `country`, `asn` and `class`
    * conditions and `botSignals.classes` read. A policy using them without
    * one (or naming what it cannot tell) is refused.
@@ -1113,7 +1113,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
         typeof shared.health !== "function")
     ) {
       throw new ConfigError(
-        "createSecurity(): store must be a SharedStateStore, such as cacheStore(cache) from @kingsleyweb/bun-security/stores",
+        "createSecurity(): store must be a SharedStateStore, such as cacheStore(cache) from @bunnery/security/stores",
       );
     }
     const maxPendingBans = options.maxPendingBans ?? 10_000;
@@ -1472,14 +1472,14 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
         ))
     ) {
       throw new ConfigError(
-        `bun-security: the policy's state.mode is "${mode}", so its limits and counted rules (the built-in presets and crawler limit included) count in a shared store, but createSecurity was given no store: pass one as createSecurity's store option, such as cacheStore(cache) from @kingsleyweb/bun-security/stores, or set the policy's state.mode to "local"`,
+        `bun-security: the policy's state.mode is "${mode}", so its limits and counted rules (the built-in presets and crawler limit included) count in a shared store, but createSecurity was given no store: pass one as createSecurity's store option, such as cacheStore(cache) from @bunnery/security/stores, or set the policy's state.mode to "local"`,
         { state: mode },
       );
     }
     const rule = internals.countedRules.find((r) => r.state === "shared");
     if (rule !== undefined) {
       throw new ConfigError(
-        `bun-security: counted rule "${rule.id}" counts in the shared store (state "shared"), but the engine has none: give createSecurity a store, such as cacheStore(cache) from @kingsleyweb/bun-security/stores`,
+        `bun-security: counted rule "${rule.id}" counts in the shared store (state "shared"), but the engine has none: give createSecurity a store, such as cacheStore(cache) from @bunnery/security/stores`,
         { rule: rule.id },
       );
     }

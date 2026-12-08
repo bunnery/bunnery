@@ -20,9 +20,9 @@ import {
   createCache,
   memoryDriver,
   UnsupportedOperationError,
-} from "@kingsleyweb/bun-cache";
-import type { CacheEventMap } from "@kingsleyweb/bun-cache";
-import { fakeClock } from "@kingsleyweb/bun-cache/testing";
+} from "@bunnery/cache";
+import type { CacheEventMap } from "@bunnery/cache";
+import { fakeClock } from "@bunnery/cache/testing";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";
 

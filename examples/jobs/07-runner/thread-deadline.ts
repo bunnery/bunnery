@@ -31,12 +31,12 @@
  *   recorded `success` at once, however long its thread takes to go;
  *   `stop()` is what waits for that thread, capped the same way.
  */
-import type { RunRecord } from "@kingsleyweb/bun-jobs";
+import type { RunRecord } from "@bunnery/jobs";
 import type { BusyHeartbeatArgs } from "./handlers/busy-heartbeat";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createTestLogger } from "@kingsleyweb/bun-common";
-import { BunRunner } from "@kingsleyweb/bun-jobs";
+import { createTestLogger } from "@bunnery/common";
+import { BunRunner } from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace, tempDir } from "../shared/backend";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";

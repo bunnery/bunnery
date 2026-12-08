@@ -11,8 +11,8 @@
  */
 import { afterAll, describe, expect, it } from "bun:test";
 import type { CacheStoreOptions } from "../../lib/stores/index";
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
-import type { CacheDriver } from "@kingsleyweb/bun-cache";
+import { createCache, memoryDriver } from "@bunnery/cache";
+import type { CacheDriver } from "@bunnery/cache";
 import { createSecurity } from "../../lib/index";
 import type {
   Security,

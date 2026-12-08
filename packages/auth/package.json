@@ -1,5 +1,5 @@
 {
-  "name": "@kingsleyweb/bun-auth",
+  "name": "@bunnery/auth",
   "type": "module",
   "version": "3.5.1",
   "private": false,
@@ -28,117 +28,117 @@
   "sideEffects": false,
   "exports": {
     ".": {
-      "@kingsleyweb/source": "./lib/index.ts",
+      "@bunnery/source": "./lib/index.ts",
       "types": "./dts/index.d.ts",
       "default": "./lib/index.ts"
     },
     "./lib": {
-      "@kingsleyweb/source": "./lib/index.ts",
+      "@bunnery/source": "./lib/index.ts",
       "types": "./dts/index.d.ts",
       "default": "./lib/index.ts"
     },
     "./serve": {
-      "@kingsleyweb/source": "./lib/serve/index.ts",
+      "@bunnery/source": "./lib/serve/index.ts",
       "types": "./dts/serve/index.d.ts",
       "default": "./lib/serve/index.ts"
     },
     "./lib/serve": {
-      "@kingsleyweb/source": "./lib/serve/index.ts",
+      "@bunnery/source": "./lib/serve/index.ts",
       "types": "./dts/serve/index.d.ts",
       "default": "./lib/serve/index.ts"
     },
     "./sql": {
-      "@kingsleyweb/source": "./lib/sql/index.ts",
+      "@bunnery/source": "./lib/sql/index.ts",
       "types": "./dts/sql/index.d.ts",
       "default": "./lib/sql/index.ts"
     },
     "./lib/sql": {
-      "@kingsleyweb/source": "./lib/sql/index.ts",
+      "@bunnery/source": "./lib/sql/index.ts",
       "types": "./dts/sql/index.d.ts",
       "default": "./lib/sql/index.ts"
     },
     "./password": {
-      "@kingsleyweb/source": "./lib/password/index.ts",
+      "@bunnery/source": "./lib/password/index.ts",
       "types": "./dts/password/index.d.ts",
       "default": "./lib/password/index.ts"
     },
     "./lib/password": {
-      "@kingsleyweb/source": "./lib/password/index.ts",
+      "@bunnery/source": "./lib/password/index.ts",
       "types": "./dts/password/index.d.ts",
       "default": "./lib/password/index.ts"
     },
     "./security": {
-      "@kingsleyweb/source": "./lib/security/index.ts",
+      "@bunnery/source": "./lib/security/index.ts",
       "types": "./dts/security/index.d.ts",
       "default": "./lib/security/index.ts"
     },
     "./lib/security": {
-      "@kingsleyweb/source": "./lib/security/index.ts",
+      "@bunnery/source": "./lib/security/index.ts",
       "types": "./dts/security/index.d.ts",
       "default": "./lib/security/index.ts"
     },
     "./authorize": {
-      "@kingsleyweb/source": "./lib/authorize/index.ts",
+      "@bunnery/source": "./lib/authorize/index.ts",
       "types": "./dts/authorize/index.d.ts",
       "default": "./lib/authorize/index.ts"
     },
     "./lib/authorize": {
-      "@kingsleyweb/source": "./lib/authorize/index.ts",
+      "@bunnery/source": "./lib/authorize/index.ts",
       "types": "./dts/authorize/index.d.ts",
       "default": "./lib/authorize/index.ts"
     },
     "./authorize/jobs": {
-      "@kingsleyweb/source": "./lib/authorize/jobs/index.ts",
+      "@bunnery/source": "./lib/authorize/jobs/index.ts",
       "types": "./dts/authorize/jobs/index.d.ts",
       "default": "./lib/authorize/jobs/index.ts"
     },
     "./lib/authorize/jobs": {
-      "@kingsleyweb/source": "./lib/authorize/jobs/index.ts",
+      "@bunnery/source": "./lib/authorize/jobs/index.ts",
       "types": "./dts/authorize/jobs/index.d.ts",
       "default": "./lib/authorize/jobs/index.ts"
     },
     "./authorize/security": {
-      "@kingsleyweb/source": "./lib/authorize/security/index.ts",
+      "@bunnery/source": "./lib/authorize/security/index.ts",
       "types": "./dts/authorize/security/index.d.ts",
       "default": "./lib/authorize/security/index.ts"
     },
     "./lib/authorize/security": {
-      "@kingsleyweb/source": "./lib/authorize/security/index.ts",
+      "@bunnery/source": "./lib/authorize/security/index.ts",
       "types": "./dts/authorize/security/index.d.ts",
       "default": "./lib/authorize/security/index.ts"
     },
     "./authorize/ui": {
-      "@kingsleyweb/source": "./lib/authorize/ui/index.ts",
+      "@bunnery/source": "./lib/authorize/ui/index.ts",
       "types": "./dts/authorize/ui/index.d.ts",
       "default": "./lib/authorize/ui/index.ts"
     },
     "./lib/authorize/ui": {
-      "@kingsleyweb/source": "./lib/authorize/ui/index.ts",
+      "@bunnery/source": "./lib/authorize/ui/index.ts",
       "types": "./dts/authorize/ui/index.d.ts",
       "default": "./lib/authorize/ui/index.ts"
     },
     "./client": {
-      "@kingsleyweb/source": "./lib/client/index.ts",
+      "@bunnery/source": "./lib/client/index.ts",
       "types": "./dts/client/index.d.ts",
       "default": "./lib/client/index.ts"
     },
     "./lib/client": {
-      "@kingsleyweb/source": "./lib/client/index.ts",
+      "@bunnery/source": "./lib/client/index.ts",
       "types": "./dts/client/index.d.ts",
       "default": "./lib/client/index.ts"
     },
     "./lib/*.ts": {
-      "@kingsleyweb/source": "./lib/*.ts",
+      "@bunnery/source": "./lib/*.ts",
       "types": "./dts/*.d.ts",
       "default": "./lib/*.ts"
     },
     "./lib/*.js": {
-      "@kingsleyweb/source": "./lib/*.ts",
+      "@bunnery/source": "./lib/*.ts",
       "types": "./dts/*.d.ts",
       "default": "./lib/*.ts"
     },
     "./lib/*": {
-      "@kingsleyweb/source": "./lib/*.ts",
+      "@bunnery/source": "./lib/*.ts",
       "types": "./dts/*.d.ts",
       "default": "./lib/*.ts"
     },
@@ -177,33 +177,33 @@
     "check:client": "bun-client generate --module scripts/client/routes-openapi.ts --out __tests__/client/routes.gen.ts --check"
   },
   "dependencies": {
-    "@kingsleyweb/bun-common": "workspace:^"
+    "@bunnery/common": "workspace:^"
   },
   "peerDependencies": {
     "@better-auth/core": ">=1.7.8 <2",
-    "@kingsleyweb/bun-cache": "workspace:^",
-    "@kingsleyweb/bun-client": "workspace:^",
-    "@kingsleyweb/bun-jobs": "workspace:^",
-    "@kingsleyweb/bun-security": "workspace:^",
-    "@kingsleyweb/bun-sql": "workspace:^",
+    "@bunnery/cache": "workspace:^",
+    "@bunnery/client": "workspace:^",
+    "@bunnery/jobs": "workspace:^",
+    "@bunnery/security": "workspace:^",
+    "@bunnery/sql": "workspace:^",
     "@types/bun": ">=1.4.2",
     "better-auth": ">=1.7.8 <2",
     "typescript": "^5.9.3 || ^6.0.0 || ^7.0.0"
   },
   "peerDependenciesMeta": {
-    "@kingsleyweb/bun-cache": {
+    "@bunnery/cache": {
       "optional": true
     },
-    "@kingsleyweb/bun-client": {
+    "@bunnery/client": {
       "optional": true
     },
-    "@kingsleyweb/bun-jobs": {
+    "@bunnery/jobs": {
       "optional": true
     },
-    "@kingsleyweb/bun-security": {
+    "@bunnery/security": {
       "optional": true
     },
-    "@kingsleyweb/bun-sql": {
+    "@bunnery/sql": {
       "optional": true
     },
     "@types/bun": {
@@ -217,12 +217,12 @@
     "@better-auth/core": "1.7.27",
     "@better-auth/passkey": "1.7.27",
     "@better-auth/test-utils": "1.7.27",
-    "@kingsleyweb/bun-cache": "workspace:^",
-    "@kingsleyweb/bun-client": "workspace:^",
-    "@kingsleyweb/bun-jobs": "workspace:^",
-    "@kingsleyweb/bun-security": "workspace:^",
-    "@kingsleyweb/bun-sql": "workspace:^",
-    "@kingsleyweb/bun-ui": "workspace:^",
+    "@bunnery/cache": "workspace:^",
+    "@bunnery/client": "workspace:^",
+    "@bunnery/jobs": "workspace:^",
+    "@bunnery/security": "workspace:^",
+    "@bunnery/sql": "workspace:^",
+    "@bunnery/ui": "workspace:^",
     "@types/bun": "catalog:",
     "better-auth": "1.7.27",
     "bun-types": "catalog:",

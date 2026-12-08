@@ -20,10 +20,10 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createSecurity } from "@kingsleyweb/bun-security";
-import type { SecurityWarning } from "@kingsleyweb/bun-security";
-import { sqliteStore } from "@kingsleyweb/bun-security/store";
-import { faultyStore } from "@kingsleyweb/bun-security/testing";
+import { createSecurity } from "@bunnery/security";
+import type { SecurityWarning } from "@bunnery/security";
+import { sqliteStore } from "@bunnery/security/store";
+import { faultyStore } from "@bunnery/security/testing";
 import { check, checkEqual, summary } from "../shared/check";
 import { facts } from "../shared/facts";
 import { show, step, title, waitFor } from "../shared/console";

@@ -1,4 +1,4 @@
-import type { SessionStateDto } from "@kingsleyweb/bun-security/control/contract";
+import type { SessionStateDto } from "@bunnery/security/control/contract";
 
 const base = "http://localhost:3000";
 

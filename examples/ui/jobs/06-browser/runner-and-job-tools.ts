@@ -84,19 +84,19 @@ import type {
   BunRunner,
   BunRunnerOptions,
   JobsApiAuthorize,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import type { LogRunnerArgs } from "./helpers/log-runner";
 import type { PagerView } from "./helpers/page";
 import type { RunLogLine, SummaryRow } from "./helpers/runner-job-page";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
 import {
   BunJobs,
   createJobsApi,
   JOBS_API_ACTIONS,
   JOBS_API_OPT_IN_ACTIONS,
   MemoryDriver,
-} from "@kingsleyweb/bun-jobs";
-import { jobsUi } from "@kingsleyweb/bun-ui/jobs";
+} from "@bunnery/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
 import {
   button,
   chromeOrSkip,

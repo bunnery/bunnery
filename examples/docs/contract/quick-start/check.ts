@@ -1,8 +1,4 @@
-import {
-  ContractError,
-  createReceiver,
-  createSender,
-} from "@kingsleyweb/bun-contract";
+import { ContractError, createReceiver, createSender } from "@bunnery/contract";
 import { placeOrder } from "./contract";
 
 const receive = createReceiver(placeOrder, "inbound");

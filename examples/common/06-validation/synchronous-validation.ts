@@ -19,7 +19,7 @@
  * awaited. The guards `createReceiver` and `createSender`, and
  * `validateStandard` follow the same rule.
  */
-import type { NextFunction, RouterHandler } from "@kingsleyweb/bun-common";
+import type { NextFunction, RouterHandler } from "@bunnery/common";
 import {
   BunRequest,
   BunResponse,
@@ -30,7 +30,7 @@ import {
   validate,
   validateStandard,
   ValidationError,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { type } from "arktype";
 import * as v from "valibot";
 import * as yup from "yup";

@@ -1,5 +1,5 @@
-import type { RouterHandler } from "@kingsleyweb/bun-common";
-import { PayloadTooLargeError } from "@kingsleyweb/bun-common";
+import type { RouterHandler } from "@bunnery/common";
+import { PayloadTooLargeError } from "@bunnery/common";
 import { mediaTypeOf } from "./auth";
 import { ApiError } from "./errors";
 

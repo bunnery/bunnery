@@ -31,17 +31,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { RedisClient } from "bun";
-import type { ThrottleOptions } from "@kingsleyweb/bun-common";
-import { BunRouter, throttle } from "@kingsleyweb/bun-common";
-import type { Cache } from "@kingsleyweb/bun-cache";
+import type { ThrottleOptions } from "@bunnery/common";
+import { BunRouter, throttle } from "@bunnery/common";
+import type { Cache } from "@bunnery/cache";
 import {
   createCache,
   memoryDriver,
   redisDriver,
   sqliteDriver,
-} from "@kingsleyweb/bun-cache";
-import { fakeClock } from "@kingsleyweb/bun-cache/testing";
-import { cacheThrottleStore } from "@kingsleyweb/bun-cache/throttle";
+} from "@bunnery/cache";
+import { fakeClock } from "@bunnery/cache/testing";
+import { cacheThrottleStore } from "@bunnery/cache/throttle";
 import { checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 

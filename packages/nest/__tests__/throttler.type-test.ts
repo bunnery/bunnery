@@ -7,14 +7,14 @@
  * (`bun test`, even with `--check`, never reads a `*.type-test.ts`); each
  * `@ts-expect-error` is a negative control — an unused one is an error.
  */
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@bunnery/common";
 import type { ExecutionContext } from "@nestjs/common";
 import type {
   BunThrottlerLimitDetail,
   BunThrottlerModuleOptions,
   BunThrottlerOptions,
 } from "../lib/index";
-import { memoryThrottleStore } from "@kingsleyweb/bun-common";
+import { memoryThrottleStore } from "@bunnery/common";
 import {
   BunHttpAdapter,
   BunThrottlerGuard,

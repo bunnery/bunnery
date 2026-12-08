@@ -516,7 +516,7 @@ async function fromRoot<T>(
 
 /** bun-common from the measured checkout (the copy bun-nest resolves too). */
 async function bunCommonLib(): Promise<BunCommon> {
-  return fromRoot<BunCommon>("@kingsleyweb/bun-common");
+  return fromRoot<BunCommon>("@bunnery/common");
 }
 
 /** One `/mw` middleware's work: count itself on the request. */

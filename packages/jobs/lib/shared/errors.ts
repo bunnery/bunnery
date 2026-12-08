@@ -18,7 +18,7 @@
 // The browser-safe subpath, not the package root: `./remote` is a
 // browser-safe entry of this package and reaches this module, so nothing here
 // may pull in bun-common's server types.
-import type { ValidationIssue } from "@kingsleyweb/bun-common/contract";
+import type { ValidationIssue } from "@bunnery/common/contract";
 
 /**
  * Extra detail a caller adds to an error's `context`: open, but never one of

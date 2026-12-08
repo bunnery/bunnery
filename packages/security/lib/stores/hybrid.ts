@@ -25,17 +25,13 @@
  * synchronised clocks (NTP); and GCRA, which needs a compare-and-set on
  * the store, is not offered.
  */
-import {
-  createLogger,
-  resolveLogger,
-  toDurationMs,
-} from "@kingsleyweb/bun-common";
+import { createLogger, resolveLogger, toDurationMs } from "@bunnery/common";
 import type {
   Duration,
   Logger,
   LoggerLike,
   ThrottleStore,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { SharedStoreError } from "../engine/shared";
 
 /** The default {@link HybridThrottleStoreOptions.syncInterval}, in ms. */
@@ -107,9 +103,9 @@ interface Entry {
  *
  * @example
  * ```ts
- * import { throttle } from "@kingsleyweb/bun-common";
- * import { cacheThrottleStore } from "@kingsleyweb/bun-cache/throttle";
- * import { hybridThrottleStore } from "@kingsleyweb/bun-security/stores";
+ * import { throttle } from "@bunnery/common";
+ * import { cacheThrottleStore } from "@bunnery/cache/throttle";
+ * import { hybridThrottleStore } from "@bunnery/security/stores";
  *
  * const store = hybridThrottleStore(cacheThrottleStore(cache), { syncInterval: "250ms" });
  * app.use(throttle({ limit: 600, window: "1m", store, failMode: memoryThrottleStore() }));

@@ -1,4 +1,4 @@
-# @kingsleyweb/bun-client
+# @bunnery/client
 
 > From 4.0.0 this package is `@bunnery/client`.
 
@@ -56,7 +56,7 @@ Requires Bun ≥ 1.4.2 on a server; any browser with `fetch` and
 ## Usage
 
 ```ts
-import { createClient } from "@kingsleyweb/bun-client";
+import { createClient } from "@bunnery/client";
 import type { Routes } from "./api"; // the route map: below
 
 const api = createClient<Routes>({ baseUrl: "/api" });
@@ -156,7 +156,7 @@ bunx bun-client generate --url http://127.0.0.1:3000/__bun/types --out src/live.
 ```
 
 ```ts
-import { createClient } from "@kingsleyweb/bun-client";
+import { createClient } from "@bunnery/client";
 import { manifest, type Routes } from "./api.gen";
 
 const api = createClient<Routes>({ baseUrl: "/api", manifest });
@@ -213,7 +213,7 @@ In development, run the server with bun-common's `devTypes()` mounted and leave 
 
 ```ts
 // server: the documents at /__bun/types, a change channel at /__bun/types/ws, and a token file
-import { devTypes } from "@kingsleyweb/bun-common/lib/docs";
+import { devTypes } from "@bunnery/common/lib/docs";
 
 app.use(devTypes(app, { enabled: process.env.NODE_ENV !== "production" }));
 ```
@@ -375,11 +375,11 @@ sends none. A refused token makes `generate` exit `2` naming the file.
  * Warnings:
  * - GET /api/health: no response is declared; typed `{ 200: unknown }`
  */
-import type { RouteManifest } from "@kingsleyweb/bun-client";
+import type { RouteManifest } from "@bunnery/client";
 
 /**
  * The documents' hash, as the header records it: the `buster` of a
- * persisted query cache (`@kingsleyweb/bun-client/persist`).
+ * persisted query cache (`@bunnery/client/persist`).
  */
 export const typesHash = "3dcc0f6a50e0371c";
 
@@ -513,11 +513,11 @@ From `--module` the header says where ([below](#the-generated-zod-module-zod)).
 
 ### From code
 
-`@kingsleyweb/bun-client/codegen` exports the same steps (Bun only, never in
+`@bunnery/client/codegen` exports the same steps (Bun only, never in
 a browser bundle):
 
 ```ts
-import { generateRoutes, loadDocuments } from "@kingsleyweb/bun-client/codegen";
+import { generateRoutes, loadDocuments } from "@bunnery/client/codegen";
 
 const { openapi, asyncapi, warnings } = await loadDocuments({ module: "./server/app.ts" });
 const { code, hash } = generateRoutes(openapi, { asyncapi, documentWarnings: warnings });
@@ -638,7 +638,7 @@ If `refresh()` throws, every waiting call rejects with its error. An
 
 The client checks what it sends before it sends it, and what it receives when
 it arrives, through the very guards the server runs
-(`createSender` and `createReceiver` from `@kingsleyweb/bun-contract`). Issue
+(`createSender` and `createReceiver` from `@bunnery/contract`). Issue
 paths, value-free messages and prototype-key stripping therefore agree on
 both sides.
 
@@ -660,7 +660,7 @@ bundler puts them in a chunk of their own (6.3 KiB gzipped).
 route key, given as a function so it loads on first use.
 
 ```ts
-import { createClient } from "@kingsleyweb/bun-client";
+import { createClient } from "@bunnery/client";
 import { manifest, type Routes } from "./api.gen";
 
 const api = createClient<Routes>({
@@ -809,13 +809,13 @@ server does.
 runtime zod schemas from the same document: `zod/mini` by default (a third of
 classic zod's size, and no `new Function`, so it runs under a CSP without
 `'unsafe-eval'`), classic `zod` with `--zod-flavour classic`. `zod` (`^4`) is
-an optional peer: only that module and the `@kingsleyweb/bun-client/zod`
+an optional peer: only that module and the `@bunnery/client/zod`
 entry (`schemasFromZod`, which keys the schemas by the route map and checks
 they are zod's) import it, and only as the app loads the module.
 
 ```ts
 // src/api.zod.gen.ts (generated)
-import { schemasFromZod } from "@kingsleyweb/bun-client/zod";
+import { schemasFromZod } from "@bunnery/client/zod";
 import { z } from "zod/mini";
 import type { Routes } from "./api.gen";
 
@@ -888,13 +888,13 @@ export const schemas = schemasFromZod<Routes>({
 `bun-client generate --arktype <file>` writes, beside the map, the same
 schemas in arktype: one module that runs on arktype 2 (2.2.10 or later) and
 arktype 3 alike. `arktype` (`^2.2.10 || ^3`) is an optional peer: only that
-module imports it. The `@kingsleyweb/bun-client/arktype` entry
+module imports it. The `@bunnery/client/arktype` entry
 (`schemasFromArktype`, which keys the schemas by the route map and checks
 each is an arktype schema) imports none of it.
 
 ```ts
 // src/api.arktype.gen.ts (generated)
-import { schemasFromArktype } from "@kingsleyweb/bun-client/arktype";
+import { schemasFromArktype } from "@bunnery/client/arktype";
 import { type } from "arktype";
 import type { Routes } from "./api.gen";
 
@@ -1024,7 +1024,7 @@ Validation runs at the same speed in all three. A compiled schema keeps
 
 ## The query layer (`/query`)
 
-`@kingsleyweb/bun-client/query` puts the client's routes on
+`@bunnery/client/query` puts the client's routes on
 [`@tanstack/query-core`](https://tanstack.com/query) (an optional peer,
 `^5.90.0`; install it beside the client), and adds what query-core does not
 know: keys from the route, cache tags, `ETag` revalidation, optimistic
@@ -1035,8 +1035,8 @@ the client's own entry does not grow by a byte.
 
 ```ts
 import { MutationObserver, QueryClient } from "@tanstack/query-core";
-import { createClient } from "@kingsleyweb/bun-client";
-import { observe, queries } from "@kingsleyweb/bun-client/query";
+import { createClient } from "@bunnery/client";
+import { observe, queries } from "@bunnery/client/query";
 import { manifest, type Routes } from "./api.gen";
 
 const api = createClient<Routes>({ baseUrl: "/api", manifest });
@@ -1208,11 +1208,11 @@ apps use `./react` instead ([below](#react-react)).
 
 `live(api, queryClient, options?)` keeps the observed queries fresh over
 bun-common's live channel (`liveInvalidation()` from
-`@kingsleyweb/bun-common/live` on the server), and answers the function that
+`@bunnery/common/live` on the server), and answers the function that
 stops it:
 
 ```ts
-import { live } from "@kingsleyweb/bun-client/query";
+import { live } from "@bunnery/client/query";
 
 const stop = live(api, queryClient);
 // another client's PATCH /users/7 (declaring invalidates: ["user:{id}"])
@@ -1254,7 +1254,7 @@ component.
 
 ## React (`/react`)
 
-`@kingsleyweb/bun-client/react` gives React components the query layer's
+`@bunnery/client/react` gives React components the query layer's
 routes as hooks. They are thin wrappers over
 [`@tanstack/react-query`](https://tanstack.com/query/latest/docs/framework/react/overview)'s,
 so the reactivity, dedupe, Suspense, StrictMode, focus and
@@ -1266,9 +1266,9 @@ The entry is 567 bytes gzipped over react-query.
 
 ```tsx
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createClient } from "@kingsleyweb/bun-client";
-import { queries } from "@kingsleyweb/bun-client/query";
-import { createApiHooks } from "@kingsleyweb/bun-client/react";
+import { createClient } from "@bunnery/client";
+import { queries } from "@bunnery/client/query";
+import { createApiHooks } from "@bunnery/client/react";
 import { manifest, type Routes } from "./routes.gen";
 
 const api = createClient<Routes>({ baseUrl: "/api", manifest });
@@ -1362,7 +1362,7 @@ JSON, so `dehydrate(queryClient)` of them serialises as it is.
 
 ## Persistence (`/persist`)
 
-`@kingsleyweb/bun-client/persist` keeps a `QueryClient`'s cache in
+`@bunnery/client/persist` keeps a `QueryClient`'s cache in
 IndexedDB, so a page loaded again starts from what it last had.
 `idbPersister()` is a persister for TanStack's own `persistQueryClient`
 (`@tanstack/query-persist-client-core`, an optional peer, `^5.90.0`),
@@ -1372,7 +1372,7 @@ bytes gzipped.
 ```ts
 import { QueryClient } from "@tanstack/query-core";
 import { persistQueryClient } from "@tanstack/query-persist-client-core";
-import { idbPersister } from "@kingsleyweb/bun-client/persist";
+import { idbPersister } from "@bunnery/client/persist";
 import { typesHash } from "./routes.gen";
 
 const DAY = 24 * 60 * 60_000;
@@ -1507,7 +1507,7 @@ and `x-sse-data` (bun-common's `sse({ … }, { data })` declaration), and
 `sse()` reads it:
 
 ```ts
-import { sse } from "@kingsleyweb/bun-client/sse";
+import { sse } from "@bunnery/client/sse";
 
 interface Routes {
   "GET /jobs/:id/events": {
@@ -1590,8 +1590,8 @@ the descriptor `bun-client generate` writes from the server's AsyncAPI
 document:
 
 ```ts
-import { createClient } from "@kingsleyweb/bun-client";
-import { channel } from "@kingsleyweb/bun-client/channel";
+import { createClient } from "@bunnery/client";
+import { channel } from "@bunnery/client/channel";
 import { chat } from "../shared/chat.contract"; // channelContract({ … }), browser-safe
 
 const api = createClient<Routes>({ baseUrl: "https://api.example" });
@@ -1757,8 +1757,8 @@ your GraphQL tool already makes. Nothing of `graphql` is imported, and no
 GraphQL library is a dependency or a peer.
 
 ```ts
-import { createClient } from "@kingsleyweb/bun-client";
-import { createGraphQLClient, GraphQLResponseError } from "@kingsleyweb/bun-client/graphql";
+import { createClient } from "@bunnery/client";
+import { createGraphQLClient, GraphQLResponseError } from "@bunnery/client/graphql";
 import { print } from "@0no-co/graphql.web";            // gql.tada's own parser and printer
 import { graphql } from "./graphql";                    // the app's gql.tada setup
 
@@ -1860,8 +1860,8 @@ no WebRTC; the peers bring their own `RTCPeerConnection`: a browser's, or in
 Bun (which has none) node-datachannel's or werift's.
 
 ```ts
-import { channel } from "@kingsleyweb/bun-client/channel";
-import { connectPeer } from "@kingsleyweb/bun-client/webrtc";
+import { channel } from "@bunnery/client/channel";
+import { connectPeer } from "@bunnery/client/webrtc";
 import { signalling } from "../shared/signalling"; // signallingContract({ path: "/rtc/:room" })
 
 const sig = channel(api, signalling, { params: { room: "lobby" } });
@@ -1922,7 +1922,7 @@ browser's, node-datachannel's, werift's): the same envelope and guards as a
 `channelContract()` serves both, and requests work peer to peer.
 
 ```ts
-import { channelContract } from "@kingsleyweb/bun-contract";
+import { channelContract } from "@bunnery/contract";
 
 export const chat = channelContract({
   path: "/dc/chat", // a name: a data channel has no route
@@ -2011,14 +2011,14 @@ has one subpath per area, so a bundle carries only the entries it imports. It
 ships its TypeScript source (`lib/`), which Bun runs directly and a browser
 bundler that compiles TypeScript from `node_modules` (`Bun.build`, esbuild)
 bundles, with built declarations in `dts/` for your type checker. Its one
-runtime dependency is `@kingsleyweb/bun-contract`, which has none of its
+runtime dependency is `@bunnery/contract`, which has none of its
 own, and only the lazily loaded checks import it.
 
 Every peer is optional: install the ones the entries you use name.
 
 | Entry | What | Optional peers it needs |
 | --- | --- | --- |
-| `@kingsleyweb/bun-client` (also `./lib`) | `createClient`, the route map and manifest types, the errors | none |
+| `@bunnery/client` (also `./lib`) | `createClient`, the route map and manifest types, the errors | none |
 | `./zod` | `schemasFromZod`, for the generated (or a hand-written) zod module | `zod` (`^4`) |
 | `./arktype` | `schemasFromArktype`, for the generated (or a hand-written) arktype module | none itself; the module it serves needs `arktype` (`^2.2.10 \|\| ^3`) |
 | `./query` | the query layer and `live()` | `@tanstack/query-core` (`^5.90.0`: its query and mutation callbacks read the `QueryClient` from their context, which 5.90 has) |
@@ -2028,7 +2028,7 @@ Every peer is optional: install the ones the entries you use name.
 | `./channel` | the WebSocket channel client | none |
 | `./graphql` | the GraphQL client (documents are typed structurally) | none |
 | `./webrtc` | the WebRTC helpers | none (in Bun, an `RTCPeerConnection` implementation of your own, [above](#webrtc-webrtc)) |
-| `./codegen` and the `bun-client` bin | the generator and watcher, Bun only | `@kingsleyweb/bun-common`, only for `generate --module` on a router |
+| `./codegen` and the `bun-client` bin | the generator and watcher, Bun only | `@bunnery/common`, only for `generate --module` on a router |
 
 `typescript` (`^5.9.3 || ^6.0.0 || ^7.0.0`) and `@types/bun` (`>=1.4.2`) are optional
 peers for type-checking only.

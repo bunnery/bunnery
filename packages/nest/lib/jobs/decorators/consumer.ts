@@ -5,11 +5,11 @@ import type {
   JobDefinitionOptions,
   NameLimits,
   ProcessorContext,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import type { Scope } from "@nestjs/common";
 import type { OnDenied, OnInvalid } from "../pipeline";
 import type { QueueTokenClass, QueueTokenTarget } from "../queueToken";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import { SetMetadata } from "@nestjs/common";
 import {
   DEFINE_JOB_METADATA,

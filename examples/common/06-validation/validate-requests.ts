@@ -21,16 +21,13 @@
  * - Every request here goes through `router.fetch()` — the real pipeline, with
  *   no port bound.
  */
-import type {
-  JsonValue,
-  RouterErrorMiddlewareHandler,
-} from "@kingsleyweb/bun-common";
+import type { JsonValue, RouterErrorMiddlewareHandler } from "@bunnery/common";
 import {
   BunRouter,
   BunValidate,
   validate,
   ValidationError,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { z } from "zod";
 import { show, step, title } from "../shared/console";
 

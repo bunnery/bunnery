@@ -15,8 +15,8 @@
  * files, an urlencoded form, an NDJSON stream, a raw stream and a download. The handlers answer
  * what the e2e test expects.
  */
-import type { RouterErrorMiddlewareHandler } from "@kingsleyweb/bun-common";
-import type { RouteDoc } from "@kingsleyweb/bun-common/lib/docs";
+import type { RouterErrorMiddlewareHandler } from "@bunnery/common";
+import type { RouteDoc } from "@bunnery/common/lib/docs";
 import {
   BunRouter,
   chunks,
@@ -24,7 +24,7 @@ import {
   opaque,
   sse,
   validate,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { z } from "zod";
 
 export const Role = z.enum(["admin", "member"]).meta({ id: "Role" });

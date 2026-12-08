@@ -5,7 +5,7 @@
  * signalled to the engine (`challenge.passed`, `challenge.failed`, the
  * events a counted rule or the ladder's weights can name).
  */
-import type { Logger } from "@kingsleyweb/bun-common";
+import type { Logger } from "@bunnery/common";
 import type { ChallengeFlow } from "../challenge/flow";
 import { refuses } from "../engine/actions";
 import type { Decision } from "../engine/decision";

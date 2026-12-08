@@ -15,7 +15,7 @@ import type {
   MiddlewareConsumer,
   NestModule,
 } from "@nestjs/common";
-import { throttle } from "@kingsleyweb/bun-common";
+import { throttle } from "@bunnery/common";
 import { Controller, Get, Injectable, Module } from "@nestjs/common";
 import { APP_GUARD, NestFactory } from "@nestjs/core";
 import { afterEach, describe, expect, it } from "bun:test";

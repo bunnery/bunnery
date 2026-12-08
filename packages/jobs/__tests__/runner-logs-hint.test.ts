@@ -7,7 +7,7 @@ import type {
 } from "../lib/index";
 import type { RunnerDriverEvent } from "../lib/shared/events";
 import { join } from "node:path";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { afterEach, describe, expect, it } from "bun:test";
 import {
   BunRunner,

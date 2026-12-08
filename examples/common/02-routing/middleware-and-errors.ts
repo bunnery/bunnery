@@ -42,13 +42,9 @@
  *   answered as Express's finalhandler does: the error's 4xx/5xx `status`, or
  *   `500`, with the status message as the body.
  */
-import type { RouterErrorMiddlewareHandler } from "@kingsleyweb/bun-common";
+import type { RouterErrorMiddlewareHandler } from "@bunnery/common";
 import net from "node:net";
-import {
-  BunHttpAdapter,
-  BunRouter,
-  createTestLogger,
-} from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, BunRouter, createTestLogger } from "@bunnery/common";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";
 

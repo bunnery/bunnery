@@ -17,7 +17,7 @@ const ROOT = resolve(import.meta.dir, "..");
 /** One conditional `exports` entry. */
 interface Conditions {
   /** In-repo source, selected by the repo's `customConditions`. */
-  "@kingsleyweb/source": string;
+  "@bunnery/source": string;
   /** The built declaration. */
   types: string;
   /** What Bun runs. */
@@ -63,11 +63,11 @@ describe("package.json exports", () => {
   it("lists the source condition first, then types, then default, in every entry", () => {
     for (const [, conditions] of conditional) {
       expect(Object.keys(conditions)).toEqual([
-        "@kingsleyweb/source",
+        "@bunnery/source",
         "types",
         "default",
       ]);
-      expect(conditions["@kingsleyweb/source"]).toBe(conditions.default);
+      expect(conditions["@bunnery/source"]).toBe(conditions.default);
     }
   });
 
@@ -120,7 +120,7 @@ describe("package.json exports", () => {
     ]) {
       for (const key of [`./${area}`, `./lib/${area}`]) {
         expect(manifest.exports[key]).toEqual({
-          "@kingsleyweb/source": `./lib/${area}/index.ts`,
+          "@bunnery/source": `./lib/${area}/index.ts`,
           types: `./dts/${area}/index.d.ts`,
           default: `./lib/${area}/index.ts`,
         });
@@ -136,9 +136,7 @@ describe("package.json exports", () => {
       if (key.includes("*") || key === "./package.json") continue;
       expect(
         spellings.has(
-          key === "."
-            ? "@kingsleyweb/bun-sql"
-            : `@kingsleyweb/bun-sql${key.slice(1)}`,
+          key === "." ? "@bunnery/sql" : `@bunnery/sql${key.slice(1)}`,
         ),
       ).toBe(true);
     }
@@ -166,7 +164,7 @@ describe("this package's dependencies", () => {
   // it is a runtime dependency (storage.md §4.2); nothing else is.
   it("declares bun-common as a runtime dependency on workspace:^, and nothing else", () => {
     expect(manifest.dependencies).toEqual({
-      "@kingsleyweb/bun-common": "workspace:^",
+      "@bunnery/common": "workspace:^",
     });
   });
 

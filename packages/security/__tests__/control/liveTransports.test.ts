@@ -6,7 +6,7 @@
  * checked before the upgrade, `subscribe` answered with `subscribed`). What
  * a viewer is sent holds no sample and no account subject on either.
  */
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 import { afterEach, describe, expect, it } from "bun:test";
 import { LIVE_LIMITS } from "../../lib/control/contract/live";
 import { fullEvent, liveApi, SECRET_SUBJECTS } from "./liveFixtures";

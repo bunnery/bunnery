@@ -9,7 +9,7 @@
  * `target: "child-process"`; not meant to be run on its own.
  */
 import process from "node:process";
-import { defineProcessor } from "@kingsleyweb/bun-jobs";
+import { defineProcessor } from "@bunnery/jobs";
 
 /** What a hanging job carries. */
 export interface HangData {

@@ -152,4 +152,4 @@ export type RemoteProblemCode = (typeof REMOTE_PROBLEM_CODES)[number];
  * than this from the verifier's clock, **in either direction**, is refused.
  * A verifier may narrow it, never widen it. The envelope's, from bun-common.
  */
-export { REMOTE_SIGNATURE_WINDOW_MS } from "@kingsleyweb/bun-common/envelope";
+export { REMOTE_SIGNATURE_WINDOW_MS } from "@bunnery/common/envelope";

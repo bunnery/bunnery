@@ -33,7 +33,7 @@ import { ConfigError } from "./errors";
  *
  * ```ts
  * import { writeFileSync } from "node:fs";
- * import { removeCgroupTree } from "@kingsleyweb/bun-jobs/provider";
+ * import { removeCgroupTree } from "@bunnery/jobs/provider";
  *
  * writeFileSync(`${unitCgroup}/cgroup.kill`, "1");
  * while (!removeCgroupTree(unitCgroup) && Date.now() < deadline) {

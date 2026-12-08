@@ -1,4 +1,4 @@
-import type { LogEvent } from "@kingsleyweb/bun-common";
+import type { LogEvent } from "@bunnery/common";
 import type {
   JobsDriver,
   SummonControllerOptions,
@@ -11,7 +11,7 @@ import type {
 import type { SummonCapabilities, SummonFacet } from "../lib/provider/index";
 import { join } from "node:path";
 import process from "node:process";
-import { createTestLogger, noopLogger } from "@kingsleyweb/bun-common";
+import { createTestLogger, noopLogger } from "@bunnery/common";
 import { afterAll, afterEach, describe, expect, it } from "bun:test";
 import {
   BunJobs,

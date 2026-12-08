@@ -21,24 +21,20 @@
  * MySQL would otherwise fill them with an implicit default silently.
  */
 import type { SQL } from "bun";
-import type { SqlDialect } from "@kingsleyweb/bun-sql/dialect";
+import type { SqlDialect } from "@bunnery/sql/dialect";
 import type {
   ResolvedSyncOptions,
   SchemaChange,
   SchemaSyncOptions,
   SyncBackend,
-} from "@kingsleyweb/bun-sql/sync";
+} from "@bunnery/sql/sync";
 import type { AuthSchema, AuthTable } from "./schema";
-import {
-  createSchema,
-  renderColumn,
-  renderIndex,
-} from "@kingsleyweb/bun-sql/schema";
+import { createSchema, renderColumn, renderIndex } from "@bunnery/sql/schema";
 import {
   readColumns,
   resolveSyncOptions,
   syncSqlSchema,
-} from "@kingsleyweb/bun-sql/sync";
+} from "@bunnery/sql/sync";
 import { quoteIdentifier } from "./identifiers";
 import { toDefinition } from "./schema";
 

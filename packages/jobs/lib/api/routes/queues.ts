@@ -1,4 +1,4 @@
-import type { BunRequest, BunResponse } from "@kingsleyweb/bun-common";
+import type { BunRequest, BunResponse } from "@bunnery/common";
 import type {
   BucketRange,
   MetricsSupport,

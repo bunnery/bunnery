@@ -42,7 +42,7 @@ import type {
   JobState,
   MetricsSupport,
   SqlDriver,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import type {
   AddedByStateDto,
   JobDto,
@@ -52,9 +52,9 @@ import type {
   RunnersAnalyticsDto,
   WorkerAnalyticsDto,
   WorkersAnalyticsDto,
-} from "@kingsleyweb/bun-jobs/api/contract";
+} from "@bunnery/jobs/api/contract";
 import process from "node:process";
-import { BunRouter, noopLogger } from "@kingsleyweb/bun-common";
+import { BunRouter, noopLogger } from "@bunnery/common";
 import {
   BunJobs,
   countAddedByScan,
@@ -75,8 +75,8 @@ import {
   runnerKey,
   sortByCreated,
   supportsCreatedSort,
-} from "@kingsleyweb/bun-jobs";
-import { MAX_JOB_FILTER_VALUES } from "@kingsleyweb/bun-jobs/api/contract";
+} from "@bunnery/jobs";
+import { MAX_JOB_FILTER_VALUES } from "@bunnery/jobs/api/contract";
 import {
   exampleBackend,
   exampleDriver,

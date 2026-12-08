@@ -18,7 +18,7 @@
  * write after a purge advances the clock first.
  */
 import { describe, expect, test } from "bun:test";
-import { createDeferred, sleep } from "@kingsleyweb/bun-common";
+import { createDeferred, sleep } from "@bunnery/common";
 import type {
   CacheDriver,
   CacheEventMap,

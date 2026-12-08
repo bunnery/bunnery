@@ -1,5 +1,5 @@
 /**
- * The embedding surface (`@kingsleyweb/bun-ui/docs/embed`): the viewer's
+ * The embedding surface (`@bunnery/ui/docs/embed`): the viewer's
  * screens and models for a host app to render inside its own shell, with the
  * host's router, client, permissions and console injected through the seam
  * props. The jobs UI's docs section is built from these.

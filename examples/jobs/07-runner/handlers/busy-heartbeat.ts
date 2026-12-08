@@ -29,7 +29,7 @@
  * is already blocked.
  */
 import { existsSync, renameSync, writeFileSync } from "node:fs";
-import { defineHandler } from "@kingsleyweb/bun-jobs";
+import { defineHandler } from "@bunnery/jobs";
 
 /** Arguments the busy handler accepts. */
 export interface BusyHeartbeatArgs {

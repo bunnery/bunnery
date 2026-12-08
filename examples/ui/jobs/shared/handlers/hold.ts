@@ -4,7 +4,7 @@
  * it to put a run in `local.activeRuns`, which is what offers Kill, and
  * the demo to leave a run in flight for the runner screen to show.
  */
-import { defineHandler } from "@kingsleyweb/bun-jobs";
+import { defineHandler } from "@bunnery/jobs";
 
 /** Arguments of a held run. */
 export interface HoldArgs {

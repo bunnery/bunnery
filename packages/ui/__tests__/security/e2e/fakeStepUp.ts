@@ -14,11 +14,7 @@
  * which the API's `stepUp.verify` takes, so a change retried afterwards
  * goes through.
  */
-import type {
-  BunHttpAdapter,
-  BunRequest,
-  BunResponse,
-} from "@kingsleyweb/bun-common";
+import type { BunHttpAdapter, BunRequest, BunResponse } from "@bunnery/common";
 
 /** The password the fake takes. */
 export const FAKE_PASSWORD = "correct horse battery";

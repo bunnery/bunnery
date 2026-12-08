@@ -1,5 +1,5 @@
 /**
- * `@kingsleyweb/bun-jobs/api/contract`: the management API's wire contract,
+ * `@bunnery/jobs/api/contract`: the management API's wire contract,
  * safe to import in a browser.
  *
  * Constants (action names, protocol version, socket subprotocol and close

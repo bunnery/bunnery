@@ -32,9 +32,9 @@
  *   right as a trigger and approximate as a count, and says so with
  *   `exact: false`.
  */
-import type { QueueDemand } from "@kingsleyweb/bun-jobs";
-import { BunQueue, BunQueueWorker, createDriver } from "@kingsleyweb/bun-jobs";
-import { readDemand } from "@kingsleyweb/bun-jobs/lib/drivers";
+import type { QueueDemand } from "@bunnery/jobs";
+import { BunQueue, BunQueueWorker, createDriver } from "@bunnery/jobs";
+import { readDemand } from "@bunnery/jobs/lib/drivers";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";

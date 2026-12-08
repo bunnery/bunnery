@@ -5,7 +5,7 @@ import type {
   SummonEventPayload,
 } from "../lib/index";
 import { join } from "node:path";
-import { createTestLogger, noopLogger } from "@kingsleyweb/bun-common";
+import { createTestLogger, noopLogger } from "@bunnery/common";
 import {
   afterAll,
   afterEach,

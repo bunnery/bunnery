@@ -1,5 +1,5 @@
 /**
- * What differs between the SQL engines: `@kingsleyweb/bun-sql/dialect`.
+ * What differs between the SQL engines: `@bunnery/sql/dialect`.
  *
  * ```ts
  * const dialect = dialectFor(detectAdapter(url));

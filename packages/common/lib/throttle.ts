@@ -230,7 +230,7 @@ export interface ThrottleOptions extends ThrottleLimits {
   /**
    * Where the counts live. Default a {@link memoryThrottleStore} of this
    * throttle's own (per process). For one limit across processes, a shared
-   * store: `cacheThrottleStore(cache)` from `@kingsleyweb/bun-cache/throttle`.
+   * store: `cacheThrottleStore(cache)` from `@bunnery/cache/throttle`.
    * Two throttles sharing a store need different {@link prefix}es (or limit
    * names), or they count together.
    */
@@ -503,9 +503,9 @@ export class ThrottleStoreError extends Error {
  * ------------------------------------------------------------------ */
 
 /** Tags a {@link throttle} middleware; its value is the throttle's state. */
-const THROTTLE: unique symbol = Symbol.for("@kingsleyweb/bun-common.throttle");
+const THROTTLE: unique symbol = Symbol.for("@bunnery/common.throttle");
 /** Tags a {@link skipThrottle} marker; its value is the names it skips, or `null` for all. */
-const SKIP: unique symbol = Symbol.for("@kingsleyweb/bun-common.skipThrottle");
+const SKIP: unique symbol = Symbol.for("@bunnery/common.skipThrottle");
 
 /** A compiled limit. */
 interface CompiledLimit {

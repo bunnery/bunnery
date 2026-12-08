@@ -30,7 +30,7 @@
 import type {
   RouterErrorMiddlewareHandler,
   ServeStaticOptions,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import type { Stats } from "node:fs";
 import { Buffer } from "node:buffer";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -46,7 +46,7 @@ import {
   BunHttpAdapter,
   BunRouter,
   createServeStaticHandler,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { step, title } from "../shared/console";
 

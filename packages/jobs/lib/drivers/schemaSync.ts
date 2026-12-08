@@ -7,12 +7,12 @@
  * What they can *do* differs: MongoDB has no column types, so nothing there
  * can rewrite a collection and `alterColumns` has nothing to mean.
  *
- * The shapes and the defaults are bun-sql's (`@kingsleyweb/bun-sql/sync`,
+ * The shapes and the defaults are bun-sql's (`@bunnery/sql/sync`,
  * PR-D0b), re-exported here unchanged: `SchemaSyncOptions`, `SchemaChange`,
  * the rows a backend reads, and `resolveSyncOptions` ("everything that cannot
  * block").
  */
-export { resolveSyncOptions } from "@kingsleyweb/bun-sql/sync";
+export { resolveSyncOptions } from "@bunnery/sql/sync";
 export type {
   ColumnRow,
   IndexRow,
@@ -20,4 +20,4 @@ export type {
   SchemaChange,
   SchemaSyncOptions,
   SyncBackend,
-} from "@kingsleyweb/bun-sql/sync";
+} from "@bunnery/sql/sync";

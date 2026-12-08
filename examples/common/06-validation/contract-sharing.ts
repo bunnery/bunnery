@@ -10,7 +10,7 @@
  * The pieces:
  *
  * - `modules/posts-contract.ts` declares the API with `defineTransport` and
- *   zod. It imports only `@kingsleyweb/bun-common/contract`, the browser-safe
+ *   zod. It imports only `@bunnery/common/contract`, the browser-safe
  *   entry, so a browser can load it.
  * - The server (this file) builds its `validate()` middleware from that
  *   contract's schemas, and checks every reply with a sender before sending it.
@@ -28,7 +28,7 @@ import type {
   AnyContract,
   ContractDescription,
   RouterHandler,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { dirname, join, relative } from "node:path";
 import {
   BunRouter,
@@ -42,7 +42,7 @@ import {
   getContract,
   mergeContracts,
   validate,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { z } from "zod";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
@@ -321,21 +321,21 @@ const importsOf = async (file: string): Promise<string[]> =>
 checkEqual(
   "posts-client.ts imports the contract entry and the shared contract",
   await importsOf("modules/posts-client.ts"),
-  ["./posts-contract", "@kingsleyweb/bun-common/contract"],
+  ["./posts-contract", "@bunnery/common/contract"],
 );
 checkEqual(
   "posts-contract.ts imports the contract entry and zod",
   await importsOf("modules/posts-contract.ts"),
-  ["@kingsleyweb/bun-common/contract", "zod"],
+  ["@bunnery/common/contract", "zod"],
 );
 
 /** bun-common's `lib/`, where the root entry resolves. */
-const LIB = dirname(Bun.resolveSync("@kingsleyweb/bun-common", here));
+const LIB = dirname(Bun.resolveSync("@bunnery/common", here));
 /**
- * `@kingsleyweb/bun-contract`'s `lib/`: the contract core itself, which
+ * `@bunnery/contract`'s `lib/`: the contract core itself, which
  * bun-common's `/contract` entry re-exports. It has no dependency at all.
  */
-const CONTRACT_LIB = dirname(Bun.resolveSync("@kingsleyweb/bun-contract", LIB));
+const CONTRACT_LIB = dirname(Bun.resolveSync("@bunnery/contract", LIB));
 
 /**
  * Bundles `entry` for a browser, recording every bun-common module it loads,
@@ -408,7 +408,7 @@ checkEqual(
 
 // The control: the same check on the package's root entry, which is the server.
 const rootBundle = await browserBundle(
-  Bun.resolveSync("@kingsleyweb/bun-common", here),
+  Bun.resolveSync("@bunnery/common", here),
 );
 show(
   "server modules the root entry pulls in (first five)",

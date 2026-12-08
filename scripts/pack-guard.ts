@@ -12,7 +12,7 @@
  * be published or checked is read back, not trusted:
  *
  * ```bash
- * bun scripts/pack-guard.ts packages/common/kingsleyweb-bun-common-3.0.0-rc.0.tgz
+ * bun scripts/pack-guard.ts packages/common/bunnery-common-3.0.0-rc.0.tgz
  * ```
  *
  * `scripts/publish.ts` and `scripts/consumer-check.ts` call

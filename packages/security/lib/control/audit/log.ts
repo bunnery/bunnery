@@ -11,7 +11,7 @@
  * (`completed-unconfirmed`) or it is not (`not-applied`), never tampering.
  */
 import type { KeyObject } from "node:crypto";
-import type { Logger } from "@kingsleyweb/bun-common";
+import type { Logger } from "@bunnery/common";
 import type {
   AuditCheckpoint,
   AuditHead,

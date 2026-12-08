@@ -6,8 +6,8 @@
 import type { DynamicModule } from "@nestjs/common";
 import type { ExampleAuth } from "../../../shared/auth";
 import type { AppModuleOptions } from "./app.interface";
-import { bunSqlAdapter } from "@kingsleyweb/bun-auth/sql";
-import { AuthGuard, AuthModule } from "@kingsleyweb/bun-nest/auth";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
+import { AuthGuard, AuthModule } from "@bunnery/nest/auth";
 import { Module } from "@nestjs/common";
 import { APP_GUARD } from "@nestjs/core";
 import { makeAuth } from "../../../shared/auth";

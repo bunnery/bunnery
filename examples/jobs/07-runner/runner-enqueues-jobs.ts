@@ -15,7 +15,7 @@
  * `jobsFromContext(ctx)`.
  */
 import type { NightlyReportArgs } from "./handlers/nightly-report";
-import { BunJobs } from "@kingsleyweb/bun-jobs";
+import { BunJobs } from "@bunnery/jobs";
 import { crossProcessDriver, exampleNamespace } from "../shared/backend";
 import { show, step, title, waitFor } from "../shared/console";
 

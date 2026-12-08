@@ -2,12 +2,12 @@ import type {
   BunQueueWorker,
   JobsApiAuthorize,
   JobsDriver,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import type { FetchLike } from "../../../../app/jobs/api/client";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BunRouter, noopLogger } from "@kingsleyweb/bun-common";
+import { BunRouter, noopLogger } from "@bunnery/common";
 import {
   BunJobs,
   createJobsApi,
@@ -16,7 +16,7 @@ import {
   MemoryDriver,
   MIN_ANALYTICS_SPAN_MS,
   SqlDriver,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { expectAbsent } from "../../../harness/assert";
 

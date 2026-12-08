@@ -11,7 +11,7 @@ import { describe, expect, it } from "bun:test";
  *
  * | From | May import |
  * |---|---|
- * | `lib/providers/**` | `lib/provider/index.ts` (`./provider`), `lib/provider/auth/index.ts` (`./provider/auth`), `lib/summon/index.ts` (`./summon`, types only), its own files under `lib/providers/<name>/`, `@kingsleyweb/bun-common`, `node:*`, `bun:*` |
+ * | `lib/providers/**` | `lib/provider/index.ts` (`./provider`), `lib/provider/auth/index.ts` (`./provider/auth`), `lib/summon/index.ts` (`./summon`, types only), its own files under `lib/providers/<name>/`, `@bunnery/common`, `node:*`, `bun:*` |
  * | `lib/remote/adapters/**` | `lib/remote/index.ts` (`./remote`) and other adapter files only: no built-ins, no packages |
  *
  * Neither directory exists yet (the first providers land in 1.5c), so today
@@ -99,11 +99,11 @@ function violations(file: string, source: string): string[] {
       if (inAdapters) {
         bad("an adapter must stay browser-safe: no built-ins or packages");
       } else if (
-        specifier !== "@kingsleyweb/bun-common" &&
+        specifier !== "@bunnery/common" &&
         !specifier.startsWith("node:") &&
         !specifier.startsWith("bun:")
       ) {
-        bad("only @kingsleyweb/bun-common and built-ins");
+        bad("only @bunnery/common and built-ins");
       }
       continue;
     }
@@ -169,7 +169,7 @@ describe("first-party providers and adapters import only the public API", () => 
           'export type { SummonStatus } from "../summon";',
           'import { signAwsRequest } from "../provider/auth/index";',
           'import { sign } from "./acme/sign";',
-          'import { createLogger } from "@kingsleyweb/bun-common";',
+          'import { createLogger } from "@bunnery/common";',
           'import { createHash } from "node:crypto";',
           'import { file } from "bun:jsc";',
         ].join("\n"),

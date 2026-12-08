@@ -1,4 +1,4 @@
-import type { LogLevel, SerializedError } from "@kingsleyweb/bun-common";
+import type { LogLevel, SerializedError } from "@bunnery/common";
 import type { ExecutionMode, JobRecord, RunStatus } from "../../drivers/index";
 import type { Job } from "../../queue/Job";
 import type { ProcessorContext } from "../../queue/types";

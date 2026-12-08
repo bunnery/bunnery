@@ -1,7 +1,7 @@
 /**
  * Live invalidation — one client changes data, another client's *observed*
  * queries refetch on their own. Server: bun-common's `liveInvalidation()`;
- * client: `live()` from `@kingsleyweb/bun-client/query`. Each step is asserted.
+ * client: `live()` from `@bunnery/client/query`. Each step is asserted.
  *
  * ```bash
  * bun 14-typed-client/live-invalidation.ts
@@ -19,9 +19,9 @@
  * - `transport: "sse"` is the same over the SSE fallback (`/__live/sse`),
  *   which `live()` also falls back to when a proxy refuses the upgrade.
  */
-import { createClient } from "@kingsleyweb/bun-client";
-import { live, observe, queries } from "@kingsleyweb/bun-client/query";
-import { publishTags } from "@kingsleyweb/bun-common/live";
+import { createClient } from "@bunnery/client";
+import { live, observe, queries } from "@bunnery/client/query";
+import { publishTags } from "@bunnery/common/live";
 import { QueryClient } from "@tanstack/query-core";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";

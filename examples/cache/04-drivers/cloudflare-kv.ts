@@ -7,7 +7,7 @@
  * ```
  *
  * - No Cloudflare account is needed. The example starts the Worker the package
- *   ships (`@kingsleyweb/bun-cache/cloudflare-worker`) in workerd through
+ *   ships (`@bunnery/cache/cloudflare-worker`) in workerd through
  *   miniflare (`../shared/cloudflare-local.ts`), on a port the OS picks, with
  *   an in-memory KV namespace bound as `CACHE_KV`, and points the driver at it
  *   with `endpoint`. That is what you do with a deployed Worker, with its
@@ -38,7 +38,7 @@ import {
   cloudflareKvDriver,
   createCache,
   UnsupportedOperationError,
-} from "@kingsleyweb/bun-cache";
+} from "@bunnery/cache";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { KV_BINDING, startLocalWorker } from "../shared/cloudflare-local";
 import { show, step, title, waitFor } from "../shared/console";

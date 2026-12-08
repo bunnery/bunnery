@@ -1,5 +1,5 @@
 {
-  "name": "@kingsleyweb/bun-sql",
+  "name": "@bunnery/sql",
   "type": "module",
   "version": "3.5.1",
   "private": false,
@@ -32,87 +32,87 @@
   "sideEffects": false,
   "exports": {
     ".": {
-      "@kingsleyweb/source": "./lib/index.ts",
+      "@bunnery/source": "./lib/index.ts",
       "types": "./dts/index.d.ts",
       "default": "./lib/index.ts"
     },
     "./lib": {
-      "@kingsleyweb/source": "./lib/index.ts",
+      "@bunnery/source": "./lib/index.ts",
       "types": "./dts/index.d.ts",
       "default": "./lib/index.ts"
     },
     "./dialect": {
-      "@kingsleyweb/source": "./lib/dialect/index.ts",
+      "@bunnery/source": "./lib/dialect/index.ts",
       "types": "./dts/dialect/index.d.ts",
       "default": "./lib/dialect/index.ts"
     },
     "./lib/dialect": {
-      "@kingsleyweb/source": "./lib/dialect/index.ts",
+      "@bunnery/source": "./lib/dialect/index.ts",
       "types": "./dts/dialect/index.d.ts",
       "default": "./lib/dialect/index.ts"
     },
     "./schema": {
-      "@kingsleyweb/source": "./lib/schema/index.ts",
+      "@bunnery/source": "./lib/schema/index.ts",
       "types": "./dts/schema/index.d.ts",
       "default": "./lib/schema/index.ts"
     },
     "./lib/schema": {
-      "@kingsleyweb/source": "./lib/schema/index.ts",
+      "@bunnery/source": "./lib/schema/index.ts",
       "types": "./dts/schema/index.d.ts",
       "default": "./lib/schema/index.ts"
     },
     "./sync": {
-      "@kingsleyweb/source": "./lib/sync/index.ts",
+      "@bunnery/source": "./lib/sync/index.ts",
       "types": "./dts/sync/index.d.ts",
       "default": "./lib/sync/index.ts"
     },
     "./lib/sync": {
-      "@kingsleyweb/source": "./lib/sync/index.ts",
+      "@bunnery/source": "./lib/sync/index.ts",
       "types": "./dts/sync/index.d.ts",
       "default": "./lib/sync/index.ts"
     },
     "./cursor": {
-      "@kingsleyweb/source": "./lib/cursor/index.ts",
+      "@bunnery/source": "./lib/cursor/index.ts",
       "types": "./dts/cursor/index.d.ts",
       "default": "./lib/cursor/index.ts"
     },
     "./lib/cursor": {
-      "@kingsleyweb/source": "./lib/cursor/index.ts",
+      "@bunnery/source": "./lib/cursor/index.ts",
       "types": "./dts/cursor/index.d.ts",
       "default": "./lib/cursor/index.ts"
     },
     "./connection": {
-      "@kingsleyweb/source": "./lib/connection/index.ts",
+      "@bunnery/source": "./lib/connection/index.ts",
       "types": "./dts/connection/index.d.ts",
       "default": "./lib/connection/index.ts"
     },
     "./lib/connection": {
-      "@kingsleyweb/source": "./lib/connection/index.ts",
+      "@bunnery/source": "./lib/connection/index.ts",
       "types": "./dts/connection/index.d.ts",
       "default": "./lib/connection/index.ts"
     },
     "./mongo": {
-      "@kingsleyweb/source": "./lib/mongo/index.ts",
+      "@bunnery/source": "./lib/mongo/index.ts",
       "types": "./dts/mongo/index.d.ts",
       "default": "./lib/mongo/index.ts"
     },
     "./lib/mongo": {
-      "@kingsleyweb/source": "./lib/mongo/index.ts",
+      "@bunnery/source": "./lib/mongo/index.ts",
       "types": "./dts/mongo/index.d.ts",
       "default": "./lib/mongo/index.ts"
     },
     "./lib/*.ts": {
-      "@kingsleyweb/source": "./lib/*.ts",
+      "@bunnery/source": "./lib/*.ts",
       "types": "./dts/*.d.ts",
       "default": "./lib/*.ts"
     },
     "./lib/*.js": {
-      "@kingsleyweb/source": "./lib/*.ts",
+      "@bunnery/source": "./lib/*.ts",
       "types": "./dts/*.d.ts",
       "default": "./lib/*.ts"
     },
     "./lib/*": {
-      "@kingsleyweb/source": "./lib/*.ts",
+      "@bunnery/source": "./lib/*.ts",
       "types": "./dts/*.d.ts",
       "default": "./lib/*.ts"
     },
@@ -148,7 +148,7 @@
     "format:check": "bun fmt --check"
   },
   "dependencies": {
-    "@kingsleyweb/bun-common": "workspace:^"
+    "@bunnery/common": "workspace:^"
   },
   "peerDependencies": {
     "@types/bun": ">=1.4.2",

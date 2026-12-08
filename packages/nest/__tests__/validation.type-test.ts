@@ -10,7 +10,7 @@
  * shown to fire by deleting the directives (every guarded line then errors,
  * on that line, and nothing else does).
  */
-import type { StandardSchemaV1 } from "@kingsleyweb/bun-common";
+import type { StandardSchemaV1 } from "@bunnery/common";
 import type {
   ArgumentMetadata,
   BadRequestException,

@@ -27,9 +27,9 @@
  * an error `code` narrowed to the declared ones, generate the map instead
  * (`generate-client.ts`).
  */
-import type { RoutesOf } from "@kingsleyweb/bun-common";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
-import { createClient } from "@kingsleyweb/bun-client";
+import type { RoutesOf } from "@bunnery/common";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
+import { createClient } from "@bunnery/client";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 import { createApi } from "./helpers/api";

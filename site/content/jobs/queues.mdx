@@ -20,13 +20,13 @@ A queue is only a name, such as `"emails"`. There is nothing to create or regist
 Work in the `my-app` folder from the [quick start](/jobs/quick-start/), or in any folder where you install bun-jobs:
 
 ```sh title="Terminal"
-bun add @kingsleyweb/bun-jobs
+bun add @bunnery/jobs
 ```
 
 Create `queue.ts`. It adds three jobs: one to run now, one to run in an hour, and one to run before anything else.
 
 ```ts title="queue.ts" from="examples/docs/jobs/queues/queue.ts"
-import { BunQueue } from "@kingsleyweb/bun-jobs";
+import { BunQueue } from "@bunnery/jobs";
 
 const emails = new BunQueue<{ to: string }>("emails", {
   namespace: "my-app",

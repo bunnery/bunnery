@@ -8,7 +8,7 @@ import type {
   RunOutcome,
 } from "./executor";
 import process from "node:process";
-import { createDeferred, serializeError } from "@kingsleyweb/bun-common";
+import { createDeferred, serializeError } from "@bunnery/common";
 import {
   ChildExitError,
   JobTimeoutError,

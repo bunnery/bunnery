@@ -81,7 +81,7 @@ const SERVE_APP = `import { withAuth } from "${MANIFEST.name}/serve";\nexport co
 const CLIENT_APP = `import { createAuthClient } from "${MANIFEST.name}/client";\nexport const make = createAuthClient;\n`;
 
 /** The same app over bun-client's `createClient`, what `createAuthClient` wraps. */
-const BARE_CLIENT_APP = `import { createClient } from "@kingsleyweb/bun-client";\nexport const make = createClient;\n`;
+const BARE_CLIENT_APP = `import { createClient } from "@bunnery/client";\nexport const make = createClient;\n`;
 
 /** Scratch space under `node_modules`, so dependencies resolve from it. */
 const WORK = (() => {

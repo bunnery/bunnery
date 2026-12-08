@@ -28,7 +28,7 @@
  */
 import type { CleanupArgs, CleanupResult } from "./handlers/cleanup";
 import process from "node:process";
-import { BunRunnerManager, createDriver } from "@kingsleyweb/bun-jobs";
+import { BunRunnerManager, createDriver } from "@bunnery/jobs";
 import { crossProcessDriver, exampleNamespace } from "../shared/backend";
 import { show, step, title, waitFor } from "../shared/console";
 

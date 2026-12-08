@@ -1,5 +1,5 @@
 /**
- * `@kingsleyweb/bun-security/analytics`: events and analytics (the
+ * `@bunnery/security/analytics`: events and analytics (the
  * README's "Events and analytics").
  *
  * At an enforcement point:

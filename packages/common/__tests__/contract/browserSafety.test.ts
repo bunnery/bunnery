@@ -1,11 +1,11 @@
 /**
- * The browser-safe subpath (plan §4.1.8, Q-C7): `@kingsleyweb/bun-common/contract`
+ * The browser-safe subpath (plan §4.1.8, Q-C7): `@bunnery/common/contract`
  * bundles for a browser with no Bun or Node API in it. The entry is built
  * with `Bun.build({ target: "browser" })`, unminified so identifiers survive,
  * and the bundle and its module graph are searched for server code; a
  * negative control proves the search catches a module that has some.
  *
- * The core itself lives in `@kingsleyweb/bun-contract` since the typed-client
+ * The core itself lives in `@bunnery/contract` since the typed-client
  * plan's PR-K, and the entry re-exports it: the graph is that package's
  * modules, this entry and bun-common's dependency-free logger, which the
  * entry installs as the core's logger resolution.
@@ -17,7 +17,7 @@ const LIB = resolve(import.meta.dir, "../../lib");
 
 /** bun-contract's `lib/`, where the core now lives. */
 const CONTRACT_LIB = dirname(
-  Bun.resolveSync("@kingsleyweb/bun-contract", import.meta.dir),
+  Bun.resolveSync("@bunnery/contract", import.meta.dir),
 );
 
 /** Text only server code contains. */

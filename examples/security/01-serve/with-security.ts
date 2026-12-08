@@ -17,8 +17,8 @@
  * - `hardenServe` sets `idleTimeout` (10 s) and `maxRequestBodySize` (1 MiB)
  *   unless you set them.
  */
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { hardenServe, withSecurity } from "@kingsleyweb/bun-security/serve";
+import { createSecurity } from "@bunnery/security";
+import { hardenServe, withSecurity } from "@bunnery/security/serve";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 

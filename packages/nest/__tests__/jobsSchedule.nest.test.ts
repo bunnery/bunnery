@@ -6,7 +6,7 @@
  *
  * `reflect-metadata` is imported last, as the other suites do.
  */
-import type { BunQueueWorker, BunRunner, Job } from "@kingsleyweb/bun-jobs";
+import type { BunQueueWorker, BunRunner, Job } from "@bunnery/jobs";
 import type {
   CanActivate,
   INestApplicationContext,
@@ -16,8 +16,8 @@ import type {
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ConfigError, createDeferred } from "@kingsleyweb/bun-common";
-import { BunJobs, MemoryDriver } from "@kingsleyweb/bun-jobs";
+import { ConfigError, createDeferred } from "@bunnery/common";
+import { BunJobs, MemoryDriver } from "@bunnery/jobs";
 import { Injectable, Logger, Module, UseGuards } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { afterEach, describe, expect, it, spyOn } from "bun:test";

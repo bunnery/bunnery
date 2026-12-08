@@ -1,7 +1,7 @@
 /**
  * The exception `SecurityGuard` refuses a request with in the route stage.
  */
-import type { Decision } from "@kingsleyweb/bun-security";
+import type { Decision } from "@bunnery/security";
 import { HttpException } from "@nestjs/common";
 
 /** The reason phrase of each status a refusal can carry. */

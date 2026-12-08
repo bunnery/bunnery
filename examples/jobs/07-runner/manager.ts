@@ -14,7 +14,7 @@
  * every host; an instance started later adopts the stored state rather than
  * its constructor's options.
  */
-import { BunJobs, createDriver } from "@kingsleyweb/bun-jobs";
+import { BunJobs, createDriver } from "@bunnery/jobs";
 import { crossProcessDriver, exampleNamespace } from "../shared/backend";
 import { show, step, title } from "../shared/console";
 

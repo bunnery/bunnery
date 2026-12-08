@@ -21,9 +21,9 @@
  * the example waits for the `member-up` event it ends with, not for a time.
  * The README's "Redundant drivers" is the reference.
  */
-import type { CacheDriver, CacheEventMap } from "@kingsleyweb/bun-cache";
-import { createCache, memoryDriver, redundant } from "@kingsleyweb/bun-cache";
-import { faulty } from "@kingsleyweb/bun-cache/testing";
+import type { CacheDriver, CacheEventMap } from "@bunnery/cache";
+import { createCache, memoryDriver, redundant } from "@bunnery/cache";
+import { faulty } from "@bunnery/cache/testing";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";
 

@@ -1,4 +1,4 @@
-import type { SerializedError } from "@kingsleyweb/bun-common";
+import type { SerializedError } from "@bunnery/common";
 import type {
   JobDefaultsApplyState,
   JobListSort,

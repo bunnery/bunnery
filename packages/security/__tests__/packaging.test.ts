@@ -17,7 +17,7 @@ const ROOT = resolve(import.meta.dir, "..");
 /** One conditional `exports` entry. */
 interface Conditions {
   /** In-repo source, selected by the repo's `customConditions`. */
-  "@kingsleyweb/source": string;
+  "@bunnery/source": string;
   /** The built declaration. */
   types: string;
   /** What Bun runs. */
@@ -63,11 +63,11 @@ describe("package.json exports", () => {
   it("lists the source condition first, then types, then default, in every entry", () => {
     for (const [, conditions] of conditional) {
       expect(Object.keys(conditions)).toEqual([
-        "@kingsleyweb/source",
+        "@bunnery/source",
         "types",
         "default",
       ]);
-      expect(conditions["@kingsleyweb/source"]).toBe(conditions.default);
+      expect(conditions["@bunnery/source"]).toBe(conditions.default);
     }
   });
 
@@ -112,14 +112,14 @@ describe("package.json exports", () => {
   it("checks the ./serve subpath, the plain Bun.serve integration", () => {
     for (const key of ["./serve", "./lib/serve"]) {
       expect(manifest.exports[key]).toEqual({
-        "@kingsleyweb/source": "./lib/serve/index.ts",
+        "@bunnery/source": "./lib/serve/index.ts",
         types: "./dts/serve/index.d.ts",
         default: "./lib/serve/index.ts",
       });
     }
     expect(
       checkConfig.entries?.some(
-        (entry) => entry.spelling === "@kingsleyweb/bun-security/serve",
+        (entry) => entry.spelling === "@bunnery/security/serve",
       ),
     ).toBe(true);
   });
@@ -127,7 +127,7 @@ describe("package.json exports", () => {
   it("checks the ./http subpath, the bun-common adapter integration", () => {
     for (const key of ["./http", "./lib/http"]) {
       expect(manifest.exports[key]).toEqual({
-        "@kingsleyweb/source": "./lib/http/index.ts",
+        "@bunnery/source": "./lib/http/index.ts",
         types: "./dts/http/index.d.ts",
         default: "./lib/http/index.ts",
       });
@@ -137,7 +137,7 @@ describe("package.json exports", () => {
   it("checks the ./stores subpath, the shared store over bun-cache", () => {
     for (const key of ["./stores", "./lib/stores"]) {
       expect(manifest.exports[key]).toEqual({
-        "@kingsleyweb/source": "./lib/stores/index.ts",
+        "@bunnery/source": "./lib/stores/index.ts",
         types: "./dts/stores/index.d.ts",
         default: "./lib/stores/index.ts",
       });
@@ -147,7 +147,7 @@ describe("package.json exports", () => {
   it("checks the ./analytics subpath, events and analytics (PR-CP1)", () => {
     for (const key of ["./analytics", "./lib/analytics"]) {
       expect(manifest.exports[key]).toEqual({
-        "@kingsleyweb/source": "./lib/analytics/index.ts",
+        "@bunnery/source": "./lib/analytics/index.ts",
         types: "./dts/analytics/index.d.ts",
         default: "./lib/analytics/index.ts",
       });
@@ -157,7 +157,7 @@ describe("package.json exports", () => {
   it("checks the ./sealing subpath, the store's field sealing over bun-cache (PR-D3)", () => {
     for (const key of ["./sealing", "./lib/sealing"]) {
       expect(manifest.exports[key]).toEqual({
-        "@kingsleyweb/source": "./lib/sealing/index.ts",
+        "@bunnery/source": "./lib/sealing/index.ts",
         types: "./dts/sealing/index.d.ts",
         default: "./lib/sealing/index.ts",
       });
@@ -167,7 +167,7 @@ describe("package.json exports", () => {
   it("gives the challenges their own subpath, ./challenge (PR-S9)", () => {
     for (const key of ["./challenge", "./lib/challenge"]) {
       expect(manifest.exports[key]).toEqual({
-        "@kingsleyweb/source": "./lib/challenge/index.ts",
+        "@bunnery/source": "./lib/challenge/index.ts",
         types: "./dts/challenge/index.d.ts",
         default: "./lib/challenge/index.ts",
       });
@@ -177,7 +177,7 @@ describe("package.json exports", () => {
   it("gives IP intelligence its own subpath, ./intel (PR-S10)", () => {
     for (const key of ["./intel", "./lib/intel"]) {
       expect(manifest.exports[key]).toEqual({
-        "@kingsleyweb/source": "./lib/intel/index.ts",
+        "@bunnery/source": "./lib/intel/index.ts",
         types: "./dts/intel/index.d.ts",
         default: "./lib/intel/index.ts",
       });
@@ -188,7 +188,7 @@ describe("package.json exports", () => {
     for (const area of ["store", "testing"]) {
       for (const key of [`./${area}`, `./lib/${area}`]) {
         expect(manifest.exports[key]).toEqual({
-          "@kingsleyweb/source": `./lib/${area}/index.ts`,
+          "@bunnery/source": `./lib/${area}/index.ts`,
           types: `./dts/${area}/index.d.ts`,
           default: `./lib/${area}/index.ts`,
         });
@@ -200,7 +200,7 @@ describe("package.json exports", () => {
     for (const area of ["control", "control/contract", "bundle"]) {
       for (const key of [`./${area}`, `./lib/${area}`]) {
         expect(manifest.exports[key]).toEqual({
-          "@kingsleyweb/source": `./lib/${area}/index.ts`,
+          "@bunnery/source": `./lib/${area}/index.ts`,
           types: `./dts/${area}/index.d.ts`,
           default: `./lib/${area}/index.ts`,
         });
@@ -211,7 +211,7 @@ describe("package.json exports", () => {
   it("gives the agent ./agent (PR-CP4)", () => {
     for (const key of ["./agent", "./lib/agent"]) {
       expect(manifest.exports[key]).toEqual({
-        "@kingsleyweb/source": "./lib/agent/index.ts",
+        "@bunnery/source": "./lib/agent/index.ts",
         types: "./dts/agent/index.d.ts",
         default: "./lib/agent/index.ts",
       });
@@ -227,8 +227,8 @@ describe("package.json exports", () => {
       expect(
         spellings.has(
           key === "."
-            ? "@kingsleyweb/bun-security"
-            : `@kingsleyweb/bun-security${key.slice(1)}`,
+            ? "@bunnery/security"
+            : `@bunnery/security${key.slice(1)}`,
         ),
       ).toBe(true);
     }
@@ -260,8 +260,8 @@ describe("this package's dependencies", () => {
   // undeclared package, so both are runtime dependencies.
   it("declares bun-common and bun-sql as runtime dependencies on workspace:^, and nothing else", () => {
     expect(manifest.dependencies).toEqual({
-      "@kingsleyweb/bun-common": "workspace:^",
-      "@kingsleyweb/bun-sql": "workspace:^",
+      "@bunnery/common": "workspace:^",
+      "@bunnery/sql": "workspace:^",
     });
   });
 
@@ -272,16 +272,12 @@ describe("this package's dependencies", () => {
         .map(([name]) => name),
     );
     expect(optional).toEqual(
-      new Set(["@kingsleyweb/bun-cache", "@types/bun", "typescript"]),
+      new Set(["@bunnery/cache", "@types/bun", "typescript"]),
     );
-    expect(manifest.peerDependencies["@kingsleyweb/bun-cache"]).toBe(
-      "workspace:^",
-    );
+    expect(manifest.peerDependencies["@bunnery/cache"]).toBe("workspace:^");
     for (const entry of checkConfig.entries ?? []) {
       expect(entry.peers ?? []).toEqual(
-        /\/(?:stores|sealing)$/.test(entry.spelling)
-          ? ["@kingsleyweb/bun-cache"]
-          : [],
+        /\/(?:stores|sealing)$/.test(entry.spelling) ? ["@bunnery/cache"] : [],
       );
     }
   });

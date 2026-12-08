@@ -5,7 +5,7 @@
  * over, which bun-common's route stage finds at `req.request`. `./serve`'s
  * `withSecurity` records it too, for the time its handler runs.
  */
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@bunnery/common";
 import { wasCounted } from "../engine/countedDecisions";
 import type { Decision } from "../engine/decision";
 import type { RequestFacts } from "../engine/facts";

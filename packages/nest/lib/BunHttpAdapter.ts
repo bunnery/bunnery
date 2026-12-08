@@ -32,7 +32,7 @@ import type {
   UnmountedRouter,
   ValidatorMiddleware,
   ViewEngine,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import type { NestApplicationOptions } from "@nestjs/common";
 // A deep path names a file, with its `.js` extension: Nest 11's `@nestjs/*`
 // have no `exports` map (the path is resolved as a file), Nest 12's serve it
@@ -87,7 +87,7 @@ import {
   validateCloseDrainTimeout,
   validateParseBodyOption,
   waitUntil,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import {
   BadRequestException,
   HttpException,
@@ -1680,7 +1680,7 @@ export class BunHttpAdapter<
    * so a refused request costs no parsing. bun-common's adapter's
    * `addBeforeReadHook`, with the same contract (see
    * {@link BunBeforeReadHook}); the early stage of
-   * `@kingsleyweb/bun-nest/security`. WebSocket upgrade requests and
+   * `@bunnery/nest/security`. WebSocket upgrade requests and
    * socket-free {@link fetch} calls pass it too.
    *
    * Hooks run in registration order; the first to answer ends the request.

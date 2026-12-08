@@ -41,20 +41,16 @@
  *   entry that is `undefined`, a hole in the array.
  * - **`summon: null` builds nothing**, like leaving the option out.
  */
-import type {
-  SummonOption,
-  SummonRequest,
-  SummonStatus,
-} from "@kingsleyweb/bun-jobs";
+import type { SummonOption, SummonRequest, SummonStatus } from "@bunnery/jobs";
 import type { Subprocess } from "bun";
 import process from "node:process";
-import { createTestLogger } from "@kingsleyweb/bun-common";
+import { createTestLogger } from "@bunnery/common";
 import {
   BunJobs,
   ConfigError,
   createDriver,
   defineSummoner,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import { crossProcessDriver, exampleNamespace } from "../shared/backend";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";

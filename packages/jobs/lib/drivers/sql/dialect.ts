@@ -7,7 +7,7 @@
  * to say honestly which engines are supported and how.
  *
  * Every answer but the claim is bun-sql's
- * (`@kingsleyweb/bun-sql/dialect`):
+ * (`@bunnery/sql/dialect`):
  * bun-jobs' {@link SqlDialect} is bun-sql's plus the job queue's claim
  * members, under the same name, and each engine here is bun-sql's dialect with
  * those members added. bun-sql's dialects are made through bun-jobs' error
@@ -18,16 +18,13 @@ import type {
   KeysetCursor,
   SqlDialect as SharedSqlDialect,
   SqlAdapter,
-} from "@kingsleyweb/bun-sql/dialect";
-import {
-  isTransientLockError,
-  withLockRetry,
-} from "@kingsleyweb/bun-sql/connection";
+} from "@bunnery/sql/dialect";
+import { isTransientLockError, withLockRetry } from "@bunnery/sql/connection";
 import {
   declaredCollation,
   detectAdapter as detectSharedAdapter,
   dialectFor as sharedDialectFor,
-} from "@kingsleyweb/bun-sql/dialect";
+} from "@bunnery/sql/dialect";
 import { ConfigError } from "../../shared/errors";
 import { JOBS_SQL } from "./seam";
 

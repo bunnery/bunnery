@@ -3,7 +3,7 @@
  * usually does: `bun-client generate --module` must still exit once it has
  * written the file (#1044). Its router is the export; `listen()` runs at load.
  */
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 
 export const app = new BunHttpAdapter();
 app.get("/hello", (_req, res) => {

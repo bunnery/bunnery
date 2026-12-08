@@ -2,7 +2,7 @@ import {
   BunQueue, // holds the jobs
   BunQueueWorker, // runs them
   createDriver, // makes a store from settings
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 
 const driver = createDriver({
   type: "sql",

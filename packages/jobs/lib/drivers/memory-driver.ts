@@ -1,4 +1,4 @@
-import type { SerializedError } from "@kingsleyweb/bun-common";
+import type { SerializedError } from "@bunnery/common";
 import type {
   AddedRange,
   ChildOutcome,
@@ -65,7 +65,7 @@ import type {
 } from "./metrics";
 import type { RunHistoryPage, RunHistoryQuery } from "./runHistory";
 import type { StoredRunLogLine } from "./runLogs";
-import { jsonClone } from "@kingsleyweb/bun-common";
+import { jsonClone } from "@bunnery/common";
 import { SECOND_BUCKET_MS } from "../api/contract/constants";
 import {
   assertRewriteRequest,

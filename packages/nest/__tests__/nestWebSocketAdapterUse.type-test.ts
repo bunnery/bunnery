@@ -10,7 +10,7 @@
  * nothing. It now returns the `BunRouter`. Checked by `bun check`, not `bun test`;
  * runtime coverage is in `httpAdapter.test.ts` and the `*.nest.test.ts` suites.
  */
-import type { BunRouter } from "@kingsleyweb/bun-common";
+import type { BunRouter } from "@bunnery/common";
 import type { INestApplication } from "@nestjs/common";
 import { Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";

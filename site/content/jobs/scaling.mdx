@@ -19,13 +19,13 @@ You do not need this on day one. One worker with a little `concurrency` handles 
 To decide whether you need more workers, ask the queue. In a folder with bun-jobs installed:
 
 ```sh title="Terminal"
-bun add @kingsleyweb/bun-jobs
+bun add @bunnery/jobs
 ```
 
 Create `demand.ts`:
 
 ```ts title="demand.ts" from="examples/docs/jobs/scaling/demand.ts"
-import { BunQueue } from "@kingsleyweb/bun-jobs";
+import { BunQueue } from "@bunnery/jobs";
 
 const emails = new BunQueue("emails", {
   namespace: "my-app",
@@ -66,7 +66,7 @@ Five jobs and no workers: this queue needs a worker.
 More workers means more calls to whatever the jobs talk to. A mail provider might allow 100 messages a minute, however many workers you run. A **limit** stored on the queue is kept by every worker in every program. Create `limits.ts`:
 
 ```ts title="limits.ts" from="examples/docs/jobs/scaling/limits.ts"
-import { BunQueue } from "@kingsleyweb/bun-jobs";
+import { BunQueue } from "@bunnery/jobs";
 
 const emails = new BunQueue("emails", {
   namespace: "my-app",

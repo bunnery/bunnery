@@ -9,8 +9,8 @@ import type {
   BunResponse,
   NextFunction,
   RouterHandler,
-} from "@kingsleyweb/bun-common";
-import { ConfigError } from "@kingsleyweb/bun-common/lib/errors";
+} from "@bunnery/common";
+import { ConfigError } from "@bunnery/common/lib/errors";
 import { assertAuthInstance } from "./options";
 import type {
   AuthInstance,

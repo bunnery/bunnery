@@ -32,7 +32,7 @@ export interface FixtureOptions {
   basePath?: string;
 }
 
-/** What this file uses of `@kingsleyweb/bun-jobs`. */
+/** What this file uses of `@bunnery/jobs`. */
 interface JobsModule {
   /** The context. */
   BunJobs: new (options: { namespace: string; driver: unknown }) => {
@@ -48,7 +48,7 @@ interface JobsModule {
   };
 }
 
-/** What this file uses of `@kingsleyweb/bun-common`. */
+/** What this file uses of `@bunnery/common`. */
 interface CommonModule {
   /** A logger that drops everything. */
   noopLogger: unknown;
@@ -65,10 +65,10 @@ const cache = new Map<string, Promise<SpecDocument>>();
 /** Generates one document. */
 async function generate(options: FixtureOptions): Promise<SpecDocument> {
   const { BunJobs, MemoryDriver, createJobsApi } = await load<JobsModule>(
-    ["@kingsleyweb", "bun-jobs"].join("/"),
+    ["@bunnery", "bun-jobs"].join("/"),
   );
   const { noopLogger } = await load<CommonModule>(
-    ["@kingsleyweb", "bun-common"].join("/"),
+    ["@bunnery", "bun-common"].join("/"),
   );
   const jobs = new BunJobs({ namespace: "shop", driver: new MemoryDriver() });
   try {

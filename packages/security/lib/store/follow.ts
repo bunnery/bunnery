@@ -15,9 +15,9 @@
  * renamed over it, mode `0600`), and read first at start, so a restart
  * during a store outage enforces what was enforced before it.
  */
-import type { Logger } from "@kingsleyweb/bun-common";
+import type { Logger } from "@bunnery/common";
 import type { PolicyHead, SecurityStoreDriver } from "./types";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import { randomBytes } from "node:crypto";
 import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";

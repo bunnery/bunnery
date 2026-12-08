@@ -16,8 +16,8 @@ import type {
   NextFunction,
   RouterMiddlewareHandler,
   TrustProxyOption,
-} from "@kingsleyweb/bun-common";
-import { createLogger, resolveLogger } from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
+import { createLogger, resolveLogger } from "@bunnery/common";
 import { refuses } from "../engine/actions";
 import type { Decision } from "../engine/decision";
 import { requestFacts } from "../engine/facts";

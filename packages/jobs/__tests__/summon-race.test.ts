@@ -1,7 +1,7 @@
 import type { JobsDriver, QueueRef } from "../lib/index";
 import type { SpawnedProcess } from "./helpers/spawnBun";
 import { join } from "node:path";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import {
   afterAll,
   afterEach,

@@ -32,9 +32,9 @@ import type {
   BunResponse,
   LoggerLike,
   NextFunction,
-} from "@kingsleyweb/bun-common";
-import { BunRouter } from "@kingsleyweb/bun-common";
-import { ConfigError } from "@kingsleyweb/bun-common/lib/errors";
+} from "@bunnery/common";
+import { BunRouter } from "@bunnery/common";
+import { ConfigError } from "@bunnery/common/lib/errors";
 import {
   assertAuthInstance,
   instanceBasePath,

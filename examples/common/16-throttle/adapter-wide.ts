@@ -17,12 +17,8 @@
  * `fetch()` has no `req.ip`, so the default key would be `"unknown"` for all.
  * The last step serves over a real socket, where the default key is the address.
  */
-import type { BunRequest } from "@kingsleyweb/bun-common";
-import {
-  BunHttpAdapter,
-  BunRouter,
-  getThrottleResults,
-} from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter, BunRouter, getThrottleResults } from "@bunnery/common";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 

@@ -25,11 +25,7 @@
  * Every request is a `FormData` body through `router.fetch()`. Storage here is
  * memory; `storage.ts` covers disk and custom storage.
  */
-import type {
-  JsonValue,
-  RouterHandler,
-  StorageFile,
-} from "@kingsleyweb/bun-common";
+import type { JsonValue, RouterHandler, StorageFile } from "@bunnery/common";
 import {
   BunRouter,
   handleMultipartAnyFiles,
@@ -39,7 +35,7 @@ import {
   handleNoFiles,
   transformUploadOptions,
   uploadFieldsToMap,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { show, step, title } from "../shared/console";
 
 title("Multipart uploads");

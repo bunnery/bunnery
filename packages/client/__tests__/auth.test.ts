@@ -6,7 +6,7 @@
  * The server is a real bun-common router behind `router.fetch()`, accepting
  * only the current token.
  */
-import { BunRouter } from "@kingsleyweb/bun-common";
+import { BunRouter } from "@bunnery/common";
 import { describe, expect, it } from "bun:test";
 import { createClient } from "../lib/index";
 

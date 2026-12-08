@@ -11,7 +11,7 @@
  */
 import type { Decision, SubjectKeys } from "../engine/decision";
 import type { CounterRow } from "../store/types";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import { resolveCounters } from "../store/analytics";
 import { scrubRule } from "./scrub";
 import { SpaceSaving } from "./spaceSaving";

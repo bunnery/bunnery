@@ -1,6 +1,6 @@
 import process from "node:process";
 import { isMainThread } from "node:worker_threads";
-import { defineHandler } from "@kingsleyweb/bun-jobs";
+import { defineHandler } from "@bunnery/jobs";
 
 /** Arguments a trigger may pass (the API's trigger dialog sends `args` when allowed). */
 export interface WorkArgs {

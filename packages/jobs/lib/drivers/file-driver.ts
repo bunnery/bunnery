@@ -1,4 +1,4 @@
-import type { SerializedError } from "@kingsleyweb/bun-common";
+import type { SerializedError } from "@bunnery/common";
 import type { PendingRewritePlan } from "../queue/jobDefaults";
 import type { AttributionFilter } from "./attribution";
 import type {
@@ -90,7 +90,7 @@ import {
 import { hostname } from "node:os";
 import { basename, join } from "node:path";
 import process from "node:process";
-import { jsonClone, sleep } from "@kingsleyweb/bun-common";
+import { jsonClone, sleep } from "@bunnery/common";
 import { MINUTE_BUCKET_MS } from "../api/contract/constants";
 import {
   assertRewriteRequest,

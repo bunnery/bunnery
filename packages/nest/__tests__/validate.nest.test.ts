@@ -21,8 +21,8 @@ import type {
   MiddlewareConsumer,
   PipeTransform,
 } from "@nestjs/common";
-import type { StandardSchemaV1 } from "@kingsleyweb/bun-common";
-import { requestParsing, signCookie } from "@kingsleyweb/bun-common";
+import type { StandardSchemaV1 } from "@bunnery/common";
+import { requestParsing, signCookie } from "@bunnery/common";
 import {
   Body,
   Controller,

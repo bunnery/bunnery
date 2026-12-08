@@ -6,7 +6,7 @@
  * and `loadMongoClient`.
  */
 import { describe, expect, it } from "bun:test";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import {
   createCollationGuard,
   createSchema,

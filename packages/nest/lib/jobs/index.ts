@@ -1,15 +1,15 @@
 /**
- * `@kingsleyweb/bun-nest/jobs` — bun-jobs in NestJS: the context and its
+ * `@bunnery/nest/jobs` — bun-jobs in NestJS: the context and its
  * queues as a module (`BunJobsModule`, `@InjectQueue`, `@QueueToken`), methods
  * as workers (`@Processor`, `@Process`, `@DefineJob`), and the management API
  * as another module (`BunJobsApiModule`).
  *
- * This subpath, and only this subpath, depends on `@kingsleyweb/bun-jobs`
+ * This subpath, and only this subpath, depends on `@bunnery/jobs`
  * (an optional peer). The package barrel never reaches it, so a Nest app
  * without bun-jobs neither compiles nor loads a line of it.
  *
  * ```ts
- * import { BunJobsApiModule } from "@kingsleyweb/bun-nest/jobs";
+ * import { BunJobsApiModule } from "@bunnery/nest/jobs";
  *
  * @Module({
  *   imports: [
@@ -148,7 +148,7 @@ export {
 
 /**
  * The bun-jobs types this module's surface is written in, re-exported so a
- * consumer can name them without reaching for `@kingsleyweb/bun-jobs` itself
+ * consumer can name them without reaching for `@bunnery/jobs` itself
  * — and so TypeScript's declaration emit never raises TS2742 for a type it
  * cannot name.
  */
@@ -176,4 +176,4 @@ export type {
   SummonController,
   SummonedExit,
   SummonPolicy,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";

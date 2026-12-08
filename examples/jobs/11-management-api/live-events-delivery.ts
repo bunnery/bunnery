@@ -38,17 +38,17 @@
  *   `GET /workers`. That listing shows a worker on a just-created queue at
  *   once, whatever the queue cache (`limits.queueCacheMs`) holds.
  */
-import type { WorkerEventPayloads } from "@kingsleyweb/bun-jobs";
+import type { WorkerEventPayloads } from "@bunnery/jobs";
 import type { Frame } from "./helpers/jobs-socket";
 import process from "node:process";
-import { BunHttpAdapter, BunRouter, noopLogger } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, BunRouter, noopLogger } from "@bunnery/common";
 import {
   BunJobs,
   BunQueue,
   BunRunner,
   createDriver,
   createJobsApi,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import {
   crossProcessDriver,
   exampleDriver,

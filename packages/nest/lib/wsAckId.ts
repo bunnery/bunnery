@@ -11,7 +11,7 @@
  */
 
 /** Marks an ack callback with its packet's id. Registered, so two copies of this package agree. */
-export const ACK_ID = Symbol.for("@kingsleyweb/bun-nest/ws-ack-id");
+export const ACK_ID = Symbol.for("@bunnery/nest/ws-ack-id");
 
 /** The ack id in force while an exception filter runs, if the event had one. */
 let ambient: string | number | undefined;

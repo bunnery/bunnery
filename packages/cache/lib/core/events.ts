@@ -3,7 +3,7 @@
  * and isolated: a throwing listener is logged and never breaks the operation
  * that emitted.
  */
-import type { Logger } from "@kingsleyweb/bun-common";
+import type { Logger } from "@bunnery/common";
 import type { CacheEvent, CacheEventMap } from "./types";
 
 /** The emitter one cache (and its namespace views) shares. */

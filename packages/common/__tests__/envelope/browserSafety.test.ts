@@ -1,5 +1,5 @@
 /**
- * The browser-safe subpath `@kingsleyweb/bun-common/envelope` (PR-P4): an
+ * The browser-safe subpath `@bunnery/common/envelope` (PR-P4): an
  * executor in a V8 isolate signs with it, so its bundle for the browser
  * holds its own modules and bun-common's dependency-free errors, and no
  * server code; and it signs and verifies there on WebCrypto alone. The

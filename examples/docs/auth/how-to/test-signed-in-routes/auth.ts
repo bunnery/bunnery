@@ -1,5 +1,5 @@
 import type { BetterAuthOptions } from "better-auth";
-import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
 import { betterAuth } from "better-auth";
 
 // better-auth, on whichever database it is given.

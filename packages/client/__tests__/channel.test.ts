@@ -15,14 +15,14 @@
  * generated schemas; BYO schemas; the URL.
  */
 import type { ServerWebSocket } from "bun";
-import type { BunHttpAdapter as Adapter } from "@kingsleyweb/bun-common";
+import type { BunHttpAdapter as Adapter } from "@bunnery/common";
 import { afterEach, describe, expect, it } from "bun:test";
 import {
   BunHttpAdapter,
   channelContract,
   createTestLogger,
   defineChannel,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { z } from "zod";
 import type { ChannelDescriptor } from "../lib/channel";
 import {

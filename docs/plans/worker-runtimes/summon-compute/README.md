@@ -1,6 +1,6 @@
 # Summon-compute: starting a worker when a queue needs one
 
-Implementation plan for **summon-compute** in `@kingsleyweb/bun-jobs`. When a
+Implementation plan for **summon-compute** in `@bunnery/jobs`. When a
 queue has work and no live worker, something starts compute (an ECS task, a
 Fly Machine, a Cloud Run job, a process on a host reached over SSH). That
 compute runs an ordinary `BunQueueWorker` against the normal driver, drains the
@@ -521,8 +521,8 @@ refuse-only guard [D].
 
 ```ts
 // check.ts: run by EventBridge Scheduler → Lambda, Cloud Scheduler → Cloud Run job, cron, …
-import { SummonController } from "@kingsleyweb/bun-jobs";
-import { ecsRunTask } from "@kingsleyweb/bun-jobs/providers/aws";
+import { SummonController } from "@bunnery/jobs";
+import { ecsRunTask } from "@bunnery/jobs/providers/aws";
 
 const controller = new SummonController({
   driver, namespace: "shop", queue: "emails",
@@ -1958,7 +1958,7 @@ The recipe:
 
 ```ts
 // worker.ts: the one file every summoned platform runs
-import { BunJobs, runSummoned, summonedFromArgs } from "@kingsleyweb/bun-jobs";
+import { BunJobs, runSummoned, summonedFromArgs } from "@bunnery/jobs";
 import { handlers } from "./jobs";
 
 const summon = summonedFromArgs();   // --bun-jobs-summon-*= on the command line
@@ -3948,13 +3948,13 @@ directories with an index are `lib/summon/` here, and `lib/provider/`,
 ```jsonc
 {
   "exports": {
-    ".": { "@kingsleyweb/source": "./lib/index.ts", "types": "./dts/index.d.ts", "default": "./lib/index.ts" },
+    ".": { "@bunnery/source": "./lib/index.ts", "types": "./dts/index.d.ts", "default": "./lib/index.ts" },
     "./api/contract": { "...": "unchanged" },
 
     // New: the core (also re-exported from the root). A directory with an index,
     // so it takes both a short key and its `./lib/…` key.
     "./summon": {
-      "@kingsleyweb/source": "./lib/summon/index.ts",
+      "@bunnery/source": "./lib/summon/index.ts",
       "types": "./dts/summon/index.d.ts",
       "default": "./lib/summon/index.ts"
     },
@@ -3964,7 +3964,7 @@ directories with an index are `lib/summon/` here, and `lib/provider/`,
     "./provider/testing": { "...": "same shape → ./lib/provider/testing/index.ts" },
 
     "./providers/aws": {
-      "@kingsleyweb/source": "./lib/providers/aws.ts",
+      "@bunnery/source": "./lib/providers/aws.ts",
       "types": "./dts/providers/aws.d.ts",
       "default": "./lib/providers/aws.ts"
     },
@@ -3981,7 +3981,7 @@ directories with an index are `lib/summon/` here, and `lib/provider/`,
     "./lib/queue": { "...": "unchanged" },
     "./lib/runner": { "...": "unchanged" },
     "./lib/summon": {
-      "@kingsleyweb/source": "./lib/summon/index.ts",
+      "@bunnery/source": "./lib/summon/index.ts",
       "types": "./dts/summon/index.d.ts",
       "default": "./lib/summon/index.ts"
     },
@@ -3996,7 +3996,7 @@ directories with an index are `lib/summon/` here, and `lib/provider/`,
 }
 ```
 
-Every entry uses the order `@kingsleyweb/source`, `types`, `default`, and no
+Every entry uses the order `@bunnery/source`, `types`, `default`, and no
 entry is a fallback array (`CLAUDE.md`). `lib/summon/**`, `lib/provider/**`
 and `lib/providers/**` sit under `rootDir: lib`, so
 `scripts/build-declarations.ts` covers them unchanged, including its "every
@@ -4008,15 +4008,15 @@ true`**: they read `process.env` and run under Bun. None lists `"peers"`. The
 packed tarball, are in plugins §11.1:
 
 ```jsonc
-{ "spelling": "@kingsleyweb/bun-jobs/summon",
+{ "spelling": "@bunnery/jobs/summon",
   "values": ["SummonController", "defineSummoner", "runSummoned", "summonedFromArgs", "SUMMON_ARGS"],
   "types": ["SummonPolicy", "Summoner", "SummonRequest", "SummonResult", "QueueDemand", "RunSummonedOptions", "SummonedExit"] },
-{ "spelling": "@kingsleyweb/bun-jobs/providers/aws",    "values": ["ecsRunTask", "lambdaInvoke"] },
-{ "spelling": "@kingsleyweb/bun-jobs/providers/google", "values": ["cloudRunJob", "cloudRunWorkerPool"] },
-{ "spelling": "@kingsleyweb/bun-jobs/providers/azure",  "values": ["acaJob"] },
-{ "spelling": "@kingsleyweb/bun-jobs/providers/fly",    "values": ["flyMachines"] },
-{ "spelling": "@kingsleyweb/bun-jobs/providers/render", "values": ["renderJob"] },
-{ "spelling": "@kingsleyweb/bun-jobs/providers/ssh",    "values": ["sshSystemdRun"] }
+{ "spelling": "@bunnery/jobs/providers/aws",    "values": ["ecsRunTask", "lambdaInvoke"] },
+{ "spelling": "@bunnery/jobs/providers/google", "values": ["cloudRunJob", "cloudRunWorkerPool"] },
+{ "spelling": "@bunnery/jobs/providers/azure",  "values": ["acaJob"] },
+{ "spelling": "@bunnery/jobs/providers/fly",    "values": ["flyMachines"] },
+{ "spelling": "@bunnery/jobs/providers/render", "values": ["renderJob"] },
+{ "spelling": "@bunnery/jobs/providers/ssh",    "values": ["sshSystemdRun"] }
 ```
 
 `signAwsRequest`, `getGoogleToken` and `getAzureToken` moved to the
@@ -5281,7 +5281,7 @@ read** [S].
 | P9 | A packaging row: `exports`, `consumer-check.json` and the packaging test for every entry (1.5p row 4) | The packaging test demands a `./lib/<dir>` key for every `lib/` directory with an `index.ts` (`__tests__/packaging.test.ts:46-57`), and the build refuses an `exports` target that does not exist | Packaging **cannot be its own PR**: each PR that adds an entry adds its keys and rows. `./providers/*` cannot be wired before a provider file exists, so it moves to 1.5c (whose 0.5 d row already has it). `./provider/auth` has nothing to export until the SigV4 signer (Q-p2) |
 | P10 | The first-party import test scans `lib/providers/` (plugins §5) | No `lib/providers/` until 1.5c | It lands in PR-p1 anyway; its negative control is what makes it mean something until then. *As built (2026-10-11): `lib/providers/` exists since `localCompute` (#268, `local.ts` and `local/`), before 1.5c, and the test covers it (`first-party-imports.test.ts:150`); it is exported from `./provider`, not a `./providers/*` key (§8.4, Q44)* |
 | P11 | The template's config uses "bun-jobs' `toStandardSchema`" (plugins §11.3) | bun-jobs exports neither `toStandardSchema` nor `StandardSchemaV1`; bun-common does (`bun-common/lib/index.ts:329`, `:340`) | `./provider` re-exports both (Q-p10) |
-| P12 | The template's `tsconfig` has no `customConditions` (plugins §11.3) | In-repo projects resolve `@kingsleyweb/*` through the source condition, so `scripts/typecheck.ts` passes with `dts/` absent (`CLAUDE.md`) | The template ships a consumer `tsconfig`; the repo checks it through a second config with the condition, and `scripts/check-types.ts` is the consumer view [I] |
+| P12 | The template's `tsconfig` has no `customConditions` (plugins §11.3) | In-repo projects resolve `@bunnery/*` through the source condition, so `scripts/typecheck.ts` passes with `dts/` absent (`CLAUDE.md`) | The template ships a consumer `tsconfig`; the repo checks it through a second config with the condition, and `scripts/check-types.ts` is the consumer view [I] |
 | P13 | `consumer-check.json`'s `./provider` snippet declares `passes: "env"`, and the entry lists execute types (plugins §11.1) | `"env"` was withdrawn on 2026-09-26 (§5.5); no execute facet exists | The snippet uses `"argv"`; the execute types and `runExecuteConformance` wait for Phase 2 |
 | P14 | The summon gate covers "all three `passes` values" (plugins §10.4; 1.5s) | Two remain: `"argv"` and `"none"` | 1.5s checks two |
 | P15 | Docs ship from `packages/jobs/docs/providers/` (plugins §15.1) | No `docs/` in the package; `files` is `["dts", "lib"]` | PR-p5 adds both |

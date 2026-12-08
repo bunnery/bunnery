@@ -5,8 +5,8 @@ import type {
   RemoteExecutorStore,
   RemoteJob,
   RemoteJobHandler,
-} from "@kingsleyweb/bun-jobs/remote";
-import { createRemoteExecutor } from "@kingsleyweb/bun-jobs/remote";
+} from "@bunnery/jobs/remote";
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
 
 /**
  * Compile-time checks for the executor's public surface, run by the tests

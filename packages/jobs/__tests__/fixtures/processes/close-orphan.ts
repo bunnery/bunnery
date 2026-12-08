@@ -1,7 +1,7 @@
 import type { WorkerTargetFactory } from "../../../lib/index";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { BunQueue, BunQueueWorker, MemoryDriver } from "../../../lib/index";
 import { FileTargetExecutor } from "../../../lib/queue/workerTarget";
 

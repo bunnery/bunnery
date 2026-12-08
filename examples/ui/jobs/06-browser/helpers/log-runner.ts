@@ -8,7 +8,7 @@
  * example installs ({@link LOG_RUNNER_GATES}); a run naming a gate that is
  * not there fails instead of hanging.
  */
-import { defineHandler } from "@kingsleyweb/bun-jobs";
+import { defineHandler } from "@bunnery/jobs";
 
 /** Where the example keeps its gates: promises by name. */
 export const LOG_RUNNER_GATES = Symbol.for(

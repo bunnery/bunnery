@@ -18,14 +18,10 @@
  *   they end with the string's UTF-8, under a cache whose `codec` is `json`.
  */
 import { Buffer } from "node:buffer";
-import {
-  createCache,
-  fromSimpleDriver,
-  memoryDriver,
-} from "@kingsleyweb/bun-cache";
-import type { StoredEntry } from "@kingsleyweb/bun-cache";
-import { toKeyvStore } from "@kingsleyweb/bun-cache/keyv";
-import { fakeClock } from "@kingsleyweb/bun-cache/testing";
+import { createCache, fromSimpleDriver, memoryDriver } from "@bunnery/cache";
+import type { StoredEntry } from "@bunnery/cache";
+import { toKeyvStore } from "@bunnery/cache/keyv";
+import { fakeClock } from "@bunnery/cache/testing";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 

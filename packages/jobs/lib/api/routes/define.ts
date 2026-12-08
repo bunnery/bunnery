@@ -7,7 +7,7 @@ import type {
   RouterHandler,
   ValidationIssue,
   ValidationSchemas,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import type { AuthorizeTarget } from "../auth";
 import type {
   JobsApiAction,
@@ -23,7 +23,7 @@ import {
   ResponseValidationError,
   validate,
   validateStandard,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { ConfigError } from "../../shared/errors";
 import {
   authorizeHandler,

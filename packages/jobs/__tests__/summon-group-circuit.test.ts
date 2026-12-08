@@ -9,7 +9,7 @@ import type {
 } from "../lib/index";
 import type { SummonGroupEntry } from "../lib/summon/group";
 import { join } from "node:path";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { afterAll, afterEach, describe, expect, it } from "bun:test";
 import {
   BunQueue,

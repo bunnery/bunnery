@@ -7,7 +7,7 @@
  * change over a WebSocket channel.
  *
  * ```ts
- * import { devTypes } from "@kingsleyweb/bun-common/lib/docs";
+ * import { devTypes } from "@bunnery/common/lib/docs";
  *
  * app.use(devTypes(app, {
  *   enabled: process.env.NODE_ENV !== "production",
@@ -415,7 +415,7 @@ interface Instance {
   fail: (message: string, error: unknown) => void;
 }
 
-const REGISTRY_KEY = Symbol.for("@kingsleyweb/bun-common/devTypes");
+const REGISTRY_KEY = Symbol.for("@bunnery/common/devTypes");
 
 /** The registry on `globalThis`, created on first use. */
 function registry(): Registry {

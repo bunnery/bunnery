@@ -30,18 +30,14 @@ import type {
   ConnectionInput,
   SchemaSyncOptions,
   SqlConnectionOptions,
-} from "@kingsleyweb/bun-sql";
+} from "@bunnery/sql";
 import type {
   SecurityStoreCapabilities,
   SecurityStoreDriver,
   StoreCodec,
 } from "./types";
-import { ConfigError } from "@kingsleyweb/bun-common";
-import {
-  dialectFor,
-  openSqlClient,
-  sqlClientOptions,
-} from "@kingsleyweb/bun-sql";
+import { ConfigError } from "@bunnery/common";
+import { dialectFor, openSqlClient, sqlClientOptions } from "@bunnery/sql";
 import type { SqlSecurityStoreInit } from "./sql";
 import { DEFAULT_STORE_PREFIX, sqlSecurityStore, storeTables } from "./sql";
 

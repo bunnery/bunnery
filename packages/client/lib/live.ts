@@ -83,7 +83,7 @@ const OPEN_DEADLINE_MS = 3_000;
 const MAX_TAGS = 256;
 
 /** The symbol the client keeps its configuration under (`client.ts`). */
-const CONFIG = Symbol.for("@kingsleyweb/bun-client");
+const CONFIG = Symbol.for("@bunnery/client");
 
 /** What `live()` takes of the client. */
 export interface LiveApi {

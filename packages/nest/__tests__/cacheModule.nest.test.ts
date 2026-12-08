@@ -1,5 +1,5 @@
 /**
- * `@kingsleyweb/bun-nest/cache`: `BunCacheModule` (plan §10.1) — the
+ * `@bunnery/nest/cache`: `BunCacheModule` (plan §10.1) — the
  * default and named caches, `forRootAsync` with injection, `isGlobal`, the
  * ownership rule on shutdown, and the misconfigurations it refuses.
  *
@@ -9,14 +9,14 @@
  * parameter decorators are applied by call — Bun reads decorator options from
  * the working directory's tsconfig (oven-sh/bun#28605).
  */
-import type { Cache, CacheDriver } from "@kingsleyweb/bun-cache";
+import type { Cache, CacheDriver } from "@bunnery/cache";
 import type {
   BeforeApplicationShutdown,
   INestApplicationContext,
   OnModuleDestroy,
 } from "@nestjs/common";
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
-import { fakeClock } from "@kingsleyweb/bun-cache/testing";
+import { createCache, memoryDriver } from "@bunnery/cache";
+import { fakeClock } from "@bunnery/cache/testing";
 import { Inject, Injectable, Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { afterEach, describe, expect, it } from "bun:test";
@@ -386,9 +386,9 @@ describe("tokens", () => {
   it("are registered symbols, stable across calls and copies", () => {
     expect(getCacheToken("x")).toBe(getCacheToken("x"));
     expect(getCacheToken("x")).not.toBe(getCacheToken("y"));
-    expect(Symbol.keyFor(BUN_CACHE)).toBe("@kingsleyweb/bun-nest/cache");
+    expect(Symbol.keyFor(BUN_CACHE)).toBe("@bunnery/nest/cache");
     expect(Symbol.keyFor(getCacheToken("x"))).toBe(
-      "@kingsleyweb/bun-nest/cache:named:x",
+      "@bunnery/nest/cache:named:x",
     );
   });
 

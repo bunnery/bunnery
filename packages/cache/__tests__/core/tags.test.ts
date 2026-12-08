@@ -8,7 +8,7 @@
  * them with a clock instead of relying on wall-clock luck.
  */
 import { describe, expect, test } from "bun:test";
-import { createDeferred, sleep } from "@kingsleyweb/bun-common";
+import { createDeferred, sleep } from "@bunnery/common";
 import type { CacheDriver, StoredEntry } from "../../lib/index";
 import {
   createCache,

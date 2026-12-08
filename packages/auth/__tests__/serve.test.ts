@@ -3,7 +3,7 @@
  * answers under its base path, the app's `fetch` everything else, and the
  * client-address header is the socket peer.
  */
-import { createTestLogger } from "@kingsleyweb/bun-common";
+import { createTestLogger } from "@bunnery/common";
 import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { DEFAULT_CLIENT_IP_HEADER } from "../lib";
 import { withAuth } from "../lib/serve";

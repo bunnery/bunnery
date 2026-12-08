@@ -1,8 +1,8 @@
-import type { BunRequest, BunResponse } from "@kingsleyweb/bun-common";
+import type { BunRequest, BunResponse } from "@bunnery/common";
 import type { RemoteExecutor, RemoteJobHandler } from "../../lib/remote";
 import type { Transport } from "../helpers/remoteExecutor";
 import { createHash } from "node:crypto";
-import { BunHttpAdapter, BunRouter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, BunRouter } from "@bunnery/common";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import {
   createRemoteExecutor,
@@ -96,7 +96,7 @@ for (const [name, make] of Object.entries(TRANSPORTS)) {
         protocols: [1],
         authenticated: true,
         name: "test-executor",
-        sdk: "@kingsleyweb/bun-jobs/remote",
+        sdk: "@bunnery/jobs/remote",
         maxBatch: 5,
         maxDurationMs: 300_000,
         maxBodyBytes: 1_048_576,

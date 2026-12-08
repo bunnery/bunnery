@@ -2,7 +2,7 @@
  * `createAuthClient`: bun-client's `createClient` over a route map generated
  * from the app's own better-auth instance.
  *
- * Browser-safe: it loads `@kingsleyweb/bun-client` and nothing else at run
+ * Browser-safe: it loads `@bunnery/client` and nothing else at run
  * time, and nothing here runs at load. `__tests__/client/entry.test.ts`
  * walks the entry's import graph, and builds it for a browser.
  */
@@ -12,8 +12,8 @@ import type {
   ClientFlags,
   RouteEntry,
   RouteMap,
-} from "@kingsleyweb/bun-client";
-import { createClient } from "@kingsleyweb/bun-client";
+} from "@bunnery/client";
+import { createClient } from "@bunnery/client";
 
 /**
  * A route map `bun-client generate` wrote from a better-auth instance's
@@ -72,7 +72,7 @@ export type AuthClientOptions<
  * `auth`, sending the session cookie with every request.
  *
  * ```ts
- * import { createAuthClient } from "@kingsleyweb/bun-auth/client";
+ * import { createAuthClient } from "@bunnery/auth/client";
  * import { manifest, type Routes } from "./auth.gen";
  *
  * const authClient = createAuthClient<Routes>({ baseUrl: "/api/auth", manifest });

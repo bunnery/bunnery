@@ -5,7 +5,7 @@
  * with its negative control.
  */
 import { describe, expect, it } from "bun:test";
-import { memoryThrottleStore } from "@kingsleyweb/bun-common";
+import { memoryThrottleStore } from "@bunnery/common";
 import { createSecurity } from "../../lib/index";
 import { withSecurity } from "../../lib/serve/index";
 import {

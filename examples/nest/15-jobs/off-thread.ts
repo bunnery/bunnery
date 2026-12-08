@@ -30,7 +30,7 @@
  * The child's working directory must be one whose `tsconfig.json` enables
  * decorators (oven-sh/bun#28605), so the target sets `spawn.cwd`.
  */
-import type { BunQueue } from "@kingsleyweb/bun-jobs";
+import type { BunQueue } from "@bunnery/jobs";
 import type { INestApplicationContext } from "@nestjs/common";
 import { join } from "node:path";
 import process from "node:process";
@@ -39,7 +39,7 @@ import {
   getQueueToken,
   Process,
   Processor,
-} from "@kingsleyweb/bun-nest/jobs";
+} from "@bunnery/nest/jobs";
 import { Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";

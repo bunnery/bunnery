@@ -2,14 +2,14 @@
  * The posts API's contract, shared by the server (`../contract-sharing.ts`)
  * and the client (`./posts-client.ts`).
  *
- * It imports only the browser-safe entry, `@kingsleyweb/bun-common/contract`,
+ * It imports only the browser-safe entry, `@bunnery/common/contract`,
  * and zod, so a browser bundle can carry it: no Bun or Node API, no router.
  * The server builds its `validate()` middleware from these very schemas, so
  * the two ends check one declaration, not two copies of it.
  *
  * Not an example on its own: `run-all.ts` skips files under `modules/`.
  */
-import { defineTransport, documented } from "@kingsleyweb/bun-common/contract";
+import { defineTransport, documented } from "@bunnery/common/contract";
 import { z } from "zod";
 
 /**

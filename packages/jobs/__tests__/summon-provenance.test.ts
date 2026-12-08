@@ -8,7 +8,7 @@ import type {
 import type { ProbeReport } from "./fixtures/processes/spawnProbe";
 import { join } from "node:path";
 import process from "node:process";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { afterAll, afterEach, describe, expect, it } from "bun:test";
 import { toWorkerDto } from "../lib/api/serialize";
 import {

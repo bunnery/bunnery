@@ -1,5 +1,5 @@
-import type { BunRequest } from "@kingsleyweb/bun-nest";
-import type { JobsUiAuthorizeContext } from "@kingsleyweb/bun-ui/jobs";
+import type { BunRequest } from "@bunnery/nest";
+import type { JobsUiAuthorizeContext } from "@bunnery/ui/jobs";
 import type {
   CanActivate,
   ExecutionContext,
@@ -7,7 +7,7 @@ import type {
 } from "@nestjs/common";
 /**
  * The bun-jobs management UI in a NestJS application: `jobsUi()` from
- * `@kingsleyweb/bun-ui/jobs`, mounted beside `BunJobsApiModule` on bun-nest's
+ * `@bunnery/ui/jobs`, mounted beside `BunJobsApiModule` on bun-nest's
  * `BunHttpAdapter`, over `BunJobsModule`'s context, with one Nest guard deciding
  * who may open either.
  *
@@ -34,16 +34,16 @@ import type {
  * - **It fails closed.** A guard that throws, for any reason, denies.
  * - **Mount before `listen()`** (or `init()`), like any adapter middleware.
  */
-import { BunJobs } from "@kingsleyweb/bun-jobs";
-import { jobsUi } from "@kingsleyweb/bun-ui/jobs";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { BunJobs } from "@bunnery/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
+import { BunHttpAdapter } from "@bunnery/nest";
 import {
   BUN_JOBS_API,
   BunJobsApiModule,
   BunJobsModule,
   guardsAuthorize,
   jobsApiContextOf,
-} from "@kingsleyweb/bun-nest/jobs";
+} from "@bunnery/nest/jobs";
 import {
   Controller,
   Get,

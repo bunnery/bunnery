@@ -13,8 +13,8 @@
  * - An answer that sets a cookie is not shared either.
  * - After the burst nothing is cached: the next GET runs the handler again.
  */
-import { BunRouter } from "@kingsleyweb/bun-common";
-import { coalesceRequests } from "@kingsleyweb/bun-cache/http";
+import { BunRouter } from "@bunnery/common";
+import { coalesceRequests } from "@bunnery/cache/http";
 import { check, checkEqual, summary } from "../shared/check";
 import { step, title } from "../shared/console";
 

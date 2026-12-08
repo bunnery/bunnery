@@ -27,16 +27,12 @@
  *   allows impersonating admins.
  */
 import { generateKeyPairSync } from "node:crypto";
-import { mountAuth } from "@kingsleyweb/bun-auth";
-import { authOperator } from "@kingsleyweb/bun-auth/security";
-import {
-  BunHttpAdapter,
-  createTestLogger,
-  noopLogger,
-} from "@kingsleyweb/bun-common";
-import type { SecurityApiOptions } from "@kingsleyweb/bun-security/control";
-import { createSecurityApi } from "@kingsleyweb/bun-security/control";
-import { memoryStore } from "@kingsleyweb/bun-security/store";
+import { mountAuth } from "@bunnery/auth";
+import { authOperator } from "@bunnery/auth/security";
+import { BunHttpAdapter, createTestLogger, noopLogger } from "@bunnery/common";
+import type { SecurityApiOptions } from "@bunnery/security/control";
+import { createSecurityApi } from "@bunnery/security/control";
+import { memoryStore } from "@bunnery/security/store";
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { admin } from "better-auth/plugins";

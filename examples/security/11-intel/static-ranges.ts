@@ -17,9 +17,9 @@
  * - A policy that needs what the engine cannot know is refused at start: a
  *   `class` condition with no `intel`, or naming a class nothing provides.
  */
-import { createSecurity } from "@kingsleyweb/bun-security";
-import type { SecurityPolicy } from "@kingsleyweb/bun-security";
-import { ipIntel, torExitFeed } from "@kingsleyweb/bun-security/intel";
+import { createSecurity } from "@bunnery/security";
+import type { SecurityPolicy } from "@bunnery/security";
+import { ipIntel, torExitFeed } from "@bunnery/security/intel";
 import { checkEqual, checkRejects, summary } from "../shared/check";
 import { facts } from "../shared/facts";
 import { show, step, title } from "../shared/console";

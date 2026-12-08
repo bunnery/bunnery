@@ -49,11 +49,7 @@
  * - **Each worker marks its own claim**, under its own queue, with the
  *   unit's reason.
  */
-import type {
-  DriverConfig,
-  SummonedArgs,
-  SummonRequest,
-} from "@kingsleyweb/bun-jobs";
+import type { DriverConfig, SummonedArgs, SummonRequest } from "@bunnery/jobs";
 import type { Subprocess } from "bun";
 import { join } from "node:path";
 import process from "node:process";
@@ -64,7 +60,7 @@ import {
   runSummoned,
   SUMMON_ARGS,
   summonedFromArgs,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import {
   crossProcessDriver,
   exampleNamespace,

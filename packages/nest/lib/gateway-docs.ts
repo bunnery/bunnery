@@ -39,20 +39,20 @@ import type {
   AsyncApiResult,
   DocWarning,
   JsonSchemaLike,
-} from "@kingsleyweb/bun-common/lib/docs";
-import type { StandardSchemaV1 } from "@kingsleyweb/bun-common";
+} from "@bunnery/common/lib/docs";
+import type { StandardSchemaV1 } from "@bunnery/common";
 import {
   DiscoveryService,
   MetadataScanner,
   ModulesContainer,
 } from "@nestjs/core";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import {
   liftComponents,
   openApiSecurity,
   toAsyncApiSecurityScheme,
   toJsonSchema,
-} from "@kingsleyweb/bun-common/lib/docs";
+} from "@bunnery/common/lib/docs";
 import { MessageEventTypes } from "./BunWebSocketAdapter";
 
 /* ------------------------------------------------------------------ *

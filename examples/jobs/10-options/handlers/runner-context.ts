@@ -9,7 +9,7 @@
  */
 import process from "node:process";
 import { isMainThread } from "node:worker_threads";
-import { defineHandler, isRunnerChild } from "@kingsleyweb/bun-jobs";
+import { defineHandler, isRunnerChild } from "@bunnery/jobs";
 
 /** Arguments the context handler accepts. */
 export interface ContextArgs {

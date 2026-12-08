@@ -1,5 +1,5 @@
 import "reflect-metadata";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter } from "@bunnery/nest";
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module";
 

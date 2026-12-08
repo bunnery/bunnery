@@ -22,8 +22,8 @@
  * `"string.integer.parse >= 1"` is a parse error; the bound is checked with
  * `.narrow()` instead.
  */
-import type { JsonValue, StandardSchemaV1 } from "@kingsleyweb/bun-common";
-import { BunRouter, toStandardSchema, validate } from "@kingsleyweb/bun-common";
+import type { JsonValue, StandardSchemaV1 } from "@bunnery/common";
+import { BunRouter, toStandardSchema, validate } from "@bunnery/common";
 import { type } from "arktype";
 import * as s from "superstruct";
 import * as v from "valibot";

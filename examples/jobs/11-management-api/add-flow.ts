@@ -39,20 +39,17 @@ import type {
   JobsApiConfig,
   MetaDto,
   ProblemDto,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 // The request and response types of the wire contract, browser-safe.
-import type {
-  AddFlowBody,
-  AddFlowResultDto,
-} from "@kingsleyweb/bun-jobs/api/contract";
+import type { AddFlowBody, AddFlowResultDto } from "@bunnery/jobs/api/contract";
 import process from "node:process";
-import { BunHttpAdapter, createTestLogger } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, createTestLogger } from "@bunnery/common";
 import {
   BunJobs,
   createJobsApi,
   JOBS_API_ACTIONS,
   JOBS_API_OPT_IN_ACTIONS,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";

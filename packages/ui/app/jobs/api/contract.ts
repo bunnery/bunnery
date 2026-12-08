@@ -1,7 +1,7 @@
 /**
  * Constants of the bun-jobs management API.
  *
- * They come from `@kingsleyweb/bun-jobs/api/contract`, the package's
+ * They come from `@bunnery/jobs/api/contract`, the package's
  * browser-safe entry: it imports nothing but its own sibling files (no driver,
  * bun-common, `node:*` or `bun:*`), and the server imports the same values, so
  * the two cannot disagree. `__tests__/app/pkg/bundle-safety.test.ts` builds
@@ -51,7 +51,7 @@ export {
   WORKER_STATES,
   WORKER_STOP_PERSISTENCE,
   WORKER_TARGET_KINDS,
-} from "@kingsleyweb/bun-jobs/api/contract";
+} from "@bunnery/jobs/api/contract";
 export type {
   AnalyticsPreset,
   AnalyticsResolution,
@@ -72,7 +72,7 @@ export type {
   WorkerState,
   WorkerStopPersistence,
   WorkerTargetKind,
-} from "@kingsleyweb/bun-jobs/api/contract";
+} from "@bunnery/jobs/api/contract";
 
 /** HTTP methods the API treats as mutations for CSRF: every one but `GET`/`HEAD`/`OPTIONS` (contract §3.2). */
 export const MUTATING_METHODS: ReadonlySet<string> = new Set([

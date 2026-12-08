@@ -21,13 +21,13 @@ import type {
   StandardSchemaV1,
   Transport,
   ValidationIssue,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import type { Logger } from "../shared/logger";
 import {
   attachContract,
   defineTransport,
   validateStandard,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { ConfigError, JobDataValidationError } from "../shared/errors";
 import { assertJsonSafe } from "../shared/json";
 
@@ -232,7 +232,7 @@ export type JobMapFromSchemas<
 /**
  * The jobs transport's spec. Named, and the transport's type written out
  * below, so its declaration names `Transport` through bun-common: an inferred
- * one names the package the type is declared in, `@kingsleyweb/bun-contract`,
+ * one names the package the type is declared in, `@bunnery/contract`,
  * which bun-jobs does not depend on (the declarations build refuses it).
  */
 const JOBS_SPEC = {

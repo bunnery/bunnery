@@ -23,9 +23,9 @@
  *   application registered with a non-static scope. Two live applications
  *   registering the same such class are ambiguous, and the call says so.
  *
- * It imports nothing from `@kingsleyweb/bun-cache` at run time.
+ * It imports nothing from `@bunnery/cache` at run time.
  */
-import type { Cache } from "@kingsleyweb/bun-cache";
+import type { Cache } from "@bunnery/cache";
 import type { OnApplicationShutdown, OnModuleInit, Type } from "@nestjs/common";
 import { Inject, Injectable, Module } from "@nestjs/common";
 import { DiscoveryModule, DiscoveryService } from "@nestjs/core";

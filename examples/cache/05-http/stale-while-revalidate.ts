@@ -17,9 +17,9 @@
  * - Without `revalidate` a stale entry is answered once; the request after it
  *   refreshes the entry itself, as a `MISS` that waits for the handler.
  */
-import type { BunResponse } from "@kingsleyweb/bun-common";
-import { BunRouter } from "@kingsleyweb/bun-common";
-import { cacheResponse } from "@kingsleyweb/bun-cache/http";
+import type { BunResponse } from "@bunnery/common";
+import { BunRouter } from "@bunnery/common";
+import { cacheResponse } from "@bunnery/cache/http";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";
 import { httpCache, nextSet } from "../shared/http";

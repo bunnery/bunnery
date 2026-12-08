@@ -14,8 +14,8 @@
  * does, however the parent ends.
  */
 import process from "node:process";
-import { noopLogger } from "@kingsleyweb/bun-common";
-import { BunJobs } from "@kingsleyweb/bun-jobs";
+import { noopLogger } from "@bunnery/common";
+import { BunJobs } from "@bunnery/jobs";
 
 const [root, namespace] = process.argv.slice(2);
 if (root === undefined || namespace === undefined) {

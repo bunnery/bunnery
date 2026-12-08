@@ -9,8 +9,8 @@
  *
  * Not an example on its own — `run-all.ts` skips `fixtures/`.
  */
-import type { MessageEventType } from "@kingsleyweb/bun-nest";
-import { MessageEventTypes } from "@kingsleyweb/bun-nest";
+import type { MessageEventType } from "@bunnery/nest";
+import { MessageEventTypes } from "@bunnery/nest";
 import { waitFor } from "../../shared/console";
 
 /** One protocol packet as it travels on the wire, in either direction. */

@@ -3,7 +3,7 @@
  * (`group:<id>`) or a service (`service:<id>`) — named in the URL's `scope`,
  * so a link shares exactly what the sender saw.
  */
-import type { OperatorDto } from "@kingsleyweb/bun-security/control/contract";
+import type { OperatorDto } from "@bunnery/security/control/contract";
 
 /** The URL parameter naming the scope. */
 export const SCOPE_PARAM = "scope";

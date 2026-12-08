@@ -3,7 +3,7 @@
  */
 import type { CallHandler, ExecutionContext } from "@nestjs/common";
 import type { Server } from "bun";
-import { BunRequest } from "@kingsleyweb/bun-common";
+import { BunRequest } from "@bunnery/common";
 import { of } from "rxjs";
 
 /** A loopback server reused as the `server` argument for requests. */

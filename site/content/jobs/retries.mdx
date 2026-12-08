@@ -15,7 +15,7 @@ bun-jobs does this for you. You say how many tries a job gets, and how long to w
 In a folder with bun-jobs installed:
 
 ```sh title="Terminal"
-bun add @kingsleyweb/bun-jobs
+bun add @bunnery/jobs
 ```
 
 Create `retry.ts`. Its job fails twice, as if the bank were down, and works on the third try.
@@ -25,7 +25,7 @@ import {
   BunQueue, // holds the jobs
   BunQueueWorker, // runs them
   MemoryDriver, // keeps them in memory
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 
 const driver = new MemoryDriver();
 const options = { namespace: "my-app", driver };
@@ -94,13 +94,13 @@ Some errors will be the same next time: the card has expired, the user was delet
 A **dead-letter queue** is a second queue that receives a copy of every job that died, so you can look at them later. Create `dead.ts`:
 
 ```ts title="dead.ts" from="examples/docs/jobs/retries/dead.ts"
-import type { DeadLetter } from "@kingsleyweb/bun-jobs";
+import type { DeadLetter } from "@bunnery/jobs";
 import {
   BunQueue, // holds the jobs
   BunQueueWorker, // runs them
   MemoryDriver, // keeps them in memory
   UnrecoverableJobError, // means "do not try again"
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 
 const driver = new MemoryDriver();
 const options = { namespace: "my-app", driver };
@@ -156,7 +156,7 @@ Pass `ctx.signal` to `fetch` so the request stops too: `fetch(url, { signal: ctx
 Once you have fixed the cause, put every dead job back in the queue in one call:
 
 ```ts title="redrive.ts" from="examples/docs/jobs/retries/redrive.ts"
-import { BunQueue } from "@kingsleyweb/bun-jobs";
+import { BunQueue } from "@bunnery/jobs";
 
 const payments = new BunQueue("payments", {
   namespace: "my-app",

@@ -103,7 +103,7 @@ export interface EntryConfig {
   runtime?: boolean;
   /**
    * Optional peers this entry legitimately needs (e.g. bun-nest's `./jobs`
-   * needs `@kingsleyweb/bun-jobs`). The entry is checked in a consumer that
+   * needs `@bunnery/jobs`). The entry is checked in a consumer that
    * has exactly these optional peers installed and none of the package's
    * others, which proves it needs no peer it does not list; every entry
    * without `peers` is checked in one that has none of them, which is what

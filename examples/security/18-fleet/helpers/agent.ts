@@ -12,8 +12,8 @@
  * through the control plane's nudge.
  */
 import process from "node:process";
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { connectAgent } from "@kingsleyweb/bun-security/agent";
+import { createSecurity } from "@bunnery/security";
+import { connectAgent } from "@bunnery/security/agent";
 import { facts } from "../../shared/facts";
 
 /** The process's configuration. */

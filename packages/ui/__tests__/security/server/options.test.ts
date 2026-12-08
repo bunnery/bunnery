@@ -2,7 +2,7 @@
  * `securityUi()` option validation and the configuration it resolves: every
  * unusable option is bun-common's `ConfigError` at call time.
  */
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import { afterAll, describe, expect, it } from "bun:test";
 import { securityUi } from "../../../lib/security/index";
 import {

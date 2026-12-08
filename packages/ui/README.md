@@ -1,4 +1,4 @@
-# @kingsleyweb/bun-ui
+# @bunnery/ui
 
 > From 4.0.0 this package is `@bunnery/ui`.
 
@@ -11,21 +11,21 @@ the host installs neither and has no build step.
 
 | Subpath | What | Needs |
 |---|---|---|
-| `@kingsleyweb/bun-ui/jobs` | `jobsUi()`: the management UI for the `@kingsleyweb/bun-jobs` management API. [Guide](guides/jobs.md) | `@kingsleyweb/bun-jobs` |
-| `@kingsleyweb/bun-ui/jobs/browser` | the jobs UI's browser-safe config contract (`JobsUiConfig`, `JOBS_UI_CONFIG_ELEMENT_ID`, …) | nothing |
-| `@kingsleyweb/bun-ui/jobs/mount`, `/jobs/mount.css` | `mountJobsUi()`: the jobs UI in your own page's layout, prebuilt with React bundled in ([Mounting a UI in your page](#mounting-a-ui-in-your-page)) | nothing |
-| `@kingsleyweb/bun-ui/security` | `securityUi()`: the management UI for `@kingsleyweb/bun-security`'s control plane, and `securityStepUpUrl(basePath)`, its step-up page's address before the UI is made. [Guide](guides/security.md) | `@kingsleyweb/bun-security` |
-| `@kingsleyweb/bun-ui/security/browser` | the security UI's browser-safe config contract (`SecurityUiConfig`, `SECURITY_UI_CONFIG_ELEMENT_ID`, …), and `securityStepUpUrl(basePath)` for a host's browser code | nothing |
-| `@kingsleyweb/bun-ui/security/mount`, `/security/mount.css` | `mountSecurityUi()`: the security UI in your own page's layout, prebuilt with React bundled in ([Mounting a UI in your page](#mounting-a-ui-in-your-page)) | nothing |
-| `@kingsleyweb/bun-ui/docs` | `docsUi()`: a self-hosted viewer for one OpenAPI 3.1 or AsyncAPI 3.0 document. [Guide](guides/docs.md) | nothing |
-| `@kingsleyweb/bun-ui/docs/browser` | the docs viewer's browser-safe config contract and the `unauthorized` helpers | nothing |
-| `@kingsleyweb/bun-ui/docs/mount`, `/docs/mount.css` | `mountDocsUi()`: the docs viewer in your own page's layout, prebuilt with React bundled in ([Mounting a UI in your page](#mounting-a-ui-in-your-page)) | nothing |
-| `@kingsleyweb/bun-ui/docs/hosted` | what bun-common's `docsRouter` `"self-hosted"` viewer loads to serve the viewer itself | nothing |
-| `@kingsleyweb/bun-ui/docs/embed`, `/docs/embed/{routing,router,context,permissions,client,errors,unauthorized}` | the viewer's screens as source, for a React app that bundles them into its own UI | the host's `react` and `@tanstack/react-query` |
-| `@kingsleyweb/bun-ui` | what every UI shares, browser-safe: `UiTheme`, the `unauthorized` option's types and defaults, `ASSET_CACHE_CONTROL` | nothing |
+| `@bunnery/ui/jobs` | `jobsUi()`: the management UI for the `@bunnery/jobs` management API. [Guide](guides/jobs.md) | `@bunnery/jobs` |
+| `@bunnery/ui/jobs/browser` | the jobs UI's browser-safe config contract (`JobsUiConfig`, `JOBS_UI_CONFIG_ELEMENT_ID`, …) | nothing |
+| `@bunnery/ui/jobs/mount`, `/jobs/mount.css` | `mountJobsUi()`: the jobs UI in your own page's layout, prebuilt with React bundled in ([Mounting a UI in your page](#mounting-a-ui-in-your-page)) | nothing |
+| `@bunnery/ui/security` | `securityUi()`: the management UI for `@bunnery/security`'s control plane, and `securityStepUpUrl(basePath)`, its step-up page's address before the UI is made. [Guide](guides/security.md) | `@bunnery/security` |
+| `@bunnery/ui/security/browser` | the security UI's browser-safe config contract (`SecurityUiConfig`, `SECURITY_UI_CONFIG_ELEMENT_ID`, …), and `securityStepUpUrl(basePath)` for a host's browser code | nothing |
+| `@bunnery/ui/security/mount`, `/security/mount.css` | `mountSecurityUi()`: the security UI in your own page's layout, prebuilt with React bundled in ([Mounting a UI in your page](#mounting-a-ui-in-your-page)) | nothing |
+| `@bunnery/ui/docs` | `docsUi()`: a self-hosted viewer for one OpenAPI 3.1 or AsyncAPI 3.0 document. [Guide](guides/docs.md) | nothing |
+| `@bunnery/ui/docs/browser` | the docs viewer's browser-safe config contract and the `unauthorized` helpers | nothing |
+| `@bunnery/ui/docs/mount`, `/docs/mount.css` | `mountDocsUi()`: the docs viewer in your own page's layout, prebuilt with React bundled in ([Mounting a UI in your page](#mounting-a-ui-in-your-page)) | nothing |
+| `@bunnery/ui/docs/hosted` | what bun-common's `docsRouter` `"self-hosted"` viewer loads to serve the viewer itself | nothing |
+| `@bunnery/ui/docs/embed`, `/docs/embed/{routing,router,context,permissions,client,errors,unauthorized}` | the viewer's screens as source, for a React app that bundles them into its own UI | the host's `react` and `@tanstack/react-query` |
+| `@bunnery/ui` | what every UI shares, browser-safe: `UiTheme`, the `unauthorized` option's types and defaults, `ASSET_CACHE_CONTROL` | nothing |
 
 Each UI's domain package is an **optional** peer that only its own subpath
-needs: install `@kingsleyweb/bun-jobs` to use `/jobs`. An app that mounts one
+needs: install `@bunnery/jobs` to use `/jobs`. An app that mounts one
 UI never loads another's code or bundle.
 
 ## Contents
@@ -52,14 +52,14 @@ UI never loads another's code or bundle.
 ## Install
 
 ```bash
-bun add @kingsleyweb/bun-ui                              # for /docs
-bun add @kingsleyweb/bun-ui @kingsleyweb/bun-jobs       # for /jobs
-bun add @kingsleyweb/bun-ui @kingsleyweb/bun-security   # for /security
+bun add @bunnery/ui                              # for /docs
+bun add @bunnery/ui @bunnery/jobs       # for /jobs
+bun add @bunnery/ui @bunnery/security   # for /security
 ```
 
-Requires Bun >= 1.4.2. `@kingsleyweb/bun-common` and `@kingsleyweb/bun-contract`
+Requires Bun >= 1.4.2. `@bunnery/common` and `@bunnery/contract`
 (the browser-safe core bun-common is built on) are dependencies and are
-installed with it; `@kingsleyweb/bun-jobs`, `@kingsleyweb/bun-security` and
+installed with it; `@bunnery/jobs`, `@bunnery/security` and
 `@types/bun` (>= 1.4.2) are optional peers. Bun runs the shipped TypeScript source in `lib/`; your type
 checker reads the built declarations in `dts/`, which describe `lib/` only,
 so no React or TanStack type reaches your project.
@@ -71,9 +71,9 @@ A management UI and API documentation viewer for the bun-jobs management API
 shows comes from the API, through the API's own `authorize`.
 
 ```ts
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import { createJobsApi } from "@kingsleyweb/bun-jobs";
-import { jobsUi } from "@kingsleyweb/bun-ui/jobs";
+import { BunHttpAdapter } from "@bunnery/common";
+import { createJobsApi } from "@bunnery/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
 
 const api = createJobsApi({ jobs, basePath: "/admin/jobs-api", authorize });
 const ui = jobsUi({ api, basePath: "/admin/jobs" });
@@ -115,7 +115,7 @@ permissions each element needs, testing with `router.fetch()` and the
 
 ## The security UI: `/security`
 
-The management UI of `@kingsleyweb/bun-security`'s control plane
+The management UI of `@bunnery/security`'s control plane
 (`createSecurityApi`): services and groups, each scope's policy with drafts,
 versions and approvals, rules, lists, bans, events, analytics, audit,
 agents and alerts. Like the jobs UI it holds no data and no secrets: every
@@ -124,9 +124,9 @@ permission itself; the UI only hides what `/meta/permissions` says the
 operator may not use.
 
 ```ts
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import { createSecurityApi } from "@kingsleyweb/bun-security/control";
-import { securityUi } from "@kingsleyweb/bun-ui/security";
+import { BunHttpAdapter } from "@bunnery/common";
+import { createSecurityApi } from "@bunnery/security/control";
+import { securityUi } from "@bunnery/ui/security";
 
 const api = createSecurityApi({ store, authenticate, owners, stepUp, signing, audit, bans, basePath: "/admin/security-api" });
 const ui = securityUi({ api, basePath: "/admin/security" });
@@ -205,8 +205,8 @@ by tag (with `x-tagGroups` sections and a try-it panel) for OpenAPI;
 channels, operations, messages, limits and close codes for AsyncAPI.
 
 ```ts
-import { BunRouter } from "@kingsleyweb/bun-common";
-import { docsUi } from "@kingsleyweb/bun-ui/docs";
+import { BunRouter } from "@bunnery/common";
+import { docsUi } from "@bunnery/ui/docs";
 
 const app = new BunRouter();
 
@@ -249,10 +249,10 @@ guide.
 ## Serving the viewer from `docsRouter`: `/docs/hosted`
 
 bun-common's `docsRouter` can serve this viewer instead of a CDN one, from
-your own origin, once `@kingsleyweb/bun-ui` is installed:
+your own origin, once `@bunnery/ui` is installed:
 
 ```ts
-import { docsRouter } from "@kingsleyweb/bun-common";
+import { docsRouter } from "@bunnery/common";
 
 app.use("/docs", docsRouter({
   openapi: document,
@@ -261,9 +261,9 @@ app.use("/docs", docsRouter({
 ```
 
 `viewer.asyncapi: "self-hosted"` does the same for an AsyncAPI document.
-bun-common loads `@kingsleyweb/bun-ui/docs/hosted` lazily, only for that
+bun-common loads `@bunnery/ui/docs/hosted` lazily, only for that
 viewer; without the package installed, it throws a `ConfigError` saying
-`bun add @kingsleyweb/bun-ui`. Each page takes the same `theme` as
+`bun add @bunnery/ui`. Each page takes the same `theme` as
 `docsUi()`, colours included (`viewer: { openapi: { name: "self-hosted",
 theme: { … } } }`; a theme object needs bun-ui 3.2.0 or later), and the
 same `layout` (bun-ui 3.3.0 or later). The entry itself is server-side
@@ -297,16 +297,16 @@ lists what each entry imports.
 These import no server code and no peer, so a browser bundle (or a host
 reading the injected config) may import them:
 
-- **`@kingsleyweb/bun-ui`**: `UiTheme`, `ASSET_CACHE_CONTROL`
+- **`@bunnery/ui`**: `UiTheme`, `ASSET_CACHE_CONTROL`
   (`"public, max-age=31536000, immutable"`), the `unauthorized` option's
   types (`UnauthorizedOptions`, `UiUnauthorized`, `UiUnauthorizedStatus`)
   and defaults (`DEFAULT_RETURN_PARAM`, `"returnTo"`;
   `DEFAULT_UNAUTHORIZED_STATUSES`, `[401]`).
-- **`@kingsleyweb/bun-ui/jobs/browser`**: `JobsUiConfig`, `JobsUiSections`,
+- **`@bunnery/ui/jobs/browser`**: `JobsUiConfig`, `JobsUiSections`,
   `UiTheme` and `JOBS_UI_CONFIG_ELEMENT_ID` (`"bun-jobs-ui-config"`, the id
   of the `<script type="application/json">` the shell inlines the config
   in), and `JOBS_SECTIONS`.
-- **`@kingsleyweb/bun-ui/security/browser`**: `SecurityUiConfig`,
+- **`@bunnery/ui/security/browser`**: `SecurityUiConfig`,
   `SECURITY_UI_CONFIG_ELEMENT_ID`, `SECURITY_SECTIONS`, and
   `securityStepUpUrl(basePath)`, the step-up page's address, for a host's
   browser code that links to it (the same function `/security` exports; it
@@ -317,7 +317,7 @@ reading the injected config) may import them:
   `isUiShell`, `MountOptions`, `MountedUi`, `MountElement`, `MountTheme`,
   `MountLayout` and their defaults and resolvers, which the mount functions
   take ([Mounting a UI in your page](#mounting-a-ui-in-your-page)).
-- **`@kingsleyweb/bun-ui/docs/browser`**: `DocsUiConfig`, `DocsUiTheme`,
+- **`@bunnery/ui/docs/browser`**: `DocsUiConfig`, `DocsUiTheme`,
   `DOCS_UI_CONFIG_ELEMENT_ID`, `DEFAULT_EXTENSION_PREFIXES`, `DOCS_SECTIONS`,
   and the
   redirect helpers: `unauthorizedRedirectUrl(redirect, returnPath)` (the
@@ -519,7 +519,7 @@ jobsUi({ api, shell: "none" });      // the screen alone: the page's own menu is
 side menu lists what the UI's nav lists:
 
 ```ts
-import { JOBS_SECTIONS, sectionsFor } from "@kingsleyweb/bun-ui/jobs/browser";
+import { JOBS_SECTIONS, sectionsFor } from "@bunnery/ui/jobs/browser";
 
 // { id, label, path, needs }: `path` is under the UI's basePath.
 const menu = sectionsFor(JOBS_SECTIONS, (action) => permissions.actions[action] === true);
@@ -542,7 +542,7 @@ const menu = sectionsFor(JOBS_SECTIONS, (action) => permissions.actions[action] 
   the menu the same one the UI has):
 
   ```ts
-  import { jobsSectionsFor } from "@kingsleyweb/bun-ui/jobs/browser";
+  import { jobsSectionsFor } from "@bunnery/ui/jobs/browser";
 
   const meta = await (await fetch("/admin/jobs-api/meta")).json();
   const menu = jobsSectionsFor(meta, (action) => permissions.actions[action] === true);
@@ -572,7 +572,7 @@ that shows the UI inside its own layout ([Mounting a UI in your
 page](#mounting-a-ui-in-your-page)):
 
 ```ts
-import "@kingsleyweb/bun-ui/jobs/mount.css";     // a bundling host
+import "@bunnery/ui/jobs/mount.css";     // a bundling host
 // also /security/mount.css and /docs/mount.css
 ```
 
@@ -613,8 +613,8 @@ a UI in its content area instead of linking to the UI's page. One function
 per UI, from its own entry:
 
 ```ts
-import { mountJobsUi, type MountedUi } from "@kingsleyweb/bun-ui/jobs/mount";
-import "@kingsleyweb/bun-ui/jobs/mount.css";
+import { mountJobsUi, type MountedUi } from "@bunnery/ui/jobs/mount";
+import "@bunnery/ui/jobs/mount.css";
 
 const ui: MountedUi = mountJobsUi(document.getElementById("content")!, {
   apiBase: "/admin/jobs-api",   // the management API
@@ -741,10 +741,10 @@ stylesheets the `/docs/embed` screens import.
 
 ## Troubleshooting
 
-- **`Cannot find module "@kingsleyweb/bun-jobs"`** importing
-  `@kingsleyweb/bun-ui/jobs` (or `@kingsleyweb/bun-security` importing
-  `/security`): install the optional peer, `bun add @kingsleyweb/bun-jobs`
-  (or `@kingsleyweb/bun-security`). No other entry needs it.
+- **`Cannot find module "@bunnery/jobs"`** importing
+  `@bunnery/ui/jobs` (or `@bunnery/security` importing
+  `/security`): install the optional peer, `bun add @bunnery/jobs`
+  (or `@bunnery/security`). No other entry needs it.
 - **`jobsUi()` throws a `ConfigError` about `basePath`**: the UI's
   `basePath` equals or sits under the API's. Mount the UI elsewhere; the API
   under the UI works.
@@ -754,7 +754,7 @@ stylesheets the `/docs/embed` screens import.
 - **No live updates with `apiUrl` and a dedicated socket port**: the port is
   only discovered at runtime, so it is not in the CSP's `connect-src`. Serve
   the socket on the API's own port in that setup.
-- **`docsRouter` says the `"self-hosted"` viewer needs `@kingsleyweb/bun-ui`**:
+- **`docsRouter` says the `"self-hosted"` viewer needs `@bunnery/ui`**:
   install it beside bun-common.
 - **TypeScript errors inside `/docs/embed`**: set
   `allowImportingTsExtensions` and declare `*.css` modules

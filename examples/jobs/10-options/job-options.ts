@@ -24,13 +24,13 @@
  * - `catchUp` is decided by the worker that schedules the next occurrence,
  *   which is why that section adds a series and starts its worker late.
  */
-import type { LogEvent } from "@kingsleyweb/bun-common";
+import type { LogEvent } from "@bunnery/common";
 import type {
   BunQueueWorkerOptions,
   Job,
   JobOptions,
   JobProcessor,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import {
   BunQueue,
   BunQueueWorker,
@@ -42,7 +42,7 @@ import {
   resolveJobOptions,
   resolveRunAt,
   retentionExpiry,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";

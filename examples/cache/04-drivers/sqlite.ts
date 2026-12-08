@@ -31,8 +31,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
-import type { BusMessage } from "@kingsleyweb/bun-cache";
-import { createCache, sqliteDriver } from "@kingsleyweb/bun-cache";
+import type { BusMessage } from "@bunnery/cache";
+import { createCache, sqliteDriver } from "@bunnery/cache";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 

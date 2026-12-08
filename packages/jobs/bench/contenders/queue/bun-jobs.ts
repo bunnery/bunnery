@@ -16,7 +16,7 @@ import { ATTACH_QUEUE } from "../../../lib/summon/controller";
 import { padding } from "../../lib/harness";
 
 /**
- * `@kingsleyweb/bun-jobs` — the library this repository ships, on each of the
+ * `@bunnery/jobs` — the library this repository ships, on each of the
  * backends it supports.
  *
  * Configured the way the competing entries are: one attempt, no retry, the

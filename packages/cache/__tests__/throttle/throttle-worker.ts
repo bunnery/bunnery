@@ -11,8 +11,8 @@
  * failed, never as allowed, so a broken backend cannot pass the proof.
  */
 import process from "node:process";
-import type { RouterErrorMiddlewareHandler } from "@kingsleyweb/bun-common";
-import { BunRouter } from "@kingsleyweb/bun-common";
+import type { RouterErrorMiddlewareHandler } from "@bunnery/common";
+import { BunRouter } from "@bunnery/common";
 import type { CacheDriver } from "../../lib/index";
 import {
   createCache,

@@ -9,7 +9,7 @@
  * bun lib/codegen/cli.ts generate --module __tests__/codegen/fixtures/mounts.ts --out __tests__/codegen/fixtures/mounts.gen.ts
  * ```
  */
-import { BunRouter, defineRoutes, validate } from "@kingsleyweb/bun-common";
+import { BunRouter, defineRoutes, validate } from "@bunnery/common";
 import { z } from "zod";
 
 export const User = z.object({ id: z.string(), version: z.string() });

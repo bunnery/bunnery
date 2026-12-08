@@ -1,5 +1,5 @@
 /** The approvals screens' types, keys and wording. */
-import type { SecurityApiPermission } from "@kingsleyweb/bun-security/control/contract";
+import type { SecurityApiPermission } from "@bunnery/security/control/contract";
 import type { BadgeTone } from "../../../kit/components/Badge";
 import type { Routes } from "../../api/routes.gen";
 import type { RealActor } from "../../components/actor";

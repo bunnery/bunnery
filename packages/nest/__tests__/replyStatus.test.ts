@@ -5,7 +5,7 @@
  * the headers-sent state read without waiting for, or producing, anything.
  * The Express answers themselves are compared in `expressCompat.nest.test.ts`.
  */
-import { BunRequest, BunResponse } from "@kingsleyweb/bun-common";
+import { BunRequest, BunResponse } from "@bunnery/common";
 import { AbstractHttpAdapter } from "@nestjs/core/adapters/http-adapter.js";
 import { describe, expect, it } from "bun:test";
 import { BunHttpAdapter } from "../lib/BunHttpAdapter";

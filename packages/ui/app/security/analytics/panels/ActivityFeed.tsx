@@ -11,7 +11,7 @@
 import type {
   LiveEventMessageDto,
   LiveMoreDto,
-} from "@kingsleyweb/bun-security/control/contract";
+} from "@bunnery/security/control/contract";
 import { useRef, useState } from "react";
 import { Button } from "../../../kit/components/Button";
 import type { BadgeTone } from "../../../kit/components/Badge";

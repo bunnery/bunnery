@@ -11,13 +11,13 @@
  * `reflect-metadata` is imported last per the import-sort rule. No top-level
  * `await`: it perturbs decorator metadata in other gateway test files.
  */
-import type { BunRequest, BunResponse } from "@kingsleyweb/bun-common";
+import type { BunRequest, BunResponse } from "@bunnery/common";
 import type { INestApplication, MiddlewareConsumer } from "@nestjs/common";
 import type {
   BunBeforeWriteContext,
   BunBeforeWriteHook,
 } from "../lib/BunHttpAdapter";
-import { FETCH_STUB_SERVER } from "@kingsleyweb/bun-common";
+import { FETCH_STUB_SERVER } from "@bunnery/common";
 import {
   Body,
   Controller,

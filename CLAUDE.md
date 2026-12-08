@@ -7,24 +7,24 @@ Project knowledge for Claude Code and contributors. Auto-loaded each session.
 `bun-node` is a Bun-first monorepo (Bun workspaces + lerna + nx) with four
 published packages under `packages/`:
 
-- **`@kingsleyweb/bun-common`** — an Express-like HTTP layer for `Bun.serve`:
+- **`@bunnery/common`** — an Express-like HTTP layer for `Bun.serve`:
   `BunRequest`, `BunResponse`, `BunRouter` (extends `@routejs/router`),
   `BunHttpAdapter`, `BunWebSocket`, and a multipart upload system
   (`lib/multipart/`).
-- **`@kingsleyweb/bun-contract`** — bun-common's contract core
+- **`@bunnery/contract`** — bun-common's contract core
   (`defineTransport`, the guards, `describeContract`, channel contracts),
   extracted with no dependency and browser-safe (typed-client PR-K);
   bun-common depends on it and re-exports it as `./contract` unchanged.
-- **`@kingsleyweb/bun-nest`** — a NestJS adapter built on bun-common:
+- **`@bunnery/nest`** — a NestJS adapter built on bun-common:
   `BunHttpAdapter` (extends NestJS `AbstractHttpAdapter`),
   `BunWebSocketAdapter`, file interceptors, decorators.
-- **`@kingsleyweb/bun-jobs`** — background work on top of bun-common's
+- **`@bunnery/jobs`** — background work on top of bun-common's
   primitives: `BunRunner` (run a JS/TS file on a schedule or on demand, in a
   child process, a `Worker` or in-process), `BunQueue`/`BunQueueWorker` (a
   job queue across processes and services) and the per-service `BunJobs`
   context, over pluggable drivers (memory, file, Redis, SQL). Being
   assembled in phases — see its `README.md` for what has landed.
-- **`@kingsleyweb/bun-ui`** — every browser UI, one subpath each:
+- **`@bunnery/ui`** — every browser UI, one subpath each:
   `/jobs` is a React management UI and API docs viewer for bun-jobs'
   management API (`createJobsApi`), prebuilt into `dist/jobs/` and served by
   a `jobsUi()` router; bun-jobs is an optional peer only `/jobs` needs.
@@ -38,10 +38,10 @@ published packages under `packages/`:
   optional peer of bun-common). It replaced `@kingsleyweb/bun-jobs-ui` (BU-2)
   and `@kingsleyweb/bun-api-docs-ui` (BU-3). See
   [bun-ui](#bun-ui-the-browser-uis) below.
-- **`@kingsleyweb/bun-client`** — the typed-client plan's HTTP client
+- **`@bunnery/client`** — the typed-client plan's HTTP client
   (PR-C1): `createClient` over a `"VERB /path"` route map; no runtime
   dependency, browser-safe.
-- **`@kingsleyweb/bun-security`** — the request-defence engine of the
+- **`@bunnery/security`** — the request-defence engine of the
   [bun-security plan](docs/plans/bun-security/README.md), being built in
   milestone M1: `createSecurity` decides each request locally from a
   compiled policy (client identity on bun-common's trust-proxy foundation,
@@ -54,7 +54,7 @@ published packages under `packages/`:
   (the recorder, the event ring, redaction, rollups and retention); its
   conformance kit is `./testing`. Bun only; bun-common and bun-sql are its
   runtime dependencies.
-- **`@kingsleyweb/bun-sql`** — the SQL layer bun-jobs, bun-cache and
+- **`@bunnery/sql`** — the SQL layer bun-jobs, bun-cache and
   bun-security share ([storage.md §4](docs/plans/bun-security/storage.md),
   PR-D0a): the four engines' dialects, table definitions rendered to DDL,
   the schema sync and collation guard, connection helpers, keyset cursors and
@@ -68,7 +68,7 @@ published packages under `packages/`:
   bun-sql's sync over its tables as definitions (`lib/drivers/sql-schema.ts`),
   reported in its own `SchemaChange` shape. Bun only;
   bun-common is its one runtime dependency, `mongodb` an optional peer.
-- **`@kingsleyweb/bun-auth`** — better-auth on bun-node
+- **`@bunnery/auth`** — better-auth on bun-node
   ([plan](docs/plans/bun-auth/README.md)): the app's own `betterAuth()`
   instance (a required peer, `>=1.7.8 <2`) mounted on bun-common by
   `mountAuth`/`authHandler` with the body handed over by `req.webRequest()`
@@ -763,7 +763,7 @@ the install (outside a range the hoisted linker nests duplicate copies:
 measured, 2 `better-auth` and 9 `@better-auth/core` for `1.8.0-beta.12`) and
 puts the published ranges back after it, pins bun-auth's consumer-check
 consumer to the column, installs, and asserts that
-`@kingsleyweb/*` resolve inside the copy and that one `better-auth` and one
+`@bunnery/*` resolve inside the copy and that one `better-auth` and one
 `@better-auth/core` are installed, at the column. When bun-auth has a
 `gen:client` script (PR-A7) it then regenerates the `./client` tests' route
 map from the column's better-auth, since the committed map is the lock's.
@@ -786,7 +786,7 @@ type check. It is a standalone package like the bench ones — its own
 **copied out of the repo**, so nothing inside it points back in except
 `package.json`'s `overrides`:
 
-- **Resolution.** It declares `@kingsleyweb/bun-jobs` as a published plugin
+- **Resolution.** It declares `@bunnery/jobs` as a published plugin
   would (a peer range, a dev dependency), and `overrides` points it and
   bun-common at `file:../../packages/…`, so the template is checked against
   the repo's source rather than the release on npm. Bun
@@ -871,7 +871,7 @@ port 4321 and reloads as you save.
   pages [<section>/<page>]` follows each page as a reader would, in a fresh
   folder beside the checkout (`../_scratch/bun-node/docs-pages/`, removed after),
   and fails a command that does not print its "You should see" block.
-  `bun add @kingsleyweb/…` there installs this checkout's packages, from a
+  `bun add @bunnery/…` there installs this checkout's packages, from a
   registry on 127.0.0.1 that passes the rest to npm. The parsing is shared with
   bun-jobs' provider docs: `scripts/docsCheck.ts`. **How to add a guide:**
   [`site/README.md`](site/README.md).
@@ -1214,7 +1214,7 @@ Two rules that keep it from doing harm:
 
 ## bun-ui (the browser UIs)
 
-`packages/ui` (`@kingsleyweb/bun-ui`, plan
+`packages/ui` (`@bunnery/ui`, plan
 [`docs/plans/bun-ui/`](docs/plans/bun-ui/README.md)) holds every browser UI,
 one subpath each, laid out **layer first** so the packaging recipe's one
 `lib/` → `dts/` build holds:
@@ -1270,11 +1270,11 @@ one subpath each, laid out **layer first** so the packaging recipe's one
 
 **Domain packages are optional peers scoped per entry.** bun-jobs is an
 optional peer only `/jobs` (and `./lib/jobs/*`) needs: `consumer-check.json`
-lists `peers: ["@kingsleyweb/bun-jobs"]` on those spellings, so
+lists `peers: ["@bunnery/jobs"]` on those spellings, so
 `checkPeerScopes` fails a declaration reaching it from any other entry and the
 consumer check proves every other entry in a consumer without it.
 `__tests__/entryIsolation.test.ts` walks each `exports` entry's run-time
-import graph on every `bun test` against its allowed `@kingsleyweb/*` row
+import graph on every `bun test` against its allowed `@bunnery/*` row
 (and no `node:*`/`bun` from a browser entry), with negative controls. A new
 `exports` key needs a row there.
 
@@ -1351,7 +1351,7 @@ files); and
 equal or sit under the API's (`jobsUi()` throws a `ConfigError`):
 
 ```ts
-import { jobsUi } from "@kingsleyweb/bun-ui/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
 const api = createJobsApi({ jobs, basePath: "/admin/jobs-api", authorize });
 const ui = jobsUi({ api, basePath: "/admin/jobs" });   // or apiUrl: "..."
 app.use(api.basePath, api.router);
@@ -1359,7 +1359,7 @@ app.use(ui.basePath, ui.router);
 ```
 
 **Browser safety.** `app/jobs/**` imports bun-jobs **only** from
-`@kingsleyweb/bun-jobs/api/contract`, the browser-safe entry. A value import
+`@bunnery/jobs/api/contract`, the browser-safe entry. A value import
 from the package root would pull drivers, bun-common and `node:*` into the
 bundle. `__tests__/jobs/app/pkg/bundle-safety.test.ts` builds the real app and
 fails on any server marker, with a negative control.
@@ -1412,7 +1412,7 @@ Chrome through `Bun.WebView`, against a real `createJobsApi`; they skip
 visibly when no Chrome is found (`BUN_CHROME_PATH` points at one).
 
 **The typed client (the pilot, typed-client plan §11).** The summon domain
-(`app/jobs/api/summon.ts`) calls the API through `@kingsleyweb/bun-client`
+(`app/jobs/api/summon.ts`) calls the API through `@bunnery/client`
 (`app/jobs/api/typed.ts`, over the app's own `fetch`, headers and `ApiError`),
 typed by `app/jobs/api/routes.gen.ts`: generated from the document a real
 `createJobsApi()` serves (`scripts/jobs/routes-openapi.ts`) and committed. A
@@ -1436,7 +1436,7 @@ peer (bun-common's `ConfigError`). Its other entries:
 - **`/docs/embed`, `/docs/embed/*`** — the viewer's screens as **TSX source**
   (`types` and `default` both point into `app/docs/` or `app/kit/`), for a
   host app that bundles them. The jobs app's docs section imports them **by
-  this name** (`@kingsleyweb/bun-ui/docs/embed`), a package self-reference:
+  this name** (`@bunnery/ui/docs/embed`), a package self-reference:
   measured to resolve under `Bun.build`, `bun test` and `bun check`, with or
   without the workspace symlink. The consumer check leaves them out (a
   bundler-only surface); `entryIsolation.test.ts` walks them.
@@ -1458,8 +1458,8 @@ bun-common's `ConfigError`), while the API's may sit under the UI's (the
 UI's router leaves the API's paths to it):
 
 ```ts
-import { createSecurityApi } from "@kingsleyweb/bun-security/control";
-import { securityUi } from "@kingsleyweb/bun-ui/security";
+import { createSecurityApi } from "@bunnery/security/control";
+import { securityUi } from "@bunnery/ui/security";
 const api = createSecurityApi({ store, authenticate, owners, stepUp, signing, audit, bans, basePath: "/admin/security-api" });
 const ui = securityUi({ api, basePath: "/admin/security" });   // or apiUrl: "...", breakGlass
 app.use(api.basePath, api.router);
@@ -1467,7 +1467,7 @@ app.use(ui.basePath, ui.router);
 ```
 
 **Browser safety.** `app/security/**` imports bun-security **only** from
-`@kingsleyweb/bun-security/control/contract` (types and constants, no
+`@bunnery/security/control/contract` (types and constants, no
 runtime import). `__tests__/security/server/bundle-safety.test.ts` builds
 the real app unminified and fails on any server marker (`node:`/`bun:`
 specifiers, `Bun.serve`, `createSecurityApi`, `memoryStore`, …), with a
@@ -1499,7 +1499,7 @@ with negative controls for each kind of drift. A change to a row is a
 change to that example.
 
 **The typed client.** `app/security/api/client.ts` calls the API through
-`@kingsleyweb/bun-client`, typed by `app/security/api/routes.gen.ts`:
+`@bunnery/client`, typed by `app/security/api/routes.gen.ts`:
 generated from the document a real `createSecurityApi()` serves
 (`scripts/security/routes-openapi.ts`) and committed. A bun-security change
 to a route, a schema or an error code makes it stale: `bun run gen:client`
@@ -1584,14 +1584,14 @@ in the package `.gitignore`, `./scripts/**/*` in its `tsconfig.json`
   targets exist, every `lib` module has a declaration, no import of a package a
   consumer may not have. `dts/` is gitignored. Never run `tsc -p
   tsconfig.build.json` by hand; the rewrite is not optional.
-- **`exports`**: every entry is `{ "@kingsleyweb/source": lib, "types": dts,
+- **`exports`**: every entry is `{ "@bunnery/source": lib, "types": dts,
   "default": lib }`, in that order. Keys: `.`, one explicit key per directory
   with an `index.ts` (a `./lib/*` pattern would map `lib/multipart` to a
   nonexistent `lib/multipart.ts`), `./lib/*.ts`, `./lib/*.js`, `./lib/*`,
   `./package.json`. Never a fallback array: Bun does not fall through one at
   runtime. `__tests__/packaging.test.ts` asserts the shape.
 - **In-repo resolution**: `tsconfig.base.json` sets `customConditions:
-  ["@kingsleyweb/source"]`, so the workspace always type-checks against `lib/`,
+  ["@bunnery/source"]`, so the workspace always type-checks against `lib/`,
   never a stale `dts/` a previous pack left behind (measured: without it, a new
   export read as `TS2305` until someone rebuilt). Consumers never set it.
   `scripts/typecheck.ts` passes with `dts/` present and absent.
@@ -1657,7 +1657,7 @@ in the package `.gitignore`, `./scripts/**/*` in its `tsconfig.json`
   to *name* the type. Measured under `bun install --linker isolated`: a
   consumer re-exporting an inferred `getBusBoyConfig()` result gets `TS2883`
   with or without it, the fix TS asks for is an annotation, and `import type {
-  BusboyConfig } from "@kingsleyweb/bun-common"` works only with the re-export
+  BusboyConfig } from "@bunnery/common"` works only with the re-export
   (`TS2724` without), while importing from `"busboy"` directly fails with
   `TS2307` (not a direct dependency of theirs). bun-nest inherits bun-common's
   types transitively, so fixing bun-common usually suffices.
@@ -1665,7 +1665,7 @@ in the package `.gitignore`, `./scripts/**/*` in its `tsconfig.json`
   optional peer only behind an entry that exists for it.** bun-nest's `./jobs`
   is such an entry: `BunJobsApiModule` is written in bun-jobs' types, and
   bun-jobs is an optional peer. The entry says so in `consumer-check.json`,
-  `"peers": ["@kingsleyweb/bun-jobs"]`. The build's verify step
+  `"peers": ["@bunnery/jobs"]`. The build's verify step
   (`checkPeerScopes`) walks the declarations' import graph from every literal
   `exports` key and every `consumer-check.json` spelling, and fails when a
   declaration importing an optional peer is reachable from one that does not
@@ -1687,7 +1687,7 @@ in the package `.gitignore`, `./scripts/**/*` in its `tsconfig.json`
   failed `TS2344` against the consumer's `@types/node` in every strict
   column; `eventEmitter: EventEmitter` fixed it. No `TS2742`/`TS2883` arose
   in bun-nest's emit: its declarations name bun-common types through
-  `@kingsleyweb/bun-common`, which exports them.
+  `@bunnery/common`, which exports them.
 
 ## Logging (`packages/common/lib/logging.ts`)
 

@@ -5,7 +5,7 @@ Status: **approved by the user (2026-11-20)**: the names in §15 and the recomme
 1.7.27 (`latest`), 1.6.35 (`release-1.6`) and 1.8.0-beta.10 (`beta`).
 
 The direction is the user's (2026-11-20): **don't reinvent authentication;
-wrap better-auth.** The working name is `@kingsleyweb/bun-auth`, with
+wrap better-auth.** The working name is `@bunnery/auth`, with
 `better-auth` as a peer dependency. The app brings its own `betterAuth({...})`
 instance. bun-auth never forks better-auth's configuration and never
 re-exports it.
@@ -150,7 +150,7 @@ only better-auth's types, plus `better-auth/crypto` and
   SQLite only. It leaves out MySQL and MariaDB because they lack
   `RETURNING`; bun-sql's dialects already work around that.
 
-**Recommendation:** write `@kingsleyweb/bun-auth/sql` on bun-sql, all four
+**Recommendation:** write `@bunnery/auth/sql` on bun-sql, all four
 engines (Q7).
 
 ### 2.5 Plugins (measured, E10)
@@ -217,11 +217,11 @@ matrix (PR-A8) then type-checked better-auth's own declarations with
 
 ## 3. The package
 
-`@kingsleyweb/bun-auth`, published from this repository with the recipe in
+`@bunnery/auth`, published from this repository with the recipe in
 CLAUDE.md ("Packaging types"). It has:
 - `better-auth` as a **required peer**, `>=1.7.8 <2` (`>=1.7.0` until #911,
   `>=1.7.6` until #919: 1.7.6 and 1.7.7 fail their own type check);
-- `@kingsleyweb/bun-common` as its one runtime dependency;
+- `@bunnery/common` as its one runtime dependency;
 - bun-security, bun-sql, bun-jobs and bun-ui as **optional peers**, each
   scoped to the entry that needs it (bun-ui's per-entry peers pattern,
   `consumer-check.json` `peers`).
@@ -341,7 +341,7 @@ errors: they are answers.
 
 ```ts
 import { betterAuth } from "better-auth";
-import { mountAuth, requireSession } from "@kingsleyweb/bun-auth";
+import { mountAuth, requireSession } from "@bunnery/auth";
 
 export const auth = betterAuth({ /* the app's own */ onAPIError: { throw: true } });
 mountAuth(app, auth);                       // app.use(auth.options.basePath ?? "/api/auth", …)
@@ -682,14 +682,14 @@ A2 to A8 can run side by side once A1 lands.
 
 | Names | Where |
 |---|---|
-| the package `@kingsleyweb/bun-auth`; entries `.`, `./serve`, `./security`, `./authorize`, `./sql`, `./password`, `./client` (each also under `./lib/`) | new package |
+| the package `@bunnery/auth`; entries `.`, `./serve`, `./security`, `./authorize`, `./sql`, `./password`, `./client` (each also under `./lib/`) | new package |
 | `mountAuth(app, auth, options)`, `authHandler(auth, options)`, `sessionMiddleware(auth)`, `requireSession(auth, { roles?, organization? })`, `getAuthSession(req)`; types `AuthSession<A>`, `AuthRequest<A>`, `BunAuthOptions`, `RequireSessionOptions` | `.` |
 | `BunAuthOptions`: `basePath` (default the instance's), `clientIpHeader` (default `x-bun-auth-client-ip`), `warn` (default `true`) | `.` |
 | `withAuth(auth, fetch, options)` | `./serve` |
 | **Added in PR-A1, approved by the user (2026-11-26):** `BunAuthOptions.logger` (any `LoggerLike`; default the router's for `mountAuth`, bun-common's console logger otherwise), the type `AuthInstance` (what bun-auth reads of a `betterAuth()` instance, the constraint of `AuthSession<A>`/`AuthRequest<A>`), the constant `DEFAULT_CLIENT_IP_HEADER` (`"x-bun-auth-client-ip"`, for the app's `ipAddressHeaders`); `requireSession`'s `organization` takes an organization id or `true` (any active one); `AuthRequest`'s `session` and `user` are optional, so a route handler can declare its request as one | `.` |
 | **Added in PR-A1, approved by the user (2026-11-26):** the type `ServeServer` (what `withAuth` needs of the server `Bun.serve` passes: `requestIP`) | `./serve` |
 | `authOperator(auth, options)`, `sessionStepUp(auth, { maxAge, challenge })` (`factors` dropped from PR-A4, 2026-12-02: better-auth 1.7 records no factor on a session, E17; added back by PR-A4b, below), `authSignInProfiles(auth, options)`, `authRateLimitStorage(cache, options)` | `./security` |
-| **Added in PR-A4, approved by the user (2026-12-02):** the types `AuthOperator` (`{ id, name?, sessionId? }`, bun-security's `Operator` shape) and `AuthOperatorOptions` (`name?: (user) => string \| undefined`, default the user's name, else e-mail); `SessionStepUpOptions` (`maxAge`: a bun-common `Duration`; `challenge`) and `SessionStepUp` (bun-security's `StepUpHook` shape); `AuthSignInProfilesOptions` (`basePath?`, `routes?`: path → profile or `false`), `AuthSignInProfiles` (what it returns: `router`, `identify(req)`, `routes`), `SignInIdentity` (`{ username?, destination? }`), `SignInProfileName` (`"login" \| "mfa" \| "otp" \| "reset" \| "signup"`) and the constant `DEFAULT_SIGN_IN_PROFILES`; `AuthRateLimitStorageOptions` (`namespace?`, `expiryMargin?`), `AuthRateLimitStorage` (better-auth's `customStorage`: `consume`) and the constant `DEFAULT_RATE_LIMIT_NAMESPACE` (`"bun-auth-rate-limit"`). `@kingsleyweb/bun-cache` becomes an optional peer (for `authRateLimitStorage`); `./security` imports neither bun-security nor bun-cache at load, so it is checked in a consumer with no optional peer | `./security` |
+| **Added in PR-A4, approved by the user (2026-12-02):** the types `AuthOperator` (`{ id, name?, sessionId? }`, bun-security's `Operator` shape) and `AuthOperatorOptions` (`name?: (user) => string \| undefined`, default the user's name, else e-mail); `SessionStepUpOptions` (`maxAge`: a bun-common `Duration`; `challenge`) and `SessionStepUp` (bun-security's `StepUpHook` shape); `AuthSignInProfilesOptions` (`basePath?`, `routes?`: path → profile or `false`), `AuthSignInProfiles` (what it returns: `router`, `identify(req)`, `routes`), `SignInIdentity` (`{ username?, destination? }`), `SignInProfileName` (`"login" \| "mfa" \| "otp" \| "reset" \| "signup"`) and the constant `DEFAULT_SIGN_IN_PROFILES`; `AuthRateLimitStorageOptions` (`namespace?`, `expiryMargin?`), `AuthRateLimitStorage` (better-auth's `customStorage`: `consume`) and the constant `DEFAULT_RATE_LIMIT_NAMESPACE` (`"bun-auth-rate-limit"`). `@bunnery/cache` becomes an optional peer (for `authRateLimitStorage`); `./security` imports neither bun-security nor bun-cache at load, so it is checked in a consumer with no optional peer | `./security` |
 | **Added for kingsloob1/bun-node#929, named by the user (2026-12-02):** `SessionStepUpOptions.allowImpersonation` (`boolean`, default `false`: a session with `impersonatedBy` set fails `verify`) | `./security` |
 | **Added in PR-A4b, approved by the user (2026-12-02):** `sessionFactors(options?)`, a better-auth plugin with the id `"bun-auth-session-factors"` recording on each new session the factors that made it, in the session field `authFactors` (`string[]`, `input: false`); its option `resolve(ctx)` (better-auth's endpoint context → the factors, or `undefined` for the built-in table) and the type `SessionFactorsOptions`; the type `AuthFactor` (`"password" \| "totp" \| "otp" \| "backup-code" \| "passkey" \| "social" \| "magic-link" \| "email-otp" \| "phone-otp"`); `SessionStepUpOptions.factors` (`readonly (AuthFactor \| readonly AuthFactor[])[]`: any entry passing is enough, an array entry needs all of its factors; fails closed on a session with none; a `ConfigError` without the plugin). `@better-auth/passkey` becomes a devDependency (the passkey tests), not a peer. No `SECOND_FACTORS` constant | `./security` |
 | **Added for kingsloob1/bun-node#937, decided by the user (2026-12-02, [the issue's decision](https://github.com/kingsloob1/bun-node/issues/937#issuecomment-7360205791)):** `stepUpHandler(auth, options?)` returning `{ router, basePath }`, types `StepUpHandler` and `StepUpHandlerOptions` (`basePath`, default `"/api/auth-step-up"`, not at or under better-auth's base path; `revokePrevious`, default `true`; `secondFactor`, `"when-enabled"` (default) or `"required"`; `trustedOrigins`, default better-auth's own; `logger`; and, decided after the build, `clientIpHeader`, `mountAuth`'s option of the same name and default, checked by the same resolver); its routes `GET /state`, `POST /password` `{ password }`, `POST /totp` `{ code }`, problem+json codes `UNAUTHORIZED`, `INVALID_CREDENTIALS`, `INVALID_CODE`, `CHALLENGE_EXPIRED`, `DIFFERENT_USER`, `FORBIDDEN_ORIGIN`, `UNSUPPORTED_MEDIA_TYPE`, `SECOND_FACTOR_NOT_SET_UP`, `TOO_MANY_ATTEMPTS`, `ACCOUNT_LOCKED`, `TOO_MANY_REQUESTS`; `SessionStepUpOptions.challenge` also takes a plain string (no default) | `./security` |
@@ -705,7 +705,7 @@ A2 to A8 can run side by side once A1 lands.
 | `webRequestSource(request)`; type `WebRequestSource` (`"original" \| "retained" \| "decoded" \| "parsed" \| "none"`): added in PR-A0, approved by the user (2026-11-26) | bun-common `.` |
 | `AuthModule.forRoot({ auth, global? })`, `AuthGuard`, `@Session()`, `@CurrentUser()`, `@AllowAnonymous()`, `@RequireRoles(...)`, `@InjectAuth()`, the `AUTH` token | bun-nest `./auth` |
 | Added in PR-A2, approved by the user (2026-12-02): the type `AuthModuleOptions<A>` (`forRoot`'s options: `auth`, `global` (Nest's module `global`, default `true`), and bun-auth's `BunAuthOptions` passed on to `mountAuth`) | bun-nest `./auth` |
-| Added in PR-A2, approved by the user (2026-12-02): `sessionRefusal(session, options)` and the type `SessionRefusal` (`{ status, code, title, detail }`), the checks of `requireSession` shared with bun-nest's `AuthGuard`; exported from `lib/session.ts` only (`@kingsleyweb/bun-auth/lib/session`), not from `.`; and consumer-check.json's per-entry `consumerLib` (repository tooling, for bun-nest's `./auth`) | bun-auth `./lib/session` |
+| Added in PR-A2, approved by the user (2026-12-02): `sessionRefusal(session, options)` and the type `SessionRefusal` (`{ status, code, title, detail }`), the checks of `requireSession` shared with bun-nest's `AuthGuard`; exported from `lib/session.ts` only (`@bunnery/auth/lib/session`), not from `.`; and consumer-check.json's per-entry `consumerLib` (repository tooling, for bun-nest's `./auth`) | bun-auth `./lib/session` |
 | `scripts/better-auth-matrix.ts` (`--prepare`, `--run`, `--list`, `--dir`) | repository |
 | `examples/auth/` | repository |
 
@@ -713,7 +713,7 @@ A2 to A8 can run side by side once A1 lands.
 
 Each has a recommendation; **the user accepted all fourteen recommendations (2026-11-20)**, so each is decided as recommended.
 
-1. **The name and the peer range.** `@kingsleyweb/bun-auth`, peer
+1. **The name and the peer range.** `@bunnery/auth`, peer
    `better-auth >=1.7.0 <2`? *Recommended:* yes. 1.7 is `latest` and brings
    the `open-api` plugin; a 2.0 is reviewed when it ships. *Amended
    2026-12-02 (#911):* the floor is 1.7.6, the first release with every

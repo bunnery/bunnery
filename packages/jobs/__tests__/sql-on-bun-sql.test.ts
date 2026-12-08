@@ -11,14 +11,14 @@
  * into a `500`.
  */
 import type { SqlAdapter } from "../lib/drivers/sql/dialect";
-import { ConfigError as CommonConfigError } from "@kingsleyweb/bun-common";
-import { decodePageCursor as sharedDecode } from "@kingsleyweb/bun-sql/cursor";
+import { ConfigError as CommonConfigError } from "@bunnery/common";
+import { decodePageCursor as sharedDecode } from "@bunnery/sql/cursor";
 import {
   detectAdapter as sharedDetect,
   dialectFor as sharedDialectFor,
-} from "@kingsleyweb/bun-sql/dialect";
-import * as sharedSchema from "@kingsleyweb/bun-sql/schema";
-import * as sharedSync from "@kingsleyweb/bun-sql/sync";
+} from "@bunnery/sql/dialect";
+import * as sharedSchema from "@bunnery/sql/schema";
+import * as sharedSync from "@bunnery/sql/sync";
 import { describe, expect, it } from "bun:test";
 import { decodePageCursor, encodePageCursor } from "../lib/drivers/pageCursor";
 import { resolveSyncOptions } from "../lib/drivers/schemaSync";
@@ -210,7 +210,7 @@ describe("the rest of the SQL layer is bun-sql's", () => {
   });
 
   it("the collation guard keeps bun-jobs' registered slot, so older copies share it", () => {
-    const slot = Symbol.for("@kingsleyweb/bun-jobs/collation-drift-checked");
+    const slot = Symbol.for("@bunnery/jobs/collation-drift-checked");
     const host = globalThis as unknown as Record<
       symbol,
       Set<string> | undefined

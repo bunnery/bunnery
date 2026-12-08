@@ -25,16 +25,13 @@
  * The idle-timeout section waits for Bun's idle timer, so this example takes
  * several seconds.
  */
-import type {
-  BunWebSocketHandlerType,
-  WebSocketClient,
-} from "@kingsleyweb/bun-common";
+import type { BunWebSocketHandlerType, WebSocketClient } from "@bunnery/common";
 import {
   BunHttpAdapter,
   BunRouter,
   BunWebSocket,
   getPort,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { show, step, title, waitFor } from "../shared/console";
 import { connect } from "./helpers/client";
 

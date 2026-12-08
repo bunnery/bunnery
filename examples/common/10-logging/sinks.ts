@@ -16,7 +16,7 @@ import type {
   JsonValue,
   LogEvent,
   LogSink,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import {
   collectSink,
   consoleSink,
@@ -27,7 +27,7 @@ import {
   mergeLogFields,
   multiSink,
   noopLogger,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { show, step, title } from "../shared/console";
 
 /** One call a fake console received. */

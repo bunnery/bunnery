@@ -14,7 +14,7 @@
  * (`flight.test.ts`, `tags.test.ts`); these pin down what is reported.
  */
 import { describe, expect, test } from "bun:test";
-import { createDeferred, sleep } from "@kingsleyweb/bun-common";
+import { createDeferred, sleep } from "@bunnery/common";
 import type { Cache, CacheEventMap } from "../../lib/index";
 import { createCache, memoryDriver } from "../../lib/index";
 import { fakeClock } from "../../lib/testing/index";

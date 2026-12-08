@@ -202,7 +202,7 @@ export interface RouteDoc {
    * the route's own path params in braces (`"user:{id}"`); a name the path
    * does not declare is emitted as written, with a warning. It reaches
    * neither the handler's types nor bun-cache's runtime; with
-   * `liveInvalidation()` (`@kingsleyweb/bun-common/live`) mounted,
+   * `liveInvalidation()` (`@bunnery/common/live`) mounted,
    * `invalidates` is published, filled from the request's params, when the
    * response is a 2xx (unless the handler publishes its own, as bun-nest's
    * `@Invalidates` does). Default: none, and no `x-bun-cache` is emitted. Wins over an

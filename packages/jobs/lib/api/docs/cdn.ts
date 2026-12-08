@@ -14,18 +14,18 @@
  *
  * The resolution machinery moved to bun-common in AD (c) (plan
  * `docs/plans/api-docs-generation/` §6.1): `resolveDocsCdn` and `assetUrl`
- * here are shims over `@kingsleyweb/bun-common/lib/docs/viewer`, translating
+ * here are shims over `@bunnery/common/lib/docs/viewer`, translating
  * its `ConfigError` back into bun-jobs' own (a `JobsError`), like the
  * `spec/security.ts` shim. The **pins stay here** — bun-common ships its own
  * `DOCS_CDN` copy and each package's pins are netted by its own network hash
  * test (the maintainer's decision, 2026-10-25).
  */
-import { ConfigError as BunCommonConfigError } from "@kingsleyweb/bun-common";
-import { resolveDocsCdn as resolveDocsCdnBase } from "@kingsleyweb/bun-common/lib/docs/viewer";
+import { ConfigError as BunCommonConfigError } from "@bunnery/common";
+import { resolveDocsCdn as resolveDocsCdnBase } from "@bunnery/common/lib/docs/viewer";
 import type { JobsApiDocsOptions } from "../config";
 import { ConfigError } from "../../shared/errors";
 
-export { assetUrl } from "@kingsleyweb/bun-common/lib/docs/viewer";
+export { assetUrl } from "@bunnery/common/lib/docs/viewer";
 
 /** The default CDN: jsDelivr's npm mirror. */
 export const DEFAULT_CDN_BASE_URL = "https://cdn.jsdelivr.net/npm";

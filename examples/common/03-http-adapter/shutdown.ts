@@ -35,13 +35,13 @@
  *   (load can only lengthen it) and under 5 s, half the 10 s default an
  *   ignored option would wait; the WebSocket's `close()` under 5 s too.
  */
-import type { BunResponse } from "@kingsleyweb/bun-common";
+import type { BunResponse } from "@bunnery/common";
 import {
   BunHttpAdapter,
   drainAndStop,
   noopLogger,
   validateCloseDrainTimeout,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 import { connect } from "../09-websocket/helpers/client";

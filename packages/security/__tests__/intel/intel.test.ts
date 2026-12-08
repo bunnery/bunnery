@@ -8,7 +8,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import { afterAll, describe, expect, it } from "bun:test";
 import { extractIntel, ipIntel } from "../../lib/intel/intel";
 import { openMmdb } from "../../lib/intel/mmdb";

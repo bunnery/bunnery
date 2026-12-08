@@ -5,7 +5,7 @@ import {
   postgresDriver,
   redisDriver,
   sqliteDriver,
-} from "@kingsleyweb/bun-cache";
+} from "@bunnery/cache";
 
 const url = Bun.env.CACHE_URL ?? "";
 

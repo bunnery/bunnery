@@ -31,7 +31,7 @@ import type {
   StandardOutcome,
   StandardSchemaV1,
   ValidationIssue,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import type {
   ArgumentMetadata,
   ArgumentsHost,
@@ -46,7 +46,7 @@ import {
   ResponseValidationError,
   validateStandard,
   ValidationError,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import {
   BadRequestException,
   Catch,

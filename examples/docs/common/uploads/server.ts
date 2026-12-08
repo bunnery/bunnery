@@ -3,7 +3,7 @@ import {
   handleMultipartSingleFile,
   transformUploadOptions,
   UploadError,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 
 const photos = transformUploadOptions({
   storageType: "disk",

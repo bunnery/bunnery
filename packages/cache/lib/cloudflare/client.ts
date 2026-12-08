@@ -10,7 +10,7 @@
  *   the dashboard, and answers 429 for the next five minutes once it is
  *   exceeded. The client paces itself under that budget (a sliding window),
  *   so this process never trips it alone.
- * - **The bun-cache Worker** (`@kingsleyweb/bun-cache/cloudflare-worker`,
+ * - **The bun-cache Worker** (`@bunnery/cache/cloudflare-worker`,
  *   deployed by the user with KV and D1 bindings), at its own URL, with the
  *   Worker's secret. No API cap; the README recommends it for production.
  *

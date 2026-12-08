@@ -28,11 +28,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
-import {
-  createSecurityApi,
-  secureAdmin,
-} from "@kingsleyweb/bun-security/control";
-import { sqliteStore } from "@kingsleyweb/bun-security/store";
+import { createSecurityApi, secureAdmin } from "@bunnery/security/control";
+import { sqliteStore } from "@bunnery/security/store";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";
 

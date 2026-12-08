@@ -1,5 +1,5 @@
 /** The alerts screens' types and query keys. */
-import type { AlertCondition } from "@kingsleyweb/bun-security/control/contract";
+import type { AlertCondition } from "@bunnery/security/control/contract";
 import type { Routes } from "../../api/routes.gen";
 
 /** An alert rule. */

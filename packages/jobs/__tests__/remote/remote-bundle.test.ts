@@ -1,4 +1,4 @@
-import type * as Remote from "@kingsleyweb/bun-jobs/remote";
+import type * as Remote from "@bunnery/jobs/remote";
 import type { BunPlugin } from "bun";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -6,7 +6,7 @@ import { dirname, join, relative } from "node:path";
 import { describe, expect, it } from "bun:test";
 
 /**
- * `@kingsleyweb/bun-jobs/remote` is browser-safe: an executor in a V8
+ * `@bunnery/jobs/remote` is browser-safe: an executor in a V8
  * isolate (Cloudflare Workers, Deno Deploy) bundles it with no driver, none
  * of bun-common but its browser-safe envelope entry (the signing it moved
  * there, PR-P4), and no `node:*` or `bun:*` module. That includes the reference
@@ -64,13 +64,13 @@ function specifiersOf(source: string): string[] {
 
 /** bun-common's browser-safe envelope entries, the one package the graph may reach (PR-P4). */
 const ENVELOPE_ENTRIES = [
-  "@kingsleyweb/bun-common/envelope",
-  "@kingsleyweb/bun-common/lib/envelope/mac",
+  "@bunnery/common/envelope",
+  "@bunnery/common/lib/envelope/mac",
 ];
 
 /** bun-common's package directory. */
 const COMMON = join(
-  dirname(Bun.resolveSync("@kingsleyweb/bun-common/package.json", LIB)),
+  dirname(Bun.resolveSync("@bunnery/common/package.json", LIB)),
   "/",
 );
 

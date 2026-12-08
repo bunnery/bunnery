@@ -19,16 +19,16 @@
  * `security.test.ts` cover it, over bun-auth's `stepUpHandler`.
  */
 import type { Server } from "bun";
-import type { JobsApiAction } from "@kingsleyweb/bun-jobs";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
+import type { JobsApiAction } from "@bunnery/jobs";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
 import {
   BunJobs,
   createJobsApi,
   JOBS_API_ACTIONS,
   JOBS_API_MUTATIONS,
   MemoryDriver,
-} from "@kingsleyweb/bun-jobs";
-import { jobsUi } from "@kingsleyweb/bun-ui/jobs";
+} from "@bunnery/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import type { PlaygroundAuth } from "./auth";
 import {

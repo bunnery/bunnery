@@ -76,7 +76,7 @@ const SERVER_MARKERS: readonly RegExp[] = [
   /\bimport\.meta\.require\b/,
   /\bBun\.\w+/,
   /\bprocess\.(?:env|versions|platform)\b/,
-  /@kingsleyweb\/bun-common/,
+  /@bunnery\/common/,
   /\bBunRouter\b/,
   /\brequire\(/,
 ];
@@ -175,7 +175,7 @@ async function splitBuild(
   return { eager: eager.join("\n"), lazy };
 }
 
-describe("the browser bundle of @kingsleyweb/bun-client", () => {
+describe("the browser bundle of @bunnery/client", () => {
   it("builds, keeps the client, and holds nothing of a server", async () => {
     const { code, logs } = await build(ENTRY);
     expect(logs).toEqual([]);

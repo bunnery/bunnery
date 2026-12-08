@@ -29,14 +29,14 @@
  *   produced it, before `compression()`.
  */
 import { gunzipSync } from "node:zlib";
-import type { CacheControlDirectives } from "@kingsleyweb/bun-common";
+import type { CacheControlDirectives } from "@bunnery/common";
 import {
   BunRouter,
   cacheControl,
   compression,
   formatCacheControl,
   parseCacheControl,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 

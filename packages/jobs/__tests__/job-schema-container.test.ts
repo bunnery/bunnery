@@ -1,6 +1,6 @@
 import type { FakeEngine } from "./helpers/fakeEngine";
 import { join } from "node:path";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { afterEach, describe, expect, it } from "bun:test";
 import { z } from "zod";
 import { BunQueue, BunQueueWorker, MemoryDriver } from "../lib/index";

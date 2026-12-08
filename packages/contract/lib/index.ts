@@ -1,9 +1,9 @@
 /**
- * `@kingsleyweb/bun-contract`: the transport-agnostic contract core,
+ * `@bunnery/contract`: the transport-agnostic contract core,
  * extracted from bun-common so a browser client can use the
  * server's own guards without bun-common's dependencies. bun-common depends
  * on it and re-exports this entry, unchanged, as
- * `@kingsleyweb/bun-common/contract`.
+ * `@bunnery/common/contract`.
  *
  * Nothing under `lib/` imports a Bun or Node API or another package: the
  * Standard Schema types are vendored (`standardSchema.ts`) and the logger is
@@ -16,7 +16,7 @@
  * schema is written in, and `ConfigError` (moved from bun-common for a
  * browser entry to throw, kingsloob1/bun-node#966; bun-common re-exports the
  * same class). The remaining helpers stay internal, reachable only
- * by deep import (`@kingsleyweb/bun-contract/lib/<module>`).
+ * by deep import (`@bunnery/contract/lib/<module>`).
  */
 export {
   type ContractDescription,

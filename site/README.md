@@ -124,7 +124,7 @@ How the run check reads a page (`src/pages.ts` has the details):
   ends. A command with nothing to see must finish with status 0.
 - Any other block with a `title` is a file, written into the current folder
   when the reader reaches it.
-- `bun add @kingsleyweb/…` installs this checkout's packages, packed on the
+- `bun add @bunnery/…` installs this checkout's packages, packed on the
   spot by a registry on 127.0.0.1 that sends every other package on to npm.
   So a guide is checked against the code it documents, and needs the network
   for everything else.

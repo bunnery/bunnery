@@ -1,4 +1,4 @@
-import type { BunResponse } from "@kingsleyweb/bun-common";
+import type { BunResponse } from "@bunnery/common";
 import type { ResolvedJobsApiConfig } from "../config";
 import type { DocsPage } from "../docs/html";
 import type { AnyRouteDef } from "./define";

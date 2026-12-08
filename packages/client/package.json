@@ -1,5 +1,5 @@
 {
-  "name": "@kingsleyweb/bun-client",
+  "name": "@bunnery/client",
   "type": "module",
   "version": "3.5.1",
   "private": false,
@@ -31,82 +31,82 @@
   "sideEffects": false,
   "exports": {
     ".": {
-      "@kingsleyweb/source": "./lib/index.ts",
+      "@bunnery/source": "./lib/index.ts",
       "types": "./dts/index.d.ts",
       "default": "./lib/index.ts"
     },
     "./lib": {
-      "@kingsleyweb/source": "./lib/index.ts",
+      "@bunnery/source": "./lib/index.ts",
       "types": "./dts/index.d.ts",
       "default": "./lib/index.ts"
     },
     "./codegen": {
-      "@kingsleyweb/source": "./lib/codegen/index.ts",
+      "@bunnery/source": "./lib/codegen/index.ts",
       "types": "./dts/codegen/index.d.ts",
       "default": "./lib/codegen/index.ts"
     },
     "./zod": {
-      "@kingsleyweb/source": "./lib/zod.ts",
+      "@bunnery/source": "./lib/zod.ts",
       "types": "./dts/zod.d.ts",
       "default": "./lib/zod.ts"
     },
     "./arktype": {
-      "@kingsleyweb/source": "./lib/arktype.ts",
+      "@bunnery/source": "./lib/arktype.ts",
       "types": "./dts/arktype.d.ts",
       "default": "./lib/arktype.ts"
     },
     "./query": {
-      "@kingsleyweb/source": "./lib/query.ts",
+      "@bunnery/source": "./lib/query.ts",
       "types": "./dts/query.d.ts",
       "default": "./lib/query.ts"
     },
     "./react": {
-      "@kingsleyweb/source": "./lib/react.ts",
+      "@bunnery/source": "./lib/react.ts",
       "types": "./dts/react.d.ts",
       "default": "./lib/react.ts"
     },
     "./persist": {
-      "@kingsleyweb/source": "./lib/persist.ts",
+      "@bunnery/source": "./lib/persist.ts",
       "types": "./dts/persist.d.ts",
       "default": "./lib/persist.ts"
     },
     "./sse": {
-      "@kingsleyweb/source": "./lib/sse.ts",
+      "@bunnery/source": "./lib/sse.ts",
       "types": "./dts/sse.d.ts",
       "default": "./lib/sse.ts"
     },
     "./channel": {
-      "@kingsleyweb/source": "./lib/channel.ts",
+      "@bunnery/source": "./lib/channel.ts",
       "types": "./dts/channel.d.ts",
       "default": "./lib/channel.ts"
     },
     "./graphql": {
-      "@kingsleyweb/source": "./lib/graphql.ts",
+      "@bunnery/source": "./lib/graphql.ts",
       "types": "./dts/graphql.d.ts",
       "default": "./lib/graphql.ts"
     },
     "./webrtc": {
-      "@kingsleyweb/source": "./lib/webrtc.ts",
+      "@bunnery/source": "./lib/webrtc.ts",
       "types": "./dts/webrtc.d.ts",
       "default": "./lib/webrtc.ts"
     },
     "./lib/codegen": {
-      "@kingsleyweb/source": "./lib/codegen/index.ts",
+      "@bunnery/source": "./lib/codegen/index.ts",
       "types": "./dts/codegen/index.d.ts",
       "default": "./lib/codegen/index.ts"
     },
     "./lib/*.ts": {
-      "@kingsleyweb/source": "./lib/*.ts",
+      "@bunnery/source": "./lib/*.ts",
       "types": "./dts/*.d.ts",
       "default": "./lib/*.ts"
     },
     "./lib/*.js": {
-      "@kingsleyweb/source": "./lib/*.ts",
+      "@bunnery/source": "./lib/*.ts",
       "types": "./dts/*.d.ts",
       "default": "./lib/*.ts"
     },
     "./lib/*": {
-      "@kingsleyweb/source": "./lib/*.ts",
+      "@bunnery/source": "./lib/*.ts",
       "types": "./dts/*.d.ts",
       "default": "./lib/*.ts"
     },
@@ -145,10 +145,10 @@
     "format:check": "bun fmt --check"
   },
   "dependencies": {
-    "@kingsleyweb/bun-contract": "workspace:^"
+    "@bunnery/contract": "workspace:^"
   },
   "peerDependencies": {
-    "@kingsleyweb/bun-common": "workspace:^",
+    "@bunnery/common": "workspace:^",
     "@tanstack/query-core": "^5.90.0",
     "@tanstack/query-persist-client-core": "^5.90.0",
     "@tanstack/react-query": "^5.90.0",
@@ -159,7 +159,7 @@
     "zod": "^4"
   },
   "peerDependenciesMeta": {
-    "@kingsleyweb/bun-common": {
+    "@bunnery/common": {
       "optional": true
     },
     "@tanstack/query-core": {
@@ -189,8 +189,8 @@
   },
   "devDependencies": {
     "@happy-dom/global-registrator": "catalog:",
-    "@kingsleyweb/bun-cache": "workspace:^",
-    "@kingsleyweb/bun-common": "workspace:^",
+    "@bunnery/cache": "workspace:^",
+    "@bunnery/common": "workspace:^",
     "@tanstack/query-core": "catalog:",
     "@tanstack/query-persist-client-core": "5.103.1",
     "@tanstack/react-query": "catalog:",

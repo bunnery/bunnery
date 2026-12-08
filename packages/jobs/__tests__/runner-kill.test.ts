@@ -2,7 +2,7 @@ import type { BunRunnerOptions, ExecutionMode, RunRecord } from "../lib/index";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { afterEach, describe, expect, it } from "bun:test";
 import { BunRunner, MemoryDriver, RunKilledError } from "../lib/index";
 import { makeTmpDir, testNamespace, waitFor } from "./helpers";

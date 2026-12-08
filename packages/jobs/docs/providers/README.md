@@ -8,7 +8,7 @@ your own. The worker it starts is an ordinary bun-jobs worker, run with
 `runSummoned`.
 
 These pages ship in the package, so the copy in
-`node_modules/@kingsleyweb/bun-jobs/docs/providers/` always matches the
+`node_modules/@bunnery/jobs/docs/providers/` always matches the
 version installed.
 
 ## Which page to read
@@ -23,7 +23,7 @@ version installed.
 ## What a provider is
 
 A provider is made with `defineComputeProvider` from
-`@kingsleyweb/bun-jobs/provider`. It is a function: call it with a config and
+`@bunnery/jobs/provider`. It is a function: call it with a config and
 it answers a **configured provider**, which is what `SummonPolicy.summoner`
 accepts. It declares:
 
@@ -42,7 +42,7 @@ as child processes on the host the controller runs on. See
 [Summoning on this host](./user-guide.md#summoning-on-this-host-localcompute).
 
 A plain function also works, through `defineSummoner` from
-`@kingsleyweb/bun-jobs/summon`: the same thing without the ceremony, for code
+`@bunnery/jobs/summon`: the same thing without the ceremony, for code
 you own. A provider plugin is for code you publish.
 
 ## Status

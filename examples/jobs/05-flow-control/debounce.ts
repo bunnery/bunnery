@@ -16,7 +16,7 @@
  * await jobs.run("reindex", { docId }).debounce(docId, "30 seconds").start();
  * ```
  */
-import { BunQueue, BunQueueWorker, createDriver } from "@kingsleyweb/bun-jobs";
+import { BunQueue, BunQueueWorker, createDriver } from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { show, step, title, waitFor } from "../shared/console";
 

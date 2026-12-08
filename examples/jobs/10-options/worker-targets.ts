@@ -46,11 +46,7 @@
  *   the only target where a processor that ignores its signal is stopped for
  *   certain.
  */
-import type {
-  JobsDriver,
-  LocalWorkerTarget,
-  LoggerLike,
-} from "@kingsleyweb/bun-jobs";
+import type { JobsDriver, LocalWorkerTarget, LoggerLike } from "@bunnery/jobs";
 import type { FailData } from "./processors/isolation-fail";
 import type { HangData } from "./processors/isolation-hang";
 import type { JobFailData } from "./processors/isolation-job-fail";
@@ -63,12 +59,7 @@ import type {
 import { join } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
-import {
-  BunJobs,
-  BunQueue,
-  BunQueueWorker,
-  createDriver,
-} from "@kingsleyweb/bun-jobs";
+import { BunJobs, BunQueue, BunQueueWorker, createDriver } from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";

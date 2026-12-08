@@ -31,7 +31,7 @@
  *
  * Each `@ts-expect-error` is a negative control. Checked by `bun run check`.
  */
-import type { RoutesOf } from "@kingsleyweb/bun-common";
+import type { RoutesOf } from "@bunnery/common";
 import type { Result } from "../../lib/index";
 import type { api } from "./fixtures/app";
 import type { manifest, Routes as Generated } from "./fixtures/app.gen";

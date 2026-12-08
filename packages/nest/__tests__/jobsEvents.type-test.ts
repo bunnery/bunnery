@@ -3,9 +3,9 @@
  * §10.1). Checked by `bun run check`; each `@ts-expect-error` is its own negative
  * control (TS2578 when unused).
  */
-import type { Job, JobsNotifier, RunRecord } from "@kingsleyweb/bun-jobs";
+import type { Job, JobsNotifier, RunRecord } from "@bunnery/jobs";
 import type { JobsEventOf } from "../lib/jobs/index";
-import { BunQueue } from "@kingsleyweb/bun-jobs";
+import { BunQueue } from "@bunnery/jobs";
 import {
   InjectJobsNotifier,
   OnJobsEvent,

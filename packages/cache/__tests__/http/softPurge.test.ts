@@ -13,8 +13,8 @@ import type {
   BunRequest,
   BunResponse,
   RouterErrorMiddlewareHandler,
-} from "@kingsleyweb/bun-common";
-import { BunRouter } from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
+import { BunRouter } from "@bunnery/common";
 import { cacheResponse } from "../../lib/http/index";
 import { makeHttpCache, nextSet } from "./helpers";
 

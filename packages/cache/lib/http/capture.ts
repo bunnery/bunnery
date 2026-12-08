@@ -9,8 +9,8 @@ import type {
   BunRequest,
   BunResponse,
   BunResponseTransformContext,
-} from "@kingsleyweb/bun-common";
-import { fresh } from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
+import { fresh } from "@bunnery/common";
 import type { PresetHeaders } from "./policy";
 
 /** The statuses whose body bun-common drops (and so never hands a transform). */

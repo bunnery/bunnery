@@ -1,4 +1,4 @@
-import type { BunRequest, SerializedError } from "@kingsleyweb/bun-common";
+import type { BunRequest, SerializedError } from "@bunnery/common";
 import type {
   DriverEvent,
   ExecutionMode,

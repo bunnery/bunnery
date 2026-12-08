@@ -1,5 +1,5 @@
 /**
- * The SQL schema sync: bun-sql's (`@kingsleyweb/bun-sql/sync`, PR-D0b),
+ * The SQL schema sync: bun-sql's (`@bunnery/sql/sync`, PR-D0b),
  * re-exported for bun-jobs' SQL driver unchanged, with the drift warning
  * naming "the jobs tables" as it always has.
  *
@@ -8,20 +8,20 @@
  * `compareColumn` and `collationDrift` are the comparison it rests on, which
  * the driver's connect-time collation check reuses.
  */
-import type { CollationDrift } from "@kingsleyweb/bun-sql/sync";
-import { collationDriftWarning as sharedDriftWarning } from "@kingsleyweb/bun-sql/sync";
+import type { CollationDrift } from "@bunnery/sql/sync";
+import { collationDriftWarning as sharedDriftWarning } from "@bunnery/sql/sync";
 
 export {
   collationDrift,
   compareColumn,
   readColumns,
   syncSqlSchema,
-} from "@kingsleyweb/bun-sql/sync";
+} from "@bunnery/sql/sync";
 export type {
   CollationDrift,
   ColumnDifference,
   SqlColumnRow,
-} from "@kingsleyweb/bun-sql/sync";
+} from "@bunnery/sql/sync";
 
 /**
  * The one warning connecting logs for {@link CollationDrift}: every drifted

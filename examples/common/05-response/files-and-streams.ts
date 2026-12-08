@@ -61,14 +61,14 @@
  *   the idle-timeout exemption, a heartbeat, an awaitable `send()` with a
  *   bound on what a slow client may queue, `ids: "auto"` continuing after the
  *   request's `Last-Event-ID`, and `onClose` when the client leaves.
- *   `readSse()` (from `@kingsleyweb/bun-common/sse`) parses a stream, since
+ *   `readSse()` (from `@bunnery/common/sse`) parses a stream, since
  *   Bun has no `EventSource`. One event to many clients is a broadcast
  *   channel: `broadcast-channel.ts`.
  * - `res.isStreamOpen`, `res.writableEnded` and `res.onceStreamEnded()` say
  *   where a stream is; `awaitPipelineOrStream()` is how the adapters and
  *   `fetch()` hand a stream's `Response` back while the pipeline runs on.
  */
-import type { RouterErrorMiddlewareHandler } from "@kingsleyweb/bun-common";
+import type { RouterErrorMiddlewareHandler } from "@bunnery/common";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
@@ -80,8 +80,8 @@ import {
   BunResponse,
   BunRouter,
   FETCH_STUB_SERVER,
-} from "@kingsleyweb/bun-common";
-import { readSse } from "@kingsleyweb/bun-common/sse";
+} from "@bunnery/common";
+import { readSse } from "@bunnery/common/sse";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";
 

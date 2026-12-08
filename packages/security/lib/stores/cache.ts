@@ -20,19 +20,11 @@
  * The cache is the caller's: `close()` stops what this store started and
  * never closes the cache or the bus.
  */
-import {
-  createLogger,
-  resolveLogger,
-  toDurationMs,
-} from "@kingsleyweb/bun-common";
-import type {
-  Duration,
-  LoggerLike,
-  ThrottleStore,
-} from "@kingsleyweb/bun-common";
-import { cacheBusOf } from "@kingsleyweb/bun-cache";
-import type { BusMessage, Cache, CacheBus } from "@kingsleyweb/bun-cache";
-import { cacheThrottleStore } from "@kingsleyweb/bun-cache/throttle";
+import { createLogger, resolveLogger, toDurationMs } from "@bunnery/common";
+import type { Duration, LoggerLike, ThrottleStore } from "@bunnery/common";
+import { cacheBusOf } from "@bunnery/cache";
+import type { BusMessage, Cache, CacheBus } from "@bunnery/cache";
+import { cacheThrottleStore } from "@bunnery/cache/throttle";
 import { SharedStoreError, StoreGuard } from "../engine/shared";
 import type { SharedStateStore } from "../engine/shared";
 import { hybridThrottleStore } from "./hybrid";
@@ -148,9 +140,9 @@ const NAMESPACE_RE = /^[\w.-]{1,64}$/;
  *
  * @example
  * ```ts
- * import { createCache, redisBus, redisDriver } from "@kingsleyweb/bun-cache";
- * import { createSecurity } from "@kingsleyweb/bun-security";
- * import { cacheStore } from "@kingsleyweb/bun-security/stores";
+ * import { createCache, redisBus, redisDriver } from "@bunnery/cache";
+ * import { createSecurity } from "@bunnery/security";
+ * import { cacheStore } from "@bunnery/security/stores";
  *
  * const driver = redisDriver({ url: process.env.REDIS_URL });
  * const cache = createCache({ driver });

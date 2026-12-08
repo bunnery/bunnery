@@ -11,7 +11,7 @@
  * - Tags delete eagerly on the memory driver (`invalidateTags`).
  * - Events narrate what the cache did; `stats()` counts it.
  */
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
+import { createCache, memoryDriver } from "@bunnery/cache";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 

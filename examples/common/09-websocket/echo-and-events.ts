@@ -19,9 +19,9 @@
  * `open` is emitted under two names, `connect` then `open`; a close as
  * `disconnect` then `close`.
  */
-import type { WebSocketClient } from "@kingsleyweb/bun-common";
+import type { WebSocketClient } from "@bunnery/common";
 import { Buffer } from "node:buffer";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 import { show, step, title, waitFor } from "../shared/console";
 import { connect } from "./helpers/client";
 

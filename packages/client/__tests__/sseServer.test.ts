@@ -2,7 +2,7 @@
  * The SSE client against bun-common's writer, end to end (typed-client
  * plan `sse.md` §4, bun-native-routes PR-sse2): a real `BunHttpAdapter` on
  * port 0 whose route answers with `res.sse({ contract, ids: "auto", retry,
- * resume })`, read by `sse()` from `@kingsleyweb/bun-client/sse` over the
+ * resume })`, read by `sse()` from `@bunnery/client/sse` over the
  * network, its events checked by the same `sse({ … })` declaration the
  * server sends with.
  *
@@ -16,7 +16,7 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { z } from "zod";
 import type { RouteManifest } from "../lib/index";
-import { BunHttpAdapter, sse as declareSse } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, sse as declareSse } from "@bunnery/common";
 import { createClient } from "../lib/index";
 import { sse } from "../lib/sse";
 

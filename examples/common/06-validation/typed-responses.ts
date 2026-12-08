@@ -23,12 +23,8 @@
 import type {
   ResponseSchemas,
   RouterErrorMiddlewareHandler,
-} from "@kingsleyweb/bun-common";
-import {
-  BunRouter,
-  ResponseValidationError,
-  validate,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
+import { BunRouter, ResponseValidationError, validate } from "@bunnery/common";
 import { z } from "zod";
 import { checkEqual, summary } from "../shared/check";
 import { step, title } from "../shared/console";

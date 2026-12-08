@@ -1,5 +1,5 @@
 import type { LocalAddedJob } from "../lib/queue/BunQueue";
-import { createTestLogger } from "@kingsleyweb/bun-common";
+import { createTestLogger } from "@bunnery/common";
 import { describe, expect, it } from "bun:test";
 import { MemoryDriver } from "../lib/index";
 import { BunQueue, LOCAL_ADD_HOOKS } from "../lib/queue/BunQueue";

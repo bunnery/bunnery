@@ -3,11 +3,8 @@
  * handlers the same way bun-common's do, response variants (V3c) included.
  * Checked by `bun check`, not `bun test`.
  */
-import type {
-  ParamsDictionary,
-  StandardSchemaV1,
-} from "@kingsleyweb/bun-common";
-import { validate, variants } from "@kingsleyweb/bun-common";
+import type { ParamsDictionary, StandardSchemaV1 } from "@bunnery/common";
+import { validate, variants } from "@bunnery/common";
 import { BunHttpAdapter } from "../lib/BunHttpAdapter";
 
 type Equal<X, Y> =

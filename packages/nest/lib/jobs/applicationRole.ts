@@ -1,4 +1,4 @@
-import type { SummonedArgs } from "@kingsleyweb/bun-jobs";
+import type { SummonedArgs } from "@bunnery/jobs";
 import type { DynamicModule, Type } from "@nestjs/common";
 import { Module } from "@nestjs/common";
 
@@ -9,7 +9,7 @@ import { Module } from "@nestjs/common";
  * module here. A registered symbol, so two copies of the package agree on it.
  */
 export const BUN_JOBS_APPLICATION_ROLE: unique symbol = Symbol.for(
-  "@kingsleyweb/bun-nest/jobs:application-role",
+  "@bunnery/nest/jobs:application-role",
 );
 
 /** What a helper built an application for. */

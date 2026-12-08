@@ -19,7 +19,7 @@
  * - Each enforced hit counts `rule.hit` (the probe set's `probe.hit`) for
  *   counted rules, and its `weight` on the offence ladder.
  */
-import { createSecurity, regexRefusal } from "@kingsleyweb/bun-security";
+import { createSecurity, regexRefusal } from "@bunnery/security";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { fakeClock, facts } from "../shared/facts";
 import { show, step, title } from "../shared/console";

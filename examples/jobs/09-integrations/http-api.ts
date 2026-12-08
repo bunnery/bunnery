@@ -1,6 +1,6 @@
 /**
  * An HTTP API over a queue — accept work with `202 Accepted`, report on it
- * by id. Built with `@kingsleyweb/bun-common`'s `BunHttpAdapter`.
+ * by id. Built with `@bunnery/common`'s `BunHttpAdapter`.
  *
  * ```bash
  * bun 09-integrations/http-api.ts            # drives the API in-process and exits
@@ -15,8 +15,8 @@
  * `Request` through the same pipeline `Bun.serve` would, with no socket.
  */
 import process from "node:process";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import { BunJobs } from "@kingsleyweb/bun-jobs";
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs } from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { show, step, title, waitFor } from "../shared/console";
 

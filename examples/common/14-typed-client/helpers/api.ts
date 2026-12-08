@@ -8,8 +8,8 @@
  * `api.gen.ts` beside it is made from this very file (see
  * `generate-client.ts`).
  */
-import type { BunRequest } from "@kingsleyweb/bun-common";
-import { BunRouter, defineRoutes, validate } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@bunnery/common";
+import { BunRouter, defineRoutes, validate } from "@bunnery/common";
 import { z } from "zod";
 
 /** A user, as the API answers it. `createdAt` is an ISO string: the wire type. */

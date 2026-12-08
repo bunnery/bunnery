@@ -27,14 +27,14 @@ better-auth needs its tables before anyone can sign up. You can let the adapter 
 mkdir my-app
 cd my-app
 bun init -y
-bun add better-auth @kingsleyweb/bun-auth
-bun add @kingsleyweb/bun-sql
+bun add better-auth @bunnery/auth
+bun add @bunnery/sql
 ```
 
 `auth.ts` exports the adapter as well as better-auth, so a script can use it:
 
 ```ts title="auth.ts" from="examples/docs/auth/database/auth.ts"
-import { bunSqlAdapter } from "@kingsleyweb/bun-auth/sql";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
 import { betterAuth } from "better-auth";
 
 export const database = bunSqlAdapter({
@@ -114,7 +114,7 @@ The second run finds nothing to do, so you can run the script every time you dep
 A plugin may need columns of its own. Add the admin plugin to `auth.ts`:
 
 ```ts title="auth.ts" from="examples/docs/auth/database/auth-admin.ts"
-import { bunSqlAdapter } from "@kingsleyweb/bun-auth/sql";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
 import { betterAuth } from "better-auth";
 import { admin } from "better-auth/plugins";
 

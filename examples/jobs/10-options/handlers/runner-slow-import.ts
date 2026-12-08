@@ -10,7 +10,7 @@
  * (The two seconds of top-level work still happen: skipping the call cannot
  * undo a module that has already been evaluated.)
  */
-import { defineHandler } from "@kingsleyweb/bun-jobs";
+import { defineHandler } from "@bunnery/jobs";
 
 await Bun.sleep(2_000);
 

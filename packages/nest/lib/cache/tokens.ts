@@ -3,7 +3,7 @@
  *
  * Kept in their own module, importing nothing, so a consumer can name a token
  * in a provider or a test without pulling in the module — or, with it,
- * `@kingsleyweb/bun-cache`.
+ * `@bunnery/cache`.
  *
  * The tokens are registered symbols (`Symbol.for`), so two copies of this
  * package loaded side by side (a package shipping raw `.ts` can be, under some
@@ -11,13 +11,11 @@
  */
 
 /** Provides the default (unnamed) cache. Inject it with `@InjectCache()`. */
-export const BUN_CACHE: unique symbol = Symbol.for(
-  "@kingsleyweb/bun-nest/cache",
-);
+export const BUN_CACHE: unique symbol = Symbol.for("@bunnery/nest/cache");
 
 /** Provides the options the default (unnamed) cache was configured with. */
 export const BUN_CACHE_OPTIONS: unique symbol = Symbol.for(
-  "@kingsleyweb/bun-nest/cache:options",
+  "@bunnery/nest/cache:options",
 );
 
 /**
@@ -31,7 +29,7 @@ export const BUN_CACHE_OPTIONS: unique symbol = Symbol.for(
 export function getCacheToken(name?: string): symbol {
   return name === undefined
     ? BUN_CACHE
-    : Symbol.for(`@kingsleyweb/bun-nest/cache:named:${name}`);
+    : Symbol.for(`@bunnery/nest/cache:named:${name}`);
 }
 
 /**

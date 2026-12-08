@@ -34,16 +34,16 @@
  * first. Each cursor-bearing route picks its own versioned prefix, so a cursor
  * names its format and its route in its first four characters.
  *
- * The encoding is bun-sql's (`@kingsleyweb/bun-sql/cursor`, PR-D0b): this
+ * The encoding is bun-sql's (`@bunnery/sql/cursor`, PR-D0b): this
  * module re-exports it, and decodes through bun-jobs' error seam so a bad
  * cursor is still bun-jobs' `ConfigError`.
  */
 
-import type { CursorPart, CursorPartType } from "@kingsleyweb/bun-sql/cursor";
+import type { CursorPart, CursorPartType } from "@bunnery/sql/cursor";
 import {
   decodePageCursor as decodeSharedPageCursor,
   encodePageCursor,
-} from "@kingsleyweb/bun-sql/cursor";
+} from "@bunnery/sql/cursor";
 import { JOBS_SQL } from "./sql/seam";
 
 export type { CursorPart, CursorPartType };

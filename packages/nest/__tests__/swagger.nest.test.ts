@@ -26,10 +26,10 @@
  */
 import type { INestApplication } from "@nestjs/common";
 import type { OpenAPIObject } from "@nestjs/swagger";
-import type { BunJobs } from "@kingsleyweb/bun-jobs";
-import { listRoutes, ConfigError } from "@kingsleyweb/bun-common";
-import { generateOpenApi } from "@kingsleyweb/bun-common/lib/docs";
-import { MemoryDriver, BunJobs as Jobs } from "@kingsleyweb/bun-jobs";
+import type { BunJobs } from "@bunnery/jobs";
+import { listRoutes, ConfigError } from "@bunnery/common";
+import { generateOpenApi } from "@bunnery/common/lib/docs";
+import { MemoryDriver, BunJobs as Jobs } from "@bunnery/jobs";
 import {
   Body,
   Controller,

@@ -4,7 +4,7 @@ import type {
   WorkerTargetFactory,
 } from "../lib/index";
 import { join, sep } from "node:path";
-import { createDeferred, noopLogger } from "@kingsleyweb/bun-common";
+import { createDeferred, noopLogger } from "@bunnery/common";
 import { afterAll, afterEach, describe, expect, it } from "bun:test";
 import { BunQueue, BunQueueWorker, createDriver } from "../lib/index";
 import { QueueLimiter } from "../lib/queue/limits";

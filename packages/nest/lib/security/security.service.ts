@@ -28,47 +28,43 @@ import type {
   BunResponseTransformBody,
   BunRouter,
   Logger,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import type {
   Decision,
   RequestFacts,
   Security,
   SecurityIdentity,
-} from "@kingsleyweb/bun-security";
+} from "@bunnery/security";
 import type {
   CsrfGuard,
   CsrfOptions,
   RefusalOptions,
-} from "@kingsleyweb/bun-security/http";
-import type { SelfTestTrace } from "@kingsleyweb/bun-security/lib/http/state";
+} from "@bunnery/security/http";
+import type { SelfTestTrace } from "@bunnery/security/lib/http/state";
 import type { BunHttpAdapter } from "../BunHttpAdapter";
 import type {
   SecurityModuleSettings,
   SecurityProfileMetadata,
   SecuritySource,
 } from "./security.interface";
-import {
-  ConfigError,
-  createLogger,
-  resolveLogger,
-} from "@kingsleyweb/bun-common";
-import { createSecurity, requestFacts } from "@kingsleyweb/bun-security";
-import { csrf, securityHeaders } from "@kingsleyweb/bun-security/http";
-import { csrfDecision } from "@kingsleyweb/bun-security/lib/http/csrf";
+import { ConfigError, createLogger, resolveLogger } from "@bunnery/common";
+import { createSecurity, requestFacts } from "@bunnery/security";
+import { csrf, securityHeaders } from "@bunnery/security/http";
+import { csrfDecision } from "@bunnery/security/lib/http/csrf";
 import {
   completeWhenSent,
   ENGINE_FAILED,
   MAX_DELAY_MS,
   refusalFor,
   routeOf,
-} from "@kingsleyweb/bun-security/lib/http/middleware";
-import { carriesStack } from "@kingsleyweb/bun-security/lib/http/scrub";
+} from "@bunnery/security/lib/http/middleware";
+import { carriesStack } from "@bunnery/security/lib/http/scrub";
 import {
   answerChallenge,
   completeQuietly,
   isChallengeAnswer,
-} from "@kingsleyweb/bun-security/lib/serve/challenge";
-import { createState, stateOf } from "@kingsleyweb/bun-security/lib/http/state";
+} from "@bunnery/security/lib/serve/challenge";
+import { createState, stateOf } from "@bunnery/security/lib/http/state";
 import { SecurityRefusalException } from "./security.exception";
 
 /** The path of the self-test's request: answered by the head middleware, never routed. */
@@ -224,7 +220,7 @@ export class SecurityService {
         "function"
     ) {
       throw new ConfigError(
-        "SecurityModule needs @kingsleyweb/bun-nest's BunHttpAdapter as the application's HTTP adapter",
+        "SecurityModule needs @bunnery/nest's BunHttpAdapter as the application's HTTP adapter",
       );
     }
     this.#adapter = adapter as BunHttpAdapter;

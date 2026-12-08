@@ -1,11 +1,11 @@
-import type { BunRequest, LoggerLike } from "@kingsleyweb/bun-common";
+import type { BunRequest, LoggerLike } from "@bunnery/common";
 import type {
   JobsApiAuthorizeContext,
   JobsApiAuthorizeResult,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import type { CanActivate, ExecutionContext, Type } from "@nestjs/common";
 import type { ModuleRef } from "@nestjs/core";
-import { ConfigError, resolveLogger } from "@kingsleyweb/bun-common";
+import { ConfigError, resolveLogger } from "@bunnery/common";
 import { Logger, Scope } from "@nestjs/common";
 import { ContextIdFactory } from "@nestjs/core";
 import { isObservable, lastValueFrom } from "rxjs";

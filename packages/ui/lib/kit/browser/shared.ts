@@ -1,6 +1,6 @@
 /**
  * What every UI of the package shares and a browser may import: no runtime
- * import, no domain package. The root entry (`@kingsleyweb/bun-ui`) and each
+ * import, no domain package. The root entry (`@bunnery/ui`) and each
  * UI's `/<ui>/browser` entry re-export from here.
  */
 

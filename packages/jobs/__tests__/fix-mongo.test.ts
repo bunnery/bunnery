@@ -2,7 +2,7 @@ import type { MongoClient } from "mongodb";
 import type { MongoClientLike } from "../lib/drivers/mongo/mongo-driver";
 import type { QueueRef } from "../lib/index";
 import process from "node:process";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { afterAll, describe, expect, it } from "bun:test";
 import { MongoDriver } from "../lib/drivers/mongo/mongo-driver";
 import { BunQueue, BunQueueWorker } from "../lib/index";

@@ -21,7 +21,7 @@ import type {
   SecurityStoreCapabilities,
   SecurityStoreDriver,
 } from "./types";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import { createHash } from "node:crypto";
 import { readFileSync, watch } from "node:fs";
 import { basename, dirname, resolve } from "node:path";

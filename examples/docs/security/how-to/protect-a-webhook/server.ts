@@ -1,5 +1,5 @@
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { createSecurity } from "@bunnery/security";
+import { withSecurity } from "@bunnery/security/serve";
 
 // The addresses your provider sends its webhooks from.
 const senders = ["198.51.100.0/24"];

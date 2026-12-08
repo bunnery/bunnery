@@ -3,7 +3,7 @@
  * store keeps, as a `bun:test` suite. A driver runs it in its own tests:
  *
  * ```ts
- * import { runSecurityStoreConformance } from "@kingsleyweb/bun-security/testing";
+ * import { runSecurityStoreConformance } from "@bunnery/security/testing";
  *
  * await runSecurityStoreConformance("my-store", async () => {
  *   const store = myStore({ ... });

@@ -19,7 +19,7 @@
  * separate memory drivers share nothing.)
  */
 import type { LongTaskArgs } from "./handlers/long-task";
-import { BunRunner, createDriver } from "@kingsleyweb/bun-jobs";
+import { BunRunner, createDriver } from "@bunnery/jobs";
 import { crossProcessDriver, exampleNamespace } from "../shared/backend";
 import { show, step, title, waitFor } from "../shared/console";
 

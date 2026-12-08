@@ -1,5 +1,5 @@
 /**
- * `@kingsleyweb/bun-client/graphql`: a typed GraphQL call over the client's
+ * `@bunnery/client/graphql`: a typed GraphQL call over the client's
  * own request path.
  *
  * ```ts
@@ -45,7 +45,7 @@
  * client's configuration through the client object), so an HTTP-only bundle
  * carries none of it, and this entry none of the HTTP pipeline.
  */
-import type { StandardSchemaV1 } from "@kingsleyweb/bun-contract";
+import type { StandardSchemaV1 } from "@bunnery/contract";
 import type {
   Client,
   ClientConfig,
@@ -369,10 +369,10 @@ interface OperationInfo {
 /* ------------------------------------------------------------------ */
 
 /** The symbol the client keeps its configuration under (`client.ts`). */
-const CONFIG = Symbol.for("@kingsleyweb/bun-client");
+const CONFIG = Symbol.for("@bunnery/client");
 
 /** The symbol a GraphQL client keeps {@link GraphQLInternals} under, for `./query`. */
-const INTERNALS = Symbol.for("@kingsleyweb/bun-client/graphql");
+const INTERNALS = Symbol.for("@bunnery/client/graphql");
 
 /** What a call asks for (the GraphQL over HTTP specification's `Accept` rules). */
 const ACCEPT = "application/graphql-response+json, application/json;q=0.9";

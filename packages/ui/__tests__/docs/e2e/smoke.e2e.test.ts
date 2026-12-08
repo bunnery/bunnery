@@ -17,7 +17,7 @@
  * search).
  */
 import { existsSync } from "node:fs";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { buildAssets, DEFAULT_ENTRY } from "../../../lib/docs/assets";
 import { createDocsUi } from "../../../lib/docs/docsUi";

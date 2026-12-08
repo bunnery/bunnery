@@ -4,7 +4,7 @@ import type {
   ProcessorContext,
   QueueRef,
 } from "../lib/index";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { afterAll, afterEach, describe, expect, it, spyOn } from "bun:test";
 import { BunQueue, BunQueueWorker, createDriver } from "../lib/index";
 import { QueueLimiter } from "../lib/queue/limits";

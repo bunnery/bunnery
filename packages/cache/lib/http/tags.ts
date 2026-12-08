@@ -4,7 +4,7 @@
  * a `WeakMap` keyed by the response, read by `cacheResponse()` when it
  * stores; nothing is kept once the response is gone.
  */
-import type { BunResponse } from "@kingsleyweb/bun-common";
+import type { BunResponse } from "@bunnery/common";
 
 /** The tags added to each response still being produced. */
 const RESPONSE_TAGS = new WeakMap<BunResponse, Set<string>>();

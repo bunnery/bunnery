@@ -34,7 +34,7 @@
  *   version, for the checks that sat out. More in
  *   `03-file-uploads/module-options.ts`.
  */
-import type { JsonValue } from "@kingsleyweb/bun-common";
+import type { JsonValue } from "@bunnery/common";
 import type {
   BunRequest,
   BunResponse,
@@ -42,7 +42,7 @@ import type {
   MemoryStorageFile,
   StorageFile,
   UploadOptions,
-} from "@kingsleyweb/bun-nest";
+} from "@bunnery/nest";
 import type {
   ArgumentsHost,
   ExceptionFilter,
@@ -53,7 +53,7 @@ import { existsSync } from "node:fs";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DiskStorage, UploadError } from "@kingsleyweb/bun-common";
+import { DiskStorage, UploadError } from "@bunnery/common";
 import {
   AnyFilesInterceptor,
   BunHttpAdapter,
@@ -67,7 +67,7 @@ import {
   transformUploadException,
   UploadedFile,
   UploadedFiles,
-} from "@kingsleyweb/bun-nest";
+} from "@bunnery/nest";
 import {
   BadRequestException,
   Body,

@@ -1,7 +1,7 @@
 # Where a `BunQueueWorker` can run
 
 Research and implementation plan for making `BunQueueWorker` in
-`@kingsleyweb/bun-jobs` runnable somewhere other than the process that defines
+`@bunnery/jobs` runnable somewhere other than the process that defines
 it — as a configurable execution target, and as a published contract a foreign
 system can implement.
 
@@ -512,7 +512,7 @@ authorizable actions (`JOBS_API_ACTIONS`), `authorize` + static
 (`api/schema/builder.ts`) that both validates and emits OpenAPI, a WS protocol
 (`api/ws/protocol.ts`) with `subscribe`/`ack`/`gap`/`heartbeat`, and a
 browser-safe contract entry (`api/contract/`, exported as
-`@kingsleyweb/bun-jobs/api/contract`, checked with `"browser": true` in
+`@bunnery/jobs/api/contract`, checked with `"browser": true` in
 `consumer-check.json`).
 
 `routes/workers.ts` already exposes the control plane over HTTP, queue-scoped,
@@ -2473,7 +2473,7 @@ concrete reasons, in order of weight:
    has no place for `invoke`, because invoking is not an administrative
    action anybody should be able to grant from a dashboard.
 3. **Bundle.** The reference executor must load in a V8 isolate. `lib/api/`
-   imports `@kingsleyweb/bun-common` (`BunRouter`), the drivers and `node:*`.
+   imports `@bunnery/common` (`BunRouter`), the drivers and `node:*`.
    `api/contract/` is browser-safe precisely because it is *not* `api/`.
 4. **Blast radius.** A bug in the invoke path must not be able to reach
    `jobs.remove` or `queues.drain`. Separate router, separate secret, separate
@@ -2572,7 +2572,7 @@ attempts, for a response that was lost), both SHOULD.
   "protocols": [1],
   "name": "orders-cf",
   "runtime": "workerd",
-  "sdk": "@kingsleyweb/bun-jobs/remote@2.3.0",
+  "sdk": "@bunnery/jobs/remote@2.3.0",
   "names": ["resize-image", "send-welcome"],
   "maxBatch": 25,
   "maxDurationMs": 25000,
@@ -3330,7 +3330,7 @@ Three options, and the recommendation:
 | Option | Dependency isolation | Discovery | Packaging cost |
 |---|---|---|---|
 | A new package `@kingsleyweb/bun-jobs-adapters` | perfect | poor — another thing to find and version | a fifth `dts/`, `consumer-check.json`, release |
-| `./adapters/*` subpaths of `@kingsleyweb/bun-jobs` with optional peers | good, *if no adapter needs a runtime dep* | best | one `exports` block, `checkPeerScopes` wiring |
+| `./adapters/*` subpaths of `@bunnery/jobs` with optional peers | good, *if no adapter needs a runtime dep* | best | one `exports` block, `checkPeerScopes` wiring |
 | Examples only, no shipped adapters | perfect | worst | none |
 
 **Recommendation: option B, and make it cost nothing by writing the platform
@@ -3370,24 +3370,24 @@ typecheck, not `bun test`). The real SDK types are devDependencies of
 ### 6.3 The exact `package.json` shape
 
 Following `CLAUDE.md` to the letter — every entry is
-`{ "@kingsleyweb/source": lib, "types": dts, "default": lib }` in that order,
+`{ "@bunnery/source": lib, "types": dts, "default": lib }` in that order,
 one explicit key per directory with an `index.ts`, never a fallback array:
 
 ```jsonc
 {
   "exports": {
-    ".": { "@kingsleyweb/source": "./lib/index.ts", "types": "./dts/index.d.ts", "default": "./lib/index.ts" },
+    ".": { "@bunnery/source": "./lib/index.ts", "types": "./dts/index.d.ts", "default": "./lib/index.ts" },
     "./api/contract": { "...": "unchanged" },
 
     // New. `./remote` is the protocol + the reference executor: browser-safe,
     // like `./api/contract`, because it must load inside an isolate.
     "./remote": {
-      "@kingsleyweb/source": "./lib/remote/index.ts",
+      "@bunnery/source": "./lib/remote/index.ts",
       "types": "./dts/remote/index.d.ts",
       "default": "./lib/remote/index.ts"
     },
     "./adapters/cloudflare": {
-      "@kingsleyweb/source": "./lib/remote/adapters/cloudflare.ts",
+      "@bunnery/source": "./lib/remote/adapters/cloudflare.ts",
       "types": "./dts/remote/adapters/cloudflare.d.ts",
       "default": "./lib/remote/adapters/cloudflare.ts"
     },
@@ -3411,13 +3411,13 @@ is `"browser": true`**:
 
 ```jsonc
 {
-  "spelling": "@kingsleyweb/bun-jobs/remote",
+  "spelling": "@bunnery/jobs/remote",
   "browser": true,
   "values": ["createRemoteExecutor", "WORKER_PROTOCOL_VERSION", "signEnvelope", "verifyEnvelope"],
   "types": ["RemoteJobHandler", "InvokeEnvelope", "InvokeResultEnvelope", "HandshakeEnvelope"]
 },
 {
-  "spelling": "@kingsleyweb/bun-jobs/adapters/cloudflare",
+  "spelling": "@bunnery/jobs/adapters/cloudflare",
   "browser": true,
   "values": ["createCloudflareHandler"]
 }
@@ -3461,7 +3461,7 @@ One `dts/` consequence: `lib/remote/**` is new source under `rootDir: lib`, so
 **Cloudflare Workers** (`src/index.ts`, plus `wrangler.toml`):
 
 ```ts
-import { createCloudflareHandler } from "@kingsleyweb/bun-jobs/adapters/cloudflare";
+import { createCloudflareHandler } from "@bunnery/jobs/adapters/cloudflare";
 
 interface Env { BUN_JOBS_SECRET: string; JOBS_KV: KVNamespace }
 
@@ -3487,7 +3487,7 @@ export default createCloudflareHandler<Env>({
 **AWS Lambda** (Function URL or API Gateway v2):
 
 ```ts
-import { createLambdaHandler } from "@kingsleyweb/bun-jobs/adapters/lambda";
+import { createLambdaHandler } from "@bunnery/jobs/adapters/lambda";
 
 export const handler = createLambdaHandler({
   secret: process.env.BUN_JOBS_SECRET!,
@@ -3512,7 +3512,7 @@ export const handler = createLambdaHandler({
 — it is just an HTTP server):
 
 ```ts
-import { createRemoteExecutor } from "@kingsleyweb/bun-jobs/remote";
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
 
 const execute = createRemoteExecutor({
   secret: process.env.BUN_JOBS_SECRET!,
@@ -3537,7 +3537,7 @@ runtime (public beta, `"bunVersion": "1.4.x"` in `vercel.json`), so the
 adapter runs there with no transpilation and no shims:
 
 ```ts
-import { createRemoteExecutor } from "@kingsleyweb/bun-jobs/remote";
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
 
 const execute = createRemoteExecutor({
   secret: process.env.BUN_JOBS_SECRET!,
@@ -3596,7 +3596,7 @@ shape as the summon kit ([`compute-provider-plugins.md`](compute-provider-plugin
  * behind a function URL, or anything else that answers HTTP.
  *
  * ```bash
- * bunx --bun @kingsleyweb/bun-jobs conform https://localhost:8787/bun-jobs \
+ * bunx --bun @bunnery/jobs conform https://localhost:8787/bun-jobs \
  *   --secret $BUN_JOBS_SECRET --name echo
  * ```
  */
@@ -4423,7 +4423,7 @@ lines. `10-options/worker-isolation.ts` alone is 84 of the lines.
    only on the `WorkerDto.target` contract, so it can be built against PR 1's
    branch while PR 1 is in review.
 
-**Gate** (PR 2's head, a fresh worktree, `@kingsleyweb/*` resolving inside
+**Gate** (PR 2's head, a fresh worktree, `@bunnery/*` resolving inside
 it):
 
 - `bun scripts/typecheck.ts`;
@@ -4441,7 +4441,7 @@ it):
 
 **Gate record — PR 1 alone, measured 2026-09-25** on
 `feat/bun-jobs-worker-target` (base `688d376`), after `bun install` at the
-root and in the three bench directories, with every `@kingsleyweb/*` package
+root and in the three bench directories, with every `@bunnery/*` package
 resolving inside the worktree and no `dts/` or `bun-jobs-ui/dist` present:
 
 | Check | Result |
@@ -5203,7 +5203,7 @@ landed as one merge commit so `develop` is never red.
    playground with the UI session's sign-off, and PR 3 follows. The UI session
    has said it will take its half, so the stacked form is proposed.
 
-**Gate** (the combined head, a fresh worktree, `@kingsleyweb/*` resolving
+**Gate** (the combined head, a fresh worktree, `@bunnery/*` resolving
 inside it):
 
 - `bun scripts/typecheck.ts`: 16 of 16. `CI=1 bunx eslint .` in

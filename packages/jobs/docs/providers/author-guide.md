@@ -25,7 +25,7 @@ check its config.
 
 Write a provider when you publish support for a platform. For a platform
 only your own code calls, `defineSummoner` (from
-`@kingsleyweb/bun-jobs/summon`) is the same thing without the ceremony: a
+`@bunnery/jobs/summon`) is the same thing without the ceremony: a
 function, no identity, no schema.
 
 ## 2. Start from the template
@@ -52,9 +52,9 @@ README. It passes the conformance kit as it stands, so every change you make
 from there is checked.
 
 **Installing outside the bun-node repo.** The template's `package.json` has
-`overrides` pointing `@kingsleyweb/bun-jobs` and `@kingsleyweb/bun-common` at
+`overrides` pointing `@bunnery/jobs` and `@bunnery/common` at
 the repo's own package directories, which works only inside the repo. A copy
-elsewhere removes `overrides` and installs `@kingsleyweb/bun-jobs` from npm
+elsewhere removes `overrides` and installs `@bunnery/jobs` from npm
 (3.0.0, on the `latest` tag); to build
 against an unreleased checkout of bun-node, it packs the packages from it
 (`bun pm pack`) and points `overrides` at the tarballs, as the template's
@@ -556,7 +556,7 @@ the id back, which is how the controller knows **this** attempt registered:
 
 ```ts
 // worker.ts: what the platform runs.
-import { BunJobs, runSummoned, summonedFromArgs } from "@kingsleyweb/bun-jobs";
+import { BunJobs, runSummoned, summonedFromArgs } from "@bunnery/jobs";
 
 const summon = summonedFromArgs(); // undefined when not summoned
 const jobs = new BunJobs({
@@ -660,8 +660,8 @@ A scale-style platform looks like this; the controller calls `summon` with
 the count it wants and `release` to go back to zero:
 
 ```ts
-import type { SummonFacet } from "@kingsleyweb/bun-jobs/provider";
-import { ProviderError } from "@kingsleyweb/bun-jobs/provider";
+import type { SummonFacet } from "@bunnery/jobs/provider";
+import { ProviderError } from "@bunnery/jobs/provider";
 
 /** A worker pool whose instance count the platform keeps. */
 export function poolFacet(url: string): SummonFacet {
@@ -707,7 +707,7 @@ export function poolFacet(url: string): SummonFacet {
 
 The conformance kit tests against a fake of your platform's API, not the
 platform. `fakePlatform(routes, options)` from
-`@kingsleyweb/bun-jobs/provider/testing` serves it on port 0 and keeps the
+`@bunnery/jobs/provider/testing` serves it on port 0 and keeps the
 books (units, the token memory, injected faults, the request log), so a fake
 is your platform's routes and error bodies:
 
@@ -895,7 +895,7 @@ it("passes the conformance kit", async () => {
   fake": publish it with the package.
 - **A provider that gives each unit a cgroup of its own** removes it, once
   the unit has exited, with `removeCgroupTree` from
-  `@kingsleyweb/bun-jobs/provider`: deepest first, so a cgroup the unit made
+  `@bunnery/jobs/provider`: deepest first, so a cgroup the unit made
   inside it does not keep it. It never kills: write `"1"` to the cgroup's
   `cgroup.kill` before it, and retry while it answers `false`. It refuses
   (a `ConfigError`) a relative path or a directory that is not a cgroup.
@@ -933,7 +933,7 @@ reasons):
   be found.
 - **The `"bun-jobs"` field** in `package.json`: the facets and their
   `apiVersion`, equal to the code's.
-- **The peer range**: `@kingsleyweb/bun-jobs` as a peer dependency, one minor
+- **The peer range**: `@bunnery/jobs` as a peer dependency, one minor
   wide while the plugin API is `0.x`, since any `0.x` minor may change it.
 - **Ship declarations** that import only bun-jobs' public entries: the
   template's `scripts/check-types.ts` packs the package, installs it outside,

@@ -1,4 +1,4 @@
-import type { SseChannelOptions, SseItem } from "@kingsleyweb/bun-common/sse";
+import type { SseChannelOptions, SseItem } from "@bunnery/common/sse";
 /**
  * `channelObservable()` (bun-native-routes plan §16.14.4, PR-sse3's delta):
  * a bun-common broadcast channel behind NestJS's `@Sse()`, on bun-nest's
@@ -16,8 +16,8 @@ import type { SseChannelOptions, SseItem } from "@kingsleyweb/bun-common/sse";
  * `await`: it perturbs decorator metadata in other gateway test files.
  */
 import type { INestApplication, MessageEvent } from "@nestjs/common";
-import type { BunRequest, BunResponse } from "@kingsleyweb/bun-common";
-import { createSseChannel, readSse, sse } from "@kingsleyweb/bun-common/sse";
+import type { BunRequest, BunResponse } from "@bunnery/common";
+import { createSseChannel, readSse, sse } from "@bunnery/common/sse";
 import * as common from "@nestjs/common";
 import {
   Controller,

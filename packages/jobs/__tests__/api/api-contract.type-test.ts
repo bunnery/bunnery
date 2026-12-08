@@ -1,6 +1,6 @@
-import type { LogLevel } from "@kingsleyweb/bun-common";
-import type * as Root from "@kingsleyweb/bun-jobs";
-import type * as Contract from "@kingsleyweb/bun-jobs/api/contract";
+import type { LogLevel } from "@bunnery/common";
+import type * as Root from "@bunnery/jobs";
+import type * as Contract from "@bunnery/jobs/api/contract";
 import type { JobsApi } from "../../lib/api/config";
 import type { Infer } from "../../lib/api/schema/builder";
 import type {
@@ -166,7 +166,7 @@ import type * as Workers from "../../lib/shared/workers";
 
 /**
  * Compile-time proof that the browser-safe contract
- * (`@kingsleyweb/bun-jobs/api/contract`) cannot drift from the server.
+ * (`@bunnery/jobs/api/contract`) cannot drift from the server.
  *
  * Every named type in `lib/api/contract/types.ts` is hand-written — the
  * contract may import nothing — so each one is asserted here to be *equal*
@@ -2479,7 +2479,7 @@ export type DriftedEventCaught = Expect<DriftedEventEqual>;
 
 /* --- one definition: the root's socket types ARE the contract's ------- */
 
-// The root entry (`@kingsleyweb/bun-jobs`) re-exports the server's socket
+// The root entry (`@bunnery/jobs`) re-exports the server's socket
 // types; a client may import them from either place and mix the two, so each
 // must be *equal* to the contract's — no normalising. An empty payload
 // (`paused`, `resumed`) once differed here: the server mapped it to an index

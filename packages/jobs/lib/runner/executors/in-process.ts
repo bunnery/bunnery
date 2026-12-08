@@ -1,4 +1,4 @@
-import type { SerializedError } from "@kingsleyweb/bun-common";
+import type { SerializedError } from "@bunnery/common";
 import type { ExecutionMode } from "../../drivers/index";
 import type { RunProgress } from "../types";
 import type {
@@ -8,7 +8,7 @@ import type {
   RunOutcome,
 } from "./executor";
 import process from "node:process";
-import { serializeError, withTimeout } from "@kingsleyweb/bun-common";
+import { serializeError, withTimeout } from "@bunnery/common";
 import { JobTimeoutError, RunKilledError } from "../../shared/errors";
 import { installConsoleCapture, runWithConsoleSink } from "../consoleCapture";
 import { toHandler } from "./executor";

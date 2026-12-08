@@ -1,12 +1,12 @@
 /**
- * `@kingsleyweb/bun-client/persist`: the query cache kept in IndexedDB.
+ * `@bunnery/client/persist`: the query cache kept in IndexedDB.
  * {@link idbPersister} is a persister for
  * query-core's own `persistQueryClient` (`@tanstack/query-persist-client-core`),
  * written against the platform's IndexedDB API, with no IndexedDB library:
  *
  * ```ts
  * import { persistQueryClient } from "@tanstack/query-persist-client-core";
- * import { idbPersister } from "@kingsleyweb/bun-client/persist";
+ * import { idbPersister } from "@bunnery/client/persist";
  * import { typesHash } from "./api.gen";
  *
  * const [stop, restored] = persistQueryClient({

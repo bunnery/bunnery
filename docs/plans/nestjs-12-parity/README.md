@@ -1,7 +1,7 @@
 # NestJS 12 parity for bun-nest and bun-common
 
-Plan for making `@kingsleyweb/bun-nest` (and the parts of
-`@kingsleyweb/bun-common` it stands on) a full peer of
+Plan for making `@bunnery/nest` (and the parts of
+`@bunnery/common` it stands on) a full peer of
 `@nestjs/platform-express` on NestJS 12, routing included. The user asked for
 this on 2026-10-15:
 
@@ -973,7 +973,7 @@ All three are seconds long and part of bun-nest's suite (direct, not heavy).
   `dts`, `dist`) to `$TMPDIR/bun-node-nest-matrix/<version>/` — a path with
   **no dot segment**, or Express's `send` refuses `res.sendFile` there [M] —
   pins the four `@nestjs/*` devDependencies, widens bun-nest's peers, runs
-  `bun install` and asserts `@kingsleyweb/*` resolve inside the copy.
+  `bun install` and asserts `@bunnery/*` resolve inside the copy.
 - `--run <version…>`: in each copy, bun-nest's `bun run test`, `bun --check`
   in bun-nest, `examples/nest`'s `bun run-all.ts`, bun-jobs-ui's
   `nest.nest.test.ts`, and `bun scripts/consumer-check.ts packages/nest

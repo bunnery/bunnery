@@ -5,8 +5,8 @@
  * else for it: no stylesheet and no change to the CSP. The list of UIs is the
  * rule's check: a new UI goes in it.
  */
-import { ConfigError as CommonConfigError } from "@kingsleyweb/bun-common";
-import { ConfigError as JobsConfigError } from "@kingsleyweb/bun-jobs";
+import { ConfigError as CommonConfigError } from "@bunnery/common";
+import { ConfigError as JobsConfigError } from "@bunnery/jobs";
 import { describe, expect, it } from "bun:test";
 import {
   fetchShell as fetchDocsShell,

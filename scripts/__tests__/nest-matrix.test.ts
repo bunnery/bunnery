@@ -183,7 +183,7 @@ describe("the copy's path", () => {
 
 describe("rewriteManifest", () => {
   const bunNest: Manifest = {
-    name: "@kingsleyweb/bun-nest",
+    name: "@bunnery/nest",
     peerDependencies: {
       "@nestjs/common": "^11.0.0",
       "@nestjs/core": "^11.0.0",

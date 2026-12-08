@@ -23,7 +23,7 @@ import type { MulterOptionsFactory } from "../lib/MulterModule";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { MemoryStorage } from "@kingsleyweb/bun-common";
+import { MemoryStorage } from "@bunnery/common";
 import {
   BadRequestException,
   Body,

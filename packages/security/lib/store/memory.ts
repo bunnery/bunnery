@@ -46,7 +46,7 @@ import type {
   CounterQuery,
   DistinctCount,
 } from "./types";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import {
   bucketOf,
   carryUp,

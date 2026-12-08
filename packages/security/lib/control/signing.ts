@@ -6,7 +6,7 @@
 import type { KeyObject } from "node:crypto";
 import { Buffer } from "node:buffer";
 import { createPrivateKey, createPublicKey, sign } from "node:crypto";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import type { SecurityBundle } from "../bundle/bundle";
 import { bundleSigningBytes } from "../bundle/bundle";
 

@@ -13,7 +13,7 @@
  *   throwing.
  * - A loader's `undefined` is not cached unless `cacheUndefined` asks for it.
  */
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
+import { createCache, memoryDriver } from "@bunnery/cache";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 

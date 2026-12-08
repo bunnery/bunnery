@@ -818,7 +818,7 @@ export function createClient(
     // The configuration, for a transport in another entry (`./sse` reads
     // its validation, schemas, mode and logger): under a registered symbol,
     // so that entry imports nothing of this module.
-    [Symbol.for("@kingsleyweb/bun-client")]: config,
+    [Symbol.for("@bunnery/client")]: config,
   };
   for (const verb of VERBS) {
     const method = verb.toUpperCase();

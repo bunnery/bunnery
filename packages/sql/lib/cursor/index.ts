@@ -1,5 +1,5 @@
 /**
- * Keyset page cursors: `@kingsleyweb/bun-sql/cursor`. Opaque, minted by the
+ * Keyset page cursors: `@bunnery/sql/cursor`. Opaque, minted by the
  * server, bound to their walk; a bad one is a `ConfigError`, never page one.
  *
  * ```ts

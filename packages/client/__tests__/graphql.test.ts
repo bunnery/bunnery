@@ -14,7 +14,7 @@
  * only, timeout, abort); the operation-type guard; and the BYO result
  * schema through the client's checks.
  */
-import type { StandardSchemaV1 } from "@kingsleyweb/bun-contract";
+import type { StandardSchemaV1 } from "@bunnery/contract";
 import type { TypedDocumentNode, TypedString } from "../lib/graphql";
 import type { Answer, SeenRequest } from "./fixtures/graphql-endpoint";
 import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";

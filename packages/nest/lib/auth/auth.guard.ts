@@ -4,8 +4,8 @@
  */
 import { createRequire } from "node:module";
 import type { CanActivate, ExecutionContext } from "@nestjs/common";
-import type { SessionRefusal } from "@kingsleyweb/bun-auth/lib/session";
-import { sessionRefusal } from "@kingsleyweb/bun-auth/lib/session";
+import type { SessionRefusal } from "@bunnery/auth/lib/session";
+import { sessionRefusal } from "@bunnery/auth/lib/session";
 import {
   ForbiddenException,
   Inject,

@@ -3,8 +3,8 @@
  * problem, with its path, so a pattern the regex validator refuses is
  * refused when the policy is saved, with the reason (plan D12).
  */
-import { toDurationMs } from "@kingsleyweb/bun-common";
-import type { Duration } from "@kingsleyweb/bun-common";
+import { toDurationMs } from "@bunnery/common";
+import type { Duration } from "@bunnery/common";
 import {
   isWholeFamilyRange,
   parseCidr,

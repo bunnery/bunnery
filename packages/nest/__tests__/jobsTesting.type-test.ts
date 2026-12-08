@@ -1,7 +1,7 @@
 /**
  * Compile-time checks on `./jobs/testing`, read by `bun run check`.
  */
-import type { Job } from "@kingsleyweb/bun-jobs";
+import type { Job } from "@bunnery/jobs";
 import type { INestApplicationContext } from "@nestjs/common";
 import type { RunJobOutcome } from "../lib/jobs/testing/index";
 import {

@@ -21,7 +21,7 @@
  *   instance comes back a plain object, a function throws. `jsonClone` is the
  *   lossy JSON round trip — what a value looks like after crossing a wire.
  */
-import type { JsonValue } from "@kingsleyweb/bun-common";
+import type { JsonValue } from "@bunnery/common";
 import { Buffer } from "node:buffer";
 import {
   cloneDeep,
@@ -56,7 +56,7 @@ import {
   set,
   unset,
   values,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { show, step, title } from "../shared/console";
 
 title("Objects and collections");

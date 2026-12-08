@@ -12,7 +12,7 @@ import { NestFactory } from "@nestjs/core";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { Observable } from "rxjs";
 import { z } from "zod";
-import { sse, sseVariants } from "@kingsleyweb/bun-common";
+import { sse, sseVariants } from "@bunnery/common";
 import { BunHttpAdapter, Validate, ValidationExceptionFilter } from "../lib";
 import "reflect-metadata";
 

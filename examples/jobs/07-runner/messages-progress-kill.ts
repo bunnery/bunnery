@@ -15,7 +15,7 @@
  * A handler that checks its signal never reaches the signals.
  */
 import type { LongTaskArgs } from "./handlers/long-task";
-import { BunRunner } from "@kingsleyweb/bun-jobs";
+import { BunRunner } from "@bunnery/jobs";
 import { exampleNamespace } from "../shared/backend";
 import { show, step, title, waitFor } from "../shared/console";
 

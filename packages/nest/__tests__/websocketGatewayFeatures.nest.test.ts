@@ -20,10 +20,10 @@
  * `reflect-metadata` is imported last per the import-sort rule; it still
  * executes before the gateway class bodies (and their decorators) run.
  */
-import type { WebSocketClient } from "@kingsleyweb/bun-common";
+import type { WebSocketClient } from "@bunnery/common";
 import type { INestApplication } from "@nestjs/common";
 import type { OnGatewayDisconnect } from "@nestjs/websockets";
-import { getPort } from "@kingsleyweb/bun-common";
+import { getPort } from "@bunnery/common";
 import { Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { AbstractHttpAdapter } from "@nestjs/core/adapters/http-adapter.js";

@@ -1,4 +1,4 @@
-# @kingsleyweb/bun-security
+# @bunnery/security
 
 > From 4.0.0 this package is `@bunnery/security`.
 
@@ -41,15 +41,15 @@ It has three parts:
 
 Attack simulators for testing a policy are in `./testing`. The control
 plane's management UI is
-[`@kingsleyweb/bun-ui/security`](https://github.com/kingsloob1/bun-node/blob/develop/packages/ui/guides/security.md).
+[`@bunnery/ui/security`](https://github.com/kingsloob1/bun-node/blob/develop/packages/ui/guides/security.md).
 
 ```sh
-bun add @kingsleyweb/bun-security
+bun add @bunnery/security
 ```
 
-Bun 1.4.2 or later. Its runtime dependencies are `@kingsleyweb/bun-common`
-and `@kingsleyweb/bun-sql` (the store's SQL layer); `./stores` and
-`./sealing` need `@kingsleyweb/bun-cache` (an optional peer).
+Bun 1.4.2 or later. Its runtime dependencies are `@bunnery/common`
+and `@bunnery/sql` (the store's SQL layer); `./stores` and
+`./sealing` need `@bunnery/cache` (an optional peer).
 
 Runnable examples of everything below, each asserting what it shows, are in
 [`examples/security`](https://github.com/kingsloob1/bun-node/tree/develop/examples/security):
@@ -64,8 +64,8 @@ and three APIs on one host.
 ## A plain `Bun.serve`
 
 ```ts
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { hardenServe, withSecurity } from "@kingsleyweb/bun-security/serve";
+import { createSecurity } from "@bunnery/security";
+import { hardenServe, withSecurity } from "@bunnery/security/serve";
 
 const security = createSecurity({
   policy: {
@@ -286,10 +286,10 @@ countedRules: [
 ## A bun-common adapter
 
 ```ts
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import { createSecurity } from "@kingsleyweb/bun-security";
-import type { BunRequest } from "@kingsleyweb/bun-common";
-import { installSecurity, requestSecurity, securityProfile } from "@kingsleyweb/bun-security/http";
+import { BunHttpAdapter } from "@bunnery/common";
+import { createSecurity } from "@bunnery/security";
+import type { BunRequest } from "@bunnery/common";
+import { installSecurity, requestSecurity, securityProfile } from "@bunnery/security/http";
 
 const security = createSecurity({
   policy,
@@ -595,9 +595,9 @@ offence scores through one bun-cache backend: Redis, Postgres, MySQL,
 MariaDB, MongoDB or one SQLite file.
 
 ```ts
-import { createCache, redisDriver } from "@kingsleyweb/bun-cache";
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { cacheStore } from "@kingsleyweb/bun-security/stores";
+import { createCache, redisDriver } from "@bunnery/cache";
+import { createSecurity } from "@bunnery/security";
+import { cacheStore } from "@bunnery/security/stores";
 
 const store = cacheStore(createCache({ driver: redisDriver({ url: process.env.REDIS_URL }) }));
 const security = createSecurity({ policy, store, secret: process.env.SECURITY_SECRET });
@@ -677,7 +677,7 @@ of the subject (and across processes with a shared store; a `closed` store
 failure closes 1013). On a bun-common route:
 
 ```ts
-import { securityWebSocket } from "@kingsleyweb/bun-security/http";
+import { securityWebSocket } from "@bunnery/security/http";
 
 app.ws("/live", securityWebSocket(security, handlers, {
   identify: (ws) => ({ user: ws.data.user?.id as string }),
@@ -692,10 +692,10 @@ Messages are handed on in their order. Elsewhere, call
 A `challenge` (a list entry's, a counted rule's, the ladder's 15-minute
 step, a ban's, a request rule's, the bot signals') asks the client to prove
 it is a browser with a person behind it before it goes on. Give the engine
-a challenge flow from `@kingsleyweb/bun-security/challenge`:
+a challenge flow from `@bunnery/security/challenge`:
 
 ```ts
-import { challenges, powChallenge } from "@kingsleyweb/bun-security/challenge";
+import { challenges, powChallenge } from "@bunnery/security/challenge";
 
 const security = createSecurity({
   policy,
@@ -773,7 +773,7 @@ import {
   rangeFeed,
   TOR_BULK_EXIT_LIST_URL,
   torExitFeed,
-} from "@kingsleyweb/bun-security/intel";
+} from "@bunnery/security/intel";
 
 const intel = await ipIntel({
   databases: ["/var/lib/geo/GeoLite2-Country.mmdb", "/var/lib/geo/GeoLite2-ASN.mmdb"],
@@ -1084,8 +1084,8 @@ target is your app's socket-free `fetch()` (`fetchTarget`) or a
 `withSecurity` handler (`handlerTarget`).
 
 ```ts
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { credentialStuffing, fetchTarget, paced, pathScan, runAttack } from "@kingsleyweb/bun-security/testing";
+import { createSecurity } from "@bunnery/security";
+import { credentialStuffing, fetchTarget, paced, pathScan, runAttack } from "@bunnery/security/testing";
 
 let now = Date.now();
 const security = createSecurity({ policy, secret, now: () => now });
@@ -1155,8 +1155,8 @@ the new one is refused.
 (`./store`) instead of holding one, and the engine follows it as it changes:
 
 ```ts
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { policyFile, sqliteStore } from "@kingsleyweb/bun-security/store";
+import { createSecurity } from "@bunnery/security";
+import { policyFile, sqliteStore } from "@bunnery/security/store";
 
 // GitOps: a reviewed JSON file in the app's repository, reloaded when it changes.
 const security = createSecurity({
@@ -1239,15 +1239,15 @@ and the store logs one `info` line when it alters the table.
 
 ### Sealing secrets at rest
 
-`@kingsleyweb/bun-security/sealing` seals the secrets a store keeps (an
+`@bunnery/security/sealing` seals the secrets a store keeps (an
 agent's HMAC secret, a webhook's URL and signing secret, a break-glass TOTP
 seed), so a copy of the database, a dump or a backup does not hold them in
-clear. It needs the optional peer `@kingsleyweb/bun-cache`, whose
+clear. It needs the optional peer `@bunnery/cache`, whose
 `./encryption` envelope it uses (AES-256-GCM under a key derived per seal):
 
 ```ts
-import { sealedFields } from "@kingsleyweb/bun-security/sealing";
-import { postgresStore } from "@kingsleyweb/bun-security/store";
+import { sealedFields } from "@bunnery/security/sealing";
+import { postgresStore } from "@bunnery/security/store";
 
 const codec = sealedFields({
   keys: [
@@ -1293,18 +1293,18 @@ const store = postgresStore({ url: process.env.SECURITY_STORE_URL!, codec });
 
 ## Events and analytics
 
-`@kingsleyweb/bun-security/analytics` turns decisions into the numbers and
+`@bunnery/security/analytics` turns decisions into the numbers and
 events an analytics page reads, without letting an attack's volume, or a
 credential, reach the store.
 
 ```ts
-import { createSecurity } from "@kingsleyweb/bun-security";
+import { createSecurity } from "@bunnery/security";
 import {
   analyticsHook,
   createAnalyticsRecorder,
   createEventRing,
   createRedactor,
-} from "@kingsleyweb/bun-security/analytics";
+} from "@bunnery/security/analytics";
 
 const recorder = createAnalyticsRecorder({ service: "api" });
 const ring = createEventRing({ service: "api", recorder });
@@ -1375,8 +1375,8 @@ import {
   createSecurityApi,
   fileCheckpointSink,
   secureAdmin,
-} from "@kingsleyweb/bun-security/control";
-import { sqliteStore } from "@kingsleyweb/bun-security/store";
+} from "@bunnery/security/control";
+import { sqliteStore } from "@bunnery/security/store";
 
 const api = createSecurityApi({
   store: sqliteStore({ path: "./security.sqlite" }),
@@ -1656,8 +1656,8 @@ service and shows its secret **once**. In the service, from the
 environment:
 
 ```ts
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { connectAgent } from "@kingsleyweb/bun-security/agent";
+import { createSecurity } from "@bunnery/security";
+import { connectAgent } from "@bunnery/security/agent";
 
 const security = createSecurity({ policy: baselinePolicy }); // in force until a bundle arrives
 const agent = connectAgent({
@@ -1920,7 +1920,7 @@ const api = createSecurityApi({
 ## Deciding and explaining
 
 ```ts
-import { requestFacts } from "@kingsleyweb/bun-security";
+import { requestFacts } from "@bunnery/security";
 
 const facts = requestFacts(request, { peer: "10.0.0.1", trustProxy: ["10.0.0.0/8"] });
 const decision = await security.evaluate(facts);

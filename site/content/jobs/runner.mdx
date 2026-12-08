@@ -13,13 +13,13 @@ A runner has no queue. It runs one file on a timetable, or when you call `trigge
 In a folder with bun-jobs installed:
 
 ```sh title="Terminal"
-bun add @kingsleyweb/bun-jobs
+bun add @bunnery/jobs
 ```
 
 First the script. Its **handler** is the function the runner calls, exported as the file's default:
 
 ```ts title="cleanup.ts" from="examples/docs/jobs/runner/cleanup.ts"
-import { defineHandler } from "@kingsleyweb/bun-jobs";
+import { defineHandler } from "@bunnery/jobs";
 
 interface Args {
   days: number;
@@ -36,7 +36,7 @@ export default defineHandler<Args, string>(async (ctx) => {
 Then the runner, in `runner.ts`. It is set to run every night at 3:00, and this program also runs it once now, by hand:
 
 ```ts title="runner.ts" from="examples/docs/jobs/runner/runner.ts"
-import { BunRunner } from "@kingsleyweb/bun-jobs";
+import { BunRunner } from "@bunnery/jobs";
 
 const runner = new BunRunner<{ days: number }, string>({
   id: "cleanup",
@@ -83,7 +83,7 @@ By default each run is a fresh **child process**, a second Bun program the runne
 **A child process does not see your environment variables.** A script that reads `process.env.DATABASE_URL` gets `undefined`, with no error. It is deliberate, so secrets do not leak into every script. Name the variables the script needs:
 
 ```ts title="env.ts" from="examples/docs/jobs/runner/env.ts"
-import { BunRunner } from "@kingsleyweb/bun-jobs";
+import { BunRunner } from "@bunnery/jobs";
 
 export const runner = new BunRunner({
   id: "cleanup",

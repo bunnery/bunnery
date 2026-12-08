@@ -10,7 +10,7 @@ import {
   QUEUE_EVENT_TYPES,
   RUNNER_EVENT_TYPES,
   WORKER_EVENT_TYPES,
-} from "@kingsleyweb/bun-jobs/api/contract";
+} from "@bunnery/jobs/api/contract";
 import { liveChannels } from "../../live";
 
 /**

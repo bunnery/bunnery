@@ -25,14 +25,14 @@
  *   `acceptUndecodableBody()` marker for a bun-common route:
  *   `examples/common/04-request/undecodable-bodies.ts`.
  */
-import type { BunRequest } from "@kingsleyweb/bun-nest";
+import type { BunRequest } from "@bunnery/nest";
 import type {
   CanActivate,
   ExecutionContext,
   INestApplication,
 } from "@nestjs/common";
-import { BunRouter } from "@kingsleyweb/bun-common";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { BunRouter } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/nest";
 import {
   BadRequestException,
   Body,

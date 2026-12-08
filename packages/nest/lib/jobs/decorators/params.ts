@@ -1,5 +1,5 @@
-import type { Job } from "@kingsleyweb/bun-jobs";
-import type { StandardSchemaV1 } from "@kingsleyweb/bun-common";
+import type { Job } from "@bunnery/jobs";
+import type { StandardSchemaV1 } from "@bunnery/common";
 import type { PipeTransform, Type } from "@nestjs/common";
 import { NEST_BODY_PARAMTYPE, NEST_ROUTE_ARGS_METADATA } from "../metadata";
 import { StandardSchemaPipe } from "../../validation";

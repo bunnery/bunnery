@@ -1,11 +1,11 @@
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@bunnery/common";
 import type {
   JobsApiAuthorize,
   JobsApiAuthorizeContext,
   JobsApiConfig,
   ResolvedJobsApiConfig,
 } from "../../lib/api/config";
-import { BunRouter, createTestLogger } from "@kingsleyweb/bun-common";
+import { BunRouter, createTestLogger } from "@bunnery/common";
 import { afterAll, describe, expect, it } from "bun:test";
 import {
   authorizeHandler,

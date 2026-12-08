@@ -1,4 +1,4 @@
-import { ProviderError } from "@kingsleyweb/bun-jobs/provider";
+import { ProviderError } from "@bunnery/jobs/provider";
 import { describe, expect, it } from "bun:test";
 import { acmeError } from "../src/errors";
 

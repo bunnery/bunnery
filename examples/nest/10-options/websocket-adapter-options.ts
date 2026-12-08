@@ -44,7 +44,7 @@
  *   `@nestjs/websockets` version read from disk; below those it prints a
  *   `skipped:` line (the 11.2.7 column of `scripts/nest-matrix.ts`).
  */
-import type { JsonValue } from "@kingsleyweb/bun-common";
+import type { JsonValue } from "@bunnery/common";
 import type {
   BunNestWebSocketClient,
   BunRequest,
@@ -54,7 +54,7 @@ import type {
   BunWebSocketServerType,
   WebSocketClient,
   WsAckFunction,
-} from "@kingsleyweb/bun-nest";
+} from "@bunnery/nest";
 import type {
   ArgumentsHost,
   ExceptionFilter,
@@ -71,13 +71,13 @@ import type { Observable } from "rxjs";
 import type { WirePacket, WsClient } from "../04-websockets/fixtures/ws-client";
 import { Buffer } from "node:buffer";
 import { dirname, join } from "node:path";
-import { BunRouter, getPort } from "@kingsleyweb/bun-common";
+import { BunRouter, getPort } from "@bunnery/common";
 import {
   BunHttpAdapter,
   BunNestWebsocketAdapter,
   BunWebSocketAdapter,
   MessageEventTypes,
-} from "@kingsleyweb/bun-nest";
+} from "@bunnery/nest";
 import { Catch, Module, UseFilters } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import {

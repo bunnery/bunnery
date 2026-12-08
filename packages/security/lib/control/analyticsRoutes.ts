@@ -22,7 +22,7 @@ import type { ControlPlane } from "./plane";
 import type { AnyRoute } from "./routes";
 import type { Infer } from "./schema";
 import type { EventListQuery, SecurityStoreDriver, Tier } from "../store/types";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import * as A from "./analyticsSchemas";
 import { ANALYTICS_READ_LIMITS } from "./contract/live";
 import { MAX_FILTER_SERVICES, TIER_MS } from "../store/types";

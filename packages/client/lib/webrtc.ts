@@ -1,10 +1,10 @@
 /**
- * `@kingsleyweb/bun-client/webrtc`: WebRTC over a typed signalling channel,
+ * `@bunnery/client/webrtc`: WebRTC over a typed signalling channel,
  * and typed data channels.
  *
  * ```ts
- * import { channel } from "@kingsleyweb/bun-client/channel";
- * import { connectPeer, typedDataChannel } from "@kingsleyweb/bun-client/webrtc";
+ * import { channel } from "@bunnery/client/channel";
+ * import { connectPeer, typedDataChannel } from "@bunnery/client/webrtc";
  * import { signalling } from "../shared/signalling"; // bun-common's signallingContract(), browser-safe
  * import { chat } from "../shared/chat"; // channelContract({ … }), browser-safe
  *
@@ -84,7 +84,7 @@ import type {
   ChannelContract,
   ChannelSpec,
   ValidationIssue,
-} from "@kingsleyweb/bun-contract";
+} from "@bunnery/contract";
 import type {
   ChannelClient,
   ChannelEntry,

@@ -3,7 +3,7 @@
  * `inProcess.reloadOnEachRun` can be seen re-importing it: the same id on
  * every run without it, a new one per run with it.
  */
-import { defineHandler } from "@kingsleyweb/bun-jobs";
+import { defineHandler } from "@bunnery/jobs";
 
 /** Minted once per module instance. */
 const loadedAs = Bun.randomUUIDv7();

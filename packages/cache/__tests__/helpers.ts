@@ -3,7 +3,7 @@
  * fake clock, and a hand-rolled Standard Schema for the V10 tests (a real
  * vendor — zod — is covered in `validate.test.ts`).
  */
-import type { StandardSchemaV1 } from "@kingsleyweb/bun-common";
+import type { StandardSchemaV1 } from "@bunnery/common";
 import type { CreateCacheOptions } from "../lib/index";
 import { createCache, memoryDriver } from "../lib/index";
 import type { FakeClock } from "../lib/testing/index";

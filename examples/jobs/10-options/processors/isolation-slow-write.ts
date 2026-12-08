@@ -10,7 +10,7 @@
  *
  * Not meant to be run on its own.
  */
-import { defineProcessor } from "@kingsleyweb/bun-jobs";
+import { defineProcessor } from "@bunnery/jobs";
 
 /** What a slow-write job carries. */
 export interface SlowWriteData {

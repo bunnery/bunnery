@@ -1,7 +1,4 @@
-import type {
-  HmacSha256,
-  RemoteNonceStore,
-} from "@kingsleyweb/bun-common/envelope";
+import type { HmacSha256, RemoteNonceStore } from "@bunnery/common/envelope";
 import {
   createRemoteNonceCache,
   REMOTE_SIGNATURE_WINDOW_MS,
@@ -10,7 +7,7 @@ import {
   subtleHmacSha256,
   verifyEnvelope,
   verifyEnvelopeWith,
-} from "@kingsleyweb/bun-common/envelope";
+} from "@bunnery/common/envelope";
 import { describe, expect, it } from "bun:test";
 import { ConfigError } from "../../lib/errors";
 import { constantTimeEqual } from "../../lib/envelope/mac";

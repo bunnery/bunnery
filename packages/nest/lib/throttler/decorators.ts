@@ -1,4 +1,4 @@
-import type { Duration } from "@kingsleyweb/bun-common";
+import type { Duration } from "@bunnery/common";
 import type {
   BunThrottlerGenerateKey,
   BunThrottlerGetTracker,

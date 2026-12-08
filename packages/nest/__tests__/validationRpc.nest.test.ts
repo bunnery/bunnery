@@ -21,10 +21,7 @@
 import type { INestMicroservice } from "@nestjs/common";
 import type { ClientProxy } from "@nestjs/microservices";
 import type { AddressInfo, Server } from "node:net";
-import {
-  ResponseValidationError,
-  ValidationError,
-} from "@kingsleyweb/bun-common";
+import { ResponseValidationError, ValidationError } from "@bunnery/common";
 import { Controller, Module, UseFilters } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import {

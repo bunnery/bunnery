@@ -20,13 +20,13 @@
  * Not part of the app: it imports the bun-jobs package root (drivers, the
  * server), which no browser module may.
  */
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import {
   BunJobs,
   createJobsApi,
   JOBS_API_ACTIONS,
   MemoryDriver,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 
 /** The namespace the document is built in: it names nothing in the routes. */
 const NAMESPACE = "bun-ui-jobs";

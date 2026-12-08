@@ -12,8 +12,8 @@
  * - Every stored response has an `ETag`, so a conditional request gets a 304.
  * - HEAD is answered from the GET entry and never stores one.
  */
-import { BunRouter } from "@kingsleyweb/bun-common";
-import { cacheResponse } from "@kingsleyweb/bun-cache/http";
+import { BunRouter } from "@bunnery/common";
+import { cacheResponse } from "@bunnery/cache/http";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 import { httpCache, nextSet } from "../shared/http";

@@ -36,9 +36,9 @@ import {
   createClient,
   UnexpectedStatusError,
   ValidationError,
-} from "@kingsleyweb/bun-client";
-import { runCli } from "@kingsleyweb/bun-client/codegen";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
+} from "@bunnery/client";
+import { runCli } from "@bunnery/client/codegen";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 import { createApi } from "./helpers/api";

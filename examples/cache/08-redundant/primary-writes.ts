@@ -21,14 +21,14 @@
  *
  * Nothing here asserts on a duration: every wait is for an event or a state.
  */
-import type { CacheDriver, CacheEventMap } from "@kingsleyweb/bun-cache";
+import type { CacheDriver, CacheEventMap } from "@bunnery/cache";
 import {
   createCache,
   memoryDriver,
   redundant,
   UnsupportedOperationError,
-} from "@kingsleyweb/bun-cache";
-import { faulty } from "@kingsleyweb/bun-cache/testing";
+} from "@bunnery/cache";
+import { faulty } from "@bunnery/cache/testing";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";
 

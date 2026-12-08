@@ -1,6 +1,6 @@
 /**
  * The throttle store — `cacheThrottleStore(cache)` from
- * `@kingsleyweb/bun-cache/throttle`, given to bun-common's `throttle()`, on
+ * `@bunnery/cache/throttle`, given to bun-common's `throttle()`, on
  * the memory driver and a fake clock so every window edge is exact.
  *
  * ```bash
@@ -23,15 +23,11 @@
  *
  * Across processes, see `two-processes.ts` beside this file.
  */
-import type { RouterHandler } from "@kingsleyweb/bun-common";
-import { BunRouter } from "@kingsleyweb/bun-common";
-import {
-  cloudflareKvDriver,
-  createCache,
-  memoryDriver,
-} from "@kingsleyweb/bun-cache";
-import { fakeClock } from "@kingsleyweb/bun-cache/testing";
-import { cacheThrottleStore } from "@kingsleyweb/bun-cache/throttle";
+import type { RouterHandler } from "@bunnery/common";
+import { BunRouter } from "@bunnery/common";
+import { cloudflareKvDriver, createCache, memoryDriver } from "@bunnery/cache";
+import { fakeClock } from "@bunnery/cache/testing";
+import { cacheThrottleStore } from "@bunnery/cache/throttle";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 

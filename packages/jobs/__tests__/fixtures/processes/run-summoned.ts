@@ -1,4 +1,4 @@
-import type { LogEvent } from "@kingsleyweb/bun-common";
+import type { LogEvent } from "@bunnery/common";
 import type {
   DriverConfig,
   JobsDriver,
@@ -9,7 +9,7 @@ import type {
 import type { RunSummonedProbe } from "../../../lib/summon/worker";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { supportsWorkers } from "../../../lib/drivers/readApis";
 import {
   BunQueue,

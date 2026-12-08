@@ -1,5 +1,5 @@
 /**
- * Schema sync: `@kingsleyweb/bun-sql/sync`. A driver's `syncSchema(options)`
+ * Schema sync: `@bunnery/sql/sync`. A driver's `syncSchema(options)`
  * resolves its options, then runs {@link syncSqlSchema} over its own
  * definition; `dryRun` returns the plan.
  *

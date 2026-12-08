@@ -67,26 +67,17 @@
  * - **Every action is allowed here.** `04-screens/permissions.ts` shows a host
  *   that decides per queue and per runner, and what the screens then hide.
  */
-import type {
-  JobDto,
-  JobState,
-  MetaDto,
-  QueueSummaryDto,
-} from "@kingsleyweb/bun-jobs";
+import type { JobDto, JobState, MetaDto, QueueSummaryDto } from "@bunnery/jobs";
 import type {
   RunnerHistoryDto,
   RunnerInfoDto,
   RunnerListDto,
   RunnerStatsDto,
-} from "@kingsleyweb/bun-jobs/api/contract";
+} from "@bunnery/jobs/api/contract";
 import process from "node:process";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
-import {
-  BunJobs,
-  createJobsApi,
-  JOBS_API_ACTIONS,
-} from "@kingsleyweb/bun-jobs";
-import { jobsUi } from "@kingsleyweb/bun-ui/jobs";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
+import { BunJobs, createJobsApi, JOBS_API_ACTIONS } from "@bunnery/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
 import {
   exampleBackend,
   exampleDriver,

@@ -13,8 +13,8 @@
  *
  * Uses Bun's built-in Redis client — nothing to install.
  */
-import type { DriverConfig } from "@kingsleyweb/bun-jobs";
-import { BunQueue, BunQueueWorker, createDriver } from "@kingsleyweb/bun-jobs";
+import type { DriverConfig } from "@bunnery/jobs";
+import { BunQueue, BunQueueWorker, createDriver } from "@bunnery/jobs";
 import { RedisClient } from "bun";
 import { requireUrl, URL_VARIABLES } from "../shared/backend";
 import { show, step, title, waitFor } from "../shared/console";

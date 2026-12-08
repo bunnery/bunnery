@@ -31,9 +31,9 @@ import {
   MessageBody,
 } from "@nestjs/websockets";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { createClient } from "@kingsleyweb/bun-client";
-import { channel, ChannelError } from "@kingsleyweb/bun-client/channel";
-import { channelContract } from "@kingsleyweb/bun-common/contract";
+import { createClient } from "@bunnery/client";
+import { channel, ChannelError } from "@bunnery/client/channel";
+import { channelContract } from "@bunnery/common/contract";
 import { z } from "zod";
 import {
   BunHttpAdapter,

@@ -1,4 +1,4 @@
-import { nextCronDate } from "@kingsleyweb/bun-jobs";
+import { nextCronDate } from "@bunnery/jobs";
 
 // Every day at 9:00 in the morning, London time.
 const cron = "0 9 * * *";

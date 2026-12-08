@@ -6,7 +6,7 @@
  * as text, and written back as it is. A `regex` is checked as it is typed
  * with the control plane's own check (`regexRefusal`, from the contract).
  */
-import { regexRefusal } from "@kingsleyweb/bun-security/control/contract";
+import { regexRefusal } from "@bunnery/security/control/contract";
 
 /** A target and what kind of comparison it takes. */
 export interface TargetSpec {

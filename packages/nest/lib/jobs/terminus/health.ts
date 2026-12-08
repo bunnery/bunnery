@@ -1,7 +1,7 @@
-import type { BunJobs } from "@kingsleyweb/bun-jobs";
+import type { BunJobs } from "@bunnery/jobs";
 import type { HealthIndicatorResult } from "@nestjs/terminus";
-import { withTimeout } from "@kingsleyweb/bun-common";
-import { NotSupportedError } from "@kingsleyweb/bun-jobs";
+import { withTimeout } from "@bunnery/common";
+import { NotSupportedError } from "@bunnery/jobs";
 import { Inject, Injectable, Logger, Module } from "@nestjs/common";
 import { ModuleRef } from "@nestjs/core";
 import { HealthIndicatorService, TerminusModule } from "@nestjs/terminus";

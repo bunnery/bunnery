@@ -1,6 +1,6 @@
 /**
- * `@kingsleyweb/bun-nest/security`: bun-security on a Nest application.
- * Needs `@kingsleyweb/bun-security` (an optional peer of
+ * `@bunnery/nest/security`: bun-security on a Nest application.
+ * Needs `@bunnery/security` (an optional peer of
  * bun-nest, needed by this subpath only).
  *
  * ```ts

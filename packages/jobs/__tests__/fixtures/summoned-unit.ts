@@ -1,6 +1,6 @@
 import type { BunQueueWorker, DriverConfig } from "../../lib/index";
 import process from "node:process";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { BunJobs, summonedFromArgs } from "../../lib/index";
 
 /**

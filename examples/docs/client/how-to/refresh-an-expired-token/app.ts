@@ -1,4 +1,4 @@
-import { BunHttpAdapter, validate } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, validate } from "@bunnery/common";
 import { z } from "zod";
 
 const Profile = z.object({ name: z.string() });

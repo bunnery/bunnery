@@ -1,8 +1,8 @@
-# `@kingsleyweb/bun-nest` examples
+# `@bunnery/nest` examples
 
-Runnable examples for [`@kingsleyweb/bun-nest`](../../packages/nest):
+Runnable examples for [`@bunnery/nest`](../../packages/nest):
 NestJS on Bun. `BunHttpAdapter` runs a Nest application on `Bun.serve` through
-[`@kingsleyweb/bun-common`](../common)'s router; the file interceptors
+[`@bunnery/common`](../common)'s router; the file interceptors
 bring multer-style uploads; `BunWebSocketAdapter` runs `@WebSocketGateway`s on
 Bun's native WebSockets.
 
@@ -18,8 +18,8 @@ bun run-all.ts 04 10               # only folders 04-* and 10-*
 
 No install step: `@nestjs/core`, `@nestjs/common`, `@nestjs/websockets`,
 `reflect-metadata`, `rxjs`, `zod`, `yup`, `@nestjs/microservices` (for `07-validation`),
-`@nestjs/swagger` (for `08-openapi`), `@nestjs/terminus` and `@nestjs/testing` (for `15-jobs/health.ts` and `testing.ts`) and — for the `@kingsleyweb/bun-nest/jobs`
-examples — `@kingsleyweb/bun-jobs` and `@kingsleyweb/bun-ui` (and, for `11-cache`, `@kingsleyweb/bun-cache`) resolve from the repo's root `node_modules`
+`@nestjs/swagger` (for `08-openapi`), `@nestjs/terminus` and `@nestjs/testing` (for `15-jobs/health.ts` and `testing.ts`) and — for the `@bunnery/nest/jobs`
+examples — `@bunnery/jobs` and `@bunnery/ui` (and, for `11-cache`, `@bunnery/cache`) resolve from the repo's root `node_modules`
 (`@nestjs/platform-express` resolves from there too; only
 `03-file-uploads/module-options.ts` imports it, to show its `MulterModule`
 feeding bun-nest's interceptors). The legacy
@@ -60,7 +60,7 @@ Applications listen on port `0`.
 | File | Shows |
 |---|---|
 | [`interceptors.ts`](./03-file-uploads/interceptors.ts) | `FileInterceptor`, `FilesInterceptor`, `FileFieldsInterceptor`, `AnyFilesInterceptor`, `NoFilesInterceptor`, `@UploadedFile(s)`, memory and disk storage, multer-style options with no `storageType` (`{ dest }` is disk, `{ limits }` memory, its `fileSize` a 413 once the interceptor parses), upload errors, a disk file `ParseFilePipe` refuses removed from Nest 12.2.0 (kept before it, and kept on every Nest when the handler throws), `detectFileType: false` in the adapter's multipart opts leaving `validatedMimeType` unset |
-| [`module-options.ts`](./03-file-uploads/module-options.ts) | `MulterModule.register()` and `registerAsync()` (`useFactory` with `inject`, `useClass`, `useExisting`) from `@kingsleyweb/bun-nest`, and platform-express's own `MulterModule` providing the same `MULTER_MODULE_OPTIONS` token, asserted by where each upload lands: the module's `{ dest }` with no `storageType`, the route's options winning, a module `storageType: "custom"` storage, a route's `dest` replacing it from Nest 12.2.0 (the module's storage winning before), and a storage without `storageType` failing the bootstrap. See the package README's [Module-level options](../../packages/nest/README.md#module-level-options-multermodule) |
+| [`module-options.ts`](./03-file-uploads/module-options.ts) | `MulterModule.register()` and `registerAsync()` (`useFactory` with `inject`, `useClass`, `useExisting`) from `@bunnery/nest`, and platform-express's own `MulterModule` providing the same `MULTER_MODULE_OPTIONS` token, asserted by where each upload lands: the module's `{ dest }` with no `storageType`, the route's options winning, a module `storageType: "custom"` storage, a route's `dest` replacing it from Nest 12.2.0 (the module's storage winning before), and a storage without `storageType` failing the bootstrap. See the package README's [Module-level options](../../packages/nest/README.md#module-level-options-multermodule) |
 | [`removal-errors.ts`](./03-file-uploads/removal-errors.ts) | a `"custom"` storage whose `removeFile` rejects, behind `FileInterceptor`, asserted: the handler's status and body arrive before the removal settles; the failure logged through `app.useLogger()` as `error("Removing an upload's stored files failed", <stack>)` with the context `BunFileInterceptor`; no `unhandledRejection`, and later requests still served, over the socket and through `adapter.fetch()`. See the package README's [File upload interceptors](../../packages/nest/README.md#file-upload-interceptors) |
 
 ### 04 — WebSockets
@@ -77,13 +77,13 @@ Applications listen on port `0`.
 
 | File | Shows |
 |---|---|
-| [`module.ts`](./05-jobs-api/module.ts) | `BunJobsApiModule.forRoot` from `@kingsleyweb/bun-nest/jobs`, `@InjectJobsApi()`, authorized requests against the mounted routes, and what `app.close()` closes |
+| [`module.ts`](./05-jobs-api/module.ts) | `BunJobsApiModule.forRoot` from `@bunnery/nest/jobs`, `@InjectJobsApi()`, authorized requests against the mounted routes, and what `app.close()` closes |
 
 ### 06 — The jobs UI
 
 | File | Shows |
 |---|---|
-| [`mount.ts`](./06-jobs-ui/mount.ts) | `jobsUi()` from `@kingsleyweb/bun-ui/jobs` over the API `BunJobsApiModule` built (`app.get(BUN_JOBS_API)`), mounted with `adapter.use()` (no cast) and served with and without a socket, a page `authorize` sharing the API's session, and what a global prefix does not touch. More in [`../ui/jobs`](../ui/jobs) |
+| [`mount.ts`](./06-jobs-ui/mount.ts) | `jobsUi()` from `@bunnery/ui/jobs` over the API `BunJobsApiModule` built (`app.get(BUN_JOBS_API)`), mounted with `adapter.use()` (no cast) and served with and without a socket, a page `authorize` sharing the API's session, and what a global prefix does not touch. More in [`../ui/jobs`](../ui/jobs) |
 
 ### 07 — OpenAPI
 
@@ -119,7 +119,7 @@ every option of one part of the API and checks what happens with
 
 ### 11 — The cache module
 
-`@kingsleyweb/bun-nest/cache`: `@kingsleyweb/bun-cache` as a Nest module with
+`@bunnery/nest/cache`: `@bunnery/cache` as a Nest module with
 caching decorators for service methods. Asserted with
 [`shared/check.ts`](./shared/check.ts), like the tours.
 
@@ -130,7 +130,7 @@ caching decorators for service methods. Asserted with
 
 ### 12 — Typed client
 
-A Nest controller app on `BunHttpAdapter` and [`@kingsleyweb/bun-client`](../../packages/client)
+A Nest controller app on `BunHttpAdapter` and [`@bunnery/client`](../../packages/client)
 typed from it. (The number 09 is taken by the AsyncAPI folder, so this is 12.)
 `helpers/app.ts` is the app (a `UsersController` with `@Validate`,
 `@Describe` and `@Invalidates`, a `ChatGateway` with `@ValidateMessage` and
@@ -169,12 +169,12 @@ Asserted with [`shared/check.ts`](./shared/check.ts), like the tours.
 
 | File | Shows |
 |---|---|
-| [`throttling.ts`](./14-throttle/throttling.ts) | on a served application: a default throttler per route per client with `headers: "legacy"` (`X-RateLimit-*`, the sixth request a `429` with `@nestjs/throttler`'s body and `Retry-After`, the refusal logged by `logLimited` without the address); two instances sharing one count through `cacheThrottleStore(cache)` from `@kingsleyweb/bun-nest/cache`; a service token exempt from the default throttler by its `skipIf` while a strict route (`@SkipThrottle()` plus a `@Throttle()`-declared throttler) still counts it; a sign-in route with two `@Throttle()`-declared limits, one keyed on address and account, one on the address; `@SkipThrottle()` on a health check; the adapter's `throttle` option counting 404s ahead of Nest and answering bun-common's problem document; a bare-number `ttl` failing the boot, and the boot check logging a forgotten guard. See the package README's [Throttling](../../packages/nest/README.md#throttling) |
+| [`throttling.ts`](./14-throttle/throttling.ts) | on a served application: a default throttler per route per client with `headers: "legacy"` (`X-RateLimit-*`, the sixth request a `429` with `@nestjs/throttler`'s body and `Retry-After`, the refusal logged by `logLimited` without the address); two instances sharing one count through `cacheThrottleStore(cache)` from `@bunnery/nest/cache`; a service token exempt from the default throttler by its `skipIf` while a strict route (`@SkipThrottle()` plus a `@Throttle()`-declared throttler) still counts it; a sign-in route with two `@Throttle()`-declared limits, one keyed on address and account, one on the address; `@SkipThrottle()` on a health check; the adapter's `throttle` option counting 404s ahead of Nest and answering bun-common's problem document; a bare-number `ttl` failing the boot, and the boot check logging a forgotten guard. See the package README's [Throttling](../../packages/nest/README.md#throttling) |
 | [`refunds.ts`](./14-throttle/refunds.ts) | what counts, through `adapter.fetch()`: `@Throttle({ default: { skipSuccessfulRequests: true, skipFailedRequests: false } })` on a sign-in counting failures only, over the module's `skipFailedRequests` (an export's `500`s and refusals given back); the module's `requestWasSuccessful` counting a `404`; a `@Throttle()`-declared throttler whose `limit` depends on the plan; a non-boolean flag failing the boot |
 
 ### 15 — Jobs in Nest
 
-`BunJobsModule` and the decorators on `@kingsleyweb/bun-nest/jobs`: producers,
+`BunJobsModule` and the decorators on `@bunnery/nest/jobs`: producers,
 consumers, the Nest pipeline around a job, events, schedules, runners, summoned
 workers, testing and health. Each file runs in an application context and asserts
 with [`shared/check.ts`](./shared/check.ts). Most use the memory driver and no

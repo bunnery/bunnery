@@ -49,26 +49,26 @@ import type {
   ProviderSchemaDto,
   ProviderValidationDto,
   SummonStatusDto,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import type {
   ProviderCallContext,
   SummonCapabilities,
-} from "@kingsleyweb/bun-jobs/provider";
-import { BunHttpAdapter, createTestLogger } from "@kingsleyweb/bun-common";
+} from "@bunnery/jobs/provider";
+import { BunHttpAdapter, createTestLogger } from "@bunnery/common";
 import {
   BunJobs,
   createJobsApi,
   defineSummoner,
   JOBS_API_ACTIONS,
   JOBS_API_OPT_IN_ACTIONS,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import {
   COMPUTE_PROVIDER_API,
   defineComputeProvider,
   ProviderError,
   toStandardSchema,
-} from "@kingsleyweb/bun-jobs/provider";
-import { fakePlatform } from "@kingsleyweb/bun-jobs/provider/testing";
+} from "@bunnery/jobs/provider";
+import { fakePlatform } from "@bunnery/jobs/provider/testing";
 import { crossProcessDriver, exampleNamespace } from "../shared/backend";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";

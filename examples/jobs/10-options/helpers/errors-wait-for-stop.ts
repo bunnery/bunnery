@@ -6,7 +6,7 @@
  * It gives up by itself after 20 seconds, so a tour that fails half-way can
  * never leave it running.
  */
-import { defineHandler } from "@kingsleyweb/bun-jobs";
+import { defineHandler } from "@bunnery/jobs";
 
 export default defineHandler(async (ctx) => {
   ctx.progress({ started: true });

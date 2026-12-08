@@ -4,7 +4,7 @@ import type {
   JobProcessor,
 } from "../lib/index";
 import { join } from "node:path";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { afterEach, describe, expect, it } from "bun:test";
 import * as contract from "../lib/api/contract/constants";
 import {

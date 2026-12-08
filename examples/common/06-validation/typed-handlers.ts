@@ -31,8 +31,8 @@ import type {
   RouterHandler,
   StandardSchemaV1,
   TypedRouteHandler,
-} from "@kingsleyweb/bun-common";
-import { BunRouter, validate } from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
+import { BunRouter, validate } from "@bunnery/common";
 import { z } from "zod";
 import { show, step, title } from "../shared/console";
 

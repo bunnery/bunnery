@@ -15,9 +15,9 @@
  * prints one JSON line, `workers` (each queue's worker id), and runs until
  * SIGTERM, when it closes its workers and exits 0.
  */
-import type { DriverConfig } from "@kingsleyweb/bun-jobs";
+import type { DriverConfig } from "@bunnery/jobs";
 import process from "node:process";
-import { BunJobs, summonedFromArgs } from "@kingsleyweb/bun-jobs";
+import { BunJobs, summonedFromArgs } from "@bunnery/jobs";
 
 const summon = summonedFromArgs();
 if (!summon?.namespace || !summon.queues) {

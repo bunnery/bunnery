@@ -4,9 +4,9 @@
  * and one data channel open between them. For `dataChannel.test.ts`.
  */
 import type { RTCDataChannel } from "node-datachannel/polyfill";
-import { BunHttpAdapter, createTestLogger } from "@kingsleyweb/bun-common";
-import { signallingContract } from "@kingsleyweb/bun-common/lib/webrtc/signalling";
-import { signallingRelay } from "@kingsleyweb/bun-common/webrtc";
+import { BunHttpAdapter, createTestLogger } from "@bunnery/common";
+import { signallingContract } from "@bunnery/common/lib/webrtc/signalling";
+import { signallingRelay } from "@bunnery/common/webrtc";
 import { RTCPeerConnection } from "node-datachannel/polyfill";
 import { channel } from "../../lib/channel";
 import { createClient } from "../../lib/index";

@@ -39,11 +39,11 @@
  *   `/login/submit` handler below follows it only when it starts with one
  *   `/`, and goes to `/` otherwise.
  */
-import type { BunRequest } from "@kingsleyweb/bun-common";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
-import { docsUi } from "@kingsleyweb/bun-ui/docs";
-import { BunJobs, createJobsApi, MemoryDriver } from "@kingsleyweb/bun-jobs";
-import { jobsUi } from "@kingsleyweb/bun-ui/jobs";
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
+import { docsUi } from "@bunnery/ui/docs";
+import { BunJobs, createJobsApi, MemoryDriver } from "@bunnery/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
 import { chromeOrSkip, openView, waitForSelector } from "../shared/browser";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";

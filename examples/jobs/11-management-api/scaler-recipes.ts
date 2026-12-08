@@ -30,14 +30,10 @@
  * A recipe edited so it no longer matches the API fails here, and so does
  * an API change the recipes were not updated for.
  */
-import type { JobsApiAction } from "@kingsleyweb/bun-jobs";
+import type { JobsApiAction } from "@bunnery/jobs";
 import { readFileSync } from "node:fs";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import {
-  BunJobs,
-  createJobsApi,
-  JOBS_API_ACTIONS,
-} from "@kingsleyweb/bun-jobs";
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs, createJobsApi, JOBS_API_ACTIONS } from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";

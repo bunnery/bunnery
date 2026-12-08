@@ -92,16 +92,16 @@
  * - **Wait on conditions, never on time.** Every page-side helper polls the
  *   DOM until what it wants is there.
  */
-import type { JobsApiAuthorize } from "@kingsleyweb/bun-jobs";
-import type { JobsUiSections } from "@kingsleyweb/bun-ui/jobs";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
+import type { JobsApiAuthorize } from "@bunnery/jobs";
+import type { JobsUiSections } from "@bunnery/ui/jobs";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
 import {
   BunJobs,
   createJobsApi,
   JOBS_API_ACTIONS,
   MemoryDriver,
-} from "@kingsleyweb/bun-jobs";
-import { jobsUi } from "@kingsleyweb/bun-ui/jobs";
+} from "@bunnery/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
 import {
   button,
   chromeOrSkip,

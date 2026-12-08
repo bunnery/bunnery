@@ -1,6 +1,6 @@
 /**
  * What a schema sync is, independent of which database it runs against
- * (`@kingsleyweb/bun-sql/sync`). Moved from bun-jobs' `drivers/schemaSync.ts`:
+ * (`@bunnery/sql/sync`). Moved from bun-jobs' `drivers/schemaSync.ts`:
  * the one contract bun-jobs' drivers
  * already follow, and bun-security's stores will.
  *

@@ -3,7 +3,7 @@ import type { SpawnedProcess } from "./helpers/spawnBun";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { afterAll, describe, expect, it } from "bun:test";
 import { BunRunnerManager, createDriver } from "../lib/index";
 import { makeTmpDir, testNamespace, waitFor } from "./helpers";

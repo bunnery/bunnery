@@ -1,7 +1,7 @@
 /**
  * The error a cache-decorated method throws when it cannot reach its cache.
  *
- * It imports nothing, so naming it never loads `@kingsleyweb/bun-cache`.
+ * It imports nothing, so naming it never loads `@bunnery/cache`.
  */
 
 /** How a cache name reads in a message: the default cache has none. */

@@ -1,6 +1,6 @@
-import type { RouterErrorMiddlewareHandler } from "@kingsleyweb/bun-common";
+import type { RouterErrorMiddlewareHandler } from "@bunnery/common";
 import type { JsonSchema } from "../../lib/api/schema/validate";
-import { BunRouter, validate, ValidationError } from "@kingsleyweb/bun-common";
+import { BunRouter, validate, ValidationError } from "@bunnery/common";
 import { describe, expect, it } from "bun:test";
 import { recursiveSchema, s, toJsonSchema } from "../../lib/api/schema/builder";
 import {

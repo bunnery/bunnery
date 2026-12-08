@@ -8,7 +8,7 @@
  * the body).
  */
 import process from "node:process";
-import type { BeforeWriteContext, Logger } from "@kingsleyweb/bun-common";
+import type { BeforeWriteContext, Logger } from "@bunnery/common";
 
 /** When stack traces are scrubbed. */
 export type ScrubMode = "production" | "always";

@@ -3,15 +3,15 @@
  * cache and store over one backend (as two processes would be), sharing a
  * limit, a counted rule's ban and a ban by hand.
  */
-import type { CacheDriver } from "@kingsleyweb/bun-cache";
-import { createCache } from "@kingsleyweb/bun-cache";
-import { createSecurity } from "@kingsleyweb/bun-security";
+import type { CacheDriver } from "@bunnery/cache";
+import { createCache } from "@bunnery/cache";
+import { createSecurity } from "@bunnery/security";
 import type {
   Security,
   SecurityPolicy,
   SharedStateStore,
-} from "@kingsleyweb/bun-security";
-import { cacheStore } from "@kingsleyweb/bun-security/stores";
+} from "@bunnery/security";
+import { cacheStore } from "@bunnery/security/stores";
 import { checkEqual } from "../../shared/check";
 import { facts } from "../../shared/facts";
 import { show, step, waitFor } from "../../shared/console";

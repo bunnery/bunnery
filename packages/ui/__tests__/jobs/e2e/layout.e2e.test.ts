@@ -27,8 +27,8 @@
  */
 import type { UiLayoutOptions } from "../../../lib/kit/browser/shared";
 import { existsSync } from "node:fs";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
-import { BunJobs, createJobsApi, MemoryDriver } from "@kingsleyweb/bun-jobs";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
+import { BunJobs, createJobsApi, MemoryDriver } from "@bunnery/jobs";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { expectAbsent } from "../../harness/assert";
 import { DEFAULT_ENTRY as DOCS_ENTRY } from "../../../lib/docs/assets";

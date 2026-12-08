@@ -1,6 +1,6 @@
 # bun-cache: caching over pluggable drivers, with HTTP and Nest utilities
 
-Implementation plan for a new package, **`@kingsleyweb/bun-cache`**, and for
+Implementation plan for a new package, **`@bunnery/cache`**, and for
 the caching utilities built on it:
 
 - **The package**: a cache with one API over ten drivers. Nine are built in:
@@ -407,7 +407,7 @@ the sync tests; letting Postgres take a `bus` name fails its refusal test.
   compile error); the method must be `(...args: [...A, ...never[]]) =>
   Promise<R>`.
 - **Packaging** exactly as `./jobs`: `./cache` and `./lib/cache` exports,
-  `@kingsleyweb/bun-cache` an optional peer (`^0.1.0`) and a devDependency,
+  `@bunnery/cache` an optional peer (`^0.1.0`) and a devDependency,
   `consumer-check.json` entries with `peers` (and `./lib/cache/tokens`,
   `./lib/cache/errors` without), `workspaceDependencies` + bun-cache;
   `scripts/nest-matrix.ts` asserts bun-cache resolves inside a copy.
@@ -432,7 +432,7 @@ the sync tests; letting Postgres take a `bus` name fails its refusal test.
   each failing its test (1–2 fails each).
 
 **PR-H1 merged 2026-10-28, #553**:
-`@kingsleyweb/bun-cache/http` — `cacheResponse()`, `coalesceRequests()`,
+`@bunnery/cache/http` — `cacheResponse()`, `coalesceRequests()`,
 `addCacheTags()` — on bun-common's `addResponseTransform(t, { first: true })`,
 `parseCacheControl()`, `fresh()` and `etag()`, with **bun-common unchanged**
 (bun-common was already bun-cache's runtime dependency, so `./http`'s
@@ -1268,7 +1268,7 @@ the pieces PR-C11's D1 driver reuses.
 - **The Worker** (`lib/cloudflare/worker.ts`, the subpath
   `./cloudflare-worker`): imports nothing, web-standard APIs only, so
   wrangler bundles it as it is (`export { default } from
-  "@kingsleyweb/bun-cache/cloudflare-worker"`). It answers the subset of the
+  "@bunnery/cache/cloudflare-worker"`). It answers the subset of the
   REST API the drivers use, in its shapes: KV `values` (`GET`, a raw `PUT`
   with `expiration`/`expiration_ttl`, `DELETE`), `keys`, `bulk`, `bulk/get`,
   `bulk/delete`; D1 `query` and `raw` (string parameters only, one statement
@@ -1718,7 +1718,7 @@ PR's runs only.
 `b18d29f9`; the user accepted its four choices the same day: `disconnect()`
 closes the cache, the three type names, `cacheWithCodec` kept internal, and
 no Keyv 6 `KeyvStorageAdapter` type for now): `toKeyvStore(cache, { namespace? })` in
-`@kingsleyweb/bun-cache/keyv` (§10.4, D12), structural, one store for both
+`@bunnery/cache/keyv` (§10.4, D12), structural, one store for both
 Keyv majors.
 
 - **Keyv 6 uses it natively**: the store declares `capabilities.expires`, so
@@ -2527,7 +2527,7 @@ These are the same marks the other plans use:
   as it is in bun-jobs.
 - A custom driver implements the same interface and passes the same
   conformance suite. That suite is published as
-  `@kingsleyweb/bun-cache/testing`.
+  `@bunnery/cache/testing`.
 
 **Multi-tier** is an L1 memory cache in front of any driver. A bus keeps the
 L1 caches of different processes coherent. The bus is Postgres
@@ -2538,7 +2538,7 @@ instead.
 
 **The HTTP utilities:**
 
-- They live in `@kingsleyweb/bun-cache/http`, built on bun-common's response
+- They live in `@bunnery/cache/http`, built on bun-common's response
   transforms (`addResponseTransform`, `bun-common/lib/BunResponse.ts:1306`).
   `compression()` already uses the same hook.
 - A cache hit is sent with `res.send(bytes)`. bun-common's own ETag and
@@ -2564,7 +2564,7 @@ key-value layer `@nestjs/cache-manager` builds on), so existing
 | D8 | **Failure policy: a cache that is down is bypassed, never fatal.** Reads that fail are misses, failed writes are logged, each driver has a circuit, and each operation has a timeout. `strict: true` restores throwing. | A cache outage must not become an application outage, or a herd onto the origin with nothing to absorb it. §3.14 |
 | D9 | **Do not share a driver layer with bun-jobs now.** bun-cache starts with its own small SQL layer. The schema-sync engine is extracted into a shared package later, when bun-cache's schema first changes. | The generic part of bun-jobs' SQL driver is about 8% of it (about 770 of 9,335 lines) [S, §8]. A cache needs about a dozen statements per dialect. Extraction would put a large bun-jobs refactor on bun-cache's critical path. §8 |
 | D10 | **The response cache lives in `bun-cache/http`; `cacheControl()` lives in bun-common.** | The response cache needs a store, and bun-common must not depend on bun-cache. `cacheControl()` needs no store, and users without bun-cache want it. §9 |
-| D11 | **bun-nest gets a `./cache` subpath with `@kingsleyweb/bun-cache` as an optional peer, modelled on `./jobs`.** | The pattern is proven: the consumer check covers both the optional-peer and no-peer consumers (`bun-nest/consumer-check.json`). §10.5 |
+| D11 | **bun-nest gets a `./cache` subpath with `@bunnery/cache` as an optional peer, modelled on `./jobs`.** | The pattern is proven: the consumer check covers both the optional-peer and no-peer consumers (`bun-nest/consumer-check.json`). §10.5 |
 | D12 | **Ship a Keyv store adapter for `@nestjs/cache-manager`, and document the pairing as Keyv 5.6.0.** | Keyv is the only seam `@nestjs/cache-manager` exposes. Measured: with cache-manager 7.2.9 and Keyv 6.1.0, `wrap()` calls the loader on every call and `ttl()` returns `undefined`; with Keyv 5.6.0 both work [M `keyv-compat/`]. §10.4 |
 | D13 | **Redundant drivers are a driver combinator, `redundant([a, b], { write: "all", read: "failover" })`, built last and only if a workload asks.** | It composes with tiers for free, because it is just another driver. Most deployments get better redundancy from the backend's own replication. §5 |
 | D14 | **bun-jobs should not get redundant drivers. Document each driver's behaviour across a database failover instead.** | Every queue guarantee rests on one atomic conditional write on one backend [S, §16]. Write-all redundancy breaks claim-once outright. |
@@ -2687,7 +2687,7 @@ cache can learn from:
 ### 3.1 Shape [D]
 
 ```ts
-import { createCache, sqliteDriver } from "@kingsleyweb/bun-cache";
+import { createCache, sqliteDriver } from "@bunnery/cache";
 
 const cache = createCache({
   driver: sqliteDriver({ path: "./cache.db" }), // any CacheDriver
@@ -3380,7 +3380,7 @@ by the driver (§2.3).
 
 ### 6.2 The conformance kit [D]
 
-`@kingsleyweb/bun-cache/testing` exports
+`@bunnery/cache/testing` exports
 `runCacheDriverConformance(name, factory, options?)`, built on `bun:test`, the
 same way bun-jobs' provider kit is (`bun-jobs/lib/provider/testing/conformance.ts`).
 
@@ -3764,7 +3764,7 @@ The rest of the 48,285 lines in `bun-jobs/lib/drivers/` is queue logic. In
 |---|---|---|---|---|
 | bun-cache depends on bun-jobs | bun-cache loads a 48k-line queue package and `chrono-node`'s optional peer | large | none | **No** |
 | Move the plumbing into bun-common (a `./db` subpath) | bun-common, an HTTP layer, gains database code and an owner who does not know it | none new | none | No: wrong owner |
-| A new shared package (`@kingsleyweb/bun-sql`, say) both depend on | one more published package (the dts recipe, consumer-check, a version to keep in step) | none new | none | **Later**, when there is a real second consumer of the sync engine |
+| A new shared package (`@bunnery/sql`, say) both depend on | one more published package (the dts recipe, consumer-check, a version to keep in step) | none new | none | **Later**, when there is a real second consumer of the sync engine |
 | bun-cache independent, copying three small helpers | none | none | ~400 lines (connection helpers, the SQLite retry, the Redis `EVALSHA` helper, `encodeSegment`) | **Now** |
 
 ### 8.3 Recommendation [D]
@@ -3800,7 +3800,7 @@ for anything behind a guard.
 ### 9.1 `cacheResponse()` [D]
 
 ```ts
-import { cacheResponse } from "@kingsleyweb/bun-cache/http";
+import { cacheResponse } from "@bunnery/cache/http";
 
 const pages = cacheResponse(cache, {
   ttl: 60_000,                       // or "headers": take max-age / s-maxage from the response
@@ -4021,8 +4021,8 @@ or to bun-cache's own type test if that test cannot import bun-cache.
 
 ## 10. bun-nest
 
-Everything here is under a new subpath, `@kingsleyweb/bun-nest/cache`, with
-`@kingsleyweb/bun-cache` as an optional peer (§10.5).
+Everything here is under a new subpath, `@bunnery/nest/cache`, with
+`@bunnery/cache` as an optional peer (§10.5).
 
 ### 10.1 `BunCacheModule` and `@InjectCache()` [D]
 
@@ -4191,7 +4191,7 @@ silently stops; a test pins the strings.
     namespace **throws**.
 
 **The adapter.** `toKeyvStore(cache, { namespace? })` lives in
-`@kingsleyweb/bun-cache/keyv`:
+`@bunnery/cache/keyv`:
 
 - It is structural: no `keyv` dependency.
 - It implements both contracts: `opts`, `namespace`, `on()`; relative or
@@ -4235,11 +4235,11 @@ CacheModule.register({ stores: [toKeyvStore(createCache({ driver: pg }))], ttl: 
 These follow `./jobs` exactly (`bun-nest/package.json:35-49`, `:94-105`):
 
 - **`exports`**: `./cache` and `./lib/cache`, each
-  `{ "@kingsleyweb/source", types, default }`.
-- **Peers.** `@kingsleyweb/bun-cache` becomes an optional peer and a
+  `{ "@bunnery/source", types, default }`.
+- **Peers.** `@bunnery/cache` becomes an optional peer and a
   devDependency.
 - **`consumer-check.json`.** The `./cache` entries carry
-  `"peers": ["@kingsleyweb/bun-cache"]`, and `./lib/cache/tokens` carries
+  `"peers": ["@bunnery/cache"]`, and `./lib/cache/tokens` carries
   none.
 - **`checkPeerScopes`** then proves the root cannot reach `./cache`'s
   declarations.
@@ -4473,7 +4473,7 @@ Each new check is shown to fail on the base before it is trusted
 
 ## 14. Packaging
 
-### 14.1 `@kingsleyweb/bun-cache` [D]
+### 14.1 `@bunnery/cache` [D]
 
 ```
 packages/cache/
@@ -4492,7 +4492,7 @@ packages/cache/
   - `tsconfig.build.json` and `scripts/build-declarations.ts` are copied
     unchanged;
   - `dts/` is gitignored and built on `prepack`;
-  - every `exports` entry is `{ "@kingsleyweb/source", "types", "default" }`
+  - every `exports` entry is `{ "@bunnery/source", "types", "default" }`
     in that order, with no fallback arrays.
   - **Keys:** `.`, `./http`, `./keyv`, `./testing`, `./lib/*.ts`,
     `./lib/*.js`, `./lib/*` and `./package.json`.
@@ -4503,7 +4503,7 @@ packages/cache/
   the floor is 1.4.2. Zstd and `S3Client.list` are older [I; checked in
   PR-C1 against the 1.4.2 types].
 - **Dependencies:**
-  - **runtime:** `@kingsleyweb/bun-common`, for `native.ts`
+  - **runtime:** `@bunnery/common`, for `native.ts`
     (`createDeferred`, `withTimeout`, `Mutex`, `etag`, `jsonClone`), logging
     and the router types for `./http`.
   - **optional peers:** `mongodb >=6`, `@types/bun >=1.4.2` and
@@ -4803,7 +4803,7 @@ Every new public name.
 
 | Name | Kind | Where | Why this name |
 |---|---|---|---|
-| `@kingsleyweb/bun-cache` | package | `packages/cache` | the repo's `bun-*` pattern |
+| `@bunnery/cache` | package | `packages/cache` | the repo's `bun-*` pattern |
 | `./http`, `./keyv`, `./testing` | subpaths | bun-cache | what each holds |
 | `./cache` | subpath | bun-nest | beside `./jobs` |
 | `createCache`, `Cache<Schema, Tag>`, `CreateCacheOptions` | function, types | root | the common name across libraries |

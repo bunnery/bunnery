@@ -48,8 +48,8 @@ import type {
   Job,
   JobsDriver,
   StoredJobOptions,
-} from "@kingsleyweb/bun-jobs";
-import { BunRouter, noopLogger } from "@kingsleyweb/bun-common";
+} from "@bunnery/jobs";
+import { BunRouter, noopLogger } from "@bunnery/common";
 import {
   BunJobs,
   BunQueue,
@@ -68,7 +68,7 @@ import {
   JOBS_API_OPT_IN_ACTIONS,
   readJobDefaults,
   supportsJobDefaults,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import {
   exampleBackend,
   exampleDriver,

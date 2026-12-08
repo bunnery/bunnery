@@ -34,7 +34,7 @@ import {
   TimeoutError,
   waitUntil,
   withTimeout,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { show, step, title } from "../shared/console";
 
 title("Async control");

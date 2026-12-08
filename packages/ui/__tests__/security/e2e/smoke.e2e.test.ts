@@ -17,11 +17,11 @@
  * Skips visibly when no Chrome is found (`BUN_CHROME_PATH` overrides the
  * search).
  */
-import type { SecurityApi } from "@kingsleyweb/bun-security/control";
+import type { SecurityApi } from "@bunnery/security/control";
 import { existsSync } from "node:fs";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
-import { totpCode } from "@kingsleyweb/bun-security/control";
-import { base32Decode } from "@kingsleyweb/bun-security/lib/control/audit/breakglass";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
+import { totpCode } from "@bunnery/security/control";
+import { base32Decode } from "@bunnery/security/lib/control/audit/breakglass";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { buildAssets } from "../../../lib/kit/assets";
 import { DEFAULT_ENTRY } from "../../../lib/security/assets";

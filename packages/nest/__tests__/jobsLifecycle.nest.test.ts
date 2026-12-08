@@ -9,15 +9,15 @@
  *
  * `reflect-metadata` is imported last, as the other suites do.
  */
-import type { Job } from "@kingsleyweb/bun-jobs";
+import type { Job } from "@bunnery/jobs";
 import type {
   INestApplicationContext,
   OnModuleDestroy,
   Provider,
 } from "@nestjs/common";
 import { createRequire } from "node:module";
-import { createDeferred } from "@kingsleyweb/bun-common";
-import { BunJobs, JobsClosedError, MemoryDriver } from "@kingsleyweb/bun-jobs";
+import { createDeferred } from "@bunnery/common";
+import { BunJobs, JobsClosedError, MemoryDriver } from "@bunnery/jobs";
 import { Global, Injectable, Module, Scope } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { describe, expect, it } from "bun:test";

@@ -18,11 +18,11 @@
  *   (`namespace` changes it). A cache whose driver cannot count atomically
  *   is refused with a `ConfigError`.
  */
-import { mountAuth } from "@kingsleyweb/bun-auth";
-import { authRateLimitStorage } from "@kingsleyweb/bun-auth/security";
-import type { Cache } from "@kingsleyweb/bun-cache";
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
+import { mountAuth } from "@bunnery/auth";
+import { authRateLimitStorage } from "@bunnery/auth/security";
+import type { Cache } from "@bunnery/cache";
+import { createCache, memoryDriver } from "@bunnery/cache";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { jsonPost, sharedOptions } from "../shared/auth";

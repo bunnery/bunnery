@@ -6,7 +6,7 @@
  *   static run-time import graph in `lib/` (`Bun.Transpiler.scanImports`, so
  *   type-only imports, which never load, are not followed), and the packages
  *   it reaches are held against {@link ALLOWED}. `./client` may reach
- *   `@kingsleyweb/bun-client` and nothing else: no `node:*`, no `bun`, no
+ *   `@bunnery/client` and nothing else: no `node:*`, no `bun`, no
  *   better-auth, no bun-common. A negative control plants a `node:` import
  *   and a better-auth import in the walk.
  * - **the browser bundle:** `Bun.build({ target: "browser" })` of the entry,
@@ -32,24 +32,24 @@ import { afterAll, describe, expect, it } from "bun:test";
 const ROOT = resolve(import.meta.dir, "../..");
 
 /** The packages each entry may load at run time (bare specifiers, by package). */
-const ROOT_ENTRY = ["@kingsleyweb/bun-common", "better-auth", "node:module"];
-const SERVE = ["@kingsleyweb/bun-common", "better-auth", "node:module"];
+const ROOT_ENTRY = ["@bunnery/common", "better-auth", "node:module"];
+const SERVE = ["@bunnery/common", "better-auth", "node:module"];
 const SQL = [
-  "@kingsleyweb/bun-common",
-  "@kingsleyweb/bun-sql",
+  "@bunnery/common",
+  "@bunnery/sql",
   "better-auth",
   "bun",
   "node:async_hooks",
 ];
 const PASSWORD = ["@better-auth/core", "better-auth", "bun"];
-const CLIENT = ["@kingsleyweb/bun-client"];
+const CLIENT = ["@bunnery/client"];
 /**
  * `./security` requires bun-security and bun-cache by name when its functions
  * are called (`lib/security/load.ts`, through `node:module`), never at load.
  */
-const SECURITY = ["@kingsleyweb/bun-common", "better-auth", "node:module"];
+const SECURITY = ["@bunnery/common", "better-auth", "node:module"];
 /** `./authorize*` import bun-jobs and bun-security as types only: nothing of them at run time. */
-const AUTHORIZE = ["@kingsleyweb/bun-common"];
+const AUTHORIZE = ["@bunnery/common"];
 
 /** Every literal `exports` key and what it may reach. */
 const ALLOWED: Record<string, readonly string[]> = {
@@ -168,7 +168,7 @@ describe("entry isolation", () => {
 
   it("./client reaches bun-client, so the walk follows its imports", () => {
     const client = ENTRIES.find(([key]) => key === "./client")![1];
-    expect([...reach(client)]).toEqual(["@kingsleyweb/bun-client"]);
+    expect([...reach(client)]).toEqual(["@bunnery/client"]);
   });
 
   it("negative control: a planted node: or better-auth import in ./client is caught", () => {
@@ -195,7 +195,7 @@ const SERVER_MARKERS: readonly RegExp[] = [
   /\bimport\.meta\.require\b/,
   /\bBun\.\w+/,
   /\brequire\(/,
-  /@kingsleyweb\/bun-common/,
+  /@bunnery\/common/,
   // A better-auth module by name (its own messages may say "better-auth").
   /["'`](?:@better-auth\/[\w-]+|better-auth|better-call)(?:\/[\w/-]+)?["'`]/,
   /\bbetterAuth\b/,

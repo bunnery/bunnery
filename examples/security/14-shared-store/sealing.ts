@@ -29,8 +29,8 @@ import {
   SEALED_MARKER,
   SealedFieldError,
   sealedFields,
-} from "@kingsleyweb/bun-security/sealing";
-import { sqliteStore, storeTables } from "@kingsleyweb/bun-security/store";
+} from "@bunnery/security/sealing";
+import { sqliteStore, storeTables } from "@bunnery/security/store";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 

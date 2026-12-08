@@ -18,8 +18,8 @@
  *
  * No worker runs here: the example prints when things were scheduled for.
  */
-import type { Job, RepeatRecord } from "@kingsleyweb/bun-jobs";
-import { BunJobs } from "@kingsleyweb/bun-jobs";
+import type { Job, RepeatRecord } from "@bunnery/jobs";
+import { BunJobs } from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { show, step, title } from "../shared/console";
 

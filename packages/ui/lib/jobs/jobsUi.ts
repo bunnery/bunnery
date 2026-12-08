@@ -12,13 +12,13 @@
 import type { UiMountTags, UiMountTagsOptions } from "../kit/mountTags";
 import type { UiAssets } from "../kit/assets";
 import { mountTagsOf } from "../kit/mountTags";
-import type { RouterHandler } from "@kingsleyweb/bun-common";
-import type { JobsApi } from "@kingsleyweb/bun-jobs";
+import type { RouterHandler } from "@bunnery/common";
+import type { JobsApi } from "@bunnery/jobs";
 import type { ConfigFail } from "../kit/options";
 import type { JobsUiConfig, JobsUiSections } from "./browser/config";
 import type { JobsUi, JobsUiOptions } from "./types";
-import { resolveLogger } from "@kingsleyweb/bun-common";
-import { ConfigError } from "@kingsleyweb/bun-jobs";
+import { resolveLogger } from "@bunnery/common";
+import { ConfigError } from "@bunnery/jobs";
 import { ASSET_CACHE_CONTROL } from "../kit/browser/shared";
 import {
   freezeConfig,

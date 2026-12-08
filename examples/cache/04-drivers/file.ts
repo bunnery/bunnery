@@ -17,7 +17,7 @@
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createCache, fileDriver } from "@kingsleyweb/bun-cache";
+import { createCache, fileDriver } from "@bunnery/cache";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 

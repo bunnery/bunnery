@@ -1,4 +1,4 @@
-import type { TypedEmitter } from "@kingsleyweb/bun-common";
+import type { TypedEmitter } from "@bunnery/common";
 import { EventEmitter } from "node:events";
 
 /**

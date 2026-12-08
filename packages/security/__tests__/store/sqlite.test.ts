@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { afterAll, describe, expect, it, spyOn } from "bun:test";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import {
   AUDIT_GENESIS_HASH,
   DEFAULT_STORE_PREFIX,

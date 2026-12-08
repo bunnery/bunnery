@@ -54,7 +54,7 @@ import type {
   StandardSchemaV1,
   ValidationIssue,
   VariantNames,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import type { BunBeforeWriteContext, BunHttpAdapter } from "./BunHttpAdapter";
 import { createRequire } from "node:module";
 import {
@@ -76,7 +76,7 @@ import {
   ResponseValidationError,
   validate,
   validateStandard,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { StandardValidationException } from "./validation";
 
 /**

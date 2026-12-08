@@ -2,7 +2,7 @@
  * The file a runner of `runners.ts` runs (`run-all.ts` skips `helpers/`): it
  * finishes with a result, or throws when its arguments ask it to.
  */
-import { defineHandler } from "@kingsleyweb/bun-jobs";
+import { defineHandler } from "@bunnery/jobs";
 
 /** What a sweep run is told. */
 export interface SweepArgs {

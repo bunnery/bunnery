@@ -8,7 +8,7 @@
 import type { PolicyScopeId } from "../contract/types";
 import type { ControlPlane } from "../plane";
 import type { AlertCondition, AlertMetric } from "./types";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import { TIER_MS } from "../../store/types";
 import { viewerRule } from "../live/view";
 

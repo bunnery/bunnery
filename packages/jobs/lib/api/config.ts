@@ -8,8 +8,8 @@ import type {
   ResponseValidationMode,
   RouterHandler,
   WebSocketClientData,
-} from "@kingsleyweb/bun-common";
-import type { OpenApiSecurityScheme as BunCommonOpenApiSecurityScheme } from "@kingsleyweb/bun-common/lib/docs/security";
+} from "@bunnery/common";
+import type { OpenApiSecurityScheme as BunCommonOpenApiSecurityScheme } from "@bunnery/common/lib/docs/security";
 import type { Server } from "bun";
 import type { BunJobs } from "../BunJobs";
 import type {
@@ -32,7 +32,7 @@ import type {
   RunnerInfoDto,
   RunRecordDto,
 } from "./serialize";
-import { resolveLogger } from "@kingsleyweb/bun-common";
+import { resolveLogger } from "@bunnery/common";
 import { ConfigError } from "../shared/errors";
 import { assertSegment } from "../shared/keys";
 import {

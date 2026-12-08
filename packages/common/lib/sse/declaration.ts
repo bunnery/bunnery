@@ -4,7 +4,7 @@
  * checked event by event by the response gate, the events an `SseWriter`'s
  * `contract` types and checks (bun-native-routes PR-sse2), and what OpenAPI
  * lists as `x-sse-events`. It lives here rather than in `responseBodies.ts`,
- * which re-exports it, so the browser-safe `@kingsleyweb/bun-common/sse`
+ * which re-exports it, so the browser-safe `@bunnery/common/sse`
  * carries it: a module shared by a server and its typed client declares the
  * events once. `sseVariants()` declares an event as several whole variants
  * (bun-validate V11).

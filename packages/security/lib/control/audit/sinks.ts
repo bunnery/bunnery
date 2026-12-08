@@ -8,7 +8,7 @@
 import { Buffer } from "node:buffer";
 import { createHmac } from "node:crypto";
 import { appendFile, readFile } from "node:fs/promises";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import type { AuditCheckpoint } from "../../store/types";
 
 /** A checkpoint sink. */

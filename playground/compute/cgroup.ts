@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
-import { removeCgroupTree } from "@kingsleyweb/bun-jobs/provider";
+import { removeCgroupTree } from "@bunnery/jobs/provider";
 import { isAlive } from "../backend";
 
 /**

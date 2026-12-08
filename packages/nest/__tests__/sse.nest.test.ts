@@ -1,4 +1,4 @@
-import type { BunResponse } from "@kingsleyweb/bun-common";
+import type { BunResponse } from "@bunnery/common";
 /**
  * NestJS's `@Sse()` on `BunHttpAdapter`, over a served request.
  *

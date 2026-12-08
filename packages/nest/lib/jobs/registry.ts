@@ -6,10 +6,10 @@ import type {
   SummonController,
   SummonedArgs,
   SummonPolicy,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import type { ModulesContainer as Modules } from "@nestjs/core";
 import type { StartableWorkers } from "./lifecycle";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import { Inject, Injectable, Module } from "@nestjs/common";
 import { ModulesContainer } from "@nestjs/core";
 import { decoratorConfigProblem } from "./bootCheck";

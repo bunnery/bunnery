@@ -1,7 +1,7 @@
-# The jobs UI: `@kingsleyweb/bun-ui/jobs`
+# The jobs UI: `@bunnery/ui/jobs`
 
 A management UI and API documentation viewer for the
-[`@kingsleyweb/bun-jobs`](https://github.com/kingsloob1/bun-node/tree/develop/packages/jobs) management API. It is a React app,
+[`@bunnery/jobs`](https://github.com/kingsloob1/bun-node/tree/develop/packages/jobs) management API. It is a React app,
 prebuilt into `dist/jobs/`, served by a `jobsUi()` router that mounts beside
 `createJobsApi` on any bun-common router: a bun-common `BunHttpAdapter`, a
 `BunRouter`, or bun-nest's `BunHttpAdapter`.
@@ -12,18 +12,18 @@ the API, through the API's own `authorize`.
 ## Install
 
 ```bash
-bun add @kingsleyweb/bun-ui @kingsleyweb/bun-jobs
+bun add @bunnery/ui @bunnery/jobs
 ```
 
-Requires Bun >= 1.4.2. `@kingsleyweb/bun-jobs` is an optional peer dependency
-of `@kingsleyweb/bun-ui` that the `/jobs` entry needs: install it beside the
-package (importing `@kingsleyweb/bun-ui/jobs` without it fails with "Cannot
+Requires Bun >= 1.4.2. `@bunnery/jobs` is an optional peer dependency
+of `@bunnery/ui` that the `/jobs` entry needs: install it beside the
+package (importing `@bunnery/ui/jobs` without it fails with "Cannot
 find module"). The package's other entries never need it. React and the rest
 of the app are bundled into `dist/jobs/`, so you have no build step.
 
 The browser-safe half, the config the page carries and its types
 (`JobsUiConfig`, `JobsUiSections`, `UiTheme`, `JOBS_UI_CONFIG_ELEMENT_ID`), is
-`@kingsleyweb/bun-ui/jobs/browser`: no server code and no peer.
+`@bunnery/ui/jobs/browser`: no server code and no peer.
 
 Bun runs the shipped TypeScript server source (`lib/jobs/index.ts`). Your
 type checker reads the built declarations in `dts/` (`types`), so your compiler
@@ -33,9 +33,9 @@ no React, TanStack or other browser-app type reaches your project.
 ## Mounting
 
 ```ts
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import { createJobsApi } from "@kingsleyweb/bun-jobs";
-import { jobsUi } from "@kingsleyweb/bun-ui/jobs";
+import { BunHttpAdapter } from "@bunnery/common";
+import { createJobsApi } from "@bunnery/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
 
 const api = createJobsApi({ jobs, basePath: "/admin/jobs-api", authorize });
 const ui = jobsUi({ api, basePath: "/admin/jobs" });
@@ -112,7 +112,7 @@ By default an authorization failure stays where it happens: the shell
 answers a 401 problem, and in the app each screen shows its own "Sign in
 required" or "Access denied". With `unauthorized`, a failure sends the
 browser to a page you choose. The docs viewer's `docsUi()`
-(`@kingsleyweb/bun-ui/docs`) takes the same option, and both run the same code:
+(`@bunnery/ui/docs`) takes the same option, and both run the same code:
 
 ```ts
 const ui = jobsUi({
@@ -1135,7 +1135,7 @@ package does not ship.
 
 ### Mounting it in your own page
 
-`mountJobsUi()` from `@kingsleyweb/bun-ui/jobs/mount` shows the jobs UI in your
+`mountJobsUi()` from `@bunnery/ui/jobs/mount` shows the jobs UI in your
 page's content area (`apiBase, basePath`, plus the kit's options: `shell`,
 `theme`, `layout`, `headers`, `credentials`, `onNavigate`,
 `onUnauthorized`). See [Mounting a UI in your
@@ -1151,7 +1151,7 @@ with a backdrop while open. The default `shell: "none"` draws no nav. See
 ### Styling it when mounted
 
 A page that mounts the UI in its own layout links its mount stylesheet
-(`@kingsleyweb/bun-ui/jobs/mount.css`). It keeps the host's global rules
+(`@bunnery/ui/jobs/mount.css`). It keeps the host's global rules
 out and its own rules in; to restyle it on purpose, set the theme's custom
 properties on `[data-bun-ui="jobs"]`, or write a selector at least as
 specific as the UI's (`[data-bun-ui="jobs"] .btn`) in a stylesheet linked

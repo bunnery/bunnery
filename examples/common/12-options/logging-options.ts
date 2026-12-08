@@ -25,7 +25,7 @@ import type {
   LogFields,
   LoggerLike,
   LogLevel,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import {
   BunHttpAdapter,
   BunRouter,
@@ -48,7 +48,7 @@ import {
   multiSink,
   noopLogger,
   resolveLogger,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { step, title } from "../shared/console";
 

@@ -1,6 +1,6 @@
 import type { DriverConfig } from "../../drivers/index";
 import process from "node:process";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { BunJobs } from "../../BunJobs";
 import { summonedFromArgs } from "../../summon/args";
 import { runSummoned } from "../../summon/worker";

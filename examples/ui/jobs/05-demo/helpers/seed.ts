@@ -1,6 +1,6 @@
-import type { Job } from "@kingsleyweb/bun-jobs";
-import { noopLogger } from "@kingsleyweb/bun-common";
-import { BunJobs } from "@kingsleyweb/bun-jobs";
+import type { Job } from "@bunnery/jobs";
+import { noopLogger } from "@bunnery/common";
+import { BunJobs } from "@bunnery/jobs";
 import { waitFor } from "../../shared/console";
 
 /**

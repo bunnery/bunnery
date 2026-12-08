@@ -40,7 +40,7 @@ import type {
   RouterHandler,
   StandardSchemaV1,
   ValidatorMiddleware,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import {
   BunRequest,
   BunResponse,
@@ -52,7 +52,7 @@ import {
   toStandardSchema,
   validate,
   ValidationError,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { step, title } from "../shared/console";
 

@@ -1,4 +1,4 @@
-import type { LogFields, Logger, LogLevel } from "@kingsleyweb/bun-common";
+import type { LogFields, Logger, LogLevel } from "@bunnery/common";
 import type { RunLogCaps, RunLogInput, RunnerDriver } from "../drivers/index";
 import type { RunLogStream } from "../shared/constants";
 import type { ResolvedRunLogCaptureOptions, RunLogOptions } from "./types";

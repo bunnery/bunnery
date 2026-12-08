@@ -24,10 +24,10 @@
  *
  * In production feed a websocket or server-sent events from the loop below.
  */
-import type { DriverEvent } from "@kingsleyweb/bun-jobs";
+import type { DriverEvent } from "@bunnery/jobs";
 import type { CleanupArgs } from "../07-runner/handlers/cleanup";
-import { noopLogger } from "@kingsleyweb/bun-common";
-import { BunJobs, createDriver } from "@kingsleyweb/bun-jobs";
+import { noopLogger } from "@bunnery/common";
+import { BunJobs, createDriver } from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { show, step, title, waitFor } from "../shared/console";
 

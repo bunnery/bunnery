@@ -2,7 +2,7 @@
  * Server-Sent Events for the remote protocol: the parser the gateway reads an `http-stream` response with,
  * and the encoder an executor writes one with.
  *
- * Both are bun-common's, from its browser-safe `@kingsleyweb/bun-common/sse`
+ * Both are bun-common's, from its browser-safe `@bunnery/common/sse`
  * entry (S8, PR-sse5). The parser was written
  * here and lifted verbatim into bun-common, with its vectors, in PR-sse2;
  * this module now re-exports that one copy, so the reader and the writer of
@@ -17,7 +17,7 @@
  * may name `EventSource`; `__tests__/remote/remote-eventsource-ban.test.ts`
  * holds it to that.
  *
- * Internal; browser-safe: `@kingsleyweb/bun-common/sse` imports no Bun or
+ * Internal; browser-safe: `@bunnery/common/sse` imports no Bun or
  * Node API, and an app importing only the parser from it bundles the parser
  * alone (bun-common's `__tests__/treeShaking.test.ts`).
  */
@@ -30,4 +30,4 @@ export {
   type SseMessage,
   SseParser,
   type SseParserOptions,
-} from "@kingsleyweb/bun-common/sse";
+} from "@bunnery/common/sse";

@@ -10,7 +10,7 @@ import type {
   BunQueueWorker,
   Job,
   JobsNotifier,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import type {
   INestApplicationContext,
   LoggerService,
@@ -21,8 +21,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
-import { ConfigError, createDeferred } from "@kingsleyweb/bun-common";
-import { BunJobs, MemoryDriver } from "@kingsleyweb/bun-jobs";
+import { ConfigError, createDeferred } from "@bunnery/common";
+import { BunJobs, MemoryDriver } from "@bunnery/jobs";
 import { Controller, Injectable, Logger, Module, Scope } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { afterEach, describe, expect, it, spyOn } from "bun:test";

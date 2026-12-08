@@ -28,8 +28,8 @@
  * Every wait here is on an event, with a deadline, so a signal that never
  * aborts or a call that never settles is a failed check, not a hang.
  */
-import type { BunRequest, BunResponse } from "@kingsleyweb/bun-common";
-import { BunHttpAdapter, BunRouter } from "@kingsleyweb/bun-common";
+import type { BunRequest, BunResponse } from "@bunnery/common";
+import { BunHttpAdapter, BunRouter } from "@bunnery/common";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 

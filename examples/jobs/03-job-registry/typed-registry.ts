@@ -66,8 +66,8 @@ import type {
   RegistryWorker,
   TypedJob,
   TypedJobProcessor,
-} from "@kingsleyweb/bun-jobs";
-import { BunJobs, ConfigError } from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
+import { BunJobs, ConfigError } from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";

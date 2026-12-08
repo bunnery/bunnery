@@ -1,6 +1,6 @@
-# `@kingsleyweb/bun-common` examples
+# `@bunnery/common` examples
 
-Runnable examples for [`@kingsleyweb/bun-common`](../../packages/common):
+Runnable examples for [`@bunnery/common`](../../packages/common):
 an Express-like HTTP layer for `Bun.serve` — `BunRouter` (Express 5
 semantics), `BunHttpAdapter`, `BunRequest`/`BunResponse`, validation with any
 Standard Schema, CORS, static files, multipart uploads, WebSockets, structured
@@ -82,7 +82,7 @@ with no socket at all.
 | [`validate-requests.ts`](./06-validation/validate-requests.ts) | every validation target and failure mode, hooks, chained validators, `ValidationError` and issue paths |
 | [`schema-libraries.ts`](./06-validation/schema-libraries.ts) | the same schema in zod, yup, valibot and arktype directly, superstruct through `toStandardSchema` |
 | [`typed-handlers.ts`](./06-validation/typed-handlers.ts) | the handler's `req.query`/`req.body` typed by the validator; `InferValidatedShape`, typed mounts |
-| [`contract-sharing.ts`](./06-validation/contract-sharing.ts) | one contract shared by a server and a client: `getContract()` on a `validate()` middleware (its HTTP contract, the very schemas, under `CONTRACT`), a client in [`modules/posts-client.ts`](./06-validation/modules/posts-client.ts) importing only `@kingsleyweb/bun-common/contract` and bundled for a browser with no server module in it (the root entry as the control), `createSender` refusing a bad request before it is sent and `createReceiver` parsing each reply by status (a `Date` back from its string, a reply outside the contract caught, an undeclared status), `documented()`, `describeContract` rows, `mergeContracts` (outermost inbound wins and logs the refinement, innermost outbound wins, a checking schema beats a documented one, `origin` on every row), `forwardContract` through a wrapping middleware. See the package README's [Contracts](../../packages/common/README.md#contracts) |
+| [`contract-sharing.ts`](./06-validation/contract-sharing.ts) | one contract shared by a server and a client: `getContract()` on a `validate()` middleware (its HTTP contract, the very schemas, under `CONTRACT`), a client in [`modules/posts-client.ts`](./06-validation/modules/posts-client.ts) importing only `@bunnery/common/contract` and bundled for a browser with no server module in it (the root entry as the control), `createSender` refusing a bad request before it is sent and `createReceiver` parsing each reply by status (a `Date` back from its string, a reply outside the contract caught, an undeclared status), `documented()`, `describeContract` rows, `mergeContracts` (outermost inbound wins and logs the refinement, innermost outbound wins, a checking schema beats a documented one, `origin` on every row), `forwardContract` through a wrapping middleware. See the package README's [Contracts](../../packages/common/README.md#contracts) |
 | [`custom-transport.ts`](./06-validation/custom-transport.ts) | a transport of your own with `defineTransport`: chat over UDP on port 0, one JSON datagram per message keyed by `type`; the server's receiver parsing and its sender checking replies, the client's sender and receiver, error frames for a bad payload, an undeclared type and a non-JSON datagram, `checksKey`, `onIssues` per failing message, `attachContract`/`getContract`, declaration `TypeError`s, the `"warn"` and `"off"` policies. See [Writing a transport](../../packages/common/README.md#writing-a-transport) |
 | [`message-scrub.ts`](./06-validation/message-scrub.ts) | issues never carry the received value: yup's, valibot's, arktype's and zod's quoting messages answered as `Invalid value (<code>)` by `validate()` (each library's own message shown quoting it first), a message quoting nothing kept; a message compared with the value at its path (another field holding a quoted word, or a key beside it named one, does not withhold it; yup's `noUnknown()` message, at the root or nested, compared with the keys of the value it reports on, is withheld; a refine naming a key withheld unless it reports at that key's `path`); `messages: "generic"` and `redactPaths` on `validateStandard` and a guard (and `validate()`'s 400 taking the same); a `ContractError`'s message |
 | [`message-options.ts`](./06-validation/message-options.ts) | `validate()`'s `messages: "generic"` and `redactPaths: true`: a `z.record(z.email(), …)` 400 as is (the path the sender's address), redacted, generic and both; `formatError` given the worded issues and `error.message`, `"next"` and `"throw"` too; yup's harmless message replaced (`Invalid value`, no code); the same validator's `responses` refusing with a worded `ResponseValidationError` and a worded `"warn"` line (`createTestLogger`); a mount's and a route's `redactPaths`, the stricter holding either way round; `"Generic"` or `"yes"` a `TypeError` at build. See the package README's [Validation](../../packages/common/README.md#validation) |
@@ -174,7 +174,7 @@ effective contract and `toJsonSchema()` converts every row's schema;
 
 ### 14 — Typed client
 
-A `defineRoutes` registry on the server and [`@kingsleyweb/bun-client`](../../packages/client)
+A `defineRoutes` registry on the server and [`@bunnery/client`](../../packages/client)
 on the other end, with every call typed from the server's own declarations.
 The folder shares `helpers/api.ts` (the registry, with BunValidate schemas and
 `.describe({ errors, cache })`), `helpers/api.gen.ts` and `helpers/api.zod.gen.ts`
@@ -183,7 +183,7 @@ The folder shares `helpers/api.ts` (the registry, with BunValidate schemas and
 `helpers/`. Each file has `// @ts-expect-error` lines, calls the compiler must
 refuse, proved by `bun scripts/typecheck.ts`. Besides the workspace packages the
 folder imports `@tanstack/query-core` and `node-datachannel`, which the root
-`node_modules` holds as `@kingsleyweb/bun-client` dependencies.
+`node_modules` holds as `@bunnery/client` dependencies.
 
 ```bash
 bun run gen:client     # rewrite helpers/api.gen.ts and helpers/api.zod.gen.ts

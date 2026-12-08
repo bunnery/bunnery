@@ -12,8 +12,8 @@ Most hosts put a proxy in front of your app: a server that receives each visitor
 mkdir proxy-app
 cd proxy-app
 bun init -y
-bun add better-auth @kingsleyweb/bun-auth
-bun add @kingsleyweb/bun-common @kingsleyweb/bun-sql
+bun add better-auth @bunnery/auth
+bun add @bunnery/common @bunnery/sql
 ```
 
 ## 2. Set up better-auth
@@ -21,8 +21,8 @@ bun add @kingsleyweb/bun-common @kingsleyweb/bun-sql
 Create `auth.ts`. It is the quick start's:
 
 ```ts title="auth.ts" from="examples/docs/auth/how-to/real-ip-behind-a-proxy/auth.ts"
-import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
-import { bunSqlAdapter } from "@kingsleyweb/bun-auth/sql";
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
 import { betterAuth } from "better-auth";
 
 export const auth = betterAuth({
@@ -48,10 +48,10 @@ The `ipAddressHeaders` line matters here. It makes better-auth read the address 
 Create `server.ts`. Its `/session` page says where the session was made:
 
 ```ts title="server.ts" from="examples/docs/auth/how-to/real-ip-behind-a-proxy/server.ts"
-import type { AuthRequest } from "@kingsleyweb/bun-auth";
-import type { BunResponse } from "@kingsleyweb/bun-common";
-import { mountAuth, requireSession } from "@kingsleyweb/bun-auth";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import type { AuthRequest } from "@bunnery/auth";
+import type { BunResponse } from "@bunnery/common";
+import { mountAuth, requireSession } from "@bunnery/auth";
+import { BunHttpAdapter } from "@bunnery/common";
 import { auth } from "./auth";
 
 // The proxy runs on this computer, so trust it.

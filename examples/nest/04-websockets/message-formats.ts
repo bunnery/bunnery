@@ -34,7 +34,7 @@
  * NestJS's default WebSocket exception handler calls, so a thrown
  * `WsException` reaches the client as an `exception` event — shown at the end.
  */
-import type { JsonValue } from "@kingsleyweb/bun-common";
+import type { JsonValue } from "@bunnery/common";
 import type {
   MessageAckType,
   MessageBinaryAckType,
@@ -44,11 +44,11 @@ import type {
   MessageErrorType,
   MessageEventType,
   WsAckFunction,
-} from "@kingsleyweb/bun-nest";
+} from "@bunnery/nest";
 import type { WsResponse } from "@nestjs/websockets";
 import type { WirePacket } from "./fixtures/ws-client";
 import { Buffer } from "node:buffer";
-import { BunHttpAdapter, MessageEventTypes } from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter, MessageEventTypes } from "@bunnery/nest";
 import { Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import {

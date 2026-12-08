@@ -1,8 +1,4 @@
-import type {
-  Policy,
-  SerializedError,
-  StandardOutcome,
-} from "@kingsleyweb/bun-common";
+import type { Policy, SerializedError, StandardOutcome } from "@bunnery/common";
 import type {
   ChildOutcome,
   ChildRecordResult,
@@ -62,7 +58,7 @@ import {
   serializeError,
   sleep,
   withTimeout,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { awaitsDelivery, flowKey } from "../drivers/flow";
 import {
   claimJobBatch,

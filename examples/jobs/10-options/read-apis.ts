@@ -49,7 +49,7 @@ import type {
   ListJobsOptions,
   NotSupportedError,
   WorkerInfo,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import process from "node:process";
 import {
   BunJobs,
@@ -60,7 +60,7 @@ import {
   MAX_TIMER_MS,
   registerWorkerRecord,
   THROUGHPUT_BUCKET_MS,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import {
   crossProcessDriver,
   exampleBackend,

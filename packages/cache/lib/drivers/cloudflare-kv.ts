@@ -1,7 +1,7 @@
 /**
  * The Cloudflare KV driver, over HTTP: the REST
  * API with an API token, or the bun-cache Worker
- * (`@kingsleyweb/bun-cache/cloudflare-worker`) with its secret — the README
+ * (`@bunnery/cache/cloudflare-worker`) with its secret — the README
  * recommends the Worker for production, since the REST API is capped at
  * 1,200 requests per five minutes per token (`../cloudflare/client.ts`).
  *

@@ -1,11 +1,11 @@
 /**
- * The security store (`@kingsleyweb/bun-security/store`): where durable configuration lives, behind one interface —
+ * The security store (`@bunnery/security/store`): where durable configuration lives, behind one interface —
  * `memoryStore()`, `sqliteStore({ path })` and the read-only
  * `policyFile(path)` — and the engine's way of following a policy in one.
  *
  * ```ts
- * import { createSecurity } from "@kingsleyweb/bun-security";
- * import { policyFile } from "@kingsleyweb/bun-security/store";
+ * import { createSecurity } from "@bunnery/security";
+ * import { policyFile } from "@bunnery/security/store";
  *
  * const security = createSecurity({
  *   policy: { store: policyFile("./security.json"), lastKnownGood: "./.security-lkg.json" },

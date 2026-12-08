@@ -13,7 +13,7 @@
  * `BunJobs` makes it structural: set the namespace once per service and
  * everything derived from the context inherits it.
  */
-import { BunJobs, createDriver } from "@kingsleyweb/bun-jobs";
+import { BunJobs, createDriver } from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { show, step, title, waitFor } from "../shared/console";
 

@@ -561,7 +561,7 @@ Against the "full set" asked for:
   validating synchronously against its own JSON Schema; bun-common's
   `validate()` already takes it (`define.ts:515`) [S, M `R7`]. It carries its
   JSON Schema as `.json`, **not** as `~standard.jsonSchema` [M `R7c`], and is
-  exported from `@kingsleyweb/bun-jobs/lib/api` only, not the package root
+  exported from `@bunnery/jobs/lib/api` only, not the package root
   (`lib/api/index.ts:161-178`) [S].
 - **`lib/api/schema/coerce.ts`** turns query and path strings into numbers,
   booleans and arrays **inside validation** for a schema wrapped in
@@ -972,7 +972,7 @@ cached `checksKey(key)` for routers and topic tables.
 #### 4.1.8 Where it lives
 
 `packages/common/lib/contract/`, exported from the package root **and**
-from a **browser-safe subpath** (`@kingsleyweb/bun-common/contract`), as
+from a **browser-safe subpath** (`@bunnery/common/contract`), as
 `./sse` is for the SSE parser (bun-native-routes §16). Its browser user is a
 **shared contract module**, a channel's or a route's contract imported by both
 the server and a browser client (§4.12, m12); the typed client itself needs
@@ -1904,7 +1904,7 @@ passes them through, so both can be global.
 **A name clash to document** [A]: class-validator exports a `@Validate(constraint)`
 decorator (its public API; not installed in this repo). An app using both
 imports one under an alias (`import { Validate as ValidateRoute } from
-"@kingsleyweb/bun-nest"`); the README shows it. `@Validated` clashes with
+"@bunnery/nest"`); the README shows it. `@Validated` clashes with
 nothing in Nest 11 or 12.
 
 ### 4.6 WebSockets [D]
@@ -2426,7 +2426,7 @@ it names.
 - **Q-C6** **A cached `checksKey(key)`** so a router or topic table skips the
   ~15 ns lookup for keys with no schema? **Recommended: yes, in V1.** ✅ **Answered 2026-10-20: yes, as recommended.** Built as a guard method, `guard.checksKey(key)` (2026-10-21).
 - **Q-C7** ★ **Where the core lives**: bun-common's root **and** a
-  browser-safe subpath `@kingsleyweb/bun-common/contract`? **Recommended:
+  browser-safe subpath `@bunnery/common/contract`? **Recommended:
   yes.** ✅ **Answered 2026-10-17: yes, as recommended.**
 - **Q-C8** **An in-process broker checks on publish and delivery.**
   **Recommended: keep both by default** (right across services); measure

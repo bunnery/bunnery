@@ -1,9 +1,5 @@
-import type {
-  BunQueueWorker,
-  Job,
-  ProcessorContext,
-} from "@kingsleyweb/bun-jobs";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import type { BunQueueWorker, Job, ProcessorContext } from "@bunnery/jobs";
+import { ConfigError } from "@bunnery/common";
 
 /** What the explorer gives a {@link JobsHost} at bootstrap. Not exported from the entry. */
 export interface JobsHostBinding {

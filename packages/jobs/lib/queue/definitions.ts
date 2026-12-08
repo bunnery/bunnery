@@ -1,4 +1,4 @@
-import type { Policy } from "@kingsleyweb/bun-common";
+import type { Policy } from "@bunnery/common";
 import type { JobDataValidation, JobSchema } from "./jobSchema";
 import type { JobOptions, JobProcessor } from "./types";
 

@@ -1,4 +1,4 @@
-# @kingsleyweb/bun-contract
+# @bunnery/contract
 
 > From 4.0.0 this package is `@bunnery/contract`.
 
@@ -12,9 +12,9 @@ A transport declares the **parts** its messages carry on each **side**
 against it: a **receiver** parses what a side gets, a **sender** checks what
 it sends.
 
-[`@kingsleyweb/bun-common`](https://github.com/kingsloob1/bun-node/tree/develop/packages/common#readme)
+[`@bunnery/common`](https://github.com/kingsloob1/bun-node/tree/develop/packages/common#readme)
 depends on this package and re-exports it, unchanged, as
-`@kingsleyweb/bun-common/contract`: its `validate()`, `defineChannel()`,
+`@bunnery/common/contract`: its `validate()`, `defineChannel()`,
 documents and route listing are built on it. A server keeps importing from
 bun-common. This package is for the other end, a browser or any client that
 wants the server's own checks without bun-common's dependencies.
@@ -40,13 +40,13 @@ wants the server's own checks without bun-common's dependencies.
 ## Installation
 
 ```bash
-bun add @kingsleyweb/bun-contract
+bun add @bunnery/contract
 ```
 
 ## Usage
 
 ```ts
-import { ContractError, createReceiver, createSender, defineTransport } from "@kingsleyweb/bun-contract";
+import { ContractError, createReceiver, createSender, defineTransport } from "@bunnery/contract";
 import { z } from "zod";
 
 const jobs = defineTransport({
@@ -144,7 +144,7 @@ same loggers either way.
 
 ## What it exports
 
-From `@kingsleyweb/bun-contract` (and `/lib`):
+From `@bunnery/contract` (and `/lib`):
 
 | Kind | Names |
 |---|---|
@@ -158,7 +158,7 @@ From `@kingsleyweb/bun-contract` (and `/lib`):
 | Standard Schema | `StandardSchemaV1`, `StandardTypedV1`, `StandardJSONSchemaV1` (vendored, types only) |
 
 Every module is also reachable by deep import,
-`@kingsleyweb/bun-contract/lib/<module>` (`guard`, `model`, `http`, `sse`,
+`@bunnery/contract/lib/<module>` (`guard`, `model`, `http`, `sse`,
 `channel`, `logger`, `errors`, `standardSchema`, …), for the internal helpers the root
 does not export; bun-common's `lib/contract/<module>` paths re-export the
 same modules.

@@ -2,8 +2,8 @@
  * The server half of the shared-schemas fixture: a bun-common router that
  * validates with the shared module's schemas, as a monorepo's server would.
  */
-import type { RouterErrorMiddlewareHandler } from "@kingsleyweb/bun-common";
-import { BunRouter, validate } from "@kingsleyweb/bun-common";
+import type { RouterErrorMiddlewareHandler } from "@bunnery/common";
+import { BunRouter, validate } from "@bunnery/common";
 import { NewUser, User } from "./schemas";
 
 /** A router serving `POST /users` with the shared schemas. */

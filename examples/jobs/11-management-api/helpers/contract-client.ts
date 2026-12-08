@@ -1,6 +1,6 @@
 /**
  * A browser-safe client for the management API, written against nothing but
- * `@kingsleyweb/bun-jobs/api/contract`.
+ * `@bunnery/jobs/api/contract`.
  *
  * That entry point holds the API's constants and a named type for every
  * request, response, socket frame and event, and imports nothing outside
@@ -23,12 +23,12 @@ import type {
   QueueListDto,
   QueueListQuery,
   QueueSummaryDto,
-} from "@kingsleyweb/bun-jobs/api/contract";
+} from "@bunnery/jobs/api/contract";
 import {
   decodeJobId,
   encodeJobId,
   JOBS_API_WS_SUBPROTOCOL,
-} from "@kingsleyweb/bun-jobs/api/contract";
+} from "@bunnery/jobs/api/contract";
 
 /**
  * The channel of one job. Its id is escaped by the contract's `encodeJobId`:

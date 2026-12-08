@@ -1,4 +1,4 @@
-import { defineTransport } from "@kingsleyweb/bun-contract";
+import { defineTransport } from "@bunnery/contract";
 import { z } from "zod";
 
 // What an order message carries, in each direction.

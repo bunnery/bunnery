@@ -14,9 +14,9 @@
  * Each processor answers with the queue it was written for and this
  * process's pid, so the tour can tell which processor ran, and where.
  */
-import type { DriverConfig, JobProcessor } from "@kingsleyweb/bun-jobs";
+import type { DriverConfig, JobProcessor } from "@bunnery/jobs";
 import process from "node:process";
-import { BunJobs, runSummoned, summonedFromArgs } from "@kingsleyweb/bun-jobs";
+import { BunJobs, runSummoned, summonedFromArgs } from "@bunnery/jobs";
 
 /** What every processor here answers. */
 interface Served {

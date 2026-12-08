@@ -1,7 +1,7 @@
 import type { DriverConfig, JobsDriver } from "../../../lib/index";
 import { sep } from "node:path";
 import process from "node:process";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { BunQueueWorker } from "../../../lib/index";
 import { workerConfigName } from "../../../lib/queue/workerControl";
 

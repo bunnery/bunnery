@@ -3,7 +3,7 @@
   // `tsconfig.base.json`; this adds only the DOM libs, the types and `include`.
   //
   // The app imports the API's types and constants only from
-  // `@kingsleyweb/bun-jobs/api/contract`, which imports nothing but its own
+  // `@bunnery/jobs/api/contract`, which imports nothing but its own
   // files, so no server source is compiled here. `types: ["bun"]` is for the
   // tests in `__tests__/<ui>/app` and the DOM harness they share
   // (`__tests__/harness`), which run under `bun:test`. The browser code
@@ -21,7 +21,7 @@
     "../__tests__/*/app/**/*",
     "../__tests__/harness/**/*"
   ],
-  // Tests that import the `@kingsleyweb/bun-jobs` package root (the real-API
+  // Tests that import the `@bunnery/jobs` package root (the real-API
   // and bundle-safety tests) cannot compile under the DOM lib: the package's
   // source graph conflicts with it. They are their own DOM-free project,
   // typechecked by `__tests__/jobs/app/pkg/typecheck.test.ts`.

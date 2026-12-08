@@ -958,7 +958,7 @@ describe("devTypes(): the channel", () => {
             >;
           }
         >
-      )[Symbol.for("@kingsleyweb/bun-common/devTypes")].hubs.get(path);
+      )[Symbol.for("@bunnery/common/devTypes")].hubs.get(path);
       if (hub === undefined) throw new Error("no hub for the path");
       clearInterval(hub.timer);
       hub.timer = setInterval(() => {}, 2 ** 30);

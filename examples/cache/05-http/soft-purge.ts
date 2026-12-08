@@ -16,9 +16,9 @@
  * - A route with no window (`max-age` alone) answers a `MISS` after the
  *   purge, since there is nothing to serve stale.
  */
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
-import { addCacheTags, cacheResponse } from "@kingsleyweb/bun-cache/http";
-import { BunRouter } from "@kingsleyweb/bun-common";
+import { createCache, memoryDriver } from "@bunnery/cache";
+import { addCacheTags, cacheResponse } from "@bunnery/cache/http";
+import { BunRouter } from "@bunnery/common";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";
 import { nextSet } from "../shared/http";

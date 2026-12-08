@@ -1,5 +1,5 @@
 import type { JobsDriver } from "../lib/index";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { afterEach, describe, expect, it } from "bun:test";
 import { BunQueue, BunQueueWorker, MemoryDriver } from "../lib/index";
 import { QueueLimiter } from "../lib/queue/limits";

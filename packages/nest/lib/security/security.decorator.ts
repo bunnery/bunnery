@@ -1,12 +1,12 @@
 /**
- * The decorators of `@kingsleyweb/bun-nest/security`: a route's
+ * The decorators of `@bunnery/nest/security`: a route's
  * profile, what a route skips, and the engine's injection. The rate-limit
  * decorators are the throttle foundation's (`@Throttle()`,
  * `@SkipThrottle()`).
  */
-import type { SecurityProfileOptions } from "@kingsleyweb/bun-security/http";
+import type { SecurityProfileOptions } from "@bunnery/security/http";
 import type { SecurityProfileMetadata } from "./security.interface";
-import { securityProfile } from "@kingsleyweb/bun-security/http";
+import { securityProfile } from "@bunnery/security/http";
 import { Inject, SetMetadata } from "@nestjs/common";
 import {
   BUN_SECURITY,

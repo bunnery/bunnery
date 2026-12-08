@@ -1,5 +1,5 @@
 import process from "node:process";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import {
   BunQueue,

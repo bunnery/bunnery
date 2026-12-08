@@ -17,7 +17,7 @@ import type {
   ThrottleHeaders,
   ThrottleLimitedInfo,
   ThrottleResult,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import type { CanActivate, ExecutionContext } from "@nestjs/common";
 import type { ThrottleDecoratorOptions } from "./decorators";
 import type {
@@ -32,7 +32,7 @@ import {
   throttle,
   throttleAddressKey,
   ThrottleStoreError,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import {
   Inject,
   Injectable,

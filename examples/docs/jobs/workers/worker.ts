@@ -3,7 +3,7 @@ import {
   BunQueue, // holds the jobs
   BunQueueWorker, // runs them
   MemoryDriver, // keeps them in memory
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 
 // One store, shared by the queue and the worker.
 const driver = new MemoryDriver();

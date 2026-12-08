@@ -5,7 +5,7 @@
  * `app/kit/unauthorized.ts` (`./docs/embed/unauthorized`); what both need is
  * `lib/kit/browser/unauthorized.ts`.
  */
-import type { BunRequest, BunResponse } from "@kingsleyweb/bun-common";
+import type { BunRequest, BunResponse } from "@bunnery/common";
 import type {
   UiUnauthorized,
   UiUnauthorizedStatus,

@@ -29,10 +29,10 @@
  * - **`"in-invocation"` resolves** instead of exiting, for a Lambda handler,
  *   so its `SummonedExit` is simply returned.
  */
-import type { DriverConfig, SummonedExit } from "@kingsleyweb/bun-jobs";
+import type { DriverConfig, SummonedExit } from "@bunnery/jobs";
 import type { Subprocess } from "bun";
 import process from "node:process";
-import { BunJobs, runSummoned } from "@kingsleyweb/bun-jobs";
+import { BunJobs, runSummoned } from "@bunnery/jobs";
 import { crossProcessDriver, exampleNamespace } from "../shared/backend";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";

@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { BunQueue, BunQueueWorker, SqlDriver } from "@kingsleyweb/bun-jobs";
+import { BunQueue, BunQueueWorker, SqlDriver } from "@bunnery/jobs";
 /**
  * SQLite, table names, and schema sync.
  *

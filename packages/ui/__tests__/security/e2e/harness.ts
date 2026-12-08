@@ -27,8 +27,8 @@
  * Skips visibly when no Chrome is found (`BUN_CHROME_PATH` overrides the
  * search).
  */
-import type { RouterHandler } from "@kingsleyweb/bun-common";
-import type { SecurityApi } from "@kingsleyweb/bun-security/control";
+import type { RouterHandler } from "@bunnery/common";
+import type { SecurityApi } from "@bunnery/security/control";
 import type {
   SecurityUi,
   SecurityUiOptions,
@@ -36,7 +36,7 @@ import type {
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
 import { DEFAULT_ENTRY } from "../../../lib/security/assets";
 import { createSecurityUi } from "../../../lib/security/securityUi";
 import { chromeProfile } from "../../jobs/e2e/profile";

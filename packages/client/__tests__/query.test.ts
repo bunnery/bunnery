@@ -10,11 +10,11 @@
  * must not show the effect.
  */
 import type { RouteManifest } from "../lib/index";
-import type { BunRequest, BunResponse } from "@kingsleyweb/bun-common";
+import type { BunRequest, BunResponse } from "@bunnery/common";
 import type { QueryKey } from "@tanstack/query-core";
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
-import { addCacheTags, cacheResponse } from "@kingsleyweb/bun-cache/http";
-import { BunRouter } from "@kingsleyweb/bun-common";
+import { createCache, memoryDriver } from "@bunnery/cache";
+import { addCacheTags, cacheResponse } from "@bunnery/cache/http";
+import { BunRouter } from "@bunnery/common";
 import { hashKey, MutationObserver, QueryClient } from "@tanstack/query-core";
 import { afterAll, beforeEach, describe, expect, it } from "bun:test";
 import { z } from "zod";

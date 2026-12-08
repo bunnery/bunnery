@@ -1,4 +1,4 @@
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@bunnery/common";
 import type {
   CounterBucket,
   DurationStats,

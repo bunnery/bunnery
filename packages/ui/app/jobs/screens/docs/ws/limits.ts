@@ -1,4 +1,4 @@
-import type { LimitInfo } from "@kingsleyweb/bun-ui/docs/embed";
+import type { LimitInfo } from "@bunnery/ui/docs/embed";
 
 /**
  * How the limits panel reads each `x-bun-jobs-limits` entry: a label, what it

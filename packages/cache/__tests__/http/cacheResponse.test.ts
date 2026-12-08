@@ -6,12 +6,8 @@
  * `key`); and which headers are stored.
  */
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
-import type {
-  BunRequest,
-  BunResponse,
-  NextFunction,
-} from "@kingsleyweb/bun-common";
-import { BunHttpAdapter, BunRouter, etag } from "@kingsleyweb/bun-common";
+import type { BunRequest, BunResponse, NextFunction } from "@bunnery/common";
+import { BunHttpAdapter, BunRouter, etag } from "@bunnery/common";
 import { cacheResponse } from "../../lib/http/index";
 import { frameAt, keyFor, makeHttpCache, nextSet } from "./helpers";
 

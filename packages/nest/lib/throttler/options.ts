@@ -6,7 +6,7 @@ import type {
   ThrottleOptions,
   ThrottleRequestWasSuccessful,
   ThrottleStore,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import type {
   ExecutionContext,
   LogLevel,
@@ -18,7 +18,7 @@ import {
   memoryThrottleStore,
   throttle,
   toDurationMs,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 
 /**
  * A value, or a function of the request's execution context answering it
@@ -141,8 +141,8 @@ export interface BunThrottlerModuleOptions {
    * Where the counts live: any bun-common `ThrottleStore`. Default one
    * `memoryThrottleStore()` for the module (per process; every guard of the
    * module shares it). For limits across processes and instances, a shared
-   * store: `cacheThrottleStore(cache)` from `@kingsleyweb/bun-nest/cache`
-   * (or `@kingsleyweb/bun-cache/throttle`) over a Redis or SQL cache.
+   * store: `cacheThrottleStore(cache)` from `@bunnery/nest/cache`
+   * (or `@bunnery/cache/throttle`) over a Redis or SQL cache.
    */
   readonly store?: ThrottleStore;
   /**
@@ -382,7 +382,7 @@ function refuseForeign(given: object, where: string): void {
     setHeaders:
       'setHeaders is spelled headers here: headers: "legacy" sends @nestjs/throttler\'s X-RateLimit-* headers, false none',
     storage:
-      "storage is spelled store here, and takes a bun-common ThrottleStore (memoryThrottleStore(), or cacheThrottleStore(cache) from @kingsleyweb/bun-nest/cache)",
+      "storage is spelled store here, and takes a bun-common ThrottleStore (memoryThrottleStore(), or cacheThrottleStore(cache) from @bunnery/nest/cache)",
   };
   for (const [key, why] of Object.entries(foreign)) {
     if (key in given && (given as Record<string, unknown>)[key] !== undefined) {

@@ -1,6 +1,6 @@
 import type { JobsDriver, SummonOption, SummonPolicy } from "../lib/index";
 import { join } from "node:path";
-import { createDeferred, noopLogger } from "@kingsleyweb/bun-common";
+import { createDeferred, noopLogger } from "@bunnery/common";
 import {
   afterAll,
   afterEach,

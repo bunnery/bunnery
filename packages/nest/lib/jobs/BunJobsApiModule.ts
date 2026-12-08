@@ -1,4 +1,4 @@
-import type { BunJobs, JobsApi, JobsApiConfig } from "@kingsleyweb/bun-jobs";
+import type { BunJobs, JobsApi, JobsApiConfig } from "@bunnery/jobs";
 import type {
   BeforeApplicationShutdown,
   DynamicModule,
@@ -9,7 +9,7 @@ import type {
   OnModuleInit,
   OptionalFactoryDependency,
 } from "@nestjs/common";
-import { createJobsApi } from "@kingsleyweb/bun-jobs";
+import { createJobsApi } from "@bunnery/jobs";
 import { Inject, Module } from "@nestjs/common";
 import { HttpAdapterHost } from "@nestjs/core";
 import { BunHttpAdapter } from "../BunHttpAdapter";
@@ -18,10 +18,10 @@ import { BUN_JOBS_API, BUN_JOBS_API_OPTIONS, getBunJobsToken } from "./tokens";
 /**
  * The bun-jobs management API as a NestJS module.
  *
- * It is deliberately **not** exported from `@kingsleyweb/bun-nest`'s barrel:
+ * It is deliberately **not** exported from `@bunnery/nest`'s barrel:
  * this package ships raw `.ts`, so a re-export would make every Nest app
- * compile `@kingsleyweb/bun-jobs` whether or not it has one. Import it from
- * `@kingsleyweb/bun-nest/jobs`, which is where the dependency starts.
+ * compile `@bunnery/jobs` whether or not it has one. Import it from
+ * `@bunnery/nest/jobs`, which is where the dependency starts.
  *
  * Each lifecycle hook runs where it must, and the shutdown one was measured
  * rather than assumed — `NestApplication.close()` is
@@ -111,7 +111,7 @@ function requireBunAdapter(host: HttpAdapterHost | undefined): BunHttpAdapter {
       ? "no HTTP adapter (the application was not created with one)"
       : (adapter.constructor?.name ?? typeof adapter);
   throw new TypeError(
-    `BunJobsApiModule requires @kingsleyweb/bun-nest's BunHttpAdapter: expected BunHttpAdapter, got ${got}. Create the application with \`NestFactory.create(AppModule, new BunHttpAdapter())\`.`,
+    `BunJobsApiModule requires @bunnery/nest's BunHttpAdapter: expected BunHttpAdapter, got ${got}. Create the application with \`NestFactory.create(AppModule, new BunHttpAdapter())\`.`,
   );
 }
 

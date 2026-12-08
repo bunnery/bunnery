@@ -21,7 +21,7 @@
  *   `x-security-clearance` header) is valid for its client: the engine reads
  *   it to let a cleared client past challenges (never past blocks or bans).
  */
-import { ConfigError, serializeCookie } from "@kingsleyweb/bun-common";
+import { ConfigError, serializeCookie } from "@bunnery/common";
 import type { Decision } from "../engine/decision";
 import type { RequestFacts } from "../engine/facts";
 import { clearanceRefusal, clearanceToken, mintClearance } from "./clearance";

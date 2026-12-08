@@ -3,7 +3,7 @@
  *
  * Kept in their own module, importing nothing, so a consumer can name a token
  * in a provider or a test without pulling in the module — or, with it,
- * `@kingsleyweb/bun-jobs`.
+ * `@bunnery/jobs`.
  */
 
 /** Provides the built `JobsApi`. Inject it with {@link InjectJobsApi}. */
@@ -103,7 +103,7 @@ export function getJobsNotifierToken(context?: string): string {
 export function getBunJobsOptionsToken(context?: string): symbol {
   return Symbol.for(
     context === undefined
-      ? "@kingsleyweb/bun-nest/jobs:options"
-      : `@kingsleyweb/bun-nest/jobs:options:${context}`,
+      ? "@bunnery/nest/jobs:options"
+      : `@bunnery/nest/jobs:options:${context}`,
   );
 }

@@ -19,7 +19,7 @@ import type {
   SchemaDefinition,
   SchemaSyncOptions,
   SqlDialect,
-} from "@kingsleyweb/bun-sql";
+} from "@bunnery/sql";
 import type { ResolvedCounter, ResolvedCounterQuery } from "./analytics";
 import type {
   AppendAuditResult,
@@ -58,7 +58,7 @@ import type {
   CounterQuery,
   DistinctCount,
 } from "./types";
-import { ConfigError, createLogger } from "@kingsleyweb/bun-common";
+import { ConfigError, createLogger } from "@bunnery/common";
 import {
   createSchema,
   keysetAfter,
@@ -67,7 +67,7 @@ import {
   renderIndex,
   resolveSyncOptions,
   syncSqlSchema,
-} from "@kingsleyweb/bun-sql";
+} from "@bunnery/sql";
 import {
   carryUp,
   checkDeleteBefore,

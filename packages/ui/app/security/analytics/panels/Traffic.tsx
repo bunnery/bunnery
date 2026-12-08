@@ -11,7 +11,7 @@ import { useState } from "react";
 import { ChartFrame } from "../../../kit/charts/ChartFrame";
 import { formatCount, formatTime } from "../../../kit/charts/chart";
 import { StackedBars } from "../../../kit/charts/StackedBars";
-import type { LiveOverviewDto } from "@kingsleyweb/bun-security/control/contract";
+import type { LiveOverviewDto } from "@bunnery/security/control/contract";
 import { useLiveMessages, useLiveTopic } from "../../live/hooks";
 import { rangeBuckets, readSeries } from "../api";
 import { ACTION_SERIES, actionGroup, REFUSING } from "../actions";

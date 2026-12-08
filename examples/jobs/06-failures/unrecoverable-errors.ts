@@ -10,7 +10,7 @@
  * alert by minutes. Throw `UnrecoverableJobError` and the job goes straight to
  * `dead`, however many attempts it had left.
  */
-import { BunJobs, UnrecoverableJobError } from "@kingsleyweb/bun-jobs";
+import { BunJobs, UnrecoverableJobError } from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { show, step, title, waitFor } from "../shared/console";
 

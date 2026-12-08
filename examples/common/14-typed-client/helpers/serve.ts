@@ -5,8 +5,8 @@
  * A helper, not an example.
  */
 import type { Server } from "bun";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
-import { liveInvalidation } from "@kingsleyweb/bun-common/live";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
+import { liveInvalidation } from "@bunnery/common/live";
 import { createApi } from "./api";
 import type { Api } from "./api";
 

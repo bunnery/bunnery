@@ -26,13 +26,13 @@ Start with what you already run. If you have a Postgres database, use it. If you
 SQLite is a database in a single file, built into Bun, so there is nothing to install. In a folder with bun-jobs installed:
 
 ```sh title="Terminal"
-bun add @kingsleyweb/bun-jobs
+bun add @bunnery/jobs
 ```
 
 Create `add.ts`:
 
 ```ts title="add.ts" from="examples/docs/jobs/storage/add.ts"
-import { BunQueue } from "@kingsleyweb/bun-jobs";
+import { BunQueue } from "@bunnery/jobs";
 
 const emails = new BunQueue("emails", {
   namespace: "my-app",
@@ -65,7 +65,7 @@ The second run found the first run's job in `jobs.db`. With `{ type: "memory" }`
 Every driver is described the same way, as plain settings:
 
 ```ts title="drivers.ts" from="examples/docs/jobs/storage/drivers.ts"
-import type { DriverConfig } from "@kingsleyweb/bun-jobs";
+import type { DriverConfig } from "@bunnery/jobs";
 import process from "node:process";
 
 const url = process.env.DATABASE_URL ?? "";
@@ -99,7 +99,7 @@ import {
   BunQueue, // holds the jobs
   BunQueueWorker, // runs them
   createDriver, // makes a store from settings
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 
 const driver = createDriver({
   type: "sql",
@@ -133,7 +133,7 @@ The memory driver must be shared this way: two `{ type: "memory" }` settings are
 bun-jobs makes its SQL tables and MongoDB collections the first time, and never changes a table that already exists. A new version can add a column or an index. Add `syncSchema: true` to the driver's settings, and it brings existing tables up to date each time it connects:
 
 ```ts title="sync.ts" from="examples/docs/jobs/storage/sync.ts"
-import type { DriverConfig } from "@kingsleyweb/bun-jobs";
+import type { DriverConfig } from "@bunnery/jobs";
 
 export const driver: DriverConfig = {
   type: "sql",

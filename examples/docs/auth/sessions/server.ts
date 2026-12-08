@@ -1,11 +1,7 @@
-import type { AuthRequest } from "@kingsleyweb/bun-auth";
-import type { BunResponse } from "@kingsleyweb/bun-common";
-import {
-  getAuthSession,
-  mountAuth,
-  sessionMiddleware,
-} from "@kingsleyweb/bun-auth";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import type { AuthRequest } from "@bunnery/auth";
+import type { BunResponse } from "@bunnery/common";
+import { getAuthSession, mountAuth, sessionMiddleware } from "@bunnery/auth";
+import { BunHttpAdapter } from "@bunnery/common";
 import { auth } from "./auth";
 
 type Request = AuthRequest<typeof auth>;

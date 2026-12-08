@@ -1,5 +1,5 @@
 import type { SseItem } from "../../lib/remote/protocol/sse";
-import * as common from "@kingsleyweb/bun-common/sse";
+import * as common from "@bunnery/common/sse";
 import { describe, expect, it } from "bun:test";
 import { nodeHmacSha256 } from "../../lib/remote/host/mac";
 import {
@@ -11,7 +11,7 @@ import { keysOf } from "../../lib/remote/signing";
 
 /**
  * The remote protocol's Server-Sent Events: bun-common's parser and encoder
- * (`@kingsleyweb/bun-common/sse`), re-exported by `lib/remote/protocol/sse.ts`
+ * (`@bunnery/common/sse`), re-exported by `lib/remote/protocol/sse.ts`
  * (bun-native-routes plan §16.7, PR-sse5). The standard's cases (every line
  * end, the BOM, comments, multi-line data, `id`, `retry`, every split point,
  * the length bound) are bun-common's `__tests__/sse/parser.test.ts`, lifted

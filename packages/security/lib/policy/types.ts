@@ -11,7 +11,7 @@
  * timestamp its time zone (`"2026-12-01T00:00:00Z"`): a bare number is
  * refused wherever a unit could be guessed wrong.
  */
-import type { Duration } from "@kingsleyweb/bun-common";
+import type { Duration } from "@bunnery/common";
 import type { RequestRulesPolicy } from "../rules/types";
 import type { BotSignalsPolicy } from "../engine/signals";
 import type { ApiKeysPolicy } from "../apikeys/policy";

@@ -14,7 +14,7 @@
  * disagrees with the corpus on the CR and CRLF cases.
  */
 import { describe, expect, it } from "bun:test";
-import { SseFramer } from "@kingsleyweb/bun-common/lib/responseBodies";
+import { SseFramer } from "@bunnery/common/lib/responseBodies";
 import { SseParser } from "../lib/sseParser";
 
 /** One corpus case. */

@@ -1,4 +1,4 @@
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@bunnery/common";
 import type { QueueEventName } from "../../shared/events";
 import type { RequestOriginOptions } from "../auth";
 import type { AsyncApiDocument, ResolvedJobsApiConfig } from "../config";
@@ -273,7 +273,7 @@ const PARAMETER_DESCRIPTIONS: Record<ChannelDef["parameters"][number], string> =
   {
     queue: `A queue name, matching \`${NAME_PARAM_PATTERN}\` (at most ${MAX_NAME_LENGTH} characters).`,
     jobId:
-      "A job id, escaped with `encodeJobId` (exported by `@kingsleyweb/bun-jobs/api/contract`): `encodeURIComponent`, except that a lone UTF-16 surrogate, which `encodeURIComponent` refuses, becomes `%uXXXX` (upper-case hex). `decodeJobId` reverses either form; the two cannot be confused, since `encodeURIComponent` escapes every `%`.",
+      "A job id, escaped with `encodeJobId` (exported by `@bunnery/jobs/api/contract`): `encodeURIComponent`, except that a lone UTF-16 surrogate, which `encodeURIComponent` refuses, becomes `%uXXXX` (upper-case hex). `decodeJobId` reverses either form; the two cannot be confused, since `encodeURIComponent` escapes every `%`.",
     runner: `A runner id, matching \`${NAME_PARAM_PATTERN}\` (at most ${MAX_NAME_LENGTH} characters).`,
   };
 

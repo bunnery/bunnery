@@ -5,8 +5,8 @@
  * until they make a whole one, and bounds its keys.
  */
 import { describe, expect, it } from "bun:test";
-import { memoryThrottleStore, throttle } from "@kingsleyweb/bun-common";
-import type { ThrottleStore } from "@kingsleyweb/bun-common";
+import { memoryThrottleStore, throttle } from "@bunnery/common";
+import type { ThrottleStore } from "@bunnery/common";
 import { hybridThrottleStore } from "../../lib/stores/index";
 import { fakeClock } from "../helpers";
 import { quiet } from "./fleet";

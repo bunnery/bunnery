@@ -13,7 +13,7 @@
  *   see the real client. Behind a proxy every client is the proxy: mount on
  *   bun-common's adapter with `trustProxy` instead (`02-common`).
  */
-import { withAuth } from "@kingsleyweb/bun-auth/serve";
+import { withAuth } from "@bunnery/auth/serve";
 import { cookieOf, jsonPost, makeAuth, ORIGIN, PASSWORD } from "../shared/auth";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";

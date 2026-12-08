@@ -9,8 +9,8 @@
  * `compilePolicy` needs no change: the policy is validated first
  * (`validateRequestRules`), so compiling cannot fail.
  */
-import { toDurationMs } from "@kingsleyweb/bun-common";
-import type { Duration } from "@kingsleyweb/bun-common";
+import { toDurationMs } from "@bunnery/common";
+import type { Duration } from "@bunnery/common";
 import type { RequestFacts } from "../engine/facts";
 import type { IntelLookup, IntelRecord } from "../intel/types";
 import type { EvaluationStage } from "../engine/stages";

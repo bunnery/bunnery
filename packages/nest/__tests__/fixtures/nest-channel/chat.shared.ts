@@ -12,7 +12,7 @@
  * maps the event to it: `request("say", …)` resolves with the gateway's
  * ack.
  */
-import { channelContract } from "@kingsleyweb/bun-common/contract";
+import { channelContract } from "@bunnery/common/contract";
 import { z } from "zod";
 
 /** `say`'s payload (client → server). */

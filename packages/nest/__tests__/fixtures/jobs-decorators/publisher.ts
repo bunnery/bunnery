@@ -4,7 +4,7 @@
  * `"silent"`, and the job's id. No Nest here: it is the process at the other end.
  */
 import process from "node:process";
-import { BunJobs } from "@kingsleyweb/bun-jobs";
+import { BunJobs } from "@bunnery/jobs";
 
 const [path, namespace, publish, jobId] = process.argv.slice(2) as [
   string,

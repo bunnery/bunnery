@@ -24,27 +24,27 @@ import type {
   RouterHandler,
   RouterVerbMethod,
   ViewEngine,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import type {
   BunRequest,
   BunResponse,
   BunWebSocketServerType,
   MiddlewareFactoryRespType,
   VersionedRoute,
-} from "@kingsleyweb/bun-nest";
+} from "@bunnery/nest";
 import type { RawBodyRequest, VersioningOptions } from "@nestjs/common";
 import { Buffer } from "node:buffer";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { brotliCompressSync, gunzipSync, gzipSync } from "node:zlib";
-import { BunRouter, compression } from "@kingsleyweb/bun-common";
+import { BunRouter, compression } from "@bunnery/common";
 import {
   BunHttpAdapter,
   BunNestHttpAdapter,
   BunNestWebsocketAdapter,
   requestParsing,
-} from "@kingsleyweb/bun-nest";
+} from "@bunnery/nest";
 import {
   Controller,
   Get,

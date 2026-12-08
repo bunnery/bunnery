@@ -1,16 +1,16 @@
 /**
- * `@kingsleyweb/bun-auth/authorize/security`: bun-security's
+ * `@bunnery/auth/authorize/security`: bun-security's
  * `createSecurityApi` `authenticate` and `authorize`, from a better-auth
  * session. Types only from bun-security (an optional peer this entry needs);
  * nothing of it is loaded at run time.
  */
-import type { SecurityApiOptions } from "@kingsleyweb/bun-security/control";
+import type { SecurityApiOptions } from "@bunnery/security/control";
 import type {
   PolicyScopeId,
   SecurityApiPermission,
-} from "@kingsleyweb/bun-security/control/contract";
+} from "@bunnery/security/control/contract";
 import type { AuthorizeAuth, AuthRule, AuthSubject } from "../rules";
-import { ConfigError } from "@kingsleyweb/bun-common/lib/errors";
+import { ConfigError } from "@bunnery/common/lib/errors";
 import {
   allows,
   checkRules,

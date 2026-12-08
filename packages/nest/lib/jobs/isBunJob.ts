@@ -1,4 +1,4 @@
-import { Job } from "@kingsleyweb/bun-jobs";
+import { Job } from "@bunnery/jobs";
 
 /**
  * Whether a value is a bun-jobs job. For a global `ContextIdStrategy`, which

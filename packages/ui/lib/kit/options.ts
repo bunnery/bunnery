@@ -6,7 +6,7 @@
  * `ConfigError` and `docsUi()` bun-common's; nothing here imports a domain
  * package.
  */
-import type { RouterHandler } from "@kingsleyweb/bun-common";
+import type { RouterHandler } from "@bunnery/common";
 import type {
   UiAlign,
   UiDensity,

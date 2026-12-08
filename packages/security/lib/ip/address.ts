@@ -7,12 +7,8 @@
  * IPv4, an IPv6 address is written in its RFC 5952 form with any `%zone`
  * dropped, and IPv6 is keyed by its /64 (configurable) for limits and bans.
  */
-import {
-  parseIpAddress,
-  parseIpRange,
-  toIpv4IfMapped,
-} from "@kingsleyweb/bun-common";
-import type { IpRange, ParsedIp } from "@kingsleyweb/bun-common";
+import { parseIpAddress, parseIpRange, toIpv4IfMapped } from "@bunnery/common";
+import type { IpRange, ParsedIp } from "@bunnery/common";
 
 /**
  * A normalised address: its family, its bits as big-endian 32-bit words (one

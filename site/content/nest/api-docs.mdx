@@ -16,7 +16,7 @@ Make a project with `@nestjs/swagger`. Its version follows NestJS's: 12.0 for Ne
 mkdir my-app
 cd my-app
 bun init -y
-bun add @kingsleyweb/bun-nest
+bun add @bunnery/nest
 bun add @nestjs/common @nestjs/core @nestjs/swagger
 bun add reflect-metadata rxjs
 ```
@@ -90,7 +90,7 @@ export class AppModule {}
 
 ```ts title="main.ts" from="examples/docs/nest/api-docs/main.ts"
 import "reflect-metadata";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter } from "@bunnery/nest";
 import { NestFactory } from "@nestjs/core";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import { AppModule } from "./app.module";

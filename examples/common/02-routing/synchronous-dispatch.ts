@@ -31,14 +31,14 @@
  * - The adapters' served path uses both, so a bodiless synchronous request
  *   reaches `Bun.serve` as a `Response`, with no promise in between.
  */
-import type { RouterErrorMiddlewareHandler } from "@kingsleyweb/bun-common";
+import type { RouterErrorMiddlewareHandler } from "@bunnery/common";
 import {
   BunRequest,
   BunResponse,
   BunRouter,
   FETCH_STUB_SERVER,
   isRequestTimeoutError,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 

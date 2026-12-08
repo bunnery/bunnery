@@ -3,14 +3,14 @@
  * with its profile, a health check the route stage skips, and a page that
  * reads the engine's decision through `@InjectSecurity()`.
  */
-import type { BunRequest } from "@kingsleyweb/bun-common";
-import type { Security } from "@kingsleyweb/bun-security";
-import { requestSecurity } from "@kingsleyweb/bun-security/http";
+import type { BunRequest } from "@bunnery/common";
+import type { Security } from "@bunnery/security";
+import { requestSecurity } from "@bunnery/security/http";
 import {
   InjectSecurity,
   SecurityProfile,
   SkipSecurity,
-} from "@kingsleyweb/bun-nest/security";
+} from "@bunnery/nest/security";
 import { Controller, Get, Post, Req } from "@nestjs/common";
 
 @Controller()

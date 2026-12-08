@@ -5,7 +5,7 @@ import {
   JOBS_API_WS_SUBPROTOCOL,
   MAX_NAME_LENGTH,
   NAME_PARAM_PATTERN,
-} from "@kingsleyweb/bun-jobs/api/contract";
+} from "@bunnery/jobs/api/contract";
 import addFormats from "ajv-formats";
 import Ajv2020 from "ajv/dist/2020";
 import { afterAll, describe, expect, it } from "bun:test";

@@ -3,10 +3,7 @@
  * management API, a bun-common router to mount on the admin listener
  * (`secureAdmin`), never on a protected service's public one.
  */
-import type {
-  Logger,
-  RouterErrorMiddlewareHandler,
-} from "@kingsleyweb/bun-common";
+import type { Logger, RouterErrorMiddlewareHandler } from "@bunnery/common";
 import {
   BunRouter,
   ConfigError,
@@ -14,11 +11,8 @@ import {
   ResponseValidationError,
   resolveLogger,
   ValidationError,
-} from "@kingsleyweb/bun-common";
-import {
-  generateAsyncApi,
-  generateOpenApi,
-} from "@kingsleyweb/bun-common/lib/docs";
+} from "@bunnery/common";
+import { generateAsyncApi, generateOpenApi } from "@bunnery/common/lib/docs";
 import type { SecurityApiOptions } from "./options";
 import type { AuditCheckpoint } from "../store/types";
 import type { AuditVerifyDto, CompiledBundleDto } from "./contract/types";

@@ -15,7 +15,7 @@
  * The keyword-level cases (patterns, `const`, a closed object) are in
  * `schema.test.ts`.
  */
-import type { StandardSchemaV1 } from "@kingsleyweb/bun-contract";
+import type { StandardSchemaV1 } from "@bunnery/contract";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
@@ -79,7 +79,7 @@ function byStatusType(code: string): string {
 let dir: string;
 beforeAll(async () => {
   // Inside the package, so the generated module resolves `zod` and
-  // `@kingsleyweb/bun-client/zod` as an app's would.
+  // `@bunnery/client/zod` as an app's would.
   dir = await mkdtemp(join(import.meta.dir, "tmp-enum-record-"));
 });
 afterAll(() => rm(dir, { recursive: true, force: true }));

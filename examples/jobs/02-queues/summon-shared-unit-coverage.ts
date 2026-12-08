@@ -73,14 +73,14 @@ import type {
   SummonListItemDto,
   SummonRequest,
   SummonStatusDto,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import type {
   ConformanceCheck,
   ConformanceReport,
-} from "@kingsleyweb/bun-jobs/provider/testing";
+} from "@bunnery/jobs/provider/testing";
 import type { Subprocess } from "bun";
 import process from "node:process";
-import { BunHttpAdapter, createTestLogger } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, createTestLogger } from "@bunnery/common";
 import {
   BunJobs,
   createDriver,
@@ -89,8 +89,8 @@ import {
   ProviderError,
   RESERVED_STATE_PREFIX,
   SUMMON_ARGS,
-} from "@kingsleyweb/bun-jobs";
-import { runProviderConformance } from "@kingsleyweb/bun-jobs/provider/testing";
+} from "@bunnery/jobs";
+import { runProviderConformance } from "@bunnery/jobs/provider/testing";
 import { crossProcessDriver, exampleNamespace } from "../shared/backend";
 import { checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";

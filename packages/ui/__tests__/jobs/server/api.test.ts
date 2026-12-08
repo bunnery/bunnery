@@ -3,9 +3,9 @@
  * `BunHttpAdapter`: both answer, and the configuration the page carries is
  * what the API actually routes.
  */
-import type { JobsApi } from "@kingsleyweb/bun-jobs";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
-import { BunJobs, createJobsApi, MemoryDriver } from "@kingsleyweb/bun-jobs";
+import type { JobsApi } from "@bunnery/jobs";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
+import { BunJobs, createJobsApi, MemoryDriver } from "@bunnery/jobs";
 import { afterEach, describe, expect, it } from "bun:test";
 import { fetchShell, fixtureUi } from "./helpers";
 

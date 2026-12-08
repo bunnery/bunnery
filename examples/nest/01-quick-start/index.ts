@@ -1,6 +1,6 @@
 /**
  * Quick start: a NestJS application served by `Bun.serve`, through
- * `@kingsleyweb/bun-nest`'s `BunHttpAdapter`.
+ * `@bunnery/nest`'s `BunHttpAdapter`.
  *
  * ```bash
  * bun 01-quick-start/index.ts
@@ -21,8 +21,8 @@
  *   side-effect imports there. Every import runs before this module's own
  *   code, so it is still loaded before any decorator is evaluated.
  */
-import type { JsonValue } from "@kingsleyweb/bun-common";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import type { JsonValue } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/nest";
 import {
   BadRequestException,
   Body,

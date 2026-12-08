@@ -17,8 +17,8 @@
  * otherwise), so once the cause is fixed `queue.retryAll("dead", filter)`
  * sends the backlog through again.
  */
-import type { DeadLetter } from "@kingsleyweb/bun-jobs";
-import { BunQueue, BunQueueWorker, createDriver } from "@kingsleyweb/bun-jobs";
+import type { DeadLetter } from "@bunnery/jobs";
+import { BunQueue, BunQueueWorker, createDriver } from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { show, step, title, waitFor } from "../shared/console";
 

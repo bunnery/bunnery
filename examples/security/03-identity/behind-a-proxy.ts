@@ -18,8 +18,8 @@
  *   names in `x-service-client-ip` becomes the client.
  */
 import { createHash } from "node:crypto";
-import { createSecurity, requestFacts } from "@kingsleyweb/bun-security";
-import type { RequestFactsInit } from "@kingsleyweb/bun-security";
+import { createSecurity, requestFacts } from "@bunnery/security";
+import type { RequestFactsInit } from "@bunnery/security";
 import { checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 

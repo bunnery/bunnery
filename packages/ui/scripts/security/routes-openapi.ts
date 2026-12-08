@@ -6,8 +6,8 @@
  * so every route the UI may call is in it. Throwaway keys; nothing is kept.
  */
 import { generateKeyPairSync } from "node:crypto";
-import { createSecurityApi } from "@kingsleyweb/bun-security/control";
-import { memoryStore } from "@kingsleyweb/bun-security/store";
+import { createSecurityApi } from "@bunnery/security/control";
+import { memoryStore } from "@bunnery/security/store";
 
 /** The document of every route the UI may call. */
 export default async function routesOpenApi(): Promise<{

@@ -29,13 +29,13 @@ Make a project and install bun-common:
 mkdir hello
 cd hello
 bun init -y
-bun add @kingsleyweb/bun-common
+bun add @bunnery/common
 ```
 
 Then save this as `hello.ts`. It makes an app with one route, then sends it a request without starting a server, which is also how you test one:
 
 ```ts title="hello.ts" from="examples/docs/common/index/hello.ts"
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 
 const app = new BunHttpAdapter();
 

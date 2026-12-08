@@ -1,4 +1,4 @@
-import type { DriverConfig } from "@kingsleyweb/bun-jobs";
+import type { DriverConfig } from "@bunnery/jobs";
 import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";

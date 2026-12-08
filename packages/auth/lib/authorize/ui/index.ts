@@ -1,12 +1,12 @@
 /**
- * `@kingsleyweb/bun-auth/authorize/ui`: the `authorize` option of bun-ui's
+ * `@bunnery/auth/authorize/ui`: the `authorize` option of bun-ui's
  * `jobsUi()`, `securityUi()` and `docsUi()`, from a better-auth session.
  *
  * Its type is written here, from bun-common's `BunRequest` alone, so this
  * entry needs no bun-ui (or bun-jobs) installed; the tests check it against
  * bun-ui's `JobsUiAuthorize`, `SecurityUiAuthorize` and `DocsUiAuthorize`.
  */
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@bunnery/common";
 import type { AuthorizeAuth, AuthRule } from "../rules";
 import {
   checkRules,

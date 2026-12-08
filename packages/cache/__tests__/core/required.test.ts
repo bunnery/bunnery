@@ -9,7 +9,7 @@
  * the negative control the first tests spell out.
  */
 import { describe, expect, test } from "bun:test";
-import { createDeferred, sleep } from "@kingsleyweb/bun-common";
+import { createDeferred, sleep } from "@bunnery/common";
 import { createCache, memoryDriver } from "../../lib/index";
 import { makeCache } from "../helpers";
 

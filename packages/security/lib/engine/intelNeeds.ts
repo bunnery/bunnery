@@ -4,7 +4,7 @@
  * or a class the engine cannot know is refused, rather than silently never
  * matching (a "block country X" that blocks nothing).
  */
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import type { IntelLookup } from "../intel/types";
 import type { CompiledPolicy } from "../policy/compile";
 import type { SecurityPolicy } from "../policy/types";
@@ -112,7 +112,7 @@ export function checkIntel(
     .join(", ");
   if (intel === undefined) {
     throw new ConfigError(
-      `${what}: the policy uses ${uses}, which need IP intelligence: pass createSecurity's intel (ipIntel() from @kingsleyweb/bun-security/intel)`,
+      `${what}: the policy uses ${uses}, which need IP intelligence: pass createSecurity's intel (ipIntel() from @bunnery/security/intel)`,
     );
   }
   const provides = intel.provides();

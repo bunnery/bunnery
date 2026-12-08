@@ -7,10 +7,10 @@
 import { Buffer } from "node:buffer";
 import { createHmac, generateKeyPairSync } from "node:crypto";
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
-import type { BunRequest } from "@kingsleyweb/bun-common";
-import { BunHttpAdapter, ConfigError } from "@kingsleyweb/bun-common";
-import { createSecurityApi } from "@kingsleyweb/bun-security/control";
-import { memoryStore } from "@kingsleyweb/bun-security/store";
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter, ConfigError } from "@bunnery/common";
+import { createSecurityApi } from "@bunnery/security/control";
+import { memoryStore } from "@bunnery/security/store";
 import { passkey } from "@better-auth/passkey";
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";

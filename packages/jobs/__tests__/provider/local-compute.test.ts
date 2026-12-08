@@ -18,7 +18,7 @@ import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
-import { createTestLogger, noopLogger } from "@kingsleyweb/bun-common";
+import { createTestLogger, noopLogger } from "@bunnery/common";
 import {
   afterAll,
   afterEach,
@@ -307,18 +307,18 @@ describe("localCompute: loading", () => {
   // Its module imports the ./provider entry and calls defineComputeProvider
   // as it loads: whichever module a process loads first, it must work.
   for (const first of [
-    "@kingsleyweb/bun-jobs/provider",
-    "@kingsleyweb/bun-jobs/lib/providers/local.ts",
-    "@kingsleyweb/bun-jobs/lib/providers/local/config.ts",
-    "@kingsleyweb/bun-jobs/lib/providers/local/units.ts",
-    "@kingsleyweb/bun-jobs",
+    "@bunnery/jobs/provider",
+    "@bunnery/jobs/lib/providers/local.ts",
+    "@bunnery/jobs/lib/providers/local/config.ts",
+    "@bunnery/jobs/lib/providers/local/units.ts",
+    "@bunnery/jobs",
   ]) {
     it(`loads when ${first} is the first module`, async () => {
       const proc = Bun.spawn({
         cmd: [
           process.execPath,
           "-e",
-          `const m = await import(${JSON.stringify(first)}); const p = await import("@kingsleyweb/bun-jobs/provider"); console.log(typeof p.localCompute({ entry: "/w.ts" }).summon.summon, Object.keys(m).length > 0);`,
+          `const m = await import(${JSON.stringify(first)}); const p = await import("@bunnery/jobs/provider"); console.log(typeof p.localCompute({ entry: "/w.ts" }).summon.summon, Object.keys(m).length > 0);`,
         ],
         cwd: join(import.meta.dir, "../.."),
         env: { ...process.env },
@@ -438,7 +438,7 @@ describe("localCompute: declarations", () => {
       shutdown: { signal: "SIGINT", graceMs: 4_000 },
     });
     expect(local.provider).toMatchObject({
-      name: "@kingsleyweb/bun-jobs:local",
+      name: "@bunnery/jobs:local",
       kind: "local",
     });
     expect(local.summon.capabilities).toEqual({

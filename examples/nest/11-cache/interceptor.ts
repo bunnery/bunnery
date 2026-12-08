@@ -1,5 +1,5 @@
 /**
- * `BunCacheInterceptor` and its decorators from `@kingsleyweb/bun-nest/cache`,
+ * `BunCacheInterceptor` and its decorators from `@bunnery/nest/cache`,
  * asserted: a cached `GET` (`MISS` then `HIT`, the handler run once, an
  * `ETag` and a `304`, a `POST` dropping the entry), a route behind a guard,
  * `@CacheKey`, `@CacheTags` with `cache.invalidateTags()`, `@NoCache`, a
@@ -40,14 +40,14 @@
  * Each check below is asserted with `shared/check.ts`; a failed one fails the
  * script.
  */
-import type { Cache } from "@kingsleyweb/bun-cache";
+import type { Cache } from "@bunnery/cache";
 import type {
   CanActivate,
   ExecutionContext,
   INestApplication,
 } from "@nestjs/common";
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { createCache, memoryDriver } from "@bunnery/cache";
+import { BunHttpAdapter } from "@bunnery/nest";
 import {
   BUN_CACHE,
   BunCacheInterceptor,
@@ -57,7 +57,7 @@ import {
   CacheTTL,
   getCacheToken,
   NoCache,
-} from "@kingsleyweb/bun-nest/cache";
+} from "@bunnery/nest/cache";
 import {
   Controller,
   ForbiddenException,

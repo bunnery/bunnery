@@ -26,7 +26,7 @@
  *
  * Skips visibly without Chrome (`BUN_CHROME_PATH`).
  */
-import type { RouterHandler } from "@kingsleyweb/bun-common";
+import type { RouterHandler } from "@bunnery/common";
 import type { Host } from "./harness";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";

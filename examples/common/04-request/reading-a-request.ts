@@ -23,7 +23,7 @@
  * - Without a socket there is no peer: `req.ip` is `""` and
  *   `req.socketAddress` is `null` under `fetch()`.
  */
-import { BunRouter } from "@kingsleyweb/bun-common";
+import { BunRouter } from "@bunnery/common";
 import { show, step, title } from "../shared/console";
 
 title("Reading a request");

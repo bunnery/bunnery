@@ -3,8 +3,8 @@
  * its headers (plan §9.1; RFC 9111 §3 for a shared cache, read through
  * bun-common's `parseCacheControl`).
  */
-import type { ParsedCacheControl } from "@kingsleyweb/bun-common";
-import { parseCacheControl } from "@kingsleyweb/bun-common";
+import type { ParsedCacheControl } from "@bunnery/common";
+import { parseCacheControl } from "@bunnery/common";
 import { parseVary } from "./key";
 
 /**

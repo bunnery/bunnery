@@ -37,7 +37,7 @@ import type {
   JobsDriver,
   JobsNotifierEvents,
   NotifierFollowSource,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import type { Subprocess } from "bun";
 import type { NotifierHandlerArgs } from "./helpers/notifier-handler";
 import process from "node:process";
@@ -49,7 +49,7 @@ import {
   createDriver,
   JobsNotifier,
   parseToken,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import {
   crossProcessDriver,
   exampleDriver,

@@ -3,7 +3,7 @@
  * Checked by `bun run check`; each `@ts-expect-error` is its own negative control
  * (TS2578 when unused).
  */
-import type { BunRunner } from "@kingsleyweb/bun-jobs";
+import type { BunRunner } from "@bunnery/jobs";
 import { BunJobsModule, Cron, Every, InjectRunner } from "../lib/jobs/index";
 
 Cron("0 3 * * *");

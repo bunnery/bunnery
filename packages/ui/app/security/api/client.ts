@@ -13,11 +13,11 @@
  * holds every other call while the page is covered, so nothing polls behind
  * a locked screen.
  */
-import type { Client, ClientMiddleware } from "@kingsleyweb/bun-client";
+import type { Client, ClientMiddleware } from "@bunnery/client";
 import type { SecurityUiConfig } from "../../../lib/security/browser/config.ts";
 import type { BreakGlassStore } from "../session/breakGlass";
 import type { Routes } from "./routes.gen";
-import { createClient, NetworkError } from "@kingsleyweb/bun-client";
+import { createClient, NetworkError } from "@bunnery/client";
 import { ApiError, errorFromResponse, isApiError } from "./errors";
 import { manifest } from "./routes.gen";
 

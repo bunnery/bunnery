@@ -1,5 +1,5 @@
 import type { QueueEventName } from "../../api/types";
-import { QUEUE_EVENT_TYPES } from "@kingsleyweb/bun-jobs/api/contract";
+import { QUEUE_EVENT_TYPES } from "@bunnery/jobs/api/contract";
 import { analyticsKeys } from "../../api/analytics";
 import { queryKeys } from "../../api/queryKeys";
 import { queueKeys } from "../../api/queues";

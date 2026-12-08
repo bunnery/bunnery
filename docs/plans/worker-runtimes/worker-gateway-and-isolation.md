@@ -1,7 +1,7 @@
 # Remote workers without the driver, and a sandbox for the job
 
 Research and implementation plan for two additions to
-`@kingsleyweb/bun-jobs` that the user asked for on 2026-09-29:
+`@bunnery/jobs` that the user asked for on 2026-09-29:
 
 1. **A worker gateway.** A worker on remote or summoned compute that does
    not connect to the driver. It talks to the driver through any active
@@ -492,8 +492,8 @@ unavailable, and says so, as it already does in a child process.
 ### 4.3 The host side: a mountable gateway
 
 ```ts
-import { BunJobs } from "@kingsleyweb/bun-jobs";
-import { createWorkerGateway } from "@kingsleyweb/bun-jobs/gateway";
+import { BunJobs } from "@bunnery/jobs";
+import { createWorkerGateway } from "@bunnery/jobs/gateway";
 
 const jobs = new BunJobs({ driver: { type: "sqlite", url: "file:jobs.db" } });
 
@@ -785,8 +785,8 @@ This adds a second thing it can start:
 
 ```ts
 // remote entry script, on the summoned compute
-import { createRemoteExecutor } from "@kingsleyweb/bun-jobs/remote";
-import { runSummonedExecutor } from "@kingsleyweb/bun-jobs/remote/serve";
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import { runSummonedExecutor } from "@bunnery/jobs/remote/serve";
 import handlers from "./handlers";
 
 await runSummonedExecutor(createRemoteExecutor({ handlers, maxConcurrency: 8 }));
@@ -856,8 +856,8 @@ management API mounts both, each at its own path.
 **On a long-running remote**, which is not summoned:
 
 ```ts
-import { createRemoteExecutor } from "@kingsleyweb/bun-jobs/remote";
-import { dialHttp, dialWebSocket } from "@kingsleyweb/bun-jobs/remote/serve";
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
+import { dialHttp, dialWebSocket } from "@bunnery/jobs/remote/serve";
 
 const executor = createRemoteExecutor({ handlers, maxConcurrency: 16 });
 const credential = process.env.BUN_JOBS_EXECUTOR_CREDENTIAL!; // minted on a host: gateway.mint({...})
@@ -985,7 +985,7 @@ await worker.run();
   hijacked connection. So: the CLI [D].
 - **Inside the image** the command is `bun <entry> <processor>`, where the
   entry is a small runner shipped by bun-jobs
-  (`@kingsleyweb/bun-jobs/container-entry`) that speaks the channel of §5.7
+  (`@bunnery/jobs/container-entry`) that speaks the channel of §5.7
   and imports the processor. The image is the user's (`FROM oven/bun`, the
   app and its dependencies installed). The docs say to pin by digest.
   `oven/bun:1.4.3` did not exist on 2026-09-29 (`oven/bun:1` was 1.4.2)
@@ -1012,7 +1012,7 @@ code differs from the bullets above:
 - **The heartbeat record** carries the `image` as configured, not a resolved
   digest, plus the `runtime` and never the env (`api/serialize.ts:1299-1302`).
 - **The command** is `bun -e <bootstrap> <prefix> <processor>`. The
-  bootstrap imports `@kingsleyweb/bun-jobs/container-entry` from the
+  bootstrap imports `@bunnery/jobs/container-entry` from the
   processor's directory, and the entry runs the processor in a `Worker`. Its
   main thread watches stdin and `SIGTERM`, so a processor that blocks its own
   thread still stops, and `process.exit(n)` ends the attempt with `n`
@@ -1647,7 +1647,7 @@ shipped. Names are approved PR by PR, and WR §11 lists the 2r names per PR.
 | `"container"` | target kind | `WORKER_TARGET_KINDS`, `WorkerTargetKind` | what it is | **shipped**, #287 |
 | `ContainerTarget` | type | root and `./queue` | as `ChildProcessTarget` | **shipped**, #287 (root and `./queue`) |
 | `IsolationUnavailableError` | error class (a `ConfigError`) | root | says what failed | **shipped**, #287 |
-| `@kingsleyweb/bun-jobs/container-entry` | package entry | `exports` | the runner inside the image | **shipped**, #287 (`package.json` `exports`) |
+| `@bunnery/jobs/container-entry` | package entry | `exports` | the runner inside the image | **shipped**, #287 (`package.json` `exports`) |
 | `handOverJobLock` | optional driver method | `QueueDriver` | **only if Q5 is yes** | not built (deferred, Q5) |
 | `abandonAfterMs`, `orphanTimeoutMs`, `pollHoldMs`, `rekeyLeadMs` | options | executor and gateway | timing names in RT's style | not built (PR-g1b, PR-g5, PR-g4, PR-g3) |
 

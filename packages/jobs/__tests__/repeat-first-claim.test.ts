@@ -1,5 +1,5 @@
 import type { QueueRef, RepeatRecord } from "../lib/drivers/driver";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { afterAll, afterEach, describe, expect, it } from "bun:test";
 import {
   BunQueue,

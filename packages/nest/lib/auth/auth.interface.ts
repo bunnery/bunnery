@@ -1,7 +1,7 @@
 /**
- * The types of `@kingsleyweb/bun-nest/auth`.
+ * The types of `@bunnery/nest/auth`.
  */
-import type { AuthInstance, BunAuthOptions } from "@kingsleyweb/bun-auth";
+import type { AuthInstance, BunAuthOptions } from "@bunnery/auth";
 import type {
   InjectionToken,
   ModuleMetadata,

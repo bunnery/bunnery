@@ -20,8 +20,8 @@
 import type { QueryKey } from "@tanstack/query-core";
 import type { PersistedClient } from "@tanstack/query-persist-client-core";
 import type { Routes } from "../codegen/fixtures/app.gen";
-import { typesHash as serverTypesHash } from "@kingsleyweb/bun-common/lib/docs";
-import { BunRouter } from "@kingsleyweb/bun-common";
+import { typesHash as serverTypesHash } from "@bunnery/common/lib/docs";
+import { BunRouter } from "@bunnery/common";
 import { dehydrate, QueryClient, QueryObserver } from "@tanstack/query-core";
 import { persistQueryClient } from "@tanstack/query-persist-client-core";
 import { join } from "node:path";

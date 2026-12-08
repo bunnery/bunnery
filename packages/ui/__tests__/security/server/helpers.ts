@@ -6,7 +6,7 @@
 import type {
   SecurityApi,
   SecurityApiOptions,
-} from "@kingsleyweb/bun-security/control";
+} from "@bunnery/security/control";
 import type { SecurityUiConfig } from "../../../lib/security/browser/config";
 import type { SecurityUiInternals } from "../../../lib/security/securityUi";
 import type {
@@ -14,9 +14,9 @@ import type {
   SecurityUiOptions,
 } from "../../../lib/security/types";
 import { generateKeyPairSync } from "node:crypto";
-import { noopLogger } from "@kingsleyweb/bun-common";
-import { createSecurityApi } from "@kingsleyweb/bun-security/control";
-import { memoryStore } from "@kingsleyweb/bun-security/store";
+import { noopLogger } from "@bunnery/common";
+import { createSecurityApi } from "@bunnery/security/control";
+import { memoryStore } from "@bunnery/security/store";
 import { SECURITY_UI_CONFIG_ELEMENT_ID } from "../../../lib/security/browser/config";
 import { createSecurityUi } from "../../../lib/security/securityUi";
 import { FIXTURE_ENTRY, NO_DIST } from "../../docs/server/helpers";

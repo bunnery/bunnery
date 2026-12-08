@@ -14,7 +14,7 @@ It takes about ten minutes. You need [Bun](https://bun.com/docs/installation) 1.
 mkdir jobs-dashboard
 cd jobs-dashboard
 bun init -y
-bun add @kingsleyweb/bun-common @kingsleyweb/bun-jobs @kingsleyweb/bun-ui
+bun add @bunnery/common @bunnery/jobs @bunnery/ui
 ```
 
 - **bun-common** serves the pages.
@@ -26,10 +26,10 @@ bun add @kingsleyweb/bun-common @kingsleyweb/bun-jobs @kingsleyweb/bun-ui
 Create `server.ts`:
 
 ```ts title="server.ts" from="examples/docs/ui/quick-start/server.ts"
-import type { BunRequest } from "@kingsleyweb/bun-common";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import { BunJobs, createJobsApi } from "@kingsleyweb/bun-jobs";
-import { jobsUi } from "@kingsleyweb/bun-ui/jobs";
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
 
 // Some work to look at: an email job that takes a second.
 const jobs = new BunJobs({ namespace: "my-app", publishEvents: true });
@@ -103,7 +103,7 @@ The check in `server.ts` lets in only this computer, which is right for trying i
 
 ## Not working?
 
-**`Cannot find module "@kingsleyweb/bun-jobs"`.** The dashboard's entry needs bun-jobs. Run `bun add @kingsleyweb/bun-jobs` in this folder.
+**`Cannot find module "@bunnery/jobs"`.** The dashboard's entry needs bun-jobs. Run `bun add @bunnery/jobs` in this folder.
 
 **The page loads, but shows no jobs.** The API refused the browser with `403`. You probably opened the page through your machine's network address, which the check does not count as this computer. Open `http://localhost:3000/admin/jobs`.
 

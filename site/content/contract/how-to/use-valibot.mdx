@@ -12,7 +12,7 @@ bun-contract reads any schema that follows the [Standard Schema](https://standar
 mkdir valibot-orders
 cd valibot-orders
 bun init -y
-bun add @kingsleyweb/bun-contract valibot
+bun add @bunnery/contract valibot
 ```
 
 ## 2. Write the contract
@@ -20,7 +20,7 @@ bun add @kingsleyweb/bun-contract valibot
 Create `contract.ts`. The parts are the same as with zod; only the schemas change:
 
 ```ts title="contract.ts" from="examples/docs/contract/how-to/use-valibot/contract.ts"
-import { defineTransport } from "@kingsleyweb/bun-contract";
+import { defineTransport } from "@bunnery/contract";
 import * as v from "valibot";
 
 const orders = defineTransport({
@@ -45,7 +45,7 @@ export const placeOrder = orders.contract({
 Create `check.ts`:
 
 ```ts title="check.ts" from="examples/docs/contract/how-to/use-valibot/check.ts"
-import { ContractError, createReceiver } from "@kingsleyweb/bun-contract";
+import { ContractError, createReceiver } from "@bunnery/contract";
 import { placeOrder } from "./contract";
 
 const receive = createReceiver(placeOrder, "inbound");

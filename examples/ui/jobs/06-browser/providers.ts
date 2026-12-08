@@ -63,33 +63,22 @@
  *   DOM until what it wants is there, with a deadline, and the one timing
  *   claim (the list's refetch cadence) is a lower bound.
  */
-import type {
-  ProviderListDto,
-  ProviderValidationDto,
-} from "@kingsleyweb/bun-jobs";
+import type { ProviderListDto, ProviderValidationDto } from "@bunnery/jobs";
 import type {
   ProviderCallContext,
   ProviderCheck,
   SummonCapabilities,
-} from "@kingsleyweb/bun-jobs/provider";
-import {
-  BunHttpAdapter,
-  createDeferred,
-  noopLogger,
-} from "@kingsleyweb/bun-common";
-import {
-  BunJobs,
-  createJobsApi,
-  JOBS_API_ACTIONS,
-} from "@kingsleyweb/bun-jobs";
-import { jobsUi } from "@kingsleyweb/bun-ui/jobs";
+} from "@bunnery/jobs/provider";
+import { BunHttpAdapter, createDeferred, noopLogger } from "@bunnery/common";
+import { BunJobs, createJobsApi, JOBS_API_ACTIONS } from "@bunnery/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
 import {
   COMPUTE_PROVIDER_API,
   defineComputeProvider,
   ProviderError,
   toStandardSchema,
-} from "@kingsleyweb/bun-jobs/provider";
-import { fakePlatform } from "@kingsleyweb/bun-jobs/provider/testing";
+} from "@bunnery/jobs/provider";
+import { fakePlatform } from "@bunnery/jobs/provider/testing";
 import { crossProcessDriver, exampleNamespace } from "../shared/backend";
 import { chromeOrSkip, openView, waitForSelector } from "../shared/browser";
 import { check, checkEqual, summary } from "../shared/check";

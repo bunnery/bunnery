@@ -1,4 +1,4 @@
-import type { DriverConfig } from "@kingsleyweb/bun-jobs";
+import type { DriverConfig } from "@bunnery/jobs";
 import process from "node:process";
 
 const url = process.env.DATABASE_URL ?? "";

@@ -2,10 +2,10 @@
  * What the types of the summoned, off-thread and remote surface catch. Checked by `bun run check`;
  * each `@ts-expect-error` is its own negative control (TS2578 when unused).
  */
-import type { SummonController, SummonedExit } from "@kingsleyweb/bun-jobs";
-import type { RemoteContext, RemoteJob } from "@kingsleyweb/bun-jobs/remote";
+import type { SummonController, SummonedExit } from "@bunnery/jobs";
+import type { RemoteContext, RemoteJob } from "@bunnery/jobs/remote";
 import type { INestApplicationContext } from "@nestjs/common";
-import { defineSummoner } from "@kingsleyweb/bun-jobs";
+import { defineSummoner } from "@bunnery/jobs";
 import {
   BunJobsModule,
   BunRemoteExecutorModule,

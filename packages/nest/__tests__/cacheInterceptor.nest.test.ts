@@ -1,5 +1,5 @@
 /**
- * `@kingsleyweb/bun-nest/cache`'s `BunCacheInterceptor` (plan
+ * `@bunnery/nest/cache`'s `BunCacheInterceptor` (plan
  * `docs/plans/bun-cache/` §10.3, §10.4) through real Nest applications on
  * bun-nest's adapter, answered by its socket-free `fetch()` (the production
  * path), over real `createCache` caches on the memory driver.
@@ -19,11 +19,7 @@
  * parameter decorators are applied by call (oven-sh/bun#28605).
  * `reflect-metadata` is imported last per the import-sort rule.
  */
-import type {
-  Cache,
-  CacheDriver,
-  CreateCacheOptions,
-} from "@kingsleyweb/bun-cache";
+import type { Cache, CacheDriver, CreateCacheOptions } from "@bunnery/cache";
 import type {
   ArgumentsHost,
   CallHandler,
@@ -38,10 +34,10 @@ import type { Observable } from "rxjs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Buffer } from "node:buffer";
-import { memoryDriver } from "@kingsleyweb/bun-cache";
-import { memoryDriverDump } from "@kingsleyweb/bun-cache/lib/drivers/memory";
-import { addCacheTags } from "@kingsleyweb/bun-cache/http";
-import { fakeClock } from "@kingsleyweb/bun-cache/testing";
+import { memoryDriver } from "@bunnery/cache";
+import { memoryDriverDump } from "@bunnery/cache/lib/drivers/memory";
+import { addCacheTags } from "@bunnery/cache/http";
+import { fakeClock } from "@bunnery/cache/testing";
 import {
   Controller,
   Get,
@@ -1290,7 +1286,7 @@ describe("BunCacheInterceptor: other contexts", () => {
     } catch (error) {
       message = (error as Error).message;
     }
-    expect(message).toContain("needs @kingsleyweb/bun-nest's BunHttpAdapter");
+    expect(message).toContain("needs @bunnery/nest's BunHttpAdapter");
     expect(message).toContain("SomeController.route");
   });
 });

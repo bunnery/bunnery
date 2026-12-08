@@ -10,8 +10,8 @@
  * `globalThis.__webrtc` as a promise.
  */
 import type { DataChannelLike } from "../../lib/webrtc";
-import { signallingContract } from "@kingsleyweb/bun-common/lib/webrtc/signalling";
-import { channelContract } from "@kingsleyweb/bun-contract";
+import { signallingContract } from "@bunnery/common/lib/webrtc/signalling";
+import { channelContract } from "@bunnery/contract";
 import { z } from "zod/mini";
 import { channel } from "../../lib/channel";
 import { createClient } from "../../lib/index";

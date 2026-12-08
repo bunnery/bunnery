@@ -1,5 +1,5 @@
 /**
- * Summoning on this host: `localCompute` from `@kingsleyweb/bun-jobs/provider`,
+ * Summoning on this host: `localCompute` from `@bunnery/jobs/provider`,
  * the provider whose units are child processes of the queue's own process.
  *
  * ```bash
@@ -40,8 +40,8 @@
  * - **The conformance kit runs it self-hosted**: `platform: "none"` is
  *   required for a provider with no platform API, and skips what needs one.
  */
-import type { SummonEventPayload } from "@kingsleyweb/bun-jobs";
-import type { UnitStatus } from "@kingsleyweb/bun-jobs/provider";
+import type { SummonEventPayload } from "@bunnery/jobs";
+import type { UnitStatus } from "@bunnery/jobs/provider";
 import type { Subprocess } from "bun";
 import {
   existsSync,
@@ -52,18 +52,18 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
-import { createTestLogger } from "@kingsleyweb/bun-common";
-import { BunJobs } from "@kingsleyweb/bun-jobs";
+import { createTestLogger } from "@bunnery/common";
+import { BunJobs } from "@bunnery/jobs";
 import {
   CHILD_BASE_ENV,
   localCompute,
   removeCgroupTree,
-} from "@kingsleyweb/bun-jobs/provider";
+} from "@bunnery/jobs/provider";
 import {
   assertConformance,
   CONFORMANCE_WORKER,
   runProviderConformance,
-} from "@kingsleyweb/bun-jobs/provider/testing";
+} from "@bunnery/jobs/provider/testing";
 import {
   crossProcessDriver,
   exampleNamespace,

@@ -8,10 +8,7 @@
  * Checked by `bun run check`, not by `bun test` (`--check` never reads a
  * `*.type-test.ts`).
  */
-import type {
-  CompressionEncoding,
-  StandardSchemaV1,
-} from "@kingsleyweb/bun-common";
+import type { CompressionEncoding, StandardSchemaV1 } from "@bunnery/common";
 import { z } from "zod";
 import type {
   Cache,

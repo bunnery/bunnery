@@ -35,7 +35,7 @@ import {
   randomBytes,
   serializeError,
   streamToBuffer,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { show, step, title } from "../shared/console";
 
 title("Errors, XML and files");

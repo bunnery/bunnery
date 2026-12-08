@@ -22,7 +22,7 @@
  */
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { join } from "node:path";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import type { PlaygroundAuth } from "./auth";
 import type { SecurityDemo } from "./security";

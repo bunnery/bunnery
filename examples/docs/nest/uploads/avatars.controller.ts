@@ -1,6 +1,6 @@
-import type { StorageFile } from "@kingsleyweb/bun-nest";
+import type { StorageFile } from "@bunnery/nest";
 import type { SavedAvatar } from "./avatars.interface";
-import { FileInterceptor, UploadedFile } from "@kingsleyweb/bun-nest";
+import { FileInterceptor, UploadedFile } from "@bunnery/nest";
 import {
   BadRequestException,
   Controller,

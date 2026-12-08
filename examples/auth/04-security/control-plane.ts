@@ -23,11 +23,11 @@
  * keeps, so it can make a session eleven minutes old without waiting.
  */
 import { generateKeyPairSync } from "node:crypto";
-import { mountAuth } from "@kingsleyweb/bun-auth";
-import { authOperator, sessionStepUp } from "@kingsleyweb/bun-auth/security";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
-import { createSecurityApi } from "@kingsleyweb/bun-security/control";
-import { memoryStore } from "@kingsleyweb/bun-security/store";
+import { mountAuth } from "@bunnery/auth";
+import { authOperator, sessionStepUp } from "@bunnery/auth/security";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
+import { createSecurityApi } from "@bunnery/security/control";
+import { memoryStore } from "@bunnery/security/store";
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { admin } from "better-auth/plugins";

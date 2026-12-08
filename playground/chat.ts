@@ -27,9 +27,9 @@
  * collected warning per OpenAPI generation, in the response's `warnings`
  * array, never logged.
  */
-import type { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import { defineChannel } from "@kingsleyweb/bun-common";
-import { channelContract } from "@kingsleyweb/bun-common/contract";
+import type { BunHttpAdapter } from "@bunnery/common";
+import { defineChannel } from "@bunnery/common";
+import { channelContract } from "@bunnery/common/contract";
 import { z } from "zod";
 
 /** What each connection carries in `ws.data.custom` (the `onUpgrade` hook sets it). */

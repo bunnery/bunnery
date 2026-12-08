@@ -8,8 +8,8 @@
  * through a soft lock (T-L11-3); and the `login.*` presets on the route.
  */
 import { describe, expect, it } from "bun:test";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
+import type { BunRequest } from "@bunnery/common";
 import { createSecurity } from "../../lib/index";
 import type { SecurityPolicy } from "../../lib/index";
 import {

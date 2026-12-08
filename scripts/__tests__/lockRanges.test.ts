@@ -202,12 +202,12 @@ describe("bun.lock's ranges match package.json", () => {
         ...manifest,
         dependencies: {
           ...manifest.dependencies,
-          "@kingsleyweb/bun-common": "workspace:*",
+          "@bunnery/common": "workspace:*",
         },
       })),
     );
     expect(drift).toEqual([
-      'packages/sql: dependencies @kingsleyweb/bun-common is "workspace:*" in package.json, "workspace:^" in bun.lock',
+      'packages/sql: dependencies @bunnery/common is "workspace:*" in package.json, "workspace:^" in bun.lock',
     ]);
   });
 

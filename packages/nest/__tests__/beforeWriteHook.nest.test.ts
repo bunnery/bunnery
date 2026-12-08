@@ -10,7 +10,7 @@
  * and its timeout, the error phase, `HEAD`, the order of several hooks, and
  * that with no hook registered the response path is the same code.
  */
-import type { BunRequest, BunResponse } from "@kingsleyweb/bun-common";
+import type { BunRequest, BunResponse } from "@bunnery/common";
 import type { INestApplication } from "@nestjs/common";
 import type {
   BunBeforeWriteBody,
@@ -19,10 +19,7 @@ import type {
 } from "../lib/BunHttpAdapter";
 import { join } from "node:path";
 import { Readable } from "node:stream";
-import {
-  FETCH_STUB_SERVER,
-  isRequestTimeoutError,
-} from "@kingsleyweb/bun-common";
+import { FETCH_STUB_SERVER, isRequestTimeoutError } from "@bunnery/common";
 import {
   Controller,
   Get,

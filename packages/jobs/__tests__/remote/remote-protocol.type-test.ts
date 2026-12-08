@@ -1,5 +1,5 @@
-import type { SerializedError } from "@kingsleyweb/bun-common";
-import type * as Remote from "@kingsleyweb/bun-jobs/remote";
+import type { SerializedError } from "@bunnery/common";
+import type * as Remote from "@bunnery/jobs/remote";
 import type { Infer } from "../../lib/api/schema/builder";
 import type * as S from "../../lib/remote/schemas";
 import type * as T from "../../lib/remote/types";

@@ -16,7 +16,7 @@
  * `runMode: "parallel"` allows overlap, bounded by `maxConcurrency`.
  */
 import type { LongTaskArgs } from "./handlers/long-task";
-import { BunRunner, RunnerStoppedError } from "@kingsleyweb/bun-jobs";
+import { BunRunner, RunnerStoppedError } from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { show, step, title, waitFor } from "../shared/console";
 

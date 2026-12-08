@@ -1,4 +1,4 @@
-import { behindCloudflare, BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { behindCloudflare, BunHttpAdapter } from "@bunnery/common";
 
 // 0: no time limit on a request. Then the options.
 const app = new BunHttpAdapter(0, {

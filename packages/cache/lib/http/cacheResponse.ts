@@ -26,13 +26,13 @@ import type {
   NextFunction,
   ParsedCacheControl,
   RouterHandler,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import {
   createDeferred,
   etag as etagOf,
   parseCacheControl,
   resolveLogger,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import type { Cache, CacheLoaderContext, GetOrSetOptions } from "../core/types";
 import type { TappedBody } from "./capture";
 import {
@@ -509,7 +509,7 @@ function duration(name: string, value: number): number {
  * A response cache for a `BunRouter` route or subtree:
  *
  * ```ts
- * import { cacheResponse, addCacheTags } from "@kingsleyweb/bun-cache/http";
+ * import { cacheResponse, addCacheTags } from "@bunnery/cache/http";
  *
  * const pages = cacheResponse(cache, { ttl: 60_000, varyBy: ["accept-language"] });
  * router.get("/posts/:id", pages, validate({ params: PostParams }), handler);

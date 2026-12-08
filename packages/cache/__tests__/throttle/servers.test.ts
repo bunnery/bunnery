@@ -26,8 +26,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { afterAll, describe, expect, it } from "bun:test";
-import type { RouterHandler, ThrottleOptions } from "@kingsleyweb/bun-common";
-import { BunRouter, throttle } from "@kingsleyweb/bun-common";
+import type { RouterHandler, ThrottleOptions } from "@bunnery/common";
+import { BunRouter, throttle } from "@bunnery/common";
 import type { Cache, CacheDriver } from "../../lib/index";
 import { createCache, redisDriver, sqliteDriver } from "../../lib/index";
 import {

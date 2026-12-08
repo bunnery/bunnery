@@ -29,12 +29,10 @@
  * module alone, which has no imports: the child runtime loads this before
  * anything else, and keeps its startup cost to what it uses.
  */
-import { createCollationGuard } from "@kingsleyweb/bun-sql/lib/sync/collation-guard";
+import { createCollationGuard } from "@bunnery/sql/lib/sync/collation-guard";
 
 /** The process's guard, on `globalThis` under bun-jobs' registered name. */
-const GUARD = createCollationGuard(
-  "@kingsleyweb/bun-jobs/collation-drift-checked",
-);
+const GUARD = createCollationGuard("@bunnery/jobs/collation-drift-checked");
 
 /**
  * Claims the warning for `key`: `true` the first time in this process (so the

@@ -7,8 +7,8 @@
  */
 import { createHash, createHmac } from "node:crypto";
 import { Buffer } from "node:buffer";
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { createCache, memoryDriver } from "@bunnery/cache";
+import { ConfigError } from "@bunnery/common";
 import { describe, expect, it } from "bun:test";
 import { powChallenge, solvePowChallenge } from "../../lib/challenge/pow";
 import type { PowChallengeData } from "../../lib/challenge/pow";

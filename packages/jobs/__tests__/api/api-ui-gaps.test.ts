@@ -1,11 +1,11 @@
-import type { MetaDto, OverviewDto } from "@kingsleyweb/bun-jobs/api/contract";
+import type { MetaDto, OverviewDto } from "@bunnery/jobs/api/contract";
 import type { JobsApiAuthorizeContext } from "../../lib/api/config";
 import type { BunJobs } from "../../lib/index";
 import {
   MAX_JOB_ID_LENGTH,
   MAX_JOB_REF_LENGTH,
   NAME_PARAM_PATTERN,
-} from "@kingsleyweb/bun-jobs/api/contract";
+} from "@bunnery/jobs/api/contract";
 import addFormats from "ajv-formats";
 import Ajv2020 from "ajv/dist/2020";
 import { afterAll, afterEach, describe, expect, it } from "bun:test";

@@ -17,7 +17,7 @@
 import type { ServerWebSocket } from "bun";
 import { Buffer } from "node:buffer";
 import { afterEach, describe, expect, it } from "bun:test";
-import { channelContract } from "@kingsleyweb/bun-common";
+import { channelContract } from "@bunnery/common";
 import { z } from "zod";
 import type { ChannelDescriptor } from "../lib/channel";
 import { channel, ChannelError, RequestTimeoutError } from "../lib/channel";

@@ -20,10 +20,10 @@
  *   stopped, prints their statuses as `{"units":…}` and exits 0.
  * - `exit`: calls `process.exit(0)` at once.
  */
-import type { SummonResult } from "@kingsleyweb/bun-jobs/provider";
+import type { SummonResult } from "@bunnery/jobs/provider";
 import { readdirSync } from "node:fs";
 import process from "node:process";
-import { localCompute } from "@kingsleyweb/bun-jobs/provider";
+import { localCompute } from "@bunnery/jobs/provider";
 import { callContext, summonRequest } from "./local-calls";
 
 const [dir, mode] = process.argv.slice(2) as [string, string];

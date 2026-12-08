@@ -29,8 +29,8 @@
  *   with no socket bound. `live-events.ts` uses a real server, because a
  *   WebSocket needs one.
  */
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import { BunJobs, createJobsApi } from "@kingsleyweb/bun-jobs";
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { show, step, title, waitFor } from "../shared/console";
 

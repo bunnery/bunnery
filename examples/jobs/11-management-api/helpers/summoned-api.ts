@@ -20,10 +20,10 @@ import type {
   DriverConfig,
   SummonListDto,
   SummonStatusDto,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import process from "node:process";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
-import { BunJobs, createJobsApi, defineSummoner } from "@kingsleyweb/bun-jobs";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
+import { BunJobs, createJobsApi, defineSummoner } from "@bunnery/jobs";
 
 let called = false;
 const jobs = new BunJobs({

@@ -1,4 +1,4 @@
-import { createCache, redisDriver } from "@kingsleyweb/bun-cache";
+import { createCache, redisDriver } from "@bunnery/cache";
 
 export const cache = createCache({
   driver: redisDriver({ url: Bun.env.REDIS_URL }),

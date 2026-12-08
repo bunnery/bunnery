@@ -49,7 +49,7 @@ export {
   type LogLevel,
   type StandardSchemaV1,
   toStandardSchema,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 
 // The first-party local provider, written against this entry alone (the
 // first-party rule): its module imports this one and calls

@@ -21,7 +21,7 @@
  * `@better-auth/core` for `1.8.0-beta.12`) and puts the published ranges
  * back after it, so the tests read bun-auth's real manifest, pins bun-auth's
  * consumer-check consumer to it, runs `bun install`, and asserts the copy
- * resolves `@kingsleyweb/*` from itself and exactly one `better-auth` and one
+ * resolves `@bunnery/*` from itself and exactly one `better-auth` and one
  * `@better-auth/core`, at the version. When bun-auth has a `gen:client`
  * script (PR-A7), it then regenerates the `./client` tests' route map from
  * the column's better-auth, since the committed one is the lock's. It
@@ -101,7 +101,7 @@ export const NEST_TESTS = join("packages", "nest", "__tests__");
  * (which builds the tests' `betterAuth()` instance).
  */
 const AUTH_IMPORT =
-  /\bfrom\s+["'](?:@kingsleyweb\/bun-auth|better-auth|@better-auth\/[^"'/]+|\.\/authFixtures)(?:\/[^"']*)?["']/;
+  /\bfrom\s+["'](?:@bunnery\/auth|better-auth|@better-auth\/[^"'/]+|\.\/authFixtures)(?:\/[^"']*)?["']/;
 
 /**
  * bun-nest's test files that exercise better-auth: those whose source
@@ -665,7 +665,7 @@ export function assertResolution(version: string, dir: string): CheckResult[] {
   const results: CheckResult[] = [
     {
       version,
-      label: "@kingsleyweb/* resolve",
+      label: "@bunnery/* resolve",
       ok: outside.length === 0,
       detail: `${own.length - outside.length} of ${own.length} resolve inside the copy`,
       problems: outside.map(

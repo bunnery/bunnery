@@ -10,8 +10,8 @@ import type {
   BunResponse,
   Duration,
   LoggerLike,
-} from "@kingsleyweb/bun-common";
-import { ConfigError, toDurationMs } from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
+import { ConfigError, toDurationMs } from "@bunnery/common";
 import type { SecurityStoreDriver } from "../store/types";
 import type { SecurityApiPermission } from "./contract/constants";
 import type {

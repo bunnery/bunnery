@@ -4,7 +4,7 @@
  *
  * Not meant to be run on its own.
  */
-import { defineHandler } from "@kingsleyweb/bun-jobs";
+import { defineHandler } from "@bunnery/jobs";
 
 /** How a run of this handler should end. */
 export interface NotifierHandlerArgs {

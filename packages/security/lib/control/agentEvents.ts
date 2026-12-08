@@ -16,13 +16,9 @@
  *    `403`, a malformed one `400`, and a resent one answers
  *    `{ duplicate: true }`.
  */
-import type {
-  BunRequest,
-  BunResponse,
-  RouterHandler,
-} from "@kingsleyweb/bun-common";
+import type { BunRequest, BunResponse, RouterHandler } from "@bunnery/common";
 import type { SecurityStoreDriver } from "../store/types";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import {
   decodeEventBatch,
   EVENT_BATCH_LIMITS,

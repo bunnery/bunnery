@@ -1,4 +1,4 @@
-import type { LogLevel } from "@kingsleyweb/bun-common";
+import type { LogLevel } from "@bunnery/common";
 import type {
   DriverConfig,
   ExecutionMode,

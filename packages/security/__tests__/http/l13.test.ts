@@ -4,8 +4,8 @@
  * detector behind scrubbing.
  */
 import { describe, expect, it } from "bun:test";
-import { BunHttpAdapter, ConfigError } from "@kingsleyweb/bun-common";
-import type { BeforeWriteContext } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, ConfigError } from "@bunnery/common";
+import type { BeforeWriteContext } from "@bunnery/common";
 import { csrf, securityHeaders } from "../../lib/http/index";
 import { carriesStack } from "../../lib/http/scrub";
 

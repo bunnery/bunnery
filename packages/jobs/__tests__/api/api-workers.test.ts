@@ -1,6 +1,6 @@
 import type { JobsApiAuthorizeContext } from "../../lib/api/config";
 import type { BunJobs, JobsDriver, WorkerInfo } from "../../lib/index";
-import { BunRouter } from "@kingsleyweb/bun-common";
+import { BunRouter } from "@bunnery/common";
 import { afterAll, afterEach, describe, expect, it } from "bun:test";
 import { JOBS_API_ACTIONS } from "../../lib/api/config";
 import { createJobsApi } from "../../lib/api/createJobsApi";

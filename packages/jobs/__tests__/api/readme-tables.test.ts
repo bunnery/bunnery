@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
  * row added to the code now fails here until the README says so, and a row
  * the code no longer has fails too.
  */
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { afterAll, describe, expect, it } from "bun:test";
 import {
   JOBS_API_ACTIONS,

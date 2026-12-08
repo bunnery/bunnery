@@ -184,8 +184,8 @@ import type {
   JobState,
   MetaDto,
   SummonRequest,
-} from "@kingsleyweb/bun-jobs";
-import type { JobsUiSections } from "@kingsleyweb/bun-ui/jobs";
+} from "@bunnery/jobs";
+import type { JobsUiSections } from "@bunnery/ui/jobs";
 import type {
   AnalyticsSeriesDto,
   JobDefaultsDto,
@@ -211,13 +211,13 @@ import type {
   WorkerListDto,
   WorkersAnalyticsDto,
   WorkerState,
-} from "@kingsleyweb/bun-jobs/api/contract";
+} from "@bunnery/jobs/api/contract";
 import type {
   ProviderCallContext,
   SummonCapabilities,
-} from "@kingsleyweb/bun-jobs/provider";
+} from "@bunnery/jobs/provider";
 import { join } from "node:path";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
 import {
   BunJobs,
   createJobsApi,
@@ -228,20 +228,20 @@ import {
   JOBS_API_OPT_IN_ACTIONS,
   MemoryDriver,
   runSummoned,
-} from "@kingsleyweb/bun-jobs";
-import { jobsUi } from "@kingsleyweb/bun-ui/jobs";
+} from "@bunnery/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
 import {
   encodeJobId,
   MAX_NAME_LENGTH,
   NAME_PARAM_PATTERN,
-} from "@kingsleyweb/bun-jobs/api/contract";
+} from "@bunnery/jobs/api/contract";
 import {
   COMPUTE_PROVIDER_API,
   defineComputeProvider,
   ProviderError,
   toStandardSchema,
-} from "@kingsleyweb/bun-jobs/provider";
-import { fakePlatform } from "@kingsleyweb/bun-jobs/provider/testing";
+} from "@bunnery/jobs/provider";
+import { fakePlatform } from "@bunnery/jobs/provider/testing";
 import { crossProcessDriver, exampleNamespace } from "../shared/backend";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";

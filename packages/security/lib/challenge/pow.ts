@@ -27,7 +27,7 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import { Buffer } from "node:buffer";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import { clearanceNetwork } from "./clearance";
 import type { SharedStateStore } from "../engine/shared";
 import type {

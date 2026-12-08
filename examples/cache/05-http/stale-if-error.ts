@@ -21,9 +21,9 @@
 import type {
   BunResponse,
   RouterErrorMiddlewareHandler,
-} from "@kingsleyweb/bun-common";
-import { BunRouter } from "@kingsleyweb/bun-common";
-import { cacheResponse } from "@kingsleyweb/bun-cache/http";
+} from "@bunnery/common";
+import { BunRouter } from "@bunnery/common";
+import { cacheResponse } from "@bunnery/cache/http";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";
 import { httpCache, nextSet } from "../shared/http";

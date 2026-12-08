@@ -35,13 +35,13 @@
  * - The option is read when routes are registered: set it in the
  *   constructor.
  */
-import type { BunRequest, BunResponse } from "@kingsleyweb/bun-common";
+import type { BunRequest, BunResponse } from "@bunnery/common";
 import {
   acceptUndecodableBody,
   BunHttpAdapter,
   BunRouter,
   noopLogger,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { checkEqual, summary } from "../shared/check";
 import { step, title } from "../shared/console";
 

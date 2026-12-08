@@ -4,8 +4,8 @@
  * `--check`, never reads a `*.type-test.ts`. Each `@ts-expect-error` is its own
  * negative control: unused, it fails as TS2578.
  */
-import type { BunQueueOptions, JobMapFromSchemas } from "@kingsleyweb/bun-jobs";
-import { BunJobs, BunQueue, MemoryDriver } from "@kingsleyweb/bun-jobs";
+import type { BunQueueOptions, JobMapFromSchemas } from "@bunnery/jobs";
+import { BunJobs, BunQueue, MemoryDriver } from "@bunnery/jobs";
 import { z } from "zod";
 import { BunJobsModule, InjectQueue, QueueToken } from "../lib/jobs/index";
 

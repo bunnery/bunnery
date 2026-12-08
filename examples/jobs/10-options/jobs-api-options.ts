@@ -70,7 +70,7 @@ import type {
   JobsApiAction,
   JobsApiAuthorizeContext,
   JobsDriver,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import type {
   DisableRepeatableResultDto,
   EnableRepeatableResultDto,
@@ -82,13 +82,13 @@ import type {
   RunnerInfoDto,
   RunnerListItemDto,
   WorkerDto,
-} from "@kingsleyweb/bun-jobs/api/contract";
+} from "@bunnery/jobs/api/contract";
 import {
   BunHttpAdapter,
   BunRouter,
   createTestLogger,
   ResponseValidationError,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import {
   BunJobs,
   BunQueueWorker,
@@ -101,7 +101,7 @@ import {
   JobsNotifier,
   registerWorkerRecord,
   runnerKey,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import {
   JOBS_API_ACTIONS as CONTRACT_ACTIONS,
   MAX_DATE_MS,
@@ -109,7 +109,7 @@ import {
   MAX_JOB_REF_LENGTH,
   MAX_NAME_LENGTH,
   NAME_PARAM_PATTERN,
-} from "@kingsleyweb/bun-jobs/api/contract";
+} from "@bunnery/jobs/api/contract";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { step, title, waitFor } from "../shared/console";
@@ -3756,7 +3756,7 @@ checkEqual(
 // ...and in the contract, where `@deprecated` makes an editor strike it
 // through. A doc tag has no type, so the check reads the contract's source.
 const contractSource = await Bun.file(
-  new URL("types.ts", import.meta.resolve("@kingsleyweb/bun-jobs/api/contract"))
+  new URL("types.ts", import.meta.resolve("@bunnery/jobs/api/contract"))
     .pathname,
 ).text();
 const listItemDeclaration =

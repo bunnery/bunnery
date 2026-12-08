@@ -24,7 +24,7 @@ const ROOT = resolve(import.meta.dir, "..");
 /** One conditional `exports` entry. */
 interface Conditions {
   /** In-repo source, selected by the repo's `customConditions`. */
-  "@kingsleyweb/source": string;
+  "@bunnery/source": string;
   /** The built declaration. */
   types: string;
   /** What Bun runs. */
@@ -76,12 +76,12 @@ describe("package.json exports", () => {
     for (const key of MOUNT_KEYS) {
       const ui = key.split("/")[1];
       expect(manifest.exports[key]).toEqual({
-        "@kingsleyweb/source": `./lib/${ui}/mount.ts`,
+        "@bunnery/source": `./lib/${ui}/mount.ts`,
         types: `./dts/${ui}/mount.d.ts`,
         default: `./dist/${ui}/mount/index.js`,
       });
       expect(Object.keys(manifest.exports[key] as Conditions)).toEqual([
-        "@kingsleyweb/source",
+        "@bunnery/source",
         "types",
         "default",
       ]);
@@ -93,11 +93,11 @@ describe("package.json exports", () => {
   it("lists the source condition first, then types, then default, in every entry", () => {
     for (const [, conditions] of conditional) {
       expect(Object.keys(conditions)).toEqual([
-        "@kingsleyweb/source",
+        "@bunnery/source",
         "types",
         "default",
       ]);
-      expect(conditions["@kingsleyweb/source"]).toBe(conditions.default);
+      expect(conditions["@bunnery/source"]).toBe(conditions.default);
     }
   });
 
@@ -274,32 +274,27 @@ describe("this package's peers and the browser bundle", () => {
   // spellings) may need: the build's `checkPeerScopes` fails a declaration
   // reaching it from any other entry, and the consumer check proves the root
   // and `/jobs/browser` in a consumer without it.
-  it("keeps @kingsleyweb/bun-jobs an optional peer, needed by the jobs server entries alone", () => {
-    expect(manifest.peerDependencies["@kingsleyweb/bun-jobs"]).toBeDefined();
+  it("keeps @bunnery/jobs an optional peer, needed by the jobs server entries alone", () => {
+    expect(manifest.peerDependencies["@bunnery/jobs"]).toBeDefined();
     expect(optional).toEqual(
-      new Set([
-        "@kingsleyweb/bun-jobs",
-        "@kingsleyweb/bun-security",
-        "@types/bun",
-      ]),
+      new Set(["@bunnery/jobs", "@bunnery/security", "@types/bun"]),
     );
     for (const entry of checkConfig.entries ?? []) {
       const jobsServer =
-        /^@kingsleyweb\/bun-ui\/(?:lib\/)?jobs(?:\/|$)/.test(entry.spelling) &&
+        /^@bunnery\/ui\/(?:lib\/)?jobs(?:\/|$)/.test(entry.spelling) &&
         !/\/(?:browser|mount)(?:\/|$)/.test(entry.spelling);
       const securityServer =
-        /^@kingsleyweb\/bun-ui\/(?:lib\/)?security(?:\/|$)/.test(
-          entry.spelling,
-        ) && !/\/(?:browser|mount)(?:\/|$)/.test(entry.spelling);
+        /^@bunnery\/ui\/(?:lib\/)?security(?:\/|$)/.test(entry.spelling) &&
+        !/\/(?:browser|mount)(?:\/|$)/.test(entry.spelling);
       expect({
         spelling: entry.spelling,
         peers: entry.peers ?? [],
       }).toEqual({
         spelling: entry.spelling,
         peers: jobsServer
-          ? ["@kingsleyweb/bun-jobs"]
+          ? ["@bunnery/jobs"]
           : securityServer
-            ? ["@kingsleyweb/bun-security"]
+            ? ["@bunnery/security"]
             : [],
       });
     }
@@ -317,8 +312,8 @@ describe("this package's peers and the browser bundle", () => {
     // The mount entries are browser modules too (embedding.md §3).
     const browserSafe = (spelling: string) =>
       /\/(?:browser(?:\/|$)|mount$)/.test(spelling) ||
-      spelling === "@kingsleyweb/bun-ui" ||
-      spelling === "@kingsleyweb/bun-ui/lib/index";
+      spelling === "@bunnery/ui" ||
+      spelling === "@bunnery/ui/lib/index";
     for (const entry of entries) {
       expect({
         spelling: entry.spelling,

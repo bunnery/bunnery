@@ -1,4 +1,4 @@
-import { defineHandler } from "@kingsleyweb/bun-jobs";
+import { defineHandler } from "@bunnery/jobs";
 
 /**
  * The runner handler of `runners.integration.test.ts`: returns a small

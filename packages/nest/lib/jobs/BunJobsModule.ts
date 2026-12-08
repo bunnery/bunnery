@@ -4,8 +4,8 @@ import type {
   BunRunner,
   BunRunnerOptions,
   SummonPolicy,
-} from "@kingsleyweb/bun-jobs";
-import type { LoggerLike } from "@kingsleyweb/bun-common";
+} from "@bunnery/jobs";
+import type { LoggerLike } from "@bunnery/common";
 import type {
   DynamicModule,
   FactoryProvider,
@@ -22,8 +22,8 @@ import type { BunJobsWorkerOptions } from "./decorators/consumer";
 import type { BunJobsShutdownOptions } from "./explorer";
 import type { QueueTokenClass } from "./queueToken";
 import type { BunJobsQueueOptions } from "./registry";
-import { BunJobs } from "@kingsleyweb/bun-jobs";
-import { ConfigError, noopLogger } from "@kingsleyweb/bun-common";
+import { BunJobs } from "@bunnery/jobs";
+import { ConfigError, noopLogger } from "@bunnery/common";
 import { Logger, Module } from "@nestjs/common";
 import {
   DiscoveryModule,

@@ -4,9 +4,9 @@
  * driver, wrapped in its `faulty()` so a test can take the store down): the
  * processes of topology (b), without the processes.
  */
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
-import { faulty } from "@kingsleyweb/bun-cache/testing";
-import type { FaultyDriver } from "@kingsleyweb/bun-cache/testing";
+import { createCache, memoryDriver } from "@bunnery/cache";
+import { faulty } from "@bunnery/cache/testing";
+import type { FaultyDriver } from "@bunnery/cache/testing";
 import { createSecurity } from "../../lib/index";
 import type {
   CreateSecurityOptions,

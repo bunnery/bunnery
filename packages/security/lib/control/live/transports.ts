@@ -17,16 +17,12 @@ import type {
   BunRequest,
   BunResponse,
   NextFunction,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import type { ServerWebSocket } from "bun";
 import type { LiveCursorDto } from "../contract/live";
 import type { Operator, ResolvedSecurityApiOptions } from "../options";
 import type { LiveHub, LiveSession } from "./hub";
-import {
-  BunRouter,
-  BunWebSocket,
-  defineChannel,
-} from "@kingsleyweb/bun-common";
+import { BunRouter, BunWebSocket, defineChannel } from "@bunnery/common";
 import * as A from "../analyticsSchemas";
 import { LIVE_CLOSE_CODES, LIVE_LIMITS } from "../contract/live";
 import {

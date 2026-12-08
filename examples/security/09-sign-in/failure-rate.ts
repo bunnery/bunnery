@@ -22,20 +22,20 @@
  *   baseline. Its counts are kept in the shared store when there is one, so
  *   a fleet trips on the fleet's spray.
  */
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import type { BunRequest } from "@kingsleyweb/bun-common";
-import { createSecurity } from "@kingsleyweb/bun-security";
-import type { SecurityWarning } from "@kingsleyweb/bun-security";
+import { BunHttpAdapter } from "@bunnery/common";
+import type { BunRequest } from "@bunnery/common";
+import { createSecurity } from "@bunnery/security";
+import type { SecurityWarning } from "@bunnery/security";
 import {
   installSecurity,
   securityProfile,
   uniformAuthResponse,
-} from "@kingsleyweb/bun-security/http";
+} from "@bunnery/security/http";
 import {
   fetchTarget,
   passwordSpraying,
   runAttack,
-} from "@kingsleyweb/bun-security/testing";
+} from "@bunnery/security/testing";
 import { check, checkEqual, summary } from "../shared/check";
 import { fakeClock } from "../shared/facts";
 import { show, step, title } from "../shared/console";

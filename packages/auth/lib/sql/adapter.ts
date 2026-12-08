@@ -23,9 +23,9 @@
  *   inside the transaction's own async context runs on directly.
  */
 import type { SQL } from "bun";
-import type { SqlConnectionOptions } from "@kingsleyweb/bun-sql/connection";
-import type { SqlAdapter, SqlDialect } from "@kingsleyweb/bun-sql/dialect";
-import type { SchemaSyncOptions } from "@kingsleyweb/bun-sql/sync";
+import type { SqlConnectionOptions } from "@bunnery/sql/connection";
+import type { SqlAdapter, SqlDialect } from "@bunnery/sql/dialect";
+import type { SchemaSyncOptions } from "@bunnery/sql/sync";
 import type { BetterAuthOptions } from "better-auth";
 import type {
   AdapterFactoryConfig,
@@ -40,10 +40,10 @@ import type { AuthSchema, AuthTable } from "./schema";
 import type { AuthSchemaChange, SchemaRunner } from "./sync";
 import type { Binder } from "./where";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { ConfigError } from "@kingsleyweb/bun-common/lib/errors";
-import { Mutex } from "@kingsleyweb/bun-common/lib/utils/native";
-import { openSqlClient } from "@kingsleyweb/bun-sql/connection";
-import { detectAdapter, dialectFor } from "@kingsleyweb/bun-sql/dialect";
+import { ConfigError } from "@bunnery/common/lib/errors";
+import { Mutex } from "@bunnery/common/lib/utils/native";
+import { openSqlClient } from "@bunnery/sql/connection";
+import { detectAdapter, dialectFor } from "@bunnery/sql/dialect";
 import { createAdapterFactory } from "better-auth/adapters";
 import { getAuthTables } from "better-auth/db";
 import { quoteIdentifier } from "./identifiers";
@@ -707,7 +707,7 @@ function createQueries(
           { dryRun: true },
         );
         return {
-          code: `-- better-auth's tables for ${engine}, written by @kingsleyweb/bun-auth/sql.\n-- The same changes bunSqlAdapter's syncSchema() would apply.\n\n${renderScript(changes)}`,
+          code: `-- better-auth's tables for ${engine}, written by @bunnery/auth/sql.\n-- The same changes bunSqlAdapter's syncSchema() would apply.\n\n${renderScript(changes)}`,
           path: file ?? "better-auth-schema.sql",
           overwrite: true,
         };
@@ -762,7 +762,7 @@ function engineOfClient(sql: SQL): SqlAdapter | undefined {
  *
  * ```ts
  * import { betterAuth } from "better-auth";
- * import { bunSqlAdapter } from "@kingsleyweb/bun-auth/sql";
+ * import { bunSqlAdapter } from "@bunnery/auth/sql";
  *
  * const database = bunSqlAdapter({ url: process.env.DATABASE_URL });
  * export const auth = betterAuth({ database, emailAndPassword: { enabled: true } });

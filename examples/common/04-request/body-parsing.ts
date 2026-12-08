@@ -106,7 +106,7 @@ import type {
   ParseBodyOption,
   RouterErrorMiddlewareHandler,
   RouterHandler,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { Buffer } from "node:buffer";
 import { createHmac } from "node:crypto";
 import process from "node:process";
@@ -131,7 +131,7 @@ import {
   PayloadTooLargeError,
   requestParsing,
   validateParseBodyOption,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 

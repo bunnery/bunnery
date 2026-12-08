@@ -9,7 +9,7 @@ import type { ApprovalDto, PolicyScopeId } from "./contract/types";
 import type { Operator, ResolvedSecurityApiOptions } from "./options";
 import type { ControlPlane, PublishOutcome } from "./plane";
 import type { Infer } from "./schema";
-import { opaque, sse } from "@kingsleyweb/bun-common";
+import { opaque, sse } from "@bunnery/common";
 import {
   BREAK_GLASS_HEADER,
   DEFAULT_API_PAGE_LIMIT,

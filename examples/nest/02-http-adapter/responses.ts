@@ -26,10 +26,10 @@
  *   rather than waiting forever.
  * - These are socket behaviours, so the requests are served on port 0.
  */
-import type { BunResponse } from "@kingsleyweb/bun-nest";
+import type { BunResponse } from "@bunnery/nest";
 import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter } from "@bunnery/nest";
 import {
   Controller,
   Get,

@@ -46,8 +46,8 @@ import ts from "typescript";
 
 /** What a consumer writes. Edit it for your plugin's exports: every name must stay typed. */
 const PROBE = `
-import type { SummonPolicy } from "@kingsleyweb/bun-jobs";
-import type { ConfiguredProvider } from "@kingsleyweb/bun-jobs/provider";
+import type { SummonPolicy } from "@bunnery/jobs";
+import type { ConfiguredProvider } from "@bunnery/jobs/provider";
 import { acme, type AcmeConfig } from "bun-jobs-provider-example";
 
 declare const sentinel: unique symbol;
@@ -71,7 +71,7 @@ acme({ region: "eu-west", apiToken: "acme-token-0123" });
 `;
 
 /** The only packages the shipped declarations may import (plugins §11.2). */
-const ALLOWED_IMPORTS = ["@kingsleyweb/bun-jobs/provider"];
+const ALLOWED_IMPORTS = ["@bunnery/jobs/provider"];
 
 /** The compiler options of each consumer shape. */
 const COLUMNS: Record<string, Record<string, unknown>> = {
@@ -269,8 +269,7 @@ writeFileSync(
       type: "module",
       dependencies: {
         [manifest.name]: `file:${tarball}`,
-        "@kingsleyweb/bun-jobs":
-          manifest.devDependencies["@kingsleyweb/bun-jobs"],
+        "@bunnery/jobs": manifest.devDependencies["@bunnery/jobs"],
         "@types/bun": manifest.devDependencies["@types/bun"],
       },
       overrides,

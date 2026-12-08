@@ -9,8 +9,8 @@
 import {
   ConfigError as CommonConfigError,
   createTestLogger,
-} from "@kingsleyweb/bun-common";
-import { ConfigError as JobsConfigError } from "@kingsleyweb/bun-jobs";
+} from "@bunnery/common";
+import { ConfigError as JobsConfigError } from "@bunnery/jobs";
 import { describe, expect, it } from "bun:test";
 import { integrityOf } from "../../../lib/kit/assets";
 import {

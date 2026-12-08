@@ -18,9 +18,9 @@
  * The tables are created with the prefix `bun_jobs_example_` in the database
  * you point it at, and left there (empty) afterwards so a rerun reuses them.
  */
-import type { SqlAdapter } from "@kingsleyweb/bun-jobs";
+import type { SqlAdapter } from "@bunnery/jobs";
 import process from "node:process";
-import { BunQueue, BunQueueWorker, SqlDriver } from "@kingsleyweb/bun-jobs";
+import { BunQueue, BunQueueWorker, SqlDriver } from "@bunnery/jobs";
 import { URL_VARIABLES } from "../shared/backend";
 import { show, step, title, waitFor } from "../shared/console";
 

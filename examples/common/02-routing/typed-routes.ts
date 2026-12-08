@@ -23,13 +23,13 @@ import type {
   JsonValue,
   RouterErrorMiddlewareHandler,
   TypedRouteHandler,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import {
   BunRouter,
   toStandardSchema,
   validate,
   ValidationError,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { show, step, title } from "../shared/console";
 
 title("Typed routes");

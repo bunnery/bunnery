@@ -1,5 +1,5 @@
 /**
- * The public types of `@kingsleyweb/bun-cache`: the driver contract,
+ * The public types of `@bunnery/cache`: the driver contract,
  * the stored-entry shape, the cache's options and events,
  * and the typed-cache machinery.
  */
@@ -8,8 +8,8 @@ import type {
   Jsonify,
   LoggerLike,
   StandardSchemaV1,
-} from "@kingsleyweb/bun-common";
-import type { ValidationIssue } from "@kingsleyweb/bun-common/contract";
+} from "@bunnery/common";
+import type { ValidationIssue } from "@bunnery/common/contract";
 
 /* ------------------------------------------------------------------ */
 /* The driver contract (plan §6.1)                                    */
@@ -486,7 +486,7 @@ export interface CacheNameContext {
  * `"aes-256-gcm"`: a KMS, an HSM, a library cipher. Its key management is its
  * own. Either function may be synchronous or return a promise; the core
  * awaits only a returned promise. Check one with `runCacheCipherConformance`
- * from `@kingsleyweb/bun-cache/testing`.
+ * from `@bunnery/cache/testing`.
  */
 export interface CacheCipher {
   /**
@@ -1404,7 +1404,7 @@ export interface CreateCacheOptions {
 
   /**
    * The clock, epoch ms. Internal: for tests, with
-   * `@kingsleyweb/bun-cache/testing`'s `fakeClock()`. Defaults to `Date.now`.
+   * `@bunnery/cache/testing`'s `fakeClock()`. Defaults to `Date.now`.
    */
   now?: () => number;
   /**

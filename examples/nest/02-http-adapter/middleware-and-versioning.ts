@@ -37,14 +37,14 @@ import type {
   BunResponse,
   MiddlewareFactoryRespType,
   VersionedRoute,
-} from "@kingsleyweb/bun-nest";
+} from "@bunnery/nest";
 import type {
   MiddlewareConsumer,
   NestMiddleware,
   NestModule,
   VersioningOptions,
 } from "@nestjs/common";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter } from "@bunnery/nest";
 import {
   Controller,
   Get,

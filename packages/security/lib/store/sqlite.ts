@@ -6,14 +6,14 @@
  * transient-lock retry. The change feed is polled
  * (`capabilities.changeFeed: "poll"`).
  */
-import type { SchemaSyncOptions } from "@kingsleyweb/bun-sql";
+import type { SchemaSyncOptions } from "@bunnery/sql";
 import type {
   SecurityStoreCapabilities,
   SecurityStoreDriver,
   StoreCodec,
 } from "./types";
-import { ConfigError } from "@kingsleyweb/bun-common";
-import { dialectFor, openSqlClient } from "@kingsleyweb/bun-sql";
+import { ConfigError } from "@bunnery/common";
+import { dialectFor, openSqlClient } from "@bunnery/sql";
 import { DEFAULT_STORE_PREFIX, sqlSecurityStore } from "./sql";
 
 /** Options for {@link sqliteStore}. */

@@ -1,4 +1,4 @@
-# @kingsleyweb/bun-auth
+# @bunnery/auth
 
 > From 4.0.0 this package is `@bunnery/auth`.
 
@@ -49,13 +49,13 @@ Bun 1.4.2 or later; Bun only. `better-auth` `>=1.7.8 <2` and
 install. 1.7.6 is the first release with what `./sql` and `./password` use,
 and 1.7.8 the first whose own declarations type-check with the admin and
 organization plugins under `skipLibCheck: false` (1.7.6 and 1.7.7 report
-`TS2536` inside better-auth). Its one runtime dependency is `@kingsleyweb/bun-common`.
-`@kingsleyweb/bun-jobs`, `@kingsleyweb/bun-security`, `@kingsleyweb/bun-sql`,
-`@kingsleyweb/bun-client` and `@kingsleyweb/bun-cache` are optional peers, each
+`TS2536` inside better-auth). Its one runtime dependency is `@bunnery/common`.
+`@bunnery/jobs`, `@bunnery/security`, `@bunnery/sql`,
+`@bunnery/client` and `@bunnery/cache` are optional peers, each
 needed only by the entry that names it. The one browser entry, `./client`, needs only bun-client.
 
 ```bash
-bun add @kingsleyweb/bun-auth better-auth
+bun add @bunnery/auth better-auth
 ```
 
 **better-auth's own types need the DOM lib.** Its declarations name DOM
@@ -76,26 +76,26 @@ its `consumer-check.json`).
 
 | Entry | What |
 |---|---|
-| `@kingsleyweb/bun-auth` | `mountAuth`, `authHandler`, `sessionMiddleware`, `requireSession`, `getAuthSession`, `DEFAULT_CLIENT_IP_HEADER`; the types `AuthInstance`, `AuthSession`, `AuthRequest`, `BunAuthOptions`, `RequireSessionOptions` |
-| `@kingsleyweb/bun-auth/serve` | `withAuth` for a plain `Bun.serve`; the type `ServeServer` |
-| `@kingsleyweb/bun-auth/password` | `bunPassword`, better-auth's password hashing on `Bun.password`, and `isBunPasswordHash`; the types `BunPasswordOptions`, `BunPasswordAlgorithm`, `BunPasswordHooks`, `LegacyHashEvent` |
-| `@kingsleyweb/bun-auth/authorize` | `authorizeJobsApi`, `authorizeUi`, `authorizeSecurityApi`, `roleRules`, and their types (`AuthRule`, …): every helper below, so its types name both bun-jobs and bun-security |
-| `@kingsleyweb/bun-auth/authorize/jobs` | `authorizeJobsApi` for bun-jobs' `createJobsApi` (bun-jobs' types) |
-| `@kingsleyweb/bun-auth/authorize/security` | `authorizeSecurityApi` for bun-security's `createSecurityApi` (bun-security's types) |
-| `@kingsleyweb/bun-auth/authorize/ui` | `authorizeUi` for bun-ui's `jobsUi()`, `securityUi()` and `docsUi()` (no optional peer) |
-| `@kingsleyweb/bun-auth/sql` | `bunSqlAdapter`, better-auth's database adapter on bun-sql (an optional peer this entry needs); the types `BunSqlAdapter`, `BunSqlAdapterOptions`, `AuthSchemaChange` |
-| `@kingsleyweb/bun-auth/client` | `createAuthClient`, a typed client for the app's better-auth routes on bun-client (an optional peer this entry needs); the types `AuthClientOptions`, `AuthRoutes`. Browser-safe |
-| `@kingsleyweb/bun-auth/security` | `authOperator`, `sessionStepUp`, `sessionFactors`, `stepUpHandler`, `authSessions`, `authSignInProfiles`, `authRateLimitStorage`, `DEFAULT_SIGN_IN_PROFILES`, `DEFAULT_RATE_LIMIT_NAMESPACE`; their option and result types. Loads without bun-security and bun-cache: `authSignInProfiles` needs bun-security, `authRateLimitStorage` bun-cache, each required when called |
+| `@bunnery/auth` | `mountAuth`, `authHandler`, `sessionMiddleware`, `requireSession`, `getAuthSession`, `DEFAULT_CLIENT_IP_HEADER`; the types `AuthInstance`, `AuthSession`, `AuthRequest`, `BunAuthOptions`, `RequireSessionOptions` |
+| `@bunnery/auth/serve` | `withAuth` for a plain `Bun.serve`; the type `ServeServer` |
+| `@bunnery/auth/password` | `bunPassword`, better-auth's password hashing on `Bun.password`, and `isBunPasswordHash`; the types `BunPasswordOptions`, `BunPasswordAlgorithm`, `BunPasswordHooks`, `LegacyHashEvent` |
+| `@bunnery/auth/authorize` | `authorizeJobsApi`, `authorizeUi`, `authorizeSecurityApi`, `roleRules`, and their types (`AuthRule`, …): every helper below, so its types name both bun-jobs and bun-security |
+| `@bunnery/auth/authorize/jobs` | `authorizeJobsApi` for bun-jobs' `createJobsApi` (bun-jobs' types) |
+| `@bunnery/auth/authorize/security` | `authorizeSecurityApi` for bun-security's `createSecurityApi` (bun-security's types) |
+| `@bunnery/auth/authorize/ui` | `authorizeUi` for bun-ui's `jobsUi()`, `securityUi()` and `docsUi()` (no optional peer) |
+| `@bunnery/auth/sql` | `bunSqlAdapter`, better-auth's database adapter on bun-sql (an optional peer this entry needs); the types `BunSqlAdapter`, `BunSqlAdapterOptions`, `AuthSchemaChange` |
+| `@bunnery/auth/client` | `createAuthClient`, a typed client for the app's better-auth routes on bun-client (an optional peer this entry needs); the types `AuthClientOptions`, `AuthRoutes`. Browser-safe |
+| `@bunnery/auth/security` | `authOperator`, `sessionStepUp`, `sessionFactors`, `stepUpHandler`, `authSessions`, `authSignInProfiles`, `authRateLimitStorage`, `DEFAULT_SIGN_IN_PROFILES`, `DEFAULT_RATE_LIMIT_NAMESPACE`; their option and result types. Loads without bun-security and bun-cache: `authSignInProfiles` needs bun-security, `authRateLimitStorage` bun-cache, each required when called |
 
-Each is also under `./lib/` (`@kingsleyweb/bun-auth/lib/serve`).
+Each is also under `./lib/` (`@bunnery/auth/lib/serve`).
 
 ## Quick start
 
 ```ts
 import { betterAuth } from "better-auth";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import type { AuthRequest } from "@kingsleyweb/bun-auth";
-import { DEFAULT_CLIENT_IP_HEADER, mountAuth, requireSession } from "@kingsleyweb/bun-auth";
+import { BunHttpAdapter } from "@bunnery/common";
+import type { AuthRequest } from "@bunnery/auth";
+import { DEFAULT_CLIENT_IP_HEADER, mountAuth, requireSession } from "@bunnery/auth";
 
 export const auth = betterAuth({
   database, // the app's own
@@ -204,7 +204,7 @@ as `AuthRequest<typeof auth>`.
 ## A plain Bun.serve
 
 ```ts
-import { withAuth } from "@kingsleyweb/bun-auth/serve";
+import { withAuth } from "@bunnery/auth/serve";
 
 Bun.serve({
   port: 3000,
@@ -227,14 +227,14 @@ Bun's own `SQL` client, with no driver to install.
 
 ```ts
 import { betterAuth } from "better-auth";
-import { bunSqlAdapter } from "@kingsleyweb/bun-auth/sql";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
 
 const database = bunSqlAdapter({ url: process.env.DATABASE_URL, syncSchema: true });
 export const auth = betterAuth({ database, emailAndPassword: { enabled: true } });
 ```
 
 ```bash
-bun add @kingsleyweb/bun-sql
+bun add @bunnery/sql
 ```
 
 | `BunSqlAdapterOptions` | Default | What |
@@ -280,7 +280,7 @@ by default) instead of better-auth's own scrypt. It is opt-in: better-auth's
 default stays better-auth's choice.
 
 ```ts
-import { bunPassword } from "@kingsleyweb/bun-auth/password";
+import { bunPassword } from "@bunnery/auth/password";
 
 export const auth = betterAuth({
   emailAndPassword: {
@@ -322,7 +322,7 @@ and organisation memberships (the organization plugin's `member` rows, in any
 organisation, not only the active one).
 
 ```ts
-import { authorizeJobsApi, authorizeSecurityApi, authorizeUi, roleRules } from "@kingsleyweb/bun-auth/authorize";
+import { authorizeJobsApi, authorizeSecurityApi, authorizeUi, roleRules } from "@bunnery/auth/authorize";
 
 const rules = [
   ...roleRules({ admin: ["*"], support: ["queues.list", "queues.read", "jobs.read"] }),
@@ -394,7 +394,7 @@ bun-client generate --module auth-openapi.ts --out src/auth.gen.ts --check
 **3. The client**, in the browser:
 
 ```ts
-import { createAuthClient } from "@kingsleyweb/bun-auth/client";
+import { createAuthClient } from "@bunnery/auth/client";
 import { manifest, type Routes } from "./auth.gen";
 
 const authClient = createAuthClient<Routes>({ baseUrl: "/api/auth", manifest });
@@ -442,7 +442,7 @@ adds about 400 bytes to bun-client's `createClient`.
 
 ## bun-security and bun-cache
 
-`@kingsleyweb/bun-auth/security` puts better-auth beside
+`@bunnery/auth/security` puts better-auth beside
 [bun-security](../security/README.md) and
 [bun-cache](../cache/README.md). Nothing in it imports either at load:
 `authSignInProfiles` requires bun-security and `authRateLimitStorage`
@@ -480,8 +480,8 @@ permission), admin X impersonating admin Y and then a user leaves
 X. bun-auth warns about that at mount (`impersonation-chain`, below).
 
 ```ts
-import { authOperator, sessionStepUp } from "@kingsleyweb/bun-auth/security";
-import { createSecurityApi } from "@kingsleyweb/bun-security/control";
+import { authOperator, sessionStepUp } from "@bunnery/auth/security";
+import { createSecurityApi } from "@bunnery/security/control";
 
 const api = createSecurityApi({
   store,
@@ -506,7 +506,7 @@ them:
 ```ts
 import { betterAuth } from "better-auth";
 import { twoFactor } from "better-auth/plugins";
-import { sessionFactors, sessionStepUp } from "@kingsleyweb/bun-auth/security";
+import { sessionFactors, sessionStepUp } from "@bunnery/auth/security";
 
 const auth = betterAuth({ /* … */ plugins: [twoFactor(), sessionFactors()] });
 
@@ -558,9 +558,9 @@ per request; it has no default. bun-ui's security UI serves such a page
 routes `stepUpHandler(auth)` mounts:
 
 ```ts
-import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
-import { sessionStepUp, stepUpHandler } from "@kingsleyweb/bun-auth/security";
-import { securityStepUpUrl, securityUi } from "@kingsleyweb/bun-ui/security";
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { sessionStepUp, stepUpHandler } from "@bunnery/auth/security";
+import { securityStepUpUrl, securityUi } from "@bunnery/ui/security";
 
 // mountAuth's clientIpHeader (here its default), so better-auth's limiter counts each client apart
 const stepUp = stepUpHandler(auth, { clientIpHeader: DEFAULT_CLIENT_IP_HEADER }); // basePath "/api/auth-step-up"
@@ -660,7 +660,7 @@ host ends the session and checks the unlock: `authSessions(auth)` is
 `verify`; its type is `AuthSessions`).
 
 ```ts
-import { authOperator, authSessions } from "@kingsleyweb/bun-auth/security";
+import { authOperator, authSessions } from "@bunnery/auth/security";
 
 const api = createSecurityApi({
   // ...
@@ -729,7 +729,7 @@ account alike (`401`), which bun-security counts as a failure with nothing
 more.
 
 ```ts
-import { authSignInProfiles } from "@kingsleyweb/bun-auth/security";
+import { authSignInProfiles } from "@bunnery/auth/security";
 
 const signIn = authSignInProfiles(auth);
 const security = createSecurity<BunRequest>({
@@ -752,8 +752,8 @@ bun-cache `Cache`, so the count holds across every process and instance on
 the cache's backend instead of one process's memory:
 
 ```ts
-import { createCache, redisDriver } from "@kingsleyweb/bun-cache";
-import { authRateLimitStorage } from "@kingsleyweb/bun-auth/security";
+import { createCache, redisDriver } from "@bunnery/cache";
+import { authRateLimitStorage } from "@bunnery/auth/security";
 
 const cache = createCache({ driver: redisDriver({ url: process.env.REDIS_URL }) });
 export const auth = betterAuth({

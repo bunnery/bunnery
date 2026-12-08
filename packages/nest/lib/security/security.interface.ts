@@ -1,18 +1,15 @@
 /**
- * The options of `@kingsleyweb/bun-nest/security`'s `SecurityModule`.
+ * The options of `@bunnery/nest/security`'s `SecurityModule`.
  */
-import type { BunRequest } from "@kingsleyweb/bun-common";
-import type {
-  CreateSecurityOptions,
-  Security,
-} from "@kingsleyweb/bun-security";
+import type { BunRequest } from "@bunnery/common";
+import type { CreateSecurityOptions, Security } from "@bunnery/security";
 import type {
   CsrfGuard,
   CsrfOptions,
   RefusalOptions,
   ScrubMode,
   SecurityHeadersOptions,
-} from "@kingsleyweb/bun-security/http";
+} from "@bunnery/security/http";
 import type {
   InjectionToken,
   ModuleMetadata,

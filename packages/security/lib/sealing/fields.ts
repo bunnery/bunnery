@@ -1,7 +1,7 @@
 /**
  * Field sealing for the durable store: a
  * {@link StoreCodec} that seals the named fields of each body with
- * bun-cache's envelope (`@kingsleyweb/bun-cache/encryption`), so a secret
+ * bun-cache's envelope (`@bunnery/cache/encryption`), so a secret
  * the control plane keeps is ciphertext in the database file, its dumps and
  * its backups, while every other field, and so the store's indexes and
  * filters, stay as they were.
@@ -16,10 +16,7 @@
  * so a rotation puts the new key first, and {@link resealStore} rewrites the
  * documents still sealed under an older one.
  */
-import type {
-  CacheKeyRing,
-  FieldKeyRing,
-} from "@kingsleyweb/bun-cache/encryption";
+import type { CacheKeyRing, FieldKeyRing } from "@bunnery/cache/encryption";
 import type {
   ChangeKind,
   DocKind,
@@ -28,14 +25,14 @@ import type {
   StoreCodecContext,
 } from "../store/types";
 import { Buffer } from "node:buffer";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import {
   CacheDecryptError,
   fieldKeyId,
   fieldKeyRing,
   openField,
   sealField,
-} from "@kingsleyweb/bun-cache/encryption";
+} from "@bunnery/cache/encryption";
 import { DOC_KINDS } from "../store/types";
 
 /** The purpose the store's fields are sealed under (bun-cache's `FieldContext.purpose`). */

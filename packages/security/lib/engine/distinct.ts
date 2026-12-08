@@ -12,7 +12,7 @@
  * `store.distinct-fallback` warning, once, until a minute passes with none.
  * The credential-stuffing signals are its consumers.
  */
-import type { Logger } from "@kingsleyweb/bun-common";
+import type { Logger } from "@bunnery/common";
 import { then } from "./maybe";
 import type { MaybePromise } from "./maybe";
 import type { SharedStateStore } from "./shared";

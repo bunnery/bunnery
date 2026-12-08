@@ -1,7 +1,7 @@
 /**
  * Live invalidation across processes — `cacheLiveBus` from
- * `@kingsleyweb/bun-cache/live` carries bun-common's live invalidations
- * (`@kingsleyweb/bun-common/live`) between processes, so a client watching
+ * `@bunnery/cache/live` carries bun-common's live invalidations
+ * (`@bunnery/common/live`) between processes, so a client watching
  * one process hears a change made through another.
  *
  * ```bash
@@ -35,10 +35,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
-import { connectLiveBus, liveInvalidation } from "@kingsleyweb/bun-common/live";
-import { pgBus, redisBus } from "@kingsleyweb/bun-cache";
-import { cacheLiveBus } from "@kingsleyweb/bun-cache/live";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
+import { connectLiveBus, liveInvalidation } from "@bunnery/common/live";
+import { pgBus, redisBus } from "@bunnery/cache";
+import { cacheLiveBus } from "@bunnery/cache/live";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";
 

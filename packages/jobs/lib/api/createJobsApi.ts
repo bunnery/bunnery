@@ -1,4 +1,4 @@
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@bunnery/common";
 import type {
   AsyncApiDocument,
   JobsApi,
@@ -12,7 +12,7 @@ import type { JobsApiInfo } from "./contract/types";
 import type { AnyRouteDef, RouteServices } from "./routes/define";
 import type { SourceOptions } from "./sources";
 import type { JobsApiWebSocketInternalOptions } from "./ws/attach";
-import { BunRouter, cors } from "@kingsleyweb/bun-common";
+import { BunRouter, cors } from "@bunnery/common";
 import { resolveConfig } from "./config";
 import { createApiErrorHandler, createNotFoundHandler } from "./errors";
 import { analyticsRoutes } from "./routes/analytics";

@@ -5,7 +5,7 @@
  *
  * `reflect-metadata` is imported last, as the other suites do.
  */
-import type { BunQueue, Job } from "@kingsleyweb/bun-jobs";
+import type { BunQueue, Job } from "@bunnery/jobs";
 import type {
   INestApplicationContext,
   LoggerService,
@@ -14,14 +14,14 @@ import type {
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import process from "node:process";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import {
   BunJobs,
   BunQueue as BunQueueClass,
   JobDataValidationError,
   JobsClosedError,
   MemoryDriver,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import {
   Controller,
   Inject,
@@ -243,7 +243,7 @@ describe("forRoot and forRootAsync", () => {
 
     const app = await boot(AppModule);
     expect(getBunJobsOptionsToken()).toBe(
-      Symbol.for("@kingsleyweb/bun-nest/jobs:options"),
+      Symbol.for("@bunnery/nest/jobs:options"),
     );
     expect(app.get(getBunJobsOptionsToken())).toMatchObject({
       namespace: options.namespace,

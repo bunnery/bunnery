@@ -1,7 +1,7 @@
 import type { DriverConfig, JobsDriver, QueueRef } from "../lib/index";
 import { join } from "node:path";
 import process from "node:process";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { afterAll, describe, expect, it } from "bun:test";
 import { BunQueueWorker, createDriver, MemoryDriver } from "../lib/index";
 import { makeJob, makeTmpDir, testNamespace, waitFor } from "./helpers";

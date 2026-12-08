@@ -1,8 +1,8 @@
-import type { BunQueueWorker } from "@kingsleyweb/bun-jobs";
+import type { BunQueueWorker } from "@bunnery/jobs";
 import type { FetchLike } from "../../../../app/jobs/api/client";
 import { join } from "node:path";
-import { BunRouter, noopLogger } from "@kingsleyweb/bun-common";
-import { BunJobs, createJobsApi, MemoryDriver } from "@kingsleyweb/bun-jobs";
+import { BunRouter, noopLogger } from "@bunnery/common";
+import { BunJobs, createJobsApi, MemoryDriver } from "@bunnery/jobs";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { expectAbsent } from "../../../harness/assert";
 

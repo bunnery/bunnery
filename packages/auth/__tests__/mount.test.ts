@@ -6,8 +6,8 @@
  * Each signs up, signs in with JSON and with a form, and reaches a route
  * behind `requireSession` with the cookie.
  */
-import type { BunRequest, BunResponse } from "@kingsleyweb/bun-common";
-import { BunHttpAdapter, createTestLogger } from "@kingsleyweb/bun-common";
+import type { BunRequest, BunResponse } from "@bunnery/common";
+import { BunHttpAdapter, createTestLogger } from "@bunnery/common";
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import type { AuthRequest } from "../lib";
 import { authHandler, getAuthSession, mountAuth, requireSession } from "../lib";

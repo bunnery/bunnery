@@ -1,9 +1,9 @@
-import type { BunRequest } from "@kingsleyweb/bun-common";
-import { mountAuth } from "@kingsleyweb/bun-auth";
-import { authSignInProfiles } from "@kingsleyweb/bun-auth/security";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { installSecurity } from "@kingsleyweb/bun-security/http";
+import type { BunRequest } from "@bunnery/common";
+import { mountAuth } from "@bunnery/auth";
+import { authSignInProfiles } from "@bunnery/auth/security";
+import { BunHttpAdapter } from "@bunnery/common";
+import { createSecurity } from "@bunnery/security";
+import { installSecurity } from "@bunnery/security/http";
 import { auth } from "./auth";
 
 // Marks better-auth's sign-in routes as logins.

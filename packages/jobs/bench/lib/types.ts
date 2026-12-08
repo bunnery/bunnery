@@ -66,7 +66,7 @@ export interface QueueSetupContext {
   onError: (error: unknown) => void;
   /**
    * `--summon`: attach a summon controller, with a summoner that does
-   * nothing, to the queue. Only `@kingsleyweb/bun-jobs` has one, and not on
+   * nothing, to the queue. Only `@bunnery/jobs` has one, and not on
    * the memory backend, which cannot summon; every other contender ignores
    * it. The guard that the add path's listener costs nothing measurable.
    */

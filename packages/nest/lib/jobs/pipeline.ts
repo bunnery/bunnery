@@ -1,6 +1,6 @@
-import type { Job, ProcessorContext } from "@kingsleyweb/bun-jobs";
+import type { Job, ProcessorContext } from "@bunnery/jobs";
 import type { ExternalContextCreator, ParamsFactory } from "@nestjs/core";
-import { UnrecoverableJobError } from "@kingsleyweb/bun-jobs";
+import { UnrecoverableJobError } from "@bunnery/jobs";
 import { ForbiddenException } from "@nestjs/common";
 import { StandardValidationException } from "../validation";
 import { JobParamType } from "./decorators/params";

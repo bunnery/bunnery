@@ -11,7 +11,7 @@
  * (`lib/kit/browser/mountPath.ts`, no import).
  */
 import type { ConfigFail } from "../kit/browser/mountPath";
-import { ConfigError } from "@kingsleyweb/bun-contract";
+import { ConfigError } from "@bunnery/contract";
 import { normalizeMountPath } from "../kit/browser/mountPath";
 
 /** The step-up page's path under the UI's `basePath`. */

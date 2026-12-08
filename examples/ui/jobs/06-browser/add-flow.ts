@@ -55,19 +55,16 @@ import type {
   JobsDriver,
   MetaDto,
   ProblemDto,
-} from "@kingsleyweb/bun-jobs";
-import type {
-  AddFlowBody,
-  PermissionsDto,
-} from "@kingsleyweb/bun-jobs/api/contract";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
+} from "@bunnery/jobs";
+import type { AddFlowBody, PermissionsDto } from "@bunnery/jobs/api/contract";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
 import {
   BunJobs,
   createJobsApi,
   JOBS_API_ACTIONS,
   MemoryDriver,
-} from "@kingsleyweb/bun-jobs";
-import { jobsUi } from "@kingsleyweb/bun-ui/jobs";
+} from "@bunnery/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
 import {
   button,
   chromeOrSkip,

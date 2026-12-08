@@ -12,7 +12,7 @@ To test an API you usually start the server, send it requests, and stop it again
 mkdir tested-api
 cd tested-api
 bun init -y
-bun add @kingsleyweb/bun-common
+bun add @bunnery/common
 ```
 
 ## 2. Build the app in a function
@@ -20,7 +20,7 @@ bun add @kingsleyweb/bun-common
 Create `app.ts`. It is the quick start's server, but it builds the app and returns it instead of calling `listen`:
 
 ```ts title="app.ts" from="examples/docs/common/how-to/test-without-a-server/app.ts"
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 
 // Builds the app, without starting it.
 export function createApp() {

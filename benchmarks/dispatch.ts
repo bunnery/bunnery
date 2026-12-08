@@ -5,7 +5,7 @@
  * Where `bench.ts` compares *frameworks*, this compares the four ways to get a
  * request to a handler on Bun, using one identical route set:
  *
- *   - `bun-router`          BunRouter (`@kingsleyweb/bun-common`), pipeline
+ *   - `bun-router`          BunRouter (`@bunnery/common`), pipeline
  *                           cache on (the default `routeCacheMax: 50000`)
  *   - `bun-router-nocache`  the same router with the matched-pipeline cache
  *                           defeated on every request (cold match each time)

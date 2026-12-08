@@ -23,7 +23,7 @@
  *
  * Internal, never exported from `./control`.
  */
-import type { BunRequest, BunResponse } from "@kingsleyweb/bun-common";
+import type { BunRequest, BunResponse } from "@bunnery/common";
 import type {
   SessionActivityKind,
   SessionPolicy,
@@ -33,7 +33,7 @@ import type {
 import type { Operator, ResolvedSecurityApiOptions } from "./options";
 import type { ControlPlane } from "./plane";
 import type { StoredDoc } from "../store/types";
-import { parseDuration, withTimeout } from "@kingsleyweb/bun-common";
+import { parseDuration, withTimeout } from "@bunnery/common";
 import { breakGlassOperators } from "./audit/context";
 import { BREAK_GLASS_SESSIONS } from "./caller";
 import { ApiProblem, conflict } from "./problems";

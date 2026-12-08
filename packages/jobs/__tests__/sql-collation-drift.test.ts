@@ -1,9 +1,9 @@
-import type { LogEvent } from "@kingsleyweb/bun-common";
+import type { LogEvent } from "@bunnery/common";
 import type { SqlColumnRow } from "../lib/drivers/sql/sync";
 import type { SqlDriverOptions } from "../lib/index";
 import { join } from "node:path";
 import process from "node:process";
-import { createTestLogger } from "@kingsleyweb/bun-common";
+import { createTestLogger } from "@bunnery/common";
 import { SQL } from "bun";
 import {
   afterAll,

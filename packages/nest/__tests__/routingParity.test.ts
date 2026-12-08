@@ -7,7 +7,7 @@
  * differential (`routingCompat.nest.test.ts`) checks the same against a real
  * Express application.
  */
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@bunnery/common";
 import { RequestMethod } from "@nestjs/common";
 import { LegacyRouteConverter } from "@nestjs/core/router/legacy-route-converter.js";
 import { afterEach, describe, expect, it, spyOn } from "bun:test";

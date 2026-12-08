@@ -131,11 +131,7 @@
  *   `newsletters`, is started and torn down in that step so the five workers
  *   above keep theirs.
  */
-import type {
-  JobsApiAuthorize,
-  WorkerDto,
-  WorkerInfo,
-} from "@kingsleyweb/bun-jobs";
+import type { JobsApiAuthorize, WorkerDto, WorkerInfo } from "@bunnery/jobs";
 import type { Subprocess } from "bun";
 import type { PagerView } from "./helpers/page";
 import type { RemoteProcess } from "./helpers/remote-process";
@@ -143,7 +139,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
 import {
   BunJobs,
   createJobsApi,
@@ -151,8 +147,8 @@ import {
   registerWorkerRecord,
   removeWorkerRecord,
   runSummoned,
-} from "@kingsleyweb/bun-jobs";
-import { jobsUi } from "@kingsleyweb/bun-ui/jobs";
+} from "@bunnery/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
 import {
   button,
   chromeOrSkip,

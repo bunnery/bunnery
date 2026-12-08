@@ -12,10 +12,10 @@
  * drops exactly the tables it created, by name, never by pattern.
  */
 import type { SQL } from "bun";
-import type { SqlAdapter } from "@kingsleyweb/bun-sql/dialect";
+import type { SqlAdapter } from "@bunnery/sql/dialect";
 import type { AuthSchemaChange } from "../../lib/sql";
 import { describe, test } from "bun:test";
-import { openSqlClient } from "@kingsleyweb/bun-sql/connection";
+import { openSqlClient } from "@bunnery/sql/connection";
 import { quoteIdentifier } from "../../lib/sql/identifiers";
 
 /** One engine a suite may run on. */

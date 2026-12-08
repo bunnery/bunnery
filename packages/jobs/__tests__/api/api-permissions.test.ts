@@ -4,7 +4,7 @@ import type {
   JobsApiConfig,
 } from "../../lib/api/config";
 import type { BunJobs } from "../../lib/index";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
 import { afterAll, afterEach, describe, expect, it } from "bun:test";
 import { createJobsApi } from "../../lib/api/createJobsApi";
 import { JOBS_API_WS_SUBPROTOCOL } from "../../lib/api/ws/protocol";

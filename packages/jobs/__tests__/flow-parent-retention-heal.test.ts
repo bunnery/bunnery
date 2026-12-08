@@ -1,6 +1,6 @@
 import type { DriverConfig, JobsDriver } from "../lib/index";
 import type { Backend } from "./helpers/backends";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { afterAll, afterEach, describe, expect, it } from "bun:test";
 import {
   BunQueue,

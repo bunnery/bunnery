@@ -1,4 +1,4 @@
-import type { LogLevel, SerializedError } from "@kingsleyweb/bun-common";
+import type { LogLevel, SerializedError } from "@bunnery/common";
 import type { JobDefaultKey, JobListSort } from "../api/contract/constants";
 import type { ConnectionOptions } from "../shared/connection";
 import type { RunLogStream } from "../shared/constants";
@@ -1573,7 +1573,7 @@ export interface WorkerInfo {
    * listed.
    */
   expiresAt: number;
-  /** The `@kingsleyweb/bun-jobs` version the worker runs. */
+  /** The `@bunnery/jobs` version the worker runs. */
   version?: string;
   /**
    * Jobs this incarnation has completed since it started, as of its last

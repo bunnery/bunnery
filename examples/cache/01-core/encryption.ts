@@ -36,9 +36,9 @@ import type {
   CacheDriver,
   CacheEncryptOptions,
   CacheKey,
-} from "@kingsleyweb/bun-cache";
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
-import { fakeClock } from "@kingsleyweb/bun-cache/testing";
+} from "@bunnery/cache";
+import { createCache, memoryDriver } from "@bunnery/cache";
+import { fakeClock } from "@bunnery/cache/testing";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 
@@ -772,7 +772,7 @@ checkEqual(
 checkEqual("no events on the writer", customEvents, []);
 
 // A cipher is only as good as its use of the AAD. `runCacheCipherConformance`
-// from `@kingsleyweb/bun-cache/testing` is the check: put
+// from `@bunnery/cache/testing` is the check: put
 // `runCacheCipherConformance("ctr-hmac", ctrCipher)` in a bun:test file. It
 // round-trips 0 B to 1 MiB, looks for plaintext in the output, and fails a
 // cipher that ignores a changed byte, `aad`, namespace or key. It is a

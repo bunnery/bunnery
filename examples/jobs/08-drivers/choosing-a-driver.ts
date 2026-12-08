@@ -20,10 +20,10 @@
  *
  * Application code never changes with the backend: only the config does.
  */
-import type { DriverConfig } from "@kingsleyweb/bun-jobs";
+import type { DriverConfig } from "@bunnery/jobs";
 import { join } from "node:path";
 import process from "node:process";
-import { BunQueue, BunQueueWorker, createDriver } from "@kingsleyweb/bun-jobs";
+import { BunQueue, BunQueueWorker, createDriver } from "@bunnery/jobs";
 import { EXAMPLE_PREFIX, tempDir, URL_VARIABLES } from "../shared/backend";
 import { show, step, title, waitFor } from "../shared/console";
 

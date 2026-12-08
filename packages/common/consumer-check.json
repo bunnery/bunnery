@@ -1,8 +1,8 @@
 {
-  "$comment": "Import spellings a consumer of @kingsleyweb/bun-common writes, checked against the packed tarball by `bun scripts/consumer-check.ts packages/common` from the repo root. Every spelling here worked at some point; removing one hides a regression.",
+  "$comment": "Import spellings a consumer of @bunnery/common writes, checked against the packed tarball by `bun scripts/consumer-check.ts packages/common` from the repo root. Every spelling here worked at some point; removing one hides a regression.",
   "entries": [
     {
-      "spelling": "@kingsleyweb/bun-common",
+      "spelling": "@bunnery/common",
       "values": [
         "BunRouter",
         "BunRequest",
@@ -199,7 +199,7 @@
     },
     {
       "$comment": "AD (b) + AD (a) + AD (c) + AD (e): the Standard Schema → JSON Schema converter, the OpenAPI generator, the AsyncAPI generator, and docsRouter with the viewer. No peers — the converters are structural, so this entry must load with none installed (plan §8.2/§8.3).",
-      "spelling": "@kingsleyweb/bun-common/lib/docs",
+      "spelling": "@bunnery/common/lib/docs",
       "values": [
         "toJsonSchema",
         "liftComponents",
@@ -280,7 +280,7 @@
     },
     {
       "$comment": "AD (c) + AD (e): the browser-safe document types (plan risk 10) — a viewer bundles the types, never the generator. Type-only, so no runtime probe.",
-      "spelling": "@kingsleyweb/bun-common/lib/docs/types",
+      "spelling": "@bunnery/common/lib/docs/types",
       "types": [
         "OpenApiDocument",
         "OpenApi31Document",
@@ -292,71 +292,71 @@
       "snippet": "const _document: t.OpenApiDocument = { openapi: \"3.1.2\", info: { title: \"t\", version: \"1\" }, paths: {} };\nconst _schema: t.JsonSchemaLike = { type: \"object\" };\nexport type _openapiVersion = Equal<t.OpenApiDocument[\"openapi\"], \"3.1.2\">;\nexport type _jsonSchemaNotAny = Expect<IsAny<t.JsonSchemaLike>>;\nconst _adoc: t.AsyncApiDocument = { asyncapi: \"3.0.0\", info: { title: \"t\", version: \"1\" } };\nexport type _asyncapiVersion = Equal<t.AsyncApiDocument[\"asyncapi\"], \"3.0.0\">;\nconst _any31: t.OpenApi31Document = { openapi: \"3.1.0\", info: { title: \"t\", version: \"1\" }, paths: {} };\nconst _generated: t.OpenApi31Document = _document;\nexport type _any31Version = Equal<t.OpenApi31Document[\"openapi\"], `3.1.${number}`>;"
     },
     {
-      "spelling": "@kingsleyweb/bun-common/lib/cors",
+      "spelling": "@bunnery/common/lib/cors",
       "values": ["cors"],
       "types": ["CorsStaticOrigin", "CorsOptions"]
     },
     {
-      "spelling": "@kingsleyweb/bun-common/lib/logging",
+      "spelling": "@bunnery/common/lib/logging",
       "values": ["createLogger", "resolveLogger"],
       "types": ["LogEvent", "Logger"]
     },
     {
-      "spelling": "@kingsleyweb/bun-common/lib/utils/native",
+      "spelling": "@bunnery/common/lib/utils/native",
       "values": ["serializeError", "deserializeError", "sleep"],
       "types": ["SerializedError"]
     },
     {
-      "spelling": "@kingsleyweb/bun-common/lib/utils/native.ts",
+      "spelling": "@bunnery/common/lib/utils/native.ts",
       "values": ["serializeError"],
       "types": ["SerializedError"]
     },
     {
-      "spelling": "@kingsleyweb/bun-common/lib/utils/native.js",
+      "spelling": "@bunnery/common/lib/utils/native.js",
       "values": ["serializeError"],
       "types": ["SerializedError"]
     },
     {
-      "spelling": "@kingsleyweb/bun-common/lib/multipart",
+      "spelling": "@bunnery/common/lib/multipart",
       "values": ["transformUploadOptions", "getBusBoyConfig"],
       "types": ["StorageFile", "UploadOptions"]
     },
     {
-      "spelling": "@kingsleyweb/bun-common/lib/multipart/index",
+      "spelling": "@bunnery/common/lib/multipart/index",
       "values": ["transformUploadOptions"],
       "types": ["StorageFile"]
     },
     {
-      "spelling": "@kingsleyweb/bun-common/lib/multipart/handlers",
+      "spelling": "@bunnery/common/lib/multipart/handlers",
       "values": ["handleMultipartSingleFile", "handleNoFiles"]
     },
     {
-      "spelling": "@kingsleyweb/bun-common/lib/multipart/storage/disk-storage",
+      "spelling": "@bunnery/common/lib/multipart/storage/disk-storage",
       "values": ["DiskStorage"]
     },
     {
-      "spelling": "@kingsleyweb/bun-common/lib/BunRouter",
+      "spelling": "@bunnery/common/lib/BunRouter",
       "values": ["BunRouter"]
     },
     {
-      "spelling": "@kingsleyweb/bun-common/lib/responseChecker",
+      "spelling": "@bunnery/common/lib/responseChecker",
       "values": ["createResponseChecker"],
       "types": ["ResponseChecker", "ResponseCheckView"]
     },
     {
-      "spelling": "@kingsleyweb/bun-common/lib/index",
+      "spelling": "@bunnery/common/lib/index",
       "values": ["BunRouter", "createLogger"]
     },
     {
-      "spelling": "@kingsleyweb/bun-common/lib/index.ts",
+      "spelling": "@bunnery/common/lib/index.ts",
       "values": ["BunRouter"]
     },
     {
-      "spelling": "@kingsleyweb/bun-common/lib/types/general",
+      "spelling": "@bunnery/common/lib/types/general",
       "types": ["RouterHandler", "MultiPartOptions"]
     },
     {
-      "spelling": "@kingsleyweb/bun-common/contract",
+      "spelling": "@bunnery/common/contract",
       "values": [
         "defineTransport",
         "createReceiver",
@@ -390,14 +390,14 @@
       "snippet": "const transport = m.defineTransport({ name: \"t\", inbound: { parts: [\"data\"] } });\nconst c = transport.contract({ inbound: {} });\nconst g = m.createReceiver(c, \"inbound\");\nexport type _guardNotAny = Expect<IsAny<ReturnType<typeof g>>>;\nexport type _entryNotAny = Expect<IsAny<t.ContractEntry[\"encoding\"]>>;\nexport type _receivedNotAny = Expect<IsAny<t.Received<typeof c, \"inbound\">>>;\nexport type _sentNotAny = Expect<IsAny<t.Sent<typeof c, \"inbound\">>>;\nexport type _outcomeNotAny = Expect<IsAny<t.StandardOutcome<number>>>;"
     },
     {
-      "spelling": "@kingsleyweb/bun-common/lib/contract",
+      "spelling": "@bunnery/common/lib/contract",
       "values": ["defineTransport", "validateStandard"],
       "types": ["ValidationIssue"],
       "browser": true
     },
     {
       "$comment": "bun-native-routes PR-sse2: the SSE writer, sseResponse, the wire format and the parser, browser-safe (plan §16.7). PR-sse2b: the broadcast channel (plan §16.14).",
-      "spelling": "@kingsleyweb/bun-common/sse",
+      "spelling": "@bunnery/common/sse",
       "values": [
         "sse",
         "sseVariants",
@@ -441,14 +441,14 @@
       "snippet": "declare const Tick: t.SseWriterOptions[\"contract\"];\nconst w = new m.SseWriter({ heartbeatMs: 0, ids: \"auto\", retry: 1000 });\nexport type _sendNotAny = Expect<IsAny<Parameters<typeof w.send>[0]>>;\nconst _sent: Promise<boolean> = w.send({ event: \"tick\", data: { n: 1 }, id: 1 });\nconst _text: string = m.formatSseEvent({ data: \"x\" });\nconst _bytes: Uint8Array = m.encodeSseEvent({ comment: \"\" });\nconst _res: Response = m.sseResponse([{ data: 1 }], { heartbeatMs: 0 });\nexport type _replayNotAny = Expect<IsAny<t.SseReplay<undefined>>>;\nexport type _itemNotAny = Expect<IsAny<t.SseItem>>;\nexport type _lastId = Equal<typeof w.lastEventId, string | undefined>;\nconst _Ev = m.sse({ tick: null }, { data: \"text\" });\nconst _typed = new m.SseWriter({ contract: _Ev, heartbeatMs: 0 });\nvoid _typed.send({ event: \"tick\" });\n// @ts-expect-error an undeclared event on a typed writer\nvoid _typed.send({ event: \"other\" });\nexport type _format = Equal<typeof _Ev.data, \"text\">;\ndeclare const Num: t.SseVariantSpec[\"data\"];\nconst _Vs = m.sse({ tick: m.sseVariants({ a: { data: Num }, b: { data: Num, when: () => true, description: \"b\" } }) });\nconst _vw = new m.SseWriter({ contract: _Vs, heartbeatMs: 0 });\nvoid _vw.send({ event: \"tick\", variant: \"a\", data: 1 });\nvoid _vw.send({ event: \"tick\", data: 1 });\n// @ts-expect-error a variant the event does not declare\nvoid _vw.send({ event: \"tick\", variant: \"z\", data: 1 });\nexport type _variantKind = Equal<typeof _Vs.events.tick.kind, \"variants\">;\nconst _ch = m.createSseChannel({ replay: 10, heartbeatMs: 0, initial: (ctx) => [{ event: \"snapshot\", data: ctx.replay }] });\nconst _reached: number = _ch.send({ data: 1 }, { topic: \"a\" });\nconst _sub: t.SseSubscription = _ch.listen(() => {}, { topics: [\"a\"], lastEventId: \"x\" });\nconst _replayOutcome: Equal<t.SseReplayOutcome, \"none\" | \"hit\" | \"current\" | \"miss\"> = true;\nexport type _ctxNotAny = Expect<IsAny<t.SseInitialContext[\"topics\"]>>;\nconst _native: Response = _ch.response(new Request(\"http://x/\"));\nconst _bus: t.SseChannelTransport = { publish: (_e: t.SseTransportEnvelope) => {}, subscribe: () => () => {} };\nexport type _optsNotAny = Expect<IsAny<t.SseChannelOptions[\"transport\"]>>;\n// @ts-expect-error send() takes one message, not express-sse's positional arguments\n_ch.send(\"data\", \"event\");\nconst _typedCh = m.createSseChannel({ contract: m.sse({ tick: null }), heartbeatMs: 0 });\n_typedCh.send({ event: \"tick\" });\n// @ts-expect-error an event the channel's contract does not declare\n_typedCh.send({ event: \"other\" });\nexport type _chContractNotAny = Expect<IsAny<typeof _typedCh.contract>>;"
     },
     {
-      "spelling": "@kingsleyweb/bun-common/lib/sse",
+      "spelling": "@bunnery/common/lib/sse",
       "values": ["SseWriter", "formatSseEvent"],
       "types": ["SseMessage"],
       "browser": true
     },
     {
       "$comment": "The signed envelope (PR-P4), moved from bun-jobs' remote protocol: browser-safe, re-exported by bun-jobs' ./remote unchanged.",
-      "spelling": "@kingsleyweb/bun-common/envelope",
+      "spelling": "@bunnery/common/envelope",
       "values": [
         "signEnvelope",
         "verifyEnvelope",
@@ -479,14 +479,14 @@
       "snippet": "const header: Promise<string> = m.signEnvelope(\"{}\", { direction: \"request\", secret: [\"new\", \"old\"], now: 0 });\nconst result = m.verifyEnvelope(null, \"t=1,v1=00\", { direction: \"request\", secret: \"k\", id: \"hs:1\", nonces: m.createRemoteNonceCache({ max: 100 }), windowMs: 60_000 });\nexport type _resultNotAny = Expect<IsAny<Awaited<typeof result>>>;\nexport type _ok = Equal<Extract<Awaited<typeof result>, { ok: false }>[\"status\"], 401>;\nconst codec: t.EnvelopeCodec = m.envelopeCodec({ configError: (message) => new Error(message), headers: { signature: \"s\", id: \"i\" } });\nconst _with: Promise<string> = m.signEnvelopeWith(m.subtleHmacSha256, new Uint8Array(1), { direction: \"response\", secret: \"k\" });\nexport const _window: number = m.REMOTE_SIGNATURE_WINDOW_MS;\nexport const _pattern: RegExp = m.REMOTE_ID_PATTERN;\nexport const _codec = codec;\nexport const _header = header;"
     },
     {
-      "spelling": "@kingsleyweb/bun-common/lib/envelope",
+      "spelling": "@bunnery/common/lib/envelope",
       "values": ["signEnvelope", "verifyEnvelope"],
       "types": ["RemoteSecret"],
       "browser": true
     },
     {
       "$comment": "typed-client PR-R1 (webrtc.md §3): WebRTC signalling, the contract and its relay. The relay is server code, so the entry is not browser-safe; the contract alone is, at lib/webrtc/signalling (below).",
-      "spelling": "@kingsleyweb/bun-common/webrtc",
+      "spelling": "@bunnery/common/webrtc",
       "values": ["signallingContract", "signallingRelay"],
       "types": [
         "SignallingMessages",
@@ -499,7 +499,7 @@
     },
     {
       "$comment": "typed-client PR-R1: the signalling contract alone, browser-safe (a shared module a browser imports).",
-      "spelling": "@kingsleyweb/bun-common/lib/webrtc/signalling",
+      "spelling": "@bunnery/common/lib/webrtc/signalling",
       "values": ["signallingContract"],
       "types": ["SignallingMessages", "SignallingOptions", "SignallingSpec"],
       "browser": true,
@@ -507,7 +507,7 @@
     },
     {
       "$comment": "Typed-client PR-W4: live invalidation, the server half with its contract. The contract alone is a browser entry (the next spelling).",
-      "spelling": "@kingsleyweb/bun-common/live",
+      "spelling": "@bunnery/common/live",
       "values": [
         "liveContract",
         "liveInvalidation",
@@ -523,28 +523,28 @@
         "AuthorizeTag",
         "LiveHello"
       ],
-      "snippet": "declare const app: import(\"@kingsleyweb/bun-common\").BunRouter;\nconst _router: import(\"@kingsleyweb/bun-common\").BunRouter = m.liveInvalidation(app, { authorize: (_req, _res, next) => next() });\nexport type _authorizeNotAny = Expect<IsAny<t.LiveInvalidationOptions[\"authorize\"]>>;\nexport type _sourceNotAny = Expect<IsAny<NonNullable<t.LiveInvalidationOptions[\"source\"]>>>;\nexport type _path = Equal<typeof m.liveContract.spec.path, \"/__live\">;\nexport type _publish = Equal<Parameters<typeof m.publishTags>[0], readonly string[]>;\nexport type _busNotAny = Expect<IsAny<NonNullable<t.LiveInvalidationOptions[\"bus\"]>>>;\nexport type _connect = Equal<ReturnType<typeof m.connectLiveBus>, t.LiveBusConnection>;\nexport const _message: t.LiveBusMessage = { origin: \"p\", n: 1, tags: [\"user:1\"] };\nexport type _authorizeTagNotAny = Expect<IsAny<NonNullable<t.LiveInvalidationOptions[\"authorizeTag\"]>>>;\nexport type _authorizeTag = Equal<ReturnType<t.AuthorizeTag>, boolean | Promise<boolean>>;\nexport type _denied = Equal<t.LiveHello[\"denied\"], string[] | undefined>;"
+      "snippet": "declare const app: import(\"@bunnery/common\").BunRouter;\nconst _router: import(\"@bunnery/common\").BunRouter = m.liveInvalidation(app, { authorize: (_req, _res, next) => next() });\nexport type _authorizeNotAny = Expect<IsAny<t.LiveInvalidationOptions[\"authorize\"]>>;\nexport type _sourceNotAny = Expect<IsAny<NonNullable<t.LiveInvalidationOptions[\"source\"]>>>;\nexport type _path = Equal<typeof m.liveContract.spec.path, \"/__live\">;\nexport type _publish = Equal<Parameters<typeof m.publishTags>[0], readonly string[]>;\nexport type _busNotAny = Expect<IsAny<NonNullable<t.LiveInvalidationOptions[\"bus\"]>>>;\nexport type _connect = Equal<ReturnType<typeof m.connectLiveBus>, t.LiveBusConnection>;\nexport const _message: t.LiveBusMessage = { origin: \"p\", n: 1, tags: [\"user:1\"] };\nexport type _authorizeTagNotAny = Expect<IsAny<NonNullable<t.LiveInvalidationOptions[\"authorizeTag\"]>>>;\nexport type _authorizeTag = Equal<ReturnType<t.AuthorizeTag>, boolean | Promise<boolean>>;\nexport type _denied = Equal<t.LiveHello[\"denied\"], string[] | undefined>;"
     },
     {
       "$comment": "The live channel's contract alone, for a browser bundle (typed-client PR-W4).",
-      "spelling": "@kingsleyweb/bun-common/lib/live/contract",
+      "spelling": "@bunnery/common/lib/live/contract",
       "values": ["liveContract"],
       "browser": true,
       "snippet": "export type _replies = Equal<typeof m.liveContract.spec.replies, { readonly subscribe: \"hello\"; readonly resume: \"hello\" }>;"
     },
     {
-      "$comment": "A deep path into the contract core, which moved to @kingsleyweb/bun-contract (typed-client PR-K): the module stays as a re-export, so the spelling keeps working.",
-      "spelling": "@kingsleyweb/bun-common/lib/contract/guard",
+      "$comment": "A deep path into the contract core, which moved to @bunnery/contract (typed-client PR-K): the module stays as a re-export, so the spelling keeps working.",
+      "spelling": "@bunnery/common/lib/contract/guard",
       "values": ["createReceiver", "createSender", "ContractError"],
       "browser": true
     },
     {
-      "spelling": "@kingsleyweb/bun-common/lib/types/standardSchema",
+      "spelling": "@bunnery/common/lib/types/standardSchema",
       "types": ["StandardSchemaV1", "StandardTypedV1", "StandardJSONSchemaV1"],
       "browser": true
     },
     {
-      "spelling": "@kingsleyweb/bun-common/lib/docs/selfHosted",
+      "spelling": "@bunnery/common/lib/docs/selfHosted",
       "values": ["registerSelfHostedViewer", "SELF_HOSTED_PACKAGE"],
       "types": [
         "SelfHostedViewerOptions",
@@ -553,7 +553,7 @@
         "SelfHostedColorToken",
         "SelfHostedLayout"
       ],
-      "peers": ["@kingsleyweb/bun-ui"]
+      "peers": ["@bunnery/ui"]
     }
   ],
   "workspaceDependencies": ["packages/contract", "packages/ui"]

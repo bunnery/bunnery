@@ -7,13 +7,13 @@
  * `requireWorkers` is not down for it; that it is down with demand and no worker, since this
  * driver keeps records; a backlog; and a parked worker.
  */
-import type { BunJobs, DriverConfig } from "@kingsleyweb/bun-jobs";
+import type { BunJobs, DriverConfig } from "@bunnery/jobs";
 import type { INestApplicationContext } from "@nestjs/common";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
-import { createDriver } from "@kingsleyweb/bun-jobs";
+import { createDriver } from "@bunnery/jobs";
 import { Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { afterAll, afterEach, describe, expect, it } from "bun:test";

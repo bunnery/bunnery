@@ -1,5 +1,5 @@
 /**
- * The browser-safe subpath `@kingsleyweb/bun-common/sse` (bun-native-routes
+ * The browser-safe subpath `@bunnery/common/sse` (bun-native-routes
  * plan §16.7): bundled with `Bun.build({ target: "browser" })`, unminified
  * so identifiers survive, its bundle and module graph hold no server code.
  * The negative control is `__tests__/contract/browserSafety.test.ts`'s (the
@@ -13,7 +13,7 @@ const LIB = resolve(import.meta.dir, "../../lib");
 
 /** bun-contract's `lib/`, which the writer's contract checks come from. */
 const CONTRACT_LIB = dirname(
-  Bun.resolveSync("@kingsleyweb/bun-contract", import.meta.dir),
+  Bun.resolveSync("@bunnery/contract", import.meta.dir),
 );
 
 /** Text only server code contains. */

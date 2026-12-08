@@ -17,8 +17,8 @@ import type {
   BunRequest,
   RouterHandler,
   StandardSchemaV1,
-} from "@kingsleyweb/bun-common";
-import { BunRouter, validate } from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
+import { BunRouter, validate } from "@bunnery/common";
 import { createCache, memoryDriver } from "../lib/index";
 import type {
   CacheResponseMiddleware,

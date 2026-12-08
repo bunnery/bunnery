@@ -1,5 +1,5 @@
 /**
- * `cacheThrottleStore` (`@kingsleyweb/bun-cache/throttle`) on the memory
+ * `cacheThrottleStore` (`@bunnery/cache/throttle`) on the memory
  * driver: bun-common's `throttle()` counting through a bun-cache `Cache`,
  * driven with `router.fetch()` on one fake clock shared by the throttle and
  * the cache, aligned to a window boundary at {@link T0} so window edges are
@@ -11,13 +11,13 @@ import type {
   RouterErrorMiddlewareHandler,
   RouterHandler,
   ThrottleOptions,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import {
   BunRouter,
   ConfigError,
   createTestLogger,
   ThrottleStoreError,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import type { Cache, CacheDriver } from "../../lib/index";
 import {
   cloudflareKvDriver,

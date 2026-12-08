@@ -44,7 +44,7 @@ import type {
   StorageFile,
   UploadFilterHandler,
   UploadOptions,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import {
   BunHttpAdapter,
   BunRouter,
@@ -55,7 +55,7 @@ import {
   handleMultipartMultipleFiles,
   transformUploadOptions,
   UploadError,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { show, step, title } from "../shared/console";
 
 title("Upload limits and filters");

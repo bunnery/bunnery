@@ -13,13 +13,13 @@
  *   is quick enough.
  */
 import process from "node:process";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
-import type { LiveBusConnection } from "@kingsleyweb/bun-common/live";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
+import type { LiveBusConnection } from "@bunnery/common/live";
 import {
   connectLiveBus,
   liveInvalidation,
   publishTags,
-} from "@kingsleyweb/bun-common/live";
+} from "@bunnery/common/live";
 import { pgBus, redisBus } from "../../lib/index";
 import { cacheLiveBus } from "../../lib/live/index";
 

@@ -24,7 +24,7 @@
  * throttle store, and distinct counts through `pfAdd`), so the defences hold
  * across processes; a failing store falls back to this process's.
  */
-import type { Logger, ThrottleStore } from "@kingsleyweb/bun-common";
+import type { Logger, ThrottleStore } from "@bunnery/common";
 import type { BanWrite } from "../engine/bans";
 import type { RuleHit } from "../engine/decision";
 import type { DistinctCounts } from "../engine/distinct";

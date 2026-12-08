@@ -17,7 +17,7 @@ You get the first fix with no setting at all, whenever you use `getOrSet` or `wr
 Create `many-callers.ts`. A hundred visitors ask for a report that takes half a second to build:
 
 ```ts title="many-callers.ts" from="examples/docs/cache/stampedes/many-callers.ts"
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
+import { createCache, memoryDriver } from "@bunnery/cache";
 
 const cache = createCache({
   driver: memoryDriver(),
@@ -59,7 +59,7 @@ The first `getOrSet` found nothing and started the work. The other 99 found the 
 With `staleWhileRevalidate`, an expired value is still handed out for a while. The first caller after it expires gets the old value at once, and the cache makes a new one in the background. Create `stale.ts`:
 
 ```ts title="stale.ts" from="examples/docs/cache/stampedes/stale.ts"
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
+import { createCache, memoryDriver } from "@bunnery/cache";
 
 const cache = createCache<Record<string, string>>({
   driver: memoryDriver(),
@@ -111,7 +111,7 @@ Only one background load runs at a time, however many callers arrive. Its new va
 The single load above is per program. If your app runs on ten servers, each one makes the value once, so the work runs up to ten times. Add `lock: true` to `getOrSet` to make it once in total: the first server takes a lock in the shared store, and the others wait for its value.
 
 ```ts title="lock.ts" from="examples/docs/cache/stampedes/lock.ts"
-import { createCache, redisDriver } from "@kingsleyweb/bun-cache";
+import { createCache, redisDriver } from "@bunnery/cache";
 
 const cache = createCache({
   driver: redisDriver({ url: Bun.env.REDIS_URL }),

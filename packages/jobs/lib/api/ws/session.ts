@@ -1,4 +1,4 @@
-import type { BunRequest, WebSocketClient } from "@kingsleyweb/bun-common";
+import type { BunRequest, WebSocketClient } from "@bunnery/common";
 import type { NotifierFollowSource } from "../../notifier";
 import type { DriverEvent, EventKind } from "../../shared/events";
 import type { AuthDecision } from "../auth";

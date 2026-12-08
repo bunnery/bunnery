@@ -18,10 +18,7 @@
  * (`ws.data.ip`), the path, the route, the headers; `identify` adds who is
  * calling, for limits keyed on a user, session, tenant or API key.
  */
-import type {
-  BunWebSocketHandlerType,
-  WebSocketClient,
-} from "@kingsleyweb/bun-common";
+import type { BunWebSocketHandlerType, WebSocketClient } from "@bunnery/common";
 import { canonicalPath } from "../engine/path";
 import { boundedHeaders } from "../engine/facts";
 import type { RequestFacts, SecurityIdentity } from "../engine/facts";

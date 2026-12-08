@@ -1,12 +1,12 @@
 /**
- * The barrel must not reach `@kingsleyweb/bun-jobs` or `@kingsleyweb/bun-cache`.
+ * The barrel must not reach `@bunnery/jobs` or `@bunnery/cache`.
  *
- * Bun executes `@kingsleyweb/bun-nest`'s shipped `.ts` sources, and the
+ * Bun executes `@bunnery/nest`'s shipped `.ts` sources, and the
  * consumer type-checks its `dts/` declarations. If the barrel re-exported the
  * jobs module, every Nest application without bun-jobs would break — at type
  * level and at import time. This test covers import time; the declaration
  * build's verify step (`checkPeerScopes`) and the consumer check cover types. The dependency starts at
- * `@kingsleyweb/bun-nest/jobs` and nowhere else.
+ * `@bunnery/nest/jobs` and nowhere else.
  *
  * Proved by construction rather than by introspection: this Bun has no
  * `Bun.loadedModules`, and a plugin's `onResolve` observes nothing for a
@@ -39,7 +39,7 @@ afterAll(async () => {
 
 /**
  * A copy of this package outside the workspace, with every dependency the
- * barrel needs linked in — except `@kingsleyweb/bun-jobs` and `@kingsleyweb/bun-cache`.
+ * barrel needs linked in — except `@bunnery/jobs` and `@bunnery/cache`.
  */
 async function isolatedCopy(
   /** Links bun-jobs in too, for what a peer past it needs. */
@@ -49,15 +49,12 @@ async function isolatedCopy(
   scratch.push(root);
   const pkg = `${root}/pkg`;
   const modules = `${pkg}/node_modules`;
-  await Bun.$`mkdir -p ${modules}/@kingsleyweb ${modules}/@nestjs ${modules}/@routejs`.quiet();
+  await Bun.$`mkdir -p ${modules}/@bunnery ${modules}/@nestjs ${modules}/@routejs`.quiet();
   await Bun.$`cp -r ${PACKAGE}/lib ${pkg}/lib`.quiet();
   await Bun.$`cp ${PACKAGE}/package.json ${pkg}/package.json`.quiet();
 
   for (const [from, to] of [
-    [
-      `${INSTALLED}/@kingsleyweb/bun-common`,
-      `${modules}/@kingsleyweb/bun-common`,
-    ],
+    [`${INSTALLED}/@bunnery/common`, `${modules}/@bunnery/common`],
     [`${INSTALLED}/@nestjs/common`, `${modules}/@nestjs/common`],
     [`${INSTALLED}/@nestjs/core`, `${modules}/@nestjs/core`],
     [`${INSTALLED}/@nestjs/websockets`, `${modules}/@nestjs/websockets`],
@@ -65,12 +62,7 @@ async function isolatedCopy(
     [`${INSTALLED}/rxjs`, `${modules}/rxjs`],
     [`${INSTALLED}/reflect-metadata`, `${modules}/reflect-metadata`],
     ...(withJobs
-      ? [
-          [
-            `${INSTALLED}/@kingsleyweb/bun-jobs`,
-            `${modules}/@kingsleyweb/bun-jobs`,
-          ],
-        ]
+      ? [[`${INSTALLED}/@bunnery/jobs`, `${modules}/@bunnery/jobs`]]
       : []),
   ] as [string, string][]) {
     await Bun.$`ln -s ${from} ${to}`.quiet().nothrow();
@@ -130,13 +122,13 @@ describe("barrel isolation", () => {
     // the copy was broken in some way that hid the dependency.
     const jobs = await importInIsolation(`${pkg}/lib/jobs/index.ts`);
     expect(jobs.ok).toBe(false);
-    expect(jobs.message).toContain("@kingsleyweb/bun-jobs");
+    expect(jobs.message).toContain("@bunnery/jobs");
 
     // The same for bun-cache: the copy has none, so the cache subpath fails
     // naming it, while its tokens and error — importing nothing — load.
     const cache = await importInIsolation(`${pkg}/lib/cache/index.ts`);
     expect(cache.ok).toBe(false);
-    expect(cache.message).toContain("@kingsleyweb/bun-cache");
+    expect(cache.message).toContain("@bunnery/cache");
     for (const leaf of ["tokens", "errors"]) {
       const loaded = await importInIsolation(`${pkg}/lib/cache/${leaf}.ts`);
       expect({ leaf, ...loaded }).toEqual({ leaf, ok: true, message: "" });

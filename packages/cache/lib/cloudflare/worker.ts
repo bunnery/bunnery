@@ -1,11 +1,11 @@
 /**
- * The bun-cache Worker (`@kingsleyweb/bun-cache/cloudflare-worker`): the
+ * The bun-cache Worker (`@bunnery/cache/cloudflare-worker`): the
  * Cloudflare drivers' production transport. Deploy it with your KV namespace
  * and D1 database bound, and point the driver's `endpoint` at it:
  *
  * ```ts
  * // src/index.ts of a Worker project
- * export { default } from "@kingsleyweb/bun-cache/cloudflare-worker";
+ * export { default } from "@bunnery/cache/cloudflare-worker";
  * ```
  *
  * ```toml
@@ -494,7 +494,7 @@ async function handle(
   return failure(404, 10000, "no such route");
 }
 
-/** The Worker: `export { default } from "@kingsleyweb/bun-cache/cloudflare-worker"`. */
+/** The Worker: `export { default } from "@bunnery/cache/cloudflare-worker"`. */
 const worker = {
   /** Answers one request (see the module header). */
   async fetch(request: Request, env: BunCacheWorkerEnv): Promise<Response> {

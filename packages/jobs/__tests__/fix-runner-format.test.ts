@@ -7,7 +7,7 @@ import type {
 } from "../lib/index";
 import { join } from "node:path";
 import { format } from "node:util";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { BunRunner, MemoryDriver, runnerKey } from "../lib/index";
 import { formatConsoleArgs } from "../lib/runner/consolePatch";

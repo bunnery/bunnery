@@ -1,22 +1,19 @@
 /**
  * Connection plumbing for the SQL drivers. It is bun-sql's
- * (`@kingsleyweb/bun-sql/connection`): the helpers are re-exported, and the ones that can refuse an argument
+ * (`@bunnery/sql/connection`): the helpers are re-exported, and the ones that can refuse an argument
  * are thin wrappers passing bun-cache's error seam (`./sql-seam`), so a
  * malformed connection is still a `TypeError` with the same message, and
  * every signature is the one bun-cache had. `__tests__/drivers/sql-connection.test.ts`
  * still compares them with bun-jobs' own handling: behaviour, not text.
  */
 import type { SQL } from "bun";
-import type {
-  ConnectionInput,
-  UrlDefaults,
-} from "@kingsleyweb/bun-sql/connection";
+import type { ConnectionInput, UrlDefaults } from "@bunnery/sql/connection";
 import {
   openSqlClient as openSharedSqlClient,
   resolveConnectionUrl as resolveSharedConnectionUrl,
   sqlClientOptions as sharedSqlClientOptions,
   takeBooleanParam as takeSharedBooleanParam,
-} from "@kingsleyweb/bun-sql/connection";
+} from "@bunnery/sql/connection";
 import { CACHE_SQL } from "./sql-seam";
 
 export {
@@ -24,12 +21,12 @@ export {
   isTransientLockError,
   toConnectionUrl,
   withLockRetry,
-} from "@kingsleyweb/bun-sql/connection";
+} from "@bunnery/sql/connection";
 export type {
   ConnectionInput,
   SqlConnectionOptions,
   UrlDefaults,
-} from "@kingsleyweb/bun-sql/connection";
+} from "@bunnery/sql/connection";
 
 /** The engines the SQL drivers speak. */
 export type SqlCacheAdapter = "postgres" | "mysql" | "mariadb";

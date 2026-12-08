@@ -1,5 +1,5 @@
 /**
- * What differs between the SQL engines (`@kingsleyweb/bun-sql/dialect`):
+ * What differs between the SQL engines (`@bunnery/sql/dialect`):
  * the types. Moved from bun-jobs' `drivers/sql/dialect.ts` (bun-security
  * plan) without the job queue's claim members, which stay in
  * bun-jobs.

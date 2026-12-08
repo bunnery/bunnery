@@ -21,20 +21,17 @@
  *   `POST /session/end` before the sign-in redirect.
  */
 import { generateKeyPairSync } from "node:crypto";
-import { BunHttpAdapter, ConfigError } from "@kingsleyweb/bun-common";
-import { createSecurityApi } from "@kingsleyweb/bun-security/control";
-import type { SecurityApiOptions } from "@kingsleyweb/bun-security/control";
-import type { SessionStateDto } from "@kingsleyweb/bun-security/control/contract";
-import { memoryStore } from "@kingsleyweb/bun-security/store";
+import { BunHttpAdapter, ConfigError } from "@bunnery/common";
+import { createSecurityApi } from "@bunnery/security/control";
+import type { SecurityApiOptions } from "@bunnery/security/control";
+import type { SessionStateDto } from "@bunnery/security/control/contract";
+import { memoryStore } from "@bunnery/security/store";
 import {
   SECURITY_UI_CONFIG_ELEMENT_ID,
   securityUi,
-} from "@kingsleyweb/bun-ui/security";
-import type { SecurityUiConfig } from "@kingsleyweb/bun-ui/security";
-import {
-  SECURITY_SECTIONS,
-  sectionsFor,
-} from "@kingsleyweb/bun-ui/security/browser";
+} from "@bunnery/ui/security";
+import type { SecurityUiConfig } from "@bunnery/ui/security";
+import { SECURITY_SECTIONS, sectionsFor } from "@bunnery/ui/security/browser";
 import { check, checkEqual, summary } from "../../jobs/shared/check";
 import { show, step, title } from "../../jobs/shared/console";
 

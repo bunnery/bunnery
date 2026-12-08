@@ -40,7 +40,7 @@ import {
   BunHttpAdapter,
   createTestLogger,
   DEFAULT_PARSE_QUERY_OPTS,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 

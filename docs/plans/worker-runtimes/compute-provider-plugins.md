@@ -1,7 +1,7 @@
 # Compute-provider plugins: how a third party adds a platform
 
 Implementation plan for a **plugin system for compute providers** in
-`@kingsleyweb/bun-jobs`. A compute provider is anything that can start or run
+`@bunnery/jobs`. A compute provider is anything that can start or run
 bun-jobs work somewhere else: an ECS task, a Fly Machine, a Cloud Run job, a
 Lambda behind a function URL, a Cloudflare Worker. A third party publishes a
 plugin, a user installs it and passes it in, and bun-jobs uses it exactly as it
@@ -142,7 +142,7 @@ kit and execute kits. On the summon side, the six first-party summoners
 | PR-2a8 to PR-2a12 (`http-stream`, `./remote/serve`, the fakes as helpers, `RemoteRunner`, `PROTOCOL.md`, guides), 2b, 2c–2f | NOT STARTED | No `lib/remote/serve/`, and no `docs/remote/` | See the effort line below |
 | Phase 3: `defineRuntimeAdapter`, `RUNTIME_ADAPTER_API`, `runExecuteConformance`, `runRuntimeAdapterConformance`, `./remote/testing` and its fakes, `./adapters/*`, the template's execute half, Acme Functions and Acme Queue | NOT STARTED | None of these names is in `lib/` | ~22.5 d |
 | Phase 4: the execute stability gate | NOT STARTED | — | ~11 d (phase total) |
-| Execute and transport examples (§15.5), and the execute UI (§14.2) | NOT STARTED | No example imports `@kingsleyweb/bun-jobs/remote` | Examples ~6 d + ~1 d; UI ~2 d |
+| Execute and transport examples (§15.5), and the execute UI (§14.2) | NOT STARTED | No example imports `@bunnery/jobs/remote` | Examples ~6 d + ~1 d; UI ~2 d |
 
 **Remaining effort, by this plan's own estimates (§16).**
 - **Phase 1.5:** ~32.25 d of ~49.25 d is done (1.5a + 1.5b ~19.75 d, 1.5p ~12.5 d). About **17 d** is left: 1.5c ~6.5 d, 1.5d ~4.5 d, 1.5e ~3.5 d, 1.5g ~1.5 d, 1.5s ~1 d.
@@ -487,7 +487,7 @@ parties get it too.
 
 | From | Allowed |
 |---|---|
-| `lib/providers/*.ts` | `../provider/index.ts` (the `./provider` entry), `../provider/auth/index.ts` (`./provider/auth`), `../summon/index.ts` (`./summon`, types only), sibling files under `lib/providers/<name>/` if a provider grows helpers, `@kingsleyweb/bun-common`, `node:*`/`bun:*` built-ins |
+| `lib/providers/*.ts` | `../provider/index.ts` (the `./provider` entry), `../provider/auth/index.ts` (`./provider/auth`), `../summon/index.ts` (`./summon`, types only), sibling files under `lib/providers/<name>/` if a provider grows helpers, `@bunnery/common`, `node:*`/`bun:*` built-ins |
 | `lib/remote/adapters/*.ts` | `../index.ts` (the `./remote` entry) only, plus sibling adapter helpers. No built-ins: they must stay browser-safe |
 
 Imports go to the entry file by relative path, not to the package's own name.
@@ -553,7 +553,7 @@ export interface ProviderIdentity {
   /**
    * The provider's unique name: its npm package name, optionally with a
    * `:variant` when one package ships several providers, e.g.
-   * `"@acme/bun-jobs-provider-acme"` or `"@kingsleyweb/bun-jobs:ecs"`. Used to
+   * `"@acme/bun-jobs-provider-acme"` or `"@bunnery/jobs:ecs"`. Used to
    * tell two providers apart (§9.3); never parsed.
    */
   readonly name: string;
@@ -1364,7 +1364,7 @@ key. §13 says what this does and does not protect.
 **How a user writes it** [D]:
 
 ```ts
-import { lambdaExecute } from "@kingsleyweb/bun-jobs/providers/aws";
+import { lambdaExecute } from "@bunnery/jobs/providers/aws";
 
 const worker = jobs.remoteWorker("reports", {
   provider: lambdaExecute({ region: "eu-west-1", functionName: "reports" }),
@@ -1732,8 +1732,8 @@ types that appear in the public surface. So `./provider` re-exports:
 - `Logger`, `LoggerLike`, `LogLevel` (bun-common);
 - `JobsError`, `ConfigError` (bun-jobs' own).
 
-A plugin then imports types from `@kingsleyweb/bun-jobs/provider` alone and
-never needs `@kingsleyweb/bun-common` in its own `dependencies` [I].
+A plugin then imports types from `@bunnery/jobs/provider` alone and
+never needs `@bunnery/common` in its own `dependencies` [I].
 `./provider/testing` is the exception that must be watched: if it re-used the
 tests' `bun:test` it would import a runtime-only module into the
 declarations, so the kit returns reports and never imports `bun:test` (§12.1).
@@ -1741,18 +1741,18 @@ declarations, so the kit returns reports and never imports `bun:test` (§12.1).
 **`consumer-check.json`** gains [D]:
 
 ```jsonc
-{ "spelling": "@kingsleyweb/bun-jobs/provider",
+{ "spelling": "@bunnery/jobs/provider",
   "values": ["defineComputeProvider", "ProviderError", "COMPUTE_PROVIDER_API"],
   "types": ["ComputeProvider", "ComputeProviderDefinition", "ConfiguredProvider", "SummonFacet",
             "SummonCapabilities", "ExecuteFacet", "TransportCapabilities", "DuplexSession", "ExecuteOpenContext", "ProviderCallContext", "StandardSchemaV1"],
   "snippet": "const p = m.defineComputeProvider({ name: \"x\", version: \"1.0.0\", kind: \"x\", apiVersion: { core: \"0.1\", summon: \"0.1\" }, summon: () => ({ capabilities: { style: \"launch\", dedupe: { kind: \"none\" }, passes: \"env\", bootBudgetMs: 1, shutdown: { signal: \"SIGTERM\", graceMs: 1 }, maxLifetimeMs: null, enforcesLifetime: false }, summon: async () => ({ status: \"started\", handles: [] }) }) });\nexport type _p = Expect<IsAny<typeof p>>;" },
-{ "spelling": "@kingsleyweb/bun-jobs/provider/auth",    "values": ["signAwsRequest", "resolveAwsCredentials", "getGoogleToken", "getAzureToken"] },
-{ "spelling": "@kingsleyweb/bun-jobs/provider/testing", "values": ["runProviderConformance", "runExecuteConformance", "fakePlatform"] },
-{ "spelling": "@kingsleyweb/bun-jobs/remote/testing",   "values": ["conformRemoteExecutor", "runRuntimeAdapterConformance", "lossyUdpProxy", "lossySession"] },
-{ "spelling": "@kingsleyweb/bun-jobs/remote/serve",     "values": ["serveHttp", "serveWebSocket", "serveTcp", "serveUdp", "dialWebSocket", "dialTcp"] },
-{ "spelling": "@kingsleyweb/bun-jobs/providers/ws",     "values": ["wsExecute", "wsListen"] },
-{ "spelling": "@kingsleyweb/bun-jobs/providers/tcp",    "values": ["tcpExecute", "tcpListen"] },
-{ "spelling": "@kingsleyweb/bun-jobs/providers/udp",    "values": ["udpExecute"] }
+{ "spelling": "@bunnery/jobs/provider/auth",    "values": ["signAwsRequest", "resolveAwsCredentials", "getGoogleToken", "getAzureToken"] },
+{ "spelling": "@bunnery/jobs/provider/testing", "values": ["runProviderConformance", "runExecuteConformance", "fakePlatform"] },
+{ "spelling": "@bunnery/jobs/remote/testing",   "values": ["conformRemoteExecutor", "runRuntimeAdapterConformance", "lossyUdpProxy", "lossySession"] },
+{ "spelling": "@bunnery/jobs/remote/serve",     "values": ["serveHttp", "serveWebSocket", "serveTcp", "serveUdp", "dialWebSocket", "dialTcp"] },
+{ "spelling": "@bunnery/jobs/providers/ws",     "values": ["wsExecute", "wsListen"] },
+{ "spelling": "@bunnery/jobs/providers/tcp",    "values": ["tcpExecute", "tcpListen"] },
+{ "spelling": "@bunnery/jobs/providers/udp",    "values": ["udpExecute"] }
 ```
 
 **As built (2026-10-11).** `consumer-check.json` has rows for `./provider`,
@@ -1801,9 +1801,9 @@ of its plugins [W].
   },
   "peerDependencies": {
     // While the facets are 0.x: one bun-jobs minor. After 1.0: the major.
-    "@kingsleyweb/bun-jobs": ">=2.3.0 <2.4.0"
+    "@bunnery/jobs": ">=2.3.0 <2.4.0"
   },
-  "devDependencies": { "@kingsleyweb/bun-jobs": "2.3.x", "typescript": "^6.0.0" },
+  "devDependencies": { "@bunnery/jobs": "2.3.x", "typescript": "^6.0.0" },
   "bun-jobs": { "facets": ["summon", "execute"], "apiVersion": { "core": "0.1", "summon": "0.1", "execute": "0.1" } }
 }
 ```
@@ -1821,7 +1821,7 @@ of its plugins [W].
   because Bun runs it; a plugin's `./runtime` must run on Node, workerd or
   Deno [I]. The template builds with `Bun.build` and `tsc
   --emitDeclarationOnly`.
-- **Its declarations import only `@kingsleyweb/bun-jobs/provider`** (and
+- **Its declarations import only `@bunnery/jobs/provider`** (and
   `/remote` for `./runtime`). The template's own check (§11.3) holds it to
   that.
 
@@ -2338,7 +2338,7 @@ located and tested like code [D].
 
 `packages/jobs/docs/providers/`, **shipped in the npm package** by adding
 `"docs"` to `files` (today `["dts", "lib"]`, `package.json:78-81`) [S/D]. A
-plugin author reading `node_modules/@kingsleyweb/bun-jobs/docs/providers/`
+plugin author reading `node_modules/@bunnery/jobs/docs/providers/`
 then reads the guide that matches the version installed. The package README
 gets a short "Compute providers" section linking to it. `PROTOCOL.md`
 (`worker-runtimes/README.md` §5) moves to `docs/remote/PROTOCOL.md` beside it, for
@@ -2555,7 +2555,7 @@ for the examples session to decide [I].
   `bun-jobs-ui/06-browser/providers.ts` (#257).
 - **Not started:** `custom-execute-provider.ts`, `NN-transports/` and
   `custom-session-transport.ts`. No example imports
-  `@kingsleyweb/bun-jobs/remote`.
+  `@bunnery/jobs/remote`.
 
 ### 15.6 How the docs stay true, in one list
 
@@ -2777,7 +2777,7 @@ decision or a check.
   import only.*
 - **Q-P4** Self-reference: can a Bun workspace package import itself by name
   through its `exports`? If yes, first-party providers could import
-  `@kingsleyweb/bun-jobs/provider` literally, which reads better than a
+  `@bunnery/jobs/provider` literally, which reads better than a
   relative path to the entry (§5). [U] *Settled in practice: the relative
   import is the rule the first-party test enforces, and `localCompute` uses it
   (`lib/providers/local.ts:11`). The [U] was never checked, and nothing

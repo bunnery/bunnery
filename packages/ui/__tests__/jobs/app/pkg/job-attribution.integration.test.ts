@@ -1,21 +1,16 @@
-import type { BunQueueWorker, JobsDriver } from "@kingsleyweb/bun-jobs";
+import type { BunQueueWorker, JobsDriver } from "@bunnery/jobs";
 import type { FetchLike } from "../../../../app/jobs/api/client";
 import { mkdtempSync, rmSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
-import { BunRouter, noopLogger } from "@kingsleyweb/bun-common";
-import {
-  BunJobs,
-  createJobsApi,
-  MemoryDriver,
-  SqlDriver,
-} from "@kingsleyweb/bun-jobs";
+import { BunRouter, noopLogger } from "@bunnery/common";
+import { BunJobs, createJobsApi, MemoryDriver, SqlDriver } from "@bunnery/jobs";
 // The schema's own list of the attribution stamp's columns, so the "table an
 // older version made" below drops exactly what the schema adds and cannot
 // drift from it. bun-jobs' `sql-attribution.test.ts` builds its unsynced
 // table the same way: the current schema, minus these columns.
-import { STAMP_COLUMNS } from "@kingsleyweb/bun-jobs/lib/drivers/sql/schema.ts";
+import { STAMP_COLUMNS } from "@bunnery/jobs/lib/drivers/sql/schema.ts";
 import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { expectAbsent } from "../../../harness/assert";

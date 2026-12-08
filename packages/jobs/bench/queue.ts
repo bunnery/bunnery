@@ -16,7 +16,7 @@ import {
 } from "./lib/report";
 
 /**
- * Job-queue benchmarks: `@kingsleyweb/bun-jobs` against BullMQ, bee-queue,
+ * Job-queue benchmarks: `@bunnery/jobs` against BullMQ, bee-queue,
  * node-resque, pg-boss, graphile-worker and Agenda.
  *
  *   bun queue.ts --verify                 prove every contender is correct

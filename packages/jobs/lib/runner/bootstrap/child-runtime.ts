@@ -1,5 +1,5 @@
-import type { LogEvent } from "@kingsleyweb/bun-common/lib/logging";
-import type { SerializedError } from "@kingsleyweb/bun-common/lib/utils/native";
+import type { LogEvent } from "@bunnery/common/lib/logging";
+import type { SerializedError } from "@bunnery/common/lib/utils/native";
 import type { ProcessorContext } from "../../queue/types";
 import type { ConsoleSink } from "../consolePatch";
 import type { IsolatedJob } from "../executors/executor";
@@ -13,7 +13,7 @@ import type {
 } from "../protocol";
 import type { RunContext, RunProgress } from "../types";
 import process from "node:process";
-// Deep paths, deliberately, not the `@kingsleyweb/bun-common` barrel.
+// Deep paths, deliberately, not the `@bunnery/common` barrel.
 //
 // This module is the whole of a child's start-up, and the barrel re-exports
 // bun-common's HTTP layer — which pulls in `file-type`, `busboy`, `accepts`,
@@ -23,11 +23,11 @@ import process from "node:process";
 // created per run, that difference *was* the dispatch latency.
 //
 // `__tests__/runner-startup.test.ts` fails if the barrel comes back.
-import { createLogger } from "@kingsleyweb/bun-common/lib/logging";
+import { createLogger } from "@bunnery/common/lib/logging";
 import {
   deserializeError,
   serializeError,
-} from "@kingsleyweb/bun-common/lib/utils/native";
+} from "@bunnery/common/lib/utils/native";
 import { displayRepeatKey } from "../../queue/options";
 import {
   JobTimeoutError,

@@ -5,11 +5,8 @@
  * a router that declared its mount must be mounted exactly there. Checked by
  * `bun check`, not `bun test`; runtime coverage is in `httpAdapter.test.ts`.
  */
-import type {
-  ParamsDictionary,
-  StandardSchemaV1,
-} from "@kingsleyweb/bun-common";
-import { BunRouter, validate } from "@kingsleyweb/bun-common";
+import type { ParamsDictionary, StandardSchemaV1 } from "@bunnery/common";
+import { BunRouter, validate } from "@bunnery/common";
 import { BunHttpAdapter } from "../lib/BunHttpAdapter";
 
 type Equal<X, Y> =

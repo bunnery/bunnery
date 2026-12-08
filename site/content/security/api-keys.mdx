@@ -22,7 +22,7 @@ bun-security never makes or stores keys. Your app does that, and tells bun-secur
 mkdir api-app
 cd api-app
 bun init -y
-bun add @kingsleyweb/bun-security
+bun add @bunnery/security
 ```
 
 ## 2. Write the server
@@ -30,8 +30,8 @@ bun add @kingsleyweb/bun-security
 Create `server.ts`. It knows two keys: one on the free plan, one on the pro plan.
 
 ```ts title="server.ts" from="examples/docs/security/api-keys/server.ts"
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { createSecurity } from "@bunnery/security";
+import { withSecurity } from "@bunnery/security/serve";
 
 // Your own list of keys. A real app keeps it in a database.
 const keys: Record<string, { id: string; plan: string }> = {
@@ -133,8 +133,8 @@ The free key used its two requests and had to wait. The pro key carried on.
 A key copied into a public code repository is soon used from dozens of addresses at once. bun-security can watch for that, and suspend the key:
 
 ```ts title="server.ts" from="examples/docs/security/api-keys/leaks.ts"
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { createSecurity } from "@bunnery/security";
+import { withSecurity } from "@bunnery/security/serve";
 
 // Your own list of keys. A real app keeps it in a database.
 const keys: Record<string, { id: string; plan: string }> = {

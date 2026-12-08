@@ -3,7 +3,7 @@
  * Router throughput benchmark.
  *
  * Stress-tests and compares the request-routing speed of:
- *   - BunRouter      — `@kingsleyweb/bun-common`'s `BunHttpAdapter`
+ *   - BunRouter      — `@bunnery/common`'s `BunHttpAdapter`
  *   - Express 5      — the Express 5 router on Bun
  *   - Bun.serve      — Bun's native `routes` table
  *   - Bun.serve      — a hand-written dispatcher in `fetch` (the dispatch floor)

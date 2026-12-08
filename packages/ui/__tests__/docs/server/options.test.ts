@@ -3,7 +3,7 @@
  * invalid option is a `ConfigError` at call time, never a surprise on the
  * first request.
  */
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import { describe, expect, it } from "bun:test";
 import { normalizeBasePath } from "../../../lib/docs/docsUi";
 import { docsUi } from "../../../lib/docs/index";

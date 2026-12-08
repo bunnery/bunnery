@@ -1,4 +1,4 @@
-import { BunHttpAdapter, createSseChannel } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, createSseChannel } from "@bunnery/common";
 
 let goals = 0;
 

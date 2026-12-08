@@ -1,5 +1,5 @@
 /**
- * bun-common re-exports `@kingsleyweb/bun-contract` unchanged (typed-client
+ * bun-common re-exports `@bunnery/contract` unchanged (typed-client
  * plan PR-K, §10.2): its `./contract` entry, every `lib/contract/<module>`
  * path and the root's contract names are the package's very objects, so a
  * contract, guard or symbol from one is the other's. The types are pinned in
@@ -8,7 +8,7 @@
 import { readdirSync } from "node:fs";
 import { basename, join } from "node:path";
 import { describe, expect, it } from "bun:test";
-import * as contract from "@kingsleyweb/bun-contract";
+import * as contract from "@bunnery/contract";
 import * as common from "../../lib/contract/index";
 import * as root from "../../lib/index";
 
@@ -68,9 +68,10 @@ describe("the re-export", () => {
         string,
         unknown
       >;
-      const theirs = (await import(
-        `@kingsleyweb/bun-contract/lib/${name}`
-      )) as Record<string, unknown>;
+      const theirs = (await import(`@bunnery/contract/lib/${name}`)) as Record<
+        string,
+        unknown
+      >;
       expect({ name, diff: differences(ours, theirs) }).toEqual({
         name,
         diff: [],

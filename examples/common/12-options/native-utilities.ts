@@ -23,7 +23,7 @@ import type {
   Range,
   RangeParserResult,
   SerializedError,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { Buffer } from "node:buffer";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -110,7 +110,7 @@ import {
   vary,
   waitUntil,
   withTimeout,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { step, title } from "../shared/console";
 
@@ -1469,7 +1469,7 @@ checkEqual(
 );
 
 const unrefSleep = runScript(`
-  import { sleep } from "@kingsleyweb/bun-common";
+  import { sleep } from "@bunnery/common";
   console.log("scheduled");
   sleep(5000, { unref: true }).then(() => console.log("woke"));
 `);
@@ -1479,7 +1479,7 @@ check(
   unrefSleep,
 );
 const refSleep = runScript(`
-  import { sleep } from "@kingsleyweb/bun-common";
+  import { sleep } from "@bunnery/common";
   sleep(200).then(() => console.log("woke"));
 `);
 checkEqual(
@@ -1620,7 +1620,7 @@ checkEqual(
 );
 
 const unrefDefault = runScript(`
-  import { withTimeout } from "@kingsleyweb/bun-common";
+  import { withTimeout } from "@bunnery/common";
   withTimeout(new Promise(() => {}), 5000).catch((error) => console.log(error.name));
 `);
 check(
@@ -1629,7 +1629,7 @@ check(
   unrefDefault,
 );
 const refTimeout = runScript(`
-  import { withTimeout } from "@kingsleyweb/bun-common";
+  import { withTimeout } from "@bunnery/common";
   withTimeout(new Promise(() => {}), 200, { unref: false }).catch((error) => console.log(error.name));
 `);
 checkEqual(
@@ -2011,7 +2011,7 @@ checkEqual(
 );
 
 const lonelyRetry = runScript(`
-  import { retry } from "@kingsleyweb/bun-common";
+  import { retry } from "@bunnery/common";
   retry(() => { throw new Error("down"); }, { attempts: 2, backoff: 300 })
     .catch(() => console.log("gave up"));
 `);
@@ -2021,7 +2021,7 @@ checkEqual(
   "gave up",
 );
 const unrefRetry = runScript(`
-  import { retry } from "@kingsleyweb/bun-common";
+  import { retry } from "@bunnery/common";
   retry(() => { throw new Error("down"); }, { attempts: 2, backoff: 300, unref: true })
     .catch(() => console.log("gave up"));
 `);

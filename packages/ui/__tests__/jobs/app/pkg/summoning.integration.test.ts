@@ -2,13 +2,13 @@ import type { FetchLike } from "../../../../app/jobs/api/client";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BunRouter, noopLogger } from "@kingsleyweb/bun-common";
+import { BunRouter, noopLogger } from "@bunnery/common";
 import {
   BunJobs,
   createJobsApi,
   defineSummoner,
   JOBS_API_ACTIONS,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { expectAbsent } from "../../../harness/assert";
 

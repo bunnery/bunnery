@@ -39,11 +39,7 @@
  * - Checks marked `Known issue` assert what the library documents where it
  *   currently does something else; they fail until the library is fixed.
  */
-import type {
-  BunServer,
-  EtagOption,
-  RenderCallback,
-} from "@kingsleyweb/bun-common";
+import type { BunServer, EtagOption, RenderCallback } from "@bunnery/common";
 import type { Writable } from "node:stream";
 import { Buffer } from "node:buffer";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -59,7 +55,7 @@ import {
   etag,
   FETCH_STUB_SERVER,
   signCookie,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { step, title, waitFor } from "../shared/console";
 

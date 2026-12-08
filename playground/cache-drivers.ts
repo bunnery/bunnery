@@ -23,7 +23,7 @@
  * finds, the objects or blobs a listing of it finds. Nothing else on a server
  * is read or written.
  */
-import type { CacheDriver } from "@kingsleyweb/bun-cache";
+import type { CacheDriver } from "@bunnery/cache";
 import { RedisClient, S3Client, SQL } from "bun";
 import { Buffer } from "node:buffer";
 import { createHmac } from "node:crypto";
@@ -41,7 +41,7 @@ import {
   redisDriver,
   s3Driver,
   sqliteDriver,
-} from "@kingsleyweb/bun-cache";
+} from "@bunnery/cache";
 import { isAlive } from "./backend";
 
 /** The drivers the lab can switch to. */

@@ -2,10 +2,7 @@
  * Compile-time checks on `guardsAuthorize` and the API module's `context`, read by
  * `bun run check`.
  */
-import type {
-  JobsApiAuthorize,
-  JobsApiAuthorizeContext,
-} from "@kingsleyweb/bun-jobs";
+import type { JobsApiAuthorize, JobsApiAuthorizeContext } from "@bunnery/jobs";
 import type { CanActivate, ExecutionContext } from "@nestjs/common";
 import type { ModuleRef } from "@nestjs/core";
 import {

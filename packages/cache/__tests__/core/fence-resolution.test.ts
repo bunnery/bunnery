@@ -27,7 +27,7 @@ import {
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createDeferred } from "@kingsleyweb/bun-common";
+import { createDeferred } from "@bunnery/common";
 import type {
   CacheDriver,
   CacheEventMap,

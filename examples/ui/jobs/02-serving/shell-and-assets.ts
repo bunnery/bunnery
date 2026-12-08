@@ -31,13 +31,13 @@
  * - **The first request may bundle the app in memory** inside this repo (no
  *   `dist/`). It is a one-time cost of tens of milliseconds.
  */
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
-import { BunJobs, createJobsApi, MemoryDriver } from "@kingsleyweb/bun-jobs";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
+import { BunJobs, createJobsApi, MemoryDriver } from "@bunnery/jobs";
 import {
   ASSET_CACHE_CONTROL,
   jobsUi,
   JOBS_UI_CONFIG_ELEMENT_ID,
-} from "@kingsleyweb/bun-ui/jobs";
+} from "@bunnery/ui/jobs";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 import { cspDirectives, fetchShell, parseShell } from "../shared/shell";

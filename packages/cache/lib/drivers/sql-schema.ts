@@ -1,6 +1,6 @@
 /**
  * bun-cache's SQL tables as bun-sql definitions, and its schema sync on
- * bun-sql's (`@kingsleyweb/bun-sql/sync`, PR-D0c).
+ * bun-sql's (`@bunnery/sql/sync`, PR-D0c).
  *
  * The drivers still create their tables with their own hand-written DDL
  * (`ddl()` in `postgres.ts` and `mysql.ts`, `schema` in `sqlite.ts` and
@@ -22,17 +22,17 @@
 import type {
   SchemaChange as SharedSchemaChange,
   SyncBackend,
-} from "@kingsleyweb/bun-sql/sync";
+} from "@bunnery/sql/sync";
 import type {
   ColumnDefinition,
   IndexDefinition,
   SchemaDefinition,
   TableDefinition,
-} from "@kingsleyweb/bun-sql/schema";
+} from "@bunnery/sql/schema";
 import type { SchemaChange, SchemaSyncOptions } from "../core/types";
 import type { SqlCacheTable } from "./sql-tables";
-import { dialectFor } from "@kingsleyweb/bun-sql/dialect";
-import { resolveSyncOptions, syncSqlSchema } from "@kingsleyweb/bun-sql/sync";
+import { dialectFor } from "@bunnery/sql/dialect";
+import { resolveSyncOptions, syncSqlSchema } from "@bunnery/sql/sync";
 import { CACHE_SQL } from "./sql-seam";
 import { sqlCacheIndexName } from "./sql-tables";
 

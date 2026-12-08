@@ -3,7 +3,7 @@ import type {
   PayloadTooLargeError,
   StorageFile,
   UploadErrorCode,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import type {
   BunMultipartRequest,
   Storage,
@@ -11,7 +11,7 @@ import type {
   UploadField,
   UploadFieldMapEntry,
   UploadOptions,
-} from "@kingsleyweb/bun-common/lib/multipart";
+} from "@bunnery/common/lib/multipart";
 import type {
   CallHandler,
   ExecutionContext,
@@ -26,15 +26,11 @@ import type { HttpArgumentsHost } from "@nestjs/common/interfaces/index.js";
 import type { Observable } from "rxjs";
 import type { MulterModuleOptions, NonMultipartPolicy } from "./MulterModule";
 import { createRequire } from "node:module";
-import {
-  isString,
-  UPLOAD_ERROR_MESSAGES,
-  UploadError,
-} from "@kingsleyweb/bun-common";
+import { isString, UPLOAD_ERROR_MESSAGES, UploadError } from "@bunnery/common";
 import {
   removeStorageFiles,
   transformUploadOptions,
-} from "@kingsleyweb/bun-common/lib/multipart";
+} from "@bunnery/common/lib/multipart";
 import {
   handleMultipartAnyFiles,
   handleMultipartFileFields,
@@ -42,7 +38,7 @@ import {
   handleMultipartSingleFile,
   handleNoFiles,
   uploadFieldsToMap,
-} from "@kingsleyweb/bun-common/lib/multipart/handlers";
+} from "@bunnery/common/lib/multipart/handlers";
 import {
   BadRequestException,
   HttpException,

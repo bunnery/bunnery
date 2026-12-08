@@ -20,11 +20,8 @@ import type {
   Tier,
   TopKQuery,
 } from "./types";
-import { ConfigError } from "@kingsleyweb/bun-common";
-import {
-  decodePageCursor,
-  encodePageCursor,
-} from "@kingsleyweb/bun-sql/cursor";
+import { ConfigError } from "@bunnery/common";
+import { decodePageCursor, encodePageCursor } from "@bunnery/sql/cursor";
 import { jsonBody } from "./shared";
 import {
   MAX_BATCH_COUNTERS,

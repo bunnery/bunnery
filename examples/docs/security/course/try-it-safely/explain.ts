@@ -1,4 +1,4 @@
-import { requestFacts } from "@kingsleyweb/bun-security";
+import { requestFacts } from "@bunnery/security";
 import { security } from "./security";
 
 // One visitor opens the home page six times.

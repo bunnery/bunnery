@@ -1,5 +1,5 @@
-import type { BunQueue } from "@kingsleyweb/bun-jobs";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import type { BunQueue } from "@bunnery/jobs";
+import { ConfigError } from "@bunnery/common";
 import { QUEUE_TOKEN_METADATA } from "./metadata";
 
 /**

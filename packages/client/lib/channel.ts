@@ -1,8 +1,8 @@
 /**
- * `@kingsleyweb/bun-client/channel`: the typed WebSocket channel client.
+ * `@bunnery/client/channel`: the typed WebSocket channel client.
  *
  * ```ts
- * import { channel } from "@kingsleyweb/bun-client/channel";
+ * import { channel } from "@bunnery/client/channel";
  * import { chat } from "../shared/chat.contract"; // channelContract({ … }), browser-safe
  *
  * const room = channel(api, chat, { params: { room: "lobby" } });
@@ -64,7 +64,7 @@ import type {
   ChannelSpec,
   StandardSchemaV1,
   WireInput,
-} from "@kingsleyweb/bun-contract";
+} from "@bunnery/contract";
 import type { ChannelChecks, Verdict } from "./channelChecks";
 import type { Jsonify } from "./jsonify";
 import type { ClientConfig, FailureMode, PartValidation } from "./types";
@@ -509,7 +509,7 @@ export interface ChannelClient<E extends ChannelEntry = ChannelEntry> {
 /* ------------------------------------------------------------------------ */
 
 /** The symbol the client keeps its configuration under (`client.ts`). */
-const CONFIG = Symbol.for("@kingsleyweb/bun-client");
+const CONFIG = Symbol.for("@bunnery/client");
 
 /** The error codes an error frame may carry. */
 const CODES: readonly ChannelErrorCode[] = [

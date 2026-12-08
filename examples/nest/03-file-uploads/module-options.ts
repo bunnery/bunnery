@@ -1,6 +1,6 @@
 /**
  * Module-level upload options: `MulterModule.register()` and
- * `registerAsync()` from `@kingsleyweb/bun-nest`, and
+ * `registerAsync()` from `@bunnery/nest`, and
  * `@nestjs/platform-express`'s own `MulterModule`, feeding bun-nest's
  * interceptors — asserted.
  *
@@ -40,19 +40,19 @@ import type {
   MulterModuleOptions,
   MulterOptionsFactory,
   StorageFile,
-} from "@kingsleyweb/bun-nest";
+} from "@bunnery/nest";
 import type { DynamicModule } from "@nestjs/common";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DiskStorage } from "@kingsleyweb/bun-common";
+import { DiskStorage } from "@bunnery/common";
 import {
   BunHttpAdapter,
   FileInterceptor,
   MULTER_MODULE_OPTIONS,
   MulterModule,
   UploadedFile,
-} from "@kingsleyweb/bun-nest";
+} from "@bunnery/nest";
 import {
   Controller,
   HttpCode,

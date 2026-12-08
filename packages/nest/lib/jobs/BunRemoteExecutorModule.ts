@@ -1,10 +1,10 @@
-import type { BunRequest, BunResponse } from "@kingsleyweb/bun-common";
+import type { BunRequest, BunResponse } from "@bunnery/common";
 import type {
   RemoteContext,
   RemoteExecutor,
   RemoteExecutorOptions,
   RemoteJobHandler,
-} from "@kingsleyweb/bun-jobs/remote";
+} from "@bunnery/jobs/remote";
 import type {
   DynamicModule,
   InjectionToken,
@@ -15,8 +15,8 @@ import type {
 } from "@nestjs/common";
 import type { Wrapper } from "./explorer";
 import type { OnDenied, OnInvalid } from "./pipeline";
-import { ConfigError, resolveLogger } from "@kingsleyweb/bun-common";
-import { createRemoteExecutor } from "@kingsleyweb/bun-jobs/remote";
+import { ConfigError, resolveLogger } from "@bunnery/common";
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
 import { Logger, Module, SetMetadata } from "@nestjs/common";
 import {
   DiscoveryModule,

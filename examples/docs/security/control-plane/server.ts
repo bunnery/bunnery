@@ -3,8 +3,8 @@ import {
   createSecurityApi,
   fileCheckpointSink,
   secureAdmin,
-} from "@kingsleyweb/bun-security/control";
-import { sqliteStore } from "@kingsleyweb/bun-security/store";
+} from "@bunnery/security/control";
+import { sqliteStore } from "@bunnery/security/store";
 
 // A new signing key. Keep real ones in your secret store.
 const newKey = () => generateKeyPairSync("ed25519").privateKey;

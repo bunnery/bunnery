@@ -10,7 +10,7 @@
 import type {
   WebSocketClientData,
   WebSocketUpgradeHook,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import type { RawResponseHead } from "../../common/__tests__/helpers";
 import { describe, expect, it } from "bun:test";
 import { negotiatedProtocol, rawUpgrade } from "../../common/__tests__/helpers";

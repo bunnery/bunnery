@@ -8,7 +8,7 @@
  * moves onto bun-sql in PR-D0b, keeps throwing its own `ConfigError` (and
  * bun-cache a `TypeError`) with the same messages.
  */
-import { ConfigError } from "@kingsleyweb/bun-common/lib/errors";
+import { ConfigError } from "@bunnery/common/lib/errors";
 
 /** Makes the error an unusable option throws, from its message and the offending values. */
 export type SqlConfigError = (

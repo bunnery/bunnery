@@ -49,7 +49,7 @@ import type {
   LogEvent,
   RouterErrorMiddlewareHandler,
   StandardSchemaV1,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import {
   BunHttpAdapter,
   BunRouter,
@@ -61,7 +61,7 @@ import {
   ResponseValidationError,
   sse,
   validate,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { z } from "zod";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";

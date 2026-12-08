@@ -17,7 +17,7 @@ import type {
   StandardOutcome,
   StandardSchemaV1,
   ValidationIssue,
-} from "@kingsleyweb/bun-contract";
+} from "@bunnery/contract";
 import type { ChannelSchemas, ChannelValidationConfig } from "./channel";
 import type { ValidationError, ValidationErrorIssue } from "./errors";
 import type { FailureMode, PartValidation, ValidationConfig } from "./types";

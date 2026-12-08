@@ -18,7 +18,7 @@
  * `reflect-metadata` is imported last per the import-sort rule.
  */
 import type { INestApplication } from "@nestjs/common";
-import type { OpenApiDocument } from "@kingsleyweb/bun-common/lib/docs";
+import type { OpenApiDocument } from "@bunnery/common/lib/docs";
 import {
   Body,
   Controller,
@@ -31,8 +31,8 @@ import {
 import { NestFactory } from "@nestjs/core";
 import { afterEach, describe, expect, it } from "bun:test";
 import { z } from "zod";
-import { BunRouter, validate } from "@kingsleyweb/bun-common";
-import { generateOpenApi } from "@kingsleyweb/bun-common/lib/docs";
+import { BunRouter, validate } from "@bunnery/common";
+import { generateOpenApi } from "@bunnery/common/lib/docs";
 import { BunHttpAdapter, Describe, Validate } from "../lib";
 import "reflect-metadata";
 

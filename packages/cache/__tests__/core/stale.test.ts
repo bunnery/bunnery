@@ -4,7 +4,7 @@
  * early expiry.
  */
 import { describe, expect, test } from "bun:test";
-import { sleep } from "@kingsleyweb/bun-common";
+import { sleep } from "@bunnery/common";
 import { LoaderTimeoutError } from "../../lib/index";
 import { makeCache } from "../helpers";
 

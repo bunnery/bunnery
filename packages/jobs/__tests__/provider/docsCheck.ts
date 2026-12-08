@@ -92,12 +92,10 @@ function snippetOptions(): ts.CompilerOptions {
     // not be the package's.
     paths: {
       ...options.paths,
-      "@kingsleyweb/bun-jobs": ["./lib/index.ts"],
-      "@kingsleyweb/bun-jobs/provider": ["./lib/provider/index.ts"],
-      "@kingsleyweb/bun-jobs/provider/testing": [
-        "./lib/provider/testing/index.ts",
-      ],
-      "@kingsleyweb/bun-jobs/summon": ["./lib/summon/index.ts"],
+      "@bunnery/jobs": ["./lib/index.ts"],
+      "@bunnery/jobs/provider": ["./lib/provider/index.ts"],
+      "@bunnery/jobs/provider/testing": ["./lib/provider/testing/index.ts"],
+      "@bunnery/jobs/summon": ["./lib/summon/index.ts"],
       "bun-jobs-provider-example": [relative(PACKAGE, TEMPLATE_ENTRY)],
     },
   };

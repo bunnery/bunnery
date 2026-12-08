@@ -1,5 +1,5 @@
 import type { JobsDriver, BunQueue as Queue } from "../lib/index";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { afterAll, afterEach, describe, expect, it } from "bun:test";
 import { encodeName, MAX_ENCODED_NAME } from "../lib/drivers/file-names";
 import {

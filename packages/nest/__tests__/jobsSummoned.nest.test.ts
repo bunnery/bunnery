@@ -12,20 +12,16 @@ import type {
   Job,
   SummonController,
   SummonPolicy,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import type { INestApplicationContext, Type } from "@nestjs/common";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
-import {
-  ConfigError,
-  createDeferred,
-  noopLogger,
-} from "@kingsleyweb/bun-common";
-import { BunJobs, createDriver, defineSummoner } from "@kingsleyweb/bun-jobs";
-import { localCompute } from "@kingsleyweb/bun-jobs/provider";
+import { ConfigError, createDeferred, noopLogger } from "@bunnery/common";
+import { BunJobs, createDriver, defineSummoner } from "@bunnery/jobs";
+import { localCompute } from "@bunnery/jobs/provider";
 import { Injectable, Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { afterEach, describe, expect, it } from "bun:test";

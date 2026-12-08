@@ -14,7 +14,7 @@
  * to `<base>/<version>/`, pins every `@nestjs/*` dependency to the version
  * (`NEST_PACKAGE_OVERRIDES` first: `@nestjs/swagger`'s line is not Nest's),
  * widens bun-nest's peer range so the version is admitted, runs `bun install`
- * and asserts the copy resolves `@kingsleyweb/*` from itself and exactly one
+ * and asserts the copy resolves `@bunnery/*` from itself and exactly one
  * `@nestjs/core`, at the version. It installs, so it is not a heavy run.
  *
  * `--run` runs, in each copy, bun-nest's suite, a bare `bun --check` in
@@ -67,16 +67,16 @@ export const NEST_PACKAGES = [
 
 /** The workspace packages a copy must resolve from itself. */
 export const OWN_PACKAGES = [
-  "@kingsleyweb/bun-contract",
-  "@kingsleyweb/bun-common",
-  "@kingsleyweb/bun-nest",
-  "@kingsleyweb/bun-jobs",
-  "@kingsleyweb/bun-ui",
-  "@kingsleyweb/bun-cache",
-  "@kingsleyweb/bun-client",
-  "@kingsleyweb/bun-security",
-  "@kingsleyweb/bun-sql",
-  "@kingsleyweb/bun-auth",
+  "@bunnery/contract",
+  "@bunnery/common",
+  "@bunnery/nest",
+  "@bunnery/jobs",
+  "@bunnery/ui",
+  "@bunnery/cache",
+  "@bunnery/client",
+  "@bunnery/security",
+  "@bunnery/sql",
+  "@bunnery/auth",
 ] as const;
 
 /**
@@ -1073,7 +1073,7 @@ export function assertResolution(version: string, dir: string): CheckResult[] {
   );
   results.push({
     version,
-    label: "@kingsleyweb/* resolve",
+    label: "@bunnery/* resolve",
     ok: outside.length === 0,
     detail: `${own.length - outside.length} of ${own.length} resolve inside the copy`,
     problems: outside.map(

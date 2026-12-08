@@ -1,9 +1,9 @@
 /**
- * `@kingsleyweb/bun-client`: a typed HTTP client for the bun-node servers.
+ * `@bunnery/client`: a typed HTTP client for the bun-node servers.
  *
  * Browser-safe: this entry imports nothing at run time but its checks
  * module, loaded with `import()` only when a call validates (that module
- * brings `@kingsleyweb/bun-contract`'s guards). `__tests__/bundleSafety.test.ts`
+ * brings `@bunnery/contract`'s guards). `__tests__/bundleSafety.test.ts`
  * proves a browser bundle of it carries nothing of a server, and its entry
  * chunk nothing of bun-contract.
  */

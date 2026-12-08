@@ -20,16 +20,16 @@
  *   and User-Agent, valid 30 minutes.
  * - A clearance passes challenges, never blocks or bans.
  */
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import type { BunRequest } from "@kingsleyweb/bun-common";
-import { createSecurity } from "@kingsleyweb/bun-security";
+import { BunHttpAdapter } from "@bunnery/common";
+import type { BunRequest } from "@bunnery/common";
+import { createSecurity } from "@bunnery/security";
 import {
   challenges,
   powChallenge,
   solvePowChallenge,
-} from "@kingsleyweb/bun-security/challenge";
-import type { PowChallengeData } from "@kingsleyweb/bun-security/challenge";
-import { installSecurity } from "@kingsleyweb/bun-security/http";
+} from "@bunnery/security/challenge";
+import type { PowChallengeData } from "@bunnery/security/challenge";
+import { installSecurity } from "@bunnery/security/http";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 

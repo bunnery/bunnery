@@ -504,7 +504,7 @@ const RESPONSE_VALIDATION_MODES: readonly ResponseValidationMode[] = [
 
 /** Tags the middleware {@link acceptUndecodableBody} returns. */
 const UNDECODABLE_BODY_MARK: unique symbol = Symbol.for(
-  "@kingsleyweb/bun-common.acceptUndecodableBody",
+  "@bunnery/common.acceptUndecodableBody",
 );
 
 /** A pass-through middleware tagged by {@link acceptUndecodableBody}. */
@@ -5895,7 +5895,7 @@ export class BunRouter<
    * `any` or `add` call — the shape of {@link setName}:
    * `router.get("/users/:id", h).describe({ summary: "Read one user" })`.
    * What a route can declare is {@link RouteDoc}; `generateOpenApi()`
-   * (`@kingsleyweb/bun-common/lib/docs`) reads it.
+   * (`@bunnery/common/lib/docs`) reads it.
    *
    * Mirrors {@link setName}: it reads the same `#lastRoute`, so it must follow
    * a verb/`all` registration directly. The doc is stored against the route's

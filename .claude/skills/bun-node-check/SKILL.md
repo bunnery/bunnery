@@ -1,8 +1,8 @@
 ---
 name: bun-node-check
 description: >-
-  Verify changes to the bun-node monorepo (the @kingsleyweb/bun-common,
-  @kingsleyweb/bun-nest and @kingsleyweb/bun-jobs packages). Use after editing anything under
+  Verify changes to the bun-node monorepo (the @bunnery/common,
+  @bunnery/nest and @bunnery/jobs packages). Use after editing anything under
   packages/*/lib or packages/*/__tests__, or when asked to check / validate /
   verify the build, types, lint, or tests for this repo.
 ---

@@ -1,8 +1,4 @@
-import {
-  BunHttpAdapter,
-  consoleSink,
-  createLogger,
-} from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, consoleSink, createLogger } from "@bunnery/common";
 
 const logger = createLogger({
   name: "shop",

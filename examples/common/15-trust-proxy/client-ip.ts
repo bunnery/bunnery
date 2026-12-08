@@ -27,7 +27,7 @@ import {
   behindCloudflare,
   BunHttpAdapter,
   CLOUDFLARE_IP_RANGES_DATE,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 

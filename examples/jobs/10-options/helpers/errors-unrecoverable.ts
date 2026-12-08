@@ -3,7 +3,7 @@
  * with `target: "child-process"`, so the error crosses a process boundary and
  * the worker has to recognise it by name. Not meant to be run alone.
  */
-import { defineProcessor, UnrecoverableJobError } from "@kingsleyweb/bun-jobs";
+import { defineProcessor, UnrecoverableJobError } from "@bunnery/jobs";
 
 /** What a charge job carries. */
 interface Charge {

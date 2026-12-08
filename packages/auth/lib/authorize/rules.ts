@@ -14,10 +14,10 @@
  * (one of them), `organization` (a membership in it, with one of its `roles`
  * when given). A rule naming neither grants to every signed-in user.
  */
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@bunnery/common";
 import type { BetterAuthOptions } from "better-auth";
 import type { Where } from "better-auth/adapters";
-import { ConfigError } from "@kingsleyweb/bun-common/lib/errors";
+import { ConfigError } from "@bunnery/common/lib/errors";
 
 /** Every permission: matches any name in a rule's `allow`. */
 export type AnyPermission = "*";

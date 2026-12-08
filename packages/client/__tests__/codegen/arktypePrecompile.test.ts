@@ -3,7 +3,7 @@
  * `@ark/aot` and the arktype it pins, installed outside the workspace (the
  * workspace's arktype is 2): a scratch app beside the checkout,
  * `../_scratch/bun-node/bun-client-ark-aot/`, with `@ark/aot` 3.0.4 and
- * arktype 3.0.4, and this package linked in as `@kingsleyweb/bun-client`.
+ * arktype 3.0.4, and this package linked in as `@bunnery/client`.
  *
  * - the compiled module needs `arktype/runtime` only, and names the two
  *   versions in its header;
@@ -79,8 +79,8 @@ async function prepare(): Promise<string | undefined> {
       return `bun install failed in ${APP}: ${install.stderr.toString().slice(0, 300)}`;
   }
   // This package, as the compiled module imports it.
-  const link = join(APP, "node_modules", "@kingsleyweb", "bun-client");
-  await mkdir(join(APP, "node_modules", "@kingsleyweb"), { recursive: true });
+  const link = join(APP, "node_modules", "@bunnery", "bun-client");
+  await mkdir(join(APP, "node_modules", "@bunnery"), { recursive: true });
   await rm(link, { recursive: true, force: true });
   await symlink(PACKAGE, link, "dir");
   return undefined;
@@ -247,7 +247,7 @@ describe.skipIf(unprepared !== undefined)("--arktype-precompile", () => {
     expect(loaded.output).toContain("Export named 'ark' not found");
     // bun-client as an install has it: a copy under node_modules, which the
     // plugin leaves alone (it compiles every other module the app loads).
-    const installed = join(app, "node_modules", "@kingsleyweb", "bun-client");
+    const installed = join(app, "node_modules", "@bunnery", "bun-client");
     await cp(join(PACKAGE, "lib"), join(installed, "lib"), {
       recursive: true,
     });

@@ -2,7 +2,7 @@
  * The accounts routes, behind the app's global `AuthGuard`: the user and the
  * session as handler parameters, and an admin-only route.
  */
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@bunnery/common";
 import type {
   AppSession,
   AppUser,
@@ -10,7 +10,7 @@ import type {
   SessionAnswer,
   UsersAnswer,
 } from "./accounts.interface";
-import { CurrentUser, RequireRoles, Session } from "@kingsleyweb/bun-nest/auth";
+import { CurrentUser, RequireRoles, Session } from "@bunnery/nest/auth";
 import { Controller, Get, Inject, Req } from "@nestjs/common";
 import { AccountsService } from "./accounts.service";
 

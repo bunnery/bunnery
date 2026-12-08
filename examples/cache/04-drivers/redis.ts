@@ -39,8 +39,8 @@
  */
 import { RedisClient } from "bun";
 import process from "node:process";
-import type { BusMessage } from "@kingsleyweb/bun-cache";
-import { createCache, redisBus, redisDriver } from "@kingsleyweb/bun-cache";
+import type { BusMessage } from "@bunnery/cache";
+import { createCache, redisBus, redisDriver } from "@bunnery/cache";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";
 

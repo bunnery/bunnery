@@ -18,7 +18,7 @@
  *   name (RFC 9110 §12.5.3).
  * - `res.flush()` needs a socket to observe, so that section binds port 0.
  */
-import type { CompressionOptions } from "@kingsleyweb/bun-common";
+import type { CompressionOptions } from "@bunnery/common";
 import { Buffer } from "node:buffer";
 import {
   brotliDecompressSync,
@@ -42,7 +42,7 @@ import {
   rankEncodings,
   shouldCompress,
   SUPPORTED_COMPRESSION_ENCODINGS,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { step, title } from "../shared/console";
 

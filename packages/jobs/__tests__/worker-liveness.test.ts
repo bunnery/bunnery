@@ -1,5 +1,5 @@
 import type { QueueRef, WorkerInfo } from "../lib/index";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { afterEach, describe, expect, it } from "bun:test";
 import { toWorkerDto } from "../lib/api/serialize";
 import { BunQueue, BunQueueWorker, MemoryDriver } from "../lib/index";

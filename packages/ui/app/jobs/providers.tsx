@@ -1,6 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import type { UnauthorizedRedirect } from "@kingsleyweb/bun-ui/docs/embed/unauthorized";
+import type { UnauthorizedRedirect } from "@bunnery/ui/docs/embed/unauthorized";
 import type { RouterHistory } from "../kit/routing";
 import type { JobsUiConfig } from "../../lib/jobs/browser/config.ts";
 import type { ApiClient } from "./api/client";
@@ -10,7 +10,7 @@ import {
   UnauthorizedRedirectContext,
   createUnauthorizedRedirect,
   watchAuthFailures,
-} from "@kingsleyweb/bun-ui/docs/embed/unauthorized";
+} from "@bunnery/ui/docs/embed/unauthorized";
 import { ToastProvider } from "../kit/components/ToastProvider";
 import { ApiClientContext, UiConfigContext } from "./context";
 import { MetaProvider } from "./meta/MetaProvider";
@@ -41,7 +41,7 @@ export interface AppProvidersProps {
  * screens itself, so `children` only render once meta and permissions are
  * loaded). With `config.unauthorized`, every failed query and mutation is
  * also watched here, and the first one with a configured status sends the
- * browser to the sign-in target (`@kingsleyweb/bun-ui/docs/embed/unauthorized`).
+ * browser to the sign-in target (`@bunnery/ui/docs/embed/unauthorized`).
  */
 export function AppProviders({
   config,

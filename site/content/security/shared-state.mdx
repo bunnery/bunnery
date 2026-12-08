@@ -30,7 +30,7 @@ This guide also installs bun-cache:
 mkdir shared-app
 cd shared-app
 bun init -y
-bun add @kingsleyweb/bun-security @kingsleyweb/bun-cache
+bun add @bunnery/security @bunnery/cache
 ```
 
 ## 2. Start two servers on one store
@@ -38,10 +38,10 @@ bun add @kingsleyweb/bun-security @kingsleyweb/bun-cache
 In real life each server is its own process. Here both run in one file, so you can see them side by side. They share nothing but the file `security.sqlite`. Create `servers.ts`:
 
 ```ts title="servers.ts" from="examples/docs/security/shared-state/servers.ts"
-import { createCache, sqliteDriver } from "@kingsleyweb/bun-cache";
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { withSecurity } from "@kingsleyweb/bun-security/serve";
-import { cacheStore } from "@kingsleyweb/bun-security/stores";
+import { createCache, sqliteDriver } from "@bunnery/cache";
+import { createSecurity } from "@bunnery/security";
+import { withSecurity } from "@bunnery/security/serve";
+import { cacheStore } from "@bunnery/security/stores";
 
 async function startServer(name: string) {
   const cache = createCache({
@@ -106,9 +106,9 @@ The limit is three visits a minute, and three got in, between two servers. Witho
 SQLite works for processes on one machine. For several machines, use a database they can all reach. With Redis, only the driver changes:
 
 ```ts title="store.ts" from="examples/docs/security/shared-state/redis.ts"
-import { createCache, redisDriver } from "@kingsleyweb/bun-cache";
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { cacheStore } from "@kingsleyweb/bun-security/stores";
+import { createCache, redisDriver } from "@bunnery/cache";
+import { createSecurity } from "@bunnery/security";
+import { cacheStore } from "@bunnery/security/stores";
 
 const cache = createCache({
   driver: redisDriver({ url: Bun.env.REDIS_URL }),

@@ -11,7 +11,7 @@
  */
 import { Buffer } from "node:buffer";
 import { timingSafeEqual } from "node:crypto";
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@bunnery/common";
 
 /** The internal request header carrying the replay token. */
 export const REVALIDATE_HEADER = "x-bun-cache-revalidate";

@@ -32,20 +32,20 @@
  *   handlers to log, time or authorise every message.
  * - `dispose()` — NestJS's last shutdown call, after `close(server)`.
  */
-import type { JsonValue } from "@kingsleyweb/bun-common";
+import type { JsonValue } from "@bunnery/common";
 import type {
   BunWebSocketGatewayOptions,
   BunWebSocketServerType,
   WebSocketClient,
-} from "@kingsleyweb/bun-nest";
+} from "@bunnery/nest";
 import type { WsMessageHandler } from "@nestjs/common";
 import type { WsResponse } from "@nestjs/websockets";
-import { getPort } from "@kingsleyweb/bun-common";
+import { getPort } from "@bunnery/common";
 import {
   BunHttpAdapter,
   BunNestWebsocketAdapter,
   MessageEventTypes,
-} from "@kingsleyweb/bun-nest";
+} from "@bunnery/nest";
 import { Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import {

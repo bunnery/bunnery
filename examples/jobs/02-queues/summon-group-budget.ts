@@ -82,9 +82,9 @@ import type {
   SummonRequest,
   SummonStatus,
   SummonStatusDto,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import process from "node:process";
-import { BunHttpAdapter, createTestLogger } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, createTestLogger } from "@bunnery/common";
 import {
   BunJobs,
   BunQueue,
@@ -94,7 +94,7 @@ import {
   JOBS_API_ACTIONS,
   JOBS_API_OPT_IN_ACTIONS,
   ProviderError,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import { crossProcessDriver, exampleNamespace } from "../shared/backend";
 import { withinOneHour } from "../shared/budget-window";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";

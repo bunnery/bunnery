@@ -36,9 +36,9 @@
  * UI's Content-Security-Policy. That the *browser* then enforces CORS and the
  * CSP is the browser's job; no script can assert it.
  */
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
-import { BunJobs, createJobsApi, MemoryDriver } from "@kingsleyweb/bun-jobs";
-import { jobsUi } from "@kingsleyweb/bun-ui/jobs";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
+import { BunJobs, createJobsApi, MemoryDriver } from "@bunnery/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 import { cspDirectives, fetchShell } from "../shared/shell";

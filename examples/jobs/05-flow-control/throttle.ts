@@ -13,7 +13,7 @@
  * Debounce keeps the *last* add's data and runs after the adds stop; throttle
  * keeps the *first* and runs straight away.
  */
-import { BunJobs } from "@kingsleyweb/bun-jobs";
+import { BunJobs } from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { show, step, title, waitFor } from "../shared/console";
 

@@ -1,4 +1,4 @@
-import { createCache, sqliteDriver } from "@kingsleyweb/bun-cache";
+import { createCache, sqliteDriver } from "@bunnery/cache";
 
 const cache = createCache({
   driver: sqliteDriver({ path: "cache.db" }),

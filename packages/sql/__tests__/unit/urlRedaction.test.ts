@@ -4,7 +4,7 @@
  * lives (#1048).
  */
 import { describe, expect, it } from "bun:test";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import { detectAdapter } from "../../lib/index";
 
 const SECRET = "s3cret-password";

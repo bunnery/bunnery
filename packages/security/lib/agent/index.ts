@@ -1,5 +1,5 @@
 /**
- * `@kingsleyweb/bun-security/agent`: the
+ * `@bunnery/security/agent`: the
  * service side of the control plane: `connectAgent` keeps an engine on the
  * service's signed bundle and the control plane's signed bans, with a last
  * known good on disk, heartbeats, the nudge and the event batcher. It never

@@ -29,9 +29,9 @@
  * message from being applied twice, and a topic new to the stream from
  * replaying what predates it.
  */
-import type { ClientMiddleware } from "@kingsleyweb/bun-client";
+import type { ClientMiddleware } from "@bunnery/client";
 import type { ReactNode } from "react";
-import { sse } from "@kingsleyweb/bun-client/sse";
+import { sse } from "@bunnery/client/sse";
 import { useQueryClient } from "@tanstack/react-query";
 import { use, useEffect, useMemo, useRef, useState } from "react";
 import type { LiveGate } from "./gate";

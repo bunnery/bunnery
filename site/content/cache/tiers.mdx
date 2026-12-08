@@ -24,13 +24,13 @@ The first tier, called **L1**, is the memory copy in each program. The second, c
 This example uses SQLite as the shared store, so it needs no server. Two caches on one file stand for two copies of your app. In a folder with bun-cache installed:
 
 ```sh title="Terminal"
-bun add @kingsleyweb/bun-cache
+bun add @bunnery/cache
 ```
 
 Create `tiers.ts`:
 
 ```ts title="tiers.ts" from="examples/docs/cache/tiers/tiers.ts"
-import { createCache, sqliteDriver } from "@kingsleyweb/bun-cache";
+import { createCache, sqliteDriver } from "@bunnery/cache";
 
 // Two caches on one file: two copies of your app.
 function openCache() {

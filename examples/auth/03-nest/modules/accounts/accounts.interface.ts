@@ -2,7 +2,7 @@
  * The types of the accounts module: the session the example's instance
  * gives, and what its routes answer.
  */
-import type { AuthSession } from "@kingsleyweb/bun-auth";
+import type { AuthSession } from "@bunnery/auth";
 import type { ExampleAuth } from "../../../shared/auth";
 
 /** The session of the example's instance: `{ session, user }`, the admin plugin's `role` included. */

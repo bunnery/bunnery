@@ -18,13 +18,13 @@
  *   counts, so a Redis outage degrades to per-process limits instead of
  *   none (`"open"`) or a 503 (`"closed"`).
  */
-import type { BunRequest, ThrottleStore } from "@kingsleyweb/bun-common";
+import type { BunRequest, ThrottleStore } from "@bunnery/common";
 import {
   BunRouter,
   createTestLogger,
   memoryThrottleStore,
   throttle,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 

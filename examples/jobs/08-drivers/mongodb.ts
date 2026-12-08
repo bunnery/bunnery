@@ -14,7 +14,7 @@
  * `syncSchema` reconciles indexes — there are no column types to change, so
  * nothing it does can block a collection.
  */
-import { BunQueue, BunQueueWorker, MongoDriver } from "@kingsleyweb/bun-jobs";
+import { BunQueue, BunQueueWorker, MongoDriver } from "@bunnery/jobs";
 import { requireUrl, URL_VARIABLES } from "../shared/backend";
 import { show, step, title, waitFor } from "../shared/console";
 

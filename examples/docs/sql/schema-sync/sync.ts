@@ -1,7 +1,7 @@
 import process from "node:process";
-import { openSqlClient } from "@kingsleyweb/bun-sql/connection";
-import { detectAdapter, dialectFor } from "@kingsleyweb/bun-sql/dialect";
-import { resolveSyncOptions, syncSqlSchema } from "@kingsleyweb/bun-sql/sync";
+import { openSqlClient } from "@bunnery/sql/connection";
+import { detectAdapter, dialectFor } from "@bunnery/sql/dialect";
+import { resolveSyncOptions, syncSqlSchema } from "@bunnery/sql/sync";
 import { notesSchema } from "./schema";
 
 const url = "./notes.sqlite";

@@ -13,7 +13,7 @@
  * HTTP-shaped (streams, zlib-wrapped deflate, dictionaries), and a cache
  * entry is one buffer whose bytes never reach HTTP (the plan's §8.5).
  */
-import type { CompressionEncoding } from "@kingsleyweb/bun-common";
+import type { CompressionEncoding } from "@bunnery/common";
 import { brotliCompressSync, constants as zlibConstants } from "node:zlib";
 import { decompressBounded, outputLimit, overLimit } from "./decompress";
 import { COMPRESSOR_IDS } from "./header";

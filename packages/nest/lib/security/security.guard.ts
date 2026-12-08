@@ -1,7 +1,7 @@
 /**
  * `SecurityGuard`: bun-security's route stage as a Nest guard (plan §3.5).
  */
-import type { BunRequest, BunResponse } from "@kingsleyweb/bun-common";
+import type { BunRequest, BunResponse } from "@bunnery/common";
 import type { CanActivate, ExecutionContext } from "@nestjs/common";
 import type { SecurityProfileMetadata } from "./security.interface";
 import { Inject, Injectable } from "@nestjs/common";

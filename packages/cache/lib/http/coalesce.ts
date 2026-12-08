@@ -10,8 +10,8 @@ import type {
   BunResponse,
   NextFunction,
   RouterHandler,
-} from "@kingsleyweb/bun-common";
-import { createDeferred, parseCacheControl } from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
+import { createDeferred, parseCacheControl } from "@bunnery/common";
 import {
   answerConditional,
   captureBody,

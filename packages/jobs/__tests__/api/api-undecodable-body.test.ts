@@ -1,5 +1,5 @@
 import type { JobsApiAuthorizeContext } from "../../lib/api/config";
-import { BunHttpAdapter, BunRouter, noopLogger } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, BunRouter, noopLogger } from "@bunnery/common";
 import { afterEach, describe, expect, it } from "bun:test";
 import { createJobsApi } from "../../lib/api/createJobsApi";
 import { apiConfig, jobsContext } from "./fixtures";

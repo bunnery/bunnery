@@ -1,5 +1,5 @@
 /**
- * `@kingsleyweb/bun-ui/docs/browser`: the docs viewer's browser-safe
+ * `@bunnery/ui/docs/browser`: the docs viewer's browser-safe
  * contract, what `docsUi()` inlines into the page and the viewer reads before
  * its first request, and the `unauthorized` option's browser-safe helpers
  * (the redirect URL, the shape check, the defaults). No runtime import beyond

@@ -1,4 +1,4 @@
-import type { DriverConfig } from "@kingsleyweb/bun-jobs";
+import type { DriverConfig } from "@bunnery/jobs";
 
 export const driver: DriverConfig = {
   type: "sql",

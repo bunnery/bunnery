@@ -18,7 +18,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { RedisClient, SQL } from "bun";
 import {
   createCache,
@@ -28,8 +28,8 @@ import {
   postgresDriver,
   redisDriver,
   sqliteDriver,
-} from "@kingsleyweb/bun-cache";
-import type { CacheDriver } from "@kingsleyweb/bun-cache";
+} from "@bunnery/cache";
+import type { CacheDriver } from "@bunnery/cache";
 import { DistinctCounts, DistinctFallbacks } from "../../lib/engine/distinct";
 import { EvictionMonitor } from "../../lib/engine/state";
 import { createSecurity } from "../../lib/index";

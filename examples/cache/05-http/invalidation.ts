@@ -13,8 +13,8 @@
  * - A load right after an invalidation is stored: `invalidateTags` resolves
  *   only once its millisecond has passed, so the steps run back to back.
  */
-import { BunRouter } from "@kingsleyweb/bun-common";
-import { addCacheTags, cacheResponse } from "@kingsleyweb/bun-cache/http";
+import { BunRouter } from "@bunnery/common";
+import { addCacheTags, cacheResponse } from "@bunnery/cache/http";
 import { checkEqual, summary } from "../shared/check";
 import { step, title } from "../shared/console";
 import { httpCache, nextSet } from "../shared/http";

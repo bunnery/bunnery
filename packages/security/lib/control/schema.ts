@@ -10,8 +10,8 @@
  * (no unknown key accepted), nullables, any JSON value, and query objects
  * whose values arrive as strings.
  */
-import type { StandardSchemaV1 } from "@kingsleyweb/bun-common";
-import { withJsonSchema } from "@kingsleyweb/bun-common";
+import type { StandardSchemaV1 } from "@bunnery/common";
+import { withJsonSchema } from "@bunnery/common";
 
 /** A JSON Schema object, as the documents carry it. */
 export type JsonSchema = Readonly<Record<string, unknown>>;

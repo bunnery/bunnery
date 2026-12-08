@@ -2,7 +2,7 @@ import type { JobsDriver } from "../lib/index";
 import type { SummonGroupEntry } from "../lib/summon/group";
 import { join } from "node:path";
 import process from "node:process";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { BunQueue, createDriver } from "../lib/index";
 import {

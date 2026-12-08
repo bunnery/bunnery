@@ -6,16 +6,12 @@
  * `Bun.serve` too, `withAuth` under bun-security's `withSecurity`
  * (kingsloob1/bun-node#986).
  */
-import type { BunRequest } from "@kingsleyweb/bun-common";
-import type { SecurityPolicy } from "@kingsleyweb/bun-security";
-import {
-  BunHttpAdapter,
-  createTestLogger,
-  throttle,
-} from "@kingsleyweb/bun-common";
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { installSecurity } from "@kingsleyweb/bun-security/http";
-import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import type { BunRequest } from "@bunnery/common";
+import type { SecurityPolicy } from "@bunnery/security";
+import { BunHttpAdapter, createTestLogger, throttle } from "@bunnery/common";
+import { createSecurity } from "@bunnery/security";
+import { installSecurity } from "@bunnery/security/http";
+import { withSecurity } from "@bunnery/security/serve";
 import { afterAll, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { mountAuth } from "../lib";
 import { createLimiterCheck, loadRequestSecurity } from "../lib/limiter";
@@ -298,7 +294,7 @@ describe("createLimiterCheck", () => {
     expect(await answer(undefined)).toBeUndefined();
     expect(await answer({ counted: false })).toBeUndefined();
     expect(await answer({ counted: true })).toBe("bun-security");
-    // @kingsleyweb/bun-security 3.4.0 has no `counted`.
+    // @bunnery/security 3.4.0 has no `counted`.
     expect(await answer({})).toBe("bun-security");
   });
 

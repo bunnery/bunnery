@@ -40,11 +40,7 @@ import type {
   ScheduleScope,
   TriggerOutcome,
 } from "./types";
-import {
-  deserializeError,
-  serializeError,
-  withTimeout,
-} from "@kingsleyweb/bun-common";
+import { deserializeError, serializeError, withTimeout } from "@bunnery/common";
 import { readHistoryPage } from "../drivers/runHistory";
 import { collationKeysForRuns } from "../drivers/sql/sql-driver";
 import { childEnvWithheldMessage } from "../shared/childEnv";

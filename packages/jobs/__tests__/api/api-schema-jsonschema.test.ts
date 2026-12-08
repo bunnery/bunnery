@@ -5,7 +5,7 @@
  * bun-common's readers of `~standard.jsonSchema` (`mergeContracts`,
  * `res.variant()`'s adjust, `recordOf`) behave with `s`.
  */
-import type { BunResponse } from "@kingsleyweb/bun-common";
+import type { BunResponse } from "@bunnery/common";
 import type { Schema } from "../../lib/api/schema/builder";
 import {
   BunRouter,
@@ -16,7 +16,7 @@ import {
   recordOf,
   validate,
   variants,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { describe, expect, it } from "bun:test";
 import { recursiveSchema, s, toJsonSchema } from "../../lib/api/schema/builder";
 import { AddFlowResultSchema } from "../../lib/api/schemas/jobs";

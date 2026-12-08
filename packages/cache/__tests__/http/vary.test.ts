@@ -4,7 +4,7 @@
  * first variant; every other combination of values gets a key of its own.
  */
 import { describe, expect, test } from "bun:test";
-import { BunRouter } from "@kingsleyweb/bun-common";
+import { BunRouter } from "@bunnery/common";
 import { cacheResponse } from "../../lib/http/index";
 import { frameAt, keyFor, makeHttpCache, nextSet } from "./helpers";
 

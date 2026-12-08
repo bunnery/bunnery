@@ -1,4 +1,4 @@
-import type { StandardSchemaV1 } from "@kingsleyweb/bun-common";
+import type { StandardSchemaV1 } from "@bunnery/common";
 import type {
   SummonReleaseRequest,
   SummonRequest,
@@ -25,7 +25,7 @@ import { checkApiVersions, markHostBuilt } from "./version";
  * other's providers.
  */
 export const COMPUTE_PROVIDER: unique symbol = Symbol.for(
-  "@kingsleyweb/bun-jobs/compute-provider",
+  "@bunnery/jobs/compute-provider",
 );
 
 /**
@@ -33,7 +33,7 @@ export const COMPUTE_PROVIDER: unique symbol = Symbol.for(
  * so a spread of a configured provider (to wrap its facet) keeps it.
  */
 export const CONFIGURED_PROVIDER: unique symbol = Symbol.for(
-  "@kingsleyweb/bun-jobs/configured-provider",
+  "@bunnery/jobs/configured-provider",
 );
 
 /** The plugin API versions a provider was written against. */
@@ -48,7 +48,7 @@ export interface ProviderApiVersions {
 export interface ProviderIdentity {
   /**
    * The provider's unique name: its npm package name, optionally with a
-   * `:variant`, e.g. `"@kingsleyweb/bun-jobs:ecs"`. `defineSummoner` names
+   * `:variant`, e.g. `"@bunnery/jobs:ecs"`. `defineSummoner` names
    * its anonymous provider `"custom:" + kind`. Never parsed.
    */
   readonly name: string;
@@ -451,7 +451,7 @@ export function defineProvider<TConfig, TInput>(
  * calling the result with a config validates it and builds the facets.
  *
  * ```ts
- * import { defineComputeProvider, COMPUTE_PROVIDER_API } from "@kingsleyweb/bun-jobs/provider";
+ * import { defineComputeProvider, COMPUTE_PROVIDER_API } from "@bunnery/jobs/provider";
  *
  * export const acme = defineComputeProvider({
  *   name: "bun-jobs-provider-acme",

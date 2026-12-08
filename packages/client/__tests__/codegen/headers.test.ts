@@ -13,7 +13,7 @@
  * - the round trip: the fixture app's documented headers checked on its
  *   real answers, both flavours, and a drifted one reported.
  */
-import type { StandardSchemaV1 } from "@kingsleyweb/bun-contract";
+import type { StandardSchemaV1 } from "@bunnery/contract";
 import type { RouteSchemas, SchemaSource } from "../../lib/index";
 import type { Routes } from "./fixtures/app.gen";
 import { describe, expect, it } from "bun:test";

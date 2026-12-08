@@ -16,7 +16,7 @@
  * function cannot be. It returns milliseconds, or `false` to stop retrying
  * now. Every process that consumes such jobs must define it too.
  */
-import { BunJobs } from "@kingsleyweb/bun-jobs";
+import { BunJobs } from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { show, step, title, waitFor } from "../shared/console";
 

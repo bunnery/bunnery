@@ -60,7 +60,7 @@ bun-validate built the server half of what the old TC §6.5 called "typed
 channels (later, PR-M4)": `defineChannel()` checks every received frame,
 types and checks every sent one, documents the channel in AsyncAPI 3.0, and
 keeps its pure contract browser-safe (`channelContract()` in
-`@kingsleyweb/bun-common/contract`). What is missing is the **client**, and
+`@bunnery/common/contract`). What is missing is the **client**, and
 three server details a client needs: replies that echo the request's id,
 send status (backpressure), and typed path params on the socket.
 
@@ -201,8 +201,8 @@ written out in 60 lines; the package's version reuses the contract core's
 ### 4.1 Opening a channel [D]
 
 ```ts
-import { createClient } from "@kingsleyweb/bun-client";
-import { channel } from "@kingsleyweb/bun-client/channel";
+import { createClient } from "@bunnery/client";
+import { channel } from "@bunnery/client/channel";
 import { chat } from "../shared/chat.contract";          // channelContract({...}), browser-safe
 
 const api = createClient<Routes>({ baseUrl: "/api" });

@@ -3,7 +3,7 @@ import {
   HttpError,
   NetworkError,
   TimeoutError,
-} from "@kingsleyweb/bun-client";
+} from "@bunnery/client";
 import { manifest } from "./api.gen";
 import type { Routes } from "./api.gen";
 

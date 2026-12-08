@@ -6,10 +6,10 @@
  * Then the keys an event and a counter carry, from a real engine: an API
  * key's HMAC and never its id, no raw user id, with negative controls.
  */
-import type { LogEvent } from "@kingsleyweb/bun-common";
+import type { LogEvent } from "@bunnery/common";
 import type { Decision } from "../../lib/engine/decision";
 import type { CounterRow, SecurityEvent } from "../../lib/store/types";
-import { createTestLogger } from "@kingsleyweb/bun-common";
+import { createTestLogger } from "@bunnery/common";
 import { describe, expect, it } from "bun:test";
 import {
   analyticsHook,

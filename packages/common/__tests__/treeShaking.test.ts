@@ -5,7 +5,7 @@
  * `package.json`'s `sideEffects` is true for the whole package. The audit
  * (2026-11-08, every top-level statement of `lib/`) found one module with a
  * real effect at load: `lib/contract/logger.ts`, which installs bun-common's
- * logger resolution into `@kingsleyweb/bun-contract` (`setLoggerResolver`).
+ * logger resolution into `@bunnery/contract` (`setLoggerResolver`).
  * Three modules import it for that effect alone (`import "./logger"`) and
  * otherwise only re-export bun-contract: `lib/contract/index.ts` (the
  * `./contract` entry), `guard.ts` and `describe.ts`. All four are listed. A
@@ -128,7 +128,7 @@ function appDir(dir: string): string {
 
 /** bun-contract's directory, as this package resolves it. */
 const CONTRACT_ROOT = dirname(
-  Bun.resolveSync("@kingsleyweb/bun-contract/package.json", ROOT),
+  Bun.resolveSync("@bunnery/contract/package.json", ROOT),
 );
 
 /**
@@ -219,7 +219,7 @@ async function installsResolution(
   const { file } = await bundle(
     dir,
     `import { ${name} } from "${from}";\n` +
-      `import { resolveContractLogger } from "@kingsleyweb/bun-contract/lib/logger";\n` +
+      `import { resolveContractLogger } from "@bunnery/contract/lib/logger";\n` +
       `export const used = ${name};\n` +
       `export const resolveLogger = resolveContractLogger;\n`,
   );

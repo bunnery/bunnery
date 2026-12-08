@@ -33,8 +33,8 @@
  * - Every request below is sent twice, over the socket and through
  *   `adapter.fetch()`, and each check asserts that the two agree.
  */
-import type { JsonValue } from "@kingsleyweb/bun-common";
-import type { BunRequest, BunResponse } from "@kingsleyweb/bun-nest";
+import type { JsonValue } from "@bunnery/common";
+import type { BunRequest, BunResponse } from "@bunnery/nest";
 import type {
   ArgumentsHost,
   CallHandler,
@@ -48,7 +48,7 @@ import type {
 } from "@nestjs/common";
 import type { Observable } from "rxjs";
 import { dirname, join } from "node:path";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter } from "@bunnery/nest";
 import * as common from "@nestjs/common";
 import {
   All,

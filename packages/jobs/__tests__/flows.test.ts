@@ -1,6 +1,6 @@
 import type { DriverConfig, JobRecord, JobsDriver } from "../lib/index";
 import type { Backend } from "./helpers/backends";
-import { noopLogger, serializeError } from "@kingsleyweb/bun-common";
+import { noopLogger, serializeError } from "@bunnery/common";
 import { afterAll, afterEach, describe, expect, it } from "bun:test";
 import {
   BunQueue,

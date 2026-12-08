@@ -13,7 +13,7 @@
  *   parent can read (or clear) while the run is still in progress.
  */
 import process from "node:process";
-import { defineHandler } from "@kingsleyweb/bun-jobs";
+import { defineHandler } from "@bunnery/jobs";
 
 /** Arguments the handler accepts. */
 export interface RunLogArgs {

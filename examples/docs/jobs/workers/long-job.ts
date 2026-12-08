@@ -1,4 +1,4 @@
-import { BunQueueWorker } from "@kingsleyweb/bun-jobs";
+import { BunQueueWorker } from "@bunnery/jobs";
 
 export const worker = new BunQueueWorker<{ ids: number[] }>(
   "exports",

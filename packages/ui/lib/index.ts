@@ -1,10 +1,10 @@
 /**
- * `@kingsleyweb/bun-ui`: every bun-node browser UI, one subpath each.
+ * `@bunnery/ui`: every bun-node browser UI, one subpath each.
  *
- * - `@kingsleyweb/bun-ui/jobs`: `jobsUi()`, the bun-jobs management UI
- *   (needs the optional peer `@kingsleyweb/bun-jobs`);
- *   `@kingsleyweb/bun-ui/jobs/browser`: its browser-safe config contract.
- * - `@kingsleyweb/bun-ui/docs`: `docsUi()`, the viewer for one OpenAPI or
+ * - `@bunnery/ui/jobs`: `jobsUi()`, the bun-jobs management UI
+ *   (needs the optional peer `@bunnery/jobs`);
+ *   `@bunnery/ui/jobs/browser`: its browser-safe config contract.
+ * - `@bunnery/ui/docs`: `docsUi()`, the viewer for one OpenAPI or
  *   AsyncAPI document; `/docs/browser` its browser-safe contract;
  *   `/docs/hosted` what bun-common's `"self-hosted"` viewer loads;
  *   `/docs/embed*` the viewer's screens, as source, for a host app to bundle.

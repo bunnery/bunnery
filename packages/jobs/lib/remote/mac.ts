@@ -19,4 +19,4 @@ export {
   subtleHmacSha256,
   toHex,
   utf8,
-} from "@kingsleyweb/bun-common/lib/envelope/mac";
+} from "@bunnery/common/lib/envelope/mac";

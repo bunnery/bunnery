@@ -1,11 +1,11 @@
-import type { WebSocketClient } from "@kingsleyweb/bun-common";
+import type { WebSocketClient } from "@bunnery/common";
 import type { WsMessageHandler } from "@nestjs/common";
 import type {
   BunNestWebSocketClient,
   BunWebSocketAdapterOptions,
 } from "../lib/BunWebSocketAdapter";
 import { Buffer } from "node:buffer";
-import { BunRouter, getPort } from "@kingsleyweb/bun-common";
+import { BunRouter, getPort } from "@bunnery/common";
 import { Logger } from "@nestjs/common";
 import { BaseWsExceptionFilter, WsException } from "@nestjs/websockets";
 import { afterEach, describe, expect, it, spyOn } from "bun:test";

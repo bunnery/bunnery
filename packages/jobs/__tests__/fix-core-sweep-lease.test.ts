@@ -1,5 +1,5 @@
 import type { JobsDriver, JobState } from "../lib/index";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { afterEach, describe, expect, it } from "bun:test";
 import { BunQueue, BunQueueWorker, MemoryDriver } from "../lib/index";
 // Reserved queue-state entries are refused without this package's own token,

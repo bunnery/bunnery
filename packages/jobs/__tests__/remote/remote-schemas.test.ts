@@ -1,4 +1,4 @@
-import { REMOTE_OPS } from "@kingsleyweb/bun-jobs/remote";
+import { REMOTE_OPS } from "@bunnery/jobs/remote";
 import { describe, expect, it } from "bun:test";
 import {
   parseRemoteMessage,
@@ -31,7 +31,7 @@ const ENVELOPES: Record<string, Record<string, unknown>> = {
     protocols: [1],
     name: "orders-cf",
     runtime: "workerd",
-    sdk: "@kingsleyweb/bun-jobs/remote@2.3.0",
+    sdk: "@bunnery/jobs/remote@2.3.0",
     names: ["resize-image", "send-welcome"],
     maxBatch: 25,
     maxDurationMs: 25000,
@@ -198,7 +198,7 @@ const MESSAGES: Record<string, Record<string, unknown>> = {
     nonce: "Ym9iX2V4ZWN1dG9yX25vbg",
     name: "media-ws",
     runtime: "bun",
-    sdk: "@kingsleyweb/bun-jobs/remote@2.3.0",
+    sdk: "@bunnery/jobs/remote@2.3.0",
     names: ["resize-image"],
     maxBatch: 25,
     maxDurationMs: 3300000,

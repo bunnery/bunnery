@@ -1,9 +1,9 @@
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 import {
   ContractError,
   createReceiver,
   createSender,
-} from "@kingsleyweb/bun-common/contract";
+} from "@bunnery/common/contract";
 import { signUp } from "./contract";
 
 const receive = createReceiver(signUp, "inbound");

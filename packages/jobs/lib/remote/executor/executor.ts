@@ -91,7 +91,7 @@ const RETRY_AFTER_MS = 1_000;
 /** How long past its time a `running` record outlives a crashed instance, in ms. */
 const RUNNING_GRACE_MS = 1_000;
 /** What the executor calls itself in the handshake. */
-const SDK = "@kingsleyweb/bun-jobs/remote";
+const SDK = "@bunnery/jobs/remote";
 /** The protocol versions this executor speaks. */
 const PROTOCOLS = [WORKER_PROTOCOL_VERSION];
 

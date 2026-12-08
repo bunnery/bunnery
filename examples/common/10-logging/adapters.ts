@@ -26,7 +26,7 @@ import type {
   LogEvent,
   NestLoggerLike,
   PinoLike,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import {
   BunHttpAdapter,
   BunRouter,
@@ -42,7 +42,7 @@ import {
   fromWinston,
   isLogger,
   resolveLogger,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { show, step, title } from "../shared/console";
 
 /** One call a fake logger received. */

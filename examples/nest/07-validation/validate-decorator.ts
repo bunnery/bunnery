@@ -66,8 +66,8 @@
  *   Nest answers the refusal with its own `event: error` frame. The event
  *   itself never reaches the client either way.
  */
-import type { StandardSchemaV1 } from "@kingsleyweb/bun-common";
-import type { BunResponse } from "@kingsleyweb/bun-nest";
+import type { StandardSchemaV1 } from "@bunnery/common";
+import type { BunResponse } from "@bunnery/nest";
 import type {
   INestApplication,
   MessageEvent,
@@ -75,7 +75,7 @@ import type {
   Type,
 } from "@nestjs/common";
 import type { Observable } from "rxjs";
-import { signCookie, sse } from "@kingsleyweb/bun-common";
+import { signCookie, sse } from "@bunnery/common";
 import {
   BunHttpAdapter,
   Validate,
@@ -88,7 +88,7 @@ import {
   ValidSignedCookies,
   ValidationExceptionFilter,
   reply,
-} from "@kingsleyweb/bun-nest";
+} from "@bunnery/nest";
 import * as nestCommon from "@nestjs/common";
 import {
   Body,

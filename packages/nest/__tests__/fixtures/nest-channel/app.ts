@@ -29,7 +29,7 @@ import {
   WebSocketGateway,
   WsException,
 } from "@nestjs/websockets";
-import { generateOpenApi } from "@kingsleyweb/bun-common/lib/docs";
+import { generateOpenApi } from "@bunnery/common/lib/docs";
 import {
   BunHttpAdapter,
   Emits,

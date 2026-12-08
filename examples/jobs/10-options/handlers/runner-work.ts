@@ -5,7 +5,7 @@
  *
  * `fail` makes it throw instead, for the failure paths.
  */
-import { defineHandler } from "@kingsleyweb/bun-jobs";
+import { defineHandler } from "@bunnery/jobs";
 
 /** Arguments the work handler accepts. */
 export interface WorkArgs {

@@ -433,7 +433,7 @@ export {
 /* ------------------------------------------------------------------
  * Server-sent events (`lib/sse/`, bun-native-routes plan §16, PR-sse2):
  * the writer `res.sse()` returns, `sseResponse()`, the wire format and
- * the parser. Also the browser-safe subpath `@kingsleyweb/bun-common/sse`.
+ * the parser. Also the browser-safe subpath `@bunnery/common/sse`.
  * ------------------------------------------------------------------ */
 export {
   createSseChannel,
@@ -498,7 +498,7 @@ export type {
 } from "./types/standardSchema";
 /* ------------------------------------------------------------------ *
  * The transport-agnostic contract core (`lib/contract/`), also the
- * browser-safe subpath `@kingsleyweb/bun-common/contract`. `ValidationIssue`
+ * browser-safe subpath `@bunnery/common/contract`. `ValidationIssue`
  * is its issue shape, exported above with BunValidate.
  * ------------------------------------------------------------------ */
 export {
@@ -894,7 +894,7 @@ export { drainAndStop, validateCloseDrainTimeout } from "./serverDrain";
  * The signed envelope (`lib/envelope/`):
  * HMAC-SHA256 over a message's bytes, direction and timestamp, with a replay
  * window and a nonce store; moved from bun-jobs' remote protocol. Also the
- * browser-safe subpath `@kingsleyweb/bun-common/envelope`.
+ * browser-safe subpath `@bunnery/common/envelope`.
  */
 export {
   createRemoteNonceCache,

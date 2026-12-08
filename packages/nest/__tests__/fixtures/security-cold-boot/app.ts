@@ -4,7 +4,7 @@
  * shape whose injection can fail on a cold boot. Prints `RESULT=ok` with what
  * it answered, or `RESULT=fail:<why>`.
  */
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@bunnery/common";
 import { Controller, Get, Injectable, Module } from "@nestjs/common";
 import { APP_GUARD, NestFactory } from "@nestjs/core";
 import { BunHttpAdapter } from "../../../lib/BunHttpAdapter";

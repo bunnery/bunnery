@@ -47,7 +47,7 @@ import type {
   LogEvent,
   Refine,
   RouterErrorMiddlewareHandler,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import {
   BunRouter,
   chunks,
@@ -59,7 +59,7 @@ import {
   ResponseValidationError,
   validate,
   variants,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { z } from "zod";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";

@@ -18,11 +18,11 @@
  */
 import { createHash } from "node:crypto";
 import process from "node:process";
-import { createCache, redisDriver } from "@kingsleyweb/bun-cache";
-import { createSecurity } from "@kingsleyweb/bun-security";
-import type { SecurityPolicy } from "@kingsleyweb/bun-security";
-import { withSecurity } from "@kingsleyweb/bun-security/serve";
-import { cacheStore } from "@kingsleyweb/bun-security/stores";
+import { createCache, redisDriver } from "@bunnery/cache";
+import { createSecurity } from "@bunnery/security";
+import type { SecurityPolicy } from "@bunnery/security";
+import { withSecurity } from "@bunnery/security/serve";
+import { cacheStore } from "@bunnery/security/stores";
 
 /** The process's configuration. */
 interface Config {

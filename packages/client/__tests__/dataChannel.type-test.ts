@@ -7,9 +7,9 @@
  * by `bun run check` / `bun scripts/typecheck.ts`, not by `bun test`; every
  * `@ts-expect-error` is a negative control.
  */
-import type { StandardSchemaV1 } from "@kingsleyweb/bun-contract";
+import type { StandardSchemaV1 } from "@bunnery/contract";
 import type { RTCDataChannel } from "node-datachannel/polyfill";
-import { channelContract } from "@kingsleyweb/bun-contract";
+import { channelContract } from "@bunnery/contract";
 import { typedDataChannel } from "../lib/webrtc";
 
 type Equal<X, Y> =

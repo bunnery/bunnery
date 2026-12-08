@@ -8,11 +8,7 @@ import type { RouteDef } from "./routing";
 import { ScreenErrorBoundary } from "./components/ScreenErrorBoundary";
 import { matchPath, ParamsContext, useLocation } from "./routing";
 
-export {
-  Link,
-  Navigate,
-  RouterProvider,
-} from "@kingsleyweb/bun-ui/docs/embed/router";
+export { Link, Navigate, RouterProvider } from "@bunnery/ui/docs/embed/router";
 
 /** Props of {@link Routes}. */
 export interface RoutesProps {

@@ -13,7 +13,7 @@
  * }
  * ```
  */
-import type { Duration } from "@kingsleyweb/bun-common";
+import type { Duration } from "@bunnery/common";
 
 /** A comparison on a number: exactly one of its keys. */
 export interface NumberMatcher {

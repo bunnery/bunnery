@@ -6,7 +6,7 @@
  */
 import type { QueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import type { UnauthorizedRedirect } from "@kingsleyweb/bun-ui/docs/embed/unauthorized";
+import type { UnauthorizedRedirect } from "@bunnery/ui/docs/embed/unauthorized";
 import type { RouterHistory } from "../kit/routing";
 import type { SecurityUiConfig } from "../../lib/security/browser/config.ts";
 import type { SecurityClient } from "./api/client";
@@ -17,7 +17,7 @@ import {
   createUnauthorizedRedirect,
   UnauthorizedRedirectContext,
   watchAuthFailures,
-} from "@kingsleyweb/bun-ui/docs/embed/unauthorized";
+} from "@bunnery/ui/docs/embed/unauthorized";
 import { ToastProvider } from "../kit/components/ToastProvider";
 import { StepUpNotice } from "./components/StepUpNotice";
 import { SecurityClientContext, UiConfigContext } from "./context";

@@ -7,7 +7,7 @@
  * written by the generator from the OpenAPI document. All three produce
  * the same shape.
  */
-import type { StandardSchemaV1 } from "@kingsleyweb/bun-contract";
+import type { StandardSchemaV1 } from "@bunnery/contract";
 import type { ValidationError } from "./errors";
 import type { Jsonify } from "./jsonify";
 import type { PathParamValue } from "./path";
@@ -66,7 +66,7 @@ export interface RouteEntry {
   receive?: object;
   /**
    * `"sse"`: the route answers a `text/event-stream`. It is
-   * read with `sse()` from `@kingsleyweb/bun-client/sse`, and the verbs,
+   * read with `sse()` from `@bunnery/client/sse`, and the verbs,
    * `request` and `op` do not offer it. Default: an ordinary route.
    */
   stream?: "sse";

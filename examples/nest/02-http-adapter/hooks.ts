@@ -37,9 +37,9 @@ import type {
   BunBeforeWriteContext,
   BunRequest,
   BunResponse,
-} from "@kingsleyweb/bun-nest";
+} from "@bunnery/nest";
 import { Readable } from "node:stream";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter } from "@bunnery/nest";
 import {
   Body,
   Controller,

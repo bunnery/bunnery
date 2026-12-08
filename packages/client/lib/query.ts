@@ -1,5 +1,5 @@
 /**
- * `@kingsleyweb/bun-client/query`: the data layer on `@tanstack/query-core`.
+ * `@bunnery/client/query`: the data layer on `@tanstack/query-core`.
  * What it adds over query-core,
  * and nothing more:
  *
@@ -57,7 +57,7 @@ import type {
   QueryObserverOptions,
   QueryObserverResult,
 } from "@tanstack/query-core";
-import type { StandardSchemaV1 } from "@kingsleyweb/bun-contract";
+import type { StandardSchemaV1 } from "@bunnery/contract";
 import type { ClientError, GraphQLResponseError, HttpError } from "./errors";
 import type {
   GraphQLCallOptions,
@@ -660,7 +660,7 @@ export interface LiveOptions {
 }
 
 /** The symbol {@link queries} keeps `live()` over its client under, for `./react`'s `useLive`. */
-const LIVE = Symbol.for("@kingsleyweb/bun-client/query#live");
+const LIVE = Symbol.for("@bunnery/client/query#live");
 
 /** The implementation, loaded on the first {@link live} call. */
 let liveModule: Promise<typeof import("./live")> | undefined;
@@ -711,7 +711,7 @@ export function live(
       const logger =
         (
           (api as unknown as Record<symbol, unknown>)[
-            Symbol.for("@kingsleyweb/bun-client")
+            Symbol.for("@bunnery/client")
           ] as { logger?: Pick<Console, "error"> } | undefined
         )?.logger ?? console;
       logger.error("live(): could not load", error);
@@ -728,7 +728,7 @@ export function live(
 /* ------------------------------------------------------------------ */
 
 /** The symbol a GraphQL client keeps what `q.graphql()` reads under (`./graphql`). */
-const GRAPHQL = Symbol.for("@kingsleyweb/bun-client/graphql");
+const GRAPHQL = Symbol.for("@bunnery/client/graphql");
 
 /** The client as the factories call it, untyped. */
 interface RuntimeClient {
@@ -796,7 +796,7 @@ function asRecord(value: unknown): Readonly<Record<string, unknown>> {
  *
  * ```ts
  * import { QueryClient } from "@tanstack/query-core";
- * import { queries, observe } from "@kingsleyweb/bun-client/query";
+ * import { queries, observe } from "@bunnery/client/query";
  *
  * const api = createClient<Routes>({ baseUrl: "/api", manifest });
  * const q = queries(api, { manifest });

@@ -3,8 +3,8 @@
  * `presets` switches, `profiles.login`, and `identifiers`. Kept apart from
  * `schema.ts`, which adds what they find to its own.
  */
-import { toDurationMs } from "@kingsleyweb/bun-common";
-import type { Duration } from "@kingsleyweb/bun-common";
+import { toDurationMs } from "@bunnery/common";
+import type { Duration } from "@bunnery/common";
 import type { PolicyIssue } from "./errors";
 import { globRefusal } from "../rules/glob";
 import { PRESET_IDS } from "./presets";

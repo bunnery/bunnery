@@ -1,7 +1,7 @@
 import type { JobsApiConfig } from "../../lib/api/config";
 import type { JobsApiAuthorizeContext } from "../../lib/index";
 import { join } from "node:path";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import {
   BunJobs,

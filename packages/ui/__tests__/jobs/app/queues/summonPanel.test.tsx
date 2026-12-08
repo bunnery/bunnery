@@ -4,7 +4,7 @@ import type {
   SummonStatusDto,
 } from "../../../../app/jobs/api/types";
 import type { MockHandler, MockReply, RecordedCall } from "../mockFetch";
-import { SUMMON_OUTCOMES } from "@kingsleyweb/bun-jobs/api/contract";
+import { SUMMON_OUTCOMES } from "@bunnery/jobs/api/contract";
 import { describe, expect, it } from "bun:test";
 import {
   attemptCoverage,

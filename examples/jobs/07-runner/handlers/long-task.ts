@@ -7,7 +7,7 @@
  * and `worker-thread` modes they cross the process or thread boundary as IPC, so they
  * must be structured-cloneable.
  */
-import { defineHandler } from "@kingsleyweb/bun-jobs";
+import { defineHandler } from "@bunnery/jobs";
 
 /** Arguments a long task accepts. */
 export interface LongTaskArgs {

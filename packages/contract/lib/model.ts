@@ -5,7 +5,7 @@
  * Types only, apart from the {@link CONTRACT} and {@link VARIANTS} symbols,
  * {@link variantsOf} and {@link isPromiseLike}. Nothing here imports a
  * Bun or Node API, so the module is safe in a browser bundle
- * (`@kingsleyweb/bun-contract`, re-exported as `@kingsleyweb/bun-common/contract`).
+ * (`@bunnery/contract`, re-exported as `@bunnery/common/contract`).
  */
 import type { ContractLoggerLike } from "./logger";
 import type { StandardSchemaV1 } from "./standardSchema";

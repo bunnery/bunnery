@@ -5,11 +5,7 @@
  * file, so `bun test --check` never reads it. Each `@ts-expect-error` is its own
  * negative control: unused, it fails as TS2578.
  */
-import type {
-  Job,
-  JobMapFromSchemas,
-  ProcessorContext,
-} from "@kingsleyweb/bun-jobs";
+import type { Job, JobMapFromSchemas, ProcessorContext } from "@bunnery/jobs";
 import type { ArgumentsHost, ExecutionContext } from "@nestjs/common";
 import type {
   BunJobsContextType,
@@ -18,7 +14,7 @@ import type {
   QueueJobName,
   QueueJobResult,
 } from "../lib/jobs/index";
-import { BunQueue } from "@kingsleyweb/bun-jobs";
+import { BunQueue } from "@bunnery/jobs";
 import { z } from "zod";
 import {
   BaseJobExceptionFilter,

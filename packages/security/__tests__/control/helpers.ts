@@ -5,7 +5,7 @@
  */
 import { generateKeyPairSync } from "node:crypto";
 import type { KeyObject } from "node:crypto";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 import type { SecurityApi, SecurityApiOptions } from "../../lib/control/index";
 import { createSecurityApi } from "../../lib/control/index";
 import { memoryStore } from "../../lib/store/index";

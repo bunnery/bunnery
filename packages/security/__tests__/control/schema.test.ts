@@ -4,7 +4,7 @@
  * reads a query's strings.
  */
 import { describe, expect, it } from "bun:test";
-import { toJsonSchema } from "@kingsleyweb/bun-common";
+import { toJsonSchema } from "@bunnery/common";
 import { s } from "../../lib/control/schema";
 
 /** Validates synchronously. */

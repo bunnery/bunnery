@@ -1,4 +1,4 @@
-import { BunHttpAdapter, validate } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, validate } from "@bunnery/common";
 import { z } from "zod";
 
 const Todo = z.object({ id: z.number(), title: z.string() });

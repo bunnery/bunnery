@@ -1,5 +1,5 @@
 /**
- * The management API's contract (`@kingsleyweb/bun-security/control/contract`):
+ * The management API's contract (`@bunnery/security/control/contract`):
  * its wire types, permission and role names, problem codes and constants.
  * Browser-safe, with no runtime import beyond its own modules and the rule
  * regex check (which imports nothing): the UI and typed clients import

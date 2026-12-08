@@ -69,17 +69,17 @@ describe("docs/providers/reference.md", () => {
 describe("the drift check (negative controls)", () => {
   it("fails an export with no heading", () => {
     expect(checkReference(without(/^### `ProviderError`/))).toContain(
-      "@kingsleyweb/bun-jobs/provider: export `ProviderError` has no heading",
+      "@bunnery/jobs/provider: export `ProviderError` has no heading",
     );
   });
 
   it("fails a heading with no export", () => {
     const extra = reference.replace(
-      "## `@kingsleyweb/bun-jobs/provider/testing`",
-      "### `removedLongAgo`\n\nGone.\n\n## `@kingsleyweb/bun-jobs/provider/testing`",
+      "## `@bunnery/jobs/provider/testing`",
+      "### `removedLongAgo`\n\nGone.\n\n## `@bunnery/jobs/provider/testing`",
     );
     expect(checkReference(extra)).toContain(
-      "@kingsleyweb/bun-jobs/provider: heading `removedLongAgo` is not an export",
+      "@bunnery/jobs/provider: heading `removedLongAgo` is not an export",
     );
   });
 
@@ -102,7 +102,7 @@ describe("the drift check (negative controls)", () => {
   it("fails an export added to the code but not the reference", () => {
     const exportsOf = (spelling: string): ExportInfo[] => [
       ...entryExports(spelling),
-      ...(spelling === "@kingsleyweb/bun-jobs/summon"
+      ...(spelling === "@bunnery/jobs/summon"
         ? [
             {
               name: "brandNewThing",
@@ -114,17 +114,17 @@ describe("the drift check (negative controls)", () => {
         : []),
     ];
     expect(checkReference(reference, exportsOf)).toEqual([
-      "@kingsleyweb/bun-jobs/summon: export `brandNewThing` has no heading",
+      "@bunnery/jobs/summon: export `brandNewThing` has no heading",
     ]);
   });
 
   it("fails a missing entry section", () => {
     const withoutSection = reference.replace(
-      "## `@kingsleyweb/bun-jobs/summon`",
+      "## `@bunnery/jobs/summon`",
       "## The summon entry",
     );
     expect(checkReference(withoutSection)).toContain(
-      "no section `## `@kingsleyweb/bun-jobs/summon``",
+      "no section `## `@bunnery/jobs/summon``",
     );
   });
 

@@ -1,8 +1,8 @@
 /**
- * `@kingsleyweb/bun-auth/serve`: better-auth on a plain `Bun.serve`, without
+ * `@bunnery/auth/serve`: better-auth on a plain `Bun.serve`, without
  * bun-common's router (plan §4.4).
  */
-import { normalizeIpAddress } from "@kingsleyweb/bun-common/lib/utils/native";
+import { normalizeIpAddress } from "@bunnery/common/lib/utils/native";
 import { reportServerError, withClientAddress } from "../handover";
 import { createLimiterCheck } from "../limiter";
 import {
@@ -38,7 +38,7 @@ export interface ServeServer {
  * The peer is the client only when nothing sits in front of the server: behind
  * a proxy, every client has the proxy's address, so better-auth's limiter
  * counts them as one. Mount on bun-common's adapter with `trustProxy` there
- * ({@link mountAuth} from `@kingsleyweb/bun-auth`). An error better-auth
+ * ({@link mountAuth} from `@bunnery/auth`). An error better-auth
  * throws (`onAPIError: { throw: true }`) rejects the returned promise, for
  * `Bun.serve`'s `error` handler; a `5xx` better-auth answers itself is logged.
  * The configuration warnings are logged once, when this is called.

@@ -5,8 +5,8 @@
  * request runs the handler again, and nothing fresh is at the key.
  */
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
-import type { BunRequest, BunResponse } from "@kingsleyweb/bun-common";
-import { BunRouter } from "@kingsleyweb/bun-common";
+import type { BunRequest, BunResponse } from "@bunnery/common";
+import { BunRouter } from "@bunnery/common";
 import type { CacheResponseOptions } from "../../lib/http/index";
 import { cacheResponse } from "../../lib/http/index";
 import { frameAt, keyFor, makeHttpCache, nextSet } from "./helpers";

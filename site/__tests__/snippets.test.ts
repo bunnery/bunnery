@@ -169,7 +169,7 @@ describe("types", () => {
         "---",
         "",
         "```ts",
-        'import { createSecurity } from "@kingsleyweb/bun-security";',
+        'import { createSecurity } from "@bunnery/security";',
         "export const security: ReturnType<typeof createSecurity> = 1;",
         "```",
         "",

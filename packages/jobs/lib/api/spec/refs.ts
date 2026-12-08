@@ -6,4 +6,4 @@ export {
   pruneSchemaComponents,
   resolveRef,
   SCHEMA_REF_PREFIX,
-} from "@kingsleyweb/bun-common/lib/docs/refs";
+} from "@bunnery/common/lib/docs/refs";

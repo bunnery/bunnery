@@ -1,7 +1,7 @@
 /**
  * The security UI's browser-safe configuration contract: what
  * `securityUi()` injects into the shell and the app reads at boot.
- * Published as `@kingsleyweb/bun-ui/security/browser`; no runtime import
+ * Published as `@bunnery/ui/security/browser`; no runtime import
  * beyond constants.
  */
 import type { UiShell } from "../../kit/browser/mount";

@@ -4,7 +4,7 @@ import type {
   StartStage,
 } from "./fixtures/processes/close-during-start";
 import { join } from "node:path";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { afterAll, afterEach, describe, expect, it } from "bun:test";
 import { BunQueueWorker, createDriver, MemoryDriver } from "../lib/index";
 import {

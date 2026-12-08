@@ -1,8 +1,8 @@
 /**
  * An npm registry on 127.0.0.1 for the run check (`src/pages.ts`): it answers
- * `@kingsleyweb/*` with this checkout's own packages, packed on first request,
+ * `@bunnery/*` with this checkout's own packages, packed on first request,
  * and passes every other package through to npm. So a guide's
- * `bun add @kingsleyweb/bun-security`, run as written, installs the code the
+ * `bun add @bunnery/security`, run as written, installs the code the
  * guide documents, never the release on npm.
  *
  * Packing is `bun pm pack --ignore-scripts`: it resolves `workspace:` and
@@ -50,7 +50,7 @@ interface Packed {
   bytes: Uint8Array<ArrayBuffer>;
 }
 
-/** The checkout's packages, by name: `@kingsleyweb/bun-common` → its folder. */
+/** The checkout's packages, by name: `@bunnery/common` → its folder. */
 async function workspacePackages(repo: string): Promise<Map<string, string>> {
   const found = new Map<string, string>();
   for (const entry of await readdir(join(repo, "packages"), {
@@ -216,7 +216,7 @@ export async function startRegistry(
         }
       }
       // Ours are only ever this checkout's: a name it lacks is not on npm either.
-      if (name.startsWith("@kingsleyweb/"))
+      if (name.startsWith("@bunnery/"))
         return new Response(null, { status: 404 });
       const answer = await fetch(
         `${upstream}${address.pathname}${address.search}`,

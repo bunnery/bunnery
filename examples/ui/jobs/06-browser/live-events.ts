@@ -87,16 +87,16 @@
  *   until what they want is there, and the host-side waits poll the API or
  *   what `authorize` was asked.
  */
-import type { JobsApiAuthorize } from "@kingsleyweb/bun-jobs";
-import type { JobsUiSections } from "@kingsleyweb/bun-ui/jobs";
+import type { JobsApiAuthorize } from "@bunnery/jobs";
+import type { JobsUiSections } from "@bunnery/ui/jobs";
 import type { RemoteProcess } from "./helpers/remote-process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
-import { BunJobs, createJobsApi, MemoryDriver } from "@kingsleyweb/bun-jobs";
-import { jobsUi } from "@kingsleyweb/bun-ui/jobs";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
+import { BunJobs, createJobsApi, MemoryDriver } from "@bunnery/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
 import {
   button,
   chromeOrSkip,

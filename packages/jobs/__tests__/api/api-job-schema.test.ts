@@ -1,5 +1,5 @@
-import type { StandardSchemaV1 } from "@kingsleyweb/bun-common";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import type { StandardSchemaV1 } from "@bunnery/common";
+import { noopLogger } from "@bunnery/common";
 import { afterAll, afterEach, describe, expect, it } from "bun:test";
 import { z } from "zod";
 import { BunQueue, MemoryDriver } from "../../lib/index";

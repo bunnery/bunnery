@@ -1,6 +1,6 @@
 /**
  * bun-security in a NestJS application: `SecurityModule.forRoot()` from
- * `@kingsleyweb/bun-nest/security`, on bun-nest's `BunHttpAdapter`.
+ * `@bunnery/nest/security`, on bun-nest's `BunHttpAdapter`.
  *
  * ```bash
  * bun 02-nest/security-module.ts
@@ -18,7 +18,7 @@
  *   `SecurityGuard` is installed, so a defence that is not in the pipeline
  *   fails at start-up.
  */
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter } from "@bunnery/nest";
 import { NestFactory } from "@nestjs/core";
 import { checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";

@@ -1,18 +1,18 @@
-import type { BunQueueWorker } from "@kingsleyweb/bun-jobs";
+import type { BunQueueWorker } from "@bunnery/jobs";
 import type {
   JobsApiClientMessage,
   JobsApiEventMessage,
   JobsApiGapMessage,
   JobsApiServerMessage,
   WorkerEventWire,
-} from "@kingsleyweb/bun-jobs/api/contract";
+} from "@bunnery/jobs/api/contract";
 import type { FetchLike } from "../../../../app/jobs/api/client";
 import type {
   LiveSocket,
   LiveSocketConstructor,
 } from "../../../../app/jobs/live/client";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
-import { BunJobs, createJobsApi, MemoryDriver } from "@kingsleyweb/bun-jobs";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
+import { BunJobs, createJobsApi, MemoryDriver } from "@bunnery/jobs";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { LiveClient, liveSocketUrl } from "../../../../app/jobs/live/client";
 

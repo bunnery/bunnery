@@ -1,13 +1,13 @@
 /**
- * `@kingsleyweb/bun-cache/live`: a bun-cache bus as bun-common's live bus,
+ * `@bunnery/cache/live`: a bun-cache bus as bun-common's live bus,
  * so an invalidation published in one process (`publishTags()`, a route's
  * `cache.invalidates`, bun-nest's `@Invalidates`) reaches the live
  * subscribers of every process on the bus.
  *
  * ```ts
- * import { liveInvalidation } from "@kingsleyweb/bun-common/live";
- * import { redisBus } from "@kingsleyweb/bun-cache";
- * import { cacheLiveBus } from "@kingsleyweb/bun-cache/live";
+ * import { liveInvalidation } from "@bunnery/common/live";
+ * import { redisBus } from "@bunnery/cache";
+ * import { cacheLiveBus } from "@bunnery/cache/live";
  *
  * const bus = redisBus({ url: process.env.REDIS_URL, channel: "app:live" });
  * app.use(liveInvalidation(app, { authorize, bus: cacheLiveBus(bus) }));
@@ -27,7 +27,7 @@
  *   its origin; that arrives as a `truncated` live message, which every
  *   receiver treats as a gap (its subscribers invalidate everything).
  */
-import type { LiveBus, LiveBusMessage } from "@kingsleyweb/bun-common/live";
+import type { LiveBus, LiveBusMessage } from "@bunnery/common/live";
 import type { BusMessage, CacheBus } from "../core/types";
 
 /** The default {@link CacheLiveBusOptions.namespace}. */

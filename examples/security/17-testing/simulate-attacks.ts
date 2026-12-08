@@ -19,15 +19,15 @@
  *   answer's outcome reach the engine before the next request.
  * - In a test suite these are assertions in `bun:test`; here they are checks.
  */
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import type { BunRequest } from "@kingsleyweb/bun-common";
-import { createSecurity } from "@kingsleyweb/bun-security";
-import type { Security } from "@kingsleyweb/bun-security";
+import { BunHttpAdapter } from "@bunnery/common";
+import type { BunRequest } from "@bunnery/common";
+import { createSecurity } from "@bunnery/security";
+import type { Security } from "@bunnery/security";
 import {
   installSecurity,
   securityProfile,
   uniformAuthResponse,
-} from "@kingsleyweb/bun-security/http";
+} from "@bunnery/security/http";
 import {
   credentialStuffing,
   fetchTarget,
@@ -36,8 +36,8 @@ import {
   PROBE_PATHS,
   runAttack,
   spoofedCrawler,
-} from "@kingsleyweb/bun-security/testing";
-import type { Attack } from "@kingsleyweb/bun-security/testing";
+} from "@bunnery/security/testing";
+import type { Attack } from "@bunnery/security/testing";
 import { checkEqual, summary } from "../shared/check";
 import { fakeClock } from "../shared/facts";
 import { show, step, title } from "../shared/console";

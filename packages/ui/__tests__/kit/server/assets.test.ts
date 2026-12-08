@@ -8,8 +8,8 @@
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createTestLogger } from "@kingsleyweb/bun-common";
-import { ConfigError as JobsConfigError } from "@kingsleyweb/bun-jobs";
+import { createTestLogger } from "@bunnery/common";
+import { ConfigError as JobsConfigError } from "@bunnery/jobs";
 import { afterAll, describe, expect, it } from "bun:test";
 import * as docsAssets from "../../../lib/docs/assets";
 import * as jobsAssets from "../../../lib/jobs/assets";

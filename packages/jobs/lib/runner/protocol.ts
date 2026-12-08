@@ -1,4 +1,4 @@
-import type { LogLevel, SerializedError } from "@kingsleyweb/bun-common";
+import type { LogLevel, SerializedError } from "@bunnery/common";
 import type {
   DriverConfig,
   ExecutionMode,

@@ -5,15 +5,15 @@
  * fence; events, statistics and the failure policy. A driver stores the
  * opaque entries this writes.
  */
-import type { Logger, StandardSchemaV1 } from "@kingsleyweb/bun-common";
+import type { Logger, StandardSchemaV1 } from "@bunnery/common";
 import {
   createDeferred,
   noopLogger,
   resolveLogger,
   sleep,
-} from "@kingsleyweb/bun-common";
-import type { ValidationIssue } from "@kingsleyweb/bun-common/contract";
-import { validateStandard } from "@kingsleyweb/bun-common/contract";
+} from "@bunnery/common";
+import type { ValidationIssue } from "@bunnery/common/contract";
+import { validateStandard } from "@bunnery/common/contract";
 import { codecById, CODEC_IDS, resolveCodec } from "./codecs";
 import type { ResolvedCompression } from "./compression";
 import { decompressEntry, isPromiseLike, resolveCompress } from "./compression";

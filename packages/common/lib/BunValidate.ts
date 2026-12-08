@@ -26,7 +26,7 @@ import type { JsonValue } from "./utils/native";
 import { exemptResponseFromGate, installResponseGate } from "./BunResponse";
 import { fromDto, isDtoClass } from "./classDto";
 import { httpTransport } from "./contract/http";
-import { droppedKeys } from "@kingsleyweb/bun-contract/lib/unknownKeys";
+import { droppedKeys } from "@bunnery/contract/lib/unknownKeys";
 import { runSchema, validateStandard } from "./contract/issues";
 import { checkProtoKeyRule } from "./contract/protoKeys";
 import { documented, markImplicit, toConverter } from "./contract/schemas";

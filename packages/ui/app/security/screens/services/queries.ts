@@ -3,7 +3,7 @@
  * read at once (the tree and the pickers need them all; at most 2,000),
  * and a permission on an item's own scope.
  */
-import type { SecurityApiPermission } from "@kingsleyweb/bun-security/control/contract";
+import type { SecurityApiPermission } from "@bunnery/security/control/contract";
 import type { Routes } from "../../api/routes.gen";
 import { useQuery } from "@tanstack/react-query";
 import { dataOf } from "../../api/client";

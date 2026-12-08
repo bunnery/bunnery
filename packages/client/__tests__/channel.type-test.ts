@@ -17,7 +17,7 @@ import type {
 } from "../lib/channel";
 import type { ValidationError } from "../lib/index";
 import type { Channels } from "./codegen/fixtures/channels.gen";
-import { channelContract } from "@kingsleyweb/bun-common/contract";
+import { channelContract } from "@bunnery/common/contract";
 import { z } from "zod";
 import { channel } from "../lib/channel";
 import { createClient } from "../lib/index";

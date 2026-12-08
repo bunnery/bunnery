@@ -15,15 +15,15 @@
  *   `workers.list`, …). `authorizeUi(auth, rules)` lets the UI's page through
  *   for any user some rule names; the API guards the data.
  */
-import type { JobsApiAction } from "@kingsleyweb/bun-jobs";
+import type { JobsApiAction } from "@bunnery/jobs";
 import {
   authorizeJobsApi,
   authorizeUi,
   roleRules,
-} from "@kingsleyweb/bun-auth/authorize";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
-import { BunJobs, createJobsApi, MemoryDriver } from "@kingsleyweb/bun-jobs";
-import { jobsUi } from "@kingsleyweb/bun-ui/jobs";
+} from "@bunnery/auth/authorize";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
+import { BunJobs, createJobsApi, MemoryDriver } from "@bunnery/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { admin, organization } from "better-auth/plugins";

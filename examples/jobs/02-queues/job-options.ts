@@ -14,7 +14,7 @@ import {
   BunQueueWorker,
   createDriver,
   JobTimeoutError,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { elapsed, show, step, title, waitFor } from "../shared/console";
 

@@ -6,8 +6,8 @@
  * `securityMiddleware` alone the answer is taken in the route stage.
  */
 import { describe, expect, it } from "bun:test";
-import { BunHttpAdapter, BunRouter } from "@kingsleyweb/bun-common";
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, BunRouter } from "@bunnery/common";
+import type { BunRequest } from "@bunnery/common";
 import { challenges } from "../../lib/challenge/flow";
 import { powChallenge, solvePowChallenge } from "../../lib/challenge/pow";
 import type { PowChallengeData } from "../../lib/challenge/pow";

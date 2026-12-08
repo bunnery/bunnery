@@ -24,7 +24,7 @@
  * - **the adapter's `throttle` option**, which runs before Nest and counts
  *   404s too;
  * - **one store for two applications** (two instances behind a balancer):
- *   `cacheThrottleStore(cache)` from `@kingsleyweb/bun-nest/cache`, on a
+ *   `cacheThrottleStore(cache)` from `@bunnery/nest/cache`, on a
  *   memory cache here, on a Redis or SQL cache in production;
  * - **the startup checks**: a bare-number `ttl` refused, and the module's
  *   boot check logging when no guard is installed.
@@ -45,15 +45,15 @@
  * Each check below is asserted with `shared/check.ts`; a failed one fails the
  * script.
  */
-import type { ThrottleStore } from "@kingsleyweb/bun-common";
-import type { BunRequest } from "@kingsleyweb/bun-nest";
+import type { ThrottleStore } from "@bunnery/common";
+import type { BunRequest } from "@bunnery/nest";
 import type {
   ExecutionContext,
   INestApplication,
   LoggerService,
 } from "@nestjs/common";
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
-import { memoryThrottleStore } from "@kingsleyweb/bun-common";
+import { createCache, memoryDriver } from "@bunnery/cache";
+import { memoryThrottleStore } from "@bunnery/common";
 import {
   BunHttpAdapter,
   BunThrottlerGuard,
@@ -62,8 +62,8 @@ import {
   seconds,
   SkipThrottle,
   Throttle,
-} from "@kingsleyweb/bun-nest";
-import { cacheThrottleStore } from "@kingsleyweb/bun-nest/cache";
+} from "@bunnery/nest";
+import { cacheThrottleStore } from "@bunnery/nest/cache";
 import { Body, Controller, Get, Module, Post } from "@nestjs/common";
 import { APP_GUARD, NestFactory } from "@nestjs/core";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";

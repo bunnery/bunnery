@@ -50,7 +50,7 @@ import {
   createCache,
   s3Driver,
   UnsupportedOperationError,
-} from "@kingsleyweb/bun-cache";
+} from "@bunnery/cache";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";
 

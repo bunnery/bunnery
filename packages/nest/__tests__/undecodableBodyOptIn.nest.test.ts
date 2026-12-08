@@ -1,4 +1,4 @@
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@bunnery/common";
 /**
  * `acceptUndecodableBody` on bun-nest's adapter: a body the adapter could not
  * decode reaches a router or route that opted in, `req.bodyDecodingError`
@@ -25,7 +25,7 @@ import type {
   ExecutionContext,
   INestApplication,
 } from "@nestjs/common";
-import { BunRouter } from "@kingsleyweb/bun-common";
+import { BunRouter } from "@bunnery/common";
 import {
   BadRequestException,
   Body,

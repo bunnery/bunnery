@@ -12,8 +12,8 @@
  *   marked uncacheable, and the burst runs side by side — each answer is
  *   `UNCACHEABLE`, as it would be with no coalescing at all.
  */
-import { BunRouter, cacheControl } from "@kingsleyweb/bun-common";
-import { cacheResponse } from "@kingsleyweb/bun-cache/http";
+import { BunRouter, cacheControl } from "@bunnery/common";
+import { cacheResponse } from "@bunnery/cache/http";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 import { httpCache } from "../shared/http";

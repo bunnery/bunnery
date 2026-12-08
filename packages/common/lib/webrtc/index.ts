@@ -1,7 +1,7 @@
 /**
- * `@kingsleyweb/bun-common/webrtc`: typed WebRTC signalling. `signallingContract` is the channel's
+ * `@bunnery/common/webrtc`: typed WebRTC signalling. `signallingContract` is the channel's
  * contract (browser-safe, in `./signalling`, so a shared module a browser
- * imports can take it from `@kingsleyweb/bun-common/lib/webrtc/signalling`
+ * imports can take it from `@bunnery/common/lib/webrtc/signalling`
  * with nothing of the server); `signallingRelay` serves it.
  */
 export {

@@ -1,11 +1,11 @@
-import type { RunSummonedOptions, SummonedExit } from "@kingsleyweb/bun-jobs";
+import type { RunSummonedOptions, SummonedExit } from "@bunnery/jobs";
 import type {
   DynamicModule,
   NestApplicationOptions,
   Type,
 } from "@nestjs/common";
-import { ConfigError, resolveLogger } from "@kingsleyweb/bun-common";
-import { runSummoned, summonedFromArgs } from "@kingsleyweb/bun-jobs";
+import { ConfigError, resolveLogger } from "@bunnery/common";
+import { runSummoned, summonedFromArgs } from "@bunnery/jobs";
 import { NestFactory } from "@nestjs/core";
 import { withApplicationRole } from "./applicationRole";
 import { BunJobsRegistry } from "./registry";

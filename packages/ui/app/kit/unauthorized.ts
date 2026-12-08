@@ -6,7 +6,7 @@ import { unauthorizedRedirectUrl } from "../../lib/kit/browser/unauthorized.ts";
 /**
  * `unauthorized` in the browser: the one place an authorization failure
  * becomes a navigation, once per page load. Shared by the docs viewer and
- * the jobs UI (as `@kingsleyweb/bun-ui/docs/embed/unauthorized`).
+ * the jobs UI (as `@bunnery/ui/docs/embed/unauthorized`).
  *
  * Sources report here: the query and mutation caches through
  * {@link watchAuthFailures} (any failed call, whichever client made it: the

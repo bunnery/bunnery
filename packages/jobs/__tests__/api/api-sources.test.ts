@@ -1,4 +1,4 @@
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@bunnery/common";
 import type {
   ResolvedJobsApiConfig,
   ResolvedJobsApiSerializers,
@@ -10,7 +10,7 @@ import type {
   RunRecord,
   SharedRunnerInfo,
 } from "../../lib/index";
-import { createTestLogger } from "@kingsleyweb/bun-common";
+import { createTestLogger } from "@bunnery/common";
 import { afterAll, describe, expect, it } from "bun:test";
 import { resolveConfig } from "../../lib/api/config";
 import type { ApiErrorCode } from "../../lib/api/errors";

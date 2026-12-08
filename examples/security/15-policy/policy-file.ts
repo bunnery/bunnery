@@ -19,12 +19,9 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createSecurity } from "@kingsleyweb/bun-security";
-import type {
-  SecurityPolicy,
-  SecurityWarning,
-} from "@kingsleyweb/bun-security";
-import { policyFile } from "@kingsleyweb/bun-security/store";
+import { createSecurity } from "@bunnery/security";
+import type { SecurityPolicy, SecurityWarning } from "@bunnery/security";
+import { policyFile } from "@bunnery/security/store";
 import { checkEqual, summary } from "../shared/check";
 import { facts } from "../shared/facts";
 import { show, step, title, waitFor } from "../shared/console";

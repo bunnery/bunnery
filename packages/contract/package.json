@@ -1,9 +1,9 @@
 {
-  "name": "@kingsleyweb/bun-contract",
+  "name": "@bunnery/contract",
   "type": "module",
   "version": "3.5.1",
   "private": false,
-  "description": "The transport-agnostic contract core of the bun-* packages, with no dependencies and safe in a browser: transports and contracts over any Standard Schema, guards that check what a side sends or receives, contract descriptions and merges, and WebSocket channel contracts. Re-exported by @kingsleyweb/bun-common as ./contract",
+  "description": "The transport-agnostic contract core of the bun-* packages, with no dependencies and safe in a browser: transports and contracts over any Standard Schema, guards that check what a side sends or receives, contract descriptions and merges, and WebSocket channel contracts. Re-exported by @bunnery/common as ./contract",
   "author": "okafor obinna <kingsloob1@gmail.com>",
   "license": "MIT",
   "homepage": "https://github.com/kingsloob1/bun-node/tree/develop/packages/contract#readme",
@@ -26,27 +26,27 @@
   ],
   "exports": {
     ".": {
-      "@kingsleyweb/source": "./lib/index.ts",
+      "@bunnery/source": "./lib/index.ts",
       "types": "./dts/index.d.ts",
       "default": "./lib/index.ts"
     },
     "./lib": {
-      "@kingsleyweb/source": "./lib/index.ts",
+      "@bunnery/source": "./lib/index.ts",
       "types": "./dts/index.d.ts",
       "default": "./lib/index.ts"
     },
     "./lib/*.ts": {
-      "@kingsleyweb/source": "./lib/*.ts",
+      "@bunnery/source": "./lib/*.ts",
       "types": "./dts/*.d.ts",
       "default": "./lib/*.ts"
     },
     "./lib/*.js": {
-      "@kingsleyweb/source": "./lib/*.ts",
+      "@bunnery/source": "./lib/*.ts",
       "types": "./dts/*.d.ts",
       "default": "./lib/*.ts"
     },
     "./lib/*": {
-      "@kingsleyweb/source": "./lib/*.ts",
+      "@bunnery/source": "./lib/*.ts",
       "types": "./dts/*.d.ts",
       "default": "./lib/*.ts"
     },

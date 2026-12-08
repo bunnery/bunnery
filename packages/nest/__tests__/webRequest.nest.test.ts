@@ -7,9 +7,9 @@
  * `reflect-metadata` is imported last per the import-sort rule. No top-level
  * `await`: it perturbs decorator metadata in other gateway test files.
  */
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@bunnery/common";
 import type { INestApplication } from "@nestjs/common";
-import { webRequestSource } from "@kingsleyweb/bun-common";
+import { webRequestSource } from "@bunnery/common";
 import { Buffer } from "node:buffer";
 import { All, Controller, Module, Req } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";

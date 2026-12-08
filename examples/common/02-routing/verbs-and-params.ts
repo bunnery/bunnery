@@ -41,7 +41,7 @@ import type {
   RouterHandler,
   RouterVerb,
   RouterVerbMethod,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import {
   BunHttpAdapter,
   BunRequest,
@@ -51,7 +51,7 @@ import {
   markSocketFree,
   PathSyntaxError,
   toFetchResponse,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 

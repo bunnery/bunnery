@@ -3,13 +3,10 @@
  * the jobs UI embeds it): its OpenAPI document, read-only (no try-it: the
  * security API's calls change what protects the services).
  */
-import type { SpecDocument } from "@kingsleyweb/bun-ui/docs/embed";
+import type { SpecDocument } from "@bunnery/ui/docs/embed";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import {
-  DocsUiConfigContext,
-  HttpReference,
-} from "@kingsleyweb/bun-ui/docs/embed";
+import { DocsUiConfigContext, HttpReference } from "@bunnery/ui/docs/embed";
 import { Spinner } from "../../kit/components/Spinner";
 import { errorFromResponse } from "../api/errors";
 import { queryKeys } from "../api/keys";

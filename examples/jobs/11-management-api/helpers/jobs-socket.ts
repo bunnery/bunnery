@@ -4,13 +4,10 @@
  * It is the platform `WebSocket`, wrapped only enough to parse each frame as
  * the protocol's `JobsApiServerMessage` and to let an example wait for "the
  * frame I care about" instead of wiring listeners every time. The message
- * types are exported by `@kingsleyweb/bun-jobs` precisely so a client can be
+ * types are exported by `@bunnery/jobs` precisely so a client can be
  * written against them.
  */
-import type {
-  JobsApiClientMessage,
-  JobsApiServerMessage,
-} from "@kingsleyweb/bun-jobs";
+import type { JobsApiClientMessage, JobsApiServerMessage } from "@bunnery/jobs";
 import { waitFor } from "../../shared/console";
 
 /** One kind of server frame, narrowed by its `type`. */

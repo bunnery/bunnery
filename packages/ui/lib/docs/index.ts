@@ -6,7 +6,7 @@ export {
   docsUi,
 } from "./docsUi";
 /**
- * `@kingsleyweb/bun-ui/docs`: a self-hosted viewer for one OpenAPI 3.1 or
+ * `@bunnery/ui/docs`: a self-hosted viewer for one OpenAPI 3.1 or
  * AsyncAPI 3.0 document, served by a `docsUi()` handler. Needs no peer.
  *
  * ```ts

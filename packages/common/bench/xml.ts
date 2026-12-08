@@ -14,7 +14,7 @@ import { Buffer } from "node:buffer";
  *
  * The third-party comparators (`fast-xml-parser`, `htmlparser2`) are declared
  * in this directory's own `package.json` — a separate, unpublished package, so
- * they never reach `@kingsleyweb/bun-common`'s dependency tree. They're loaded
+ * they never reach `@bunnery/common`'s dependency tree. They're loaded
  * via dynamic import and skipped with a note when not installed, so the script
  * still runs before `bun install` here, measuring the native contenders only.
  *

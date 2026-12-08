@@ -1,5 +1,5 @@
 {
-  "name": "@kingsleyweb/bun-common",
+  "name": "@bunnery/common",
   "type": "module",
   "version": "3.5.1",
   "private": false,
@@ -29,97 +29,97 @@
   ],
   "exports": {
     ".": {
-      "@kingsleyweb/source": "./lib/index.ts",
+      "@bunnery/source": "./lib/index.ts",
       "types": "./dts/index.d.ts",
       "default": "./lib/index.ts"
     },
     "./lib": {
-      "@kingsleyweb/source": "./lib/index.ts",
+      "@bunnery/source": "./lib/index.ts",
       "types": "./dts/index.d.ts",
       "default": "./lib/index.ts"
     },
     "./contract": {
-      "@kingsleyweb/source": "./lib/contract/index.ts",
+      "@bunnery/source": "./lib/contract/index.ts",
       "types": "./dts/contract/index.d.ts",
       "default": "./lib/contract/index.ts"
     },
     "./lib/contract": {
-      "@kingsleyweb/source": "./lib/contract/index.ts",
+      "@bunnery/source": "./lib/contract/index.ts",
       "types": "./dts/contract/index.d.ts",
       "default": "./lib/contract/index.ts"
     },
     "./sse": {
-      "@kingsleyweb/source": "./lib/sse/index.ts",
+      "@bunnery/source": "./lib/sse/index.ts",
       "types": "./dts/sse/index.d.ts",
       "default": "./lib/sse/index.ts"
     },
     "./lib/sse": {
-      "@kingsleyweb/source": "./lib/sse/index.ts",
+      "@bunnery/source": "./lib/sse/index.ts",
       "types": "./dts/sse/index.d.ts",
       "default": "./lib/sse/index.ts"
     },
     "./envelope": {
-      "@kingsleyweb/source": "./lib/envelope/index.ts",
+      "@bunnery/source": "./lib/envelope/index.ts",
       "types": "./dts/envelope/index.d.ts",
       "default": "./lib/envelope/index.ts"
     },
     "./lib/envelope": {
-      "@kingsleyweb/source": "./lib/envelope/index.ts",
+      "@bunnery/source": "./lib/envelope/index.ts",
       "types": "./dts/envelope/index.d.ts",
       "default": "./lib/envelope/index.ts"
     },
     "./live": {
-      "@kingsleyweb/source": "./lib/live/index.ts",
+      "@bunnery/source": "./lib/live/index.ts",
       "types": "./dts/live/index.d.ts",
       "default": "./lib/live/index.ts"
     },
     "./lib/live": {
-      "@kingsleyweb/source": "./lib/live/index.ts",
+      "@bunnery/source": "./lib/live/index.ts",
       "types": "./dts/live/index.d.ts",
       "default": "./lib/live/index.ts"
     },
     "./webrtc": {
-      "@kingsleyweb/source": "./lib/webrtc/index.ts",
+      "@bunnery/source": "./lib/webrtc/index.ts",
       "types": "./dts/webrtc/index.d.ts",
       "default": "./lib/webrtc/index.ts"
     },
     "./lib/webrtc": {
-      "@kingsleyweb/source": "./lib/webrtc/index.ts",
+      "@bunnery/source": "./lib/webrtc/index.ts",
       "types": "./dts/webrtc/index.d.ts",
       "default": "./lib/webrtc/index.ts"
     },
     "./lib/docs": {
-      "@kingsleyweb/source": "./lib/docs/index.ts",
+      "@bunnery/source": "./lib/docs/index.ts",
       "types": "./dts/docs/index.d.ts",
       "default": "./lib/docs/index.ts"
     },
     "./lib/docs/types": {
-      "@kingsleyweb/source": "./lib/docs/types.ts",
+      "@bunnery/source": "./lib/docs/types.ts",
       "types": "./dts/docs/types.d.ts",
       "default": "./lib/docs/types.ts"
     },
     "./lib/multipart": {
-      "@kingsleyweb/source": "./lib/multipart/index.ts",
+      "@bunnery/source": "./lib/multipart/index.ts",
       "types": "./dts/multipart/index.d.ts",
       "default": "./lib/multipart/index.ts"
     },
     "./lib/multipart/storage": {
-      "@kingsleyweb/source": "./lib/multipart/storage/index.ts",
+      "@bunnery/source": "./lib/multipart/storage/index.ts",
       "types": "./dts/multipart/storage/index.d.ts",
       "default": "./lib/multipart/storage/index.ts"
     },
     "./lib/*.ts": {
-      "@kingsleyweb/source": "./lib/*.ts",
+      "@bunnery/source": "./lib/*.ts",
       "types": "./dts/*.d.ts",
       "default": "./lib/*.ts"
     },
     "./lib/*.js": {
-      "@kingsleyweb/source": "./lib/*.ts",
+      "@bunnery/source": "./lib/*.ts",
       "types": "./dts/*.d.ts",
       "default": "./lib/*.ts"
     },
     "./lib/*": {
-      "@kingsleyweb/source": "./lib/*.ts",
+      "@bunnery/source": "./lib/*.ts",
       "types": "./dts/*.d.ts",
       "default": "./lib/*.ts"
     },
@@ -163,7 +163,7 @@
   "peerDependencies": {
     "@types/bun": ">=1.4.2",
     "typescript": "^5.9.3 || ^6.0.0 || ^7.0.0",
-    "@kingsleyweb/bun-ui": "workspace:^"
+    "@bunnery/ui": "workspace:^"
   },
   "peerDependenciesMeta": {
     "@types/bun": {
@@ -172,12 +172,12 @@
     "typescript": {
       "optional": true
     },
-    "@kingsleyweb/bun-ui": {
+    "@bunnery/ui": {
       "optional": true
     }
   },
   "dependencies": {
-    "@kingsleyweb/bun-contract": "workspace:^",
+    "@bunnery/contract": "workspace:^",
     "@routejs/router": "^3.0.3",
     "@types/accepts": "^1.3.7",
     "@types/busboy": "^1.5.4",
@@ -209,7 +209,7 @@
     "valibot": "catalog:",
     "yup": "catalog:",
     "zod": "catalog:",
-    "@kingsleyweb/bun-ui": "workspace:^"
+    "@bunnery/ui": "workspace:^"
   },
   "gitHead": "58f50ad7df6fde1d9853b1a23b7b2f8a3967b8a1"
 }

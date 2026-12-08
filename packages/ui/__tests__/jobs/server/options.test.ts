@@ -3,9 +3,9 @@
  * invalid option is a `ConfigError` at call time, never a surprise on the
  * first request.
  */
-import type { JobsApi } from "@kingsleyweb/bun-jobs";
+import type { JobsApi } from "@bunnery/jobs";
 import type { JobsUiOptions } from "../../../lib/jobs/types";
-import { ConfigError } from "@kingsleyweb/bun-jobs";
+import { ConfigError } from "@bunnery/jobs";
 import { describe, expect, it } from "bun:test";
 import { jobsUi } from "../../../lib/jobs/index";
 import { normalizeBasePath } from "../../../lib/jobs/jobsUi";

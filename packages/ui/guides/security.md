@@ -1,6 +1,6 @@
-# The security UI: `@kingsleyweb/bun-ui/security`
+# The security UI: `@bunnery/ui/security`
 
-`securityUi()` serves the management UI of `@kingsleyweb/bun-security`'s
+`securityUi()` serves the management UI of `@bunnery/security`'s
 control plane (`createSecurityApi()`): a React app on bun-ui's kit, mounted
 beside the API on the same adapter, or in a page of your own
 (`mountSecurityUi`, [Mounting a UI in your
@@ -13,10 +13,10 @@ the break-glass sign-in.
 ## Install
 
 ```sh
-bun add @kingsleyweb/bun-ui @kingsleyweb/bun-security
+bun add @bunnery/ui @bunnery/security
 ```
 
-`@kingsleyweb/bun-security` is an optional peer of bun-ui that only the
+`@bunnery/security` is an optional peer of bun-ui that only the
 `/security` entries need.
 
 ## Mounting
@@ -26,8 +26,8 @@ under the API's (a `ConfigError`). The API's own paths may sit under the
 UI's: the UI's router leaves them to the API.
 
 ```ts
-import { createSecurityApi } from "@kingsleyweb/bun-security/control";
-import { securityUi } from "@kingsleyweb/bun-ui/security";
+import { createSecurityApi } from "@bunnery/security/control";
+import { securityUi } from "@bunnery/ui/security";
 
 const api = createSecurityApi({ store, authenticate, signing, audit, bans, basePath: "/security/api" });
 const ui = securityUi({ api, basePath: "/security" });
@@ -113,7 +113,7 @@ form scrolls.
   step of the range's tier (a minute up to 6 hours, an hour up to 14 days,
   a day beyond), an empty one at 0. A range reaching past the last closed
   hour reads its older hours (and days) from the rollups, so run
-  `analyticsMaintenance(store).start()` (`@kingsleyweb/bun-security/analytics`)
+  `analyticsMaintenance(store).start()` (`@bunnery/security/analytics`)
   beside the control plane: without it those buckets stay empty.
 - **Services** (`/services`, `/services/new`, `/services/:id`): every
   service a page at a time, with its groups, environment and topology, its
@@ -498,9 +498,9 @@ take the address from `securityStepUpUrl(basePath)`, which normalises
 `basePath` as `securityUi()` does and always equals `ui.stepUpUrl`:
 
 ```ts
-import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
-import { sessionStepUp, stepUpHandler } from "@kingsleyweb/bun-auth/security";
-import { securityStepUpUrl, securityUi } from "@kingsleyweb/bun-ui/security";
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { sessionStepUp, stepUpHandler } from "@bunnery/auth/security";
+import { securityStepUpUrl, securityUi } from "@bunnery/ui/security";
 
 // mountAuth's clientIpHeader (here its default), so better-auth's limiter counts each client apart
 const handler = stepUpHandler(auth, { clientIpHeader: DEFAULT_CLIENT_IP_HEADER }); // basePath "/api/auth-step-up"
@@ -518,13 +518,13 @@ app.use(ui.basePath, ui.router);
 
 A host app's browser code that links to the page (a "confirm it's you"
 button of its own, say) takes the same function from the browser entry,
-`@kingsleyweb/bun-ui/security/browser`, which loads no server code: about
+`@bunnery/ui/security/browser`, which loads no server code: about
 750 bytes in a minified bundle. A bad `basePath` throws the same
 `ConfigError` there as on the server (the class is bun-contract's, which
 bun-common re-exports).
 
 ```ts
-import { securityStepUpUrl } from "@kingsleyweb/bun-ui/security/browser";
+import { securityStepUpUrl } from "@bunnery/ui/security/browser";
 
 window.open(securityStepUpUrl("/admin/security"), "step-up", "popup");
 ```
@@ -660,7 +660,7 @@ the scope picker and the theme toggle at its top so the header stays one
 
 ## Mounting it in your own page
 
-`mountSecurityUi()` from `@kingsleyweb/bun-ui/security/mount` shows the security UI in your
+`mountSecurityUi()` from `@bunnery/ui/security/mount` shows the security UI in your
 page's content area (`apiBase, basePath`, plus the kit's options: `shell`,
 `theme`, `layout`, `headers`, `credentials`, `onNavigate`,
 `onUnauthorized`). See [Mounting a UI in your
@@ -676,7 +676,7 @@ with a backdrop while open. The default `shell: "none"` draws no nav. See
 ## Styling it when mounted
 
 A page that mounts the UI in its own layout links its mount stylesheet
-(`@kingsleyweb/bun-ui/security/mount.css`). It keeps the host's global rules
+(`@bunnery/ui/security/mount.css`). It keeps the host's global rules
 out and its own rules in; to restyle it on purpose, set the theme's custom
 properties on `[data-bun-ui="security"]`, or write a selector at least as
 specific as the UI's (`[data-bun-ui="security"] .btn`) in a stylesheet linked

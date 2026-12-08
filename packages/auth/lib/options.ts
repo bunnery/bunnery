@@ -3,9 +3,9 @@
  * better-auth configuration that end in a warning. Nothing here changes the
  * app's configuration: it is read, never written.
  */
-import type { Logger } from "@kingsleyweb/bun-common";
-import { ConfigError } from "@kingsleyweb/bun-common/lib/errors";
-import { resolveLogger } from "@kingsleyweb/bun-common/lib/logging";
+import type { Logger } from "@bunnery/common";
+import { ConfigError } from "@bunnery/common/lib/errors";
+import { resolveLogger } from "@bunnery/common/lib/logging";
 import type { AuthInstance, BunAuthOptions } from "./types";
 
 /** The header bun-auth sets to the client's address, unless told otherwise. */

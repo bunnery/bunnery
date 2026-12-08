@@ -1,5 +1,5 @@
 /**
- * `@kingsleyweb/bun-ui/docs/mount`: the docs viewer as a function a host
+ * `@bunnery/ui/docs/mount`: the docs viewer as a function a host
  * page calls to show it in its own layout (embedding.md §2). Bundled on its
  * own; nothing runs at load. Its types are `lib/docs/mount.ts`'s.
  */

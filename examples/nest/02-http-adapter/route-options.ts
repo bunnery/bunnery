@@ -41,13 +41,13 @@
  *   options change nothing, and says on a line starting `skipped:`, naming
  *   the installed version, which checks sat out.
  */
-import type { BunRequest } from "@kingsleyweb/bun-nest";
+import type { BunRequest } from "@bunnery/nest";
 import type {
   LoggerService,
   NestApplicationOptions,
   Type,
 } from "@nestjs/common";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter } from "@bunnery/nest";
 import { All, Controller, Get, Module, Param, Req } from "@nestjs/common";
 import { ApplicationConfig, NestFactory } from "@nestjs/core";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";

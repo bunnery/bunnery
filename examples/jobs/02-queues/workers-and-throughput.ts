@@ -23,7 +23,7 @@
  * - `getQueueSummaries()` lives on `BunJobs` rather than `BunQueue`: it is a
  *   question about the namespace, and a queue knows only itself.
  */
-import { BunJobs } from "@kingsleyweb/bun-jobs";
+import { BunJobs } from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { show, step, title, waitFor } from "../shared/console";
 

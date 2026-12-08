@@ -31,7 +31,7 @@ import type {
   PipelineOptions,
   RouterErrorMiddlewareHandler,
   ServeHooks,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import process from "node:process";
 import {
   BunHttpAdapter,
@@ -40,7 +40,7 @@ import {
   BunRouter,
   createTestLogger,
   FETCH_STUB_SERVER,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";
 

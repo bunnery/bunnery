@@ -6,12 +6,9 @@
  * `.describe({ tags })` names, grouped by `tagGroups` into the document's
  * `x-tagGroups`.
  */
-import type {
-  OpenApiOptions,
-  OpenApiResult,
-} from "@kingsleyweb/bun-common/lib/docs";
-import type { JobsApi } from "@kingsleyweb/bun-jobs";
-import { generateOpenApi } from "@kingsleyweb/bun-common/lib/docs";
+import type { OpenApiOptions, OpenApiResult } from "@bunnery/common/lib/docs";
+import type { JobsApi } from "@bunnery/jobs";
+import { generateOpenApi } from "@bunnery/common/lib/docs";
 
 /**
  * Which routes the playground's whole-app OpenAPI document lists. The

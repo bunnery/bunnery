@@ -1,6 +1,6 @@
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
-import { cacheResponse } from "@kingsleyweb/bun-cache/http";
+import { BunHttpAdapter } from "@bunnery/common";
+import { createCache, memoryDriver } from "@bunnery/cache";
+import { cacheResponse } from "@bunnery/cache/http";
 
 const cache = createCache({
   driver: memoryDriver(),

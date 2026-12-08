@@ -16,8 +16,8 @@
 import type {
   OpenApi31Document,
   OpenApiDocument as CommonOpenApiDocument,
-} from "@kingsleyweb/bun-common/lib/docs";
-import { docsRouter } from "@kingsleyweb/bun-common/lib/docs";
+} from "@bunnery/common/lib/docs";
+import { docsRouter } from "@bunnery/common/lib/docs";
 import { afterAll, describe, expect, it } from "bun:test";
 import { createJobsApi } from "../../lib/api/createJobsApi";
 import { apiConfig, openContexts } from "./fixtures";

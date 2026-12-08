@@ -1,5 +1,5 @@
 import type { Job, JobsDriver, ProcessorContext } from "../lib/index";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { afterAll, afterEach, describe, expect, it } from "bun:test";
 import {
   BunQueue,

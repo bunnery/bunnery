@@ -20,7 +20,7 @@ It costs a little time on each read and write, and it does not hide everything: 
 An encryption key for bun-cache is 32 random bytes. This command makes one and saves it in a file called `.env`, which Bun reads when your program starts:
 
 ```sh title="Terminal"
-bun add @kingsleyweb/bun-cache
+bun add @bunnery/cache
 echo "CACHE_KEY=$(openssl rand -base64 32)" > .env
 ```
 
@@ -32,7 +32,7 @@ Create `secret.ts`. It keeps one value in a SQLite file, then opens the file dir
 
 ```ts title="secret.ts" from="examples/docs/cache/encryption/secret.ts"
 import { Database } from "bun:sqlite";
-import { createCache, sqliteDriver } from "@kingsleyweb/bun-cache";
+import { createCache, sqliteDriver } from "@bunnery/cache";
 
 const cache = createCache({
   driver: sqliteDriver({ path: "cache.db" }),

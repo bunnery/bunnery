@@ -7,7 +7,7 @@
  *   - `bindMessageHandlers` receives the same `transform` NestJS supplies
  *     (`data => from(pickResult(data)).pipe(mergeAll())`).
  */
-import type { WebSocketClient } from "@kingsleyweb/bun-common";
+import type { WebSocketClient } from "@bunnery/common";
 import type { WsMessageHandler } from "@nestjs/common";
 import { afterEach, describe, expect, it } from "bun:test";
 import { from, isObservable, of } from "rxjs";

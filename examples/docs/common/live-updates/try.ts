@@ -1,4 +1,4 @@
-import { readSse } from "@kingsleyweb/bun-common/sse";
+import { readSse } from "@bunnery/common/sse";
 
 const site = "http://127.0.0.1:3000";
 const stop = new AbortController();

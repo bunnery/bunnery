@@ -1,6 +1,6 @@
 /**
  * Server-sent events (PR-sse2), published as
- * the browser-safe subpath `@kingsleyweb/bun-common/sse` and re-exported
+ * the browser-safe subpath `@bunnery/common/sse` and re-exported
  * from the package root:
  *
  * - the declaration: `sse({ … })`, a route's events (re-exported by the

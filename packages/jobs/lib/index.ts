@@ -1,5 +1,5 @@
 /**
- * `@kingsleyweb/bun-jobs` — background work for Bun.
+ * `@bunnery/jobs` — background work for Bun.
  *
  * Two subsystems share one driver contract and one required `namespace`:
  *
@@ -511,7 +511,7 @@ export {
   type NotifierFollowSource,
 } from "./notifier";
 
-/** What a compute provider throws when its platform did not answer normally. Also at `@kingsleyweb/bun-jobs/provider`. */
+/** What a compute provider throws when its platform did not answer normally. Also at `@bunnery/jobs/provider`. */
 export { ProviderError, type ProviderErrorKind } from "./provider/errors";
 
 export type { BackoffWarningFields } from "./queue/backoff";
@@ -975,7 +975,7 @@ export {
 
 /* ------------------------------------------------------------------ *
  * Summoning: a controller that starts compute when a queue has work and no
- * worker, and the summoners it calls. Also at `@kingsleyweb/bun-jobs/summon`.
+ * worker, and the summoners it calls. Also at `@bunnery/jobs/summon`.
  * ------------------------------------------------------------------ */
 export {
   defineSummoner,

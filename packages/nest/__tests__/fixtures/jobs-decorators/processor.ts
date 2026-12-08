@@ -5,7 +5,7 @@
  */
 import { isMainThread } from "node:worker_threads";
 import process from "node:process";
-import { defineProcessor } from "@kingsleyweb/bun-jobs";
+import { defineProcessor } from "@bunnery/jobs";
 
 export default defineProcessor(async (job) => ({
   name: job.name,

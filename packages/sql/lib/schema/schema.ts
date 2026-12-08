@@ -1,10 +1,10 @@
 /**
  * Table and index definitions, rendered to DDL
- * (`@kingsleyweb/bun-sql/schema`). Moved from bun-jobs'
+ * (`@bunnery/sql/schema`). Moved from bun-jobs'
  * `drivers/sql/schema.ts` without
  * bun-jobs' own tables, which stay there: a driver describes its tables as
  * data, `createSchema` renders them, and `syncSqlSchema`
- * (`@kingsleyweb/bun-sql/sync`) compares the same description with what a
+ * (`@bunnery/sql/sync`) compares the same description with what a
  * database has, so the two can never disagree about what the schema is.
  */
 import type { SqlDialect } from "../dialect/types";

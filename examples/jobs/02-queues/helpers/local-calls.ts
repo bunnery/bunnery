@@ -7,9 +7,9 @@
 import type {
   ProviderCallContext,
   SummonRequest,
-} from "@kingsleyweb/bun-jobs/provider";
+} from "@bunnery/jobs/provider";
 import process from "node:process";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 
 /** Each request's id gets the next number, so no two share a dedupe key. */
 let seq = 0;

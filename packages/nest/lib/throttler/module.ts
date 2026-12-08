@@ -9,7 +9,7 @@ import type {
   BunThrottlerModuleOptions,
   BunThrottlerOptionsFactory,
 } from "./options";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import { Logger, Module } from "@nestjs/common";
 import {
   APP_GUARD,
@@ -26,7 +26,7 @@ import { BunThrottlerService } from "./options";
  * two copies of the package agree on it.
  */
 export const BUN_THROTTLER_OPTIONS: unique symbol = Symbol.for(
-  "@kingsleyweb/bun-nest/throttler:options",
+  "@bunnery/nest/throttler:options",
 );
 
 /** Nest's `METHOD_METADATA` (`@nestjs/common/constants`), by value: what marks a method as a route. */

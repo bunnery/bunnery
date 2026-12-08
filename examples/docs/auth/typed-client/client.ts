@@ -1,4 +1,4 @@
-import { createAuthClient } from "@kingsleyweb/bun-auth/client";
+import { createAuthClient } from "@bunnery/auth/client";
 import type { Routes } from "./auth.gen";
 import { manifest } from "./auth.gen";
 

@@ -1,10 +1,10 @@
 /**
- * `@kingsleyweb/bun-cache/http`: response caching for bun-common's
+ * `@bunnery/cache/http`: response caching for bun-common's
  * `BunRouter` and both HTTP adapters.
  *
  * ```ts
- * import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
- * import { addCacheTags, cacheResponse } from "@kingsleyweb/bun-cache/http";
+ * import { createCache, memoryDriver } from "@bunnery/cache";
+ * import { addCacheTags, cacheResponse } from "@bunnery/cache/http";
  *
  * const cache = createCache({ driver: memoryDriver() });
  * const pages = cacheResponse(cache, { ttl: 60_000 });

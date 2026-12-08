@@ -18,11 +18,7 @@
  *   original function is copied to the wrapper, so Nest decorators applied
  *   before this one (below it) are not lost.
  */
-import type {
-  Cache,
-  GetOrSetOptions,
-  SetOptions,
-} from "@kingsleyweb/bun-cache";
+import type { Cache, GetOrSetOptions, SetOptions } from "@bunnery/cache";
 import type { KeyTemplate } from "./keys";
 import { compileKeyTemplate, defaultKey } from "./keys";
 import { resolveCache } from "./registry";

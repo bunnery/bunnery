@@ -32,7 +32,7 @@
  *   file when the hash changes; it runs until a signal, so it is not started
  *   here (the playground's smoke check and bun-nest's own suite cover it).
  */
-import { runCli } from "@kingsleyweb/bun-client/codegen";
+import { runCli } from "@bunnery/client/codegen";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";

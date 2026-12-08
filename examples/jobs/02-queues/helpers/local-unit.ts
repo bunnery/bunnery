@@ -20,7 +20,7 @@
  *   unit's process group), then waits as `hold` does, and exits 0 on the
  *   stop signal **without stopping its child**: the provider must.
  */
-import type { DriverConfig } from "@kingsleyweb/bun-jobs";
+import type { DriverConfig } from "@bunnery/jobs";
 import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
@@ -65,7 +65,7 @@ if (mode === "work") {
   // Loaded here, not at the top: a unit that only waits for a signal starts
   // faster without it.
   const { BunJobs, runSummoned, summonedFromArgs } =
-    await import("@kingsleyweb/bun-jobs");
+    await import("@bunnery/jobs");
   const summon = summonedFromArgs();
   if (summon?.namespace === undefined || summon.queue === undefined) {
     throw new Error("run me with --bun-jobs-summon-namespace= and -queue=");

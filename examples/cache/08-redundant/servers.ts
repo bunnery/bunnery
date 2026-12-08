@@ -25,14 +25,14 @@
  */
 import { RedisClient, SQL } from "bun";
 import process from "node:process";
-import type { CacheDriver } from "@kingsleyweb/bun-cache";
+import type { CacheDriver } from "@bunnery/cache";
 import {
   createCache,
   postgresDriver,
   redisDriver,
   redundant,
-} from "@kingsleyweb/bun-cache";
-import { faulty } from "@kingsleyweb/bun-cache/testing";
+} from "@bunnery/cache";
+import { faulty } from "@bunnery/cache/testing";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";
 

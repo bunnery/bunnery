@@ -17,8 +17,8 @@
  *   `newAsn` (a key used from a network it never used) needs an ASN
  *   database, so it is not shown here.
  */
-import { createSecurity } from "@kingsleyweb/bun-security";
-import type { KeyCompromise } from "@kingsleyweb/bun-security";
+import { createSecurity } from "@bunnery/security";
+import type { KeyCompromise } from "@bunnery/security";
 import { check, checkEqual, summary } from "../shared/check";
 import { fakeClock, facts } from "../shared/facts";
 import { show, step, title } from "../shared/console";

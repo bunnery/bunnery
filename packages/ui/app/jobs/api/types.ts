@@ -8,18 +8,18 @@ import type {
   QueueThroughputDto,
   ThroughputBucketDto,
   WorkerListDto,
-} from "@kingsleyweb/bun-jobs/api/contract";
+} from "@bunnery/jobs/api/contract";
 
 /**
  * Request and response shapes of the bun-jobs management API.
  *
  * They are the package's own types, from its browser-safe
- * `@kingsleyweb/bun-jobs/api/contract` entry, so they cannot drift from what
+ * `@bunnery/jobs/api/contract` entry, so they cannot drift from what
  * the server sends. The aliases below keep the names the app's screens were
  * written against; new code may use the contract's names (`…Dto` responses,
  * `…Body` request bodies, `…Query` queries) directly.
  */
-export type * from "@kingsleyweb/bun-jobs/api/contract";
+export type * from "@bunnery/jobs/api/contract";
 
 /** `GET /overview`. */
 export type Overview = OverviewDto;

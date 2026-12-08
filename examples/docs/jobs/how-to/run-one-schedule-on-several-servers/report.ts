@@ -1,5 +1,5 @@
 import { appendFileSync } from "node:fs";
-import { defineHandler } from "@kingsleyweb/bun-jobs";
+import { defineHandler } from "@bunnery/jobs";
 
 interface Args {
   server: string;

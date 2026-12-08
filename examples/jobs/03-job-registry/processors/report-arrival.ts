@@ -5,7 +5,7 @@
  *
  * Used by `03-job-registry/validating-job-data.ts`.
  */
-import { defineProcessor } from "@kingsleyweb/bun-jobs";
+import { defineProcessor } from "@bunnery/jobs";
 
 /** What a report job answers with: its data as received, and each field's type. */
 export interface Arrival {

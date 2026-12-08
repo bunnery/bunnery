@@ -1,4 +1,4 @@
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@bunnery/common";
 import type { BunQueue } from "../../queue/BunQueue";
 import type { FlowNode, FlowResult } from "../../queue/types";
 import type { ResolvedJobsApiConfig } from "../config";

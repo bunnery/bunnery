@@ -1,7 +1,7 @@
 /**
  * `@Invalidates`: when a controller route's handler succeeds, the tags its call
  * invalidates are published to the live channel (bun-common's
- * `publishTags()`, `@kingsleyweb/bun-common/live`), so every client
+ * `publishTags()`, `@bunnery/common/live`), so every client
  * observing a query filed under one of them refetches it (bun-client's
  * `live()`).
  *
@@ -33,12 +33,12 @@ import type {
   ExecutionContext,
   NestInterceptor,
 } from "@nestjs/common";
-import type { RouteDoc } from "@kingsleyweb/bun-common/lib/docs";
+import type { RouteDoc } from "@bunnery/common/lib/docs";
 import type { Observable } from "rxjs";
 import { Injectable, Logger, UseInterceptors } from "@nestjs/common";
 import { tap } from "rxjs";
-import { publishTags } from "@kingsleyweb/bun-common/live";
-import { fillTagTemplates } from "@kingsleyweb/bun-common/lib/live/server";
+import { publishTags } from "@bunnery/common/live";
+import { fillTagTemplates } from "@bunnery/common/lib/live/server";
 import { setRouteInvalidates } from "./describe";
 
 /**

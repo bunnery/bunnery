@@ -1,7 +1,7 @@
 /**
  * A policy that cannot be compiled, and why.
  */
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 
 /** One problem with a policy: where it is, and what is wrong. */
 export interface PolicyIssue {

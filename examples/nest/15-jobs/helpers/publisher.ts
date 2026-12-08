@@ -7,7 +7,7 @@
  * and the job's id.
  */
 import process from "node:process";
-import { BunJobs } from "@kingsleyweb/bun-jobs";
+import { BunJobs } from "@bunnery/jobs";
 
 const [root, namespace, mode, jobId] = process.argv.slice(2) as [
   string,

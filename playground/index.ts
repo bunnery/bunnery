@@ -35,8 +35,8 @@ import {
   toJsonSchema,
   useClassDtos,
   validate,
-} from "@kingsleyweb/bun-common";
-import { docsRouter, generateAsyncApi } from "@kingsleyweb/bun-common/lib/docs";
+} from "@bunnery/common";
+import { docsRouter, generateAsyncApi } from "@bunnery/common/lib/docs";
 import { plainToInstance } from "class-transformer";
 import {
   IsInt,
@@ -50,9 +50,9 @@ import {
   createDriver,
   createJobsApi,
   JOBS_API_ACTIONS,
-} from "@kingsleyweb/bun-jobs";
-import { jobsUi } from "@kingsleyweb/bun-ui/jobs";
-import { docsUi } from "@kingsleyweb/bun-ui/docs";
+} from "@bunnery/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
+import { docsUi } from "@bunnery/ui/docs";
 import { EMBED_BASE, mountEmbedDemo } from "./embed";
 import { playgroundLayout } from "./layout";
 import { playgroundTheme } from "./theme";

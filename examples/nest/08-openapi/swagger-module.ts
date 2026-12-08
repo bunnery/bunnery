@@ -17,7 +17,7 @@
  * Worth knowing:
  *
  * - `@nestjs/swagger` is a **devDependency of this examples package** (it is
- *   nobody's peer: nothing in `@kingsleyweb/bun-nest` imports it). Where it
+ *   nobody's peer: nothing in `@bunnery/nest` imports it). Where it
  *   is not installed this example prints a line starting `skipped:` and
  *   exits 0. It resolves from the repo's root `node_modules`, like every
  *   other package here — there is no install step in this folder.
@@ -36,7 +36,7 @@
  *   in the package README's
  *   [OpenAPI with `@nestjs/swagger`](../../packages/nest/README.md#openapi-with-nestjsswagger).
  */
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter } from "@bunnery/nest";
 import process from "node:process";
 import { Body, Controller, Get, Module, Param, Post } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";

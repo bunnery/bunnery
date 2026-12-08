@@ -14,7 +14,7 @@
  */
 import process from "node:process";
 import { RedisClient } from "bun";
-import { redisDriver } from "@kingsleyweb/bun-cache";
+import { redisDriver } from "@bunnery/cache";
 import { summary } from "../shared/check";
 import { show, title } from "../shared/console";
 import { walkTheFleet } from "./helpers/fleet";

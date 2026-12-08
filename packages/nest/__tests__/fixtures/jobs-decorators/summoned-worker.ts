@@ -12,10 +12,10 @@
  * `FIXTURE_OPTIONS`: JSON, more of `runSummonedApplication`'s options.
  */
 import type { RunSummonedApplicationOptions } from "../../../lib/jobs/index";
-import type { Job } from "@kingsleyweb/bun-jobs";
+import type { Job } from "@bunnery/jobs";
 import { appendFileSync } from "node:fs";
 import process from "node:process";
-import { summonedFromArgs } from "@kingsleyweb/bun-jobs";
+import { summonedFromArgs } from "@bunnery/jobs";
 import { Inject, Injectable, Module } from "@nestjs/common";
 import { NestApplicationContext } from "@nestjs/core";
 import {

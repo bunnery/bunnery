@@ -1,7 +1,7 @@
-import { createCache, sqliteDriver } from "@kingsleyweb/bun-cache";
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { withSecurity } from "@kingsleyweb/bun-security/serve";
-import { cacheStore } from "@kingsleyweb/bun-security/stores";
+import { createCache, sqliteDriver } from "@bunnery/cache";
+import { createSecurity } from "@bunnery/security";
+import { withSecurity } from "@bunnery/security/serve";
+import { cacheStore } from "@bunnery/security/stores";
 
 async function startServer(name: string) {
   const cache = createCache({

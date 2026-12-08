@@ -3,7 +3,7 @@
  * `@UseGuards(SecurityGuard)` anywhere, so the route stage would never run.
  * The module's boot self-test refuses to start it.
  */
-import { SecurityModule } from "@kingsleyweb/bun-nest/security";
+import { SecurityModule } from "@bunnery/nest/security";
 import { Module } from "@nestjs/common";
 import { AppController } from "./app.controller";
 

@@ -16,7 +16,7 @@ import {
   postgresDriver,
   redisDriver,
   sqliteDriver,
-} from "@kingsleyweb/bun-cache";
+} from "@bunnery/cache";
 import { createSecurity } from "../../lib/index";
 import type { SecurityPolicy } from "../../lib/index";
 import { cacheStore } from "../../lib/stores/index";

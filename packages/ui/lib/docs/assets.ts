@@ -5,7 +5,7 @@
  * signature; `lib/docs/hosted.ts` (`./docs/hosted`, which bun-common's
  * `"self-hosted"` viewer loads), `scripts/build.ts` and the tests import it.
  */
-import type { Logger } from "@kingsleyweb/bun-common";
+import type { Logger } from "@bunnery/common";
 import type {
   AssetsFail,
   AssetSourceOptions as KitAssetSourceOptions,
@@ -13,7 +13,7 @@ import type {
   UiAssets,
   UiManifest,
 } from "../kit/assets";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import {
   buildAssets as buildKitAssets,
   buildAssetsOnce as buildKitAssetsOnce,

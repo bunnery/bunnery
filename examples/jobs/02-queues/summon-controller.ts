@@ -50,11 +50,11 @@ import type {
   SummonEventPayload,
   SummonRequest,
   SummonStatus,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import type { Subprocess } from "bun";
 import process from "node:process";
-import { createTestLogger } from "@kingsleyweb/bun-common";
-import { BunJobs, defineSummoner } from "@kingsleyweb/bun-jobs";
+import { createTestLogger } from "@bunnery/common";
+import { BunJobs, defineSummoner } from "@bunnery/jobs";
 import { crossProcessDriver, exampleNamespace } from "../shared/backend";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";

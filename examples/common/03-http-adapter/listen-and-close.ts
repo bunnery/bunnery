@@ -21,8 +21,8 @@
  *   `shutdown.ts` shows the drain. Routes and the error and not-found
  *   handlers survive it, so the adapter can listen again as it was.
  */
-import type { BunServer, WebSocketClientData } from "@kingsleyweb/bun-common";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
+import type { BunServer, WebSocketClientData } from "@bunnery/common";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
 import { show, step, title } from "../shared/console";
 
 title("Listening and closing");

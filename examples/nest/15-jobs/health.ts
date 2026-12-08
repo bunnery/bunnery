@@ -1,7 +1,7 @@
 /**
  * A terminus health check for the jobs backend, asserted:
  * `BunJobsHealthIndicator` and `BunJobsHealthModule` from
- * `@kingsleyweb/bun-nest/jobs/terminus`, behind a real `@nestjs/terminus`
+ * `@bunnery/nest/jobs/terminus`, behind a real `@nestjs/terminus`
  * `/health` route, called through `adapter.fetch()` (no port).
  *
  * ```bash
@@ -36,20 +36,20 @@
  * Decorators on parameters need the working directory's `tsconfig.json`
  * (oven-sh/bun#28605): run this from `examples/nest`.
  */
-import type { BunQueue } from "@kingsleyweb/bun-jobs";
-import type { BunJobsHealthIndicator as Indicator } from "@kingsleyweb/bun-nest/jobs/terminus";
+import type { BunQueue } from "@bunnery/jobs";
+import type { BunJobsHealthIndicator as Indicator } from "@bunnery/nest/jobs/terminus";
 import type { HealthCheckService as Checks } from "@nestjs/terminus";
 import type { INestApplication } from "@nestjs/common";
 import process from "node:process";
-import { BunJobs, MemoryDriver } from "@kingsleyweb/bun-jobs";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { BunJobs, MemoryDriver } from "@bunnery/jobs";
+import { BunHttpAdapter } from "@bunnery/nest";
 import {
   BunJobsLifecycle,
   BunJobsModule,
   getQueueToken,
   Process,
   Processor,
-} from "@kingsleyweb/bun-nest/jobs";
+} from "@bunnery/nest/jobs";
 import { Controller, Get, Inject, Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { check, checkEqual, summary } from "../shared/check";
@@ -60,10 +60,10 @@ title("BunJobsHealthIndicator behind a terminus /health route");
 
 // Skips visibly, as the optional peer may not be installed.
 let terminus: typeof import("@nestjs/terminus");
-let health: typeof import("@kingsleyweb/bun-nest/jobs/terminus");
+let health: typeof import("@bunnery/nest/jobs/terminus");
 try {
   terminus = await import("@nestjs/terminus");
-  health = await import("@kingsleyweb/bun-nest/jobs/terminus");
+  health = await import("@bunnery/nest/jobs/terminus");
 } catch (error) {
   console.log(
     `skipped: @nestjs/terminus is not installed (${(error as Error).message})`,

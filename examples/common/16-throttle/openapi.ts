@@ -11,8 +11,8 @@
  * its limits. A route that skips the throttle has neither, and a `429` the
  * route declares itself wins over the generated one.
  */
-import { BunHttpAdapter, skipThrottle } from "@kingsleyweb/bun-common";
-import { generateOpenApi } from "@kingsleyweb/bun-common/lib/docs";
+import { BunHttpAdapter, skipThrottle } from "@bunnery/common";
+import { generateOpenApi } from "@bunnery/common/lib/docs";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 

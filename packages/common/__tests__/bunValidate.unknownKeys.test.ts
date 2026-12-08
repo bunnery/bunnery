@@ -5,7 +5,7 @@
  * (`"warn"`) or refused (`"reject"`). Also the comparison itself,
  * bun-contract's `droppedKeys`.
  */
-import { droppedKeys } from "@kingsleyweb/bun-contract/lib/unknownKeys";
+import { droppedKeys } from "@bunnery/contract/lib/unknownKeys";
 import { describe, expect, it } from "bun:test";
 import * as v from "valibot";
 import { z } from "zod";

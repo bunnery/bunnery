@@ -11,7 +11,7 @@
  * is a negative control: remove the refusal it covers and the check fails
  * on the unused directive.
  */
-import type { StandardSchemaV1 } from "@kingsleyweb/bun-contract";
+import type { StandardSchemaV1 } from "@bunnery/contract";
 import type {
   GraphQLResult,
   ResultOf,

@@ -19,13 +19,13 @@
  * - With bun-security owning limits, better-auth's own limiter is off
  *   (`rateLimit: { enabled: false }`), so a sign-in is not counted twice.
  */
-import type { BunRequest } from "@kingsleyweb/bun-common";
-import type { SecurityPolicy } from "@kingsleyweb/bun-security";
-import { mountAuth } from "@kingsleyweb/bun-auth";
-import { authSignInProfiles } from "@kingsleyweb/bun-auth/security";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { installSecurity } from "@kingsleyweb/bun-security/http";
+import type { BunRequest } from "@bunnery/common";
+import type { SecurityPolicy } from "@bunnery/security";
+import { mountAuth } from "@bunnery/auth";
+import { authSignInProfiles } from "@bunnery/auth/security";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
+import { createSecurity } from "@bunnery/security";
+import { installSecurity } from "@bunnery/security/http";
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { jsonPost, PASSWORD, sharedOptions } from "../shared/auth";

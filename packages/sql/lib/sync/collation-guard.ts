@@ -25,7 +25,7 @@
  *
  * Moved from bun-jobs' `drivers/sql/collation-guard.ts` as a factory: each package keeps its own set under its own
  * registered symbol, so bun-jobs, moving onto bun-sql, keeps the one its
- * older copies share (`@kingsleyweb/bun-jobs/collation-drift-checked`).
+ * older copies share (`@bunnery/jobs/collation-drift-checked`).
  *
  * Deliberately free of imports: a child runtime loads it before anything
  * else, and keeps its startup cost to what it uses.

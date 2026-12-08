@@ -38,24 +38,20 @@
  * `tsconfig.json` (oven-sh/bun#28605): `localCompute` is given `cwd` here, and
  * the example is run from `examples/nest`.
  */
-import type {
-  BunQueue,
-  SummonController,
-  SummonPolicy,
-} from "@kingsleyweb/bun-jobs";
+import type { BunQueue, SummonController, SummonPolicy } from "@bunnery/jobs";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
-import { BunJobs } from "@kingsleyweb/bun-jobs";
-import { localCompute } from "@kingsleyweb/bun-jobs/provider";
+import { BunJobs } from "@bunnery/jobs";
+import { localCompute } from "@bunnery/jobs/provider";
 import {
   BunJobsModule,
   getQueueToken,
   InjectSummonController,
   runSummonedApplication,
-} from "@kingsleyweb/bun-nest/jobs";
+} from "@bunnery/nest/jobs";
 import { Injectable, Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";

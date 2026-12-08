@@ -1,4 +1,4 @@
-import type { LogEvent } from "@kingsleyweb/bun-common";
+import type { LogEvent } from "@bunnery/common";
 import type {
   Job,
   ProcessorContext,
@@ -7,7 +7,7 @@ import type {
 } from "../lib/index";
 import type { LocalWorkerTarget } from "../lib/queue/workerTarget";
 import { join } from "node:path";
-import { createTestLogger, noopLogger } from "@kingsleyweb/bun-common";
+import { createTestLogger, noopLogger } from "@bunnery/common";
 import { afterEach, describe, expect, it } from "bun:test";
 import { BunQueue, BunQueueWorker, createDriver } from "../lib/index";
 import {

@@ -2,7 +2,7 @@
  * `authOperator`: bun-security's control plane authenticated by
  * the better-auth session.
  */
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@bunnery/common";
 import { assertAuthInstance } from "../options";
 import { resolveSession } from "../session";
 import type { AuthInstance, AuthSession } from "../types";

@@ -1,7 +1,7 @@
 /**
  * The Standard Schema → JSON Schema converter, the OpenAPI 3.1 generator,
  * the AsyncAPI 3.0 generator and the serving/viewing half,
- * published as `@kingsleyweb/bun-common/lib/docs`. {@link generateOpenApi}
+ * published as `@bunnery/common/lib/docs`. {@link generateOpenApi}
  * builds a document from a router's routes (`listRoutes`) and their
  * `.describe()` docs; {@link generateAsyncApi} builds one from its WebSocket
  * channels and SSE endpoints (plus `BunWebSocket.wsRoutes()`'s bare routes
@@ -9,7 +9,7 @@
  * vendor converters are the standalone conversion half; {@link docsRouter}
  * serves the document(s) and the viewer pages, off by default: the pinned-CDN
  * ones (`./viewer`), and `"self-hosted"` (`./selfHosted`) — the
- * `@kingsleyweb/bun-ui/docs` bundle served from this origin, an optional
+ * `@bunnery/ui/docs` bundle served from this origin, an optional
  * peer. {@link typesHash} hashes the documents for a typed client's change
  * detection, and {@link devTypes} serves them, with
  * that hash, to a typed client's watcher in development. The browser-safe document types are the

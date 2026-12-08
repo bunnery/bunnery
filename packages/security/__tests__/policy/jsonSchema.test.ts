@@ -18,7 +18,7 @@
  */
 import { describe, expect, it } from "bun:test";
 import Ajv2020 from "ajv/dist/2020";
-import { danglingRefs } from "@kingsleyweb/bun-common/lib/docs";
+import { danglingRefs } from "@bunnery/common/lib/docs";
 import {
   inlinePolicyJsonSchema,
   SECURITY_POLICY_JSON_SCHEMA,

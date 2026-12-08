@@ -27,7 +27,7 @@ import { ConfigError } from "../../shared/errors";
  * container gets **no network**, **none of the worker's environment**, a
  * read-only root, no capabilities, `no-new-privileges`, an init as PID 1, a
  * non-root user and resource limits — fixed, not options. The image is yours: `FROM oven/bun`,
- * with your app and its dependencies (`@kingsleyweb/bun-jobs` among them)
+ * with your app and its dependencies (`@bunnery/jobs` among them)
  * installed.
  *
  * At `worker.run()` the engine, the runtime, the image and a probe container
@@ -47,7 +47,7 @@ export interface ContainerTarget {
   /**
    * The image to run. Required. A digest (`name@sha256:…`) is recommended: a
    * tag can move under you. It must contain Bun and the processor, with
-   * `@kingsleyweb/bun-jobs` resolvable from the processor's directory.
+   * `@bunnery/jobs` resolvable from the processor's directory.
    */
   image: string;
   /**
@@ -944,7 +944,7 @@ export interface ContainerOwner {
  * processor from the same argv.
  */
 export const CONTAINER_BOOTSTRAP =
-  'const f=process.argv.at(-1);await import(Bun.resolveSync("@kingsleyweb/bun-jobs/container-entry",f.slice(0,f.lastIndexOf("/"))||"/"))';
+  'const f=process.argv.at(-1);await import(Bun.resolveSync("@bunnery/jobs/container-entry",f.slice(0,f.lastIndexOf("/"))||"/"))';
 
 /**
  * The script the start-up probe runs instead: the same resolution, and a
@@ -952,7 +952,7 @@ export const CONTAINER_BOOTSTRAP =
  * non-zero, saying which is missing, when one is.
  */
 export const CONTAINER_PROBE =
-  'const f=process.argv.at(-1);try{Bun.resolveSync("@kingsleyweb/bun-jobs/container-entry",f.slice(0,f.lastIndexOf("/"))||"/")}catch(e){console.error("@kingsleyweb/bun-jobs/container-entry does not resolve from "+f+": "+e.message);process.exit(3)}if(!(await Bun.file(f).exists())){console.error("the processor "+f+" is not in the image");process.exit(4)}';
+  'const f=process.argv.at(-1);try{Bun.resolveSync("@bunnery/jobs/container-entry",f.slice(0,f.lastIndexOf("/"))||"/")}catch(e){console.error("@bunnery/jobs/container-entry does not resolve from "+f+": "+e.message);process.exit(3)}if(!(await Bun.file(f).exists())){console.error("the processor "+f+" is not in the image");process.exit(4)}';
 
 /**
  * The full `run` argument list for one container, after the CLI's name:

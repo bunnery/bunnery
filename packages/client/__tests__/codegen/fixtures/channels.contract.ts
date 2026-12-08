@@ -9,7 +9,7 @@
  * JSON-expressible schemas only (no coercion, no `z.date()`), so the two
  * agree exactly: what JSON Schema drops is TC §5.3's, pinned elsewhere.
  */
-import { channelContract } from "@kingsleyweb/bun-common/contract";
+import { channelContract } from "@bunnery/common/contract";
 import { z } from "zod";
 
 /** A chat room: path params, a query, a data-less message, replies, a custom id field and a subprotocol. */

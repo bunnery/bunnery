@@ -23,7 +23,7 @@ import type { ReactNode } from "react";
 import type { IdleTracker } from "../../kit/idle/tracker";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useUnauthorizedRedirect } from "@kingsleyweb/bun-ui/docs/embed/unauthorized";
+import { useUnauthorizedRedirect } from "@bunnery/ui/docs/embed/unauthorized";
 import { useIdleTracker } from "../../kit/idle/context";
 import { IdleGuard } from "../../kit/idle/IdleGuard";
 import { createIdleTracker } from "../../kit/idle/tracker";

@@ -1,5 +1,5 @@
 /**
- * The errors `@kingsleyweb/bun-cache` throws.
+ * The errors `@bunnery/cache` throws.
  *
  * The default failure policy never throws for a driver problem: a failing
  * read is a miss, a failing write resolves `false`. These errors

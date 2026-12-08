@@ -1,4 +1,4 @@
-import { SchemaDto } from "@kingsleyweb/bun-nest";
+import { SchemaDto } from "@bunnery/nest";
 import { z } from "zod";
 
 const signup = z.object({

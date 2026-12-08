@@ -1,7 +1,7 @@
 /** The app's public route: `@AllowAnonymous()` under the global guard. */
 import type { AppUser } from "../accounts/accounts.interface";
 import type { HealthAnswer } from "./app.interface";
-import { AllowAnonymous, CurrentUser } from "@kingsleyweb/bun-nest/auth";
+import { AllowAnonymous, CurrentUser } from "@bunnery/nest/auth";
 import { Controller, Get } from "@nestjs/common";
 
 @Controller()

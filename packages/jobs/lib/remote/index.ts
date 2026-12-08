@@ -1,5 +1,5 @@
 /**
- * `@kingsleyweb/bun-jobs/remote`: the remote-worker protocol, safe to import
+ * `@bunnery/jobs/remote`: the remote-worker protocol, safe to import
  * in a browser or a V8 isolate.
  *
  * The protocol's version, headers, `op`s, feature strings and problem codes;

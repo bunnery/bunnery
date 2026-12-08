@@ -25,11 +25,11 @@
  * - Every client below is served over a socket; `adapter.fetch()` behaves the
  *   same (bun-nest's `sseChannel.nest.test.ts`).
  */
-import type { BunRequest, BunResponse } from "@kingsleyweb/bun-nest";
+import type { BunRequest, BunResponse } from "@bunnery/nest";
 import type { MessageEvent } from "@nestjs/common";
 import type { Observable } from "rxjs";
-import { createSseChannel, readSse } from "@kingsleyweb/bun-common/sse";
-import { BunHttpAdapter, channelObservable } from "@kingsleyweb/bun-nest";
+import { createSseChannel, readSse } from "@bunnery/common/sse";
+import { BunHttpAdapter, channelObservable } from "@bunnery/nest";
 import * as common from "@nestjs/common";
 import {
   Controller,

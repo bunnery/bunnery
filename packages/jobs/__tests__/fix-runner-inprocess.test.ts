@@ -3,7 +3,7 @@ import type { BunRunnerOptions, RunContext, RunRecord } from "../lib/index";
 import type { ConsoleSink } from "../lib/runner/consolePatch";
 import type { ExecutorStartOptions } from "../lib/runner/executors/executor";
 import { join } from "node:path";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "bun:test";
 import {
   BunRunner,

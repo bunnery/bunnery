@@ -10,7 +10,7 @@
  */
 import type { INestApplication } from "@nestjs/common";
 import type { WsTestClient } from "./helpers";
-import { getPort } from "@kingsleyweb/bun-common";
+import { getPort } from "@bunnery/common";
 import { Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { SubscribeMessage, WebSocketGateway } from "@nestjs/websockets";

@@ -20,15 +20,15 @@
  *   revalidated on every load (an ETag), for a page that cannot know the
  *   hash: `/mount.js` re-exports the hashed module.
  * - The UI's own page never links the mount files.
- * - A bundling host imports `@kingsleyweb/bun-ui/security/mount` and its
+ * - A bundling host imports `@bunnery/ui/security/mount` and its
  *   `mount.css` instead, from the package.
  */
 import { createHash, generateKeyPairSync } from "node:crypto";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import { createSecurityApi } from "@kingsleyweb/bun-security/control";
-import { memoryStore } from "@kingsleyweb/bun-security/store";
-import { ASSET_CACHE_CONTROL } from "@kingsleyweb/bun-ui";
-import { securityUi, securityUiMountTags } from "@kingsleyweb/bun-ui/security";
+import { BunHttpAdapter } from "@bunnery/common";
+import { createSecurityApi } from "@bunnery/security/control";
+import { memoryStore } from "@bunnery/security/store";
+import { ASSET_CACHE_CONTROL } from "@bunnery/ui";
+import { securityUi, securityUiMountTags } from "@bunnery/ui/security";
 import { check, checkEqual, summary } from "../../jobs/shared/check";
 import { show, step, title } from "../../jobs/shared/console";
 

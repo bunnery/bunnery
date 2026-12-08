@@ -1,19 +1,19 @@
-import type { Client, ClientMiddleware } from "@kingsleyweb/bun-client";
-import type { Queries } from "@kingsleyweb/bun-client/query";
+import type { Client, ClientMiddleware } from "@bunnery/client";
+import type { Queries } from "@bunnery/client/query";
 import type { ApiClient } from "./client";
 import type { Routes } from "./routes.gen";
 import {
   createClient,
   NetworkError,
   UnexpectedStatusError,
-} from "@kingsleyweb/bun-client";
-import { queries } from "@kingsleyweb/bun-client/query";
+} from "@bunnery/client";
+import { queries } from "@bunnery/client/query";
 import { errorFromResponse } from "./client";
 import { ApiError, isProblem } from "./errors";
 import { manifest } from "./routes.gen";
 
 /**
- * The typed client (`@kingsleyweb/bun-client`, typed-client plan §11): the
+ * The typed client (`@bunnery/client`, typed-client plan §11): the
  * management API's routes as `routes.gen.ts` types them, generated from the
  * API's own OpenAPI document (`bun run gen:client`; CI runs
  * `bun run check:client`). A domain moved onto it calls routes by their path

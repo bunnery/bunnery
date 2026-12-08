@@ -47,8 +47,8 @@
  *   never truncated; and a namespace or queue name over 191 characters there
  *   is a `ConfigError`.
  */
-import type { JobsDriver, QueueRef } from "@kingsleyweb/bun-jobs";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import type { JobsDriver, QueueRef } from "@bunnery/jobs";
+import { noopLogger } from "@bunnery/common";
 import {
   BunJobs,
   BunQueue,
@@ -62,7 +62,7 @@ import {
   RESERVED_STATE_PREFIX,
   shortenJobId,
   THROTTLE_PREFIX,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import {
   exampleBackend,
   exampleDriver,

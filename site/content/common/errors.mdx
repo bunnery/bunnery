@@ -32,14 +32,14 @@ Make a project for this page, or work in the `my-api` folder from the [quick sta
 mkdir errors-demo
 cd errors-demo
 bun init -y
-bun add @kingsleyweb/bun-common
+bun add @bunnery/common
 ```
 
 Create `server.ts`:
 
 ```ts title="server.ts" from="examples/docs/common/errors/server.ts"
-import type { RouterErrorMiddlewareHandler } from "@kingsleyweb/bun-common";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import type { RouterErrorMiddlewareHandler } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
 
 class HttpError extends Error {
   constructor(

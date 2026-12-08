@@ -8,7 +8,7 @@
 import type { AgentEventBatch } from "../../lib/analytics/index";
 import type { AgentIdentity } from "../../lib/control/index";
 import { gzipSync } from "node:zlib";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 import { describe, expect, it } from "bun:test";
 import {
   decodeEventBatch,

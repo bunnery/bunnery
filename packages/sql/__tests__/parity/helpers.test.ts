@@ -251,7 +251,7 @@ describe("page cursors against bun-jobs'", () => {
 describe("the collation guard and warning against bun-jobs'", () => {
   test("a guard named as bun-jobs' shares bun-jobs' set", () => {
     const guard = sql.createCollationGuard(
-      "@kingsleyweb/bun-jobs/collation-drift-checked",
+      "@bunnery/jobs/collation-drift-checked",
     );
     jobsGuard.resetCollationWarnings();
     const key = `parity-${process.pid}-${Date.now()}`;

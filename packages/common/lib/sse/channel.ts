@@ -1039,7 +1039,7 @@ function concat(parts: readonly Uint8Array[]): Uint8Array {
  * replay, topics and a cross-process transport): see {@link SseChannel}.
  *
  * ```ts
- * import { createSseChannel } from "@kingsleyweb/bun-common/sse";
+ * import { createSseChannel } from "@bunnery/common/sse";
  *
  * const prices = createSseChannel({
  *   initial: async () => [{ event: "snapshot", data: await book.snapshot() }],

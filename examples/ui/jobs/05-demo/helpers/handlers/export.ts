@@ -7,7 +7,7 @@
  * redacted. It flushes the log before it returns, so a read right after the
  * run finishes sees every line.
  */
-import { defineHandler } from "@kingsleyweb/bun-jobs";
+import { defineHandler } from "@bunnery/jobs";
 
 /** Arguments of an export run. */
 export interface ExportArgs {

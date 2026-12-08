@@ -7,13 +7,13 @@
  * bun-security is an optional peer, so it is loaded lazily, once, and only
  * when better-auth's limiter is on: an app without it loads nothing.
  */
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@bunnery/common";
 import { createRequire } from "node:module";
-import { getThrottleResults } from "@kingsleyweb/bun-common/lib/throttle";
+import { getThrottleResults } from "@bunnery/common/lib/throttle";
 import type { AuthInstance } from "./types";
 
 /** The bun-security entry whose `requestSecurity()` says whether it counted a request. */
-export const SECURITY_ENTRY = "@kingsleyweb/bun-security/http";
+export const SECURITY_ENTRY = "@bunnery/security/http";
 
 /**
  * What bun-auth uses of bun-security: whether a limit of its own counted a

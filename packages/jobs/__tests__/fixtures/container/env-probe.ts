@@ -1,5 +1,5 @@
 import process from "node:process";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { ContainerEngine } from "../../../lib/queue/container/engine";
 import { ContainerExecutor } from "../../../lib/queue/container/executor";
 import { resolveContainerTarget } from "../../../lib/queue/container/target";

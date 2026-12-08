@@ -8,7 +8,7 @@ import type {
 } from "../lib/index";
 import { Buffer } from "node:buffer";
 import process from "node:process";
-import { serializeError } from "@kingsleyweb/bun-common";
+import { serializeError } from "@bunnery/common";
 import { RedisClient } from "bun";
 import { afterAll, describe, expect, it } from "bun:test";
 import { RedisKeys } from "../lib/drivers/redis/keys";

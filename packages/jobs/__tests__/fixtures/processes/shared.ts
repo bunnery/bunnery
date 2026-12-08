@@ -17,4 +17,4 @@ export {
  * They run as separate `bun` processes, so they import the package the same
  * way a consumer would rather than reaching into its internals.
  */
-export { noopLogger } from "@kingsleyweb/bun-common";
+export { noopLogger } from "@bunnery/common";

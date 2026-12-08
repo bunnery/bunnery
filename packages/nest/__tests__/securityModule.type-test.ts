@@ -2,10 +2,10 @@
  * Compile-time checks for `./security` (checked by `bun run check`; `bun
  * test` never reads a `*.type-test.ts`).
  */
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@bunnery/common";
 import type { DynamicModule } from "@nestjs/common";
 import type { BunBeforeReadHook } from "../lib/index";
-import { createSecurity } from "@kingsleyweb/bun-security";
+import { createSecurity } from "@bunnery/security";
 import { BunHttpAdapter } from "../lib/BunHttpAdapter";
 import {
   SecurityModule,

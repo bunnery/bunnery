@@ -32,7 +32,7 @@
  * side-effect imports there; it still loads before any decorator runs.)
  */
 import type { OnGatewayConnection } from "@nestjs/websockets";
-import type { TypedSocket } from "@kingsleyweb/bun-nest";
+import type { TypedSocket } from "@bunnery/nest";
 import { Module, UseFilters } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import {
@@ -48,7 +48,7 @@ import {
   MessageEventTypes,
   ValidateMessage,
   ValidationExceptionFilter,
-} from "@kingsleyweb/bun-nest";
+} from "@bunnery/nest";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";
 import { connect, eventPayload } from "./fixtures/ws-client";

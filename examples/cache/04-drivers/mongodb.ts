@@ -40,7 +40,7 @@
  */
 import { MongoClient } from "mongodb";
 import process from "node:process";
-import { createCache, mongoDriver } from "@kingsleyweb/bun-cache";
+import { createCache, mongoDriver } from "@bunnery/cache";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";
 

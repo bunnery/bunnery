@@ -750,7 +750,7 @@ describe("validation (sse.md §3.3, TC §5.6)", () => {
   });
 
   it("reads a bun-common sse() declaration as the stream's events (a server's own schema module)", async () => {
-    const { sse: declare } = await import("@kingsleyweb/bun-common");
+    const { sse: declare } = await import("@bunnery/common");
     const { api, warnings } = serve(() => answer(MIXED), {
       mode: "development",
       schemas: {

@@ -29,8 +29,8 @@ import {
   createClient,
   UnexpectedStatusError,
   ValidationError,
-} from "@kingsleyweb/bun-client";
-import { runCli } from "@kingsleyweb/bun-client/codegen";
+} from "@bunnery/client";
+import { runCli } from "@bunnery/client/codegen";
 import { join } from "node:path";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";

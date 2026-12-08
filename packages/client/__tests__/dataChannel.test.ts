@@ -17,7 +17,7 @@
 import type { Pair } from "./fixtures/peers";
 import { Buffer } from "node:buffer";
 import { afterAll, afterEach, describe, expect, it } from "bun:test";
-import { channelContract } from "@kingsleyweb/bun-contract";
+import { channelContract } from "@bunnery/contract";
 import { cleanup } from "node-datachannel";
 import { z } from "zod";
 import {

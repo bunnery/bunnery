@@ -4,7 +4,7 @@
  * `bunjobs-options.ts` can assert the in-process and spawned cases differ
  * exactly as documented.
  */
-import { defineHandler, jobsFromContext } from "@kingsleyweb/bun-jobs";
+import { defineHandler, jobsFromContext } from "@bunnery/jobs";
 
 /** Arguments the handler accepts. */
 export interface FromContextArgs {

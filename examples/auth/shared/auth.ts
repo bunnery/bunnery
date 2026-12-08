@@ -6,7 +6,7 @@
  * database for bun-sql's.
  */
 import type { BetterAuthOptions } from "better-auth";
-import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { admin } from "better-auth/plugins";

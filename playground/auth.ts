@@ -30,22 +30,22 @@
  *   `GET /jobs-api/summon` over loopback (a `viewer`), and the security
  *   demo's seed, which publishes as one and approves as another.
  */
-import type { JobsApiAction } from "@kingsleyweb/bun-jobs";
-import { DEFAULT_CLIENT_IP_HEADER, mountAuth } from "@kingsleyweb/bun-auth";
+import type { JobsApiAction } from "@bunnery/jobs";
+import { DEFAULT_CLIENT_IP_HEADER, mountAuth } from "@bunnery/auth";
 import {
   authorizeJobsApi,
   authorizeUi,
   roleRules,
-} from "@kingsleyweb/bun-auth/authorize";
-import { bunPassword } from "@kingsleyweb/bun-auth/password";
-import { sessionFactors } from "@kingsleyweb/bun-auth/security";
-import { bunSqlAdapter } from "@kingsleyweb/bun-auth/sql";
-import type { BunHttpAdapter, Duration } from "@kingsleyweb/bun-common";
+} from "@bunnery/auth/authorize";
+import { bunPassword } from "@bunnery/auth/password";
+import { sessionFactors } from "@bunnery/auth/security";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
+import type { BunHttpAdapter, Duration } from "@bunnery/common";
 import {
   JOBS_API_ACTIONS,
   JOBS_API_MUTATIONS,
   JOBS_API_OPT_IN_ACTIONS,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import { betterAuth } from "better-auth";
 import { admin, twoFactor } from "better-auth/plugins";
 import { totpCode } from "./totp";

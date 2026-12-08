@@ -465,7 +465,7 @@ const Footer = ({ page, build }: { page?: Page; build: Build }) => (
           href={
             page?.section
               ? `https://www.npmjs.com/package/${packageName(page.section)}`
-              : "https://www.npmjs.com/search?q=%40kingsleyweb%20bun"
+              : "https://www.npmjs.com/search?q=%40bunnery%20bun"
           }
         >
           npm

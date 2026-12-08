@@ -13,15 +13,15 @@ Sooner or later someone asks: how many emails are waiting? Why did that payment 
 In a folder, install bun-jobs and bun-common, the package that serves the API:
 
 ```sh title="Terminal"
-bun add @kingsleyweb/bun-jobs @kingsleyweb/bun-common
+bun add @bunnery/jobs @bunnery/common
 ```
 
 Create `server.ts`. It adds one job, for a minute from now, and serves the API at `/admin/jobs`:
 
 ```ts title="server.ts" from="examples/docs/jobs/management/server.ts"
-import type { BunRequest } from "@kingsleyweb/bun-common";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import { BunJobs, createJobsApi } from "@kingsleyweb/bun-jobs";
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
 
 const jobs = new BunJobs({
   namespace: "my-app",
@@ -104,7 +104,7 @@ Status `403` means "you may not". The second request had the header, and got the
 A shared header is enough to try it, not for real use. In your app, `authorize` looks at who is signed in. Here `rolesOf` stands for your app's own sign-in check, and the second argument says what is being asked:
 
 ```ts title="authorize.ts" from="examples/docs/jobs/management/authorize.ts"
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@bunnery/common";
 
 // Your app's own check of who is signed in.
 declare function rolesOf(req: BunRequest): Promise<string[]>;

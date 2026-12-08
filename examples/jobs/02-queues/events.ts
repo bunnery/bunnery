@@ -16,7 +16,7 @@
  *   a queue with `subscribe: true` re-emits them. A dashboard that never runs
  *   a job can watch every worker that does.
  */
-import { BunQueue, BunQueueWorker, createDriver } from "@kingsleyweb/bun-jobs";
+import { BunQueue, BunQueueWorker, createDriver } from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { show, step, title, waitFor } from "../shared/console";
 

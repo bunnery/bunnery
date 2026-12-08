@@ -3,7 +3,7 @@ import type {
   BunQueueWorkerEvents,
   BunRunnerEvents,
   DriverEvent,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import type { QueueTokenClass } from "../queueToken";
 import type { QueueJobData, QueueJobResult } from "./consumer";
 import { EVENT_LISTENERS_METADATA } from "../metadata";

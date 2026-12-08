@@ -17,11 +17,8 @@ import type {
   PolicyVersionRecord,
   StoredDoc,
 } from "./types";
-import { ConfigError } from "@kingsleyweb/bun-common";
-import {
-  decodePageCursor,
-  encodePageCursor,
-} from "@kingsleyweb/bun-sql/cursor";
+import { ConfigError } from "@bunnery/common";
+import { decodePageCursor, encodePageCursor } from "@bunnery/sql/cursor";
 import {
   DOC_KINDS,
   MAX_AUDIT_SCOPES,

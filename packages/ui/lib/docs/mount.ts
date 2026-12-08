@@ -1,5 +1,5 @@
 /**
- * `@kingsleyweb/bun-ui/docs/mount`'s types: what a
+ * `@bunnery/ui/docs/mount`'s types: what a
  * host page mounting the docs viewer in its own layout imports. The
  * function is the prebuilt browser module `dist/docs/mount/index.js`
  * (React bundled in), which `exports["./docs/mount"]` points at; this file
@@ -38,7 +38,7 @@ export interface DocsMountOptions
 /**
  * Mounts the docs viewer inside `element`, in a `<div data-bun-ui="docs">`
  * it creates there, and returns the handle the host drives it with. Link
- * `@kingsleyweb/bun-ui/docs/mount.css` (or the router's `/mount.css`) too.
+ * `@bunnery/ui/docs/mount.css` (or the router's `/mount.css`) too.
  *
  * @throws A `TypeError` for an element that is not one, or a missing `documentUrl` or `basePath`.
  */

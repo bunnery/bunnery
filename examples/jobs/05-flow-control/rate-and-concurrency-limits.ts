@@ -20,7 +20,7 @@
  * Enforcement is approximate by design (leases, not a global lock), so no
  * claim waits on anything; see `QueueLimiter` in the source for the trade-off.
  */
-import { BunQueue, BunQueueWorker, createDriver } from "@kingsleyweb/bun-jobs";
+import { BunQueue, BunQueueWorker, createDriver } from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { show, step, title, waitFor } from "../shared/console";
 

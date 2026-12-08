@@ -144,7 +144,7 @@ describe("the docs checks themselves (negative controls)", () => {
         "Text.",
         "",
         "```ts",
-        'import { ProviderError } from "@kingsleyweb/bun-jobs/provider";',
+        'import { ProviderError } from "@bunnery/jobs/provider";',
         "",
         'export const error = new ProviderError("x", "slow");',
         "```",

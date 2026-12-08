@@ -13,9 +13,9 @@
  * - The header is a per-process random token plus the id of a replay the
  *   middleware is waiting on, used once; a guess has neither.
  */
-import type { BunResponse } from "@kingsleyweb/bun-common";
-import { BunRouter } from "@kingsleyweb/bun-common";
-import { cacheResponse } from "@kingsleyweb/bun-cache/http";
+import type { BunResponse } from "@bunnery/common";
+import { BunRouter } from "@bunnery/common";
+import { cacheResponse } from "@bunnery/cache/http";
 import { checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 import { httpCache, nextSet } from "../shared/http";

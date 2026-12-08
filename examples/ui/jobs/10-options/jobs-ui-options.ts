@@ -32,29 +32,25 @@
 import type {
   RouterErrorMiddlewareHandler,
   RouterHandler,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import type {
   JobsUiAuthorize,
   JobsUiAuthorizeContext,
   JobsUiOptions,
-} from "@kingsleyweb/bun-ui/jobs";
+} from "@bunnery/ui/jobs";
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  BunHttpAdapter,
-  createTestLogger,
-  noopLogger,
-} from "@kingsleyweb/bun-common";
-import { BunJobs, createJobsApi, MemoryDriver } from "@kingsleyweb/bun-jobs";
-import * as entry from "@kingsleyweb/bun-ui/jobs";
+import { BunHttpAdapter, createTestLogger, noopLogger } from "@bunnery/common";
+import { BunJobs, createJobsApi, MemoryDriver } from "@bunnery/jobs";
+import * as entry from "@bunnery/ui/jobs";
 import {
   ASSET_CACHE_CONTROL,
   DEFAULT_BASE_PATH,
   DEFAULT_TITLE,
   jobsUi,
   JOBS_UI_CONFIG_ELEMENT_ID,
-} from "@kingsleyweb/bun-ui/jobs";
+} from "@bunnery/ui/jobs";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 import { cspDirectives, fetchShell } from "../shared/shell";
@@ -163,7 +159,7 @@ step("logger — anything resolveLogger accepts; hears the one-time build");
 
 // Where the package lives, to tell whether a prebuilt dist/jobs/ is there.
 const packageDir = join(
-  dirname(fileURLToPath(import.meta.resolve("@kingsleyweb/bun-ui/jobs"))),
+  dirname(fileURLToPath(import.meta.resolve("@bunnery/ui/jobs"))),
   "..",
   "..",
 );

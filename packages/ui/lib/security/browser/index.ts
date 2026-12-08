@@ -1,5 +1,5 @@
 /**
- * `@kingsleyweb/bun-ui/security/browser`: the security UI's browser-safe
+ * `@bunnery/ui/security/browser`: the security UI's browser-safe
  * configuration contract, for a host that renders its own shell or reads
  * the config, and the step-up page's URL ({@link securityStepUpUrl}) for a
  * host's browser code that links to it.

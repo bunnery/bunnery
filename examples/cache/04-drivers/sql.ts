@@ -24,13 +24,13 @@
  */
 import { SQL } from "bun";
 import process from "node:process";
-import type { BusMessage, CacheDriver } from "@kingsleyweb/bun-cache";
+import type { BusMessage, CacheDriver } from "@bunnery/cache";
 import {
   createCache,
   mariadbDriver,
   mysqlDriver,
   postgresDriver,
-} from "@kingsleyweb/bun-cache";
+} from "@bunnery/cache";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";
 

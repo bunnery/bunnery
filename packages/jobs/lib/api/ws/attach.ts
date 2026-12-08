@@ -6,7 +6,7 @@ import type {
   UpgradeToWebsocketOptions,
   WebSocketClient,
   WebSocketClientData,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import type { Server } from "bun";
 import type {
   JobsApiSocketData,
@@ -20,7 +20,7 @@ import {
   BunResponse,
   BunRouter,
   BunWebSocket,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { ConfigError } from "../../shared/errors";
 import { decide, denialError, originGuard } from "../auth";
 import {

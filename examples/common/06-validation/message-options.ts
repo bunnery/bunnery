@@ -35,14 +35,14 @@ import type {
   LogEvent,
   RouterErrorMiddlewareHandler,
   StandardSchemaV1,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import {
   BunRouter,
   createTestLogger,
   ResponseValidationError,
   validate,
   ValidationError,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import * as yup from "yup";
 import { z } from "zod";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";

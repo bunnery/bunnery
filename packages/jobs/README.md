@@ -1,9 +1,9 @@
-# @kingsleyweb/bun-jobs
+# @bunnery/jobs
 
 > From 4.0.0 this package is `@bunnery/jobs`.
 
 Background work for Bun, built on
-[`@kingsleyweb/bun-common`](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md).
+[`@bunnery/common`](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md).
 Two subsystems share one storage contract and one required namespace:
 
 - **Queue** (`BunQueue` / `BunQueueWorker`). Queue and process many small jobs
@@ -159,7 +159,7 @@ Besides this README, every export carries JSDoc, and the
 ## Installation
 
 ```bash
-bun add @kingsleyweb/bun-jobs
+bun add @bunnery/jobs
 ```
 
 The memory, file, SQL and Redis drivers use only Bun's built-in clients. The
@@ -181,17 +181,17 @@ bun add chrono-node    # dates in words
 
 | Import | What it holds |
 |---|---|
-| `@kingsleyweb/bun-jobs` | the main surface: queues, workers, the runner, `BunJobs`, drivers, summoning, analytics, the management API (`createJobsApi`) and the errors |
-| `@kingsleyweb/bun-jobs/api/contract` | the management API's wire contract (constants, a type for every request, response and WebSocket frame), safe to import in a browser: see [Writing a client](#writing-a-client) |
-| `@kingsleyweb/bun-jobs/summon` | summoning on its own: `SummonController`, `defineSummoner`, `summonedFromArgs`, `runSummoned` and their types (all also in the root): see [Summoning a worker](#summoning-a-worker) |
-| `@kingsleyweb/bun-jobs/provider` | the compute provider plugin API (`defineComputeProvider`, `ProviderError`): see [Compute providers](#compute-providers) |
-| `@kingsleyweb/bun-jobs/provider/testing` | the provider conformance kit, for a provider's own tests: see [Testing a provider](#testing-a-provider-providertesting) |
-| `@kingsleyweb/bun-jobs/remote` | the remote-worker protocol and `createRemoteExecutor`, safe in a browser or a V8 isolate: see [Remote executors](#remote-executors-createremoteexecutor) |
-| `@kingsleyweb/bun-jobs/container-entry` | the runner a `container` target's image runs; you never import it yourself: see [A container per attempt](#a-container-per-attempt--kind-container-) |
+| `@bunnery/jobs` | the main surface: queues, workers, the runner, `BunJobs`, drivers, summoning, analytics, the management API (`createJobsApi`) and the errors |
+| `@bunnery/jobs/api/contract` | the management API's wire contract (constants, a type for every request, response and WebSocket frame), safe to import in a browser: see [Writing a client](#writing-a-client) |
+| `@bunnery/jobs/summon` | summoning on its own: `SummonController`, `defineSummoner`, `summonedFromArgs`, `runSummoned` and their types (all also in the root): see [Summoning a worker](#summoning-a-worker) |
+| `@bunnery/jobs/provider` | the compute provider plugin API (`defineComputeProvider`, `ProviderError`): see [Compute providers](#compute-providers) |
+| `@bunnery/jobs/provider/testing` | the provider conformance kit, for a provider's own tests: see [Testing a provider](#testing-a-provider-providertesting) |
+| `@bunnery/jobs/remote` | the remote-worker protocol and `createRemoteExecutor`, safe in a browser or a V8 isolate: see [Remote executors](#remote-executors-createremoteexecutor) |
+| `@bunnery/jobs/container-entry` | the runner a `container` target's image runs; you never import it yourself: see [A container per attempt](#a-container-per-attempt--kind-container-) |
 
-Deep imports of one subsystem's index (`@kingsleyweb/bun-jobs/lib/queue`,
+Deep imports of one subsystem's index (`@bunnery/jobs/lib/queue`,
 `/lib/runner`, `/lib/drivers`, `/lib/api`, …) and of single modules
-(`@kingsleyweb/bun-jobs/lib/<path>`) resolve too, for code that needs a
+(`@bunnery/jobs/lib/<path>`) resolve too, for code that needs a
 single module; prefer the entries above.
 
 ## Quick start
@@ -199,7 +199,7 @@ single module; prefer the entries above.
 ### A queue and a worker
 
 ```ts
-import { BunQueue, BunQueueWorker, MemoryDriver } from "@kingsleyweb/bun-jobs";
+import { BunQueue, BunQueueWorker, MemoryDriver } from "@bunnery/jobs";
 
 interface Email {
   to: string;
@@ -232,7 +232,7 @@ await emails.add("welcome", { to: "ada@example.com" }, { attempts: 3 });
 ### The job registry
 
 ```ts
-import { BunJobs } from "@kingsleyweb/bun-jobs";
+import { BunJobs } from "@bunnery/jobs";
 
 const jobs = new BunJobs({
   namespace: "shop",
@@ -260,7 +260,7 @@ await jobs.close(); // stops workers and runners, closes the driver it built
 
 ```ts
 // jobs/cleanup.ts
-import { defineHandler } from "@kingsleyweb/bun-jobs";
+import { defineHandler } from "@bunnery/jobs";
 
 export default defineHandler<{ days: number }, number>(async (ctx) => {
   ctx.logger.info("cleaning", { days: ctx.args.days });
@@ -270,7 +270,7 @@ export default defineHandler<{ days: number }, number>(async (ctx) => {
 ```
 
 ```ts
-import { BunRunner } from "@kingsleyweb/bun-jobs";
+import { BunRunner } from "@bunnery/jobs";
 
 const runner = new BunRunner({
   id: "cleanup",
@@ -2558,7 +2558,7 @@ with no `mode` at all. It is written from the worker's `summon` option, which is
 arguments a summon passes (`SUMMON_ARGS`):
 
 ```ts
-import { BunJobs, summonedFromArgs } from "@kingsleyweb/bun-jobs";
+import { BunJobs, summonedFromArgs } from "@bunnery/jobs";
 
 const summon = summonedFromArgs(); // undefined unless this process was summoned
 const jobs = new BunJobs({ namespace: summon?.namespace ?? "shop", driver });
@@ -2684,7 +2684,7 @@ entry point is one file:
 
 ```ts
 // worker.ts: the one file a summoned platform runs
-import { BunJobs, runSummoned, summonedFromArgs } from "@kingsleyweb/bun-jobs";
+import { BunJobs, runSummoned, summonedFromArgs } from "@bunnery/jobs";
 import { handlers } from "./jobs";
 
 const summon = summonedFromArgs(); // --bun-jobs-summon-*= on the command line
@@ -2700,7 +2700,7 @@ beside the summoner's requested `mode` (once, and only on a worker given
 `summon`; the management API serves it in `WorkerDto.summon`). The workers `BunJobs.start()`
 returns have already been run, so they are refused the same way: build the
 summoned one with `jobs.worker(...)`. It is also exported from
-`@kingsleyweb/bun-jobs/summon`.
+`@bunnery/jobs/summon`.
 
 **Idle means nothing left for it**: no job in flight here, no demand
 (`waiting`, due and stalled jobs, as [`queue.getDemand()`](#reading-a-queue-search-totals-workers-and-throughput)
@@ -3147,7 +3147,7 @@ to an hour before `to`; `to` not after `from`, a span over a day
 answer an `AddedByStateDto`:
 
 ```ts
-import type { AddedByStateDto } from "@kingsleyweb/bun-jobs/api/contract";
+import type { AddedByStateDto } from "@bunnery/jobs/api/contract";
 
 // GET /overview/added?from=2026-09-21T10:00:00Z&to=2026-09-21T11:00:00Z
 export const body: AddedByStateDto = {
@@ -3246,7 +3246,7 @@ with a function processor they throw `ConfigError`.
 
 ```ts
 // processors/resize.ts
-import { defineProcessor } from "@kingsleyweb/bun-jobs";
+import { defineProcessor } from "@bunnery/jobs";
 
 export default defineProcessor<{ path: string }, { width: number }>(async (job, ctx) => {
   await job.log(`resizing ${job.data.path}`);
@@ -3455,9 +3455,9 @@ await worker.run(); // probes the engine first; throws IsolationUnavailableError
 ```
 
 **The image is yours**: `FROM oven/bun`, with your app and its dependencies —
-`@kingsleyweb/bun-jobs` among them — installed, and the processor file in it.
+`@bunnery/jobs` among them — installed, and the processor file in it.
 The container runs `bun -e <bootstrap> <prefix> <processor>`, and the
-bootstrap imports `@kingsleyweb/bun-jobs/container-entry` from the
+bootstrap imports `@bunnery/jobs/container-entry` from the
 processor's directory: the runner that speaks the channel and imports the
 processor. Pin the image by digest; a tag can move under you (`oven/bun`'s
 tags also lag Bun releases).
@@ -3632,7 +3632,7 @@ producer and the file:
 
 ```ts
 // processors/all.ts
-import { defineProcessors } from "@kingsleyweb/bun-jobs";
+import { defineProcessors } from "@bunnery/jobs";
 import { resize, sendEmail } from "../jobs";
 
 export default defineProcessors([resize, sendEmail]);
@@ -3780,7 +3780,7 @@ and when a worker is needed it calls a **summoner** — one HTTP call, one
 `ssh`, anything that starts a process running an ordinary worker.
 
 ```ts
-import { BunJobs, defineSummoner } from "@kingsleyweb/bun-jobs";
+import { BunJobs, defineSummoner } from "@bunnery/jobs";
 
 export const jobs = new BunJobs({
   namespace: "shop",
@@ -3801,7 +3801,7 @@ export const jobs = new BunJobs({
 ```
 
 **On this host, with no platform:** `localCompute({ entry })`, from
-`@kingsleyweb/bun-jobs/provider`, is a built-in summoner that starts each
+`@bunnery/jobs/provider`, is a built-in summoner that starts each
 worker as a child process of the controller's own process, running a worker
 script of yours: capped by `maxUnits`, with the same environment allowlist
 as a `child-process` target (`CHILD_BASE_ENV`, `env`, `passEnv`,
@@ -4097,7 +4097,7 @@ subscribing `BunQueue` or a `serialize.event` hook (which is handed the raw
 event) sees them.
 
 ```ts
-import { JOBS_API_ACTIONS, JOBS_API_OPT_IN_ACTIONS } from "@kingsleyweb/bun-jobs";
+import { JOBS_API_ACTIONS, JOBS_API_OPT_IN_ACTIONS } from "@bunnery/jobs";
 
 // The default actions, plus "summon now" and reset.
 const actions = JOBS_API_ACTIONS.filter(
@@ -4168,8 +4168,8 @@ can serve every queue of a group, choosing the processor by it:
 
 ```ts
 // worker.ts: the one file the platform runs, for emails and for images
-import type { JobProcessor } from "@kingsleyweb/bun-jobs";
-import { BunJobs, runSummoned, summonedFromArgs } from "@kingsleyweb/bun-jobs";
+import type { JobProcessor } from "@bunnery/jobs";
+import { BunJobs, runSummoned, summonedFromArgs } from "@bunnery/jobs";
 
 const processors: Record<string, JobProcessor> = {
   emails: sendEmail,
@@ -4564,7 +4564,7 @@ Example: [`02-queues/summon-shared-unit.ts`](https://github.com/kingsloob1/bun-n
 
 | Option | Default | Meaning |
 |---|---|---|
-| `summoner` | required | A `Summoner` from `defineSummoner`, a provider from `defineComputeProvider` (`@kingsleyweb/bun-jobs/provider`) called with its config, or a bare function. A hand-built object is refused: wrap its function in `defineSummoner`. |
+| `summoner` | required | A `Summoner` from `defineSummoner`, a provider from `defineComputeProvider` (`@bunnery/jobs/provider`) called with its config, or a bare function. A hand-built object is refused: wrap its function in `defineSummoner`. |
 | `triggers` | on, on, `30_000`, `250` | `onAdd`, `events` (where events cross processes), `poll` (ms or `false`), `debounce` (ms). |
 | `bootBudget` | the summoner's (`180_000`) | How long an attempt counts as a worker on its way. |
 | `maxWorkers` | `1` | The most summoned workers at once. |
@@ -4674,7 +4674,7 @@ A summoner returns a result when the platform answered normally —
 failure, and its `code` is `PROVIDER_<KIND>`:
 
 ```ts
-import { ProviderError } from "@kingsleyweb/bun-jobs/provider";
+import { ProviderError } from "@bunnery/jobs/provider";
 
 if (response.status === 429) {
   throw new ProviderError("RunTask is throttled", "throttled", {
@@ -4764,7 +4764,7 @@ and ends with a real `SummonController` summoning the kit's own worker
 process, and two controllers in two processes racing for one backlog.
 
 ```ts
-import { assertConformance, fakePlatform, runProviderConformance } from "@kingsleyweb/bun-jobs/provider/testing";
+import { assertConformance, fakePlatform, runProviderConformance } from "@bunnery/jobs/provider/testing";
 
 const platform = await fakePlatform({
   "POST /v1/runs": async (request, state) => {
@@ -4795,7 +4795,7 @@ conforming, and a copy calling the global `fetch` failing `summon.routing.throug
 
 A summoner for a platform can be published as a **compute provider**: a
 package made with `defineComputeProvider` from
-`@kingsleyweb/bun-jobs/provider`, with an identity, a config schema that
+`@bunnery/jobs/provider`, with an identity, a config schema that
 declares its secrets, and a summon facet whose capabilities the controller
 reads instead of knowing the platform. Its guides ship in this package, in
 `docs/providers/`:
@@ -4814,7 +4814,7 @@ reads instead of knowing the platform. Its guides ship in this package, in
 
 ## Remote executors: `createRemoteExecutor`
 
-`createRemoteExecutor()`, from `@kingsleyweb/bun-jobs/remote`, is the
+`createRemoteExecutor()`, from `@bunnery/jobs/remote`, is the
 reference **remote executor**: the far end of the remote-worker protocol, as
 a plain fetch handler, `(request: Request) => Promise<Response>`. It answers
 the handshake (`GET`), the `invoke`, `cancel`, `ping`, `health` and `status`
@@ -4827,7 +4827,7 @@ Deno and in a V8 isolate. This package ships only this end: there is no
 built-in gateway that calls a remote executor yet.
 
 ```ts
-import { createRemoteExecutor } from "@kingsleyweb/bun-jobs/remote";
+import { createRemoteExecutor } from "@bunnery/jobs/remote";
 
 const executor = createRemoteExecutor({
   secret: process.env.BUN_JOBS_SECRET!, // at least 32 bytes; a list rotates
@@ -5832,7 +5832,7 @@ Example:
 same `MetricsOptions`, and every field is on unless you turn it off:
 
 ```ts
-import { BunJobs } from "@kingsleyweb/bun-jobs";
+import { BunJobs } from "@bunnery/jobs";
 
 export const jobs = new BunJobs({
   namespace: "shop",
@@ -6044,8 +6044,8 @@ mutating routes can be removed outright. It is an admin surface — mount it
 behind your own authentication, never on the public internet.
 
 ```ts
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import { BunJobs, createJobsApi } from "@kingsleyweb/bun-jobs";
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
 
 const jobs = new BunJobs({ namespace: "shop", driver: { type: "redis", url }, publishEvents: true });
 const app = new BunHttpAdapter();
@@ -6107,11 +6107,11 @@ Nest's `setGlobalPrefix` does not apply to this mount, and Nest guards, pipes
 and interceptors do not run for these routes — use `authorize` and
 `middleware` instead.
 
-**NestJS, with the module** (`@kingsleyweb/bun-nest/jobs`) does the mounting,
+**NestJS, with the module** (`@bunnery/nest/jobs`) does the mounting,
 attaching and shutdown for you:
 
 ```ts
-import { BunJobsApiModule } from "@kingsleyweb/bun-nest/jobs";
+import { BunJobsApiModule } from "@bunnery/nest/jobs";
 
 @Module({
   imports: [
@@ -6128,10 +6128,10 @@ import { BunJobsApiModule } from "@kingsleyweb/bun-nest/jobs";
 export class AppModule {}
 ```
 
-> **That subpath needs bun-jobs installed.** `@kingsleyweb/bun-nest` declares
-> `@kingsleyweb/bun-jobs` as an *optional* peer, and both packages ship raw
+> **That subpath needs bun-jobs installed.** `@bunnery/nest` declares
+> `@bunnery/jobs` as an *optional* peer, and both packages ship raw
 > `.ts` — so a consumer compiles their sources. Importing
-> `@kingsleyweb/bun-nest/jobs` without bun-jobs installed fails `tsc` with
+> `@bunnery/nest/jobs` without bun-jobs installed fails `tsc` with
 > `TS2307` (three of them), which `skipLibCheck` cannot suppress, even though
 > the import path itself resolves. Importing the bun-nest **barrel** without
 > bun-jobs is clean — 0 errors — which is the point of keeping the module on
@@ -6257,7 +6257,7 @@ you pass it, *only* the actions it names are enabled: `actions: ["jobs.add",
 defaults, list the defaults too:
 
 ```ts
-import { JOBS_API_ACTIONS } from "@kingsleyweb/bun-jobs";
+import { JOBS_API_ACTIONS } from "@bunnery/jobs";
 
 createJobsApi({ ...options, actions: [...JOBS_API_ACTIONS] }); // everything
 ```
@@ -6699,7 +6699,7 @@ string is redacted as a detail is; a string equal to a declared secret is
 replaced whatever its length, and a number equal to one is dropped.
 
 ```ts
-import { JOBS_API_ACTIONS, JOBS_API_OPT_IN_ACTIONS } from "@kingsleyweb/bun-jobs";
+import { JOBS_API_ACTIONS, JOBS_API_OPT_IN_ACTIONS } from "@bunnery/jobs";
 
 // The default actions, plus the provider list and "Test connection".
 const actions = JOBS_API_ACTIONS.filter(
@@ -6766,7 +6766,7 @@ backend cannot serve it, never answered with a 501.
 The response describes what it actually covers in `range`:
 
 ```ts
-import type { AnalyticsRangeDto } from "@kingsleyweb/bun-jobs/api/contract";
+import type { AnalyticsRangeDto } from "@bunnery/jobs/api/contract";
 
 // GET /analytics/jobs?from=2026-09-21T10:00:00Z&to=2026-09-21T10:05:00Z&resolution=60
 export const range: AnalyticsRangeDto = {
@@ -7093,7 +7093,7 @@ at that field. A cron expression or time zone the scheduler refuses is 400
 | `JOBS_CLOSED` | 503 | | | |
 
 **A problem's `code` is a closed union**, `ApiErrorCode`, exported from the
-browser-safe contract (`@kingsleyweb/bun-jobs/api/contract`) with the table
+browser-safe contract (`@bunnery/jobs/api/contract`) with the table
 above as `API_ERROR_STATUS`. Beside the codes above it holds a bun-jobs
 error's own code passed through as a 500 (`API_INTERNAL_ERROR_CODES`:
 `JOB_TIMEOUT`, `CHILD_EXIT`, `PROTOCOL`, …) and a foreign error's
@@ -7165,7 +7165,7 @@ ws.onopen = () =>
 | `queue/{queue}/workers` | one queue's worker events |
 
 **Naming a job channel.** Escape the id with `encodeJobId(id)`, exported by
-`@kingsleyweb/bun-jobs/api/contract` (and the root): it is
+`@bunnery/jobs/api/contract` (and the root): it is
 `encodeURIComponent`, except that a lone UTF-16 surrogate — which
 `encodeURIComponent` throws on — becomes `%uXXXX` (upper-case hex), so every
 job id has a channel. `decodeJobId` reverses either form. The two cannot be
@@ -7290,7 +7290,7 @@ the jobs API's documents as they are, so one docs area can show both (its
 `openapi` accepts any OpenAPI `3.1.x` document; the jobs API writes `3.1.0`):
 
 ```ts
-import { docsRouter } from "@kingsleyweb/bun-common/lib/docs";
+import { docsRouter } from "@bunnery/common/lib/docs";
 
 const asyncapi = api.asyncapi(); // undefined when the API has no socket (websocket: false)
 app.use(
@@ -7432,7 +7432,7 @@ on every mutation, marks bodiless `POST`s as still needing
 `application/json`, and gives `:queue` and `:runner` the name pattern the
 routes enforce.
 
-For a browser client, `@kingsleyweb/bun-jobs/api/contract` exports the
+For a browser client, `@bunnery/jobs/api/contract` exports the
 constants (`JOBS_API_ACTIONS`, `JOBS_API_MUTATIONS`,
 `JOBS_API_PROTOCOL_VERSION`, `JOBS_API_WS_SUBPROTOCOL`, `JOBS_API_WS_CLOSE`,
 `EVENT_TYPES`, `JOB_STATES`, …) and a named type for every request and
@@ -7448,8 +7448,8 @@ bun-common, no `node:*` — so it bundles for the browser, and the server takes
 its constants from it, so the two cannot disagree.
 
 ```ts
-import type { MetaDto, QueueListDto } from "@kingsleyweb/bun-jobs/api/contract";
-import { JOBS_API_WS_SUBPROTOCOL } from "@kingsleyweb/bun-jobs/api/contract";
+import type { MetaDto, QueueListDto } from "@bunnery/jobs/api/contract";
+import { JOBS_API_WS_SUBPROTOCOL } from "@bunnery/jobs/api/contract";
 
 const meta: MetaDto = await (await fetch("/admin/jobs/meta")).json();
 const queues: QueueListDto = await (
@@ -7666,7 +7666,7 @@ a Cloud Run job, cron):
 
 ```ts
 // check.ts: one check, then exit
-import { createDriver, defineSummoner, SummonController } from "@kingsleyweb/bun-jobs";
+import { createDriver, defineSummoner, SummonController } from "@bunnery/jobs";
 
 const driver = createDriver({ type: "redis", url: process.env.REDIS_URL! });
 await driver.connect();
@@ -7710,7 +7710,7 @@ names:
 ```ts
 // worker.ts: what every platform runs, as `bun worker.ts`
 import process from "node:process";
-import { BunJobs, runSummoned, summonedFromArgs } from "@kingsleyweb/bun-jobs";
+import { BunJobs, runSummoned, summonedFromArgs } from "@bunnery/jobs";
 import { processor } from "./processor";
 
 const summon = summonedFromArgs(); // undefined unless --bun-jobs-summon-id= was passed
@@ -7831,7 +7831,7 @@ beside the admin one:
 import { Buffer } from "node:buffer";
 import { timingSafeEqual } from "node:crypto";
 import process from "node:process";
-import { createJobsApi } from "@kingsleyweb/bun-jobs";
+import { createJobsApi } from "@bunnery/jobs";
 
 const token = process.env.SCALER_TOKEN;
 if (!token) {
@@ -8386,7 +8386,7 @@ Every networked driver takes its connection **either way**: a URL, or
 given.
 
 ```ts
-import type { DriverConfig } from "@kingsleyweb/bun-jobs";
+import type { DriverConfig } from "@bunnery/jobs";
 
 export const drivers: DriverConfig[] = [
   { type: "memory" },
@@ -8856,7 +8856,7 @@ so a caller can add to them but never overwrite them.
 | `SerializationError` | `SERIALIZATION` | A value (job data, a result) is not JSON-serialisable. |
 | `WorkerStateConflictError` | `WORKER_STATE_CONFLICT` | `WorkerController.pause()` or `resume()` addressed a worker that is `stopped` or `stopping` (`action`, and `workers`: each refused worker's `id` and `state`). Nothing was written. The management API answers 409 `WORKER_STATE_CONFLICT`. |
 | `RemoteMessageTooLargeError` | `TOO_LARGE` | A [remote executor](#remote-executors-createremoteexecutor) message is larger than its receiver accepts (`bytes`, `max`). Not retryable. |
-| `ProviderError` | `PROVIDER_<KIND>` | Thrown by a [compute provider](#when-the-summoner-fails-provider-errors) when its platform did not answer normally; `kind` is `transient`, `throttled`, `quota`, `auth`, `misconfigured` or `conflict`. From `@kingsleyweb/bun-jobs/provider`. |
+| `ProviderError` | `PROVIDER_<KIND>` | Thrown by a [compute provider](#when-the-summoner-fails-provider-errors) when its platform did not answer normally; `kind` is `transient`, `throttled`, `quota`, `auth`, `misconfigured` or `conflict`. From `@bunnery/jobs/provider`. |
 | `ApiError` | an `ApiErrorCode` | Thrown inside the [management API](#management-api) and answered as the problem it names (`status`, `code`); see its [error codes](#errors). |
 | `ProtocolError` | `PROTOCOL` | A message between processes did not have the shape its protocol promises, such as a malformed job-channel reply. It means the two sides disagree (a rolling upgrade, a bug), not that the operation failed. |
 
@@ -8997,7 +8997,7 @@ says how to run them.
 | | [`live-events.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/11-management-api/live-events.ts) | the socket: several channels at once, `seq` / `epoch`, resuming from the replay ring, two deliberate gaps |
 | | [`live-events-delivery.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/11-management-api/live-events-delivery.ts) | what the socket delivers on any backend: a queue or runner nothing has discovered, `retried` / `cleaned` on a job's channel, broad channels hiding what the host denies, and the `workers` channel following new queues (one `queue-discovered` gap for another process's) |
 | | [`openapi-and-docs.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/11-management-api/openapi-and-docs.ts) | `openapi()` / `asyncapi()` and their endpoints; `docs.ui` off and on, pinned and locked down |
-| | [`typed-client.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/11-management-api/typed-client.ts) | a typed client built on `@kingsleyweb/bun-jobs/api/contract` alone: `GET /meta` as its configuration, `/meta/permissions?channel=` before a socket, `encodeJobId` for a job channel, and a browser build proving the contract drags no server code along |
+| | [`typed-client.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/11-management-api/typed-client.ts) | a typed client built on `@bunnery/jobs/api/contract` alone: `GET /meta` as its configuration, `/meta/permissions?channel=` before a socket, `encodeJobId` for a job channel, and a browser build proving the contract drags no server code along |
 | [`shared`](https://github.com/kingsloob1/bun-node/tree/develop/examples/jobs/shared) | [`backend.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/shared/backend.ts), [`console.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/shared/console.ts), [`check.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/shared/check.ts) | picking a driver from `EXAMPLE_DRIVER`; printing and waiting on conditions; the assertions the tours use |
 | | [`run-all.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/run-all.ts) | runs every example, or the folders named |
 
@@ -9043,18 +9043,18 @@ The full list of files is in the
 
 ## Related packages
 
-- [`@kingsleyweb/bun-common`](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md):
+- [`@bunnery/common`](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md):
   the HTTP layer and utilities this package builds on (logging, backoff, error
   serialisation), and the router the management API mounts on.
-- [`@kingsleyweb/bun-nest`](https://github.com/kingsloob1/bun-node/blob/develop/packages/nest/README.md):
+- [`@bunnery/nest`](https://github.com/kingsloob1/bun-node/blob/develop/packages/nest/README.md):
   a NestJS adapter built on bun-common. Its `./jobs` entry (`BunJobsModule`,
   `BunJobsApiModule`, `@DefineJob`, `./jobs/testing` and the
   `./jobs/terminus` health indicator) runs this package inside a Nest
   application.
-- [`@kingsleyweb/bun-ui`](https://github.com/kingsloob1/bun-node/blob/develop/packages/ui/README.md):
+- [`@bunnery/ui`](https://github.com/kingsloob1/bun-node/blob/develop/packages/ui/README.md):
   its `./jobs` entry (`jobsUi()`) is a browser management UI for this
   package's [management API](#management-api).
-- [`@kingsleyweb/bun-client`](https://github.com/kingsloob1/bun-node/blob/develop/packages/client/README.md):
+- [`@bunnery/client`](https://github.com/kingsloob1/bun-node/blob/develop/packages/client/README.md):
   a typed HTTP client, which `bun-client generate` can type from the
   management API's OpenAPI document.
 

@@ -34,7 +34,7 @@
     // `build:types`/`prepack` left behind: a snapshot that goes stale on the
     // next source edit (measured: a new export reads as TS2305 "has no
     // exported member" until someone rebuilds).
-    "customConditions": ["@kingsleyweb/source"],
+    "customConditions": ["@bunnery/source"],
 
     "typeRoots": [
       "./node_modules/@types",

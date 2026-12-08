@@ -1,8 +1,8 @@
-import type { StandardSchemaV1 } from "@kingsleyweb/bun-common";
+import type { StandardSchemaV1 } from "@bunnery/common";
 import type { BunQueue } from "../../queue/BunQueue";
 import type { Logger } from "../../shared/logger";
 import type { AnyRouteDef } from "./define";
-import { toJsonSchema } from "@kingsleyweb/bun-common";
+import { toJsonSchema } from "@bunnery/common";
 import { findRepeat } from "../../queue/repeatControl";
 import { ApiError, mapCallSiteError } from "../errors";
 import { s } from "../schema/builder";

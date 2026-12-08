@@ -24,17 +24,17 @@
  *   one, another service's, an older one (a replay) and an unknown key.
  */
 import { generateKeyPairSync, sign } from "node:crypto";
-import { verifyBundle } from "@kingsleyweb/bun-security";
-import type { SecurityBundle } from "@kingsleyweb/bun-security";
+import { verifyBundle } from "@bunnery/security";
+import type { SecurityBundle } from "@bunnery/security";
 import {
   bundlePublicKey,
   dangerousChanges,
   diffPolicies,
   mergePolicies,
   signBundle,
-} from "@kingsleyweb/bun-security/control";
-import type { ResolvedSigner } from "@kingsleyweb/bun-security/control";
-import { BUNDLE_FORMAT } from "@kingsleyweb/bun-security/control/contract";
+} from "@bunnery/security/control";
+import type { ResolvedSigner } from "@bunnery/security/control";
+import { BUNDLE_FORMAT } from "@bunnery/security/control/contract";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 

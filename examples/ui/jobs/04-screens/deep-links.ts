@@ -50,10 +50,10 @@
  * checks those.
  */
 import { join } from "node:path";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
-import { BunJobs, createJobsApi, MemoryDriver } from "@kingsleyweb/bun-jobs";
-import { jobsUi, JOBS_UI_CONFIG_ELEMENT_ID } from "@kingsleyweb/bun-ui/jobs";
-import { encodeJobId } from "@kingsleyweb/bun-jobs/api/contract";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
+import { BunJobs, createJobsApi, MemoryDriver } from "@bunnery/jobs";
+import { jobsUi, JOBS_UI_CONFIG_ELEMENT_ID } from "@bunnery/ui/jobs";
+import { encodeJobId } from "@bunnery/jobs/api/contract";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 import { fetchShell } from "../shared/shell";

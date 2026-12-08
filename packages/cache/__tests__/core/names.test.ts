@@ -10,7 +10,7 @@
 import { describe, expect, test } from "bun:test";
 import { Buffer } from "node:buffer";
 import { createHmac, hkdfSync } from "node:crypto";
-import { createTestLogger } from "@kingsleyweb/bun-common";
+import { createTestLogger } from "@bunnery/common";
 import type {
   BusMessage,
   CacheBus,

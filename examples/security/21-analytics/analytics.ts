@@ -23,15 +23,15 @@
  *   hours once an hour has closed and settled (5 minutes' grace), and
  *   deletes by retention: a host's scheduled job.
  */
-import { createSecurity } from "@kingsleyweb/bun-security";
+import { createSecurity } from "@bunnery/security";
 import {
   analyticsHook,
   analyticsMaintenance,
   createAnalyticsRecorder,
   createEventRing,
   createRedactor,
-} from "@kingsleyweb/bun-security/analytics";
-import { memoryStore } from "@kingsleyweb/bun-security/store";
+} from "@bunnery/security/analytics";
+import { memoryStore } from "@bunnery/security/store";
 import { check, checkEqual, summary } from "../shared/check";
 import { fakeClock, facts } from "../shared/facts";
 import { show, step, title } from "../shared/console";

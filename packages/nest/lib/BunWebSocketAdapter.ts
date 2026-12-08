@@ -6,7 +6,7 @@ import type {
   BunWebSocketOptions,
   BunWebSocketServerType,
   WebSocketClient,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import type { WebSocketAdapter, WsMessageHandler } from "@nestjs/common";
 import type { Observable, Unsubscribable } from "rxjs";
 import { Buffer } from "node:buffer";
@@ -19,7 +19,7 @@ import {
   isObject,
   isString,
   isUndefined,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { Logger } from "@nestjs/common";
 import { ACK_ID, withAckId, withAckIdOf } from "./wsAckId";
 
@@ -28,14 +28,14 @@ import { ACK_ID, withAckId, withAckIdOf } from "./wsAckId";
  * Nest's `BaseWsExceptionFilter.prototype` once it is patched. Registered
  * (`Symbol.for`), so two copies of this package agree on it.
  */
-const ADAPTER_EMIT = Symbol.for("@kingsleyweb/bun-nest/ws-emit");
+const ADAPTER_EMIT = Symbol.for("@bunnery/nest/ws-emit");
 
 /**
  * Carries, on the `emit` this adapter installs, the same send that throws
  * instead of logging when the packet cannot be serialised, for the patched
  * `emitMessage` (see {@link routeWsExceptionsThroughEmit}).
  */
-const ADAPTER_EMIT_STRICT = Symbol.for("@kingsleyweb/bun-nest/ws-emit-strict");
+const ADAPTER_EMIT_STRICT = Symbol.for("@bunnery/nest/ws-emit-strict");
 
 /** What carries the {@link ADAPTER_EMIT} marker. */
 interface AdapterEmitMarked {
@@ -2048,4 +2048,4 @@ export type {
   BunWebSocketServerType,
   WebSocketClient,
   WebSocketClientData,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";

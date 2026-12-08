@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import process from "node:process";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import {
   BunQueue,
   BunQueueWorker,

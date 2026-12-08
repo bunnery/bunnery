@@ -19,7 +19,7 @@ const ROOT = resolve(import.meta.dir, "..");
 /** One conditional `exports` entry. */
 interface Conditions {
   /** In-repo source, selected by the repo's `customConditions`. */
-  "@kingsleyweb/source": string;
+  "@bunnery/source": string;
   /** The built declaration. */
   types: string;
   /** What Bun runs. */
@@ -149,11 +149,11 @@ describe("package.json exports", () => {
   it("lists the source condition first, then types, then default, in every entry", () => {
     for (const [, conditions] of conditional) {
       expect(Object.keys(conditions)).toEqual([
-        "@kingsleyweb/source",
+        "@bunnery/source",
         "types",
         "default",
       ]);
-      expect(conditions["@kingsleyweb/source"]).toBe(conditions.default);
+      expect(conditions["@bunnery/source"]).toBe(conditions.default);
     }
   });
 
@@ -214,9 +214,9 @@ describe("the consumer check", () => {
     }
     expect(entries.map((e) => e.spelling)).toEqual(
       expect.arrayContaining([
-        "@kingsleyweb/bun-contract",
-        "@kingsleyweb/bun-contract/lib/guard",
-        "@kingsleyweb/bun-contract/lib/standardSchema",
+        "@bunnery/contract",
+        "@bunnery/contract/lib/guard",
+        "@bunnery/contract/lib/standardSchema",
       ]),
     );
   });

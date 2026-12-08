@@ -25,16 +25,16 @@
  */
 import { Buffer } from "node:buffer";
 import { generateKeyPairSync, timingSafeEqual } from "node:crypto";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 import {
   ALERT_RATE_LIMITS,
   alertRulePreset,
   createSecurityApi,
   memoryDeliveryQueue,
   signWebhook,
-} from "@kingsleyweb/bun-security/control";
-import type { MemoryDeliveryQueue } from "@kingsleyweb/bun-security/control";
-import { memoryStore } from "@kingsleyweb/bun-security/store";
+} from "@bunnery/security/control";
+import type { MemoryDeliveryQueue } from "@bunnery/security/control";
+import { memoryStore } from "@bunnery/security/store";
 import { check, checkEqual, summary } from "../shared/check";
 import { fakeClock } from "../shared/facts";
 import { show, step, title } from "../shared/console";

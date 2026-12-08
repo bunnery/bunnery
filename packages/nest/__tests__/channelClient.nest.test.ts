@@ -23,13 +23,13 @@ import type { INestApplication } from "@nestjs/common";
 import type { Channels } from "./fixtures/nest-channel/chat.gen";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "bun:test";
-import { createClient, ValidationError } from "@kingsleyweb/bun-client";
+import { createClient, ValidationError } from "@bunnery/client";
 import {
   channel,
   ChannelError,
   RequestTimeoutError,
-} from "@kingsleyweb/bun-client/channel";
-import { generateRoutes, loadDocuments } from "@kingsleyweb/bun-client/codegen";
+} from "@bunnery/client/channel";
+import { generateRoutes, loadDocuments } from "@bunnery/client/codegen";
 import { z } from "zod";
 import documents, { createChatApp, said } from "./fixtures/nest-channel/app";
 import { chat } from "./fixtures/nest-channel/chat.shared";

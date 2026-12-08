@@ -1,7 +1,7 @@
 /**
  * A Server-Sent Events parser, written to the WHATWG HTML standard's "event
  * stream interpretation". Lifted verbatim from bun-jobs'
- * `lib/remote/protocol/sse.ts` into `@kingsleyweb/bun-common/sse`, so the
+ * `lib/remote/protocol/sse.ts` into `@bunnery/common/sse`, so the
  * writer's tests round-trip through the standard's rules; bun-jobs'
  * `lib/remote/protocol/sse.ts` re-exports this copy.
  *

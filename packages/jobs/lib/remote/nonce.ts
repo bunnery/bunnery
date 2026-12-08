@@ -3,7 +3,7 @@
  * within the replay window.
  *
  * The store's interface and the bounded cache moved to bun-common
- * (`@kingsleyweb/bun-common/envelope`); this module re-exports the
+ * (`@bunnery/common/envelope`); this module re-exports the
  * interface and binds the cache to bun-jobs' `ConfigError`, unchanged.
  *
  * Browser-safe: bun-common's envelope entry imports no Bun or Node API.
@@ -12,13 +12,13 @@
 import type {
   RemoteNonceCacheOptions,
   RemoteNonceStore,
-} from "@kingsleyweb/bun-common/envelope";
+} from "@bunnery/common/envelope";
 import { remoteCodec } from "./signing";
 
 export type {
   RemoteNonceCacheOptions,
   RemoteNonceStore,
-} from "@kingsleyweb/bun-common/envelope";
+} from "@bunnery/common/envelope";
 
 /**
  * A bounded in-memory {@link RemoteNonceStore}. Nonces are held in insertion

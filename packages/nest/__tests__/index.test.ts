@@ -6,7 +6,7 @@ import type {
   WsResponse,
   WsResponseTransform,
 } from "../lib";
-import { BunRequest, BunResponse, BunRouter } from "@kingsleyweb/bun-common";
+import { BunRequest, BunResponse, BunRouter } from "@bunnery/common";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { of } from "rxjs";
 import { BunHttpAdapter } from "../lib/BunHttpAdapter";

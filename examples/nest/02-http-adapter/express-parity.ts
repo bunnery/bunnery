@@ -47,7 +47,7 @@
  *   module named `tsx` — and that the README still lists each, so neither
  *   can change without the other.
  */
-import type { BunRequest, BunResponse } from "@kingsleyweb/bun-nest";
+import type { BunRequest, BunResponse } from "@bunnery/nest";
 import type {
   CanActivate,
   MessageEvent,
@@ -60,7 +60,7 @@ import type { Observable } from "rxjs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter } from "@bunnery/nest";
 import {
   Body,
   Controller,

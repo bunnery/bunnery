@@ -1,5 +1,5 @@
 /**
- * `@kingsleyweb/bun-nest/auth` over HTTP (bun-auth plan §6, PR-A2): a real
+ * `@bunnery/nest/auth` over HTTP (bun-auth plan §6, PR-A2): a real
  * Nest application on bun-nest's adapter, with a real `betterAuth()` mounted
  * by `AuthModule.forRoot()`. Sign-up through the mounted handler, then
  * `AuthGuard` (`401`, `403`, `200`), `@RequireRoles()`, `@AllowAnonymous()`,
@@ -9,10 +9,10 @@
  * `reflect-metadata` is imported last per the import-sort rule. No top-level
  * `await`: it perturbs decorator metadata in other gateway test files.
  */
-import type { AuthSession } from "@kingsleyweb/bun-auth";
+import type { AuthSession } from "@bunnery/auth";
 import type { INestApplication } from "@nestjs/common";
 import type { AppAuth } from "./authFixtures";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import {
   Controller,
   Get,

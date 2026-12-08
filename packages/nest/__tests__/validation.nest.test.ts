@@ -20,12 +20,12 @@ import type {
   INestApplication,
   MiddlewareConsumer,
 } from "@nestjs/common";
-import type { StandardSchemaV1 } from "@kingsleyweb/bun-common";
+import type { StandardSchemaV1 } from "@bunnery/common";
 import {
   ResponseValidationError,
   validate,
   ValidationError,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import {
   BadRequestException,
   Body,

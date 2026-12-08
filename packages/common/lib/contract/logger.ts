@@ -1,7 +1,7 @@
 /**
  * The contract core's logger, as bun-common resolves it.
  *
- * `@kingsleyweb/bun-contract` asks only for a minimal logger (`warn` and
+ * `@bunnery/contract` asks only for a minimal logger (`warn` and
  * `error`, message first) or a sink. Loading this module installs
  * bun-common's {@link resolveLogger} as its resolution, so a `logger` option
  * given to a guard or `mergeContracts` keeps meaning what it did before the
@@ -18,12 +18,12 @@
 import type {
   ContractLogger,
   ContractLoggerLike,
-} from "@kingsleyweb/bun-contract/lib/logger";
+} from "@bunnery/contract/lib/logger";
 import type { LoggerLike } from "../logging";
-import { setLoggerResolver } from "@kingsleyweb/bun-contract/lib/logger";
+import { setLoggerResolver } from "@bunnery/contract/lib/logger";
 import { resolveLogger } from "../logging";
 
-export * from "@kingsleyweb/bun-contract/lib/logger";
+export * from "@bunnery/contract/lib/logger";
 
 /**
  * bun-common's resolution of a contract `logger` option: `resolveLogger`,

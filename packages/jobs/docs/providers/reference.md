@@ -3,11 +3,11 @@
 Every export of the three entries a provider touches, and every member of
 each type:
 
-- [`@kingsleyweb/bun-jobs/provider`](#kingsleywebbun-jobsprovider): writing a
+- [`@bunnery/jobs/provider`](#bunneryjobsprovider): writing a
   provider;
-- [`@kingsleyweb/bun-jobs/provider/testing`](#kingsleywebbun-jobsprovidertesting):
+- [`@bunnery/jobs/provider/testing`](#bunneryjobsprovidertesting):
   the conformance kit;
-- [`@kingsleyweb/bun-jobs/summon`](#kingsleywebbun-jobssummon): the summon
+- [`@bunnery/jobs/summon`](#bunneryjobssummon): the summon
   controller, `defineSummoner` and the worker's side.
 
 Your editor's hover text is the JSDoc these entries come from. This page is
@@ -19,7 +19,7 @@ The API is **experimental** while its versions are `0.x`
 ([`COMPUTE_PROVIDER_API`](#compute_provider_api)). Optional members are
 marked so; every time is in milliseconds, and every instant is epoch ms.
 
-## `@kingsleyweb/bun-jobs/provider`
+## `@bunnery/jobs/provider`
 
 What a provider package imports: everything it needs is re-exported here, so
 its declarations need no other entry.
@@ -150,13 +150,13 @@ accepts.
 
 ### `COMPUTE_PROVIDER`
 
-The brand symbol on a provider, `Symbol.for("@kingsleyweb/bun-jobs/compute-provider")`,
+The brand symbol on a provider, `Symbol.for("@bunnery/jobs/compute-provider")`,
 so two copies of bun-jobs in one tree recognise each other's providers.
 
 ### `CONFIGURED_PROVIDER`
 
 The brand symbol on a configured provider,
-`Symbol.for("@kingsleyweb/bun-jobs/configured-provider")`. A hand-built
+`Symbol.for("@bunnery/jobs/configured-provider")`. A hand-built
 object without it is refused as a summoner; a spread of a real one keeps it.
 
 ### `ProviderSetupContext`
@@ -475,7 +475,7 @@ bun-common's type, re-exported: one log level.
 The first-party provider for **this host**: each unit is a child process,
 `bun <entry> [...args] --bun-jobs-summon-*=…`, started with `Bun.spawn`.
 Written on this entry alone, like any third-party provider. Name
-`@kingsleyweb/bun-jobs:local`, kind `local`. The user guide's
+`@bunnery/jobs:local`, kind `local`. The user guide's
 [Summoning on this host](./user-guide.md#summoning-on-this-host-localcompute)
 shows it in use.
 
@@ -670,7 +670,7 @@ package root: the allowlist both `localCompute`'s units and the
 (their URLs can hold a password): ask for them with `passEnv`. See
 [Hardening a child process](../../README.md#hardening-a-child-process).
 
-## `@kingsleyweb/bun-jobs/provider/testing`
+## `@bunnery/jobs/provider/testing`
 
 The conformance kit: tests a provider's summon facet with no credentials,
 against a fake of its platform. It imports no test runner. Passing means the
@@ -937,7 +937,7 @@ must, so the shared handoff needs nothing more from a self-hosted provider
 than passing `request.argv` whole:
 
 ```ts
-import { BunJobs, runSummoned, summonedFromArgs } from "@kingsleyweb/bun-jobs";
+import { BunJobs, runSummoned, summonedFromArgs } from "@bunnery/jobs";
 
 const summon = summonedFromArgs();
 const jobs = new BunJobs({ namespace: summon?.namespace ?? "app" });
@@ -950,7 +950,7 @@ await (workers.length === 1
   : runSummoned(workers, { idleFor: 1_000 }));
 ```
 
-## `@kingsleyweb/bun-jobs/summon`
+## `@bunnery/jobs/summon`
 
 The summon controller and the worker's side of a summon. Everything here is
 also exported from the package root. The provider types it re-exports are

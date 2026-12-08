@@ -23,13 +23,9 @@
  *   so two users of one process differ in the query (`?name=`).
  */
 import type { ServerWebSocket } from "bun";
-import { createClient, ValidationError } from "@kingsleyweb/bun-client";
-import { channel, DisconnectedError } from "@kingsleyweb/bun-client/channel";
-import {
-  BunHttpAdapter,
-  defineChannel,
-  noopLogger,
-} from "@kingsleyweb/bun-common";
+import { createClient, ValidationError } from "@bunnery/client";
+import { channel, DisconnectedError } from "@bunnery/client/channel";
+import { BunHttpAdapter, defineChannel, noopLogger } from "@bunnery/common";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";
 import { chat } from "./helpers/chat.contract";

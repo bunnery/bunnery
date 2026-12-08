@@ -16,11 +16,11 @@
  *
  * Skips visibly without Chrome (`BUN_CHROME_PATH` overrides the search).
  */
-import type { JobsApi } from "@kingsleyweb/bun-jobs";
-import type { RouterHandler } from "@kingsleyweb/bun-common";
+import type { JobsApi } from "@bunnery/jobs";
+import type { RouterHandler } from "@bunnery/common";
 import { existsSync } from "node:fs";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
-import { BunJobs, createJobsApi, MemoryDriver } from "@kingsleyweb/bun-jobs";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
+import { BunJobs, createJobsApi, MemoryDriver } from "@bunnery/jobs";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { buildAssets, DEFAULT_ENTRY } from "../../../lib/jobs/assets";
 import { createJobsUi } from "../../../lib/jobs/jobsUi";

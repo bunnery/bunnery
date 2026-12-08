@@ -1,4 +1,4 @@
-import type { SerializedError } from "@kingsleyweb/bun-common";
+import type { SerializedError } from "@bunnery/common";
 import type { JobRecord, JobsDriver } from "../drivers/index";
 import type { BunQueue } from "./BunQueue";
 import type { Job } from "./Job";

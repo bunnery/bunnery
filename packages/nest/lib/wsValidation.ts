@@ -51,12 +51,12 @@ import type {
   ExecutionContext,
   NestInterceptor,
 } from "@nestjs/common";
-import type { StandardSchemaV1, WireInput } from "@kingsleyweb/bun-common";
+import type { StandardSchemaV1, WireInput } from "@bunnery/common";
 import type { BunNestWebSocketClient } from "./BunWebSocketAdapter";
 import { Logger, SetMetadata, UseInterceptors } from "@nestjs/common";
 import { concatMap } from "rxjs";
 import type { Observable } from "rxjs";
-import { validateStandard } from "@kingsleyweb/bun-common";
+import { validateStandard } from "@bunnery/common";
 import { StandardValidationException } from "./validation";
 
 /* ------------------------------------------------------------------ *
@@ -124,7 +124,7 @@ function isPromise(value: unknown): value is Promise<unknown> {
  * ------------------------------------------------------------------ */
 
 /** Marks a client's `emit` as checked, with the gateway's map (once per client). */
-const CHECKED_EMIT = Symbol.for("@kingsleyweb/bun-nest.checkedEmit");
+const CHECKED_EMIT = Symbol.for("@bunnery/nest.checkedEmit");
 
 /**
  * The per-client write queue, so an asynchronous vendor never reorders a

@@ -18,7 +18,7 @@
  * - the round trip: the client validating real answers of the fixture app
  *   through `router.fetch()` with the generated module, both flavours.
  */
-import type { StandardSchemaV1 } from "@kingsleyweb/bun-contract";
+import type { StandardSchemaV1 } from "@bunnery/contract";
 import type { SchemaSource } from "../../lib/index";
 import type { Routes } from "./fixtures/app.gen";
 import { join } from "node:path";

@@ -9,10 +9,10 @@
  * Each behaviour has a negative control beside it.
  */
 import type { RouteManifest } from "../../lib/index";
-import type { BunRequest, BunResponse } from "@kingsleyweb/bun-common";
+import type { BunRequest, BunResponse } from "@bunnery/common";
 import type { ReactNode } from "react";
-import { BunRouter, createTestLogger } from "@kingsleyweb/bun-common";
-import { liveInvalidation, publishTags } from "@kingsleyweb/bun-common/live";
+import { BunRouter, createTestLogger } from "@bunnery/common";
+import { liveInvalidation, publishTags } from "@bunnery/common/live";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it } from "bun:test";
 import { StrictMode } from "react";

@@ -16,7 +16,7 @@ import type { INestApplication } from "@nestjs/common";
 import type { Server } from "node:http";
 import { createRequire } from "node:module";
 import { dirname } from "node:path";
-import { BunHttpAdapter as CommonAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter as CommonAdapter } from "@bunnery/common";
 import { Controller, HttpCode, Module, Post, Req } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";

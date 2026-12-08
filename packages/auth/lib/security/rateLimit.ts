@@ -4,7 +4,7 @@
  * every process and instance on the cache's backend instead of one process's
  * memory.
  */
-import { ConfigError } from "@kingsleyweb/bun-common/lib/errors";
+import { ConfigError } from "@bunnery/common/lib/errors";
 import { loadCounterStore } from "./load";
 
 /** The namespace of the cache the counters live under by default. */
@@ -58,7 +58,7 @@ export interface AuthRateLimitStorage {
  *
  * Throws a `ConfigError` for a cache whose driver cannot count atomically
  * (bun-cache's `cacheThrottleStore` refuses it), or when
- * `@kingsleyweb/bun-cache` is not installed.
+ * `@bunnery/cache` is not installed.
  *
  * With bun-security installed, bun-security owns rate limits:
  * turn better-auth's off (`rateLimit: { enabled: false }`) instead.

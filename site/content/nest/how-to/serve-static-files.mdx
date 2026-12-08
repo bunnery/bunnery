@@ -12,7 +12,7 @@ Most apps have files that never change while the app runs: a page, a stylesheet,
 mkdir static-app
 cd static-app
 bun init -y
-bun add @kingsleyweb/bun-nest
+bun add @bunnery/nest
 bun add @nestjs/common @nestjs/core
 bun add reflect-metadata rxjs
 ```
@@ -80,7 +80,7 @@ Then `main.ts`:
 
 ```ts title="main.ts" from="examples/docs/nest/how-to/serve-static-files/main.ts"
 import "reflect-metadata";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter } from "@bunnery/nest";
 import { NestFactory } from "@nestjs/core";
 import { join } from "node:path";
 import { AppModule } from "./app.module";

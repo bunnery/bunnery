@@ -1,15 +1,15 @@
 /**
- * `@kingsleyweb/bun-auth/authorize/jobs`: bun-jobs' `createJobsApi`
+ * `@bunnery/auth/authorize/jobs`: bun-jobs' `createJobsApi`
  * `authorize`, from a better-auth session. Types only from bun-jobs (an
  * optional peer this entry needs); nothing of it is loaded at run time.
  */
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@bunnery/common";
 import type {
   JobsApiAction,
   JobsApiAuthorize,
   JobsApiAuthorizeContext,
   JobsApiAuthorizeResult,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import type { AuthorizeAuth, AuthRule, AuthSubject } from "../rules";
 import { checkRules, grants, needsMemberships, resolveSubject } from "../rules";
 

@@ -9,7 +9,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "bun:test";
-import { createTestLogger } from "@kingsleyweb/bun-common";
+import { createTestLogger } from "@bunnery/common";
 import type { SecurityAlertDto } from "../../lib/control/contract/index";
 import { totpCode } from "../../lib/control/index";
 import { base32Decode } from "../../lib/control/audit/breakglass";

@@ -1,10 +1,10 @@
-import type { DeadLetter } from "@kingsleyweb/bun-jobs";
+import type { DeadLetter } from "@bunnery/jobs";
 import {
   BunQueue, // holds the jobs
   BunQueueWorker, // runs them
   MemoryDriver, // keeps them in memory
   UnrecoverableJobError, // means "do not try again"
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 
 const driver = new MemoryDriver();
 const options = { namespace: "my-app", driver };

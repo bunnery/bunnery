@@ -3,7 +3,7 @@
  * when the partner is down: the run's record carries the error, and the
  * runner its `lastError`.
  */
-import { defineHandler } from "@kingsleyweb/bun-jobs";
+import { defineHandler } from "@bunnery/jobs";
 
 export default defineHandler<unknown, never>(() => {
   throw new Error("crm.example answered 503 Service Unavailable");

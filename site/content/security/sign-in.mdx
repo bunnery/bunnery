@@ -20,7 +20,7 @@ You do not need it on ordinary pages. A [rate limit](/security/rate-limits/) cov
 mkdir login-app
 cd login-app
 bun init -y
-bun add @kingsleyweb/bun-security
+bun add @bunnery/security
 ```
 
 ## 2. Write the server
@@ -28,8 +28,8 @@ bun add @kingsleyweb/bun-security
 Create `server.ts`. Its login knows one account, `ada`, with the password `correct horse`:
 
 ```ts title="server.ts" from="examples/docs/security/sign-in/server.ts"
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { createSecurity } from "@bunnery/security";
+import { withSecurity } from "@bunnery/security/serve";
 
 // What the login form sends.
 interface Login {

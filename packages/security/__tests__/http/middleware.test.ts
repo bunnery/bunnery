@@ -3,8 +3,8 @@
  * `installSecurity` does not cover, evaluating every stage at once.
  */
 import { describe, expect, it } from "bun:test";
-import { BunRouter } from "@kingsleyweb/bun-common";
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import { BunRouter } from "@bunnery/common";
+import type { BunRequest } from "@bunnery/common";
 import { createSecurity } from "../../lib/index";
 import type { SecurityPolicy } from "../../lib/index";
 import { requestSecurity, securityMiddleware } from "../../lib/http/index";

@@ -1,7 +1,7 @@
 import type { QueueRef } from "../lib/index";
 import type { TcpProxy } from "./helpers/tcpProxy";
 import process from "node:process";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import type { Socket } from "bun";
 import { RedisClient as BunRedis } from "bun";
 import { afterEach, describe, expect, it } from "bun:test";

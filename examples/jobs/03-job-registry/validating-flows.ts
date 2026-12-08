@@ -48,12 +48,9 @@
  * (the refunds child's `ignoreFailure`, say) and the type check fails.
  */
 // The request and response types of the wire contract, browser-safe.
-import type {
-  AddFlowBody,
-  ProblemDto,
-} from "@kingsleyweb/bun-jobs/api/contract";
-import type { FlowChildrenValues } from "@kingsleyweb/bun-jobs";
-import { BunHttpAdapter, createTestLogger } from "@kingsleyweb/bun-common";
+import type { AddFlowBody, ProblemDto } from "@bunnery/jobs/api/contract";
+import type { FlowChildrenValues } from "@bunnery/jobs";
+import { BunHttpAdapter, createTestLogger } from "@bunnery/common";
 import {
   BunJobs,
   BunQueue,
@@ -63,7 +60,7 @@ import {
   JobDataValidationError,
   JOBS_API_ACTIONS,
   JOBS_API_OPT_IN_ACTIONS,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import { z } from "zod";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";

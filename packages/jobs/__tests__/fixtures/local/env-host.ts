@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { providerCallContext } from "../../../lib/provider/context";
 import { localCompute } from "../../../lib/provider/index";
 

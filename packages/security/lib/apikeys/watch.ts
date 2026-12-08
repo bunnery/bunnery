@@ -15,7 +15,7 @@
  * process's own memory answers (bounded by `maxKeys`), logged at most
  * every ten seconds.
  */
-import type { Logger } from "@kingsleyweb/bun-common";
+import type { Logger } from "@bunnery/common";
 import type { DistinctCounts } from "../engine/distinct";
 import { then } from "../engine/maybe";
 import type { MaybePromise } from "../engine/maybe";

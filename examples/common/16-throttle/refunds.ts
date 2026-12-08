@@ -26,8 +26,8 @@
  * Every count runs on a fake clock aligned to a minute, so the windows hold
  * still.
  */
-import type { BunRequest } from "@kingsleyweb/bun-common";
-import { BunRouter, throttle } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@bunnery/common";
+import { BunRouter, throttle } from "@bunnery/common";
 import { checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 

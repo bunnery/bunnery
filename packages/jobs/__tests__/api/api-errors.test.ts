@@ -1,11 +1,11 @@
-import type { LogEvent } from "@kingsleyweb/bun-common";
+import type { LogEvent } from "@bunnery/common";
 import type { ApiErrorCode } from "../../lib/api/errors";
 import {
   BunRouter,
   createTestLogger,
   PayloadTooLargeError,
   validate,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { describe, expect, it } from "bun:test";
 import {
   API_ERROR_STATUS,

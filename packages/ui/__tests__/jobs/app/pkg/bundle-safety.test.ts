@@ -2,7 +2,7 @@
  * The browser bundle carries nothing of the server.
  *
  * The app imports the API's constants and types from
- * `@kingsleyweb/bun-jobs/api/contract`, the package's browser-safe entry. A
+ * `@bunnery/jobs/api/contract`, the package's browser-safe entry. A
  * value import from the package root instead would pull in its drivers,
  * bun-common and `node:*` modules. This builds the real app (unminified, so
  * identifiers survive) and looks for any of that, and a negative control

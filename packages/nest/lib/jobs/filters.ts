@@ -1,5 +1,5 @@
 import type { ArgumentsHost, ExceptionFilter, Type } from "@nestjs/common";
-import { UnrecoverableJobError } from "@kingsleyweb/bun-jobs";
+import { UnrecoverableJobError } from "@bunnery/jobs";
 import { Catch } from "@nestjs/common";
 import { isBunJobsContext } from "./executionContext";
 

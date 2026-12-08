@@ -14,8 +14,8 @@ This page builds a small NestJS app whose better-auth uses the app's own databas
 mkdir my-app
 cd my-app
 bun init -y
-bun add better-auth @kingsleyweb/bun-auth
-bun add @kingsleyweb/bun-nest @kingsleyweb/bun-sql
+bun add better-auth @bunnery/auth
+bun add @bunnery/nest @bunnery/sql
 bun add @nestjs/common @nestjs/core
 bun add reflect-metadata rxjs
 ```
@@ -47,8 +47,8 @@ NestJS reads the types of your code while it runs, through **decorators** (the `
 
 ```ts title="auth.ts" from="examples/docs/auth/nestjs/auth.ts"
 import type { SQL } from "bun";
-import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
-import { bunSqlAdapter } from "@kingsleyweb/bun-auth/sql";
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
 import { betterAuth } from "better-auth";
 
 /** better-auth on the app's own database connection. */
@@ -101,7 +101,7 @@ export class DatabaseModule {}
 ## 4. The app module
 
 ```ts title="app/app.module.ts" from="examples/docs/auth/nestjs/app/app.module.ts"
-import { AuthGuard, AuthModule } from "@kingsleyweb/bun-nest/auth";
+import { AuthGuard, AuthModule } from "@bunnery/nest/auth";
 import { Module } from "@nestjs/common";
 import { APP_GUARD } from "@nestjs/core";
 import { createAuth } from "../auth";
@@ -134,7 +134,7 @@ better-auth's own routes, under `/api/auth`, are answered before any guard runs,
 ## 5. The controller
 
 ```ts title="app/app.interface.ts" from="examples/docs/auth/nestjs/app/app.interface.ts"
-import type { AuthSession } from "@kingsleyweb/bun-auth";
+import type { AuthSession } from "@bunnery/auth";
 import type { createAuth } from "../auth";
 
 /** The signed-in person, typed from your better-auth setup. */
@@ -145,7 +145,7 @@ export type AppUser = AuthSession<Auth>["user"];
 
 ```ts title="app/app.controller.ts" from="examples/docs/auth/nestjs/app/app.controller.ts"
 import type { AppUser } from "./app.interface";
-import { AllowAnonymous, CurrentUser } from "@kingsleyweb/bun-nest/auth";
+import { AllowAnonymous, CurrentUser } from "@bunnery/nest/auth";
 import { Controller, Get } from "@nestjs/common";
 
 @Controller()
@@ -171,7 +171,7 @@ export class AppController {
 
 ```ts title="main.ts" from="examples/docs/auth/nestjs/main.ts"
 import "reflect-metadata";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter } from "@bunnery/nest";
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app/app.module";
 

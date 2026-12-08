@@ -15,11 +15,7 @@
  * PLAYGROUND_LAYOUT="right page 1100" bun playground/index.ts
  * ```
  */
-import type {
-  UiAlign,
-  UiLayoutOptions,
-  UiLayoutScope,
-} from "@kingsleyweb/bun-ui";
+import type { UiAlign, UiLayoutOptions, UiLayoutScope } from "@bunnery/ui";
 import process from "node:process";
 
 /** The alignments `PLAYGROUND_LAYOUT` takes. */

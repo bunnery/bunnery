@@ -14,7 +14,7 @@ import {
   JOBS_API_WS_CLOSE,
   JOBS_API_WS_MAX_CHANNELS_PER_FRAME,
   JOBS_API_WS_SUBPROTOCOL,
-} from "@kingsleyweb/bun-jobs/api/contract";
+} from "@bunnery/jobs/api/contract";
 
 /**
  * The live-events socket client: one connection, shared by every screen

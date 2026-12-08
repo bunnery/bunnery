@@ -1,5 +1,5 @@
-import type { LogEvent } from "@kingsleyweb/bun-common";
-import { createTestLogger, noopLogger } from "@kingsleyweb/bun-common";
+import type { LogEvent } from "@bunnery/common";
+import { createTestLogger, noopLogger } from "@bunnery/common";
 import { afterEach, describe, expect, it } from "bun:test";
 import { BunQueue, BunQueueWorker, MemoryDriver } from "../lib/index";
 import { testNamespace, waitFor } from "./helpers";

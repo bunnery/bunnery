@@ -1,6 +1,6 @@
-import type { Job } from "@kingsleyweb/bun-jobs";
+import type { Job } from "@bunnery/jobs";
 import type { WelcomeEmail } from "./emails.interface";
-import { Process, Processor } from "@kingsleyweb/bun-nest/jobs";
+import { Process, Processor } from "@bunnery/nest/jobs";
 
 @Processor("emails")
 export class EmailsService {

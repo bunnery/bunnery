@@ -26,7 +26,7 @@ The proxy connects to your app from its own address. It writes the visitor's add
 mkdir proxy-demo
 cd proxy-demo
 bun init -y
-bun add @kingsleyweb/bun-common
+bun add @bunnery/common
 ```
 
 ## 2. See the problem
@@ -34,7 +34,7 @@ bun add @kingsleyweb/bun-common
 Create a file called `before.ts`:
 
 ```ts title="before.ts" from="examples/docs/common/behind-a-proxy/before.ts"
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 
 const app = new BunHttpAdapter();
 
@@ -67,7 +67,7 @@ The app sees the proxy. By default it trusts no one, so it ignores `X-Forwarded-
 Create `after.ts`. It is the same app with one setting added, and a second request from someone who fakes the header:
 
 ```ts title="after.ts" from="examples/docs/common/behind-a-proxy/after.ts"
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 
 const app = new BunHttpAdapter();
 app.set("trust proxy", "loopback");
@@ -119,7 +119,7 @@ You are 198.51.100.9
 Cloudflare puts the visitor's address in a header of its own, `CF-Connecting-IP`. `behindCloudflare()` trusts only Cloudflare's published addresses, and reads that header:
 
 ```ts title="cloudflare.ts" from="examples/docs/common/behind-a-proxy/cloudflare.ts"
-import { behindCloudflare, BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { behindCloudflare, BunHttpAdapter } from "@bunnery/common";
 
 // 0: no time limit on a request. Then the options.
 const app = new BunHttpAdapter(0, {

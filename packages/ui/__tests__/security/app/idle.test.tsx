@@ -15,7 +15,7 @@
  *   same screen reports `read`.
  */
 import type { QueryClient } from "@tanstack/react-query";
-import type { UnauthorizedRedirect } from "@kingsleyweb/bun-ui/docs/embed/unauthorized";
+import type { UnauthorizedRedirect } from "@bunnery/ui/docs/embed/unauthorized";
 import type { IdleTracker } from "../../../app/kit/idle/tracker";
 import type { MockApi, MockHandler, MockReply } from "./mockApi";
 import type { SecurityUiConfig } from "../../../lib/security/browser/config.ts";

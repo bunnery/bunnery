@@ -2,8 +2,8 @@
  * Helpers for the `05-http` examples: a cache fit for `cacheResponse()` and a
  * promise for the next write.
  */
-import type { Cache, CacheEventMap } from "@kingsleyweb/bun-cache";
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
+import type { Cache, CacheEventMap } from "@bunnery/cache";
+import { createCache, memoryDriver } from "@bunnery/cache";
 
 /**
  * A cache on a fresh memory driver, in a namespace of its own, as the README

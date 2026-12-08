@@ -13,9 +13,9 @@
  *   not shorten it.
  * - `private` is still not stored, whatever the fallback.
  */
-import { BunRouter, cacheControl } from "@kingsleyweb/bun-common";
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
-import { cacheResponse } from "@kingsleyweb/bun-cache/http";
+import { BunRouter, cacheControl } from "@bunnery/common";
+import { createCache, memoryDriver } from "@bunnery/cache";
+import { cacheResponse } from "@bunnery/cache/http";
 import { checkEqual, summary } from "../shared/check";
 import { step, title } from "../shared/console";
 import { nextSet } from "../shared/http";

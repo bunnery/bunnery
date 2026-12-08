@@ -19,8 +19,8 @@ import type {
   BunRequest,
   BunResponse,
   RouterMiddlewareHandler,
-} from "@kingsleyweb/bun-common";
-import { ConfigError } from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
+import { ConfigError } from "@bunnery/common";
 import type { Decision } from "../engine/decision";
 import { refusalResponse } from "../serve/respond";
 import { stateOf } from "./state";

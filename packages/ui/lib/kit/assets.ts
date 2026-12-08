@@ -19,12 +19,12 @@
  * the very stylesheet the page links, so the two never drift. The page never
  * links it; `/assets/:file` serves it like any other file.
  */
-import type { Logger } from "@kingsleyweb/bun-common";
+import type { Logger } from "@bunnery/common";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { scopeStylesheet } from "./scopeCss";
 
-/** The package root (`packages/ui`, or `node_modules/@kingsleyweb/bun-ui`). */
+/** The package root (`packages/ui`, or `node_modules/@bunnery/ui`). */
 export const PACKAGE_DIR = resolve(import.meta.dir, "..", "..");
 
 /** A UI's React app entry point, `app/<ui>/main.tsx`, bundled by {@link buildAssets}. */

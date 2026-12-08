@@ -7,7 +7,7 @@
  * (`login`, `otp`, `reset`, `signup`) their counters; here a profile names
  * the route and carries its options.
  */
-import type { RouterMiddlewareHandler } from "@kingsleyweb/bun-common";
+import type { RouterMiddlewareHandler } from "@bunnery/common";
 
 /** Per-route options a profile carries. */
 export interface SecurityProfileOptions {

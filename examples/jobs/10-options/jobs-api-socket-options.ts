@@ -47,7 +47,7 @@ import type {
   JobsApiServerMessage as RootServerMessage,
   JobsApiSubscribeMessage as RootSubscribeMessage,
   JobsApiUnsubscribeMessage as RootUnsubscribeMessage,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import type {
   EventWire,
   JobsApiAckMessage,
@@ -62,9 +62,9 @@ import type {
   JobsApiServerMessage,
   JobsApiSubscribeMessage,
   JobsApiUnsubscribeMessage,
-} from "@kingsleyweb/bun-jobs/api/contract";
+} from "@bunnery/jobs/api/contract";
 import type { Server, ServerWebSocket } from "bun";
-import { BunHttpAdapter, BunRouter, noopLogger } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, BunRouter, noopLogger } from "@bunnery/common";
 import {
   BunJobs,
   createJobsApi,
@@ -72,12 +72,12 @@ import {
   JOBS_API_WS_SUBPROTOCOL,
   MemoryDriver,
   encodeJobId as rootEncodeJobId,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import {
   decodeJobId,
   encodeJobId,
   JOBS_API_WS_MAX_CHANNELS_PER_FRAME,
-} from "@kingsleyweb/bun-jobs/api/contract";
+} from "@bunnery/jobs/api/contract";
 import { connectJobsSocket } from "../11-management-api/helpers/jobs-socket";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";

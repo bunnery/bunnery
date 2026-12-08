@@ -5,8 +5,8 @@
  * `tags` option drop them on demand.
  */
 import { describe, expect, test } from "bun:test";
-import type { BunRequest, BunResponse } from "@kingsleyweb/bun-common";
-import { BunRouter, createDeferred } from "@kingsleyweb/bun-common";
+import type { BunRequest, BunResponse } from "@bunnery/common";
+import { BunRouter, createDeferred } from "@bunnery/common";
 import type { Cache, CacheDriver } from "../../lib/index";
 import type { CacheResponseOptions } from "../../lib/http/index";
 import { addCacheTags, cacheResponse } from "../../lib/http/index";

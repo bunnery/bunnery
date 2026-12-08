@@ -1,5 +1,5 @@
 import type { DriverConfig } from "../lib/index";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { afterAll, afterEach, describe, expect, it } from "bun:test";
 import { BunQueue, BunQueueWorker, createDriver } from "../lib/index";
 import { testNamespace } from "./helpers";

@@ -20,7 +20,7 @@
  * - the round trip through `router.fetch()`, on both majors;
  * - `schemasFromArktype` (`./arktype`).
  */
-import type { StandardSchemaV1 } from "@kingsleyweb/bun-contract";
+import type { StandardSchemaV1 } from "@bunnery/contract";
 import type { SchemaSource } from "../../lib/index";
 import type { Routes } from "./fixtures/app.gen";
 import { mkdir, rm, writeFile } from "node:fs/promises";
@@ -116,7 +116,7 @@ async function loadOnBoth(
       file,
       code
         .replace(/from "arktype";/, `from "${specifier}";`)
-        .replace("@kingsleyweb/bun-client/arktype", "../../../lib/arktype"),
+        .replace("@bunnery/client/arktype", "../../../lib/arktype"),
     );
     try {
       await import(file);

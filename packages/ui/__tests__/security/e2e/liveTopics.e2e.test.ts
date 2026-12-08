@@ -12,7 +12,7 @@
  *
  * Skips visibly without Chrome (`BUN_CHROME_PATH` overrides the search).
  */
-import type { RouterHandler } from "@kingsleyweb/bun-common";
+import type { RouterHandler } from "@bunnery/common";
 import type { Host } from "./harness";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { chromePath, ok, startHost, suiteName } from "./harness";

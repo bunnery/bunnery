@@ -16,8 +16,8 @@ import {
   CRAWLER_IDS,
   DEFAULT_CRAWLERS,
   inlinePolicyJsonSchema,
-} from "@kingsleyweb/bun-security";
-import { CRAWLER_OUTCOMES as ENGINE_OUTCOMES } from "@kingsleyweb/bun-security/analytics";
+} from "@bunnery/security";
+import { CRAWLER_OUTCOMES as ENGINE_OUTCOMES } from "@bunnery/security/analytics";
 import { describe, expect, it } from "bun:test";
 import fixture from "../app/policySchema.fixture.json";
 import {
@@ -85,7 +85,7 @@ describe("the policy screens against bun-security", () => {
   });
 
   it("serve the app tests the schema the API publishes", () => {
-    // Regenerate: bun -e 'import { inlinePolicyJsonSchema } from "@kingsleyweb/bun-security"; await Bun.write("__tests__/security/app/policySchema.fixture.json", JSON.stringify(inlinePolicyJsonSchema(), null, 2) + "\n")'
+    // Regenerate: bun -e 'import { inlinePolicyJsonSchema } from "@bunnery/security"; await Bun.write("__tests__/security/app/policySchema.fixture.json", JSON.stringify(inlinePolicyJsonSchema(), null, 2) + "\n")'
     expect<unknown>(fixture).toEqual(SCHEMA);
   });
 

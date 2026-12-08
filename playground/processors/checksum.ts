@@ -1,6 +1,6 @@
 import process from "node:process";
 import { isMainThread } from "node:worker_threads";
-import { defineProcessor } from "@kingsleyweb/bun-jobs";
+import { defineProcessor } from "@bunnery/jobs";
 
 /**
  * A deliberately CPU-bound processor, run in a **child process**

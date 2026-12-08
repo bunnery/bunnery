@@ -3,7 +3,7 @@ import type {
   SummonTriggerDto,
 } from "../../../../app/jobs/api/types";
 import type { SummonPolicyRow } from "../../../../app/jobs/screens/queues/panels/summonPolicyText";
-import { SUMMON_POLICY_KEYS } from "@kingsleyweb/bun-jobs/api/contract";
+import { SUMMON_POLICY_KEYS } from "@bunnery/jobs/api/contract";
 import { describe, expect, it } from "bun:test";
 import {
   jobsPerWorkerText,

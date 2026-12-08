@@ -21,15 +21,15 @@
  *   and which equals `ui.stepUpUrl` (normalised as `securityUi()` does).
  */
 import { generateKeyPairSync } from "node:crypto";
-import { BunHttpAdapter, ConfigError } from "@kingsleyweb/bun-common";
-import { createSecurityApi } from "@kingsleyweb/bun-security/control";
-import { memoryStore } from "@kingsleyweb/bun-security/store";
+import { BunHttpAdapter, ConfigError } from "@bunnery/common";
+import { createSecurityApi } from "@bunnery/security/control";
+import { memoryStore } from "@bunnery/security/store";
 import {
   SECURITY_UI_CONFIG_ELEMENT_ID,
   securityStepUpUrl,
   securityUi,
-} from "@kingsleyweb/bun-ui/security";
-import type { SecurityUiConfig } from "@kingsleyweb/bun-ui/security";
+} from "@bunnery/ui/security";
+import type { SecurityUiConfig } from "@bunnery/ui/security";
 import { check, checkEqual, summary } from "../../jobs/shared/check";
 import { show, step, title } from "../../jobs/shared/console";
 import { cspDirectives } from "../../jobs/shared/shell";

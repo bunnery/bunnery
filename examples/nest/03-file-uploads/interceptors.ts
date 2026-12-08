@@ -9,7 +9,7 @@
  *
  * Worth knowing:
  *
- * - Import the interceptors from `@kingsleyweb/bun-nest`. `UploadedFile` and
+ * - Import the interceptors from `@bunnery/nest`. `UploadedFile` and
  *   `UploadedFiles` are Nest's own decorators, re-exported for convenience.
  * - An uploaded file is a bun-common `StorageFile`: `fieldname`,
  *   `originalFilename`, `mimetype` (what the client claimed),
@@ -51,14 +51,14 @@ import type {
   MemoryStorageFile,
   StorageFile,
   UploadFilterHandler,
-} from "@kingsleyweb/bun-nest";
+} from "@bunnery/nest";
 import type { ExecutionContext } from "@nestjs/common";
 import { Buffer } from "node:buffer";
 import { existsSync } from "node:fs";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DiskStorage } from "@kingsleyweb/bun-common";
+import { DiskStorage } from "@bunnery/common";
 import {
   AnyFilesInterceptor,
   BunHttpAdapter,
@@ -69,7 +69,7 @@ import {
   NoFilesInterceptor,
   UploadedFile,
   UploadedFiles,
-} from "@kingsleyweb/bun-nest";
+} from "@bunnery/nest";
 import {
   BadRequestException,
   Body,

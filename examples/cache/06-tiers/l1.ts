@@ -22,8 +22,8 @@
  * - L1 arms once the bus listens (it flushes then), so each cache is waited
  *   on before its first write.
  */
-import type { Cache, CacheDriver } from "@kingsleyweb/bun-cache";
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
+import type { Cache, CacheDriver } from "@bunnery/cache";
+import { createCache, memoryDriver } from "@bunnery/cache";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";
 

@@ -12,13 +12,13 @@
  * an `Error`, then an object — never a variadic argument list, so a call site
  * cannot pass something a backend will silently drop.
  */
-import type { LogEvent, LogFields } from "@kingsleyweb/bun-common";
+import type { LogEvent, LogFields } from "@bunnery/common";
 import {
   collectSink,
   createLogger,
   LOG_LEVEL_VALUES,
   LOG_LEVELS,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { show, step, title } from "../shared/console";
 
 /** One readable line per event: level, name, message, context, error. */

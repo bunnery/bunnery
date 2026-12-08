@@ -1046,7 +1046,7 @@ matters most (§7.2).
 ### 10.1 Example [D]
 
 ```ts
-import { createCache, redisDriver } from "@kingsleyweb/bun-cache";
+import { createCache, redisDriver } from "@bunnery/cache";
 
 const cache = createCache({
   driver: redisDriver({ url }),

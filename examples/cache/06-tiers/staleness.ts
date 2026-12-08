@@ -20,8 +20,8 @@
  *   down", not a number of milliseconds.
  * - Both caches share one `memoryDriver()`, standing for one shared L2.
  */
-import type { Cache } from "@kingsleyweb/bun-cache";
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
+import type { Cache } from "@bunnery/cache";
+import { createCache, memoryDriver } from "@bunnery/cache";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";
 

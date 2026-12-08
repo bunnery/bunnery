@@ -17,12 +17,8 @@
  * addresses); a lookup that hits returns the same frozen record, so the
  * hot path allocates nothing for a cached address.
  */
-import {
-  ConfigError,
-  createLogger,
-  resolveLogger,
-} from "@kingsleyweb/bun-common";
-import type { Logger, LoggerLike } from "@kingsleyweb/bun-common";
+import { ConfigError, createLogger, resolveLogger } from "@bunnery/common";
+import type { Logger, LoggerLike } from "@bunnery/common";
 import {
   isWholeFamilyRange,
   parseAddress,

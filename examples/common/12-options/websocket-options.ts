@@ -37,7 +37,7 @@ import type {
   WebSocketClient,
   WebSocketClientData,
   WebsocketOptions,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import type { Client, ConnectOptions } from "../09-websocket/helpers/client";
 import {
   BunHttpAdapter,
@@ -47,7 +47,7 @@ import {
   BunWebSocket,
   FETCH_STUB_SERVER,
   getPort,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { connect, upgradeHead } from "../09-websocket/helpers/client";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";

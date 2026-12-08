@@ -197,7 +197,7 @@ createSecurityApi({
 `exchange` (`{ req, res }`) is present when there is one, so cookies can be
 cleared.
 
-**bun-auth:** `authSessions(auth)` from `@kingsleyweb/bun-auth/security`
+**bun-auth:** `authSessions(auth)` from `@bunnery/auth/security`
 returns all of it:
 
 ```ts

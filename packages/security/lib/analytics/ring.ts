@@ -18,12 +18,12 @@
  * Subjects are the decision's, already keyed: the address key and the
  * HMACs of the API key id, the username and the user id (S7, S11, #842).
  */
-import type { LoggerLike } from "@kingsleyweb/bun-common";
+import type { LoggerLike } from "@bunnery/common";
 import type { Decision, SubjectKeys } from "../engine/decision";
 import type { SecurityEvent, SecurityEventSubjects } from "../store/types";
 import type { AnalyticsRecorder } from "./recorder";
 import type { RequestSample } from "./redact";
-import { ConfigError, resolveLogger } from "@kingsleyweb/bun-common";
+import { ConfigError, resolveLogger } from "@bunnery/common";
 import { scrubRule } from "./scrub";
 
 /** The caps' names, as counted. */

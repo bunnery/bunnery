@@ -12,9 +12,9 @@
  * Phase B (`queryClient.clear()`: the gc timers gone too, nothing open).
  * The negative control plants a leaking interval, which the ledger must see.
  */
-import type { BunRequest, BunResponse } from "@kingsleyweb/bun-common";
+import type { BunRequest, BunResponse } from "@bunnery/common";
 import type { ReactNode } from "react";
-import { BunRouter } from "@kingsleyweb/bun-common";
+import { BunRouter } from "@bunnery/common";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { Suspense, useEffect } from "react";

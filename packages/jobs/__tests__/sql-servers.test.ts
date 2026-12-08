@@ -2,7 +2,7 @@ import type { QueueRef } from "../lib/drivers/driver";
 import type { SqlAdapter } from "../lib/index";
 import { join } from "node:path";
 import process from "node:process";
-import { serializeError } from "@kingsleyweb/bun-common";
+import { serializeError } from "@bunnery/common";
 import { SQL } from "bun";
 import { afterAll, describe, expect, it } from "bun:test";
 import { throughputBucket } from "../lib/drivers/readApis";

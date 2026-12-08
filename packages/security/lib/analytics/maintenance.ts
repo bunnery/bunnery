@@ -8,13 +8,9 @@
  * at once: each bucket is rolled up once (the store's watermark), and a
  * delete never takes a row twice.
  */
-import type { Duration, LoggerLike } from "@kingsleyweb/bun-common";
+import type { Duration, LoggerLike } from "@bunnery/common";
 import type { RetainedTable, SecurityStoreDriver } from "../store/types";
-import {
-  ConfigError,
-  resolveLogger,
-  toDurationMs,
-} from "@kingsleyweb/bun-common";
+import { ConfigError, resolveLogger, toDurationMs } from "@bunnery/common";
 
 /** A day. */
 const DAY = 86_400_000;

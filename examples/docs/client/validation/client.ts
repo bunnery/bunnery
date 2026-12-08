@@ -1,4 +1,4 @@
-import { createClient, ValidationError } from "@kingsleyweb/bun-client";
+import { createClient, ValidationError } from "@bunnery/client";
 import { manifest } from "./api.gen";
 import type { Routes } from "./api.gen";
 

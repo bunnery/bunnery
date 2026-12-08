@@ -14,7 +14,7 @@ It takes about five minutes. You need [Bun](https://bun.com/docs/installation) 1
 mkdir order-checks
 cd order-checks
 bun init -y
-bun add @kingsleyweb/bun-contract zod
+bun add @bunnery/contract zod
 ```
 
 zod is a library for describing what data looks like. bun-contract works with any library that follows the [Standard Schema](https://standardschema.dev) format, and zod is one of them.
@@ -24,7 +24,7 @@ zod is a library for describing what data looks like. bun-contract works with an
 Create `contract.ts`:
 
 ```ts title="contract.ts" from="examples/docs/contract/quick-start/contract.ts"
-import { defineTransport } from "@kingsleyweb/bun-contract";
+import { defineTransport } from "@bunnery/contract";
 import { z } from "zod";
 
 // What an order message carries, in each direction.
@@ -59,11 +59,7 @@ export const placeOrder = orders.contract({
 Create `check.ts`:
 
 ```ts title="check.ts" from="examples/docs/contract/quick-start/check.ts"
-import {
-  ContractError,
-  createReceiver,
-  createSender,
-} from "@kingsleyweb/bun-contract";
+import { ContractError, createReceiver, createSender } from "@bunnery/contract";
 import { placeOrder } from "./contract";
 
 const receive = createReceiver(placeOrder, "inbound");

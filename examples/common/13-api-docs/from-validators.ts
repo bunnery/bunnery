@@ -19,7 +19,7 @@
  *    `$defs` lifted into components, refs rewritten, `$schema` stripped.
  *
  * The converter lives at the package root and at
- * `@kingsleyweb/bun-common/lib/docs`; see the package README's
+ * `@bunnery/common/lib/docs`; see the package README's
  * [Converting a schema to JSON Schema](../../packages/common/README.md#converting-a-schema-to-json-schema-tojsonschema).
  */
 import {
@@ -30,7 +30,7 @@ import {
   toJsonSchema,
   validate,
   withJsonSchema,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { z } from "zod";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";

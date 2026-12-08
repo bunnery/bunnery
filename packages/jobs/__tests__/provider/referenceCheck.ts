@@ -30,9 +30,9 @@ export const PACKAGE = resolve(import.meta.dir, "../..");
 
 /** The entries the reference covers, and the source file each resolves to. */
 export const REFERENCE_ENTRIES: Readonly<Record<string, string>> = {
-  "@kingsleyweb/bun-jobs/provider": "lib/provider/index.ts",
-  "@kingsleyweb/bun-jobs/provider/testing": "lib/provider/testing/index.ts",
-  "@kingsleyweb/bun-jobs/summon": "lib/summon/index.ts",
+  "@bunnery/jobs/provider": "lib/provider/index.ts",
+  "@bunnery/jobs/provider/testing": "lib/provider/testing/index.ts",
+  "@bunnery/jobs/summon": "lib/summon/index.ts",
 };
 
 /** One export of an entry, as the compiler sees it. */

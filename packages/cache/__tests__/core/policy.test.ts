@@ -5,7 +5,7 @@
  * from `faulty` (§13.1).
  */
 import { describe, expect, test } from "bun:test";
-import { sleep } from "@kingsleyweb/bun-common";
+import { sleep } from "@bunnery/common";
 import type { CacheEventMap } from "../../lib/index";
 import {
   CacheDriverError,

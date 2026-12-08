@@ -7,7 +7,7 @@
  */
 import process from "node:process";
 import { isMainThread } from "node:worker_threads";
-import { defineProcessor } from "@kingsleyweb/bun-jobs";
+import { defineProcessor } from "@bunnery/jobs";
 
 /** What a report job carries. */
 export interface ReportData {

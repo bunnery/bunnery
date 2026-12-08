@@ -6,7 +6,7 @@
  * invalidated.
  *
  * ```ts
- * import { liveInvalidation, publishTags } from "@kingsleyweb/bun-common/live";
+ * import { liveInvalidation, publishTags } from "@bunnery/common/live";
  *
  * app.use(liveInvalidation(app, { authorize, source: cache })); // before the routes
  * app.patch("/users/:id", validate(…), handler)
@@ -108,7 +108,7 @@ export interface LiveInvalidationOptions {
    * A bus to the other processes serving (or publishing) live invalidation,
    * so an invalidation published in any of them reaches the subscribers of
    * every one: bun-cache's `cacheLiveBus(redisBus(url))`
-   * (`@kingsleyweb/bun-cache/live`), or any {@link LiveBus}. Connected with
+   * (`@bunnery/cache/live`), or any {@link LiveBus}. Connected with
    * `connectLiveBus(bus, { logger: app.logger })` for the life of the
    * process; call `connectLiveBus` yourself to close it, or in a process
    * that publishes without serving. One bus per process: another one throws

@@ -1,5 +1,5 @@
 import type { QueueTokenClass } from "../queueToken";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import { Inject } from "@nestjs/common";
 import { requireQueueToken } from "../queueToken";
 import {

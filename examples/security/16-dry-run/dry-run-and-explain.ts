@@ -16,8 +16,8 @@
  * - `onDecision(decision, facts)` sees every `evaluate()` decision: a place
  *   to log the dry run's would-be refusals.
  */
-import { createSecurity } from "@kingsleyweb/bun-security";
-import type { Decision, SecurityPolicy } from "@kingsleyweb/bun-security";
+import { createSecurity } from "@bunnery/security";
+import type { Decision, SecurityPolicy } from "@bunnery/security";
 import { check, checkEqual, summary } from "../shared/check";
 import { fakeClock, facts } from "../shared/facts";
 import { show, step, title } from "../shared/console";

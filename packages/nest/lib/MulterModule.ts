@@ -1,4 +1,4 @@
-import type { UploadOptions } from "@kingsleyweb/bun-common/lib/multipart";
+import type { UploadOptions } from "@bunnery/common/lib/multipart";
 import type {
   DynamicModule,
   ModuleMetadata,

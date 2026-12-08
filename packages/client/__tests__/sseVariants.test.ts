@@ -14,7 +14,7 @@ import {
   BunHttpAdapter,
   sse as declareSse,
   sseVariants,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { createClient } from "../lib/index";
 import { sse } from "../lib/sse";
 

@@ -99,10 +99,10 @@ describe("defineComputeProvider: the definition", () => {
     expect(provider[COMPUTE_PROVIDER]).toBe(true);
     expect(provider.definition).toBe(def);
     expect(Symbol.keyFor(COMPUTE_PROVIDER)).toBe(
-      "@kingsleyweb/bun-jobs/compute-provider",
+      "@bunnery/jobs/compute-provider",
     );
     expect(Symbol.keyFor(CONFIGURED_PROVIDER)).toBe(
-      "@kingsleyweb/bun-jobs/configured-provider",
+      "@bunnery/jobs/configured-provider",
     );
     expect(COMPUTE_PROVIDER_API).toEqual({ core: "0.1", summon: "0.2" });
     expect(Object.isFrozen(COMPUTE_PROVIDER_API)).toBe(true);

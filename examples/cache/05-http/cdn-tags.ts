@@ -19,9 +19,9 @@
  *   `Fastly-Soft-Purge: 1` for `mode: "stale"`) instead of sending them: no
  *   network, no token.
  */
-import { BunRouter, createTestLogger } from "@kingsleyweb/bun-common";
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
-import { addCacheTags, cacheResponse } from "@kingsleyweb/bun-cache/http";
+import { BunRouter, createTestLogger } from "@bunnery/common";
+import { createCache, memoryDriver } from "@bunnery/cache";
+import { addCacheTags, cacheResponse } from "@bunnery/cache/http";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 import { httpCache, nextSet } from "../shared/http";

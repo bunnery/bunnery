@@ -1,4 +1,4 @@
-# `@kingsleyweb/bun-nest`
+# `@bunnery/nest`
 
 > From 4.0.0 this package is `@bunnery/nest`.
 
@@ -8,7 +8,7 @@ modules, controllers, guards, pipes, interceptors, exception filters,
 versioning, CORS, static files, file uploads and WebSocket gateways.
 
 Underneath, routing is
-[`@kingsleyweb/bun-common`](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md)'s
+[`@bunnery/common`](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md)'s
 `BunRouter` (Express 5 semantics). Every request is a `BunRequest` /
 `BunResponse` pair, which is what `@Req()` and `@Res()` hand you.
 
@@ -17,7 +17,7 @@ Underneath, routing is
 | `@nestjs/platform-express`'s `ExpressAdapter` | [`BunHttpAdapter`](#bunhttpadapter) |
 | `@nestjs/platform-express`'s `FileInterceptor`, `FilesInterceptor`, … | [the file upload interceptors](#file-upload-interceptors) exported here |
 | `@nestjs/platform-socket.io`'s `IoAdapter` (or `@nestjs/platform-ws`) | [`BunWebSocketAdapter`](#bunwebsocketadapter), over Bun's native WebSockets |
-| `@nestjs/cache-manager`'s `CacheModule` and `CACHE_MANAGER` | [`BunCacheModule`](#the-cache-module) and `@InjectCache()`, over `@kingsleyweb/bun-cache`, with `@Cacheable`, `@CachePut` and `@CacheEvict` for service methods |
+| `@nestjs/cache-manager`'s `CacheModule` and `CACHE_MANAGER` | [`BunCacheModule`](#the-cache-module) and `@InjectCache()`, over `@bunnery/cache`, with `@Cacheable`, `@CachePut` and `@CacheEvict` for service methods |
 | `@nestjs/cache-manager`'s `CacheInterceptor`, `@CacheKey()`, `@CacheTTL()` | [`BunCacheInterceptor`](#the-cache-interceptor), with `@CacheKey`, `@CacheTTL`, `@CacheTags` and `@NoCache` (it reads cache-manager's `@CacheKey()`/`@CacheTTL()` too) |
 
 **Requirements**
@@ -161,24 +161,24 @@ Underneath, routing is
 ## Installation
 
 ```bash
-bun add @kingsleyweb/bun-nest @nestjs/common @nestjs/core rxjs reflect-metadata
+bun add @bunnery/nest @nestjs/common @nestjs/core rxjs reflect-metadata
 bun add @nestjs/websockets      # only for WebSocket gateways
-bun add @kingsleyweb/bun-jobs   # only for @kingsleyweb/bun-nest/jobs
-bun add @kingsleyweb/bun-cache  # only for @kingsleyweb/bun-nest/cache
-bun add @kingsleyweb/bun-common # only to import its values (validate, DiskStorage, …)
+bun add @bunnery/jobs   # only for @bunnery/nest/jobs
+bun add @bunnery/cache  # only for @bunnery/nest/cache
+bun add @bunnery/common # only to import its values (validate, DiskStorage, …)
 bun add -d @types/bun           # optional peer, >= 1.4.2
 ```
 
-`@kingsleyweb/bun-common` is a dependency and is installed with it.
+`@bunnery/common` is a dependency and is installed with it.
 `@nestjs/platform-express` is not needed.
 
 The types a controller, an interceptor's options or a middleware names come
 from bun-nest's root, re-exported from bun-common: `BunRequest`,
 `BunResponse`, `StorageFile`, `DiskStorageFile`, `MemoryStorageFile`,
 `UploadFilterHandler` and `UploadOptions` (`import type { BunRequest } from
-"@kingsleyweb/bun-nest"`). They are types only. To import one of
+"@bunnery/nest"`). They are types only. To import one of
 bun-common's values, such as `validate`, `DiskStorage` or `compression`, or
-a type not in that list, add `@kingsleyweb/bun-common` yourself, at the
+a type not in that list, add `@bunnery/common` yourself, at the
 version bun-nest depends on: under `bun install --linker isolated` (or
 pnpm) a package's own dependencies are not importable from your code, and
 two copies at different versions give two `BunRequest`s that do not match.
@@ -188,9 +188,9 @@ The other peers are **optional**, each needed only by what uses it:
 | Peer | Needed by |
 |---|---|
 | `@nestjs/websockets` | gateways on [`BunWebSocketAdapter`](#bunwebsocketadapter) |
-| `@kingsleyweb/bun-jobs` | `@kingsleyweb/bun-nest/jobs`, `./jobs/testing` and `./jobs/terminus`: [`BunJobsModule`](#jobs-bunjobsmodule) and [the jobs API module](#the-jobs-api-module). See [the note there](#installing-bun-jobs-is-what-makes-the-subpath-compile) for what `tsc` reports without it |
-| `@kingsleyweb/bun-cache` | `@kingsleyweb/bun-nest/cache`: [the cache module](#the-cache-module) and `cacheThrottleStore` |
-| `@nestjs/terminus` (`^11.1.1 \|\| ^12.0.0`) | `@kingsleyweb/bun-nest/jobs/terminus`: [the health indicator](#health-jobsterminus) |
+| `@bunnery/jobs` | `@bunnery/nest/jobs`, `./jobs/testing` and `./jobs/terminus`: [`BunJobsModule`](#jobs-bunjobsmodule) and [the jobs API module](#the-jobs-api-module). See [the note there](#installing-bun-jobs-is-what-makes-the-subpath-compile) for what `tsc` reports without it |
+| `@bunnery/cache` | `@bunnery/nest/cache`: [the cache module](#the-cache-module) and `cacheThrottleStore` |
+| `@nestjs/terminus` (`^11.1.1 \|\| ^12.0.0`) | `@bunnery/nest/jobs/terminus`: [the health indicator](#health-jobsterminus) |
 | `@nestjs/microservices` | `ValidationExceptionFilter`'s answer to an rpc call, loaded only there ([`ValidationExceptionFilter`](#validationexceptionfilter)) |
 | `@types/bun` (`>=1.4.2`) | your type checker; a lower version warns at install |
 | `typescript` (`^5.9.3 \|\| ^6.0.0 \|\| ^7.0.0`) | your type checker: the TypeScript versions the shipped declarations are checked against |
@@ -202,7 +202,7 @@ install for your tests.
 ## Quick start
 
 ```ts
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter } from "@bunnery/nest";
 import { Body, Controller, Get, Module, Param, ParseIntPipe, Post } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import "reflect-metadata";
@@ -431,7 +431,7 @@ class under a second name. Its constructor is
 | `throttle` | `ThrottleOptions \| ThrottleHandler` | none | bun-common's `throttle()`, run first: ahead of every route, Nest middleware, guard and the not-found handler, so 404s count. Refused with bun-common's `429` before Nest sees the request; `@Throttle()`/`@SkipThrottle()` do not affect it. See [Throttling](#throttling). |
 
 ```ts
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter } from "@bunnery/nest";
 import { Logger } from "@nestjs/common";
 
 export const adapter = new BunHttpAdapter(10_000, {
@@ -492,8 +492,8 @@ literal, and `req.query` / `req.body` / `req.params` from a
 before the handler.
 
 ```ts
-import { validate } from "@kingsleyweb/bun-common";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { validate } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/nest";
 import { z } from "zod";
 
 const adapter = new BunHttpAdapter();
@@ -541,12 +541,12 @@ how `BunJobsApiModule` mounts the jobs API, and how the
 mounts on a Nest app:
 
 ```ts
-import { BunRouter, validate } from "@kingsleyweb/bun-common";
+import { BunRouter, validate } from "@bunnery/common";
 
 const admin = new BunRouter();
 admin.get("/status", (_req, res) => res.json({ ok: true }));
 adapter.use("/admin", admin); // GET /admin/status
-adapter.use(ui.basePath, ui.router); // jobsUi() from @kingsleyweb/bun-ui/jobs
+adapter.use(ui.basePath, ui.router); // jobsUi() from @bunnery/ui/jobs
 
 // A router that declares its mount sees the mount's params and validated
 // query, and must be mounted exactly there: a different path, a different
@@ -770,7 +770,7 @@ awaitable `send()` that honours backpressure and disconnects a client past
 client leaves, and `send()` resolves `false` from then on.
 
 ```ts
-import type { BunResponse } from "@kingsleyweb/bun-nest";
+import type { BunResponse } from "@bunnery/nest";
 import { Controller, Get, Res } from "@nestjs/common";
 
 @Controller("feed")
@@ -799,8 +799,8 @@ topics, a bus between processes) serves `@Sse()` through
 `channelObservable(channel, options)`:
 
 ```ts
-import { channelObservable } from "@kingsleyweb/bun-nest";
-import { createSseChannel } from "@kingsleyweb/bun-common/sse";
+import { channelObservable } from "@bunnery/nest";
+import { createSseChannel } from "@bunnery/common/sse";
 import { Controller, Headers, MessageEvent, Sse, SseSignal } from "@nestjs/common";
 import { Observable } from "rxjs";
 
@@ -1036,9 +1036,9 @@ On top of that, NestJS's body-parser hooks map to two adapter methods:
   keeps none: `req.rawBody` is then unset for such a body.
 
 ```ts
-import type { BunRequest } from "@kingsleyweb/bun-nest";
+import type { BunRequest } from "@bunnery/nest";
 import type { RawBodyRequest } from "@nestjs/common";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter } from "@bunnery/nest";
 import { Controller, Post, Req } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 
@@ -1082,7 +1082,7 @@ Lowering a cap, or changing query or cookie parsing, works without either.
 
 ```ts
 import type { MiddlewareConsumer } from "@nestjs/common";
-import { BunHttpAdapter, requestParsing } from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter, requestParsing } from "@bunnery/nest";
 import { Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 
@@ -1116,7 +1116,7 @@ or zstd, and appends `Accept-Encoding` to `Vary` (after `Origin` when CORS set
 one).
 
 ```ts
-import { compression } from "@kingsleyweb/bun-common";
+import { compression } from "@bunnery/common";
 
 app.use(compression({ threshold: 0 }));
 ```
@@ -1186,7 +1186,7 @@ For errors from raw middleware, an Express-style 4-argument error middleware
 added with `app.use()` after `app.init()` also works:
 
 ```ts
-import type { RouterErrorMiddlewareHandler } from "@kingsleyweb/bun-common";
+import type { RouterErrorMiddlewareHandler } from "@bunnery/common";
 
 adapter.setErrorHandler(((err, _req, res, _next) => {
   return res.status(500).json({ message: String(err) });
@@ -1292,8 +1292,8 @@ Behind a proxy, the socket peer is the proxy. Tell the adapter which proxies
 to believe, the way you do on `@nestjs/platform-express`:
 
 ```ts
-import { behindCloudflare } from "@kingsleyweb/bun-common";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { behindCloudflare } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/nest";
 import { NestFactory } from "@nestjs/core";
 
 const app = await NestFactory.create(AppModule, new BunHttpAdapter());
@@ -1597,12 +1597,12 @@ which checks four of these against this list.
 
 The `@nestjs/platform-express` upload API, implemented with bun-common's
 multipart handling (busboy). Import the interceptors from
-`@kingsleyweb/bun-nest`. `UploadedFile` and `UploadedFiles` are Nest's own
+`@bunnery/nest`. `UploadedFile` and `UploadedFiles` are Nest's own
 decorators, re-exported for convenience.
 
 ```ts
-import type { MemoryStorageFile } from "@kingsleyweb/bun-nest";
-import { FileInterceptor, UploadedFile } from "@kingsleyweb/bun-nest";
+import type { MemoryStorageFile } from "@bunnery/nest";
+import { FileInterceptor, UploadedFile } from "@bunnery/nest";
 import { Controller, Post, UseInterceptors } from "@nestjs/common";
 
 @Controller("avatars")
@@ -1699,8 +1699,8 @@ Options every storage type accepts:
 | other busboy options | | `preservePath`, `highWaterMark`, `fileHwm`, `defParamCharset`, … |
 
 ```ts
-import { DiskStorage } from "@kingsleyweb/bun-common";
-import { FileFieldsInterceptor, FilesInterceptor } from "@kingsleyweb/bun-nest";
+import { DiskStorage } from "@bunnery/common";
+import { FileFieldsInterceptor, FilesInterceptor } from "@bunnery/nest";
 
 export const photos = FilesInterceptor("photos", 5, {
   storageType: "disk",
@@ -1723,7 +1723,7 @@ It provides the same `MULTER_MODULE_OPTIONS` token, so platform-express's own
 `MulterModule` works with these interceptors too.
 
 ```ts
-import { FilesInterceptor, MulterModule, UploadedFiles } from "@kingsleyweb/bun-nest";
+import { FilesInterceptor, MulterModule, UploadedFiles } from "@bunnery/nest";
 import { Controller, Module, Post, UseInterceptors } from "@nestjs/common";
 
 @Controller("uploads")
@@ -1869,9 +1869,9 @@ Install the HTTP adapter's own WebSocket adapter **before** `app.listen()`,
 which is when NestJS connects gateways:
 
 ```ts
-import type { BunNestWebSocketClient, WsAckFunction } from "@kingsleyweb/bun-nest";
+import type { BunNestWebSocketClient, WsAckFunction } from "@bunnery/nest";
 import type { OnGatewayConnection, WsResponse } from "@nestjs/websockets";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter } from "@bunnery/nest";
 import { Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { Ack, MessageBody, SubscribeMessage, WebSocketGateway } from "@nestjs/websockets";
@@ -1949,7 +1949,7 @@ imports (measured: 0 of 20 starts failed).
 
 ```ts
 import { NestFactory } from "@nestjs/core";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter } from "@bunnery/nest";
 // not: import { MicroserviceOptions } from "@nestjs/microservices";
 await import("@nestjs/microservices");
 ```
@@ -2084,7 +2084,7 @@ One declaration gives a gateway checked payloads, checked acks and checked,
 typed emits, on bun-common's contract core:
 
 ```ts
-import { Emits, TypedSocket, ValidateMessage, ValidationExceptionFilter } from "@kingsleyweb/bun-nest";
+import { Emits, TypedSocket, ValidateMessage, ValidationExceptionFilter } from "@bunnery/nest";
 import { z } from "zod";
 
 const Say = z.object({ text: z.string().min(1), at: z.coerce.date() });
@@ -2205,7 +2205,7 @@ that bind the built-in adapter to the HTTP adapter:
 `{ httpAdapter, localOptions }` is accepted as well.
 
 ```ts
-import type { BunRequest } from "@kingsleyweb/bun-nest";
+import type { BunRequest } from "@bunnery/nest";
 
 interface Session {
   room: string;
@@ -2263,7 +2263,7 @@ upgrade route and can refuse it. `req.user`, when set, becomes
 `client.data.user`.
 
 ```ts
-import type { RouterMiddlewareHandler } from "@kingsleyweb/bun-common";
+import type { RouterMiddlewareHandler } from "@bunnery/common";
 
 declare function findUserByToken(token: string | null): { id: string } | undefined;
 
@@ -2322,7 +2322,7 @@ For a **custom adapter**, subclass `BunNestWebsocketAdapter` (or
 adapter and the one Nest drives the same instance:
 
 ```ts
-import { BunNestWebsocketAdapter } from "@kingsleyweb/bun-nest";
+import { BunNestWebsocketAdapter } from "@bunnery/nest";
 
 class AuditedAdapter extends BunNestWebsocketAdapter {
   override bindMessageHandlers(...args: Parameters<BunNestWebsocketAdapter["bindMessageHandlers"]>) {
@@ -2398,7 +2398,7 @@ all of them on Nest 12, and all but the last on Nest 11. `@Validate` runs in
 ### `@Validate`
 
 ```ts
-import { Validate, Validated, ValidBody, ValidQuery } from "@kingsleyweb/bun-nest";
+import { Validate, Validated, ValidBody, ValidQuery } from "@bunnery/nest";
 
 @Controller("users")
 @Validate({ headers: ApiHeaders })                     // class level: every route
@@ -2513,8 +2513,8 @@ before-write hook can only pass or refuse, so it is checked as sent.
 ### `StandardSchemaPipe`
 
 ```ts
-import type { StandardSchemaV1 } from "@kingsleyweb/bun-common";
-import { StandardSchemaPipe } from "@kingsleyweb/bun-nest";
+import type { StandardSchemaV1 } from "@bunnery/common";
+import { StandardSchemaPipe } from "@bunnery/nest";
 import { z } from "zod";
 
 const CreateUser = z.object({ name: z.string().min(1), age: z.coerce.number().int() });
@@ -2565,7 +2565,7 @@ class ChatGateway {
 ### `SchemaDto` and `StandardValidationPipe`
 
 ```ts
-import { SchemaDto, StandardValidationPipe } from "@kingsleyweb/bun-nest";
+import { SchemaDto, StandardValidationPipe } from "@bunnery/nest";
 
 class CreateUserDto extends SchemaDto(CreateUser) {}
 
@@ -2629,7 +2629,7 @@ can be global, each taking its own DTOs.
 
 ```ts
 import { HttpAdapterHost } from "@nestjs/core";
-import { ValidationExceptionFilter } from "@kingsleyweb/bun-nest";
+import { ValidationExceptionFilter } from "@bunnery/nest";
 
 app.useGlobalFilters(new ValidationExceptionFilter(app.get(HttpAdapterHost)));
 // or @UseFilters(ValidationExceptionFilter) on a controller or gateway
@@ -2834,7 +2834,7 @@ The UI above is `@nestjs/swagger`'s **own bundled** `swagger-ui-dist` copy,
 served from `node_modules` through `useStaticAssets`. bun-common's
 `docsRouter()` is a different thing: it serves its **own pinned** viewer
 assets from a CDN (or, with its `"self-hosted"` viewer, from
-`@kingsleyweb/bun-ui`), for a document `generateOpenApi` built. The two never
+`@bunnery/ui`), for a document `generateOpenApi` built. The two never
 share a route or an origin; an app can mount both and each renders the
 document it was given.
 
@@ -2844,7 +2844,7 @@ bun-common's generators document a Nest app as they document a router app:
 `generateOpenApi(adapter.instance)` lists every controller route with its
 final path (global prefix included), and a `@Validate` route with its
 schemas — the contract is reflect metadata, which Nest copies onto the
-handler it registers. The typed client (`@kingsleyweb/bun-client`) is
+handler it registers. The typed client (`@bunnery/client`) is
 generated from that document, so a Nest backend and a router backend give a
 frontend the same client.
 
@@ -2855,7 +2855,7 @@ on a controller method or a controller.
 
 ```ts
 import { Body, Controller, Get, Param, Patch } from "@nestjs/common";
-import { Describe, Validate } from "@kingsleyweb/bun-nest";
+import { Describe, Validate } from "@bunnery/nest";
 
 @Controller("users")
 @Describe({ tags: ["users"] })
@@ -2904,8 +2904,8 @@ AsyncAPI 3.0 document of the application's `@WebSocketGateway`s on
 gateway client from.
 
 ```ts
-import { BunHttpAdapter, Emits, gatewayAsyncApi, ValidateMessage } from "@kingsleyweb/bun-nest";
-import { docsRouter } from "@kingsleyweb/bun-common/lib/docs";
+import { BunHttpAdapter, Emits, gatewayAsyncApi, ValidateMessage } from "@bunnery/nest";
+import { docsRouter } from "@bunnery/common/lib/docs";
 
 @WebSocketGateway({ path: "/ws", namespace: "/chat" })
 @Emits({ said: Said, typing: null })
@@ -2952,7 +2952,7 @@ bun-common's `devTypes()` (the endpoint `bun-client watch` follows) as a
 Nest module, with the app's own documents:
 
 ```ts
-import { DevTypesModule } from "@kingsleyweb/bun-nest";
+import { DevTypesModule } from "@bunnery/nest";
 
 @Module({
   imports: [
@@ -3024,8 +3024,8 @@ refetches it (bun-client's `live()`). Mount bun-common's
 `liveInvalidation()` on the adapter first, then mark the routes:
 
 ```ts
-import { liveInvalidation } from "@kingsleyweb/bun-common/live";
-import { BunHttpAdapter, Describe, Invalidates, Validate } from "@kingsleyweb/bun-nest";
+import { liveInvalidation } from "@bunnery/common/live";
+import { BunHttpAdapter, Describe, Invalidates, Validate } from "@bunnery/nest";
 
 const adapter = new BunHttpAdapter();
 const app = await NestFactory.create(AppModule, adapter);
@@ -3066,32 +3066,32 @@ export class UsersController {
   interceptor, so each success publishes once.
 - No module is needed: `liveInvalidation()` serves the channel (`/__live`,
   and its SSE fallback) from the adapter, and `publishTags()` from
-  `@kingsleyweb/bun-common/live` publishes by hand.
+  `@bunnery/common/live` publishes by hand.
 - **Across instances**, give `liveInvalidation()` a bus, so an
   `@Invalidates` in one instance reaches the live subscribers of every one:
-  `cacheLiveBus(bus)`, re-exported from `@kingsleyweb/bun-nest/cache` (it
-  needs `@kingsleyweb/bun-cache`), turns a bun-cache `redisBus()` or `pgBus()`
+  `cacheLiveBus(bus)`, re-exported from `@bunnery/nest/cache` (it
+  needs `@bunnery/cache`), turns a bun-cache `redisBus()` or `pgBus()`
   into one. Its `namespace` option (default `DEFAULT_LIVE_NAMESPACE`,
   `"bun-common/live"`) must be the same in every instance. See bun-cache's
   [live invalidation](https://github.com/kingsloob1/bun-node/blob/develop/packages/cache/README.md#live-invalidation-across-processes).
 
   ```ts
-  import { redisBus } from "@kingsleyweb/bun-cache";
-  import { cacheLiveBus } from "@kingsleyweb/bun-nest/cache";
+  import { redisBus } from "@bunnery/cache";
+  import { cacheLiveBus } from "@bunnery/nest/cache";
 
   app.use(liveInvalidation(adapter.getInstance(), { authorize, bus: cacheLiveBus(redisBus({ url: Bun.env.REDIS_URL })) }));
   ```
 
 ## Jobs: `BunJobsModule`
 
-[`@kingsleyweb/bun-jobs`](https://github.com/kingsloob1/bun-node/blob/develop/packages/jobs/README.md)
-as a Nest module, on the **`@kingsleyweb/bun-nest/jobs`** entry (bun-jobs is an
+[`@bunnery/jobs`](https://github.com/kingsloob1/bun-node/blob/develop/packages/jobs/README.md)
+as a Nest module, on the **`@bunnery/nest/jobs`** entry (bun-jobs is an
 optional peer, and the package's root never reaches it). One `BunJobs` context
 for the application, and injectable queues:
 
 ```ts
-import { BunQueue } from "@kingsleyweb/bun-jobs";
-import { BunJobsModule, InjectQueue } from "@kingsleyweb/bun-nest/jobs";
+import { BunQueue } from "@bunnery/jobs";
+import { BunJobsModule, InjectQueue } from "@bunnery/nest/jobs";
 
 @Module({
   imports: [
@@ -3249,8 +3249,8 @@ class is an ordinary service: its other methods stay
 ordinary methods, and everything it needs is injected as usual.
 
 ```ts
-import { Job, ProcessorContext } from "@kingsleyweb/bun-jobs";
-import { Process, Processor } from "@kingsleyweb/bun-nest/jobs";
+import { Job, ProcessorContext } from "@bunnery/jobs";
+import { Process, Processor } from "@bunnery/nest/jobs";
 
 @Processor("emails", { concurrency: 5 })
 export class EmailService {
@@ -3866,12 +3866,12 @@ closed context) is bun-jobs' own and passes through as it is.
 
 ### Testing jobs: `./jobs/testing`
 
-`@kingsleyweb/bun-nest/jobs/testing` runs a job the way a worker would, with no server to set up.
+`@bunnery/nest/jobs/testing` runs a job the way a worker would, with no server to set up.
 It is its own entry, so test helpers stay out of a production import graph. `@nestjs/testing` is
 yours to install.
 
 ```ts
-import { BunJobsTestingModule, drainJobs, runJob } from "@kingsleyweb/bun-nest/jobs/testing";
+import { BunJobsTestingModule, drainJobs, runJob } from "@bunnery/nest/jobs/testing";
 
 const moduleRef = await Test.createTestingModule({
   imports: [BunJobsTestingModule.forRoot(), EmailsModule],
@@ -3943,12 +3943,12 @@ Example:
 
 ### Health: `./jobs/terminus`
 
-`@kingsleyweb/bun-nest/jobs/terminus` is a [`@nestjs/terminus`](https://docs.nestjs.com/recipes/terminus)
+`@bunnery/nest/jobs/terminus` is a [`@nestjs/terminus`](https://docs.nestjs.com/recipes/terminus)
 health indicator, on an entry of its own because terminus is an optional peer: `^11.1.1 || ^12.0.0`, the
 first with `HealthIndicatorService`. `./jobs` does not need it.
 
 ```ts
-import { BunJobsHealthIndicator, BunJobsHealthModule } from "@kingsleyweb/bun-nest/jobs/terminus";
+import { BunJobsHealthIndicator, BunJobsHealthModule } from "@bunnery/nest/jobs/terminus";
 
 @Controller("health")
 class HealthController {
@@ -4006,14 +4006,14 @@ Example:
 
 ## The jobs API module
 
-[`@kingsleyweb/bun-jobs`](https://github.com/kingsloob1/bun-node/blob/develop/packages/jobs/README.md)'s
+[`@bunnery/jobs`](https://github.com/kingsloob1/bun-node/blob/develop/packages/jobs/README.md)'s
 management API — queues, jobs, runners, the OpenAPI and AsyncAPI documents and
 a live-events socket — mounts on a Nest application as a module. It lives on
-its own entry point, **`@kingsleyweb/bun-nest/jobs`**, never in the barrel:
+its own entry point, **`@bunnery/nest/jobs`**, never in the barrel:
 
 ```ts
-import { BunJobs } from "@kingsleyweb/bun-jobs";
-import { BunJobsApiModule } from "@kingsleyweb/bun-nest/jobs";
+import { BunJobs } from "@bunnery/jobs";
+import { BunJobsApiModule } from "@bunnery/nest/jobs";
 
 @Module({
   imports: [
@@ -4046,7 +4046,7 @@ their own. `guardsAuthorize(moduleRef, guards, options?)` builds an `authorize` 
 which covers each HTTP request, the socket's upgrade and each of its channels:
 
 ```ts
-import { BunJobsApiModule, BunJobsModule, guardsAuthorize, jobsApiContextOf } from "@kingsleyweb/bun-nest/jobs";
+import { BunJobsApiModule, BunJobsModule, guardsAuthorize, jobsApiContextOf } from "@bunnery/nest/jobs";
 
 const Roles = Reflector.createDecorator<string[]>();
 
@@ -4110,7 +4110,7 @@ is a `ConfigError`, since it would allow everyone.
 
 ### The jobs UI, with no module
 
-`jobsUi()` from `@kingsleyweb/bun-ui/jobs` is a bun-common router, so it mounts on the adapter, beside
+`jobsUi()` from `@bunnery/ui/jobs` is a bun-common router, so it mounts on the adapter, beside
 the API. One `guardsAuthorize(...)` value fits the UI's `authorize` as well; a guard reads the UI's
 `{ asset, path }` with `jobsApiContextOf<JobsUiAuthorizeContext>(context)`, since its bundle holds no
 data and is usually left public.
@@ -4178,19 +4178,19 @@ below it, the socket's included, so the two overlap:
 
 ### Installing bun-jobs is what makes the subpath compile
 
-`@kingsleyweb/bun-jobs` is an *optional* peer, and only the `./jobs` subpath's
+`@bunnery/jobs` is an *optional* peer, and only the `./jobs` subpath's
 declarations import it. In a project with bun-jobs not installed:
 
 | Import | `skipLibCheck: false` | `skipLibCheck: true` |
 |---|---|---|
-| `@kingsleyweb/bun-nest` (the barrel) | **0 errors** | **0 errors** |
-| `@kingsleyweb/bun-nest/jobs` | **2 × `TS2307`**, "Cannot find module `@kingsleyweb/bun-jobs`", in `dts/jobs/*.d.ts` | no error, but `JobsApi`, `JobsApiConfig` and the options' `jobs` are silently `any` |
+| `@bunnery/nest` (the barrel) | **0 errors** | **0 errors** |
+| `@bunnery/nest/jobs` | **2 × `TS2307`**, "Cannot find module `@bunnery/jobs`", in `dts/jobs/*.d.ts` | no error, but `JobsApi`, `JobsApiConfig` and the options' `jobs` are silently `any` |
 
 At runtime the subpath fails with "Cannot find module
-`@kingsleyweb/bun-jobs`", and the barrel loads. Installing
-`@kingsleyweb/bun-jobs` makes the subpath type-check and load. The import
-path resolves either way — `@kingsleyweb/bun-nest/jobs` and
-`@kingsleyweb/bun-nest/lib/jobs` are both exports of this package — so the
+`@bunnery/jobs`", and the barrel loads. Installing
+`@bunnery/jobs` makes the subpath type-check and load. The import
+path resolves either way — `@bunnery/nest/jobs` and
+`@bunnery/nest/lib/jobs` are both exports of this package — so the
 failure is the missing peer, not a bad specifier. The barrel's 0 is the point
 of the split: no entry other than the jobs subpaths (`./jobs`,
 `./jobs/testing`, `./jobs/terminus` and their `./lib/...` spellings) reaches a
@@ -4198,17 +4198,17 @@ declaration that imports bun-jobs.
 
 ## The cache module
 
-[`@kingsleyweb/bun-cache`](https://github.com/kingsloob1/bun-node/blob/develop/packages/cache/README.md)'s
+[`@bunnery/cache`](https://github.com/kingsloob1/bun-node/blob/develop/packages/cache/README.md)'s
 caches, provided to a Nest application by a module, with caching decorators
 for service methods and an interceptor caching routes' responses. It lives on
 its own entry point,
-**`@kingsleyweb/bun-nest/cache`**, never in the barrel, and needs
-`@kingsleyweb/bun-cache` installed (an optional peer):
+**`@bunnery/nest/cache`**, never in the barrel, and needs
+`@bunnery/cache` installed (an optional peer):
 
 ```ts
-import { memoryDriver, sqliteDriver } from "@kingsleyweb/bun-cache";
-import { BunCacheModule, Cacheable, CacheEvict, InjectCache } from "@kingsleyweb/bun-nest/cache";
-import type { Cache } from "@kingsleyweb/bun-nest/cache";
+import { memoryDriver, sqliteDriver } from "@bunnery/cache";
+import { BunCacheModule, Cacheable, CacheEvict, InjectCache } from "@bunnery/nest/cache";
+import type { Cache } from "@bunnery/nest/cache";
 
 @Module({
   imports: [
@@ -4236,7 +4236,7 @@ export class UsersService {
 ```
 
 **Staying on `@nestjs/cache-manager` for now?** bun-cache's
-`toKeyvStore(cache)` (`@kingsleyweb/bun-cache/keyv`) is a Keyv store, so
+`toKeyvStore(cache)` (`@bunnery/cache/keyv`) is a Keyv store, so
 `CacheModule.register({ stores: [toKeyvStore(cache)] })` puts any bun-cache
 driver under `CACHE_MANAGER` without this module — with `keyv` pinned to
 5.6.0, and without tags, the stale windows or cross-process locks. See bun-cache's
@@ -4338,7 +4338,7 @@ their metadata.
 ### The cache interceptor
 
 `BunCacheInterceptor` caches a route's **responses**. It runs
-[`@kingsleyweb/bun-cache/http`](https://github.com/kingsloob1/bun-node/blob/develop/packages/cache/README.md)'s
+[`@bunnery/cache/http`](https://github.com/kingsloob1/bun-node/blob/develop/packages/cache/README.md)'s
 `cacheResponse()` inside Nest's pipeline, on the route's own `BunRequest` and
 `BunResponse`, so it is the same response cache as on a router — keys,
 `Vary` variants, the refuse-to-store rules, `ETag` and `304`, `Age`,
@@ -4348,7 +4348,7 @@ the reason it exists: it runs **after Nest's guards**. Router middleware runs
 before them, so a route behind a guard is cached here.
 
 ```ts
-import { BunCacheInterceptor, CacheKey, CacheTags, CacheTTL, NoCache } from "@kingsleyweb/bun-nest/cache";
+import { BunCacheInterceptor, CacheKey, CacheTags, CacheTTL, NoCache } from "@bunnery/nest/cache";
 
 @UseGuards(AuthGuard)
 @UseInterceptors(BunCacheInterceptor)
@@ -4377,7 +4377,7 @@ export class PostsController {
 |---|---|
 | `@CacheKey(key)` | the key, a string or a function of the `ExecutionContext`, in place of the path, the query and `varyBy` (the response's own `Vary` still applies). A key also lets a request carrying `Authorization` be stored: it is taken to cover the requester's identity, so put the user in the key on a per-user route |
 | `@CacheTTL(ms)` | how long an answer stays fresh, in **ms**: a number, or a function of the `ExecutionContext`, sync or async. It overrides the freshness headers and the cache's TTL, not the refusals (`no-store`, `private`). `0` stores nothing |
-| `@CacheTags(...tags)` | tags for the stored answers, strings or one function of the `ExecutionContext`, beside the path's own tag; `addCacheTags(res, …)` from `@kingsleyweb/bun-cache/http` adds more from the handler. `cache.invalidateTags([tag])` drops them |
+| `@CacheTags(...tags)` | tags for the stored answers, strings or one function of the `ExecutionContext`, beside the path's own tag; `addCacheTags(res, …)` from `@bunnery/cache/http` adds more from the handler. `cache.invalidateTags([tag])` drops them |
 | `@NoCache()` | leaves the route out: no read, no store, no invalidation |
 
 **Options.** `BunCacheInterceptor.with(options)` makes an interceptor class
@@ -4460,13 +4460,13 @@ its `CacheInterceptor` keeps them; `@CacheTTL()` is in ms in both.
 
 ### Installing bun-cache is what makes the subpath compile
 
-`@kingsleyweb/bun-cache` is an *optional* peer, and only the `./cache`
+`@bunnery/cache` is an *optional* peer, and only the `./cache`
 subpath's declarations import it. The barrel never reaches it:
-`@kingsleyweb/bun-nest` type-checks and loads in a project without bun-cache
+`@bunnery/nest` type-checks and loads in a project without bun-cache
 installed, and no entry other than `./cache` (and `./lib/cache`) reaches a
 declaration that imports it. At
-runtime the subpath fails with "Cannot find module `@kingsleyweb/bun-cache`",
-while `@kingsleyweb/bun-nest/lib/cache/tokens` and `…/lib/cache/errors`,
+runtime the subpath fails with "Cannot find module `@bunnery/cache`",
+while `@bunnery/nest/lib/cache/tokens` and `…/lib/cache/errors`,
 which import nothing, load without it.
 
 ## Throttling
@@ -4496,7 +4496,7 @@ import {
   minutes,
   SkipThrottle,
   Throttle,
-} from "@kingsleyweb/bun-nest";
+} from "@bunnery/nest";
 import { Controller, Get, Module, Post } from "@nestjs/common";
 import { APP_GUARD, NestFactory } from "@nestjs/core";
 
@@ -4546,7 +4546,7 @@ checked at boot: a bad one fails it with a `ConfigError`.
 | `getTracker` | the address | `(req, context) => string`: who a request counts against. Default `req.clientAddress` (the client `req.ip` names, normalised, never a malformed forwarded entry; the same tracker `req.ip` gave before 3.3 wherever that is an address), an IPv6 address reduced to `ipv6SubnetPrefix`, `"unknown"` without one. Per throttler, per module, per `@Throttle()`, or by overriding the guard's `getTracker()`. |
 | `generateKey` | per route, hashed | `(context, tracker, name) => string`: the counter key. Default SHA-256 of controller, handler, throttler and tracker, as `@nestjs/throttler`: one count per route per client, and no address or account in the store's keys. |
 | `ipv6SubnetPrefix` | `56` | The IPv6 prefix the default tracker keeps; `false` keeps the whole address. |
-| `store` | one memory store | Any bun-common `ThrottleStore`. Every guard of the module shares it. `cacheThrottleStore(cache)` from `@kingsleyweb/bun-nest/cache` holds a limit across processes and instances. |
+| `store` | one memory store | Any bun-common `ThrottleStore`. Every guard of the module shares it. `cacheThrottleStore(cache)` from `@bunnery/nest/cache` holds a limit across processes and instances. |
 | `algorithm` | `"sliding-window"` | `"sliding-window"`, `"fixed-window"` or `"gcra"` (bun-common's), per module or per throttler. |
 | `skipSuccessfulRequests`, `skipFailedRequests` | `false` | express-rate-limit's (bun-common's `throttle()` options): once the response is sent, a successful (or a failed) request is given back, so only failures (or only successes) count: `@Throttle({ default: { skipSuccessfulRequests: true } })` on a login route counts failed logins alone. Per module, per throttler and per `@Throttle()`. A refusal is a `429`, so `skipFailedRequests` gives it back too. `@nestjs/throttler` has neither. |
 | `requestWasSuccessful` | `res.statusCode < 400` | `(req, res) => boolean`: what the two options above call success, read once Nest has answered (an exception counts by the status it was answered with). |
@@ -4628,8 +4628,8 @@ change; a `ttl` change starts fresh counts.
 ### A shared store
 
 ```ts
-import { createCache, redisDriver } from "@kingsleyweb/bun-cache";
-import { cacheThrottleStore } from "@kingsleyweb/bun-nest/cache";
+import { createCache, redisDriver } from "@bunnery/cache";
+import { cacheThrottleStore } from "@bunnery/nest/cache";
 
 const cache = createCache({ driver: redisDriver({ url: Bun.env.REDIS_URL }) });
 BunThrottlerModule.forRoot({ throttlers: [{ limit: 600, ttl: "1m" }], store: cacheThrottleStore(cache) });
@@ -4662,13 +4662,13 @@ itself is in the package root and never reaches bun-cache.
 
 ## Request defence: `SecurityModule`
 
-`@kingsleyweb/bun-nest/security` puts
-[`@kingsleyweb/bun-security`](../security/README.md) on a Nest
+`@bunnery/nest/security` puts
+[`@bunnery/security`](../security/README.md) on a Nest
 application served by `BunHttpAdapter`.
 bun-security is an optional peer: install it to use this subpath.
 
 ```ts
-import { SecurityModule, SecurityProfile, SkipSecurity, InjectSecurity } from "@kingsleyweb/bun-nest/security";
+import { SecurityModule, SecurityProfile, SkipSecurity, InjectSecurity } from "@bunnery/nest/security";
 
 @Module({
   imports: [
@@ -4706,7 +4706,7 @@ The engine runs in the same three stages as bun-common's `installSecurity`:
   `Retry-After` and `Cache-Control: no-store` set first; an exception filter
   of the app's own can render it from its `decision`. A `challenge`, when
   the engine has a challenge flow (`challenge: challenges(...)` from
-  `@kingsleyweb/bun-security/challenge`), is a `SecurityChallengeException`
+  `@bunnery/security/challenge`), is a `SecurityChallengeException`
   (still a `SecurityRefusalException`) carrying the flow's answer: for an
   API client the problem with its `challenge` descriptor, sent by Nest's
   exception layer; for a browser the challenge page under its strict CSP,
@@ -4757,10 +4757,10 @@ parsing, outside Nest's exception zone).
 
 ## Authentication: `AuthModule`
 
-`@kingsleyweb/bun-nest/auth` puts an app's own
+`@bunnery/nest/auth` puts an app's own
 [better-auth](https://www.better-auth.com) instance on a Nest application
 served by `BunHttpAdapter`, through
-[`@kingsleyweb/bun-auth`](../auth/README.md).
+[`@bunnery/auth`](../auth/README.md).
 bun-auth is an optional peer, and better-auth the app's own: install both to
 use this subpath. An app that type-checks its dependencies
 (`skipLibCheck: false`) adds `"DOM"` to its `lib`, because better-auth's
@@ -4771,8 +4771,8 @@ entries without it.
 
 ```ts
 import { betterAuth } from "better-auth";
-import type { AuthSession } from "@kingsleyweb/bun-auth";
-import { AllowAnonymous, AuthGuard, AuthModule, CurrentUser, InjectAuth, RequireRoles, Session } from "@kingsleyweb/bun-nest/auth";
+import type { AuthSession } from "@bunnery/auth";
+import { AllowAnonymous, AuthGuard, AuthModule, CurrentUser, InjectAuth, RequireRoles, Session } from "@bunnery/nest/auth";
 
 export const auth = betterAuth({
   database,
@@ -4859,13 +4859,13 @@ Everything below is exported from the package root; see
 [`lib/index.ts`](https://github.com/kingsloob1/bun-node/blob/develop/packages/nest/lib/index.ts). The exceptions are
 [`BunJobsModule`](#jobs-bunjobsmodule) and
 [the jobs API module](#the-jobs-api-module), which are exported **only** from
-`@kingsleyweb/bun-nest/jobs` (equivalently `@kingsleyweb/bun-nest/lib/jobs`),
+`@bunnery/nest/jobs` (equivalently `@bunnery/nest/lib/jobs`),
 [the jobs health indicator](#health-jobsterminus) and
 [the jobs testing helpers](#testing-jobs-jobstesting), on
-`@kingsleyweb/bun-nest/jobs/terminus` and `@kingsleyweb/bun-nest/jobs/testing`,
+`@bunnery/nest/jobs/terminus` and `@bunnery/nest/jobs/testing`,
 and [the cache module](#the-cache-module), exported **only** from
-`@kingsleyweb/bun-nest/cache` (equivalently `@kingsleyweb/bun-nest/lib/cache`).
-Any `lib/` module is importable by path too (`@kingsleyweb/bun-nest/lib/<module>`).
+`@bunnery/nest/cache` (equivalently `@bunnery/nest/lib/cache`).
+Any `lib/` module is importable by path too (`@bunnery/nest/lib/<module>`).
 
 | Group | Exports |
 |---|---|
@@ -4889,7 +4889,7 @@ Any `lib/` module is importable by path too (`@kingsleyweb/bun-nest/lib/<module>
 
 bun-common's values, such as `DiskStorage`, `MemoryStorage`, `compression`
 and `validate`, and the rest of the HTTP layer's types are imported from
-`@kingsleyweb/bun-common`, which an app then adds as its own dependency (see
+`@bunnery/common`, which an app then adds as its own dependency (see
 [Installation](#installation)).
 
 ## Examples
@@ -4967,19 +4967,19 @@ lists every file and what each one asserts.
 
 ## Related packages
 
-- [`@kingsleyweb/bun-common`](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md):
+- [`@bunnery/common`](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md):
   the Express-like HTTP layer this adapter is built on (`BunRouter`,
   `BunRequest`, `BunResponse`, validation, CORS, static files, compression,
   multipart, WebSockets, logging).
-- [`@kingsleyweb/bun-jobs`](https://github.com/kingsloob1/bun-node/blob/develop/packages/jobs/README.md):
+- [`@bunnery/jobs`](https://github.com/kingsloob1/bun-node/blob/develop/packages/jobs/README.md):
   background jobs, queues and scheduled runners for Bun (the optional peer of
   `./jobs`).
-- [`@kingsleyweb/bun-cache`](https://github.com/kingsloob1/bun-node/blob/develop/packages/cache/README.md):
+- [`@bunnery/cache`](https://github.com/kingsloob1/bun-node/blob/develop/packages/cache/README.md):
   caches over memory, SQLite, Redis, SQL and more (the optional peer of
   `./cache`).
-- [`@kingsleyweb/bun-ui`](https://github.com/kingsloob1/bun-node/blob/develop/packages/ui/README.md):
+- [`@bunnery/ui`](https://github.com/kingsloob1/bun-node/blob/develop/packages/ui/README.md):
   the jobs management UI (`jobsUi()`) and the docs viewer.
-- [`@kingsleyweb/bun-client`](https://github.com/kingsloob1/bun-node/blob/develop/packages/client/README.md):
+- [`@bunnery/client`](https://github.com/kingsloob1/bun-node/blob/develop/packages/client/README.md):
   the typed HTTP and WebSocket client generated from this package's
   documents.
 

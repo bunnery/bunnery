@@ -1,5 +1,5 @@
 import { Buffer } from "node:buffer";
-import { jsonClone } from "@kingsleyweb/bun-common";
+import { jsonClone } from "@bunnery/common";
 import { SerializationError } from "./errors";
 
 /**

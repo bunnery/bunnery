@@ -5,7 +5,7 @@
  * two processes), and negative caching.
  */
 import { describe, expect, test } from "bun:test";
-import { createDeferred, sleep } from "@kingsleyweb/bun-common";
+import { createDeferred, sleep } from "@bunnery/common";
 import type { CacheDriver, CacheEventMap } from "../../lib/index";
 import { createCache, LoaderTimeoutError, memoryDriver } from "../../lib/index";
 import { makeCache } from "../helpers";

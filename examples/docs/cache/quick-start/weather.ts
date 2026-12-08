@@ -1,4 +1,4 @@
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
+import { createCache, memoryDriver } from "@bunnery/cache";
 
 const cache = createCache<Record<string, string>>({
   driver: memoryDriver(),

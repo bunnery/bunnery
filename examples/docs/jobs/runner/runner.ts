@@ -1,4 +1,4 @@
-import { BunRunner } from "@kingsleyweb/bun-jobs";
+import { BunRunner } from "@bunnery/jobs";
 
 const runner = new BunRunner<{ days: number }, string>({
   id: "cleanup",

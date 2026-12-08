@@ -10,7 +10,7 @@
  * it is given the raw names and every statement this adapter runs is
  * rendered here with quoted ones (see `schema.ts`).
  */
-import type { SqlAdapter } from "@kingsleyweb/bun-sql/dialect";
+import type { SqlAdapter } from "@bunnery/sql/dialect";
 
 /**
  * Quotes one identifier for `engine`: backticks on MySQL and MariaDB, double

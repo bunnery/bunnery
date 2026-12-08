@@ -1,7 +1,7 @@
 # bun-jobs on S3: a driver, a blob store, or an archive?
 
 A plan for adding Bun's S3 support (`Bun.s3`, `S3Client`) to
-`@kingsleyweb/bun-jobs`. The user asked for it in these words: *"the plan
+`@bunnery/jobs`. The user asked for it in these words: *"the plan
 should see how it can add an additional driver to bun-jobs which is the bun
 file s3 file storage."*
 

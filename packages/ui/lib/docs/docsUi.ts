@@ -13,11 +13,11 @@
 import type { UiMountTags, UiMountTagsOptions } from "../kit/mountTags";
 import type { UiAssets } from "../kit/assets";
 import { mountTagsOf } from "../kit/mountTags";
-import type { RouterHandler } from "@kingsleyweb/bun-common";
+import type { RouterHandler } from "@bunnery/common";
 import type { ConfigFail } from "../kit/options";
 import type { DocsUiConfig } from "./browser/config";
 import type { DocsUi, DocsUiOptions } from "./types";
-import { ConfigError, resolveLogger } from "@kingsleyweb/bun-common";
+import { ConfigError, resolveLogger } from "@bunnery/common";
 import { Buffer } from "node:buffer";
 import { ASSET_CACHE_CONTROL } from "../kit/browser/shared";
 import {

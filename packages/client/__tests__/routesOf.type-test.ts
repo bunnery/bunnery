@@ -12,12 +12,8 @@
  * Each `@ts-expect-error` is a negative control. Checked by `bun run check`.
  */
 import type { Client, Jsonify, Result } from "../lib/index";
-import type { RoutesOf } from "@kingsleyweb/bun-common";
-import {
-  defineRoutes,
-  sse as declareSse,
-  validate,
-} from "@kingsleyweb/bun-common";
+import type { RoutesOf } from "@bunnery/common";
+import { defineRoutes, sse as declareSse, validate } from "@bunnery/common";
 import { sse } from "../lib/sse";
 import { z } from "zod";
 

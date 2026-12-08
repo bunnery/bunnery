@@ -13,7 +13,7 @@ import { createHmac, generateKeyPairSync, sign as edSign } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ConfigError, createTestLogger } from "@kingsleyweb/bun-common";
+import { ConfigError, createTestLogger } from "@bunnery/common";
 import type { SecurityAlertDto } from "../../lib/control/contract/index";
 import {
   auditHash,

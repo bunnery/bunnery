@@ -8,7 +8,7 @@
  *
  * Also `Retry-After`'s two forms.
  */
-import { computeBackoff } from "@kingsleyweb/bun-common";
+import { computeBackoff } from "@bunnery/common";
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { backoffDelay, retryAfterMs } from "../lib/retry";
 import vector from "./fixtures/backoff-vector.json";

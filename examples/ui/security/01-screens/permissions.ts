@@ -25,10 +25,10 @@
  */
 import { generateKeyPairSync } from "node:crypto";
 import { join } from "node:path";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import { createSecurityApi } from "@kingsleyweb/bun-security/control";
-import { SECURITY_API_PERMISSIONS } from "@kingsleyweb/bun-security/control/contract";
-import { memoryStore } from "@kingsleyweb/bun-security/store";
+import { BunHttpAdapter } from "@bunnery/common";
+import { createSecurityApi } from "@bunnery/security/control";
+import { SECURITY_API_PERMISSIONS } from "@bunnery/security/control/contract";
+import { memoryStore } from "@bunnery/security/store";
 import { SECTIONS } from "../../../../packages/ui/app/security/layout/nav";
 import { check, checkEqual, summary } from "../../jobs/shared/check";
 import { step, title } from "../../jobs/shared/console";

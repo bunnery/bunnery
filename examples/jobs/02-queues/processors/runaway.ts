@@ -4,7 +4,7 @@
  * its heartbeats, every other job. Used by `02-queues/isolated-processors.ts`
  * to show that in a child process it can still be stopped.
  */
-import { defineProcessor } from "@kingsleyweb/bun-jobs";
+import { defineProcessor } from "@bunnery/jobs";
 
 export default defineProcessor<{ spinMs: number }, string>((job) => {
   const until = Date.now() + job.data.spinMs;

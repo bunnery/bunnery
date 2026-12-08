@@ -5,8 +5,8 @@
  * open. An operator signed out, or who is now someone else, is disconnected;
  * a host that cannot answer for a moment keeps everybody.
  */
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
+import type { BunRequest } from "@bunnery/common";
 import { afterEach, describe, expect, it } from "bun:test";
 import type { Operator, SecurityApiOptions } from "../../lib/control/index";
 import { base32Decode, totpCode } from "../../lib/control/audit/breakglass";

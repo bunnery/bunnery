@@ -7,10 +7,10 @@
  * emptied refilled from memory.
  */
 import { describe, expect, it } from "bun:test";
-import { noopLogger } from "@kingsleyweb/bun-common";
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
-import { faulty } from "@kingsleyweb/bun-cache/testing";
-import type { FaultyDriver } from "@kingsleyweb/bun-cache/testing";
+import { noopLogger } from "@bunnery/common";
+import { createCache, memoryDriver } from "@bunnery/cache";
+import { faulty } from "@bunnery/cache/testing";
+import type { FaultyDriver } from "@bunnery/cache/testing";
 import { BanTable } from "../../lib/engine/bans";
 import type { Ban, BanWrite } from "../../lib/engine/bans";
 import {

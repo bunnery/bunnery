@@ -336,7 +336,7 @@ describe("the registry", () => {
         join(project, "package.json"),
         JSON.stringify({ name: "reader", private: true }),
       );
-      const add = Bun.spawn(["bun", "add", "@kingsleyweb/bun-contract"], {
+      const add = Bun.spawn(["bun", "add", "@bunnery/contract"], {
         cwd: project,
         env: readerEnv(join(dir, "home"), registry.url),
         stdout: "pipe",
@@ -346,7 +346,7 @@ describe("the registry", () => {
       expect({ code: await add.exited, output }).toMatchObject({ code: 0 });
       const ours = (path: string) =>
         readFileSync(join(REPO, "packages/contract", path), "utf8");
-      const installed = join(project, "node_modules/@kingsleyweb/bun-contract");
+      const installed = join(project, "node_modules/@bunnery/contract");
       expect(readFileSync(join(installed, "lib/index.ts"), "utf8")).toBe(
         ours("lib/index.ts"),
       );
@@ -356,15 +356,13 @@ describe("the registry", () => {
       const manifest = JSON.parse(
         readFileSync(join(project, "package.json"), "utf8"),
       ) as { dependencies: Record<string, string> };
-      expect(manifest.dependencies["@kingsleyweb/bun-contract"]).toBe(
-        `^${version}`,
-      );
-      expect(registry.packed()).toEqual(["@kingsleyweb/bun-contract"]);
+      expect(manifest.dependencies["@bunnery/contract"]).toBe(`^${version}`);
+      expect(registry.packed()).toEqual(["@bunnery/contract"]);
       // The machine's own install cache was not used.
       expect(existsSync(join(dir, "home/.bun/install/cache"))).toBe(true);
-      expect(
-        (await fetch(`${registry.url}@kingsleyweb%2fnothing`)).status,
-      ).toBe(404);
+      expect((await fetch(`${registry.url}@bunnery%2fnothing`)).status).toBe(
+        404,
+      );
     } finally {
       await registry.stop();
       await rm(dir, { recursive: true, force: true });

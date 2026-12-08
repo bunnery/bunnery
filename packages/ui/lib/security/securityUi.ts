@@ -15,13 +15,13 @@
 import type { UiMountTags, UiMountTagsOptions } from "../kit/mountTags";
 import type { UiAssets } from "../kit/assets";
 import { mountTagsOf } from "../kit/mountTags";
-import type { RouterHandler } from "@kingsleyweb/bun-common";
+import type { RouterHandler } from "@bunnery/common";
 import type { ConfigFail } from "../kit/options";
 import type { ResolvedApiTarget } from "../kit/apiTarget";
 import type { SecurityUiConfig } from "./browser/config";
 import type { SecurityUi, SecurityUiOptions } from "./types";
-import { ConfigError, resolveLogger } from "@kingsleyweb/bun-common";
-import { DEFAULT_SECURITY_CSRF_HEADER } from "@kingsleyweb/bun-security/control/contract";
+import { ConfigError, resolveLogger } from "@bunnery/common";
+import { DEFAULT_SECURITY_CSRF_HEADER } from "@bunnery/security/control/contract";
 import { isWithinPath, resolveApiTarget } from "../kit/apiTarget";
 import {
   freezeConfig,

@@ -7,8 +7,8 @@
  * author wrote is reported as written.
  */
 import { describe, expect, it } from "bun:test";
-import { createLogger } from "@kingsleyweb/bun-common";
-import type { LogEvent } from "@kingsleyweb/bun-common";
+import { createLogger } from "@bunnery/common";
+import type { LogEvent } from "@bunnery/common";
 import { evaluateLists } from "../../lib/engine/lists";
 import { compilePolicy, createSecurity } from "../../lib/index";
 import type { Decision, SecurityPolicy } from "../../lib/index";

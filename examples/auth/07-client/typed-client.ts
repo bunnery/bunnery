@@ -21,9 +21,9 @@
  *   browser sends and Bun's `fetch` does not, so the headers add it.
  */
 import type { Routes } from "./modules/auth.gen";
-import { mountAuth } from "@kingsleyweb/bun-auth";
-import { createAuthClient } from "@kingsleyweb/bun-auth/client";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
+import { mountAuth } from "@bunnery/auth";
+import { createAuthClient } from "@bunnery/auth/client";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
 import { ORIGIN, PASSWORD } from "../shared/auth";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";

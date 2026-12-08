@@ -5,8 +5,8 @@
  * service by dependency injection.
  */
 import process from "node:process";
-import { defineProcessor } from "@kingsleyweb/bun-jobs";
-import { createProcessorContext } from "@kingsleyweb/bun-nest/jobs";
+import { defineProcessor } from "@bunnery/jobs";
+import { createProcessorContext } from "@bunnery/nest/jobs";
 import { Injectable, Module } from "@nestjs/common";
 import "reflect-metadata";
 

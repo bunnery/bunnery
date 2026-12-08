@@ -1,13 +1,13 @@
 /**
  * Compile-time checks for the root's type-only re-exports of bun-common's
  * request, response and upload types (#1016): each is bun-common's own type,
- * not a copy, so an app can type a controller from `@kingsleyweb/bun-nest`
+ * not a copy, so an app can type a controller from `@bunnery/nest`
  * alone. Checked by `bun run check` (`bun test` never reads a
  * `*.type-test.ts`). The runtime half, that the root exports no value under
  * these names, is `rootTypeReexports.test.ts`. Negative control: remove a
  * name from the root's `export type { … }` and this file fails with TS2305.
  */
-import type * as common from "@kingsleyweb/bun-common";
+import type * as common from "@bunnery/common";
 import type {
   BunRequest,
   BunResponse,

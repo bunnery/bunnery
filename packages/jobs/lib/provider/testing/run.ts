@@ -1,4 +1,4 @@
-import type { LogEvent } from "@kingsleyweb/bun-common";
+import type { LogEvent } from "@bunnery/common";
 import type { DriverConfig, QueueDemand } from "../../drivers/index";
 import type { Summoner, SummonRequest } from "../../summon/types";
 import type { ProviderCallContext } from "../context";
@@ -10,7 +10,7 @@ import type {
 import type { FakeInternals, FakePlatform } from "./fake";
 import type { ConformanceCheck } from "./report";
 import { Buffer } from "node:buffer";
-import { createTestLogger } from "@kingsleyweb/bun-common";
+import { createTestLogger } from "@bunnery/common";
 import { wireRequest } from "../../summon/controller";
 import { attemptId, dedupeKeyFor } from "../../summon/marker";
 import { providerCallContext } from "../context";

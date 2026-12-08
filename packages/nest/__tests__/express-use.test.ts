@@ -3,8 +3,8 @@ import type {
   NextFunction,
   RouterHandler,
   StandardSchemaV1,
-} from "@kingsleyweb/bun-common";
-import { BunRouter, validate } from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
+import { BunRouter, validate } from "@bunnery/common";
 import { RequestMethod } from "@nestjs/common";
 import { afterEach, describe, expect, it } from "bun:test";
 import { BunHttpAdapter } from "../lib/BunHttpAdapter";

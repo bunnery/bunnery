@@ -9,7 +9,7 @@ import {
 } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import process from "node:process";
-import { parseByteSize, sleep } from "@kingsleyweb/bun-common";
+import { parseByteSize, sleep } from "@bunnery/common";
 import { removeCgroupTree, rmdirQuietly } from "../../shared/cgroup";
 import { checkChildEnv } from "../../shared/childEnv";
 import { ConfigError } from "../../shared/errors";

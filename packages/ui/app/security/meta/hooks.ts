@@ -3,7 +3,7 @@
  * `/meta/permissions` for the scope on screen, on the kit's permission
  * core. An element the operator may not use is absent, not disabled.
  */
-import type { SecurityApiPermission } from "@kingsleyweb/bun-security/control/contract";
+import type { SecurityApiPermission } from "@bunnery/security/control/contract";
 import type { Routes } from "../api/routes.gen";
 import { createMetaHooks } from "../../kit/meta";
 

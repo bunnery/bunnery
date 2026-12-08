@@ -33,8 +33,8 @@ import type {
   CacheCompressor,
   CacheDriver,
   CompressOptions,
-} from "@kingsleyweb/bun-cache";
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
+} from "@bunnery/cache";
+import { createCache, memoryDriver } from "@bunnery/cache";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 

@@ -13,16 +13,12 @@
  * - The fake below answers as the providers' siteverify endpoints do, so the
  *   example shows what the engine checks, not the provider.
  */
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import type { BunRequest } from "@kingsleyweb/bun-common";
-import { createSecurity } from "@kingsleyweb/bun-security";
-import {
-  challenges,
-  hcaptcha,
-  turnstile,
-} from "@kingsleyweb/bun-security/challenge";
-import type { ChallengeProvider } from "@kingsleyweb/bun-security/challenge";
-import { installSecurity } from "@kingsleyweb/bun-security/http";
+import { BunHttpAdapter } from "@bunnery/common";
+import type { BunRequest } from "@bunnery/common";
+import { createSecurity } from "@bunnery/security";
+import { challenges, hcaptcha, turnstile } from "@bunnery/security/challenge";
+import type { ChallengeProvider } from "@bunnery/security/challenge";
+import { installSecurity } from "@bunnery/security/http";
 import { checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 

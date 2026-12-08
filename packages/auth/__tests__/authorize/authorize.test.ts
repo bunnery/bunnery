@@ -16,24 +16,24 @@
  * is refused; an operator `authenticate` did not make is refused even with an
  * admin's id; an organisation's grant stops at the scopes it is mapped to.
  */
-import type { BunRequest } from "@kingsleyweb/bun-common";
-import type { JobsApiAction, JobsApiAuthorize } from "@kingsleyweb/bun-jobs";
-import type { SecurityApiOptions } from "@kingsleyweb/bun-security/control";
-import type { SecurityApiPermission } from "@kingsleyweb/bun-security/control/contract";
-import type { DocsUiAuthorize } from "@kingsleyweb/bun-ui/docs";
-import type { JobsUiAuthorize } from "@kingsleyweb/bun-ui/jobs";
-import type { SecurityUiAuthorize } from "@kingsleyweb/bun-ui/security";
+import type { BunRequest } from "@bunnery/common";
+import type { JobsApiAction, JobsApiAuthorize } from "@bunnery/jobs";
+import type { SecurityApiOptions } from "@bunnery/security/control";
+import type { SecurityApiPermission } from "@bunnery/security/control/contract";
+import type { DocsUiAuthorize } from "@bunnery/ui/docs";
+import type { JobsUiAuthorize } from "@bunnery/ui/jobs";
+import type { SecurityUiAuthorize } from "@bunnery/ui/security";
 import type { AuthRule } from "../../lib/authorize";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
-import { BunHttpAdapter, BunRouter, noopLogger } from "@kingsleyweb/bun-common";
-import { ConfigError } from "@kingsleyweb/bun-common/lib/errors";
-import { BunJobs, createJobsApi, MemoryDriver } from "@kingsleyweb/bun-jobs";
-import { createSecurityApi } from "@kingsleyweb/bun-security/control";
-import { memoryStore } from "@kingsleyweb/bun-security/store";
-import { docsUi } from "@kingsleyweb/bun-ui/docs";
-import { jobsUi } from "@kingsleyweb/bun-ui/jobs";
-import { securityUi } from "@kingsleyweb/bun-ui/security";
+import { BunHttpAdapter, BunRouter, noopLogger } from "@bunnery/common";
+import { ConfigError } from "@bunnery/common/lib/errors";
+import { BunJobs, createJobsApi, MemoryDriver } from "@bunnery/jobs";
+import { createSecurityApi } from "@bunnery/security/control";
+import { memoryStore } from "@bunnery/security/store";
+import { docsUi } from "@bunnery/ui/docs";
+import { jobsUi } from "@bunnery/ui/jobs";
+import { securityUi } from "@bunnery/ui/security";
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { admin, organization } from "better-auth/plugins";

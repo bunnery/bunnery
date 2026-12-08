@@ -46,11 +46,11 @@ import type {
   RunRecord,
   WorkerEventPayloads,
   WorkerStateConflictError,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import type { ContextArgs, ContextReport } from "./handlers/runner-context";
 import type { WorkArgs, WorkResult } from "./handlers/runner-work";
 import process from "node:process";
-import { BunRouter, createTestLogger } from "@kingsleyweb/bun-common";
+import { BunRouter, createTestLogger } from "@bunnery/common";
 import {
   BunJobs,
   createDriver,
@@ -69,7 +69,7 @@ import {
   WORKER_CONFIG_KEYS,
   writeRunnerConfig,
   writeWorkerStop,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";

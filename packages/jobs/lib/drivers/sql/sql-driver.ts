@@ -3,7 +3,7 @@ import type {
   LoggerLike,
   LogLevel,
   SerializedError,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import type { SQL } from "bun";
 import type {
   ConnectionInput,
@@ -97,7 +97,7 @@ import type {
 } from "./dialect";
 import type { SchemaTableNames, TableDefinition } from "./schema";
 import type { CollationDrift, SqlColumnRow } from "./sync";
-import { jsonClone, resolveLogger, sleep } from "@kingsleyweb/bun-common";
+import { jsonClone, resolveLogger, sleep } from "@bunnery/common";
 import { SQL as BunSQL } from "bun";
 import {
   assertRewriteRequest,

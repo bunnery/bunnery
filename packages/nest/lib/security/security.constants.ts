@@ -1,20 +1,18 @@
 /**
- * Injection tokens and metadata keys of `@kingsleyweb/bun-nest/security`.
+ * Injection tokens and metadata keys of `@bunnery/nest/security`.
  *
  * Kept in their own module, importing nothing, so a provider or a test can
- * name a token without pulling in the module or `@kingsleyweb/bun-security`.
+ * name a token without pulling in the module or `@bunnery/security`.
  * The tokens are registered symbols (`Symbol.for`), so two copies of this
  * package loaded side by side still agree on them.
  */
 
 /** Provides the engine (`Security`). Inject it with `@InjectSecurity()`. */
-export const BUN_SECURITY: unique symbol = Symbol.for(
-  "@kingsleyweb/bun-nest/security",
-);
+export const BUN_SECURITY: unique symbol = Symbol.for("@bunnery/nest/security");
 
 /** Provides the options `SecurityModule` was configured with. */
 export const BUN_SECURITY_OPTIONS: unique symbol = Symbol.for(
-  "@kingsleyweb/bun-nest/security:options",
+  "@bunnery/nest/security:options",
 );
 
 /** Where `@SecurityProfile()` records a route's profile. */

@@ -27,7 +27,7 @@
  *   counter behind this process's cursor: a flush, a new server) is
  *   refilled from this process's table.
  */
-import type { Logger } from "@kingsleyweb/bun-common";
+import type { Logger } from "@bunnery/common";
 import { mergeBans } from "./bans";
 import type { Ban } from "./bans";
 import type { SharedStateStore } from "./shared";

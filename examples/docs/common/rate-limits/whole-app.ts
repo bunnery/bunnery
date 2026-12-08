@@ -1,4 +1,4 @@
-import { BunHttpAdapter, skipThrottle } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, skipThrottle } from "@bunnery/common";
 
 // 0: no time limit on a request. Then the options.
 const app = new BunHttpAdapter(0, {

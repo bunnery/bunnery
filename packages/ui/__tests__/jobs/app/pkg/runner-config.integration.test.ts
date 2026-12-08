@@ -3,19 +3,19 @@ import type {
   BunRunnerOptions,
   DriverConfig,
   JobsDriver,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import type { FetchLike } from "../../../../app/jobs/api/client";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BunRouter, noopLogger } from "@kingsleyweb/bun-common";
+import { BunRouter, noopLogger } from "@bunnery/common";
 import {
   BunJobs,
   createJobsApi,
   JOBS_API_ACTIONS,
   MemoryDriver,
   SqlDriver,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { expectAbsent, expectUndefined } from "../../../harness/assert";
 import { GATES } from "./fixtures/clear-actions/gated-runner";

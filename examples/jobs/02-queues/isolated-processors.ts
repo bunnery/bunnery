@@ -27,7 +27,7 @@
  * that change the stored job directly (`updateData`, `remove`, ...) are not
  * available there.
  */
-import type { LocalWorkerTarget } from "@kingsleyweb/bun-jobs";
+import type { LocalWorkerTarget } from "@bunnery/jobs";
 import type { Thumbnail, ThumbnailResult } from "./processors/thumbnail";
 import process from "node:process";
 import {
@@ -35,7 +35,7 @@ import {
   BunQueueWorker,
   ConfigError,
   createDriver,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { show, step, title, waitFor } from "../shared/console";
 

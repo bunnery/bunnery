@@ -1,6 +1,6 @@
 # `bun-cache` benchmarks
 
-`@kingsleyweb/bun-cache` against the caches people already use, on every
+`@bunnery/cache` against the caches people already use, on every
 backend this machine can reach, and the regression guard that keeps the
 results honest (plan [`docs/plans/bun-cache/`](../../../docs/plans/bun-cache/README.md)
 §14.3, §15). It also holds the Keyv compatibility harness PR-K1 runs

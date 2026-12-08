@@ -19,7 +19,7 @@ import {
   randomUUID,
   timingSafeEqual,
 } from "node:crypto";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import type { SecurityStoreDriver } from "../../store/types";
 
 /** The break-glass configuration. */

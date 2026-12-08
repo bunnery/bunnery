@@ -1,9 +1,9 @@
-# `@kingsleyweb/bun-ui/security` examples
+# `@bunnery/ui/security` examples
 
 Runnable examples for the security UI of
-[`@kingsleyweb/bun-ui`](../../../packages/ui/guides/security.md): the
+[`@bunnery/ui`](../../../packages/ui/guides/security.md): the
 management UI and analytics page for
-[`@kingsleyweb/bun-security`](../../../packages/security)'s control plane.
+[`@bunnery/security`](../../../packages/security)'s control plane.
 
 Each file is a script that checks what it shows with
 [`../jobs/shared/check.ts`](../jobs/shared/check.ts), so a wrong answer fails

@@ -1,4 +1,4 @@
-import type { StandardSchemaV1 } from "@kingsleyweb/bun-common";
+import type { StandardSchemaV1 } from "@bunnery/common";
 import type { JsonSchema, JsonSchemaType } from "./validate";
 import { ConfigError } from "../../shared/errors";
 import { compilePattern, registerEnumHints, validateJson } from "./validate";

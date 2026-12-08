@@ -7,8 +7,8 @@
  * `415 unsupported_encoding`; none is an `internal` problem or an error log.
  */
 import { describe, expect, it } from "bun:test";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import type { LogEvent } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
+import type { LogEvent } from "@bunnery/common";
 import { clientErrorProblem } from "../../lib/control/problems";
 import { testApi } from "./helpers";
 

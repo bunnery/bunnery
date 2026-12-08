@@ -7,7 +7,7 @@
  * One frozen object: bun-sql caches its dialects per error maker, so every
  * bun-cache driver shares one set.
  */
-import type { SqlErrorOptions } from "@kingsleyweb/bun-sql";
+import type { SqlErrorOptions } from "@bunnery/sql";
 
 /** bun-cache's `TypeError`, as bun-sql's error maker. */
 export const CACHE_SQL: SqlErrorOptions = Object.freeze({

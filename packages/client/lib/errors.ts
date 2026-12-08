@@ -4,10 +4,7 @@
  * surfaces as the platform's `AbortError` (the signal's reason), unchanged,
  * so `signal.reason` checks keep working.
  */
-import type {
-  ChannelErrorCode,
-  ValidationIssue,
-} from "@kingsleyweb/bun-contract";
+import type { ChannelErrorCode, ValidationIssue } from "@bunnery/contract";
 import type { GraphQLError } from "./graphql";
 import type { Jsonify } from "./jsonify";
 import type { ErrorStatus, ResponsesOf } from "./types";

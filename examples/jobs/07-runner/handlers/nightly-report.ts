@@ -10,7 +10,7 @@
  * backend in any execution mode: in-process it reuses the runner's driver; in
  * a child process or `Worker` it builds one from `ctx.driverConfig`.
  */
-import { defineHandler, jobsFromContext } from "@kingsleyweb/bun-jobs";
+import { defineHandler, jobsFromContext } from "@bunnery/jobs";
 
 /** Arguments a nightly report run accepts. */
 export interface NightlyReportArgs {

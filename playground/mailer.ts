@@ -1,5 +1,5 @@
-import type { BunJobsOptions, Job } from "@kingsleyweb/bun-jobs";
-import { BunJobs } from "@kingsleyweb/bun-jobs";
+import type { BunJobsOptions, Job } from "@bunnery/jobs";
+import { BunJobs } from "@bunnery/jobs";
 
 /**
  * A second service on the same backend, so the Workers page has something to

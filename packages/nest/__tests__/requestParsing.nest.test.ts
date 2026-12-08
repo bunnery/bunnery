@@ -11,7 +11,7 @@
  * `await`: it perturbs decorator metadata in other gateway test files.
  */
 import type { INestApplication, MiddlewareConsumer } from "@nestjs/common";
-import { requestParsing } from "@kingsleyweb/bun-common";
+import { requestParsing } from "@bunnery/common";
 import {
   Body,
   Controller,

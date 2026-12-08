@@ -2,10 +2,10 @@
  * A helper the `15-jobs` examples share (`run-all.ts` skips `helpers/`):
  * waiting for a job to end, and telling how it ended.
  */
-import type { BunQueueWorker, Job } from "@kingsleyweb/bun-jobs";
+import type { BunQueueWorker, Job } from "@bunnery/jobs";
 import type { INestApplicationContext } from "@nestjs/common";
-import type { WorkerRef } from "@kingsleyweb/bun-nest/jobs";
-import { getWorkerToken } from "@kingsleyweb/bun-nest/jobs";
+import type { WorkerRef } from "@bunnery/nest/jobs";
+import { getWorkerToken } from "@bunnery/nest/jobs";
 
 /** How a job ended, or one attempt of it failed, as the worker reported it. */
 export interface Outcome {

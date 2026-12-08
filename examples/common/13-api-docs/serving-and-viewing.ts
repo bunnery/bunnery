@@ -19,9 +19,9 @@
  * Every route docsRouter registers is `.describe({ hidden: true })`, so a
  * later `generateOpenApi` over the parent never documents the docs.
  */
-import { BunRouter } from "@kingsleyweb/bun-common";
-import type { OpenApiDocument } from "@kingsleyweb/bun-common/lib/docs";
-import { docsRouter, generateOpenApi } from "@kingsleyweb/bun-common/lib/docs";
+import { BunRouter } from "@bunnery/common";
+import type { OpenApiDocument } from "@bunnery/common/lib/docs";
+import { docsRouter, generateOpenApi } from "@bunnery/common/lib/docs";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 

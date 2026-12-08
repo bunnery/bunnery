@@ -2,9 +2,9 @@ import type {
   ColumnDefinition,
   IndexDefinition,
   TableDefinition,
-} from "@kingsleyweb/bun-sql/schema";
+} from "@bunnery/sql/schema";
 import type { SqlDialect } from "./dialect";
-import { createSchema as createSharedSchema } from "@kingsleyweb/bun-sql/schema";
+import { createSchema as createSharedSchema } from "@bunnery/sql/schema";
 import { ConfigError } from "../../shared/errors";
 import { JOBS_SQL } from "./seam";
 import {
@@ -17,20 +17,20 @@ export {
   renderColumn,
   renderIndex,
   renderIndexColumn,
-} from "@kingsleyweb/bun-sql/schema";
+} from "@bunnery/sql/schema";
 export type {
   CollatedIndexColumn,
   ColumnDefinition,
   IndexDefinition,
   TableDefinition,
-} from "@kingsleyweb/bun-sql/schema";
+} from "@bunnery/sql/schema";
 
 /**
  * The tables, and the indexes that make the hot paths cheap.
  *
  * The definitions are bun-jobs'; the types they are written in, and the
  * renderers that turn them into DDL, are bun-sql's
- * (`@kingsleyweb/bun-sql/schema`, PR-D0b), re-exported here.
+ * (`@bunnery/sql/schema`, PR-D0b), re-exported here.
  *
  * Eleven tables rather than one per concern: `jobs`, `locks`, `kv` (runner
  * state, queue metadata and repeat definitions), `events`, `logs` (each

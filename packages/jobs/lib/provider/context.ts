@@ -50,7 +50,7 @@ export interface ProviderSetupContext {
  * `./lib/*` exports pattern). Nothing but the kit sets it.
  */
 export const PROVIDER_FETCH_PROBE: unique symbol = Symbol.for(
-  "@kingsleyweb/bun-jobs:provider-fetch-probe",
+  "@bunnery/jobs:provider-fetch-probe",
 );
 
 /**

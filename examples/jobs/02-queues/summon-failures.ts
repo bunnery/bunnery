@@ -57,9 +57,9 @@ import type {
   SummonFailure,
   SummonRequest,
   SummonStatus,
-} from "@kingsleyweb/bun-jobs";
-import { createTestLogger } from "@kingsleyweb/bun-common";
-import { BunJobs, defineSummoner } from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
+import { createTestLogger } from "@bunnery/common";
+import { BunJobs, defineSummoner } from "@bunnery/jobs";
 import { crossProcessDriver, exampleNamespace } from "../shared/backend";
 import { withinOneHour } from "../shared/budget-window";
 import { check, checkEqual, summary } from "../shared/check";

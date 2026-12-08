@@ -14,8 +14,8 @@
  */
 import { join } from "node:path";
 import { describe, expect, it } from "bun:test";
-import { BunRouter } from "@kingsleyweb/bun-common";
-import { generateOpenApi } from "@kingsleyweb/bun-common/lib/docs";
+import { BunRouter } from "@bunnery/common";
+import { generateOpenApi } from "@bunnery/common/lib/docs";
 import {
   documentsHash,
   generateRoutes,

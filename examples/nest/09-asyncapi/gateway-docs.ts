@@ -45,13 +45,13 @@ if (!INSTALLED) {
 }
 
 const { BunHttpAdapter, Emits, ValidateMessage, gatewayAsyncApi } =
-  await import("@kingsleyweb/bun-nest");
+  await import("@bunnery/nest");
 const { Module } = await import("@nestjs/common");
 const { NestFactory } = await import("@nestjs/core");
 const { MessageBody, SubscribeMessage, WebSocketGateway } =
   await import("@nestjs/websockets");
 const { z } = await import("zod");
-const { docsRouter } = await import("@kingsleyweb/bun-common/lib/docs");
+const { docsRouter } = await import("@bunnery/common/lib/docs");
 
 const Say = z.object({ text: z.string().min(1) });
 const Said = z.object({ by: z.string(), text: z.string() });

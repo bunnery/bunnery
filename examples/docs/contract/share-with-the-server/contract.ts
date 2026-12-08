@@ -1,4 +1,4 @@
-import { defineTransport } from "@kingsleyweb/bun-contract";
+import { defineTransport } from "@bunnery/contract";
 import { z } from "zod";
 
 // A request carries a body; an answer carries a body back.

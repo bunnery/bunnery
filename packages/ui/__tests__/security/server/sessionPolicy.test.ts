@@ -9,7 +9,7 @@
  */
 import type { SessionDraft } from "../../../app/security/screens/sessions/sessionForm";
 import { afterAll, describe, expect, it } from "bun:test";
-import { parseDuration as serverParse } from "@kingsleyweb/bun-common";
+import { parseDuration as serverParse } from "@bunnery/common";
 import {
   checkDraft,
   policyOf,

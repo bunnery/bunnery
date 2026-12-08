@@ -7,9 +7,9 @@
  * what a check does — which must be nothing, or a summoned worker's config
  * could summon more workers.
  */
-import type { DriverConfig } from "@kingsleyweb/bun-jobs";
+import type { DriverConfig } from "@bunnery/jobs";
 import process from "node:process";
-import { createDriver, SummonController } from "@kingsleyweb/bun-jobs";
+import { createDriver, SummonController } from "@bunnery/jobs";
 
 const driver = createDriver(
   JSON.parse(process.env.SUMMONED_DRIVER!) as DriverConfig,

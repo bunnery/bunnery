@@ -24,16 +24,16 @@
  */
 import { Buffer } from "node:buffer";
 import { createHmac, generateKeyPairSync } from "node:crypto";
-import { mountAuth } from "@kingsleyweb/bun-auth";
+import { mountAuth } from "@bunnery/auth";
 import {
   authOperator,
   sessionFactors,
   sessionStepUp,
   stepUpHandler,
-} from "@kingsleyweb/bun-auth/security";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
-import { createSecurityApi } from "@kingsleyweb/bun-security/control";
-import { memoryStore } from "@kingsleyweb/bun-security/store";
+} from "@bunnery/auth/security";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
+import { createSecurityApi } from "@bunnery/security/control";
+import { memoryStore } from "@bunnery/security/store";
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { twoFactor } from "better-auth/plugins";

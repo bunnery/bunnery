@@ -4,8 +4,8 @@ import type {
   BunRouter,
   LoggerLike,
   RouterHandler,
-} from "@kingsleyweb/bun-common";
-import type { SecurityApi } from "@kingsleyweb/bun-security/control";
+} from "@bunnery/common";
+import type { SecurityApi } from "@bunnery/security/control";
 import type { UiShell } from "../kit/browser/mount";
 import type { UiLayoutOptions, UiThemeInput } from "../kit/browser/shared";
 import type { UnauthorizedOptions } from "../kit/browser/unauthorized";

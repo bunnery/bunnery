@@ -6,12 +6,8 @@
  * bytes.
  */
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
-import type { RouterErrorMiddlewareHandler } from "@kingsleyweb/bun-common";
-import {
-  BunHttpAdapter,
-  BunRouter,
-  compression,
-} from "@kingsleyweb/bun-common";
+import type { RouterErrorMiddlewareHandler } from "@bunnery/common";
+import { BunHttpAdapter, BunRouter, compression } from "@bunnery/common";
 import type { Cache } from "../../lib/index";
 import { createCache, memoryDriver } from "../../lib/index";
 import type { CacheResponseOptions } from "../../lib/http/index";

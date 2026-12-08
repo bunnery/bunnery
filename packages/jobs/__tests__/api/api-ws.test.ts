@@ -1,4 +1,4 @@
-import type { WebSocketClient } from "@kingsleyweb/bun-common";
+import type { WebSocketClient } from "@bunnery/common";
 import type {
   JobsApiAuthorize,
   JobsApiConfig,
@@ -22,7 +22,7 @@ import {
   BunWebSocket,
   createTestLogger,
   noopLogger,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { testServer } from "../../../common/__tests__/helpers";
 import { resolveConfig } from "../../lib/api/config";

@@ -376,7 +376,7 @@ export interface RunSummonedProbe {
 
 /** The property a {@link RunSummonedProbe} is set under on the options. */
 export const RUN_SUMMONED_PROBE: unique symbol = Symbol.for(
-  "@kingsleyweb/bun-jobs:run-summoned-probe",
+  "@bunnery/jobs:run-summoned-probe",
 );
 
 /**

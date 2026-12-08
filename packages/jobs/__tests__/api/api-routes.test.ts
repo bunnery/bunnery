@@ -8,7 +8,7 @@ import {
   BunRouter,
   createTestLogger,
   ResponseValidationError,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { afterAll, describe, expect, it } from "bun:test";
 import { resolveConfig } from "../../lib/api/config";
 import {

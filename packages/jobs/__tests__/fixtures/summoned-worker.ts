@@ -1,7 +1,7 @@
 import type { DriverConfig } from "../../lib/index";
 import { join } from "node:path";
 import process from "node:process";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { BunJobs, runSummoned, summonedFromArgs } from "../../lib/index";
 
 /**

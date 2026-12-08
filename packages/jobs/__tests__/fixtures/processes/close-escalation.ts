@@ -5,11 +5,7 @@ import type {
 } from "../../../lib/index";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import {
-  createDeferred,
-  createTestLogger,
-  noopLogger,
-} from "@kingsleyweb/bun-common";
+import { createDeferred, createTestLogger, noopLogger } from "@bunnery/common";
 import { BunQueue, BunQueueWorker, createDriver } from "../../../lib/index";
 import { FileTargetExecutor } from "../../../lib/queue/workerTarget";
 

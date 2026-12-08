@@ -47,7 +47,7 @@ import { NestFactory, Reflector } from "@nestjs/core";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { from, Observable, of } from "rxjs";
 import { z } from "zod";
-import { opaque, sse, variants } from "@kingsleyweb/bun-common";
+import { opaque, sse, variants } from "@bunnery/common";
 import {
   BunHttpAdapter,
   reply,

@@ -10,12 +10,8 @@ import type {
   BunRequest,
   BunResponse,
   RouterErrorMiddlewareHandler,
-} from "@kingsleyweb/bun-common";
-import {
-  BunHttpAdapter,
-  BunRouter,
-  createDeferred,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
+import { BunHttpAdapter, BunRouter, createDeferred } from "@bunnery/common";
 import type { Cache, CacheEventMap } from "../../lib/index";
 import type { CacheResponseOptions } from "../../lib/http/index";
 import { cacheResponse } from "../../lib/http/index";

@@ -14,7 +14,7 @@ This builds on [Add a jobs dashboard to your Bun app](/ui/quick-start/). The sig
 mkdir private-dashboard
 cd private-dashboard
 bun init -y
-bun add @kingsleyweb/bun-common @kingsleyweb/bun-jobs @kingsleyweb/bun-ui
+bun add @bunnery/common @bunnery/jobs @bunnery/ui
 ```
 
 ## 2. Guard the data and the page
@@ -22,10 +22,10 @@ bun add @kingsleyweb/bun-common @kingsleyweb/bun-jobs @kingsleyweb/bun-ui
 Create `server.ts`:
 
 ```ts title="server.ts" from="examples/docs/ui/how-to/send-visitors-to-sign-in/server.ts"
-import type { BunRequest } from "@kingsleyweb/bun-common";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import { BunJobs, createJobsApi } from "@kingsleyweb/bun-jobs";
-import { jobsUi } from "@kingsleyweb/bun-ui/jobs";
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
 
 const jobs = new BunJobs({ namespace: "my-app", publishEvents: true });
 

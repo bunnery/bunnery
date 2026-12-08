@@ -12,7 +12,7 @@ import type {
   BunQueueWorker,
   Job,
   ProcessorContext,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import type {
   ArgumentsHost,
   CallHandler,
@@ -27,11 +27,11 @@ import type {
 import type { Observable } from "rxjs";
 import type { JobProgressFn } from "../lib/jobs/index";
 import { createRequire } from "node:module";
-import { ConfigError, createDeferred } from "@kingsleyweb/bun-common";
+import { ConfigError, createDeferred } from "@bunnery/common";
 import {
   BunQueue as BunQueueClass,
   UnrecoverableJobError,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import * as nestCommon from "@nestjs/common";
 import {
   BadRequestException,
@@ -74,7 +74,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { IsString } from "class-validator";
 import * as v from "valibot";
 import { z } from "zod";
-import { memoryDriver } from "@kingsleyweb/bun-cache";
+import { memoryDriver } from "@bunnery/cache";
 import { BunHttpAdapter } from "../lib/BunHttpAdapter";
 import {
   BunCacheInterceptor,
@@ -1245,7 +1245,7 @@ describe("the pipeline beside the rest", () => {
       logger: false,
     });
     cleanups.push(() => app.close());
-    const { BunJobs } = await import("@kingsleyweb/bun-jobs");
+    const { BunJobs } = await import("@bunnery/jobs");
     const jobs = app.get(BunJobs, { strict: false }) as InstanceType<
       typeof BunJobs
     >;

@@ -1,6 +1,6 @@
 /**
  * Testing jobs without a worker process, asserted: `BunJobsTestingModule`,
- * `runJob` and `drainJobs` from `@kingsleyweb/bun-nest/jobs/testing`, with
+ * `runJob` and `drainJobs` from `@bunnery/nest/jobs/testing`, with
  * Nest's own overrides, and beside `adapter.fetch()` for the HTTP side.
  *
  * ```bash
@@ -31,9 +31,9 @@
  * Decorators on parameters need the working directory's `tsconfig.json`
  * (oven-sh/bun#28605): run this from `examples/nest`.
  */
-import type { BunQueue, Job } from "@kingsleyweb/bun-jobs";
+import type { BunQueue, Job } from "@bunnery/jobs";
 import type { CanActivate, ExecutionContext } from "@nestjs/common";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter } from "@bunnery/nest";
 import {
   BunJobsExecutionContext,
   BunJobsModule,
@@ -42,12 +42,12 @@ import {
   JobData,
   Process,
   Processor,
-} from "@kingsleyweb/bun-nest/jobs";
+} from "@bunnery/nest/jobs";
 import {
   BunJobsTestingModule,
   drainJobs,
   runJob,
-} from "@kingsleyweb/bun-nest/jobs/testing";
+} from "@bunnery/nest/jobs/testing";
 import {
   Controller,
   Injectable,

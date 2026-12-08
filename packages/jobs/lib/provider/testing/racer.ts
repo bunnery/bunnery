@@ -1,7 +1,7 @@
 import type { DriverConfig } from "../../drivers/index";
 import type { SummonCapabilities } from "../define";
 import process from "node:process";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { createDriver } from "../../drivers/index";
 import { SummonController } from "../../summon/controller";
 import { defineSummoner } from "../../summon/define";

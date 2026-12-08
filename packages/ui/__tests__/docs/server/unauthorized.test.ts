@@ -6,7 +6,7 @@
  * `jobsUi()`.
  */
 import type { DocsUiUnauthorizedOptions } from "../../../lib/docs/types";
-import { BunRouter, ConfigError } from "@kingsleyweb/bun-common";
+import { BunRouter, ConfigError } from "@bunnery/common";
 import { describe, expect, it } from "bun:test";
 import {
   isUiUnauthorized,

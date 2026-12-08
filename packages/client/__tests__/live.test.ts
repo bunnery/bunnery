@@ -15,20 +15,16 @@
  * the descriptor agreeing with bun-common's `liveContract`.
  */
 import type { Server, ServerWebSocket } from "bun";
-import type { BunRequest, BunResponse } from "@kingsleyweb/bun-common";
+import type { BunRequest, BunResponse } from "@bunnery/common";
 import type { RouteManifest } from "../lib/index";
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
-import {
-  BunHttpAdapter,
-  BunRouter,
-  createTestLogger,
-} from "@kingsleyweb/bun-common";
+import { createCache, memoryDriver } from "@bunnery/cache";
+import { BunHttpAdapter, BunRouter, createTestLogger } from "@bunnery/common";
 import {
   liveContract,
   liveInvalidation,
   publishTags,
-} from "@kingsleyweb/bun-common/live";
-import { restartLiveEpoch } from "@kingsleyweb/bun-common/lib/live/server";
+} from "@bunnery/common/live";
+import { restartLiveEpoch } from "@bunnery/common/lib/live/server";
 import { QueryClient } from "@tanstack/query-core";
 import { afterEach, describe, expect, it } from "bun:test";
 import { createClient } from "../lib/index";

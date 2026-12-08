@@ -6,7 +6,7 @@
  * `@ts-expect-error` is a negative control: it fails the check if the error
  * it expects goes away.
  */
-import type { Client, RouteEntry } from "@kingsleyweb/bun-client";
+import type { Client, RouteEntry } from "@bunnery/client";
 import type { AuthClientOptions, AuthRoutes } from "../../lib/client";
 import { createAuthClient } from "../../lib/client";
 import type { Routes, User } from "./routes.gen";

@@ -33,11 +33,8 @@
  *     runs from `Bun.serve`'s `error` callback, so this example listens on a
  *     real socket.
  */
-import type {
-  JsonValue,
-  RouterErrorMiddlewareHandler,
-} from "@kingsleyweb/bun-common";
-import type { BunRequest, BunResponse } from "@kingsleyweb/bun-nest";
+import type { JsonValue, RouterErrorMiddlewareHandler } from "@bunnery/common";
+import type { BunRequest, BunResponse } from "@bunnery/nest";
 import type {
   ArgumentMetadata,
   ArgumentsHost,
@@ -49,8 +46,8 @@ import type {
   PipeTransform,
 } from "@nestjs/common";
 import type { Observable } from "rxjs";
-import { toStandardSchema } from "@kingsleyweb/bun-common";
-import { BunHttpAdapter, StandardSchemaPipe } from "@kingsleyweb/bun-nest";
+import { toStandardSchema } from "@bunnery/common";
+import { BunHttpAdapter, StandardSchemaPipe } from "@bunnery/nest";
 import {
   Body,
   Catch,

@@ -8,8 +8,8 @@
  * the docs generator (`lib/docs/`) and anything else checking a caller's
  * configuration.
  *
- * `ConfigError` moved to `@kingsleyweb/bun-contract` (kingsloob1/bun-node#966),
+ * `ConfigError` moved to `@bunnery/contract` (kingsloob1/bun-node#966),
  * so a browser entry can throw it without bun-common; this is the same class,
  * re-exported, not a copy.
  */
-export { ConfigError } from "@kingsleyweb/bun-contract/lib/errors";
+export { ConfigError } from "@bunnery/contract/lib/errors";

@@ -1,5 +1,5 @@
 import process from "node:process";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import type { DriverConfig } from "../../../lib/index";
 import { BunJobs, BunQueue } from "../../../lib/index";
 

@@ -17,14 +17,14 @@
  * - The adapter's socket-free `fetch()` runs the production pipeline with no
  *   port; `remoteAddress` names the peer.
  */
-import { BunHttpAdapter, ConfigError } from "@kingsleyweb/bun-common";
-import type { BunRequest } from "@kingsleyweb/bun-common";
-import { createSecurity } from "@kingsleyweb/bun-security";
+import { BunHttpAdapter, ConfigError } from "@bunnery/common";
+import type { BunRequest } from "@bunnery/common";
+import { createSecurity } from "@bunnery/security";
 import {
   installSecurity,
   requestSecurity,
   securityProfile,
-} from "@kingsleyweb/bun-security/http";
+} from "@bunnery/security/http";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 

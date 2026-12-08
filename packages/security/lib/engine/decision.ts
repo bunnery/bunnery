@@ -3,7 +3,7 @@
  * to it, and the subject it was keyed on; and, from `explain()`, the steps
  * that produced it.
  */
-import type { ProxyChainEntry } from "@kingsleyweb/bun-common";
+import type { ProxyChainEntry } from "@bunnery/common";
 import type { SecurityAction } from "../policy/types";
 
 /** The defence layers, in request order. */

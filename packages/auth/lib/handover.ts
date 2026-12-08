@@ -4,7 +4,7 @@
  * better-auth answered as a bare `500` reported to the host's logger.
  * Shared by `mountAuth`/`authHandler` and `./serve`'s `withAuth`.
  */
-import type { Logger } from "@kingsleyweb/bun-common";
+import type { Logger } from "@bunnery/common";
 
 /**
  * `request` with `header` set to `address`, after removing any copy the

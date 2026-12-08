@@ -16,7 +16,7 @@ native **`HTMLRewriter`**.
 
 This directory is a separate, unpublished package with its own `package.json`,
 lockfile and `node_modules`, so the comparators never reach
-`@kingsleyweb/bun-common`'s dependency tree.
+`@bunnery/common`'s dependency tree.
 
 ## Setup
 

@@ -1,8 +1,8 @@
 /**
- * `@kingsleyweb/bun-common/live`:
+ * `@bunnery/common/live`:
  * live invalidation over one typed channel. {@link liveContract} is the
  * browser-safe half (also reachable alone, for a browser bundle, as
- * `@kingsleyweb/bun-common/lib/live/contract`); {@link liveInvalidation},
+ * `@bunnery/common/lib/live/contract`); {@link liveInvalidation},
  * {@link publishTags} and {@link connectLiveBus} (the fan-out across
  * processes) are the server's. Not part of the package root, so an app that
  * does not use it loads none of it.

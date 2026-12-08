@@ -850,7 +850,7 @@ export interface DemandReadProbe {
 
 /** The property a {@link DemandReadProbe} is set under on a driver instance. */
 export const DEMAND_READ_PROBE: unique symbol = Symbol.for(
-  "@kingsleyweb/bun-jobs:demand-read-probe",
+  "@bunnery/jobs:demand-read-probe",
 );
 
 /**

@@ -9,8 +9,8 @@
  * Negative control: the same paths on a plain sub-router mounted the same way
  * are listed, so the check sees a mounted route when one is not hidden.
  */
-import { BunHttpAdapter, BunRouter } from "@kingsleyweb/bun-common";
-import { generateOpenApi } from "@kingsleyweb/bun-common/lib/docs";
+import { BunHttpAdapter, BunRouter } from "@bunnery/common";
+import { generateOpenApi } from "@bunnery/common/lib/docs";
 import { describe, expect, it } from "bun:test";
 import { docsUi } from "../../../lib/docs";
 import { jobsUi } from "../../../lib/jobs";

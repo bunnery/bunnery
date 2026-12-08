@@ -1,6 +1,6 @@
-import { openSqlClient } from "@kingsleyweb/bun-sql/connection";
-import { detectAdapter, dialectFor } from "@kingsleyweb/bun-sql/dialect";
-import { createSchema } from "@kingsleyweb/bun-sql/schema";
+import { openSqlClient } from "@bunnery/sql/connection";
+import { detectAdapter, dialectFor } from "@bunnery/sql/dialect";
+import { createSchema } from "@bunnery/sql/schema";
 import { notesSchema } from "./schema";
 
 const url = "./notes.sqlite";

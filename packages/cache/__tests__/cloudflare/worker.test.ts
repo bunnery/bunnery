@@ -1,5 +1,5 @@
 /**
- * The bun-cache Worker (`@kingsleyweb/bun-cache/cloudflare-worker`, the
+ * The bun-cache Worker (`@bunnery/cache/cloudflare-worker`, the
  * Cloudflare drivers' production transport) in workerd, through the client:
  * its auth, which bindings it answers for, its routes, and D1 — the smoke
  * test PR-C11's driver builds on (the spike's findings: string parameters,

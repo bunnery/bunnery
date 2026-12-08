@@ -17,7 +17,7 @@ import type {
   QueueEventName,
   QueueEventPayloads,
 } from "../shared/events";
-import type { Policy } from "@kingsleyweb/bun-common";
+import type { Policy } from "@bunnery/common";
 import type { DateParser } from "../shared/humanTime";
 import type { Logger } from "../shared/logger";
 import type { JobEvent, JobHooks } from "./Job";
@@ -73,7 +73,7 @@ import type {
   UpdateDataOf,
 } from "./types";
 import type { DebouncePointer, ThrottlePointer } from "./windows";
-import { deserializeError, sleep } from "@kingsleyweb/bun-common";
+import { deserializeError, sleep } from "@bunnery/common";
 import {
   JOB_DEFAULT_KEYS,
   JOB_DEFAULTS_APPLY_STATES,

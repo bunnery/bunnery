@@ -5,8 +5,8 @@
  * `advanced.ipAddress.ipAddressHeaders`: in the session's `ipAddress` and in
  * its rate limiter.
  */
-import type { BunRequest, BunResponse } from "@kingsleyweb/bun-common";
-import { BunHttpAdapter, createTestLogger } from "@kingsleyweb/bun-common";
+import type { BunRequest, BunResponse } from "@bunnery/common";
+import { BunHttpAdapter, createTestLogger } from "@bunnery/common";
 import type { BetterAuthAdvancedOptions } from "better-auth";
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { DEFAULT_CLIENT_IP_HEADER, mountAuth } from "../lib";

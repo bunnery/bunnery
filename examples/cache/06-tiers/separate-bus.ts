@@ -30,13 +30,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { RedisClient, SQL } from "bun";
-import type { Cache, CacheBus } from "@kingsleyweb/bun-cache";
-import {
-  createCache,
-  pgBus,
-  redisBus,
-  sqliteDriver,
-} from "@kingsleyweb/bun-cache";
+import type { Cache, CacheBus } from "@bunnery/cache";
+import { createCache, pgBus, redisBus, sqliteDriver } from "@bunnery/cache";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";
 

@@ -1,4 +1,4 @@
-import { parseDuration } from "@kingsleyweb/bun-common";
+import { parseDuration } from "@bunnery/common";
 import { ConfigError } from "./errors";
 
 /**

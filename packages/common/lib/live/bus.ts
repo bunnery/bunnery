@@ -4,8 +4,8 @@
  * process reaches the live subscribers of every process on the bus.
  *
  * ```ts
- * import { redisBus } from "@kingsleyweb/bun-cache";
- * import { cacheLiveBus } from "@kingsleyweb/bun-cache/live";
+ * import { redisBus } from "@bunnery/cache";
+ * import { cacheLiveBus } from "@bunnery/cache/live";
  *
  * app.use(liveInvalidation(app, { authorize, bus: cacheLiveBus(redisBus(url)) }));
  * // or, in a process that only publishes (a worker), or to close it later:
@@ -77,7 +77,7 @@ export interface LiveBusMessage {
 /**
  * A bus between processes, as live invalidation uses it: anything with
  * `publish` and `subscribe`, at most once per message. bun-cache's
- * `cacheLiveBus(bus)` (`@kingsleyweb/bun-cache/live`) adapts its Redis and
+ * `cacheLiveBus(bus)` (`@bunnery/cache/live`) adapts its Redis and
  * Postgres buses.
  */
 export interface LiveBus {

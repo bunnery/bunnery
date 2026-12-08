@@ -1,5 +1,5 @@
 import type { DriverConfig } from "../../../lib/index";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import {
   createDriver,
   defineProcessor,

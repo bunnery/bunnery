@@ -45,7 +45,7 @@ import type {
   JsonValue,
   RenderCallback,
   WebSocketClientData,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -59,7 +59,7 @@ import {
   etag,
   noopLogger,
   normalizeEtagOption,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { step, title } from "../shared/console";
 

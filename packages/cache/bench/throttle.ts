@@ -38,8 +38,8 @@
  */
 import { join } from "node:path";
 import process from "node:process";
-import { BunRouter } from "@kingsleyweb/bun-common";
-import type { ThrottleOptions } from "@kingsleyweb/bun-common";
+import { BunRouter } from "@bunnery/common";
+import type { ThrottleOptions } from "@bunnery/common";
 import { createCache, redisDriver } from "../lib/index";
 import { cacheThrottleStore } from "../lib/throttle/index";
 import { deleteRedisPrefix } from "./lib/cleanup";

@@ -17,7 +17,7 @@
  * `trigger()`.
  */
 import type { CleanupArgs, CleanupResult } from "./handlers/cleanup";
-import { BunRunner } from "@kingsleyweb/bun-jobs";
+import { BunRunner } from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { show, step, title, waitFor } from "../shared/console";
 

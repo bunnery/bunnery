@@ -7,7 +7,7 @@
  * bun 14-shared-store/sqlite.ts
  * ```
  *
- * - `cacheStore(cache)` from `@kingsleyweb/bun-security/stores` puts the
+ * - `cacheStore(cache)` from `@bunnery/security/stores` puts the
  *   engine's shared state in any bun-cache backend: Redis, Postgres, MySQL,
  *   MariaDB, MongoDB or a SQLite file (several processes on one host).
  * - A store needs a `secret`, the same in every process sharing it.
@@ -19,7 +19,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sqliteDriver } from "@kingsleyweb/bun-cache";
+import { sqliteDriver } from "@bunnery/cache";
 import { summary } from "../shared/check";
 import { title } from "../shared/console";
 import { walkTheFleet } from "./helpers/fleet";

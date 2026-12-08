@@ -35,8 +35,8 @@ import type {
   ChannelErrorFrame,
   ChannelMessage,
   WebSocketClient,
-} from "@kingsleyweb/bun-common";
-import { BunHttpAdapter, defineChannel } from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
+import { BunHttpAdapter, defineChannel } from "@bunnery/common";
 import { z } from "zod";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";

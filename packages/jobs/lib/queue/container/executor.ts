@@ -8,7 +8,7 @@ import type { ChildToParent, ParentToChild } from "../../runner/protocol";
 import type { ContainerOwner, ResolvedContainerTarget } from "./target";
 import { Buffer } from "node:buffer";
 import { randomBytes } from "node:crypto";
-import { createDeferred, serializeError } from "@kingsleyweb/bun-common";
+import { createDeferred, serializeError } from "@bunnery/common";
 import {
   FRAME_BYTES,
   FrameDecoder,

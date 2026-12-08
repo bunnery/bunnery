@@ -20,7 +20,7 @@
  *   listening, `adapter.fetch()` uses the live server's origin.
  */
 import net from "node:net";
-import { BunHttpAdapter, BunRouter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, BunRouter } from "@bunnery/common";
 import { checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 

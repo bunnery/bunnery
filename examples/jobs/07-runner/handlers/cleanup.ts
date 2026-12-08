@@ -8,7 +8,7 @@
  * The same file runs unchanged in any execution mode: in a child process, in a
  * `Worker`, or in the runner's own process.
  */
-import { defineHandler } from "@kingsleyweb/bun-jobs";
+import { defineHandler } from "@bunnery/jobs";
 
 /** Arguments a cleanup run accepts. */
 export interface CleanupArgs {

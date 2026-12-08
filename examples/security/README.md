@@ -1,7 +1,7 @@
-# `@kingsleyweb/bun-security` examples
+# `@bunnery/security` examples
 
 Runnable examples for
-[`@kingsleyweb/bun-security`](../../packages/security): the
+[`@bunnery/security`](../../packages/security): the
 request-defence engine on a plain `Bun.serve`, on bun-common's
 `BunHttpAdapter` and in a NestJS application, from lists, bans and limits to
 sign-in protection, challenges, verified crawlers, API keys, shared state,

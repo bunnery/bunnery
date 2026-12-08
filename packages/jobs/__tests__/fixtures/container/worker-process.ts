@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import process from "node:process";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { BunQueue, BunQueueWorker, MemoryDriver } from "../../../lib/index";
 
 /**

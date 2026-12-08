@@ -1,4 +1,4 @@
-import type { BunJobs, Job } from "@kingsleyweb/bun-jobs";
+import type { BunJobs, Job } from "@bunnery/jobs";
 import { startScheduling } from "./scheduling";
 import { startTargets } from "./targets";
 

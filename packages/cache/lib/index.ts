@@ -1,12 +1,12 @@
 /**
- * `@kingsleyweb/bun-cache`: caching over pluggable drivers. The core, the memory, file, SQLite, Postgres,
+ * `@bunnery/cache`: caching over pluggable drivers. The core, the memory, file, SQLite, Postgres,
  * MySQL, MariaDB, Redis, MongoDB, S3, Azure Blob Storage, Cloudflare KV and
  * Cloudflare D1 drivers, the `redundant()` combinator, the multi-tier L1 with its buses (`redisBus`, `pgBus`), the
- * conformance kit (`@kingsleyweb/bun-cache/testing`) and the Cloudflare
- * drivers' Worker (`@kingsleyweb/bun-cache/cloudflare-worker`) have landed.
+ * conformance kit (`@bunnery/cache/testing`) and the Cloudflare
+ * drivers' Worker (`@bunnery/cache/cloudflare-worker`) have landed.
  *
  * ```ts
- * import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
+ * import { createCache, memoryDriver } from "@bunnery/cache";
  *
  * const cache = createCache({ driver: memoryDriver(), ttl: 60_000 });
  * await cache.set("user:42", user, { tags: ["users"] });

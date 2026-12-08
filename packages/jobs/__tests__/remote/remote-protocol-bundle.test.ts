@@ -12,9 +12,9 @@ import { describe, expect, it } from "bun:test";
  * never reaches them; this test bundles them directly, for the browser, and
  * runs the bundle with WebCrypto alone.
  *
- * `sse.ts` re-exports bun-common's browser-safe `@kingsleyweb/bun-common/sse`
+ * `sse.ts` re-exports bun-common's browser-safe `@bunnery/common/sse`
  * (PR-sse5), and `mac.ts`, `signing.ts` and `constants.ts` its browser-safe
- * envelope (`@kingsleyweb/bun-common/envelope`, PR-P4): the bare specifiers
+ * envelope (`@bunnery/common/envelope`, PR-P4): the bare specifiers
  * a protocol file may reach. Inside those graphs Bun resolves as usual, but
  * nothing may reach `node:*` or `bun`.
  */
@@ -36,22 +36,19 @@ const ALLOWED = new Set(
 );
 
 /** The one package a protocol file may import: bun-common's browser-safe SSE entry. */
-const SSE_ENTRY = "@kingsleyweb/bun-common/sse";
+const SSE_ENTRY = "@bunnery/common/sse";
 
 /** bun-common's browser-safe envelope entries, which the MAC and signing modules re-export (PR-P4). */
 const ENVELOPE_ENTRIES = [
-  "@kingsleyweb/bun-common/envelope",
-  "@kingsleyweb/bun-common/lib/envelope/mac",
+  "@bunnery/common/envelope",
+  "@bunnery/common/lib/envelope/mac",
 ];
 
 /** bun-common's package directory, and bun-contract's, which its contract modules re-export. */
 const COMMON = join(dirname(Bun.resolveSync(SSE_ENTRY, LIB)), "../../");
 const PACKAGES = [
   COMMON,
-  join(
-    dirname(Bun.resolveSync("@kingsleyweb/bun-contract/package.json", COMMON)),
-    "/",
-  ),
+  join(dirname(Bun.resolveSync("@bunnery/contract/package.json", COMMON)), "/"),
 ];
 
 /**
@@ -177,14 +174,11 @@ describe("lib/remote/protocol is browser-safe", () => {
       // bun-common's root reaches node:* (its router, its file helpers): let
       // through as if it were the SSE entry, the plugin must still refuse it.
       const entry = join(dir, "entry.ts");
-      await Bun.write(
-        entry,
-        `export { BunRouter } from "@kingsleyweb/bun-common";\n`,
-      );
+      await Bun.write(entry, `export { BunRouter } from "@bunnery/common";\n`);
       const failed = await Bun.build({
         entrypoints: [entry],
         target: "browser",
-        plugins: [confineTo("@kingsleyweb/bun-common")],
+        plugins: [confineTo("@bunnery/common")],
         throw: false,
       });
       expect(failed.success).toBe(false);

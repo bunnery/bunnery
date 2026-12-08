@@ -12,16 +12,16 @@
  *   gone out; only `to`'s frames are taken; glare is reported; `close()`
  *   stops everything.
  */
-import type { BunHttpAdapter as Adapter } from "@kingsleyweb/bun-common";
+import type { BunHttpAdapter as Adapter } from "@bunnery/common";
 import type {
   IceCandidateInit,
   PeerConnectionLike,
   SessionDescriptionInit,
 } from "../lib/webrtc";
 import { afterAll, afterEach, describe, expect, it } from "bun:test";
-import { BunHttpAdapter, createTestLogger } from "@kingsleyweb/bun-common";
-import { signallingContract } from "@kingsleyweb/bun-common/lib/webrtc/signalling";
-import { signallingRelay } from "@kingsleyweb/bun-common/webrtc";
+import { BunHttpAdapter, createTestLogger } from "@bunnery/common";
+import { signallingContract } from "@bunnery/common/lib/webrtc/signalling";
+import { signallingRelay } from "@bunnery/common/webrtc";
 import { cleanup } from "node-datachannel";
 import type { RTCDataChannel } from "node-datachannel/polyfill";
 import { RTCPeerConnection } from "node-datachannel/polyfill";

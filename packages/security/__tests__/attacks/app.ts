@@ -10,8 +10,8 @@
  * `defences: false` builds the same app with no engine at all: the
  * negative control every simulation runs, where the attack succeeds.
  */
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import type { BunRequest, BunResponse } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
+import type { BunRequest, BunResponse } from "@bunnery/common";
 import { createSecurity, SecurityRefusal } from "../../lib/index";
 import type {
   CreateSecurityOptions,

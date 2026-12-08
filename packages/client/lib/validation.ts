@@ -24,7 +24,7 @@ import type {
   StandardOutcome,
   StandardSchemaV1,
   ValidationIssue,
-} from "@kingsleyweb/bun-contract";
+} from "@bunnery/contract";
 import type {
   ClientError,
   ValidationError,
@@ -43,9 +43,9 @@ import {
   createReceiver,
   createSender,
   validateStandard,
-} from "@kingsleyweb/bun-contract";
-import { httpTransport } from "@kingsleyweb/bun-contract/lib/http";
-import { droppedKeys } from "@kingsleyweb/bun-contract/lib/unknownKeys";
+} from "@bunnery/contract";
+import { httpTransport } from "@bunnery/contract/lib/http";
+import { droppedKeys } from "@bunnery/contract/lib/unknownKeys";
 
 // The runner, for `./sseChecks` (loaded with this module, by `./sse`), and
 // the guards and `channelContract` for `./channelChecks` (loaded the same

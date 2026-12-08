@@ -4,7 +4,7 @@
  * renders the browser contract's `SECURITY_SECTIONS`, filtered by the kit's
  * `sectionsFor` exactly as a host's side menu would be.
  */
-import type { SecurityApiPermission } from "@kingsleyweb/bun-security/control/contract";
+import type { SecurityApiPermission } from "@bunnery/security/control/contract";
 import { describe, expect, it } from "bun:test";
 import { readUiConfig } from "../../../app/security/config";
 import { BREAK_GLASS_STORAGE_KEY } from "../../../app/security/session/breakGlass";

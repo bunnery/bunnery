@@ -1,13 +1,13 @@
 /**
  * Compile-time guarantees of the contract core's move to
- * `@kingsleyweb/bun-contract` (typed-client plan PR-K): every logger bun-common
+ * `@bunnery/contract` (typed-client plan PR-K): every logger bun-common
  * accepts is still a contract `logger` option, and bun-common's contract
  * entries name the package's very types, with negative controls.
  *
  * Checked by `bun run check`; never run. Every `@ts-expect-error` must fire:
  * an unused one is itself an error (TS2578).
  */
-import type * as Contract from "@kingsleyweb/bun-contract";
+import type * as Contract from "@bunnery/contract";
 import type {
   BunyanLike,
   ConsolaLike,

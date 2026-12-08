@@ -10,16 +10,16 @@
  * Skips visibly when no Chrome is found (`BUN_CHROME_PATH` overrides the
  * search).
  */
-import type { BunHttpAdapter as Adapter } from "@kingsleyweb/bun-common";
+import type { BunHttpAdapter as Adapter } from "@bunnery/common";
 import type { PageOutcome } from "./fixtures/webrtc-page";
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { BunHttpAdapter, createTestLogger } from "@kingsleyweb/bun-common";
-import { signallingContract } from "@kingsleyweb/bun-common/lib/webrtc/signalling";
-import { signallingRelay } from "@kingsleyweb/bun-common/webrtc";
+import { BunHttpAdapter, createTestLogger } from "@bunnery/common";
+import { signallingContract } from "@bunnery/common/lib/webrtc/signalling";
+import { signallingRelay } from "@bunnery/common/webrtc";
 
 /** Where Chrome may be, in search order. */
 const CHROME_CANDIDATES = [

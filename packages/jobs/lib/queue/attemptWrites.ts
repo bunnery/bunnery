@@ -1,5 +1,5 @@
-import type { Deferred } from "@kingsleyweb/bun-common";
-import { createDeferred } from "@kingsleyweb/bun-common";
+import type { Deferred } from "@bunnery/common";
+import { createDeferred } from "@bunnery/common";
 
 /**
  * The writes one attempt at a job still has in flight, so the worker can put

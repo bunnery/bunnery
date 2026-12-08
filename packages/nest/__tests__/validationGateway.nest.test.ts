@@ -12,7 +12,7 @@
  * `reflect-metadata` is imported last per the import-sort rule.
  */
 import type { INestApplication } from "@nestjs/common";
-import type { StandardSchemaV1 } from "@kingsleyweb/bun-common";
+import type { StandardSchemaV1 } from "@bunnery/common";
 import type { WsTestClient } from "./helpers";
 import { createRequire } from "node:module";
 import { Module, UseFilters, UsePipes } from "@nestjs/common";

@@ -140,7 +140,7 @@ async function readDocument(path: string): Promise<object> {
  * one its router was built with), else the one this package resolves.
  */
 async function importDocs(modulePath: string): Promise<DocsModule> {
-  const specifier = "@kingsleyweb/bun-common/lib/docs";
+  const specifier = "@bunnery/common/lib/docs";
   let resolved: string | undefined;
   try {
     resolved = Bun.resolveSync(specifier, dirname(modulePath));
@@ -154,7 +154,7 @@ async function importDocs(modulePath: string): Promise<DocsModule> {
     return docs as DocsModule;
   } catch (error) {
     throw new Error(
-      `--module: documenting a router needs @kingsleyweb/bun-common (an optional peer of @kingsleyweb/bun-client), which did not load: ${(error as Error).message}`,
+      `--module: documenting a router needs @bunnery/common (an optional peer of @bunnery/client), which did not load: ${(error as Error).message}`,
       { cause: error },
     );
   }
@@ -168,7 +168,7 @@ async function importDocs(modulePath: string): Promise<DocsModule> {
 async function importListRoutes(
   modulePath: string,
 ): Promise<((router: unknown) => readonly ListedRouteLike[]) | undefined> {
-  const specifier = "@kingsleyweb/bun-common";
+  const specifier = "@bunnery/common";
   try {
     const common = (await import(
       Bun.resolveSync(specifier, dirname(modulePath))

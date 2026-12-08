@@ -2,13 +2,13 @@ import type { EventName, JobsApiMode } from "../../../api/types";
 import {
   JOBS_API_ACTIONS,
   JOBS_API_WS_SUBPROTOCOL,
-} from "@kingsleyweb/bun-jobs/api/contract";
+} from "@bunnery/jobs/api/contract";
 import { parseChannel, typesFor } from "../../events/eventLog";
 
 /**
  * The Events-console links of the WebSocket reference's try-it: the one
  * jobs-specific piece. The reading of the document and the address machinery
- * are the package's (`@kingsleyweb/bun-ui/docs/embed`); what a filled
+ * are the package's (`@bunnery/ui/docs/embed`); what a filled
  * channel LINKS to is the app's.
  */
 

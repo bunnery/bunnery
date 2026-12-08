@@ -1,4 +1,4 @@
-import type { BunRequest, RouterHandler } from "@kingsleyweb/bun-common";
+import type { BunRequest, RouterHandler } from "@bunnery/common";
 import type {
   JobsApiAction,
   JobsApiAuthorizeContext,

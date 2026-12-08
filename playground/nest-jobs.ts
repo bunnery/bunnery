@@ -14,13 +14,13 @@
  * `index.ts` never imports this: the main playground stays Nest-free. Nothing here is on
  * disk, so it starts empty each time.
  */
-import type { BunRequest, BunResponse } from "@kingsleyweb/bun-common";
-import type { BunJobs, BunQueue, Job } from "@kingsleyweb/bun-jobs";
-import type { JobsUiAuthorizeContext } from "@kingsleyweb/bun-ui/jobs";
+import type { BunRequest, BunResponse } from "@bunnery/common";
+import type { BunJobs, BunQueue, Job } from "@bunnery/jobs";
+import type { JobsUiAuthorizeContext } from "@bunnery/ui/jobs";
 import type { CanActivate, ExecutionContext } from "@nestjs/common";
 import process from "node:process";
-import { noopLogger } from "@kingsleyweb/bun-common";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { noopLogger } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/nest";
 import {
   BUN_JOBS_API,
   BunJobsApiModule,
@@ -38,8 +38,8 @@ import {
   Process,
   Processor,
   UnrecoverableOn,
-} from "@kingsleyweb/bun-nest/jobs";
-import { jobsUi } from "@kingsleyweb/bun-ui/jobs";
+} from "@bunnery/nest/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
 import {
   Body,
   Controller,

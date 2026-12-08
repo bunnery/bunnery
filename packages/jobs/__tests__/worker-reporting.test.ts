@@ -1,4 +1,4 @@
-import { createTestLogger } from "@kingsleyweb/bun-common";
+import { createTestLogger } from "@bunnery/common";
 import { afterEach, describe, expect, it } from "bun:test";
 import { BunQueueWorker, MemoryDriver } from "../lib/index";
 import { testNamespace, waitFor } from "./helpers";

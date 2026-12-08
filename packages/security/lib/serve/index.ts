@@ -14,16 +14,8 @@
  * else reaches the handler. `hardenServe` sets the listener's own limits.
  */
 import process from "node:process";
-import {
-  ConfigError,
-  createLogger,
-  resolveLogger,
-} from "@kingsleyweb/bun-common";
-import type {
-  Logger,
-  LoggerLike,
-  TrustProxyOption,
-} from "@kingsleyweb/bun-common";
+import { ConfigError, createLogger, resolveLogger } from "@bunnery/common";
+import type { Logger, LoggerLike, TrustProxyOption } from "@bunnery/common";
 import { refuses } from "../engine/actions";
 import type { Decision } from "../engine/decision";
 import { requestFacts } from "../engine/facts";

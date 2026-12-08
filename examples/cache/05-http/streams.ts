@@ -18,9 +18,9 @@
  *   is marked uncacheable by the time the first stream has ended, and the
  *   second stream is still copied in case it fits).
  */
-import type { BunResponse } from "@kingsleyweb/bun-common";
-import { BunRouter } from "@kingsleyweb/bun-common";
-import { cacheResponse } from "@kingsleyweb/bun-cache/http";
+import type { BunResponse } from "@bunnery/common";
+import { BunRouter } from "@bunnery/common";
+import { cacheResponse } from "@bunnery/cache/http";
 import { checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 import { httpCache, nextSet } from "../shared/http";

@@ -1,6 +1,6 @@
 /**
  * Per-route parsing in a Nest app: bun-common's `requestParsing()`, re-exported
- * by `@kingsleyweb/bun-nest`, applied with `consumer.apply()`.
+ * by `@bunnery/nest`, applied with `consumer.apply()`.
  *
  * ```bash
  * bun 02-http-adapter/per-route-parsing.ts
@@ -20,13 +20,13 @@
  *   route's middleware runs).
  * - A body over a route's cap reaches Nest's exception layer as a 413.
  */
-import type { BunRequest } from "@kingsleyweb/bun-nest";
+import type { BunRequest } from "@bunnery/nest";
 import type {
   INestApplication,
   MiddlewareConsumer,
   NestModule,
 } from "@nestjs/common";
-import { BunHttpAdapter, requestParsing } from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter, requestParsing } from "@bunnery/nest";
 import {
   Body,
   Controller,

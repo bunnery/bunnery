@@ -1,4 +1,4 @@
-import type { BunNestWebSocketClient } from "@kingsleyweb/bun-nest";
+import type { BunNestWebSocketClient } from "@bunnery/nest";
 import {
   MessageBody,
   SubscribeMessage,

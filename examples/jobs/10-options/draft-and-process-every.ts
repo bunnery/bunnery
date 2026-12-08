@@ -43,12 +43,8 @@
  *   milliseconds (`undefined` when never set) — what was asked for, not what
  *   a worker started with its own `pollInterval` uses.
  */
-import type {
-  Job,
-  JobsDriver,
-  RepeatEveryOptions,
-} from "@kingsleyweb/bun-jobs";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import type { Job, JobsDriver, RepeatEveryOptions } from "@bunnery/jobs";
+import { noopLogger } from "@bunnery/common";
 import {
   BunJobs,
   BunQueueWorker,
@@ -57,7 +53,7 @@ import {
   JobDraft,
   MAX_TIMER_MS,
   RedisDriver,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import {
   crossProcessDriver,
   exampleBackend,

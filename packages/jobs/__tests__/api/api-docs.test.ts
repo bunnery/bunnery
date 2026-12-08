@@ -3,7 +3,7 @@ import type {
   JobsApiConfig,
 } from "../../lib/api/config";
 import process from "node:process";
-import { BunRouter } from "@kingsleyweb/bun-common";
+import { BunRouter } from "@bunnery/common";
 import { afterAll, describe, expect, it } from "bun:test";
 import { createJobsApi } from "../../lib/api/createJobsApi";
 import {

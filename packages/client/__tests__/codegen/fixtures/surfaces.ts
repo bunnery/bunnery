@@ -4,8 +4,8 @@
  * the shape a targets file's `module` source reads (`bun-client generate
  * --config`, a target's `document` naming its export). `/health` is in both.
  */
-import { BunRouter, validate } from "@kingsleyweb/bun-common";
-import { generateOpenApi } from "@kingsleyweb/bun-common/lib/docs";
+import { BunRouter, validate } from "@bunnery/common";
+import { generateOpenApi } from "@bunnery/common/lib/docs";
 import { z } from "zod";
 
 const Ok = z.object({ ok: z.boolean() });

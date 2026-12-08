@@ -3,7 +3,7 @@
  * `<basePath>/document.json`, same-origin, so the viewer's strict CSP needs
  * no exception for it.
  */
-import { createTestLogger } from "@kingsleyweb/bun-common";
+import { createTestLogger } from "@bunnery/common";
 import { describe, expect, it } from "bun:test";
 import { DOCUMENT_SUBPATH } from "../../../lib/docs/docsUi";
 import { fixtureDocsUi } from "./helpers";

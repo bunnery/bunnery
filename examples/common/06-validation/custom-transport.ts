@@ -28,7 +28,7 @@ import type {
   Received,
   Sent,
   ValidationIssue,
-} from "@kingsleyweb/bun-common/contract";
+} from "@bunnery/common/contract";
 import {
   attachContract,
   ContractError,
@@ -37,8 +37,8 @@ import {
   defineTransport,
   describeContract,
   getContract,
-} from "@kingsleyweb/bun-common/contract";
-import { createTestLogger } from "@kingsleyweb/bun-common";
+} from "@bunnery/common/contract";
+import { createTestLogger } from "@bunnery/common";
 import { z } from "zod";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";

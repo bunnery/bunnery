@@ -1,5 +1,5 @@
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { createSecurity } from "@bunnery/security";
+import { withSecurity } from "@bunnery/security/serve";
 
 // Your own list of keys. A real app keeps it in a database.
 const keys: Record<string, { id: string; plan: string }> = {

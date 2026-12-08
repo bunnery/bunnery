@@ -24,7 +24,7 @@ const ROOT = resolve(import.meta.dir, "..");
 /** One conditional `exports` entry. */
 interface Conditions {
   /** In-repo source, selected by the repo's `customConditions`. */
-  "@kingsleyweb/source": string;
+  "@bunnery/source": string;
   /** The built declaration. */
   types: string;
   /** What Bun runs. */
@@ -64,11 +64,11 @@ describe("package.json exports", () => {
   it("lists the source condition first, then types, then default, in every entry", () => {
     for (const [, conditions] of conditional) {
       expect(Object.keys(conditions)).toEqual([
-        "@kingsleyweb/source",
+        "@bunnery/source",
         "types",
         "default",
       ]);
-      expect(conditions["@kingsleyweb/source"]).toBe(conditions.default);
+      expect(conditions["@bunnery/source"]).toBe(conditions.default);
     }
   });
 
@@ -231,21 +231,19 @@ describe("this package's optional peers", () => {
     }
   });
 
-  it("scopes @kingsleyweb/bun-jobs to the jobs subpath, never the root", () => {
+  it("scopes @bunnery/jobs to the jobs subpath, never the root", () => {
     const peersOf = (spelling: string) =>
       checkConfig.entries?.find((e) => e.spelling === spelling)?.peers ?? [];
-    expect(peersOf("@kingsleyweb/bun-nest/jobs")).toContain(
-      "@kingsleyweb/bun-jobs",
-    );
-    expect(peersOf("@kingsleyweb/bun-nest")).toEqual([]);
+    expect(peersOf("@bunnery/nest/jobs")).toContain("@bunnery/jobs");
+    expect(peersOf("@bunnery/nest")).toEqual([]);
   });
 
   it("scopes @nestjs/terminus to the terminus subpath, with the consumer that has it", () => {
     const peersOf = (spelling: string) =>
       checkConfig.entries?.find((e) => e.spelling === spelling)?.peers ?? [];
     for (const spelling of [
-      "@kingsleyweb/bun-nest/jobs/terminus",
-      "@kingsleyweb/bun-nest/lib/jobs/terminus",
+      "@bunnery/nest/jobs/terminus",
+      "@bunnery/nest/lib/jobs/terminus",
     ]) {
       expect(peersOf(spelling)).toContain("@nestjs/terminus");
     }
@@ -257,48 +255,42 @@ describe("this package's optional peers", () => {
     expect(optional.has("@nestjs/terminus")).toBe(true);
   });
 
-  it("scopes @kingsleyweb/bun-security to the security subpath, never the root or the constants", () => {
+  it("scopes @bunnery/security to the security subpath, never the root or the constants", () => {
     const peersOf = (spelling: string) =>
       checkConfig.entries?.find((e) => e.spelling === spelling)?.peers ?? [];
-    expect(optional.has("@kingsleyweb/bun-security")).toBe(true);
+    expect(optional.has("@bunnery/security")).toBe(true);
     for (const spelling of [
-      "@kingsleyweb/bun-nest/security",
-      "@kingsleyweb/bun-nest/lib/security",
+      "@bunnery/nest/security",
+      "@bunnery/nest/lib/security",
     ]) {
-      expect(peersOf(spelling)).toEqual(["@kingsleyweb/bun-security"]);
+      expect(peersOf(spelling)).toEqual(["@bunnery/security"]);
     }
-    expect(peersOf("@kingsleyweb/bun-nest")).toEqual([]);
+    expect(peersOf("@bunnery/nest")).toEqual([]);
     // The constants import nothing, so they are checked without it.
     expect(
       checkConfig.entries?.find(
-        (e) =>
-          e.spelling ===
-          "@kingsleyweb/bun-nest/lib/security/security.constants",
+        (e) => e.spelling === "@bunnery/nest/lib/security/security.constants",
       ),
     ).toBeDefined();
-    expect(
-      peersOf("@kingsleyweb/bun-nest/lib/security/security.constants"),
-    ).toEqual([]);
+    expect(peersOf("@bunnery/nest/lib/security/security.constants")).toEqual(
+      [],
+    );
   });
 
-  it("scopes @kingsleyweb/bun-cache to the cache subpath, never the root or the tokens", () => {
+  it("scopes @bunnery/cache to the cache subpath, never the root or the tokens", () => {
     const peersOf = (spelling: string) =>
       checkConfig.entries?.find((e) => e.spelling === spelling)?.peers ?? [];
-    expect(optional.has("@kingsleyweb/bun-cache")).toBe(true);
-    expect(peersOf("@kingsleyweb/bun-nest/cache")).toEqual([
-      "@kingsleyweb/bun-cache",
-    ]);
-    expect(peersOf("@kingsleyweb/bun-nest/lib/cache")).toEqual([
-      "@kingsleyweb/bun-cache",
-    ]);
-    expect(peersOf("@kingsleyweb/bun-nest")).toEqual([]);
+    expect(optional.has("@bunnery/cache")).toBe(true);
+    expect(peersOf("@bunnery/nest/cache")).toEqual(["@bunnery/cache"]);
+    expect(peersOf("@bunnery/nest/lib/cache")).toEqual(["@bunnery/cache"]);
+    expect(peersOf("@bunnery/nest")).toEqual([]);
     // The tokens and the error import nothing, so they are checked without it.
     expect(
       checkConfig.entries?.find(
-        (e) => e.spelling === "@kingsleyweb/bun-nest/lib/cache/tokens",
+        (e) => e.spelling === "@bunnery/nest/lib/cache/tokens",
       ),
     ).toBeDefined();
-    expect(peersOf("@kingsleyweb/bun-nest/lib/cache/tokens")).toEqual([]);
-    expect(peersOf("@kingsleyweb/bun-nest/lib/cache/errors")).toEqual([]);
+    expect(peersOf("@bunnery/nest/lib/cache/tokens")).toEqual([]);
+    expect(peersOf("@bunnery/nest/lib/cache/errors")).toEqual([]);
   });
 });

@@ -15,8 +15,8 @@
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
-import { ConfigError, toDurationMs } from "@kingsleyweb/bun-common";
-import type { Duration } from "@kingsleyweb/bun-common";
+import { ConfigError, toDurationMs } from "@bunnery/common";
+import type { Duration } from "@bunnery/common";
 import { parseCidr } from "../ip/address";
 import type { ParsedCidr } from "../ip/address";
 

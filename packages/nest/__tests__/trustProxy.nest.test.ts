@@ -6,9 +6,9 @@
  * value-for-value comparison with Express is `trustProxy.express.test.ts`
  * and the `trust-proxy-*` groups of `expressCompat.nest.test.ts`.
  */
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@bunnery/common";
 import type { INestApplication } from "@nestjs/common";
-import { behindCloudflare } from "@kingsleyweb/bun-common";
+import { behindCloudflare } from "@bunnery/common";
 import { Controller, Get, Ip, Module, Req } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { afterEach, describe, expect, it } from "bun:test";

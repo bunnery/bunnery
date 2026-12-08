@@ -121,11 +121,11 @@ import type {
   SummonReleaseRequest,
   SummonRequest,
   SummonStatusDto,
-} from "@kingsleyweb/bun-jobs";
-import type { SummonCapabilities } from "@kingsleyweb/bun-jobs/provider";
+} from "@bunnery/jobs";
+import type { SummonCapabilities } from "@bunnery/jobs/provider";
 import type { Subprocess } from "bun";
 import process from "node:process";
-import { BunHttpAdapter, createTestLogger } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, createTestLogger } from "@bunnery/common";
 import {
   BunJobs,
   BunQueue,
@@ -138,12 +138,12 @@ import {
   RESERVED_STATE_PREFIX,
   SUMMON_ARGS,
   SummonController,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import {
   COMPUTE_PROVIDER_API,
   defineComputeProvider,
   toStandardSchema,
-} from "@kingsleyweb/bun-jobs/provider";
+} from "@bunnery/jobs/provider";
 import { connectJobsSocket } from "../11-management-api/helpers/jobs-socket";
 import { crossProcessDriver, exampleNamespace } from "../shared/backend";
 import { withinOneHour } from "../shared/budget-window";

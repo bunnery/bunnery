@@ -1,6 +1,6 @@
 import type { BunRunnerOptions, ExecutionMode, RunRecord } from "../lib/index";
 import { join } from "node:path";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { afterEach, describe, expect, it } from "bun:test";
 import { BunRunner, MemoryDriver } from "../lib/index";
 import { testNamespace } from "./helpers";

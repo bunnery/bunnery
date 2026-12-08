@@ -154,12 +154,12 @@ describe("the copy's path", () => {
 
 describe("rewriteManifest", () => {
   const manifest: Manifest = {
-    name: "@kingsleyweb/bun-auth",
-    dependencies: { "@kingsleyweb/bun-common": "workspace:^" },
+    name: "@bunnery/auth",
+    dependencies: { "@bunnery/common": "workspace:^" },
     peerDependencies: {
       "better-auth": ">=1.7.0 <2",
       "@better-auth/core": ">=1.7.0 <2",
-      "@kingsleyweb/bun-sql": "workspace:^",
+      "@bunnery/sql": "workspace:^",
     },
     devDependencies: {
       "better-auth": "1.7.27",
@@ -199,7 +199,7 @@ describe("rewriteManifest", () => {
       expect(Bun.semver.satisfies("1.8.0-beta.12", range)).toBe(true);
       expect(range.startsWith(">=1.7.0 <2 || ")).toBe(true);
     }
-    expect(out.peerDependencies!["@kingsleyweb/bun-sql"]).toBe("workspace:^");
+    expect(out.peerDependencies!["@bunnery/sql"]).toBe("workspace:^");
     expect(
       changes.filter((c) => c.startsWith("peerDependencies")),
     ).toHaveLength(2);
@@ -236,7 +236,7 @@ describe("rewriteManifest", () => {
     expect(isAuthPackage("better-auth")).toBe(true);
     expect(isAuthPackage("@better-auth/passkey")).toBe(true);
     expect(isAuthPackage("better-auth-ui")).toBe(false);
-    expect(isAuthPackage("@kingsleyweb/bun-auth")).toBe(false);
+    expect(isAuthPackage("@bunnery/auth")).toBe(false);
     expect(
       hasAuthDependency({ peerDependencies: { "better-auth": "*" } }),
     ).toBe(true);
@@ -253,13 +253,13 @@ describe("the manifests and the consumer", () => {
       workspaces: ["packages/*"],
     }),
     "packages/auth/package.json": JSON.stringify({
-      name: "@kingsleyweb/bun-auth",
+      name: "@bunnery/auth",
       devDependencies: { "better-auth": "1.7.27" },
       scripts: { "gen:client": "bun-client generate" },
     }),
     "packages/nest/package.json": JSON.stringify({
-      name: "@kingsleyweb/bun-nest",
-      peerDependencies: { "@kingsleyweb/bun-auth": "workspace:^" },
+      name: "@bunnery/nest",
+      peerDependencies: { "@bunnery/auth": "workspace:^" },
     }),
     "packages/auth/node_modules/x/package.json": JSON.stringify({
       dependencies: { "better-auth": "1" },
@@ -334,7 +334,7 @@ describe("the checks", () => {
       [`${NEST_TESTS}/auth.nest.test.ts`]:
         'import { makeAuth } from "./authFixtures";',
       [`${NEST_TESTS}/authGateway.nest.test.ts`]:
-        'import type { AuthSession } from "@kingsleyweb/bun-auth";',
+        'import type { AuthSession } from "@bunnery/auth";',
     });
     const plans = checkPlans(dir, CHECKS, "bun");
     expect(plans.map((p) => [p.name, p.cwd, p.cmd.join(" ")])).toEqual([
@@ -373,7 +373,7 @@ describe("the checks", () => {
       [`${NEST_TESTS}/core.test.ts`]:
         'import type { X } from "@better-auth/core/context";',
       [`${NEST_TESTS}/sub/deep.test.ts`]:
-        'import { mountAuth } from "@kingsleyweb/bun-auth/serve";',
+        'import { mountAuth } from "@bunnery/auth/serve";',
       // Negative controls: a comment, a lookalike package, a non-test file.
       [`${NEST_TESTS}/webRequest.nest.test.ts`]:
         '// hands better-auth\'s handler the request\nimport { x } from "./helpers";',
@@ -401,10 +401,10 @@ describe("judging consumer-check", () => {
   const result: ConsumerResult = {
     typescript: "6.0.3",
     cells: [
-      { key: "@kingsleyweb/bun-auth bundler/slc", status: "OK" },
-      { key: "@kingsleyweb/bun-auth node16/strict", status: "OK" },
+      { key: "@bunnery/auth bundler/slc", status: "OK" },
+      { key: "@bunnery/auth node16/strict", status: "OK" },
     ],
-    runtime: { "@kingsleyweb/bun-auth": "ok" },
+    runtime: { "@bunnery/auth": "ok" },
     leaks: [],
   };
 
@@ -435,7 +435,7 @@ describe("judging consumer-check", () => {
       "consumer/node_modules/better-auth/package.json": JSON.stringify({
         version: "1.7.0",
       }),
-      "consumer-peers-kingsleyweb_bun-sql/node_modules/better-auth/package.json":
+      "consumer-peers-bunnery_sql/node_modules/better-auth/package.json":
         JSON.stringify({ version: "1.7.0" }),
       "other/node_modules/better-auth/package.json": JSON.stringify({
         version: "9.9.9",

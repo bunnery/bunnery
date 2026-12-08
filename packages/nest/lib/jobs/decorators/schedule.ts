@@ -1,4 +1,4 @@
-import type { JobOptions, RepeatOptions } from "@kingsleyweb/bun-jobs";
+import type { JobOptions, RepeatOptions } from "@bunnery/jobs";
 import type { OnDenied, OnInvalid } from "../pipeline";
 import { SCHEDULE_METADATA } from "../metadata";
 

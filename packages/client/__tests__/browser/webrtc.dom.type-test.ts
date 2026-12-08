@@ -7,8 +7,8 @@
  */
 import type { ChannelClient } from "../../lib/channel";
 import type { SignallingEntry } from "../../lib/webrtc";
-import { channelContract } from "@kingsleyweb/bun-contract";
-import type { StandardSchemaV1 } from "@kingsleyweb/bun-contract";
+import { channelContract } from "@bunnery/contract";
+import type { StandardSchemaV1 } from "@bunnery/contract";
 import { connectPeer, typedDataChannel } from "../../lib/webrtc";
 
 type Equal<X, Y> =

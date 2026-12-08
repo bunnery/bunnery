@@ -20,7 +20,7 @@ const ROOT = resolve(import.meta.dir, "..");
 /** One conditional `exports` entry. */
 interface Conditions {
   /** In-repo source, selected by the repo's `customConditions`. */
-  "@kingsleyweb/source": string;
+  "@bunnery/source": string;
   /** The built declaration. */
   types: string;
   /** What Bun runs. */
@@ -55,11 +55,11 @@ describe("package.json exports", () => {
   it("lists the source condition first, then types, then default, in every entry", () => {
     for (const [, conditions] of conditional) {
       expect(Object.keys(conditions)).toEqual([
-        "@kingsleyweb/source",
+        "@bunnery/source",
         "types",
         "default",
       ]);
-      expect(conditions["@kingsleyweb/source"]).toBe(conditions.default);
+      expect(conditions["@bunnery/source"]).toBe(conditions.default);
     }
   });
 
@@ -99,7 +99,7 @@ describe("package.json exports", () => {
 
   it("publishes the contract core at the browser-safe ./contract subpath", () => {
     const conditions = {
-      "@kingsleyweb/source": "./lib/contract/index.ts",
+      "@bunnery/source": "./lib/contract/index.ts",
       types: "./dts/contract/index.d.ts",
       default: "./lib/contract/index.ts",
     };
@@ -109,7 +109,7 @@ describe("package.json exports", () => {
 
   it("publishes the SSE helpers at the browser-safe ./sse subpath", () => {
     const conditions = {
-      "@kingsleyweb/source": "./lib/sse/index.ts",
+      "@bunnery/source": "./lib/sse/index.ts",
       types: "./dts/sse/index.d.ts",
       default: "./lib/sse/index.ts",
     };
@@ -119,7 +119,7 @@ describe("package.json exports", () => {
 
   it("publishes the signed envelope at the browser-safe ./envelope subpath (PR-P4)", () => {
     const conditions = {
-      "@kingsleyweb/source": "./lib/envelope/index.ts",
+      "@bunnery/source": "./lib/envelope/index.ts",
       types: "./dts/envelope/index.d.ts",
       default: "./lib/envelope/index.ts",
     };
@@ -129,7 +129,7 @@ describe("package.json exports", () => {
 
   it("publishes WebRTC signalling at ./webrtc (typed-client webrtc.md §3)", () => {
     const conditions = {
-      "@kingsleyweb/source": "./lib/webrtc/index.ts",
+      "@bunnery/source": "./lib/webrtc/index.ts",
       types: "./dts/webrtc/index.d.ts",
       default: "./lib/webrtc/index.ts",
     };

@@ -16,8 +16,8 @@ built: the warm-pool target (Q11), `BunJobsGatewayModule` (GW's PR-g2), a jobs U
 (Q17) and OpenTelemetry spans.** The sections below were corrected to match what was built,
 each correction marked; §2 describes `develop` as it was before this work.
 
-Implementation plan for integrating `@kingsleyweb/bun-jobs` into NestJS
-through `@kingsleyweb/bun-nest`. The user asked for this on 2026-10-10:
+Implementation plan for integrating `@bunnery/jobs` into NestJS
+through `@bunnery/nest`. The user asked for this on 2026-10-10:
 
 > "a detailed plan on how to incorporate bun jobs with decorators for nest js.
 > So a method in a service can be marked as a worker, helper injects to inject
@@ -56,7 +56,7 @@ What changed, and where:
   is, so global pipes treat job data as a body (measured, D13). bun-jobs'
   own job schemas (V5) are the first line, and a pipe the second (§7.4).
 - **The UI module is dropped** (D11, Q17). `@kingsleyweb/bun-jobs-ui` is gone,
-  folded into `@kingsleyweb/bun-ui/jobs` (#708–#710, #713), and the repo now
+  folded into `@bunnery/ui/jobs` (#708–#710, #713), and the repo now
   says in two places that the jobs UI under Nest has no module. `./jobs-ui`
   and `BunJobsUiModule` are withdrawn in favour of the documented
   `adapter.use()` recipe, with `guardsAuthorize` usable for the UI's
@@ -225,7 +225,7 @@ for any of it. The bun-common helper this plan once asked for,
 
 ### 2.1 bun-nest's `./jobs` subpath: the management API as a module
 
-`@kingsleyweb/bun-nest/jobs` exports `BunJobsApiModule` (`forRoot`,
+`@bunnery/nest/jobs` exports `BunJobsApiModule` (`forRoot`,
 `forRootAsync`), `InjectJobsApi`, and the tokens `BUN_JOBS_API` and
 `BUN_JOBS_API_OPTIONS` (`packages/nest/lib/jobs/index.ts:28-34`), and
 re-exports the types `JobsApi`, `JobsApiAction`, `JobsApiAuthorize` and
@@ -261,7 +261,7 @@ Packaging is the precedent this plan follows:
   (`packages/nest/package.json:106-136`) [S]. Nest is
   `^11.1.20 || ^12.0.0` (`:109-112`) [S].
 - Only the `./jobs` and `./lib/jobs` entries reach bun-jobs [S].
-- `consumer-check.json` marks those entries `"peers": ["@kingsleyweb/bun-jobs"]`
+- `consumer-check.json` marks those entries `"peers": ["@bunnery/jobs"]`
   (`packages/nest/consumer-check.json:113-134`) [S].
 - **Since #666, the consumer check installs one consumer per distinct peer
   set** (`scripts/consumer-check.ts:45-52`, `planConsumers` `:562-585`) [S].
@@ -309,7 +309,7 @@ it, or the reason it needs none. The subpath exports are unchanged since
 | Remote executors (`createRemoteExecutor`) and the planned gateway (still not built: GW's PR-g2 is "Not started") | `lib/remote/index.ts:29`; `docs/plans/worker-runtimes/worker-gateway-and-isolation.md:60` | `@RemoteHandler(name)` with `BunRemoteExecutorModule`; the gateway module is GW's PR-g2 | 9.2 |
 | Management API (`createJobsApi`, `authorize`, live-events socket). **New:** a closed `ApiErrorCode` and per-operation `x-bun-errors` (#648); origin and CSRF checks that follow the app's `trustProxy` (#691); OpenAPI, AsyncAPI and docs endpoints | `lib/api/createJobsApi.ts:210`; `lib/api/config.ts:77-156`, `:543`, `:578-598`; `lib/api/contract/types.ts:94`; `lib/api/contract/constants.ts:1105-1178`; `lib/api/spec/openapi.ts:244` | `BunJobsApiModule`, unchanged; `guardsAuthorize()` | 9.4 |
 | The typed client (new): bun-ui's jobs screens call the API through `createClient` over a route map generated from `createJobsApi().openapi()` | `packages/ui/app/jobs/api/typed.ts:49`; `packages/ui/scripts/jobs/routes-openapi.ts:26-55` | none: it is the UI's, and works against the API whichever module mounts it | 9.4 |
-| The jobs UI (`jobsUi()`, now `@kingsleyweb/bun-ui/jobs`) | `packages/ui/lib/jobs/jobsUi.ts:707` | **none**: the documented `adapter.use()` recipe; `guardsAuthorize()` for its `authorize` (Q17) | 9.5 |
+| The jobs UI (`jobsUi()`, now `@bunnery/ui/jobs`) | `packages/ui/lib/jobs/jobsUi.ts:707` | **none**: the documented `adapter.use()` recipe; `guardsAuthorize()` for its `authorize` (Q17) | 9.5 |
 | Analytics and the `metrics` option | `lib/drivers/metrics.ts:910`; `lib/api/routes/analytics.ts:1204` | a module option only | 9.7 |
 | Worker and runner control from another process (`jobs.workers.controller`, `jobs.runners.controller`) | `lib/BunJobs.ts:383-389`; `lib/queue/WorkerController.ts:609` | none: methods on the injected context | 9.10 |
 | Logging (`LoggerLike`) | `packages/common/lib/logging.ts:1027` (`resolveLogger`); `lib/BunJobs.ts:108` | defaults to a Nest `Logger`, detected by bun-common's `resolveLogger` | 3.4 |
@@ -361,7 +361,7 @@ All of these were read from the packed npm tarballs, for Nest 11 and Nest 12 [V,
 ### 3.1 The shape [D]
 
 ```ts
-import { BunJobsModule } from "@kingsleyweb/bun-nest/jobs";
+import { BunJobsModule } from "@bunnery/nest/jobs";
 
 @Module({
   imports: [
@@ -423,7 +423,7 @@ export class EmailsModule {}
     of tokens per `name`, and the builder has one `MODULE_OPTIONS_TOKEN` per
     builder, so a wrapper would rewrite its providers anyway. And bun-nest's
     modules since `bbe1120` are all hand-written (§2.3).
-  - The options token is `Symbol.for("@kingsleyweb/bun-nest/jobs:options")`
+  - The options token is `Symbol.for("@bunnery/nest/jobs:options")`
     (and `…:options:<name>` for a named context), as the throttler's and the
     cache's are, so two copies of the package agree.
   - Every class in the module applies `Module`, `Injectable` and `Inject` by
@@ -494,13 +494,13 @@ it, and `logger: false` maps to bun-common's `noopLogger`.
 
 | Entry | Holds | Peers it needs (`consumer-check.json`) | Why separate |
 |---|---|---|---|
-| `./jobs` (exists) | `BunJobsApiModule` (unchanged), `BunJobsModule`, every decorator, the explorer, `BunJobsExecutionContext`, the filters, `guardsAuthorize`, `createProcessorContext`, `runSummonedApplication`, `BunRemoteExecutorModule` | `@kingsleyweb/bun-jobs` | already where the dependency on bun-jobs starts. The validation pipes stay at bun-nest's root, where V6 put them |
-| `./jobs/terminus` (new) | `BunJobsHealthIndicator`, `BunJobsHealthModule` | `@kingsleyweb/bun-jobs`, `@nestjs/terminus` | a second optional peer: a `./jobs` that reached `@nestjs/terminus` would break every app without it. Since #666 this entry gets a consumer of its own with exactly these two peers installed (§2.1) |
-| `./jobs/testing` (new) | `BunJobsTestingModule`, `runJob`, `drainJobs` | `@kingsleyweb/bun-jobs` | keeps test helpers out of a production import graph, the way `@kingsleyweb/bun-jobs/provider/testing` does |
+| `./jobs` (exists) | `BunJobsApiModule` (unchanged), `BunJobsModule`, every decorator, the explorer, `BunJobsExecutionContext`, the filters, `guardsAuthorize`, `createProcessorContext`, `runSummonedApplication`, `BunRemoteExecutorModule` | `@bunnery/jobs` | already where the dependency on bun-jobs starts. The validation pipes stay at bun-nest's root, where V6 put them |
+| `./jobs/terminus` (new) | `BunJobsHealthIndicator`, `BunJobsHealthModule` | `@bunnery/jobs`, `@nestjs/terminus` | a second optional peer: a `./jobs` that reached `@nestjs/terminus` would break every app without it. Since #666 this entry gets a consumer of its own with exactly these two peers installed (§2.1) |
+| `./jobs/testing` (new) | `BunJobsTestingModule`, `runJob`, `drainJobs` | `@bunnery/jobs` | keeps test helpers out of a production import graph, the way `@bunnery/jobs/provider/testing` does |
 
 Each new entry follows the recipe in CLAUDE.md "Packaging types":
 
-- `{ "@kingsleyweb/source", "types", "default" }`, in that order;
+- `{ "@bunnery/source", "types", "default" }`, in that order;
 - explicit `./lib/...` keys;
 - a `consumer-check.json` entry with its `peers`;
 - a packaging test for the shape.
@@ -512,7 +512,7 @@ the barrel must still load. `@nestjs/terminus` joins
 
 **No `./jobs-ui`.** The first version planned `BunJobsUiModule` on its own
 subpath, with bun-jobs-ui as a second optional peer. bun-jobs-ui no longer
-exists; its successor is `@kingsleyweb/bun-ui/jobs` (§2.2), which bun-nest
+exists; its successor is `@bunnery/ui/jobs` (§2.2), which bun-nest
 does not depend on in any way today. The repo's documented position is that
 the UI has no Nest module, because it is a bun-common router that the
 adapter mounts like the API (`examples/nest/06-jobs-ui/mount.ts:11-12`,
@@ -833,8 +833,8 @@ that.
 
   ```ts
   // processors/resize.ts
-  import { defineProcessor } from "@kingsleyweb/bun-jobs";
-  import { createProcessorContext } from "@kingsleyweb/bun-nest/jobs";
+  import { defineProcessor } from "@bunnery/jobs";
+  import { createProcessorContext } from "@bunnery/nest/jobs";
   import { ImagesWorkerModule, ResizeService } from "../images";
 
   export default defineProcessor(async (job, ctx) => {
@@ -1608,7 +1608,7 @@ Nest:
 
 ```ts
 // worker.ts — the file the platform runs
-import { runSummonedApplication } from "@kingsleyweb/bun-nest/jobs";
+import { runSummonedApplication } from "@bunnery/nest/jobs";
 import { WorkerModule } from "./worker.module";
 
 await runSummonedApplication(WorkerModule, { idleFor: 30_000 });
@@ -1774,7 +1774,7 @@ docs say so.
 (D11, Q17):
 
 - `@kingsleyweb/bun-jobs-ui` is gone. The UI is `jobsUi()` from
-  `@kingsleyweb/bun-ui/jobs` (`packages/ui/lib/jobs/jobsUi.ts:707`),
+  `@bunnery/ui/jobs` (`packages/ui/lib/jobs/jobsUi.ts:707`),
   returning `{ router, basePath, config }` (`types.ts:151-161`), with either
   `api` or `apiUrl` (`types.ts:119-143`) [S].
 - The repo documents the UI under Nest as **a recipe with no module**:
@@ -2259,7 +2259,7 @@ after the table with the reason.
 | **Q14** | Two `registerQueue` calls for one queue with different options: a `ConfigError` at bootstrap, or bun-jobs' one warning? | **`ConfigError`** (§4.1), listing both modules. It now covers a queue `schema` too, since two differing schemas on one queue would check jobs two ways |
 | Q15 | A job whose name no processor in this process handles: `dead` at once, or bun-jobs' retryable `ConfigError` (left for "a deployment that does define it")? | **`dead` at once** for `@Processor` queues, which are per-service by design. The registry (`@DefineJob`) keeps bun-jobs' rule unchanged (`BunJobs.ts:1478-1487`, still retryable) |
 | Q16 | Add `class-validator` and `class-transformer` as bun-nest devDependencies, so Nest's `ValidationPipe` is tested on job data? | **Yes, devDependencies only, for one test.** V6 covers Standard Schema, but class-validator DTOs are what most Nest apps use, and D13 is what lets their global `ValidationPipe` see job data; a test should prove it rather than infer it |
-| **Q17** (new) | The jobs UI under Nest: keep the documented recipe (`jobsUi()` + `adapter.use()`, no module), or add a `BunJobsUiModule` on a `./jobs-ui` subpath? | **Keep the recipe; no module** (§9.5). bun-jobs-ui, which the module was planned around, is gone; its successor `@kingsleyweb/bun-ui/jobs` is not a bun-nest peer, and the repo, bun-ui's plan and its Nest test all say "no module". This plan adds `guardsAuthorize` for the UI's `authorize` and rewrites the recipe around `BunJobsModule`. A module would cost ~0.5 d and a third optional peer |
+| **Q17** (new) | The jobs UI under Nest: keep the documented recipe (`jobsUi()` + `adapter.use()`, no module), or add a `BunJobsUiModule` on a `./jobs-ui` subpath? | **Keep the recipe; no module** (§9.5). bun-jobs-ui, which the module was planned around, is gone; its successor `@bunnery/ui/jobs` is not a bun-nest peer, and the repo, bun-ui's plan and its Nest test all say "no module". This plan adds `guardsAuthorize` for the UI's `authorize` and rewrites the recipe around `BunJobsModule`. A module would cost ~0.5 d and a third optional peer |
 | **Q18** (new) | A job whose data fails a validation pipe (V6's `StandardValidationException`): dead at once, or retried like any error? | **Dead at once by default**, as `UnrecoverableJobError` with the issues kept, and `onInvalid: "retry"` per processor. A retry sees the same data and fails the same way, and bun-jobs' own job-schema check already ends the attempt as unrecoverable (`jobSchema.ts:55-60`), so the two layers behave alike |
 | **Q19** (new) | Should pipes see `@JobData()` as a request **body** (Nest's BODY type, as microservices' `@Payload()` does), or as a **custom** parameter? | **As a body.** Then an app's global `ValidationPipe` or V6 `StandardValidationPipe` validates job data with no change (measured: as custom, the global pipe let a bad payload through), and issues read `target: "body"`. The cost is that every global pipe now sees job data (R14). As custom, global validation skips jobs unless the app sets `validateCustomDecorators` |
 
@@ -2353,7 +2353,7 @@ and what the user asked to build first. In detail:
 
 ## 16. Names needing approval
 
-Every new public name. All are on `@kingsleyweb/bun-nest/jobs`, unless the
+Every new public name. All are on `@bunnery/nest/jobs`, unless the
 table says otherwise.
 
 | Name | Kind | Why this name |

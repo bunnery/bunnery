@@ -3,7 +3,7 @@
  * `app/jobs/main.tsx` and `dist/jobs/`. Every name this module had before the
  * kit keeps its signature; `scripts/build.ts` and the tests import it.
  */
-import type { Logger } from "@kingsleyweb/bun-common";
+import type { Logger } from "@bunnery/common";
 import type {
   AssetSourceOptions as KitAssetSourceOptions,
   BuildAssetsOptions as KitBuildAssetsOptions,

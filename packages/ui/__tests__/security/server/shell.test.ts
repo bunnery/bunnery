@@ -3,8 +3,8 @@
  * asset, the injected config, client routes, and the API's paths left to
  * the API's router — through `router.fetch()`, no socket.
  */
-import { BunRouter, noopLogger } from "@kingsleyweb/bun-common";
-import { secureAdmin } from "@kingsleyweb/bun-security/control";
+import { BunRouter, noopLogger } from "@bunnery/common";
+import { secureAdmin } from "@bunnery/security/control";
 import { afterAll, describe, expect, it } from "bun:test";
 import {
   closeSecurityApis,

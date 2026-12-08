@@ -38,13 +38,13 @@ Make a project for this page, or work in the `my-api` folder from the [quick sta
 mkdir middleware-demo
 cd middleware-demo
 bun init -y
-bun add @kingsleyweb/bun-common
+bun add @bunnery/common
 ```
 
 Create `server.ts`:
 
 ```ts title="server.ts" from="examples/docs/common/middleware/server.ts"
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 
 const app = new BunHttpAdapter();
 let count = 0;
@@ -135,7 +135,7 @@ Every answer carries the number the first middleware gave it. The second request
 **A middleware must call `next()` or answer.** If it does neither, the request waits. By default it waits forever, because the app sets no time limit. Give one in milliseconds when you make the app, and a stuck request then fails with a `500` after that time:
 
 ```ts title="timeout.ts" from="examples/docs/common/middleware/timeout.ts"
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 
 // A request may wait at most 5 seconds.
 const app = new BunHttpAdapter(5000);

@@ -5,8 +5,8 @@
  * `@ts-expect-error` is a negative control: it fails the check if the error
  * it expects goes away.
  */
-import type { BunResponse } from "@kingsleyweb/bun-common";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import type { BunResponse } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
 import { betterAuth } from "better-auth";
 import type { AuthInstance, AuthRequest, AuthSession } from "../lib";
 import { getAuthSession, mountAuth, requireSession } from "../lib";

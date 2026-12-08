@@ -16,8 +16,8 @@
  *   `"enforce"` makes it act.
  * - A rule of the policy's own with a preset's id replaces the preset.
  */
-import { createSecurity, PRESETS } from "@kingsleyweb/bun-security";
-import type { SecurityPolicy } from "@kingsleyweb/bun-security";
+import { createSecurity, PRESETS } from "@bunnery/security";
+import type { SecurityPolicy } from "@bunnery/security";
 import { checkEqual, checkRejects, summary } from "../shared/check";
 import { fakeClock, facts } from "../shared/facts";
 import { show, step, title } from "../shared/console";

@@ -8,7 +8,7 @@ import type {
   TriggerOutcome,
 } from "../lib/index";
 import { join } from "node:path";
-import { createTestLogger, noopLogger } from "@kingsleyweb/bun-common";
+import { createTestLogger, noopLogger } from "@bunnery/common";
 import { afterAll, afterEach, describe, expect, it } from "bun:test";
 import {
   MINUTE_BUCKET_MS,

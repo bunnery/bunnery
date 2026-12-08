@@ -1,7 +1,7 @@
 /**
  * Writing a compute provider: `defineComputeProvider` from
- * `@kingsleyweb/bun-jobs/provider`, used as a queue's summoner, and tested
- * with the conformance kit from `@kingsleyweb/bun-jobs/provider/testing`.
+ * `@bunnery/jobs/provider`, used as a queue's summoner, and tested
+ * with the conformance kit from `@bunnery/jobs/provider/testing`.
  *
  * ```bash
  * bun 02-queues/custom-provider.ts
@@ -42,28 +42,28 @@
  *   driver up front, and each run needs a fake of its own, since it reads
  *   every request the fake received.
  */
-import type { Summoner, SummonEventPayload } from "@kingsleyweb/bun-jobs";
+import type { Summoner, SummonEventPayload } from "@bunnery/jobs";
 import type {
   ProviderCallContext,
   SummonCapabilities,
   SummonResult,
-} from "@kingsleyweb/bun-jobs/provider";
+} from "@bunnery/jobs/provider";
 import type { Subprocess } from "bun";
 import type { RunBody } from "./helpers/nimbus-platform";
 import process from "node:process";
-import { createTestLogger } from "@kingsleyweb/bun-common";
-import { BunJobs } from "@kingsleyweb/bun-jobs";
+import { createTestLogger } from "@bunnery/common";
+import { BunJobs } from "@bunnery/jobs";
 import {
   COMPUTE_PROVIDER_API,
   defineComputeProvider,
   JobsError,
   ProviderError,
   toStandardSchema,
-} from "@kingsleyweb/bun-jobs/provider";
+} from "@bunnery/jobs/provider";
 import {
   assertConformance,
   runProviderConformance,
-} from "@kingsleyweb/bun-jobs/provider/testing";
+} from "@bunnery/jobs/provider/testing";
 import { crossProcessDriver, exampleNamespace } from "../shared/backend";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";

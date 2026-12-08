@@ -7,7 +7,7 @@
  */
 import { describe, expect, test } from "bun:test";
 import { Buffer } from "node:buffer";
-import { sleep } from "@kingsleyweb/bun-common";
+import { sleep } from "@bunnery/common";
 import {
   brotliCompressSync,
   constants as zlibConstants,

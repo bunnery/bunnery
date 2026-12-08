@@ -4,7 +4,7 @@
  * or a generated file's header would never match the dev endpoint's `ETag`
  * (PR-M2) and the watcher (PR-C3) would regenerate forever.
  */
-import { typesHash } from "@kingsleyweb/bun-common/lib/docs";
+import { typesHash } from "@bunnery/common/lib/docs";
 import { join } from "node:path";
 import { describe, expect, it } from "bun:test";
 import { documentsHash, loadDocuments } from "../../lib/codegen/index";

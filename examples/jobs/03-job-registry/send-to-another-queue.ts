@@ -28,8 +28,8 @@
  *
  * Every claim below is a `check(...)`, so a run is a test of it.
  */
-import type { Job } from "@kingsleyweb/bun-jobs";
-import { BunJobs } from "@kingsleyweb/bun-jobs";
+import type { Job } from "@bunnery/jobs";
+import { BunJobs } from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";

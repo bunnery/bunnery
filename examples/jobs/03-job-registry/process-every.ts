@@ -20,7 +20,7 @@
  * win over it; a later `processEvery()` call wins over both, on the running
  * worker at once and on every later `start()`.
  */
-import { BunJobs, ConfigError } from "@kingsleyweb/bun-jobs";
+import { BunJobs, ConfigError } from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { show, step, title, waitFor } from "../shared/console";
 

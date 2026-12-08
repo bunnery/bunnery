@@ -34,7 +34,7 @@
  * `validateStandard` and a guard, and `message-options.ts` on `validate()`:
  * its 400, `formatError`, and its response checks.
  */
-import type { StandardSchemaV1 } from "@kingsleyweb/bun-common";
+import type { StandardSchemaV1 } from "@bunnery/common";
 import {
   BunRouter,
   ContractError,
@@ -42,7 +42,7 @@ import {
   defineTransport,
   validate,
   validateStandard,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { type } from "arktype";
 import * as v from "valibot";
 import * as yup from "yup";

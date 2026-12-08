@@ -23,21 +23,21 @@
  * - The engine runs on a fake clock that `runAttack` advances, so 10 minutes
  *   of attack take a moment; nothing here asserts on a duration.
  */
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import type { BunRequest } from "@kingsleyweb/bun-common";
-import { createSecurity } from "@kingsleyweb/bun-security";
+import { BunHttpAdapter } from "@bunnery/common";
+import type { BunRequest } from "@bunnery/common";
+import { createSecurity } from "@bunnery/security";
 import {
   installSecurity,
   securityProfile,
   uniformAuthResponse,
-} from "@kingsleyweb/bun-security/http";
+} from "@bunnery/security/http";
 import {
   credentialStuffing,
   distributedGuessing,
   fetchTarget,
   runAttack,
-} from "@kingsleyweb/bun-security/testing";
-import type { Attack, AttackResult } from "@kingsleyweb/bun-security/testing";
+} from "@bunnery/security/testing";
+import type { Attack, AttackResult } from "@bunnery/security/testing";
 import { check, checkEqual, summary } from "../shared/check";
 import { fakeClock } from "../shared/facts";
 import { show, step, title } from "../shared/console";

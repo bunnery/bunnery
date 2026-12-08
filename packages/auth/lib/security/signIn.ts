@@ -11,13 +11,9 @@
  * routes wherever the router is mounted. They answer nothing; better-auth's
  * handler still does.
  */
-import type {
-  BunRequest,
-  BunResponse,
-  NextFunction,
-} from "@kingsleyweb/bun-common";
-import { BunRouter } from "@kingsleyweb/bun-common";
-import { ConfigError } from "@kingsleyweb/bun-common/lib/errors";
+import type { BunRequest, BunResponse, NextFunction } from "@bunnery/common";
+import { BunRouter } from "@bunnery/common";
+import { ConfigError } from "@bunnery/common/lib/errors";
 import { assertAuthInstance, instanceBasePath } from "../options";
 import type { AuthInstance } from "../types";
 import { loadSecurityProfile } from "./load";
@@ -164,7 +160,7 @@ async function bodyFields(
  * username for its `identify`. better-auth answers a wrong password and a
  * missing account alike (`401`, the same body and timing, measured), which
  * bun-security counts as a failure with nothing more. Needs
- * `@kingsleyweb/bun-security` installed (a `ConfigError` otherwise).
+ * `@bunnery/security` installed (a `ConfigError` otherwise).
  *
  * ```ts
  * const signIn = authSignInProfiles(auth);

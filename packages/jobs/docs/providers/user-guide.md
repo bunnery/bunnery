@@ -45,13 +45,13 @@ import: there is no registry and nothing to register.
 ## 3. Checking compatibility
 
 A provider's `package.json` says what it was written against, in its
-`"bun-jobs"` field, and its peer dependency on `@kingsleyweb/bun-jobs` says
+`"bun-jobs"` field, and its peer dependency on `@bunnery/jobs` says
 which versions it supports:
 
 ```json
 {
   "peerDependencies": {
-    "@kingsleyweb/bun-jobs": ">=3.0.0 <3.1.0"
+    "@bunnery/jobs": ">=3.0.0 <3.1.0"
   },
   "bun-jobs": {
     "facets": ["summon"],
@@ -87,7 +87,7 @@ policy:
 
 ```ts
 import process from "node:process";
-import { BunJobs } from "@kingsleyweb/bun-jobs";
+import { BunJobs } from "@bunnery/jobs";
 import { acme } from "bun-jobs-provider-example";
 
 export const jobs = new BunJobs({
@@ -111,7 +111,7 @@ Or build a controller directly, with the same policy:
 
 ```ts
 import process from "node:process";
-import { createDriver, SummonController } from "@kingsleyweb/bun-jobs";
+import { createDriver, SummonController } from "@bunnery/jobs";
 import { acme } from "bun-jobs-provider-example";
 
 const controller = new SummonController({
@@ -326,8 +326,8 @@ handles `SIGINT` itself, **Ctrl-C waits for the units to stop**, up to
 stops its units first.
 
 ```ts
-import { BunJobs } from "@kingsleyweb/bun-jobs";
-import { localCompute } from "@kingsleyweb/bun-jobs/provider";
+import { BunJobs } from "@bunnery/jobs";
+import { localCompute } from "@bunnery/jobs/provider";
 
 export const jobs = new BunJobs({
   namespace: "shop",
@@ -351,7 +351,7 @@ summon arguments and hands it to `runSummoned`, which exits once the queue
 is idle:
 
 ```ts
-import { BunJobs, runSummoned, summonedFromArgs } from "@kingsleyweb/bun-jobs";
+import { BunJobs, runSummoned, summonedFromArgs } from "@bunnery/jobs";
 
 const summon = summonedFromArgs();
 const jobs = new BunJobs({

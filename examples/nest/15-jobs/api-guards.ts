@@ -37,21 +37,21 @@
  * Decorators on parameters need the working directory's `tsconfig.json`
  * (oven-sh/bun#28605): run this from `examples/nest`.
  */
-import type { BunRequest } from "@kingsleyweb/bun-nest";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@bunnery/nest";
+import { noopLogger } from "@bunnery/common";
 import type {
   CanActivate,
   ExecutionContext,
   INestApplication,
 } from "@nestjs/common";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter } from "@bunnery/nest";
 import {
   BunJobsApiModule,
   BunJobsModule,
   getBunJobsToken,
   guardsAuthorize,
   jobsApiContextOf,
-} from "@kingsleyweb/bun-nest/jobs";
+} from "@bunnery/nest/jobs";
 import {
   Inject,
   Injectable,
@@ -59,7 +59,7 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 import { ModuleRef, NestFactory, Reflector } from "@nestjs/core";
-import { BunJobs } from "@kingsleyweb/bun-jobs";
+import { BunJobs } from "@bunnery/jobs";
 import { check, checkEqual, summary } from "../shared/check";
 import { step, title } from "../shared/console";
 import "reflect-metadata";

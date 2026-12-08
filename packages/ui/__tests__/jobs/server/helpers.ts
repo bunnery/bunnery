@@ -9,7 +9,7 @@ import type { JobsUi, JobsUiOptions } from "../../../lib/jobs/types";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { createJobsUi } from "../../../lib/jobs/jobsUi";
 import { JOBS_UI_CONFIG_ELEMENT_ID } from "../../../lib/jobs/browser/config";
 

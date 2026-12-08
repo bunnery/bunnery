@@ -5,7 +5,7 @@
  * case points `verifyUrl` at a local `Bun.serve` fake instead, through the
  * real global `fetch`.
  */
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { hcaptcha, turnstile } from "../../lib/challenge/captcha";
 import type { VerifyFetch } from "../../lib/challenge/captcha";

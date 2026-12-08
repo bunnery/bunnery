@@ -1,12 +1,12 @@
 import type { FetchLike } from "../../../../app/jobs/api/client";
 import type { JobUiHarness, JobUiHarnessModule } from "../job/integrationSteps";
-import { BunRouter, noopLogger } from "@kingsleyweb/bun-common";
+import { BunRouter, noopLogger } from "@bunnery/common";
 import {
   BunJobs,
   createJobsApi,
   JOBS_API_ACTIONS,
   MemoryDriver,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import { afterAll, afterEach, describe, expect, it } from "bun:test";
 import { expectAbsent } from "../../../harness/assert";
 import { native } from "../register-dom";

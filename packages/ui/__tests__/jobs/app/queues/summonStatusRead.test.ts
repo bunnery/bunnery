@@ -1,4 +1,4 @@
-import type { SummonStatusDto } from "@kingsleyweb/bun-jobs/api/contract";
+import type { SummonStatusDto } from "@bunnery/jobs/api/contract";
 import type { MockReply } from "../mockFetch";
 import { describe, expect, it } from "bun:test";
 import { createApiClient } from "../../../../app/jobs/api/client";

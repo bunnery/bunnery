@@ -5,12 +5,8 @@
  * when the stream ends within the buffer. `text/event-stream` never is.
  */
 import { describe, expect, test } from "bun:test";
-import type { BunResponse } from "@kingsleyweb/bun-common";
-import {
-  BunHttpAdapter,
-  BunRouter,
-  createDeferred,
-} from "@kingsleyweb/bun-common";
+import type { BunResponse } from "@bunnery/common";
+import { BunHttpAdapter, BunRouter, createDeferred } from "@bunnery/common";
 import type { Cache, CacheDriver } from "../../lib/index";
 import { createCache, memoryDriver } from "../../lib/index";
 import type { CacheResponseOptions } from "../../lib/http/index";

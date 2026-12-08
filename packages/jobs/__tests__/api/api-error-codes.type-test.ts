@@ -1,4 +1,4 @@
-import type * as Contract from "@kingsleyweb/bun-jobs/api/contract";
+import type * as Contract from "@bunnery/jobs/api/contract";
 import type * as ServerErrors from "../../lib/api/errors";
 import type { ProblemDto as ServerProblemDto } from "../../lib/api/serialize";
 import { ApiError } from "../../lib/api/errors";

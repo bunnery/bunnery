@@ -19,7 +19,7 @@
  * tries lock nothing, so bun-security counts the tries and uses each code
  * once; this module never rate-limits.
  */
-import type { BunRequest, BunResponse } from "@kingsleyweb/bun-common";
+import type { BunRequest, BunResponse } from "@bunnery/common";
 import { assertAuthInstance } from "../options";
 import { resolveSession } from "../session";
 import type { AuthInstance, AuthSession } from "../types";

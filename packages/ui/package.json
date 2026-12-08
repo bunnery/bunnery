@@ -1,5 +1,5 @@
 {
-  "name": "@kingsleyweb/bun-ui",
+  "name": "@bunnery/ui",
   "type": "module",
   "version": "3.5.1",
   "private": false,
@@ -30,150 +30,150 @@
   },
   "exports": {
     ".": {
-      "@kingsleyweb/source": "./lib/index.ts",
+      "@bunnery/source": "./lib/index.ts",
       "types": "./dts/index.d.ts",
       "default": "./lib/index.ts"
     },
     "./jobs": {
-      "@kingsleyweb/source": "./lib/jobs/index.ts",
+      "@bunnery/source": "./lib/jobs/index.ts",
       "types": "./dts/jobs/index.d.ts",
       "default": "./lib/jobs/index.ts"
     },
     "./jobs/browser": {
-      "@kingsleyweb/source": "./lib/jobs/browser/index.ts",
+      "@bunnery/source": "./lib/jobs/browser/index.ts",
       "types": "./dts/jobs/browser/index.d.ts",
       "default": "./lib/jobs/browser/index.ts"
     },
     "./jobs/mount.css": "./dist/jobs/mount.css",
     "./jobs/mount": {
-      "@kingsleyweb/source": "./lib/jobs/mount.ts",
+      "@bunnery/source": "./lib/jobs/mount.ts",
       "types": "./dts/jobs/mount.d.ts",
       "default": "./dist/jobs/mount/index.js"
     },
     "./security": {
-      "@kingsleyweb/source": "./lib/security/index.ts",
+      "@bunnery/source": "./lib/security/index.ts",
       "types": "./dts/security/index.d.ts",
       "default": "./lib/security/index.ts"
     },
     "./security/browser": {
-      "@kingsleyweb/source": "./lib/security/browser/index.ts",
+      "@bunnery/source": "./lib/security/browser/index.ts",
       "types": "./dts/security/browser/index.d.ts",
       "default": "./lib/security/browser/index.ts"
     },
     "./security/mount.css": "./dist/security/mount.css",
     "./security/mount": {
-      "@kingsleyweb/source": "./lib/security/mount.ts",
+      "@bunnery/source": "./lib/security/mount.ts",
       "types": "./dts/security/mount.d.ts",
       "default": "./dist/security/mount/index.js"
     },
     "./docs": {
-      "@kingsleyweb/source": "./lib/docs/index.ts",
+      "@bunnery/source": "./lib/docs/index.ts",
       "types": "./dts/docs/index.d.ts",
       "default": "./lib/docs/index.ts"
     },
     "./docs/browser": {
-      "@kingsleyweb/source": "./lib/docs/browser/index.ts",
+      "@bunnery/source": "./lib/docs/browser/index.ts",
       "types": "./dts/docs/browser/index.d.ts",
       "default": "./lib/docs/browser/index.ts"
     },
     "./docs/mount.css": "./dist/docs/mount.css",
     "./docs/mount": {
-      "@kingsleyweb/source": "./lib/docs/mount.ts",
+      "@bunnery/source": "./lib/docs/mount.ts",
       "types": "./dts/docs/mount.d.ts",
       "default": "./dist/docs/mount/index.js"
     },
     "./docs/hosted": {
-      "@kingsleyweb/source": "./lib/docs/hosted.ts",
+      "@bunnery/source": "./lib/docs/hosted.ts",
       "types": "./dts/docs/hosted.d.ts",
       "default": "./lib/docs/hosted.ts"
     },
     "./docs/embed": {
-      "@kingsleyweb/source": "./app/docs/embed.ts",
+      "@bunnery/source": "./app/docs/embed.ts",
       "types": "./app/docs/embed.ts",
       "default": "./app/docs/embed.ts"
     },
     "./docs/embed/routing": {
-      "@kingsleyweb/source": "./app/docs/routing.ts",
+      "@bunnery/source": "./app/docs/routing.ts",
       "types": "./app/docs/routing.ts",
       "default": "./app/docs/routing.ts"
     },
     "./docs/embed/router": {
-      "@kingsleyweb/source": "./app/docs/router.tsx",
+      "@bunnery/source": "./app/docs/router.tsx",
       "types": "./app/docs/router.tsx",
       "default": "./app/docs/router.tsx"
     },
     "./docs/embed/context": {
-      "@kingsleyweb/source": "./app/docs/context.ts",
+      "@bunnery/source": "./app/docs/context.ts",
       "types": "./app/docs/context.ts",
       "default": "./app/docs/context.ts"
     },
     "./docs/embed/permissions": {
-      "@kingsleyweb/source": "./app/docs/screens/docs/permissions.ts",
+      "@bunnery/source": "./app/docs/screens/docs/permissions.ts",
       "types": "./app/docs/screens/docs/permissions.ts",
       "default": "./app/docs/screens/docs/permissions.ts"
     },
     "./docs/embed/client": {
-      "@kingsleyweb/source": "./app/docs/api/client.ts",
+      "@bunnery/source": "./app/docs/api/client.ts",
       "types": "./app/docs/api/client.ts",
       "default": "./app/docs/api/client.ts"
     },
     "./docs/embed/errors": {
-      "@kingsleyweb/source": "./app/docs/api/errors.ts",
+      "@bunnery/source": "./app/docs/api/errors.ts",
       "types": "./app/docs/api/errors.ts",
       "default": "./app/docs/api/errors.ts"
     },
     "./docs/embed/unauthorized": {
-      "@kingsleyweb/source": "./app/kit/unauthorized.ts",
+      "@bunnery/source": "./app/kit/unauthorized.ts",
       "types": "./app/kit/unauthorized.ts",
       "default": "./app/kit/unauthorized.ts"
     },
     "./lib": {
-      "@kingsleyweb/source": "./lib/index.ts",
+      "@bunnery/source": "./lib/index.ts",
       "types": "./dts/index.d.ts",
       "default": "./lib/index.ts"
     },
     "./lib/jobs": {
-      "@kingsleyweb/source": "./lib/jobs/index.ts",
+      "@bunnery/source": "./lib/jobs/index.ts",
       "types": "./dts/jobs/index.d.ts",
       "default": "./lib/jobs/index.ts"
     },
     "./lib/jobs/browser": {
-      "@kingsleyweb/source": "./lib/jobs/browser/index.ts",
+      "@bunnery/source": "./lib/jobs/browser/index.ts",
       "types": "./dts/jobs/browser/index.d.ts",
       "default": "./lib/jobs/browser/index.ts"
     },
     "./lib/security": {
-      "@kingsleyweb/source": "./lib/security/index.ts",
+      "@bunnery/source": "./lib/security/index.ts",
       "types": "./dts/security/index.d.ts",
       "default": "./lib/security/index.ts"
     },
     "./lib/security/browser": {
-      "@kingsleyweb/source": "./lib/security/browser/index.ts",
+      "@bunnery/source": "./lib/security/browser/index.ts",
       "types": "./dts/security/browser/index.d.ts",
       "default": "./lib/security/browser/index.ts"
     },
     "./lib/docs": {
-      "@kingsleyweb/source": "./lib/docs/index.ts",
+      "@bunnery/source": "./lib/docs/index.ts",
       "types": "./dts/docs/index.d.ts",
       "default": "./lib/docs/index.ts"
     },
     "./lib/docs/browser": {
-      "@kingsleyweb/source": "./lib/docs/browser/index.ts",
+      "@bunnery/source": "./lib/docs/browser/index.ts",
       "types": "./dts/docs/browser/index.d.ts",
       "default": "./lib/docs/browser/index.ts"
     },
     "./lib/*.ts": {
-      "@kingsleyweb/source": "./lib/*.ts",
+      "@bunnery/source": "./lib/*.ts",
       "types": "./dts/*.d.ts",
       "default": "./lib/*.ts"
     },
     "./lib/*.js": {
-      "@kingsleyweb/source": "./lib/*.ts",
+      "@bunnery/source": "./lib/*.ts",
       "types": "./dts/*.d.ts",
       "default": "./lib/*.ts"
     },
     "./lib/*": {
-      "@kingsleyweb/source": "./lib/*.ts",
+      "@bunnery/source": "./lib/*.ts",
       "types": "./dts/*.d.ts",
       "default": "./lib/*.ts"
     },
@@ -215,15 +215,15 @@
     "format:check": "bun fmt --check"
   },
   "peerDependencies": {
-    "@kingsleyweb/bun-jobs": "workspace:^",
-    "@kingsleyweb/bun-security": "workspace:^",
+    "@bunnery/jobs": "workspace:^",
+    "@bunnery/security": "workspace:^",
     "@types/bun": ">=1.4.2"
   },
   "peerDependenciesMeta": {
-    "@kingsleyweb/bun-jobs": {
+    "@bunnery/jobs": {
       "optional": true
     },
-    "@kingsleyweb/bun-security": {
+    "@bunnery/security": {
       "optional": true
     },
     "@types/bun": {
@@ -231,15 +231,15 @@
     }
   },
   "dependencies": {
-    "@kingsleyweb/bun-common": "workspace:^",
-    "@kingsleyweb/bun-contract": "workspace:^"
+    "@bunnery/common": "workspace:^",
+    "@bunnery/contract": "workspace:^"
   },
   "devDependencies": {
     "@happy-dom/global-registrator": "catalog:",
-    "@kingsleyweb/bun-client": "workspace:^",
-    "@kingsleyweb/bun-jobs": "workspace:^",
-    "@kingsleyweb/bun-nest": "workspace:^",
-    "@kingsleyweb/bun-security": "workspace:^",
+    "@bunnery/client": "workspace:^",
+    "@bunnery/jobs": "workspace:^",
+    "@bunnery/nest": "workspace:^",
+    "@bunnery/security": "workspace:^",
     "@nestjs/common": "catalog:",
     "@nestjs/core": "catalog:",
     "@tanstack/react-query": "catalog:",

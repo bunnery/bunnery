@@ -14,15 +14,11 @@
  *   `roles` a `403` without one of them, both as `application/problem+json`.
  *   `getAuthSession(req)` reads what it found, with no second lookup.
  */
-import type { AuthRequest } from "@kingsleyweb/bun-auth";
-import type { BunResponse } from "@kingsleyweb/bun-common";
+import type { AuthRequest } from "@bunnery/auth";
+import type { BunResponse } from "@bunnery/common";
 import type { ExampleAuth } from "../shared/auth";
-import {
-  getAuthSession,
-  mountAuth,
-  requireSession,
-} from "@kingsleyweb/bun-auth";
-import { BunHttpAdapter, cors } from "@kingsleyweb/bun-common";
+import { getAuthSession, mountAuth, requireSession } from "@bunnery/auth";
+import { BunHttpAdapter, cors } from "@bunnery/common";
 import { cookieOf, jsonPost, makeAuth, ORIGIN, PASSWORD } from "../shared/auth";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";

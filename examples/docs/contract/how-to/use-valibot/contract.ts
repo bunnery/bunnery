@@ -1,4 +1,4 @@
-import { defineTransport } from "@kingsleyweb/bun-contract";
+import { defineTransport } from "@bunnery/contract";
 import * as v from "valibot";
 
 const orders = defineTransport({

@@ -5,7 +5,7 @@
  * address looked up only when the policy needs it; and a policy that needs
  * what the engine cannot know refused at start and on `load()`.
  */
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import { describe, expect, it } from "bun:test";
 import type { Decision } from "../../lib/engine/decision";
 import type { RequestFacts } from "../../lib/engine/facts";

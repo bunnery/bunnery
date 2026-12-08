@@ -18,7 +18,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { afterAll, describe, expect, it } from "bun:test";
 import { createDocsUi, docsUiMountTags } from "../../../lib/docs/docsUi";
 import { createJobsUi, jobsUiMountTags } from "../../../lib/jobs/jobsUi";

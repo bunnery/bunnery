@@ -1,6 +1,6 @@
-import type { BackoffOptions, BackoffType } from "@kingsleyweb/bun-common";
+import type { BackoffOptions, BackoffType } from "@bunnery/common";
 import type { JobRecord } from "../drivers/index";
-import { computeBackoff } from "@kingsleyweb/bun-common";
+import { computeBackoff } from "@bunnery/common";
 import { DEFAULT_JOB_BACKOFF } from "../shared/constants";
 import { ConfigError } from "../shared/errors";
 

@@ -1,4 +1,4 @@
-import type { Cache, CreateCacheOptions } from "@kingsleyweb/bun-cache";
+import type { Cache, CreateCacheOptions } from "@bunnery/cache";
 import type {
   DynamicModule,
   InjectionToken,
@@ -8,18 +8,18 @@ import type {
   OptionalFactoryDependency,
   Provider,
 } from "@nestjs/common";
-import { createCache } from "@kingsleyweb/bun-cache";
+import { createCache } from "@bunnery/cache";
 import { Inject, Module } from "@nestjs/common";
 import { BunCacheRegistry, BunCacheRegistryModule } from "./registry";
 import { BUN_CACHE_OPTIONS, getCacheToken } from "./tokens";
 
 /**
- * A `@kingsleyweb/bun-cache` cache as a NestJS module.
+ * A `@bunnery/cache` cache as a NestJS module.
  *
- * It is deliberately **not** exported from `@kingsleyweb/bun-nest`'s barrel:
+ * It is deliberately **not** exported from `@bunnery/nest`'s barrel:
  * this package ships raw `.ts`, so a re-export would make every Nest app
- * compile `@kingsleyweb/bun-cache` whether or not it has one. Import it from
- * `@kingsleyweb/bun-nest/cache`, which is where the dependency starts.
+ * compile `@bunnery/cache` whether or not it has one. Import it from
+ * `@bunnery/nest/cache`, which is where the dependency starts.
  *
  * Each `forRoot`/`forRootAsync` provides one cache under
  * `getCacheToken(name)` (`BUN_CACHE` for the default, unnamed one) and its
@@ -95,7 +95,7 @@ const MODULE_ENTRY = Symbol("bun-nest.cache.moduleEntry");
 function getCacheOptionsToken(name: string | undefined): symbol {
   return name === undefined
     ? BUN_CACHE_OPTIONS
-    : Symbol.for(`@kingsleyweb/bun-nest/cache:options:${name}`);
+    : Symbol.for(`@bunnery/nest/cache:options:${name}`);
 }
 
 /** Checks a name: a non-empty string or nothing. */

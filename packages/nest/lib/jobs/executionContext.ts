@@ -1,4 +1,4 @@
-import type { Job, ProcessorContext } from "@kingsleyweb/bun-jobs";
+import type { Job, ProcessorContext } from "@bunnery/jobs";
 import type { ArgumentsHost, ContextType } from "@nestjs/common";
 import { BUN_JOBS_CONTEXT_TYPE } from "./pipeline";
 

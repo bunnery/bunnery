@@ -15,7 +15,7 @@
  *
  * `reflect-metadata` is imported last per the import-sort rule.
  */
-import type { StandardSchemaV1 } from "@kingsleyweb/bun-common";
+import type { StandardSchemaV1 } from "@bunnery/common";
 import type { INestApplication } from "@nestjs/common";
 import type { TypedSocket } from "../lib";
 import type { WsTestClient } from "./helpers";

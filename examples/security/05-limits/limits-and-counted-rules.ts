@@ -17,7 +17,7 @@
  *   the counter is cleared and the key banned for `duration`.
  * - The engine runs on a fake clock (`now`), so windows pass in a line.
  */
-import { createSecurity } from "@kingsleyweb/bun-security";
+import { createSecurity } from "@bunnery/security";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { fakeClock, facts } from "../shared/facts";
 import { show, step, title } from "../shared/console";

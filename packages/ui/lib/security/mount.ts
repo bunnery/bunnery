@@ -1,5 +1,5 @@
 /**
- * `@kingsleyweb/bun-ui/security/mount`'s types: what
+ * `@bunnery/ui/security/mount`'s types: what
  * a host page mounting the security UI in its own layout imports. The
  * function is the prebuilt browser module `dist/security/mount/index.js`
  * (React bundled in), which `exports["./security/mount"]` points at; this
@@ -48,7 +48,7 @@ export interface SecurityMountOptions
 /**
  * Mounts the security UI inside `element`, in a `<div data-bun-ui="security">`
  * it creates there, and returns the handle the host drives it with. Link
- * `@kingsleyweb/bun-ui/security/mount.css` (or the router's `/mount.css`) too.
+ * `@bunnery/ui/security/mount.css` (or the router's `/mount.css`) too.
  *
  * @throws A `TypeError` for an element that is not one, a missing `apiBase` or `basePath`, or a bad `idleText`.
  */

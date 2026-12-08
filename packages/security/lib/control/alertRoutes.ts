@@ -28,7 +28,7 @@ import type { AnyRoute } from "./routes";
 import type { Infer } from "./schema";
 import type { StoredDoc } from "../store/types";
 import { randomBytes } from "node:crypto";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import * as A from "./alertSchemas";
 import { checkCondition } from "./alerts/conditions";
 import { ALERT_API_LIMITS } from "./contract/alerts";

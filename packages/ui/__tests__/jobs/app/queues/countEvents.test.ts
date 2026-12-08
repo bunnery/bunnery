@@ -1,4 +1,4 @@
-import { QUEUE_EVENT_TYPES } from "@kingsleyweb/bun-jobs/api/contract";
+import { QUEUE_EVENT_TYPES } from "@bunnery/jobs/api/contract";
 import { describe, expect, it } from "bun:test";
 import { COUNT_EVENTS } from "../../../../app/jobs/screens/queues/live";
 

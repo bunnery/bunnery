@@ -8,7 +8,7 @@
  * it in a header.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { parseCookie, signCookie, unsignCookie } from "@kingsleyweb/bun-common";
+import { parseCookie, signCookie, unsignCookie } from "@bunnery/common";
 import { formatAddress, maskWords, parseAddress } from "../ip/address";
 
 /** The token format's version, its first field. */

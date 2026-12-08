@@ -2,7 +2,7 @@
  * Shared fixtures: a real `betterAuth()` on better-auth's memory adapter,
  * and requests shaped the way its routes expect them.
  */
-import type { LogEvent } from "@kingsleyweb/bun-common";
+import type { LogEvent } from "@bunnery/common";
 import type { BetterAuthOptions } from "better-auth";
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";

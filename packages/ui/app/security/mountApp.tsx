@@ -11,7 +11,7 @@ import type {
 import type { SecurityMountOptions } from "../../lib/security/mount.ts";
 import type { MountedUi, MountElement } from "../../lib/kit/browser/mount.ts";
 import type { LiveOptions } from "./live/context";
-import { DEFAULT_SECURITY_CSRF_HEADER } from "@kingsleyweb/bun-security/control/contract";
+import { DEFAULT_SECURITY_CSRF_HEADER } from "@bunnery/security/control/contract";
 import { resolveMountTheme } from "../../lib/kit/browser/mount.ts";
 import { InsideBasePath } from "../kit/InsideBasePath";
 import { resolveIdleText } from "../../lib/security/idleText";

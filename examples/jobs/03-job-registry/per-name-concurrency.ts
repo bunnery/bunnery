@@ -16,7 +16,7 @@
  * videos ever render at once. A name at its cap is *skipped*, not waited
  * behind: emails keep flowing past the videos.
  */
-import { BunJobs, createDriver } from "@kingsleyweb/bun-jobs";
+import { BunJobs, createDriver } from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { show, step, title, waitFor } from "../shared/console";
 

@@ -9,7 +9,7 @@ import type {
 } from "../lib/index";
 import { join } from "node:path";
 import process from "node:process";
-import { createTestLogger, noopLogger } from "@kingsleyweb/bun-common";
+import { createTestLogger, noopLogger } from "@bunnery/common";
 import { afterEach, describe, expect, it } from "bun:test";
 import { toWorkerDto } from "../lib/api/serialize";
 import {

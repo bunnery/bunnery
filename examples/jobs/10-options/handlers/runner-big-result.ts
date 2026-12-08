@@ -2,7 +2,7 @@
  * Returns a result of a chosen size, so `maxResultBytes` can be shown
  * truncating what is stored while leaving what the `finished` event carries.
  */
-import { defineHandler } from "@kingsleyweb/bun-jobs";
+import { defineHandler } from "@bunnery/jobs";
 
 /** Arguments the big-result handler accepts. */
 export interface BigResultArgs {

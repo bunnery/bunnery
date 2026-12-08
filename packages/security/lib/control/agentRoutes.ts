@@ -26,7 +26,7 @@ import type {
   BunRouter,
   Logger,
   RouterHandler,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import type { StoredDoc } from "../store/types";
 import type { BanBatch } from "../bundle/bans";
 import type {

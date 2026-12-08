@@ -4,11 +4,11 @@ import type {
   Logger,
   RouterErrorMiddlewareHandler,
   RouterHandler,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import type { JobsApiAction } from "./config";
 import type { ApiErrorCode } from "./contract/types";
 import type { ProblemDto, ProblemIssueDto } from "./serialize";
-import { PayloadTooLargeError, ValidationError } from "@kingsleyweb/bun-common";
+import { PayloadTooLargeError, ValidationError } from "@bunnery/common";
 import {
   ChildExitError,
   ChildFailedError,
@@ -211,7 +211,7 @@ export class ApiError extends JobsError {
  * The status a foreign error asks for: its `status` or `statusCode` when that
  * is a 4xx/5xx number, else `500`.
  *
- * TODO: import `errorStatusCode` from `@kingsleyweb/bun-common` once it is
+ * TODO: import `errorStatusCode` from `@bunnery/common` once it is
  * exported there (it is landing with the adapters' final error handler); this
  * is the same rule, kept local until then.
  */

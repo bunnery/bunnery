@@ -19,16 +19,16 @@
  */
 import type { ResolvedJobsApiConfig } from "../config";
 import type { ResolvedDocsCdn } from "./cdn";
-import type { DocsPage } from "@kingsleyweb/bun-common/lib/docs/viewer";
+import type { DocsPage } from "@bunnery/common/lib/docs/viewer";
 import {
   asyncApiUiPage as asyncApiUiPageBase,
   swaggerUiPage as swaggerUiPageBase,
-} from "@kingsleyweb/bun-common/lib/docs/viewer";
+} from "@bunnery/common/lib/docs/viewer";
 
 export {
   docsPageHeaders,
   type DocsPage,
-} from "@kingsleyweb/bun-common/lib/docs/viewer";
+} from "@bunnery/common/lib/docs/viewer";
 
 /** What a page needs to know about the API it documents. */
 export interface DocsPageContext {

@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ConfigError, createTestLogger } from "@kingsleyweb/bun-common";
+import { ConfigError, createTestLogger } from "@bunnery/common";
 /**
  * The bundle: building it, writing and reading `dist/`, and serving it —
  * content types, caching, ETags, 404s, and the in-memory dev fallback.

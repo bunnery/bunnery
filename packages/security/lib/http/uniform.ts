@@ -8,7 +8,7 @@
  * body nor the "quick exit" timing tells an existing account from a missing
  * one. bun-security's own refusals (`429`, `403`) are kept as they are.
  */
-import type { RouterMiddlewareHandler } from "@kingsleyweb/bun-common";
+import type { RouterMiddlewareHandler } from "@bunnery/common";
 
 /** Options for {@link uniformAuthResponse}. */
 export interface UniformAuthResponseOptions {

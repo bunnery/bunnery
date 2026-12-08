@@ -1,6 +1,6 @@
 import type { DriverEvent } from "../lib/index";
 import { join } from "node:path";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { describe, expect, it } from "bun:test";
 import {
   BunQueue,

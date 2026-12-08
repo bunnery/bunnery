@@ -1,4 +1,4 @@
-import type { BunRequest, Logger } from "@kingsleyweb/bun-common";
+import type { BunRequest, Logger } from "@bunnery/common";
 import type { ProviderCheck } from "../../provider/define";
 import type { RegisteredProvider } from "../../provider/registry";
 import type {

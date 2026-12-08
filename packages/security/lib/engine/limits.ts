@@ -22,13 +22,13 @@
  * are unchanged, through `ThrottleHandler.update()`, so its counts carry
  * over while its window stays the same.
  */
-import { ConfigError, throttle } from "@kingsleyweb/bun-common";
+import { ConfigError, throttle } from "@bunnery/common";
 import type {
   Logger,
   ThrottleHandler,
   ThrottleResult,
   ThrottleStore,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import type { CompiledLimit } from "../policy/compile";
 import type { StateMode } from "../policy/types";
 import { isThenable } from "./maybe";
@@ -155,7 +155,7 @@ export class Limiter {
             : this.stores.hybrid;
       if (store === undefined) {
         throw new ConfigError(
-          `bun-security: ${this.what} "${limit.id}" counts in the shared store (state "${state}"), but the engine has ${state === "hybrid" && this.stores.shared !== undefined ? "no hybrid store beside it" : "none"}: give createSecurity a store, such as cacheStore(cache) from @kingsleyweb/bun-security/stores`,
+          `bun-security: ${this.what} "${limit.id}" counts in the shared store (state "${state}"), but the engine has ${state === "hybrid" && this.stores.shared !== undefined ? "no hybrid store beside it" : "none"}: give createSecurity a store, such as cacheStore(cache) from @bunnery/security/stores`,
           { limit: limit.id, state },
         );
       }

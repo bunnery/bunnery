@@ -1,7 +1,7 @@
 import type { JobQuery, JobState, QueueRef } from "../lib/drivers/driver";
 import * as fsp from "node:fs/promises";
 import { join, sep } from "node:path";
-import { serializeError } from "@kingsleyweb/bun-common";
+import { serializeError } from "@bunnery/common";
 import { afterAll, afterEach, describe, expect, it, spyOn } from "bun:test";
 import { FileDriver } from "../lib/index";
 import { makeJob, makeTmpDir, testNamespace } from "./helpers";

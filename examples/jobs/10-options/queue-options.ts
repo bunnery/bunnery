@@ -24,7 +24,7 @@
  * - Most sections use a queue of their own, so what one does — a count, a
  *   drain, a clean — cannot be disturbed by another.
  */
-import type { LogEvent } from "@kingsleyweb/bun-common";
+import type { LogEvent } from "@bunnery/common";
 import type {
   BunQueueOptions,
   BunQueueWorkerOptions,
@@ -33,8 +33,8 @@ import type {
   JobOptions,
   JobProcessor,
   JobsDriver,
-} from "@kingsleyweb/bun-jobs";
-import { BunQueue, BunQueueWorker, createDriver } from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
+import { BunQueue, BunQueueWorker, createDriver } from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";

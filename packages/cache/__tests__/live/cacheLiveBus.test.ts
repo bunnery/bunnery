@@ -6,7 +6,7 @@
  * `servers.test.ts`.
  */
 import { describe, expect, it } from "bun:test";
-import type { LiveBusMessage } from "@kingsleyweb/bun-common/live";
+import type { LiveBusMessage } from "@bunnery/common/live";
 import type { BusMessage, CacheBus } from "../../lib/index";
 import { cacheLiveBus, DEFAULT_LIVE_NAMESPACE } from "../../lib/live/index";
 

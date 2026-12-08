@@ -27,8 +27,8 @@
  *   when the request is fresh against the response headers — so a client
  *   revalidating with the tag it was given gets a 304, as in Express.
  */
-import type { EtagOption } from "@kingsleyweb/bun-common";
-import { BunHttpAdapter, BunRouter, etag } from "@kingsleyweb/bun-common";
+import type { EtagOption } from "@bunnery/common";
+import { BunHttpAdapter, BunRouter, etag } from "@bunnery/common";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 

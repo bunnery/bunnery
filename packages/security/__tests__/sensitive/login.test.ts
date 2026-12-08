@@ -8,7 +8,7 @@
  * holding a username in clear.
  */
 import { describe, expect, it } from "bun:test";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import { createSecurity } from "../../lib/index";
 import type {
   RequestFacts,

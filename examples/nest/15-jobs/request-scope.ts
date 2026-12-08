@@ -30,7 +30,7 @@
  * Decorators on parameters need the working directory's `tsconfig.json`
  * (oven-sh/bun#28605): run this from `examples/nest`.
  */
-import type { BunQueue, Job } from "@kingsleyweb/bun-jobs";
+import type { BunQueue, Job } from "@bunnery/jobs";
 import type { ContextIdStrategy, HostComponentInfo } from "@nestjs/core";
 import type { INestApplicationContext } from "@nestjs/common";
 import {
@@ -39,7 +39,7 @@ import {
   isBunJob,
   Process,
   Processor,
-} from "@kingsleyweb/bun-nest/jobs";
+} from "@bunnery/nest/jobs";
 import { Inject, Injectable, Module, Scope } from "@nestjs/common";
 import { ContextIdFactory, NestFactory, REQUEST } from "@nestjs/core";
 import { check, checkEqual, summary } from "../shared/check";

@@ -9,7 +9,7 @@ import type {
   TierHandle,
 } from "../lib/types";
 import { join } from "node:path";
-import { BunRouter } from "@kingsleyweb/bun-common";
+import { BunRouter } from "@bunnery/common";
 import {
   createCache,
   fileDriver,
@@ -32,7 +32,7 @@ import {
 import { routeBody } from "../lib/payload";
 
 /**
- * `@kingsleyweb/bun-cache` — the library this repository ships, on every
+ * `@bunnery/cache` — the library this repository ships, on every
  * backend it has a driver for.
  *
  * Configured as a caller gets it by default: the structured codec, zstd above

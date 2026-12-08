@@ -12,8 +12,8 @@
  * - `listen(0)` asks the OS for a free port; `close()` lets the requests in
  *   flight finish (10 s at most), then force-closes it.
  */
-import type { RouterErrorMiddlewareHandler } from "@kingsleyweb/bun-common";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import type { RouterErrorMiddlewareHandler } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
 import { show, step, title } from "../shared/console";
 
 /** A todo as the API stores and returns it. */

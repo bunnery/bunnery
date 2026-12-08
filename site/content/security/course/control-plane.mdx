@@ -29,12 +29,12 @@ If you followed step 7, you have every file this step needs: go to section 1. To
 mkdir my-app
 cd my-app
 bun init -y
-bun add @kingsleyweb/bun-security
+bun add @bunnery/security
 ```
 
 ```ts title="app.ts" from="examples/docs/security/course/control-plane/app.ts"
-import { requestSecurity } from "@kingsleyweb/bun-security/http";
-import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { requestSecurity } from "@bunnery/security/http";
+import { withSecurity } from "@bunnery/security/serve";
 import { security } from "./security";
 
 // What the login form sends.
@@ -75,7 +75,7 @@ export const handler = withSecurity(security, routes, {
 ## 1. Install the dashboard
 
 ```sh title="Terminal"
-bun add @kingsleyweb/bun-ui
+bun add @bunnery/ui
 ```
 
 ## 2. Record what the guard sees
@@ -83,15 +83,15 @@ bun add @kingsleyweb/bun-ui
 Replace `security.ts`. The rules are the same, but now they are exported as `policy`, for the control plane. Two new parts keep a record of every decision:
 
 ```ts title="security.ts" from="examples/docs/security/course/control-plane/security.ts"
-import { createSecurity } from "@kingsleyweb/bun-security";
-import type { SecurityPolicy } from "@kingsleyweb/bun-security";
+import { createSecurity } from "@bunnery/security";
+import type { SecurityPolicy } from "@bunnery/security";
 import {
   analyticsHook,
   analyticsSignalHook,
   createAnalyticsRecorder,
   createEventRing,
   createRedactor,
-} from "@kingsleyweb/bun-security/analytics";
+} from "@bunnery/security/analytics";
 
 // What the login form sends.
 interface Login {
@@ -172,10 +172,10 @@ import {
   bundlePublicKey,
   createSecurityApi,
   secureAdmin,
-} from "@kingsleyweb/bun-security/control";
-import type { Operator } from "@kingsleyweb/bun-security/control";
-import { memoryStore } from "@kingsleyweb/bun-security/store";
-import { securityUi } from "@kingsleyweb/bun-ui/security";
+} from "@bunnery/security/control";
+import type { Operator } from "@bunnery/security/control";
+import { memoryStore } from "@bunnery/security/store";
+import { securityUi } from "@bunnery/ui/security";
 
 // Who may sign in, by a token in their cookie. Your
 // app's own sign-in replaces this.
@@ -310,7 +310,7 @@ The policy has an allow entry, for your office, so the control plane treats publ
 Replace `server.ts`. It connects the agent before it starts serving:
 
 ```ts title="server.ts" from="examples/docs/security/course/control-plane/server.ts"
-import { connectAgent } from "@kingsleyweb/bun-security/agent";
+import { connectAgent } from "@bunnery/security/agent";
 import { handler } from "./app";
 import { recorder, ring, security } from "./security";
 

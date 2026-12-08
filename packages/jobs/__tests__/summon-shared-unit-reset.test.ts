@@ -5,7 +5,7 @@ import type {
 } from "../lib/index";
 import type { SummonCapabilities, SummonFacet } from "../lib/provider/index";
 import { join } from "node:path";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { afterAll, afterEach, describe, expect, it } from "bun:test";
 import {
   BunQueue,

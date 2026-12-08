@@ -9,7 +9,7 @@ import type {
   SummonRequest,
 } from "../../lib/index";
 import { join } from "node:path";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
 import {
   afterAll,
   afterEach,

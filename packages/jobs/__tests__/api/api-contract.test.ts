@@ -2,8 +2,8 @@ import type { BunPlugin } from "bun";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LOG_LEVELS } from "@kingsleyweb/bun-common";
-import * as Contract from "@kingsleyweb/bun-jobs/api/contract";
+import { LOG_LEVELS } from "@bunnery/common";
+import * as Contract from "@bunnery/jobs/api/contract";
 import { describe, expect, it } from "bun:test";
 import * as Config from "../../lib/api/config";
 import { JOBS_API_PROTOCOL_VERSION as META_PROTOCOL } from "../../lib/api/routes/meta";
@@ -34,7 +34,7 @@ import { assertSegment } from "../../lib/shared/keys";
 import * as Workers from "../../lib/shared/workers";
 
 /**
- * The browser-safe contract, `@kingsleyweb/bun-jobs/api/contract`: that it
+ * The browser-safe contract, `@bunnery/jobs/api/contract`: that it
  * imports nothing but itself (so a browser bundle of it holds no server
  * code), and that the server's constants *are* its constants — one
  * definition, re-exported — rather than copies that could disagree.

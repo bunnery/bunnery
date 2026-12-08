@@ -2,7 +2,7 @@
  * The types bun-auth is written in: the shape of an app's `betterAuth()`
  * instance it reads, the session typed from that instance, and the options.
  */
-import type { BunRequest, LoggerLike } from "@kingsleyweb/bun-common";
+import type { BunRequest, LoggerLike } from "@bunnery/common";
 import type { BetterAuthOptions } from "better-auth";
 
 /**

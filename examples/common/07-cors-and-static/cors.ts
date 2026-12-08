@@ -39,8 +39,8 @@ import type {
   CorsOptions,
   CorsOptionsDelegate,
   RouterErrorMiddlewareHandler,
-} from "@kingsleyweb/bun-common";
-import { BunHttpAdapter, BunRouter, cors } from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
+import { BunHttpAdapter, BunRouter, cors } from "@bunnery/common";
 import { checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 

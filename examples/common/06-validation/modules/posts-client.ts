@@ -1,6 +1,6 @@
 /**
  * A client for the posts API, written as browser code would be: it imports
- * the shared contract and `@kingsleyweb/bun-common/contract`, nothing else
+ * the shared contract and `@bunnery/common/contract`, nothing else
  * (`../contract-sharing.ts` bundles it for a browser to prove it).
  *
  * Both ends are checked: a **sender** refuses a bad request before it leaves,
@@ -9,12 +9,12 @@
  *
  * Not an example on its own: `run-all.ts` skips files under `modules/`.
  */
-import type { Received, Sent } from "@kingsleyweb/bun-common/contract";
+import type { Received, Sent } from "@bunnery/common/contract";
 import {
   ContractError,
   createReceiver,
   createSender,
-} from "@kingsleyweb/bun-common/contract";
+} from "@bunnery/common/contract";
 import { createPost } from "./posts-contract";
 
 /** The one thing the client needs from its host: `fetch`, or `router.fetch` in a test. */

@@ -2,9 +2,9 @@
  * Shell auth: `authorize` and `middleware`. They guard the page and the
  * bundle, and answer denials in the API's problem shape.
  */
-import type { RouterHandler } from "@kingsleyweb/bun-common";
+import type { RouterHandler } from "@bunnery/common";
 import type { JobsUiAuthorizeContext } from "../../../lib/jobs/types";
-import { createTestLogger } from "@kingsleyweb/bun-common";
+import { createTestLogger } from "@bunnery/common";
 import { describe, expect, it } from "bun:test";
 import { fetchShell, fixtureUi } from "./helpers";
 

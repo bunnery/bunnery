@@ -7,11 +7,11 @@
  */
 import { generateKeyPairSync } from "node:crypto";
 import { describe, expect, it } from "bun:test";
-import type { BunRequest } from "@kingsleyweb/bun-common";
-import { BunHttpAdapter, ConfigError } from "@kingsleyweb/bun-common";
-import { createSecurityApi } from "@kingsleyweb/bun-security/control";
-import type { Operator, StepUpHook } from "@kingsleyweb/bun-security/control";
-import { memoryStore } from "@kingsleyweb/bun-security/store";
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter, ConfigError } from "@bunnery/common";
+import { createSecurityApi } from "@bunnery/security/control";
+import type { Operator, StepUpHook } from "@bunnery/security/control";
+import { memoryStore } from "@bunnery/security/store";
 import { mountAuth } from "../../lib";
 import { authOperator, sessionStepUp } from "../../lib/security";
 import { cookieOf, jsonPost, ORIGIN, PASSWORD } from "../helpers";

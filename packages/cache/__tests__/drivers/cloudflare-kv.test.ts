@@ -18,7 +18,7 @@ import {
   spyOn,
   test,
 } from "bun:test";
-import { createTestLogger } from "@kingsleyweb/bun-common";
+import { createTestLogger } from "@bunnery/common";
 import type { CacheDriver, StoredEntry } from "../../lib/index";
 import {
   cloudflareKvDriver,

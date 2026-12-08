@@ -1,4 +1,4 @@
-# The docs viewer: `@kingsleyweb/bun-ui/docs`
+# The docs viewer: `@bunnery/ui/docs`
 
 A self-hosted viewer for one **OpenAPI 3.1** or **AsyncAPI 3.0** document,
 served by a `docsUi()` handler you mount beside your API. The viewer is a
@@ -8,18 +8,18 @@ assets, computed Subresource Integrity and a strict self-only
 Content-Security-Policy (`default-src 'self'; script-src 'self' 'nonce-…';
 style-src 'self'`). Nothing comes from a CDN, so it works offline.
 
-Requires Bun ≥ 1.4.2 and `bun add @kingsleyweb/bun-ui`. `/docs` needs no peer:
-not `@kingsleyweb/bun-jobs`, which only the package's `/jobs` entry uses. The
+Requires Bun ≥ 1.4.2 and `bun add @bunnery/ui`. `/docs` needs no peer:
+not `@bunnery/jobs`, which only the package's `/jobs` entry uses. The
 browser-safe half (`DocsUiConfig`, `DOCS_UI_CONFIG_ELEMENT_ID`,
 `DEFAULT_EXTENSION_PREFIXES` and the `unauthorized` helpers) is
-`@kingsleyweb/bun-ui/docs/browser`; what bun-common's `docsRouter`
-`"self-hosted"` viewer loads is `@kingsleyweb/bun-ui/docs/hosted`.
+`@bunnery/ui/docs/browser`; what bun-common's `docsRouter`
+`"self-hosted"` viewer loads is `@bunnery/ui/docs/hosted`.
 
 ## Usage
 
 ```ts
-import { BunRouter } from "@kingsleyweb/bun-common";
-import { docsUi } from "@kingsleyweb/bun-ui/docs";
+import { BunRouter } from "@bunnery/common";
+import { docsUi } from "@bunnery/ui/docs";
 
 const app = new BunRouter();
 
@@ -128,7 +128,7 @@ reference. The page sits in the kit's frame (the `layout` option).
 
 ## Mounting it in your own page
 
-`mountDocsUi()` from `@kingsleyweb/bun-ui/docs/mount` shows the docs viewer in your
+`mountDocsUi()` from `@bunnery/ui/docs/mount` shows the docs viewer in your
 page's content area (`documentUrl, basePath`, plus the kit's options: `shell`,
 `theme`, `layout`, `headers`, `credentials`, `onNavigate`,
 `onUnauthorized`). See [Mounting a UI in your
@@ -138,7 +138,7 @@ the tags for a page without a bundler.
 ## Styling it when mounted
 
 A page that mounts the UI in its own layout links its mount stylesheet
-(`@kingsleyweb/bun-ui/docs/mount.css`). It keeps the host's global rules
+(`@bunnery/ui/docs/mount.css`). It keeps the host's global rules
 out and its own rules in; to restyle it on purpose, set the theme's custom
 properties on `[data-bun-ui="docs"]`, or write a selector at least as
 specific as the UI's (`[data-bun-ui="docs"] .btn`) in a stylesheet linked

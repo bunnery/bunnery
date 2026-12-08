@@ -1,7 +1,7 @@
 /**
  * A better-auth instance built from the application's own providers:
  * `AuthModule.forRootAsync({ imports, inject, useFactory })` from
- * `@kingsleyweb/bun-nest/auth`.
+ * `@bunnery/nest/auth`.
  *
  * ```bash
  * bun 03-nest/auth-module-async.ts
@@ -16,7 +16,7 @@
  * - `app.close()` closes the pool, as Nest closes any provider.
  */
 import type { NestApplication } from "@nestjs/core";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter } from "@bunnery/nest";
 import { NestFactory } from "@nestjs/core";
 import { cookieOf, jsonPost, ORIGIN, PASSWORD } from "../shared/auth";
 import { checkEqual, summary } from "../shared/check";

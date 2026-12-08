@@ -12,9 +12,9 @@ bun-jobs has a management API: the routes a dashboard uses to see your queues an
 mkdir jobs-admin
 cd jobs-admin
 bun init -y
-bun add better-auth @kingsleyweb/bun-auth
-bun add @kingsleyweb/bun-common @kingsleyweb/bun-sql
-bun add @kingsleyweb/bun-jobs
+bun add better-auth @bunnery/auth
+bun add @bunnery/common @bunnery/sql
+bun add @bunnery/jobs
 ```
 
 ## 2. Set up better-auth with roles
@@ -22,8 +22,8 @@ bun add @kingsleyweb/bun-jobs
 Create `auth.ts`. It is the one from [Give users roles and admin-only pages in Bun](/auth/roles/), with the admin plugin, which gives each person a role:
 
 ```ts title="auth.ts" from="examples/docs/auth/how-to/admin-only-jobs/auth.ts"
-import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
-import { bunSqlAdapter } from "@kingsleyweb/bun-auth/sql";
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
 import { betterAuth } from "better-auth";
 import { admin } from "better-auth/plugins";
 
@@ -49,10 +49,10 @@ export const auth = betterAuth({
 Create `server.ts`:
 
 ```ts title="server.ts" from="examples/docs/auth/how-to/admin-only-jobs/server.ts"
-import { mountAuth } from "@kingsleyweb/bun-auth";
-import { authorizeJobsApi } from "@kingsleyweb/bun-auth/authorize/jobs";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import { BunJobs, createJobsApi } from "@kingsleyweb/bun-jobs";
+import { mountAuth } from "@bunnery/auth";
+import { authorizeJobsApi } from "@bunnery/auth/authorize/jobs";
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
 import { auth } from "./auth";
 
 const jobs = new BunJobs({

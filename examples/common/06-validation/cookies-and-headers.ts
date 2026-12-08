@@ -28,7 +28,7 @@ import type {
   JsonValue,
   RouterErrorMiddlewareHandler,
   StandardSchemaV1,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import {
   BunRouter,
   requestParsing,
@@ -36,7 +36,7 @@ import {
   toStandardSchema,
   validate,
   ValidationError,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { z } from "zod";
 import { check, checkEqual, summary } from "../shared/check";
 import { step, title } from "../shared/console";

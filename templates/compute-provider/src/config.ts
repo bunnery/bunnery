@@ -1,5 +1,5 @@
-import type { StandardSchemaV1 } from "@kingsleyweb/bun-jobs/provider";
-import { toStandardSchema } from "@kingsleyweb/bun-jobs/provider";
+import type { StandardSchemaV1 } from "@bunnery/jobs/provider";
+import { toStandardSchema } from "@bunnery/jobs/provider";
 
 /**
  * The provider's config: what a user passes to `acme({ … })`, and the schema

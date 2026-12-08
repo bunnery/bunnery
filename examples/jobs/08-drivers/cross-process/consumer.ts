@@ -6,9 +6,9 @@
  * It writes two lines to stdout: `{ id, ready: true }` once a `SIGTERM` will
  * be handled, and `{ id, processed, error? }` when it stops.
  */
-import type { DriverConfig } from "@kingsleyweb/bun-jobs";
+import type { DriverConfig } from "@bunnery/jobs";
 import process from "node:process";
-import { BunJobs } from "@kingsleyweb/bun-jobs";
+import { BunJobs } from "@bunnery/jobs";
 
 const id = process.env.CONSUMER_ID ?? `consumer-${process.pid}`;
 

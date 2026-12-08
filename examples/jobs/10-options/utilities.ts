@@ -37,7 +37,7 @@
  *   `lib/index.ts` does not re-export them. (`DEBOUNCE_PREFIX` and
  *   `THROTTLE_PREFIX` now are, with `RESERVED_STATE_PREFIX`.)
  */
-import type { LogFields } from "@kingsleyweb/bun-jobs";
+import type { LogFields } from "@bunnery/jobs";
 import { hostname } from "node:os";
 import process from "node:process";
 import {
@@ -112,7 +112,7 @@ import {
   toConnectionUrl,
   toRepeatRecord,
   validateCron,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";
@@ -1704,7 +1704,7 @@ function childSays(marker: string): string {
     cmd: [
       process.execPath,
       "-e",
-      'import { isRunnerChild } from "@kingsleyweb/bun-jobs"; console.log(isRunnerChild());',
+      'import { isRunnerChild } from "@bunnery/jobs"; console.log(isRunnerChild());',
     ],
     cwd: import.meta.dir,
     env: { ...process.env, [CHILD_ENV.marker]: marker },

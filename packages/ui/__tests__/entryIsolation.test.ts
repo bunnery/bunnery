@@ -3,7 +3,7 @@
  *
  * Every literal `exports` key is walked through its static import graph in
  * `lib/` (`Bun.Transpiler.scanImports`, so type-only imports, which never
- * load, are not followed), and the `@kingsleyweb/*` packages it reaches are
+ * load, are not followed), and the `@bunnery/*` packages it reaches are
  * held against {@link ALLOWED}. A UI's domain package is an optional peer
  * that only that UI's server entry may reach (plan `docs/plans/bun-ui` §4.3):
  * an app mounting another UI, or importing the root, must load without it.
@@ -19,10 +19,10 @@ import { describe, expect, it } from "bun:test";
 const ROOT = resolve(import.meta.dir, "..");
 
 /** The jobs UI's server entries: bun-common, and its own domain package. */
-const JOBS = ["@kingsleyweb/bun-common", "@kingsleyweb/bun-jobs"] as const;
+const JOBS = ["@bunnery/common", "@bunnery/jobs"] as const;
 
 /** The docs viewer's server entries: bun-common alone (no peer). */
-const DOCS = ["@kingsleyweb/bun-common"] as const;
+const DOCS = ["@bunnery/common"] as const;
 
 /**
  * The security UI's server entries: bun-common, bun-contract (the
@@ -30,18 +30,18 @@ const DOCS = ["@kingsleyweb/bun-common"] as const;
  * (its contract's constants).
  */
 const SECURITY = [
-  "@kingsleyweb/bun-common",
-  "@kingsleyweb/bun-contract",
-  "@kingsleyweb/bun-security",
+  "@bunnery/common",
+  "@bunnery/contract",
+  "@bunnery/security",
 ] as const;
 
 /**
  * The security UI's browser entries: bun-contract alone, for the
  * `ConfigError` `securityStepUpUrl` throws (bun-common re-exports the class).
  */
-const SECURITY_BROWSER = ["@kingsleyweb/bun-contract"] as const;
+const SECURITY_BROWSER = ["@bunnery/contract"] as const;
 
-/** The `@kingsleyweb/*` packages each entry may load at run time. */
+/** The `@bunnery/*` packages each entry may load at run time. */
 const ALLOWED: Record<string, readonly string[]> = {
   ".": [],
   "./lib": [],
@@ -71,16 +71,8 @@ const ALLOWED: Record<string, readonly string[]> = {
   // The mount modules (embedding.md §3), walked from their source: what
   // each app imports, every one browser-safe (bun-jobs' and bun-security's
   // contract entries, bun-client, the package's own `./docs/embed`).
-  "./jobs/mount": [
-    "@kingsleyweb/bun-client",
-    "@kingsleyweb/bun-jobs",
-    "@kingsleyweb/bun-ui",
-  ],
-  "./security/mount": [
-    "@kingsleyweb/bun-client",
-    "@kingsleyweb/bun-security",
-    "@kingsleyweb/bun-ui",
-  ],
+  "./jobs/mount": ["@bunnery/client", "@bunnery/jobs", "@bunnery/ui"],
+  "./security/mount": ["@bunnery/client", "@bunnery/security", "@bunnery/ui"],
   "./docs/mount": [],
 };
 
@@ -175,7 +167,7 @@ function problems(key: string, reached: Set<string>): string[] {
   const allowed = new Set(ALLOWED[key] ?? []);
   const out: string[] = [];
   for (const name of [...reached].sort()) {
-    if (name.startsWith("@kingsleyweb/") && !allowed.has(name)) {
+    if (name.startsWith("@bunnery/") && !allowed.has(name)) {
       out.push(`exports["${key}"] loads ${name}`);
     }
     if (
@@ -203,7 +195,7 @@ describe("entry isolation", () => {
 
   it("reaches the jobs UI's peer from ./jobs, so the walk follows imports", () => {
     const jobs = ENTRIES.find(([key]) => key === "./jobs")![1];
-    expect(reach(jobs).has("@kingsleyweb/bun-jobs")).toBe(true);
+    expect(reach(jobs).has("@bunnery/jobs")).toBe(true);
   });
 
   it("walks the embed's TSX and reaches React from it", () => {
@@ -217,16 +209,14 @@ describe("entry isolation", () => {
     const kit = join(ROOT, "lib", "kit", "browser", "shared.ts");
     const planted = (path: string) =>
       readFileSync(path, "utf8") +
-      (path === kit ? `\nimport "@kingsleyweb/bun-jobs";\n` : "");
+      (path === kit ? `\nimport "@bunnery/jobs";\n` : "");
     const found = ENTRIES.flatMap(([key, file]) =>
       problems(key, reach(file, planted)),
     );
-    expect(found).toContain(`exports["."] loads @kingsleyweb/bun-jobs`);
-    expect(found).toContain(`exports["./lib"] loads @kingsleyweb/bun-jobs`);
-    expect(found).toContain(`exports["./docs"] loads @kingsleyweb/bun-jobs`);
-    expect(found).not.toContain(
-      `exports["./jobs"] loads @kingsleyweb/bun-jobs`,
-    );
+    expect(found).toContain(`exports["."] loads @bunnery/jobs`);
+    expect(found).toContain(`exports["./lib"] loads @bunnery/jobs`);
+    expect(found).toContain(`exports["./docs"] loads @bunnery/jobs`);
+    expect(found).not.toContain(`exports["./jobs"] loads @bunnery/jobs`);
   });
 
   it("negative control: names a Node built-in or a server package reached from a mount entry", () => {
@@ -234,11 +224,11 @@ describe("entry isolation", () => {
     const planted = (path: string) =>
       readFileSync(path, "utf8") +
       (path === mount
-        ? `\nimport "node:path";\nimport "@kingsleyweb/bun-common";\n`
+        ? `\nimport "node:path";\nimport "@bunnery/common";\n`
         : "");
     const file = ENTRIES.find(([key]) => key === "./jobs/mount")![1];
     expect(problems("./jobs/mount", reach(file, planted))).toEqual([
-      `exports["./jobs/mount"] loads @kingsleyweb/bun-common`,
+      `exports["./jobs/mount"] loads @bunnery/common`,
       `exports["./jobs/mount"] (browser-safe) loads node:path`,
     ]);
   });
@@ -246,7 +236,7 @@ describe("entry isolation", () => {
   it("reaches bun-contract from ./security/browser, so its row is in use", () => {
     for (const key of ["./security/browser", "./lib/security/browser"]) {
       const file = ENTRIES.find(([entry]) => entry === key)![1];
-      expect(reach(file).has("@kingsleyweb/bun-contract")).toBe(true);
+      expect(reach(file).has("@bunnery/contract")).toBe(true);
     }
   });
 
@@ -256,13 +246,11 @@ describe("entry isolation", () => {
     const browser = ENTRIES.find(([key]) => key === "./security/browser")![1];
     const planted = (path: string) =>
       readFileSync(path, "utf8") +
-      (path === browser
-        ? `\nimport "@kingsleyweb/bun-common/lib/errors";\n`
-        : "");
+      (path === browser ? `\nimport "@bunnery/common/lib/errors";\n` : "");
     for (const key of ["./security/browser", "./lib/security/browser"]) {
       const file = ENTRIES.find(([entry]) => entry === key)![1];
       expect(problems(key, reach(file, planted))).toEqual([
-        `exports["${key}"] loads @kingsleyweb/bun-common`,
+        `exports["${key}"] loads @bunnery/common`,
       ]);
     }
   });

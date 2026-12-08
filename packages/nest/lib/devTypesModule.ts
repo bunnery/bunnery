@@ -29,13 +29,13 @@ import type {
   DevTypesRouter,
   OpenApi31Document,
   OpenApiOptions,
-} from "@kingsleyweb/bun-common/lib/docs";
+} from "@bunnery/common/lib/docs";
 import type { GatewayAsyncApiOptions } from "./gateway-docs";
 import process from "node:process";
 import { Inject, Injectable, Module } from "@nestjs/common";
 import { HttpAdapterHost, ModulesContainer } from "@nestjs/core";
-import { ConfigError } from "@kingsleyweb/bun-common";
-import { devTypes, generateOpenApi } from "@kingsleyweb/bun-common/lib/docs";
+import { ConfigError } from "@bunnery/common";
+import { devTypes, generateOpenApi } from "@bunnery/common/lib/docs";
 import { BunHttpAdapter } from "./BunHttpAdapter";
 import { gatewayAsyncApiOf } from "./gateway-docs";
 
@@ -140,7 +140,7 @@ export interface DevTypesModuleOptions {
 }
 
 /** The injection token of the enabled module's options. Internal. */
-const DEV_TYPES_OPTIONS = Symbol("@kingsleyweb/bun-nest:devTypesOptions");
+const DEV_TYPES_OPTIONS = Symbol("@bunnery/nest:devTypesOptions");
 
 /**
  * The adapter, which must be this package's. `instanceof` first, then a
@@ -163,7 +163,7 @@ function requireBunAdapter(host: HttpAdapterHost): BunHttpAdapter {
       ? "no HTTP adapter (the application was not created with one)"
       : (adapter.constructor?.name ?? typeof adapter);
   throw new TypeError(
-    `DevTypesModule requires @kingsleyweb/bun-nest's BunHttpAdapter: expected BunHttpAdapter, got ${got}. Create the application with \`NestFactory.create(AppModule, new BunHttpAdapter())\`.`,
+    `DevTypesModule requires @bunnery/nest's BunHttpAdapter: expected BunHttpAdapter, got ${got}. Create the application with \`NestFactory.create(AppModule, new BunHttpAdapter())\`.`,
   );
 }
 

@@ -10,8 +10,8 @@
  * route, so a captured request cannot be sent somewhere else.
  */
 import { randomUUID } from "node:crypto";
-import { ConfigError } from "@kingsleyweb/bun-common";
-import { envelopeCodec } from "@kingsleyweb/bun-common/envelope";
+import { ConfigError } from "@bunnery/common";
+import { envelopeCodec } from "@bunnery/common/envelope";
 
 /** The header naming the agent. */
 export const AGENT_HEADER = "x-bun-security-agent";

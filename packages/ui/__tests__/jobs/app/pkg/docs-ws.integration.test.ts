@@ -1,9 +1,9 @@
-import type { JobsApiConfig } from "@kingsleyweb/bun-jobs";
+import type { JobsApiConfig } from "@bunnery/jobs";
 import type { FetchLike } from "../../../../app/jobs/api/client";
 import { readFileSync, writeFileSync } from "node:fs";
-import { BunRouter, noopLogger } from "@kingsleyweb/bun-common";
-import { BunJobs, createJobsApi, MemoryDriver } from "@kingsleyweb/bun-jobs";
-import { encodeJobId } from "@kingsleyweb/bun-jobs/api/contract";
+import { BunRouter, noopLogger } from "@bunnery/common";
+import { BunJobs, createJobsApi, MemoryDriver } from "@bunnery/jobs";
+import { encodeJobId } from "@bunnery/jobs/api/contract";
 import { afterAll, describe, expect, it } from "bun:test";
 
 /**

@@ -4,9 +4,9 @@
  * is imported last, as bun-nest's own suites do.
  */
 import type { INestApplication } from "@nestjs/common";
-import { noopLogger } from "@kingsleyweb/bun-common";
-import { BunJobs, createJobsApi, MemoryDriver } from "@kingsleyweb/bun-jobs";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { noopLogger } from "@bunnery/common";
+import { BunJobs, createJobsApi, MemoryDriver } from "@bunnery/jobs";
+import { BunHttpAdapter } from "@bunnery/nest";
 import { Controller, Get, Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { afterEach, describe, expect, it } from "bun:test";

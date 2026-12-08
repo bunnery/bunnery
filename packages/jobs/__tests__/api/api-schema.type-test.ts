@@ -26,8 +26,8 @@ import type {
   RunnerStats,
   TriggerOutcome,
 } from "../../lib/index";
-import type { StandardSchemaV1 } from "@kingsleyweb/bun-common";
-import { BunRouter, validate, variants } from "@kingsleyweb/bun-common";
+import type { StandardSchemaV1 } from "@bunnery/common";
+import { BunRouter, validate, variants } from "@bunnery/common";
 import { s } from "../../lib/api/schema/builder";
 
 type Equal<X, Y> =

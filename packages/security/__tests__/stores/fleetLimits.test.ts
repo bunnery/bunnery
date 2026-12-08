@@ -7,7 +7,7 @@
  * offence scores sync, so offences on two engines add up on the ladder.
  */
 import { afterEach, describe, expect, it } from "bun:test";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import { createSecurity, PRESETS } from "../../lib/index";
 import type {
   CountedRule,

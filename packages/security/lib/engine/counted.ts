@@ -16,7 +16,7 @@
  * store against the threshold's local share (÷ `state.nodes`, at least 1),
  * and `"open"` does not count it.
  */
-import type { Logger, ThrottleStore } from "@kingsleyweb/bun-common";
+import type { Logger, ThrottleStore } from "@bunnery/common";
 import type { CompiledCountedRule } from "../policy/compile";
 import { then } from "./maybe";
 import type { MaybePromise } from "./maybe";

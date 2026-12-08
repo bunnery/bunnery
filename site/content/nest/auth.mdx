@@ -13,7 +13,7 @@ The whole walk-through, from an empty folder to a signed-in request, is [Add bet
 ## The module
 
 ```ts title="app/app.module.ts" from="examples/docs/auth/nestjs/app/app.module.ts"
-import { AuthGuard, AuthModule } from "@kingsleyweb/bun-nest/auth";
+import { AuthGuard, AuthModule } from "@bunnery/nest/auth";
 import { Module } from "@nestjs/common";
 import { APP_GUARD } from "@nestjs/core";
 import { createAuth } from "../auth";
@@ -45,7 +45,7 @@ export class AppModule {}
 
 ```ts title="app/app.controller.ts" from="examples/docs/auth/nestjs/app/app.controller.ts"
 import type { AppUser } from "./app.interface";
-import { AllowAnonymous, CurrentUser } from "@kingsleyweb/bun-nest/auth";
+import { AllowAnonymous, CurrentUser } from "@bunnery/nest/auth";
 import { Controller, Get } from "@nestjs/common";
 
 @Controller()
@@ -73,7 +73,7 @@ export class AppController {
 | `@RequireRoles("admin")` | a method or a controller | Answers `403` to anyone without one of the roles              |
 | `@InjectAuth()`          | a constructor parameter  | Hands your better-auth setup to a service, to call `auth.api` |
 
-All of them come from `@kingsleyweb/bun-nest/auth`, and need `@kingsleyweb/bun-auth` and `better-auth` installed.
+All of them come from `@bunnery/nest/auth`, and need `@bunnery/auth` and `better-auth` installed.
 
 ## Two things to know
 

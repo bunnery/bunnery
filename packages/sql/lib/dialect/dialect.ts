@@ -1,5 +1,5 @@
 /**
- * What differs between the SQL engines (`@kingsleyweb/bun-sql/dialect`):
+ * What differs between the SQL engines (`@bunnery/sql/dialect`):
  * the four dialects. Moved from bun-jobs' `drivers/sql/dialect.ts`
  * without the job queue's claim
  * statements, which stay in bun-jobs; every statement here renders the same
@@ -12,7 +12,7 @@ import type {
   SqlAdapter,
   SqlDialect,
 } from "./types";
-import { Mutex } from "@kingsleyweb/bun-common/lib/utils/native";
+import { Mutex } from "@bunnery/common/lib/utils/native";
 import { withLockRetry } from "../connection/connection";
 import { failWith } from "../errors";
 

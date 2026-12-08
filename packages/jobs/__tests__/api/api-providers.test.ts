@@ -8,11 +8,7 @@ import type {
   SummonFacet,
 } from "../../lib/provider/index";
 import { join } from "node:path";
-import {
-  BunRouter,
-  createTestLogger,
-  noopLogger,
-} from "@kingsleyweb/bun-common";
+import { BunRouter, createTestLogger, noopLogger } from "@bunnery/common";
 import {
   afterAll,
   afterEach,

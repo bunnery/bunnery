@@ -6,7 +6,7 @@ import { join } from "node:path";
 import process from "node:process";
 import * as timersPromises from "node:timers/promises";
 import { promisify } from "node:util";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { describe, expect, it } from "bun:test";
 import {
   BunQueue,

@@ -6,11 +6,7 @@ import type {
   SummonRequest,
 } from "../../lib/index";
 import { join } from "node:path";
-import {
-  BunHttpAdapter,
-  createTestLogger,
-  noopLogger,
-} from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, createTestLogger, noopLogger } from "@bunnery/common";
 import {
   afterAll,
   afterEach,

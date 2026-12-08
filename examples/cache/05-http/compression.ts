@@ -10,8 +10,8 @@
  * - One stored copy serves a gzip client and a plain one.
  * - Put `compression()` ahead of the cache, never behind it.
  */
-import { BunRouter, compression } from "@kingsleyweb/bun-common";
-import { cacheResponse } from "@kingsleyweb/bun-cache/http";
+import { BunRouter, compression } from "@bunnery/common";
+import { cacheResponse } from "@bunnery/cache/http";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 import { httpCache, nextSet } from "../shared/http";

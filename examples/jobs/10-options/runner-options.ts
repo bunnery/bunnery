@@ -26,7 +26,7 @@
  * - **`worker.smol` and `worker.name`** cannot be observed from inside a
  *   Worker; they are passed through and checked on the resolved options.
  */
-import type { BunRunnerOptions, RunRecord } from "@kingsleyweb/bun-jobs";
+import type { BunRunnerOptions, RunRecord } from "@bunnery/jobs";
 import type { BigResult, BigResultArgs } from "./handlers/runner-big-result";
 import type { BlockingArgs } from "./handlers/runner-blocking";
 import type { ContextArgs, ContextReport } from "./handlers/runner-context";
@@ -35,13 +35,13 @@ import { chmodSync } from "node:fs";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
-import { createTestLogger, noopLogger } from "@kingsleyweb/bun-common";
+import { createTestLogger, noopLogger } from "@bunnery/common";
 import {
   BunRunner,
   BunRunnerManager,
   createDriver,
   JobsNotifier,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace, tempDir } from "../shared/backend";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";

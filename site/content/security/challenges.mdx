@@ -36,7 +36,7 @@ A browser sees a small page that solves the puzzle by itself, then goes back whe
 mkdir challenge-app
 cd challenge-app
 bun init -y
-bun add @kingsleyweb/bun-security
+bun add @bunnery/security
 ```
 
 ## 2. Write the server
@@ -44,9 +44,9 @@ bun add @kingsleyweb/bun-security
 Create `server.ts`. A request rule challenges every request to `/signup`:
 
 ```ts title="server.ts" from="examples/docs/security/challenges/server.ts"
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { challenges, powChallenge } from "@kingsleyweb/bun-security/challenge";
-import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { createSecurity } from "@bunnery/security";
+import { challenges, powChallenge } from "@bunnery/security/challenge";
+import { withSecurity } from "@bunnery/security/serve";
 
 const security = createSecurity({
   policy: {
@@ -96,8 +96,8 @@ Listening on http://localhost:3000/
 Create `try.ts`. It does what a mobile app would: ask, solve the puzzle, then ask again with the pass.
 
 ```ts title="try.ts" from="examples/docs/security/challenges/try.ts"
-import { solvePowChallenge } from "@kingsleyweb/bun-security/challenge";
-import type { PowChallengeData } from "@kingsleyweb/bun-security/challenge";
+import { solvePowChallenge } from "@bunnery/security/challenge";
+import type { PowChallengeData } from "@bunnery/security/challenge";
 
 // What the server's answers hold.
 interface Problem {
@@ -162,9 +162,9 @@ A browser gets the same pass as a cookie, so it needs no code from you.
 A CAPTCHA is a puzzle made for people, such as "tick this box". bun-security works with two services that provide one: Cloudflare Turnstile and hCaptcha. Each gives you two keys in its dashboard: a site key, which the page shows, and a secret, which only your server knows. Swap the provider, and read the keys from environment variables:
 
 ```ts title="server.ts" from="examples/docs/security/challenges/turnstile.ts"
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { challenges, turnstile } from "@kingsleyweb/bun-security/challenge";
-import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { createSecurity } from "@bunnery/security";
+import { challenges, turnstile } from "@bunnery/security/challenge";
+import { withSecurity } from "@bunnery/security/serve";
 
 const security = createSecurity({
   policy: {

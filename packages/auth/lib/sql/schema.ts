@@ -29,14 +29,14 @@
  * `IndexDefinition` has no `unique`); they are kept here, beside the
  * definition, and created by `sync.ts`.
  */
-import type { SqlAdapter, SqlDialect } from "@kingsleyweb/bun-sql/dialect";
+import type { SqlAdapter, SqlDialect } from "@bunnery/sql/dialect";
 import type {
   ColumnDefinition,
   IndexDefinition,
   SchemaDefinition,
-} from "@kingsleyweb/bun-sql/schema";
+} from "@bunnery/sql/schema";
 import type { BetterAuthDBSchema, DBFieldAttribute } from "better-auth/db";
-import { declaredCollation } from "@kingsleyweb/bun-sql/dialect";
+import { declaredCollation } from "@bunnery/sql/dialect";
 import { initGetFieldName, initGetModelName } from "better-auth/adapters";
 import { indexName, quoteIdentifier } from "./identifiers";
 

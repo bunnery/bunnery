@@ -10,9 +10,9 @@
  * the effect.
  */
 import type { RouteManifest } from "../../lib/index";
-import type { BunRequest, BunResponse } from "@kingsleyweb/bun-common";
+import type { BunRequest, BunResponse } from "@bunnery/common";
 import type { ReactNode } from "react";
-import { BunRouter } from "@kingsleyweb/bun-common";
+import { BunRouter } from "@bunnery/common";
 import {
   QueryClient,
   QueryClientProvider,

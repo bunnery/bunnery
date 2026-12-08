@@ -5,17 +5,17 @@
  * the jobs API serves (#881). The browser's side is
  * bun-ui's `__tests__/kit/e2e/embed.e2e.test.ts`.
  */
-import type { JobsSectionsMeta } from "@kingsleyweb/bun-ui/jobs/browser";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
-import { BunJobs, createJobsApi, MemoryDriver } from "@kingsleyweb/bun-jobs";
-import { docsUi } from "@kingsleyweb/bun-ui/docs";
-import { jobsUi } from "@kingsleyweb/bun-ui/jobs";
+import type { JobsSectionsMeta } from "@bunnery/ui/jobs/browser";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
+import { BunJobs, createJobsApi, MemoryDriver } from "@bunnery/jobs";
+import { docsUi } from "@bunnery/ui/docs";
+import { jobsUi } from "@bunnery/ui/jobs";
 import {
   JOBS_SECTIONS,
   jobsSectionsFor,
   sectionsFor,
-} from "@kingsleyweb/bun-ui/jobs/browser";
-import { securityUi } from "@kingsleyweb/bun-ui/security";
+} from "@bunnery/ui/jobs/browser";
+import { securityUi } from "@bunnery/ui/security";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { EMBED_BASE, mountEmbedDemo } from "./embed";
 

@@ -9,7 +9,7 @@
  *   demo's responses reach it), and an L1 tier on or off. The previous cache
  *   is closed and its data removed. It starts on memory, zstd, L1 on.
  * - **Cached routes** (`/playground/cache/http/*`, behind `cacheResponse()`
- *   from `@kingsleyweb/bun-cache/http`): each takes about 120 ms to build, so
+ *   from `@bunnery/cache/http`): each takes about 120 ms to build, so
  *   a `MISS` and a `HIT` differ in time as well as in `X-Cache`.
  *   `item/:id` is fresh for 15 s, tagged `items` and `item:<id>`, `?bypass`
  *   answers `BYPASS`, and a `POST` to it invalidates it (RFC 9111 §4.4);
@@ -38,16 +38,12 @@ import type {
   BunHttpAdapter,
   RouteResponseDoc,
   RouterHandler,
-} from "@kingsleyweb/bun-common";
-import type {
-  Cache,
-  CacheStats,
-  CompressOptions,
-} from "@kingsleyweb/bun-cache";
-import type { CacheResponseMiddleware } from "@kingsleyweb/bun-cache/http";
+} from "@bunnery/common";
+import type { Cache, CacheStats, CompressOptions } from "@bunnery/cache";
+import type { CacheResponseMiddleware } from "@bunnery/cache/http";
 import type { LabDriver, LabDriverKind } from "./cache-drivers";
-import { createCache } from "@kingsleyweb/bun-cache";
-import { addCacheTags, cacheResponse } from "@kingsleyweb/bun-cache/http";
+import { createCache } from "@bunnery/cache";
+import { addCacheTags, cacheResponse } from "@bunnery/cache/http";
 import {
   isAvailable,
   LAB_MAX_ENTRIES,

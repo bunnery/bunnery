@@ -17,7 +17,7 @@ import type {
   BodyParserOptions,
   BodyParserType,
   BunRequest,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import type { INestApplication, RawBodyRequest } from "@nestjs/common";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

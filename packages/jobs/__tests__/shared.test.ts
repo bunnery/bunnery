@@ -1,4 +1,4 @@
-import { deserializeError, serializeError } from "@kingsleyweb/bun-common";
+import { deserializeError, serializeError } from "@bunnery/common";
 import { describe, expect, it } from "bun:test";
 import {
   assertJsonSafe,

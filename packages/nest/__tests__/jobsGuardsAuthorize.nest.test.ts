@@ -8,21 +8,21 @@
  *
  * `reflect-metadata` is imported last, as the other suites do.
  */
-import type { BunRequest, LogEvent } from "@kingsleyweb/bun-common";
+import type { BunRequest, LogEvent } from "@bunnery/common";
 import type {
   BunJobs,
   BunQueue,
   JobsApi,
   JobsApiAuthorizeContext,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import type {
   CanActivate,
   ExecutionContext,
   INestApplication,
   Type,
 } from "@nestjs/common";
-import { ConfigError, noopLogger } from "@kingsleyweb/bun-common";
-import { MemoryDriver } from "@kingsleyweb/bun-jobs";
+import { ConfigError, noopLogger } from "@bunnery/common";
+import { MemoryDriver } from "@bunnery/jobs";
 import {
   Controller,
   ForbiddenException,

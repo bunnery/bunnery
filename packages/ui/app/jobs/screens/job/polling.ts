@@ -1,5 +1,5 @@
 import type { JobDto, JobState, QueueEventName } from "../../api/types";
-import { QUEUE_EVENT_TYPES } from "@kingsleyweb/bun-jobs/api/contract";
+import { QUEUE_EVENT_TYPES } from "@bunnery/jobs/api/contract";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { isFinished, jobKeys } from "../../api/jobs";

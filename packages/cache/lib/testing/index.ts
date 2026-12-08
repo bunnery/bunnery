@@ -1,5 +1,5 @@
 /**
- * `@kingsleyweb/bun-cache/testing`: the driver conformance kit,
+ * `@bunnery/cache/testing`: the driver conformance kit,
  * the cipher conformance kit, and the test
  * helpers — `faulty` for fault injection, `fakeClock` for the cache's `now`
  * option.

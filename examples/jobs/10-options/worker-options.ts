@@ -34,19 +34,14 @@
  * - Sections 7 and 15 start child processes, so on the memory default they use
  *   a temporary SQLite file (`crossProcessDriver()`).
  */
-import type {
-  DeadLetter,
-  Job,
-  JobsDriver,
-  LoggerLike,
-} from "@kingsleyweb/bun-jobs";
+import type { DeadLetter, Job, JobsDriver, LoggerLike } from "@bunnery/jobs";
 import process from "node:process";
 import {
   BackoffStrategies,
   BunQueue,
   BunQueueWorker,
   createDriver,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import {
   crossProcessDriver,
   exampleDriver,

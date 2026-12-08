@@ -1,5 +1,5 @@
 /**
- * Connecting: `@kingsleyweb/bun-sql/connection`.
+ * Connecting: `@bunnery/sql/connection`.
  *
  * ```ts
  * const sql = openSqlClient("mysql", { url }, "The audit store", { max: 10 });

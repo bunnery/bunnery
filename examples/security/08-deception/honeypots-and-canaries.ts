@@ -15,18 +15,11 @@
  * - `trapField()` renders an input moved off screen; a bot fills it. The app
  *   checks it with `isTrapFilled()` and signals `trap.filled` (weight 10).
  */
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import type { BunRequest } from "@kingsleyweb/bun-common";
-import {
-  createSecurity,
-  isTrapFilled,
-  trapField,
-} from "@kingsleyweb/bun-security";
-import type { SecurityWarning } from "@kingsleyweb/bun-security";
-import {
-  installSecurity,
-  requestSecurity,
-} from "@kingsleyweb/bun-security/http";
+import { BunHttpAdapter } from "@bunnery/common";
+import type { BunRequest } from "@bunnery/common";
+import { createSecurity, isTrapFilled, trapField } from "@bunnery/security";
+import type { SecurityWarning } from "@bunnery/security";
+import { installSecurity, requestSecurity } from "@bunnery/security/http";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 

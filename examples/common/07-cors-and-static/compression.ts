@@ -27,7 +27,7 @@
  * - `router.fetch()` resolves the bytes exactly as sent. A real `fetch()`
  *   decompresses them for you unless you pass `decompress: false`.
  */
-import type { CompressionOptions } from "@kingsleyweb/bun-common";
+import type { CompressionOptions } from "@bunnery/common";
 import { Buffer } from "node:buffer";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -48,7 +48,7 @@ import {
   compressionDictionaryHash,
   createServeStaticHandler,
   formatUseAsDictionary,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { show, step, title } from "../shared/console";
 
 title("Response compression");

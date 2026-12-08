@@ -1,4 +1,4 @@
-import type { BunRequest, BunResponse, SseItem } from "@kingsleyweb/bun-common";
+import type { BunRequest, BunResponse, SseItem } from "@bunnery/common";
 /**
  * The edges of server-sent events on `BunHttpAdapter` that the README's
  * "Server-sent events" section states (bun-native-routes plan §16.4, §16.11
@@ -33,7 +33,7 @@ import type {
   MessageEvent,
   RequestMethod,
 } from "@nestjs/common";
-import { readSse } from "@kingsleyweb/bun-common/sse";
+import { readSse } from "@bunnery/common/sse";
 import {
   Controller,
   Get,

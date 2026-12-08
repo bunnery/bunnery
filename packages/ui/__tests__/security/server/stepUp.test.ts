@@ -9,9 +9,9 @@
  * exists: equal for every `basePath`, refusing what `securityUi()` refuses
  * with the same `ConfigError`.
  */
-import { BunRouter, ConfigError } from "@kingsleyweb/bun-common";
+import { BunRouter, ConfigError } from "@bunnery/common";
 import { afterAll, describe, expect, it } from "bun:test";
-import { ConfigError as ContractConfigError } from "@kingsleyweb/bun-contract";
+import { ConfigError as ContractConfigError } from "@bunnery/contract";
 import { securityStepUpUrl } from "../../../lib/security";
 import { securityStepUpUrl as browserStepUpUrl } from "../../../lib/security/browser";
 import {

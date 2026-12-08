@@ -21,16 +21,16 @@
  *   session and, on the request that found it, clears its cookies, so the
  *   person is signed out of every page that shares the sign-in.
  */
-import { mountAuth } from "@kingsleyweb/bun-auth";
-import { authOperator, authSessions } from "@kingsleyweb/bun-auth/security";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
+import { mountAuth } from "@bunnery/auth";
+import { authOperator, authSessions } from "@bunnery/auth/security";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
 import { generateKeyPairSync } from "node:crypto";
-import { createSecurityApi } from "@kingsleyweb/bun-security/control";
+import { createSecurityApi } from "@bunnery/security/control";
 import type {
   SessionPolicy,
   SessionStateDto,
-} from "@kingsleyweb/bun-security/control/contract";
-import { memoryStore } from "@kingsleyweb/bun-security/store";
+} from "@bunnery/security/control/contract";
+import { memoryStore } from "@bunnery/security/store";
 import { cookieOf, jsonPost, makeAuth, PASSWORD } from "../shared/auth";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";

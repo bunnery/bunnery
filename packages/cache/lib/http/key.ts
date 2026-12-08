@@ -8,7 +8,7 @@
  * arrays, so no value can be mistaken for a separator; the core hashes a key
  * past `maxKeyLength`.
  */
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@bunnery/common";
 
 /** The prefix of every key and tag `cacheResponse()` writes. */
 const PREFIX = "http:";

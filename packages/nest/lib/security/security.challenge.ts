@@ -21,11 +21,11 @@
  * challenge; a client holding a valid clearance then passes the route
  * stage's challenge.
  */
-import type { BunRequest, BunResponse } from "@kingsleyweb/bun-common";
-import type { Decision, Security } from "@kingsleyweb/bun-security";
-import { createLogger } from "@kingsleyweb/bun-common";
-import { stateOf } from "@kingsleyweb/bun-security/lib/http/state";
-import { challengeResponse } from "@kingsleyweb/bun-security/lib/serve/challenge";
+import type { BunRequest, BunResponse } from "@bunnery/common";
+import type { Decision, Security } from "@bunnery/security";
+import { createLogger } from "@bunnery/common";
+import { stateOf } from "@bunnery/security/lib/http/state";
+import { challengeResponse } from "@bunnery/security/lib/serve/challenge";
 import { SecurityRefusalException } from "./security.exception";
 
 /** A body that is JSON. */

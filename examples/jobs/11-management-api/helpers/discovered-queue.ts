@@ -11,10 +11,10 @@
  *
  * Not meant to be run on its own.
  */
-import type { BunQueueWorker, DriverConfig } from "@kingsleyweb/bun-jobs";
+import type { BunQueueWorker, DriverConfig } from "@bunnery/jobs";
 import process from "node:process";
-import { noopLogger } from "@kingsleyweb/bun-common";
-import { BunJobs } from "@kingsleyweb/bun-jobs";
+import { noopLogger } from "@bunnery/common";
+import { BunJobs } from "@bunnery/jobs";
 
 const jobs = new BunJobs({
   namespace: process.env.NAMESPACE ?? "",

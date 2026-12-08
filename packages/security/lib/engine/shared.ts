@@ -3,7 +3,7 @@
  * enforcement points lives — shared and hybrid limits, counted-rule
  * counters, the active bans and their log, offence scores and the ladder's
  * ban history, distinct counts. `cacheStore(cache)` from
- * `@kingsleyweb/bun-security/stores` implements it over a bun-cache `Cache`;
+ * `@bunnery/security/stores` implements it over a bun-cache `Cache`;
  * the engine needs nothing else of bun-cache, so the root entry imports
  * none of it.
  *
@@ -13,7 +13,7 @@
  * {@link StoreGuard} gives an implementation the per-call timeout and the
  * circuit breaker the engine relies on to never wait on a sick store.
  */
-import type { ThrottleStore } from "@kingsleyweb/bun-common";
+import type { ThrottleStore } from "@bunnery/common";
 
 /** Whether the shared store is answering (for `status()` and the `store.unavailable` warning). */
 export interface StoreHealth {

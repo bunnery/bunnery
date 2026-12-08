@@ -22,7 +22,7 @@
  *   `@Query` and `@Body`, so every answer must be platform-express's.
  */
 import type { ExecutionContext, PipeTransform } from "@nestjs/common";
-import type { StandardSchemaV1 } from "@kingsleyweb/bun-common";
+import type { StandardSchemaV1 } from "@bunnery/common";
 import type { Configure, Side } from "./app";
 import type { KnownDifference, Probe, ProbeGroup } from "./probes";
 import * as nestCommon from "@nestjs/common";

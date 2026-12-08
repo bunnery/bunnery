@@ -8,10 +8,10 @@
  * order of events: each job with the process id it ran in, the service's
  * `onModuleDestroy`, and the exit code.
  */
-import type { Job } from "@kingsleyweb/bun-jobs";
+import type { Job } from "@bunnery/jobs";
 import { appendFileSync } from "node:fs";
 import process from "node:process";
-import { summonedFromArgs } from "@kingsleyweb/bun-jobs";
+import { summonedFromArgs } from "@bunnery/jobs";
 import {
   BunJobsModule,
   CurrentJob,
@@ -19,7 +19,7 @@ import {
   Process,
   Processor,
   runSummonedApplication,
-} from "@kingsleyweb/bun-nest/jobs";
+} from "@bunnery/nest/jobs";
 import { Injectable, Module } from "@nestjs/common";
 import "reflect-metadata";
 

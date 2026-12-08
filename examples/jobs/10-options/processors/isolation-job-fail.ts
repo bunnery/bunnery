@@ -4,7 +4,7 @@
  * in-process. What `fail()` answered is reported as progress. Not meant to be
  * run on its own.
  */
-import { defineProcessor } from "@kingsleyweb/bun-jobs";
+import { defineProcessor } from "@bunnery/jobs";
 
 /** What a job failed from inside an isolated processor carries. */
 export interface JobFailData {

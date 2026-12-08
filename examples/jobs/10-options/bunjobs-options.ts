@@ -26,20 +26,20 @@
  *   runner's instance in-process, its `driverConfig` in a child — and refuses
  *   to invent a private memory driver when there is neither.
  */
-import type { DateParser, DriverEvent } from "@kingsleyweb/bun-jobs";
+import type { DateParser, DriverEvent } from "@bunnery/jobs";
 import type {
   FromContextArgs,
   FromContextReport,
 } from "./handlers/bunjobs-from-context";
 import type { DoubleData } from "./processors/bunjobs-double";
-import { createTestLogger, noopLogger } from "@kingsleyweb/bun-common";
+import { createTestLogger, noopLogger } from "@bunnery/common";
 import {
   BunJobs,
   BunRunnerManager,
   createDriver,
   JobBuilder,
   jobsFromContext,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import {
   crossProcessDriver,
   exampleDriver,

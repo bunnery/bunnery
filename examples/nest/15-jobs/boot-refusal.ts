@@ -23,15 +23,15 @@
  * (oven-sh/bun#28605): run this from `examples/nest`.
  */
 import type { CanActivate, Type } from "@nestjs/common";
-import { ConfigError } from "@kingsleyweb/bun-common";
-import type { BunQueue } from "@kingsleyweb/bun-jobs";
+import { ConfigError } from "@bunnery/common";
+import type { BunQueue } from "@bunnery/jobs";
 import {
   BunJobsModule,
   getQueueToken,
   JobForbiddenError,
   Process,
   Processor,
-} from "@kingsleyweb/bun-nest/jobs";
+} from "@bunnery/nest/jobs";
 import { Injectable, Module, UseGuards } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { check, checkEqual, summary } from "../shared/check";

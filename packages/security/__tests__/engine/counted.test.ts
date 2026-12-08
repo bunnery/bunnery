@@ -12,8 +12,8 @@
  */
 import { describe, expect, it } from "bun:test";
 import { createHash } from "node:crypto";
-import { memoryThrottleStore } from "@kingsleyweb/bun-common";
-import type { ThrottleStore } from "@kingsleyweb/bun-common";
+import { memoryThrottleStore } from "@bunnery/common";
+import type { ThrottleStore } from "@bunnery/common";
 import { createSecurity } from "../../lib/index";
 import type {
   CountedRule,

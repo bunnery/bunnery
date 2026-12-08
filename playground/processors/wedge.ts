@@ -1,5 +1,5 @@
 import process from "node:process";
-import { defineProcessor } from "@kingsleyweb/bun-jobs";
+import { defineProcessor } from "@bunnery/jobs";
 
 /**
  * A processor that **ignores its abort signal** — the case only

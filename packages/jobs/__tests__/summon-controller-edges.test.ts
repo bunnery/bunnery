@@ -5,7 +5,7 @@ import type {
   SummonRequest,
 } from "../lib/index";
 import process from "node:process";
-import { createTestLogger, noopLogger } from "@kingsleyweb/bun-common";
+import { createTestLogger, noopLogger } from "@bunnery/common";
 import {
   afterAll,
   afterEach,

@@ -1,11 +1,11 @@
-import type { FakePlatform } from "@kingsleyweb/bun-jobs/provider/testing";
+import type { FakePlatform } from "@bunnery/jobs/provider/testing";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   assertConformance,
   runProviderConformance,
-} from "@kingsleyweb/bun-jobs/provider/testing";
+} from "@bunnery/jobs/provider/testing";
 import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import manifest from "../package.json";
 import { acme } from "../src/index";

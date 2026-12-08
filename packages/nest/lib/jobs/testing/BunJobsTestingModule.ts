@@ -3,7 +3,7 @@ import type {
   BunJobsBuildOptions,
   BunJobsModuleContextOptions,
 } from "../BunJobsModule";
-import { MemoryDriver } from "@kingsleyweb/bun-jobs";
+import { MemoryDriver } from "@bunnery/jobs";
 import { BunJobsModule } from "../BunJobsModule";
 
 /** What {@link BunJobsTestingModule.forRoot} accepts: `BunJobsModule`'s, each optional. */

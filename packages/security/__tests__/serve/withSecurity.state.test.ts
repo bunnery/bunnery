@@ -6,8 +6,8 @@
  * `complete()`. Each request sees its own state, a refused or unchecked one
  * none, and none is kept once the handler has answered.
  */
-import { BunRouter } from "@kingsleyweb/bun-common";
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import { BunRouter } from "@bunnery/common";
+import type { BunRequest } from "@bunnery/common";
 import { afterAll, describe, expect, it } from "bun:test";
 import { requestSecurity, securityMiddleware } from "../../lib/http/index";
 import type { RequestSecurity } from "../../lib/http/index";

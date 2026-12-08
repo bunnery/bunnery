@@ -23,9 +23,9 @@ Three signals across three packages:
 
 ### 1.2 The dependency question — firm recommendation
 
-**Take `@opentelemetry/api` as an _optional peer_ of `@kingsleyweb/bun-common`
+**Take `@opentelemetry/api` as an _optional peer_ of `@bunnery/common`
 only, imported by exactly one file, reachable from exactly one new `exports`
-entry: `@kingsleyweb/bun-common/otel`. Everything else in the repo — every
+entry: `@bunnery/common/otel`. Everything else in the repo — every
 instrumented file, and all of bun-jobs and bun-nest — talks to a
 zero-dependency internal interface (`TelemetryHooks`) and never names an OTel
 type.**
@@ -74,7 +74,7 @@ optional peer. This is bun-nest's `./jobs` precedent, applied once.
 OTel peer and *no* new subpath: a consumer writes
 
 ```ts
-import { otelTelemetry } from "@kingsleyweb/bun-common/otel";
+import { otelTelemetry } from "@bunnery/common/otel";
 const jobs = new BunJobs({ namespace: "svc", telemetry: otelTelemetry() });
 ```
 
@@ -363,7 +363,7 @@ export interface OtelTelemetryOptions {
   propagator?: TextMapPropagator;
   /**
    * Instrumentation scope name recorded on every span. Defaults to
-   * `"@kingsleyweb/bun-common"`; pass the package name when bridging for
+   * `"@bunnery/common"`; pass the package name when bridging for
    * bun-jobs so a backend can filter by subsystem.
    */
   scope?: string;
@@ -390,7 +390,7 @@ export interface OtelTelemetryOptions {
  * Builds {@link TelemetryHooks} over the OpenTelemetry API.
  *
  * Requires `@opentelemetry/api` (an optional peer of this package). Importing
- * `@kingsleyweb/bun-common/otel` without it installed is a resolution error,
+ * `@bunnery/common/otel` without it installed is a resolution error,
  * which is the intended, loud failure.
  */
 export function otelTelemetry(options?: OtelTelemetryOptions): TelemetryHooks;
@@ -402,7 +402,7 @@ export function otelTelemetry(options?: OtelTelemetryOptions): TelemetryHooks;
 /**
  * Telemetry for this adapter. Absent (the default) means **off**: no span is
  * started, no attribute object is built, and the request path takes one
- * branch. Pass `otelTelemetry()` from `@kingsleyweb/bun-common/otel`, or any
+ * branch. Pass `otelTelemetry()` from `@bunnery/common/otel`, or any
  * {@link TelemetryHooks}.
  */
 telemetry?: TelemetryHooks | HttpTelemetryOptions;
@@ -1166,7 +1166,7 @@ the exact failure mode `#closeDeadLetters` and `#disarmMaintenance`
 
 | Option | Verdict |
 |---|---|
-| **A. `@kingsleyweb/bun-common/otel` subpath** (recommended) | One entry, one `consumer-check.json` entry with `"peers": ["@opentelemetry/api"]`, no new package to version. bun-jobs and bun-nest get the bridge through bun-common, which they already depend on, and declare **no** OTel peer at all. |
+| **A. `@bunnery/common/otel` subpath** (recommended) | One entry, one `consumer-check.json` entry with `"peers": ["@opentelemetry/api"]`, no new package to version. bun-jobs and bun-nest get the bridge through bun-common, which they already depend on, and declare **no** OTel peer at all. |
 | B. A fifth package `@kingsleyweb/bun-otel` | Would need its own `dts/`, `tsconfig.build.json`, `scripts/build-declarations.ts` copy, `consumer-check.json`, packaging test, release lockstep with four other packages — and it would depend on bun-common for `TelemetryHooks` anyway. All of that to avoid one `exports` key. Reconsider only if the bridge grows package-specific code that cannot live in bun-common. |
 | C. A subpath in each of the three packages | Three peers to declare, three `checkPeerScopes` scopes to keep honest, three bridges to keep in step. No benefit: nothing in bun-jobs' or bun-nest's bridge would name an OTel type that bun-common's does not. |
 
@@ -1176,13 +1176,13 @@ the exact failure mode `#closeDeadLetters` and `#disarmMaintenance`
 {
   "exports": {
     ".": {
-      "@kingsleyweb/source": "./lib/index.ts",
+      "@bunnery/source": "./lib/index.ts",
       "types": "./dts/index.d.ts",
       "default": "./lib/index.ts"
     },
     // NEW — the bridge. The only entry that may reach @opentelemetry/api.
     "./otel": {
-      "@kingsleyweb/source": "./lib/telemetry/otel.ts",
+      "@bunnery/source": "./lib/telemetry/otel.ts",
       "types": "./dts/telemetry/otel.d.ts",
       "default": "./lib/telemetry/otel.ts"
     },
@@ -1191,7 +1191,7 @@ the exact failure mode `#closeDeadLetters` and `#disarmMaintenance`
     // (a `./lib/*` pattern would map `lib/telemetry` to a nonexistent
     // `lib/telemetry.ts`). Imports no peer, so the root may reach it.
     "./lib/telemetry": {
-      "@kingsleyweb/source": "./lib/telemetry/index.ts",
+      "@bunnery/source": "./lib/telemetry/index.ts",
       "types": "./dts/telemetry/index.d.ts",
       "default": "./lib/telemetry/index.ts"
     },
@@ -1239,16 +1239,16 @@ another library, and the spec's whole promise is that any `1.x` interoperates.
 ```jsonc
 {
   "entries": [
-    { "spelling": "@kingsleyweb/bun-common", "values": [ /* … */, "noopTelemetry" ],
+    { "spelling": "@bunnery/common", "values": [ /* … */, "noopTelemetry" ],
       "types": [ /* … */, "TelemetryHooks", "SpanSpec", "TelemetrySpan", "TraceCarrier" ] },
     {
-      "spelling": "@kingsleyweb/bun-common/otel",
+      "spelling": "@bunnery/common/otel",
       "peers": ["@opentelemetry/api"],
       "values": ["otelTelemetry", "correlatingSink"],
       "types": ["OtelTelemetryOptions"],
       "snippet": "const t = m.otelTelemetry();\nexport type _hooks = Expect<IsAny<typeof t.startSpan>>;"
     },
-    { "spelling": "@kingsleyweb/bun-common/lib/telemetry",
+    { "spelling": "@bunnery/common/lib/telemetry",
       "values": ["noopTelemetry"], "types": ["TelemetryHooks"] }
   ]
 }
@@ -1262,7 +1262,7 @@ What this buys, mechanically:
 - `checkPeerScopes` (**line 273**) then walks the declaration import graph from
   every literal `exports` key and every `consumer-check.json` spelling.
   `dts/telemetry/otel.d.ts` is reachable only from `exports["./otel"]` and the
-  `"@kingsleyweb/bun-common/otel"` spelling, which declares the peer. The root
+  `"@bunnery/common/otel"` spelling, which declares the peer. The root
   is **not** reachable to it, because `lib/index.ts` re-exports only
   `lib/telemetry/index.ts`. If someone later adds
   `export * from "./telemetry/otel"` to the barrel, the build fails with the
@@ -1300,7 +1300,7 @@ It is not the mongo case, and the `const specifier: string = "mongodb"`
 dynamic-import dance is unnecessary here — it would also make the bridge async
 for no reason. The check that proves it: `bun scripts/typecheck.ts` must pass
 with `@opentelemetry/api` uninstalled, which it will, because
-`customConditions: ["@kingsleyweb/source"]` resolves `./otel` to `lib/` only
+`customConditions: ["@bunnery/source"]` resolves `./otel` to `lib/` only
 when something imports it, and nothing in the workspace does except the tests
 (which have it as a devDependency).
 
@@ -1615,7 +1615,7 @@ semconv bump as a minor-version change to the telemetry surface.
 **9.12 What happens with no SDK.** `otelTelemetry()` against the default
 global providers returns real objects whose spans are `NonRecordingSpan` —
 ~15-24 ns per span, no export, no memory growth. Safe. The failure mode to
-document is the other one: importing `@kingsleyweb/bun-common/otel` **without
+document is the other one: importing `@bunnery/common/otel` **without
 `@opentelemetry/api` installed** is a module-resolution error at import time.
 That is intentional and loud, and `consumer-check.json` asserts it.
 

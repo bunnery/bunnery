@@ -9,7 +9,7 @@
  * escalation exists for.
  */
 import process from "node:process";
-import { defineHandler } from "@kingsleyweb/bun-jobs";
+import { defineHandler } from "@bunnery/jobs";
 
 /** Arguments the blocking handler accepts. */
 export interface BlockingArgs {

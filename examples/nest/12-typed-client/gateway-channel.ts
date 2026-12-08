@@ -24,8 +24,8 @@
  *   them off, the gateway's `ValidationExceptionFilter` answers an `exception`
  *   event, which the client raises as a `ChannelError` on `$error`.
  */
-import { createClient, ValidationError } from "@kingsleyweb/bun-client";
-import { channel } from "@kingsleyweb/bun-client/channel";
+import { createClient, ValidationError } from "@bunnery/client";
+import { channel } from "@bunnery/client/channel";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";
 import { createApp, store } from "./helpers/app";

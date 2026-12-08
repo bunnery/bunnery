@@ -1,4 +1,4 @@
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@bunnery/common";
 import type { WorkerInfo } from "../../drivers/index";
 import type { WorkerConfigOverride } from "../../queue/workerControl";
 import type {
@@ -14,7 +14,7 @@ import type {
 } from "../contract/types";
 import type { Infer } from "../schema/builder";
 import type { AnyRouteDef, RouteServices } from "./define";
-import { sleep } from "@kingsleyweb/bun-common";
+import { sleep } from "@bunnery/common";
 import { supportsWorkers } from "../../drivers/index";
 import {
   listWorkerConfigs,

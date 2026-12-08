@@ -23,10 +23,10 @@
  * - `res.location("back")` reads the `Referrer` header only, not the usual
  *   `Referer` spelling.
  */
-import type { BunResponseBody } from "@kingsleyweb/bun-common";
+import type { BunResponseBody } from "@bunnery/common";
 import { Buffer } from "node:buffer";
 import { Readable } from "node:stream";
-import { BunResponse, BunRouter } from "@kingsleyweb/bun-common";
+import { BunResponse, BunRouter } from "@bunnery/common";
 import { show, step, title } from "../shared/console";
 
 title("Sending a response");

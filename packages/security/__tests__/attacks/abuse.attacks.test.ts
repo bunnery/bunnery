@@ -6,8 +6,8 @@
  * succeeds.
  */
 import { describe, expect, it } from "bun:test";
-import { BunHttpAdapter, ConfigError } from "@kingsleyweb/bun-common";
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, ConfigError } from "@bunnery/common";
+import type { BunRequest } from "@bunnery/common";
 import { createSecurity } from "../../lib/index";
 import { installSecurity } from "../../lib/http/index";
 import {

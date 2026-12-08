@@ -3,7 +3,7 @@ import {
   credentialStuffing,
   handlerTarget,
   runAttack,
-} from "@kingsleyweb/bun-security/testing";
+} from "@bunnery/security/testing";
 import { handler } from "./app";
 
 test("a list of stolen passwords is stopped", async () => {

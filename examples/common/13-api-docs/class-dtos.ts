@@ -24,8 +24,8 @@
  * Where they are not installed this example prints a line starting
  * `skipped:` and exits 0.
  */
-import { BunRouter, useClassDtos, validate } from "@kingsleyweb/bun-common";
-import { generateOpenApi } from "@kingsleyweb/bun-common/lib/docs";
+import { BunRouter, useClassDtos, validate } from "@bunnery/common";
+import { generateOpenApi } from "@bunnery/common/lib/docs";
 import process from "node:process";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";

@@ -21,7 +21,7 @@
  * socket-free request has no address. `reflect-metadata` is imported last
  * per the import-sort rule.
  */
-import type { BunRequest, ThrottleStore } from "@kingsleyweb/bun-common";
+import type { BunRequest, ThrottleStore } from "@bunnery/common";
 import type {
   ArgumentsHost,
   CanActivate,
@@ -30,8 +30,8 @@ import type {
   INestApplication,
 } from "@nestjs/common";
 import type { BunThrottlerModuleConfig } from "../lib/throttler/options";
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
-import { memoryThrottleStore } from "@kingsleyweb/bun-common";
+import { createCache, memoryDriver } from "@bunnery/cache";
+import { memoryThrottleStore } from "@bunnery/common";
 import {
   Catch,
   Controller,
@@ -629,7 +629,7 @@ describe("the store", () => {
     expect((await one.adapter.fetch("/a")).status).toBe(429);
   });
 
-  it("cacheThrottleStore from @kingsleyweb/bun-nest/cache shares one count between two applications", async () => {
+  it("cacheThrottleStore from @bunnery/nest/cache shares one count between two applications", async () => {
     const cache = createCache({ driver: memoryDriver() });
     const store = cacheThrottleStore(cache);
     const one = await boot({ throttlers: [{ limit: 2, ttl: "1m" }], store }, [

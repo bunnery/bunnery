@@ -1,4 +1,4 @@
-import { BunJobs } from "@kingsleyweb/bun-jobs";
+import { BunJobs } from "@bunnery/jobs";
 
 const jobs = new BunJobs({
   namespace: "my-app",

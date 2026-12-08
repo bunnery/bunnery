@@ -18,7 +18,7 @@ import type { HarnessResponse } from "./fixtures";
  */
 import { join } from "node:path";
 import process from "node:process";
-import { createDeferred } from "@kingsleyweb/bun-common";
+import { createDeferred } from "@bunnery/common";
 import { afterAll, afterEach, describe, expect, it } from "bun:test";
 import {
   BunJobs,

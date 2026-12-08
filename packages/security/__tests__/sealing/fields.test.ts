@@ -7,7 +7,7 @@
  * map's validation. The negative control: without the codec, the same
  * secrets sit in the SQLite file as plain text.
  */
-import type { CacheKeyRing } from "@kingsleyweb/bun-cache/encryption";
+import type { CacheKeyRing } from "@bunnery/cache/encryption";
 import type { SealedFieldPaths } from "../../lib/sealing/index";
 import type { SecurityStoreDriver, StoreCodec } from "../../lib/store/index";
 import { SQL } from "bun";
@@ -17,8 +17,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { afterAll, describe, expect, it } from "bun:test";
-import { fieldKeyId } from "@kingsleyweb/bun-cache/encryption";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { fieldKeyId } from "@bunnery/cache/encryption";
+import { ConfigError } from "@bunnery/common";
 import {
   DEFAULT_SEALED_FIELDS,
   resealStore,

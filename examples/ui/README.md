@@ -1,12 +1,12 @@
-# `@kingsleyweb/bun-ui` examples
+# `@bunnery/ui` examples
 
-Runnable examples for [`@kingsleyweb/bun-ui`](../../packages/ui), one
+Runnable examples for [`@bunnery/ui`](../../packages/ui), one
 folder per UI, mirroring the package's subpaths:
 
 | Folder | UI | Runner |
 |---|---|---|
-| [`jobs/`](./jobs/README.md) | `@kingsleyweb/bun-ui/jobs`: the bun-jobs management UI | `bun jobs/run-all.ts` |
-| [`security/`](./security/README.md) | `@kingsleyweb/bun-ui/security`: the bun-security management UI | `bun security/run-all.ts` |
+| [`jobs/`](./jobs/README.md) | `@bunnery/ui/jobs`: the bun-jobs management UI | `bun jobs/run-all.ts` |
+| [`security/`](./security/README.md) | `@bunnery/ui/security`: the bun-security management UI | `bun security/run-all.ts` |
 
 The folders are one project: one `package.json`, one `tsconfig.json`
 (checked by `bun scripts/typecheck.ts` from the repo root) and the root's

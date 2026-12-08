@@ -19,8 +19,8 @@
  * - **The tags are also `x-bun-cache.invalidates`** in the document, so
  *   `q.mutation("PATCH /users/:id")` invalidates `user:1` and `users` itself.
  */
-import { createClient } from "@kingsleyweb/bun-client";
-import { live, observe, queries } from "@kingsleyweb/bun-client/query";
+import { createClient } from "@bunnery/client";
+import { live, observe, queries } from "@bunnery/client/query";
 import { QueryClient, MutationObserver } from "@tanstack/query-core";
 import { checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";

@@ -17,7 +17,7 @@ Your route read a field from `req.body`, and the request had no body. `req.body`
 Read the body with a fallback, so a missing body becomes an empty object:
 
 ```ts title="server.ts"
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 
 const app = new BunHttpAdapter();
 
@@ -61,8 +61,8 @@ A route threw an error, and no error handler answered it. bun-common logs the er
 The usual cause is an error handler registered **before** the routes. Handlers run in the order you add them, so a handler added first never sees the errors of routes added after it. Move it below your routes:
 
 ```ts title="server.ts"
-import type { RouterErrorMiddlewareHandler } from "@kingsleyweb/bun-common";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import type { RouterErrorMiddlewareHandler } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
 
 const app = new BunHttpAdapter();
 
@@ -113,7 +113,7 @@ Your browser or `fetch` waits, and nothing comes back. A middleware (a function 
 Call `next()` on every path through each middleware. To turn a forgotten one into an error instead of a wait, give the app a request timeout in milliseconds:
 
 ```ts title="server.ts"
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 
 // A request that waits more than 30 seconds fails with a 500.
 const app = new BunHttpAdapter(30_000);
@@ -126,7 +126,7 @@ await app.listen(3000);
 It answers on your own computer, but not from another one, from your phone, or from outside a container. `app.listen(3000)` listens on `127.0.0.1`, which only your own computer can reach. Listen on every network instead:
 
 ```ts title="server.ts"
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 
 const app = new BunHttpAdapter();
 
@@ -144,7 +144,7 @@ The answer has status `404` and no body. Three causes are common:
 Case and a last `/` do not matter: `/todos`, `/TODOS` and `/todos/` all reach `app.get("/todos", …)`. To send a body with your 404s, set one handler for them:
 
 ```ts title="server.ts"
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 
 const app = new BunHttpAdapter();
 

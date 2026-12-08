@@ -4,7 +4,7 @@
  * series counts as `failed` (a timeout and a kill have counters of their
  * own), so the Overview's Runners section gets a known Failed figure.
  */
-import { defineHandler } from "@kingsleyweb/bun-jobs";
+import { defineHandler } from "@bunnery/jobs";
 
 /** Arguments of one run. */
 export interface MaybeFailArgs {

@@ -1,4 +1,4 @@
-import type { LogEvent, StandardSchemaV1 } from "@kingsleyweb/bun-common";
+import type { LogEvent, StandardSchemaV1 } from "@bunnery/common";
 import type { Job, JobsDriver } from "../lib/index";
 import { join } from "node:path";
 import {
@@ -6,7 +6,7 @@ import {
   describeContract,
   getContract,
   noopLogger,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { afterEach, describe, expect, it } from "bun:test";
 import { z } from "zod";
 import { s } from "../lib/api/schema/builder";

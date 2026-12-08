@@ -1,7 +1,7 @@
-import type { JobsApiConfig } from "@kingsleyweb/bun-jobs";
+import type { JobsApiConfig } from "@bunnery/jobs";
 import { readFileSync, writeFileSync } from "node:fs";
-import { BunRouter, noopLogger } from "@kingsleyweb/bun-common";
-import { BunJobs, createJobsApi, MemoryDriver } from "@kingsleyweb/bun-jobs";
+import { BunRouter, noopLogger } from "@bunnery/common";
+import { BunJobs, createJobsApi, MemoryDriver } from "@bunnery/jobs";
 import { afterAll, describe, expect, it } from "bun:test";
 import { readWsDoc } from "../../../app/docs/screens/docs/ws/model";
 

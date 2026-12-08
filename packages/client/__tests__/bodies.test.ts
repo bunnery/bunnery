@@ -17,7 +17,7 @@
  */
 import type { RouteManifest, SchemaSource } from "../lib/index";
 import { describe, expect, it } from "bun:test";
-import { BunRouter, chunks } from "@kingsleyweb/bun-common";
+import { BunRouter, chunks } from "@bunnery/common";
 import { z } from "zod";
 import { ClientError, createClient, ValidationError } from "../lib/index";
 

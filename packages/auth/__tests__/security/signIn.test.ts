@@ -7,14 +7,11 @@
  * reads that body.
  */
 import { describe, expect, it } from "bun:test";
-import type { BunRequest } from "@kingsleyweb/bun-common";
-import { BunHttpAdapter, ConfigError } from "@kingsleyweb/bun-common";
-import { createSecurity } from "@kingsleyweb/bun-security";
-import type {
-  SecurityIdentity,
-  SecurityPolicy,
-} from "@kingsleyweb/bun-security";
-import { installSecurity } from "@kingsleyweb/bun-security/http";
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter, ConfigError } from "@bunnery/common";
+import { createSecurity } from "@bunnery/security";
+import type { SecurityIdentity, SecurityPolicy } from "@bunnery/security";
+import { installSecurity } from "@bunnery/security/http";
 import { phoneNumber, twoFactor, username } from "better-auth/plugins";
 import { mountAuth } from "../../lib";
 import {

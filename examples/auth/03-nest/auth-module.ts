@@ -1,6 +1,6 @@
 /**
  * better-auth on a Nest application: `AuthModule.forRoot({ auth })` from
- * `@kingsleyweb/bun-nest/auth`, `AuthGuard` on every route as `APP_GUARD`,
+ * `@bunnery/nest/auth`, `AuthGuard` on every route as `APP_GUARD`,
  * and the decorators. Run through the adapter's `fetch()`, its own pipeline
  * with no socket.
  *
@@ -24,7 +24,7 @@
  */
 import type { NestApplication } from "@nestjs/core";
 import type { ExampleAuth } from "../shared/auth";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter } from "@bunnery/nest";
 import { NestFactory } from "@nestjs/core";
 import { cookieOf, jsonPost, makeAuth, ORIGIN, PASSWORD } from "../shared/auth";
 import { check, checkEqual, summary } from "../shared/check";

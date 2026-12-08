@@ -1,5 +1,5 @@
 /**
- * `@kingsleyweb/bun-client/codegen`: the generator. It reads an OpenAPI 3.1
+ * `@bunnery/client/codegen`: the generator. It reads an OpenAPI 3.1
  * document and writes the TypeScript module `createClient` reads: the `Routes`
  * map, the components as named types and the runtime `manifest`. The
  * `bun-client` command (`./cli`) is its CLI.

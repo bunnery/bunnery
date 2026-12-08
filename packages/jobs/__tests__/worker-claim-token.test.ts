@@ -1,7 +1,7 @@
 import type { RandomUUIDOptions } from "node:crypto";
 import type { DriverConfig, JobsDriver } from "../lib/index";
 import nodeCrypto from "node:crypto";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { afterAll, afterEach, describe, expect, it, spyOn } from "bun:test";
 import { BunQueue, BunQueueWorker, createDriver } from "../lib/index";
 import { testNamespace, waitFor } from "./helpers";

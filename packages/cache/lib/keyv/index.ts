@@ -1,12 +1,12 @@
 /**
- * `@kingsleyweb/bun-cache/keyv`: a Keyv store adapter over a bun-cache,
+ * `@bunnery/cache/keyv`: a Keyv store adapter over a bun-cache,
  * for apps already on `@nestjs/cache-manager` or
  * cache-manager, whose only storage seam is a Keyv store.
  *
  * ```ts
  * import { CacheModule } from "@nestjs/cache-manager";
- * import { createCache, postgresDriver } from "@kingsleyweb/bun-cache";
- * import { toKeyvStore } from "@kingsleyweb/bun-cache/keyv";
+ * import { createCache, postgresDriver } from "@bunnery/cache";
+ * import { toKeyvStore } from "@bunnery/cache/keyv";
  *
  * CacheModule.register({
  *   stores: [toKeyvStore(createCache({ driver: postgresDriver({ url }) }))],

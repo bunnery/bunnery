@@ -3,13 +3,13 @@ import type { RuntimeToEntry } from "./container-runtime";
 import process from "node:process";
 // The deep path, as in `child-runtime.ts`: the barrel's HTTP layer is slow to
 // load and a runner never uses it.
-import { serializeError } from "@kingsleyweb/bun-common/lib/utils/native";
+import { serializeError } from "@bunnery/common/lib/utils/native";
 import { RunKilledError } from "../../shared/errors";
 import { CHILD_ENV, CLOSE_EXIT_CODE } from "../protocol";
 import { encodeFrames, writeWhole } from "./container-frames";
 
 /**
- * `@kingsleyweb/bun-jobs/container-entry`: the runner inside a `container`
+ * `@bunnery/jobs/container-entry`: the runner inside a `container`
  * target's image.
  *
  * The worker starts each container as `bun -e <bootstrap> <prefix>

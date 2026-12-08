@@ -17,10 +17,10 @@
  *   starts. Both delays are what make the write be in flight when
  *   `invalidate()` runs.
  */
-import type { CacheDriver } from "@kingsleyweb/bun-cache";
-import { BunRouter } from "@kingsleyweb/bun-common";
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
-import { cacheResponse } from "@kingsleyweb/bun-cache/http";
+import type { CacheDriver } from "@bunnery/cache";
+import { BunRouter } from "@bunnery/common";
+import { createCache, memoryDriver } from "@bunnery/cache";
+import { cacheResponse } from "@bunnery/cache/http";
 import { check, checkEqual, summary } from "../shared/check";
 import { step, title } from "../shared/console";
 

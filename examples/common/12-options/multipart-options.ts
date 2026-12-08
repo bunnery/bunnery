@@ -47,7 +47,7 @@ import type {
   UploadErrorCode,
   UploadFilterFile,
   UploadOptions,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { Buffer } from "node:buffer";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -72,7 +72,7 @@ import {
   UPLOAD_ERROR_MESSAGES,
   UploadError,
   uploadFieldsToMap,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 

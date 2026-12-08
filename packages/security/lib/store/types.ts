@@ -15,7 +15,7 @@
  * analytics) join this interface with the PRs that define
  * them; a driver built now gains them then.
  */
-import type { SchemaChange, SchemaSyncOptions } from "@kingsleyweb/bun-sql";
+import type { SchemaChange, SchemaSyncOptions } from "@bunnery/sql";
 
 /**
  * The kinds of document a store holds. `policy` documents

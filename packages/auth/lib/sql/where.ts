@@ -15,7 +15,7 @@
  * lowercased (Postgres's `ILIKE` for patterns). A pattern's own `%`, `_` and
  * escape character are escaped.
  */
-import type { SqlAdapter } from "@kingsleyweb/bun-sql/dialect";
+import type { SqlAdapter } from "@bunnery/sql/dialect";
 import type { CleanedWhere } from "better-auth/adapters";
 
 /** Collects bound values and renders their placeholders. */

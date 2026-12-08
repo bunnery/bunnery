@@ -37,10 +37,7 @@
  * it is `undefined`, because `app.listen()` connects gateways before the HTTP
  * server starts.
  */
-import type {
-  JsonValue,
-  RouterMiddlewareHandler,
-} from "@kingsleyweb/bun-common";
+import type { JsonValue, RouterMiddlewareHandler } from "@bunnery/common";
 import type {
   BunRequest,
   BunResponse,
@@ -48,7 +45,7 @@ import type {
   WebSocketClient,
   WebSocketClientData,
   WsAckFunction,
-} from "@kingsleyweb/bun-nest";
+} from "@bunnery/nest";
 import type { WsMessageHandler } from "@nestjs/common";
 import type {
   OnGatewayConnection,
@@ -56,12 +53,12 @@ import type {
   OnGatewayInit,
   WsResponse,
 } from "@nestjs/websockets";
-import { BunRouter, getPort } from "@kingsleyweb/bun-common";
+import { BunRouter, getPort } from "@bunnery/common";
 import {
   BunHttpAdapter,
   BunWebSocketAdapter,
   MessageEventTypes,
-} from "@kingsleyweb/bun-nest";
+} from "@bunnery/nest";
 import { Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import {

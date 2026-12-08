@@ -6,9 +6,9 @@
  * (E17), so they come from bun-auth's `sessionFactors()` plugin (E18), which
  * the app adds to its `plugins`; without it `factors` is refused.
  */
-import type { BunRequest, Duration } from "@kingsleyweb/bun-common";
-import { ConfigError } from "@kingsleyweb/bun-common/lib/errors";
-import { toDurationMs } from "@kingsleyweb/bun-common/lib/utils/duration";
+import type { BunRequest, Duration } from "@bunnery/common";
+import { ConfigError } from "@bunnery/common/lib/errors";
+import { toDurationMs } from "@bunnery/common/lib/utils/duration";
 import { assertAuthInstance } from "../options";
 import { resolveSession } from "../session";
 import type { AuthInstance } from "../types";
@@ -220,7 +220,7 @@ function factorsOption(
     );
   if (!installed) {
     throw new ConfigError(
-      `${where}: factors needs the sessionFactors() plugin in the better-auth instance's plugins (from @kingsleyweb/bun-auth/security): better-auth records no factors on a session itself`,
+      `${where}: factors needs the sessionFactors() plugin in the better-auth instance's plugins (from @bunnery/auth/security): better-auth records no factors on a session itself`,
     );
   }
   return entries;

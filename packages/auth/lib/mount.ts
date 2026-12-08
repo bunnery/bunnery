@@ -10,8 +10,8 @@ import type {
   Logger,
   NextFunction,
   RouterHandler,
-} from "@kingsleyweb/bun-common";
-import { webRequestSource } from "@kingsleyweb/bun-common/lib/webRequest";
+} from "@bunnery/common";
+import { webRequestSource } from "@bunnery/common/lib/webRequest";
 import { reportServerError, withClientAddress } from "./handover";
 import type { LimiterCheck } from "./limiter";
 import { createLimiterCheck } from "./limiter";

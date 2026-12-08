@@ -9,11 +9,11 @@
  * `reflect-metadata` is imported last per the import-sort rule. No top-level
  * `await`: it perturbs decorator metadata in other gateway test files.
  */
-import type { AuthSession } from "@kingsleyweb/bun-auth";
+import type { AuthSession } from "@bunnery/auth";
 import type { INestApplication, OnModuleDestroy } from "@nestjs/common";
 import type { AuthModuleAsyncOptions } from "../lib/auth";
 import type { AppAuth } from "./authFixtures";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import {
   Controller,
   Get,

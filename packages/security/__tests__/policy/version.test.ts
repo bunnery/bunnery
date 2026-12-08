@@ -63,7 +63,7 @@ describe("the policy format version", () => {
     expect(issues[0]?.message).toContain(
       "newer than this package reads (version 1)",
     );
-    expect(issues[0]?.message).toContain("upgrade @kingsleyweb/bun-security");
+    expect(issues[0]?.message).toContain("upgrade @bunnery/security");
     // Machine-readable, for the control plane (CP2, CP4): upgrade, not malformed.
     expect(issues[0]?.code).toBe("policy.newer");
     expect(schemaIssues(policy)).toHaveLength(1);

@@ -19,8 +19,8 @@
  */
 import process from "node:process";
 import { SQL } from "bun";
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { postgresStore, storeTables } from "@kingsleyweb/bun-security/store";
+import { createSecurity } from "@bunnery/security";
+import { postgresStore, storeTables } from "@bunnery/security/store";
 import { checkEqual, summary } from "../shared/check";
 import { facts } from "../shared/facts";
 import { show, step, title, waitFor } from "../shared/console";

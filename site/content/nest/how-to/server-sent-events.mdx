@@ -12,7 +12,7 @@ Server-sent events let your server keep a response open and send updates down it
 mkdir events-app
 cd events-app
 bun init -y
-bun add @kingsleyweb/bun-nest
+bun add @bunnery/nest
 bun add @nestjs/common @nestjs/core
 bun add reflect-metadata rxjs
 ```
@@ -80,7 +80,7 @@ And `main.ts`, the same as in the quick start:
 
 ```ts title="main.ts" from="examples/docs/nest/how-to/server-sent-events/main.ts"
 import "reflect-metadata";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter } from "@bunnery/nest";
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module";
 

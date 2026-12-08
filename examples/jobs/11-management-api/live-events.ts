@@ -30,8 +30,8 @@
  *   have missed something — refetch over HTTP". HTTP stays the source of
  *   truth.
  */
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import { BunJobs, createJobsApi } from "@kingsleyweb/bun-jobs";
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { show, step, title, waitFor } from "../shared/console";
 import { connectJobsSocket } from "./helpers/jobs-socket";

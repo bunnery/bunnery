@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 // import back would make loading this module first a TDZ error. Types are
 // erased; `toStandardSchema` comes from bun-common, where it is defined;
 // `CHILD_BASE_ENV` is passed in by `local.ts`.
-import { resolveLogger, toStandardSchema } from "@kingsleyweb/bun-common";
+import { resolveLogger, toStandardSchema } from "@bunnery/common";
 
 /**
  * `localCompute`'s config: what a user passes, what the facets receive, and

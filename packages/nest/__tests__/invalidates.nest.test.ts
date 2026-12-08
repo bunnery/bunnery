@@ -26,7 +26,7 @@ import type {
   ExceptionFilter,
   INestApplication,
 } from "@nestjs/common";
-import type { RouteManifest } from "@kingsleyweb/bun-client";
+import type { RouteManifest } from "@bunnery/client";
 import {
   BadRequestException,
   Body,
@@ -42,10 +42,10 @@ import {
 import { NestFactory } from "@nestjs/core";
 import { QueryClient } from "@tanstack/query-core";
 import { afterEach, describe, expect, it } from "bun:test";
-import { createClient } from "@kingsleyweb/bun-client";
-import { live, observe, queries } from "@kingsleyweb/bun-client/query";
-import { generateOpenApi } from "@kingsleyweb/bun-common/lib/docs";
-import { liveContract, liveInvalidation } from "@kingsleyweb/bun-common/live";
+import { createClient } from "@bunnery/client";
+import { live, observe, queries } from "@bunnery/client/query";
+import { generateOpenApi } from "@bunnery/common/lib/docs";
+import { liveContract, liveInvalidation } from "@bunnery/common/live";
 import { BunHttpAdapter, Describe, Invalidates } from "../lib";
 import "reflect-metadata";
 

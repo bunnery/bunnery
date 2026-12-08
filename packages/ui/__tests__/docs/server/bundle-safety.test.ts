@@ -2,7 +2,7 @@
  * The browser bundle carries nothing of the server.
  *
  * The viewer imports only its own `app/` code and the runtime-free
- * `lib/shared/config.ts`. A value import from `@kingsleyweb/bun-common`
+ * `lib/shared/config.ts`. A value import from `@bunnery/common`
  * instead would pull in the router, `node:*` modules and Bun's APIs. This
  * builds the real app (unminified, so identifiers survive) and looks for any
  * of that, and a negative control proves the check catches such an import.

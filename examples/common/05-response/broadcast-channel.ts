@@ -35,9 +35,9 @@ import type {
   SseChannelTransport,
   SseItem,
   SseTransportEnvelope,
-} from "@kingsleyweb/bun-common/sse";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import { createSseChannel, readSse } from "@kingsleyweb/bun-common/sse";
+} from "@bunnery/common/sse";
+import { BunHttpAdapter } from "@bunnery/common";
+import { createSseChannel, readSse } from "@bunnery/common/sse";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";
 

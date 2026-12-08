@@ -39,13 +39,13 @@ import {
   ConfigError,
   createTestLogger,
   validate,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import type {
   AsyncApiDocument,
   OpenApiDocument,
-} from "@kingsleyweb/bun-common/lib/docs";
-import { devTypes, typesHash } from "@kingsleyweb/bun-common/lib/docs";
-import { runCli } from "@kingsleyweb/bun-client/codegen";
+} from "@bunnery/common/lib/docs";
+import { devTypes, typesHash } from "@bunnery/common/lib/docs";
+import { runCli } from "@bunnery/client/codegen";
 import {
   BunHttpAdapter,
   BunWebSocketAdapter,

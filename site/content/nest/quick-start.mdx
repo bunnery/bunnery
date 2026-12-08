@@ -16,7 +16,7 @@ Run these commands in a terminal. They create a folder, set up a Bun project in 
 mkdir my-app
 cd my-app
 bun init -y
-bun add @kingsleyweb/bun-nest
+bun add @bunnery/nest
 bun add @nestjs/common @nestjs/core
 bun add reflect-metadata rxjs
 ```
@@ -174,7 +174,7 @@ A **provider** is something NestJS creates once and hands to whatever asks for i
 
 ```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
 import "reflect-metadata";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter } from "@bunnery/nest";
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module";
 

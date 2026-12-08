@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import process from "node:process";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { describe, expect, it } from "bun:test";
 import {
   BunQueueWorker,

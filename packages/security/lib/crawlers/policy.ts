@@ -8,8 +8,8 @@
  * Kept beside the compiled policy (a `WeakMap`), as the request rules
  * are; validated through one call in `policy/schema.ts`.
  */
-import { toDurationMs } from "@kingsleyweb/bun-common";
-import type { Duration } from "@kingsleyweb/bun-common";
+import { toDurationMs } from "@bunnery/common";
+import type { Duration } from "@bunnery/common";
 import type { CompiledPolicy } from "../policy/compile";
 import type { LimitRule } from "../policy/types";
 import { compileGlob, globRefusal } from "../rules/glob";

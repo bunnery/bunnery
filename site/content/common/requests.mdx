@@ -20,13 +20,13 @@ Make a project for this page, or work in the `my-api` folder from the [quick sta
 mkdir requests-demo
 cd requests-demo
 bun init -y
-bun add @kingsleyweb/bun-common
+bun add @bunnery/common
 ```
 
 Create `server.ts`. Its one route answers with everything it read, so you can see it:
 
 ```ts title="server.ts" from="examples/docs/common/requests/server.ts"
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 
 const app = new BunHttpAdapter();
 
@@ -139,7 +139,7 @@ bun-common reads the body before your route runs. JSON and forms become objects.
 **There is no size limit on a body until you set one.** Set one when you make the app. The first argument, `0`, is the request time limit, here none. A bigger body is then refused with `413 Payload Too Large` before your code runs:
 
 ```ts title="limit.ts" from="examples/docs/common/requests/limit.ts"
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 
 const app = new BunHttpAdapter(0, {
   request: { parseBody: { maxContentLength: "1mb" } },

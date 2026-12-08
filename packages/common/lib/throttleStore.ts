@@ -8,7 +8,7 @@
  * it creates a counter, and a `get`. That is all the default algorithm (a
  * sliding-window counter) and the fixed window need, and it is what Redis
  * (`INCRBY` + `PEXPIRE NX`), SQL (an upsert) and bun-cache's `increment`
- * all offer. `@kingsleyweb/bun-cache/throttle` implements it over a
+ * all offer. `@bunnery/cache/throttle` implements it over a
  * bun-cache `Cache`, which is how a limit holds across processes.
  *
  * GCRA (the token bucket's exact form) needs a compare-and-set on one
@@ -252,7 +252,7 @@ const SWEEP_PER_INSERT = 2;
  *
  * Counts are per process: behind several instances each one throttles on
  * its own (`limit × instances` in all). Share a store across processes with
- * `cacheThrottleStore()` from `@kingsleyweb/bun-cache/throttle`.
+ * `cacheThrottleStore()` from `@bunnery/cache/throttle`.
  */
 export function memoryThrottleStore(
   options: MemoryThrottleStoreOptions = {},

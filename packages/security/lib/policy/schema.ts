@@ -11,8 +11,8 @@
  * belong to a format this package does not know, so they are not reported
  * as typos.
  */
-import { toDurationMs } from "@kingsleyweb/bun-common";
-import type { Duration, StandardSchemaV1 } from "@kingsleyweb/bun-common";
+import { toDurationMs } from "@bunnery/common";
+import type { Duration, StandardSchemaV1 } from "@bunnery/common";
 import {
   isWholeFamilyRange,
   parseCidr,
@@ -1507,7 +1507,7 @@ function newerVersion(input: unknown): PolicyIssue | undefined {
     return {
       code: POLICY_NEWER,
       path: ["version"],
-      message: `the policy is format version ${version}, newer than this package reads (version ${SECURITY_POLICY_VERSION}); upgrade @kingsleyweb/bun-security to load it`,
+      message: `the policy is format version ${version}, newer than this package reads (version ${SECURITY_POLICY_VERSION}); upgrade @bunnery/security to load it`,
     };
   }
   return undefined;

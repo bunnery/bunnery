@@ -1,11 +1,11 @@
 /**
- * `@kingsleyweb/bun-nest/jobs/terminus` (plan §9.8), through real terminus and a controller,
+ * `@bunnery/nest/jobs/terminus` (plan §9.8), through real terminus and a controller,
  * over the adapter with no socket. A health check's two answers are 200 and 503, so each case
  * reads both the indicator's result and what the endpoint says.
  */
-import type { BunJobs, BunQueue } from "@kingsleyweb/bun-jobs";
+import type { BunJobs, BunQueue } from "@bunnery/jobs";
 import type { DynamicModule, INestApplication, Type } from "@nestjs/common";
-import { MemoryDriver } from "@kingsleyweb/bun-jobs";
+import { MemoryDriver } from "@bunnery/jobs";
 import { Controller, Get, Inject, Injectable, Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { HealthCheck, HealthCheckService } from "@nestjs/terminus";

@@ -1,4 +1,4 @@
-import { defineHandler } from "@kingsleyweb/bun-jobs";
+import { defineHandler } from "@bunnery/jobs";
 
 interface Args {
   days: number;

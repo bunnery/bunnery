@@ -23,12 +23,8 @@
  * `getContract`), so anything that walks a bun-common router finds a
  * management route's params, query and every status it answers.
  */
-import {
-  BunHttpAdapter,
-  describeContract,
-  getContract,
-} from "@kingsleyweb/bun-common";
-import { BunJobs, createJobsApi } from "@kingsleyweb/bun-jobs";
+import { BunHttpAdapter, describeContract, getContract } from "@bunnery/common";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";

@@ -1,4 +1,4 @@
-import { defineHandler } from "@kingsleyweb/bun-jobs";
+import { defineHandler } from "@bunnery/jobs";
 
 /**
  * The handler of `run-logs.integration.test.ts`' live run: logs a line every

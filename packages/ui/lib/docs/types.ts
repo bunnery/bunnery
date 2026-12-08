@@ -3,7 +3,7 @@ import type {
   BunRouter,
   LoggerLike,
   RouterHandler,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import type { UiShell } from "../kit/browser/mount";
 import type { UiLayoutOptions, UiThemeInput } from "../kit/browser/shared";
 import type { DocsUiConfig } from "./browser/config";

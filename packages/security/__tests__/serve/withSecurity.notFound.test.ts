@@ -5,7 +5,7 @@
  * control: without the option, or with it answering `false`, nothing bans.
  */
 import { afterAll, describe, expect, it } from "bun:test";
-import type { LogEvent } from "@kingsleyweb/bun-common";
+import type { LogEvent } from "@bunnery/common";
 import type { CrawlerResolver } from "../../lib/crawlers/verify";
 import { requestSecurity } from "../../lib/http/index";
 import { createSecurity } from "../../lib/index";

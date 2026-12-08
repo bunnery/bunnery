@@ -1,5 +1,5 @@
 /**
- * `@kingsleyweb/bun-client/sse`: typed, validated server-sent events.
+ * `@bunnery/client/sse`: typed, validated server-sent events.
  *
  * ```ts
  * const stream = sse(api, "GET /jobs/:id/events", { params: { id } });
@@ -249,7 +249,7 @@ export class StreamClosedError extends ClientError {
 }
 
 /** The symbol the client keeps its configuration under (`client.ts`). */
-const CONFIG = Symbol.for("@kingsleyweb/bun-client");
+const CONFIG = Symbol.for("@bunnery/client");
 
 /** Why the stream's own controller aborted on `close()`: not an error. */
 const CLOSED = Symbol("closed");

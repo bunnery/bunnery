@@ -3,7 +3,7 @@
  * keeps, as a `bun:test` suite. A custom driver runs it in its own tests:
  *
  * ```ts
- * import { runCacheDriverConformance } from "@kingsleyweb/bun-cache/testing";
+ * import { runCacheDriverConformance } from "@bunnery/cache/testing";
  *
  * await runCacheDriverConformance("my-driver", async () => {
  *   const driver = myDriver({ ... });

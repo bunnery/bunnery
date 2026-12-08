@@ -1,4 +1,4 @@
-import type { StandardSchemaV1 } from "@kingsleyweb/bun-common";
+import type { StandardSchemaV1 } from "@bunnery/common";
 import type { AddFlowNodeBody } from "../contract/types";
 import type { Infer, Schema } from "../schema/builder";
 import {

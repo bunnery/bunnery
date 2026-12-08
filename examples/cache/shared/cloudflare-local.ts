@@ -3,7 +3,7 @@
  * examples run without a Cloudflare account.
  *
  * It bundles the Worker the package ships
- * (`@kingsleyweb/bun-cache/cloudflare-worker`, the very file a user deploys)
+ * (`@bunnery/cache/cloudflare-worker`, the very file a user deploys)
  * with `Bun.build` and runs it in workerd through
  * [miniflare](https://www.npmjs.com/package/miniflare), with a KV namespace
  * bound as `CACHE_KV` and a D1 database as `CACHE_DB`. The drivers then reach
@@ -12,7 +12,7 @@
  * - Nothing leaves the machine: miniflare runs with `cf: false` (otherwise,
  *   outside `bun test`, it fetches `cf.json` from the network and writes a
  *   `.wrangler` directory), on port 0, with every binding in memory.
- * - `miniflare` is a devDependency of `@kingsleyweb/bun-cache`, hoisted to the
+ * - `miniflare` is a devDependency of `@bunnery/cache`, hoisted to the
  *   repository's `node_modules`. It is loaded dynamically, so an example run
  *   where it cannot be found skips visibly instead of failing.
  */
@@ -50,10 +50,7 @@ export async function startLocalWorker(): Promise<LocalWorker | undefined> {
   }
   const built = await Bun.build({
     entrypoints: [
-      Bun.resolveSync(
-        "@kingsleyweb/bun-cache/cloudflare-worker",
-        import.meta.dir,
-      ),
+      Bun.resolveSync("@bunnery/cache/cloudflare-worker", import.meta.dir),
     ],
     target: "browser",
     format: "esm",

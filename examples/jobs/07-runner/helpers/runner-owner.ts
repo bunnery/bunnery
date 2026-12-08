@@ -6,10 +6,10 @@
  * through comes from the other process. What it sees is printed as JSON
  * lines, so the parent can show the owner's own view.
  */
-import type { DriverConfig } from "@kingsleyweb/bun-jobs";
+import type { DriverConfig } from "@bunnery/jobs";
 import type { CleanupArgs, CleanupResult } from "../handlers/cleanup";
 import process from "node:process";
-import { BunRunner } from "@kingsleyweb/bun-jobs";
+import { BunRunner } from "@bunnery/jobs";
 
 /** Prints one observation for the parent. */
 function report(event: string, fields: Record<string, unknown> = {}): void {

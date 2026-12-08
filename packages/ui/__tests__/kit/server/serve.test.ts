@@ -6,10 +6,10 @@
  * same code through `jobsUi()` and `docsUi()`; these pin what the kit takes
  * from each UI, so a third UI gets exactly what it passes.
  */
-import type { RouterHandler } from "@kingsleyweb/bun-common";
+import type { RouterHandler } from "@bunnery/common";
 import type { UiAsset, UiAssets } from "../../../lib/kit/assets";
 import type { UiRouterOptions } from "../../../lib/kit/serve";
-import { createTestLogger } from "@kingsleyweb/bun-common";
+import { createTestLogger } from "@bunnery/common";
 import { describe, expect, it } from "bun:test";
 import { integrityOf } from "../../../lib/kit/assets";
 import { ASSET_CACHE_CONTROL } from "../../../lib/kit/browser/shared";

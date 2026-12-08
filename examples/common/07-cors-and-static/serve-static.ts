@@ -48,7 +48,7 @@
 import type {
   RouterErrorMiddlewareHandler,
   ServeStaticOptions,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import type { Stats } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -58,7 +58,7 @@ import {
   BunHttpAdapter,
   BunRouter,
   createServeStaticHandler,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { show, step, title } from "../shared/console";
 
 title("Serving static files");

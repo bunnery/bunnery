@@ -13,12 +13,8 @@ import type {
   BunRequest,
   BunResponse,
   RouterErrorMiddlewareHandler,
-} from "@kingsleyweb/bun-common";
-import {
-  BunRouter,
-  createDeferred,
-  createTestLogger,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
+import { BunRouter, createDeferred, createTestLogger } from "@bunnery/common";
 import type { Cache, CacheEventMap } from "../../lib/index";
 import { createCache, memoryDriver } from "../../lib/index";
 import { memoryDriverDump } from "../../lib/drivers/memory";

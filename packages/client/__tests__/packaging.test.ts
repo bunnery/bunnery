@@ -15,7 +15,7 @@ const ROOT = resolve(import.meta.dir, "..");
 /** One conditional `exports` entry. */
 interface Conditions {
   /** In-repo source, selected by the repo's `customConditions`. */
-  "@kingsleyweb/source": string;
+  "@bunnery/source": string;
   /** The built declaration. */
   types: string;
   /** What Bun runs. */
@@ -64,11 +64,11 @@ describe("package.json exports", () => {
     expect(conditional.length).toBeGreaterThan(0);
     for (const [, conditions] of conditional) {
       expect(Object.keys(conditions)).toEqual([
-        "@kingsleyweb/source",
+        "@bunnery/source",
         "types",
         "default",
       ]);
-      expect(conditions["@kingsleyweb/source"]).toBe(conditions.default);
+      expect(conditions["@bunnery/source"]).toBe(conditions.default);
     }
   });
 
@@ -111,7 +111,7 @@ describe("package.json exports", () => {
   it("publishes the generator as ./codegen and ./lib/codegen, and its CLI as the bun-client bin (plan §10.1, §16)", async () => {
     for (const key of ["./codegen", "./lib/codegen"])
       expect(manifest.exports[key]).toEqual({
-        "@kingsleyweb/source": "./lib/codegen/index.ts",
+        "@bunnery/source": "./lib/codegen/index.ts",
         types: "./dts/codegen/index.d.ts",
         default: "./lib/codegen/index.ts",
       });
@@ -124,7 +124,7 @@ describe("package.json exports", () => {
 
   it("publishes the zod glue as ./zod (plan §10.1, §16)", () => {
     expect(manifest.exports["./zod"]).toEqual({
-      "@kingsleyweb/source": "./lib/zod.ts",
+      "@bunnery/source": "./lib/zod.ts",
       types: "./dts/zod.d.ts",
       default: "./lib/zod.ts",
     });
@@ -132,7 +132,7 @@ describe("package.json exports", () => {
 
   it("publishes the arktype glue as ./arktype", () => {
     expect(manifest.exports["./arktype"]).toEqual({
-      "@kingsleyweb/source": "./lib/arktype.ts",
+      "@bunnery/source": "./lib/arktype.ts",
       types: "./dts/arktype.d.ts",
       default: "./lib/arktype.ts",
     });
@@ -140,7 +140,7 @@ describe("package.json exports", () => {
 
   it("publishes the query layer as ./query (plan §10.1, §16)", () => {
     expect(manifest.exports["./query"]).toEqual({
-      "@kingsleyweb/source": "./lib/query.ts",
+      "@bunnery/source": "./lib/query.ts",
       types: "./dts/query.d.ts",
       default: "./lib/query.ts",
     });
@@ -148,7 +148,7 @@ describe("package.json exports", () => {
 
   it("publishes the React binding as ./react (plan §7.1, §10.1, §16)", () => {
     expect(manifest.exports["./react"]).toEqual({
-      "@kingsleyweb/source": "./lib/react.ts",
+      "@bunnery/source": "./lib/react.ts",
       types: "./dts/react.d.ts",
       default: "./lib/react.ts",
     });
@@ -156,7 +156,7 @@ describe("package.json exports", () => {
 
   it("publishes the IndexedDB persister as ./persist (plan §6.4, §10.1, §16)", () => {
     expect(manifest.exports["./persist"]).toEqual({
-      "@kingsleyweb/source": "./lib/persist.ts",
+      "@bunnery/source": "./lib/persist.ts",
       types: "./dts/persist.d.ts",
       default: "./lib/persist.ts",
     });
@@ -164,7 +164,7 @@ describe("package.json exports", () => {
 
   it("publishes the event-stream client as ./sse (sse.md, plan §10.1, §16)", () => {
     expect(manifest.exports["./sse"]).toEqual({
-      "@kingsleyweb/source": "./lib/sse.ts",
+      "@bunnery/source": "./lib/sse.ts",
       types: "./dts/sse.d.ts",
       default: "./lib/sse.ts",
     });
@@ -172,7 +172,7 @@ describe("package.json exports", () => {
 
   it("publishes the channel client as ./channel (websocket.md, plan §10.1, §16)", () => {
     expect(manifest.exports["./channel"]).toEqual({
-      "@kingsleyweb/source": "./lib/channel.ts",
+      "@bunnery/source": "./lib/channel.ts",
       types: "./dts/channel.d.ts",
       default: "./lib/channel.ts",
     });
@@ -180,7 +180,7 @@ describe("package.json exports", () => {
 
   it("publishes the GraphQL client as ./graphql (graphql.md, plan §10.1, §16)", () => {
     expect(manifest.exports["./graphql"]).toEqual({
-      "@kingsleyweb/source": "./lib/graphql.ts",
+      "@bunnery/source": "./lib/graphql.ts",
       types: "./dts/graphql.d.ts",
       default: "./lib/graphql.ts",
     });
@@ -188,7 +188,7 @@ describe("package.json exports", () => {
 
   it("publishes the WebRTC helpers as ./webrtc (webrtc.md, plan §10.1, §16)", () => {
     expect(manifest.exports["./webrtc"]).toEqual({
-      "@kingsleyweb/source": "./lib/webrtc.ts",
+      "@bunnery/source": "./lib/webrtc.ts",
       types: "./dts/webrtc.d.ts",
       default: "./lib/webrtc.ts",
     });
@@ -204,7 +204,7 @@ describe("package.json exports", () => {
 describe("dependencies (plan D17, §10.1)", () => {
   it("has one runtime dependency, bun-contract (Q18), which itself has none", async () => {
     expect(manifest.dependencies ?? {}).toEqual({
-      "@kingsleyweb/bun-contract": expect.any(String) as string,
+      "@bunnery/contract": expect.any(String) as string,
     });
     const contract = (await Bun.file(
       join(ROOT, "..", "contract", "package.json"),
@@ -213,13 +213,11 @@ describe("dependencies (plan D17, §10.1)", () => {
   });
 
   it("keeps bun-common a devDependency, and an optional peer only for the CLI's --module (plan §10.1)", () => {
-    expect(manifest.devDependencies?.["@kingsleyweb/bun-common"]).toBeDefined();
-    expect(
-      manifest.peerDependencies?.["@kingsleyweb/bun-common"],
-    ).toBeDefined();
-    expect(
-      manifest.peerDependenciesMeta?.["@kingsleyweb/bun-common"]?.optional,
-    ).toBe(true);
+    expect(manifest.devDependencies?.["@bunnery/common"]).toBeDefined();
+    expect(manifest.peerDependencies?.["@bunnery/common"]).toBeDefined();
+    expect(manifest.peerDependenciesMeta?.["@bunnery/common"]?.optional).toBe(
+      true,
+    );
   });
 
   it("declares only optional peers; zod (^4) is needed by the ./zod entries alone, query-core (^5.90) by the ./query ones, react (^19) and react-query (^5.90) by the ./react ones beside query-core, query-persist-client-core (^5.90) by the ./persist ones; arktype (^2.2.10 || ^3) by no entry's types", () => {
@@ -291,7 +289,7 @@ describe("dependencies (plan D17, §10.1)", () => {
       for (const found of imports) {
         if (found.specifier.startsWith("./")) continue;
         // Values from bun-contract: only the lazily loaded checks module.
-        if (found.specifier.startsWith("@kingsleyweb/bun-contract")) {
+        if (found.specifier.startsWith("@bunnery/contract")) {
           expect(found.type || file === "validation.ts").toBe(true);
           continue;
         }
@@ -431,7 +429,7 @@ describe("dependencies (plan D17, §10.1)", () => {
 describe("the consumer check", () => {
   it("checks the root entry, as a browser entry", () => {
     const root = checkConfig.entries.find(
-      (entry) => entry.spelling === "@kingsleyweb/bun-client",
+      (entry) => entry.spelling === "@bunnery/client",
     );
     expect(root?.browser).toBe(true);
   });

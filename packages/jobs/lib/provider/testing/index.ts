@@ -4,7 +4,7 @@
  * platform (plugins §12, summon only).
  *
  * ```ts
- * import { assertConformance, fakePlatform, runProviderConformance } from "@kingsleyweb/bun-jobs/provider/testing";
+ * import { assertConformance, fakePlatform, runProviderConformance } from "@bunnery/jobs/provider/testing";
  *
  * test("conforms", async () => {
  *   const platform = await fakePlatform({ "POST /v1/runs": async (request, state) => { … } });

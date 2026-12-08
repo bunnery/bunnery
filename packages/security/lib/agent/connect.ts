@@ -30,13 +30,13 @@ import { createHash, randomUUID } from "node:crypto";
 import { chmod, mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
-import type { Duration, Logger, LoggerLike } from "@kingsleyweb/bun-common";
+import type { Duration, Logger, LoggerLike } from "@bunnery/common";
 import {
   ConfigError,
   createLogger,
   resolveLogger,
   toDurationMs,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import type { BanBatch } from "../bundle/bans";
 import type { BundlePublicKey, SecurityBundle } from "../bundle/bundle";
 import type { BanRecord } from "../store/types";

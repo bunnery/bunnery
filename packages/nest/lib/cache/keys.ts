@@ -3,7 +3,7 @@
  * (`"orgs:{0}:page:{1.page}"`) and the default key, `ClassName.method:` plus a
  * stable hash of the arguments.
  *
- * Imports nothing from `@kingsleyweb/bun-cache`.
+ * Imports nothing from `@bunnery/cache`.
  */
 import { Buffer } from "node:buffer";
 

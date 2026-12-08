@@ -1,6 +1,6 @@
 /**
  * The browser-safe types of `lib/docs/`, published as
- * `@kingsleyweb/bun-common/lib/docs/types`.
+ * `@bunnery/common/lib/docs/types`.
  *
  * A browser viewer needs the *document* types and nothing else; importing
  * `lib/docs` for a type would pull the generator, `refs` and every converter

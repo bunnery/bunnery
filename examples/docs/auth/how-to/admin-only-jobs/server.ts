@@ -1,7 +1,7 @@
-import { mountAuth } from "@kingsleyweb/bun-auth";
-import { authorizeJobsApi } from "@kingsleyweb/bun-auth/authorize/jobs";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import { BunJobs, createJobsApi } from "@kingsleyweb/bun-jobs";
+import { mountAuth } from "@bunnery/auth";
+import { authorizeJobsApi } from "@bunnery/auth/authorize/jobs";
+import { BunHttpAdapter } from "@bunnery/common";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
 import { auth } from "./auth";
 
 const jobs = new BunJobs({

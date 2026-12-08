@@ -1,7 +1,7 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import type { JobDto } from "../../../app/jobs/api/types";
 import type { RecordedCall } from "./mockFetch";
-import { encodeJobId } from "@kingsleyweb/bun-jobs/api/contract";
+import { encodeJobId } from "@bunnery/jobs/api/contract";
 import { describe, expect, it } from "bun:test";
 import { analyticsKeys, rangeKey } from "../../../app/jobs/api/analytics";
 import { jobKeys } from "../../../app/jobs/api/jobs";

@@ -12,9 +12,9 @@ Someone who guesses passwords tries one account again and again. In this recipe 
 mkdir limit-app
 cd limit-app
 bun init -y
-bun add better-auth @kingsleyweb/bun-auth
-bun add @kingsleyweb/bun-common @kingsleyweb/bun-sql
-bun add @kingsleyweb/bun-security
+bun add better-auth @bunnery/auth
+bun add @bunnery/common @bunnery/sql
+bun add @bunnery/security
 ```
 
 ## 2. Set up better-auth
@@ -22,8 +22,8 @@ bun add @kingsleyweb/bun-security
 Create `auth.ts`. It is the quick start's, with better-auth's own limit turned off:
 
 ```ts title="auth.ts" from="examples/docs/auth/how-to/limit-sign-in-attempts/auth.ts"
-import { DEFAULT_CLIENT_IP_HEADER } from "@kingsleyweb/bun-auth";
-import { bunSqlAdapter } from "@kingsleyweb/bun-auth/sql";
+import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
+import { bunSqlAdapter } from "@bunnery/auth/sql";
 import { betterAuth } from "better-auth";
 
 export const auth = betterAuth({
@@ -51,12 +51,12 @@ bun-security does the counting here. If better-auth counted too, each sign-in wo
 Create `server.ts`:
 
 ```ts title="server.ts" from="examples/docs/auth/how-to/limit-sign-in-attempts/server.ts"
-import type { BunRequest } from "@kingsleyweb/bun-common";
-import { mountAuth } from "@kingsleyweb/bun-auth";
-import { authSignInProfiles } from "@kingsleyweb/bun-auth/security";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { installSecurity } from "@kingsleyweb/bun-security/http";
+import type { BunRequest } from "@bunnery/common";
+import { mountAuth } from "@bunnery/auth";
+import { authSignInProfiles } from "@bunnery/auth/security";
+import { BunHttpAdapter } from "@bunnery/common";
+import { createSecurity } from "@bunnery/security";
+import { installSecurity } from "@bunnery/security/http";
 import { auth } from "./auth";
 
 // Marks better-auth's sign-in routes as logins.

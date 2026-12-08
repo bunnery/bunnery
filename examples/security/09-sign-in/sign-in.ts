@@ -21,15 +21,15 @@
  * - 10 distinct addresses failing one username tag its requests `step-up`,
  *   for the app to ask a second factor; a valid device cookie is not tagged.
  */
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import type { BunRequest } from "@kingsleyweb/bun-common";
-import { createSecurity } from "@kingsleyweb/bun-security";
+import { BunHttpAdapter } from "@bunnery/common";
+import type { BunRequest } from "@bunnery/common";
+import { createSecurity } from "@bunnery/security";
 import {
   installSecurity,
   requestSecurity,
   securityProfile,
   uniformAuthResponse,
-} from "@kingsleyweb/bun-security/http";
+} from "@bunnery/security/http";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 

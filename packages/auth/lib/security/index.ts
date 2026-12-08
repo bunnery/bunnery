@@ -1,5 +1,5 @@
 /**
- * `@kingsleyweb/bun-auth/security`: better-auth beside bun-security and
+ * `@bunnery/auth/security`: better-auth beside bun-security and
  * bun-cache (the README's "bun-security and bun-cache" section).
  *
  * - `authOperator(auth)`: `createSecurityApi`'s `authenticate`, the session's

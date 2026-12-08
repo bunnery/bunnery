@@ -6,7 +6,7 @@
  * minute. The limiter's own memory store is bounded by the same `maxKeys`.
  */
 import { describe, expect, it } from "bun:test";
-import { ConfigError, memoryThrottleStore } from "@kingsleyweb/bun-common";
+import { ConfigError, memoryThrottleStore } from "@bunnery/common";
 import { BanTable } from "../../lib/engine/bans";
 import { createSecurity } from "../../lib/index";
 import type {

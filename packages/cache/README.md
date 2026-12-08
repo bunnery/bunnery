@@ -1,11 +1,11 @@
-# @kingsleyweb/bun-cache
+# @bunnery/cache
 
 > From 4.0.0 this package is `@bunnery/cache`.
 
 Caching over pluggable drivers, for Bun. One typed API — TTLs, tags,
 single-flight `getOrSet`, stale-while-revalidate and stale-if-error, counters,
 events and statistics — over a byte-level driver contract, built on
-[`@kingsleyweb/bun-common`](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md).
+[`@bunnery/common`](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md).
 
 **Requires Bun ≥ 1.4.2.** Bun runs the shipped TypeScript source (`main` is
 `lib/index.ts`); your type checker reads the built declarations in `dts/`.
@@ -13,13 +13,13 @@ events and statistics — over a byte-level driver contract, built on
 ## Installation
 
 ```sh
-bun add @kingsleyweb/bun-cache
+bun add @bunnery/cache
 bun add mongodb            # only if you use mongoDriver()
 ```
 
 - **Bun ≥ 1.4.2** (`engines.bun`). An optional `@types/bun >=1.4.2` peer
   warns a project on older Bun types.
-- **`@kingsleyweb/bun-common`** is a dependency, installed with it: the
+- **`@bunnery/common`** is a dependency, installed with it: the
   logger, the HTTP middleware and the throttle and live-invalidation
   contracts come from there.
 - **`mongodb` (`>=6`)** is an optional peer, needed only by `mongoDriver()`.
@@ -73,14 +73,14 @@ bun add mongodb            # only if you use mongoDriver()
 
 | Import | What it holds |
 |---|---|
-| `@kingsleyweb/bun-cache` | `createCache`, every driver, `redundant`, `fromSimpleDriver`, `redisBus` and `pgBus`, `cacheBusOf`, the error classes and the types |
-| `@kingsleyweb/bun-cache/http` | `cacheResponse`, `coalesceRequests`, `addCacheTags` ([HTTP response caching](#http-response-caching)) |
-| `@kingsleyweb/bun-cache/keyv` | `toKeyvStore` ([Keyv](#keyv-and-nestjscache-manager)) |
-| `@kingsleyweb/bun-cache/throttle` | `cacheThrottleStore` ([Throttling](#throttling)) |
-| `@kingsleyweb/bun-cache/live` | `cacheLiveBus` ([Live invalidation](#live-invalidation-across-processes)) |
-| `@kingsleyweb/bun-cache/encryption` | `sealField`, `openField`, `fieldKeyRing`, `fieldKeyId` ([Sealing one field](#sealing-one-field-encryption)) |
-| `@kingsleyweb/bun-cache/testing` | the driver and cipher conformance kits, `faulty`, `fakeClock` ([Testing helpers](#testing-helpers)) |
-| `@kingsleyweb/bun-cache/cloudflare-worker` | the Worker you deploy for the Cloudflare drivers ([The Cloudflare KV driver](#the-cloudflare-kv-driver)) |
+| `@bunnery/cache` | `createCache`, every driver, `redundant`, `fromSimpleDriver`, `redisBus` and `pgBus`, `cacheBusOf`, the error classes and the types |
+| `@bunnery/cache/http` | `cacheResponse`, `coalesceRequests`, `addCacheTags` ([HTTP response caching](#http-response-caching)) |
+| `@bunnery/cache/keyv` | `toKeyvStore` ([Keyv](#keyv-and-nestjscache-manager)) |
+| `@bunnery/cache/throttle` | `cacheThrottleStore` ([Throttling](#throttling)) |
+| `@bunnery/cache/live` | `cacheLiveBus` ([Live invalidation](#live-invalidation-across-processes)) |
+| `@bunnery/cache/encryption` | `sealField`, `openField`, `fieldKeyRing`, `fieldKeyId` ([Sealing one field](#sealing-one-field-encryption)) |
+| `@bunnery/cache/testing` | the driver and cipher conformance kits, `faulty`, `fakeClock` ([Testing helpers](#testing-helpers)) |
+| `@bunnery/cache/cloudflare-worker` | the Worker you deploy for the Cloudflare drivers ([The Cloudflare KV driver](#the-cloudflare-kv-driver)) |
 
 Every entry is ESM with named exports. Runnable examples for each area are
 in [`examples/cache`](https://github.com/kingsloob1/bun-node/tree/develop/examples/cache).
@@ -119,7 +119,7 @@ provides these caches with decorators and a response interceptor.
 ## Quick start
 
 ```ts
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
+import { createCache, memoryDriver } from "@bunnery/cache";
 
 const cache = createCache({
   driver: memoryDriver(),
@@ -534,7 +534,7 @@ either function may return a promise (the cache awaits only one that does).
 A dictionary-trained zstd, for one (Bun's native zstd takes no dictionary):
 
 ```ts
-import type { CacheCompressor } from "@kingsleyweb/bun-cache";
+import type { CacheCompressor } from "@bunnery/cache";
 import type { ZstdOptions } from "node:zlib";
 import { zstdCompressSync, zstdDecompressSync } from "node:zlib";
 
@@ -853,7 +853,7 @@ until they are rewritten or expire, as after a flush.
 Check one with the conformance kit, in its own test file:
 
 ```ts
-import { runCacheCipherConformance } from "@kingsleyweb/bun-cache/testing";
+import { runCacheCipherConformance } from "@bunnery/cache/testing";
 
 runCacheCipherConformance("kms-cipher", kmsCipher);
 ```
@@ -988,14 +988,14 @@ tag        = hex(HMAC-SHA-256(K_names, "tag" 0x00 | full namespace 0x00 | tag))[
 
 ### Sealing one field (`./encryption`)
 
-`@kingsleyweb/bun-cache/encryption` is the same envelope for one value
+`@bunnery/cache/encryption` is the same envelope for one value
 outside a cache: a secret in a database row, a token in a file. The ring
 is `encrypt.keys`' format (the first key seals, every key opens what it
 sealed), and a sealed value is bound to a `purpose` and to the parts you
 name, so it opens only where it was sealed:
 
 ```ts
-import { fieldKeyRing, openField, sealField } from "@kingsleyweb/bun-cache/encryption";
+import { fieldKeyRing, openField, sealField } from "@bunnery/cache/encryption";
 
 const ring = fieldKeyRing([
   { id: "2026-11", key: process.env.FIELD_KEY_2026_11! }, // seals
@@ -1184,7 +1184,7 @@ An **L1** memory tier per process over the shared driver (the **L2**), for
 the reads that would otherwise cost a round trip and a decode each:
 
 ```ts
-import { createCache, postgresDriver } from "@kingsleyweb/bun-cache";
+import { createCache, postgresDriver } from "@bunnery/cache";
 
 const cache = createCache({
   driver: postgresDriver({ url }), // L2: shared by every process
@@ -1272,7 +1272,7 @@ writer needs `bus: "auto"` (or one of its own).
   any other `type` as "anything changed" and flushes its whole L1.
 
   ```ts
-  import { cacheBusOf, createCache, redisDriver } from "@kingsleyweb/bun-cache";
+  import { cacheBusOf, createCache, redisDriver } from "@bunnery/cache";
 
   const cache = createCache({ driver: redisDriver({ url }), l1: true });
   const bus = cacheBusOf(cache);
@@ -1334,7 +1334,7 @@ survives losing one backend. It is a driver like any other: alone,
 or as the L2 under an L1. Members can differ in type.
 
 ```ts
-import { createCache, postgresDriver, redundant } from "@kingsleyweb/bun-cache";
+import { createCache, postgresDriver, redundant } from "@bunnery/cache";
 
 const driver = redundant(
   [postgresDriver({ url: PRIMARY_URL }), postgresDriver({ url: SECOND_URL })],
@@ -1449,7 +1449,7 @@ copy a value that was deleted elsewhere while a member was down).
 
 Implement `CacheDriver` — or the minimal `SimpleCacheDriver` (`get`, `set`,
 `delete`, optional `clear`), wrapped by `fromSimpleDriver` — and prove it with
-the conformance kit (`@kingsleyweb/bun-cache/testing`):
+the conformance kit (`@bunnery/cache/testing`):
 
 ```ts
 // my-driver.ts — a Map behind a fake network delay
@@ -1457,7 +1457,7 @@ import type {
   CacheDriver,
   CacheDriverCapabilities,
   StoredEntry,
-} from "@kingsleyweb/bun-cache";
+} from "@bunnery/cache";
 
 export interface MapStoreOptions {
   /** The fake network delay per operation, in ms. */
@@ -1572,7 +1572,7 @@ export function mapStoreDriver(options: MapStoreOptions = {}): CacheDriver {
 Then the kit, in your own test file:
 
 ```ts
-import { runCacheDriverConformance } from "@kingsleyweb/bun-cache/testing";
+import { runCacheDriverConformance } from "@bunnery/cache/testing";
 
 await runCacheDriverConformance("map-store", () => ({
   driver: mapStoreDriver(),
@@ -1630,7 +1630,7 @@ before it needs no change.
 
 ## Testing helpers
 
-`@kingsleyweb/bun-cache/testing` also ships:
+`@bunnery/cache/testing` also ships:
 
 - **`runCacheCipherConformance(name, cipher)`** — the contract a user
   cipher keeps ([User ciphers](#user-ciphers)).
@@ -1675,7 +1675,7 @@ before it needs no change.
 ## The memory driver
 
 ```ts
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
+import { createCache, memoryDriver } from "@bunnery/cache";
 
 const cache = createCache({
   driver: memoryDriver({ maxEntries: 50_000, maxBytes: 256 << 20 }),
@@ -1698,7 +1698,7 @@ false`), and nothing survives a restart.
 ## The file driver
 
 ```ts
-import { createCache, fileDriver } from "@kingsleyweb/bun-cache";
+import { createCache, fileDriver } from "@bunnery/cache";
 
 const cache = createCache({
   driver: fileDriver({ root: "/var/lib/myapp/cache" }),
@@ -1739,7 +1739,7 @@ durable single-machine cache that survives restarts, and the first
 ## The SQLite driver
 
 ```ts
-import { createCache, sqliteDriver } from "@kingsleyweb/bun-cache";
+import { createCache, sqliteDriver } from "@bunnery/cache";
 
 const cache = createCache({
   driver: sqliteDriver({ path: "/var/lib/myapp/cache.db" }),
@@ -1834,7 +1834,7 @@ import {
   mariadbDriver,
   mysqlDriver,
   postgresDriver,
-} from "@kingsleyweb/bun-cache";
+} from "@bunnery/cache";
 
 const cache = createCache({
   driver: postgresDriver({ url: process.env.DATABASE_URL }),
@@ -1946,7 +1946,7 @@ sync's report: `await driver.syncSchema({ dryRun: true })` reads one.
 ## The Redis driver
 
 ```ts
-import { createCache, redisDriver } from "@kingsleyweb/bun-cache";
+import { createCache, redisDriver } from "@bunnery/cache";
 
 const cache = createCache({
   driver: redisDriver({ url: process.env.REDIS_URL }), // redis:// or rediss://
@@ -2133,7 +2133,7 @@ your secret store or environment, never in the repository.
 ## The MongoDB driver
 
 ```ts
-import { createCache, mongoDriver } from "@kingsleyweb/bun-cache";
+import { createCache, mongoDriver } from "@bunnery/cache";
 
 const cache = createCache({
   driver: mongoDriver({ url: "mongodb://db:27017/app" }),
@@ -2234,7 +2234,7 @@ it on connect, as on the SQL drivers.
 ## The S3 driver
 
 ```ts
-import { createCache, redisBus, s3Driver } from "@kingsleyweb/bun-cache";
+import { createCache, redisBus, s3Driver } from "@bunnery/cache";
 
 const cache = createCache({
   driver: s3Driver({ url: process.env.CACHE_S3_URL }),
@@ -2336,7 +2336,7 @@ sweeper reads an expiry with a `HEAD`, not a `GET`.
 ## The Azure Blob Storage driver
 
 ```ts
-import { azureBlobDriver, createCache } from "@kingsleyweb/bun-cache";
+import { azureBlobDriver, createCache } from "@bunnery/cache";
 
 const cache = createCache({
   driver: azureBlobDriver({ url: process.env.CACHE_AZURE_URL }),
@@ -2524,7 +2524,7 @@ tar -c certs | docker cp - azurite-oauth:/ && docker start azurite-oauth
 ## The Cloudflare KV driver
 
 ```ts
-import { cloudflareKvDriver, createCache } from "@kingsleyweb/bun-cache";
+import { cloudflareKvDriver, createCache } from "@bunnery/cache";
 
 // Production: through the bun-cache Worker you deploy (below).
 const cache = createCache({
@@ -2558,7 +2558,7 @@ request shapes:
 
   ```ts
   // src/index.ts of a Worker project
-  export { default } from "@kingsleyweb/bun-cache/cloudflare-worker";
+  export { default } from "@bunnery/cache/cloudflare-worker";
   ```
 
   ```toml
@@ -2632,7 +2632,7 @@ bytes.
 ## The Cloudflare D1 driver
 
 ```ts
-import { cloudflareD1Driver, createCache } from "@kingsleyweb/bun-cache";
+import { cloudflareD1Driver, createCache } from "@bunnery/cache";
 
 // Production: through the bun-cache Worker (see the KV driver's section).
 const cache = createCache({
@@ -2698,9 +2698,9 @@ filtered on read and reclaimed by the sweeper — with what HTTP changes:
 ## HTTP response caching
 
 ```ts
-import { cacheControl, compression } from "@kingsleyweb/bun-common";
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
-import { addCacheTags, cacheResponse } from "@kingsleyweb/bun-cache/http";
+import { cacheControl, compression } from "@bunnery/common";
+import { createCache, memoryDriver } from "@bunnery/cache";
+import { addCacheTags, cacheResponse } from "@bunnery/cache/http";
 
 const cache = createCache({ driver: memoryDriver(), namespace: "http" });
 const pages = cacheResponse(cache, { ttl: 60_000 });
@@ -3095,7 +3095,7 @@ purge was accepted, not done. bun-cache ships no CDN client.
 
 ## Keyv and `@nestjs/cache-manager`
 
-`@kingsleyweb/bun-cache/keyv` turns a cache into a
+`@bunnery/cache/keyv` turns a cache into a
 [Keyv](https://github.com/jaredwray/keyv) store, for an app already on
 `@nestjs/cache-manager` or cache-manager, whose only storage seam is a Keyv
 store. A new Nest app is better served by bun-nest's
@@ -3104,8 +3104,8 @@ which keeps everything below that Keyv loses.
 
 ```ts
 import { CacheModule } from "@nestjs/cache-manager";
-import { createCache, postgresDriver } from "@kingsleyweb/bun-cache";
-import { toKeyvStore } from "@kingsleyweb/bun-cache/keyv";
+import { createCache, postgresDriver } from "@bunnery/cache";
+import { toKeyvStore } from "@bunnery/cache/keyv";
 
 @Module({
   imports: [
@@ -3206,15 +3206,15 @@ package.
 
 ## Live invalidation across processes
 
-`@kingsleyweb/bun-cache/live` adapts a bun-cache bus to bun-common's live
-invalidation (`@kingsleyweb/bun-common/live`), whose subscribers are
+`@bunnery/cache/live` adapts a bun-cache bus to bun-common's live
+invalidation (`@bunnery/common/live`), whose subscribers are
 otherwise per process: behind three instances, a client hears only what its
 own instance publishes.
 
 ```ts
-import { liveInvalidation } from "@kingsleyweb/bun-common/live";
-import { redisBus } from "@kingsleyweb/bun-cache";
-import { cacheLiveBus } from "@kingsleyweb/bun-cache/live";
+import { liveInvalidation } from "@bunnery/common/live";
+import { redisBus } from "@bunnery/cache";
+import { cacheLiveBus } from "@bunnery/cache/live";
 
 const bus = redisBus({ url: process.env.REDIS_URL, channel: "app:live" });
 app.use(liveInvalidation(app, { authorize, bus: cacheLiveBus(bus) }));
@@ -3231,20 +3231,20 @@ app.use(liveInvalidation(app, { authorize, bus: cacheLiveBus(bus) }));
   which arrives as a gap: the receivers' clients invalidate everything.
 - What a gap is, the ordering and what happens while the bus is down are
   bun-common's: see its README,
-  [Live invalidation](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md#live-invalidation-kingsleywebbun-commonlive).
+  [Live invalidation](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md#live-invalidation-bunnerycommonlive).
 
 ## Throttling
 
-`@kingsleyweb/bun-cache/throttle` is a store for bun-common's
+`@bunnery/cache/throttle` is a store for bun-common's
 [`throttle()`](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md#throttling):
 the counts live in the cache's backend, so one limit holds across every
 process that shares it. bun-common's default store is in memory, per
 process: behind three instances, a limit of 100 lets 300 through.
 
 ```ts
-import { BunRouter } from "@kingsleyweb/bun-common";
-import { createCache, redisDriver } from "@kingsleyweb/bun-cache";
-import { cacheThrottleStore } from "@kingsleyweb/bun-cache/throttle";
+import { BunRouter } from "@bunnery/common";
+import { createCache, redisDriver } from "@bunnery/cache";
+import { cacheThrottleStore } from "@bunnery/cache/throttle";
 
 const cache = createCache({ driver: redisDriver({ url: process.env.REDIS_URL }) });
 const router = new BunRouter({

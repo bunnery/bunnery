@@ -3,7 +3,7 @@
  * docs viewer) imports for the bundle and the shell.
  */
 import { describe, expect, it } from "bun:test";
-import { createTestLogger } from "@kingsleyweb/bun-common";
+import { createTestLogger } from "@bunnery/common";
 import {
   ASSET_CACHE_CONTROL,
   createNonce,

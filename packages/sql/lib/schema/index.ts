@@ -1,5 +1,5 @@
 /**
- * Table and index definitions, rendered to DDL: `@kingsleyweb/bun-sql/schema`.
+ * Table and index definitions, rendered to DDL: `@bunnery/sql/schema`.
  *
  * ```ts
  * const definition: SchemaDefinition = {

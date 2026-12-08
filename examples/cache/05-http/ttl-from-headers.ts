@@ -14,8 +14,8 @@
  * - Order matters: a header a middleware *ahead* of the cache set is not
  *   stored, so `cacheControl()` goes between the cache and the handler.
  */
-import { BunRouter, cacheControl } from "@kingsleyweb/bun-common";
-import { cacheResponse } from "@kingsleyweb/bun-cache/http";
+import { BunRouter, cacheControl } from "@bunnery/common";
+import { cacheResponse } from "@bunnery/cache/http";
 import { checkEqual, summary } from "../shared/check";
 import { step, title } from "../shared/console";
 import { httpCache, nextSet } from "../shared/http";

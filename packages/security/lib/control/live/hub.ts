@@ -51,7 +51,7 @@ import {
   LIVE_LIMITS,
   LIVE_TOPIC_KINDS,
 } from "../contract/live";
-import { withTimeout } from "@kingsleyweb/bun-common";
+import { withTimeout } from "@bunnery/common";
 import { ApiProblem } from "../problems";
 import { sessionsOf } from "../sessions";
 import { parseScope } from "../scopes";

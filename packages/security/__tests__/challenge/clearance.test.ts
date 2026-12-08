@@ -5,7 +5,7 @@
  * for its own reason; a valid one passes from any address in the same
  * /24 (/64 for IPv6).
  */
-import { signCookie } from "@kingsleyweb/bun-common";
+import { signCookie } from "@bunnery/common";
 import { describe, expect, it } from "bun:test";
 import {
   clearanceNetwork,

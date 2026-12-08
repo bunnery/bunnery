@@ -7,7 +7,7 @@ import {
   EXECUTION_MODES,
   RUNNER_CONFIG_BOUNDS,
   SCHEDULE_SCOPES,
-} from "@kingsleyweb/bun-jobs/api/contract";
+} from "@bunnery/jobs/api/contract";
 import { describe, expect, it } from "bun:test";
 import { formatNumber } from "../../../../../app/jobs/format";
 import { RunnerSummary } from "../../../../../app/jobs/screens/runners/RunnerScreen";

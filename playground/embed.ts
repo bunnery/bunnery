@@ -15,25 +15,25 @@ import type {
   BunHttpAdapter,
   BunRequest,
   RouterHandler,
-} from "@kingsleyweb/bun-common";
-import type { DocsUi } from "@kingsleyweb/bun-ui/docs";
-import type { JobsUi } from "@kingsleyweb/bun-ui/jobs";
-import type { SecurityUi } from "@kingsleyweb/bun-ui/security";
+} from "@bunnery/common";
+import type { DocsUi } from "@bunnery/ui/docs";
+import type { JobsUi } from "@bunnery/ui/jobs";
+import type { SecurityUi } from "@bunnery/ui/security";
 import type {
   JobsSectionPermission,
   JobsSectionsMeta,
   UiSection,
-} from "@kingsleyweb/bun-ui/jobs/browser";
-import { DOCS_SECTIONS } from "@kingsleyweb/bun-ui/docs/browser";
-import { docsUiMountTags } from "@kingsleyweb/bun-ui/docs";
+} from "@bunnery/ui/jobs/browser";
+import { DOCS_SECTIONS } from "@bunnery/ui/docs/browser";
+import { docsUiMountTags } from "@bunnery/ui/docs";
 import {
   JOBS_SECTIONS,
   jobsSectionsFor,
   sectionsFor,
-} from "@kingsleyweb/bun-ui/jobs/browser";
-import { jobsUiMountTags } from "@kingsleyweb/bun-ui/jobs";
-import { SECURITY_SECTIONS } from "@kingsleyweb/bun-ui/security/browser";
-import { securityUiMountTags } from "@kingsleyweb/bun-ui/security";
+} from "@bunnery/ui/jobs/browser";
+import { jobsUiMountTags } from "@bunnery/ui/jobs";
+import { SECURITY_SECTIONS } from "@bunnery/ui/security/browser";
+import { securityUiMountTags } from "@bunnery/ui/security";
 
 /** Where the demo lives. */
 export const EMBED_BASE = "/playground/embed";

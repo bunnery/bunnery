@@ -17,12 +17,8 @@ import {
   ConfigError,
   memoryThrottleStore,
   throttle,
-} from "@kingsleyweb/bun-common";
-import type {
-  BunRequest,
-  BunResponse,
-  ThrottleStore,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
+import type { BunRequest, BunResponse, ThrottleStore } from "@bunnery/common";
 import { createSecurity } from "../../lib/index";
 import type {
   Decision,

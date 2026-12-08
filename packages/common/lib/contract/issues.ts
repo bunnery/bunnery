@@ -1,6 +1,6 @@
 /**
- * Moved to `@kingsleyweb/bun-contract`; this
+ * Moved to `@bunnery/contract`; this
  * path re-exports that package's `lib/issues.ts` unchanged, so every import of
  * it keeps working.
  */
-export * from "@kingsleyweb/bun-contract/lib/issues";
+export * from "@bunnery/contract/lib/issues";

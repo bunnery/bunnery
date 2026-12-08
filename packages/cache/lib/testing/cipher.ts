@@ -3,7 +3,7 @@
  * cipher must do, as a `bun:test` suite. A cipher's own test file runs it:
  *
  * ```ts
- * import { runCacheCipherConformance } from "@kingsleyweb/bun-cache/testing";
+ * import { runCacheCipherConformance } from "@bunnery/cache/testing";
  *
  * runCacheCipherConformance("kms-cipher", kmsCipher);
  * ```

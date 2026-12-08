@@ -1,4 +1,4 @@
-import type { EventName } from "@kingsleyweb/bun-jobs/api/contract";
+import type { EventName } from "@bunnery/jobs/api/contract";
 /**
  * Live updates over the API's WebSocket: the contract between the socket
  * client (this directory) and the screens that use it.
@@ -15,7 +15,7 @@ import type {
   JobsApiGapMessage,
 } from "../api/types";
 import type { LiveClientSnapshot } from "./client";
-import { encodeJobId } from "@kingsleyweb/bun-jobs/api/contract";
+import { encodeJobId } from "@bunnery/jobs/api/contract";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   use,

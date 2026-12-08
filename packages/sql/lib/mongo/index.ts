@@ -1,5 +1,5 @@
 /**
- * MongoDB's index sync: `@kingsleyweb/bun-sql/mongo`. Drops only what the
+ * MongoDB's index sync: `@bunnery/sql/mongo`. Drops only what the
  * caller's `retired` list names; `mongodb` is loaded only by
  * {@link loadMongoClient}, on first call.
  *

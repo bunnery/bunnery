@@ -11,7 +11,7 @@
  *
  * - **Bun has no `RTCPeerConnection`.** The peers bring their own: here
  *   `node-datachannel/polyfill` (libdatachannel, a prebuilt binary), which
- *   is a dev dependency of `@kingsleyweb/bun-client` and reaches this folder
+ *   is a dev dependency of `@bunnery/client` and reaches this folder
  *   through the root `node_modules`. Both peers run in this process and talk
  *   over loopback, so no STUN server is used. Where the library or its binary
  *   is missing, the example prints a `skipped:` line and exits 0; the
@@ -26,13 +26,13 @@
  *   `"client"` sends `receives` and may `request()` what `replies` maps; the
  *   `"server"` sends `sends` and answers with its listener's return value.
  */
-import { createClient, ValidationError } from "@kingsleyweb/bun-client";
-import { channel } from "@kingsleyweb/bun-client/channel";
-import { connectPeer, typedDataChannel } from "@kingsleyweb/bun-client/webrtc";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
-import { channelContract } from "@kingsleyweb/bun-common/contract";
-import { signallingContract } from "@kingsleyweb/bun-common/lib/webrtc/signalling";
-import { signallingRelay } from "@kingsleyweb/bun-common/webrtc";
+import { createClient, ValidationError } from "@bunnery/client";
+import { channel } from "@bunnery/client/channel";
+import { connectPeer, typedDataChannel } from "@bunnery/client/webrtc";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
+import { channelContract } from "@bunnery/common/contract";
+import { signallingContract } from "@bunnery/common/lib/webrtc/signalling";
+import { signallingRelay } from "@bunnery/common/webrtc";
 import { z } from "zod";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";

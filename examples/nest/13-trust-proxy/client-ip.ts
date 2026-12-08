@@ -22,8 +22,8 @@
  */
 import type { INestApplication } from "@nestjs/common";
 import type { OnGatewayConnection } from "@nestjs/websockets";
-import { behindCloudflare } from "@kingsleyweb/bun-common";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { behindCloudflare } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/nest";
 import { Controller, Get, Ip, Module, Req } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import {

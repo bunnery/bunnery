@@ -1,4 +1,4 @@
-import type { SerializedError } from "@kingsleyweb/bun-common";
+import type { SerializedError } from "@bunnery/common";
 import type {
   ClearJobLogsResult,
   JobPatch,
@@ -12,7 +12,7 @@ import type {
 } from "../drivers/index";
 import type { RunProgress } from "../shared/progress";
 import type { AttemptWrites } from "./attemptWrites";
-import { deserializeError, serializeError } from "@kingsleyweb/bun-common";
+import { deserializeError, serializeError } from "@bunnery/common";
 import { DEFAULT_KEEP_LOGS, DEFAULT_LOCK_DURATION } from "../shared/constants";
 import {
   ConfigError,

@@ -7,7 +7,7 @@
  * issue marking and runner it uses), so the core client's checks chunk
  * carries none of it (`__tests__/budget.test.ts`).
  */
-import type { StandardOutcome } from "@kingsleyweb/bun-contract";
+import type { StandardOutcome } from "@bunnery/contract";
 import type { ValidationErrorIssue } from "./errors";
 import type { RouteSchemas } from "./types";
 import type { Checked, PartPlan } from "./validation";

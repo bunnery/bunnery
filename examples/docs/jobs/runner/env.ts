@@ -1,4 +1,4 @@
-import { BunRunner } from "@kingsleyweb/bun-jobs";
+import { BunRunner } from "@bunnery/jobs";
 
 export const runner = new BunRunner({
   id: "cleanup",

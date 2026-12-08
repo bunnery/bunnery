@@ -6,7 +6,7 @@
  * `identify`); the other handlers are kept.
  */
 import { afterEach, describe, expect, it } from "bun:test";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 import { createSecurity } from "../../lib/index";
 import type { MessageDecision, SecurityPolicy } from "../../lib/index";
 import { securityWebSocket } from "../../lib/http/index";

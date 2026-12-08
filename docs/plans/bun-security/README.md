@@ -1,6 +1,6 @@
 # bun-security: a defence layer for bun-node services, its control plane, and a management UI
 
-Plan for a new package, **`@kingsleyweb/bun-security`**: a request-defence
+Plan for a new package, **`@bunnery/security`**: a request-defence
 engine (rate limits, bans, allow and deny lists, request-shape limits,
 WAF-style rules, bot challenges, honeypots and canaries, protection of login,
 OTP, signup and payment endpoints, API-key abuse detection, security headers
@@ -8,7 +8,7 @@ and CSRF) usable as bun-common middleware, as a bun-nest module and around
 a plain `Bun.serve`; a **control plane** that configures it across one
 service, several services on one system, or services across several
 systems; and a management UI with a live **analytics page**, the
-**`/security`** entry of **`@kingsleyweb/bun-ui`** (the user's decision of
+**`/security`** entry of **`@bunnery/ui`** (the user's decision of
 2026-11-08, [`bun-ui`](../bun-ui/README.md)). The request, of
 2026-11-07: the defence as a plugin for an API; a management UI that configures
 it for one service, several services on one system, or services across systems;
@@ -16,7 +16,7 @@ a live analytics page whose lists are paginated; a package of its own, so that
 an attacker never reaches a critical web server; and recommendations for further
 measures, built on the repository's other packages where they fit.
 
-**Status: approved by the user on 2026-11-07, every open question (§16) answered with its recommendation as written. M1 started on 2026-11-15 with the user's go-ahead: PR-S1 (package and core) is built, not yet merged ([Status](#status-2026-11-16)).** The foundations it builds on are trustProxy (merged, #653) and the throttle (merged as three PRs, T1 #654, T2 #655 and T3 #656). **Changed on 2026-11-08:** the management UI is no longer a package of its own, `@kingsleyweb/bun-security-ui`, but the `/security` entry (with `/security/browser`) of `@kingsleyweb/bun-ui`, because the user decided that every bun-node UI lives in one package ([`bun-ui`](../bun-ui/README.md), approved 2026-11-08; its §7 lists every edit made here). No security decision changed; PR-U1 drops to ~4 d and the optional shared-module PR (Q14) becomes bun-ui's BU-4. **Added on 2026-11-10, at the user's request:** a verified-crawler allowance ([`layers.md` L3.2](layers.md#l32-verified-crawlers-let-search-engines-index-the-site-d-v)), so that path scanning by search-engine crawlers is not blocked and their index of a service keeps building. It is a new PR, PR-S12 (~2.5 d), with three new questions, Q29 to Q31 (§16), answered the same day with their recommendations.
+**Status: approved by the user on 2026-11-07, every open question (§16) answered with its recommendation as written. M1 started on 2026-11-15 with the user's go-ahead: PR-S1 (package and core) is built, not yet merged ([Status](#status-2026-11-16)).** The foundations it builds on are trustProxy (merged, #653) and the throttle (merged as three PRs, T1 #654, T2 #655 and T3 #656). **Changed on 2026-11-08:** the management UI is no longer a package of its own, `@kingsleyweb/bun-security-ui`, but the `/security` entry (with `/security/browser`) of `@bunnery/ui`, because the user decided that every bun-node UI lives in one package ([`bun-ui`](../bun-ui/README.md), approved 2026-11-08; its §7 lists every edit made here). No security decision changed; PR-U1 drops to ~4 d and the optional shared-module PR (Q14) becomes bun-ui's BU-4. **Added on 2026-11-10, at the user's request:** a verified-crawler allowance ([`layers.md` L3.2](layers.md#l32-verified-crawlers-let-search-engines-index-the-site-d-v)), so that path scanning by search-engine crawlers is not blocked and their index of a service keeps building. It is a new PR, PR-S12 (~2.5 d), with three new questions, Q29 to Q31 (§16), answered the same day with their recommendations.
 
 Written 2026-11-07 against `develop` at `36be4163`, on Bun 1.4.4-canary.1
 (`11c367163`). **No product code was changed.** Every `file:line` is at
@@ -34,7 +34,7 @@ rule: no benchmarks or speed comparisons without the user's yes).
 | M3, the UI | **started 2026-11-17**: PR-U1 (the entry and shell) merged (#851; names and decisions in §17.34); PR-U3 (bans, lists and events) built, not yet merged (§17.37, awaiting approval). **PR-U2 built** on `feat/bun-security-u2` (2026-11-18), not yet merged: the analytics page in place of U1's Overview, every ui.md §7 panel but the events list (U3's) and crawlers (U4's), as accessible SVG charts and tables over CP5's and PR-AN's reads and the live stream, the range model, picker and charts in the kit (§17.36). **PR-U4 built** on `feat/bun-security-u4` (2026-11-18), not yet merged: the services list (with its agents, traffic and mode), a service's form and the groups tree; the policy editor per scope (a tab per layer, each field's origin and locks, Override and Reset to inherited, generated, hand-built and JSON forms, the draft, its changes and the publish dialog with the agents' crawler conflicts), the crawler allowance's tab and series, and the versions with any two compared and rollback; the Top offenders panel no longer overflows (§17.40). **PR-U4F built** on `feat/bun-security-u4-followups` (2026-11-18), not yet merged: a draft's effect on each service under its scope (`GET /policies/:scope/draft/effect`, in the draft's changes) and spoofed claimants per claimed crawler (§17.43). **PR-X2 built** on `feat/bun-security-x2` (2026-11-18), not yet merged: the playground's security demo, `mountSecurityDemo`, with its attacker loop (§17.45) |
 | Lessons from running such a defence | **folded in** (§12): carried into the design and §14 |
 | Foundations built beside this plan (§2.6) | the **trust-proxy client IP**, merged 2026-11-07, #653, and the **throttle plugin**, merged 2026-11-08 as T1 #654, T2 #655 and T3 #656 (follow-ups #669, #670, #672, #673, #675, #703), both requested by the user. bun-security builds on them (§20 lists what it needs from them) |
-| Storage drivers for durable state ([`storage.md`](storage.md)) | added 2026-11-07 at the user's request. **PR-D0a merged** (#816, 2026-11-16): `@kingsleyweb/bun-sql`; D0 split into D0a, D0b and D0c (§15.1a, §17.16), D0b and D0c deferred. **PR-D1 merged** (#818, 2026-11-16): `./store` (the driver interface with revisions, policy versions and the change feed; `memoryStore`, `sqliteStore` on bun-sql, the read-only `policyFile`), `./testing` (`runSecurityStoreConformance`, `faultyStore`), and `createSecurity({ policy: { store } })` following a stored policy with a last known good (§17.18). **PR-D2 merged** (#829, 2026-11-17): `postgresStore` on D1's SQL core, its feed pushed by `LISTEN`/`NOTIFY` (polling while `LISTEN` cannot be set up), writers serialised by a transaction-scoped advisory lock so the change sequence commits in order (§17.23). **PR-D3 built** on `feat/bun-security-d3` (2026-11-17), not yet merged: bun-cache's `./encryption` (its envelope for one value: `sealField`, `openField`, `fieldKeyRing`, `fieldKeyId`, under labels of its own), and bun-security's `./sealing` (`sealedFields`, a `StoreCodec` sealing named fields bound to their table, kind, id, version and path, with key rotation, and `resealStore`), with the default sealed fields of §17.25 |
+| Storage drivers for durable state ([`storage.md`](storage.md)) | added 2026-11-07 at the user's request. **PR-D0a merged** (#816, 2026-11-16): `@bunnery/sql`; D0 split into D0a, D0b and D0c (§15.1a, §17.16), D0b and D0c deferred. **PR-D1 merged** (#818, 2026-11-16): `./store` (the driver interface with revisions, policy versions and the change feed; `memoryStore`, `sqliteStore` on bun-sql, the read-only `policyFile`), `./testing` (`runSecurityStoreConformance`, `faultyStore`), and `createSecurity({ policy: { store } })` following a stored policy with a last known good (§17.18). **PR-D2 merged** (#829, 2026-11-17): `postgresStore` on D1's SQL core, its feed pushed by `LISTEN`/`NOTIFY` (polling while `LISTEN` cannot be set up), writers serialised by a transaction-scoped advisory lock so the change sequence commits in order (§17.23). **PR-D3 built** on `feat/bun-security-d3` (2026-11-17), not yet merged: bun-cache's `./encryption` (its envelope for one value: `sealField`, `openField`, `fieldKeyRing`, `fieldKeyId`, under labels of its own), and bun-security's `./sealing` (`sealedFields`, a `StoreCodec` sealing named fields bound to their table, kind, id, version and path, with key rotation, and `resealStore`), with the default sealed fields of §17.25 |
 | Prerequisites in other packages (§15.1) | **PR-P2 merged** (#794, 2026-11-16): bun-common's adapter gains `addBeforeReadHook` (before `BunRequest.init`: no body, cookie or query read; answer, drop or hold) and `addBeforeWriteHook` (every response before it is written, phases `early`, `response`, `error`). **PR-P3 built** on `feat/bun-security-p3` (2026-11-16), not yet merged: bun-cache distinct counts (`pfAdd`/`pfCount`, capability `distinctCount`) on memory, file, SQLite, Postgres, MySQL, MariaDB, Redis (native) and MongoDB, timed by the store's clock, with conformance cases; no `gcra` op (the throttle foundation already ships GCRA). **PR-P4 built** on `feat/bun-security-p4` (2026-11-16), not yet merged: bun-jobs' HMAC envelope and nonce-store interface moved to bun-common's browser-safe `./envelope` (`envelopeCodec` binds a package's own `ConfigError` and header names), re-exported by bun-jobs unchanged, with a wire-compatibility test against envelopes the old code signed |
 | Verified crawlers ([`layers.md` L3.2](layers.md#l32-verified-crawlers-let-search-engines-index-the-site-d-v)) | **added 2026-11-10** at the user's request: PR-S12; Q29 to Q31 answered with their recommendations |
 | The UI's package | **changed 2026-11-08**: bun-ui's `/security` entry instead of `@kingsleyweb/bun-security-ui` (the user's single-UI-package decision, [`bun-ui`](../bun-ui/README.md) §7) |
@@ -150,7 +150,7 @@ over a typed channel with SSE fallback, coalesced and resumable.
 
 | # | Decision | Why |
 |---|---|---|
-| D1 | **The engine package and a UI entry**: `@kingsleyweb/bun-security` (engine, adapters, control plane, agent) and the management UI as `@kingsleyweb/bun-ui/security` (with `/security/browser`), bun-security an optional peer of that entry only ([`bun-ui`](../bun-ui/README.md); the user's decision of 2026-11-08). bun-nest's integration is a `./security` subpath **in bun-nest**, bun-security an optional peer | the protected services never install the UI's React bundle or its build **through bun-security**, which never depends on bun-ui; bun-nest already hosts `./cache` and `./jobs` this way (`bun-nest/package.json` exports) [S]. ui.md §1 |
+| D1 | **The engine package and a UI entry**: `@bunnery/security` (engine, adapters, control plane, agent) and the management UI as `@bunnery/ui/security` (with `/security/browser`), bun-security an optional peer of that entry only ([`bun-ui`](../bun-ui/README.md); the user's decision of 2026-11-08). bun-nest's integration is a `./security` subpath **in bun-nest**, bun-security an optional peer | the protected services never install the UI's React bundle or its build **through bun-security**, which never depends on bun-ui; bun-nest already hosts `./cache` and `./jobs` this way (`bun-nest/package.json` exports) [S]. ui.md §1 |
 | D2 | **The engine decides locally**: policy from a bundle in memory, bans and lists as in-memory structures, at most **one** store round trip per request (shared limits pipelined) and zero for bans | a defence that waits on the network for every request is a new single point of failure and a latency tax. topologies.md §3, §7 |
 | D3 | **The control plane never runs on a protected service's public listener**: a second listener on loopback or an admin interface in (a), its own process on an admin network in (b) and (c); agents only pull | an attacker must never reach a critical web server. control-plane.md §1 |
 | D4 | **Client identity is the trust-proxy foundation's `req.ip`** (Express's `trust proxy`, off by default, presets only through a trusted chain) [F]; bun-security keys IPv6 by /64, adds **service identity** (a verified service credential, never an address) and detects a wrong trust configuration | a default `Bun.serve` listener reports IPv4 clients as `::ffff:a.b.c.d` [M]; bun-common's `req.ips` reads `X-Forwarded-For` unconditionally today (`bun-common/lib/BunRequest.ts:5372`) [S]; a defence that knows siblings only by address can block its own services, and one that reads the wrong hop keys on the wrong client. layers.md L2 |
@@ -308,7 +308,7 @@ steered now.
 
 ## 3. Packages and where the engine hooks in
 
-### 3.1 `@kingsleyweb/bun-security` [D]
+### 3.1 `@bunnery/security` [D]
 
 | Entry | What | Runs on |
 |---|---|---|
@@ -323,30 +323,30 @@ steered now.
 | `./control` | `createSecurityApi(options)`, `secureAdmin()`, the rollup and alert jobs | the CP only |
 | `./testing` | `attack` simulators (§11.2), a fake CP, `explain` assertions, `runSecurityStoreConformance` | tests, third-party drivers |
 
-Dependencies [D]: `@kingsleyweb/bun-common` and `@kingsleyweb/bun-contract`
-(runtime; bun-common carries the two foundations); `@kingsleyweb/bun-sql`
+Dependencies [D]: `@bunnery/common` and `@bunnery/contract`
+(runtime; bun-common carries the two foundations); `@bunnery/sql`
 (runtime, the shared SQL module, storage.md §4; only `./store` imports it);
-`@kingsleyweb/bun-cache` (optional peer, for shared state and the field
+`@bunnery/cache` (optional peer, for shared state and the field
 envelope);
-`@kingsleyweb/bun-jobs` (optional peer, for the CP's rollups and alerts; the
+`@bunnery/jobs` (optional peer, for the CP's rollups and alerts; the
 CP falls back to timers without it in (a)). No third-party runtime
 dependency. `./control` imports bun-jobs only behind its own entry, checked
 by the build's peer-scope verify (CLAUDE.md, "Packaging types") so an EP's
 import graph never reaches it.
 
 It follows the packaging recipe: `lib/` run directly, `dts/` built on
-`prepack`, `exports` in the `{ "@kingsleyweb/source", types, default }`
+`prepack`, `exports` in the `{ "@bunnery/source", types, default }`
 shape, `consumer-check.json` (with `peers` on `./control`), the four copied
 build files, `publishConfig.access`, `files`, `LICENSE`, `workspace:^`
 internal dependencies, so `scripts/publish.ts` takes it without a list
 (CLAUDE.md, "A new package").
 
-### 3.2 `@kingsleyweb/bun-ui/security` [D]
+### 3.2 `@bunnery/ui/security` [D]
 
 An entry of bun-ui ([`bun-ui`](../bun-ui/README.md) §3), built on its kit;
 ui.md §1 argues why it is not in bun-security. `/security` (server:
 `securityUi()`) and `/security/browser` (the browser-safe config and types).
-`@kingsleyweb/bun-security` is an **optional peer scoped to those two
+`@bunnery/security` is an **optional peer scoped to those two
 entries** (`consumer-check.json` `peers`, checked by `checkPeerScopes` and a
 consumer of its own); bun-common is bun-ui's runtime dependency; React,
 TanStack and bun-client bundled into `dist/security/`.
@@ -395,7 +395,7 @@ Bun.serve(hardenServe({
 that leaves `development` on under `NODE_ENV=production`. `withSecurity` runs
 every stage; outcome signals come from the returned `Response`.
 
-### 3.5 bun-nest: `@kingsleyweb/bun-nest/security` [D]
+### 3.5 bun-nest: `@bunnery/nest/security` [D]
 
 - `SecurityModule.forRoot(options)` / `forRootAsync` (the `BunCacheModule`
   shape) installs the engine on bun-nest's `BunHttpAdapter` through its
@@ -808,7 +808,7 @@ arrive shows no duplicates and no gaps; no CSP violations).
   burst) so every analytics component moves (the user's rule: every
   finished feature reaches the playground).
 - The Nest matrix columns for `./security`; consumer-check for
-  bun-security and bun-ui's `/security` entry (`peers: ["@kingsleyweb/bun-security"]`).
+  bun-security and bun-ui's `/security` entry (`peers: ["@bunnery/security"]`).
 
 ---
 
@@ -943,7 +943,7 @@ too (CLAUDE.md).
 
 | PR | What it ships | Depends on | Effort |
 |---|---|---|---|
-| **PR-D0a** shared SQL module | the package `@kingsleyweb/bun-sql`: bun-jobs' dialects (without its claim statements), schema renderers and sync, the collation guard, keyset cursors, bun-cache's connection helpers, the MongoDB index sync, `documentType` and `inetType`; a parity test against bun-jobs' table definitions; no other package changed | — | ~4 d |
+| **PR-D0a** shared SQL module | the package `@bunnery/sql`: bun-jobs' dialects (without its claim statements), schema renderers and sync, the collation guard, keyset cursors, bun-cache's connection helpers, the MongoDB index sync, `documentType` and `inetType`; a parity test against bun-jobs' table definitions; no other package changed | — | ~4 d |
 | **PR-D0b** bun-jobs onto bun-sql | bun-jobs' `SqlDialect` becomes bun-sql's plus its claim members under the same name; schema, sync, cursors and the collation guard re-exported; its `ConfigError` through the seam; no public change | PR-D0a | ~2 d |
 | **PR-D0c** bun-cache onto bun-sql | bun-cache's connection helpers from bun-sql; its SQL drivers on bun-sql's sync behind an adapter that keeps its public `SchemaSyncOptions { dryRun }` and `SchemaChange` shapes; no public change | PR-D0a | ~2 d |
 | **PR-D1** store interface, memory, SQLite, `policyFile`, conformance kit | `SecurityStoreDriver`, capabilities, revisions, the change feed, `runSecurityStoreConformance` | PR-D0a, PR-S1 | ~4.5 d |
@@ -1033,7 +1033,7 @@ Each with a recommendation. Asked once; the answers go in the plan.
 
 | # | Question | Recommendation |
 |---|---|---|
-| Q1 | **Packages**: `@kingsleyweb/bun-security` (engine, adapters, CP, agent, store drivers) and the UI as bun-ui's `/security` entry (the user's decision of 2026-11-08, [`bun-ui`](../bun-ui/README.md); asked on 2026-11-07 as a separate `@kingsleyweb/bun-security-ui`); bun-nest's integration as `@kingsleyweb/bun-nest/security` | **Yes** (D1, ui.md §1) |
+| Q1 | **Packages**: `@bunnery/security` (engine, adapters, CP, agent, store drivers) and the UI as bun-ui's `/security` entry (the user's decision of 2026-11-08, [`bun-ui`](../bun-ui/README.md); asked on 2026-11-07 as a separate `@kingsleyweb/bun-security-ui`); bun-nest's integration as `@bunnery/nest/security` | **Yes** (D1, ui.md §1) |
 | Q2 | **v1 scope**: M1 + M2 + M3 as §15.6, with §1.4's "later" list out of v1 | **Yes**; land M1 first, so services can adopt the package before the UI exists |
 | Q3 | **Counted rules and the offence score together**: counted rules as the operator's main form, the score and ladder as escalation on top | **Yes** (D23, D10) |
 | Q4 | **Default fail mode** when the shared store is down | **`local`** (per-process limits), with `open` and `closed` per rule (D7) |
@@ -1054,7 +1054,7 @@ Each with a recommendation. Asked once; the answers go in the plan.
 | Q19 | **Duplicate `Host` (Bun bug, §18)**: file on oven-sh/bun | **Done**: already filed as [oven-sh/bun#44232](https://github.com/oven-sh/bun/issues/44232); our build confirmed in a comment (2026-11-07). No decision needed |
 | Q20 | **The `internal` never-block list on by default** (loopback, RFC 1918, CGNAT, link-local, ULA) | **Yes**, with L2.5's alert, because the list also hides a broken trust configuration |
 | Q21 | **Service identity exemptions on by default** for verified sibling services (lists, bans, counted rules, global limits), with strict routes still limited on the forwarded end user | **Yes** (L2.4) |
-| Q22 | **Storage reuse**: extract `@kingsleyweb/bun-sql` (bun-jobs' dialects, schema and sync, bun-cache's connection helpers, keyset cursors) for bun-security, and move bun-jobs and bun-cache onto it later | **Yes** (storage.md §4); the alternative, a third private SQL layer, is what this avoids |
+| Q22 | **Storage reuse**: extract `@bunnery/sql` (bun-jobs' dialects, schema and sync, bun-cache's connection helpers, keyset cursors) for bun-security, and move bun-jobs and bun-cache onto it later | **Yes** (storage.md §4); the alternative, a third private SQL layer, is what this avoids |
 | Q23 | **v1 store drivers**: memory, SQLite, Postgres, and a read-only `policyFile`; MySQL/MariaDB, Redis, MongoDB later | **Yes** (storage.md §5) |
 | Q24 | **EPs may read bundles straight from the store** in topology (b), as well as through the CP | **Yes**; the bundle is signed either way (storage.md §6) |
 | Q25 | **Field encryption**: export bun-cache's envelope as `./encryption` (PR-D3) for the store's secrets | **Yes** (storage.md §8) |
@@ -1078,17 +1078,17 @@ Every new public name proposed (none built):
 
 | Name | Kind | Where |
 |---|---|---|
-| `@kingsleyweb/bun-security` | package | new |
-| `@kingsleyweb/bun-ui/security`, `@kingsleyweb/bun-ui/security/browser` | subpaths | bun-ui |
+| `@bunnery/security` | package | new |
+| `@bunnery/ui/security`, `@bunnery/ui/security/browser` | subpaths | bun-ui |
 | `./http`, `./serve`, `./stores`, `./challenge`, `./intel`, `./agent`, `./control`, `./testing` | subpaths | bun-security |
-| `@kingsleyweb/bun-nest/security` | subpath | bun-nest |
+| `@bunnery/nest/security` | subpath | bun-nest |
 | `createSecurity`, `Security` (`evaluate`, `install`, `middleware`, `profile`, `signal`, `check`, `explain`, `load`, `close`), `compilePolicy`, `Decision`, `RuleHit`, `SecurityPolicy`, `SecurityRefusal` | function, types, class | `.` |
 | `securityMiddleware`, `securityHeaders`, `csrf`, `uniformAuthResponse`, `createSecureAdapter` | functions | `./http` |
 | `withSecurity`, `hardenServe` | functions | `./serve` |
 | `cacheStore`, `hybridThrottleStore` | functions | `./stores` |
 | `SecurityStoreDriver`, `SecurityStoreCapabilities`, `memoryStore`, `sqliteStore`, `postgresStore`, `policyFile`, `ListQuery`, `Page` | types, functions | `./store` |
 | `runSecurityStoreConformance` | function | `./testing` |
-| `@kingsleyweb/bun-sql` | package | new, extracted (storage.md §4) |
+| `@bunnery/sql` | package | new, extracted (storage.md §4) |
 | `sealField`, `openField` | functions | bun-cache `./encryption` (PR-D3) |
 | `ChallengeProvider`, `powChallenge`, `turnstile`, `hcaptcha` | type, functions | `./challenge` |
 | `ipIntel`, `openMmdb` | functions | `./intel` |
@@ -1184,7 +1184,7 @@ No `gcra` op: §15.1's condition does not hold (the throttle foundation ships GC
 
 | Names | Where |
 |---|---|
-| subpaths `./security`, `./lib/security` (and the peer-free `./lib/security/security.constants`); `@kingsleyweb/bun-security` as an optional peer | bun-nest |
+| subpaths `./security`, `./lib/security` (and the peer-free `./lib/security/security.constants`); `@bunnery/security` as an optional peer | bun-nest |
 | `SecurityModule` (`forRoot`, `forRootAsync`), `SecurityGuard`, `SecurityService` (`security`, `routeStage`, `selfTest`, `close`), `SecurityRefusalException` (`decision`), decorators `SecurityProfile`, `SkipSecurity`, `InjectSecurity`; values `BUN_SECURITY`, `BUN_SECURITY_OPTIONS`, `SECURITY_PROFILE_METADATA`, `SKIP_SECURITY_METADATA`, `SECURITY_SELF_TEST_PATH` | `./security` |
 | types `SecurityModuleOptions`, `SecurityModuleAsyncOptions`, `SecurityModuleSettings`, `SecuritySource`, `SecurityProfileMetadata` | `./security` |
 | options `globalGuard`, `isGlobal` (both default `true`), `headers`, `csrf`, `scrub`, `selfTest`, `renderBlock`, `failClosedOnEngineError`, `logger`; `forRootAsync`'s `imports`, `inject`, `useFactory`; `@SecurityProfile(name, { crossSite })`; `@SkipSecurity(...ruleIds)` (none: the whole route stage; `"csrf"`: the CSRF check) | options |
@@ -1196,7 +1196,7 @@ Built on these choices, confirmed by the user (2026-11-16): the early stage is a
 
 | Names | Where |
 |---|---|
-| subpaths `./stores`, `./lib/stores`; `@kingsleyweb/bun-cache` as an optional peer | bun-security |
+| subpaths `./stores`, `./lib/stores`; `@bunnery/cache` as an optional peer | bun-security |
 | values `cacheStore`, `hybridThrottleStore` (approved in §17), `DEFAULT_STORE_NAMESPACE` (`"bun-security"`), `DEFAULT_SYNC_INTERVAL_MS` (250); types `CacheStoreOptions`, `HybridThrottleStore`, `HybridThrottleStoreOptions` | `./stores` |
 | `cacheStore`'s options `namespace`, `bus`, `timeout` (`"50ms"`), `circuit { failures, cooldown }` (5, `"30s"`), `syncInterval` (`"250ms"`), `pollInterval` (`"5s"`), `reconcileInterval` (`"60s"`), `clock`, `now`, `logger`; `hybridThrottleStore`'s `syncInterval`, `maxKeys`, `now`, `logger`; `HybridThrottleStore`'s `flush`, `close`, `healthy`, `size` | options, members |
 | types `SharedStateStore` (`name`, `throttle`, `hybrid`, `intervals`, `get`, `getMany`, `set`, `increment`, `touch`, `pfAdd`, `pfCount`, `notify`, `listen`, `flush`, `health`, `close`), `SharedStateIntervals` (`sync`, `poll`, `reconcile`), `StoreHealth` (`healthy`, `failingSince`, `failures`), `SharedStoreStatus`, `MessageDecision` (`action` `allow`/`drop`/`close`, `code`, `reason`, `hits`), `SocketLimiter` (`message`), `StateMode`, `StoreErrorMode`, `StatePolicy`, `MessagePolicy` | `.` |
@@ -1311,7 +1311,7 @@ Decided with them (2026-11-16): a pure move under the existing `Remote*` names; 
 
 | Names | Where |
 |---|---|
-| the package `@kingsleyweb/bun-sql`; subpaths `./dialect`, `./schema`, `./sync`, `./cursor`, `./connection`, `./mongo` (each also under `./lib/`) | new package |
+| the package `@bunnery/sql`; subpaths `./dialect`, `./schema`, `./sync`, `./cursor`, `./connection`, `./mongo` (each also under `./lib/`) | new package |
 | `SqlAdapter`, `SqlDialect`, `dialectFor`, `detectAdapter` | `./dialect` |
 | `ColumnDefinition`, `IndexDefinition`, `TableDefinition`, `renderColumn`, `renderIndex`, `createSchema` | `./schema` |
 | `SchemaSyncOptions`, `SchemaChange`, `syncSqlSchema` | `./sync` |
@@ -2153,7 +2153,7 @@ How it is built: a real control plane on an in-memory store (agents, alerts to a
 Decided here, within the PR's brief ("no public change"):
 
 1. Every name bun-jobs' moved modules exported stays exported from the same module (`pageCursor.ts`, `schemaSync.ts`, `sql/dialect.ts`, `sql/schema.ts`, `sql/sync.ts`, `sql/collation-guard.ts`), with the same signature: re-exported from bun-sql where bun-sql's is the same, or a thin wrapper where bun-sql's takes more (`decodePageCursor` and `detectAdapter` pass the seam, `createSchema` keeps `(tables, dialect, existing)`, `collationDriftWarning` names "the jobs tables").
-2. The collation guard keeps bun-jobs' registered slot, `@kingsleyweb/bun-jobs/collation-drift-checked`, so an older bun-jobs in the same process still shares the set.
+2. The collation guard keeps bun-jobs' registered slot, `@bunnery/jobs/collation-drift-checked`, so an older bun-jobs in the same process still shares the set.
 3. The SQLite write lock is bun-sql's single module-level one: bun-jobs' SQLite drivers share it with any other bun-sql user in the process, as they shared bun-jobs' own before.
 4. bun-sql's `__tests__/parity/` stays: its member test now asserts bun-jobs' dialect has every bun-sql member and exactly the claim members beside them. Byte parity with bun-jobs' former copy was measured once against develop's files before they were deleted (every member, claims included, every engine; schema DDL, the drift warning, page cursors and every refusal's class and message).
 5. Not moved here, left as they are: bun-jobs' own SQL connection handling (`sql-driver.ts`) and its MongoDB index sync, which bun-sql's `./connection` and `./mongo` could replace; the plan's D0b row names neither.

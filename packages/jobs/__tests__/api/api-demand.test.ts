@@ -1,6 +1,6 @@
 import type { JobRecord, JobsDriver } from "../../lib/index";
 import process from "node:process";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { afterAll, afterEach, describe, expect, it } from "bun:test";
 import { createJobsApi } from "../../lib/api/createJobsApi";
 import {

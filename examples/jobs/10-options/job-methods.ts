@@ -31,14 +31,14 @@
  *   and `retry()` emit on the queue the view came from and publish, exactly
  *   as the queue's own methods of those names do.
  */
-import type { DriverEvent, Job, RunProgress } from "@kingsleyweb/bun-jobs";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import type { DriverEvent, Job, RunProgress } from "@bunnery/jobs";
+import { noopLogger } from "@bunnery/common";
 import {
   BunQueue,
   BunQueueWorker,
   createDriver,
   JobsNotifier,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";

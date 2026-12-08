@@ -1,4 +1,4 @@
-import { defineHandler } from "@kingsleyweb/bun-jobs";
+import { defineHandler } from "@bunnery/jobs";
 
 /**
  * The runner behind `clear-actions.integration.test.ts`. A run finishes at

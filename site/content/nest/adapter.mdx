@@ -32,7 +32,7 @@ Make a project with NestJS and bun-nest:
 mkdir my-app
 cd my-app
 bun init -y
-bun add @kingsleyweb/bun-nest
+bun add @bunnery/nest
 bun add @nestjs/common @nestjs/core
 bun add reflect-metadata rxjs
 ```
@@ -59,7 +59,7 @@ Replace `tsconfig.json` with the one from the quick start, which turns on decora
 A controller with two routes. `hello` reads the request itself; `notes` takes a body:
 
 ```ts title="hello.controller.ts" from="examples/docs/nest/adapter/hello.controller.ts"
-import type { BunRequest } from "@kingsleyweb/bun-nest";
+import type { BunRequest } from "@bunnery/nest";
 import { Body, Controller, Get, Post, Req } from "@nestjs/common";
 
 @Controller()
@@ -88,7 +88,7 @@ export class AppModule {}
 
 ```ts title="main.ts" from="examples/docs/nest/adapter/main.ts"
 import "reflect-metadata";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter } from "@bunnery/nest";
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module";
 

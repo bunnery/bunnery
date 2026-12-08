@@ -1,4 +1,4 @@
-import { SecurityModule } from "@kingsleyweb/bun-nest/security";
+import { SecurityModule } from "@bunnery/nest/security";
 import { Module } from "@nestjs/common";
 import { LoginController } from "./login.controller";
 

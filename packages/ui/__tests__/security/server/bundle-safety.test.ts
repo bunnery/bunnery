@@ -20,7 +20,7 @@ const SERVER_MARKERS: readonly RegExp[] = [
   /\bConfigError\b/,
   /\bcreateSecurityApi\b/,
   /\bmemoryStore\b/,
-  /@kingsleyweb\/bun-auth/,
+  /@bunnery\/auth/,
   /\bbetter-auth\b/,
   /\bbetterAuth\b/,
   /\bsessionStepUp\b/,

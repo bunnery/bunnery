@@ -1,7 +1,7 @@
 /**
  * Server-sent events, typed on both ends — the server's `res.sse()` writer
  * (ids, resume via `Last-Event-ID`, `retry`, heartbeat) and the client's
- * `sse()` from `@kingsleyweb/bun-client/sse`, including a resume after a
+ * `sse()` from `@bunnery/client/sse`, including a resume after a
  * connection the server dropped. Each behaviour is asserted.
  *
  * ```bash
@@ -9,7 +9,7 @@
  * ```
  *
  * - **One declaration**: `sse({ progress, done, gap: null })` (browser-safe,
- *   from `@kingsleyweb/bun-common/sse`) types the writer's `send()` and checks
+ *   from `@bunnery/common/sse`) types the writer's `send()` and checks
  *   each event before it is encoded. The client's route map names the same
  *   events under `events`; `bun-client generate` writes that from the
  *   document's `x-sse-events`, here it is written by hand.
@@ -22,11 +22,11 @@
  *   not have and which sends no headers): its base URL and auth apply, and
  *   the reconnection and `Last-Event-ID` are the stream's own.
  */
-import type { SseWriter } from "@kingsleyweb/bun-common/sse";
-import { createClient } from "@kingsleyweb/bun-client";
-import { sse as openStream } from "@kingsleyweb/bun-client/sse";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
-import { sse } from "@kingsleyweb/bun-common/sse";
+import type { SseWriter } from "@bunnery/common/sse";
+import { createClient } from "@bunnery/client";
+import { sse as openStream } from "@bunnery/client/sse";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
+import { sse } from "@bunnery/common/sse";
 import { z } from "zod";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";

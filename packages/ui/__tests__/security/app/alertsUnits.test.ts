@@ -3,7 +3,7 @@
  * round-trips (stored → form → stored), and what the form cannot say is
  * refused with a reason before the API is asked.
  */
-import type { AlertCondition } from "@kingsleyweb/bun-security/control/contract";
+import type { AlertCondition } from "@bunnery/security/control/contract";
 import { describe, expect, it } from "bun:test";
 import {
   CONDITION_TYPES,

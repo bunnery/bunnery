@@ -1,6 +1,6 @@
 /**
- * The browser-safe half of `@kingsleyweb/bun-common/webrtc`:
- * `lib/webrtc/signalling.ts` (`@kingsleyweb/bun-common/lib/webrtc/signalling`),
+ * The browser-safe half of `@bunnery/common/webrtc`:
+ * `lib/webrtc/signalling.ts` (`@bunnery/common/lib/webrtc/signalling`),
  * bundled with `Bun.build({ target: "browser" })`, unminified so identifiers
  * survive, holds no server code and pulls in only the contract core. The
  * negative control is the `./webrtc` entry itself, which also holds the
@@ -14,7 +14,7 @@ const LIB = resolve(import.meta.dir, "../../lib");
 
 /** bun-contract's `lib/`, which the contract core comes from. */
 const CONTRACT_LIB = dirname(
-  Bun.resolveSync("@kingsleyweb/bun-contract", import.meta.dir),
+  Bun.resolveSync("@bunnery/contract", import.meta.dir),
 );
 
 /** Text only server code contains. */

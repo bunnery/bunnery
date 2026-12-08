@@ -16,10 +16,10 @@ import type {
   INestApplication,
   NestInterceptor,
 } from "@nestjs/common";
-import type { BunResponse, LogEvent } from "@kingsleyweb/bun-common";
+import type { BunResponse, LogEvent } from "@bunnery/common";
 import { Controller, Get, Module, Res, UseInterceptors } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
-import { createTestLogger } from "@kingsleyweb/bun-common";
+import { createTestLogger } from "@bunnery/common";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { of } from "rxjs";
 import { BunHttpAdapter } from "../lib/BunHttpAdapter";

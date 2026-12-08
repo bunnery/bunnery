@@ -32,26 +32,26 @@
  * Decorators on parameters need the working directory's `tsconfig.json`
  * (oven-sh/bun#28605): run this from `examples/nest`.
  */
-import type { BunQueue } from "@kingsleyweb/bun-jobs";
+import type { BunQueue } from "@bunnery/jobs";
 import type { Outcome } from "./helpers/outcomes";
 import {
   BunJobs,
   JobDataValidationError,
   UnrecoverableJobError,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import {
   SchemaDto,
   StandardSchemaPipe,
   StandardValidationException,
   StandardValidationPipe,
-} from "@kingsleyweb/bun-nest";
+} from "@bunnery/nest";
 import {
   BunJobsModule,
   getQueueToken,
   JobData,
   Process,
   Processor,
-} from "@kingsleyweb/bun-nest/jobs";
+} from "@bunnery/nest/jobs";
 import { Module } from "@nestjs/common";
 import { APP_PIPE, NestFactory } from "@nestjs/core";
 import { z } from "zod";

@@ -1,4 +1,4 @@
-import type { LogLevel, SerializedError } from "@kingsleyweb/bun-common";
+import type { LogLevel, SerializedError } from "@bunnery/common";
 import type { PendingRewritePlan } from "../../queue/jobDefaults";
 import type {
   ConnectionInput,
@@ -79,7 +79,7 @@ import type {
 import type { PendingThroughput, ThroughputWriteResult } from "../readApis";
 import type { RunHistoryPage, RunHistoryQuery } from "../runHistory";
 import type { SchemaChange, SchemaSyncOptions } from "../schemaSync";
-import { jsonClone, serializeError, sleep } from "@kingsleyweb/bun-common";
+import { jsonClone, serializeError, sleep } from "@bunnery/common";
 import {
   assertRewriteRequest,
   decodeRewriteCursor,

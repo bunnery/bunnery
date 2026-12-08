@@ -1,5 +1,5 @@
 /**
- * `@kingsleyweb/bun-client/react`: the React binding. Thin hooks over
+ * `@bunnery/client/react`: the React binding. Thin hooks over
  * `@tanstack/react-query`, fed by the query layer's factories (`./query`), so a
  * component reads a route by its path and gets its data and errors typed from
  * the route map:
@@ -325,7 +325,7 @@ export interface ApiHooks<R> {
 /* ------------------------------------------------------------------ */
 
 /** The symbol `queries()` keeps `live()` over its client under (`./query`). */
-const LIVE = Symbol.for("@kingsleyweb/bun-client/query#live");
+const LIVE = Symbol.for("@bunnery/client/query#live");
 
 /** A query layer's factories, called untyped. */
 interface RuntimeQueries {
@@ -397,9 +397,9 @@ function compose(
  *
  * ```tsx
  * import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
- * import { createClient } from "@kingsleyweb/bun-client";
- * import { queries } from "@kingsleyweb/bun-client/query";
- * import { createApiHooks } from "@kingsleyweb/bun-client/react";
+ * import { createClient } from "@bunnery/client";
+ * import { queries } from "@bunnery/client/query";
+ * import { createApiHooks } from "@bunnery/client/react";
  *
  * const api = createClient<Routes>({ baseUrl: "/api", manifest });
  * export const q = queries(api, { manifest });

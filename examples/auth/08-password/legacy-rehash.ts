@@ -14,8 +14,8 @@
  * - `onLegacyHash` runs only after a legacy hash matched; `rehash()` stores
  *   the password again on `Bun.password`.
  */
-import type { LegacyHashEvent } from "@kingsleyweb/bun-auth/password";
-import { bunPassword, isBunPasswordHash } from "@kingsleyweb/bun-auth/password";
+import type { LegacyHashEvent } from "@bunnery/auth/password";
+import { bunPassword, isBunPasswordHash } from "@bunnery/auth/password";
 import { betterAuth } from "better-auth";
 import { memoryAdapter } from "better-auth/adapters/memory";
 import { jsonPost, ORIGIN, PASSWORD, sharedOptions } from "../shared/auth";

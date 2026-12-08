@@ -5,7 +5,7 @@
  * Until they load, nothing is allowed (an element is absent, not
  * disabled).
  */
-import type { SecurityApiPermission } from "@kingsleyweb/bun-security/control/contract";
+import type { SecurityApiPermission } from "@bunnery/security/control/contract";
 import { useQuery } from "@tanstack/react-query";
 import { dataOf } from "../api/client";
 import { queryKeys } from "../api/keys";

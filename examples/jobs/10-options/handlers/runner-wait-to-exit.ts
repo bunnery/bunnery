@@ -7,8 +7,8 @@
  * nothing to do and exits. It prints `runner-started` once `start()` resolves.
  */
 import process from "node:process";
-import { noopLogger } from "@kingsleyweb/bun-common";
-import { BunRunner } from "@kingsleyweb/bun-jobs";
+import { noopLogger } from "@bunnery/common";
+import { BunRunner } from "@bunnery/jobs";
 
 const runner = new BunRunner({
   id: "keepalive",

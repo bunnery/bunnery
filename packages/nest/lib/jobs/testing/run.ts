@@ -1,7 +1,7 @@
-import type { BunJobs, Job, JobOptions } from "@kingsleyweb/bun-jobs";
+import type { BunJobs, Job, JobOptions } from "@bunnery/jobs";
 import type { INestApplicationContext } from "@nestjs/common";
 import type { StartableWorkers } from "../lifecycle";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import { ModuleRef } from "@nestjs/core";
 import { BunJobsRegistry } from "../registry";
 import { getBunJobsToken } from "../tokens";

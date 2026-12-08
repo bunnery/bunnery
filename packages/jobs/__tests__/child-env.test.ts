@@ -1,4 +1,4 @@
-import type { LogEvent } from "@kingsleyweb/bun-common";
+import type { LogEvent } from "@bunnery/common";
 import type {
   BunRunnerOptions,
   RunRecord,
@@ -8,7 +8,7 @@ import type {
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
-import { createTestLogger, noopLogger } from "@kingsleyweb/bun-common";
+import { createTestLogger, noopLogger } from "@bunnery/common";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "bun:test";
 import * as lib from "../lib/index";
 import {

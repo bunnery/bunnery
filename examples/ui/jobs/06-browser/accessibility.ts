@@ -64,10 +64,10 @@
  * really arrived, so "nothing happened" is never just "nothing was sent".
  * Every wait is on a condition, never on time.
  */
-import type { JobsApiAuthorize } from "@kingsleyweb/bun-jobs";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
-import { BunJobs, createJobsApi, MemoryDriver } from "@kingsleyweb/bun-jobs";
-import { jobsUi } from "@kingsleyweb/bun-ui/jobs";
+import type { JobsApiAuthorize } from "@bunnery/jobs";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
+import { BunJobs, createJobsApi, MemoryDriver } from "@bunnery/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
 import {
   button,
   chromeOrSkip,

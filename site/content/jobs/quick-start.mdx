@@ -16,7 +16,7 @@ Run these commands in a terminal. They create a folder, set up a Bun project in 
 mkdir my-app
 cd my-app
 bun init -y
-bun add @kingsleyweb/bun-jobs
+bun add @bunnery/jobs
 ```
 
 ## 2. Add a job
@@ -26,7 +26,7 @@ A **job** is a small note that says what to do and with what: here, "send a welc
 Create a file called `add.ts` in the `my-app` folder, and paste this into it:
 
 ```ts title="add.ts" from="examples/docs/jobs/quick-start/add.ts"
-import { BunQueue } from "@kingsleyweb/bun-jobs";
+import { BunQueue } from "@bunnery/jobs";
 
 const emails = new BunQueue<{ to: string }>("emails", {
   namespace: "my-app",
@@ -60,7 +60,7 @@ A **worker** is the program that takes jobs off a queue and runs them. You give 
 Create a second file, `worker.ts`:
 
 ```ts title="worker.ts" from="examples/docs/jobs/quick-start/worker.ts"
-import { BunQueueWorker } from "@kingsleyweb/bun-jobs";
+import { BunQueueWorker } from "@bunnery/jobs";
 
 const worker = new BunQueueWorker<{ to: string }, string>(
   "emails",
@@ -127,7 +127,7 @@ Look back at the first terminal. Within a moment the worker prints the same two 
 
 **The worker prints only `Waiting for jobs`.** The two files use different names. Check that the queue name (`"emails"`), the `namespace` and the `root` folder are the same in both files.
 
-**`Cannot find package "@kingsleyweb/bun-jobs"`.** The install did not run in this folder. Run `bun add @kingsleyweb/bun-jobs` in `my-app` and try again.
+**`Cannot find package "@bunnery/jobs"`.** The install did not run in this folder. Run `bun add @bunnery/jobs` in `my-app` and try again.
 
 **The worker ends straight after `Waiting for jobs`.** `await worker.run()` is missing from the end of `worker.ts`. Without it the worker never starts.
 

@@ -23,7 +23,7 @@ import { dataOf, failedError, toApiError, typedApi } from "./typed";
  * caller may read its queue (`queues.read`), so a caller without that sees
  * `{ controllers: [] }`.
  *
- * The domain the typed-client pilot moved onto `@kingsleyweb/bun-client`
+ * The domain the typed-client pilot moved onto `@bunnery/client`
  * (`./typed.ts`): every call is typed by the generated route map, params,
  * body and result alike, with no asserted type, and the keys are the query
  * layer's (`[routeKey, { params, query }]`). The few fields a screen cannot

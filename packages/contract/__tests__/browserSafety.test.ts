@@ -19,7 +19,7 @@ const SERVER_MARKERS: readonly RegExp[] = [
   /\bprocess\.(?:env|platform|versions|cwd|nextTick)\b/,
   /\brequire\(/,
   /\bBuffer\.(?:from|alloc|concat|isBuffer)\b/,
-  /@kingsleyweb\/bun-common/,
+  /@bunnery\/common/,
 ];
 
 /** The server markers found in `code`, as their sources. */

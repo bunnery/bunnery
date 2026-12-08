@@ -39,7 +39,7 @@ import type {
   RouterHandler,
   Storage,
   StorageFile,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { extname, join, relative } from "node:path";
@@ -50,7 +50,7 @@ import {
   MemoryStorage,
   removeStorageFiles,
   transformUploadOptions,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 

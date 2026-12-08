@@ -9,7 +9,7 @@ import type {
   BunWebSocketServerType,
   ResolvedBunRequestOptions,
   WebSocketClient,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import type { WebSocketAdapter, WsMessageHandler } from "@nestjs/common";
 import type { AbstractHttpAdapter } from "@nestjs/core/adapters/http-adapter";
 import type { Observable } from "rxjs";

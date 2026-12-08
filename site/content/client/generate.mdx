@@ -19,11 +19,11 @@ This page starts from the project of [Call your Bun API with a typed client](/cl
 mkdir todo-types
 cd todo-types
 bun init -y
-bun add @kingsleyweb/bun-common @kingsleyweb/bun-client zod
+bun add @bunnery/common @bunnery/client zod
 ```
 
 ```ts title="app.ts" from="examples/docs/client/generate/app.ts"
-import { BunHttpAdapter, validate } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, validate } from "@bunnery/common";
 import { z } from "zod";
 
 const NewTodo = z.object({ title: z.string().min(1) });
@@ -72,7 +72,7 @@ bun-client generate: wrote api.gen.ts (typesHash a5075fbc9f67d8a5)
 Now the server changes: each to-do gets a `done` field. Replace `app.ts` with this version:
 
 ```ts title="app.ts" from="examples/docs/client/generate/app-done.ts"
-import { BunHttpAdapter, validate } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, validate } from "@bunnery/common";
 import { z } from "zod";
 
 const NewTodo = z.object({ title: z.string().min(1) });
@@ -161,7 +161,7 @@ and run `bun run check:client` in your CI. It exits `1` when someone changed the
 While you work on the server, a watcher can rewrite the map each time a route changes, so you never run the command yourself. The server serves its documents to the watcher through bun-common's `devTypes()`, only in development. Create `dev-server.ts`:
 
 ```ts title="dev-server.ts" from="examples/docs/client/generate/dev-server.ts"
-import { devTypes } from "@kingsleyweb/bun-common/lib/docs";
+import { devTypes } from "@bunnery/common/lib/docs";
 import { app } from "./app";
 
 // Serves the API's documents to the watcher, in development only.

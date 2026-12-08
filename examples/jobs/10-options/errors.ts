@@ -39,8 +39,8 @@
  *   `SerializationError` at `add()`; a function is silently dropped, because
  *   that is what JSON does with one.
  */
-import type { JobsDriver, RunRecord } from "@kingsleyweb/bun-jobs";
-import { BunHttpAdapter, createTestLogger } from "@kingsleyweb/bun-common";
+import type { JobsDriver, RunRecord } from "@bunnery/jobs";
+import { BunHttpAdapter, createTestLogger } from "@bunnery/common";
 import {
   BunJobs,
   BunQueue,
@@ -69,7 +69,7 @@ import {
   SerializationError,
   UnrecoverableJobError,
   WorkerClosedError,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import { exampleDriver, exampleNamespace } from "../shared/backend";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { show, step, title, waitFor } from "../shared/console";

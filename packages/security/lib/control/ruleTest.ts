@@ -20,7 +20,7 @@ import type { BanRecord } from "../store/types";
 import type { PolicyScopeId } from "./contract/types";
 import type { ControlPlane } from "./plane";
 import type { SharedStateStore } from "../engine/shared";
-import { ConfigError, memoryThrottleStore } from "@kingsleyweb/bun-common";
+import { ConfigError, memoryThrottleStore } from "@bunnery/common";
 import { requestFacts } from "../engine/facts";
 import { THROWAWAY_ENGINE, withInternal } from "../engine/internal";
 import { cidrContains, parseAddress, parseCidr } from "../ip/address";

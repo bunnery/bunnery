@@ -4,7 +4,7 @@
  * (an address and every range holding it), and a subject's country and ASN
  * from its latest event.
  */
-import type { Logger } from "@kingsleyweb/bun-common";
+import type { Logger } from "@bunnery/common";
 import type { SecurityStoreDriver, StoredBanSubject } from "../store/types";
 import type { ResolvedSecurityApiOptions } from "./options";
 import { boundKey } from "../engine/identity";

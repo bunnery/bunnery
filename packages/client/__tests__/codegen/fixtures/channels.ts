@@ -5,11 +5,7 @@
  * --module channels.ts` writes `channels.gen.ts` (and with `--zod`,
  * `channels.zod.gen.ts`) from its documents.
  */
-import {
-  BunRouter,
-  BunWebSocket,
-  defineChannel,
-} from "@kingsleyweb/bun-common";
+import { BunRouter, BunWebSocket, defineChannel } from "@bunnery/common";
 import { room, ticker } from "./channels.contract";
 
 const router = new BunRouter();

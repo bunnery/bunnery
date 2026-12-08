@@ -9,7 +9,7 @@
  * exception layer as a `SecurityChallengeException`. Without a flow it is
  * the bare refusal, as before (the negative control).
  */
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@bunnery/common";
 import type {
   ArgumentsHost,
   ExceptionFilter,
@@ -20,8 +20,8 @@ import {
   challenges,
   powChallenge,
   solvePowChallenge,
-} from "@kingsleyweb/bun-security/challenge";
-import type { PowChallengeData } from "@kingsleyweb/bun-security/challenge";
+} from "@bunnery/security/challenge";
+import type { PowChallengeData } from "@bunnery/security/challenge";
 import { Catch, Controller, Get, Module } from "@nestjs/common";
 import { APP_FILTER, NestFactory } from "@nestjs/core";
 import { afterEach, describe, expect, it } from "bun:test";

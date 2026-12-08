@@ -25,14 +25,14 @@
  *   is still working rejects the call with the abort's reason. The
  *   bun-common examples' `02-routing/fetch-aborts.ts` has the rest.
  */
-import type { DefaultRequestBody } from "@kingsleyweb/bun-common";
-import type { BunRequest } from "@kingsleyweb/bun-nest";
+import type { DefaultRequestBody } from "@bunnery/common";
+import type { BunRequest } from "@bunnery/nest";
 import type { RawBodyRequest } from "@nestjs/common";
 import { createHmac } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter } from "@bunnery/nest";
 import {
   Body,
   Controller,

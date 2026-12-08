@@ -8,9 +8,9 @@
  *
  * Not meant to be run on its own.
  */
-import type { DriverConfig } from "@kingsleyweb/bun-jobs";
+import type { DriverConfig } from "@bunnery/jobs";
 import process from "node:process";
-import { BunJobs } from "@kingsleyweb/bun-jobs";
+import { BunJobs } from "@bunnery/jobs";
 
 const jobs = new BunJobs({
   namespace: process.env.NAMESPACE ?? "",

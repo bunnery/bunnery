@@ -1,7 +1,7 @@
-import { createSecurity } from "@kingsleyweb/bun-security";
-import type { SecurityPolicy } from "@kingsleyweb/bun-security";
-import { crawlerFeeds, ipIntel } from "@kingsleyweb/bun-security/intel";
-import { withSecurity } from "@kingsleyweb/bun-security/serve";
+import { createSecurity } from "@bunnery/security";
+import type { SecurityPolicy } from "@bunnery/security";
+import { crawlerFeeds, ipIntel } from "@bunnery/security/intel";
+import { withSecurity } from "@bunnery/security/serve";
 
 const policy: SecurityPolicy = {
   limits: [{ id: "visits", limit: 2, window: "1m" }],

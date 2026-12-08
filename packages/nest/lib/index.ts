@@ -128,10 +128,7 @@ export {
   type TypedSocket,
 } from "./wsValidation";
 // bun-common's per-route parsing middleware, for `consumer.apply(...)`.
-export {
-  requestParsing,
-  type RequestParsingOptions,
-} from "@kingsleyweb/bun-common";
+export { requestParsing, type RequestParsingOptions } from "@bunnery/common";
 // bun-common's request, response and upload types, which a controller,
 // interceptor option or middleware names (`@Req() req: BunRequest`,
 // `@UploadedFile() file: MemoryStorageFile`). Type-only: nothing changes at
@@ -144,4 +141,4 @@ export type {
   StorageFile,
   UploadFilterHandler,
   UploadOptions,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";

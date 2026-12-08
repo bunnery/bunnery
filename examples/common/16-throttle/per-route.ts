@@ -18,13 +18,13 @@
  * and the headers list one item per limit. `scope: "route"` counts each route
  * on its own, `"global"` one budget across the routes.
  */
-import type { BunRequest, RouterHandler } from "@kingsleyweb/bun-common";
+import type { BunRequest, RouterHandler } from "@bunnery/common";
 import {
   BunRouter,
   memoryThrottleStore,
   skipThrottle,
   throttle,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { checkEqual, summary } from "../shared/check";
 import { step, title } from "../shared/console";
 

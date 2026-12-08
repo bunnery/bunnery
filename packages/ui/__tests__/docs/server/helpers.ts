@@ -9,7 +9,7 @@ import type { DocsUi, DocsUiOptions } from "../../../lib/docs/types";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { createDocsUi } from "../../../lib/docs/docsUi";
 import { DOCS_UI_CONFIG_ELEMENT_ID } from "../../../lib/docs/browser/config";
 

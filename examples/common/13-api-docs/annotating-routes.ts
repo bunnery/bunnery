@@ -18,8 +18,8 @@
  * a warning if they disagree). Enforcement lives on the validator; prose
  * lives on `.describe()`.
  */
-import { BunRouter, validate } from "@kingsleyweb/bun-common";
-import { generateOpenApi } from "@kingsleyweb/bun-common/lib/docs";
+import { BunRouter, validate } from "@bunnery/common";
+import { generateOpenApi } from "@bunnery/common/lib/docs";
 import { z } from "zod";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";

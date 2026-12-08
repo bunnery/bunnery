@@ -1,5 +1,5 @@
-import type { ProviderErrorKind } from "@kingsleyweb/bun-jobs/provider";
-import { ProviderError } from "@kingsleyweb/bun-jobs/provider";
+import type { ProviderErrorKind } from "@bunnery/jobs/provider";
+import { ProviderError } from "@bunnery/jobs/provider";
 
 /**
  * Platform errors → `ProviderError`, in one table. The rule: a `SummonResult`

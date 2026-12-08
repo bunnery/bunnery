@@ -1,5 +1,5 @@
 import type { WorkerInfo } from "../lib/index";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { toWorkerDto } from "../lib/api/serialize";
 import { BunJobs, MemoryDriver, runSummoned } from "../lib/index";

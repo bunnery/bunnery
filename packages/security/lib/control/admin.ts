@@ -9,8 +9,8 @@ import type {
   BunRouter,
   LoggerLike,
   TrustProxyOption,
-} from "@kingsleyweb/bun-common";
-import { BunHttpAdapter, ConfigError } from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
+import { BunHttpAdapter, ConfigError } from "@bunnery/common";
 import type { Security } from "../engine/security";
 import { installSecurity } from "../http/install";
 import { cidrContains, parseAddress, parseCidr } from "../ip/address";
@@ -38,7 +38,7 @@ export interface SecureAdminOptions {
   /** The management API (`createSecurityApi()`). */
   readonly api: AdminMount;
   /**
-   * The UI (`securityUi()` from `@kingsleyweb/bun-ui/security`), when served
+   * The UI (`securityUi()` from `@bunnery/ui/security`), when served
    * here. Its `basePath` may not equal or sit under the API's (a
    * `ConfigError`); the API's may sit under the UI's, as the two packages'
    * defaults do (`/security/api` and `/security`).

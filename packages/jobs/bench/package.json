@@ -3,7 +3,7 @@
   "type": "module",
   "version": "0.0.0",
   "private": true,
-  "description": "Throughput and latency benchmarks: @kingsleyweb/bun-jobs vs BullMQ, bee-queue, node-resque, pg-boss, graphile-worker, Agenda, Bree and the in-process cron schedulers",
+  "description": "Throughput and latency benchmarks: @bunnery/jobs vs BullMQ, bee-queue, node-resque, pg-boss, graphile-worker, Agenda, Bree and the in-process cron schedulers",
   "scripts": {
     "queue": "bun queue.ts",
     "runner": "bun runner.ts"

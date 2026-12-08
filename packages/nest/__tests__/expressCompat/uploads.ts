@@ -20,7 +20,7 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { UPLOAD_ERROR_MESSAGES } from "@kingsleyweb/bun-common";
+import { UPLOAD_ERROR_MESSAGES } from "@bunnery/common";
 import {
   BadRequestException,
   Body,

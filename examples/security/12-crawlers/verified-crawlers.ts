@@ -17,16 +17,16 @@
  *   and `HEAD`. A `POST` is an ordinary client's.
  * - A claimant that fails verification is `crawler.spoofed`: blocked.
  */
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import type { BunRequest } from "@kingsleyweb/bun-common";
-import { createSecurity } from "@kingsleyweb/bun-security";
-import type { Decision } from "@kingsleyweb/bun-security";
-import { installSecurity } from "@kingsleyweb/bun-security/http";
-import { ipIntel } from "@kingsleyweb/bun-security/intel";
+import { BunHttpAdapter } from "@bunnery/common";
+import type { BunRequest } from "@bunnery/common";
+import { createSecurity } from "@bunnery/security";
+import type { Decision } from "@bunnery/security";
+import { installSecurity } from "@bunnery/security/http";
+import { ipIntel } from "@bunnery/security/intel";
 import {
   CRAWLER_USER_AGENTS,
   staticCrawlerResolver,
-} from "@kingsleyweb/bun-security/testing";
+} from "@bunnery/security/testing";
 import { check, checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 

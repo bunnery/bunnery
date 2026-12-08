@@ -7,7 +7,7 @@ import type { Operator, SecurityApiOptions } from "../../lib/control/index";
 import type { SessionPolicy } from "../../lib/control/contract/index";
 import type { SecurityStoreDriver } from "../../lib/store/index";
 import { afterEach, describe, expect, it } from "bun:test";
-import { parseDuration } from "@kingsleyweb/bun-common";
+import { parseDuration } from "@bunnery/common";
 import { base32Decode, totpCode } from "../../lib/control/audit/breakglass";
 import { SessionState } from "../../lib/control/schemas";
 import { DEFAULT_SESSION_POLICY, sessionsOf } from "../../lib/control/sessions";

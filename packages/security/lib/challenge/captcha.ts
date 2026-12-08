@@ -6,7 +6,7 @@
  * `action`. Server-side verification is mandatory: the client is never
  * trusted alone. A network failure or a timeout fails the answer.
  */
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 import type {
   ChallengeContext,
   ChallengeProvider,

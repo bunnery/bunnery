@@ -105,15 +105,15 @@ import type {
   JobsApi,
   JobsApiAuthorize,
   MetaDto,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import type { PagerView } from "./helpers/page";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
-import { BunHttpAdapter, noopLogger } from "@kingsleyweb/bun-common";
-import { BunJobs, createJobsApi } from "@kingsleyweb/bun-jobs";
-import { jobsUi } from "@kingsleyweb/bun-ui/jobs";
+import { BunHttpAdapter, noopLogger } from "@bunnery/common";
+import { BunJobs, createJobsApi } from "@bunnery/jobs";
+import { jobsUi } from "@bunnery/ui/jobs";
 import { exampleBackend, exampleDriver } from "../shared/backend";
 import { button, chromeOrSkip, openView } from "../shared/browser";
 import { check, checkEqual, summary } from "../shared/check";

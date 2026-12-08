@@ -11,10 +11,10 @@
  * exits. Its summoner starts nothing: every call answers `unavailable`, so an
  * attempt is charged to the group and settled at once.
  */
-import type { DriverConfig, SummonCheckResult } from "@kingsleyweb/bun-jobs";
+import type { DriverConfig, SummonCheckResult } from "@bunnery/jobs";
 import process from "node:process";
-import { noopLogger } from "@kingsleyweb/bun-common";
-import { BunJobs, defineSummoner } from "@kingsleyweb/bun-jobs";
+import { noopLogger } from "@bunnery/common";
+import { BunJobs, defineSummoner } from "@bunnery/jobs";
 
 const queue = process.env.GROUP_QUEUE!;
 const name = process.env.GROUP_NAME!;

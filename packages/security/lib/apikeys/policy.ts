@@ -20,8 +20,8 @@
  * Kept beside the compiled policy (a `WeakMap`), validated through one call
  * in `policy/schema.ts`.
  */
-import { toDurationMs } from "@kingsleyweb/bun-common";
-import type { Duration } from "@kingsleyweb/bun-common";
+import { toDurationMs } from "@bunnery/common";
+import type { Duration } from "@bunnery/common";
 import type { CompiledPolicy } from "../policy/compile";
 
 /** What an anomaly does. */

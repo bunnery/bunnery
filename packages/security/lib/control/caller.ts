@@ -3,7 +3,7 @@
  * HTTP routes (the SSE stream included) and the live WebSocket authenticate
  * an operator, apply `onBehalfOf` and audit a refusal alike.
  */
-import type { BunRequest } from "@kingsleyweb/bun-common";
+import type { BunRequest } from "@bunnery/common";
 import type { AuditRequestContext } from "./audit/context";
 import type { Operator, ResolvedSecurityApiOptions } from "./options";
 import type { ControlPlane } from "./plane";

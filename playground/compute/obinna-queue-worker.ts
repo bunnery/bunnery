@@ -31,10 +31,10 @@
  * outright after its first job, leaving no exit mark — both read as a `lost`
  * attempt.
  */
-import type { DriverConfig, Job } from "@kingsleyweb/bun-jobs";
+import type { DriverConfig, Job } from "@bunnery/jobs";
 import process from "node:process";
-import { noopLogger } from "@kingsleyweb/bun-common";
-import { BunJobs, runSummoned, summonedFromArgs } from "@kingsleyweb/bun-jobs";
+import { noopLogger } from "@bunnery/common";
+import { BunJobs, runSummoned, summonedFromArgs } from "@bunnery/jobs";
 
 /** A ping-obinna job's data. */
 export interface PingObinnaJobData {

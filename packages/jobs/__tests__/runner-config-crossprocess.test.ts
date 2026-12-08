@@ -2,7 +2,7 @@ import type { DriverConfig } from "../lib/index";
 import type { SpawnedProcess } from "./helpers/spawnBun";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { noopLogger } from "@kingsleyweb/bun-common";
+import { noopLogger } from "@bunnery/common";
 import { afterAll, describe, expect, it } from "bun:test";
 import { BunRunnerManager, ConfigError, createDriver } from "../lib/index";
 import { makeTmpDir, testNamespace, waitFor } from "./helpers";

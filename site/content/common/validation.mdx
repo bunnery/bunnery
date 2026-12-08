@@ -24,13 +24,13 @@ Make a project with bun-common and zod:
 mkdir my-api
 cd my-api
 bun init -y
-bun add @kingsleyweb/bun-common zod
+bun add @bunnery/common zod
 ```
 
 Create `server.ts`:
 
 ```ts title="server.ts" from="examples/docs/common/validation/server.ts"
-import { BunHttpAdapter, validate } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, validate } from "@bunnery/common";
 import { z } from "zod";
 
 const NewTodo = z.object({

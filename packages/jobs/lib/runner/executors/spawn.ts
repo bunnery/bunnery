@@ -14,7 +14,7 @@ import type {
 } from "./executor";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { createDeferred, serializeError } from "@kingsleyweb/bun-common";
+import { createDeferred, serializeError } from "@bunnery/common";
 import { buildChildEnv, countWithheld } from "../../shared/childEnv";
 import {
   ChildExitError,

@@ -7,7 +7,7 @@
  * A request that is multipart but unreadable is refused either way.
  */
 import type { NestInterceptor, Type } from "@nestjs/common";
-import { BunRequest } from "@kingsleyweb/bun-common";
+import { BunRequest } from "@bunnery/common";
 import { BadRequestException } from "@nestjs/common";
 import { describe, expect, it } from "bun:test";
 import { firstValueFrom } from "rxjs";

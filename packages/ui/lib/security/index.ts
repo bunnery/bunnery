@@ -1,6 +1,6 @@
 /**
- * `@kingsleyweb/bun-ui/security`: `securityUi()`, the
- * management UI of `@kingsleyweb/bun-security` (an optional peer this entry
+ * `@bunnery/ui/security`: `securityUi()`, the
+ * management UI of `@bunnery/security` (an optional peer this entry
  * needs), on bun-ui's kit.
  */
 export {

@@ -23,7 +23,7 @@
  * `cache.invalidates` on a 2xx as it does a router route's. Prose only: it
  * never reaches the handler's types, and nothing is checked at run time.
  */
-import type { RouteDoc } from "@kingsleyweb/bun-common/lib/docs";
+import type { RouteDoc } from "@bunnery/common/lib/docs";
 
 /** The metadata key the doc is written under; bun-common's `routeDocFor` reads the same string. */
 const DESCRIBE_METADATA = "bun:describe";

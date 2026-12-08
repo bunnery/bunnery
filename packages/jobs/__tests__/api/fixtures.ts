@@ -5,7 +5,7 @@ import type {
 import type { AnyRouteDef } from "../../lib/api/routes/define";
 import type { SourceOptions } from "../../lib/api/sources";
 import type { JobsDriver } from "../../lib/index";
-import { BunRouter, createTestLogger } from "@kingsleyweb/bun-common";
+import { BunRouter, createTestLogger } from "@bunnery/common";
 import { JOBS_API_ACTIONS, resolveConfig } from "../../lib/api/config";
 import {
   buildJobsApi,

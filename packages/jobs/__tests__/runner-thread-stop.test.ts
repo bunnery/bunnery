@@ -1,7 +1,7 @@
-import type { LogEvent } from "@kingsleyweb/bun-common";
+import type { LogEvent } from "@bunnery/common";
 import type { BunRunnerOptions, RunRecord } from "../lib/index";
 import { join } from "node:path";
-import { createTestLogger, noopLogger } from "@kingsleyweb/bun-common";
+import { createTestLogger, noopLogger } from "@bunnery/common";
 import { afterEach, describe, expect, it } from "bun:test";
 import { BunRunner, MemoryDriver } from "../lib/index";
 import { RUN_THREAD_REAP } from "../lib/runner/BunRunner";

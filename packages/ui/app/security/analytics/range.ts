@@ -6,7 +6,7 @@
  * 6 hours, an hour tier up to 14 days, a day tier beyond.
  */
 import type { TimeRange } from "../../kit/range";
-import { ANALYTICS_READ_LIMITS } from "@kingsleyweb/bun-security/control/contract";
+import { ANALYTICS_READ_LIMITS } from "@bunnery/security/control/contract";
 import { createRangeModel, rangeLength } from "../../kit/range";
 
 /** The presets, in seconds. */

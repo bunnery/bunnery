@@ -4,16 +4,9 @@
  * test's own directory (`<dir>/node_modules/.cache/bun-types/<port>.json`,
  * where the CLI looks when run with `cwd: dir`).
  */
-import type {
-  DevTypesOptions,
-  DevTypesRouter,
-} from "@kingsleyweb/bun-common/lib/docs";
-import {
-  BunHttpAdapter,
-  createTestLogger,
-  validate,
-} from "@kingsleyweb/bun-common";
-import { devTypes } from "@kingsleyweb/bun-common/lib/docs";
+import type { DevTypesOptions, DevTypesRouter } from "@bunnery/common/lib/docs";
+import { BunHttpAdapter, createTestLogger, validate } from "@bunnery/common";
+import { devTypes } from "@bunnery/common/lib/docs";
 import { join } from "node:path";
 import { z } from "zod";
 

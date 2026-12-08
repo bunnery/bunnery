@@ -4,12 +4,8 @@
  * stored; and `coalesceRequests()`, the standalone middleware with no store.
  */
 import { describe, expect, test } from "bun:test";
-import type { BunRequest, BunResponse } from "@kingsleyweb/bun-common";
-import {
-  BunHttpAdapter,
-  BunRouter,
-  createDeferred,
-} from "@kingsleyweb/bun-common";
+import type { BunRequest, BunResponse } from "@bunnery/common";
+import { BunHttpAdapter, BunRouter, createDeferred } from "@bunnery/common";
 import type { CacheEventMap } from "../../lib/index";
 import type { CacheResponseOptions } from "../../lib/http/index";
 import { cacheResponse, coalesceRequests } from "../../lib/http/index";

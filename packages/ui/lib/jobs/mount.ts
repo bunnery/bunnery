@@ -1,5 +1,5 @@
 /**
- * `@kingsleyweb/bun-ui/jobs/mount`'s types: what a
+ * `@bunnery/ui/jobs/mount`'s types: what a
  * host page mounting the jobs UI in its own layout imports. The function
  * itself is the prebuilt browser module `dist/jobs/mount/index.js` (React
  * bundled in), which `exports["./jobs/mount"]` points at; this file only
@@ -43,7 +43,7 @@ export interface JobsMountOptions
 /**
  * Mounts the jobs UI inside `element`, in a `<div data-bun-ui="jobs">` it
  * creates there, and returns the handle the host drives it with. Link
- * `@kingsleyweb/bun-ui/jobs/mount.css` (or the router's `/mount.css`) on
+ * `@bunnery/ui/jobs/mount.css` (or the router's `/mount.css`) on
  * the page too.
  *
  * @throws A `TypeError` for an element that is not one, or a missing `apiBase` or `basePath`.

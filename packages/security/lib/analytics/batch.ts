@@ -13,7 +13,7 @@ import type {
   SecurityStoreDriver,
 } from "../store/types";
 import { gunzipSync } from "node:zlib";
-import { ConfigError } from "@kingsleyweb/bun-common";
+import { ConfigError } from "@bunnery/common";
 
 /** The batch format's id. */
 export const EVENT_BATCH_FORMAT = "bun-security.events/1";

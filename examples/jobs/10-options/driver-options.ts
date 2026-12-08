@@ -56,7 +56,7 @@ import type {
   DriverEvent,
   JobsDriver,
   SqlDriverOptions,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import { join } from "node:path";
 import process from "node:process";
 import {
@@ -82,7 +82,7 @@ import {
   SQL_TABLES,
   SqlDriver,
   toConnectionUrl,
-} from "@kingsleyweb/bun-jobs";
+} from "@bunnery/jobs";
 import { RedisClient, SQL } from "bun";
 import { Database } from "bun:sqlite";
 import { MongoClient } from "mongodb";

@@ -1,4 +1,4 @@
-# @kingsleyweb/bun-sql
+# @bunnery/sql
 
 > From 4.0.0 this package is `@bunnery/sql`.
 
@@ -36,12 +36,12 @@ schema sync; each throws its own error class through the `configError` seam.
 ## Requirements
 
 Bun 1.4.2 or later; Bun only, since the connection helpers open `bun`'s
-`SQL` client. Its one runtime dependency is `@kingsleyweb/bun-common` (for
+`SQL` client. Its one runtime dependency is `@bunnery/common` (for
 `ConfigError` and `Mutex`). `mongodb` is an optional peer, needed only by
 `loadMongoClient`.
 
 ```bash
-bun add @kingsleyweb/bun-sql
+bun add @bunnery/sql
 ```
 
 ## Entry points
@@ -52,13 +52,13 @@ package declares `sideEffects: false` (proved by
 
 | Import | What it holds |
 |---|---|
-| `@kingsleyweb/bun-sql` | everything below |
-| `@kingsleyweb/bun-sql/dialect` | `dialectFor`, `detectAdapter`, `declaredCollation`; `SqlDialect`, `SqlAdapter` |
-| `@kingsleyweb/bun-sql/schema` | `createSchema`, `renderColumn`, `renderIndex`, `renderIndexColumn`; `SchemaDefinition` and its parts |
-| `@kingsleyweb/bun-sql/sync` | `syncSqlSchema`, `resolveSyncOptions`, `readColumns`, `compareColumn`, `collationDrift`, `collationDriftWarning`, `createCollationGuard`; `SchemaChange`, `SchemaSyncOptions` |
-| `@kingsleyweb/bun-sql/cursor` | `encodePageCursor`, `decodePageCursor`, `keysetAfter` |
-| `@kingsleyweb/bun-sql/connection` | `openSqlClient`, `sqlClientOptions`, `resolveConnectionUrl`, `toConnectionUrl`, `takeBooleanParam`, `databaseFromUrl`, `isTransientLockError`, `isPublicKeyRetrievalRefusal`, `withLockRetry` |
-| `@kingsleyweb/bun-sql/mongo` | `syncMongoIndexes`, `loadMongoClient` |
+| `@bunnery/sql` | everything below |
+| `@bunnery/sql/dialect` | `dialectFor`, `detectAdapter`, `declaredCollation`; `SqlDialect`, `SqlAdapter` |
+| `@bunnery/sql/schema` | `createSchema`, `renderColumn`, `renderIndex`, `renderIndexColumn`; `SchemaDefinition` and its parts |
+| `@bunnery/sql/sync` | `syncSqlSchema`, `resolveSyncOptions`, `readColumns`, `compareColumn`, `collationDrift`, `collationDriftWarning`, `createCollationGuard`; `SchemaChange`, `SchemaSyncOptions` |
+| `@bunnery/sql/cursor` | `encodePageCursor`, `decodePageCursor`, `keysetAfter` |
+| `@bunnery/sql/connection` | `openSqlClient`, `sqlClientOptions`, `resolveConnectionUrl`, `toConnectionUrl`, `takeBooleanParam`, `databaseFromUrl`, `isTransientLockError`, `isPublicKeyRetrievalRefusal`, `withLockRetry` |
+| `@bunnery/sql/mongo` | `syncMongoIndexes`, `loadMongoClient` |
 
 ## Dialects
 
@@ -70,7 +70,7 @@ its scheme alone (`details.scheme`, such as `"postgress:"`), never the rest of
 the URL, so a typo in a scheme does not put the URL's password in a log.
 
 ```ts
-import { detectAdapter, dialectFor } from "@kingsleyweb/bun-sql/dialect";
+import { detectAdapter, dialectFor } from "@bunnery/sql/dialect";
 
 const dialect = dialectFor(detectAdapter(url));
 await sql.unsafe(dialect.upsert("settings", ["k", "v"], ["k"], ["v"]), ["theme", "dark"]);
@@ -107,7 +107,7 @@ sync compares the same description with the database, so the two cannot
 disagree.
 
 ```ts
-import { createSchema, type SchemaDefinition } from "@kingsleyweb/bun-sql/schema";
+import { createSchema, type SchemaDefinition } from "@bunnery/sql/schema";
 
 const definition: SchemaDefinition = {
   tables: [
@@ -161,7 +161,7 @@ reaches new installs only. `syncSqlSchema` is how an existing database gets
 it.
 
 ```ts
-import { resolveSyncOptions, syncSqlSchema } from "@kingsleyweb/bun-sql/sync";
+import { resolveSyncOptions, syncSqlSchema } from "@bunnery/sql/sync";
 
 const backend = {
   all: async <T>(text: string, params: unknown[]) => (await sql.unsafe(text, params)) as T[],
@@ -213,7 +213,7 @@ its walk (a cursor from another listing, filter or order is refused), and a
 bad one throws `ConfigError`, never a quiet page one.
 
 ```ts
-import { decodePageCursor, encodePageCursor, keysetAfter } from "@kingsleyweb/bun-sql/cursor";
+import { decodePageCursor, encodePageCursor, keysetAfter } from "@bunnery/sql/cursor";
 
 const next = encodePageCursor("au1.", "audit", [tenant], [last.at, last.id]);
 const [at, id] = decodePageCursor(cursor, "au1.", "audit", [tenant], ["number", "string"]);
@@ -235,7 +235,7 @@ MariaDB.
 ## Connections
 
 ```ts
-import { openSqlClient, withLockRetry } from "@kingsleyweb/bun-sql/connection";
+import { openSqlClient, withLockRetry } from "@bunnery/sql/connection";
 
 const sql = openSqlClient("mysql", { url: process.env.DATABASE_URL }, "The audit store", { max: 10 });
 await withLockRetry(() => sql.unsafe("UPDATE …"));
@@ -259,7 +259,7 @@ await withLockRetry(() => sql.unsafe("UPDATE …"));
 ## MongoDB indexes
 
 ```ts
-import { syncMongoIndexes } from "@kingsleyweb/bun-sql/mongo";
+import { syncMongoIndexes } from "@bunnery/sql/mongo";
 
 const changes = await syncMongoIndexes(db, {
   indexes: [

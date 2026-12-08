@@ -15,8 +15,8 @@
  * - `GET /v1/runs?handles=…`: the units' states.
  * - `POST /v1/runs/cancel`: stops units by handle.
  */
-import type { FakePlatform } from "@kingsleyweb/bun-jobs/provider/testing";
-import { fakePlatform } from "@kingsleyweb/bun-jobs/provider/testing";
+import type { FakePlatform } from "@bunnery/jobs/provider/testing";
+import { fakePlatform } from "@bunnery/jobs/provider/testing";
 
 /** What a provider sends to start units. */
 export interface RunBody {

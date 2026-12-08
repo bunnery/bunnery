@@ -6,7 +6,7 @@
  * must not pass for equal.
  */
 import type { Jsonify as ClientJsonify } from "../lib/index";
-import type { Jsonify as CommonJsonify } from "@kingsleyweb/bun-common";
+import type { Jsonify as CommonJsonify } from "@bunnery/common";
 
 type Equal<X, Y> =
   (<T>() => T extends X ? 1 : 2) extends <T>() => T extends Y ? 1 : 2

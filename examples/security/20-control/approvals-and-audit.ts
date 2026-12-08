@@ -26,13 +26,13 @@ import { generateKeyPairSync } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 import {
   createSecurityApi,
   fileCheckpointSink,
-} from "@kingsleyweb/bun-security/control";
-import type { SecurityAlertDto } from "@kingsleyweb/bun-security/control/contract";
-import { sqliteStore } from "@kingsleyweb/bun-security/store";
+} from "@bunnery/security/control";
+import type { SecurityAlertDto } from "@bunnery/security/control/contract";
+import { sqliteStore } from "@bunnery/security/store";
 import { check, checkEqual, summary } from "../shared/check";
 import { fakeClock } from "../shared/facts";
 import { show, step, title } from "../shared/console";

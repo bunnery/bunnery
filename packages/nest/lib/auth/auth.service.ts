@@ -10,16 +10,16 @@ import type {
   BunResponse,
   BunRouter,
   NextFunction,
-} from "@kingsleyweb/bun-common";
-import type { AuthInstance, AuthSession } from "@kingsleyweb/bun-auth";
+} from "@bunnery/common";
+import type { AuthInstance, AuthSession } from "@bunnery/auth";
 import type { ExecutionContext } from "@nestjs/common";
 import type { AbstractHttpAdapter } from "@nestjs/core";
 import type { BunNestWebSocketClient } from "../BunWebSocketAdapter";
 import type { AuthModuleOptions } from "./auth.interface";
-import { ConfigError } from "@kingsleyweb/bun-common";
-import { getAuthSession, mountAuth } from "@kingsleyweb/bun-auth";
-import { assertAuthInstance } from "@kingsleyweb/bun-auth/lib/options";
-import { resolveSession } from "@kingsleyweb/bun-auth/lib/session";
+import { ConfigError } from "@bunnery/common";
+import { getAuthSession, mountAuth } from "@bunnery/auth";
+import { assertAuthInstance } from "@bunnery/auth/lib/options";
+import { resolveSession } from "@bunnery/auth/lib/session";
 import { BunHttpAdapter } from "../BunHttpAdapter";
 
 /**

@@ -1,6 +1,6 @@
-import { createCache, redisDriver } from "@kingsleyweb/bun-cache";
-import { createSecurity } from "@kingsleyweb/bun-security";
-import { cacheStore } from "@kingsleyweb/bun-security/stores";
+import { createCache, redisDriver } from "@bunnery/cache";
+import { createSecurity } from "@bunnery/security";
+import { cacheStore } from "@bunnery/security/stores";
 
 const cache = createCache({
   driver: redisDriver({ url: Bun.env.REDIS_URL }),

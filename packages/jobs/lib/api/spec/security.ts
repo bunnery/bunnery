@@ -6,9 +6,9 @@
  * carried as the context — so `instanceof ConfigError` and
  * `error.context.scheme` keep holding for callers.
  */
-import { ConfigError as BunCommonConfigError } from "@kingsleyweb/bun-common";
-import type { OpenApiSecurity } from "@kingsleyweb/bun-common/lib/docs/security";
-import { openApiSecurity as openApiSecurityBase } from "@kingsleyweb/bun-common/lib/docs/security";
+import { ConfigError as BunCommonConfigError } from "@bunnery/common";
+import type { OpenApiSecurity } from "@bunnery/common/lib/docs/security";
+import { openApiSecurity as openApiSecurityBase } from "@bunnery/common/lib/docs/security";
 import type { ResolvedJobsApiDocsOptions } from "../config";
 import { ConfigError } from "../../shared/errors";
 
@@ -18,11 +18,11 @@ export {
   type OpenApiSecurity,
   type OpenApiSecurityOptions,
   toAsyncApiSecurityScheme,
-} from "@kingsleyweb/bun-common/lib/docs/security";
+} from "@bunnery/common/lib/docs/security";
 
 /**
  * The OpenAPI security declarations, over bun-common's moved implementation.
- * See `@kingsleyweb/bun-common/lib/docs/security`.
+ * See `@bunnery/common/lib/docs/security`.
  */
 export function openApiSecurity(
   docs:

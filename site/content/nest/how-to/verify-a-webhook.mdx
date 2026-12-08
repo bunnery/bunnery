@@ -12,7 +12,7 @@ A webhook is a request another service sends your app when something happens, su
 mkdir webhook-app
 cd webhook-app
 bun init -y
-bun add @kingsleyweb/bun-nest
+bun add @bunnery/nest
 bun add @nestjs/common @nestjs/core
 bun add reflect-metadata rxjs
 ```
@@ -69,7 +69,7 @@ export class WebhooksService {
 Create `webhooks.controller.ts`:
 
 ```ts title="webhooks.controller.ts" from="examples/docs/nest/how-to/verify-a-webhook/webhooks.controller.ts"
-import type { BunRequest } from "@kingsleyweb/bun-nest";
+import type { BunRequest } from "@bunnery/nest";
 import type { RawBodyRequest } from "@nestjs/common";
 import {
   Controller,
@@ -123,7 +123,7 @@ And `main.ts`. `rawBody: true` is what keeps the bytes:
 
 ```ts title="main.ts" from="examples/docs/nest/how-to/verify-a-webhook/main.ts"
 import "reflect-metadata";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter } from "@bunnery/nest";
 import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module";
 

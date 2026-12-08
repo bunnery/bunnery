@@ -9,8 +9,8 @@ import type {
   BunResponse,
   NextFunction,
   RouterErrorMiddlewareHandler,
-} from "@kingsleyweb/bun-common";
-import { BunHttpAdapter, createTestLogger } from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
+import { BunHttpAdapter, createTestLogger } from "@bunnery/common";
 import { describe, expect, it, setDefaultTimeout, spyOn } from "bun:test";
 import { mountAuth } from "../lib";
 import {

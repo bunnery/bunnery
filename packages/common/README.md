@@ -1,4 +1,4 @@
-# `@kingsleyweb/bun-common`
+# `@bunnery/common`
 
 > From 4.0.0 this package is `@bunnery/common`.
 
@@ -16,7 +16,7 @@ The package ships its TypeScript source, which Bun runs directly (`main` points
 at `lib/index.ts`), together with built declarations in `dts/` (`types` points at
 `dts/index.d.ts`), so your type checker reads declarations and never compiles
 the package's source.
-`@kingsleyweb/bun-nest` and `@kingsleyweb/bun-jobs` build on it.
+`@bunnery/nest` and `@bunnery/jobs` build on it.
 
 ## Contents
 
@@ -91,12 +91,12 @@ the package's source.
   - [WebSockets](#websockets)
     - [Headers on the 101](#headers-on-the-101)
     - [Validated channels](#validated-channels-definechannel)
-    - [Live invalidation](#live-invalidation-kingsleywebbun-commonlive)
+    - [Live invalidation](#live-invalidation-bunnerycommonlive)
     - [WebRTC signalling](#webrtc-signalling-signallingcontract-and-signallingrelay)
       - [Pinning a peer's name to its session](#pinning-a-peers-name-to-its-session-identify)
   - [Structured logging](#structured-logging)
   - [Native utilities](#native-utilities)
-  - [Signed envelope](#signed-envelope-kingsleywebbun-commonenvelope)
+  - [Signed envelope](#signed-envelope-bunnerycommonenvelope)
 - [Examples](#examples)
   - [Example projects](#example-projects)
   - [bun-common examples](#bun-common-examples)
@@ -110,39 +110,39 @@ the package's source.
   types you get a peer warning instead of confusing type errors.
 - **TypeScript** 5.9 or 6: an optional peer. Bun runs the `.ts` source as it
   is; only type-checking needs TypeScript.
-- **`@kingsleyweb/bun-ui`**: an optional peer, needed only for `docsRouter()`'s
+- **`@bunnery/ui`**: an optional peer, needed only for `docsRouter()`'s
   `"self-hosted"` viewer (see
   [Serving and viewing the documents](#serving-and-viewing-the-documents-docsrouter)).
 
 The runtime dependencies are small parsers that a native API does not replace:
 `@routejs/router`, `busboy`, `file-type`, `mime`, `parse-domain`, `accepts`,
-`type-is` and `picoquery`, plus `@kingsleyweb/bun-contract`, the contract
+`type-is` and `picoquery`, plus `@bunnery/contract`, the contract
 core (see [Contracts](#contracts)), which has no dependency of its own.
 
 ## Installation
 
 ```bash
-bun add @kingsleyweb/bun-common
+bun add @bunnery/common
 bun add -d @types/bun typescript
 ```
 
 ## Entry points
 
 Import from the package root unless a section below names a subpath. Every
-subpath is also reachable under `lib/` (`@kingsleyweb/bun-common/lib/sse` is
-`@kingsleyweb/bun-common/sse`).
+subpath is also reachable under `lib/` (`@bunnery/common/lib/sse` is
+`@bunnery/common/sse`).
 
 | Import | What it holds | Browser-safe |
 |---|---|---|
-| `@kingsleyweb/bun-common` | Everything server-side: the router, the adapter, request and response, validation, CORS, static files, compression, throttling, uploads, WebSockets, logging and the utilities | no |
-| `@kingsleyweb/bun-common/contract` | The contract core (`defineTransport`, the guards, `describeContract`, `channelContract`), re-exported from [`@kingsleyweb/bun-contract`](https://github.com/kingsloob1/bun-node/tree/develop/packages/contract#readme); see [Contracts](#contracts) | yes |
-| `@kingsleyweb/bun-common/sse` | Server-sent events: `sse()`, `sseVariants()`, the writer, `sseResponse()`, the parser and `createSseChannel()`; see [Server-sent events](#server-sent-events-ressse) | yes |
-| `@kingsleyweb/bun-common/envelope` | The signed envelope: `signEnvelope()`, `verifyEnvelope()`, the nonce cache and `envelopeCodec()`; see [Signed envelope](#signed-envelope-kingsleywebbun-commonenvelope) | yes |
-| `@kingsleyweb/bun-common/live` | Live cache-tag invalidation; see [Live invalidation](#live-invalidation-kingsleywebbun-commonlive) | no (`lib/live/contract` is) |
-| `@kingsleyweb/bun-common/webrtc` | The WebRTC signalling relay; see [WebRTC signalling](#webrtc-signalling-signallingcontract-and-signallingrelay) | no (`lib/webrtc/signalling` is) |
-| `@kingsleyweb/bun-common/lib/docs` | The OpenAPI and AsyncAPI generators, `toJsonSchema()`, `docsRouter()`, `devTypes()` and `typesHash()`; see [Generating the documents](#generating-the-documents-generateopenapi-and-generateasyncapi) | no |
-| `@kingsleyweb/bun-common/lib/docs/types` | The document types alone (`OpenApiDocument`, `OpenApi31Document`, `AsyncApiDocument`, `JsonSchemaLike`), type-only | yes |
-| `@kingsleyweb/bun-common/lib/multipart`, `…/lib/multipart/storage` | The upload handlers and their types; `DiskStorage` and `MemoryStorage` (also on the root); see [Multipart uploads](#multipart-uploads) | no |
+| `@bunnery/common` | Everything server-side: the router, the adapter, request and response, validation, CORS, static files, compression, throttling, uploads, WebSockets, logging and the utilities | no |
+| `@bunnery/common/contract` | The contract core (`defineTransport`, the guards, `describeContract`, `channelContract`), re-exported from [`@bunnery/contract`](https://github.com/kingsloob1/bun-node/tree/develop/packages/contract#readme); see [Contracts](#contracts) | yes |
+| `@bunnery/common/sse` | Server-sent events: `sse()`, `sseVariants()`, the writer, `sseResponse()`, the parser and `createSseChannel()`; see [Server-sent events](#server-sent-events-ressse) | yes |
+| `@bunnery/common/envelope` | The signed envelope: `signEnvelope()`, `verifyEnvelope()`, the nonce cache and `envelopeCodec()`; see [Signed envelope](#signed-envelope-bunnerycommonenvelope) | yes |
+| `@bunnery/common/live` | Live cache-tag invalidation; see [Live invalidation](#live-invalidation-bunnerycommonlive) | no (`lib/live/contract` is) |
+| `@bunnery/common/webrtc` | The WebRTC signalling relay; see [WebRTC signalling](#webrtc-signalling-signallingcontract-and-signallingrelay) | no (`lib/webrtc/signalling` is) |
+| `@bunnery/common/lib/docs` | The OpenAPI and AsyncAPI generators, `toJsonSchema()`, `docsRouter()`, `devTypes()` and `typesHash()`; see [Generating the documents](#generating-the-documents-generateopenapi-and-generateasyncapi) | no |
+| `@bunnery/common/lib/docs/types` | The document types alone (`OpenApiDocument`, `OpenApi31Document`, `AsyncApiDocument`, `JsonSchemaLike`), type-only | yes |
+| `@bunnery/common/lib/multipart`, `…/lib/multipart/storage` | The upload handlers and their types; `DiskStorage` and `MemoryStorage` (also on the root); see [Multipart uploads](#multipart-uploads) | no |
 
 A browser-safe entry imports no Bun or Node API, so a module that declares a
 contract or an SSE event map can be shared by a server and a browser bundle.
@@ -152,8 +152,8 @@ has any), so a bundler drops the modules an app does not import.
 ## Quick start
 
 ```ts
-import type { RouterErrorMiddlewareHandler } from "@kingsleyweb/bun-common";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import type { RouterErrorMiddlewareHandler } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
 
 const app = new BunHttpAdapter();
 const todos = new Map<number, { id: number; title: string }>();
@@ -337,8 +337,8 @@ Matching ignores case unless `caseSensitive: true` (see
 route such as `get("/api", h)` matches only `/api`.
 
 ```ts
-import type { RouterErrorMiddlewareHandler } from "@kingsleyweb/bun-common";
-import { BunRouter } from "@kingsleyweb/bun-common";
+import type { RouterErrorMiddlewareHandler } from "@bunnery/common";
+import { BunRouter } from "@bunnery/common";
 
 const router = new BunRouter();
 
@@ -383,7 +383,7 @@ entries sets your own rule. Registration order breaks ties in both cases.
 `setRouteSpecificity` also clears the route cache.
 
 ```ts
-import { BunRouter } from "@kingsleyweb/bun-common";
+import { BunRouter } from "@bunnery/common";
 
 const router = new BunRouter({ routeSpecificity: true });
 router.get("/users/:id", (_req, res) => res.send("by id"));
@@ -432,7 +432,7 @@ tour
   of the same name wins.
 
 ```ts
-import { BunRouter } from "@kingsleyweb/bun-common";
+import { BunRouter } from "@bunnery/common";
 
 const app = new BunRouter();
 
@@ -481,7 +481,7 @@ A group of routes can be declared as **data** — an object whose every property
 is one named definition — instead of statements:
 
 ```ts
-import { defineRoutes, validate } from "@kingsleyweb/bun-common";
+import { defineRoutes, validate } from "@bunnery/common";
 import { z } from "zod";
 
 export const users = defineRoutes("/users", (r) => ({
@@ -612,7 +612,7 @@ overloads that narrow the handler's request:
   `validate({ params, query, body })` covers every target.
 
 ```ts
-import { BunRouter, validate } from "@kingsleyweb/bun-common";
+import { BunRouter, validate } from "@bunnery/common";
 import { z } from "zod";
 
 const router = new BunRouter();
@@ -636,7 +636,7 @@ arguments: `router.get<"/posts/:id", { query: { page: number } }>(...)`.
 they will be mounted at. Their routes can then see the mount's params:
 
 ```ts
-import { BunHttpAdapter, BunRouter, validate } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, BunRouter, validate } from "@bunnery/common";
 import { z } from "zod";
 
 const PageQuery = z.object({ page: z.coerce.number() });
@@ -661,8 +661,8 @@ because the pipeline rebinds `req.params` on entering each route.
 every verb shares. Call it with `.call(router, ...)`:
 
 ```ts
-import type { RouterVerbMethod } from "@kingsleyweb/bun-common";
-import { BunRouter } from "@kingsleyweb/bun-common";
+import type { RouterVerbMethod } from "@bunnery/common";
+import { BunRouter } from "@bunnery/common";
 
 const router = new BunRouter();
 for (const verb of ["get", "post"] as const) {
@@ -892,7 +892,7 @@ builds that response:
 #### Before-read and before-write hooks
 
 Two adapter-wide hooks bracket every HTTP request, for a defence layer
-(`@kingsleyweb/bun-security` installs itself through them) or anything else
+(`@bunnery/security` installs itself through them) or anything else
 that must see every request and every response. Each `add…` returns a
 function that removes the hook; with none registered, the request path is
 unchanged.
@@ -967,7 +967,7 @@ including answers no `BunResponse` built. A subclass overriding
 and resolve the `Response` without binding a port:
 
 ```ts
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 
 const app = new BunHttpAdapter();
 app.get("/users/:id", (req, res) => res.json({ id: req.params.id }));
@@ -1046,7 +1046,7 @@ caller first and only then answers `400 INVALID_JSON`. `router.fetch()` and a
 A router, or one route, can opt in to receive such a body on the adapter too:
 
 ```ts
-import { acceptUndecodableBody, BunRouter } from "@kingsleyweb/bun-common";
+import { acceptUndecodableBody, BunRouter } from "@bunnery/common";
 
 // A router, mounted on an adapter that did not opt in:
 const api = new BunRouter({ acceptUndecodableBody: true });
@@ -1192,7 +1192,7 @@ own options there are two more:
 Pass them as the `parseQuery` request option:
 
 ```ts
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 
 // `?a[b]=1` stays `{ "a[b]": "1" }`; repeated keys still become arrays.
 const app = new BunHttpAdapter(0, { request: { parseQuery: { nesting: false } } });
@@ -1208,7 +1208,7 @@ request is built. A body over its cap is refused with **413** before any
 middleware runs.
 
 ```ts
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 
 const app = new BunHttpAdapter(0, {
   request: {
@@ -1292,7 +1292,7 @@ request with a body is routed unread, and read on first need, under the
 options in force at that moment:
 
 ```ts
-import { BunHttpAdapter, requestParsing } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, requestParsing } from "@bunnery/common";
 
 const app = new BunHttpAdapter(0, {
   request: { parseBody: { maxContentLength: "100kb" }, deferBody: true },
@@ -1373,7 +1373,7 @@ built, and verifies signed cookies against every entry. `res.cookie(name,
 value, { signed: true })` then signs with that same first entry:
 
 ```ts
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 
 // Newest first: "s3cret" signs, and cookies signed with "0ld" still verify.
 const app = new BunHttpAdapter(0, {
@@ -1390,7 +1390,7 @@ in the options, verify in middleware instead, or per route with
 [`requestParsing`](#per-route-parsing-requestparsing):
 
 ```ts
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 
 const app = new BunHttpAdapter();
 app.use((req, _res, next) => {
@@ -1437,7 +1437,7 @@ Set it on the adapter, or with `set("trust proxy", value)` as on Express.
 A router's own option covers its socket-free `fetch()`:
 
 ```ts
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 
 const app = new BunHttpAdapter(0, { trustProxy: "loopback" }); // nginx on the same host
 app.set("trust proxy", 1); // or Express's way
@@ -1465,7 +1465,7 @@ import {
   BunHttpAdapter,
   CLOUDFLARE_IP_RANGES,
   fetchCloudflareIpRanges,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 
 new BunHttpAdapter(0, { ...behindCloudflare() }); // Cloudflare → app
 new BunHttpAdapter(0, { ...behindCloudflare({ via: ["loopback"] }) }); // → nginx → app
@@ -1517,7 +1517,7 @@ socket, `x-forwarded-for` or the header). `normalizeIpAddress(value)` is the
 normalisation alone (`null` for a non-address).
 
 ```ts
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 
 const app = new BunHttpAdapter(0, {
   trustProxy: "loopback, 10.0.0.0/8",
@@ -1698,7 +1698,7 @@ usually been read already (`Body already used`). `req.webRequest()` answers a
 `Request` carrying the body as received, and never reads it:
 
 ```ts
-import { webRequestSource } from "@kingsleyweb/bun-common";
+import { webRequestSource } from "@bunnery/common";
 
 app.use("/api/auth", async (req, res) => {
   const request = req.webRequest();
@@ -1941,8 +1941,8 @@ Start the producer without awaiting it, so the handler returns and the client
 reads chunks as they arrive:
 
 ```ts
-import type { BunResponse } from "@kingsleyweb/bun-common";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import type { BunResponse } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
 
 async function tick(res: BunResponse) {
   for (let n = 1; n <= 3; n++) {
@@ -2005,8 +2005,8 @@ tour
   say so, and `send()` resolves `false` from then on.
 
 ```ts
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import { sse } from "@kingsleyweb/bun-common/sse"; // browser-safe: a shared module can declare it
+import { BunHttpAdapter } from "@bunnery/common";
+import { sse } from "@bunnery/common/sse"; // browser-safe: a shared module can declare it
 import { z } from "zod";
 
 // The route's events, declared once for the server and its typed client.
@@ -2067,7 +2067,7 @@ whole variants, chosen per event, like an HTTP status's
 [`variants()`](#response-variants-variants-and-resvariant):
 
 ```ts
-import { sse, sseVariants } from "@kingsleyweb/bun-common/sse";
+import { sse, sseVariants } from "@bunnery/common/sse";
 
 const Ticks = sse({
   tick: sseVariants({
@@ -2122,7 +2122,7 @@ events (its end closes the stream), or a function given the writer.
 idle-timeout exemption:
 
 ```ts
-import { sseResponse } from "@kingsleyweb/bun-common/sse";
+import { sseResponse } from "@bunnery/common/sse";
 
 Bun.serve({
   routes: {
@@ -2131,7 +2131,7 @@ Bun.serve({
 });
 ```
 
-`@kingsleyweb/bun-common/sse` is the browser-safe entry for all of it. It
+`@bunnery/common/sse` is the browser-safe entry for all of it. It
 has the declaration `sse({ … })` (also exported from the root), the writer,
 `sseResponse`, the wire format (`formatSseEvent`, and
 `encodeSseEvent` to encode one event once for many streams), the
@@ -2146,9 +2146,9 @@ event per item) on top of the writer's guarantees, plus resumption, topics
 and a bus between processes.
 
 ```ts
-import type { BunRequest } from "@kingsleyweb/bun-common";
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
-import { createSseChannel } from "@kingsleyweb/bun-common/sse"; // also from the root
+import type { BunRequest } from "@bunnery/common";
+import { BunHttpAdapter } from "@bunnery/common";
+import { createSseChannel } from "@bunnery/common/sse"; // also from the root
 
 const prices = createSseChannel({
   initial: async (ctx) => [{ event: "snapshot", data: await book.snapshot() }], // or a list
@@ -2270,7 +2270,7 @@ the bus decides. No bus ships with the package; Redis pub/sub, Postgres
 `LISTEN` or NATS fit the interface in a few lines:
 
 ```ts
-import type { SseChannelTransport, SseTransportEnvelope } from "@kingsleyweb/bun-common/sse";
+import type { SseChannelTransport, SseTransportEnvelope } from "@bunnery/common/sse";
 
 const transport: SseChannelTransport = {
   publish: (envelope) => redis.publish("prices", JSON.stringify(envelope)),
@@ -2412,7 +2412,7 @@ validate(
 ```
 
 ```ts
-import { toStandardSchema, validate } from "@kingsleyweb/bun-common";
+import { toStandardSchema, validate } from "@bunnery/common";
 import { z } from "zod";
 
 export const createPost = validate(
@@ -2459,7 +2459,7 @@ import "reflect-metadata"; // first: class-transformer reads metadata through it
 import { plainToInstance } from "class-transformer";
 import { IsInt, Min, validate as classValidate } from "class-validator";
 import { targetConstructorToSchema } from "class-validator-jsonschema";
-import { useClassDtos, validate } from "@kingsleyweb/bun-common";
+import { useClassDtos, validate } from "@bunnery/common";
 
 useClassDtos(
   { plainToInstance, validate: classValidate },
@@ -2536,7 +2536,7 @@ In **bun-nest** none of this exists, deliberately: a DTO keeps its native
 runtime:
 
 ```ts
-import { validate } from "@kingsleyweb/bun-common";
+import { validate } from "@bunnery/common";
 import { z } from "zod";
 
 const User = z.object({ id: z.string(), name: z.string() });
@@ -2652,7 +2652,7 @@ stricter of the two: either one's `messages: "generic"` or
 A `content` map's value can also say how a body is read:
 
 ```ts
-import { chunks, opaque, sse, validate } from "@kingsleyweb/bun-common";
+import { chunks, opaque, sse, validate } from "@bunnery/common";
 
 validate({}, {
   responses: {
@@ -2767,7 +2767,7 @@ user's body, and the admin body for a non-admin), so a status can declare
 **variants**, several whole responses, of which a response must match one:
 
 ```ts
-import { validate, variants } from "@kingsleyweb/bun-common";
+import { validate, variants } from "@bunnery/common";
 
 const admin = validate(
   { headers: z.object({ "x-admin": z.literal("1").optional() }) },
@@ -2936,8 +2936,8 @@ Example:
 ### Contracts
 
 `validate()` is built on a transport-agnostic **contract core**, also
-published on its own as `@kingsleyweb/bun-common/contract`. The core is the
-package [`@kingsleyweb/bun-contract`](https://github.com/kingsloob1/bun-node/tree/develop/packages/contract#readme), which
+published on its own as `@bunnery/common/contract`. The core is the
+package [`@bunnery/contract`](https://github.com/kingsloob1/bun-node/tree/develop/packages/contract#readme), which
 bun-common depends on and re-exports at that entry unchanged; it has no
 dependency and imports no Bun or Node API, so a contract module can be
 shared by a server and a browser client, and a client can install the core
@@ -2948,7 +2948,7 @@ of its **key**). A **contract** maps parts to Standard Schemas, and **guards**
 check messages against it:
 
 ```ts
-import { createReceiver, createSender, defineTransport } from "@kingsleyweb/bun-common/contract";
+import { createReceiver, createSender, defineTransport } from "@bunnery/common/contract";
 import { z } from "zod";
 
 const jobs = defineTransport({
@@ -3050,7 +3050,7 @@ checker on its own, for a transport that can map its response onto a plain
 view — a Nest interceptor, the before-write hook of bun-nest's adapter:
 
 ```ts
-import { createResponseChecker } from "@kingsleyweb/bun-common";
+import { createResponseChecker } from "@bunnery/common";
 
 const checker = createResponseChecker(
   { 200: { content: { "application/json": User } }, 404: Problem },
@@ -3096,14 +3096,14 @@ per datagram, `{ id, type, payload }`, with an invalid request answered by an
 error frame.
 
 ```ts
-import type { Received, Sent } from "@kingsleyweb/bun-common/contract";
+import type { Received, Sent } from "@bunnery/common/contract";
 import {
   attachContract,
   ContractError,
   createReceiver,
   createSender,
   defineTransport,
-} from "@kingsleyweb/bun-common/contract";
+} from "@bunnery/common/contract";
 import { z } from "zod";
 
 export const udp = defineTransport({
@@ -3158,7 +3158,7 @@ A document generator or a typed client reads a whole router at once through
 `/contract` entry, because it reads the router:
 
 ```ts
-import { bodyPlacement, listRoutes } from "@kingsleyweb/bun-common";
+import { bodyPlacement, listRoutes } from "@bunnery/common";
 
 const routes = listRoutes(router); // list the root router (or the adapter)
 // [
@@ -3234,10 +3234,10 @@ layer's transport gives the result; the others still apply at runtime.
 
 Any schema a validator accepts can also be read as a JSON Schema document —
 what an OpenAPI generator, a typed client or a forms library consumes. The
-converter lives at the package root and at `@kingsleyweb/bun-common/lib/docs`:
+converter lives at the package root and at `@bunnery/common/lib/docs`:
 
 ```ts
-import { toJsonSchema } from "@kingsleyweb/bun-common";
+import { toJsonSchema } from "@bunnery/common";
 
 toJsonSchema(z.object({ a: z.string(), b: z.number().default(2) }));
 // {
@@ -3311,14 +3311,14 @@ at all, since both publish the document as `~standard.jsonSchema`.
 
 #### Generating the documents: `generateOpenApi()` and `generateAsyncApi()`
 
-`generateOpenApi(router, options)`, from `@kingsleyweb/bun-common/lib/docs`,
+`generateOpenApi(router, options)`, from `@bunnery/common/lib/docs`,
 builds an OpenAPI 3.1 document from a router's (or adapter's) routes: it
 reads `listRoutes(router)`, so every validator's schemas are documented with
 no annotation, and merges what each route declares with `.describe()`.
 Register every route before calling it.
 
 ```ts
-import { generateAsyncApi, generateOpenApi } from "@kingsleyweb/bun-common/lib/docs";
+import { generateAsyncApi, generateOpenApi } from "@bunnery/common/lib/docs";
 
 app
   .get("/users/:id", validate({ params: IdParams }, { responses: { 200: User, 404: Problem } }), getUser)
@@ -3461,15 +3461,15 @@ The body is then documented as `multipart/form-data` (unless
 types with no `multipart/form-data` are left out, with a warning.
 `requestMediaTypes` also re-homes a validator's body, so
 `.describe({ requestMediaTypes: ["application/x-www-form-urlencoded"] })`
-documents a form. A typed client (`@kingsleyweb/bun-client`) types the fields
+documents a form. A typed client (`@bunnery/client`) types the fields
 as `body` and the files as `files`.
 
 `typesHash({ openapi, asyncapi })`, also from
-`@kingsleyweb/bun-common/lib/docs`, is the change detector a client's tooling
+`@bunnery/common/lib/docs`, is the change detector a client's tooling
 compares:
 
 ```ts
-import { generateAsyncApi, generateOpenApi, typesHash } from "@kingsleyweb/bun-common/lib/docs";
+import { generateAsyncApi, generateOpenApi, typesHash } from "@bunnery/common/lib/docs";
 
 const hash = typesHash({
   openapi: generateOpenApi(app, { title: "API", version: "1" }).document,
@@ -3490,7 +3490,7 @@ A route's `.describe({ tags })` puts its operation in a section of the
 viewers' sidebars; `generateOpenApi`'s `tags` option describes each one.
 `tagGroups` adds the level above: groups of tags, emitted as the document's
 top-level `x-tagGroups` extension, the shape Redoc, Scalar and the
-self-hosted viewer (`@kingsleyweb/bun-ui/docs`) read.
+self-hosted viewer (`@bunnery/ui/docs`) read.
 
 ```ts
 app.get("/users", listUsers).describe({ tags: ["Users"] });
@@ -3529,12 +3529,12 @@ used: they get `options.tags` descriptions and are placed by `tagGroups`.
 
 #### Serving and viewing the documents: `docsRouter()`
 
-`docsRouter(options)` — from `@kingsleyweb/bun-common/lib/docs` — is a
+`docsRouter(options)` — from `@bunnery/common/lib/docs` — is a
 mountable router serving the documents as JSON and, only when asked, a viewer
 page for each:
 
 ```ts
-import { docsRouter, generateAsyncApi, generateOpenApi } from "@kingsleyweb/bun-common/lib/docs";
+import { docsRouter, generateAsyncApi, generateOpenApi } from "@bunnery/common/lib/docs";
 
 app.use(
   "/docs",
@@ -3587,7 +3587,7 @@ app.use(
   Scalar can also render the AsyncAPI document (`viewer.asyncapi: "scalar"`),
   but its AsyncAPI support is upstream work-in-progress — opt in knowingly.
 - **`"self-hosted"`** (for either document) serves
-  [`@kingsleyweb/bun-ui`](https://github.com/kingsloob1/bun-node/tree/develop/packages/ui#readme)'s
+  [`@bunnery/ui`](https://github.com/kingsloob1/bun-node/tree/develop/packages/ui#readme)'s
   own docs viewer from this origin instead of a CDN: hash-named immutable
   assets, SRI over the local bytes, and a self-only CSP. bun-ui is an
   optional peer: naming the viewer without it installed is a `ConfigError` at
@@ -3618,13 +3618,13 @@ app.use(
 
 #### Dev type sync: `devTypes()`
 
-`devTypes(app, options)` — from `@kingsleyweb/bun-common/lib/docs` — serves a
+`devTypes(app, options)` — from `@bunnery/common/lib/docs` — serves a
 running app's documents to a typed client's watcher **in development**, and
 announces each change over a WebSocket, so the client's generated types follow
 the server as you edit it:
 
 ```ts
-import { devTypes } from "@kingsleyweb/bun-common/lib/docs";
+import { devTypes } from "@bunnery/common/lib/docs";
 
 app.use(
   devTypes(app, {
@@ -3823,7 +3823,7 @@ A sibling is sent with the original file's `Content-Type`, with
 served when the original file exists. Byte ranges are handled by `Bun.serve`.
 
 ```ts
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 
 const app = new BunHttpAdapter();
 app.useStaticAssets(`${import.meta.dir}/public`, {
@@ -3889,7 +3889,7 @@ A precompressed sibling (`.br`, `.zst`, `.gz`) is served as it is and never
 dictionary-compressed.
 
 ```ts
-import { BunHttpAdapter, compression } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, compression } from "@bunnery/common";
 
 const app = new BunHttpAdapter();
 app.use(compression({ threshold: "2kb", encodings: ["zstd", "*"] }));
@@ -3936,7 +3936,7 @@ and `immutable` (RFC 8246). **Lifetimes are in seconds**, as the header is,
 not milliseconds.
 
 ```ts
-import { cacheControl, formatCacheControl } from "@kingsleyweb/bun-common";
+import { cacheControl, formatCacheControl } from "@bunnery/common";
 
 router.get("/assets/*file", cacheControl({ public: true, maxAge: 31_536_000, immutable: true }), h);
 router.get("/feed", cacheControl({ sMaxAge: 60, staleWhileRevalidate: 30, staleIfError: 600 }), h);
@@ -3992,7 +3992,7 @@ response's, into a `ParsedCacheControl`: the same keys as
 is left out. It never throws: `null`, `undefined` and `""` give `{}`.
 
 ```ts
-import { parseCacheControl } from "@kingsleyweb/bun-common";
+import { parseCacheControl } from "@bunnery/common";
 
 parseCacheControl('public, Max-Age="60", stale-while-revalidate=30');
 // { public: true, maxAge: 60, staleWhileRevalidate: 30 }
@@ -4029,7 +4029,7 @@ cover everything, or put it on a mount or a route, as express-rate-limit is
 used:
 
 ```ts
-import { BunHttpAdapter, skipThrottle, throttle } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, skipThrottle, throttle } from "@bunnery/common";
 
 const app = new BunHttpAdapter(0, {
   // First in the chain: ahead of every route, middleware and the
@@ -4067,7 +4067,7 @@ A refused request gets a `429` `application/problem+json` body
 | `requestWasSuccessful` | `res.statusCode < 400` | `(req, res) => boolean`: what the two options above call success. One that throws gives nothing back. |
 | `scope` | `"global"` ahead of the routes, `"route"` on a route | `"global"` counts a client across every route it covers; `"route"` per client and route (method and path pattern, never the raw path). |
 | `algorithm` | `"sliding-window"` | See [Algorithms and stores](#algorithms-and-stores). |
-| `store` | a `memoryThrottleStore()` of its own | Where the counts live. One limit across processes needs a shared store: `cacheThrottleStore(cache)` from `@kingsleyweb/bun-cache/throttle`. |
+| `store` | a `memoryThrottleStore()` of its own | Where the counts live. One limit across processes needs a shared store: `cacheThrottleStore(cache)` from `@bunnery/cache/throttle`. |
 | `prefix` | `"throttle"` | The namespace of its keys; two throttles sharing a store need different ones (or different limit names). |
 | `headers` | `false` | `"ietf"` (or `true`): `RateLimit-Policy` and `RateLimit` (draft-ietf-httpapi-ratelimit-headers-11) on every throttled response; `"legacy"`: `X-RateLimit-Limit`/`-Remaining`/`-Reset`, as `@nestjs/throttler` sends them; `"both"`. Off by default so a client cannot pace itself just under a limit. `Retry-After` is on every `429` regardless. |
 | `onLimited` | `sendTooManyRequests` | `(req, res, next, info)`: answers a refused request (express-rate-limit's `handler`). `info` holds each limit's result (`name`, `key`, `used`, `remaining`, `resetAfter`, `retryAfter`), the refusing ones, and the route. `next()` lets the request through. |
@@ -4175,7 +4175,7 @@ memory store and as a promise otherwise; `limited` on any of them means the
 hit is over (it was counted anyway, as a refused request is).
 
 ```ts
-import { throttle } from "@kingsleyweb/bun-common";
+import { throttle } from "@bunnery/common";
 
 const logins = throttle({ limits: { login: { limit: 5, window: "15m" } } });
 
@@ -4301,7 +4301,7 @@ import {
   handleMultipartSingleFile,
   transformUploadOptions,
   UploadError,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 
 const app = new BunHttpAdapter();
 const avatars = transformUploadOptions({
@@ -4447,7 +4447,7 @@ The adapter's type argument types `custom`, `new BunHttpAdapter<MyData>()`,
 and on a bare router it is inferred from the hook's `custom`.
 
 ```ts
-import { BunHttpAdapter } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter } from "@bunnery/common";
 
 const app = new BunHttpAdapter<{ room: string }>();
 
@@ -4643,7 +4643,7 @@ checked `send`/`publish`, replies that echo the request's id, and the error
 frames a bad message is answered with.
 
 ```ts
-import { defineChannel } from "@kingsleyweb/bun-common";
+import { defineChannel } from "@bunnery/common";
 import { z } from "zod";
 
 const chat = defineChannel({
@@ -4671,7 +4671,7 @@ app.ws(
 
 The declaration can live in a shared, browser-safe module instead, so a
 client imports the very same one: `export const chatContract =
-channelContract({ … })` from `@kingsleyweb/bun-common/contract` there, and
+channelContract({ … })` from `@bunnery/common/contract` there, and
 `defineChannel(chatContract)` on the server (the contract is used as it is;
 the channel, its types and its documents are the inline form's).
 
@@ -4742,7 +4742,7 @@ the channel, its types and its documents are the inline form's).
   titled with its direction.
 - **The pure half is browser-safe**: `channelContract(spec)`, the frame types
   (`ChannelMessage`, `ChannelErrorFrame`) and `wsTransport` live under
-  `@kingsleyweb/bun-common/contract`, so a channel module can be shared with a
+  `@bunnery/common/contract`, so a channel module can be shared with a
   browser client. The server binding (`defineChannel`) is on the root entry.
 - A `sends` entry declared with `variants()` throws a `TypeError` at the
   declaration: channels do not support response variants (a frame has one
@@ -4751,7 +4751,7 @@ the channel, its types and its documents are the inline form's).
 Example:
 [`validated-channel.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/09-websocket/validated-channel.ts).
 
-#### Live invalidation: `@kingsleyweb/bun-common/live`
+#### Live invalidation: `@bunnery/common/live`
 
 Tells a client's query cache when the data under a cache tag changed, so it
 refetches what is filed under it (bun-client's `live()` in `./query` is the
@@ -4759,7 +4759,7 @@ client). It is one `defineChannel`, `liveContract`, at `/__live`, with an SSE
 fallback at `/__live/sse`:
 
 ```ts
-import { liveInvalidation, publishTags } from "@kingsleyweb/bun-common/live";
+import { liveInvalidation, publishTags } from "@bunnery/common/live";
 
 app.use(liveInvalidation(app, { authorize, source: cache, bus })); // first, before the routes
 
@@ -4834,9 +4834,9 @@ publishTags(["user:42"]); // or by hand, from anywhere in the process
   process on it:
 
   ```ts
-  import { redisBus } from "@kingsleyweb/bun-cache";
-  import { cacheLiveBus } from "@kingsleyweb/bun-cache/live";
-  import { connectLiveBus, liveInvalidation } from "@kingsleyweb/bun-common/live";
+  import { redisBus } from "@bunnery/cache";
+  import { cacheLiveBus } from "@bunnery/cache/live";
+  import { connectLiveBus, liveInvalidation } from "@bunnery/common/live";
 
   const bus = cacheLiveBus(redisBus({ url: process.env.REDIS_URL, channel: "app:live" }));
   app.use(liveInvalidation(app, { authorize, bus }));
@@ -4859,26 +4859,26 @@ publishTags(["user:42"]); // or by hand, from anywhere in the process
   per process (`connectLiveBus` with another throws a `ConfigError`); any
   object with `publish` and `subscribe` (`LiveBus`) will do.
 - `liveContract` alone is browser-safe:
-  `@kingsleyweb/bun-common/lib/live/contract`.
+  `@bunnery/common/lib/live/contract`.
 
 Example:
 [`14-typed-client/live-invalidation.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/14-typed-client/live-invalidation.ts).
 
 #### WebRTC signalling: `signallingContract` and `signallingRelay`
 
-`@kingsleyweb/bun-common/webrtc` is a ready-made, typed signalling channel
+`@bunnery/common/webrtc` is a ready-made, typed signalling channel
 for WebRTC peers. The server needs no WebRTC: it relays the peers' offers,
 answers and ICE candidates, each to the peer it names, in the sender's room.
 The peers connect with bun-client's `connectPeer`
-(`@kingsleyweb/bun-client/webrtc`).
+(`@bunnery/client/webrtc`).
 
 ```ts
 // shared module, browser-safe: the contract alone
-import { signallingContract } from "@kingsleyweb/bun-common/lib/webrtc/signalling";
+import { signallingContract } from "@bunnery/common/lib/webrtc/signalling";
 export const signalling = signallingContract({ path: "/rtc/:room" });
 
 // server
-import { signallingRelay } from "@kingsleyweb/bun-common/webrtc";
+import { signallingRelay } from "@bunnery/common/webrtc";
 app.ws(...signallingRelay(signalling, { authorize, maxPeersPerRoom: 8 }));
 ```
 
@@ -4917,7 +4917,7 @@ app.ws(...signallingRelay(signalling, { authorize, maxPeersPerRoom: 8 }));
   `BunHttpAdapter`, bun-nest's adapter or a `BunRouter`. Its rooms live in
   the process: two relays behind a load balancer do not share peers.
 - `./webrtc` holds the relay, which is server code; a browser imports the
-  contract from `@kingsleyweb/bun-common/lib/webrtc/signalling`, which holds
+  contract from `@bunnery/common/lib/webrtc/signalling`, which holds
   nothing else.
 
 ##### Pinning a peer's name to its session: `identify`
@@ -4991,7 +4991,7 @@ those libraries. They default to `level: "trace"`, which leaves the wrapped
 library in charge of its own threshold.
 
 ```ts
-import { BunHttpAdapter, createLogger } from "@kingsleyweb/bun-common";
+import { BunHttpAdapter, createLogger } from "@bunnery/common";
 import pino from "pino";
 
 const logger = createLogger({ level: "debug", name: "api" });
@@ -5041,14 +5041,14 @@ tour
 The full export list is in
 [`lib/index.ts`](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/lib/index.ts).
 
-### Signed envelope (`@kingsleyweb/bun-common/envelope`)
+### Signed envelope (`@bunnery/common/envelope`)
 
 An HMAC-SHA256 signature over a message's exact bytes, its direction
 (request or response) and a timestamp, carried in one header
 (`t=<seconds>,v1=<hex>`) and checked in constant time within a replay window
 (300 s either way, `REMOTE_SIGNATURE_WINDOW_MS`, which a verifier may narrow
 with `windowMs`). It moved here from bun-jobs' remote protocol, which
-re-exports it unchanged from `@kingsleyweb/bun-jobs/remote` with the same
+re-exports it unchanged from `@bunnery/jobs/remote` with the same
 wire format; bun-security's signed requests use the same copy. Browser-safe,
 on WebCrypto, and also exported from the package root.
 
@@ -5057,7 +5057,7 @@ import {
   createRemoteNonceCache,
   signEnvelope,
   verifyEnvelope,
-} from "@kingsleyweb/bun-common/envelope";
+} from "@bunnery/common/envelope";
 
 const nonces = createRemoteNonceCache(); // replay protection, bounded
 const header = await signEnvelope(body, { direction: "request", secret });
@@ -5200,22 +5200,22 @@ has more.
 
 ## Related packages
 
-- [`@kingsleyweb/bun-nest`](https://github.com/kingsloob1/bun-node/blob/develop/packages/nest/README.md):
+- [`@bunnery/nest`](https://github.com/kingsloob1/bun-node/blob/develop/packages/nest/README.md):
   a NestJS HTTP adapter, WebSocket adapter and file interceptors built on this
   package.
-- [`@kingsleyweb/bun-jobs`](https://github.com/kingsloob1/bun-node/blob/develop/packages/jobs/README.md):
+- [`@bunnery/jobs`](https://github.com/kingsloob1/bun-node/blob/develop/packages/jobs/README.md):
   background jobs, queues and scheduled runners for Bun, over memory, file,
   Redis and SQL drivers.
-- [`@kingsleyweb/bun-contract`](https://github.com/kingsloob1/bun-node/blob/develop/packages/contract/README.md):
+- [`@bunnery/contract`](https://github.com/kingsloob1/bun-node/blob/develop/packages/contract/README.md):
   the contract core this package re-exports as `./contract`, on its own for a
   browser client.
-- [`@kingsleyweb/bun-client`](https://github.com/kingsloob1/bun-node/blob/develop/packages/client/README.md):
+- [`@bunnery/client`](https://github.com/kingsloob1/bun-node/blob/develop/packages/client/README.md):
   a typed client for a bun-common API: HTTP, SSE, channels, WebRTC and a
   query layer.
-- [`@kingsleyweb/bun-cache`](https://github.com/kingsloob1/bun-node/blob/develop/packages/cache/README.md):
+- [`@bunnery/cache`](https://github.com/kingsloob1/bun-node/blob/develop/packages/cache/README.md):
   a cache over many storage drivers, with a shared throttle store
   (`./throttle`) and a live-invalidation bus (`./live`) for this package.
-- [`@kingsleyweb/bun-ui`](https://github.com/kingsloob1/bun-node/blob/develop/packages/ui/README.md):
+- [`@bunnery/ui`](https://github.com/kingsloob1/bun-node/blob/develop/packages/ui/README.md):
   the browser UIs, including the `"self-hosted"` docs viewer.
 
 ## License

@@ -14,11 +14,11 @@
  * `reflect-metadata` is imported last, for the reason the other gateway suites
  * give: a top-level `await` perturbs decorator metadata across files.
  */
-import type { WebSocketClient } from "@kingsleyweb/bun-common";
-import type { JobsApi } from "@kingsleyweb/bun-jobs";
+import type { WebSocketClient } from "@bunnery/common";
+import type { JobsApi } from "@bunnery/jobs";
 import type { INestApplication } from "@nestjs/common";
 import type { WsTestClient } from "./helpers";
-import { BunJobs, createJobsApi, MemoryDriver } from "@kingsleyweb/bun-jobs";
+import { BunJobs, createJobsApi, MemoryDriver } from "@bunnery/jobs";
 import { Module } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { SubscribeMessage, WebSocketGateway } from "@nestjs/websockets";

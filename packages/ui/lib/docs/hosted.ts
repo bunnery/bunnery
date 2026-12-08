@@ -4,7 +4,7 @@
  * resolution and the shell/CSP builders, re-exported from one module so the
  * host imports one specifier. Everything here is server-side.
  */
-import type { Logger } from "@kingsleyweb/bun-common";
+import type { Logger } from "@bunnery/common";
 import type { UiAssets } from "./assets";
 import { DEFAULT_DIST_DIR, DEFAULT_ENTRY, resolveAssetSource } from "./assets";
 

@@ -1,4 +1,4 @@
-import { defineProcessor } from "@kingsleyweb/bun-jobs";
+import { defineProcessor } from "@bunnery/jobs";
 
 /**
  * The processor file `worker-target.integration.test.ts` builds a

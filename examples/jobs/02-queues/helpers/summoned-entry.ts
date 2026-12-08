@@ -21,9 +21,9 @@
  * uses it for a worker that registers and then crashes. Without it, `vanish`
  * is an ordinary job, like `quick`.
  */
-import type { DriverConfig } from "@kingsleyweb/bun-jobs";
+import type { DriverConfig } from "@bunnery/jobs";
 import process from "node:process";
-import { BunJobs, runSummoned, summonedFromArgs } from "@kingsleyweb/bun-jobs";
+import { BunJobs, runSummoned, summonedFromArgs } from "@bunnery/jobs";
 
 /** What a job carries. */
 interface Work {

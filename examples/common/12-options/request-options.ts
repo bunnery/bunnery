@@ -32,7 +32,7 @@ import type {
   BunServer,
   DefaultRequestBody,
   MemoryStorageFile,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { Buffer } from "node:buffer";
 import { brotliCompressSync, gzipSync, zstdCompressSync } from "node:zlib";
 import {
@@ -49,7 +49,7 @@ import {
   noopLogger,
   PayloadTooLargeError,
   signCookie,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import { check, checkEqual, checkRejects, summary } from "../shared/check";
 import { step, title, waitFor } from "../shared/console";
 

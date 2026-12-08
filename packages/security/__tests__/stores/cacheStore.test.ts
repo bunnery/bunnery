@@ -6,8 +6,8 @@
  * only this namespace's nudges; its options are checked.
  */
 import { describe, expect, it } from "bun:test";
-import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";
-import { faulty } from "@kingsleyweb/bun-cache/testing";
+import { createCache, memoryDriver } from "@bunnery/cache";
+import { faulty } from "@bunnery/cache/testing";
 import { cacheStore, DEFAULT_STORE_NAMESPACE } from "../../lib/stores/index";
 import { fakeClock } from "../helpers";
 import { quiet } from "./fleet";

@@ -37,16 +37,16 @@
  * Decorators on parameters need the working directory's `tsconfig.json`
  * (oven-sh/bun#28605): run this from `examples/nest`.
  */
-import type { RemoteContext, RemoteJob } from "@kingsleyweb/bun-jobs/remote";
-import { signEnvelope } from "@kingsleyweb/bun-jobs/remote";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import type { RemoteContext, RemoteJob } from "@bunnery/jobs/remote";
+import { signEnvelope } from "@bunnery/jobs/remote";
+import { BunHttpAdapter } from "@bunnery/nest";
 import {
   BunRemoteExecutorModule,
   JobData,
   JobId,
   JobSignal,
   RemoteHandler,
-} from "@kingsleyweb/bun-nest/jobs";
+} from "@bunnery/nest/jobs";
 import {
   Controller,
   Injectable,

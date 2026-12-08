@@ -17,11 +17,11 @@ import type {
   BunResponse,
   Logger,
   RouterHandler,
-} from "@kingsleyweb/bun-common";
+} from "@bunnery/common";
 import type { UiAsset, UiAssets } from "./assets";
 import type { UiUnauthorized } from "./browser/unauthorized";
 import type { ShellRenderer } from "./shell";
-import { BunRouter } from "@kingsleyweb/bun-common";
+import { BunRouter } from "@bunnery/common";
 import { ASSET_CACHE_CONTROL } from "./browser/shared";
 import { createNonce, cspHeader } from "./shell";
 import { redirectsDenial, sendUnauthorizedRedirect } from "./unauthorized";

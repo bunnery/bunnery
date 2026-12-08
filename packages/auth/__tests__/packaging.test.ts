@@ -17,7 +17,7 @@ const ROOT = resolve(import.meta.dir, "..");
 /** One conditional `exports` entry. */
 interface Conditions {
   /** In-repo source, selected by the repo's `customConditions`. */
-  "@kingsleyweb/source": string;
+  "@bunnery/source": string;
   /** The built declaration. */
   types: string;
   /** What Bun runs. */
@@ -63,11 +63,11 @@ describe("package.json exports", () => {
   it("lists the source condition first, then types, then default, in every entry", () => {
     for (const [, conditions] of conditional) {
       expect(Object.keys(conditions)).toEqual([
-        "@kingsleyweb/source",
+        "@bunnery/source",
         "types",
         "default",
       ]);
-      expect(conditions["@kingsleyweb/source"]).toBe(conditions.default);
+      expect(conditions["@bunnery/source"]).toBe(conditions.default);
     }
   });
 
@@ -123,7 +123,7 @@ describe("package.json exports", () => {
     ]) {
       for (const key of [`./${area}`, `./lib/${area}`]) {
         expect(manifest.exports[key]).toEqual({
-          "@kingsleyweb/source": `./lib/${area}/index.ts`,
+          "@bunnery/source": `./lib/${area}/index.ts`,
           types: `./dts/${area}/index.d.ts`,
           default: `./lib/${area}/index.ts`,
         });
@@ -139,9 +139,7 @@ describe("package.json exports", () => {
       if (key.includes("*") || key === "./package.json") continue;
       expect(
         spellings.has(
-          key === "."
-            ? "@kingsleyweb/bun-auth"
-            : `@kingsleyweb/bun-auth${key.slice(1)}`,
+          key === "." ? "@bunnery/auth" : `@bunnery/auth${key.slice(1)}`,
         ),
       ).toBe(true);
     }
@@ -169,7 +167,7 @@ describe("this package's dependencies", () => {
   // app's, a required peer.
   it("declares bun-common as a runtime dependency on workspace:^, and nothing else", () => {
     expect(manifest.dependencies).toEqual({
-      "@kingsleyweb/bun-common": "workspace:^",
+      "@bunnery/common": "workspace:^",
     });
   });
 
@@ -187,10 +185,10 @@ describe("this package's dependencies", () => {
 
   it("keeps bun-node's packages optional peers, and never loads bun-jobs, bun-security or bun-cache statically", async () => {
     for (const peer of [
-      "@kingsleyweb/bun-jobs",
-      "@kingsleyweb/bun-security",
-      "@kingsleyweb/bun-sql",
-      "@kingsleyweb/bun-cache",
+      "@bunnery/jobs",
+      "@bunnery/security",
+      "@bunnery/sql",
+      "@bunnery/cache",
     ]) {
       expect(manifest.peerDependencies[peer]).toBe("workspace:^");
       expect(manifest.peerDependenciesMeta[peer]?.optional).toBe(true);
@@ -217,12 +215,12 @@ describe("this package's dependencies", () => {
     // Negative control: a value import is seen, a type-only one is not.
     expect(
       loadsPeer(
-        'import { createJobsApi } from "@kingsleyweb/bun-jobs";\nexport const x = createJobsApi;',
+        'import { createJobsApi } from "@bunnery/jobs";\nexport const x = createJobsApi;',
       ),
     ).toBe(true);
     expect(
       loadsPeer(
-        'import type { JobsApiAuthorize } from "@kingsleyweb/bun-jobs";\nexport type X = JobsApiAuthorize;',
+        'import type { JobsApiAuthorize } from "@bunnery/jobs";\nexport type X = JobsApiAuthorize;',
       ),
     ).toBe(false);
   });
@@ -239,13 +237,13 @@ describe("this package's dependencies", () => {
   });
 
   it("keeps bun-client an optional peer that only ./client imports (plan §3)", async () => {
-    const peer = "@kingsleyweb/bun-client";
+    const peer = "@bunnery/client";
     expect(manifest.peerDependencies[peer]).toBe("workspace:^");
     expect(manifest.peerDependenciesMeta[peer]?.optional).toBe(true);
     const importers: string[] = [];
     for await (const file of new Bun.Glob("**/*.ts").scan(join(ROOT, "lib"))) {
       const source = await Bun.file(join(ROOT, "lib", file)).text();
-      if (/from\s+["']@kingsleyweb\/bun-client/.test(source)) {
+      if (/from\s+["']@bunnery\/client/.test(source)) {
         importers.push(file);
       }
     }
@@ -254,14 +252,14 @@ describe("this package's dependencies", () => {
 
   it("checks ./client as a browser entry, in a consumer with bun-client alone", () => {
     const client = (checkConfig.entries ?? []).filter((entry) =>
-      /^@kingsleyweb\/bun-auth\/(?:lib\/)?client$/.test(entry.spelling),
+      /^@bunnery\/auth\/(?:lib\/)?client$/.test(entry.spelling),
     );
     expect(client.map((entry) => entry.spelling).sort()).toEqual([
-      "@kingsleyweb/bun-auth/client",
-      "@kingsleyweb/bun-auth/lib/client",
+      "@bunnery/auth/client",
+      "@bunnery/auth/lib/client",
     ]);
     for (const entry of client) {
-      expect(entry.peers).toEqual(["@kingsleyweb/bun-client"]);
+      expect(entry.peers).toEqual(["@bunnery/client"]);
       // `browser` is consumer-check.ts's field, beyond the build's CheckConfig.
       expect((entry as { browser?: boolean }).browser).toBe(true);
     }
@@ -270,16 +268,16 @@ describe("this package's dependencies", () => {
   it("checks the root, ./serve, ./password, ./authorize/ui and ./security in a consumer with no optional peer", () => {
     for (const entry of checkConfig.entries ?? []) {
       if (
-        entry.spelling === "@kingsleyweb/bun-auth" ||
-        entry.spelling.startsWith("@kingsleyweb/bun-auth/serve") ||
-        entry.spelling.startsWith("@kingsleyweb/bun-auth/lib/serve") ||
-        entry.spelling.startsWith("@kingsleyweb/bun-auth/password") ||
-        entry.spelling.startsWith("@kingsleyweb/bun-auth/lib/password") ||
-        entry.spelling.startsWith("@kingsleyweb/bun-auth/authorize/ui") ||
-        entry.spelling.startsWith("@kingsleyweb/bun-auth/lib/authorize/ui") ||
-        entry.spelling.startsWith("@kingsleyweb/bun-auth/security") ||
-        entry.spelling.startsWith("@kingsleyweb/bun-auth/lib/security") ||
-        entry.spelling === "@kingsleyweb/bun-auth/lib"
+        entry.spelling === "@bunnery/auth" ||
+        entry.spelling.startsWith("@bunnery/auth/serve") ||
+        entry.spelling.startsWith("@bunnery/auth/lib/serve") ||
+        entry.spelling.startsWith("@bunnery/auth/password") ||
+        entry.spelling.startsWith("@bunnery/auth/lib/password") ||
+        entry.spelling.startsWith("@bunnery/auth/authorize/ui") ||
+        entry.spelling.startsWith("@bunnery/auth/lib/authorize/ui") ||
+        entry.spelling.startsWith("@bunnery/auth/security") ||
+        entry.spelling.startsWith("@bunnery/auth/lib/security") ||
+        entry.spelling === "@bunnery/auth/lib"
       ) {
         expect(entry.peers ?? []).toEqual([]);
       }
@@ -289,19 +287,14 @@ describe("this package's dependencies", () => {
   it("scopes ./authorize's optional peers to the entries that need their types", () => {
     const peersOf = (spelling: string) =>
       checkConfig.entries?.find((entry) => entry.spelling === spelling)?.peers;
-    for (const prefix of [
-      "@kingsleyweb/bun-auth",
-      "@kingsleyweb/bun-auth/lib",
-    ]) {
+    for (const prefix of ["@bunnery/auth", "@bunnery/auth/lib"]) {
       expect(peersOf(`${prefix}/authorize`)).toEqual([
-        "@kingsleyweb/bun-jobs",
-        "@kingsleyweb/bun-security",
+        "@bunnery/jobs",
+        "@bunnery/security",
       ]);
-      expect(peersOf(`${prefix}/authorize/jobs`)).toEqual([
-        "@kingsleyweb/bun-jobs",
-      ]);
+      expect(peersOf(`${prefix}/authorize/jobs`)).toEqual(["@bunnery/jobs"]);
       expect(peersOf(`${prefix}/authorize/security`)).toEqual([
-        "@kingsleyweb/bun-security",
+        "@bunnery/security",
       ]);
     }
   });

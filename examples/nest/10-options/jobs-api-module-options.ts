@@ -1,5 +1,5 @@
 /**
- * Option tour: `BunJobsApiModule` from `@kingsleyweb/bun-nest/jobs` — every
+ * Option tour: `BunJobsApiModule` from `@bunnery/nest/jobs` — every
  * option the module adds, and the rules that decide whether its live-events
  * socket can share a server with a `@WebSocketGateway`.
  *
@@ -27,25 +27,22 @@
  * top-level await between decorator evaluations perturbs the metadata NestJS
  * reads, which is why the package's gateway tests build theirs in factories.
  */
-import type { WebSocketClient } from "@kingsleyweb/bun-common";
-import type {
-  BunJobsApiModuleOptions,
-  JobsApi,
-} from "@kingsleyweb/bun-nest/jobs";
+import type { WebSocketClient } from "@bunnery/common";
+import type { BunJobsApiModuleOptions, JobsApi } from "@bunnery/nest/jobs";
 import type { INestApplication } from "@nestjs/common";
 import {
   BunJobs,
   createJobsApi,
   JOBS_API_WS_SUBPROTOCOL,
   MemoryDriver,
-} from "@kingsleyweb/bun-jobs";
-import { BunHttpAdapter, BunWebSocketAdapter } from "@kingsleyweb/bun-nest";
+} from "@bunnery/jobs";
+import { BunHttpAdapter, BunWebSocketAdapter } from "@bunnery/nest";
 import {
   BUN_JOBS_API,
   BUN_JOBS_API_OPTIONS,
   BunJobsApiModule,
   InjectJobsApi,
-} from "@kingsleyweb/bun-nest/jobs";
+} from "@bunnery/nest/jobs";
 import { Controller, Injectable, Module, Post } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { SubscribeMessage, WebSocketGateway } from "@nestjs/websockets";

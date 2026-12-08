@@ -39,12 +39,12 @@
  * - Requests go through `adapter.fetch()`, the pipeline `Bun.serve` runs,
  *   with no socket; one `403` is also served, to show the same over a socket.
  */
-import type { BunRequest, BunResponse } from "@kingsleyweb/bun-nest";
+import type { BunRequest, BunResponse } from "@bunnery/nest";
 import type { INestApplication } from "@nestjs/common";
 import { Buffer } from "node:buffer";
 import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
-import { BunHttpAdapter } from "@kingsleyweb/bun-nest";
+import { BunHttpAdapter } from "@bunnery/nest";
 import {
   Body,
   Controller,
