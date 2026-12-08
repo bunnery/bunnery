@@ -97,7 +97,7 @@ export function sessionMiddleware(auth: AuthInstance): RouterHandler {
 
 /**
  * Why a request's session does not pass {@link requireSession}'s checks: the
- * status, code, title and detail its refusal carries. Shared with bun-nest's
+ * status, code, title and detail its refusal carries. Shared with @bunnery/nest's
  * `AuthGuard`, which raises the same refusals as Nest exceptions.
  */
 export interface SessionRefusal {
@@ -163,7 +163,7 @@ export function sessionRefusal(
   return undefined;
 }
 
-/** Sends a problem+json refusal in bun-common's error style. */
+/** Sends a problem+json refusal in @bunnery/common's error style. */
 function refuse(res: BunResponse, refusal: SessionRefusal): void {
   const { status, code, title, detail } = refusal;
   if (res.headersSent) return;
@@ -196,7 +196,7 @@ function rolesOf(user: object): string[] {
   return [];
 }
 
-/** Checks {@link RequireSessionOptions}, throwing bun-common's `ConfigError`. */
+/** Checks {@link RequireSessionOptions}, throwing @bunnery/common's `ConfigError`. */
 function checkRequireOptions(options: RequireSessionOptions | undefined): void {
   if (options === undefined) return;
   const { roles, organization } = options;
@@ -240,7 +240,7 @@ function checkRequireOptions(options: RequireSessionOptions | undefined): void {
  * });
  * ```
  *
- * @throws ConfigError (bun-common's) at creation, for an invalid option.
+ * @throws ConfigError (@bunnery/common's) at creation, for an invalid option.
  */
 export function requireSession(
   auth: AuthInstance,

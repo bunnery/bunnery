@@ -1,10 +1,10 @@
 ---
 title: Choose where a Bun cache lives
 navTitle: Storage
-description: Keep a bun-cache cache in memory, a file, SQLite, Postgres, MySQL or Redis, share it between servers, and change it with one line.
+description: Keep a @bunnery/cache cache in memory, a file, SQLite, Postgres, MySQL or Redis, share it between servers, and change it with one line.
 ---
 
-A cache has to keep its values somewhere. In bun-cache that place is the **driver**. Every cache takes a `driver` option, and programs that use the same store share the same cached values. The rest of your code stays the same whichever you pick.
+A cache has to keep its values somewhere. In @bunnery/cache that place is the **driver**. Every cache takes a `driver` option, and programs that use the same store share the same cached values. The rest of your code stays the same whichever you pick.
 
 Think of where you keep notes. A note in your pocket is at hand, but nobody else can read it, and it is lost with the coat. A notice board in the office is shared by everyone in the building. A shared online document reaches every office.
 
@@ -25,7 +25,7 @@ Start with what you already run. If your app runs on one server, SQLite needs no
 
 ## Try it with SQLite
 
-SQLite is a database in a single file, built into Bun. In a folder with bun-cache installed:
+SQLite is a database in a single file, built into Bun. In a folder with @bunnery/cache installed:
 
 ```sh title="Terminal"
 bun add @bunnery/cache
@@ -96,7 +96,7 @@ export const choices = {
 
 ## When the store is down
 
-A cache is a shortcut, not the source of your data. If the store stops answering, bun-cache treats each read as a miss and each write as skipped, and your code carries on by doing the slow work itself. After five failures in a row it stops asking the store for 30 seconds.
+A cache is a shortcut, not the source of your data. If the store stops answering, @bunnery/cache treats each read as a miss and each write as skipped, and your code carries on by doing the slow work itself. After five failures in a row it stops asking the store for 30 seconds.
 
 Two settings help here:
 

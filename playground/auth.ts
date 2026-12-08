@@ -1,5 +1,5 @@
 /**
- * The playground's sign-in and authorization, on better-auth through bun-auth
+ * The playground's sign-in and authorization, on better-auth through @bunnery/auth
  * (plan PR-A9). The playground is closed by default: the jobs API, the jobs
  * UI and the docs viewers answer only a signed-in operator, decided by role
  * through `./authorize`.
@@ -11,7 +11,7 @@
  *   (`bunPassword()`).
  * - Two operators are seeded and printed in the start-up banner: `admin`
  *   (every action, opt-ins included) and `viewer` (read-only: every action
- *   bun-jobs counts neither a mutation nor an opt-in, so the jobs UI shows
+ *   @bunnery/jobs counts neither a mutation nor an opt-in, so the jobs UI shows
  *   its screens and no button that writes).
  * - Both sign in with a password and a TOTP code: better-auth's `twoFactor`
  *   plugin, enabled for each at the seed. Their `otpauth://` URIs are in the
@@ -19,7 +19,7 @@
  * - They are the security demo's operators too (`security.ts`): `authOperator`
  *   is its `authenticate`, and `sessionStepUp` its step-up, so a guarded
  *   change needs a session signed in with a password and a code within
- *   {@link STEP_UP_MAX_AGE}. bun-auth's `sessionFactors()` records on each
+ *   {@link STEP_UP_MAX_AGE}. @bunnery/auth's `sessionFactors()` records on each
  *   session the factors that made it, which `sessionStepUp`'s `factors`
  *   checks.
  * - Internal operators, never printed, with random passwords made in this
@@ -89,7 +89,7 @@ export const STEP_UP_MAX_AGE: Duration = "5m";
 export const TOTP_ISSUER = "bun-node playground";
 
 /**
- * The viewer's actions: bun-jobs' own read-only set, every action that is
+ * The viewer's actions: @bunnery/jobs' own read-only set, every action that is
  * neither a mutation (`JOBS_API_MUTATIONS`, what `readOnly` removes) nor
  * opt-in (`JOBS_API_OPT_IN_ACTIONS`, which leaves out `providers.read`, the
  * one opt-in read: it discloses infrastructure).
@@ -131,7 +131,7 @@ export function createPlaygroundAuth(options: PlaygroundAuthOptions) {
     // (`password`, then `totp`), for the security demo's step-up.
     plugins: [admin(), twoFactor({ issuer: TOTP_ISSUER }), sessionFactors()],
     logger: { level: "error" },
-    // bun-auth's recommendations (its README, "The recommended configuration").
+    // @bunnery/auth's recommendations (its README, "The recommended configuration").
     onAPIError: { throw: true },
     advanced: { ipAddress: { ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER] } },
   });

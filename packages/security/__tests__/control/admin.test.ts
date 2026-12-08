@@ -76,7 +76,7 @@ describe("secureAdmin", () => {
   it("serves the API under the UI's path (both packages' defaults), each side answering its own", async () => {
     const { api } = testApi();
     expect(api.basePath).toBe("/security/api");
-    // kingsloob1/bun-node#1026: this layout was refused.
+    // bunnery/bunnery#1026: this layout was refused.
     // A stand-in UI that answers every path it is given, the API's too: the
     // API, mounted first, must still answer its own.
     const ui = new BunRouter();

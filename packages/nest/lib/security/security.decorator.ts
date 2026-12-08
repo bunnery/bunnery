@@ -17,7 +17,7 @@ import {
 /**
  * Names a route's profile (`login`, `webhook`) and carries its per-route
  * options, on a handler or a controller (the handler's wins), as
- * bun-security's `securityProfile()` marker does for bun-common routes:
+ * @bunnery/security's `securityProfile()` marker does for @bunnery/common routes:
  * `requestSecurity(req).profile` reads it, the route profiles key their
  * counters on it, and `crossSite: true` lets the CSRF check pass cross-site
  * requests (a webhook, an OAuth callback). Throws a `TypeError` for a name

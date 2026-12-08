@@ -1,7 +1,7 @@
 ---
 title: Add sign-up and sign-in to a Bun server
 navTitle: Quick start
-description: Let people make an account and sign in to your Bun server with better-auth and bun-auth. One folder, three files, and a database file that SQLite makes for you.
+description: Let people make an account and sign in to your Bun server with better-auth and @bunnery/auth. One folder, three files, and a database file SQLite makes for you.
 ---
 
 In this guide you build a Bun server where people can make an account, sign in, and see a page that only a signed-in person can open. The accounts are kept in SQLite, a database that lives in one file, so you do not need a database server.
@@ -13,9 +13,9 @@ It takes about five minutes. You need [Bun](https://bun.com/docs/installation) 1
 Run these commands in a terminal. They create a folder, set up a Bun project in it, and install four packages:
 
 - **better-auth** does the sign-in: it checks passwords, makes sessions and keeps the accounts.
-- **bun-auth** fits better-auth to your server.
-- **bun-common** is the server: it sends each request to the code for its address.
-- **bun-sql** lets better-auth keep its accounts in SQLite.
+- **@bunnery/auth** fits better-auth to your server.
+- **@bunnery/common** is the server: it sends each request to the code for its address.
+- **@bunnery/sql** lets better-auth keep its accounts in SQLite.
 
 ```sh title="Terminal"
 mkdir my-app
@@ -55,7 +55,7 @@ export const auth = betterAuth({
 - **`database`** says where the accounts go. `bunSqlAdapter` writes them to the file `auth.sqlite`, and `syncSchema: true` creates the tables better-auth needs the first time it runs.
 - **`emailAndPassword`** turns on accounts with an email address and a password.
 
-The last two settings are the ones bun-auth recommends. `onAPIError` sends better-auth's own errors to your server's error handling instead of hiding them. `ipAddressHeaders` makes better-auth read each visitor's address from bun-auth, which a visitor cannot fake. Without them, bun-auth prints a warning when the server starts.
+The last two settings are the ones @bunnery/auth recommends. `onAPIError` sends better-auth's own errors to your server's error handling instead of hiding them. `ipAddressHeaders` makes better-auth read each visitor's address from @bunnery/auth, which a visitor cannot fake. Without them, @bunnery/auth prints a warning when the server starts.
 
 ## 3. Write the server
 
@@ -162,7 +162,7 @@ Ada now has an account, kept in `auth.sqlite`. With her session, `/me` knows who
 
 1. **Set a secret.** better-auth signs its cookies with a secret. Make one with `openssl rand -base64 32`, and give it to your server as the environment variable `BETTER_AUTH_SECRET`. Without it, better-auth refuses to sign anyone in when `NODE_ENV` is `production`.
 2. **Use your real address** in `baseURL`, starting with `https://`. better-auth then marks its cookies as secure, so browsers send them over encrypted connections only.
-3. **Say which proxy you are behind.** Most hosts put a proxy (a server that passes requests on) in front of your app. Give `BunHttpAdapter` the `trustProxy` option, so bun-auth passes on each visitor's own address, not the proxy's.
+3. **Say which proxy you are behind.** Most hosts put a proxy (a server that passes requests on) in front of your app. Give `BunHttpAdapter` the `trustProxy` option, so @bunnery/auth passes on each visitor's own address, not the proxy's.
 4. **Choose your database.** SQLite in a file suits one server. [Use better-auth with SQLite, Postgres or MySQL](/auth/database/) shows Postgres and MySQL.
 
 ## If it does not work

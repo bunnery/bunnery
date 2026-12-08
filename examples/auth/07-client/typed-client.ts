@@ -11,7 +11,7 @@
  *   `bun-client generate --module` the document better-auth's `open-api`
  *   plugin builds for this instance (`modules/auth.ts`), so the routes,
  *   bodies and answers are this app's plugin set, the admin plugin's
- *   included. bun-auth ships no map of its own.
+ *   included. @bunnery/auth ships no map of its own.
  * - `manifest` carries each route's declared statuses and its operation
  *   names (`client.op.signOut`). A wrong password is answered as
  *   `{ ok: false, status: 401 }`, never thrown.
@@ -110,7 +110,7 @@ try {
 
   // Negative control: the operation names come from the manifest. A client
   // built without it has none (and checks no route's statuses, so a 401 is
-  // answered as { ok: false } either way: kingsloob1/bun-node#915).
+  // answered as { ok: false } either way: bunnery/bunnery#915).
   const bare = createAuthClient<Routes>({
     baseUrl,
     headers: browserHeaders,

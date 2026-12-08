@@ -1,7 +1,7 @@
 /**
- * bun-client's `"bun-nest"` codec (typed-client `websocket.md` §11, §12,
+ * @bunnery/client's `"bun-nest"` codec (typed-client `websocket.md` §11, §12,
  * PR-W3) against a real gateway (`./fixtures/nest-channel/app.ts`) on
- * bun-nest's adapters, port 0, the client and the server in one process.
+ * @bunnery/nest's adapters, port 0, the client and the server in one process.
  *
  * - **Generated**: the map `bun-client generate` writes from the gateway's
  *   `gatewayAsyncApi()` document (`chat.gen.ts`, golden) types `request()`

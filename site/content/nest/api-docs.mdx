@@ -4,7 +4,7 @@ navTitle: API docs
 description: Serve @nestjs/swagger's OpenAPI document and Swagger UI from a NestJS app on Bun. The same code as on Express, and what the document leaves out.
 ---
 
-People who call your API need to know its addresses, what to send and what comes back. An **OpenAPI document** is the standard JSON description of an API's routes, inputs and answers, and Swagger UI is a web page that shows one and lets you try each route. NestJS makes both with `@nestjs/swagger`. On bun-nest it works unchanged: the same code gives the same document as on Express. In this page you serve both and read the document back.
+People who call your API need to know its addresses, what to send and what comes back. An **OpenAPI document** is the standard JSON description of an API's routes, inputs and answers, and Swagger UI is a web page that shows one and lets you try each route. NestJS makes both with `@nestjs/swagger`. On @bunnery/nest it works unchanged: the same code gives the same document as on Express. In this page you serve both and read the document back.
 
 Think of a restaurant menu. The kitchen can cook without one, but nobody can order well without it, and it must match what the kitchen makes.
 
@@ -168,7 +168,7 @@ With `app.setGlobalPrefix("v1")`, the document's paths start with `/v1`, but the
 
 ## Without decorators
 
-`@nestjs/swagger` needs an `@ApiProperty()` on every field. bun-common can also write the document from your `@Validate()` schemas, so the checks and the document come from one place. [Generate OpenAPI docs for a Bun API](/common/api-docs/) shows how, and `generateOpenApi(adapter.instance)` runs it on a NestJS app's routes.
+`@nestjs/swagger` needs an `@ApiProperty()` on every field. @bunnery/common can also write the document from your `@Validate()` schemas, so the checks and the document come from one place. [Generate OpenAPI docs for a Bun API](/common/api-docs/) shows how, and `generateOpenApi(adapter.instance)` runs it on a NestJS app's routes.
 
 ## Next
 

@@ -67,7 +67,7 @@ export interface PolicySourceStatus {
   readonly unavailable: boolean;
 }
 
-/** The default poll interval of a polled feed, in milliseconds (bun-cache's SQL bus). */
+/** The default poll interval of a polled feed, in milliseconds (@bunnery/cache's SQL bus). */
 export const DEFAULT_POLICY_POLL_MS = 250;
 
 /** The default reconcile interval, in milliseconds. */
@@ -364,7 +364,7 @@ export class PolicyFollower {
         this.#refused = Object.freeze({ version: versionId, message, at });
         this.#hooks.warn(
           "policy.refused",
-          `bun-security: version ${versionId} of policy "${this.#id}" in the store "${store.name}" was refused, and the policy in force (${this.#version ?? "none"}) is kept: ${message}`,
+          `@bunnery/security: version ${versionId} of policy "${this.#id}" in the store "${store.name}" was refused, and the policy in force (${this.#version ?? "none"}) is kept: ${message}`,
           at,
         );
         return;
@@ -383,7 +383,7 @@ export class PolicyFollower {
           });
         } catch (error) {
           this.#hooks.logger.error(
-            `bun-security: the last known good policy could not be written to ${this.#source.lastKnownGood}`,
+            `@bunnery/security: the last known good policy could not be written to ${this.#source.lastKnownGood}`,
             { error },
           );
         }
@@ -398,14 +398,14 @@ export class PolicyFollower {
     const now = this.#hooks.now();
     this.#failingSince ??= now;
     this.#hooks.logger.warn(
-      `bun-security: the policy store "${this.#source.store.name}" failed; the policy in force is kept`,
+      `@bunnery/security: the policy store "${this.#source.store.name}" failed; the policy in force is kept`,
       { error },
     );
     if (!this.#warnedUnavailable) {
       this.#warnedUnavailable = true;
       this.#hooks.warn(
         "policy.unavailable",
-        `bun-security: the policy store "${this.#source.store.name}" is failing; the policy in force (${this.#version ?? "none"}) is kept until it answers`,
+        `@bunnery/security: the policy store "${this.#source.store.name}" is failing; the policy in force (${this.#version ?? "none"}) is kept until it answers`,
         this.#failingSince,
       );
     }

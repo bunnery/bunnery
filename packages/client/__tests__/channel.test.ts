@@ -1,6 +1,6 @@
 /**
  * `channel()` (typed-client plan, `websocket.md` §4–§8, §12, PR-W2) against
- * real bun-common channels: `defineChannel(contract)` served by a
+ * real @bunnery/common channels: `defineChannel(contract)` served by a
  * `BunHttpAdapter` on port 0, the client and the server in one process.
  *
  * Covered: send and receive, both checked (control: production checks
@@ -391,7 +391,7 @@ describe("channel(): requests", () => {
       rid: "1",
       data: { text: "hi" },
     });
-    // bun-common's error frame echoes the id as `id` whatever the idField
+    // @bunnery/common's error frame echoes the id as `id` whatever the idField
     // (`channelErrorFrame`): the request still matches it.
     const unchecked = createClient({
       baseUrl: `http://127.0.0.1:${bound.port}`,

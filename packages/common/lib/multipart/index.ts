@@ -251,7 +251,7 @@ export function transformUploadOptions(
  * @throws {TypeError} for a `storageType` other than `"disk"`, `"memory"` or
  *   `"custom"` (reachable from plain JS); for `"custom"` without a
  *   `storage`; for a `storage` without a `storageType` (a multer storage
- *   engine, which bun-common cannot run and would otherwise ignore); and for a
+ *   engine, which @bunnery/common cannot run and would otherwise ignore); and for a
  *   field-name limit that is not a non-negative integer or `Infinity`.
  */
 export function transformUploadOptions(

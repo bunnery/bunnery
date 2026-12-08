@@ -1,7 +1,7 @@
 ---
 title: Catch scanners with a honeypot in Bun
 navTitle: Catch scanners with a honeypot
-description: Ban a scanner the moment it asks for a page your Bun app never had, such as /wp-login.php, with a bun-security honeypot. No honest visitor ever asks.
+description: Ban a scanner the moment it asks for a page your Bun app never had, such as /wp-login.php, with a @bunnery/security honeypot. No honest visitor ever asks.
 ---
 
 A scanner is a program that knocks on thousands of servers, asking for pages with known weak spots, such as `/wp-login.php`. A **honeypot** is a page your app never had, so only a scanner asks for it. In this recipe a visitor who asks for one is banned from its next request.
@@ -95,11 +95,11 @@ The honeypot itself answered `404 Not Found`, as any missing page does, so the s
 
 ## What the code does
 
-- **`honeypots`** lists the paths. `honeypots: true` uses bun-security's own list: `/wp-login.php`, `/.env` and `/admin.php`.
-- **A hit adds 10 to the address's offence score.** At 10, bun-security bans the address for an hour, and repeat offenders for longer. [Ban and offence score options](/security/reference/bans/) has the steps.
-- **Your app answers the honeypot itself**, here with its own `404`. To have bun-security answer `404` instead, write `honeypots: { paths, answer: "not-found" }`.
+- **`honeypots`** lists the paths. `honeypots: true` uses @bunnery/security's own list: `/wp-login.php`, `/.env` and `/admin.php`.
+- **A hit adds 10 to the address's offence score.** At 10, @bunnery/security bans the address for an hour, and repeat offenders for longer. [Ban and offence score options](/security/reference/bans/) has the steps.
+- **Your app answers the honeypot itself**, here with its own `404`. To have @bunnery/security answer `404` instead, write `honeypots: { paths, answer: "not-found" }`.
 
-Pick paths that no link on your site leads to, not even an old one. A real person who follows a link there is banned too. Search engine crawlers that bun-security has checked are never banned by a honeypot.
+Pick paths that no link on your site leads to, not even an old one. A real person who follows a link there is banned too. Search engine crawlers that @bunnery/security has checked are never banned by a honeypot.
 
 ## Next
 

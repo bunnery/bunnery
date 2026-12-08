@@ -1,7 +1,7 @@
 ---
 title: Cache database queries with Redis in Bun
 navTitle: Cache database queries with Redis
-description: Keep the results of slow database queries in Redis with bun-cache, share them between every copy of your Bun app, and clear them when the data changes.
+description: Keep the results of slow database queries in Redis with @bunnery/cache, share them between every copy of your Bun app, and clear them when the data changes.
 ---
 
 A query that runs on every page view can slow your whole app down. Keep its result in Redis, a fast store that every copy of your app can reach, and run the query again only when the data changes or the result expires.
@@ -10,7 +10,7 @@ A query that runs on every page view can slow your whole app down. Keep its resu
 
 ## Steps
 
-Make a project and install bun-cache:
+Make a project and install @bunnery/cache:
 
 ```sh title="Terminal"
 mkdir my-app
@@ -119,7 +119,7 @@ Under 2000: Milk 900, Bread 1200, Rice 1500
 ## Go live
 
 - **Set `REDIS_URL` where your host keeps settings.** A managed Redis address usually starts with `rediss://` (with two s), which means the connection is encrypted.
-- **Add `timeout: 500`** to `createCache`, so a Redis that stops answering waits at most half a second for each step of a query (a read, then a write on a miss), instead of the default 2 seconds: [bun-cache errors and common mistakes](/cache/mistakes/) explains why.
+- **Add `timeout: 500`** to `createCache`, so a Redis that stops answering waits at most half a second for each step of a query (a read, then a write on a miss), instead of the default 2 seconds: [@bunnery/cache errors and common mistakes](/cache/mistakes/) explains why.
 
 ## Next
 

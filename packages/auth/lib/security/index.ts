@@ -1,6 +1,6 @@
 /**
- * `@bunnery/auth/security`: better-auth beside bun-security and
- * bun-cache (the README's "bun-security and bun-cache" section).
+ * `@bunnery/auth/security`: better-auth beside @bunnery/security and
+ * @bunnery/cache (the README's "@bunnery/security and @bunnery/cache" section).
  *
  * - `authOperator(auth)`: `createSecurityApi`'s `authenticate`, the session's
  *   user as the operator.
@@ -12,17 +12,17 @@
  *   signed-in user in again (a password, then a TOTP code) without signing
  *   the tab that asked out.
  * - `authSignInProfiles(auth)`: better-auth's sign-in routes marked with
- *   bun-security's profiles, and the attempted username for `identify`.
+ *   @bunnery/security's profiles, and the attempted username for `identify`.
  * - `authSessions(auth)`: its `sessions`, the idle timeout's hooks: the
  *   session ended (and its cookies cleared) when the operator is signed out,
  *   and a locked screen unlocked with the account's password or code.
  * - `authRateLimitStorage(cache)`: better-auth's own limiter counted on
- *   bun-cache, for an app without bun-security.
+ *   @bunnery/cache, for an app without @bunnery/security.
  *
- * Bun only. Nothing here imports bun-security or bun-cache at load: each is
+ * Bun only. Nothing here imports @bunnery/security or @bunnery/cache at load: each is
  * required when the function that needs it is called
- * (`authSignInProfiles` bun-security, `authRateLimitStorage` bun-cache), and
- * the types are bun-auth's own, shaped as theirs.
+ * (`authSignInProfiles` @bunnery/security, `authRateLimitStorage` @bunnery/cache), and
+ * the types are @bunnery/auth's own, shaped as theirs.
  */
 export { authOperator } from "./operator";
 export type { AuthOperator, AuthOperatorOptions } from "./operator";

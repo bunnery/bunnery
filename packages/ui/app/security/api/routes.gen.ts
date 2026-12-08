@@ -4,7 +4,7 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: 2bc64eeaae9c6744
+ * typesHash: 1f632fce2d2a1ffd
  *
  * Warnings:
  * - GET /agent/artefacts/:sha256: no response is declared; typed `{ 200: unknown }`
@@ -23,7 +23,7 @@ import type { RouteManifest } from "@bunnery/client";
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@bunnery/client/persist`).
  */
-export const typesHash = "2bc64eeaae9c6744";
+export const typesHash = "1f632fce2d2a1ffd";
 
 export interface Schema1 {
   id: string;
@@ -81,7 +81,7 @@ export interface Schema2 {
   name?: string;
 }
 
-/** A bun-security policy (see the bun-security README's The policy section): a scope's own is partial, layered over the scopes above it; nothing is required. The shape only: securityPolicySchema checks the rest. */
+/** A @bunnery/security policy (see the @bunnery/security README's The policy section): a scope's own is partial, layered over the scopes above it; nothing is required. The shape only: securityPolicySchema checks the rest. */
 export interface SecurityPolicy {
   /** the policy format version; default 1 */
   version?: 1;
@@ -93,13 +93,13 @@ export interface SecurityPolicy {
   public?: boolean;
   /** the whole policy's mode; default enforce */
   mode?: "enforce" | "dryRun" | "off";
-  /** how subjects are keyed (see the bun-security README's Who the client is section) */
+  /** how subjects are keyed (see the @bunnery/security README's Who the client is section) */
   keys?: {
     /** an IPv6 client is keyed by this prefix; default 64 */
     ipv6Prefix?: number;
     [key: string]: unknown;
   };
-  /** the internal never-block list (see the bun-security README's Lists section): true (default), false, or narrowed to some of its ranges */
+  /** the internal never-block list (see the @bunnery/security README's Lists section): true (default), false, or narrowed to some of its ranges */
   internal?:
     | boolean
     | {
@@ -107,7 +107,7 @@ export interface SecurityPolicy {
         ranges?: string[];
         [key: string]: unknown;
       };
-  /** allow and deny entries (see the bun-security README's Lists section), keyed by `id` or their subject */
+  /** allow and deny entries (see the @bunnery/security README's Lists section), keyed by `id` or their subject */
   lists?: {
     /** a stable id, unique in the policy; default its subject */
     id?: string;
@@ -147,7 +147,7 @@ export interface SecurityPolicy {
     code?: string;
     [key: string]: unknown;
   }[];
-  /** sibling services allowed to call under their own identity (see the bun-security README's Who the client is section) */
+  /** sibling services allowed to call under their own identity (see the @bunnery/security README's Who the client is section) */
   serviceIdentity?: {
     /** the header carrying a token; default "x-service-token" */
     header?: string;
@@ -167,7 +167,7 @@ export interface SecurityPolicy {
     }[];
     [key: string]: unknown;
   };
-  /** the trust-misconfiguration check (see the bun-security README's Who the client is section); false for none */
+  /** the trust-misconfiguration check (see the @bunnery/security README's Who the client is section); false for none */
   trustCheck?:
     | {
         /** the share of a minute's requests that marks it suspicious; default 0.5 */
@@ -188,7 +188,7 @@ export interface SecurityPolicy {
         [key: string]: unknown;
       }
     | false;
-  /** connection and in-flight limits (see the bun-security README's Connection limits and outcomes section); false for none */
+  /** connection and in-flight limits (see the @bunnery/security README's Connection limits and outcomes section); false for none */
   concurrency?:
     | {
         /** in-flight requests per client address; default 64 */
@@ -211,7 +211,7 @@ export interface SecurityPolicy {
         [key: string]: unknown;
       }
     | false;
-  /** rate limits (see the bun-security README's Rate limits section), keyed by `id` */
+  /** rate limits (see the @bunnery/security README's Rate limits section), keyed by `id` */
   limits?: {
     /** a stable id, unique in its list: letters, digits, _, . and -, starting with a letter or digit, at most 64 */
     id?: string;
@@ -282,7 +282,7 @@ export interface SecurityPolicy {
     apiKeyPlan?: string;
     [key: string]: unknown;
   }[];
-  /** counted rules (see the bun-security README's Counted rules section), keyed by `id` */
+  /** counted rules (see the @bunnery/security README's Counted rules section), keyed by `id` */
   countedRules?: {
     /** a stable id, unique in its list: letters, digits, _, . and -, starting with a letter or digit, at most 64 */
     id?: string;
@@ -363,7 +363,7 @@ export interface SecurityPolicy {
     profile?: string;
     [key: string]: unknown;
   }[];
-  /** bans (see the bun-security README's Bans section) */
+  /** bans (see the @bunnery/security README's Bans section) */
   bans?: {
     /** the problem code of a ban's refusal; default "banned" */
     code?: string;
@@ -375,7 +375,7 @@ export interface SecurityPolicy {
     mode?: "enforce" | "dryRun" | "off";
     [key: string]: unknown;
   };
-  /** the offence ladder (see the bun-security README's Bans section, The offence score and the ladder); false for none */
+  /** the offence ladder (see the @bunnery/security README's Bans section, The offence score and the ladder); false for none */
   ladder?:
     | {
         /** how fast a score decays */
@@ -450,7 +450,7 @@ export interface SecurityPolicy {
         [key: string]: unknown;
       }
     | false;
-  /** request shape (see the bun-security README's Request shape section); false for none */
+  /** request shape (see the @bunnery/security README's Request shape section); false for none */
   shape?:
     | {
         /** paths compare case-sensitively; default false */
@@ -492,7 +492,7 @@ export interface SecurityPolicy {
         [key: string]: unknown;
       }
     | false;
-  /** deception (see the bun-security README's Deception section) */
+  /** deception (see the @bunnery/security README's Deception section) */
   deception?: {
     /** honeypot routes: true for the defaults, false, or settings */
     honeypots?:
@@ -522,13 +522,13 @@ export interface SecurityPolicy {
     }[];
     [key: string]: unknown;
   };
-  /** request rules (see the bun-security README's Request rules section) */
+  /** request rules (see the @bunnery/security README's Request rules section) */
   requestRules?: {
     /** the rules, keyed by `id` */
     rules?: {
       /** a stable id, unique in its list: letters, digits, _, . and -, starting with a letter or digit, at most 64 */
       id?: string;
-      /** the condition: a matcher, or all / any / not of conditions (see the bun-security README's Request rules section; checked by the validator) */
+      /** the condition: a matcher, or all / any / not of conditions (see the @bunnery/security README's Request rules section; checked by the validator) */
       when?: Record<string, unknown>;
       /** what a match does (block, challenge, tag, log, ban, drop, delay) */
       action?: string;
@@ -574,7 +574,7 @@ export interface SecurityPolicy {
     maxRegexInput?: number;
     [key: string]: unknown;
   };
-  /** where counters live (see the bun-security README's Shared state across processes section) */
+  /** where counters live (see the @bunnery/security README's Shared state across processes section) */
   state?: {
     /** the default for limits */
     mode?: "local" | "shared" | "hybrid";
@@ -586,7 +586,7 @@ export interface SecurityPolicy {
     scope?: "shared" | "service";
     [key: string]: unknown;
   };
-  /** WebSocket message limits (see the bun-security README's WebSocket message limits section) */
+  /** WebSocket message limits (see the @bunnery/security README's WebSocket message limits section) */
   messages?: {
     /** messages per connection, or false for none */
     perConnection?:
@@ -699,7 +699,7 @@ export interface SecurityPolicy {
     mode?: "enforce" | "dryRun" | "off";
     [key: string]: unknown;
   };
-  /** bot signals (see the bun-security README's Challenges section) */
+  /** bot signals (see the @bunnery/security README's Challenges section) */
   botSignals?: {
     /** its mode */
     mode?: "enforce" | "dryRun";
@@ -712,7 +712,7 @@ export interface SecurityPolicy {
     /** an intel class's weight, 0 to 100 */
     classes?: Record<string, number>;
   };
-  /** the verified-crawler allowance (see the bun-security README's Verified crawlers section) */
+  /** the verified-crawler allowance (see the @bunnery/security README's Verified crawlers section) */
   crawlers?: {
     /** enforce applies it; dryRun records what it would have done; off skips it */
     mode?: "enforce" | "dryRun" | "off";
@@ -762,7 +762,7 @@ export interface SecurityPolicy {
       rdns?: string[];
     }[];
   };
-  /** API-key anomalies (see the bun-security README's API keys section) */
+  /** API-key anomalies (see the @bunnery/security README's API keys section) */
   apiKeys?: {
     /** a key used from a new autonomous system */
     newAsn?:
@@ -831,7 +831,7 @@ export interface SecurityPolicy {
   };
   /** presets switched: true (as it ships), "enforce", or false (off) */
   presets?: Record<string, unknown>;
-  /** the sensitive endpoints' profiles (see the bun-security README's Sensitive endpoints section) */
+  /** the sensitive endpoints' profiles (see the @bunnery/security README's Sensitive endpoints section) */
   profiles?: {
     /** the login profile's account defences */
     login?:
@@ -1024,7 +1024,7 @@ export interface SecurityPolicy {
       | false;
     [key: string]: unknown;
   };
-  /** identifier checks (see the bun-security README's Sensitive endpoints section) */
+  /** identifier checks (see the @bunnery/security README's Sensitive endpoints section) */
   identifiers?: {
     /** the patterns, keyed by `id` */
     patterns?: {
@@ -5042,7 +5042,7 @@ export interface Routes {
           /** global, group:<id> or service:<id> */
           scope: string;
           severity: "info" | "warning" | "critical";
-          /** what the rule watches: threshold, rate, baseline, sustained, banStorm, agentSilent or agentWarning (see the bun-security README's Alerts section) */
+          /** what the rule watches: threshold, rate, baseline, sustained, banStorm, agentSilent or agentWarning (see the @bunnery/security README's Alerts section) */
           condition: Record<string, unknown>;
           channels: Schema12[];
           enabled: boolean;
@@ -5230,7 +5230,7 @@ export interface Routes {
         /** global, group:<id> or service:<id> */
         scope: string;
         severity: "info" | "warning" | "critical";
-        /** what the rule watches: threshold, rate, baseline, sustained, banStorm, agentSilent or agentWarning (see the bun-security README's Alerts section) */
+        /** what the rule watches: threshold, rate, baseline, sustained, banStorm, agentSilent or agentWarning (see the @bunnery/security README's Alerts section) */
         condition: Record<string, unknown>;
         channels: Schema12[];
         enabled: boolean;
@@ -5452,7 +5452,7 @@ export interface Routes {
       /** global, group:<id> or service:<id> */
       scope: string;
       severity: "info" | "warning" | "critical";
-      /** what the rule watches: threshold, rate, baseline, sustained, banStorm, agentSilent or agentWarning (see the bun-security README's Alerts section) */
+      /** what the rule watches: threshold, rate, baseline, sustained, banStorm, agentSilent or agentWarning (see the @bunnery/security README's Alerts section) */
       condition: Record<string, unknown>;
       channels: string[];
       enabled?: boolean;
@@ -5465,7 +5465,7 @@ export interface Routes {
         /** global, group:<id> or service:<id> */
         scope: string;
         severity: "info" | "warning" | "critical";
-        /** what the rule watches: threshold, rate, baseline, sustained, banStorm, agentSilent or agentWarning (see the bun-security README's Alerts section) */
+        /** what the rule watches: threshold, rate, baseline, sustained, banStorm, agentSilent or agentWarning (see the @bunnery/security README's Alerts section) */
         condition: Record<string, unknown>;
         channels: Schema12[];
         enabled: boolean;
@@ -5477,7 +5477,7 @@ export interface Routes {
         /** global, group:<id> or service:<id> */
         scope: string;
         severity: "info" | "warning" | "critical";
-        /** what the rule watches: threshold, rate, baseline, sustained, banStorm, agentSilent or agentWarning (see the bun-security README's Alerts section) */
+        /** what the rule watches: threshold, rate, baseline, sustained, banStorm, agentSilent or agentWarning (see the @bunnery/security README's Alerts section) */
         condition: Record<string, unknown>;
         channels: Schema12[];
         enabled: boolean;

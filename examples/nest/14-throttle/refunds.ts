@@ -2,7 +2,7 @@
  * Counting only what should count, in a Nest application:
  * `skipSuccessfulRequests`, `skipFailedRequests` and `requestWasSuccessful`
  * on `BunThrottlerModule`, its throttlers and `@Throttle()` (express-rate-
- * limit's options, through bun-common's `throttle()`; `@nestjs/throttler`
+ * limit's options, through @bunnery/common's `throttle()`; `@nestjs/throttler`
  * has neither), and a `limit` that depends on the request.
  *
  * ```bash

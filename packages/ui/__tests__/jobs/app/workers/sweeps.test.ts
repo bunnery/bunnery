@@ -57,7 +57,7 @@ describe("the housekeeping warning", () => {
 
   it("describes the consequence as untidiness, never as a stuck queue", () => {
     const warning = sweepWarning([worker(false)]);
-    // Liveness is not optional in bun-jobs: a queue nobody sweeps still runs
+    // Liveness is not optional in @bunnery/jobs: a queue nobody sweeps still runs
     // its jobs. The note must not be readable as "this queue is broken".
     expect(warning?.message).toContain("Jobs still run");
     expect(warning?.message).toContain("delayed jobs are promoted");

@@ -1,17 +1,17 @@
 /**
- * The signed envelope's MAC seam, moved from bun-jobs' `lib/remote/mac.ts`
+ * The signed envelope's MAC seam, moved from @bunnery/jobs' `lib/remote/mac.ts`
  * unchanged.
  *
  * Every signature and frame MAC is HMAC-SHA256, computed through one
  * function type, {@link HmacSha256}. The default, {@link subtleHmacSha256},
  * is WebCrypto: it runs in a browser and in a V8 isolate (an executor on
  * Cloudflare or Deno Deploy). A Bun-only caller may inject `node:crypto`
- * instead (bun-jobs' `remote/host/mac.ts`), which bun-jobs' Phase 2 slicing
+ * instead (@bunnery/jobs' `remote/host/mac.ts`), which @bunnery/jobs' Phase 2 slicing
  * spike measured at ~5 µs against ~28 µs per frame. Both produce the
  * same bytes; the tests pin that against fixed vectors.
  *
  * `HmacSha256` and `subtleHmacSha256` are public (`./envelope`); the byte
- * helpers are bun-jobs' frame codec's, reached by its deep import.
+ * helpers are @bunnery/jobs' frame codec's, reached by its deep import.
  * Browser-safe: no imports.
  */
 

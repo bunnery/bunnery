@@ -2,7 +2,7 @@
 title: Server and security words explained for beginners
 heading: Every word the guides use
 navTitle: Words
-description: Every term the bun-node guides use, from proxy and rate limit to middleware and control plane, explained in one plain sentence each.
+description: Every term the bunnery guides use, from proxy and rate limit to middleware and control plane, explained in one plain sentence each.
 ---
 
 The guides explain each new word where it first appears. This page has them all, in alphabetical order, one sentence each. Search it with your browser's Find (Ctrl+F, or Cmd+F on a Mac).
@@ -47,7 +47,7 @@ The guides explain each new word where it first appears. This page has them all,
 | Route                | The code that answers one kind of request, a method together with a path.                                                                                 |
 | Schema               | A description of the data you accept: which fields, of which type, within which limits.                                                                   |
 | Server-sent events   | One long response that stays open, so the server can send events whenever something happens.                                                              |
-| Standard Schema      | A shared format that zod, valibot, arktype and yup follow, so bun-common accepts any of them.                                                             |
+| Standard Schema      | A shared format that zod, valibot, arktype and yup follow, so @bunnery/common accepts any of them.                                                        |
 | Static file          | A file the server sends as it is, such as an HTML page or a picture.                                                                                      |
 | Status code          | The number at the start of a response that says how it went, such as `200`, `404` or `500`.                                                               |
 | Terminal             | The window where you type commands, such as `bun server.ts`.                                                                                              |
@@ -58,60 +58,60 @@ The guides explain each new word where it first appears. This page has them all,
 
 ## Status codes you will meet
 
-| Code                      | What it means                                                                   |
-| ------------------------- | ------------------------------------------------------------------------------- |
-| `200 OK`                  | It worked.                                                                      |
-| `401 Unauthorized`        | You are not signed in, or the sign-in failed.                                   |
-| `403 Forbidden`           | You may not do this. bun-security answers it for a block, a ban or a challenge. |
-| `404 Not Found`           | There is nothing at this address.                                               |
-| `409 Conflict`            | The change clashes with something that changed first.                           |
-| `429 Too Many Requests`   | You are asking too often. Wait the seconds the `Retry-After` header names.      |
-| `503 Service Unavailable` | The server is too busy, or something it needs is down. Try again shortly.       |
+| Code                      | What it means                                                                        |
+| ------------------------- | ------------------------------------------------------------------------------------ |
+| `200 OK`                  | It worked.                                                                           |
+| `401 Unauthorized`        | You are not signed in, or the sign-in failed.                                        |
+| `403 Forbidden`           | You may not do this. @bunnery/security answers it for a block, a ban or a challenge. |
+| `404 Not Found`           | There is nothing at this address.                                                    |
+| `409 Conflict`            | The change clashes with something that changed first.                                |
+| `429 Too Many Requests`   | You are asking too often. Wait the seconds the `Retry-After` header names.           |
+| `503 Service Unavailable` | The server is too busy, or something it needs is down. Try again shortly.            |
 
 ## Security
 
-| Word                | What it means                                                                                                                        |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Agent               | A small program beside a service that fetches its newest policy from the control plane.                                              |
-| Allow list          | Addresses or accounts that are always let in, even past limits.                                                                      |
-| Approval            | A change that waits until a second operator approves it (two-person approval).                                                       |
-| Audit log           | A record of every change to the security rules: who made it, when, and from where.                                                   |
-| Authenticator app   | An app on your phone that shows a new six-digit code every 30 seconds, used as a second factor.                                      |
-| Ban                 | A refusal of every request from one visitor, account or key, until it ends.                                                          |
-| Block list          | Addresses, ranges, accounts or countries that are always refused.                                                                    |
-| Bundle              | A service's policy, signed by the control plane, so the service can tell it was not forged.                                          |
-| CAPTCHA             | A puzzle made for people, such as "tick this box", that programs find hard.                                                          |
-| Challenge           | A request to prove a person is there before the visitor goes on.                                                                     |
-| Clearance           | The pass a visitor gets for answering a challenge, valid for 30 minutes.                                                             |
-| Control plane       | A separate server that holds every service's security policy, in one place.                                                          |
-| Counted rule        | A rule that counts an event, such as a wrong password, and bans the visitor at a threshold.                                          |
-| Country database    | A file that maps each range of addresses to a country, such as DB-IP's or MaxMind's `.mmdb` files.                                   |
-| Crawler             | A program a search engine sends to read every page of a site, such as Googlebot.                                                     |
-| Credential stuffing | Trying usernames and passwords leaked from other websites on yours, one account after another.                                       |
-| Device cookie       | A signed note bun-security gives a browser after a good sign-in, so its owner is never locked out by someone else's guesses.         |
-| DNS                 | The internet's phone book, which turns names into IP addresses and back.                                                             |
-| Draft               | A policy change that is saved but not yet in force.                                                                                  |
-| Dry run             | Running a rule so that it records what it would do, and refuses nobody.                                                              |
-| Facts               | What bun-security reads from a request: its address, path, headers and who is calling.                                               |
-| Guard               | What `createSecurity` makes: the part of bun-security that decides each request.                                                     |
-| HMAC                | A signature made from a message and a secret: the same two always give the same signature, and any change to the message changes it. |
-| Honeypot            | A page your app never had, so only a scanner asks for it.                                                                            |
-| Internal list       | Your own computer and private network, which bun-security never blocks by address.                                                   |
-| IP intelligence     | What bun-security knows about an address beyond the number: its country, its network provider, and classes such as Tor or hosting.   |
-| Operator            | A person who signs in to the control plane to change a service's security.                                                           |
-| Policy              | The list of rules bun-security follows, written as plain data.                                                                       |
-| Profile             | A name you give a route, such as `"login"`, that turns on the defences for that kind of route.                                       |
-| Proof of work       | A challenge a computer solves by trying many numbers, which costs a person nothing and a bot farm a lot.                             |
-| Rate limit          | How often one visitor may do something, such as three logins a minute.                                                               |
-| Request rule        | A rule that refuses a request by what it asks for, such as its path or a header.                                                     |
-| Secret              | A long random string your server keeps private, used to sign or scramble data.                                                       |
-| Signal              | A message your code sends to bun-security that something happened, such as a wrong password.                                         |
-| Spoofed             | Pretending to be someone else, such as a program that claims to be Googlebot.                                                        |
-| Step-up             | Asking someone who is already signed in for a second factor, such as a code from an app, before a risky action.                      |
-| Store               | A database that several processes share, so they keep one count and one list of bans.                                                |
-| Visitor             | Whoever sends a request: a person's browser or a program.                                                                            |
-| Webhook             | A request another service sends your server when something happens, such as a payment going through.                                 |
-| Window              | The stretch of time a limit counts in, such as `"1m"` for one minute.                                                                |
+| Word                | What it means                                                                                                                           |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Agent               | A small program beside a service that fetches its newest policy from the control plane.                                                 |
+| Allow list          | Addresses or accounts that are always let in, even past limits.                                                                         |
+| Approval            | A change that waits until a second operator approves it (two-person approval).                                                          |
+| Audit log           | A record of every change to the security rules: who made it, when, and from where.                                                      |
+| Authenticator app   | An app on your phone that shows a new six-digit code every 30 seconds, used as a second factor.                                         |
+| Ban                 | A refusal of every request from one visitor, account or key, until it ends.                                                             |
+| Block list          | Addresses, ranges, accounts or countries that are always refused.                                                                       |
+| Bundle              | A service's policy, signed by the control plane, so the service can tell it was not forged.                                             |
+| CAPTCHA             | A puzzle made for people, such as "tick this box", that programs find hard.                                                             |
+| Challenge           | A request to prove a person is there before the visitor goes on.                                                                        |
+| Clearance           | The pass a visitor gets for answering a challenge, valid for 30 minutes.                                                                |
+| Control plane       | A separate server that holds every service's security policy, in one place.                                                             |
+| Counted rule        | A rule that counts an event, such as a wrong password, and bans the visitor at a threshold.                                             |
+| Country database    | A file that maps each range of addresses to a country, such as DB-IP's or MaxMind's `.mmdb` files.                                      |
+| Crawler             | A program a search engine sends to read every page of a site, such as Googlebot.                                                        |
+| Credential stuffing | Trying usernames and passwords leaked from other websites on yours, one account after another.                                          |
+| Device cookie       | A signed note @bunnery/security gives a browser after a good sign-in, so its owner is never locked out by someone else's guesses.       |
+| DNS                 | The internet's phone book, which turns names into IP addresses and back.                                                                |
+| Draft               | A policy change that is saved but not yet in force.                                                                                     |
+| Dry run             | Running a rule so that it records what it would do, and refuses nobody.                                                                 |
+| Facts               | What @bunnery/security reads from a request: its address, path, headers and who is calling.                                             |
+| Guard               | What `createSecurity` makes: the part of @bunnery/security that decides each request.                                                   |
+| HMAC                | A signature made from a message and a secret: the same two always give the same signature, and any change to the message changes it.    |
+| Honeypot            | A page your app never had, so only a scanner asks for it.                                                                               |
+| Internal list       | Your own computer and private network, which @bunnery/security never blocks by address.                                                 |
+| IP intelligence     | What @bunnery/security knows about an address beyond the number: its country, its network provider, and classes such as Tor or hosting. |
+| Operator            | A person who signs in to the control plane to change a service's security.                                                              |
+| Policy              | The list of rules @bunnery/security follows, written as plain data.                                                                     |
+| Profile             | A name you give a route, such as `"login"`, that turns on the defences for that kind of route.                                          |
+| Proof of work       | A challenge a computer solves by trying many numbers, which costs a person nothing and a bot farm a lot.                                |
+| Rate limit          | How often one visitor may do something, such as three logins a minute.                                                                  |
+| Request rule        | A rule that refuses a request by what it asks for, such as its path or a header.                                                        |
+| Secret              | A long random string your server keeps private, used to sign or scramble data.                                                          |
+| Signal              | A message your code sends to @bunnery/security that something happened, such as a wrong password.                                       |
+| Spoofed             | Pretending to be someone else, such as a program that claims to be Googlebot.                                                           |
+| Step-up             | Asking someone who is already signed in for a second factor, such as a code from an app, before a risky action.                         |
+| Store               | A database that several processes share, so they keep one count and one list of bans.                                                   |
+| Visitor             | Whoever sends a request: a person's browser or a program.                                                                               |
+| Webhook             | A request another service sends your server when something happens, such as a payment going through.                                    |
+| Window              | The stretch of time a limit counts in, such as `"1m"` for one minute.                                                                   |
 
 ## Background jobs
 
@@ -138,7 +138,7 @@ The guides explain each new word where it first appears. This page has them all,
 | Word                   | What it means                                                                                                  |
 | ---------------------- | -------------------------------------------------------------------------------------------------------------- |
 | Argon2id               | A modern way of hashing passwords that is slow and memory-hungry on purpose, so guessing is expensive.         |
-| better-auth            | The open-source sign-in library that bun-auth fits to bun-node.                                                |
+| better-auth            | The open-source sign-in library that @bunnery/auth fits to bunnery.                                            |
 | Database index         | An extra structure that lets a database find rows by a column quickly.                                         |
 | Decorator              | An `@name(...)` line above a class or method that attaches extra behaviour or information to it.               |
 | Hash                   | A scrambled form of a password that can be checked against a typed password but not turned back into it.       |
@@ -167,40 +167,40 @@ The guides explain each new word where it first appears. This page has them all,
 | Stampede              | Many callers starting the same slow work at once, because a popular cached value is missing.   |
 | Tag                   | A label on cached values, so every value carrying it can be cleared at once.                   |
 | Tier (L1, L2)         | A layer of a cache: L1 is a fast copy in each program's memory, L2 the shared store behind it. |
-| TTL (time to live)    | How long a cached value stays fresh, in milliseconds in bun-cache.                             |
+| TTL (time to live)    | How long a cached value stays fresh, in milliseconds in @bunnery/cache.                        |
 
 ## Databases
 
 | Word          | What it means                                                                                                                     |
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | DDL           | The SQL statements that create or change tables and indexes, such as `CREATE TABLE`, as opposed to those that read or write rows. |
-| Dialect       | One database's way of writing SQL. In bun-sql, an object with that database's column types and statements.                        |
+| Dialect       | One database's way of writing SQL. In @bunnery/sql, an object with that database's column types and statements.                   |
 | Dry run       | A run that reports what it would change and changes nothing.                                                                      |
 | Keyset cursor | A marker for where a page of rows ended, holding the last row's sort values, so the next page starts right after it.              |
-| Schema sync   | bun-sql's comparison of your tables' description with a database, which then makes the safe changes.                              |
+| Schema sync   | @bunnery/sql's comparison of your tables' description with a database, which then makes the safe changes.                         |
 | Upsert        | An insert that updates the row instead when one with the same key is already there.                                               |
 
 ## Dashboards
 
-| Word              | What it means                                                                                                                 |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| AsyncAPI document | The standard description of an API's messages, such as a WebSocket's, as an OpenAPI document describes its routes.            |
-| Contrast ratio    | How far apart two colours are in lightness, from 1:1 (the same) to 21:1 (black on white). Text needs 4.5:1 to be read easily. |
-| Dashboard         | A page that shows how part of your app is doing at a glance, and lets you act on it.                                          |
-| Mount (bun-ui)    | To serve a dashboard at a path of your app with `app.use(ui.basePath, ui.router)`, or to show it inside a page of your own.   |
-| Sign-in redirect  | Sending a visitor who is not signed in to the sign-in page, with the page they asked for, so they can come back to it.        |
+| Word                | What it means                                                                                                                 |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| AsyncAPI document   | The standard description of an API's messages, such as a WebSocket's, as an OpenAPI document describes its routes.            |
+| Contrast ratio      | How far apart two colours are in lightness, from 1:1 (the same) to 21:1 (black on white). Text needs 4.5:1 to be read easily. |
+| Dashboard           | A page that shows how part of your app is doing at a glance, and lets you act on it.                                          |
+| Mount (@bunnery/ui) | To serve a dashboard at a path of your app with `app.use(ui.basePath, ui.router)`, or to show it inside a page of your own.   |
+| Sign-in redirect    | Sending a visitor who is not signed in to the sign-in page, with the page they asked for, so they can come back to it.        |
 
 ## NestJS
 
 | Word             | What it means                                                                                              |
 | ---------------- | ---------------------------------------------------------------------------------------------------------- |
-| Adapter (NestJS) | The class that connects NestJS to a web server; bun-nest's `BunHttpAdapter` connects it to Bun's.          |
+| Adapter (NestJS) | The class that connects NestJS to a web server; @bunnery/nest's `BunHttpAdapter` connects it to Bun's.     |
 | Controller       | A NestJS class whose methods each answer one kind of request.                                              |
 | DTO              | A class that describes the data a request carries.                                                         |
 | ETag             | A short fingerprint of an answer's body, so a browser that already has it gets `304 Not Modified`.         |
 | Exception filter | A NestJS class that turns a thrown error into an answer.                                                   |
 | Gateway          | A NestJS class marked `@WebSocketGateway()` whose methods answer WebSocket messages.                       |
-| Guard (NestJS)   | A NestJS class that decides whether a method may run. Not the same as bun-security's guard.                |
+| Guard (NestJS)   | A NestJS class that decides whether a method may run. Not the same as @bunnery/security's guard.           |
 | Interceptor      | A NestJS class that runs around a controller's method, such as reading an uploaded file first.             |
 | Module (NestJS)  | A class that lists the controllers and providers that belong together.                                     |
 | NestJS           | A framework that organises a server into modules, controllers and services, and creates each part for you. |
@@ -209,17 +209,17 @@ The guides explain each new word where it first appears. This page has them all,
 
 ## Contracts and clients
 
-| Word                  | What it means                                                                                                          |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Client (bun-client)   | What `createClient` makes: an object whose `get`, `post` and other calls take your server's route paths, with types.   |
-| Contract              | The rules each part of a message must follow, one schema per part, written once and checked on both ends.              |
-| `ContractError`       | What a bun-contract guard hands back for a message that breaks its contract, with one issue per problem.               |
-| Guard (bun-contract)  | A function that checks messages against a contract: a receiver or a sender. Not the same as bun-security's guard.      |
-| Issue                 | One problem a check found: the part, the field's path and a message, never the value that was sent.                    |
-| Manifest              | The small object in `api.gen.ts` that the client reads while it runs, such as which statuses each route declares.      |
-| Policy (bun-contract) | What a guard does with a bad message: refuse it (`"error"`), log it (`"warn"`) or not check (`"off"`).                 |
-| Receiver              | A bun-contract guard for what arrives: it checks a message and hands it on with its values converted.                  |
-| Route map             | The file `bun-client generate` writes, `api.gen.ts`: every route of your server with its parameters, body and answers. |
-| Sender                | A bun-contract guard for what leaves: it checks a message and hands back the same message.                             |
-| Side                  | One direction of a transport: `inbound` for what you receive, `outbound` for what you send.                            |
-| Transport             | The way messages travel, such as HTTP or a queue, with the parts each message carries.                                 |
+| Word                       | What it means                                                                                                          |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Client (@bunnery/client)   | What `createClient` makes: an object whose `get`, `post` and other calls take your server's route paths, with types.   |
+| Contract                   | The rules each part of a message must follow, one schema per part, written once and checked on both ends.              |
+| `ContractError`            | What a @bunnery/contract guard hands back for a message that breaks its contract, with one issue per problem.          |
+| Guard (@bunnery/contract)  | A function that checks messages against a contract: a receiver or a sender. Not the same as @bunnery/security's guard. |
+| Issue                      | One problem a check found: the part, the field's path and a message, never the value that was sent.                    |
+| Manifest                   | The small object in `api.gen.ts` that the client reads while it runs, such as which statuses each route declares.      |
+| Policy (@bunnery/contract) | What a guard does with a bad message: refuse it (`"error"`), log it (`"warn"`) or not check (`"off"`).                 |
+| Receiver                   | A @bunnery/contract guard for what arrives: it checks a message and hands it on with its values converted.             |
+| Route map                  | The file `bun-client generate` writes, `api.gen.ts`: every route of your server with its parameters, body and answers. |
+| Sender                     | A @bunnery/contract guard for what leaves: it checks a message and hands back the same message.                        |
+| Side                       | One direction of a transport: `inbound` for what you receive, `outbound` for what you send.                            |
+| Transport                  | The way messages travel, such as HTTP or a queue, with the parts each message carries.                                 |

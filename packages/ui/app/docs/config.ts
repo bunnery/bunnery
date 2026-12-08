@@ -60,7 +60,7 @@ export function parseDocsUiConfig(value: unknown): DocsUiConfig {
     throw new DocsUiConfigError(`The UI configuration's "theme" is not valid.`);
   }
   // Missing in a shell from a host that mirrors the config without it (an
-  // older bun-common's docsRouter): the default layout.
+  // older @bunnery/common's docsRouter): the default layout.
   // A layout from before `density` (an older server, or a host mirroring the
   // config without it): compact, the default.
   const layout =
@@ -75,9 +75,9 @@ export function parseDocsUiConfig(value: unknown): DocsUiConfig {
     );
   }
   // Missing in a shell from before the option existed, or from a host that
-  // mirrors the config (bun-common's docsRouter): off.
+  // mirrors the config (@bunnery/common's docsRouter): off.
   // Missing in a shell from before the option, or a mirrored config without
-  // it (bun-common's self-hosted docs viewer): the shell's frame.
+  // it (@bunnery/common's self-hosted docs viewer): the shell's frame.
   const shell = value.shell === undefined ? DEFAULT_PAGE_SHELL : value.shell;
   if (!isUiShell(shell)) {
     throw new DocsUiConfigError(

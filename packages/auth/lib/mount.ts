@@ -1,5 +1,5 @@
 /**
- * better-auth on bun-common: `authHandler` is the middleware that
+ * better-auth on @bunnery/common: `authHandler` is the middleware that
  * hands each request under the base path to better-auth, and `mountAuth`
  * registers it on a router or adapter with the checks that need the app.
  */
@@ -26,9 +26,9 @@ import {
 import type { ResolvedAuthOptions, WarningKind } from "./options";
 import type { AuthInstance, BunAuthOptions } from "./types";
 
-/** The warning for a body that reached bun-auth without its bytes. */
+/** The warning for a body that reached @bunnery/auth without its bytes. */
 const BODY_BYTES_WARNING =
-  "bun-auth: request bodies reach better-auth rebuilt from their parsed " +
+  "@bunnery/auth: request bodies reach better-auth rebuilt from their parsed " +
   "value, not as sent, because the adapter reads them before any " +
   "middleware without keeping their bytes (request: { retainBuffer: false } " +
   "without deferBody). better-auth reads such a JSON or form body " +
@@ -126,7 +126,7 @@ function handlerFor(auth: AuthInstance, mount: MountState): RouterHandler {
  * The middleware that answers every request it sees with better-auth's
  * handler: the request handed over with its body as received
  * (`req.webRequest()`, whatever the adapter's body options) and with the
- * client's address, as bun-common resolved it (`req.clientAddress`, through
+ * client's address, as @bunnery/common resolved it (`req.clientAddress`, through
  * `trustProxy`), in the `clientIpHeader` header in place of any copy the
  * client sent. Register it with `use` on better-auth's base path, which
  * {@link mountAuth} does for you:
@@ -140,7 +140,7 @@ function handlerFor(auth: AuthInstance, mount: MountState): RouterHandler {
  * handlers; a `5xx` it answers itself is logged. The configuration warnings
  * are logged once, when this is called; see {@link BunAuthOptions.warn}.
  *
- * @throws ConfigError (bun-common's) for an invalid option or a value that is
+ * @throws ConfigError (@bunnery/common's) for an invalid option or a value that is
  * not a better-auth instance.
  */
 export function authHandler(
@@ -161,7 +161,7 @@ function adapterBodyOptions(
 }
 
 /**
- * Mounts better-auth on a bun-common router or adapter: {@link authHandler}
+ * Mounts better-auth on a @bunnery/common router or adapter: {@link authHandler}
  * registered with `app.use(basePath, …)` on the instance's base path (or
  * `options.basePath`), logging to the router's logger unless
  * `options.logger` is given. It reads the app's better-auth configuration and
@@ -184,7 +184,7 @@ function adapterBodyOptions(
  * Mount it ahead of the routes that need a session and after any CORS
  * middleware: better-auth answers no preflight itself.
  *
- * @throws ConfigError (bun-common's) for an invalid option or a value that is
+ * @throws ConfigError (@bunnery/common's) for an invalid option or a value that is
  * not a better-auth instance.
  */
 export function mountAuth(

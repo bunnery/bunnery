@@ -2,7 +2,7 @@ import type { BunRequest, BunResponse, SseItem } from "@bunnery/common";
 /**
  * The edges of server-sent events on `BunHttpAdapter` that the README's
  * "Server-sent events" section states (bun-native-routes plan §16.4, §16.11
- * PR-sse3), each read the way a client sees it, with bun-common's standard
+ * PR-sse3), each read the way a client sees it, with @bunnery/common's standard
  * parser (`readSse`):
  *
  * - Nest's own encoder, by release: `data: ""` is dropped before 11.1.29
@@ -15,7 +15,7 @@ import type { BunRequest, BunResponse, SseItem } from "@bunnery/common";
  *   `maxPendingDataLength` where Nest has it (11.2.8 and 12.2.0 on), buffered
  *   without bound before (the README's caveat). Both are told apart by
  *   reading Nest's source, not its version number.
- * - `@Res() res.sse()`, the imperative alternative: bun-common's writer
+ * - `@Res() res.sse()`, the imperative alternative: @bunnery/common's writer
  *   (headers, the opening comment, `lastEventId`, `onClose` when the client
  *   leaves, `send()` resolving `false` after), served and through
  *   `adapter.fetch()`.
@@ -205,7 +205,7 @@ class EdgesController {
     return slowEvents();
   }
 
-  /** bun-common's writer through `@Res()`: the imperative alternative. */
+  /** @bunnery/common's writer through `@Res()`: the imperative alternative. */
   @Get("imperative")
   imperative(
     @Req() req: BunRequest,

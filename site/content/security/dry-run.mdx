@@ -1,10 +1,10 @@
 ---
 title: Test a security rule without blocking anyone
 navTitle: Dry run
-description: Run a new bun-security rule in dry run first. It records what it would have refused and refuses nobody, and explain() says why a request was decided as it was.
+description: Run a new @bunnery/security rule in dry run first. It records what it would have refused and refuses nobody, and explain() says why a request was decided so.
 ---
 
-A new rule can be wrong. It might match your best customers, or your own monitoring. Dry run lets you find out without harm: the rule decides every request as usual, writes down what it would have done, and lets the request through anyway. In this guide you run a block in dry run, and ask bun-security to explain its decision.
+A new rule can be wrong. It might match your best customers, or your own monitoring. Dry run lets you find out without harm: the rule decides every request as usual, writes down what it would have done, and lets the request through anyway. In this guide you run a block in dry run, and ask @bunnery/security to explain its decision.
 
 Think of a new referee who watches a match from the stand first. They note every foul they would have called, and the players never hear the whistle.
 
@@ -25,7 +25,7 @@ bun add @bunnery/security
 
 ## 2. Ask the guard directly
 
-You do not need a server to see a decision. Create `check.ts`. It asks bun-security what it makes of one request:
+You do not need a server to see a decision. Create `check.ts`. It asks @bunnery/security what it makes of one request:
 
 ```ts title="check.ts" from="examples/docs/security/dry-run/check.ts"
 import { createSecurity, requestFacts } from "@bunnery/security";
@@ -55,7 +55,7 @@ for (const step of steps) {
 ```
 
 - **`mode: "dryRun"`** puts the whole policy in dry run.
-- **`requestFacts`** turns a request into the facts bun-security reads. `peer` is the address the request came from. Inside a server, `withSecurity` does this for every request.
+- **`requestFacts`** turns a request into the facts @bunnery/security reads. `peer` is the address the request came from. Inside a server, `withSecurity` does this for every request.
 - **`security.evaluate(facts)`** decides, as it would on your server.
 - **`security.explain(facts)`** decides again, and lists every check it made on the way. It counts nothing, so you can call it as often as you like.
 
@@ -77,7 +77,7 @@ limit: 2 of 600 in 1m
 
 The action is `log`: the request goes through, and the decision is recorded. The hit says the block entry would have blocked it. Then `explain` lists its checks in order:
 
-- **`client`**: who the visitor is, and how bun-security knows. `socket` means the address the connection came from.
+- **`client`**: who the visitor is, and how @bunnery/security knows. `socket` means the address the connection came from.
 - **`list`**: the entry that matched, and what it would have done.
 - **`concurrency`** and **`limit`**: the built-in limits every request is counted against, such as 600 requests a minute from one address.
 

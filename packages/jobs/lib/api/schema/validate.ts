@@ -9,7 +9,7 @@ import { coerceForTypes } from "./coerce";
  *
  * Results follow Standard Schema: `{ value }` on success, `{ issues }` on
  * failure, with each issue's `path` a list of plain keys. That is what
- * bun-common's `validate()` flattens into `{ target, path, message }`, so the
+ * @bunnery/common's `validate()` flattens into `{ target, path, message }`, so the
  * API's validation problems read the same as any other library's.
  */
 

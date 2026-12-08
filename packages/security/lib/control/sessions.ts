@@ -495,7 +495,7 @@ export class OperatorSessions {
       // Ended or locked now (or by another instance first): read it again.
       await this.#expire({ id: live, body, revision }, rule, exchange);
     }
-    throw new Error("bun-security: the session's record keeps changing");
+    throw new Error("@bunnery/security: the session's record keeps changing");
   }
 
   /** How long a session has left, ms; zero or less when its time is up. */
@@ -550,7 +550,7 @@ export class OperatorSessions {
         };
       }
     }
-    throw new Error("bun-security: the session's record keeps changing");
+    throw new Error("@bunnery/security: the session's record keeps changing");
   }
 
   /** What `GET /session` answers about a session {@link check} or {@link active} found. */
@@ -601,7 +601,7 @@ export class OperatorSessions {
       );
     } catch (error) {
       this.#plane.logger.error(
-        "bun-security api: could not read what unlocks a session; signing it out instead",
+        "@bunnery/security api: could not read what unlocks a session; signing it out instead",
         { error, operator: body.operator.id },
       );
       return false;
@@ -637,7 +637,7 @@ export class OperatorSessions {
         .event("session.lock", "global", what)
         .catch((error: unknown) =>
           logger.error(
-            "bun-security api: a session's lock could not be audited",
+            "@bunnery/security api: a session's lock could not be audited",
             { error },
           ),
         );
@@ -655,14 +655,14 @@ export class OperatorSessions {
       .event("session.expire", "global", what)
       .catch((error: unknown) =>
         logger.error(
-          "bun-security api: a session's expiry could not be audited",
+          "@bunnery/security api: a session's expiry could not be audited",
           { error },
         ),
       );
     await this.#finish(doc.id, body, written.revision, exchange).catch(
       (error: unknown) =>
         logger.error(
-          "bun-security api: the host could not end an expired session; trying again",
+          "@bunnery/security api: the host could not end an expired session; trying again",
           { error, operator: body.operator.id },
         ),
     );
@@ -727,7 +727,7 @@ export class OperatorSessions {
       await this.#finish(live, body, written.revision, exchange);
       return true;
     }
-    throw new Error("bun-security: the session's record keeps changing");
+    throw new Error("@bunnery/security: the session's record keeps changing");
   }
 
   /** Signs `operator` out now, also after their session expired or while it is locked; a `404` when there is no session to end. */
@@ -830,7 +830,7 @@ export class OperatorSessions {
           .event("session.unlock", "global", what)
           .catch((error: unknown) =>
             logger.error(
-              "bun-security api: a session's unlock could not be audited",
+              "@bunnery/security api: a session's unlock could not be audited",
               { error },
             ),
           );
@@ -841,14 +841,14 @@ export class OperatorSessions {
         .event("session.unlockFailed", "global", { ...what, attemptsLeft })
         .catch((error: unknown) =>
           logger.error(
-            "bun-security api: a failed unlock could not be audited",
+            "@bunnery/security api: a failed unlock could not be audited",
             { error },
           ),
         );
       if (attemptsLeft === 0) {
         await this.#endLive(live, exchange, true).catch((error: unknown) =>
           logger.error(
-            "bun-security api: the host could not end a session after its last unlock try; trying again",
+            "@bunnery/security api: the host could not end a session after its last unlock try; trying again",
             { error, operator: operator.id },
           ),
         );
@@ -865,7 +865,7 @@ export class OperatorSessions {
         { attemptsLeft },
       );
     }
-    throw new Error("bun-security: the session's record keeps changing");
+    throw new Error("@bunnery/security: the session's record keeps changing");
   }
 
   /** Opens a locked session after a right unlock: active, from now. */
@@ -897,7 +897,7 @@ export class OperatorSessions {
         remainingMs: rule.timeoutMs,
       };
     }
-    throw new Error("bun-security: the session's record keeps changing");
+    throw new Error("@bunnery/security: the session's record keeps changing");
   }
 
   // ── The passes ────────────────────────────────────────────────────────────
@@ -934,7 +934,7 @@ export class OperatorSessions {
           ) {
             if (body.tries >= END_TRIES) {
               logger.error(
-                "bun-security api: the host did not end an expired session; it is refused here, and may still be open in the host's app",
+                "@bunnery/security api: the host did not end an expired session; it is refused here, and may still be open in the host's app",
                 { operator: body.operator.id },
               );
               await store.delete("operatorSession", doc.id, doc.revision);
@@ -950,7 +950,7 @@ export class OperatorSessions {
             if (claimed.ok) await this.#finish(doc.id, again, claimed.revision);
           }
         } catch (error) {
-          logger.error("bun-security api: could not end an idle session", {
+          logger.error("@bunnery/security api: could not end an idle session", {
             error,
             operator: body.operator.id,
           });
@@ -983,7 +983,7 @@ export class OperatorSessions {
           const ended = await this.#endLive(doc.id, undefined, true).catch(
             (error: unknown) => {
               logger.error(
-                "bun-security api: the host could not end a long-locked session; trying again",
+                "@bunnery/security api: the host could not end a long-locked session; trying again",
                 { error, operator: (doc.doc as SessionBody).operator.id },
               );
               return true;

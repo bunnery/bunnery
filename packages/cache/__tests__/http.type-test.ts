@@ -1,11 +1,11 @@
 /**
  * The typed slot of `cacheResponse()` (plan §9.6) against the real
- * middleware and bun-common's real `validate()`, and the options' types.
+ * middleware and @bunnery/common's real `validate()`, and the options' types.
  * Each `@ts-expect-error` is a negative control: it must error, and it must
  * be there.
  *
  * The plan's brand, `__shape?: never`, is shown here to be unusable (cases
- * 5 and 6): bun-common's verb overloads read it in the validator slot
+ * 5 and 6): @bunnery/common's verb overloads read it in the validator slot
  * *whatever* precedes it, so it poisons the ordinary `get(path, pages,
  * handler)` as much as the misplaced `get(path, validate, pages, handler)`.
  * `cacheResponse()` therefore returns a plain `RouterHandler` (with
@@ -59,7 +59,7 @@ router.get("/b", validate({ query: QuerySchema }), pages, (req) => {
 });
 
 // 3. Alone: the handler's request and response are what they are behind any
-// plain middleware (whose slot, in bun-common's overloads, also widens the
+// plain middleware (whose slot, in @bunnery/common's overloads, also widens the
 // path's params to the dictionary — not this package's doing).
 router.get("/c/:id", pages, (req, res) => {
   const id = String(req.params.id);

@@ -154,7 +154,7 @@ async function expectX(
   expected: string,
 ): Promise<Answer> {
   let answer = await call("GET", path);
-  // A miss's write never delays its response (bun-cache's http README), so
+  // A miss's write never delays its response (@bunnery/cache's http README), so
   // on a driver with slow writes (Azure's several round trips) the request
   // right behind it can miss too. A HIT is waited for, up to 5 s, and the
   // lagging misses are counted.

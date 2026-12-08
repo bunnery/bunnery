@@ -1,9 +1,9 @@
 /**
- * A `@Validate`d Nest controller's contract reaches the document: bun-common's
+ * A `@Validate`d Nest controller's contract reaches the document: @bunnery/common's
  * `attachContract` also writes reflect metadata, which NestJS's
  * `RouterExplorer.copyMetadataToCallback` carries onto the route handler it
  * wraps the method in — so `listRoutes`/`generateOpenApi` see it. (The
- * bun-common half has its own unit test in `packages/contract/__tests__/guards.test.ts`.)
+ * @bunnery/common half has its own unit test in `packages/contract/__tests__/guards.test.ts`.)
  *
  * `reflect-metadata` is imported last per the import-sort rule.
  */

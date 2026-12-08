@@ -1,6 +1,6 @@
 # vscode-bun-lint
 
-The bun-node repository's VS Code extension for `bun lint` and `bun fmt`
+The bunnery repository's VS Code extension for `bun lint` and `bun fmt`
 ([`docs/plans/bun-lint-fmt/`](../../docs/plans/bun-lint-fmt/README.md), §5).
 It shows `bun lint`'s findings as you type, offers its fixes and suggestions as
 quick fixes, and formats with `bun fmt`. It replaces the ESLint extension when
@@ -67,7 +67,7 @@ formatting on save changes only what you edit.
   from `bun lint --stdin --stdin-filename <file> -f json` with the buffer on
   standard input, so unsaved text is linted. The root `bunfig.toml` has
   `typeAware = true`, so the type-aware rules run in the editor too, typed by
-  the file's own `tsconfig.json` (the bun-ui apps' has the DOM). Errors
+  the file's own `tsconfig.json` (the @bunnery/ui apps' has the DOM). Errors
   and warnings keep the config's severities. The rule name in the Problems
   panel and the hover links to `bun lint --explain=<rule>`, served as a
   read-only page (the "Show documentation" quick fix opens the same page
@@ -159,7 +159,7 @@ environment, the floor check, the report mapping, the edits), and
   (`packages/ui/**` and `examples/ui/**`): `jsx-key` and
   `only-export-components` in a `.tsx` component, `rules-of-hooks` (error)
   and `exhaustive-deps` (warning) in a `.ts` hook in `app/` and `lib/`, and
-  none of them in bun-common. In `__tests__/app/**`, the DOM-typed
+  none of them in @bunnery/common. In `__tests__/app/**`, the DOM-typed
   `no-unnecessary-type-assertion` is reported and the `no-unsafe-*` rules are
   off (the test override); each has a control where it does not hold.
 - `package`: `bun run package` as written exits 0, packs five files, and

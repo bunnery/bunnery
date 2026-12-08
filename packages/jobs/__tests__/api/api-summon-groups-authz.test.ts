@@ -26,7 +26,7 @@ import { harness } from "./fixtures";
  * an allow-list can read and reset a group whose members it covers.
  *
  * Also the `GET /summon` rows read from storage that cannot show a budget: a
- * newer bun-jobs' marker (inert, no budget), an unreadable one (left out of
+ * newer @bunnery/jobs' marker (inert, no budget), an unreadable one (left out of
  * the list; inert, `unreadable-marker`, on its own route),
  * and one written before limits were persisted (`limitsUnknown`).
  */

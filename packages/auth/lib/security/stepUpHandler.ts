@@ -1,9 +1,9 @@
 /**
- * `stepUpHandler` (kingsloob1/bun-node#937): the routes a step-up
+ * `stepUpHandler` (bunnery/bunnery#937): the routes a step-up
  * page calls to sign the signed-in user in again with a password and a TOTP
  * code, making the fresh session `sessionStepUp` asks for, without signing
  * the tab that asked out on the way. JSON in and out; the page is the app's,
- * or bun-ui's security UI's (`securityUi({ stepUp: { endpoint } })`).
+ * or @bunnery/ui's security UI's (`securityUi({ stepUp: { endpoint } })`).
  *
  * better-auth's two-factor plugin gets in the way of the obvious page in two
  * ways, both measured on 1.7.27 (#937):
@@ -86,7 +86,7 @@ export interface StepUpHandlerOptions {
    * `advanced.ipAddress.ipAddressHeaders`. Default `x-bun-auth-client-ip`.
    */
   readonly clientIpHeader?: string;
-  /** Where a failed better-auth answer is logged: any logger bun-common accepts. Default bun-common's console logger. */
+  /** Where a failed better-auth answer is logged: any logger @bunnery/common accepts. Default @bunnery/common's console logger. */
   readonly logger?: LoggerLike;
 }
 
@@ -113,7 +113,7 @@ export interface StepUpHandlerInternals {
   readonly viaApi?: boolean;
 }
 
-/** An answer of the handler's own: a refusal in bun-auth's problem shape. */
+/** An answer of the handler's own: a refusal in @bunnery/auth's problem shape. */
 interface Problem {
   /** The HTTP status. */
   readonly status: number;
@@ -336,11 +336,11 @@ async function readUpstream(response: Response): Promise<Upstream> {
 }
 
 /**
- * The routes a step-up page calls (kingsloob1/bun-node#937): the signed-in
+ * The routes a step-up page calls (bunnery/bunnery#937): the signed-in
  * user enters their password, then a TOTP code, and gets a new session that
  * `sessionStepUp` counts as fresh (with `sessionFactors()`, made with
  * `password` and `totp`), without the tab that asked being signed out on
- * the way. Mount it on a bun-common router or adapter beside better-auth:
+ * the way. Mount it on a @bunnery/common router or adapter beside better-auth:
  *
  * ```ts
  * const stepUp = stepUpHandler(auth);
@@ -369,7 +369,7 @@ async function readUpstream(response: Response): Promise<Upstream> {
  * address is handed over in the `clientIpHeader` header, as `mountAuth` does
  * (`x-bun-auth-client-ip` by default): give both the same one.
  *
- * @throws ConfigError (bun-common's) for an invalid option or a value that is
+ * @throws ConfigError (@bunnery/common's) for an invalid option or a value that is
  * not a better-auth instance.
  */
 export function stepUpHandler(
@@ -621,7 +621,7 @@ export function createStepUpHandler(
     const problem = refusalFor(upstream);
     if (problem === undefined) {
       logger.error(
-        `bun-auth: better-auth answered ${upstream.status} to a step-up (${req.method} ${req.path})`,
+        `@bunnery/auth: better-auth answered ${upstream.status} to a step-up (${req.method} ${req.path})`,
         { status: upstream.status, code: upstream.body.code },
       );
       next(

@@ -2,10 +2,10 @@
 /**
  * Router performance regression guard.
  *
- * Times the request path of bun-common's `BunHttpAdapter` and of bun-nest's
+ * Times the request path of @bunnery/common's `BunHttpAdapter` and of @bunnery/nest's
  * adapter under a Nest app **without a socket** — `adapter.fetch(request)`
  * runs the production `handleNativeRequest` — so the figure is the router and
- * its pipeline, not the network. bun-common is also timed at the matcher
+ * its pipeline, not the network. @bunnery/common is also timed at the matcher
  * alone (`getMatchedLayers`), where a 2x matching regression is not diluted
  * by the request and response wrappers around it. Hono's `app.fetch` on the
  * same routes is the rival: the figure that records who led each scenario.
@@ -34,7 +34,7 @@
  * `--max-load` before it starts, and records the load it started at.
  *
  * `--root <dir>` measures another checkout (a worktree, a Nest matrix copy):
- * bun-common, bun-nest and the Nest packages are all loaded from that tree, so
+ * @bunnery/common, @bunnery/nest and the Nest packages are all loaded from that tree, so
  * one copy of this script benchmarks any revision. `--roots base=<dir>,pr=<dir>`
  * is the PR gate: an A/B of two checkouts in one session, every cell
  * alternating between them, judged against the first (`AB_TOLERANCE`, on
@@ -514,7 +514,7 @@ async function fromRoot<T>(
   )) as T;
 }
 
-/** bun-common from the measured checkout (the copy bun-nest resolves too). */
+/** @bunnery/common from the measured checkout (the copy @bunnery/nest resolves too). */
 async function bunCommonLib(): Promise<BunCommon> {
   return fromRoot<BunCommon>("@bunnery/common");
 }
@@ -551,7 +551,7 @@ const ID_PARAMS = {
   },
 };
 
-/** The router options of a bun-common router, read back where readable. */
+/** The router options of a @bunnery/common router, read back where readable. */
 function optionsOf(router: BunRouterLike, specificity: boolean): RouterOptions {
   const internal = router as unknown as {
     routeCacheMax?: number;
@@ -715,7 +715,7 @@ function buildHono(): Built {
 }
 
 /**
- * The shared route set as a Nest app on bun-nest's adapter, initialised but
+ * The shared route set as a Nest app on @bunnery/nest's adapter, initialised but
  * not listening. Decorators are applied as calls, so the build does not
  * depend on which `tsconfig.json` Bun reads the decorator options from (it
  * reads the working directory's, not the file's: a param decorator can be

@@ -1,6 +1,6 @@
 /**
  * Compile-time assertions for `./webrtc` (PR-R1): `connectPeer` takes a
- * channel opened on bun-common's `signallingContract()` and refuses any
+ * channel opened on @bunnery/common's `signallingContract()` and refuses any
  * other; its `offer` takes the received `offer` message; `rtc` types the
  * connection (node-datachannel's polyfill here; the browser's is
  * `browser/webrtc.dom.type-test.ts`). Checked by `bun run check` /

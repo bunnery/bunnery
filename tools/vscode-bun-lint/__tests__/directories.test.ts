@@ -14,7 +14,7 @@
 // The plants also prove that each directory gets its own config: the regexp
 // plugin runs everywhere but the template (whose bunfig.toml leaves it out),
 // `no-console` is off in scripts/, playground/ and examples/, the React rules
-// run only in bun-ui, and `no-floating-promises` shows the type-aware
+// run only in @bunnery/ui, and `no-floating-promises` shows the type-aware
 // rules run (`typeAware = true`).
 //
 // No file is written: the planted text exists only on standard input.

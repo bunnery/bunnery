@@ -68,7 +68,7 @@ describe("key segments", () => {
 
   it("reject the package's own pseudo-queue, naming the rule", () => {
     expect(() => assertSegment(RESERVED_QUEUE, "queue name")).toThrow(
-      /queue name may not be "__bunjobs": bun-jobs reserves that name/,
+      /queue name may not be "__bunjobs": @bunnery\/jobs reserves that name/,
     );
     expect(() => assertNamespace(RESERVED_QUEUE)).toThrow(ConfigError);
     // Only the exact name: a neighbour of it is an ordinary segment.

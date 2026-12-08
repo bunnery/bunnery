@@ -1,6 +1,6 @@
 # @bunnery/security
 
-> From 4.0.0 this package is `@bunnery/security`.
+> Formerly `@kingsleyweb/bun-security` (3.x and earlier).
 
 A request-defence engine for Bun services. It decides every request locally,
 from a policy compiled once, before your handler sees it.
@@ -8,11 +8,11 @@ from a policy compiled once, before your handler sees it.
 It has three parts:
 
 - **The engine** (`.`). Each request is decided in layers:
-  - client identity on bun-common's trusted-proxy foundation, with IPv6 keyed
+  - client identity on @bunnery/common's trusted-proxy foundation, with IPv6 keyed
     by its /64, service identities and a trust check;
   - allow and deny lists over a CIDR trie, with a built-in internal list
     that is never blocked;
-  - rate limits on bun-common's throttle foundation, counted rules, and bans
+  - rate limits on @bunnery/common's throttle foundation, counted rules, and bans
     with an offence score and an escalation ladder;
   - request shape on a canonical path, request rules, and the managed probe
     set;
@@ -24,8 +24,8 @@ It has three parts:
   - IP intelligence (`./intel`), verified crawlers and API keys;
   - WebSocket message limits;
   - dry run and `explain()`.
-- **Integrations** for a plain `Bun.serve` (`./serve`), bun-common's adapter
-  (`./http`, with security headers and CSRF), and NestJS (bun-nest's
+- **Integrations** for a plain `Bun.serve` (`./serve`), @bunnery/common's adapter
+  (`./http`, with security headers and CSRF), and NestJS (@bunnery/nest's
   `./security`).
 - **State and control:**
   - state shared across processes (`./stores`);
@@ -41,7 +41,7 @@ It has three parts:
 
 Attack simulators for testing a policy are in `./testing`. The control
 plane's management UI is
-[`@bunnery/ui/security`](https://github.com/kingsloob1/bun-node/blob/develop/packages/ui/guides/security.md).
+[`@bunnery/ui/security`](https://github.com/bunnery/bunnery/blob/develop/packages/ui/guides/security.md).
 
 ```sh
 bun add @bunnery/security
@@ -52,8 +52,8 @@ and `@bunnery/sql` (the store's SQL layer); `./stores` and
 `./sealing` need `@bunnery/cache` (an optional peer).
 
 Runnable examples of everything below, each asserting what it shows, are in
-[`examples/security`](https://github.com/kingsloob1/bun-node/tree/develop/examples/security):
-`Bun.serve`, bun-common and NestJS integrations, client identity, lists and
+[`examples/security`](https://github.com/bunnery/bunnery/tree/develop/examples/security):
+`Bun.serve`, @bunnery/common and NestJS integrations, client identity, lists and
 bans, limits, presets, request rules, deception, sign-in protection,
 challenges, IP intelligence, verified crawlers, API keys, shared stores,
 secrets sealed at rest, policies from a file or a store, dry run and
@@ -139,7 +139,7 @@ refuses `development` under `NODE_ENV=production`.
 ## Who the client is
 
 The client is the socket peer unless `trustProxy` trusts the hops in front of
-it. The resolution is bun-common's (Express's `trust proxy`, its presets,
+it. The resolution is @bunnery/common's (Express's `trust proxy`, its presets,
 `behindCloudflare()`, `behindRailway()`), so a spoofed `X-Forwarded-For`
 from an untrusted peer is never read. The engine then normalises the address
 (`::ffff:203.0.113.5`, how a default listener reports an IPv4 client, is
@@ -205,15 +205,15 @@ every client is a rule without a `client` condition.
 - An `allow` entry wider than `/8` (IPv4) or `/32` (IPv6) is refused.
 - `paths` match the canonical path (see [Request shape](#request-shape)),
   folded to lower case unless `shape.caseSensitive` is `true`, as
-  bun-common's router matches, so `//Admin` cannot step around `/admin`.
+  @bunnery/common's router matches, so `//Admin` cannot step around `/admin`.
 - Every entry, and the whole policy, has a `mode`: `enforce`, `dryRun` (the
   decision is `log`, with the entry's would-be action as `wouldHaveBeen`) or
   `off`.
 
 ## Rate limits
 
-bun-security has no rate limiter of its own: each entry of `limits` is
-counted by bun-common's `throttle()` (its algorithms, its store contract, its
+@bunnery/security has no rate limiter of its own: each entry of `limits` is
+counted by @bunnery/common's `throttle()` (its algorithms, its store contract, its
 fail-open on a store error), keyed and selected by the engine.
 
 ```ts
@@ -283,7 +283,7 @@ countedRules: [
   counts and refuses the end user it forwards instead (a sign-in
   proxy's), never the service itself.
 
-## A bun-common adapter
+## A @bunnery/common adapter
 
 ```ts
 import { BunHttpAdapter } from "@bunnery/common";
@@ -339,12 +339,12 @@ then sends one marked request through the adapter's socket-free `fetch()`
 (the **boot self-test**) and rejects with a `ConfigError` unless all three
 stages saw it, so an install that is not in the pipeline fails at start-up
 rather than in production. `expectThrottle: true` also fails it unless a
-bun-common throttle ran. The self-test's request is explained, never
+@bunnery/common throttle ran. The self-test's request is explained, never
 counted. `installation.remove()` takes the engine back off.
 
-`requestSecurity(req)` tells a handler what bun-security made of its request:
+`requestSecurity(req)` tells a handler what @bunnery/security made of its request:
 the latest `decision` and its `facts`, the route's `profile`, `routeMatched`,
-and `counted`, whether bun-security counts the request against a limit (a rate
+and `counted`, whether @bunnery/security counts the request against a limit (a rate
 limit, a preset's included, a counted rule of `request`, or the login defences
 on a sign-in). A request under its limits leaves no hit on the decision, so
 `counted` is how to tell "limited here" from "only checked".
@@ -413,7 +413,7 @@ past it the oldest entry is dropped. Each drop is counted in
 `onWarning` and the logger, once, until a minute passes with none: a key
 rotation (a botnet, addresses in a /64) or `maxKeys` set too small. A counter
 that expired is not an eviction. A `throttleStore` you pass is yours: the
-engine counts none of its drops (bun-common's `memoryThrottleStore` reports
+engine counts none of its drops (@bunnery/common's `memoryThrottleStore` reports
 them to its own `onEvict`).
 
 ## Bans
@@ -591,7 +591,7 @@ deception: {
 ## Shared state across processes
 
 Several processes (enforcement points) share limits, counted rules, bans and
-offence scores through one bun-cache backend: Redis, Postgres, MySQL,
+offence scores through one @bunnery/cache backend: Redis, Postgres, MySQL,
 MariaDB, MongoDB or one SQLite file.
 
 ```ts
@@ -674,7 +674,7 @@ A message over a limit is dropped; a second breach within `breach` (10 s)
 closes the connection with `closeCode` (1008; 1013 or 4000 to 4999 allowed).
 `limits` take a limit's grammar and `state`, counted across every connection
 of the subject (and across processes with a shared store; a `closed` store
-failure closes 1013). On a bun-common route:
+failure closes 1013). On a @bunnery/common route:
 
 ```ts
 import { securityWebSocket } from "@bunnery/security/http";
@@ -727,9 +727,9 @@ const security = createSecurity({
   a counted rule or the ladder's weights (`weights: { "challenge.failed": 1 }`
   climbs a bot that keeps failing to a ban).
 - The answer endpoint is taken in the early stage under `installSecurity`
-  and bun-nest's `SecurityModule` (before the body is read by anything
+  and @bunnery/nest's `SecurityModule` (before the body is read by anything
   else), by `withSecurity`, and by `securityMiddleware` alone. A blocked or
-  banned client's answers are refused, not verified. Under bun-nest, a
+  banned client's answers are refused, not verified. Under @bunnery/nest, a
   route-stage challenge (`SecurityGuard`) answers the same page or
   descriptor, as a `SecurityChallengeException`.
 
@@ -885,7 +885,7 @@ AI and LLM crawlers are not in the registry's default set: add them as
 
 ## API keys
 
-bun-security watches the API keys your service issues; it never issues or
+@bunnery/security watches the API keys your service issues; it never issues or
 stores them. Tell it the key's **id** (never the key) in `identify()`:
 `{ apiKey: "key_123", apiKeyPlan: "pro", apiKeyMaxAddresses: 50 }`.
 
@@ -980,7 +980,7 @@ limits: [{ id: "per-user", limit: 300, window: "1m", key: "user" }], // replaces
 A route's profile names it a sign-in (`login`), a second factor (`mfa`), a
 code sent (`otp`), a password reset (`reset`) or a sign-up (`signup`):
 `securityProfile("login")` in `./http`, `@SecurityProfile("login")` in
-bun-nest, `withSecurity`'s `profile` option. A limit or counted rule with
+@bunnery/nest, `withSecurity`'s `profile` option. A limit or counted rule with
 `profile` counts only there; `identify()` adds the attempted `username` or
 the code's `destination`, which are keyed by their HMAC under
 `createSecurity`'s `secret` (at least 32 bytes; required with a shared
@@ -1208,8 +1208,8 @@ const { changes, head } = await store.changesSince(0n, 100);
 | Store | Durable | Processes | Change feed | Notes |
 |---|---|---|---|---|
 | `memoryStore()` | no | one | pushed | tests, examples, one process |
-| `sqliteStore({ path })` | yes | several on one host (WAL) | polled | bun-sql's SQLite dialect; `syncSchema` on connect or by call; a `codec` encodes every body at rest ([sealing secrets](#sealing-secrets-at-rest)) |
-| `postgresStore({ url })` | yes | several, on several hosts | pushed (`LISTEN`/`NOTIFY`; polled while `LISTEN` cannot be set up) | bun-sql's Postgres dialect; writers take a per-store advisory lock so the change sequence commits in order and no reader skips a change; ids listed by code point whatever the database's locale; `syncSchema` and `codec` as SQLite's |
+| `sqliteStore({ path })` | yes | several on one host (WAL) | polled | @bunnery/sql's SQLite dialect; `syncSchema` on connect or by call; a `codec` encodes every body at rest ([sealing secrets](#sealing-secrets-at-rest)) |
+| `postgresStore({ url })` | yes | several, on several hosts | pushed (`LISTEN`/`NOTIFY`; polled while `LISTEN` cannot be set up) | @bunnery/sql's Postgres dialect; writers take a per-store advisory lock so the change sequence commits in order and no reader skips a change; ids listed by code point whatever the database's locale; `syncSchema` and `codec` as SQLite's |
 | `policyFile(path)` | the file | one | pushed (file watching) | read-only: one policy, every write refused |
 
 **3.4.0 alters the audit table on first open.** The audit gained a
@@ -1356,7 +1356,7 @@ const security = createSecurity({
   `analyticsMaintenance(store).start()` rolls minutes into hours and hours
   into days, and deletes by retention (events 14 days, minutes 7, hours 90,
   days 400; at most 90, 30, 400 days and 5 years), on a timer or from a
-  bun-jobs schedule.
+  @bunnery/jobs schedule.
 - **In the store** (`./store`): `appendEvents`, `addCounters`,
   `listEvents`, `series`, `topK`, `rollup`, `deleteBefore` on
   `memoryStore`, `sqliteStore` and `postgresStore`
@@ -1432,7 +1432,7 @@ const admin = await secureAdmin({ port: 9443, api }); // 127.0.0.1 unless told o
 - **Someone acting on an operator's behalf** (3.4.0): `authenticate` may
   return the operator with a `realActor` (`{ id, name? }`), the person at
   the keyboard when it is not the operator, such as an admin impersonating
-  them (bun-auth's `authOperator` fills it from better-auth's
+  them (@bunnery/auth's `authOperator` fills it from better-auth's
   `impersonatedBy`). Permissions stay the operator's.
   - **"A second operator" is a second person.** An approval records
     `authorRealActor` and `decidedByRealActor` (`null` when none). A
@@ -1507,7 +1507,7 @@ const admin = await secureAdmin({ port: 9443, api }); // 127.0.0.1 unless told o
     it is break-glass or someone acting on another's behalf, and when
     `factors` does not list what the setting asks for. A session locked for
     90 days is signed out.
-  - [`examples/security/20-control/idle-timeout.ts`](https://github.com/kingsloob1/bun-node/tree/develop/examples/security/20-control/idle-timeout.ts)
+  - [`examples/security/20-control/idle-timeout.ts`](https://github.com/bunnery/bunnery/tree/develop/examples/security/20-control/idle-timeout.ts)
     runs it on a fake clock: the length and what is left, polling that never
     counts, the warning window, the sign-out, and a lock opened with the
     password.
@@ -1753,7 +1753,7 @@ await agent.ready; // the last known good is in, before the control plane is ask
   requests a minute per agent, then 429.
 - The agent's secret (`agentKey.secret`, and the replaced one) is sealed
   at rest by `sealedFields`. The agent routes need the request's bytes:
-  leave bun-common's `retainBuffer` on.
+  leave @bunnery/common's `retainBuffer` on.
 - **Several hosts** need a store every control-plane instance shares
   (`postgresStore`): agent keys, nonces, rate counts and bans live there.
   With `agents`, a store that does not survive a restart is refused
@@ -1868,7 +1868,7 @@ const api = createSecurityApi({
   (`GET /alerts/deliveries`) and dead letters keep 30 days, 10,000 a
   channel. In process by default; to survive a restart, pass
   `queue: (deliver) => jobsDeliveryQueue({ queue: bunQueue, now: Date.now })`
-  and run a bun-jobs worker whose processor calls `api.alerts.deliver(job.data)`.
+  and run a @bunnery/jobs worker whose processor calls `api.alerts.deliver(job.data)`.
 - **What an alert says**: its kind, severity, scope, service, rule, route
   template (`POST /login`), the counts against their threshold, the window, the time and a link to the
   UI. Never a request, a user or an API key; an address only on an alert

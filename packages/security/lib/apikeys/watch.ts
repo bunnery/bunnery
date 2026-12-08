@@ -62,7 +62,7 @@ export class ApiKeyWatch {
     if (now - this.#lastWarn < 10_000) return;
     this.#lastWarn = now;
     this.logger.warn(
-      "bun-security: the shared store failed an API key check; this process's memory answers",
+      "@bunnery/security: the shared store failed an API key check; this process's memory answers",
       { error },
     );
   }

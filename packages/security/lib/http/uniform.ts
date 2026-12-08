@@ -6,7 +6,7 @@
  * password"), and every answer, success included, no sooner than
  * `minResponseMs` after the request arrived, so neither the status, the
  * body nor the "quick exit" timing tells an existing account from a missing
- * one. bun-security's own refusals (`429`, `403`) are kept as they are.
+ * one. @bunnery/security's own refusals (`429`, `403`) are kept as they are.
  */
 import type { RouterMiddlewareHandler } from "@bunnery/common";
 
@@ -67,7 +67,7 @@ export function uniformAuthResponse(
     minResponseMs > 5000
   ) {
     throw new TypeError(
-      "bun-security: uniformAuthResponse(): minResponseMs must be a whole number from 0 to 5000",
+      "@bunnery/security: uniformAuthResponse(): minResponseMs must be a whole number from 0 to 5000",
     );
   }
   const status = options.status ?? 401;
@@ -75,7 +75,7 @@ export function uniformAuthResponse(
   for (const value of [status, ...statuses]) {
     if (!Number.isSafeInteger(value) || value < 400 || value > 499) {
       throw new TypeError(
-        "bun-security: uniformAuthResponse(): statuses must be 4xx statuses",
+        "@bunnery/security: uniformAuthResponse(): statuses must be 4xx statuses",
       );
     }
   }
@@ -87,7 +87,7 @@ export function uniformAuthResponse(
     !/^[a-z][a-z0-9_.-]{0,63}$/.test(code)
   ) {
     throw new TypeError(
-      "bun-security: uniformAuthResponse(): title must be a short string, code a problem code",
+      "@bunnery/security: uniformAuthResponse(): title must be a short string, code a problem code",
     );
   }
   const mark: UniformMark = Object.freeze({

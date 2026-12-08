@@ -8,7 +8,7 @@
  * cd examples/nest && bun 15-jobs/cron.ts
  * ```
  *
- * Each decorator is a bun-jobs repeat series, added at bootstrap on the
+ * Each decorator is a @bunnery/jobs repeat series, added at bootstrap on the
  * `scheduleQueue` (`"nest-schedule"`). An occurrence's id comes from the series
  * and its due time, so two replicas declaring the same series run it once.
  * This boots two instances at the same moment on one **file driver** in a

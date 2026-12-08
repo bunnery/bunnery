@@ -54,7 +54,7 @@ function documentOf(
   };
 }
 
-/** A bun-common envelope payload for `type`, with `data` when given. */
+/** A @bunnery/common envelope payload for `type`, with `data` when given. */
 const envelope = (type: string, data?: unknown, idField = "id") => ({
   payload: {
     type: "object",
@@ -336,7 +336,7 @@ describe("readChannels", () => {
     expect(channels[0].receives).toEqual([
       ["hello", { type: "object", properties: { who: { type: "string" } } }],
     ]);
-    expect(warnings[0].message).toContain("not a bun-common envelope");
+    expect(warnings[0].message).toContain("not a @bunnery/common envelope");
   });
 
   it("inlines $refs, a recursive one left unchecked with a warning", () => {

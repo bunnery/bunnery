@@ -1,18 +1,18 @@
 ---
 title: Retry failed jobs with backoff in Bun
 navTitle: Retries
-description: Make a bun-jobs job try again when it fails, wait longer between tries, give up on errors that cannot be fixed, and run dead jobs again later.
+description: Make a @bunnery/jobs job try again when it fails, wait longer between tries, give up on errors that cannot be fixed, and run dead jobs again later.
 ---
 
 Work that talks to another service fails now and then: a mail server is busy, a bank does not answer, the network drops. Most of the time, trying again a little later works. Think of calling someone whose line is busy: you wait a minute and call again, then wait a bit longer.
 
-bun-jobs does this for you. You say how many tries a job gets, and how long to wait between them.
+@bunnery/jobs does this for you. You say how many tries a job gets, and how long to wait between them.
 
 **A job gets one try unless you say otherwise.** Without `attempts`, the first error ends the job. Set it on every job that talks to another service.
 
 ## Try it
 
-In a folder with bun-jobs installed:
+In a folder with @bunnery/jobs installed:
 
 ```sh title="Terminal"
 bun add @bunnery/jobs

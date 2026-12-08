@@ -4,7 +4,7 @@ navTitle: Server-sent events
 description: Push updates from a NestJS controller to the browser with @Sse() on Bun. One controller, an Observable, and a script that reads the stream as it arrives.
 ---
 
-Server-sent events let your server keep a response open and send updates down it, one at a time: progress on a long task, a new message, a price. The browser reads them with `EventSource`. NestJS has a decorator for it, `@Sse()`, and bun-nest serves it on Bun with no change. In this recipe a controller sends three events, and a script prints each one as it arrives.
+Server-sent events let your server keep a response open and send updates down it, one at a time: progress on a long task, a new message, a price. The browser reads them with `EventSource`. NestJS has a decorator for it, `@Sse()`, and @bunnery/nest serves it on Bun with no change. In this recipe a controller sends three events, and a script prints each one as it arrives.
 
 ## 1. Make a project
 

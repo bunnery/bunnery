@@ -8,7 +8,7 @@
  * ```
  *
  * - `cacheStore(cache)` from `@bunnery/security/stores` puts the
- *   engine's shared state in any bun-cache backend: Redis, Postgres, MySQL,
+ *   engine's shared state in any @bunnery/cache backend: Redis, Postgres, MySQL,
  *   MariaDB, MongoDB or a SQLite file (several processes on one host).
  * - A store needs a `secret`, the same in every process sharing it.
  * - Bans are always looked up in memory; a ban is written to the store's ban

@@ -1,9 +1,9 @@
 /* eslint-disable antfu/no-top-level-await, n/no-top-level-await, no-console */
 /**
  * SSE fan-out benchmark guard (bun-native-routes plan §16.9, §16.11 PR-sse2):
- * events/s delivered to N clients each reading M events, for bun-common's
+ * events/s delivered to N clients each reading M events, for @bunnery/common's
  * `res.sse()` against two rivals: the raw `Bun.serve` stream with the same
- * byte-length queue (the ceiling) and bun-common's own `res.write()` (what an
+ * byte-length queue (the ceiling) and @bunnery/common's own `res.write()` (what an
  * app writes by hand). One fresh server process per cell; the clients are raw
  * TCP sockets in another process (`fetch` queues past 256 per process).
  *

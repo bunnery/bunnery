@@ -12,7 +12,7 @@
  *   handler: a bad payload throws a `StandardValidationException` (400,
  *   value-free issues), which the gateway's `ValidationExceptionFilter`
  *   emits as an `exception` event (`{ status, code: "VALIDATION", issues }`)
- *   — the same frame shape bun-common's channels answer with. The parsed
+ *   — the same frame shape @bunnery/common's channels answer with. The parsed
  *   payload is written back, so `@MessageBody()` sees the schema's output
  *   (a coercion arrives coerced). Each value the handler returns is checked
  *   against the ack — a `{ event, data }` (`WsResponse`) is an event, not an

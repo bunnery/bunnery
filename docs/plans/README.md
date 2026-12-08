@@ -58,17 +58,17 @@ plan you are about to work on.
 
 | Plan | State on 2026-11-10 | Next | Where to resume |
 |---|---|---|---|
-| [`bun-validate/`](bun-validate/README.md) | **complete**: V0–V3c (#463, #470, #477, #482, #484, #495), V4 #502, V5a #507, V5c #515, V5b #530, V6 #501, V7a #522, V7b #523, V8 #525, V9 #526, V10 (inside bun-cache's PR-C1, #544), V12 #528, V13 #524, AD (b0) #527; V11: its bun-common half `res.sse({ contract })` in bun-native-routes' PR-sse2 (#633), its Nest half `@Validate`'s per-event `@Sse()` checks (#523), and per-event variants as `sseVariants()` (`feat/sse-variants`) | nothing | its Status |
+| [`bun-validate/`](bun-validate/README.md) | **complete**: V0–V3c (#463, #470, #477, #482, #484, #495), V4 #502, V5a #507, V5c #515, V5b #530, V6 #501, V7a #522, V7b #523, V8 #525, V9 #526, V10 (inside @bunnery/cache's PR-C1, #544), V12 #528, V13 #524, AD (b0) #527; V11: its @bunnery/common half `res.sse({ contract })` in bun-native-routes' PR-sse2 (#633), its Nest half `@Validate`'s per-event `@Sse()` checks (#523), and per-event variants as `sseVariants()` (`feat/sse-variants`) | nothing | its Status |
 | [`nestjs-12-parity/`](nestjs-12-parity/README.md) | **complete** (PR-0 to PR-11 and three additions merged; PR-11 as #467) | none; the version matrix stays live (CLAUDE.md, "Nest versions") | its Status |
 | [`bun-lint-fmt/`](bun-lint-fmt/README.md) | **complete**: PR A (#417) to PR E (#462) made `bun lint` and `bun fmt` the gate; PR F removed ESLint and Prettier | none; a canary upgrade that changes lint or format output is handled as its §6 says | its Status |
 | [`worker-runtimes/`](worker-runtimes/README.md) and [`summon-compute/`](worker-runtimes/summon-compute/README.md) | Phases 0, 1 and 1r merged; Phase 1.5 merged except the cloud providers; summon groups ([`summon-multi-queue.md`](worker-runtimes/summon-compute/summon-multi-queue.md)) complete, its two open items carried into 1.5d by #393 | **held** by the user's order: 1.5c (AWS, Fly), 1.5d (Google, Azure), 1.5e (Render, SSH), 1.5g (live verification), 1.5s (the stability gate), none started; Phase 2 per its own §11 | each plan's Status (2026-10-11); nothing has changed since but PR-B4 (#379) and its UI and examples (#383, #386) merging |
-| [`bun-native-routes/`](bun-native-routes/README.md) | the routing question is answered (`Bun.serve({ routes })` gives no speed-up on 1.4.3; oven-sh/bun#44176 and #44177 filed, #41363 commented); the **SSE helpers are complete**: PR-sse1 #267, PR-sse2 #633 (with the typed client's four additions), S10 #663, PR-sse5 #758, PR-sse3 #759, the broadcast channel PR-sse2b #760 (§16.14) and its bun-nest `channelObservable()` #761, the channel's `contract` (PR-sse2c) and the examples (PR-sse4) | nothing (SC11's quiet-machine fan-out re-measure is held by the user's decision) | §16 Status |
+| [`bun-native-routes/`](bun-native-routes/README.md) | the routing question is answered (`Bun.serve({ routes })` gives no speed-up on 1.4.3; oven-sh/bun#44176 and #44177 filed, #41363 commented); the **SSE helpers are complete**: PR-sse1 #267, PR-sse2 #633 (with the typed client's four additions), S10 #663, PR-sse5 #758, PR-sse3 #759, the broadcast channel PR-sse2b #760 (§16.14) and its @bunnery/nest `channelObservable()` #761, the channel's `contract` (PR-sse2c) and the examples (PR-sse4) | nothing (SC11's quiet-machine fan-out re-measure is held by the user's decision) | §16 Status |
 | [`bun-cache/`](bun-cache/README.md) | **complete**: PR-C1 to PR-C8, PR-C10, PR-C11, PR-H0 to PR-H2b, PR-N1, PR-N2, PR-T1, PR-B1, PR-K1, PR-C1b and PR-R1 (#544 to #586), the playground #572, [`encryption.md`](bun-cache/encryption.md)'s PR-Z1 to PR-E3 (#567, #571, #574, #577, #579), the speed work (#595 to #623) and the driver follow-ups (#674, #676); PR-C9 (Upstash over REST) dropped by the user (2026-11-10) | none; [`bun-jobs-s3-driver.md`](bun-cache/bun-jobs-s3-driver.md) is a separate proposal, unbuilt beyond its S3 test server (#560) | the plan's Status |
 | [`api-docs-generation/`](api-docs-generation/README.md) | **complete**: (b0) #527, (b) #529, (a) #531, (c) #532, (d) #533, (a2) #534, (b2) #535, (e) #539, (f) #541 and #542, tag groups #629, `defaultTags` #632; (b1) shipped as bun-validate's V3a (#482) | none; (g), the swagger bridge, dropped by the user (2026-11-10) | its Status |
 | [`typed-client/`](typed-client/README.md) (with [`nest-typed-routes.md`](typed-client/nest-typed-routes.md)) | **complete**: PR-K #592, PR-C1 #593, PR-M1 #594, PR-M2 #596, PR-C2 #597, PR-C3 #599, PR-C4 #600 (follow-ups #626), PR-C5 #608, PR-C6 #611, PR-C8 #612, PR-C9 #614, PR-W1 #627, PR-S1 #628, PR-W2 #630, PR-W3 #634, PR-W4 #637 (follow-ups #679 to #681), PR-G1 #638, PR-R1 #639, PR-R2 #640, NTR #641 to #643, the pilot #648 and #649, the examples #651, the 2026-11-08 follow-ups #685 to #689 | the on-demand items only (`./vue`, `./svelte`, `./solid`, `./preact`, upload progress, a `"bun-jobs"` codec), and SSR's `<ApiHydrate>` after bun-views' PR-5 | its Status |
 | [`bun-views/`](bun-views/README.md) | PR-C (#320), PR-C2 (#328) and PR-0 (#324) merged; PR-1 to PR-8 not started | **held** | its Status |
 | [`nest-jobs-decorators/`](nest-jobs-decorators/README.md) | **complete** (PR-n1 to PR-n10 merged, #721 to #747, with follow-ups #745, #746, #748; PR-n1 to PR-n9 shipped in 3.0.0-rc.2) | none; the playground's browser review is owed | its Status |
-| [`bun-ui/`](bun-ui/README.md) | BU-1 #666, BU-2 #708, BU-3 #709 and BU-5 #710 merged (the old names cleaned up in #713), released in 3.0.0-rc.1 (#712); BU-4 (the shared kit) built 2026-11-10, awaiting landing | landing BU-4; bun-security's PR-U1 builds on it | its Status |
+| [`bun-ui/`](bun-ui/README.md) | BU-1 #666, BU-2 #708, BU-3 #709 and BU-5 #710 merged (the old names cleaned up in #713), released in 3.0.0-rc.1 (#712); BU-4 (the shared kit) built 2026-11-10, awaiting landing | landing BU-4; @bunnery/security's PR-U1 builds on it | its Status |
 | [`bun-security/`](bun-security/README.md) | approved 2026-11-07; its foundations merged: trustProxy #653, the throttle T1 to T3 #654 to #656; verified crawlers (layers.md L3.2, PR-S12) added 2026-11-10, Q29 to Q31 answered; M1 started 2026-11-15, PR-S1 (package and core) built on `feat/bun-security-s1`, not merged | M1: landing PR-S1, then P2, P3, P4, D0 beside it, S2 after it | its Status |
 | [`opentelemetry/`](opentelemetry/README.md) | plan only | **held** (the user's decision) | the plan |
 | [`bun-auth/`](bun-auth/README.md) | plan approved 2026-11-20 (names §15, all fourteen recommendations §16); PR-A0 merged (#887); A1 (the package), A3 (`./password`) and A6 (`./sql`) built | A1 lands, then A3 and A6 add their files | the plan, §14 |
@@ -146,17 +146,17 @@ blindly.
     job, cold start, warm and single-use pools; a 17-platform survey of
     nested isolation.
 - **[`bun-native-routes/`](bun-native-routes/README.md)** — whether
-  `Bun.serve({ routes })` should route, and run the handlers, for bun-common's
-  and bun-nest's `BunHttpAdapter`.
+  `Bun.serve({ routes })` should route, and run the handlers, for @bunnery/common's
+  and @bunnery/nest's `BunHttpAdapter`.
   - [`elysia2-performance.md`](bun-native-routes/elysia2-performance.md) —
-    Elysia 2's throughput, and what bun-common and bun-nest can take from it
+    Elysia 2's throughput, and what @bunnery/common and @bunnery/nest can take from it
     without giving up the Express 5 contract.
   - [`research-trailing-scenarios.md`](bun-native-routes/research-trailing-scenarios.md) —
     why param-random, json, async, headers and wildcard still trailed Elysia 2,
     then the body-parsing work.
   - Evidence: [`bun-native-routes/evidence/`](bun-native-routes/evidence/) —
     what `Bun.serve({ routes })` and `server.reload()` do on the canary build,
-    **measured** by spikes; the router benchmark (bun-common, bun-nest,
+    **measured** by spikes; the router benchmark (@bunnery/common, @bunnery/nest,
     Elysia, raw Bun) run with `oha`; two routing prototypes (native partition,
     JS candidate index) with a differential fuzz and a harness that runs the
     packages' own suites against them; minimal Bun reproductions; and, in
@@ -168,10 +168,10 @@ blindly.
     plan's §15 and §16.13.
     [`elysia2-performance/`](bun-native-routes/evidence/elysia2-performance/README.md),
     Elysia 2 (2.0.0-beta.21) read end to end and measured **in process**
-    beside bun-common and bun-nest at `ae1a7cc` (a pinned snapshot, via
+    beside @bunnery/common and @bunnery/nest at `ae1a7cc` (a pinned snapshot, via
     `PKG_ROOT`): whole requests per scenario, a stage breakdown, Elysia's
     emitted route code, isolated technique costs, prototypes of the proposed
-    changes (sync fast loop, single async wait, cache admission), a bun-nest
+    changes (sync fast loop, single async wait, cache admission), a @bunnery/nest
     breakdown, CPU profiles; no load generator.
     [`research-trailing-scenarios/`](bun-native-routes/evidence/research-trailing-scenarios/README.md),
     in-process A/B and stage scripts, CPU-profile summarisers, multipart
@@ -211,11 +211,11 @@ blindly.
     the dev live sync loop end to end under `--hot`, `--watch` and polling; a
     dependency-free SWR core with a React binding (27 tests); bundle sizes of
     every data layer and validator considered; and Nest controllers turned
-    into the same model through `DiscoveryService` on bun-nest.
+    into the same model through `DiscoveryService` on @bunnery/nest.
 - **[`bun-cache/`](bun-cache/README.md)** — `@bunnery/cache`: caching
   over pluggable drivers, with HTTP and Nest utilities. **Complete**
   (2026-11-10): #544 to #623, #674, #676; PR-C9 deferred by the user.
-  - [`bun-jobs-s3-driver.md`](bun-cache/bun-jobs-s3-driver.md) — bun-jobs on
+  - [`bun-jobs-s3-driver.md`](bun-cache/bun-jobs-s3-driver.md) — @bunnery/jobs on
     S3: a driver, a blob store, or an archive.
   - [`encryption.md`](bun-cache/encryption.md) — at-rest encryption
     (AES-256-GCM with a key per entry, rotation, key providers, user
@@ -242,13 +242,13 @@ blindly.
     [`encryption/`](bun-cache/evidence/encryption/README.md), on Bun
     1.4.4-canary.1+a0cc096ce: what Bun offers for encryption (`node:crypto`
     has AES-GCM but no ChaCha20-Poly1305; `crypto.subtle` has both),
-    **measured** at 100 B to 1 MiB against bun-cache's own encode and zstd
+    **measured** at 100 B to 1 MiB against @bunnery/cache's own encode and zstd
     path; nonce sources (`getRandomValues` 0.04 µs, `randomBytes` 2.8 µs);
     HMAC and HKDF costs; a swap, tamper, tag-strip and replay attack run on
     the real `createCache`; zstd, gzip, deflate and Brotli at four sizes on
     JSON, HTML and incompressible bytes, sync and async.
 - **[`bun-security/`](bun-security/README.md)** — `@bunnery/security`
-  and its UI as bun-ui's `/security` (approved 2026-11-07, all open questions
+  and its UI as @bunnery/ui's `/security` (approved 2026-11-07, all open questions
   answered as recommended; the UI's package changed by the user on 2026-11-08,
   [`bun-ui/`](bun-ui/README.md); its foundations, trustProxy #653 and the
   throttle #654 to #656, merged; nothing of the package built yet): a
@@ -266,7 +266,7 @@ blindly.
     bundles, management API, RBAC, audit, agents, secrets, self-DoS bounds.
   - [`storage.md`](bun-security/storage.md) — the security store's drivers,
     a shared SQL module, schema sync, encryption, conformance.
-  - [`ui.md`](bun-security/ui.md) — bun-ui's `/security`, pagination, live
+  - [`ui.md`](bun-security/ui.md) — @bunnery/ui's `/security`, pagination, live
     updates, the analytics page.
   - [`idle-timeout.md`](bun-security/idle-timeout.md) — signing out or locking
     an inactive admin (#977); planned 2026-12-05, not built. Evidence:
@@ -280,25 +280,25 @@ blindly.
 - **[`bun-auth/`](bun-auth/README.md)** — `@bunnery/auth` (plan
   only, written 2026-11-20; names and open questions await the user): a
   wrapper around better-auth, a peer the app configures itself. It covers
-  mounting on `Bun.serve`, bun-common and bun-nest (the body hand-over and the
-  resolved client address), a typed session on the request, bun-nest's
-  `./auth`, a typed client from better-auth's OpenAPI document, bun-security
+  mounting on `Bun.serve`, @bunnery/common and @bunnery/nest (the body hand-over and the
+  resolved client address), a typed session on the request, @bunnery/nest's
+  `./auth`, a typed client from better-auth's OpenAPI document, @bunnery/security
   (sessions as operators, step-up, the sign-in profiles, one limiter),
   `authorize` for the jobs and security APIs and UIs, an opt-in
   `Bun.password`, and a version matrix.
   - [`sql-adapter.md`](bun-auth/sql-adapter.md) — a better-auth database
-    adapter on bun-sql, across Postgres, MySQL, MariaDB and SQLite.
+    adapter on @bunnery/sql, across Postgres, MySQL, MariaDB and SQLite.
   - Evidence: [`bun-auth/evidence/`](bun-auth/evidence/README.md) — on Bun
     1.4.5-canary.1+862278db7, better-auth 1.6.35, 1.7.27 and 1.8.0-beta.10:
     install size and dependency tree, telemetry read and run, the handler
-    on `Bun.serve`, bun-common and bun-nest, internal errors, its rate
+    on `Bun.serve`, @bunnery/common and @bunnery/nest, internal errors, its rate
     limiter's defaults and keying, the password hook, the adapter API, the
     plugins and the `open-api` document through `bun-client generate`, and
     version drift.
 - **[`docs-site/`](docs-site/README.md)** — the documentation site for all
   ten packages at `bun.kingsleyweb.net` (#976; plan written 2026-12-05, tool and
   host decided): static files with no tie to a host, written in
-  MDX for beginners, bun-security first. The tool, hosting, site map, writing
+  MDX for beginners, @bunnery/security first. The tool, hosting, site map, writing
   guide, checked code, SEO, design and stages, with a finished sample page in
   `docs-site/sample/`.
   - Evidence: [`docs-site/evidence/`](docs-site/evidence/README.md) — on Bun
@@ -319,15 +319,15 @@ blindly.
   2026-11-08, all open questions answered as recommended; BU-1, BU-2, BU-3 and BU-5
   merged, #666 and #708 to #710, and released in 3.0.0-rc.1; BU-4, the
   shared kit, built 2026-11-10 and awaiting landing): one package for every UI, `/jobs` and
-  `/docs` first, then bun-security's `/security`; bun-jobs-ui and
+  `/docs` first, then @bunnery/security's `/security`; bun-jobs-ui and
   bun-api-docs-ui moved in with `git mv`, a shared kit (shell, CSP, SRI,
   assets, `unauthorized`, design system, DOM-test harness), domain packages
-  as optional peers scoped per entry, bun-common's `"self-hosted"` viewer
-  on `/docs/hosted`, the old names deprecated on npm; bun-security's UI
+  as optional peers scoped per entry, @bunnery/common's `"self-hosted"` viewer
+  on `/docs/hosted`, the old names deprecated on npm; @bunnery/security's UI
   becomes its `/security` entry (applied to that plan).
   - Evidence: [`bun-ui/evidence/`](bun-ui/evidence/README.md) — on Bun
     1.4.4-canary.1+11c367163, bytes and behaviour only: both bundles built
-    and the rc.0 tarballs broken down (one bun-ui ≈ 6.8 MB unpacked, 71%
+    and the rc.0 tarballs broken down (one @bunnery/ui ≈ 6.8 MB unpacked, 71%
     source maps); the React lint rules over the docs app (1 error, 2
     warnings); a branch rebased over a pure `git mv` of the package (edits
     follow the files; a new file needs one `git add`).
@@ -345,7 +345,7 @@ blindly.
     Preact 11, Solid 1.9, installed there only) **measuring** server
     rendering on Bun 1.4.3: for React, `renderToString` against streaming
     against buffered and `prerender`, React 19 server behaviour, SSR through
-    bun-common's adapter over a socket (TTFB, HEAD, errors after the headers,
+    @bunnery/common's adapter over a socket (TTFB, HEAD, errors after the headers,
     and a `compression()` stall on streamed bodies with its controls),
     throughput against Express on Node and on Bun, loading `.tsx` views by
     path and reloading them, the Express engine contract on real Express,
@@ -355,12 +355,12 @@ blindly.
     errors, compile steps against the existing Bun plugins, client bundles,
     hydration in Chrome, and props typing per framework (was
     `react-views/`).
-- **[`nest-jobs-decorators/`](nest-jobs-decorators/README.md)** — bun-jobs in
+- **[`nest-jobs-decorators/`](nest-jobs-decorators/README.md)** — @bunnery/jobs in
   NestJS: modules, decorators and the Nest pipeline for jobs. **Complete**
   (2026-11-10): every PR merged, PR-n1 to PR-n9 in 3.0.0-rc.2, with examples in
   `examples/nest/15-jobs/`.
   - Evidence: [`nest-jobs-decorators/evidence/`](nest-jobs-decorators/evidence/README.md) —
-    bun-jobs in NestJS through decorators, **measured** on Bun 1.4.3 and Nest
+    @bunnery/jobs in NestJS through decorators, **measured** on Bun 1.4.3 and Nest
     11.1.27 against a throwaway prototype: the Nest pipeline (guards,
     interceptors, pipes, filters, custom parameter decorators, global
     enhancers) around a job handler through `ExternalContextCreator`; where to
@@ -372,17 +372,17 @@ blindly.
     refresh: module construction, durable request scope, V6's pipes and Nest
     12's `StandardSchemaValidationPipe` on a job parameter, and hook order
     within one module.
-- **[`nestjs-12-parity/`](nestjs-12-parity/README.md)** — bun-nest and
-  bun-common on NestJS 12 (12.1.3, released): every change from 11.1.27
+- **[`nestjs-12-parity/`](nestjs-12-parity/README.md)** — @bunnery/nest and
+  @bunnery/common on NestJS 12 (12.1.3, released): every change from 11.1.27
   classified, the adapter contract, routing parity with platform-express,
   supporting 11 and 12 together, the test matrix and the PRs. **Approved in
-  full on 2026-10-17** (Q1–Q8 answered, PR-0 to PR-11), led by the bun-nest
+  full on 2026-10-17** (Q1–Q8 answered, PR-0 to PR-11), led by the @bunnery/nest
   agent; its Status section tracks the PRs.
   - Evidence: [`nestjs-12-parity/evidence/`](nestjs-12-parity/evidence/README.md) —
     two changelog matrices (434 rows) and a coverage check: every commit in
     `v11.1.27..v12.1.3` touching a Nest package classified; the npm registry facts; the adapter contract diffed member by
     member; **measured** in repo copies with Nest 12.1.3 or 11.x installed
-    (`nest-mirror.sh`), on Bun 1.4.2, 1.4.3 and 1.4.4-canary: bun-nest's
+    (`nest-mirror.sh`), on Bun 1.4.2, 1.4.3 and 1.4.4-canary: @bunnery/nest's
     suite (420/427 on 12) with the seven failures root-caused and prototype
     patches (427/427 on both majors), `examples/nest`, consumer-check on
     TS 6.0 and 5.9, the Nest 11 floor bisect (11.1.20); a routing
@@ -412,13 +412,13 @@ blindly.
     BunValidate (`fetch()`, no socket; 7 type controls), which vendors answer
     synchronously and what one check costs, a prototype of response checks
     that answers 500 on a sync or async mismatch with its per-request cost,
-    the api-docs plan's response typing re-applied to today's bun-common as a
-    patch with its type tests, bun-nest checked against it and the overloads
+    the api-docs plan's response typing re-applied to today's @bunnery/common as a
+    patch with its type tests, @bunnery/nest checked against it and the overloads
     unchanged, and a `SchemaDto` + global pipe through Nest's real pipeline
-    on bun-nest. Added 2026-10-17 at `68023d36`: `contract-core/` (the
+    on @bunnery/nest. Added 2026-10-17 at `68023d36`: `contract-core/` (the
     transport-agnostic core, eight transports declared, UDP and in-process
     broker adapters, 24 type controls) and `http-complete/` (a patch on a copy
-    of bun-common: cookies, typed headers, response checks for every body kind,
+    of @bunnery/common: cookies, typed headers, response checks for every body kind,
     H1–H52, 18 type controls, cost per body kind), and `nest-interceptor/`
     (bun-node-15's probe of what a Nest interceptor sees on Nest 11 and 12).
     Added 2026-10-21 at `a471c18d`: `response-variants/` (V3c, the plan's

@@ -5,7 +5,7 @@
 | **Bun** | 1.4.3 (`c6da4a4d`) and 1.4.4-canary.1 (`5f5799ed`), Linux x64 |
 | **Status** | Filed: [oven-sh/bun#45791](https://github.com/oven-sh/bun/issues/45791) |
 | **Reproduction** | [`json-stringify-deep-nesting-slow.ts`](./json-stringify-deep-nesting-slow.ts) (exits 1 while present) |
-| **Worked around in** | bun-nest's tests only: `__tests__/websocketDeepPayload.nest.test.ts` (waits for the server's `RangeError`, not a fixed time) and `__tests__/websocketAdapter.test.ts` ("a packet that cannot be serialised", its own 30 s deadline) |
+| **Worked around in** | @bunnery/nest's tests only: `__tests__/websocketDeepPayload.nest.test.ts` (waits for the server's `RangeError`, not a fixed time) and `__tests__/websocketAdapter.test.ts` ("a packet that cannot be serialised", its own 30 s deadline) |
 
 ## What happens
 
@@ -25,10 +25,10 @@ depth.
 
 It is a performance cliff, not a wrong answer: a 14% deeper value costs a
 thousand times more, and rejecting an over-deep value costs 1.5 s of CPU. A
-server that echoes a client's parsed message (bun-nest's WebSocket adapter
+server that echoes a client's parsed message (@bunnery/nest's WebSocket adapter
 guards the `JSON.stringify` of every reply) spends that on each such message,
 and tests that make it happen need seconds of slack under load: two of
-bun-nest's timed out at loads of 42 and more.
+@bunnery/nest's timed out at loads of 42 and more.
 
 ## What to remove once it is fixed
 

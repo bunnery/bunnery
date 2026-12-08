@@ -1,7 +1,7 @@
 /**
  * The app the attack simulations run against: a realistic request path on
- * bun-common's `BunHttpAdapter` with `installSecurity` (the same engine
- * bun-nest's adapter runs). Its policy: the shipped presets
+ * @bunnery/common's `BunHttpAdapter` with `installSecurity` (the same engine
+ * @bunnery/nest's adapter runs). Its policy: the shipped presets
  * (`not_found_per_minute` enforced), the login profile's defaults, the managed
  * probe set enforced, honeypots, the crawler allowance, the disposable-address
  * patterns, counted rules, a Tor rule, and API-key watching. Everything runs

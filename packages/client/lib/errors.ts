@@ -124,7 +124,7 @@ export class TimeoutError extends ClientError {
 }
 
 /**
- * One issue of a {@link ValidationError}: bun-contract's issue shape (the
+ * One issue of a {@link ValidationError}: @bunnery/contract's issue shape (the
  * one the server's checks report: `target`, `message`, `path`, and `key`,
  * the status, on a response; on an event stream's event, target `data` and
  * `key` the event's name; on a channel message, target `data` and `key` the
@@ -143,7 +143,7 @@ export interface ValidationErrorIssue extends ValidationIssue<
  * response arrives; under `"warn"` it is only logged, and a hook receives it.
  * Every issue of the call is in it at once, the built-in ones first. No
  * issue carries a value: messages that quote what was checked are replaced
- * (bun-contract's rule, the server's too).
+ * (@bunnery/contract's rule, the server's too).
  */
 export class ValidationError extends ClientError {
   /**
@@ -247,7 +247,7 @@ export class GraphQLResponseError<R = unknown> extends ClientError {
 export class ChannelError extends ClientError {
   /** What failed, as the server's error frame says. */
   readonly code: ChannelFailureCode;
-  /** The frame's status (400 from bun-common). */
+  /** The frame's status (400 from @bunnery/common). */
   readonly status: number;
   /** The server's issues, value-free, for a `VALIDATION`; empty otherwise. */
   readonly issues: readonly ValidationIssue[];

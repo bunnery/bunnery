@@ -1,12 +1,12 @@
 /**
  * `BunThrottlerGuard`: `@nestjs/throttler` 6's `ThrottlerGuard` on
- * bun-common's `throttle()` (https://github.com/nestjs/throttler,
+ * @bunnery/common's `throttle()` (https://github.com/nestjs/throttler,
  * `src/throttler.guard.ts`). Per request it works out the route's
  * throttlers — the module's, as `@Throttle()` and `@SkipThrottle()` on the
  * route and its controller change them — and counts the request against
- * each in the module's store, through one bun-common `throttle()` per
+ * each in the module's store, through one @bunnery/common `throttle()` per
  * throttler shape (name, limit, window, algorithm, headers), built lazily and
- * kept. The headers are set on the response as bun-common sets them; a
+ * kept. The headers are set on the response as @bunnery/common sets them; a
  * refusal is a {@link ThrottlerException} thrown into Nest's exception layer.
  */
 import type {
@@ -189,14 +189,14 @@ function flag(value: unknown, what: string): boolean {
   return value;
 }
 
-/** Carries a refusal out of a bun-common `throttle()` through its `next`. */
+/** Carries a refusal out of a @bunnery/common `throttle()` through its `next`. */
 class Limited extends Error {
   constructor(readonly info: ThrottleLimitedInfo) {
     super("throttled");
   }
 }
 
-/** A bun-common throttle the guard built, and the key each request counts under. */
+/** A @bunnery/common throttle the guard built, and the key each request counts under. */
 interface BuiltThrottle {
   /** The middleware. */
   readonly handler: ThrottleHandler;
@@ -228,7 +228,7 @@ const MAX_THROTTLES = 1_000;
  * Counts each request a route receives against the route's throttlers and
  * refuses it with a {@link ThrottlerException} (`429`) past any of them:
  * `@nestjs/throttler` 6's `ThrottlerGuard` (https://github.com/nestjs/throttler)
- * over bun-common's `throttle()`. Install it once, globally, after the
+ * over @bunnery/common's `throttle()`. Install it once, globally, after the
  * guards that should run before it:
  *
  * ```ts
@@ -456,7 +456,7 @@ export class BunThrottlerGuard implements CanActivate {
     return { entry, limit, ttl, tracker, key, refused };
   }
 
-  /** The bun-common throttle for one throttler shape, built on first use. */
+  /** The @bunnery/common throttle for one throttler shape, built on first use. */
   #throttleFor(
     entry: ThrottlePlanEntry,
     limit: number,

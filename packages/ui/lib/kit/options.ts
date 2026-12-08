@@ -2,8 +2,8 @@
  * The option checks every UI's server function (`jobsUi()`, `securityUi()`, `docsUi()`)
  * shares: the mount path, the theme, the layout, the CSRF header name, and the options
  * every UI takes (`title`, `middleware`, `authorize`, `dev`). Each throws the
- * caller's error ({@link ConfigFail}), so `jobsUi()` keeps throwing bun-jobs'
- * `ConfigError` and `docsUi()` bun-common's; nothing here imports a domain
+ * caller's error ({@link ConfigFail}), so `jobsUi()` keeps throwing @bunnery/jobs'
+ * `ConfigError` and `docsUi()` @bunnery/common's; nothing here imports a domain
  * package.
  */
 import type { RouterHandler } from "@bunnery/common";
@@ -21,7 +21,7 @@ import { DEFAULT_UI_LAYOUT, MIN_UI_MAX_WIDTH } from "./browser/shared";
 
 // The mount-path rule and the error factory type live in the browser kit
 // (#966), so a browser entry (`securityStepUpUrl`) can apply the rule
-// without this module's bun-common types; re-exported here unchanged.
+// without this module's @bunnery/common types; re-exported here unchanged.
 export type { ConfigFail } from "./browser/mountPath";
 export { normalizeMountPath } from "./browser/mountPath";
 
@@ -55,7 +55,7 @@ const DENSITIES: readonly UiDensity[] = ["compact", "comfortable"];
  * Validates the `layout` option (#785): unset, or an object of `align`,
  * `scope`, `maxWidth` and `density`, each defaulting to {@link DEFAULT_UI_LAYOUT}'s when
  * left out (`undefined`; an explicit `null` is refused).
- * `what` names the option in the message (bun-common's self-hosted viewer
+ * `what` names the option in the message (@bunnery/common's self-hosted viewer
  * prefixes its document's name).
  */
 export function resolveLayout(

@@ -26,7 +26,7 @@ import { routeDropWarnings, zodDrops } from "../../lib/codegen/zodDrops";
 
 const FIXTURES = join(import.meta.dir, "fixtures");
 
-/** A router's listed routes, through bun-common's own `listRoutes`. */
+/** A router's listed routes, through @bunnery/common's own `listRoutes`. */
 function listed(router: BunRouter): never {
   return listRoutes(router) as never;
 }

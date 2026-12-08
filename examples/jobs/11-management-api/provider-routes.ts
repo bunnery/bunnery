@@ -442,7 +442,7 @@ const list: ProviderListDto = listed.body;
 served.push(list);
 show("GET /providers", list);
 checkEqual(
-  "200, with the plugin API versions this bun-jobs speaks",
+  "200, with the plugin API versions this @bunnery/jobs speaks",
   [listed.status, list.api],
   [
     200,

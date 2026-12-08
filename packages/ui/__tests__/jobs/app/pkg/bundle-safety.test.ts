@@ -4,7 +4,7 @@
  * The app imports the API's constants and types from
  * `@bunnery/jobs/api/contract`, the package's browser-safe entry. A
  * value import from the package root instead would pull in its drivers,
- * bun-common and `node:*` modules. This builds the real app (unminified, so
+ * @bunnery/common and `node:*` modules. This builds the real app (unminified, so
  * identifiers survive) and looks for any of that, and a negative control
  * proves the check catches such an import.
  */

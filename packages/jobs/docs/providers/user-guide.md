@@ -13,7 +13,7 @@ README.
 
 A provider is code that runs in your process, with everything the process
 has, and it holds a credential that can start compute and spend money.
-bun-jobs does not sandbox it. So, before the first line of config:
+@bunnery/jobs does not sandbox it. So, before the first line of config:
 
 - A provider plugin is code that holds a credential able to start compute
   and spend money. **Treat installing one like granting that credential.**
@@ -31,7 +31,7 @@ bun-jobs does not sandbox it. So, before the first line of config:
 - **Put the credential in the process that runs the controller**, not in
   every producer. Only that process calls the provider.
 
-[The security page](./security.md) says what bun-jobs does protect: declared
+[The security page](./security.md) says what @bunnery/jobs does protect: declared
 secrets redacted from logs, facts filtered, credentials never served by the
 management API.
 
@@ -61,8 +61,8 @@ which versions it supports:
 ```
 
 The plugin API is **experimental** while its versions are `0.x`: any `0.x`
-minor may change it, so a provider's peer range is one bun-jobs minor wide.
-This bun-jobs speaks `core` `0.1` and `summon` `0.2`, and has no execute
+minor may change it, so a provider's peer range is one @bunnery/jobs minor wide.
+This @bunnery/jobs speaks `core` `0.1` and `summon` `0.2`, and has no execute
 facet. A provider declaring summon `0.1` still works for a queue of its own;
 a [shared unit](../../README.md#one-unit-for-several-queues-groupunit-shared)
 needs `0.2`, since it passes the unit's queues in the arguments.
@@ -71,7 +71,7 @@ What you see when they do not match:
 
 - **A different major** is a `ConfigError` when the provider is defined
   (usually as its module is imported), saying which side to upgrade: `Provider … was written for summon
-  1.0, and this bun-jobs speaks summon 0.2: upgrade bun-jobs`.
+  1.0, and this @bunnery/jobs speaks summon 0.2: upgrade @bunnery/jobs`.
 - **A newer minor** is one `warn` per process, when a controller is first
   handed the provider: members added since are ignored.
 - **The experimental API** is one `warn` per process, per provider version:
@@ -136,7 +136,7 @@ The worker the provider starts runs your worker file with `runSummoned`; see
 
 **Secrets come from the environment or the platform's secret store, never
 from committed config.** A provider declares which config fields are
-secrets, and bun-jobs redacts their values from everything the provider logs.
+secrets, and @bunnery/jobs redacts their values from everything the provider logs.
 Many providers also take a secret by file (Acme's `apiTokenFile`), which
 suits a mounted secret.
 
@@ -313,7 +313,7 @@ kinds, and the kind decides what the controller does. What each looks like:
 
 ## Summoning on this host: `localCompute`
 
-`localCompute` is the provider bun-jobs ships for the machine the queue's
+`localCompute` is the provider @bunnery/jobs ships for the machine the queue's
 controller already runs on: each worker it summons is a **child process**
 of that process, started with `Bun.spawn`. No platform, no credential and
 nothing to install: a VM with spare cores, a single server, or your laptop.
@@ -322,7 +322,7 @@ conformance kit.
 
 One thing changes in your host while a unit runs: unless your process
 handles `SIGINT` itself, **Ctrl-C waits for the units to stop**, up to
-`shutdown.graceMs` (10 s by default), before the host exits, since bun-jobs
+`shutdown.graceMs` (10 s by default), before the host exits, since @bunnery/jobs
 stops its units first.
 
 ```ts
@@ -386,7 +386,7 @@ secrets. Name more with `passEnv: ["DATABASE_URL"]`, give values with
 `env: { REGION: "eu" }` (or the summon policy's `env`), remove one with
 `env: { TZ: undefined }`, or pass everything with `env: "inherit"`. Under
 the allowlist a unit starts with `--no-env-file`, so a `.env` in its working
-directory cannot bring the secrets back. The allowlist bounds what bun-jobs
+directory cannot bring the secrets back. The allowlist bounds what @bunnery/jobs
 passes; a job's own code that spawns a process passes what it likes, and a
 unit running as the host's user can still read the host's startup
 environment from `/proc` on Linux.
@@ -399,7 +399,7 @@ error. Keep the policies' `maxWorkers` within it.
 
 **Stopping.** A unit stops itself: `runSummoned` exits on idle, at the
 policy's `maxLifetime`, or on the stop signal. Behind that, at its lifetime
-bun-jobs sends the unit its stop signal (`shutdown.signal`, `SIGTERM`) and
+@bunnery/jobs sends the unit its stop signal (`shutdown.signal`, `SIGTERM`) and
 `SIGKILL` after the grace (`shutdown.graceMs`, default 10 s); `cancel()`
 does the same at once. Each unit leads a process group of its own, and the
 signals go to the whole group, so a tool a job started stops with it, and
@@ -445,7 +445,7 @@ cgroup directory; each unit starts in a cgroup of its own inside it,
 removed when the unit exits. The limits you set on the directory
 (`memory.max`, `pids.max`, `cpu.max`) bind all the units together, and
 every process a unit starts stays in its cgroup, where stopping the unit
-kills it. bun-jobs neither creates nor configures the directory. No root is needed in a subtree systemd delegates to your
+kills it. @bunnery/jobs neither creates nor configures the directory. No root is needed in a subtree systemd delegates to your
 user: measured on Ubuntu with cgroup v2, an unprivileged host started units
 in one, and a unit that allocated past its 64 MiB `memory.max` was killed
 (`failed`, exit code 137):

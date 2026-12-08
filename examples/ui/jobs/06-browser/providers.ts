@@ -22,7 +22,7 @@
  * needs a backend another process can reach, so on the memory driver this
  * runs on a temporary SQLite file; `EXAMPLE_DRIVER` picks any other. For the
  * same states against real local workers, see the playground's provider,
- * https://github.com/kingsloob1/bun-node/blob/develop/playground/compute/provider.ts.
+ * https://github.com/bunnery/bunnery/blob/develop/playground/compute/provider.ts.
  *
  * What it shows:
  *

@@ -1,6 +1,6 @@
 /**
  * `authRateLimitStorage` (plan §8.4): better-auth's own limiter counted on a
- * bun-cache `Cache`. Two better-auth instances on one cache share one count,
+ * @bunnery/cache `Cache`. Two better-auth instances on one cache share one count,
  * as two processes on one backend would; on two caches they do not.
  */
 import { describe, expect, it } from "bun:test";

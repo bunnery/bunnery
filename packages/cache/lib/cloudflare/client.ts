@@ -1,6 +1,6 @@
 /**
  * The HTTP client the Cloudflare drivers share (plan Status, the Cloudflare
- * spike: `docs/plans/bun-cache/evidence/cloudflare-spike.md`). bun-cache runs
+ * spike: `docs/plans/bun-cache/evidence/cloudflare-spike.md`). @bunnery/cache runs
  * in a Bun process, not in a Worker, so it reaches KV and D1 over HTTP, by one
  * of two transports speaking the same request shapes — the REST API's:
  *
@@ -10,7 +10,7 @@
  *   the dashboard, and answers 429 for the next five minutes once it is
  *   exceeded. The client paces itself under that budget (a sliding window),
  *   so this process never trips it alone.
- * - **The bun-cache Worker** (`@bunnery/cache/cloudflare-worker`,
+ * - **The @bunnery/cache Worker** (`@bunnery/cache/cloudflare-worker`,
  *   deployed by the user with KV and D1 bindings), at its own URL, with the
  *   Worker's secret. No API cap; the README recommends it for production.
  *
@@ -60,7 +60,7 @@ export interface CloudflareClientOptions {
    */
   apiToken?: string;
   /**
-   * The bun-cache Worker's URL; the REST API when absent. `https:` (or
+   * The @bunnery/cache Worker's URL; the REST API when absent. `https:` (or
    * `http:` to a loopback host, for local tests).
    */
   endpoint?: string;
@@ -154,7 +154,7 @@ const KV_BULK_WRITE_BYTES = 90_000_000;
  * The `expiration_ttl` for an expiry: the seconds left, rounded up, and never
  * under KV's floor of 60. Relative, so the client's clock never trips
  * Cloudflare's "at least 60 seconds in the future" check. `undefined` for no
- * expiry. A shorter expiry is still exact for bun-cache: the driver's frame
+ * expiry. A shorter expiry is still exact for @bunnery/cache: the driver's frame
  * carries the exact `expiresAt` and every read checks it; KV only reclaims
  * the key up to 60 s later.
  */
@@ -198,7 +198,7 @@ function retryAfterMs(response: Response): number | undefined {
  * One client per driver. Never logs or reports its token.
  */
 export class CloudflareClient {
-  /** Which transport: the REST API or a bun-cache Worker. */
+  /** Which transport: the REST API or a @bunnery/cache Worker. */
   readonly transport: "rest" | "worker";
 
   /** The base every path is appended to (no trailing `/`). */
@@ -261,7 +261,7 @@ export class CloudflareClient {
       options.apiToken || process.env.CLOUDFLARE_API_TOKEN || undefined;
     if (accountId === undefined || apiToken === undefined) {
       throw new TypeError(
-        `${options.caller} needs accountId and apiToken (or CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN) for the REST API, or an endpoint and apiToken for a bun-cache Worker`,
+        `${options.caller} needs accountId and apiToken (or CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN) for the REST API, or an endpoint and apiToken for a @bunnery/cache Worker`,
       );
     }
     this.transport = "rest";

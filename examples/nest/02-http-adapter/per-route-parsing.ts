@@ -1,5 +1,5 @@
 /**
- * Per-route parsing in a Nest app: bun-common's `requestParsing()`, re-exported
+ * Per-route parsing in a Nest app: @bunnery/common's `requestParsing()`, re-exported
  * by `@bunnery/nest`, applied with `consumer.apply()`.
  *
  * ```bash

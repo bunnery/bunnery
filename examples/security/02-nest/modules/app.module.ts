@@ -1,6 +1,6 @@
 /**
  * The example application's module: `SecurityModule.forRoot()` creates the
- * engine, installs its three stages on the bun-nest adapter, and registers
+ * engine, installs its three stages on the @bunnery/nest adapter, and registers
  * `SecurityGuard` as the global guard.
  */
 import type { BunRequest } from "@bunnery/common";

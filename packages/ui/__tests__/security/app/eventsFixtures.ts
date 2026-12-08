@@ -67,7 +67,7 @@ export function eventReads(calls: readonly MockCall[]): MockCall[] {
 }
 
 /**
- * The topics a `/live` call asked for, in either of bun-client's array
+ * The topics a `/live` call asked for, in either of @bunnery/client's array
  * forms (`topics=a&topics=b`, or `topics[0]=a`).
  */
 export function topicsOf(call: MockCall): string[] {

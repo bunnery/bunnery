@@ -3,7 +3,7 @@
  *
  * A value is `{ id, body }`, its `body` a string of the requested length.
  * The string is **incompressible** — drawn from a seeded generator, so it is
- * the same bytes in every process — because bun-cache compresses entries
+ * the same bytes in every process — because @bunnery/cache compresses entries
  * above 16 KiB by default and the rivals do not: filler like `"x".repeat(n)`
  * would shrink to nothing and flatter whoever compresses.
  */
@@ -56,7 +56,7 @@ const randomBodies = new Map<number, string>();
  * bytes, which no compressor shrinks. `incompressible()` draws from 64
  * symbols, about 6 bits each, which zstd's entropy stage alone takes to
  * three quarters of its size; this is the case it does not reach: what
- * bun-cache's compressibility probe exists for (data already compressed, an
+ * @bunnery/cache's compressibility probe exists for (data already compressed, an
  * image, ciphertext). JSON, which the rivals store, escapes the control
  * characters and writes the upper half as two UTF-8 bytes.
  */

@@ -8,11 +8,11 @@
  * cd examples/nest && bun 15-jobs/health.ts
  * ```
  *
- * `@nestjs/terminus` is an **optional peer** of bun-nest, which is why the
+ * `@nestjs/terminus` is an **optional peer** of @bunnery/nest, which is why the
  * indicator has an entry of its own and `./jobs` never imports it. This
  * example needs it: where it does not resolve, the example prints a
  * `skipped:` line and exits 0 (`run-all.ts` counts that as passing). It
- * resolves from this repository's `node_modules` (a bun-nest devDependency).
+ * resolves from this repository's `node_modules` (a @bunnery/nest devDependency).
  *
  * `isHealthy(key, options)` never rejects: anything that goes wrong is `down`.
  * Checked, with the endpoint's status as terminus gives it (200 or 503):

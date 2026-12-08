@@ -12,7 +12,7 @@
  *   `.describe({ cache })`), each template's `{name}` filled from the call's
  *   params, become the query's `meta.tags`; the `Cache-Tag` (comma-separated)
  *   and `Surrogate-Key` (space-separated) headers of its responses, which
- *   bun-cache's `cacheResponse({ surrogateKeys })` writes, are kept beside
+ *   @bunnery/cache's `cacheResponse({ surrogateKeys })` writes, are kept beside
  *   them. {@link invalidateTags} matches either. A mutation's
  *   `cache.invalidates`, filled from its variables' params, is invalidated on
  *   success, and the mutation settles after the refetches it caused.
@@ -37,7 +37,7 @@
  *
  * `@tanstack/query-core` is an optional peer: only this entry imports
  * it, and the core client (`.`) imports nothing of this module.
- * {@link live} keeps the observed queries fresh over bun-common's
+ * {@link live} keeps the observed queries fresh over @bunnery/common's
  * live channel, through {@link tagsOfQuery}; its implementation
  * (`./live`) loads lazily.
  */
@@ -606,7 +606,7 @@ export function tagsOfQuery(client: QueryClient, query: Query): string[] {
 /**
  * Invalidates every query carrying one of `tags`: a tag its route
  * declares (`meta.tags`) or one its last response sent in `Cache-Tag` or
- * `Surrogate-Key`. bun-cache's verb, for the client cache. Matching is
+ * `Surrogate-Key`. @bunnery/cache's verb, for the client cache. Matching is
  * exact and case sensitive. Resolves when the refetches it started settle,
  * as `invalidateQueries` does.
  *
@@ -640,7 +640,7 @@ export function invalidateTags(
 /** {@link live}'s options. */
 export interface LiveOptions {
   /**
-   * How to reach the server's live channel: `"websocket"` (bun-common's
+   * How to reach the server's live channel: `"websocket"` (@bunnery/common's
    * `liveContract` at `/__live` under the client's `baseUrl`) or `"sse"`
    * (its fallback, `/__live/sse`). Default: `"websocket"` where the
    * platform has a `WebSocket`, else `"sse"`; a socket that has not opened
@@ -666,7 +666,7 @@ const LIVE = Symbol.for("@bunnery/client/query#live");
 let liveModule: Promise<typeof import("./live")> | undefined;
 
 /**
- * Keeps `queryClient`'s observed queries fresh over bun-common's live
+ * Keeps `queryClient`'s observed queries fresh over @bunnery/common's live
  * channel (`liveInvalidation()` on the server): it
  * subscribes to the tags of every query with an observer ({@link
  * tagsOfQuery}: the route's declared tags and its responses' `Cache-Tag` /

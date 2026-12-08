@@ -16,11 +16,11 @@ export type ConfigFail = (
   context: Record<string, unknown>,
 ) => Error;
 
-/** A path segment `basePath` may contain — the bun-jobs API's own rule. */
+/** A path segment `basePath` may contain — the @bunnery/jobs API's own rule. */
 const PATH_SEGMENT = /^[\w.~-]+$/;
 
 /**
- * Validates and normalises an absolute mount path, as the bun-jobs API
+ * Validates and normalises an absolute mount path, as the @bunnery/jobs API
  * validates its `basePath`: absolute, trailing slashes dropped, not `"/"`, and
  * only segments of letters, digits, `_`, `.`, `~` and `-`. `what` names the
  * option in the message; `owner` is what would answer for every route of the

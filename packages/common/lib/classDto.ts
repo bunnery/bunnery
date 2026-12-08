@@ -5,7 +5,7 @@
  * status, `.describe()`'s `request.*` and response `schema`.
  *
  * Neither library is a dependency, a peer or a declaration import of
- * bun-common (plan risk 1f): the consumer injects the surface it already
+ * @bunnery/common (plan risk 1f): the consumer injects the surface it already
  * installed through {@link useClassDtos}, once at startup, and
  * `class-validator`'s and `class-transformer`'s types never appear here.
  * The classes themselves are plain constructors; a DTO in a schema slot is
@@ -65,7 +65,7 @@ export interface ClassValidationError {
  * The class-validator / class-transformer surface, injected rather than
  * imported — the structural rule the logging adapters and the `lib/docs/`
  * converters follow. Neither library, nor `reflect-metadata`, becomes a
- * bun-common dependency or appears in a shipped declaration.
+ * @bunnery/common dependency or appears in a shipped declaration.
  */
 export interface ClassValidatorAdapter {
   /** `class-transformer`'s `plainToInstance`. */
@@ -228,7 +228,7 @@ export function fromDto<T>(
 }
 
 /**
- * Teaches bun-common to accept DTO classes wherever a schema is accepted.
+ * Teaches @bunnery/common to accept DTO classes wherever a schema is accepted.
  * Call once at startup, before any validator wrapping a class is built:
  *
  * ```ts

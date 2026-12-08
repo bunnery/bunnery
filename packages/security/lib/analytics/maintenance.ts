@@ -3,7 +3,7 @@
  * closed minutes up into hours and the closed hours into days, then deletes
  * what is past each table's retention in bounded batches. Run it every few
  * minutes: `start()` on a timer in the control plane's process (topology
- * (a)), or `run()` from a bun-jobs schedule with `runMode: "single"` where
+ * (a)), or `run()` from a @bunnery/jobs schedule with `runMode: "single"` where
  * the control plane has one. A pass is safe to run from several processes
  * at once: each bucket is rolled up once (the store's watermark), and a
  * delete never takes a row twice.
@@ -182,9 +182,12 @@ export function analyticsMaintenance(
       const logger = resolveLogger(options.logger);
       timer = setInterval(() => {
         run().catch((error: unknown) => {
-          logger.error("bun-security: an analytics maintenance pass failed", {
-            error,
-          });
+          logger.error(
+            "@bunnery/security: an analytics maintenance pass failed",
+            {
+              error,
+            },
+          );
         });
       }, interval);
       timer.unref?.();

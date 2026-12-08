@@ -7,7 +7,7 @@
  * - **The REST API**: `BUN_CACHE_TEST_CLOUDFLARE_ACCOUNT_ID`,
  *   `BUN_CACHE_TEST_CLOUDFLARE_API_TOKEN` (an API token with *D1: Edit*) and
  *   `BUN_CACHE_TEST_CLOUDFLARE_D1_DATABASE_ID` (a database made for tests).
- * - **A deployed bun-cache Worker**: `BUN_CACHE_TEST_CLOUDFLARE_PROXY_URL`
+ * - **A deployed @bunnery/cache Worker**: `BUN_CACHE_TEST_CLOUDFLARE_PROXY_URL`
  *   and `BUN_CACHE_TEST_CLOUDFLARE_PROXY_TOKEN` (its `BUN_CACHE_PROXY_TOKEN`
  *   secret), with the database bound as `CACHE_DB` (the README's
  *   `wrangler.toml`).

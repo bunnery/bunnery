@@ -1,5 +1,5 @@
 /**
- * Nest 12's HTTP security features on bun-nest: `app.useSecurityHeaders()`
+ * Nest 12's HTTP security features on @bunnery/nest: `app.useSecurityHeaders()`
  * and `app.enableCsrfProtection()` (12.1.0, nestjs/nest #17836, #17941),
  * which install one request hook through the adapter's
  * `registerSecurityHook`.
@@ -372,7 +372,7 @@ describeSecurity(`enableCsrfProtection()${SKIPPED}`, () => {
     const refused = await postItems(adapter, "{}", CROSS_SITE);
     expect(refused.status).toBe(403);
     // The filter's `type("application/problem+json")` is not asserted:
-    // bun-common's `res.json()` replaces a Content-Type set before it, where
+    // @bunnery/common's `res.json()` replaces a Content-Type set before it, where
     // Express keeps it (expressCompat "res.type(problem+json).json(object)").
     expect(await refused.json()).toEqual({
       title: "Forbidden",

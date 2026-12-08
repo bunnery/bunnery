@@ -243,7 +243,7 @@ check(
 );
 // The channel is only a name here: no job with this id is added, and none
 // could be — server backends cannot store a lone surrogate faithfully, so
-// bun-jobs refuses a new id that is not well-formed Unicode (400
+// @bunnery/jobs refuses a new id that is not well-formed Unicode (400
 // INVALID_ARGUMENT over the API, a ConfigError directly). The encoding
 // matters for names a client builds, and for ids an older store still holds.
 live.socket.close();

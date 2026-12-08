@@ -366,7 +366,7 @@ describe("the §3.3 mapping", () => {
       { target: "signedCookies", path: "sid" },
     ]);
     // The management API's and a remote session's problem schemas take
-    // every target bun-common reports, so the body round-trips.
+    // every target @bunnery/common reports, so the body round-trips.
     const checked = await ProblemSchema["~standard"].validate(body);
     expect(checked.issues).toBeUndefined();
     expect((checked as { value?: unknown }).value).toEqual(body);

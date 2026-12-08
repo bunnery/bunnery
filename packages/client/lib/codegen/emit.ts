@@ -1,5 +1,5 @@
 /**
- * The one path from documents to a written file, shared by `bun-client
+ * The one path from documents to a written file, shared by `@bunnery/client
  * generate` and `bun-client watch`: generate
  * the module, then write it atomically and only when its content changed.
  */

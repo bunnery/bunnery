@@ -94,7 +94,7 @@ export function renderMessage(
     const total = message.held.reduce((sum, h) => sum + h.count, 0);
     const link = base === undefined ? undefined : `${base}/alerts`;
     return {
-      title: `bun-security: ${total} alert${total === 1 ? "" : "s"} held back`,
+      title: `@bunnery/security: ${total} alert${total === 1 ? "" : "s"} held back`,
       text: [
         ...message.held.map((h) => `${h.kind} (${h.severity}): ${h.count}`),
         ...(link === undefined ? [] : [link]),

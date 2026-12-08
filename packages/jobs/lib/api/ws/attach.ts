@@ -493,7 +493,7 @@ export function createJobsApiWebSocket(
    *
    * Detection reads the `BunWebSocket`'s own route table, whose keys are the
    * patterns `setRouteHandler` registered and whose values identify the owner
-   * by reference. That table is private to bun-common, so the shape is checked
+   * by reference. That table is private to @bunnery/common, so the shape is checked
    * before it is trusted: if it is ever not a `Map`, this warns and skips
    * rather than guessing — matching arbitrary middleware would report every
    * ordinary `use()` layer as a conflict.
@@ -506,7 +506,7 @@ export function createJobsApiWebSocket(
     )._routeHandlers;
     if (!(table instanceof Map)) {
       config.logger.warn(
-        "jobs api could not check for a conflicting WebSocket route: bun-common's route table is not in the expected shape",
+        "jobs api could not check for a conflicting WebSocket route: @bunnery/common's route table is not in the expected shape",
         { path: fullPath },
       );
       return;
@@ -574,7 +574,7 @@ export function createJobsApiWebSocket(
     const found = resolveBunWebSocket(target);
     if (!found) {
       throw new ConfigError(
-        "attach() needs a router with a BunWebSocket — a BunHttpAdapter, its `instance`, or bun-nest's `getInstance()` — and none is attached, so the socket could never upgrade",
+        "attach() needs a router with a BunWebSocket — a BunHttpAdapter, its `instance`, or @bunnery/nest's `getInstance()` — and none is attached, so the socket could never upgrade",
         { path: fullPath },
       );
     }

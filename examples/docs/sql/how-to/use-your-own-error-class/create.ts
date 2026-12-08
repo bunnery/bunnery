@@ -2,7 +2,7 @@ import { dialectFor } from "@bunnery/sql/dialect";
 import { createSchema } from "@bunnery/sql/schema";
 import { SchemaError } from "./errors";
 
-// Every bun-sql function that can refuse takes the same option.
+// Every @bunnery/sql function that can refuse takes the same option.
 const configError = (message: string, details?: Record<string, unknown>) =>
   new SchemaError(message, details);
 

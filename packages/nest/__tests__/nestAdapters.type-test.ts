@@ -269,7 +269,7 @@ const _binaryAck: MessageBinaryAckType<[Buffer]> = {
 
 export {};
 
-// --- addBeforeWriteHook: bun-common's contract (bun-node#801) --------------
+// --- addBeforeWriteHook: @bunnery/common's contract (bunnery#801) --------------
 // A hook may pass, replace (a Response or a promise of one), or hold; the
 // context exposes the native response, and every phase has a request.
 http.addBeforeWriteHook((context) => {

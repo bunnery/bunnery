@@ -86,10 +86,10 @@ export const DEFAULT_REDIS_PREFIX = "bun-cache";
 
 /**
  * How long a connection that has never connected may take, ms, by default.
- * After bun-jobs' `FIRST_CONNECT_TIMEOUT_MS` (redis-driver.ts@c4fdaf01): Bun
+ * After @bunnery/jobs' `FIRST_CONNECT_TIMEOUT_MS` (redis-driver.ts@c4fdaf01): Bun
  * retries a refused first connect for its whole reconnect budget (measured
  * here: 31.2 s on a refused port), so an unreachable Redis would take half a
- * minute to report. 5 s, not bun-jobs' 1 s: a managed Redis in another
+ * minute to report. 5 s, not @bunnery/jobs' 1 s: a managed Redis in another
  * region takes most of a second to connect over TLS (Upstash from West
  * Africa: 549–1004 ms, three round trips of ~300 ms), so 1 s refused a
  * healthy server about as often as not.
@@ -150,7 +150,7 @@ export interface RedisDriverOptions extends ConnectionInput {
    * refused port takes Bun's whole retry budget (31 s, measured) to fail.
    * Leave room for a distant server: a TLS connect is three round trips
    * (about 1 s to a managed Redis in another region, measured). Not applied
-   * to a supplied `client`. After bun-jobs' Redis driver option of the same
+   * to a supplied `client`. After @bunnery/jobs' Redis driver option of the same
    * name.
    */
   firstConnectTimeout?: number;
@@ -259,7 +259,7 @@ local function writeFrame(base, ek, frame, sid, exp)
     if exp ~= '' then redis.call('PEXPIREAT', ek, exp) end
   end
 end
-local STAGED_GONE = 'bun-cache: a staged frame was gone before its script ran (its SET failed, or it outlived its ${STAGE_TTL_MS} ms); nothing was written'
+local STAGED_GONE = '@bunnery/cache: a staged frame was gone before its script ran (its SET failed, or it outlived its ${STAGE_TTL_MS} ms); nothing was written'
 `;
 
 /**
@@ -748,7 +748,7 @@ function expiryArg(expiresAt: number | null): string {
   return expiresAt === null ? "" : String(Math.ceil(expiresAt));
 }
 
-/** `host:port` from a Redis URL, without credentials; `redis` if it cannot be parsed. After bun-jobs' `redisEndpoint`. */
+/** `host:port` from a Redis URL, without credentials; `redis` if it cannot be parsed. After @bunnery/jobs' `redisEndpoint`. */
 function redisEndpoint(url: string): string {
   try {
     const parsed = new URL(url);
@@ -982,7 +982,7 @@ export class RedisCacheDriver implements CacheDriver {
    * owned client is bounded by `firstConnectTimeout`, and checks the server
    * is not a cluster node. Later, it brings an owned client back once Bun has
    * given up reconnecting (every operation calls it; a live connection costs
-   * a property read). After bun-jobs' `RedisDriver.connect`.
+   * a property read). After @bunnery/jobs' `RedisDriver.connect`.
    */
   async connect(): Promise<void> {
     if (this.#connecting === undefined && this.#everConnected) {
@@ -1100,7 +1100,7 @@ export class RedisCacheDriver implements CacheDriver {
   /**
    * Runs a script by its digest, sending the source only when the server
    * does not have it (`NOSCRIPT`: a restart, a `SCRIPT FLUSH`); `EVAL` caches
-   * it again. After bun-jobs' `RedisDriver.#run` (redis-driver.ts@c4fdaf01),
+   * it again. After @bunnery/jobs' `RedisDriver.#run` (redis-driver.ts@c4fdaf01),
    * with the digest computed here rather than read back from `SCRIPT LOAD`.
    * An argument may be bytes: Bun sends a `Uint8Array` as is (measured).
    * With `keyLocking`, the key-locked text runs, and a server that refuses

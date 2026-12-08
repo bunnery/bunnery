@@ -5,12 +5,12 @@
  * JSON Schema document.
  *
  * Built with the management API's builder (`api/schema/builder.ts`), whose
- * runtime graph is browser-safe: it imports bun-common for types only. Every
+ * runtime graph is browser-safe: it imports @bunnery/common for types only. Every
  * object here allows unknown properties and passes them through, because a
  * receiver ignores what it does not know (forward compatibility).
  *
  * Internal: `./remote` exports the types, not these values, so its
- * declarations never reach bun-common's (and with it Bun's) types.
+ * declarations never reach @bunnery/common's (and with it Bun's) types.
  */
 
 import type { Infer, PropertySchema, Schema } from "../api/schema/builder";
@@ -567,8 +567,8 @@ function isThenable(value: unknown): value is PromiseLike<unknown> {
 /**
  * Runs one schema synchronously and flattens its issues.
  *
- * Not bun-common's `validateStandard`: this entry bundles for an edge isolate
- * without bun-common (`__tests__/remote/remote-bundle.test.ts`), and the
+ * Not @bunnery/common's `validateStandard`: this entry bundles for an edge isolate
+ * without @bunnery/common (`__tests__/remote/remote-bundle.test.ts`), and the
  * builder's messages never quote the received value, so its scrub would only
  * withhold a message that happens to spell a value or one of its keys.
  */

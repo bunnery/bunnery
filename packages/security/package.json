@@ -3,17 +3,17 @@
   "type": "module",
   "version": "3.5.1",
   "private": false,
-  "description": "A request-defence engine for Bun services: a policy compiled once and decided locally per request, client identity on bun-common's trusted-proxy foundation (IPv6 keyed by /64, service identities, trust misconfiguration detection), allow and deny lists over a CIDR trie with a built-in internal never-block list, rate limits on bun-common's throttle foundation (policy-driven, composite keys, several per route), counted rules, bans with an offence score and escalation ladder, request shape on a canonical path, honeypots, canary credentials and trap fields, connection limits, dry run for every rule, explain(), shared state across processes over bun-cache (./stores: shared and hybrid limits, the ban stream, offence scores, onStoreError), WebSocket message limits, and a wrapper and hardening helper for a plain Bun.serve (./serve)",
+  "description": "A request-defence engine for Bun services: a policy compiled once and decided locally per request, client identity on @bunnery/common's trusted-proxy foundation (IPv6 keyed by /64, service identities, trust misconfiguration detection), allow and deny lists over a CIDR trie with a built-in internal never-block list, rate limits on @bunnery/common's throttle foundation (policy-driven, composite keys, several per route), counted rules, bans with an offence score and escalation ladder, request shape on a canonical path, honeypots, canary credentials and trap fields, connection limits, dry run for every rule, explain(), shared state across processes over @bunnery/cache (./stores: shared and hybrid limits, the ban stream, offence scores, onStoreError), WebSocket message limits, and a wrapper and hardening helper for a plain Bun.serve (./serve)",
   "author": "okafor obinna <kingsloob1@gmail.com>",
   "license": "MIT",
-  "homepage": "https://github.com/kingsloob1/bun-node/tree/develop/packages/security#readme",
+  "homepage": "https://github.com/bunnery/bunnery/tree/develop/packages/security#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/kingsloob1/bun-node.git",
+    "url": "git+https://github.com/bunnery/bunnery.git",
     "directory": "packages/security"
   },
   "bugs": {
-    "url": "https://github.com/kingsloob1/bun-node/issues"
+    "url": "https://github.com/bunnery/bunnery/issues"
   },
   "keywords": [
     "bun",

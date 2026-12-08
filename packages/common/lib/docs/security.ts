@@ -1,10 +1,10 @@
 /**
- * Security declarations for the generated documents, moved from bun-jobs
+ * Security declarations for the generated documents, moved from @bunnery/jobs
  * (`lib/api/spec/security.ts`) in AD (a): the mapping is generic — how a host
  * authenticates stays opaque to the generator, so these are documentation the
- * host supplies through `securitySchemes` and `security`. bun-jobs' own
+ * host supplies through `securitySchemes` and `security`. @bunnery/jobs' own
  * `spec/security.ts` is now a shim that translates this module's
- * {@link ConfigError} into bun-jobs' own (a `JobsError`).
+ * {@link ConfigError} into @bunnery/jobs' own (a `JobsError`).
  */
 import { ConfigError } from "../errors";
 

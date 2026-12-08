@@ -254,7 +254,7 @@ export function defineVaultCompute(
     version: "0.1.0",
     kind: "vault",
     displayName: "Vault Compute",
-    homepage: "https://github.com/kingsloob1/bun-node/tree/develop/playground",
+    homepage: "https://github.com/bunnery/bunnery/tree/develop/playground",
     // Literals, never COMPUTE_PROVIDER_API's value: they say what this was
     // written against.
     apiVersion: { core: "0.1", summon: "0.1" },

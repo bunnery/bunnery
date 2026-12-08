@@ -3,7 +3,7 @@
   "type": "module",
   "version": "0.0.0",
   "private": true,
-  "description": "The files of the guide \"Bundle arktype schemas without the parser\": a project of its own, because @ark/aot pins arktype 3.0.4 and the repository's arktype is 2. bun-client resolves from the repository's node_modules, as every examples/docs file does.",
+  "description": "The files of the guide \"Bundle arktype schemas without the parser\": a project of its own, because @ark/aot pins arktype 3.0.4 and the repository's arktype is 2. @bunnery/client resolves from the repository's node_modules, as every examples/docs file does.",
   "dependencies": {
     "@ark/aot": "3.0.4",
     "arktype": "3.0.4"

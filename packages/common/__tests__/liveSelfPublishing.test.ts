@@ -1,10 +1,10 @@
 /**
  * `liveInvalidation()`'s route source leaves a route whose handler publishes
  * its own invalidations to it (typed-client plan `nest-typed-routes.md`
- * §4.3, PR-N4): bun-nest's `@Invalidates` marks the handler with
+ * §4.3, PR-N4): @bunnery/nest's `@Invalidates` marks the handler with
  * `"bun:invalidates"` reflect metadata, and its interceptor publishes when
  * the handler succeeds. Without the skip, a success would publish twice.
- * bun-common has no reflect-metadata, so this file installs a minimal
+ * @bunnery/common has no reflect-metadata, so this file installs a minimal
  * stand-in for the two calls (removed after), unless the polyfill is up.
  */
 import type { Server } from "bun";

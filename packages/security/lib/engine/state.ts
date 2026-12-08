@@ -67,7 +67,7 @@ export class EvictionMonitor {
     const minutes = Math.round((minute - this.#since) / 60_000) + 1;
     this.#warning = Object.freeze({
       kind: "state.evictions",
-      message: `bun-security: the ${table} table is full and evicting its oldest keys: a key-rotation attack, or maxKeys set too small`,
+      message: `@bunnery/security: the ${table} table is full and evicting its oldest keys: a key-rotation attack, or maxKeys set too small`,
       service: this.service(),
       minutes,
       // At most 1: the default throttle store reports its drops but not its

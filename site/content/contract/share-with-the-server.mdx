@@ -52,7 +52,7 @@ export const signUp = api.contract({
 
 ## 3. Check it on the server
 
-Create `server.ts`. A bun-common server imports the same functions from `@bunnery/common/contract`: bun-common depends on bun-contract and gives you the very same code under that name, so you install nothing more.
+Create `server.ts`. A @bunnery/common server imports the same functions from `@bunnery/common/contract`: @bunnery/common depends on @bunnery/contract and gives you the very same code under that name, so you install nothing more.
 
 ```ts title="server.ts" from="examples/docs/contract/share-with-the-server/server.ts"
 import { BunHttpAdapter } from "@bunnery/common";
@@ -170,4 +170,4 @@ Bundle `client.ts` with your page, for example with `bun build client.ts --targe
 
 ## Next
 
-[Validate a request body in Bun with zod](/common/validation/) shows bun-common's `validate()`, which checks a route's body, query and parameters with the same machinery and answers `400` for you.
+[Validate a request body in Bun with zod](/common/validation/) shows @bunnery/common's `validate()`, which checks a route's body, query and parameters with the same machinery and answers `400` for you.

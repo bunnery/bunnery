@@ -376,7 +376,7 @@ const PLAIN_PREFIX = /^(?:\/[\w.~-]+)+$/;
  * it: at the prefix or below it, on whole segments (`/apiary` is not under
  * `/api`), case-insensitively, a `:param` matching any one segment
  * (`/:tenant` covers `/t1/x`), a `{…}` group optional. Compiled by
- * bun-common's router itself, as it compiles a `use()` prefix, so the two
+ * @bunnery/common's router itself, as it compiles a `use()` prefix, so the two
  * cannot disagree; `i` is added if the compiled regex lacks it.
  *
  * A prefix of plain segments (`/api/v1`: letters, digits, `_ . ~ -`) is
@@ -466,7 +466,7 @@ function escapeHtml(text: string): string {
 }
 
 /**
- * bun-common's 404 page, read once (see {@link cannotRouteResponse}): its HTML
+ * @bunnery/common's 404 page, read once (see {@link cannotRouteResponse}): its HTML
  * split around its message, its status and its headers.
  */
 interface NotFoundPage {
@@ -499,7 +499,7 @@ const FINALHANDLER_REMOVED_HEADERS = [
  * (no error at all): `404` with `<pre>Cannot GET /path</pre>`, the path being
  * the request's, without its query, URL-encoded and HTML-escaped.
  *
- * Built from bun-common's {@link finalErrorResponse} 404 — its status, its
+ * Built from @bunnery/common's {@link finalErrorResponse} 404 — its status, its
  * headers (`Content-Type`, `Content-Security-Policy`, `nosniff`) and its
  * HTML, with the status message replaced by finalhandler's text — so the
  * template is defined in one place. As finalhandler, it keeps the headers
@@ -522,7 +522,7 @@ function cannotRouteResponse(
 }
 
 /**
- * Reads bun-common's 404 once: a `GET` 404 from {@link finalErrorResponse}
+ * Reads @bunnery/common's 404 once: a `GET` 404 from {@link finalErrorResponse}
  * is the same every time, so its parts are kept rather than rebuilt per miss.
  */
 async function readNotFoundPage(): Promise<NotFoundPage> {
@@ -759,7 +759,7 @@ function isHttpErrorShaped(error: unknown): error is Error & {
 }
 
 /**
- * The request each request timeout (bun-common's `createRequestTimeoutError()`)
+ * The request each request timeout (@bunnery/common's `createRequestTimeoutError()`)
  * was raised for: its method and path, for the log line. The error itself
  * never carries the request, which would send it to the error handlers.
  */
@@ -916,11 +916,11 @@ export type BunBeforeWriteContext =
 /**
  * A hook registered with {@link BunHttpAdapter.addBeforeWriteHook}: it sees a
  * response before anything of it is written, and may change it, as
- * bun-common's `BeforeWriteHook` does:
+ * @bunnery/common's `BeforeWriteHook` does:
  *
  * - **pass:** return nothing (headers changed in place are kept). Any other
  *   value that is neither a `Response` nor a promise is a refusal with a
- *   `TypeError`, as in bun-common (#801; it used to pass);
+ *   `TypeError`, as in @bunnery/common (#801; it used to pass);
  * - **replace:** return a `Response`, which later hooks see (as
  *   {@link BunBeforeWriteContextBase.native}) and which is written instead.
  *   The one replaced is not cancelled, so a replacement may reuse its body;
@@ -938,7 +938,7 @@ export type BunBeforeWriteHook = (
 
 /**
  * A hook registered with {@link BunHttpAdapter.addBeforeReadHook}, as
- * bun-common's `BeforeReadHook`: it sees each HTTP request first, before the
+ * @bunnery/common's `BeforeReadHook`: it sees each HTTP request first, before the
  * adapter reads anything of it (no body, cookie or query parsed, no
  * middleware, guard or route run). Return nothing to let the request
  * through, a `Response` to answer it (its body never read; one whose body
@@ -953,7 +953,7 @@ export type BunBeforeReadHook<customWebsocketDataType = unknown> = (
 
 /**
  * The error a before-write hook's result that is neither a `Response` nor
- * nothing (nor a promise of either) becomes: bun-common's message (#801).
+ * nothing (nor a promise of either) becomes: @bunnery/common's message (#801).
  */
 function badBeforeWriteResult(value: unknown): TypeError {
   return new TypeError(
@@ -1370,7 +1370,7 @@ export class BunHttpAdapter<
    * `view cache` settings, engines and `app.locals` — which every response's
    * `render()` (and so `@Render()`) uses. Set through {@link setBaseViewsDir},
    * {@link setViewEngine}, {@link engine}, {@link setLocal} and {@link set}.
-   * The underlying bun-common router (`getInstance()`) is given the same
+   * The underlying @bunnery/common router (`getInstance()`) is given the same
    * instance, so its own `fetch()` renders through it too.
    */
   readonly views: BunViews;
@@ -1495,7 +1495,7 @@ export class BunHttpAdapter<
        * A single-value header the outermost proxy puts the client address
        * in (`"cf-connecting-ip"`, `"x-real-ip"`), believed only when
        * `trustProxy` trusts every address the request came through.
-       * Defaults to none. bun-common's `behindCloudflare()` sets both. Wins
+       * Defaults to none. @bunnery/common's `behindCloudflare()` sets both. Wins
        * over `request.clientIpHeader`.
        */
       clientIpHeader?: string;
@@ -1510,11 +1510,11 @@ export class BunHttpAdapter<
        */
       maxForwardedHops?: number;
       /**
-       * Throttles every request: a bun-common `throttle()` built from these
+       * Throttles every request: a @bunnery/common `throttle()` built from these
        * options (or the `throttle()` middleware given) runs first, ahead of
        * every route, every Nest middleware, every guard and the not-found
        * handler, so a request no route handles (a burst of 404s) counts too.
-       * Keyed on `req.clientAddress` by default. A refusal is bun-common's `429`
+       * Keyed on `req.clientAddress` by default. A refusal is @bunnery/common's `429`
        * problem document, answered before Nest sees the request, so Nest's
        * exception filters do not shape it. Nest's `@Throttle()` and
        * `@SkipThrottle()` do **not** affect it: they configure
@@ -1677,7 +1677,7 @@ export class BunHttpAdapter<
    * Registers a hook run first for every HTTP request, **before the adapter
    * reads anything of it**: before its body is read, its cookies and query
    * parsed, its `BunRequest` built, and any middleware, guard or route runs,
-   * so a refused request costs no parsing. bun-common's adapter's
+   * so a refused request costs no parsing. @bunnery/common's adapter's
    * `addBeforeReadHook`, with the same contract (see
    * {@link BunBeforeReadHook}); the early stage of
    * `@bunnery/nest/security`. WebSocket upgrade requests and
@@ -1935,7 +1935,7 @@ export class BunHttpAdapter<
   }
 
   /**
-   * How the router finishes a served request (see bun-common's
+   * How the router finishes a served request (see @bunnery/common's
    * `BunRouter.serveRequest`): one object for every request, so a request
    * pays for no closures, and an asynchronous one for no promise but the
    * pipeline's — Nest's route callback is always asynchronous.
@@ -2176,7 +2176,7 @@ export class BunHttpAdapter<
    * written, and its body (the value of a buffered one, the kind of a
    * stream, `StreamableFile` or `Blob`; see {@link BunBeforeWriteBody}) —
    * and may change its headers in place, replace it, hold it or refuse it,
-   * with bun-common's `addBeforeWriteHook` contract (see
+   * with @bunnery/common's `addBeforeWriteHook` contract (see
    * {@link BunBeforeWriteHook}). Not Nest's `setOnResponseHook`, which runs
    * after the send. It covers what an interceptor's `map()` and a
    * response's transforms cannot see — redirects, `StreamableFile`, plain
@@ -2343,7 +2343,7 @@ export class BunHttpAdapter<
           () => context.native,
         );
       } else if (verdict !== undefined) {
-        // Neither a Response nor nothing: a refusal, as bun-common's hooks.
+        // Neither a Response nor nothing: a refusal, as @bunnery/common's hooks.
         throw badBeforeWriteResult(verdict);
       }
     }
@@ -2409,7 +2409,7 @@ export class BunHttpAdapter<
     if (res.isStreamOpen) {
       res.destroy();
     }
-    // A hold's timeout (bun-common's `createRequestTimeoutError()`) is
+    // A hold's timeout (@bunnery/common's `createRequestTimeoutError()`) is
     // answered as the router's own: without the request. Every error the
     // check recognises is an `Error`; `instanceof` only says so to the types.
     if (error instanceof Error && isRequestTimeoutError(error)) {
@@ -2614,7 +2614,7 @@ export class BunHttpAdapter<
    * {@link handleRequestError}), such as `415` for a refused
    * `Content-Encoding` or `500` for a plain throw.
    *
-   * The caller leaving is a disconnect, as served (see bun-common's
+   * The caller leaving is a disconnect, as served (see @bunnery/common's
    * `openSocketFree`): an abort of the request's signal rejects this with
    * its reason, and so does the read in progress on a streamed body (an
    * `@Sse()` stream among them); cancelling a streamed body aborts
@@ -2755,7 +2755,7 @@ export class BunHttpAdapter<
       result.clientIpHeader = router.clientIpHeader;
     }
     // Fixed at the router's construction (`router.maxForwardedHops`); it
-    // wins over `request.maxForwardedHops`, as on bun-common's adapter.
+    // wins over `request.maxForwardedHops`, as on @bunnery/common's adapter.
     if (router.maxForwardedHops !== undefined) {
       result.maxForwardedHops = router.maxForwardedHops;
     }
@@ -3297,7 +3297,7 @@ export class BunHttpAdapter<
    * app with no error middleware sends; see {@link finalErrorResponse}; it
    * too keeps the headers already set on the request's response. A
    * handler that throws is answered the same way, for the error it threw. It
-   * therefore always resolves. Mirrors bun-common's `handleRequestError`.
+   * therefore always resolves. Mirrors @bunnery/common's `handleRequestError`.
    */
   protected async handleRequestError(error: unknown): Promise<Response> {
     const req = get(error, "req", undefined) as BunRequest | undefined;
@@ -3383,9 +3383,9 @@ export class BunHttpAdapter<
   }
 
   /**
-   * The response for an error nothing handled: bun-common's standalone
+   * The response for an error nothing handled: @bunnery/common's standalone
    * `finalErrorResponse` (Express's `finalhandler`), for `req`'s method — so
-   * this adapter and bun-common's answer byte for byte alike.
+   * this adapter and @bunnery/common's answer byte for byte alike.
    *
    * The error is logged through Nest's {@link logger} as `(message, stack)`,
    * at `warn` for a 4xx and `error` otherwise, the message naming the method,
@@ -3407,7 +3407,7 @@ export class BunHttpAdapter<
     return res ? withResponseHeaders(page, res.getHeaders()) : page;
   }
 
-  /** bun-common's `finalErrorResponse` for `error`, logged; see {@link finalErrorResponse}. */
+  /** @bunnery/common's `finalErrorResponse` for `error`, logged; see {@link finalErrorResponse}. */
   #finalErrorPage(error: unknown, req: BunRequest | undefined): Response {
     // A request timeout carries no request: the one it was raised for.
     const target =
@@ -3896,7 +3896,7 @@ export class BunHttpAdapter<
   /**
    * Serves a directory of files under `options.prefix`.
    *
-   * Shares bun-common's implementation, so behaviour matches that adapter
+   * Shares @bunnery/common's implementation, so behaviour matches that adapter
    * exactly: directory indexes, extension fallbacks, dotfile policy, `ETag` /
    * `Last-Modified` validators (so conditional requests answer `304`),
    * `Cache-Control` from `maxAge`/`immutable`, and a `404` — not a `500` — for
@@ -4075,7 +4075,7 @@ export class BunHttpAdapter<
   }
 
   /**
-   * {@link close}'s stop: bun-common's `drainAndStop`, the stop bun-common's
+   * {@link close}'s stop: @bunnery/common's `drainAndStop`, the stop @bunnery/common's
    * adapter uses too, so the two cannot drift. `forceCloseConnections` drains
    * for nothing.
    */
@@ -4319,20 +4319,20 @@ export class BunHttpAdapter<
     return this;
   }
 
-  // `use` mirrors bun-common's `BunRouter.use`: middleware and mounted
+  // `use` mirrors @bunnery/common's `BunRouter.use`: middleware and mounted
   // sub-routers, with an optional leading path. The two mount-typed overloads
   // are hand-written there too (`use` is excluded from the verb-overload
   // generator, because it mounts on a path *prefix*); keep them in step.
 
   /**
-   * Mounts a bun-common sub-router at `path`, requiring the sub-router to have
+   * Mounts a @bunnery/common sub-router at `path`, requiring the sub-router to have
    * been declared with the same mount path.
    *
    * `new BunRouter<"/users/:id">()` lets the sub-router's routes see
    * `params.id`; this signature keeps that declaration honest — a sub-router
    * declaring a different path, or a validated `query`/`body` that no
    * validator here produces, is a compile error. Same contract as
-   * bun-common's `BunRouter.use`.
+   * @bunnery/common's `BunRouter.use`.
    */
   override use<TPath extends string, TShape = EmptyShape>(
     path: TPath,
@@ -4345,7 +4345,7 @@ export class BunHttpAdapter<
   ): this;
 
   /**
-   * Mounts a bun-common sub-router at `path` behind a `validate()` middleware.
+   * Mounts a @bunnery/common sub-router at `path` behind a `validate()` middleware.
    * The validated `query` and `body` reach the sub-router's handlers, so its
    * declared mount shape must match them; validated `params` are not part of
    * the contract (the pipeline rebinds `req.params` on entering each route).
@@ -6051,7 +6051,7 @@ export class BunHttpAdapter<
       this.trustProxy = value as TrustProxyOption;
       return this;
     }
-    // `BunViews.set` holds the view settings, shared with bun-common's
+    // `BunViews.set` holds the view settings, shared with @bunnery/common's
     // adapter so the two cannot drift.
     if (
       !this.views.set(setting, value) &&

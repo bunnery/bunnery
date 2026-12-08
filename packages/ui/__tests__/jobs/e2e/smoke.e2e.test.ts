@@ -1,6 +1,6 @@
 /**
  * End-to-end smoke: the REAL app (`app/main.tsx`, built in memory) served by
- * `jobsUi()` beside a real `createJobsApi` on a bun-common adapter bound to
+ * `jobsUi()` beside a real `createJobsApi` on a @bunnery/common adapter bound to
  * port 0, loaded in headless Chrome through `Bun.WebView` (CDP, no new
  * dependencies).
  *

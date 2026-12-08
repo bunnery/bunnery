@@ -18,7 +18,7 @@ import {
 
 /**
  * What capture sees and what it never does, stated wherever a run's log is
- * shown. It is a documented limit of how bun-jobs captures output, not a gap
+ * shown. It is a documented limit of how @bunnery/jobs captures output, not a gap
  * in this view: a quiet log does not prove a quiet run.
  *
  * Every mode captures its console now: a spawned run through its pipes, a

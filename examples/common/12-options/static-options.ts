@@ -519,7 +519,7 @@ checkEqual(
 // never sees `/static` itself. Mounted with `use()`, as Express mounts
 // `app.use("/static", serveStatic(root))`, the handler sees it as the root
 // directory without its slash, and redirects it like any other directory.
-// bun-common's `adapter.useStaticAssets()` registers a route on the prefix
+// @bunnery/common's `adapter.useStaticAssets()` registers a route on the prefix
 // itself beside `${prefix}/*`, with the same result (asserted in
 // `http-adapter-options.ts`).
 checkEqual(

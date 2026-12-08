@@ -1,5 +1,5 @@
 /**
- * `AuthModule.forRootAsync()` (kingsloob1/bun-node#972): the `betterAuth()`
+ * `AuthModule.forRootAsync()` (bunnery/bunnery#972): the `betterAuth()`
  * instance built from the application's own providers. Everything
  * `forRoot()` gives works with it: the mount ahead of Nest's body parsers
  * and routes, `AuthGuard` and the decorators, `@InjectAuth()`, the session

@@ -12,7 +12,7 @@
  * needs. The versions go in the module's header, so `generate --check`
  * reports the file stale when either changes.
  *
- * Nothing here imports `@ark/aot` or arktype: bun-client depends on
+ * Nothing here imports `@ark/aot` or arktype: @bunnery/client depends on
  * neither. Only this flag loads them, from the app, in a process of its own
  * (`arktypePrecompileWorker.ts`).
  */

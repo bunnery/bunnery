@@ -52,7 +52,7 @@ export function reportServerError(
     : "; its error went to the console and onAPIError.onError, not here " +
       "(set onAPIError: { throw: true } to hand it to this app)";
   logger.error(
-    `bun-auth: better-auth answered ${response.status} to ${request.method} ${path}${hint}`,
+    `@bunnery/auth: better-auth answered ${response.status} to ${request.method} ${path}${hint}`,
     { status: response.status, method: request.method, path },
   );
 }

@@ -1,5 +1,5 @@
 /**
- * The security demo (PR-X2, bun-security plan §11.6): a real control plane
+ * The security demo (PR-X2, @bunnery/security plan §11.6): a real control plane
  * (`createSecurityApi`) and the security UI (`securityUi`) on the
  * playground's adapter, a few demo services whose engines run behind
  * agents, and an attacker loop that keeps every screen moving.
@@ -8,7 +8,7 @@
  *   agents, alerts (an email channel whose messages this demo keeps, shown
  *   at `/playground/security`) and two-person approvals. Closed by default:
  *   its operators are the playground's better-auth users (`auth.ts`),
- *   through bun-auth's `./security`. `authOperator` is its `authenticate`;
+ *   through @bunnery/auth's `./security`. `authOperator` is its `authenticate`;
  *   `admin@playground.test` and the seed's two internal operators are its
  *   owners, and `viewer@playground.test` is bound its `viewer` role.
  * - **Step-up**: `sessionStepUp` is its `stepUp`, so a guarded change
@@ -17,11 +17,11 @@
  *   `STEP_UP_MAX_AGE`; any other is answered `401 step_up_required`, and
  *   the UI opens its own step-up page in a popup (`/security/step-up`,
  *   `ui.stepUpUrl`), where the password and a TOTP code make a new session
- *   and the popup tells the UI so. The page calls bun-auth's
+ *   and the popup tells the UI so. The page calls @bunnery/auth's
  *   `stepUpHandler` (at `/api/auth-step-up`, on `mountAuth`'s
  *   client-address header), which keeps the tab that asked signed in on its
  *   old session until the code is in, then revokes it.
- * - **The idle timeout**: bun-auth's `authSessions` is its `sessions`, and
+ * - **The idle timeout**: @bunnery/auth's `authSessions` is its `sessions`, and
  *   the seed turns the timeout on short enough to watch
  *   ({@link IDLE_POLICY}: two minutes, warned 30 s before, then the screen
  *   locks until the operator's password opens it).
@@ -513,7 +513,7 @@ export async function mountSecurityDemo(
   const ui = securityUi({
     api,
     basePath: SECURITY_UI_BASE,
-    title: "bun-node playground: security",
+    title: "bunnery playground: security",
     dev: true,
     // Closed by default: the shell and the bundle only for a signed-in operator.
     authorize: options.auth.uiAuthorize,

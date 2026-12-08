@@ -1,7 +1,7 @@
 ---
-title: bun-common error messages and how to fix them
+title: "@bunnery/common error messages and how to fix them"
 navTitle: Mistakes
-description: The errors a new bun-common server shows most often, word for word, with what causes each one and the change that fixes it.
+description: The errors a new @bunnery/common server shows most often, word for word, with what causes each one and the change that fixes it.
 ---
 
 Each heading below is a message you may see in your terminal or in an answer from your server. Find yours, read the cause, and make the change. A request that gets no answer at all, and a route that answers `404`, are at the end.
@@ -44,7 +44,7 @@ error: Failed to start server. Is port 3000 in use?
     code: "EADDRINUSE"
 ```
 
-Another program already listens on that port. Often it is an earlier copy of your own server, still running in another terminal. Stop it with Ctrl+C, or pick another port, such as `3001`. bun-common never moves to a free port by itself.
+Another program already listens on that port. Often it is an earlier copy of your own server, still running in another terminal. Stop it with Ctrl+C, or pick another port, such as `3001`. @bunnery/common never moves to a free port by itself.
 
 ## Unhandled error while handling a request
 
@@ -56,7 +56,7 @@ ERROR Unhandled error while handling a request {
 }
 ```
 
-A route threw an error, and no error handler answered it. bun-common logs the error and sends a short HTML page that says only `Internal Server Error`, so your error's message never reaches the caller.
+A route threw an error, and no error handler answered it. @bunnery/common logs the error and sends a short HTML page that says only `Internal Server Error`, so your error's message never reaches the caller.
 
 The usual cause is an error handler registered **before** the routes. Handlers run in the order you add them, so a handler added first never sees the errors of routes added after it. Move it below your routes:
 
@@ -96,7 +96,7 @@ WARN  Unhandled error while handling a request {
 } SyntaxError: JSON Parse error: Expected '}'
 ```
 
-The caller sent a body marked as JSON that is not valid JSON. bun-common refuses it before your route runs, with `400 Bad Request`, and logs it as a warning: the mistake is the caller's, not yours. To answer it as JSON instead of an HTML page, add an error handler: the error has `status: 400` and `type: "entity.parse.failed"`.
+The caller sent a body marked as JSON that is not valid JSON. @bunnery/common refuses it before your route runs, with `400 Bad Request`, and logs it as a warning: the mistake is the caller's, not yours. To answer it as JSON instead of an HTML page, add an error handler: the error has `status: 400` and `type: "entity.parse.failed"`.
 
 ## Missing parameter name at index 4
 
@@ -104,11 +104,11 @@ The caller sent a body marked as JSON that is not valid JSON. bun-common refuses
 TypeError: Missing parameter name at index 4: /y/:; visit https://git.new/pathToRegexpError for info
 ```
 
-A route's path has a `:` with no name after it. bun-common reads paths the way Express 5 does, and refuses a path it cannot read when you add the route, before any request arrives. Name the parameter, as in `/users/:id`. [Routes and URL parameters](/common/routing/) lists the shapes a path can take.
+A route's path has a `:` with no name after it. @bunnery/common reads paths the way Express 5 does, and refuses a path it cannot read when you add the route, before any request arrives. Name the parameter, as in `/users/:id`. [Routes and URL parameters](/common/routing/) lists the shapes a path can take.
 
 ## The request never gets an answer
 
-Your browser or `fetch` waits, and nothing comes back. A middleware (a function that runs before your route) neither called `next()` nor sent a response, so the request is parked there. By default bun-common waits for ever.
+Your browser or `fetch` waits, and nothing comes back. A middleware (a function that runs before your route) neither called `next()` nor sent a response, so the request is parked there. By default @bunnery/common waits for ever.
 
 Call `next()` on every path through each middleware. To turn a forgotten one into an error instead of a wait, give the app a request timeout in milliseconds:
 

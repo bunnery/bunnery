@@ -6,7 +6,7 @@
  * 1. the agent is authenticated while the body stream is still unread, on
  *    an adapter that defers bodies (`authenticate`, the signed
  *    requests); `401` without one. Bytes the runtime has already buffered
- *    from the socket are not covered: that needs bun-common's before-read
+ *    from the socket are not covered: that needs @bunnery/common's before-read
  *    hook. On an adapter that reads bodies before routing, the body has
  *    been read (under the adapter's caps) before this runs;
  * 2. a per-agent rate limit (`rateLimit` batches a second); `429`;

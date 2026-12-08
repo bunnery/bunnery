@@ -20,7 +20,7 @@
  *   critical past it); the rest is held and sent as one digest every 15
  *   minutes (`ALERT_RATE_LIMITS`).
  * - Deliveries go through a queue with retries (`memoryDeliveryQueue`, or
- *   bun-jobs' with `jobsDeliveryQueue`); here its timers are off and the
+ *   @bunnery/jobs' with `jobsDeliveryQueue`); here its timers are off and the
  *   example works it by hand, on a fake clock.
  */
 import { Buffer } from "node:buffer";

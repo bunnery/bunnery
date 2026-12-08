@@ -1,5 +1,5 @@
 /**
- * The other C1 type source: a map inferred with bun-common's `RoutesOf` from
+ * The other C1 type source: a map inferred with @bunnery/common's `RoutesOf` from
  * a `defineRoutes` registry (plan §3.4's opt-in, §8.5), read by the client
  * as it is. And the receiver/sender views PR-M1 adds to `RoutesOf` (§8.5),
  * read in preference when present.

@@ -762,7 +762,7 @@ const callsTo = (queue: string): number =>
     : recorded.filter((request) => request.queue === queue).length;
 /**
  * A row's attempts this hour. `budget` is optional on a row — one for summon
- * state a newer bun-jobs wrote has none — but every row in this tour has it,
+ * state a newer @bunnery/jobs wrote has none — but every row in this tour has it,
  * so a row without one answers a sentence naming it, and the check it is in
  * fails saying so.
  */
@@ -902,7 +902,7 @@ checkEqual(
 // The rule is per row, wherever the row comes from. An API over a context on
 // the same namespace that runs no controller reads the four from storage, and
 // asks the same questions about them, in the same order. (Two kinds of row
-// from storage are not shown, since only another version of bun-jobs writes
+// from storage are not shown, since only another version of @bunnery/jobs writes
 // them: state a newer one wrote, listed `inert` with `inertReason:
 // "newer-marker"` and no `budget`, and state from before claims persisted
 // their limits, whose budget says `limitsUnknown: true`.)

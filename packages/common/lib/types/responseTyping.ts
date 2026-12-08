@@ -12,7 +12,7 @@
  * Types only. `ResponseTypeMap`, `AllowedStatus`, `JsonBodyFor`,
  * `SendBodyFor`, `DeclaredAbsent`, `InferResponses`, `VariantNames` and
  * `NarrowVariant` are exported from the package root (approved for
- * bun-validate V7b, 2026-10-22: bun-nest's `@Validate` response typing is
+ * bun-validate V7b, 2026-10-22: @bunnery/nest's `@Validate` response typing is
  * written in them); the rest reach a consumer through `BunResponse`'s
  * signatures.
  */

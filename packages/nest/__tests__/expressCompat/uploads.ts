@@ -1,10 +1,10 @@
 /**
  * The upload groups of the differential: one application per side, built
  * from that side's interceptors and `MulterModule` (platform-express's on
- * Express, bun-nest's on Bun), sent the same multipart requests.
+ * Express, @bunnery/nest's on Bun), sent the same multipart requests.
  *
  * Errors are compared by status and message: both sides answer through
- * {@link UploadErrorShape}, because bun-nest's upload error body adds
+ * {@link UploadErrorShape}, because @bunnery/nest's upload error body adds
  * `code` and `field` and has no `error` by design (`UploadExceptionBody`,
  * `lib/interceptors.ts`); what is compared is what Nest decided.
  */
@@ -74,7 +74,7 @@ const EXPRESS_MERGES_LIMITS = (() => {
   return merged.limits?.files === 1;
 })();
 
-/** Whether bun-nest does (Nest 12, by the `mapException` capability). */
+/** Whether @bunnery/nest does (Nest 12, by the `mapException` capability). */
 const BUN_MERGES_LIMITS =
   typeof (
     requireHere("@nestjs/core/adapters/http-adapter.js") as {
@@ -106,7 +106,7 @@ const EXPRESS_DEFAULT_FIELD_LIMITS =
   expressMulter.constants.DEFAULT_FIELD_NAME_LIMITS !== undefined;
 
 /**
- * Whether bun-common raises multer 2.4's field-name codes (PR-7 of the Nest
+ * Whether @bunnery/common raises multer 2.4's field-name codes (PR-7 of the Nest
  * 12 parity plan); the group that needs them is skipped until it does.
  */
 const HAS_FIELD_NAME_CODES = "LIMIT_FIELD_NESTING" in UPLOAD_ERROR_MESSAGES;
@@ -129,7 +129,7 @@ const LIBS: Record<Side, UploadLib> = {
   bun: bunUploads,
 };
 
-/** Each side's module-level memory storage: multer's engine, or bun-common's `storageType`. */
+/** Each side's module-level memory storage: multer's engine, or @bunnery/common's `storageType`. */
 const MEMORY_STORAGE: Record<Side, () => object> = {
   express: () => ({
     storage: (
@@ -240,7 +240,7 @@ function fieldNamesModule(side: Side): new () => object {
       }),
     )
     limited(@Body() body: object) {
-      // The keys only: bun-common inflates values ("1" → 1), multer does not.
+      // The keys only: @bunnery/common inflates values ("1" → 1), multer does not.
       return { keys: Object.keys(body) };
     }
 

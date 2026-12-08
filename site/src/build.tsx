@@ -184,11 +184,11 @@ async function readPages(
   // Search, with every guide listed under it for a reader without JavaScript.
   pages.set(SEARCH, {
     url: SEARCH,
-    title: "Search the bun-node guides",
+    title: "Search the bunnery guides",
     heading: "Search the guides",
     navTitle: "Search",
     description:
-      "Search every bun-node guide by what you want your server to do, or pick one from the full list.",
+      "Search every bunnery guide by what you want your server to do, or pick one from the full list.",
     modified: [...pages.values()]
       .map((page) => page.modified)
       .sort()

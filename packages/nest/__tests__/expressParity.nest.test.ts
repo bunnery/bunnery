@@ -1,6 +1,6 @@
 /**
  * Express 5 behaviours a Nest app on `@nestjs/platform-express` relies on,
- * on `BunHttpAdapter` (both come from bun-common's router):
+ * on `BunHttpAdapter` (both come from @bunnery/common's router):
  *
  * - `@Get()` answers `HEAD` with the same status and headers and no body;
  * - a `MiddlewareConsumer` middleware may call `next()` later, from a

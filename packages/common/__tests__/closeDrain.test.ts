@@ -1,5 +1,5 @@
 /**
- * `BunHttpAdapter.close()` drains, as bun-nest's adapter does (PR-6b, #447):
+ * `BunHttpAdapter.close()` drains, as @bunnery/nest's adapter does (PR-6b, #447):
  * `stop(false)`, a wait for `pendingRequests` to reach 0 of at most the
  * `closeDrainTimeout` option (10 s; shortened here), then always
  * `stop(true)`.
@@ -15,7 +15,7 @@
  *   a stream and a WebSocket left open. Its control: the same probe after a
  *   graceful `stop(false)` alone finds both still served by the old server.
  *
- * The shape of bun-nest's `shutdown.nest.test.ts`, on a bare adapter. Every
+ * The shape of @bunnery/nest's `shutdown.nest.test.ts`, on a bare adapter. Every
  * request is served (these are socket behaviours, so `testServer` and the
  * socket-free `fetch()` do not apply), every server binds port 0, and the
  * waits are gated on handler-written markers rather than timing, except the

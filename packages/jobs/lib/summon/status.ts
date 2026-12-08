@@ -64,7 +64,7 @@ export interface StoredSummonStatus {
  * marker names one; `undefined` when the queue has no summon state (no
  * controller has ever written it). The budget's limits are the last claim's
  * (`off: true` for a budget that was off, `limitsUnknown: true` when no claim
- * persisted them); a marker a newer bun-jobs wrote answers `inert` with
+ * persisted them); a marker a newer @bunnery/jobs wrote answers `inert` with
  * `newer-marker` and no budget, and an unreadable one `unreadable: true`,
  * `inert` with `unreadable-marker` and nothing read from it — never what
  * would read as a healthy, idle queue. The group, when there is one, is
@@ -409,7 +409,7 @@ export interface StoredSharedUnit {
  * the namespace's group entries listed,
  * then each read once, and those a shared unit wrote (`isSummonMarker`: only
  * a shared controller writes marker fields into a group's entry) shaped as
- * its status. Left out: an entry a newer bun-jobs wrote, one of a group of
+ * its status. Left out: an entry a newer @bunnery/jobs wrote, one of a group of
  * per-queue controllers, and a unit that names no queue (no claim has
  * persisted its queues, and no queue has a share today). No claim or record
  * is read: {@link withCoverage} adds a unit's coverage when it is wanted.
@@ -538,7 +538,7 @@ export function sharedUnitAnswers(
     return true;
   }
   if (own.lastAttemptAt === undefined) {
-    // A newer bun-jobs' marker this build cannot date: its writer is alive
+    // A newer @bunnery/jobs' marker this build cannot date: its writer is alive
     // and newer than this reader, so it answers (`inert`, `newer-marker`)
     // rather than a unit that may be stale. A marker of this build with no
     // claim yet loses to any unit that has claimed.

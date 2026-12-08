@@ -1,10 +1,10 @@
 ---
-title: bun-contract errors and how to fix them
+title: "@bunnery/contract errors and how to fix them"
 navTitle: Common mistakes
-description: The messages bun-contract and TypeScript show when a contract or a guard is used the wrong way, what each one means, and the fix.
+description: The messages @bunnery/contract and TypeScript show when a contract or a guard is used the wrong way, what each one means, and the fix.
 ---
 
-Each heading below is a message you may see, word for word, from bun-contract or from TypeScript. Search this page for yours with your browser's Find (Ctrl+F, or Cmd+F on a Mac).
+Each heading below is a message you may see, word for word, from @bunnery/contract or from TypeScript. Search this page for yours with your browser's Find (Ctrl+F, or Cmd+F on a Mac).
 
 ## Every message is accepted, even a bad one
 
@@ -44,7 +44,7 @@ Every transport needs a `name`. It appears in each error and log line, so pick o
 
 ## A problem says `Invalid value (…)` instead of the library's words
 
-The schema library's message quoted the value that was sent, so bun-contract replaced it. A problem never carries a sent value, so a secret typed into the wrong field cannot reach a log. Use `issue.path` to find the field. To replace every message the same way, pass `messages: "generic"`.
+The schema library's message quoted the value that was sent, so @bunnery/contract replaced it. A problem never carries a sent value, so a secret typed into the wrong field cannot reach a log. Use `issue.path` to find the field. To replace every message the same way, pass `messages: "generic"`.
 
 ## Next
 

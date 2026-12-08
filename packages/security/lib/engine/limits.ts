@@ -1,9 +1,9 @@
 /**
- * Layer L9 on the throttle foundation (layers.md L9.1): bun-security ships
- * no rate limiter of its own. Each limit of the policy is a bun-common
+ * Layer L9 on the throttle foundation (layers.md L9.1): @bunnery/security ships
+ * no rate limiter of its own. Each limit of the policy is a @bunnery/common
  * `throttle()` with that one named limit, counted by key with the
  * throttle's `count()` and read by `explain()` with `peekCount()`, which
- * consumes nothing (kingsloob1/bun-node#791: no stand-in request any more).
+ * consumes nothing (bunnery/bunnery#791: no stand-in request any more).
  * The engine decides which limits apply to a request and under which key;
  * the throttle counts it — its algorithms, its window placement, its store
  * calls.
@@ -134,7 +134,7 @@ export class Limiter {
    * The throttles for `limits` under `prefix`, ready to swap in with
    * {@link commit}: built anew where a limit is new or its algorithm, state
    * or the prefix changed, otherwise the old one, updated at commit. Throws
-   * bun-common's `ConfigError` (a `gcra` limit on a store without
+   * @bunnery/common's `ConfigError` (a `gcra` limit on a store without
    * `consumeGcra`; a `shared` or `hybrid` limit without that store) and
    * changes nothing.
    */
@@ -155,7 +155,7 @@ export class Limiter {
             : this.stores.hybrid;
       if (store === undefined) {
         throw new ConfigError(
-          `bun-security: ${this.what} "${limit.id}" counts in the shared store (state "${state}"), but the engine has ${state === "hybrid" && this.stores.shared !== undefined ? "no hybrid store beside it" : "none"}: give createSecurity a store, such as cacheStore(cache) from @bunnery/security/stores`,
+          `@bunnery/security: ${this.what} "${limit.id}" counts in the shared store (state "${state}"), but the engine has ${state === "hybrid" && this.stores.shared !== undefined ? "no hybrid store beside it" : "none"}: give createSecurity a store, such as cacheStore(cache) from @bunnery/security/stores`,
           { limit: limit.id, state },
         );
       }
@@ -230,7 +230,7 @@ export class Limiter {
     if (now - this.#lastWarn < WARN_EVERY_MS) return;
     this.#lastWarn = now;
     this.logger.warn(
-      `bun-security: the shared store failed counting ${this.what} "${limit.id}"; ${limit.onStoreError === "local" ? "counting at its local share" : limit.onStoreError === "open" ? "letting requests through (onStoreError open)" : "refusing requests (onStoreError closed)"}`,
+      `@bunnery/security: the shared store failed counting ${this.what} "${limit.id}"; ${limit.onStoreError === "local" ? "counting at its local share" : limit.onStoreError === "open" ? "letting requests through (onStoreError open)" : "refusing requests (onStoreError closed)"}`,
       { error },
     );
   }

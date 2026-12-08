@@ -1,10 +1,10 @@
 /**
  * The docs viewer: the pinned CDN assets and the HTML pages that load them
- * (AD (c), plan `docs/plans/api-docs-generation/` §7), moved from bun-jobs'
+ * (AD (c), plan `docs/plans/api-docs-generation/` §7), moved from @bunnery/jobs'
  * `lib/api/docs/{cdn,html}.ts` and parameterised — the pins are injected into
  * {@link resolveDocsCdn}, the pages take their `title` and `documentUrl`, and
- * bun-jobs' CSRF header line is generalised to `requestHeaders`.
- * {@link docsRouter} (`./router`) serves them; bun-jobs keeps its own pins
+ * @bunnery/jobs' CSRF header line is generalised to `requestHeaders`.
+ * {@link docsRouter} (`./router`) serves them; @bunnery/jobs keeps its own pins
  * (swagger-ui-dist 5.32.15, @asyncapi/react-component 3.1.8) and re-wraps
  * these pages.
  *
@@ -62,7 +62,7 @@ export interface PinnedAsset {
  * `@asyncapi/react-component` 3.2.2 depends on `@asyncapi/parser@^3.6.2`, and
  * the parser's 3.x line is the one that understands AsyncAPI 3.0.0.
  * `__tests__/docs/viewer.test.ts` parses a served document with that parser
- * version to prove it. bun-jobs keeps its own copy of its own pins, netted by
+ * version to prove it. @bunnery/jobs keeps its own copy of its own pins, netted by
  * its own network hash test — the duplication is deliberate (the maintainer's
  * decision, 2026-10-25).
  */
@@ -223,8 +223,8 @@ function resolveAsset(
 
 /**
  * The assets the pages will load: `pins`, with `overrides` merged over them.
- * The pins are a parameter — bun-common's own are {@link DOCS_CDN}, and
- * bun-jobs passes its own copy.
+ * The pins are a parameter — @bunnery/common's own are {@link DOCS_CDN}, and
+ * @bunnery/jobs passes its own copy.
  *
  * Throws `ConfigError` for a base URL that is not `http(s)`, a version that is
  * not exact, or a hash that is not `sha384-…`.
@@ -271,7 +271,7 @@ export function assetUrl(
 }
 
 /* ------------------------------------------------------------------ *
- * The pages (swaggerUiPage/asyncApiUiPage moved from bun-jobs'
+ * The pages (swaggerUiPage/asyncApiUiPage moved from @bunnery/jobs'
  * `lib/api/docs/html.ts`; scalarPage/redocPage/rapidocPage are new, on the
  * same skeleton).
  *

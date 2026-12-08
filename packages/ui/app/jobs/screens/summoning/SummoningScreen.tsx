@@ -276,7 +276,7 @@ function ControllerRow({ item }: ControllerRowProps) {
       </td>
       <td>
         {item.budget === undefined ? (
-          // None for summon state a newer bun-jobs wrote: it is not read here.
+          // None for summon state a newer @bunnery/jobs wrote: it is not read here.
           <span
             className="muted"
             data-testid={`summoning-budget-${item.queue}`}

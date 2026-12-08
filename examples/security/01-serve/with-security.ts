@@ -1,5 +1,5 @@
 /**
- * A plain `Bun.serve` behind bun-security: `withSecurity` around the fetch
+ * A plain `Bun.serve` behind @bunnery/security: `withSecurity` around the fetch
  * handler and `hardenServe` around the options, on a real socket.
  *
  * ```bash

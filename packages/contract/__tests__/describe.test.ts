@@ -2,7 +2,7 @@
  * Reading contracts back (plan §4.1.5) and the §4.12 items V1 owns:
  * declared sides and keys (B1), row kinds (M4), wire encodings (m3), the
  * canonical row order (m1), `mergeContracts` (M3, Q-C11), `documented()`
- * (M6, Q-C12), and JSON Schema on `recordOf` (m10; `toStandardSchema`'s is in bun-common).
+ * (M6, Q-C12), and JSON Schema on `recordOf` (m10; `toStandardSchema`'s is in @bunnery/common).
  */
 import { describe, expect, it } from "bun:test";
 import * as v from "valibot";

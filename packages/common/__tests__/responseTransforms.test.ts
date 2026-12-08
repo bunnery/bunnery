@@ -1,5 +1,5 @@
 /**
- * `res.addResponseTransform(t, { first })` (bun-cache plan §9.7, PR-H0): a
+ * `res.addResponseTransform(t, { first })` (@bunnery/cache plan §9.7, PR-H0): a
  * `first` transform goes to the front of the list, so it sees the
  * `Response` as produced — before `compression()` rewrites it — and the
  * response validation gate, which decides before any transform runs, is

@@ -7,7 +7,7 @@ import process from "node:process";
  * environment's names, and `BUN_JOBS_MODE`. It prints to stdout and stderr
  * (which must become job log lines), logs and reports progress over the
  * channel, and echoes its data. Imports nothing at run time, so it loads in
- * any image that has bun-jobs.
+ * any image that has @bunnery/jobs.
  */
 export default async (job: IsolatedJob, ctx: ProcessorContext) => {
   // eslint-disable-next-line no-console -- the output is what the test reads

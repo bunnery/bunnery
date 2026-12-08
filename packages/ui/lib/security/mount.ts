@@ -29,7 +29,7 @@ export interface SecurityMountOptions
   apiBase: string;
   /** Where the host routes the UI's paths (`"/admin/security"`). */
   basePath: string;
-  /** The header every mutation carries. Default: bun-security's, `"x-bun-security-csrf"`. */
+  /** The header every mutation carries. Default: @bunnery/security's, `"x-bun-security-csrf"`. */
   csrfHeader?: string;
   /** Whether the API's break-glass account is configured, so its sign-in is offered. Default: `false`. */
   breakGlass?: boolean;

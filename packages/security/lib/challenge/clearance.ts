@@ -1,7 +1,7 @@
 /**
  * Clearance (layers.md L10.2): a passed challenge mints a token, so a human
  * is challenged once, not on every request. The token is signed with
- * bun-common's cookie signing (HMAC-SHA256, compared in constant time) and
+ * @bunnery/common's cookie signing (HMAC-SHA256, compared in constant time) and
  * bound to the client's network (its /24, or /64 for IPv6) and to a hash of
  * its `User-Agent`, so a token copied to another network or browser is
  * refused. A browser holds it in an `HttpOnly` cookie; an API client sends

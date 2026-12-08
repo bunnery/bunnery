@@ -23,7 +23,7 @@ Write so that they can read the page once and act on it.
 
 1. **One point in a sentence.** If a sentence needs several commas or a
    bracket, split it, or make a list.
-2. **Present tense, active voice, and a named actor.** "bun-security answers
+2. **Present tense, active voice, and a named actor.** "@bunnery/security answers
    `429`", not "a `429` will be returned". "You" do things; the package does
    things. Never "we" or "let's".
 3. **Plain words.** "Use", not "utilize". "To", not "in order to". Leave out
@@ -70,10 +70,10 @@ Write so that they can read the page once and act on it.
 
 16. **The title is what someone would type into a search engine**: "Limit
     login attempts in Bun", not "The limits layer". The build allows 60
-    characters, and a section's pages carry " | bun-security" (or their
+    characters, and a section's pages carry " | @bunnery/security" (or their
     package) after the title, so keep a guide's own title to about 45. The
     description is one or two sentences, up to 160.
-17. **Name the trap before the reader meets it.** bun-security trusts your
+17. **Name the trap before the reader meets it.** @bunnery/security trusts your
     own computer, so a first limit seems not to work: say so beside the line
     that fixes it.
 18. **Link text names the page it opens**: "[Find the real visitor behind a

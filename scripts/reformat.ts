@@ -25,7 +25,7 @@
  * in four places, `packages/common/__tests__/buildDeclarations.test.ts`).
  * It also names every Markdown excerpt (`<!-- excerpt: <path> -->`) of a file
  * it changed: Markdown is not formatted, so the quote is updated by hand, in
- * the same commit, or bun-jobs' docs test fails.
+ * the same commit, or @bunnery/jobs' docs test fails.
  *
  * **`--resolve`** is the rebase recipe's step (CLAUDE.md, "Lint and format").
  * Rebase a branch onto the commit *before* the reformat first, resolving real
@@ -183,7 +183,7 @@ export interface ReformatResult {
   divergent: string[][];
   /**
    * Markdown excerpts of a changed file (`<!-- excerpt: <path> -->`, which
-   * bun-jobs' `docsCheck.ts` holds verbatim), as `doc:line → path`: Markdown is
+   * @bunnery/jobs' `docsCheck.ts` holds verbatim), as `doc:line → path`: Markdown is
    * not formatted (Q3), so each must be updated by hand in the same commit.
    */
   staleExcerpts: string[];
@@ -191,7 +191,7 @@ export interface ReformatResult {
 
 /**
  * Whether `excerpt`'s lines appear in `source` consecutively, each compared
- * without its indentation (a looser test than bun-jobs' `isExcerptOf`, which
+ * without its indentation (a looser test than @bunnery/jobs' `isExcerptOf`, which
  * is enough to tell a quote the reformat broke from one it left alone).
  */
 export function quotes(source: string, excerpt: readonly string[]): boolean {

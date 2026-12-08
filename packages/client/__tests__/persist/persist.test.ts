@@ -5,7 +5,7 @@
  * `persist.e2e.test.ts`).
  *
  * - **The buster is the documents' hash**: the generated module's
- *   `typesHash` is bun-common's `typesHash` of the documents it came from; a
+ *   `typesHash` is @bunnery/common's `typesHash` of the documents it came from; a
  *   cache persisted under it restores, and one generated after a schema
  *   change drops it.
  * - A persisted cache **restores** into a new `QueryClient` (data, the

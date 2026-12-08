@@ -1,21 +1,21 @@
 /**
- * Differential test of **bun-common's** `BunHttpAdapter` against
+ * Differential test of **@bunnery/common's** `BunHttpAdapter` against
  * `@nestjs/platform-express`'s `ExpressAdapter`, with no Nest application:
  * the same adapter calls — the view settings (`setBaseViewsDir`,
  * `setViewEngine`, `engine`, `setLocal`, `set`, `enable`), `render`,
  * `redirect`, `useStaticAssets`, `getRequestHostname`, `setErrorHandler` and
  * the body parser — made on each adapter, and the same requests sent to the
- * Express server, to bun-common's adapter served on port 0, and to its
- * socket-free `fetch()`. The two bun-common columns must also agree with
+ * Express server, to @bunnery/common's adapter served on port 0, and to its
+ * socket-free `fetch()`. The two @bunnery/common columns must also agree with
  * each other.
  *
- * It is the bun-common column of `expressCompat.nest.test.ts` (same
+ * It is the @bunnery/common column of `expressCompat.nest.test.ts` (same
  * fixtures, same normalisation, same reasons for the known differences); it
- * lives in bun-nest because Express is a devDependency here.
+ * lives in @bunnery/nest because Express is a devDependency here.
  *
  * Express runs with `env` set to `production`, so its `finalhandler` answers
  * an unhandled error with the status message rather than the stack — what
- * bun-common's `finalErrorResponse` always does.
+ * @bunnery/common's `finalErrorResponse` always does.
  */
 import type { Observed } from "./expressCompat/app";
 import type { KnownDifference } from "./expressCompat/probes";
@@ -205,7 +205,7 @@ const KNOWN: Record<string, KnownDifference> = {
     fields: BODY_CHANGES,
     reason: SERVE_STATIC_REDIRECT,
   },
-  // Where Express predates the release bun-common copies.
+  // Where Express predates the release @bunnery/common copies.
   ...(EXPRESS_OLDER_THAN_BUN_COMMON
     ? {
         "helpers/redirect Accept html": {
@@ -233,7 +233,7 @@ async function boot(group: Group): Promise<Booted> {
   });
   const address = express.getHttpServer().address() as { port: number };
 
-  // Express's `etag` setting is on (weak) by default; bun-common's is off.
+  // Express's `etag` setting is on (weak) by default; @bunnery/common's is off.
   const common = new CommonHttpAdapter(0, { etag: "weak" });
   group.configure(common as unknown as AdapterLike);
   await common.listen(0, "127.0.0.1");
@@ -245,7 +245,7 @@ async function boot(group: Group): Promise<Booted> {
 }
 
 /**
- * Sends `probe` through bun-common's `fetch()`, with no socket involved. A
+ * Sends `probe` through @bunnery/common's `fetch()`, with no socket involved. A
  * `Host` header becomes the URL's host, as `Bun.serve` builds a request's URL
  * from it: `fetch()` reads the host from the URL, not from the header.
  */

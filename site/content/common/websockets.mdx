@@ -27,7 +27,7 @@ The browser starts with an ordinary request that asks to **upgrade** the connect
 
 ## Try it
 
-Make a project with bun-common:
+Make a project with @bunnery/common:
 
 ```sh title="Terminal"
 mkdir my-chat
@@ -151,7 +151,7 @@ await app.listen(3000);
 
 ## Two limits differ from Bun's own
 
-bun-common sets two WebSocket limits tighter than Bun does:
+@bunnery/common sets two WebSocket limits tighter than Bun does:
 
 - **A message may be at most 1 MB.** A bigger one closes the connection with code `1009`, "Received too big message". Bun's own limit is 16 MB.
 - **A connection that is silent for 30 seconds may be closed.** Bun's own limit is 120 seconds.

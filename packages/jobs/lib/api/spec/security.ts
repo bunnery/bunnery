@@ -1,8 +1,8 @@
 /**
- * Moved to bun-common in AD (a) (plan `docs/plans/api-docs-generation/` §6.1).
+ * Moved to @bunnery/common in AD (a) (plan `docs/plans/api-docs-generation/` §6.1).
  * This shim keeps the import sites and tests where they are, and translates
- * the one error the moved code throws: bun-common's `ConfigError` becomes
- * bun-jobs' own (a `JobsError`, code `"CONFIG"`), same message, the details
+ * the one error the moved code throws: @bunnery/common's `ConfigError` becomes
+ * @bunnery/jobs' own (a `JobsError`, code `"CONFIG"`), same message, the details
  * carried as the context — so `instanceof ConfigError` and
  * `error.context.scheme` keep holding for callers.
  */
@@ -21,7 +21,7 @@ export {
 } from "@bunnery/common/lib/docs/security";
 
 /**
- * The OpenAPI security declarations, over bun-common's moved implementation.
+ * The OpenAPI security declarations, over @bunnery/common's moved implementation.
  * See `@bunnery/common/lib/docs/security`.
  */
 export function openApiSecurity(

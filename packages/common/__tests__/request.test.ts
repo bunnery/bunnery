@@ -95,7 +95,7 @@ describe("BunRequest: construction & basics", () => {
   });
 
   // A client that percent-encodes the array *structure* itself (`%5B` = `[`,
-  // `%5D` = `]`). picoquery detects nesting before decoding, so bun-common
+  // `%5D` = `]`). picoquery detects nesting before decoding, so @bunnery/common
   // decodes just these brackets up front — safely, by default.
   const encodedArrayUrl =
     "http://localhost/?payrollrunid%5B0%5D=10186&payrollrunid%5B1%5D=10188&payrollrunid%5B2%5D=10190";

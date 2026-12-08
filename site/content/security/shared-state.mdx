@@ -1,10 +1,10 @@
 ---
 title: Share rate limits and bans between servers
 navTitle: Shared state
-description: Run several copies of your Bun app and keep one count. bun-security shares its limits, bans and scores through Redis, Postgres, MySQL, MongoDB or SQLite.
+description: Run several copies of your Bun app and keep one count. @bunnery/security shares its limits, bans and scores through Redis, Postgres, MySQL, MongoDB or SQLite.
 ---
 
-A busy app runs as several copies, called processes, often on several machines. Each copy of bun-security counts in its own memory. With three copies and a limit of 10 logins a minute, an attacker whose requests are shared out between them gets 30. In this guide two servers share one count through a database file, and a visitor is refused after three visits in total.
+A busy app runs as several copies, called processes, often on several machines. Each copy of @bunnery/security counts in its own memory. With three copies and a limit of 10 logins a minute, an attacker whose requests are shared out between them gets 30. In this guide two servers share one count through a database file, and a visitor is refused after three visits in total.
 
 Think of a chain of shops with one list of barred customers. A customer barred in one branch is barred in every branch, because they all read the same list.
 
@@ -20,11 +20,11 @@ You do not need it for one process. Memory is faster, and there is nothing to sh
 - **Bans** are written to the store and copied into each process's memory. A ban made by one process reaches the others within a few seconds.
 - **Offence scores** are added up across processes.
 
-The store is a database that bun-cache, another bun-node package, can talk to: Redis, Postgres, MySQL, MariaDB, MongoDB, or one SQLite file on a single machine.
+The store is a database that @bunnery/cache, another bunnery package, can talk to: Redis, Postgres, MySQL, MariaDB, MongoDB, or one SQLite file on a single machine.
 
 ## 1. Make a project
 
-This guide also installs bun-cache:
+This guide also installs @bunnery/cache:
 
 ```sh title="Terminal"
 mkdir shared-app
@@ -80,8 +80,8 @@ for (const server of servers) await server.stop();
 ```
 
 - **`createCache`** with **`sqliteDriver`** opens the database file. Each server opens it on its own, as two processes would.
-- **`cacheStore(cache)`** turns the cache into a store bun-security can count in.
-- **`secret`** must be the same on every process. bun-security scrambles usernames and keys with it before it stores them, and each process must scramble them alike.
+- **`cacheStore(cache)`** turns the cache into a store @bunnery/security can count in.
+- **`secret`** must be the same on every process. @bunnery/security scrambles usernames and keys with it before it stores them, and each process must scramble them alike.
 - **`security.ready()`** waits until the bans already in the store are loaded, so the first request is checked against them.
 
 The visits alternate between server A and server B. Run it:
@@ -129,7 +129,7 @@ await security.ready();
 
 ## When the store is down
 
-bun-security never waits long for the store. Each call has 50 milliseconds, and after 5 failures in a row it stops asking for 30 seconds. Meanwhile each limit does what its `onStoreError` says:
+@bunnery/security never waits long for the store. Each call has 50 milliseconds, and after 5 failures in a row it stops asking for 30 seconds. Meanwhile each limit does what its `onStoreError` says:
 
 | `onStoreError`          | While the store is down                           |
 | ----------------------- | ------------------------------------------------- |

@@ -94,10 +94,10 @@ export function metaFixture(overrides: Partial<MetaDto> = {}): MetaDto {
       runnerLogs: true,
       runnerMetrics: true,
       workerMetrics: true,
-      // False until bun-jobs records who ran a job; tests of the attribution
+      // False until @bunnery/jobs records who ran a job; tests of the attribution
       // UI turn it on for themselves.
       jobAttribution: false,
-      // False until bun-jobs serves the added-in-range counts and
+      // False until @bunnery/jobs serves the added-in-range counts and
       // `sort=createdAt`; tests of those turn it on for themselves.
       addedByState: false,
       // Served on every built-in backend (false only in `runner` mode).
@@ -110,7 +110,7 @@ export function metaFixture(overrides: Partial<MetaDto> = {}): MetaDto {
       summonResetBudget: true,
       summonList: true,
       summonStoredStatus: false,
-      // The summon status's `policy` (bun-jobs' contract); off here until
+      // The summon status's `policy` (@bunnery/jobs' contract); off here until
       // the Summon panel reads it.
       summonPolicy: false,
       throughput: true,

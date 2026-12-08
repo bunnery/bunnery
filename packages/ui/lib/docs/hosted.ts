@@ -1,6 +1,6 @@
 /**
  * The bundle + shell surface a host router needs to serve the viewer itself
- * (bun-common's `docsRouter` `"self-hosted"` viewer): the package's `dist/`
+ * (@bunnery/common's `docsRouter` `"self-hosted"` viewer): the package's `dist/`
  * resolution and the shell/CSP builders, re-exported from one module so the
  * host imports one specifier. Everything here is server-side.
  */

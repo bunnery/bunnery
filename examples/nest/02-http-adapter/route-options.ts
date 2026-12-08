@@ -23,7 +23,7 @@
  *   `/files/readme` reaches `readme` before `*path`. Ties keep declaration
  *   order: Nest ranks paths only, so an `@All()` declared before an `@Get()`
  *   on the same path still takes `GET`.
- * - bun-common's `router: { routeSpecificity: true }` is a different ranking:
+ * - @bunnery/common's `router: { routeSpecificity: true }` is a different ranking:
  *   it also prefers a route's own method to `@All()`. Use Nest's option on
  *   Nest 12 (the package README's known differences).
  * - `routeConflictPolicy` is `{ duplicate, shadow }`, each `"off"` (the
@@ -366,7 +366,7 @@ if (!HAS_ROUTE_OPTIONS) {
   }
 
   {
-    // bun-common's own ranking, with Nest's default order: it puts the literal
+    // @bunnery/common's own ranking, with Nest's default order: it puts the literal
     // first too, and also prefers a route's own method to `@All()`.
     const app = await boot(
       RoutesModule,

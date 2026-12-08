@@ -8,7 +8,7 @@ import { describe, expect, it } from "bun:test";
 /**
  * `@bunnery/jobs/remote` is browser-safe: an executor in a V8
  * isolate (Cloudflare Workers, Deno Deploy) bundles it with no driver, none
- * of bun-common but its browser-safe envelope entry (the signing it moved
+ * of @bunnery/common but its browser-safe envelope entry (the signing it moved
  * there, PR-P4), and no `node:*` or `bun:*` module. That includes the reference
  * executor (`executor/`), which the entry exports, and the schemas it
  * validates with. `host/` is the one place `node:crypto` is allowed, and nothing
@@ -21,7 +21,7 @@ const REMOTE = join(LIB, "remote/");
 /**
  * Every file the browser graph may resolve to at runtime: the protocol, the
  * schema builder it is written with, the contract constants and the error
- * types. Type-only imports (bun-common's `StandardSchemaV1`, the contract's
+ * types. Type-only imports (@bunnery/common's `StandardSchemaV1`, the contract's
  * types) are erased before resolution, so they never appear.
  */
 const ALLOWED = new Set(
@@ -62,13 +62,13 @@ function specifiersOf(source: string): string[] {
   return [...found];
 }
 
-/** bun-common's browser-safe envelope entries, the one package the graph may reach (PR-P4). */
+/** @bunnery/common's browser-safe envelope entries, the one package the graph may reach (PR-P4). */
 const ENVELOPE_ENTRIES = [
   "@bunnery/common/envelope",
   "@bunnery/common/lib/envelope/mac",
 ];
 
-/** bun-common's package directory. */
+/** @bunnery/common's package directory. */
 const COMMON = join(
   dirname(Bun.resolveSync("@bunnery/common/package.json", LIB)),
   "/",
@@ -76,7 +76,7 @@ const COMMON = join(
 
 /**
  * A plugin that resolves only relative imports landing on {@link ALLOWED},
- * and bun-common's envelope entries, recording each; inside bun-common it
+ * and @bunnery/common's envelope entries, recording each; inside @bunnery/common it
  * defers to Bun but refuses `node:*` and `bun`.
  */
 function confine(resolved: string[]): BunPlugin {

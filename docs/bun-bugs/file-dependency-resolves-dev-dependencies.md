@@ -26,7 +26,7 @@ Yarn and pnpm all do for a registry package.
 
 Since #645 the packages name each other `workspace:^` and take shared
 devDependencies from the root catalog (`catalog:`). The compute-provider
-template is outside the workspaces and reaches bun-common and bun-jobs
+template is outside the workspaces and reaches @bunnery/common and @bunnery/jobs
 through `file:../../packages/…` overrides, so a plain `bun install` there now
 fails on the packages' devDependencies (measured: `eslint-config-prettier`,
 `typescript`, `valibot`, `yup`, `zod` `@catalog:` and

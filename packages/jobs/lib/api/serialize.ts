@@ -60,7 +60,7 @@ import { JOB_INCLUDES } from "./contract/constants";
  * point.
  */
 
-/** A validation issue inside a problem, as bun-common's `validate()` reports it. */
+/** A validation issue inside a problem, as @bunnery/common's `validate()` reports it. */
 export interface ProblemIssueDto {
   /** Which part of the request failed. */
   target: "params" | "query" | "body" | "headers" | "cookies" | "signedCookies";
@@ -87,7 +87,7 @@ export interface ProblemDto<TCode extends string = ApiErrorCode> {
   detail?: string;
   /** The request path. */
   instance?: string;
-  /** Validation issues, as bun-common's `validate()` reports them. */
+  /** Validation issues, as @bunnery/common's `validate()` reports them. */
   issues?: ProblemIssueDto[];
   /** Safe, whitelisted context (e.g. `{ state: "active" }`, `{ max: 1000 }`). Never `cause`. */
   context?: Record<string, unknown>;
@@ -1006,7 +1006,7 @@ function toSummonCapabilitiesDto(
  * circuit, field by field as {@link toSummonStatusDto} has them, whether it
  * is inert, and — for a controller in this process — its readiness. `kind`
  * is the summoner's for a local controller, else the one storage persisted.
- * No `budget` when the status has none (a marker a newer bun-jobs wrote).
+ * No `budget` when the status has none (a marker a newer @bunnery/jobs wrote).
  */
 export function toSummonListItemDto(
   /** The queue's namespace. */
@@ -1043,7 +1043,7 @@ export function toSummonListItemDto(
       : { circuitOpenUntil: status.circuitOpenUntil }),
     ...(full.last === undefined ? {} : { last: full.last }),
     // `status()` always reports the budget; storage has none to report for
-    // a marker a newer bun-jobs wrote, and then none is sent — never zeros.
+    // a marker a newer @bunnery/jobs wrote, and then none is sent — never zeros.
     ...(full.budget === undefined ? {} : { budget: full.budget }),
   };
 }

@@ -50,7 +50,7 @@ export const DOCUMENT_SUBPATH = "/document.json";
 
 export { ASSET_CACHE_CONTROL, ASSETS_SUBPATH };
 
-/** Every option error is bun-common's `ConfigError`, a dependency, not a peer. */
+/** Every option error is @bunnery/common's `ConfigError`, a dependency, not a peer. */
 const fail: ConfigFail = (message, context) =>
   new ConfigError(message, context);
 

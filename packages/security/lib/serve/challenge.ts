@@ -51,7 +51,7 @@ export function challengeResponse(
   if (flow === undefined || decision.action !== "challenge") return undefined;
   const fallback = (error: unknown): Response => {
     logger.error(
-      "bun-security: the challenge flow failed; sent the default refusal",
+      "@bunnery/security: the challenge flow failed; sent the default refusal",
       { error },
     );
     return refusalResponse(decision, request);
@@ -75,7 +75,7 @@ export function completeQuietly<TRequest>(
   logger: Logger,
 ): void {
   const failed = (error: unknown) => {
-    logger.error("bun-security: complete() failed", { error });
+    logger.error("@bunnery/security: complete() failed", { error });
   };
   try {
     const hits = security.complete(facts, decision, { status });
@@ -100,7 +100,7 @@ export async function answerChallenge<TRequest>(
   try {
     answered = await flow.answer(request, facts);
   } catch (error) {
-    logger.error("bun-security: the challenge flow failed on an answer", {
+    logger.error("@bunnery/security: the challenge flow failed on an answer", {
       error,
     });
     return new Response(null, {
@@ -109,7 +109,7 @@ export async function answerChallenge<TRequest>(
     });
   }
   if (!answered.passed) {
-    logger.info("bun-security: a challenge answer was refused", {
+    logger.info("@bunnery/security: a challenge answer was refused", {
       provider: flow.provider.id,
       reason: answered.reason,
       client: facts.client,
@@ -121,9 +121,12 @@ export async function answerChallenge<TRequest>(
       answered.passed ? CHALLENGE_PASSED_EVENT : CHALLENGE_FAILED_EVENT,
     );
   } catch (error) {
-    logger.error("bun-security: signal() failed after a challenge answer", {
-      error,
-    });
+    logger.error(
+      "@bunnery/security: signal() failed after a challenge answer",
+      {
+        error,
+      },
+    );
   }
   return answered.response;
 }

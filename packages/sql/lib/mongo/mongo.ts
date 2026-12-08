@@ -1,6 +1,6 @@
 /**
  * MongoDB's half of a schema sync (`@bunnery/sql/mongo`), lifted from
- * bun-jobs' MongoDB driver (`#syncSchema`) and bun-cache's, which each kept
+ * @bunnery/jobs' MongoDB driver (`#syncSchema`) and @bunnery/cache's, which each kept
  * their own.
  *
  * MongoDB has no column types, so nothing here can rewrite a collection and
@@ -69,7 +69,7 @@ export interface MongoIndexDb {
 /** Options for {@link syncMongoIndexes}. */
 export interface MongoIndexSyncOptions extends SchemaSyncOptions {
   /**
-   * Passed to every `db.collection(name, options)` call: bun-jobs reads every
+   * Passed to every `db.collection(name, options)` call: @bunnery/jobs reads every
    * collection from the primary (`{ readPreference: "primary" }`).
    */
   readonly collectionOptions?: Record<string, unknown>;

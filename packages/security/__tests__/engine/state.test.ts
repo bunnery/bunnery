@@ -228,7 +228,7 @@ describe("T-L9-2: a key-cardinality flood", () => {
     const warnings: SecurityWarning[] = [];
     const security = createSecurity({
       // The preset limits off, so only the in-flight table evicts (the
-      // counters' drops are counted too, since bun-common #821).
+      // counters' drops are counted too, since @bunnery/common #821).
       policy: { presets: { "per-ip": false, "per-user": false } },
       logger: () => {},
       maxKeys: 50,

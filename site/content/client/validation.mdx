@@ -1,10 +1,10 @@
 ---
 title: Check requests in the browser before sending
 navTitle: Validation
-description: Let bun-client check each request with your API's own rules before it leaves the page, and each answer as it arrives, with schemas generated from the server.
+description: Let @bunnery/client check each request with your API's own rules before it leaves the page, and each answer as it arrives, with schemas made from the server.
 ---
 
-TypeScript catches a body with the wrong fields while you write the code. It cannot catch what a visitor types: an empty title, an email without an `@`. bun-client can check each request against the server's rules before sending it, so the page shows the problem at once and the server never sees the bad request. It checks the answers too, and warns when the server sends something the map does not describe.
+TypeScript catches a body with the wrong fields while you write the code. It cannot catch what a visitor types: an empty title, an email without an `@`. @bunnery/client can check each request against the server's rules before sending it, so the page shows the problem at once and the server never sees the bad request. It checks the answers too, and warns when the server sends something the map does not describe.
 
 ## When you need it
 
@@ -156,4 +156,4 @@ The rules travel through the server's OpenAPI document, which cannot carry every
 
 ## Next
 
-[bun-client errors and how to fix them](/client/mistakes/) lists the messages you may meet, and the fix for each.
+[@bunnery/client errors and how to fix them](/client/mistakes/) lists the messages you may meet, and the fix for each.

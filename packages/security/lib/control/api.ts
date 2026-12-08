@@ -1,6 +1,6 @@
 /**
  * `createSecurityApi` (control-plane.md §4): the control plane's
- * management API, a bun-common router to mount on the admin listener
+ * management API, a @bunnery/common router to mount on the admin listener
  * (`secureAdmin`), never on a protected service's public one.
  */
 import type { Logger, RouterErrorMiddlewareHandler } from "@bunnery/common";
@@ -74,7 +74,7 @@ export interface SecurityApi {
   readonly openapi: () => Record<string, unknown>;
   /**
    * Whether the break-glass account is configured: what a UI shows a
-   * signed-out operator, who cannot read `/meta` (bun-ui's `/security`).
+   * signed-out operator, who cannot read `/meta` (@bunnery/ui's `/security`).
    */
   readonly breakGlass: boolean;
   /** The AsyncAPI 3.0 document of the live stream: its SSE route and its WebSocket channel. */
@@ -272,11 +272,14 @@ export function createSecurityApi(options: SecurityApiOptions): SecurityApi {
       return;
     }
     if (error instanceof ResponseValidationError) {
-      logger.error("bun-security api: an answer did not match its contract", {
-        error,
-      });
+      logger.error(
+        "@bunnery/security api: an answer did not match its contract",
+        {
+          error,
+        },
+      );
     } else {
-      logger.error("bun-security api: a request failed", { error });
+      logger.error("@bunnery/security api: a request failed", { error });
     }
     sendProblem(res, new ApiProblem(500, "internal", "the request failed"));
   }) satisfies RouterErrorMiddlewareHandler);
@@ -297,13 +300,13 @@ export function createSecurityApi(options: SecurityApiOptions): SecurityApi {
       .then((compiled) => {
         if (compiled.length > 0) {
           logger.warn(
-            "bun-security: bundles behind their policy heads were recompiled",
+            "@bunnery/security: bundles behind their policy heads were recompiled",
             { bundles: compiled },
           );
         }
       })
       .catch((error: unknown) => {
-        logger.error("bun-security: the bundle repair pass failed", {
+        logger.error("@bunnery/security: the bundle repair pass failed", {
           error,
         });
       })
@@ -329,7 +332,7 @@ export function createSecurityApi(options: SecurityApiOptions): SecurityApi {
     if (purging !== undefined) return;
     purging = purgeOnce()
       .catch((error: unknown) => {
-        logger.error("bun-security: the automatic-ban purge failed", {
+        logger.error("@bunnery/security: the automatic-ban purge failed", {
           error,
         });
       })
@@ -360,7 +363,9 @@ export function createSecurityApi(options: SecurityApiOptions): SecurityApi {
           if (purge) await sessions.purge();
         })
         .catch((error: unknown) => {
-          logger.error("bun-security: the idle session pass failed", { error });
+          logger.error("@bunnery/security: the idle session pass failed", {
+            error,
+          });
         })
         .finally(() => {
           running = false;

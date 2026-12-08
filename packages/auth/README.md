@@ -1,27 +1,27 @@
 # @bunnery/auth
 
-> From 4.0.0 this package is `@bunnery/auth`.
+> Formerly `@kingsleyweb/bun-auth` (3.x and earlier).
 
-[better-auth](https://www.better-auth.com) on bun-node. The app brings its own
-`betterAuth({...})` instance; bun-auth mounts it on bun-common (or a plain
+[better-auth](https://www.better-auth.com) on bunnery. The app brings its own
+`betterAuth({...})` instance; @bunnery/auth mounts it on @bunnery/common (or a plain
 `Bun.serve`), puts the session typed from that instance on the request, and
 guards routes with it.
 
-It does not do authentication: better-auth does. What bun-auth adds is the
-fitting between better-auth and bun-node:
+It does not do authentication: better-auth does. What @bunnery/auth adds is the
+fitting between better-auth and bunnery:
 
-- **the body as received.** bun-common reads a request's body before the
+- **the body as received.** @bunnery/common reads a request's body before the
   first handler, so handing better-auth `req.request` fails with `Body
   already used`. bun-auth hands over `req.webRequest()`, whatever the
   adapter's body options;
-- **the client's address bun-common resolved**, through `trustProxy`, in a
-  header bun-auth sets, rather than an `X-Forwarded-For` any client can send;
+- **the client's address @bunnery/common resolved**, through `trustProxy`, in a
+  header @bunnery/auth sets, rather than an `X-Forwarded-For` any client can send;
 - **a typed session** on the request, and a guard answering `401` and `403`
   as problem+json;
 - **warnings** for the settings that hide errors, trust a forgeable address,
   lose the body's bytes or count a sign-in twice.
 
-bun-auth never changes the app's better-auth configuration. It reads it.
+@bunnery/auth never changes the app's better-auth configuration. It reads it.
 
 ## Contents
 
@@ -34,7 +34,7 @@ bun-auth never changes the app's better-auth configuration. It reads it.
 - [A plain Bun.serve](#a-plain-bunserve)
 - [A SQL database](#a-sql-database)
 - [Passwords on Bun.password](#passwords-on-bunpassword)
-- [bun-security and bun-cache](#bun-security-and-bun-cache)
+- [@bunnery/security and @bunnery/cache](#bunnerysecurity-and-bunnerycache)
 - [Authorizing the jobs and security APIs and UIs](#authorizing-the-jobs-and-security-apis-and-uis)
 - [A typed client](#a-typed-client)
 - [Warnings](#warnings)
@@ -52,7 +52,7 @@ organization plugins under `skipLibCheck: false` (1.7.6 and 1.7.7 report
 `TS2536` inside better-auth). Its one runtime dependency is `@bunnery/common`.
 `@bunnery/jobs`, `@bunnery/security`, `@bunnery/sql`,
 `@bunnery/client` and `@bunnery/cache` are optional peers, each
-needed only by the entry that names it. The one browser entry, `./client`, needs only bun-client.
+needed only by the entry that names it. The one browser entry, `./client`, needs only @bunnery/client.
 
 ```bash
 bun add @bunnery/auth better-auth
@@ -62,14 +62,14 @@ bun add @bunnery/auth better-auth
 globals (`HeadersInit`, `JsonWebKey`) that Bun's types do not declare
 globally, so an app that type-checks its dependencies (`skipLibCheck: false`)
 with `lib: ["ESNext"]` gets 25 errors inside better-auth (1.7.27), with or
-without bun-auth. Add `"DOM"` to `lib`:
+without @bunnery/auth. Add `"DOM"` to `lib`:
 
 ```jsonc
 { "compilerOptions": { "lib": ["ESNext", "DOM"], "types": ["bun"] } }
 ```
 
 (or keep `skipLibCheck: true`, `bun init`'s default). The repository's
-consumer check runs bun-auth's consumers that way (`consumerLib: ["DOM"]` in
+consumer check runs @bunnery/auth's consumers that way (`consumerLib: ["DOM"]` in
 its `consumer-check.json`).
 
 ## Entry points
@@ -79,13 +79,13 @@ its `consumer-check.json`).
 | `@bunnery/auth` | `mountAuth`, `authHandler`, `sessionMiddleware`, `requireSession`, `getAuthSession`, `DEFAULT_CLIENT_IP_HEADER`; the types `AuthInstance`, `AuthSession`, `AuthRequest`, `BunAuthOptions`, `RequireSessionOptions` |
 | `@bunnery/auth/serve` | `withAuth` for a plain `Bun.serve`; the type `ServeServer` |
 | `@bunnery/auth/password` | `bunPassword`, better-auth's password hashing on `Bun.password`, and `isBunPasswordHash`; the types `BunPasswordOptions`, `BunPasswordAlgorithm`, `BunPasswordHooks`, `LegacyHashEvent` |
-| `@bunnery/auth/authorize` | `authorizeJobsApi`, `authorizeUi`, `authorizeSecurityApi`, `roleRules`, and their types (`AuthRule`, …): every helper below, so its types name both bun-jobs and bun-security |
-| `@bunnery/auth/authorize/jobs` | `authorizeJobsApi` for bun-jobs' `createJobsApi` (bun-jobs' types) |
-| `@bunnery/auth/authorize/security` | `authorizeSecurityApi` for bun-security's `createSecurityApi` (bun-security's types) |
-| `@bunnery/auth/authorize/ui` | `authorizeUi` for bun-ui's `jobsUi()`, `securityUi()` and `docsUi()` (no optional peer) |
-| `@bunnery/auth/sql` | `bunSqlAdapter`, better-auth's database adapter on bun-sql (an optional peer this entry needs); the types `BunSqlAdapter`, `BunSqlAdapterOptions`, `AuthSchemaChange` |
-| `@bunnery/auth/client` | `createAuthClient`, a typed client for the app's better-auth routes on bun-client (an optional peer this entry needs); the types `AuthClientOptions`, `AuthRoutes`. Browser-safe |
-| `@bunnery/auth/security` | `authOperator`, `sessionStepUp`, `sessionFactors`, `stepUpHandler`, `authSessions`, `authSignInProfiles`, `authRateLimitStorage`, `DEFAULT_SIGN_IN_PROFILES`, `DEFAULT_RATE_LIMIT_NAMESPACE`; their option and result types. Loads without bun-security and bun-cache: `authSignInProfiles` needs bun-security, `authRateLimitStorage` bun-cache, each required when called |
+| `@bunnery/auth/authorize` | `authorizeJobsApi`, `authorizeUi`, `authorizeSecurityApi`, `roleRules`, and their types (`AuthRule`, …): every helper below, so its types name both @bunnery/jobs and @bunnery/security |
+| `@bunnery/auth/authorize/jobs` | `authorizeJobsApi` for @bunnery/jobs' `createJobsApi` (@bunnery/jobs' types) |
+| `@bunnery/auth/authorize/security` | `authorizeSecurityApi` for @bunnery/security's `createSecurityApi` (@bunnery/security's types) |
+| `@bunnery/auth/authorize/ui` | `authorizeUi` for @bunnery/ui's `jobsUi()`, `securityUi()` and `docsUi()` (no optional peer) |
+| `@bunnery/auth/sql` | `bunSqlAdapter`, better-auth's database adapter on @bunnery/sql (an optional peer this entry needs); the types `BunSqlAdapter`, `BunSqlAdapterOptions`, `AuthSchemaChange` |
+| `@bunnery/auth/client` | `createAuthClient`, a typed client for the app's better-auth routes on @bunnery/client (an optional peer this entry needs); the types `AuthClientOptions`, `AuthRoutes`. Browser-safe |
+| `@bunnery/auth/security` | `authOperator`, `sessionStepUp`, `sessionFactors`, `stepUpHandler`, `authSessions`, `authSignInProfiles`, `authRateLimitStorage`, `DEFAULT_SIGN_IN_PROFILES`, `DEFAULT_RATE_LIMIT_NAMESPACE`; their option and result types. Loads without @bunnery/security and @bunnery/cache: `authSignInProfiles` needs @bunnery/security, `authRateLimitStorage` @bunnery/cache, each required when called |
 
 Each is also under `./lib/` (`@bunnery/auth/lib/serve`).
 
@@ -114,43 +114,43 @@ await app.listen(3000);
 
 ## The recommended configuration
 
-Two settings of better-auth's, which bun-auth recommends and warns about,
+Two settings of better-auth's, which @bunnery/auth recommends and warns about,
 once each at mount, when they are missing:
 
 - **`onAPIError: { throw: true }`.** By default better-auth answers an
   internal error (a database failure) with an empty `500` and prints it to
   the console, bypassing its own `logger` and the app's error handlers. With
-  `throw: true` the error reaches bun-common's error handlers like any other.
+  `throw: true` the error reaches @bunnery/common's error handlers like any other.
 - **`advanced.ipAddress.ipAddressHeaders: ["x-bun-auth-client-ip"]`**
   (`DEFAULT_CLIENT_IP_HEADER`). By default better-auth reads the client's
   address from `X-Forwarded-For`, which any client can send: a new forged
-  address per attempt is never rate-limited. bun-auth removes any copy of
+  address per attempt is never rate-limited. @bunnery/auth removes any copy of
   its header a client sent and sets it to `req.clientAddress`, the client
-  bun-common resolved through `trustProxy`. With the header named there,
+  @bunnery/common resolved through `trustProxy`. With the header named there,
   better-auth's limiter and the session's `ipAddress` use it. Measured on
-  better-auth 1.7.27, and checked by bun-auth's tests: six wrong sign-ins from one
+  better-auth 1.7.27, and checked by @bunnery/auth's tests: six wrong sign-ins from one
   client, each with a new `X-Forwarded-For`, were limited after the third
   with the header named, and never without it.
 
   Name only this header there. With `trustedProxies` also set, a client
   whose own address falls inside one of its ranges is resolved to no address
-  at all (E15); bun-auth's header carries one address, so better-auth needs
+  at all (E15); @bunnery/auth's header carries one address, so better-auth needs
   no `trustedProxies` to read it. better-auth records an IPv6 client by its
   `/64` (its `ipv6Subnet`).
 
-When bun-security is installed, let it own rate limiting and set
+When @bunnery/security is installed, let it own rate limiting and set
 `rateLimit: { enabled: false }` in better-auth (see [Warnings](#warnings)).
 
 ## Mounting
 
 `mountAuth(app, auth, options?)` registers `authHandler(auth, options)` with
-`app.use(basePath, …)` on a bun-common router or adapter. The handler:
+`app.use(basePath, …)` on a @bunnery/common router or adapter. The handler:
 
 1. takes the request with its body as received (`req.webRequest()`): the
    original when unread (`deferBody`), else rebuilt from the bytes kept
    (the adapter's default), else, with `retainBuffer: false`, rebuilt from
    the parsed value. better-auth reads such a rebuilt JSON or form body
-   correctly, but not byte for byte, so bun-auth warns once;
+   correctly, but not byte for byte, so @bunnery/auth warns once;
 2. sets the client-address header;
 3. hands it to `auth.handler`, and sends its answer as it is, every
    `Set-Cookie` kept. better-auth's `4xx` answers are answers, never errors.
@@ -160,10 +160,10 @@ ahead of the routes that need a session.
 
 | `BunAuthOptions` | Default | What |
 |---|---|---|
-| `basePath` | the instance's | The path the handler answers under on this router: the path of the instance's `baseURL` when it has one, else its `basePath`, else `/api/auth`. Set it when the router is mounted under a prefix, or when the base URL comes from `BETTER_AUTH_URL`, which bun-auth does not read. |
-| `clientIpHeader` | `x-bun-auth-client-ip` | The header bun-auth sets to the client's address. |
+| `basePath` | the instance's | The path the handler answers under on this router: the path of the instance's `baseURL` when it has one, else its `basePath`, else `/api/auth`. Set it when the router is mounted under a prefix, or when the base URL comes from `BETTER_AUTH_URL`, which @bunnery/auth does not read. |
+| `clientIpHeader` | `x-bun-auth-client-ip` | The header @bunnery/auth sets to the client's address. |
 | `warn` | `true` | Log the warnings below. Errors are logged either way. |
-| `logger` | the router's (`mountAuth`), else bun-common's console logger | Any logger bun-common accepts. Records are named `bun-auth`. |
+| `logger` | the router's (`mountAuth`), else @bunnery/common's console logger | Any logger @bunnery/common accepts. Records are named `bun-auth`. |
 
 `authHandler(auth, options?)` is the middleware alone, for registering it
 yourself (`app.use("/api/auth", authHandler(auth))`).
@@ -197,7 +197,7 @@ lookup (the database is down) goes to the error handlers.
 admin plugin, `user.role`. `AuthRequest<typeof auth>` is a `BunRequest` with
 `session` and `user` typed from the instance; both are optional, so a route
 handler can declare its request as one. Narrowing a handler's request
-automatically after `requireSession` needs a change to bun-common's typed
+automatically after `requireSession` needs a change to @bunnery/common's typed
 overloads, which has not been made: until then, declare the handler's request
 as `AuthRequest<typeof auth>`.
 
@@ -215,14 +215,14 @@ Bun.serve({
 `withAuth(auth, fetch, options?)` answers requests under the base path with
 better-auth's handler and passes every other request to `fetch`. The
 client-address header is the socket peer (`server.requestIP()`), so behind a
-proxy every client has the proxy's address; mount on bun-common's adapter
+proxy every client has the proxy's address; mount on @bunnery/common's adapter
 with `trustProxy` there instead. An error better-auth throws rejects, for
 `Bun.serve`'s `error` handler.
 
 ## A SQL database
 
 `bunSqlAdapter` is better-auth's database adapter on
-[bun-sql](../sql/README.md): Postgres, MySQL, MariaDB and SQLite through
+[@bunnery/sql](../sql/README.md): Postgres, MySQL, MariaDB and SQLite through
 Bun's own `SQL` client, with no driver to install.
 
 ```ts
@@ -244,7 +244,7 @@ bun add @bunnery/sql
 | `connection` | | The connection as fields, when there is no `url` (needs `adapter`). |
 | `adapter` | from the URL or client | `postgres`, `mysql`, `mariadb` or `sqlite`. A `mysql://` URL to a MariaDB server needs `"mariadb"`. |
 | `prefix` | `""` | Put before every table name (`auth_user`). |
-| `syncSchema` | `false` | Create and sync the tables before the first query: `true`, or bun-sql's `SchemaSyncOptions`. |
+| `syncSchema` | `false` | Create and sync the tables before the first query: `true`, or @bunnery/sql's `SchemaSyncOptions`. |
 | `usePlural` | `false` | better-auth's plural table names. |
 | `transaction` | `true` | Run better-auth's multi-step writes in a transaction. |
 | `debugLogs` | off | better-auth's adapter debug logs. |
@@ -253,7 +253,7 @@ bun add @bunnery/sql
 The returned adapter is also:
 
 - **`syncSchema(auth.options, sync?)`**: creates better-auth's missing tables
-  (its plugins' too) and syncs existing ones by bun-sql's rules: columns and
+  (its plugins' too) and syncs existing ones by @bunnery/sql's rules: columns and
   indexes are added (a column added to a table that has rows is nullable),
   the adapter's own stale `ix_` indexes dropped, and a column type change only
   with `alterColumns: true`. It returns every change; `{ dryRun: true }`
@@ -262,7 +262,7 @@ The returned adapter is also:
 - **`close()`**: closes the client it opened from `url` or `connection`.
 
 **Column types.** Identifiers (ids, references, unique, indexed or sortable
-strings) are bun-sql's: `TEXT`, or on MySQL and MariaDB `VARCHAR(191)` in a
+strings) are @bunnery/sql's: `TEXT`, or on MySQL and MariaDB `VARCHAR(191)` in a
 binary collation, so they compare exactly; dates are `TIMESTAMPTZ(3)`,
 `DATETIME(3)`, or ISO 8601 text on SQLite; JSON is `JSONB`, `JSON`, or
 `TEXT`. Unique fields get unique indexes. There are no foreign keys:
@@ -315,8 +315,8 @@ event has no user and `rehash()` does nothing.
 
 ## Authorizing the jobs and security APIs and UIs
 
-The `authorize` callbacks of bun-jobs' management API, bun-ui's UIs and
-bun-security's control plane, decided from the request's better-auth session:
+The `authorize` callbacks of @bunnery/jobs' management API, @bunnery/ui's UIs and
+@bunnery/security's control plane, decided from the request's better-auth session:
 the user's roles (the admin plugin's `user.role`, comma-separated for several)
 and organisation memberships (the organization plugin's `member` rows, in any
 organisation, not only the active one).
@@ -342,7 +342,7 @@ const security = createSecurityApi({
   (`{ id?, slug?, roles? }`: a membership there, with one of the member
   roles when given). A rule naming neither grants every signed-in user.
   `roleRules(grants, { organization? })` makes one rule per role.
-- **`authorizeJobsApi(auth, rules)`** is bun-jobs' `JobsApiAuthorize`:
+- **`authorizeJobsApi(auth, rules)`** is @bunnery/jobs' `JobsApiAuthorize`:
   `401` without a session, `403` when no rule grants the request's `action`
   (`queues.read`, `jobs.retry`, …). An HTTP request's session is read once
   however often the API asks; a WebSocket's is read on every call.
@@ -356,9 +356,9 @@ const security = createSecurityApi({
   naming an organisation grants only on the scopes `scopes` maps it to (by
   id or slug; `global` covers every scope); without `scopes`, everywhere.
 - A rule naming an organisation on an instance without the organization
-  plugin, or a rule allowing nothing, throws bun-common's `ConfigError`.
+  plugin, or a rule allowing nothing, throws @bunnery/common's `ConfigError`.
 
-bun-jobs and bun-security are imported as types only: nothing of them loads
+@bunnery/jobs and @bunnery/security are imported as types only: nothing of them loads
 at run time. `./authorize/jobs`, `./authorize/security` and
 `./authorize/ui` each need only their own package's types (`./authorize/ui`
 none), and `./authorize` needs both.
@@ -366,9 +366,9 @@ none), and `./authorize` needs both.
 ## A typed client
 
 `./client` calls the app's better-auth routes through
-[bun-client](../client/README.md), typed by a route map generated from the
+[@bunnery/client](../client/README.md), typed by a route map generated from the
 app's own instance, so the routes, bodies and answers are those of the app's
-plugin set. bun-auth ships no map of its own: one map for every app would
+plugin set. @bunnery/auth ships no map of its own: one map for every app would
 type routes an app does not serve.
 
 **1. A module that builds the document.** better-auth's `open-api` plugin
@@ -420,34 +420,34 @@ await authClient.op.signOut({ body: {} });             // by operation name
   statuses and the operation names `op` calls. An answer comes back as
   `{ ok: true, status, data }` for a `2xx` and `{ ok: false, status, error }`
   otherwise, never thrown (a wrong password is `{ ok: false, status: 401 }`).
-  With the manifest, a status the route does not declare throws bun-client's
+  With the manifest, a status the route does not declare throws @bunnery/client's
   `UnexpectedStatusError` (its default `undeclaredStatus: "throw"`;
   `undeclaredStatus: "result"` returns it as `{ ok: false }` instead).
   Without it, no route has a manifest entry, so no status is checked and
   every answer is returned that way, and `op` has no operations (a call
-  throws bun-client's `ClientError`). With `throwOnError: true` an error
+  throws @bunnery/client's `ClientError`). With `throwOnError: true` an error
   status throws `HttpError`, with or without the manifest.
-- Every other option is bun-client's `createClient`'s, passed through:
+- Every other option is @bunnery/client's `createClient`'s, passed through:
   `fetch`, `headers`, `middleware`, `retry`, `timeout`, `throwOnError`
   (`createAuthClient<Routes, { throwOnError: true }>({ …, throwOnError: true })`).
-- **`AuthRoutes`** is what the map must be: a bun-client route map with
+- **`AuthRoutes`** is what the map must be: a @bunnery/client route map with
   better-auth's session route, `"GET /get-session"`. A map generated from
   another API is a compile error.
 
 `./client` is the package's one browser entry: ESM, named exports, nothing
-run at load, and nothing in its import graph but bun-client (no `node:*`,
+run at load, and nothing in its import graph but @bunnery/client (no `node:*`,
 `bun` or better-auth). The package's tests walk its imports, build it for a
 browser and look for server code, and bound its bundle: `createAuthClient`
-adds about 400 bytes to bun-client's `createClient`.
+adds about 400 bytes to @bunnery/client's `createClient`.
 
-## bun-security and bun-cache
+## @bunnery/security and @bunnery/cache
 
 `@bunnery/auth/security` puts better-auth beside
-[bun-security](../security/README.md) and
-[bun-cache](../cache/README.md). Nothing in it imports either at load:
-`authSignInProfiles` requires bun-security and `authRateLimitStorage`
-bun-cache when called (a `ConfigError` naming the package when it is not
-installed), and its types are bun-auth's own, shaped as theirs.
+[@bunnery/security](../security/README.md) and
+[@bunnery/cache](../cache/README.md). Nothing in it imports either at load:
+`authSignInProfiles` requires @bunnery/security and `authRateLimitStorage`
+@bunnery/cache when called (a `ConfigError` naming the package when it is not
+installed), and its types are @bunnery/auth's own, shaped as theirs.
 
 **The security API's operator and step-up.** `authOperator(auth)` is
 `createSecurityApi`'s `authenticate`: the session's user is the operator
@@ -466,7 +466,7 @@ lets it pass by `maxAge` like any other session.
 made to impersonate the operator, `authOperator` adds `realActor`: the
 admin's user id, and their name by the same rule as the operator's (left out
 when the admin's user is not found; looked up only on such a session, so an
-ordinary request costs nothing more). bun-security 3.4.0 records it on every
+ordinary request costs nothing more). @bunnery/security 3.4.0 records it on every
 audit entry and approval made with the request, refuses an approval decided
 by anyone who took part in proposing it (so an admin cannot propose as
 themselves and approve while impersonating, or the reverse, or impersonate
@@ -477,7 +477,7 @@ impersonate another (`allowImpersonatingAdmins: true`, a role granting
 `impersonate-admins`, or an `adminUserIds` entry, which holds every
 permission), admin X impersonating admin Y and then a user leaves
 `impersonatedBy` set to Y, so `realActor` names Y and the check cannot see
-X. bun-auth warns about that at mount (`impersonation-chain`, below).
+X. @bunnery/auth warns about that at mount (`impersonation-chain`, below).
 
 ```ts
 import { authOperator, sessionStepUp } from "@bunnery/auth/security";
@@ -553,7 +553,7 @@ requirement by signing in again, password then code, at `challenge`'s URL.
 **The step-up page.** `challenge`'s URL is a page where the operator signs
 in again, usually opened in a popup that shares the signed-in tab's
 cookies. `challenge` is that URL as a string, or a function answering one
-per request; it has no default. bun-ui's security UI serves such a page
+per request; it has no default. @bunnery/ui's security UI serves such a page
 (`securityUi({ stepUp: { endpoint } })`, at `ui.stepUpUrl`), over the
 routes `stepUpHandler(auth)` mounts:
 
@@ -606,10 +606,10 @@ handlers. Its options:
 | `secondFactor` | `"when-enabled"` | for a user without two-factor, `"when-enabled"` completes with the password alone (as a sign-in would; `factors` still decides), `"required"` refuses |
 | `trustedOrigins` | better-auth's own | the origins a `POST` may come from besides the request's own; given, it replaces better-auth's |
 | `clientIpHeader` | `x-bun-auth-client-ip` | the header it sets to the client's address on its calls to better-auth (a client's copy is replaced); `mountAuth`'s option, so give both the same value, the one named in `advanced.ipAddress.ipAddressHeaders` |
-| `logger` | bun-common's console logger | where a better-auth answer it hands to the error handlers is logged |
+| `logger` | @bunnery/common's console logger | where a better-auth answer it hands to the error handlers is logged |
 
 What it does that a hand-written page has to get right, all measured on
-better-auth 1.7.27 (kingsloob1/bun-node#937):
+better-auth 1.7.27 (bunnery/bunnery#937):
 
 - **The password step forwards none of the session's cookies.** When a
   password still needs its code, better-auth answers by expiring the
@@ -642,8 +642,8 @@ better-auth 1.7.27 (kingsloob1/bun-node#937):
   trusted one.
 
 Password and TOTP only, for now: OTP, backup codes and passkeys have no
-route yet, and neither `./serve`'s `withAuth` nor bun-nest's `AuthModule`
-mounts it: under Nest, mount the router on bun-nest's adapter,
+route yet, and neither `./serve`'s `withAuth` nor @bunnery/nest's `AuthModule`
+mounts it: under Nest, mount the router on @bunnery/nest's adapter,
 `app.getHttpAdapter().use(stepUp.basePath, stepUp.router)`.
 
 > **A device trusted for two-factor skips the code.** better-auth's
@@ -652,7 +652,7 @@ mounts it: under Nest, mount the router on bun-nest's adapter,
 > there can never meet a `totp` requirement. Where step-up asks for a second
 > factor, don't offer "trust this device" to operators.
 
-**The idle timeout.** bun-security signs out an operator who leaves the
+**The idle timeout.** @bunnery/security signs out an operator who leaves the
 security admin unattended, or locks their screen, once an admin turns its
 idle timeout on (or `sessions.maxIdle` does). It owns no sign-ins, so the
 host ends the session and checks the unlock: `authSessions(auth)` is
@@ -680,7 +680,7 @@ const api = createSecurityApi({
   cookies cleared. An expiry the server finds on its own (a closed laptop)
   has no request: the session is deleted, and with the cookie cache on the
   app's other pages may accept the cookie until the cache expires (5 minutes
-  by default), while bun-security refuses it.
+  by default), while @bunnery/security refuses it.
 - **`factors`** is what the account can unlock with: `password` when it has
   one, `totp` when two-factor is on with a **verified** authenticator
   (better-auth's `twoFactor()` plugin). An authenticator still being set up
@@ -695,19 +695,19 @@ const api = createSecurityApi({
   no factor, so unlocking is not a step-up. Only the session's own cookies
   are sent, so a two-factor cookie a pending sign-in left in the browser can
   never be finished by an unlock. better-auth accepts a code again within its
-  window and does not limit these calls: bun-security counts the tries (five)
+  window and does not limit these calls: @bunnery/security counts the tries (five)
   and uses each code once.
 
 The security UI follows it with no more setup: its Sessions screen turns
 the timeout on, its warning, lock screen and signed-out screen read the
 control plane's `GET /session` (how long the timeout is, `idle.timeoutMs`,
 and how much is left), and its lock screen's **Unlock** reaches `verify`.
-[`examples/auth/04-security/idle-timeout.ts`](https://github.com/kingsloob1/bun-node/tree/develop/examples/auth/04-security/idle-timeout.ts)
+[`examples/auth/04-security/idle-timeout.ts`](https://github.com/bunnery/bunnery/tree/develop/examples/auth/04-security/idle-timeout.ts)
 runs it end to end: locked, unlocked with the password, then signed out with
 the better-auth session deleted and its cookies cleared.
 
 **Sign-in protection.** `authSignInProfiles(auth)` marks better-auth's
-sign-in routes with bun-security's route profiles, so its login defences
+sign-in routes with @bunnery/security's route profiles, so its login defences
 (per attempted username, device cookies, credential stuffing, password
 spraying) count better-auth's sign-ins:
 
@@ -721,11 +721,11 @@ spraying) count better-auth's sign-ins:
 Only the routes the instance serves (its plugins) are marked; `routes` adds,
 changes or removes one (`{ "/phone-number/request-password-reset": "reset", "/sign-in/username": false }`),
 and `basePath` follows `mountAuth`'s. It returns `{ router, identify, routes }`:
-mount `router` on the router bun-security is installed on (marker routes that
+mount `router` on the router @bunnery/security is installed on (marker routes that
 only call `next()`; better-auth still answers), and give `identify` to
 `createSecurity`. It reads the body through `req.webRequest()`, so
 better-auth still gets it. better-auth answers a wrong password and a missing
-account alike (`401`), which bun-security counts as a failure with nothing
+account alike (`401`), which @bunnery/security counts as a failure with nothing
 more.
 
 ```ts
@@ -742,13 +742,13 @@ app.use(signIn.router);
 mountAuth(app, auth);
 ```
 
-With bun-security installed it owns rate limits: set better-auth's
-`rateLimit: { enabled: false }` (bun-auth warns when both count a request,
+With @bunnery/security installed it owns rate limits: set better-auth's
+`rateLimit: { enabled: false }` (@bunnery/auth warns when both count a request,
 and never changes the setting itself).
 
-**better-auth's limiter on bun-cache.** Without bun-security,
+**better-auth's limiter on @bunnery/cache.** Without @bunnery/security,
 `authRateLimitStorage(cache)` is better-auth's `rateLimit.customStorage` on a
-bun-cache `Cache`, so the count holds across every process and instance on
+@bunnery/cache `Cache`, so the count holds across every process and instance on
 the cache's backend instead of one process's memory:
 
 ```ts
@@ -762,7 +762,7 @@ export const auth = betterAuth({
 ```
 
 - Each request is one atomic increment of a counter per key and window
-  (bun-cache's `cacheThrottleStore`), so a cache whose driver cannot count
+  (@bunnery/cache's `cacheThrottleStore`), so a cache whose driver cannot count
   atomically is refused with a `ConfigError`.
 - Windows are fixed and aligned to the clock, where better-auth's memory
   store starts one at a key's first request; processes sharing a backend need
@@ -779,20 +779,20 @@ Each is logged at most once per mount, with a `warning` field naming it:
 | `warning` | When |
 |---|---|
 | `error-handling` | `onAPIError.throw` is not `true`. At mount. |
-| `client-address` | better-auth reads the client's address from a header other than bun-auth's (its default `x-forwarded-for` included), and IP tracking is on. At mount. |
+| `client-address` | better-auth reads the client's address from a header other than @bunnery/auth's (its default `x-forwarded-for` included), and IP tracking is on. At mount. |
 | `body-bytes` | The adapter reads bodies without keeping their bytes (`retainBuffer: false` without `deferBody`): at mount for `mountAuth` on an adapter, else at the first request whose body arrives rebuilt from its parsed value. |
 | `impersonation-chain` | The admin plugin lets an admin impersonate another admin (`allowImpersonatingAdmins: true`, a role granting `impersonate-admins`, or `adminUserIds` set), so a chained impersonation names only the last admin as `authOperator`'s `realActor`. At mount. |
-| `rate-limit` | better-auth's own limiter is on (`rateLimit.enabled`, or production by default) and a limit of bun-security (a declared limit, a preset, a route profile's, the login defences), or a bun-common `throttle()` ahead of the mount, also counted the request: a sign-in is counted twice by two rules. At the first such request. |
+| `rate-limit` | better-auth's own limiter is on (`rateLimit.enabled`, or production by default) and a limit of @bunnery/security (a declared limit, a preset, a route profile's, the login defences), or a @bunnery/common `throttle()` ahead of the mount, also counted the request: a sign-in is counted twice by two rules. At the first such request. |
 
-For the last, bun-auth loads bun-security lazily, only when better-auth's
+For the last, @bunnery/auth loads @bunnery/security lazily, only when better-auth's
 limiter is on, and only to ask whether one of its limits counted the request
-(`requestSecurity(req).counted`), under `installSecurity` on bun-common or
+(`requestSecurity(req).counted`), under `installSecurity` on @bunnery/common or
 `withSecurity` around `withAuth` on a plain `Bun.serve`; an app without
-bun-security loads nothing.
-bun-security without a limit on better-auth's routes (its limit presets off,
+@bunnery/security loads nothing.
+@bunnery/security without a limit on better-auth's routes (its limit presets off,
 say, and only bans, honeypots and request rules in use) draws no warning.
-bun-security 3.4.0 and older do not say whether they counted a request, so there
-the warning is logged for any request they saw. bun-auth never turns either
+@bunnery/security 3.4.0 and older do not say whether they counted a request, so there
+the warning is logged for any request they saw. @bunnery/auth never turns either
 limiter off.
 
 ## Errors
@@ -801,10 +801,10 @@ limiter off.
   reaches the app's error handlers (`next(error)`), and `withAuth`'s promise
   rejects with it.
 - Without it, better-auth answers an empty `500` and prints the error to the
-  console itself. bun-auth sends that answer and logs an `error` record
+  console itself. @bunnery/auth sends that answer and logs an `error` record
   (`status`, `method`, `path`) to its logger, so it is not lost.
 - An option that is invalid, or a value that is not a better-auth instance,
-  throws bun-common's `ConfigError` when the mount is made.
+  throws @bunnery/common's `ConfigError` when the mount is made.
 
 ## Telemetry
 
@@ -813,7 +813,7 @@ better-auth) is off by default, and even enabled sends nothing until
 `BETTER_AUTH_TELEMETRY_ENDPOINT` is set. It is enabled only by
 `telemetry: { enabled: true }` or `BETTER_AUTH_TELEMETRY=1`, never under a test
 runner, and its endpoint is empty by default (measured on better-auth 1.7).
-bun-auth changes nothing there.
+@bunnery/auth changes nothing there.
 
 ## Testing
 
@@ -844,7 +844,7 @@ makes it stale: `bun run gen:client` rewrites it.
 `./sql`'s suites run better-auth's own adapter conformance kit
 (`@better-auth/test-utils/adapter`) and a real `betterAuth()` on SQLite and on
 each server whose URL is set: `BUN_AUTH_TEST_{POSTGRES,MYSQL,MARIADB}_URL`,
-falling back to bun-jobs' `BUN_JOBS_TEST_*_URL` (`bun
+falling back to @bunnery/jobs' `BUN_JOBS_TEST_*_URL` (`bun
 scripts/setup-databases.ts --print-env`). An unset URL skips visibly; a set
 URL whose server cannot be reached fails. Each run's tables have a prefix of
 their own and are dropped by name. The kit depends on test order (each group
@@ -855,7 +855,7 @@ order. The kit's order dependence is reported upstream as
 [better-auth/better-auth#13111](https://github.com/better-auth/better-auth/issues/13111).
 
 The other tests run a real `betterAuth()` on better-auth's memory adapter, mounted
-on bun-common's adapter under its default body options, `deferBody` and
+on @bunnery/common's adapter under its default body options, `deferBody` and
 `retainBuffer: false`, and on a plain `Bun.serve`. `bun
 scripts/consumer-check.ts packages/auth` from the repository root checks
 the packed package as a consumer sees it.

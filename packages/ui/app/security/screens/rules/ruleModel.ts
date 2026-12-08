@@ -140,7 +140,7 @@ export function ruleJson(
   if (form.code.trim() !== "") out.code = form.code.trim();
   if (form.action === "ban") {
     if (form.duration === "lifted") out.duration = null;
-    // Any duration bun-common reads (`30m`, `1h30m`, `7d`): the control
+    // Any duration @bunnery/common reads (`30m`, `1h30m`, `7d`): the control
     // plane checks it on save and says what it refused.
     else if (form.duration.trim() !== "") out.duration = form.duration.trim();
   }

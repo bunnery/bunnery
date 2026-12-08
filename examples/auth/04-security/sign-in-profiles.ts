@@ -1,7 +1,7 @@
 /**
- * better-auth's sign-ins under bun-security's login defences:
+ * better-auth's sign-ins under @bunnery/security's login defences:
  * `authSignInProfiles(auth)` marks better-auth's sign-in routes with
- * bun-security's `login` profile and reads the attempted account for
+ * @bunnery/security's `login` profile and reads the attempted account for
  * `identify`. Run through the adapter's `fetch()`, with no socket.
  *
  * ```bash
@@ -16,7 +16,7 @@
  *   address still signs in.
  * - `identify` reads the body through `req.webRequest()`, so better-auth
  *   still reads it after.
- * - With bun-security owning limits, better-auth's own limiter is off
+ * - With @bunnery/security owning limits, better-auth's own limiter is off
  *   (`rateLimit: { enabled: false }`), so a sign-in is not counted twice.
  */
 import type { BunRequest } from "@bunnery/common";
@@ -47,7 +47,7 @@ const POLICY: SecurityPolicy = {
   ],
 };
 
-/** An app with bun-security, the markers (unless `markers: false`) and better-auth. */
+/** An app with @bunnery/security, the markers (unless `markers: false`) and better-auth. */
 async function host(markers = true) {
   const auth = betterAuth({
     ...sharedOptions(
@@ -109,7 +109,7 @@ checkEqual(
 
 /* ------------------------------------------------------------------ */
 step("negative control: without the markers");
-// bun-security sees better-auth's route, but not as a login route: the
+// @bunnery/security sees better-auth's route, but not as a login route: the
 // limit never applies, and every wrong password reaches better-auth.
 const unmarked = await host(false);
 const unmarkedStatuses = [];

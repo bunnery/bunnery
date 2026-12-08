@@ -55,7 +55,7 @@
  *   be read answers as an unknown one. Resetting a group asks
  *   `queues.summon` about every member and needs all of them.
  *
- * And two the bun-jobs README states, which this tour does not set out to
+ * And two the @bunnery/jobs README states, which this tour does not set out to
  * prove:
  *
  * - **It never overspends.** Each attempt is charged to the group *before*
@@ -1049,7 +1049,7 @@ checkEqual(
 step("9. __bunjobs is reserved, and listQueues() never shows it");
 
 const RESERVED =
-  /may not be "__bunjobs": bun-jobs reserves that name for its own state/;
+  /may not be "__bunjobs": @bunnery\/jobs reserves that name for its own state/;
 await checkRejects("a queue named __bunjobs", () => media.queue("__bunjobs"), {
   name: "ConfigError",
   message: RESERVED,

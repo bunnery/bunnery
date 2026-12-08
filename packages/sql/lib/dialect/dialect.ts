@@ -1,8 +1,8 @@
 /**
  * What differs between the SQL engines (`@bunnery/sql/dialect`):
- * the four dialects. Moved from bun-jobs' `drivers/sql/dialect.ts`
+ * the four dialects. Moved from @bunnery/jobs' `drivers/sql/dialect.ts`
  * without the job queue's claim
- * statements, which stay in bun-jobs; every statement here renders the same
+ * statements, which stay in @bunnery/jobs; every statement here renders the same
  * text it did there (`__tests__/parity/` compares them).
  */
 import type { SqlConfigError, SqlErrorOptions } from "../errors";
@@ -87,7 +87,7 @@ function rowValueKeysetAfter(
 /**
  * The same predicate written out column by column, for MySQL and MariaDB,
  * which do not bound a range scan with a row comparison — measured on
- * bun-jobs' claim key, 11,001 index rows read against 1,000 for the same
+ * @bunnery/jobs' claim key, 11,001 index rows read against 1,000 for the same
  * window (on Postgres it is the reverse: this form is a filter there).
  */
 function expandedKeysetAfter(
@@ -925,7 +925,7 @@ const DIALECTS = new WeakMap<SqlConfigError, Record<SqlAdapter, SqlDialect>>();
 
 /**
  * The dialect for an adapter name. Throws the `ConfigError` (see
- * `errors.ts`) for an adapter bun-sql does not speak; `options.configError`
+ * `errors.ts`) for an adapter @bunnery/sql does not speak; `options.configError`
  * also makes the error the dialect's own members throw.
  */
 export function dialectFor(

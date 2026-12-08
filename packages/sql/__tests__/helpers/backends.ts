@@ -1,6 +1,6 @@
 /**
- * The servers bun-sql's engine suites run against, under the repository's
- * rules (bun-jobs' `__tests__/helpers/backends.ts`, bun-cache's
+ * The servers @bunnery/sql's engine suites run against, under the repository's
+ * rules (@bunnery/jobs' `__tests__/helpers/backends.ts`, @bunnery/cache's
  * `drivers/backends.ts`):
  *
  * - **Unset**: the backend skips, visibly (`describe.skip("backend X: not
@@ -8,7 +8,7 @@
  * - **Set but unreachable**: a named, failing test — a set variable is a claim
  *   of coverage.
  * - **The variable** is `BUN_SQL_TEST_<X>_URL`, falling back to
- *   `BUN_JOBS_TEST_<X>_URL`, so a machine set up for bun-jobs tests bun-sql
+ *   `BUN_JOBS_TEST_<X>_URL`, so a machine set up for @bunnery/jobs tests @bunnery/sql
  *   with no extra export (`bun scripts/setup-databases.ts --print-env`).
  * - **Own data**: every table or collection a run makes carries the prefix
  *   `bun_sql_test_<pid>_`, and is dropped by its exact name — never a prefix
@@ -30,13 +30,13 @@ import { openSqlClient } from "../../lib/index";
 export interface SqlBackend {
   /** The adapter, as in the test titles. */
   readonly name: SqlAdapter;
-  /** The variable that points at it (bun-sql's, even when the URL came from the fallback); none for SQLite. */
+  /** The variable that points at it (@bunnery/sql's, even when the URL came from the fallback); none for SQLite. */
   readonly variable: string | undefined;
   /** The URL, when one is set (always for SQLite). */
   readonly url: string | undefined;
 }
 
-/** The URL for an engine: bun-sql's variable, then bun-jobs'. */
+/** The URL for an engine: @bunnery/sql's variable, then @bunnery/jobs'. */
 function urlFor(engine: string): string | undefined {
   return (
     process.env[`BUN_SQL_TEST_${engine}_URL`] ||
@@ -80,7 +80,7 @@ export function mongoBackend(): {
   return { variable: "BUN_SQL_TEST_MONGODB_URL", url: urlFor("MONGODB") };
 }
 
-/** A client on a backend, connecting the way bun-sql's helpers do. */
+/** A client on a backend, connecting the way @bunnery/sql's helpers do. */
 export function clientFor(backend: SqlBackend): SQL {
   return openSqlClient(backend.name, { url: backend.url! }, "the test", {
     max: 4,

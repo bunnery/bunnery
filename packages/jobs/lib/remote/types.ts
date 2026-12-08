@@ -47,7 +47,7 @@ export interface RemoteCapacity {
 }
 
 /**
- * A job error as it crosses the wire: bun-common's `SerializedError` shape,
+ * A job error as it crosses the wire: @bunnery/common's `SerializedError` shape,
  * so the gateway rebuilds it with `deserializeError()`. `cause` is loose here
  * because a schema cannot express the recursion; the serializer bounds it.
  */

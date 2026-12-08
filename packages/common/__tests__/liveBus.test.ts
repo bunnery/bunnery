@@ -2,7 +2,7 @@
  * Live invalidation across processes (`lib/live/bus.ts`), over a scripted
  * bus in this process: the test plays the other processes, handing the
  * subscription messages with another origin, and reads what this process
- * publishes. bun-cache's `cacheLiveBus` over a real Redis, with two
+ * publishes. @bunnery/cache's `cacheLiveBus` over a real Redis, with two
  * processes, is `bun-cache/__tests__/live/servers.test.ts`.
  *
  * Covered: what is published (origin, consecutive `n`, one message per

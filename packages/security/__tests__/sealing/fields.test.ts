@@ -169,7 +169,7 @@ function postgresBackend(): Backend {
           `SELECT doc::text AS doc FROM ${tables.docs} WHERE kind = $1 AND id = $2`,
           [kind, id],
         );
-        // Stored as bun-sql writes it: a JSON string holding the body.
+        // Stored as @bunnery/sql writes it: a JSON string holding the body.
         const parsed = JSON.parse(rows[0].doc) as unknown;
         return (
           typeof parsed === "string" ? JSON.parse(parsed) : parsed

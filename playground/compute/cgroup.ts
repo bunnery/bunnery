@@ -26,7 +26,7 @@ import { isAlive } from "../backend";
  *   is, and never removes it; one that is not a cgroup v2 directory is
  *   `localCompute()`'s `ConfigError` at startup.
  *
- * bun-jobs never creates or configures the directory itself; this is the
+ * @bunnery/jobs never creates or configures the directory itself; this is the
  * playground doing what a deployment would. With one, each unit runs in a
  * cgroup of its own inside it, removed when the unit exits, and stopping a
  * unit kills its whole cgroup.

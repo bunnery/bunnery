@@ -74,7 +74,7 @@ export interface MulterModuleAsyncOptions extends Pick<
 }
 
 /**
- * Module-level upload options for bun-nest's file interceptors: what
+ * Module-level upload options for @bunnery/nest's file interceptors: what
  * `@nestjs/platform-express`'s `MulterModule` is to its interceptors. Each
  * interceptor merges these with its own options, its own winning key by key
  * and `limits` merged key by key (platform-express's `mergeMulterOptions`).

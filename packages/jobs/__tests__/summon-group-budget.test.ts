@@ -771,7 +771,7 @@ describe("the group's entry", () => {
     expect(await two.check()).toMatchObject({ reason: "budget" });
     expect(await entry("g")).toEqual({ v: 2 });
     expect(calls).toHaveLength(1);
-    expect(warns(logs, "newer bun-jobs").length).toBeGreaterThanOrEqual(1);
+    expect(warns(logs, "newer @bunnery/jobs").length).toBeGreaterThanOrEqual(1);
   });
 
   it("rolls its windows, and empties the queues' shares with the day", () => {

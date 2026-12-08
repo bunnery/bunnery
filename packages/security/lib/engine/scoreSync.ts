@@ -223,7 +223,7 @@ export class ScoreSync {
       if (now - this.#lastWarn >= 10_000) {
         this.#lastWarn = now;
         this.logger.warn(
-          `bun-security: the shared store "${this.store.name}" failed syncing offence scores; scores keep counting in memory`,
+          `@bunnery/security: the shared store "${this.store.name}" failed syncing offence scores; scores keep counting in memory`,
           { error },
         );
       }

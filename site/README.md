@@ -1,6 +1,6 @@
 # The documentation site
 
-bun.kingsleyweb.net: MDX pages in `content/`, rendered to static files by our
+bunnery.kingsleyweb.net: MDX pages in `content/`, rendered to static files by our
 own generator on Bun and React ([plan](../docs/plans/docs-site/README.md)).
 `bun install --frozen-lockfile`, then `bun run dev` serves it on port 4321.
 
@@ -67,7 +67,7 @@ Nothing is copied, so a page cannot drift from the README.
        "url": "/security/reference/lists/",
        "title": "Allow and deny list options",
        "navTitle": "Lists",
-       "description": "Every field of a bun-security list entry: …",
+       "description": "Every field of a @bunnery/security list entry: …",
        "intro": "Every field of an entry in the policy's `lists`. For a guided example, read [Block or allow an IP address in Bun](/security/allow-and-deny/).",
        "from": ["packages/security/README.md#lists"]
      }

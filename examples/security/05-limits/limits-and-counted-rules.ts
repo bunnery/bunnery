@@ -1,5 +1,5 @@
 /**
- * Rate limits and counted rules: limits counted by bun-common's throttle,
+ * Rate limits and counted rules: limits counted by @bunnery/common's throttle,
  * keyed and selected by the policy; "N occurrences of an event in W → a ban
  * for B" on the engine's events and the app's own signals.
  *

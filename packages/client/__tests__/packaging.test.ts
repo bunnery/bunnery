@@ -288,7 +288,7 @@ describe("dependencies (plan D17, §10.1)", () => {
       }));
       for (const found of imports) {
         if (found.specifier.startsWith("./")) continue;
-        // Values from bun-contract: only the lazily loaded checks module.
+        // Values from @bunnery/contract: only the lazily loaded checks module.
         if (found.specifier.startsWith("@bunnery/contract")) {
           expect(found.type || file === "validation.ts").toBe(true);
           continue;

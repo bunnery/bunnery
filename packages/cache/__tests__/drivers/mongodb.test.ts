@@ -119,7 +119,7 @@ for (const backend of backends) {
   } else {
     const unreachable = await reachError(backend.url);
     if (unreachable !== undefined) {
-      // bun-jobs' `reportUnreachable`, as the SQL suites have it.
+      // @bunnery/jobs' `reportUnreachable`, as the SQL suites have it.
       describe(`backend ${backend.label}: unreachable`, () => {
         it(`connects to the server ${backend.variable} points at`, () => {
           throw new Error(

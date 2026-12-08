@@ -25,7 +25,7 @@
  * contention: `busy_timeout` is a small 50 ms, and `SQLITE_BUSY` is retried
  * in JavaScript with jittered backoff. A busy handler sleeps in the calling
  * thread — the event loop — so a long one stalls every request in the
- * process (bun-jobs' measured lesson, `sql/dialect.ts`).
+ * process (@bunnery/jobs' measured lesson, `sql/dialect.ts`).
  *
  * **Atomicity.** Every write is one synchronous `BEGIN IMMEDIATE`
  * transaction: the fence check, the entry and its tag rows (`set`); the
@@ -106,7 +106,7 @@ export interface SqliteDriverOptions {
   prefix?: string;
   /**
    * Exact table names, for an existing schema that was not named here (as
-   * bun-jobs' SQL driver takes them): `{ entries: "app_cache" }`. Given
+   * @bunnery/jobs' SQL driver takes them): `{ entries: "app_cache" }`. Given
    * as-is, so a name set this way ignores `prefix`; the tables not named keep
    * `<prefix><table>`. Each must be an SQL identifier of at most 63
    * characters, and no two tables may share a name; anything else throws.
@@ -119,7 +119,7 @@ export interface SqliteDriverOptions {
    * connection (first use, or `connect()`): `true` with the default options,
    * or the options to pass. Off by default. **A no-op until the schema first
    * changes**: there is one schema version today, so a sync finds nothing to
-   * do — set it now so later migrations run on connect. As in bun-jobs, its
+   * do — set it now so later migrations run on connect. As in @bunnery/jobs, its
    * report is not returned by `connect()`; call `syncSchema({ dryRun: true })`
    * to read one.
    */
@@ -514,7 +514,7 @@ class SqliteDriver implements CacheDriver {
 
   /**
    * The `syncSchema` option's sync, once per driver, right after the tables
-   * are created and before anything else runs on them: bun-sql's engine is
+   * are created and before anything else runs on them: @bunnery/sql's engine is
    * asynchronous, so it cannot run inside the creating transaction. Every
    * `#run` waits for it, and a failure fails the open (the next call tries
    * again).
@@ -1102,7 +1102,7 @@ class SqliteDriver implements CacheDriver {
   }
 
   /**
-   * Creates the tables if they are missing, then syncs them with bun-sql's
+   * Creates the tables if they are missing, then syncs them with @bunnery/sql's
    * engine (`sql-schema.ts`): `[]` for a schema the driver created; a missing
    * column or `ix_…` index is reported, and repaired unless `dryRun`. An
    * index build blocks writers on SQLite while it runs, so it says

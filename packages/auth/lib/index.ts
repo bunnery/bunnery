@@ -1,6 +1,6 @@
 /**
- * `@bunnery/auth`: better-auth on bun-node. The app brings its own
- * `betterAuth({...})` instance; bun-auth mounts it on bun-common with the
+ * `@bunnery/auth`: better-auth on bunnery. The app brings its own
+ * `betterAuth({...})` instance; @bunnery/auth mounts it on @bunnery/common with the
  * body and the client's address handed over intact, puts the session typed
  * from that instance on the request, and warns about the settings that hide
  * errors or trust a forgeable address. It never changes the app's

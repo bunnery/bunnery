@@ -1,5 +1,5 @@
 /**
- * The bun-cache corner of the playground: the page at `/playground/cache`
+ * The @bunnery/cache corner of the playground: the page at `/playground/cache`
  * (plan row PG) and the routes it drives, all on one switchable cache.
  *
  * - **The cache** is rebuilt by `POST /playground/cache/config?driver=&compress=&l1=`:

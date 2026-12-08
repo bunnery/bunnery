@@ -1,6 +1,6 @@
 /**
  * The `layout` option (#785) in the docs viewer: the config check takes a
- * missing layout (bun-common's `docsRouter` mirrors the config, and an older
+ * missing layout (@bunnery/common's `docsRouter` mirrors the config, and an older
  * one has none) as the default and refuses a malformed one, and `boot()`
  * applies the config's to the root element before the first render. The CSS
  * is measured in Chrome (`__tests__/jobs/e2e/layout.e2e.test.ts`).

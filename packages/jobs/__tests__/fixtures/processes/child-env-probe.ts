@@ -53,7 +53,7 @@ if (process.argv[5] === "delegate") {
   spawn.cgroup = { ...spawn.cgroup, parent: join(scope, "jobs") };
 }
 
-/** The bun-jobs cgroups left under the parent, when there is one. */
+/** The @bunnery/jobs cgroups left under the parent, when there is one. */
 function leftover(): string[] | null {
   if (!spawn.cgroup) {
     return null;

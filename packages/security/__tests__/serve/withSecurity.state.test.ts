@@ -1,6 +1,6 @@
 /**
  * `withSecurity` records the request's state for `requestSecurity()`, as
- * bun-common's `installSecurity` does (kingsloob1/bun-node#986): the early
+ * @bunnery/common's `installSecurity` does (bunnery/bunnery#986): the early
  * facts and decision, and whether a limit counted the request, from the
  * moment the handler is called until the request is reported to
  * `complete()`. Each request sees its own state, a refused or unchecked one
@@ -279,7 +279,7 @@ describe("withSecurity records requestSecurity() (#986)", () => {
   });
 
   it("a securityMiddleware of another engine inside it builds on its own state, not withSecurity's", async () => {
-    // withSecurity around a bun-common router's fetch, the router guarded by
+    // withSecurity around a @bunnery/common router's fetch, the router guarded by
     // a second engine: the route stage completes its decision with its own
     // engine, never with withSecurity's.
     const completed: Decision[] = [];

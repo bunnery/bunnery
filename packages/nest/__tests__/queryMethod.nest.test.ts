@@ -1,5 +1,5 @@
 /**
- * HTTP `QUERY` (RFC 10008) on bun-nest: NestJS's `@QueryMethod()` and
+ * HTTP `QUERY` (RFC 10008) on @bunnery/nest: NestJS's `@QueryMethod()` and
  * `RequestMethod.QUERY`, which arrived in Nest 11.2.0 (nestjs/nest #17162)
  * and route through the adapter's `query()` (`REQUEST_METHOD_MAP`) and
  * `getRequestMethodStr`.

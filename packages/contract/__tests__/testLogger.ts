@@ -1,6 +1,6 @@
 /**
  * A recording logger for the package's own tests: the core's `logger` option
- * takes a sink, and this one keeps every record it is handed. (bun-common's
+ * takes a sink, and this one keeps every record it is handed. (@bunnery/common's
  * suite uses its own `createTestLogger`, which is a full `Logger`.)
  */
 import type { ContractLogEvent, ContractLogSink } from "../lib/logger";

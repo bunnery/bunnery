@@ -2,9 +2,9 @@
  * `cacheLiveBus` between processes on a real Redis (`BUN_CACHE_TEST_REDIS_URL`,
  * falling back to `BUN_JOBS_TEST_REDIS_URL`) and a real Postgres
  * (`BUN_CACHE_TEST_POSTGRES_URL`, the same fallback): each spawned
- * `live-worker.ts` serves bun-common's live invalidation on port 0 with its
+ * `live-worker.ts` serves @bunnery/common's live invalidation on port 0 with its
  * own `redisBus` (or `pgBus`) → `cacheLiveBus` → `connectLiveBus`, and this
- * test is their client, over raw WebSockets and `fetch` (no bun-client).
+ * test is their client, over raw WebSockets and `fetch` (no @bunnery/client).
  *
  * - **The proof**: a publish in one process reaches a socket and an SSE
  *   stream subscribed in the other, numbered in that process's epoch. Its

@@ -1,5 +1,5 @@
 /**
- * better-auth on bun-common's adapter: `mountAuth` behind CORS and a trusted
+ * better-auth on @bunnery/common's adapter: `mountAuth` behind CORS and a trusted
  * proxy, then `requireSession` and `getAuthSession` on the app's routes. Run
  * through `app.fetch()`, the adapter's own pipeline with no socket.
  *
@@ -9,7 +9,7 @@
  *
  * - Mount CORS first: better-auth answers no preflight itself.
  * - With `trustProxy`, the client's address is the one the proxy forwarded,
- *   and bun-auth hands that to better-auth in `x-bun-auth-client-ip`.
+ *   and @bunnery/auth hands that to better-auth in `x-bun-auth-client-ip`.
  * - `requireSession(auth)` refuses with `401` without a session, and with
  *   `roles` a `403` without one of them, both as `application/problem+json`.
  *   `getAuthSession(req)` reads what it found, with no second lookup.

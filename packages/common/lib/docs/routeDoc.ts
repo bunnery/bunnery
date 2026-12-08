@@ -51,7 +51,7 @@ export interface RouteFileDoc {
    */
   required?: boolean;
   /**
-   * How many files the field takes, as bun-common's upload handlers'
+   * How many files the field takes, as @bunnery/common's upload handlers'
    * `maxCount` says: `1` documents one file; more documents a list of them
    * (`type: "array"` with `maxItems`), and `Infinity` a list with no bound.
    * Default: `1`. Anything but a positive integer or `Infinity` is
@@ -198,13 +198,13 @@ export interface RouteDoc {
   /**
    * The cache tags this route's response carries and the tags a successful
    * call invalidates, emitted as the operation's `x-bun-cache` object
-   * (in bun-cache's vocabulary). A template may name
+   * (in @bunnery/cache's vocabulary). A template may name
    * the route's own path params in braces (`"user:{id}"`); a name the path
    * does not declare is emitted as written, with a warning. It reaches
-   * neither the handler's types nor bun-cache's runtime; with
+   * neither the handler's types nor @bunnery/cache's runtime; with
    * `liveInvalidation()` (`@bunnery/common/live`) mounted,
    * `invalidates` is published, filled from the request's params, when the
-   * response is a 2xx (unless the handler publishes its own, as bun-nest's
+   * response is a 2xx (unless the handler publishes its own, as @bunnery/nest's
    * `@Invalidates` does). Default: none, and no `x-bun-cache` is emitted. Wins over an
    * `extensions["x-bun-cache"]` given beside it (with a warning when the two
    * differ).
@@ -254,7 +254,7 @@ export function attachRouteDoc(callback: object, doc: RouteDoc): void {
 
 /**
  * The reflect-metadata key a framework decorator records a {@link RouteDoc}
- * under: bun-nest's `@Describe` (typed-client plan `nest-typed-routes.md`
+ * under: @bunnery/nest's `@Describe` (typed-client plan `nest-typed-routes.md`
  * §3.2, §9.5). Written by value on both sides, as the `"bun:*"` keys are.
  */
 const ROUTE_DOC_METADATA = "bun:describe";
@@ -274,7 +274,7 @@ const reflectMeta = Reflect as unknown as {
  * holds.
  *
  * Besides `describe()`'s store, it reads the `"bun:describe"` reflect
- * metadata on the callback, when the polyfill is loaded: bun-nest's
+ * metadata on the callback, when the polyfill is loaded: @bunnery/nest's
  * `@Describe` writes it on a controller method, and NestJS's
  * `RouterExplorer.copyMetadataToCallback` carries it onto the handler it
  * registers — the path a `@Validate` contract takes too (`getContract`).

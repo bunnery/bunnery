@@ -364,7 +364,7 @@ export function runSchema<T, TTarget extends string>(
  * with a `prototype`). Unset, nothing is stripped: this runner also checks
  * values a server built itself (a response body, whose `__proto__`-named key
  * is data). The input entry points pass a rule, `"nest"` by default:
- * `validate()`'s request targets, the guards' receivers and bun-nest's pipes.
+ * `validate()`'s request targets, the guards' receivers and @bunnery/nest's pipes.
  * A caller validating untrusted input itself must pass `stripProtoKeys` too.
  * A `{"__proto__": …}` body would otherwise crash yup (a 500) or reach a
  * vendor that assigns it.

@@ -1,13 +1,13 @@
 /**
  * The checks: the built-in schemas run through
- * bun-contract's guards, the very ones the server runs, and BYO
+ * @bunnery/contract's guards, the very ones the server runs, and BYO
  * schemas through its one runner, `validateStandard`. So a check on the
  * client and on the server agree on issue paths, value-free messages and
  * prototype-key stripping, by construction.
  *
  * **Loaded lazily.** `client.ts` imports this module with `import()` only
  * when a call has something to check, so a client with validation off (a
- * production default) never loads it, nor bun-contract, and a bundler that
+ * production default) never loads it, nor @bunnery/contract, and a bundler that
  * splits puts both in their own chunk (`__tests__/budget.test.ts` measures
  * the two apart; `__tests__/bundleSafety.test.ts` proves the entry chunk
  * holds none of it).
@@ -49,7 +49,7 @@ import { droppedKeys } from "@bunnery/contract/lib/unknownKeys";
 
 // The runner, for `./sseChecks` (loaded with this module, by `./sse`), and
 // the guards and `channelContract` for `./channelChecks` (loaded the same
-// way, by `./channel`), so bun-contract's values are imported here alone.
+// way, by `./channel`), so @bunnery/contract's values are imported here alone.
 export {
   channelContract,
   ContractError,
@@ -124,7 +124,7 @@ export function builtinIssues(
 }
 
 /**
- * A route's schema for a body, as a guard checks it: a bun-common `chunks()`
+ * A route's schema for a body, as a guard checks it: a @bunnery/common `chunks()`
  * declaration (a server's own module may hold one) is its chunk schema, so
  * a streamed NDJSON status is checked line by line against it.
  */
@@ -327,7 +327,7 @@ type Reviewed = readonly [
 
 /**
  * `validate.unknownKeys` (`ValidationConfig.unknownKeys`): reviews BYO
- * schemas' outputs against what they were given (bun-contract's
+ * schemas' outputs against what they were given (@bunnery/contract's
  * `droppedKeys`): under `"warn"` logs the keys each dropped
  * (`<call>: the custom <target> schema dropped keys: a, b.c`); under
  * `"reject"` adds an `Unrecognized key` issue per key to `issues`.

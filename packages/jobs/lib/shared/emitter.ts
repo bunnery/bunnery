@@ -8,7 +8,7 @@ import { EventEmitter } from "node:events";
  * them are frequently used without a listener (a producer that only calls
  * `add`, a runner driven entirely by its schedule). Building the emitter on
  * the first `on`/`once` call keeps those instances free, and `emit` is a
- * no-op until someone listens. The pattern is bun-common's `BunWebSocket`,
+ * no-op until someone listens. The pattern is @bunnery/common's `BunWebSocket`,
  * generalised so three classes do not each re-implement fifteen methods.
  *
  * `Events` is what a listener sees; `EmitEvents` is what the class itself

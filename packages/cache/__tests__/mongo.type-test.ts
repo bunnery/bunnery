@@ -3,7 +3,7 @@
  * option is typed structurally (`MongoClientLike`), so this package never
  * names the optional peer — and a **real** `MongoClient` must still satisfy
  * it, or lending the driver an application's own client stops compiling
- * (bun-jobs measured that variance trap on its own `*Like` types). The
+ * (@bunnery/jobs measured that variance trap on its own `*Like` types). The
  * `@ts-expect-error` is the negative control.
  *
  * Checked by `bun run check`, not by `bun test`.

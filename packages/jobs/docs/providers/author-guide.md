@@ -13,7 +13,7 @@ Look names up in [the API reference](./reference.md); read
 
 A provider is one object made by `defineComputeProvider`: an identity, a
 config schema, and a **facet** for each thing it can do. This version has
-one facet, **summon**: start compute running an ordinary bun-jobs worker,
+one facet, **summon**: start compute running an ordinary @bunnery/jobs worker,
 because a queue has work and no worker.
 
 The controller does the rest: it reads demand, decides when to summon,
@@ -31,8 +31,8 @@ function, no identity, no schema.
 ## 2. Start from the template
 
 The template is
-[`templates/compute-provider/`](https://github.com/kingsloob1/bun-node/tree/develop/templates/compute-provider)
-in the bun-node repo:
+[`templates/compute-provider/`](https://github.com/bunnery/bunnery/tree/develop/templates/compute-provider)
+in the bunnery repo:
 
 ```text
 src/index.ts             the provider: identity, capabilities, summon, status, cancel, validate
@@ -51,15 +51,15 @@ Copy the directory, rename the package `bun-jobs-provider-<platform>` (or
 README. It passes the conformance kit as it stands, so every change you make
 from there is checked.
 
-**Installing outside the bun-node repo.** The template's `package.json` has
+**Installing outside the bunnery repo.** The template's `package.json` has
 `overrides` pointing `@bunnery/jobs` and `@bunnery/common` at
 the repo's own package directories, which works only inside the repo. A copy
 elsewhere removes `overrides` and installs `@bunnery/jobs` from npm
 (3.0.0, on the `latest` tag); to build
-against an unreleased checkout of bun-node, it packs the packages from it
+against an unreleased checkout of bunnery, it packs the packages from it
 (`bun pm pack`) and points `overrides` at the tarballs, as the template's
 README describes in step 2. Not at the checkout's directories:
-installed that way from outside the repo, bun-common arrives without its own
+installed that way from outside the repo, @bunnery/common arrives without its own
 dependencies ([oven-sh/bun#44299](https://github.com/oven-sh/bun/issues/44299)).
 Remove `overrides` once you install from npm.
 
@@ -195,7 +195,7 @@ export const acmeConfigSchema: StandardSchemaV1<AcmeConfig, ValidAcmeConfig> =
   number redacts nothing.
 - **`describe(config)`** returns facts for the UI: the region, the pool.
   Never a secret.
-- **Issue messages never echo a value.** bun-jobs redacts the declared
+- **Issue messages never echo a value.** @bunnery/jobs redacts the declared
   secrets from them anyway, but say what is wrong, not what was given. What
   the schema or the facet build throws is redacted too: `provider(config)`
   throws, and `ready` rejects with, a redacted copy of it.
@@ -379,7 +379,7 @@ summon: (config) => ({
   "no capacity" said with a 200. **Throw a `ProviderError` when it did not**
   (step 7).
 - **Handles are the platform's plain identifiers**, and never hold a
-  credential: not a pre-signed URL, not a token-bearing id. bun-jobs never
+  credential: not a pre-signed URL, not a token-bearing id. @bunnery/jobs never
   redacts them: they are stored on the queue's summon state, emitted on the
   `summon` event, passed back to `status()` and `cancel()`, and served with
   `serialize.exposeSummonHandles`.
@@ -394,7 +394,7 @@ summon: (config) => ({
 ## 7. Map errors
 
 One table from the platform's codes to the six `ProviderError` kinds, in
-[`src/errors.ts`](https://github.com/kingsloob1/bun-node/blob/develop/templates/compute-provider/src/errors.ts):
+[`src/errors.ts`](https://github.com/bunnery/bunnery/blob/develop/templates/compute-provider/src/errors.ts):
 
 <!-- excerpt: templates/compute-provider/src/errors.ts -->
 
@@ -622,7 +622,7 @@ cancel: async (handles, ctx) => {
   `request.target`, usually `0`.
 - **`validate(config, ctx)`** is a preflight that starts nothing: can this
   config reach the platform? Answer one `ProviderCheck` per finding. Users
-  call it as `configured.validate()`. bun-jobs does not redact the checks'
+  call it as `configured.validate()`. @bunnery/jobs does not redact the checks'
   `detail`: keep it secret-free.
 
 <!-- excerpt: templates/compute-provider/src/index.ts -->
@@ -856,7 +856,7 @@ it("passes the conformance kit", async () => {
 - It needs **no credentials**. It configures your provider with `config`,
   and again with a canary wherever a declared secret path holds a string in
   that config. Its `summon.secrets.no-leak` check then looks, in everything
-  bun-jobs would log or store, for the canaries **and** for every declared
+  @bunnery/jobs would log or store, for the canaries **and** for every declared
   secret's real validated value, so a secret your schema derives (Acme's
   token read from `apiTokenFile`) that leaks fails it too; a leak names its
   declared path. The look by value is as the controller redacts, and covers
@@ -935,7 +935,7 @@ reasons):
   `apiVersion`, equal to the code's.
 - **The peer range**: `@bunnery/jobs` as a peer dependency, one minor
   wide while the plugin API is `0.x`, since any `0.x` minor may change it.
-- **Ship declarations** that import only bun-jobs' public entries: the
+- **Ship declarations** that import only @bunnery/jobs' public entries: the
   template's `scripts/check-types.ts` packs the package, installs it outside,
   and typechecks it as a user would.
 - **Publish the kit's report**, so users know what was tested, and that it

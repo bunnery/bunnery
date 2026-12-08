@@ -21,7 +21,7 @@ import { checkApiVersions, markHostBuilt } from "./version";
 
 /**
  * The brand on a provider (what `defineComputeProvider` returns). A
- * `Symbol.for` key, so two copies of bun-jobs in one tree recognise each
+ * `Symbol.for` key, so two copies of @bunnery/jobs in one tree recognise each
  * other's providers.
  */
 export const COMPUTE_PROVIDER: unique symbol = Symbol.for(
@@ -324,7 +324,7 @@ export interface ComputeProvider<
     : ConfiguredProvider<TConfig>;
   /** The definition it was made from. Read-only; for the conformance kit and tooling. */
   readonly definition: ComputeProviderDefinition<TConfig, TInput>;
-  /** Brand, so bun-jobs never has to guess what an object is. */
+  /** Brand, so @bunnery/jobs never has to guess what an object is. */
   readonly [COMPUTE_PROVIDER]: true;
 }
 

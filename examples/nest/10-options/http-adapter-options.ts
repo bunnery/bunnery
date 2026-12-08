@@ -2004,7 +2004,7 @@ step("with NestFactory: BunNestHttpAdapter");
     (app.getHttpAdapter() as unknown) === adapter,
   );
   app.enableCors({ origin: "https://nest.example" });
-  // bun-common's compression() is plain router middleware, so app.use takes it.
+  // @bunnery/common's compression() is plain router middleware, so app.use takes it.
   app.use(compression({ threshold: 0 }));
 
   await app.listen(0);

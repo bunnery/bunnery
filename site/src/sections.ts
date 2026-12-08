@@ -3,10 +3,10 @@ import { join } from "node:path";
 
 /** What the whole site says about itself. */
 export const SITE = {
-  name: "bun-node",
+  name: "bunnery",
   /** Where the site lives. Canonical links, the sitemap and previews use it. */
-  url: "https://bun.kingsleyweb.net",
-  repo: "https://github.com/kingsloob1/bun-node",
+  url: "https://bunnery.kingsleyweb.net",
+  repo: "https://github.com/bunnery/bunnery",
   author: "Okafor Obinna",
 } as const;
 
@@ -14,7 +14,7 @@ export const SITE = {
 export interface Section {
   /** The first part of every address in the section. Permanent. */
   slug: string;
-  /** The package's name, without its scope. */
+  /** The package's name as the site shows it (`@bunnery/jobs`): menus, crumbs, headings and cards. */
   package: string;
   /** What a reader wants done, as an answer to the home page's question. */
   job: string;
@@ -28,10 +28,10 @@ export interface Section {
 export const sections: Section[] = [
   {
     slug: "security",
-    package: "bun-security",
+    package: "@bunnery/security",
     job: "Refuse bots and password guessing",
     about:
-      "Guides to bun-security, which refuses password guessing, bots and floods of requests before they reach your Bun server's code.",
+      "Guides to @bunnery/security, which refuses password guessing, bots and floods of requests before they reach your Bun server's code.",
     menu: [
       { title: "Start here", pages: ["quick-start"] },
       {
@@ -101,7 +101,7 @@ export const sections: Section[] = [
   },
   {
     slug: "jobs",
-    package: "bun-jobs",
+    package: "@bunnery/jobs",
     job: "Run work later, or every night",
     about: "Queues, schedules and workers for Bun.",
     menu: [
@@ -157,10 +157,10 @@ export const sections: Section[] = [
   },
   {
     slug: "common",
-    package: "bun-common",
+    package: "@bunnery/common",
     job: "Answer requests, the Express way",
     about:
-      "Guides to bun-common, which gives Bun's own server Express-style routes, middleware, req and res, with uploads, WebSockets and validation.",
+      "Guides to @bunnery/common, which gives Bun's own server Express-style routes, middleware, req and res, with uploads, WebSockets and validation.",
     menu: [
       { title: "Start here", pages: ["quick-start"] },
       {
@@ -214,7 +214,7 @@ export const sections: Section[] = [
   },
   {
     slug: "auth",
-    package: "bun-auth",
+    package: "@bunnery/auth",
     job: "Let people sign in",
     about: "Sessions, roles and passwords on Bun.",
     menu: [
@@ -261,7 +261,7 @@ export const sections: Section[] = [
   },
   {
     slug: "cache",
-    package: "bun-cache",
+    package: "@bunnery/cache",
     job: "Remember slow results",
     about: "One cache for memory, files, Redis and SQL.",
     menu: [
@@ -310,7 +310,7 @@ export const sections: Section[] = [
   },
   {
     slug: "nest",
-    package: "bun-nest",
+    package: "@bunnery/nest",
     job: "Run a NestJS app on Bun",
     about: "NestJS on Bun's own server.",
     menu: [
@@ -361,10 +361,10 @@ export const sections: Section[] = [
   },
   {
     slug: "ui",
-    package: "bun-ui",
+    package: "@bunnery/ui",
     job: "Show it all on a dashboard",
     about:
-      "Guides to bun-ui, the ready-made dashboards for background jobs, request security and API documentation.",
+      "Guides to @bunnery/ui, the ready-made dashboards for background jobs, request security and API documentation.",
     menu: [
       { title: "Start here", pages: ["quick-start"] },
       {
@@ -390,10 +390,10 @@ export const sections: Section[] = [
   },
   {
     slug: "client",
-    package: "bun-client",
+    package: "@bunnery/client",
     job: "Talk to my app in the browser",
     about:
-      "Guides to bun-client, a typed client that calls your own Bun server from a browser page or a script.",
+      "Guides to @bunnery/client, a typed client that calls your own Bun server from a browser page or a script.",
     menu: [
       { title: "Start here", pages: ["quick-start"] },
       {
@@ -430,10 +430,10 @@ export const sections: Section[] = [
   },
   {
     slug: "sql",
-    package: "bun-sql",
+    package: "@bunnery/sql",
     job: "Keep database tables up to date",
     about:
-      "Guides to bun-sql, which describes tables once and keeps them in step on SQLite, Postgres, MySQL and MariaDB.",
+      "Guides to @bunnery/sql, which describes tables once and keeps them in step on SQLite, Postgres, MySQL and MariaDB.",
     menu: [
       { title: "Start here", pages: ["quick-start"] },
       {
@@ -463,10 +463,10 @@ export const sections: Section[] = [
   },
   {
     slug: "contract",
-    package: "bun-contract",
+    package: "@bunnery/contract",
     job: "Check every message it gets",
     about:
-      "Guides to bun-contract, which checks the messages a Bun program or a browser sends and receives against rules written once.",
+      "Guides to @bunnery/contract, which checks the messages a Bun program or a browser sends and receives against rules written once.",
     menu: [
       { title: "Start here", pages: ["quick-start"] },
       {

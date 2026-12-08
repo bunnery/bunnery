@@ -1173,7 +1173,7 @@ checkEqual(
   [typeof accepts, typeof typeIs],
   ["function", "function"],
 );
-// Both packages read only `headers`, and bun-common types them that way
+// Both packages read only `headers`, and @bunnery/common types them that way
 // (`RequestHeadersLike`): a plain header object needs no cast.
 const browser = accepts({
   headers: {

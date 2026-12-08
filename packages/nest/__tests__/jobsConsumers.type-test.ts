@@ -48,7 +48,7 @@ Process("x", { lockDuration: 1000 });
 
 DefineJob("x", { attempts: 3, backoff: { type: "fixed", delay: 1 } });
 DefineJob("x", { concurrency: 2, context: "billing" });
-// @ts-expect-error -- a job option bun-jobs does not have
+// @ts-expect-error -- a job option @bunnery/jobs does not have
 DefineJob("x", { nope: 1 });
 
 /* JobsHost states what it handles, and hands back a worker of those types. */

@@ -25,7 +25,7 @@
  * schemas beside the route map, for both commands, and `--arktype` the
  * arktype ones (`--arktype-precompile`: compiled by the app's `@ark/aot`).
  *
- * `generate --url` against a dev endpoint (bun-common's `devTypes()`) sends
+ * `generate --url` against a dev endpoint (@bunnery/common's `devTypes()`) sends
  * the bearer token of the matching token file, the one `watch`
  * reads; a URL no token file names is fetched without one.
  */
@@ -118,7 +118,7 @@ Options:
                        (or --checks) every target; watch keeps them all live
   --help               this text
 
-watch keeps --out in step with a running dev server (bun-common's devTypes()),
+watch keeps --out in step with a running dev server (@bunnery/common's devTypes()),
 found through its token file: the only one running, or the one at --url. It
 regenerates when the server's documents change, and stops on Ctrl-C.
 
@@ -168,7 +168,7 @@ export async function runCli(
   }
   if (command === "generate") return generate(rest, resolved);
   if (command === "watch") return watch(rest, resolved);
-  resolved.err(`bun-client: unknown command "${command}"\n\n${USAGE}`);
+  resolved.err(`@bunnery/client: unknown command "${command}"\n\n${USAGE}`);
   return 2;
 }
 

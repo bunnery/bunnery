@@ -62,7 +62,7 @@ import { parseIpAddress, toIpv4IfMapped } from "./utils/native";
  * - `"gcra"`: the generic cell rate algorithm, a token bucket of `limit`
  *   tokens refilling over `window`. Exact and smooth, but needs a store with
  *   an atomic {@link ThrottleStore.consumeGcra} (the memory store has one,
- *   and so has bun-cache's `cacheThrottleStore` on Redis, Postgres, MySQL,
+ *   and so has @bunnery/cache's `cacheThrottleStore` on Redis, Postgres, MySQL,
  *   MariaDB and SQLite); any other store is refused at construction. A
  *   refused request takes no tokens.
  */
@@ -290,7 +290,7 @@ export interface ThrottleOptions extends ThrottleLimits {
    * must have synchronised clocks (NTP), since a skew shifts their window
    * edges by as much, unless the store keeps its own clock: one whose
    * {@link ThrottleStore.countWindow} and `consumeGcra` read the server's
-   * time (bun-cache's `cacheThrottleStore` on Redis and SQL does, by
+   * time (@bunnery/cache's `cacheThrottleStore` on Redis and SQL does, by
    * default) ignores this clock for counting.
    */
   readonly now?: () => number;
@@ -668,7 +668,7 @@ export function throttlePoliciesFor(
 
 /**
  * An address reduced to what identifies its client: an IPv4 address (an
- * IPv4-mapped IPv6 one included, through bun-common's `toIpv4IfMapped`) in
+ * IPv4-mapped IPv6 one included, through @bunnery/common's `toIpv4IfMapped`) in
  * dotted form, an IPv6 address to its first `prefix` bits
  * (`"2001:db8:aa:bb00::/56"`, any zone dropped), anything else unchanged.
  *
@@ -934,7 +934,7 @@ function routeLayerOf(req: object): MatchedLayer | null | undefined {
 
 /**
  * The default {@link ThrottleOptions.onLimited}: `429` with an RFC 9457
- * `application/problem+json` body in bun-common's error style
+ * `application/problem+json` body in @bunnery/common's error style
  * (`urn:bun-common:error:TOO_MANY_REQUESTS`) and `Cache-Control: no-store`.
  * It names no limit, key or count.
  */
@@ -960,7 +960,7 @@ export function sendTooManyRequests(
   );
 }
 
-/** The warning cadence when failing open, as bun-cache's §3.14. */
+/** The warning cadence when failing open, as @bunnery/cache's §3.14. */
 const WARN_EVERY_MS = 10_000;
 
 /** The policy-name grammar: a token RFC 9651 strings carry without escapes. */

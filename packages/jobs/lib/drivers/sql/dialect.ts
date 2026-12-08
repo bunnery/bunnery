@@ -6,12 +6,12 @@
  * it — is answered here. Keeping the list explicit is what makes it possible
  * to say honestly which engines are supported and how.
  *
- * Every answer but the claim is bun-sql's
+ * Every answer but the claim is @bunnery/sql's
  * (`@bunnery/sql/dialect`):
- * bun-jobs' {@link SqlDialect} is bun-sql's plus the job queue's claim
- * members, under the same name, and each engine here is bun-sql's dialect with
- * those members added. bun-sql's dialects are made through bun-jobs' error
- * seam (`./seam`), so a refusal is still bun-jobs' `ConfigError`.
+ * @bunnery/jobs' {@link SqlDialect} is @bunnery/sql's plus the job queue's claim
+ * members, under the same name, and each engine here is @bunnery/sql's dialect with
+ * those members added. @bunnery/sql's dialects are made through @bunnery/jobs' error
+ * seam (`./seam`), so a refusal is still @bunnery/jobs' `ConfigError`.
  */
 import type {
   AlterColumn,
@@ -32,7 +32,7 @@ export type { AlterColumn, KeysetCursor, SqlAdapter };
 export { declaredCollation, isTransientLockError, withLockRetry };
 
 /**
- * One engine's answers: bun-sql's {@link SharedSqlDialect}, plus the job
+ * One engine's answers: @bunnery/sql's {@link SharedSqlDialect}, plus the job
  * queue's claim members.
  */
 export interface SqlDialect extends SharedSqlDialect {
@@ -382,7 +382,7 @@ function claimByIdStatement(
        AND id = ${bind(id)} AND state = 'waiting'`;
 }
 
-/** The members bun-jobs adds to bun-sql's dialect: the claim, and its stamp's type. */
+/** The members @bunnery/jobs adds to @bunnery/sql's dialect: the claim, and its stamp's type. */
 type ClaimMembers = Omit<SqlDialect, keyof SharedSqlDialect>;
 
 /** Postgres: `SKIP LOCKED` for claiming, in a data-modifying CTE. */
@@ -423,7 +423,7 @@ const POSTGRES_CLAIMS: ClaimMembers = {
 /** MySQL 8: `SKIP LOCKED` through a join, and the claim index naming `id`. */
 const MYSQL_CLAIMS: ClaimMembers = {
   claimIndexNamesId: true,
-  // Binary and `NO PAD`: see `idType` on bun-sql's dialect. `utf8mb4_0900_bin`
+  // Binary and `NO PAD`: see `idType` on @bunnery/sql's dialect. `utf8mb4_0900_bin`
   // is MySQL 8's; MariaDB has its own, below.
   stampType: "TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin",
   claimOrderAfter: expandedAfter,
@@ -489,7 +489,7 @@ const SQLITE_CLAIMS: ClaimMembers = {
   claimNeedsTransaction: true,
 };
 
-/** bun-sql's dialect for `adapter`, through bun-jobs' seam, with `claims` added. */
+/** @bunnery/sql's dialect for `adapter`, through @bunnery/jobs' seam, with `claims` added. */
 function withClaims(adapter: SqlAdapter, claims: ClaimMembers): SqlDialect {
   return { ...sharedDialectFor(adapter, JOBS_SQL), ...claims };
 }

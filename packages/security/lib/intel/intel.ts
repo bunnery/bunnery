@@ -274,7 +274,7 @@ export async function ipIntel(options: IpIntelOptions = {}): Promise<IpIntel> {
       try {
         record = reader.lookup(address);
       } catch (error) {
-        logger.error("bun-security: an IP database lookup failed", {
+        logger.error("@bunnery/security: an IP database lookup failed", {
           error,
           database: reader.metadata.databaseType,
         });
@@ -336,7 +336,7 @@ export async function ipIntel(options: IpIntelOptions = {}): Promise<IpIntel> {
       const result = await state.refresh(fetcher, time, options.dir);
       if (!result.ok) {
         logger.warn(
-          `bun-security: range feed "${state.feed.id}" not refreshed; the last good copy is kept`,
+          `@bunnery/security: range feed "${state.feed.id}" not refreshed; the last good copy is kept`,
           {
             feed: state.feed.id,
             reason: result.error,

@@ -1,7 +1,7 @@
 /**
- * Compile-time assertions that bun-nest's `BunHttpAdapter.use()` mounts
- * bun-common sub-routers under the same contract as bun-common's own `use()`
- * (see bun-common's `mountTyping.type-test.ts`): a plain router mounts as is,
+ * Compile-time assertions that @bunnery/nest's `BunHttpAdapter.use()` mounts
+ * @bunnery/common sub-routers under the same contract as @bunnery/common's own `use()`
+ * (see @bunnery/common's `mountTyping.type-test.ts`): a plain router mounts as is,
  * a router that declared its mount must be mounted exactly there. Checked by
  * `bun check`, not `bun test`; runtime coverage is in `httpAdapter.test.ts`.
  */

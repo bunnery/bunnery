@@ -68,7 +68,7 @@ export function conflict(detail: string, current: unknown): ApiProblem {
 /**
  * The problem for a client error raised outside the API's own code, or
  * `undefined` when `error` is not one: an `http-errors`-shaped error (a
- * `400`, `413` or `415` `status` or `statusCode`, `expose: true`), as bun-common's deferred
+ * `400`, `413` or `415` `status` or `statusCode`, `expose: true`), as @bunnery/common's deferred
  * body read throws for a body over the host's `maxContentLength` (`413`),
  * a body that does not parse as its declared type (`400`), or a refused
  * `Content-Encoding` or charset (`415`). Its message is safe to show, so it

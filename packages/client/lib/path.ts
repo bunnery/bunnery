@@ -1,7 +1,7 @@
 /**
  * Builds a URL path from a route's path literal and its params: the inverse
  * of the server's matcher (path-to-regexp 8, Express 5's syntax, which
- * bun-common compiles; `bun-common/lib/utils/expressPath.ts`).
+ * @bunnery/common compiles; `bun-common/lib/utils/expressPath.ts`).
  *
  * - `:name`, `:"any name"`: the value, `encodeURIComponent`-ed;
  * - `*name`: an array of segments, each encoded, joined by `/`;

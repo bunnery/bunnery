@@ -44,7 +44,7 @@ function eventStream() {
 }
 
 /**
- * The topics a `/live` call asked for, in either of bun-client's array forms
+ * The topics a `/live` call asked for, in either of @bunnery/client's array forms
  * (`topics=a&topics=b`, or `topics[0]=a` for one element).
  */
 function topicsOf(call: MockCall | undefined): string[] {

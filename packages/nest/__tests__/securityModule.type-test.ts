@@ -26,7 +26,7 @@ export const fromOptions: DynamicModule = SecurityModule.forRoot({
   globalGuard: true,
 });
 
-// An engine made elsewhere, typed for bun-common's request.
+// An engine made elsewhere, typed for @bunnery/common's request.
 export const fromEngine: DynamicModule = SecurityModule.forRoot({
   security: createSecurity<BunRequest>({ policy: {} }),
 });
@@ -58,7 +58,7 @@ export const status: number = new SecurityRefusalException({
   subject: {},
 }).getStatus();
 
-// The adapter's before-read hook, as bun-common's.
+// The adapter's before-read hook, as @bunnery/common's.
 const hook: BunBeforeReadHook = (request) =>
   request.method === "TRACE" ? new Response(null, { status: 405 }) : undefined;
 export const remove: () => void = new BunHttpAdapter().addBeforeReadHook(hook);

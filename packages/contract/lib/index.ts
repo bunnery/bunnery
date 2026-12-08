@@ -1,7 +1,7 @@
 /**
  * `@bunnery/contract`: the transport-agnostic contract core,
- * extracted from bun-common so a browser client can use the
- * server's own guards without bun-common's dependencies. bun-common depends
+ * extracted from @bunnery/common so a browser client can use the
+ * server's own guards without @bunnery/common's dependencies. @bunnery/common depends
  * on it and re-exports this entry, unchanged, as
  * `@bunnery/common/contract`.
  *
@@ -13,8 +13,8 @@
  *
  * Only the entry's public names are exported here: the contract helpers,
  * the types a transport author needs to name, and the logger and Standard Schema types an option or a
- * schema is written in, and `ConfigError` (moved from bun-common for a
- * browser entry to throw, kingsloob1/bun-node#966; bun-common re-exports the
+ * schema is written in, and `ConfigError` (moved from @bunnery/common for a
+ * browser entry to throw, bunnery/bunnery#966; @bunnery/common re-exports the
  * same class). The remaining helpers stay internal, reachable only
  * by deep import (`@bunnery/contract/lib/<module>`).
  */

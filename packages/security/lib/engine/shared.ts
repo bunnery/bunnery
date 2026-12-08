@@ -3,8 +3,8 @@
  * enforcement points lives — shared and hybrid limits, counted-rule
  * counters, the active bans and their log, offence scores and the ladder's
  * ban history, distinct counts. `cacheStore(cache)` from
- * `@bunnery/security/stores` implements it over a bun-cache `Cache`;
- * the engine needs nothing else of bun-cache, so the root entry imports
+ * `@bunnery/security/stores` implements it over a @bunnery/cache `Cache`;
+ * the engine needs nothing else of @bunnery/cache, so the root entry imports
  * none of it.
  *
  * Every method that touches the store throws (or rejects) when the store

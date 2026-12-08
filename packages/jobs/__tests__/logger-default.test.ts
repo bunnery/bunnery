@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
  *
  * The README's option tables said "no-op" for `BunQueue`, `BunQueueWorker`,
  * `BunJobs` and `BunRunner` while every one of them wrote to the console:
- * `resolveLogger(undefined)` is bun-common's `createLogger()`, a console sink
+ * `resolveLogger(undefined)` is @bunnery/common's `createLogger()`, a console sink
  * at `info`. The default is deliberate (some records are warnings about the
  * caller's own configuration), so the README moved, and this keeps the two
  * together: a change to either side fails here until the other follows (#1001).

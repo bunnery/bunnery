@@ -1,7 +1,7 @@
 ---
 title: Keep a typed client in step with your Bun API
 navTitle: Generate the types
-description: Regenerate bun-client's route map when your Bun API changes, catch a forgotten one in CI with --check, and keep it current while you work with bun-client watch.
+description: Regenerate @bunnery/client's route map when your Bun API changes, catch a forgotten one in CI with --check, and keep it current with bun-client watch.
 ---
 
 The typed client is only as right as its route map, `api.gen.ts`. When someone adds a field to the server and forgets to regenerate the map, the client's types describe yesterday's API. This page shows the three ways to keep them together: regenerate by hand, let CI refuse a stale map, and let a watcher rewrite it while you work.
@@ -158,7 +158,7 @@ and run `bun run check:client` in your CI. It exits `1` when someone changed the
 
 ## Regenerate while you work
 
-While you work on the server, a watcher can rewrite the map each time a route changes, so you never run the command yourself. The server serves its documents to the watcher through bun-common's `devTypes()`, only in development. Create `dev-server.ts`:
+While you work on the server, a watcher can rewrite the map each time a route changes, so you never run the command yourself. The server serves its documents to the watcher through @bunnery/common's `devTypes()`, only in development. Create `dev-server.ts`:
 
 ```ts title="dev-server.ts" from="examples/docs/client/generate/dev-server.ts"
 import { devTypes } from "@bunnery/common/lib/docs";

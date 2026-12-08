@@ -1,11 +1,11 @@
 # @bunnery/cache
 
-> From 4.0.0 this package is `@bunnery/cache`.
+> Formerly `@kingsleyweb/bun-cache` (3.x and earlier).
 
 Caching over pluggable drivers, for Bun. One typed API — TTLs, tags,
 single-flight `getOrSet`, stale-while-revalidate and stale-if-error, counters,
 events and statistics — over a byte-level driver contract, built on
-[`@bunnery/common`](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md).
+[`@bunnery/common`](https://github.com/bunnery/bunnery/blob/develop/packages/common/README.md).
 
 **Requires Bun ≥ 1.4.2.** Bun runs the shipped TypeScript source (`main` is
 `lib/index.ts`); your type checker reads the built declarations in `dts/`.
@@ -61,12 +61,12 @@ bun add mongodb            # only if you use mongoDriver()
   MongoDB, S3, Azure Blob Storage, Cloudflare KV and Cloudflare D1
   ([The driver matrix](#the-driver-matrix)), plus custom drivers proved by a
   conformance kit ([Custom drivers](#custom-drivers)).
-- **HTTP response caching** for bun-common's router and both HTTP adapters,
+- **HTTP response caching** for @bunnery/common's router and both HTTP adapters,
   with stale serving and CDN tags ([HTTP response caching](#http-response-caching)).
 - **Integrations**: a Keyv store for cache-manager and
   `@nestjs/cache-manager` ([Keyv](#keyv-and-nestjscache-manager)), a shared
-  store for bun-common's `throttle()` ([Throttling](#throttling)), and a bus
-  for bun-common's live invalidation
+  store for @bunnery/common's `throttle()` ([Throttling](#throttling)), and a bus
+  for @bunnery/common's live invalidation
   ([Live invalidation across processes](#live-invalidation-across-processes)).
 
 ### Entry points
@@ -83,9 +83,9 @@ bun add mongodb            # only if you use mongoDriver()
 | `@bunnery/cache/cloudflare-worker` | the Worker you deploy for the Cloudflare drivers ([The Cloudflare KV driver](#the-cloudflare-kv-driver)) |
 
 Every entry is ESM with named exports. Runnable examples for each area are
-in [`examples/cache`](https://github.com/kingsloob1/bun-node/tree/develop/examples/cache).
-In a NestJS app, bun-nest's
-[cache module](https://github.com/kingsloob1/bun-node/blob/develop/packages/nest/README.md#the-cache-module)
+in [`examples/cache`](https://github.com/bunnery/bunnery/tree/develop/examples/cache).
+In a NestJS app, @bunnery/nest's
+[cache module](https://github.com/bunnery/bunnery/blob/develop/packages/nest/README.md#the-cache-module)
 provides these caches with decorators and a response interceptor.
 
 ### Contents
@@ -255,7 +255,7 @@ the same, in place of its `refresh` event.
   `{ signal, noStore }`, and calling `noStore()` returns the value to every
   caller sharing the flight while writing nothing — no `set`, no `fenced`
   event; a background refresh that calls it leaves the stale entry as it was.
-  For a value only the loader can judge (bun-nest's `@Cacheable({ unless })`
+  For a value only the loader can judge (@bunnery/nest's `@Cacheable({ unless })`
   uses it); a plain negative is simpler as `undefined`.
 
 **Negative caching.** A loader's `undefined` is not cached (it reads as a
@@ -423,7 +423,7 @@ TTL is set only when the counter is created, so a rate-limit window does not
 slide. `get` on a counter key returns its number. A counter carries no tags.
 On a driver without `capabilities.atomicIncrement`, `increment` throws
 `UnsupportedOperationError`. For request rate limits, use the counters
-through bun-common's `throttle()` ([Throttling](#throttling)).
+through @bunnery/common's `throttle()` ([Throttling](#throttling)).
 
 ## Distinct counts
 
@@ -502,7 +502,7 @@ smaller. `compress: false` disables it.
   compress (an image, an archive), where gzip and deflate spend far longer.
   Brotli wins on small text, through its built-in dictionary, which matters
   only with a threshold far under 16 KiB. Its quality defaults to 4, as
-  bun-common's response compression does: Brotli's own default, 11, is much
+  @bunnery/common's response compression does: Brotli's own default, 11, is much
   slower.
 - **`"deflate"` is raw DEFLATE** (RFC 1951), not the zlib-wrapped form HTTP's
   `Content-Encoding: deflate` means: these bytes never reach HTTP. It is the
@@ -1078,7 +1078,7 @@ const cache = createCache({
 
 A stored value that fails its schema is a miss and is deleted, with an
 `error` event whose `phase` is `"validate"` and whose issues target `"cache"`
-(value-free, as everywhere in bun-common). The schema's *output* is what a
+(value-free, as everywhere in @bunnery/common). The schema's *output* is what a
 read returns, so defaults and transforms apply. Patterns are exact keys or a
 single trailing `*`; a key matching no pattern is unchecked. It is opt-in
 because it costs a schema run per hit.
@@ -1108,7 +1108,7 @@ returns an unsubscribe function.
 `stats().l1` adds its own counts ([Multi-tier](#multi-tier)); the top-level
 `hits` include L1's.
 
-`logger` accepts any `LoggerLike` (bun-common's `resolveLogger`): a Logger, a
+`logger` accepts any `LoggerLike` (@bunnery/common's `resolveLogger`): a Logger, a
 sink, or a pino/winston/Nest-shaped logger. The default is a no-op.
 
 ## The failure policy
@@ -1763,7 +1763,7 @@ prefixes on one file are two separate stores):
 names any of them outright, for an existing schema that was not named here —
 `sqliteDriver({ path, tables: { entries: "app_cache" } })` — and a name given
 that way is used as-is and ignores the prefix (the others keep it), as
-bun-jobs' SQL driver does. Every name is an SQL identifier of at most 63
+@bunnery/jobs' SQL driver does. Every name is an SQL identifier of at most 63
 characters, and no two tables may share one; anything else throws. Index
 names follow the tables (`ix_<table>_exp`, `ix_<table>_key`, shortened with a
 hash past 63 characters). The table keys are the `SqlCacheTable` type.
@@ -1771,7 +1771,7 @@ hash past 63 characters). The table keys are the `SqlCacheTable` type.
 **Schema.** The tables are created automatically on first use, with
 `CREATE TABLE IF NOT EXISTS` (and `CREATE INDEX IF NOT EXISTS`), once per
 connection. `syncSchema()` compares the tables with what the driver defines,
-with [bun-sql](../sql/README.md)'s schema sync: a schema the driver
+with [@bunnery/sql](../sql/README.md)'s schema sync: a schema the driver
 created answers `[]`; a missing column or `ix_…` index is reported, and added
 unless `dryRun`; an `ix_…` index the driver no longer defines is dropped (an
 index under any other name is never touched); a column of another type is
@@ -1782,7 +1782,7 @@ its change says `blocking: true`. Each change is
 The `syncSchema` option (`true`, or the `SchemaSyncOptions` to pass) runs it
 right after the tables are created, before anything else runs on them; a
 sync that fails fails that first operation (the next one tries again). As in
-bun-jobs, connecting does not return the sync's report:
+@bunnery/jobs, connecting does not return the sync's report:
 `await driver.syncSchema({ dryRun: true })` reads one.
 
 - **One connection per file per process.** Every `sqliteDriver` on the same
@@ -1861,7 +1861,7 @@ characters) unless `tables` names them:
 names any of them outright, for an existing schema that was not named here —
 `postgresDriver({ url, tables: { entries: "app_cache" } })` — and a name
 given that way is used as-is and ignores the prefix (the others keep it), as
-bun-jobs' SQL driver does. Every name is an SQL identifier of at most 63
+@bunnery/jobs' SQL driver does. Every name is an SQL identifier of at most 63
 characters (Postgres's limit, one under MySQL's), and no two tables may share
 one; anything else throws. `bus` can be named on MySQL and MariaDB only:
 Postgres's bus is `LISTEN`/`NOTIFY`, and `postgresDriver` refuses a `bus`
@@ -1876,14 +1876,14 @@ type.
 `CREATE TABLE IF NOT EXISTS` (and `IF NOT EXISTS` indexes on Postgres; the
 indexes are inline in `CREATE TABLE` on MySQL and MariaDB), once per driver;
 connecting never drops anything. `syncSchema()` compares the tables with
-what the driver defines, with [bun-sql](../sql/README.md)'s schema sync,
+what the driver defines, with [@bunnery/sql](../sql/README.md)'s schema sync,
 as the SQLite driver's does (above): a schema the driver created answers
 `[]`; a missing column or `ix_…` index is reported, and added unless `dryRun`
 (on Postgres `CONCURRENTLY`; InnoDB builds online); an `ix_…` index the
 driver no longer defines is dropped, and an index under any other name never
 touched; a column of another type is never rewritten. The `syncSchema`
 option (`true`, or the `SchemaSyncOptions` to pass) runs it on connect, after
-the tables are created. As in bun-jobs, `connect()` does not return the
+the tables are created. As in @bunnery/jobs, `connect()` does not return the
 sync's report: `await driver.syncSchema({ dryRun: true })` reads one.
 
 - **Connections**: a `url`, `connection` fields, or an existing `sql` client
@@ -2160,7 +2160,7 @@ prefix (`prefix`, `bun_cache_` by default) unless `collections` names them:
 **Collection names.** `prefix` names them all (`<prefix>entries`, …);
 `collections` names any of them outright — `mongoDriver({ url, collections:
 { entries: "app_cache" } })` — and a name given that way is used as-is and
-ignores the prefix (the others keep it), as bun-jobs' MongoDB driver does.
+ignores the prefix (the others keep it), as @bunnery/jobs' MongoDB driver does.
 Names are letters, digits, `_`, `.` and `-`, starting with a letter or `_`,
 never `system.…`, at most 120 characters, and no two may share one; anything
 else throws. The keys are the `MongoCacheCollection` type. The database is
@@ -2543,7 +2543,7 @@ cloudflareKvDriver({
 });
 ```
 
-A Workers KV namespace, reached from a Bun process over HTTP — bun-cache
+A Workers KV namespace, reached from a Bun process over HTTP — @bunnery/cache
 runs in your server, not in a Worker. Two transports, one client, the same
 request shapes:
 
@@ -2553,7 +2553,7 @@ request shapes:
   cache operations a second. The client paces itself under the budget so
   this process never trips it alone (it queues instead), and fails at once,
   without sending, while a block lasts.
-- **The bun-cache Worker** has no such cap: it reads and writes through its
+- **The @bunnery/cache Worker** has no such cap: it reads and writes through its
   KV binding. **Use it in production.** It is part of this package:
 
   ```ts
@@ -2654,7 +2654,7 @@ cloudflareD1Driver({
 A D1 database, reached from a Bun process over HTTP, by the same two
 transports as [the KV driver](#the-cloudflare-kv-driver): the REST API
 (nothing to deploy, **1,200 requests per five minutes per token**) or the
-bun-cache Worker with the database bound (`d1_databases` in its
+@bunnery/cache Worker with the database bound (`d1_databases` in its
 `wrangler.toml`; no such cap — **use it in production**).
 
 D1 is SQLite in a Durable Object, so this is [the SQLite
@@ -2720,7 +2720,7 @@ await pages.invalidate("/posts/7");               // or one path, every query an
 ```
 
 `cacheResponse(cache, options)` is ordinary `(req, res, next)` middleware for
-bun-common's `BunRouter`, so it works on both HTTP adapters. A **hit** answers
+@bunnery/common's `BunRouter`, so it works on both HTTP adapters. A **hit** answers
 from the cache and does **not** call `next()`; a **miss** runs the rest of the
 pipeline and stores what it produced, when it may.
 
@@ -2730,8 +2730,8 @@ handler it takes the validator's typed slot and the handler's validated
 every request (authentication, rate limits, request ids): a hit runs nothing
 behind it. Put `compression()` **ahead** of it: misses are captured
 uncompressed and hits are compressed per request. In Nest, guards and
-interceptors do not run before router middleware, so use bun-nest's
-[`BunCacheInterceptor`](https://github.com/kingsloob1/bun-node/blob/develop/packages/nest/README.md#the-cache-interceptor)
+interceptors do not run before router middleware, so use @bunnery/nest's
+[`BunCacheInterceptor`](https://github.com/bunnery/bunnery/blob/develop/packages/nest/README.md#the-cache-interceptor)
 for anything behind a guard.
 
 **The cache.** Pass an untyped cache (`createCache()` with no schema) with a
@@ -2933,7 +2933,7 @@ answer counts), the stale response goes out instead, `STALE`, with the
 headers middleware ahead of the cache set, and the entry is kept; coalesced
 followers get it too. With **`hardTimeout`**, a handler that has not
 answered in time is answered stale the same way, and its late answer is
-dropped (bun-common sends nothing once a response went out) and not stored.
+dropped (@bunnery/common sends nothing once a response went out) and not stored.
 An unhandled error is answered by the adapter outside the pipeline and
 cannot be rescued. Without a stale entry, a 5xx goes through and
 `hardTimeout` does nothing.
@@ -3091,15 +3091,15 @@ plan, from 5 a minute on Free), and retry a failed one: the listener runs
 after the cache's own invalidation, and a lost purge leaves the CDN serving
 the old response until its own TTL. `cache.clear()` and `delete()` are not
 tag invalidations and emit no `invalidate`. A Cloudflare `200` means the
-purge was accepted, not done. bun-cache ships no CDN client.
+purge was accepted, not done. @bunnery/cache ships no CDN client.
 
 ## Keyv and `@nestjs/cache-manager`
 
 `@bunnery/cache/keyv` turns a cache into a
 [Keyv](https://github.com/jaredwray/keyv) store, for an app already on
 `@nestjs/cache-manager` or cache-manager, whose only storage seam is a Keyv
-store. A new Nest app is better served by bun-nest's
-[`BunCacheModule`](https://github.com/kingsloob1/bun-node/blob/develop/packages/nest/README.md#the-cache-module),
+store. A new Nest app is better served by @bunnery/nest's
+[`BunCacheModule`](https://github.com/bunnery/bunnery/blob/develop/packages/nest/README.md#the-cache-module),
 which keeps everything below that Keyv loses.
 
 ```ts
@@ -3206,7 +3206,7 @@ package.
 
 ## Live invalidation across processes
 
-`@bunnery/cache/live` adapts a bun-cache bus to bun-common's live
+`@bunnery/cache/live` adapts a @bunnery/cache bus to @bunnery/common's live
 invalidation (`@bunnery/common/live`), whose subscribers are
 otherwise per process: behind three instances, a client hears only what its
 own instance publishes.
@@ -3230,15 +3230,15 @@ app.use(liveInvalidation(app, { authorize, bus: cacheLiveBus(bus) }));
 - **Postgres's 8,000 bytes**: `pgBus` turns a larger message into a `clear`,
   which arrives as a gap: the receivers' clients invalidate everything.
 - What a gap is, the ordering and what happens while the bus is down are
-  bun-common's: see its README,
-  [Live invalidation](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md#live-invalidation-bunnerycommonlive).
+  @bunnery/common's: see its README,
+  [Live invalidation](https://github.com/bunnery/bunnery/blob/develop/packages/common/README.md#live-invalidation-bunnerycommonlive).
 
 ## Throttling
 
-`@bunnery/cache/throttle` is a store for bun-common's
-[`throttle()`](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md#throttling):
+`@bunnery/cache/throttle` is a store for @bunnery/common's
+[`throttle()`](https://github.com/bunnery/bunnery/blob/develop/packages/common/README.md#throttling):
 the counts live in the cache's backend, so one limit holds across every
-process that shares it. bun-common's default store is in memory, per
+process that shares it. @bunnery/common's default store is in memory, per
 process: behind three instances, a limit of 100 lets 300 through.
 
 ```ts
@@ -3297,7 +3297,7 @@ const router = new BunRouter({
   by its own clock a refund lands in the window the backend is in when the
   response ends, so a request that straddles a window's edge gives back to
   the new window, not the one it counted in.
-- **`delete(key)`** resets one counter (bun-common's `handler.reset`) and
+- **`delete(key)`** resets one counter (@bunnery/common's `handler.reset`) and
   **`clear()`** empties the store's namespace and nothing else.
 
 **Which drivers can count.** `cacheThrottleStore` refuses, at construction
@@ -3307,7 +3307,7 @@ uncounted.
 
 | Driver | Atomic increment | Shares a limit across processes |
 |---|---|---|
-| memory | yes | no: one process (use bun-common's `memoryThrottleStore()`, which is synchronous) |
+| memory | yes | no: one process (use @bunnery/common's `memoryThrottleStore()`, which is synchronous) |
 | file | yes, under a lock file | processes on one host |
 | SQLite | yes | processes on one host |
 | Postgres, MySQL, MariaDB | yes | yes |

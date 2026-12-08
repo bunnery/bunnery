@@ -11,7 +11,7 @@
  *
  * A few things worth knowing before reading it:
  *
- * - `wsOptions` is merged over bun-common's defaults, which are not Bun's:
+ * - `wsOptions` is merged over @bunnery/common's defaults, which are not Bun's:
  *   `perMessageDeflate: true`, `idleTimeout: 30`, `maxPayloadLength` 1 MB.
  * - A standalone server (`newInstance: true`) accepts `listen.port: 0` for an
  *   OS-assigned port, which `.port` then reports.
@@ -1455,7 +1455,7 @@ step("Attaching a BunWebSocket after listen() — dispatch follows the swap");
   });
 
   // Constructing a BunWebSocket with `router:` calls setBunWebSocket() on that
-  // router — which is how bun-nest's useWebSocketAdapter() takes over, and it
+  // router — which is how @bunnery/nest's useWebSocketAdapter() takes over, and it
   // may happen after the server is already listening.
   const swapped = new BunWebSocket({
     newInstance: false,

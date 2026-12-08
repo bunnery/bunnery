@@ -2,7 +2,7 @@
  * `trustProxy` and `clientIpHeader`: the platform helpers, the Cloudflare →
  * Railway → app chain worked through, spoofing attempts, IPv6, the adapter
  * and router options, socket-free `fetch()` and WebSocket upgrades. The
- * value-for-value comparison with Express 5 is bun-nest's
+ * value-for-value comparison with Express 5 is @bunnery/nest's
  * `trustProxy.express.test.ts`.
  */
 import type { BunServer } from "../lib/types/general";

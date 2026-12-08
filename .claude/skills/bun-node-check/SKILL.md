@@ -1,13 +1,13 @@
 ---
 name: bun-node-check
 description: >-
-  Verify changes to the bun-node monorepo (the @bunnery/common,
+  Verify changes to the bunnery monorepo (the @bunnery/common,
   @bunnery/nest and @bunnery/jobs packages). Use after editing anything under
   packages/*/lib or packages/*/__tests__, or when asked to check / validate /
   verify the build, types, lint, or tests for this repo.
 ---
 
-# bun-node verification
+# bunnery verification
 
 Run the full quality gate for the affected package(s) of this Bun monorepo.
 Everything runs with **Bun** (`bun` / `bunx`). Source ships as raw `.ts`.
@@ -41,7 +41,7 @@ Then, for **each affected package** (`packages/common`, `packages/nest`,
    Every test must pass.
 
 If you changed **`bun-common`**, always run steps 2 and 3 for **`bun-nest`**
-and **`bun-jobs`** too — both depend on bun-common at the source level.
+and **`bun-jobs`** too — both depend on @bunnery/common at the source level.
 
 If you changed anything in the root **`scripts/`**, check it from the root:
 `bun run lint:scripts` (0 errors) and `bun run format:check:scripts`. Step 1
@@ -58,7 +58,7 @@ already typechecks it.
   new dependencies.
 - `BunHttpAdapter.close()` must `stop(true)` (force-close) so ports are fully
   released — see CLAUDE.md "Port-release pitfall".
-- bun-jobs tests must never leave a runner, worker, timer or child process
+- @bunnery/jobs tests must never leave a runner, worker, timer or child process
   alive after the test (register cleanup in `afterEach`/`afterAll`), or
   `bun test` hangs; use unique temp dirs and unique namespaces per suite.
 

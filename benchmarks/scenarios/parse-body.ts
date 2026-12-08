@@ -1,5 +1,5 @@
 /**
- * bun-common's and bun-nest's body parsing as the benchmark runs it: every
+ * @bunnery/common's and @bunnery/nest's body parsing as the benchmark runs it: every
  * kind, with multipart parsed without sniffing each file's type, which no
  * other framework here does.
  */

@@ -1,6 +1,6 @@
 /**
- * `@bunnery/auth/authorize/jobs`: bun-jobs' `createJobsApi`
- * `authorize`, from a better-auth session. Types only from bun-jobs (an
+ * `@bunnery/auth/authorize/jobs`: @bunnery/jobs' `createJobsApi`
+ * `authorize`, from a better-auth session. Types only from @bunnery/jobs (an
  * optional peer this entry needs); nothing of it is loaded at run time.
  */
 import type { BunRequest } from "@bunnery/common";
@@ -26,7 +26,7 @@ import { checkRules, grants, needsMemberships, resolveSubject } from "../rules";
  * An HTTP request's session is read once however often the API asks
  * (`GET /queues` asks per queue). A WebSocket's is read on every call, so a
  * session revoked while the socket is open stops its next subscription.
- * Throws bun-common's `ConfigError` for a rule allowing nothing, or one
+ * Throws @bunnery/common's `ConfigError` for a rule allowing nothing, or one
  * naming an organisation on an instance without the organization plugin.
  */
 export function authorizeJobsApi(

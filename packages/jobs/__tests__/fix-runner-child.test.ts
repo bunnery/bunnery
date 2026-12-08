@@ -20,7 +20,7 @@ import {
  * function, `explicitMaskOf`. Capture is now imported on demand by a worker
  * run that captures, and the mask lives in the import-free `optionBits.ts`.
  *
- * `runner-startup.test.ts` guards the bun-common barrel; this guards these.
+ * `runner-startup.test.ts` guards the @bunnery/common barrel; this guards these.
  */
 
 const LIB = join(import.meta.dir, "..", "lib");

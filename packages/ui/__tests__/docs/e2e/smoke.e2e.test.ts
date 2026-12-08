@@ -1,8 +1,8 @@
 /**
  * End-to-end smoke for the docs viewer: the REAL viewer (`app/docs/main.tsx`,
- * built in memory) served by `docsUi()` on a bun-common adapter bound to port
+ * built in memory) served by `docsUi()` on a @bunnery/common adapter bound to port
  * 0, loaded in headless Chrome through `Bun.WebView` (CDP, no new
- * dependencies). The viewer is served on public listeners by bun-common's
+ * dependencies). The viewer is served on public listeners by @bunnery/common's
  * `docsRouter` (`"self-hosted"`), so its strict self-only CSP is what a
  * visitor's browser enforces; this proves the app boots and works under it.
  *

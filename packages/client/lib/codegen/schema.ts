@@ -3,7 +3,7 @@
  * OpenAPI 3.1 document (JSON Schema 2020-12), and OpenAPI 3.0's `nullable`,
  * as {@link TsType}s.
  *
- * The documents' schemas are already the **wire** side (bun-common converts
+ * The documents' schemas are already the **wire** side (@bunnery/common converts
  * request and response schemas from the input side), so a schema
  * types what crosses as it is: no input/output choice is made here.
  *

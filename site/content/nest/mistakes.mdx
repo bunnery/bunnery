@@ -1,7 +1,7 @@
 ---
-title: bun-nest error messages and how to fix them
+title: "@bunnery/nest error messages and how to fix them"
 navTitle: Mistakes
-description: The errors a NestJS app on Bun shows most often with bun-nest, word for word, with what causes each one and the change that fixes it.
+description: The errors a NestJS app on Bun shows most often with @bunnery/nest, word for word, with what causes each one and the change that fixes it.
 ---
 
 Each heading below is a message you may see in your terminal when a NestJS app starts on Bun, or something your app does without any message. Find yours, read the cause, and make the change. NestJS prints its own messages with a time and a process number in front; those are left out here.
@@ -23,7 +23,7 @@ Add `"experimentalDecorators": true` and `"emitDecoratorMetadata": true` to `com
 ERROR [PackageLoader] No driver (HTTP) has been selected. In order to use the default driver, please, install the "@nestjs/platform-express" package ($ npm install @nestjs/platform-express).
 ```
 
-`NestFactory.create()` was called without an adapter, so NestJS looked for Express. Do not install it: pass bun-nest's adapter as the second argument, `NestFactory.create(AppModule, new BunHttpAdapter())`.
+`NestFactory.create()` was called without an adapter, so NestJS looked for Express. Do not install it: pass @bunnery/nest's adapter as the second argument, `NestFactory.create(AppModule, new BunHttpAdapter())`.
 
 ## No driver (WebSockets) has been selected
 
@@ -31,7 +31,7 @@ ERROR [PackageLoader] No driver (HTTP) has been selected. In order to use the de
 ERROR [PackageLoader] No driver (WebSockets) has been selected. In order to use the default driver, please, install the "@nestjs/platform-socket.io" package ($ npm install @nestjs/platform-socket.io).
 ```
 
-Your app has a `@WebSocketGateway()`, and NestJS looked for socket.io to run it. Tell it to use bun-nest's WebSockets, before `app.listen()`:
+Your app has a `@WebSocketGateway()`, and NestJS looked for socket.io to run it. Tell it to use @bunnery/nest's WebSockets, before `app.listen()`:
 
 `app.useWebSocketAdapter(adapter.webSocketAdapter)`, where `adapter` is the `BunHttpAdapter` you gave `NestFactory.create()`. [NestJS WebSocket gateways on Bun](/nest/websockets/) shows the whole `main.ts`.
 

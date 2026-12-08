@@ -103,7 +103,7 @@ export class TypedService {
   }
 }
 
-/** The re-exported `Cache` is bun-cache's, not `any`. */
+/** The re-exported `Cache` is @bunnery/cache's, not `any`. */
 export function useCache(cache: Cache): Promise<boolean> {
   // @ts-expect-error `set` needs a key and a value
   void cache.set();

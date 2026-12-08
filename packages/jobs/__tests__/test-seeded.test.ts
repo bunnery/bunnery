@@ -95,7 +95,7 @@ describe("partitionFiles", () => {
 });
 
 describe("partitionFiles with weights", () => {
-  /** Uneven durations: a few slow files among many quick ones, as in bun-jobs. */
+  /** Uneven durations: a few slow files among many quick ones, as in @bunnery/jobs. */
   const WEIGHTS: Record<string, number> = Object.fromEntries(
     FILES.map((file, index) => [
       file,

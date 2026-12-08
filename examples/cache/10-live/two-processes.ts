@@ -1,6 +1,6 @@
 /**
  * Live invalidation across processes — `cacheLiveBus` from
- * `@bunnery/cache/live` carries bun-common's live invalidations
+ * `@bunnery/cache/live` carries @bunnery/common's live invalidations
  * (`@bunnery/common/live`) between processes, so a client watching
  * one process hears a change made through another.
  *
@@ -16,7 +16,7 @@
  *   `liveInvalidation()` mounted first and `PATCH /users/:id` declaring
  *   `cache: { invalidates: ["user:{id}"] }`.
  * - A client subscribes to `user:1` on B (and on C), over the live channel's
- *   raw frames (bun-client's `live()` does this for a query client). A
+ *   raw frames (@bunnery/client's `live()` does this for a query client). A
  *   `PATCH` through A is published on A's bus; B numbers it in its own epoch
  *   and sends it to its subscriber, who refetches from B and reads the new
  *   name. C, on another channel, never hears it: the control.

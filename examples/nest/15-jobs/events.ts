@@ -7,7 +7,7 @@
  * cd examples/nest && bun 15-jobs/events.ts
  * ```
  *
- * bun-jobs has four event sources, and a decorator for each. This runs the
+ * @bunnery/jobs has four event sources, and a decorator for each. This runs the
  * first three and the notifier, on the **file driver** in a temporary
  * directory, because the second process needs one both can open:
  *
@@ -95,7 +95,7 @@ class EmailProcessor {
     throw new Error("bad job");
   }
 
-  /** Every completed job: `(job, result)`, as a bun-jobs worker emits it. */
+  /** Every completed job: `(job, result)`, as a @bunnery/jobs worker emits it. */
   @OnWorkerEvent("completed")
   completed(job: Job, result: unknown) {
     this.heard.worker.push(`completed ${job.name} ${String(result)}`);

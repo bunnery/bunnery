@@ -213,7 +213,7 @@ export interface CreateSecurityOptions<TRequest = Request> {
    */
   readonly onWarning?: (warning: SecurityWarning) => void;
   /**
-   * Where warnings and errors are logged: any logger bun-common's
+   * Where warnings and errors are logged: any logger @bunnery/common's
    * `resolveLogger` accepts. Default: a console logger named `bun-security`.
    */
   readonly logger?: LoggerLike;
@@ -235,7 +235,7 @@ export interface CreateSecurityOptions<TRequest = Request> {
    * counted in `status().state.evictions` and raises a `state.evictions`
    * warning (once, until a minute passes with none). A counter that expired
    * is not an eviction. A `throttleStore` the app passes is its own: its
-   * drops are not counted here (bun-common's `memoryThrottleStore` reports
+   * drops are not counted here (@bunnery/common's `memoryThrottleStore` reports
    * them to its `onEvict`). A positive whole number, per table and per
    * process. Default `100_000`.
    */
@@ -1168,7 +1168,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
       ...(options.store === undefined ? {} : { store: options.store }),
       now: this.#now,
     });
-    // The default store's own drops at `maxKeys` (`"cap"`, bun-common #821)
+    // The default store's own drops at `maxKeys` (`"cap"`, @bunnery/common #821)
     // are evictions like the engine's tables'; a counter that expired is
     // not, and a store the app passed reports to the app.
     const counters =
@@ -1365,7 +1365,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
       const timer = setInterval(() => {
         if (this.#closed) return;
         run().catch((error: unknown) => {
-          this.#logger.error("bun-security: a shared-store task threw", {
+          this.#logger.error("@bunnery/security: a shared-store task threw", {
             error,
           });
         });
@@ -1375,7 +1375,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     };
     this.#ready = banSync.reload().catch((error: unknown) => {
       this.#logger.warn(
-        `bun-security: the bans could not be loaded from the shared store "${shared.name}" at start; they will be at the next reconcile`,
+        `@bunnery/security: the bans could not be loaded from the shared store "${shared.name}" at start; they will be at the next reconcile`,
         { error },
       );
     });
@@ -1390,7 +1390,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
         await banSync.compact();
       } catch (error) {
         this.#logger.warn(
-          `bun-security: the bans could not be reconciled with the shared store "${shared.name}"`,
+          `@bunnery/security: the bans could not be reconciled with the shared store "${shared.name}"`,
           { error },
         );
       }
@@ -1415,7 +1415,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
           },
           (error: unknown) => {
             this.#logger.warn(
-              `bun-security: could not listen to the shared store "${shared.name}"'s bus; bans propagate by polling`,
+              `@bunnery/security: could not listen to the shared store "${shared.name}"'s bus; bans propagate by polling`,
               { error },
             );
           },
@@ -1445,7 +1445,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     this.#warn(
       Object.freeze({
         kind: "store.unavailable",
-        message: `bun-security: the shared store "${store.name}" has been failing for ${Math.round((now - since) / 1000)} s; limits run as their onStoreError says and bans apply from memory`,
+        message: `@bunnery/security: the shared store "${store.name}" has been failing for ${Math.round((now - since) / 1000)} s; limits run as their onStoreError says and bans apply from memory`,
         service: this.#policy.service,
         minutes: Math.max(1, Math.round((now - since) / 60_000)),
         share: 1,
@@ -1472,14 +1472,14 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
         ))
     ) {
       throw new ConfigError(
-        `bun-security: the policy's state.mode is "${mode}", so its limits and counted rules (the built-in presets and crawler limit included) count in a shared store, but createSecurity was given no store: pass one as createSecurity's store option, such as cacheStore(cache) from @bunnery/security/stores, or set the policy's state.mode to "local"`,
+        `@bunnery/security: the policy's state.mode is "${mode}", so its limits and counted rules (the built-in presets and crawler limit included) count in a shared store, but createSecurity was given no store: pass one as createSecurity's store option, such as cacheStore(cache) from @bunnery/security/stores, or set the policy's state.mode to "local"`,
         { state: mode },
       );
     }
     const rule = internals.countedRules.find((r) => r.state === "shared");
     if (rule !== undefined) {
       throw new ConfigError(
-        `bun-security: counted rule "${rule.id}" counts in the shared store (state "shared"), but the engine has none: give createSecurity a store, such as cacheStore(cache) from @bunnery/security/stores`,
+        `@bunnery/security: counted rule "${rule.id}" counts in the shared store (state "shared"), but the engine has none: give createSecurity a store, such as cacheStore(cache) from @bunnery/security/stores`,
         { rule: rule.id },
       );
     }
@@ -1536,7 +1536,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     this.#assertOpen();
     if (typeof id !== "string" || id === "" || id.length > 1024) {
       throw new TypeError(
-        "bun-security: revokeApiKey(): id must be an API key id",
+        "@bunnery/security: revokeApiKey(): id must be an API key id",
       );
     }
     const ban = this.ban({
@@ -1760,15 +1760,18 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     try {
       conflicts = this.crawlerConflicts();
     } catch (error) {
-      this.#logger.error("bun-security: the crawler conflict check failed", {
-        error,
-      });
+      this.#logger.error(
+        "@bunnery/security: the crawler conflict check failed",
+        {
+          error,
+        },
+      );
       return;
     }
     for (const conflict of conflicts) {
       this.#warn({
         kind: "crawler.conflict",
-        message: `bun-security: crawler conflict: ${conflict.message}`,
+        message: `@bunnery/security: crawler conflict: ${conflict.message}`,
         service: this.#policy.service,
         minutes: 0,
         share: 0,
@@ -1865,7 +1868,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
       internalOf(facts) !== undefined
     ) {
       throw new TypeError(
-        "bun-security: these facts carry the control plane's internal facts (assume, prekeyed), which only its throwaway engines take",
+        "@bunnery/security: these facts carry the control plane's internal facts (assume, prekeyed), which only its throwaway engines take",
       );
     }
   }
@@ -1956,13 +1959,13 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     const now = this.#now();
     if (now - this.#lastHookError < ERROR_LOG_INTERVAL) return;
     this.#lastHookError = now;
-    this.#logger.error(`bun-security: the ${hook} hook threw`, { error });
+    this.#logger.error(`@bunnery/security: the ${hook} hook threw`, { error });
   }
 
   /** Throws when closed. */
   #assertOpen(): void {
     if (this.#closed) {
-      throw new Error("bun-security: the engine is closed");
+      throw new Error("@bunnery/security: the engine is closed");
     }
   }
 
@@ -2126,7 +2129,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     this.#refuseInternal(facts);
     if (typeof event !== "string" || !EVENT_RE.test(event)) {
       throw new TypeError(
-        `bun-security: signal(): ${JSON.stringify(event)} is not an event name (a letter, then letters, digits, "_", "." and "-", at most 64)`,
+        `@bunnery/security: signal(): ${JSON.stringify(event)} is not an event name (a letter, then letters, digits, "_", "." and "-", at most 64)`,
       );
     }
     if (this.#internals.mode === "off") return EMPTY;
@@ -2340,7 +2343,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     this.#warn(
       Object.freeze({
         kind: "login.failure-rate",
-        message: `bun-security: sign-in failures on ${state.route} are far above its baseline (${state.failures} of ${state.attempts} attempts failed in the window, ${percent(state.ratio)}, against ${percent(state.baselineRatio)} usually): a spray or credential stuffing across many addresses${rate?.mode === "dryRun" ? '; the login.failure-rate preset runs in dry run, so the attempts are only recorded ("enforce" answers them)' : ""}`,
+        message: `@bunnery/security: sign-in failures on ${state.route} are far above its baseline (${state.failures} of ${state.attempts} attempts failed in the window, ${percent(state.ratio)}, against ${percent(state.baselineRatio)} usually): a spray or credential stuffing across many addresses${rate?.mode === "dryRun" ? '; the login.failure-rate preset runs in dry run, so the attempts are only recorded ("enforce" answers them)' : ""}`,
         service: this.#policy.service,
         minutes: 1,
         share: state.ratio,
@@ -2356,7 +2359,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
       Object.freeze({
         kind: "login.risky-success",
         message:
-          "bun-security: a login succeeded from an address with many failed logins: a hit in a credential-stuffing run, or a shared address; the request was tagged risky-success",
+          "@bunnery/security: a login succeeded from an address with many failed logins: a hit in a credential-stuffing run, or a shared address; the request was tagged risky-success",
         service: this.#policy.service,
         minutes: 1,
         share: 1,
@@ -2373,7 +2376,9 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     this.#assertOpen();
     this.#refuseInternal(facts);
     if (typeof value !== "string") {
-      throw new TypeError("bun-security: check(): the value must be a string");
+      throw new TypeError(
+        "@bunnery/security: check(): the value must be a string",
+      );
     }
     if (kind === "password") {
       const hook = this.#options.breachedPassword;
@@ -2408,14 +2413,14 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
       kind !== "domain"
     ) {
       throw new TypeError(
-        `bun-security: check(): ${JSON.stringify(kind)} is not a kind (email, phone, username, domain, password)`,
+        `@bunnery/security: check(): ${JSON.stringify(kind)} is not a kind (email, phone, username, domain, password)`,
       );
     }
     const identifiers = sensitiveOf(this.#policy).identifiers;
     const match = matchIdentifier(identifiers, kind, value);
     if (match === undefined) return undefined;
     const dry = match.dryRun || this.#internals.mode === "dryRun";
-    this.#logger.info(`bun-security: check() matched ${match.rule}`, {
+    this.#logger.info(`@bunnery/security: check() matched ${match.rule}`, {
       rule: match.rule,
       kind,
       dryRun: dry,
@@ -2444,7 +2449,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     this.#assertOpen();
     if (typeof username !== "string" || username.trim() === "") {
       throw new TypeError(
-        "bun-security: unlock(): the username must be a non-empty string",
+        "@bunnery/security: unlock(): the username must be a non-empty string",
       );
     }
     await this.#login.unlock(
@@ -2500,7 +2505,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
   ban(input: BanInput): Ban {
     this.#assertOpen();
     if (typeof input !== "object" || input === null) {
-      throw new TypeError("bun-security: ban() takes an object");
+      throw new TypeError("@bunnery/security: ban() takes an object");
     }
     const given = (
       ["ip", "user", "userHash", "apiKey", "apiKeyHash"] as const
@@ -2508,18 +2513,18 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     const only = given[0];
     if (given.length !== 1 || only === undefined) {
       throw new TypeError(
-        "bun-security: ban() takes exactly one of ip, user, userHash, apiKey, apiKeyHash",
+        "@bunnery/security: ban() takes exactly one of ip, user, userHash, apiKey, apiKeyHash",
       );
     }
     const value = input[only];
     if (typeof value !== "string" || value === "" || value.length > 1024) {
-      throw new TypeError(`bun-security: ban(): ${only} must be a string`);
+      throw new TypeError(`@bunnery/security: ban(): ${only} must be a string`);
     }
     let subject: BanSubject;
     if (only === "apiKeyHash" || only === "userHash") {
       if (!KEYED.test(value)) {
         throw new TypeError(
-          `bun-security: ban(): ${only} must be ${only === "userHash" ? "a user's" : "an API key's"} key (32 hex characters)`,
+          `@bunnery/security: ban(): ${only} must be ${only === "userHash" ? "a user's" : "an API key's"} key (32 hex characters)`,
         );
       }
       const type = only === "userHash" ? "user" : "apiKey";
@@ -2544,8 +2549,8 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
       if (address === null && cidr === null) {
         throw new TypeError(
           isWholeFamilyRange(value)
-            ? `bun-security: ban(): ${WHOLE_FAMILY_RANGE} (${JSON.stringify(value)}), so the ban would refuse every client; use a request rule instead`
-            : `bun-security: ban(): ${JSON.stringify(value)} is not an address or CIDR range`,
+            ? `@bunnery/security: ban(): ${WHOLE_FAMILY_RANGE} (${JSON.stringify(value)}), so the ban would refuse every client; use a request rule instead`
+            : `@bunnery/security: ban(): ${JSON.stringify(value)} is not an address or CIDR range`,
         );
       }
       subject =
@@ -2582,7 +2587,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
     const action = input.action ?? "ban";
     if (action !== "ban" && action !== "challenge") {
       throw new TypeError(
-        'bun-security: ban(): action must be "ban" or "challenge"',
+        '@bunnery/security: ban(): action must be "ban" or "challenge"',
       );
     }
     const now = this.#now();
@@ -2594,13 +2599,13 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
           : toDurationMs(input.duration ?? "24h", "ban(): duration");
     } catch (error) {
       throw new TypeError(
-        `bun-security: ban(): duration must be a duration such as "1h", or null; ${error instanceof Error ? error.message : String(error)}`,
+        `@bunnery/security: ban(): duration must be a duration such as "1h", or null; ${error instanceof Error ? error.message : String(error)}`,
         { cause: error },
       );
     }
     if (typeof input.duration === "number" || length <= 0) {
       throw new TypeError(
-        'bun-security: ban(): duration must be a duration with its unit, such as "1h", or null',
+        '@bunnery/security: ban(): duration must be a duration with its unit, such as "1h", or null',
       );
     }
     const outcome = this.#bans.add(
@@ -2617,7 +2622,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
       now,
     );
     if (outcome.ban === undefined) {
-      throw new Error("bun-security: ban(): the ban was not written");
+      throw new Error("@bunnery/security: ban(): the ban was not written");
     }
     this.#banSync?.record({ op: "ban", ban: outcome.ban });
     return outcome.ban;
@@ -2931,9 +2936,12 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
       await this.#store?.flush?.();
       if (!this.#closed) await banSync.read();
     } catch (error) {
-      this.#logger.warn("bun-security: flushing to the shared store failed", {
-        error,
-      });
+      this.#logger.warn(
+        "@bunnery/security: flushing to the shared store failed",
+        {
+          error,
+        },
+      );
     }
   }
 
@@ -3085,7 +3093,9 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
         try {
           listener(outcome.ban, write);
         } catch (error) {
-          this.#logger.error("bun-security: a ban listener threw", { error });
+          this.#logger.error("@bunnery/security: a ban listener threw", {
+            error,
+          });
         }
       }
     }
@@ -3097,7 +3107,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
       this.#warn(
         Object.freeze({
           kind: "bans.aggregated",
-          message: `bun-security: the ban table is full (maxActive ${this.#internals.bans.maxActive}); new address bans are widened to their /24 or /48${outcome.ban === undefined ? ", and some were dropped" : ""}`,
+          message: `@bunnery/security: the ban table is full (maxActive ${this.#internals.bans.maxActive}); new address bans are widened to their /24 or /48${outcome.ban === undefined ? ", and some were dropped" : ""}`,
           service: this.#policy.service,
           minutes: 1,
           share: 1,
@@ -3169,7 +3179,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
         now,
       );
       this.#logger.info(
-        `bun-security: counted rule "${rule.id}" tripped on "${event}"`,
+        `@bunnery/security: counted rule "${rule.id}" tripped on "${event}"`,
         { rule: rule.id, event, durationMs: until === null ? null : length },
       );
     }
@@ -3482,7 +3492,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
         return flow.cleared(facts) ? "cleared" : "challenge";
       } catch (error) {
         this.#logger.error(
-          "bun-security: the challenge flow's cleared() threw",
+          "@bunnery/security: the challenge flow's cleared() threw",
           { error },
         );
         return "challenge";
@@ -3665,14 +3675,14 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
         outcome: `${reason}: refused`,
       });
       if (pass.writes) {
-        this.#logger.error(`bun-security: ${reason}`, {
+        this.#logger.error(`@bunnery/security: ${reason}`, {
           canary,
           service: this.#policy.service,
         });
         this.#warn(
           Object.freeze({
             kind: "canary.used",
-            message: `bun-security: canary credential "${canary}" was used: where it was planted has leaked`,
+            message: `@bunnery/security: canary credential "${canary}" was used: where it was planted has leaked`,
             service: this.#policy.service,
             minutes: 1,
             share: 1,
@@ -4771,7 +4781,7 @@ function prefixOf(policy: CompiledPolicy): string {
 
 /**
  * Creates the engine from a policy. Throws a `SecurityPolicyError` when the
- * policy is refused, and bun-common's `ConfigError` for a bad option (or a
+ * policy is refused, and @bunnery/common's `ConfigError` for a bad option (or a
  * `gcra` limit on a store without `consumeGcra`).
  *
  * @example
@@ -4802,7 +4812,7 @@ export function createSecurity(
 /**
  * Creates the engine from a policy, with an `identify` hook. The hook's
  * request is `Request` (a plain `Bun.serve`) unless its parameter says
- * otherwise: with bun-common's adapter, `identify: (req: BunRequest) => …`.
+ * otherwise: with @bunnery/common's adapter, `identify: (req: BunRequest) => …`.
  */
 export function createSecurity<TRequest = Request>(
   options: CreateSecurityOptions<TRequest>,

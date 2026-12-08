@@ -940,7 +940,7 @@ describe("refusals", () => {
     expect(crossSite.status).toBe(403);
     expect((await store.getAuditHead())!.n).toBe(before);
     const lines = events.filter((event) =>
-      event.message.startsWith("bun-security api: refused"),
+      event.message.startsWith("@bunnery/security api: refused"),
     );
     expect(
       lines.filter((event) => event.message.includes("unauthenticated")),

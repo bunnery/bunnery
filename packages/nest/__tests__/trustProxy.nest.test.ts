@@ -1,5 +1,5 @@
 /**
- * `trust proxy` on a Nest app over bun-nest: the adapter option,
+ * `trust proxy` on a Nest app over @bunnery/nest: the adapter option,
  * `app.set("trust proxy", …)` as on `@nestjs/platform-express`, `@Ip()`,
  * host-scoped controllers behind a trusted proxy, and the adapter's router
  * carrying the setting (its `fetch()`, dedicated WebSocket servers). The
@@ -27,7 +27,7 @@ class WhoController {
 
 @Controller()
 class ClientController {
-  /** `req.ip` beside the security-oriented `req.clientAddress` (bun-node#787). */
+  /** `req.ip` beside the security-oriented `req.clientAddress` (bunnery#787). */
   @Get("client")
   client(@Ip() ip: string, @Req() request: BunRequest) {
     return { ip, ips: request.ips, clientAddress: request.clientAddress };

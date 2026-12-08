@@ -44,7 +44,7 @@ export interface FileTypeResult {
 
 /**
  * busboy's `limits`, plus multer 2.4's two field-name limits, which
- * bun-common checks itself (busboy never reads them).
+ * @bunnery/common checks itself (busboy never reads them).
  */
 export type MultiPartLimits = NonNullable<BusboyConfig["limits"]> & {
   /**

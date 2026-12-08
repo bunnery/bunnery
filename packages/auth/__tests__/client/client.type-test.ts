@@ -1,7 +1,7 @@
 /**
  * Compile-time checks of `./client`, read by `bun run check` (never by
  * `bun test`): `createAuthClient` over the generated map types each route's
- * body and answer, passes bun-client's flags through, and refuses a map that
+ * body and answer, passes @bunnery/client's flags through, and refuses a map that
  * is not better-auth's or options without a `baseUrl`. Each
  * `@ts-expect-error` is a negative control: it fails the check if the error
  * it expects goes away.
@@ -21,7 +21,7 @@ type IsAny<T> = 0 extends 1 & T ? true : false;
 
 const client = createAuthClient<Routes>({ baseUrl: "/api/auth", manifest });
 
-// The client is bun-client's, over the map: not `any`.
+// The client is @bunnery/client's, over the map: not `any`.
 export const _client: Equal<typeof client, Client<Routes>> = true;
 export const _notAny: IsAny<typeof client> = false;
 
@@ -51,7 +51,7 @@ export async function calls(): Promise<void> {
     body: { email: "a@example.test", password: "secret" },
   });
 
-  // bun-client's flags pass through: with throwOnError the data comes back.
+  // @bunnery/client's flags pass through: with throwOnError the data comes back.
   const throwing = createAuthClient<Routes, { throwOnError: true }>({
     baseUrl: "/api/auth",
     throwOnError: true,

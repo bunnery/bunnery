@@ -1,7 +1,7 @@
 ---
 title: Clear related cache entries at once in Bun
 navTitle: Tags
-description: Label cached values with tags in bun-cache, then throw away every value about one author, product or account with one call when it changes.
+description: Label cached values with tags in @bunnery/cache, then throw away every value about one author, product or account with one call when it changes.
 ---
 
 One change in your database can make many cached values wrong at once. When an author changes their name, every cached post, list and page that shows the name is out of date. You could delete each key by hand, but you would have to know them all. A **tag** is a label you put on values when you keep them. Clearing a tag removes every value that carries it.
@@ -119,7 +119,7 @@ Final title | Second post
 The home page was built once and then read from the cache. Renaming post 1 cleared `post:1`, which the home page carries, so the next read built it again with the new title.
 
 - **Change the data first, then clear.** Cleared the other way round, a visitor can read the old data in between, and the cache keeps the old answer again.
-- **A load that was already running is not kept.** If another caller started building the page before you cleared the tag, bun-cache gives that caller its answer but does not keep it, so the old title cannot creep back.
+- **A load that was already running is not kept.** If another caller started building the page before you cleared the tag, @bunnery/cache gives that caller its answer but does not keep it, so the old title cannot creep back.
 
 ## Keep serving while the new value loads
 

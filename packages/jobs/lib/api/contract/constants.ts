@@ -6,7 +6,7 @@
  *
  * **Browser-safe by construction.** This file imports nothing at all, so a
  * client (a React management UI, a CLI) can bundle it without pulling in a
- * driver, bun-common or any `node:*` / `bun:*` module. The server modules
+ * driver, @bunnery/common or any `node:*` / `bun:*` module. The server modules
  * import these values from here rather than declaring their own, so there is
  * exactly one definition of each. `__tests__/api/api-contract.test.ts` holds
  * the import graph to that promise.
@@ -787,8 +787,8 @@ export const RUN_LOG_STREAMS = ["stdout", "stderr", "log"] as const;
 export type RunLogStream = (typeof RUN_LOG_STREAMS)[number];
 
 /**
- * The levels a `log`-stream line may carry, in increasing severity: bun-common's
- * six, restated here because the contract cannot import bun-common (a browser
+ * The levels a `log`-stream line may carry, in increasing severity: @bunnery/common's
+ * six, restated here because the contract cannot import @bunnery/common (a browser
  * bundling this must not pull the HTTP layer in). `stdout` and `stderr` lines
  * have no level at all, and a forwarded line that came without one has none
  * either — `RunLogLineDto.level` is optional for both reasons.
@@ -1026,7 +1026,7 @@ export const MAX_NAME_LENGTH = 200;
 
 /**
  * Longest id a caller may choose for a new job (`opts.jobId`), in
- * characters: the cap bun-jobs' own `assertJobId` applies
+ * characters: the cap @bunnery/jobs' own `assertJobId` applies
  * (`MAX_JOB_ID_LENGTH` in `lib/queue/options.ts`, restated here because the
  * contract must not import the queue; a test pins the two together). MySQL and
  * MariaDB store ids as `VARCHAR(191)`, and one cap everywhere keeps an id that
@@ -1184,7 +1184,7 @@ export const API_ERROR_STATUS = {
 } as const;
 
 /**
- * Codes of bun-jobs' own errors the API answers with as they are, as a 500
+ * Codes of @bunnery/jobs' own errors the API answers with as they are, as a 500
  * (its `detail` the generic title): a job's or a runner's failure reaching a
  * management call. Any other library error with no mapping of its own is
  * answered as `INTERNAL`, so a problem's `code` is always an

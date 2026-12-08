@@ -10,7 +10,7 @@ Think of a post room. Each letter goes to the pigeonhole whose label matches its
 
 ## When you need it
 
-Every server built on bun-common has routes. You add one for each kind of request your app answers. A route is the pair of a **method**, the kind of request (`GET` to read, `POST` to send data in), and a **path**, the part of the address after the server's name.
+Every server built on @bunnery/common has routes. You add one for each kind of request your app answers. A route is the pair of a **method**, the kind of request (`GET` to read, `POST` to send data in), and a **path**, the part of the address after the server's name.
 
 ## How a request finds its route
 
@@ -21,7 +21,7 @@ flowchart LR
   B -- none --> D[404 Not Found]
 ```
 
-bun-common compares the request's method and path with your routes, in the order you added them. The first route that answers wins. When none matches, the answer is `404 Not Found`.
+@bunnery/common compares the request's method and path with your routes, in the order you added them. The first route that answers wins. When none matches, the answer is `404 Not Found`.
 
 ## Try it
 
@@ -123,7 +123,7 @@ The last address matched no route, so the server answered `404` with an empty bo
 
 Parameters and the query string are always **text**. `page` above is `"2"`, not the number `2`. Write `Number(req.query.page)` when you need a number, or let [Validate a request body in Bun](/common/validation/) convert and check it for you.
 
-Paths follow Express 5's rules. Matching ignores upper and lower case, and a slash at the end: `/BOOKS/42/` reaches `/books/:id` too. To make a parameter optional, put braces around it: `/books{/:id}` matches `/books` and `/books/42`. The older Express 4 form `:id?` still works here, but bun-nest refuses it.
+Paths follow Express 5's rules. Matching ignores upper and lower case, and a slash at the end: `/BOOKS/42/` reaches `/books/:id` too. To make a parameter optional, put braces around it: `/books{/:id}` matches `/books` and `/books/42`. The older Express 4 form `:id?` still works here, but @bunnery/nest refuses it.
 
 ## Order matters
 

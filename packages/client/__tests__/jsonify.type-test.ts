@@ -1,6 +1,6 @@
 /**
- * bun-client's `Jsonify` is a copy of bun-common's (D17: the client never
- * imports bun-common). This holds the two equal over a corpus covering every
+ * @bunnery/client's `Jsonify` is a copy of @bunnery/common's (D17: the client never
+ * imports @bunnery/common). This holds the two equal over a corpus covering every
  * branch, so a change made to one copy alone fails `bun run check`. The
  * `@ts-expect-error` is the negative control: a deliberately different type
  * must not pass for equal.

@@ -1,16 +1,16 @@
 /**
- * bun-jobs on bun-sql (PR-D0b): the options bun-jobs hands every bun-sql
- * function that can refuse an argument, so a refusal is still bun-jobs' own
+ * @bunnery/jobs on @bunnery/sql (PR-D0b): the options @bunnery/jobs hands every @bunnery/sql
+ * function that can refuse an argument, so a refusal is still @bunnery/jobs' own
  * `ConfigError` (`code: "CONFIG"`), message for message, as it was before the
  * SQL layer moved (decision 3).
  *
- * One frozen object: bun-sql caches its dialects per error maker, so every
- * bun-jobs driver shares one set (and SQLite's one write lock).
+ * One frozen object: @bunnery/sql caches its dialects per error maker, so every
+ * @bunnery/jobs driver shares one set (and SQLite's one write lock).
  */
 import type { SqlErrorOptions } from "@bunnery/sql";
 import { ConfigError } from "../../shared/errors";
 
-/** bun-jobs' `ConfigError`, as bun-sql's error maker. */
+/** @bunnery/jobs' `ConfigError`, as @bunnery/sql's error maker. */
 export const JOBS_SQL: SqlErrorOptions = Object.freeze({
   configError: (message: string, details?: Record<string, unknown>) =>
     new ConfigError(message, details),

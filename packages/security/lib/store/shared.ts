@@ -1,7 +1,7 @@
 /**
  * What every security store driver checks and encodes the same way: kinds,
  * ids, page limits, JSON bodies, and the keyset cursors bound to their walk
- * (over bun-sql's `encodePageCursor`/`decodePageCursor`).
+ * (over @bunnery/sql's `encodePageCursor`/`decodePageCursor`).
  */
 import type {
   BanInputRecord,

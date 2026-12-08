@@ -12,10 +12,10 @@ import { readWsDoc } from "../../../app/docs/screens/docs/ws/model";
  * (`../app/docs/ws/fixtures/*.json`) are what the API serves today, in three
  * configurations: mode `both`, mode `runner` (pruning), and mode `jobs` with
  * security schemes and replay off. `UPDATE_WS_FIXTURES=1` rewrites them.
- * `info.version` (the bun-jobs version) is normalised, so a release does not
+ * `info.version` (the @bunnery/jobs version) is normalised, so a release does not
  * stale them.
  *
- * bun-jobs is a devDependency of this package, used by this file alone: the
+ * @bunnery/jobs is a devDependency of this package, used by this file alone: the
  * golden net is the jobs vocabulary's documents, which this package's default
  * extension prefixes (`x-bun-common`, then `x-bun-jobs`) must keep reading.
  * The jobs UI's tests keep their own copies of the fixtures.

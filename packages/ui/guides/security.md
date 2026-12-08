@@ -1,7 +1,7 @@
 # The security UI: `@bunnery/ui/security`
 
 `securityUi()` serves the management UI of `@bunnery/security`'s
-control plane (`createSecurityApi()`): a React app on bun-ui's kit, mounted
+control plane (`createSecurityApi()`): a React app on @bunnery/ui's kit, mounted
 beside the API on the same adapter, or in a page of your own
 (`mountSecurityUi`, [Mounting a UI in your
 page](../README.md#mounting-a-ui-in-your-page)). Its screens: the analytics
@@ -16,7 +16,7 @@ the break-glass sign-in.
 bun add @bunnery/ui @bunnery/security
 ```
 
-`@bunnery/security` is an optional peer of bun-ui that only the
+`@bunnery/security` is an optional peer of @bunnery/ui that only the
 `/security` entries need.
 
 ## Mounting
@@ -46,15 +46,15 @@ is read from the API.
 | `api` | — | A `createSecurityApi()` result. Its `basePath`, its CSRF header and whether it has a break-glass account come from it. One of `api` and `apiUrl`. |
 | `apiUrl` | — | The API's base, a path or an absolute `http(s)` URL. A cross-origin one is added to the page's `connect-src`. |
 | `breakGlass` | `false` | With `apiUrl`: whether the API has a break-glass account (with `api`, read from it). The sign-in view offers the break-glass form only when it is true. |
-| `stepUp` | none | `{ endpoint }`: serve the UI's own step-up page at `<basePath>/step-up` (`ui.stepUpUrl`), over a step-up handler on this origin, such as bun-auth's `stepUpHandler()`. `endpoint` is the handler's base path (`"/api/auth-step-up"`), never a URL on another origin, and not under the UI's or the API's `basePath`. See [The step-up page](#the-step-up-page). |
+| `stepUp` | none | `{ endpoint }`: serve the UI's own step-up page at `<basePath>/step-up` (`ui.stepUpUrl`), over a step-up handler on this origin, such as @bunnery/auth's `stepUpHandler()`. `endpoint` is the handler's base path (`"/api/auth-step-up"`), never a URL on another origin, and not under the UI's or the API's `basePath`. See [The step-up page](#the-step-up-page). |
 | `basePath` | `"/security"` | Where the UI is mounted. |
 | `title` | `"Security"` | The page title. |
 | `csrfHeader` | `"x-bun-security-csrf"` | The header every change carries (the API's default). |
-| `authorize` | none | Guards the shell and the assets, as every bun-ui UI's. The API checks every call itself whatever this says. |
+| `authorize` | none | Guards the shell and the assets, as every @bunnery/ui UI's. The API checks every call itself whatever this says. |
 | `unauthorized` | none | Where the browser goes for a `401` (the kit's option, as the jobs UI's). |
 | `theme`, `layout` | `"system"`, centred 1400px, compact | The kit's: the theme, where the content sits on a wide screen, and how tightly tables are set (`density`). |
 | `shell` | `"full"` | The kit's: `"full"` the header and side nav (a rail from 768 to 1279px, a drawer behind a menu button below 768px); `"tabs"` a compact bar of the sections, the scope picker, the operator badge, the break-glass badge and the live badge; `"none"` the screen under a thin bar of the scope picker, the operator badge and the break-glass badge. The sections are `SECURITY_SECTIONS` (`/security/browser`). See [Frame and sections](../README.md#frame-and-sections). |
-| `middleware`, `dev`, `logger` | | As every bun-ui UI's. |
+| `middleware`, `dev`, `logger` | | As every @bunnery/ui UI's. |
 
 The page's CSP is the kit's strict nonce policy. The live updates are
 server-sent events, so `connect-src` allows no `ws(s)` origin.
@@ -224,7 +224,7 @@ form scrolls.
   with its mode, what a hit does, its hits and dry-run would-blocks in the
   last 24 hours and how the draft changes it; the rules it inherits, with
   the scope each came from and whether it is locked; and the managed probe
-  set as it applies here, which ships with bun-security's release (the
+  set as it applies here, which ships with @bunnery/security's release (the
   version `GET /meta` names). **New rule** and **Edit** open the rule
   editor: its id, what a hit does (block, challenge, ban, drop, log), mode,
   weight, refusal status and code, a ban's length, verified crawlers,
@@ -520,8 +520,8 @@ A host app's browser code that links to the page (a "confirm it's you"
 button of its own, say) takes the same function from the browser entry,
 `@bunnery/ui/security/browser`, which loads no server code: about
 750 bytes in a minified bundle. A bad `basePath` throws the same
-`ConfigError` there as on the server (the class is bun-contract's, which
-bun-common re-exports).
+`ConfigError` there as on the server (the class is @bunnery/contract's, which
+@bunnery/common re-exports).
 
 ```ts
 import { securityStepUpUrl } from "@bunnery/ui/security/browser";
@@ -532,7 +532,7 @@ window.open(securityStepUpUrl("/admin/security"), "step-up", "popup");
 The page asks for the operator's password, then, when two-factor sign-in is
 on, the 6-digit code from the authenticator app. It calls the handler at
 `endpoint` (`GET /state`, `POST /password`, `POST /totp`, JSON and the
-browser's cookies); bun-ui takes no dependency on bun-auth or better-auth,
+browser's cookies); @bunnery/ui takes no dependency on @bunnery/auth or better-auth,
 only on that HTTP contract. Once confirmed, it posts `{ type:
 "bun-security:step-up", ok: true }` to the window that opened it, at its own
 origin, and closes. It posts `ok: false` only when the check cannot be done
@@ -549,7 +549,7 @@ is a chunk of its own, loaded only on that path.
 
 ## Idle timeout
 
-With an idle timeout set on the Sessions screen (bun-security plan
+With an idle timeout set on the Sessions screen (@bunnery/security plan
 `idle-timeout.md`), the UI follows the API's session routes
 (`/session`, `/session/activity`, `/session/unlock`, `/session/end`):
 
@@ -577,7 +577,7 @@ With an idle timeout set on the Sessions screen (bun-security plan
   or its address bar, and activity anywhere on your page counts.
 - **Motion**: the warning fades in and out (200 ms), and does not move at
   all under `prefers-reduced-motion`.
-- **An API without the routes** (an older bun-security), or one with no
+- **An API without the routes** (an older @bunnery/security), or one with no
   idle timeout set, shows the UI and tracks nothing.
 
 The warning, the lock and the covered screen follow the theme: the `theme`
@@ -688,4 +688,4 @@ stylesheet](../README.md#the-mount-stylesheet).
 
 ## Testing without a socket
 
-`ui.router.fetch("/")` serves the shell, as every bun-ui router does.
+`ui.router.fetch("/")` serves the shell, as every @bunnery/ui router does.

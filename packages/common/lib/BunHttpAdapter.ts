@@ -163,7 +163,7 @@ export interface FinalErrorResponseOptions {
 /**
  * The response for an error nothing handled, as Express's `finalhandler`
  * builds it — what an Express app with no error middleware sends, and what
- * both HTTP adapters (bun-common's and bun-nest's) answer with:
+ * both HTTP adapters (@bunnery/common's and @bunnery/nest's) answer with:
  *
  * - status from `err.status` or `err.statusCode` when it is 4xx/5xx, else
  *   `500` (see {@link errorStatusCode});
@@ -479,7 +479,7 @@ export class BunHttpAdapter<
        * Options for the underlying {@link BunRouter} (e.g. `caseSensitive`,
        * `debug`). Merged over the defaults `{ caseSensitive: false, debug: false }`,
        * so matching ignores case — `/Users` matches `/users` — as a bare
-       * `BunRouter`, bun-nest's adapter and Express do, unless
+       * `BunRouter`, @bunnery/nest's adapter and Express do, unless
        * `caseSensitive: true` is given.
        */
       router?: BunRouterOptions;
@@ -625,7 +625,7 @@ export class BunHttpAdapter<
 
     super({
       // The documented defaults, with `router` merged over them — the same
-      // shape as bun-nest's adapter, so a partial `router` keeps the rest.
+      // shape as @bunnery/nest's adapter, so a partial `router` keeps the rest.
       caseSensitive: false,
       debug: false,
       ...options?.router,
@@ -732,7 +732,7 @@ export class BunHttpAdapter<
    * delay); see {@link BeforeReadHook}. WebSocket upgrade requests and
    * socket-free {@link fetch} calls pass it too; WebSocket messages do not.
    *
-   * The early stage bun-common gives a defence layer, where bun-nest has
+   * The early stage @bunnery/common gives a defence layer, where @bunnery/nest has
    * `registerSecurityHook`. Hooks run in registration order; the first to
    * answer ends the request. An answer passes the before-write hooks in
    * phase `"early"`. While the adapter's `requestTimeout` is set, a hook
@@ -1947,7 +1947,7 @@ export class BunHttpAdapter<
    *
    * A `BunWebSocket`'s constructor calls `setBunWebSocket(this)` on the router
    * it is given, so building a second one against this adapter — which is what
-   * bun-nest's `BunWebSocketAdapter`, and therefore NestJS's
+   * @bunnery/nest's `BunWebSocketAdapter`, and therefore NestJS's
    * `app.useWebSocketAdapter()`, does — replaces the registered instance. The
    * router is consulted before {@link webSocketAdapter} so that swap is
    * honoured; `instance` is checked first because a replaced router
@@ -1972,7 +1972,7 @@ export class BunHttpAdapter<
    * could connect and then never see `open`, `message` or `close`. The object
    * returned here is stable — Bun still reads it once — but every lifecycle
    * callback forwards to the adapter active at call time, which is what lets an
-   * adapter installed after `listen()` receive connections. bun-nest's adapter
+   * adapter installed after `listen()` receive connections. @bunnery/nest's adapter
    * does the same, so both HTTP adapters bind alike.
    *
    * The one-time configuration fields (`idleTimeout`, `maxPayloadLength`,

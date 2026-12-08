@@ -4,7 +4,7 @@
  *
  * Compares three ways to serve a directory of files on Bun:
  *
- *   - `use-static-assets`  bun-common's `BunHttpAdapter.useStaticAssets()`
+ *   - `use-static-assets`  @bunnery/common's `BunHttpAdapter.useStaticAssets()`
  *   - `bun-dir`            Bun 1.4.1's native `routes: { "/static/*": { dir } }`
  *   - `bun-file`           a minimal hand-rolled `Bun.file()` handler, as a
  *                          floor for what the route layer alone costs

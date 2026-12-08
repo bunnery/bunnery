@@ -855,7 +855,7 @@ describe("bun-cache's database", () => {
     expect(CACHE_DATABASE).toBe("bun_cache_test");
     expect(options.cacheDatabase).toBe("bun_cache_test");
     expect(parseArgs(["--cache-database=other"]).cacheDatabase).toBe("other");
-    // bun-jobs' own database is untouched by it.
+    // @bunnery/jobs' own database is untouched by it.
     expect(parseArgs(["--cache-database=other"]).database).toBe(
       "bun_jobs_test",
     );
@@ -872,7 +872,7 @@ describe("bun-cache's database", () => {
         plan.url(options).replace("/bun_jobs_test", "/bun_cache_test"),
       );
     }
-    // MySQL's needs the same allowPublicKeyRetrieval as bun-jobs'.
+    // MySQL's needs the same allowPublicKeyRetrieval as @bunnery/jobs'.
     expect(PLANS.mysql.cacheUrl!(options)).toEndWith(
       "/bun_cache_test?allowPublicKeyRetrieval=true",
     );

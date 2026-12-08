@@ -341,7 +341,7 @@ for (const backend of BACKENDS) {
         expect(
           (await h.call("GET", "/queues/thumbs/summon")).body.queues,
         ).toEqual(["previews", "renders", "thumbs"]);
-        // A newer bun-jobs' entry is never read as a unit.
+        // A newer @bunnery/jobs' entry is never read as a unit.
         await editEntry(jobs, (value) => ({ ...value, v: 2 }));
         expect(await h.call("GET", "/queues/thumbs/summon")).toMatchObject({
           status: 200,

@@ -265,7 +265,7 @@ export type StoreErrorMode = "local" | "open" | "closed";
 
 /**
  * A rate limit: at most `limit` requests per `window` for one
- * key, counted by bun-common's throttle foundation. Past it, the request is
+ * key, counted by @bunnery/common's throttle foundation. Past it, the request is
  * answered `429` with `Retry-After`; a refused request counts too, and
  * emits the `throttled` event counted rules can count.
  */
@@ -339,7 +339,7 @@ export interface LimitRule {
   readonly onStoreError?: StoreErrorMode;
   /**
    * Only requests of routes with this profile count (`securityProfile("login")`
-   * in `./http`, `@SecurityProfile("login")` in bun-nest): the sensitive
+   * in `./http`, `@SecurityProfile("login")` in @bunnery/nest): the sensitive
    * endpoints' limits. Every route when absent.
    */
   readonly profile?: string;
@@ -679,7 +679,7 @@ export interface MessagePolicy {
         readonly subSecond?: boolean;
       }
     | false;
-  /** The bucket's size as a multiple of `perConnection.limit`: a number of at least 1. Default `2` (bun-jobs' socket). */
+  /** The bucket's size as a multiple of `perConnection.limit`: a number of at least 1. Default `2` (@bunnery/jobs' socket). */
   readonly burst?: number;
   /** A second breach within this long closes the connection. Default `"10s"`. */
   readonly breach?: Duration;
@@ -805,7 +805,7 @@ export interface ShapeRoute {
 export interface ShapePolicy {
   /**
    * Whether the app's routes are case-sensitive. Default `false`, as
-   * bun-common's router: list `paths` and honeypots then match `/Admin` as
+   * @bunnery/common's router: list `paths` and honeypots then match `/Admin` as
    * `/admin`, so a case change cannot step around them.
    */
   readonly caseSensitive?: boolean;

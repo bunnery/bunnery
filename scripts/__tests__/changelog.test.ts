@@ -15,6 +15,7 @@ import {
   insertEntry,
   previousTag,
   renderEntry,
+  scopeHeading,
 } from "../changelog";
 
 const scratch = mkdtempSync(join(tmpdir(), "changelog-test-"));
@@ -84,6 +85,7 @@ function history(): string {
   commit(repo, "docs: the release flow");
   commit(repo, "Update README");
   commit(repo, "feat(bun-common): fetch() without a socket");
+  commit(repo, "feat(common): mounted sub-routers");
   return repo;
 }
 
@@ -99,7 +101,7 @@ describe("collectCommits and renderEntry", () => {
     expect(commits.map((c) => c.subject)).not.toContain(
       "Merge pull request #12 from owner/feature",
     );
-    expect(commits).toHaveLength(8);
+    expect(commits).toHaveLength(9);
     const byText = Object.fromEntries(commits.map((c) => [c.subject, c.pr]));
     expect(byText["feat(bun-client): typed WebSocket client"]).toBe(12);
     expect(byText["perf(bun-cache): one round trip per getMany (#15)"]).toBe(
@@ -175,26 +177,27 @@ describe("collectCommits and renderEntry", () => {
         "",
         "### Breaking changes",
         "",
-        "- **bun-client**",
+        "- **@bunnery/client**",
         `  - createClient takes a route map ${pr(12)}`,
-        "- **bun-jobs**",
+        "- **@bunnery/jobs**",
         "  - the driver contract — drivers implement claimBatch",
         "",
         "### Features",
         "",
-        "- **bun-client**",
+        "- **@bunnery/client**",
         `  - typed WebSocket client ${pr(12)}`,
-        "- **bun-common**",
+        "- **@bunnery/common**",
         "  - fetch() without a socket",
+        "  - mounted sub-routers",
         "",
         "### Fixes",
         "",
-        "- **bun-common**",
+        "- **@bunnery/common**",
         "  - HEAD answers with the GET handler",
         "",
         "### Performance",
         "",
-        "- **bun-cache**",
+        "- **@bunnery/cache**",
         `  - one round trip per getMany ${pr(15)}`,
         "",
         "### Docs",
@@ -219,6 +222,28 @@ describe("collectCommits and renderEntry", () => {
     git(repo2, "tag", "v1.9.0");
     git(repo2, "checkout", "-q", "main");
     expect(previousTag(repo2)).toBe("v2.0.0-rc.1");
+  });
+});
+
+describe("scopeHeading", () => {
+  it("lists a package's folder name and its old bun-<x> name under @bunnery/<x>", () => {
+    expect(scopeHeading("jobs")).toBe("@bunnery/jobs");
+    expect(scopeHeading("bun-jobs")).toBe("@bunnery/jobs");
+    expect(scopeHeading("bun-ui, security")).toBe(
+      "@bunnery/ui, @bunnery/security",
+    );
+  });
+
+  it("keeps any other scope as written", () => {
+    for (const scope of [
+      "",
+      "deps",
+      "scripts",
+      "site",
+      "bun-validate",
+      "jobs-ui",
+    ])
+      expect(scopeHeading(scope)).toBe(scope);
   });
 });
 

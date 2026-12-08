@@ -1,6 +1,6 @@
 # `@bunnery/common`
 
-> From 4.0.0 this package is `@bunnery/common`.
+> Formerly `@kingsleyweb/bun-common` (3.x and earlier).
 
 An Express-style HTTP layer for [`Bun.serve`](https://bun.com/docs/api/http).
 `BunRouter` runs the Express 5 middleware pipeline, and `BunHttpAdapter` puts
@@ -99,7 +99,7 @@ the package's source.
   - [Signed envelope](#signed-envelope-bunnerycommonenvelope)
 - [Examples](#examples)
   - [Example projects](#example-projects)
-  - [bun-common examples](#bun-common-examples)
+  - [@bunnery/common examples](#bunnerycommon-examples)
 - [Related packages](#related-packages)
 - [License](#license)
 
@@ -135,7 +135,7 @@ subpath is also reachable under `lib/` (`@bunnery/common/lib/sse` is
 | Import | What it holds | Browser-safe |
 |---|---|---|
 | `@bunnery/common` | Everything server-side: the router, the adapter, request and response, validation, CORS, static files, compression, throttling, uploads, WebSockets, logging and the utilities | no |
-| `@bunnery/common/contract` | The contract core (`defineTransport`, the guards, `describeContract`, `channelContract`), re-exported from [`@bunnery/contract`](https://github.com/kingsloob1/bun-node/tree/develop/packages/contract#readme); see [Contracts](#contracts) | yes |
+| `@bunnery/common/contract` | The contract core (`defineTransport`, the guards, `describeContract`, `channelContract`), re-exported from [`@bunnery/contract`](https://github.com/bunnery/bunnery/tree/develop/packages/contract#readme); see [Contracts](#contracts) | yes |
 | `@bunnery/common/sse` | Server-sent events: `sse()`, `sseVariants()`, the writer, `sseResponse()`, the parser and `createSseChannel()`; see [Server-sent events](#server-sent-events-ressse) | yes |
 | `@bunnery/common/envelope` | The signed envelope: `signEnvelope()`, `verifyEnvelope()`, the nonce cache and `envelopeCodec()`; see [Signed envelope](#signed-envelope-bunnerycommonenvelope) | yes |
 | `@bunnery/common/live` | Live cache-tag invalidation; see [Live invalidation](#live-invalidation-bunnerycommonlive) | no (`lib/live/contract` is) |
@@ -202,14 +202,14 @@ await app.close(); // lets in-flight requests finish (10 s at most), then force-
 ```
 
 Runnable version:
-[`examples/common/01-quick-start/index.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/01-quick-start/index.ts).
+[`examples/common/01-quick-start/index.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/01-quick-start/index.ts).
 
 ## Feature guide
 
 ### BunRouter
 
 `BunRouter` extends `@routejs/router` and gives it Express 5 semantics.
-`BunHttpAdapter` *is* a `BunRouter`, and bun-nest's adapter delegates to one,
+`BunHttpAdapter` *is* a `BunRouter`, and @bunnery/nest's adapter delegates to one,
 so everything here applies to both.
 
 Verb methods cover every `@routejs/router` verb (`get`, `post`, `put`,
@@ -261,10 +261,10 @@ Paths follow **Express 5's syntax**, path-to-regexp 8, the grammar it uses:
   `+`, `(…)?` groups (`/reports(/archived)?`) and a bare `*` (`/assets/*`,
   which sets `{ "0": "css/site.css" }`; Express 5 itself rejects a bare `*`),
   mixed with a named wildcard too (`/files/:bucket/:version?/*key`, where
-  `key` is a `string[]`). **bun-nest's adapter is stricter**: it validates
+  `key` is a `string[]`). **@bunnery/nest's adapter is stricter**: it validates
   Nest route paths as Express 5 does, so a routejs-only form such as
   `:year(\d{4})/:month?` fails `app.init()` with a `PathSyntaxError` (see
-  bun-nest's README).
+  @bunnery/nest's README).
 - **A malformed path throws at registration**, as Express does: a
   `PathSyntaxError` (a `TypeError`; its class name, `constructor.name`, is
   `"PathError"`, as in path-to-regexp) with path-to-regexp's message. That covers characters with
@@ -367,8 +367,8 @@ router.use(((error, _req, res, _next) => {
 > arrow arity, so without it every parameter is inferred as `any`.
 
 Examples:
-[`middleware-and-errors.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/02-routing/middleware-and-errors.ts),
-[`verbs-and-params.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/02-routing/verbs-and-params.ts).
+[`middleware-and-errors.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/middleware-and-errors.ts),
+[`verbs-and-params.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/verbs-and-params.ts).
 
 #### Route ordering and specificity
 
@@ -414,9 +414,9 @@ router.get("/users/me", (_req, res) => res.send("me")); // wins for /users/me
 | `views` | `BunViews` | a `BunViews` of its own, made on first read | The views `res.render` uses in every response the router builds: `fetch()`, a `BunWebSocket` dedicated server and, on the adapter, every request and error handler. One instance, so its cache and `locals` are shared. Read it as `router.views`. A mounted sub-router renders with the views of the router serving the request. See [Redirects, views and format](#redirects-views-and-format). |
 
 Examples:
-[`views.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/05-response/views.ts),
+[`views.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/05-response/views.ts),
 tour
-[`router-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/12-options/router-options.ts).
+[`router-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/12-options/router-options.ts).
 
 #### Sub-routers, groups and domains
 
@@ -446,7 +446,7 @@ app.domain(":tenant.example.com", (tenant) => {
 ```
 
 Example:
-[`sub-routers.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/02-routing/sub-routers.ts).
+[`sub-routers.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/sub-routers.ts).
 
 #### Named routes and the route cache
 
@@ -473,7 +473,7 @@ constant time. On a 1,000-route table a miss costs a few microseconds, so a
 advanced integration.
 
 Example:
-[`route-cache.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/02-routing/route-cache.ts).
+[`route-cache.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/route-cache.ts).
 
 #### Declaring routes as data: `defineRoutes()`
 
@@ -592,7 +592,7 @@ type Receive = Api["GET /users/:id"]["receive"]; // { 200: …; 404: … }
   `responseOutput` reaches the types: a router-wide one does not.
 
 Example:
-[`define-routes.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/02-routing/define-routes.ts).
+[`define-routes.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/define-routes.ts).
 
 ### Typed routes
 
@@ -676,8 +676,8 @@ Other exported typing helpers: `TypedRouteHandler`, `ResolvedHandler`,
 `MergeShape`, `ValidationShape`, `EmptyShape` and `UnmountedRouter`.
 
 Examples:
-[`typed-routes.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/02-routing/typed-routes.ts),
-[`typed-handlers.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/06-validation/typed-handlers.ts).
+[`typed-routes.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/typed-routes.ts),
+[`typed-handlers.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/06-validation/typed-handlers.ts).
 
 ### BunHttpAdapter
 
@@ -704,7 +704,7 @@ owns a `Bun.serve` server. Each request goes through one method,
 |---|---|---|---|
 | `requestTimeout` (1st argument) | `number` | `0` | Milliseconds a request may wait on a layer that has not finished — a callback that has not called `next()` or responded yet, or an async handler that has not settled — before it fails with `Request Timedout` (a `500`, through the final handling). An open stream is never timed out. `0` means no timeout. Also settable with `setTimeout(ms, cb)`. |
 | `request` | `Partial<BunRequestOptions>` | `{ parseBody: true, parseCookies: true }` | Parsing options for every request; see [Request options](#request-options). Merged over the default object (`mergeBunRequestOptions`), so `{ parseQuery: { nesting: false } }` alone keeps body and cookie parsing on; set a default explicitly to turn it off. Change it later with `setRequestOpts()`. |
-| `router` | `BunRouterOptions` | `{ caseSensitive: false, debug: false }` | [Router options](#router-options), merged over those defaults. Matching ignores case by default, as a bare `BunRouter`, bun-nest's adapter and Express do; `{ caseSensitive: true }` opts in. |
+| `router` | `BunRouterOptions` | `{ caseSensitive: false, debug: false }` | [Router options](#router-options), merged over those defaults. Matching ignores case by default, as a bare `BunRouter`, @bunnery/nest's adapter and Express do; `{ caseSensitive: true }` opts in. |
 | `routeCacheMax` | `number` | `50_000` | Forwarded to the router. `0` disables the cache. |
 | `responseValidation` | `"off" \| "warn" \| "error"` | unset (`"off"`) | Forwarded to the router, over `router.responseValidation`. See [Responses](#responses). |
 | `responseOutput` | `"as-sent" \| "parsed"` | unset (`"as-sent"`) | Forwarded to the router, over `router.responseOutput`. See [Responses](#responses). |
@@ -768,8 +768,8 @@ but runs outside the adapter in the same way, so the router is the better
 place for it.
 
 Example tours:
-[`adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/03-http-adapter/adapter-options.ts),
-[`http-adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/12-options/http-adapter-options.ts).
+[`adapter-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/03-http-adapter/adapter-options.ts),
+[`http-adapter-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/12-options/http-adapter-options.ts).
 
 #### Listening and closing
 
@@ -793,7 +793,7 @@ Example tours:
 
   The same sequence is exported as `drainAndStop(server, drainMs)`, with
   `validateCloseDrainTimeout(ms)` for the option, for a server you stop
-  yourself (bun-nest's adapter uses it too).
+  yourself (@bunnery/nest's adapter uses it too).
 
   A streamed response, server-sent events included, is in flight until it
   ends, so a stream that never ends is cut by the cap and holds `close()`
@@ -808,8 +808,8 @@ Example tours:
   Node-style server shim whose event methods delegate to `eventEmitter`.
 
 Examples:
-[`listen-and-close.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/03-http-adapter/listen-and-close.ts),
-[`shutdown.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/03-http-adapter/shutdown.ts) (the drain, `closeDrainTimeout`, `drainAndStop()`).
+[`listen-and-close.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/03-http-adapter/listen-and-close.ts),
+[`shutdown.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/03-http-adapter/shutdown.ts) (the drain, `closeDrainTimeout`, `drainAndStop()`).
 
 #### `bun --hot`
 
@@ -843,7 +843,7 @@ WebSockets stay open and reach the new handlers, and there is no
   the source) when the file is outside the working directory
   (oven-sh/bun#47787), so start `bun --hot` from the project root.
 
-bun-nest's adapter behaves the same, with `app.listen()` on a port or a
+@bunnery/nest's adapter behaves the same, with `app.listen()` on a port or a
 unix socket path.
 
 #### Not-found and error handlers
@@ -887,7 +887,7 @@ builds that response:
   `error`. The request rides on the error as `err.req` for error handlers, but
   non-enumerable, so a logger printing the error does not print the request.
   (On a plain object thrown in place of an `Error`, Bun's `console` still
-  prints it: [docs/bun-bugs](https://github.com/kingsloob1/bun-node/blob/develop/docs/bun-bugs/inspect-shows-non-enumerable-properties.md).)
+  prints it: [docs/bun-bugs](https://github.com/bunnery/bunnery/blob/develop/docs/bun-bugs/inspect-shows-non-enumerable-properties.md).)
 
 #### Before-read and before-write hooks
 
@@ -1039,7 +1039,7 @@ The adapter refuses it before routing, as Express's global `json()` parser
 does: its `setErrorHandler` handlers get the `400` `SyntaxError` (or the
 `415`/`400`), and without one it is finalhandler's `400`. A bare router routes
 it, with `req.body` unset and the refusal on `req.bodyDecodingError`, so a
-route decides what to say and when: bun-jobs' management API authorizes the
+route decides what to say and when: @bunnery/jobs' management API authorizes the
 caller first and only then answers `400 INVALID_JSON`. `router.fetch()` and a
 `BunWebSocket` dedicated server serving the router behave the same here.
 
@@ -1075,7 +1075,7 @@ unset by default, which refuses.
   opted-in router, and a route's `acceptUndecodableBody()` marker wins over
   both.
 - **413 is not covered.** A body over its cap is refused before routing
-  whatever the setting: that guard protects the server, and bun-jobs' API
+  whatever the setting: that guard protects the server, and @bunnery/jobs' API
   answers its own cap before `authorize` for the same reason.
 - **Only the early refusal.** A body read later, inside the pipeline
   (`deferBody`, a body parser middleware, `parseBody()`), is answered through
@@ -1085,9 +1085,9 @@ unset by default, which refuses.
   body that failed to decode, and it answers at once while nothing opted in.
 
 Examples:
-[`fetch-testing.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/02-routing/fetch-testing.ts),
-[`body-parsing.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/04-request/body-parsing.ts),
-[`undecodable-bodies.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/04-request/undecodable-bodies.ts).
+[`fetch-testing.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/fetch-testing.ts),
+[`body-parsing.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/04-request/body-parsing.ts),
+[`undecodable-bodies.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/04-request/undecodable-bodies.ts).
 
 #### Adapter helpers
 
@@ -1121,10 +1121,10 @@ routes it is mounted on: it reads the body itself, and a parser registered
 parsing was still off).
 
 Examples:
-[`handlers.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/03-http-adapter/handlers.ts),
-[`views.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/05-response/views.ts),
+[`handlers.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/03-http-adapter/handlers.ts),
+[`views.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/05-response/views.ts),
 tour
-[`http-adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/12-options/http-adapter-options.ts).
+[`http-adapter-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/12-options/http-adapter-options.ts).
 
 ### BunRequest
 
@@ -1150,8 +1150,8 @@ comma-joined. `BunRequest` also emits Node's request events (`data`, `end`,
 `error`, `aborted`, `close`).
 
 Examples:
-[`reading-a-request.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/04-request/reading-a-request.ts),
-[`request-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/12-options/request-options.ts).
+[`reading-a-request.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/04-request/reading-a-request.ts),
+[`request-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/12-options/request-options.ts).
 
 #### Request options
 
@@ -1170,7 +1170,7 @@ a boolean on either side replaces the other.
 | `cookieParseOptions` | `CookieParseOptions` | none | **Deprecated**: use `parseCookies: { decode }`. Still honoured where the object form leaves `decode` out. |
 | `cookieSecret` | `string \| string[]` | none | **Deprecated**: use `parseCookies: { secret }`. Still honoured where the object form leaves `secret` out. |
 | `deferBody` | `boolean` | `false` | Read the body on first need instead of while the request is built. See [Per-route parsing](#per-route-parsing-requestparsing). |
-| `retainBuffer` | `boolean` | `true` | Keep (`true`) or drop (`false`) the exact bytes of every body; `parseBody.contentTypes.<kind>.retainBuffer` overrides it per kind. See [Bodies read without their bytes](#body-decoding). bun-nest's `rawBody: true` turns it on. |
+| `retainBuffer` | `boolean` | `true` | Keep (`true`) or drop (`false`) the exact bytes of every body; `parseBody.contentTypes.<kind>.retainBuffer` overrides it per kind. See [Bodies read without their bytes](#body-decoding). @bunnery/nest's `rawBody: true` turns it on. |
 | `trustProxy` | `TrustProxyOption` | `false` | Which proxies to believe about the client. The adapter's top-level `trustProxy` sets it, and wins over it. See [Client address behind proxies](#client-address-behind-proxies-trustproxy). |
 | `clientIpHeader` | `string` | none | A single-value client address header, believed only when `trustProxy` trusts the whole chain. |
 | `maxForwardedHops` | `number` | none (read every entry) | The most `X-Forwarded-For` entries read, closest first. An adapter's or router's option sets it. |
@@ -1261,7 +1261,7 @@ app.post("/echo", (req, res) => res.json({ body: req.body }));
   [upload handlers](#multipart-uploads).
 
 Example:
-[`body-parsing.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/04-request/body-parsing.ts).
+[`body-parsing.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/04-request/body-parsing.ts).
 
 #### Per-route parsing (`requestParsing`)
 
@@ -1400,7 +1400,7 @@ app.use((req, _res, next) => {
 ```
 
 Example:
-[`cookies.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/04-request/cookies.ts).
+[`cookies.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/04-request/cookies.ts).
 
 #### Client address behind proxies (`trustProxy`)
 
@@ -1617,7 +1617,7 @@ await router.fetch("/ip", { headers: { "X-Forwarded-For": "203.0.113.9" } }); //
 ```
 
 Example:
-[`15-trust-proxy/client-ip.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/15-trust-proxy/client-ip.ts).
+[`15-trust-proxy/client-ip.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/15-trust-proxy/client-ip.ts).
 
 ### Body decoding
 
@@ -1688,7 +1688,7 @@ What such a read does not give back is the bytes:
 - a chunked JSON body that turns out empty is a 400, where the byte path gives
   `{}` (`Content-Length: 0` is unaffected: it is never read).
 
-Keep the bytes to verify a signature over the raw body; bun-nest turns
+Keep the bytes to verify a signature over the raw body; @bunnery/nest turns
 `retainBuffer` on when the app is created with `rawBody: true`.
 
 **Handing the body to a Fetch API handler (`req.webRequest()`).** A handler
@@ -1764,7 +1764,7 @@ How a failure is answered:
 directly.
 
 Example:
-[`body-parsing.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/04-request/body-parsing.ts).
+[`body-parsing.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/04-request/body-parsing.ts).
 
 ### BunResponse
 
@@ -1814,11 +1814,11 @@ above does not look for `If-None-Match: *`, and answers it with its own status
 where Express answers `304` (a `HEAD`, or a `GET` that sets any header, gets
 the `304`). Looking would make Bun build the request's headers on every plain
 `GET`, which would slow every one of them. The exported `fresh()`
-also accepts a header given as an array (bun-common's request headers can be
+also accepts a header given as an array (@bunnery/common's request headers can be
 `string[]`), where `fresh` 2.0.0 throws.
 
 Example:
-[`sending.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/05-response/sending.ts).
+[`sending.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/05-response/sending.ts).
 
 #### Headers and response cookies
 
@@ -1841,7 +1841,7 @@ Express 5 does: `Expires` is always the epoch and a `maxAge` given is dropped.
 | `sameSite` | `true` means `Strict` and `false` omits the attribute. Left unset, Bun emits `SameSite=Lax`. |
 
 Example:
-[`cookies-and-caching.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/05-response/cookies-and-caching.ts).
+[`cookies-and-caching.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/05-response/cookies-and-caching.ts).
 
 #### Files and byte ranges
 
@@ -1906,11 +1906,11 @@ Express 5.2 quoted every name.
   or answers 406 directly outside a pipeline.
 
 Examples:
-[`files-and-streams.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/05-response/files-and-streams.ts),
-[`views.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/05-response/views.ts),
-[`sending.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/05-response/sending.ts),
+[`files-and-streams.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/05-response/files-and-streams.ts),
+[`views.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/05-response/views.ts),
+[`sending.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/05-response/sending.ts),
 tour
-[`response-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/12-options/response-options.ts).
+[`response-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/12-options/response-options.ts).
 
 #### Streaming and server-sent events
 
@@ -1979,9 +1979,9 @@ Two things end a stream besides `end()`:
   request, so it is not affected.
 
 Example:
-[`files-and-streams.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/05-response/files-and-streams.ts),
+[`files-and-streams.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/05-response/files-and-streams.ts),
 tour
-[`response-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/12-options/response-options.ts).
+[`response-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/12-options/response-options.ts).
 
 #### Server-sent events: `res.sse()`
 
@@ -2098,7 +2098,7 @@ matches variant "admin", which does not apply to this request`, the leak
 `when` exists to catch. A `when` that throws, rejects or answers a
 non-boolean fails the check: its error is thrown under `"error"`, logged
 under `"warn"`. `variant` is never sent: a client reads the event's data as
-the union (the declaration is a Standard Schema of it, so bun-client's
+the union (the declaration is a Standard Schema of it, so @bunnery/client's
 checks take any variant), and a `validate()` response, or `@Sse()` under
 `@Validate`, checks the stream's events by the same rules with every
 variant selected. Documents list such an event as `anyOf` its variants with
@@ -2225,7 +2225,7 @@ whether `close()` was called, and `channel.contract` is the contract given.
   reconnecting.
 - **Lower level.** `attach(writer, opts)` subscribes a writer you opened
   (with `heartbeatMs: 0`); `listen(fn, opts)` subscribes a function that
-  gets each message, for code that formats events itself (bun-nest's
+  gets each message, for code that formats events itself (@bunnery/nest's
   `channelObservable()` for `@Sse()`). Each returns an `SseSubscription`:
   `writer` (absent for a `listen()` subscriber), `replay`, `replayed`, `ready`
   (the initial state or replay is queued; it never rejects) and
@@ -2249,7 +2249,7 @@ refused one goes to `onError` and is skipped). An event declared with
 `sseVariants()` is checked against the union of its variants: a broadcast
 has no request for a variant's `when` to ask about. The contract's `data`
 format decides the encoding (`"json"` stringifies strings too), for writer
-subscribers and for bun-nest's `channelObservable()` alike. A channel sends
+subscribers and for @bunnery/nest's `channelObservable()` alike. A channel sends
 at once, so its schemas must check synchronously: one that answers with a
 promise makes `send()` throw a `TypeError`. Events from other processes were
 checked by their sender and are not checked again.
@@ -2295,7 +2295,7 @@ local delivery has already happened.
 JSON-quotes it), and ids are the channel's, not per connection.
 
 Example:
-[`broadcast-channel.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/05-response/broadcast-channel.ts).
+[`broadcast-channel.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/05-response/broadcast-channel.ts).
 
 ### Validation
 
@@ -2366,7 +2366,7 @@ has its prototype-pollution keys deleted in place, recursively, by the
 (`constructor`, `toString`), so a plain `constructor` field kept by
 `"minimal"` still answers 500 there. Either way `{"name":"a","__proto__":{…}}`
 reaches yup as `{ name: "a" }` instead of crashing it. The contract guards'
-receivers (`GuardOptions`; a sender never strips) and bun-nest's pipes take
+receivers (`GuardOptions`; a sender never strips) and @bunnery/nest's pipes take
 the same option with the same default; a response is never touched.
 `validateStandard` strips only when its options name a rule, since it also
 checks values a server built itself (a response body whose `__proto__`-named
@@ -2388,7 +2388,7 @@ app.post("/users", validate({ body: User }, { unknownKeys: "reject" }), create);
 
 Only what the output really lost counts: a key the schema renamed, or a value
 it transformed into a non-object (a `Date`, a number), is not looked into.
-`params`, `headers` and cookies are never checked. bun-client's
+`params`, `headers` and cookies are never checked. @bunnery/client's
 `validate.unknownKeys` does the same for its BYO schemas.
 
 `messages: "generic"` and `redactPaths: true` are the contract guards'
@@ -2452,7 +2452,7 @@ inside the definition.
 A class-validator / class-transformer DTO class works **wherever a schema is
 accepted** — every request target, a `responses` status, `.describe()`'s
 `request.*` and response `schema` — once the libraries are injected, since
-bun-common neither depends on nor peers with them:
+@bunnery/common neither depends on nor peers with them:
 
 ```ts
 import "reflect-metadata"; // first: class-transformer reads metadata through it
@@ -2524,8 +2524,8 @@ who wants the Standard Schema explicitly (its `~standard.vendor` is
 `toStandardSchema(fn, { jsonSchema })`, which remains the way to wrap a
 plain validate function.
 
-In **bun-nest** none of this exists, deliberately: a DTO keeps its native
-`@nestjs/swagger` path, which produces a named component. Note the direction, opposite to bun-nest's `SchemaDto`:
+In **@bunnery/nest** none of this exists, deliberately: a DTO keeps its native
+`@nestjs/swagger` path, which produces a named component. Note the direction, opposite to @bunnery/nest's `SchemaDto`:
 `SchemaDto(schema)` turns a Standard Schema *into* a class for Nest's pipes;
 `useClassDtos` turns a class-validator class *into* a Standard Schema.
 
@@ -2730,7 +2730,7 @@ the producer or Bun hands them over, so a good event written in the same
 nothing is wrapped and no chunk is checked.
 
 Example:
-[`streaming-responses.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/06-validation/streaming-responses.ts).
+[`streaming-responses.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/06-validation/streaming-responses.ts).
 
 The handler's `res` is held to each schema's wire input, field by field (a
 `z.date()` field takes a `Date`, a `z.coerce.number()` one a `number`):
@@ -2750,13 +2750,13 @@ Under a whole-body schema the typed `send()` refuses a stream, so the
 whole-body-against-a-stream warning is reached only through an untyped `res`.
 
 Examples:
-[`response-checks.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/06-validation/response-checks.ts),
-[`typed-responses.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/06-validation/typed-responses.ts),
-[`validate-requests.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/06-validation/validate-requests.ts),
-[`schema-libraries.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/06-validation/schema-libraries.ts),
-[`cookies-and-headers.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/06-validation/cookies-and-headers.ts),
+[`response-checks.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/06-validation/response-checks.ts),
+[`typed-responses.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/06-validation/typed-responses.ts),
+[`validate-requests.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/06-validation/validate-requests.ts),
+[`schema-libraries.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/06-validation/schema-libraries.ts),
+[`cookies-and-headers.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/06-validation/cookies-and-headers.ts),
 tour
-[`validate-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/12-options/validate-options.ts).
+[`validate-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/12-options/validate-options.ts).
 
 ##### Response variants: `variants()` and `res.variant()`
 
@@ -2931,17 +2931,17 @@ variant that has one. While matching, only each vendor's pass or fail is
 asked; issues are built on the refusal path alone.
 
 Example:
-[`response-variants.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/06-validation/response-variants.ts).
+[`response-variants.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/06-validation/response-variants.ts).
 
 ### Contracts
 
 `validate()` is built on a transport-agnostic **contract core**, also
 published on its own as `@bunnery/common/contract`. The core is the
-package [`@bunnery/contract`](https://github.com/kingsloob1/bun-node/tree/develop/packages/contract#readme), which
-bun-common depends on and re-exports at that entry unchanged; it has no
+package [`@bunnery/contract`](https://github.com/bunnery/bunnery/tree/develop/packages/contract#readme), which
+@bunnery/common depends on and re-exports at that entry unchanged; it has no
 dependency and imports no Bun or Node API, so a contract module can be
 shared by a server and a browser client, and a client can install the core
-without bun-common. Through bun-common, a guard's `logger` option takes any
+without @bunnery/common. Through @bunnery/common, a guard's `logger` option takes any
 [`LoggerLike`](#structured-logging). A transport declares the **parts** its messages carry
 on each **side** (and, when a side carries several kinds of message, the name
 of its **key**). A **contract** maps parts to Standard Schemas, and **guards**
@@ -3037,9 +3037,9 @@ export const send = createSender(sendMail, "outbound"); // checks, and hands bac
   Schema too.
 
 Examples:
-[`contract-sharing.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/06-validation/contract-sharing.ts),
-[`message-scrub.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/06-validation/message-scrub.ts),
-[`synchronous-validation.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/06-validation/synchronous-validation.ts).
+[`contract-sharing.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/06-validation/contract-sharing.ts),
+[`message-scrub.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/06-validation/message-scrub.ts),
+[`synchronous-validation.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/06-validation/synchronous-validation.ts).
 
 #### Checking responses outside the router: `createResponseChecker`
 
@@ -3047,7 +3047,7 @@ The engine of `validate()`'s response gate (statuses, headers, cookies,
 media types with wildcards, `variants()` with `when`/discriminant/`refine`
 and the adjust, `chunks()`/`sse()` streams, the value scrub) is also a
 checker on its own, for a transport that can map its response onto a plain
-view — a Nest interceptor, the before-write hook of bun-nest's adapter:
+view — a Nest interceptor, the before-write hook of @bunnery/nest's adapter:
 
 ```ts
 import { createResponseChecker } from "@bunnery/common";
@@ -3149,7 +3149,7 @@ is the same calls the other way round: a sender on the `inbound` side before
 it sends, and a receiver on the `outbound` side for the replies.
 
 Example:
-[`custom-transport.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/06-validation/custom-transport.ts).
+[`custom-transport.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/06-validation/custom-transport.ts).
 
 #### The route model: `listRoutes()`
 
@@ -3388,10 +3388,10 @@ examples, reply }`. Its options are `generateOpenApi`'s `title`, `version`,
 `{ document, warnings }` too.
 
 Examples:
-[`annotating-routes.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/13-api-docs/annotating-routes.ts),
-[`from-validators.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/13-api-docs/from-validators.ts),
-[`asyncapi-channels.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/13-api-docs/asyncapi-channels.ts),
-[`class-dtos.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/13-api-docs/class-dtos.ts).
+[`annotating-routes.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/13-api-docs/annotating-routes.ts),
+[`from-validators.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/13-api-docs/from-validators.ts),
+[`asyncapi-channels.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/13-api-docs/asyncapi-channels.ts),
+[`class-dtos.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/13-api-docs/class-dtos.ts).
 
 #### The documents as a typed client's model: `x-bun-*` and `typesHash()`
 
@@ -3425,7 +3425,7 @@ app
   It is the generator's own: a `.describe({ extensions })` value for it is
   replaced (with a warning when it differs).
 - **`errors` and `cache` are documentation**: they reach the documents, never
-  the handler's types or bun-cache's runtime. A cache template names the
+  the handler's types or @bunnery/cache's runtime. A cache template names the
   route's own params in braces; a name the path lacks is emitted as written,
   with a warning. Both win over a hand-written `extensions["x-bun-errors"]` or
   `["x-bun-cache"]` (with a warning when the two differ); a hand-written one
@@ -3520,7 +3520,7 @@ generateOpenApi(app, {
   first-use order.
 
 **Tagging a whole router: `defaultTags`.** A router with no `.describe()` of
-its own (another package's, such as bun-jobs' management API) is tagged from
+its own (another package's, such as @bunnery/jobs' management API) is tagged from
 the listing instead: `defaultTags: (route) => route.path.startsWith("/jobs-api/") ? ["Jobs API"] : undefined`.
 It is asked only for an operation whose own `.describe()` declares no `tags`
 (a route's own tags always win; an own `tags: []` is an explicit opt-out), and
@@ -3563,7 +3563,7 @@ app.use(
   per request, so a mounted router can serve the live document of the router
   it is mounted on.
 - **Any OpenAPI `3.1.x` document** (`OpenApi31Document`), not only the
-  `3.1.2` `generateOpenApi` writes: bun-jobs' `api.openapi()` (`3.1.0`), say,
+  `3.1.2` `generateOpenApi` writes: @bunnery/jobs' `api.openapi()` (`3.1.0`), say,
   goes in with no cast, so one docs area can serve an app's documents and the
   jobs API's.
 - **`viewer.openapi` / `viewer.asyncapi`** are a viewer's name as a string
@@ -3572,7 +3572,7 @@ app.use(
   config for Scalar, Swagger UI and Redoc, assigned as element properties for
   RapiDoc, spread into `config` for the AsyncAPI component). An unknown name
   is a `ConfigError` at construction, as is a page without its document.
-- **The viewers and their pins** (bun-common's `DOCS_CDN`; each asset an
+- **The viewers and their pins** (@bunnery/common's `DOCS_CDN`; each asset an
   exact version with a sha384 hash on jsDelivr, the page under a
   `default-src 'none'` CSP with a per-request nonce):
 
@@ -3587,20 +3587,20 @@ app.use(
   Scalar can also render the AsyncAPI document (`viewer.asyncapi: "scalar"`),
   but its AsyncAPI support is upstream work-in-progress — opt in knowingly.
 - **`"self-hosted"`** (for either document) serves
-  [`@bunnery/ui`](https://github.com/kingsloob1/bun-node/tree/develop/packages/ui#readme)'s
+  [`@bunnery/ui`](https://github.com/bunnery/bunnery/tree/develop/packages/ui#readme)'s
   own docs viewer from this origin instead of a CDN: hash-named immutable
-  assets, SRI over the local bytes, and a self-only CSP. bun-ui is an
+  assets, SRI over the local bytes, and a self-only CSP. @bunnery/ui is an
   optional peer: naming the viewer without it installed is a `ConfigError` at
   construction, naming the package. Its options are `theme` (`"system"`,
   `"light"` or `"dark"`, or `{ mode?, light?, dark? }` with your own colours
-  by token, which needs bun-ui 3.2.0 or later; see bun-ui's
-  [Colour themes](https://github.com/kingsloob1/bun-node/tree/develop/packages/ui#colour-themes)),
+  by token, which needs @bunnery/ui 3.2.0 or later; see @bunnery/ui's
+  [Colour themes](https://github.com/bunnery/bunnery/tree/develop/packages/ui#colour-themes)),
   `layout` (`{ align?, scope?, maxWidth?, density? }`: where the content sits
   on a wide screen, centred by default, and how tightly tables are set,
-  `"compact"` by default or `"comfortable"`; needs bun-ui 3.3.0 or later,
-  and `density` bun-ui 3.4.0 or later, which an older one refuses as
-  an unknown key; see bun-ui's
-  [Layout](https://github.com/kingsloob1/bun-node/tree/develop/packages/ui#layout)),
+  `"compact"` by default or `"comfortable"`; needs @bunnery/ui 3.3.0 or later,
+  and `density` @bunnery/ui 3.4.0 or later, which an older one refuses as
+  an unknown key; see @bunnery/ui's
+  [Layout](https://github.com/bunnery/bunnery/tree/develop/packages/ui#layout)),
   `extensions` (the extension prefixes it reads) and
   `csrfHeader` (the header its try-it panel adds on mutations, or `false`).
   The OpenAPI page is the mount root, the AsyncAPI page `/asyncapi`.
@@ -3646,7 +3646,7 @@ The documents are exactly `generateOpenApi(app, …)`'s and
 `generateAsyncApi(app, …)`'s, and the hash is `typesHash()`'s. `openapi` and
 `asyncapi` take the generators' options (`title` defaults to `"API"`,
 `version` to `"dev"`) or a function returning the document, which is how
-another source plugs in (bun-nest:
+another source plugs in (@bunnery/nest:
 `() => gatewayAsyncApi(app)`). The endpoint's own routes and channel are
 hidden from both documents.
 
@@ -3737,7 +3737,7 @@ own `authorize`; the dev endpoint never replaces them.
   warning.
 - **The server.** On a `BunHttpAdapter` the token file follows its
   `listening` and `close` events. For a bare router behind your own
-  `Bun.serve()`, or another adapter (bun-nest's), call
+  `Bun.serve()`, or another adapter (@bunnery/nest's), call
   `dev.listening(server)` once it listens and `dev.close()` when it stops;
   `dev.token` is the token, `dev.tokenFile` the file written. `close()` also
   closes the watchers' sockets (`1001`). A wildcard listener (`0.0.0.0`,
@@ -3777,9 +3777,9 @@ reported by the delegate, or by an `origin` function, goes to `next(err)`.
 `Vary: Origin` is always added.
 
 Examples:
-[`cors.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/07-cors-and-static/cors.ts),
+[`cors.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/07-cors-and-static/cors.ts),
 tour
-[`cors-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/12-options/cors-options.ts).
+[`cors-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/12-options/cors-options.ts).
 
 ### Static files
 
@@ -3835,10 +3835,10 @@ app.useStaticAssets(`${import.meta.dir}/public`, {
 ```
 
 Examples:
-[`serve-static.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/07-cors-and-static/serve-static.ts),
-[`handlers.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/03-http-adapter/handlers.ts),
+[`serve-static.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/07-cors-and-static/serve-static.ts),
+[`handlers.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/03-http-adapter/handlers.ts),
 tour
-[`static-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/12-options/static-options.ts).
+[`static-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/12-options/static-options.ts).
 
 ### Response compression
 
@@ -3922,9 +3922,9 @@ runs, so a transform only ever sees a response the gate let through, with
 `responseOutput: "parsed"` its parsed body.
 
 Examples:
-[`compression.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/07-cors-and-static/compression.ts),
+[`compression.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/07-cors-and-static/compression.ts),
 tour
-[`compression-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/12-options/compression-options.ts).
+[`compression-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/12-options/compression-options.ts).
 
 ### Cache-Control
 
@@ -4108,7 +4108,7 @@ limit off for the route, and `skipThrottle("burst")` only that one
 |---|---|---|---|
 | `"sliding-window"` (default) | two fixed windows, the previous weighted by its overlap (Cloudflare's sliding-window counter) | `increment` with a lifetime, and `get` | Smooth at window edges; approximate, as it assumes the previous window was spread evenly. |
 | `"fixed-window"` | one counter per aligned window | `increment` | Exact and cheapest, but a client can send twice the limit across a boundary. |
-| `"gcra"` | a token bucket of `limit` refilling over `window` | an atomic `consumeGcra` | Exact and smooth; the memory store has it, and so has bun-cache's `cacheThrottleStore` on Redis, Postgres, MySQL, MariaDB and SQLite; other stores are refused at construction. A refused request takes nothing. |
+| `"gcra"` | a token bucket of `limit` refilling over `window` | an atomic `consumeGcra` | Exact and smooth; the memory store has it, and so has @bunnery/cache's `cacheThrottleStore` on Redis, Postgres, MySQL, MariaDB and SQLite; other stores are refused at construction. A refused request takes nothing. |
 
 Under the window algorithms a refused request counts too (counted, then
 checked, in one step, as express-rate-limit and `@nestjs/throttler` do), so
@@ -4144,7 +4144,7 @@ window step itself, in one call: it adds the cost to the current window's
 counter and answers `{ current, previous, elapsed }`, and the two window
 algorithms use it instead of `increment` and `get`; `reset()` then calls its
 `deleteWindow(base, { window, now })`. Such a store may place the request by
-its own clock rather than `now`, as bun-cache's `cacheThrottleStore` does on
+its own clock rather than `now`, as @bunnery/cache's `cacheThrottleStore` does on
 Redis, Postgres, MySQL, MariaDB and SQLite (the server's `TIME` or `now()`),
 and `consumeGcra` may likewise ignore `now`. **Clocks:** processes sharing a
 store that counts by their clocks (`increment` and `get`, or a store that
@@ -4208,12 +4208,12 @@ Generated documents mark every throttled operation: a `429` and
 `x-bun-throttle` (see [the `x-bun-*` extensions](#the-documents-as-a-typed-clients-model-x-bun--and-typeshash)).
 
 Examples:
-[`adapter-wide.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/16-throttle/adapter-wide.ts),
-[`per-route.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/16-throttle/per-route.ts),
-[`stores-and-failures.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/16-throttle/stores-and-failures.ts),
-[`runtime-update.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/16-throttle/runtime-update.ts),
-[`openapi.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/16-throttle/openapi.ts),
-[`refunds.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/16-throttle/refunds.ts).
+[`adapter-wide.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/16-throttle/adapter-wide.ts),
+[`per-route.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/16-throttle/per-route.ts),
+[`stores-and-failures.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/16-throttle/stores-and-failures.ts),
+[`runtime-update.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/16-throttle/runtime-update.ts),
+[`openapi.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/16-throttle/openapi.ts),
+[`refunds.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/16-throttle/refunds.ts).
 
 ### Multipart uploads
 
@@ -4235,7 +4235,7 @@ repeated names become arrays.
 
 | Upload option | Default | Meaning |
 |---|---|---|
-| `storageType` | `"memory"` | `"memory"` (`MemoryStorage`), `"disk"` (`DiskStorage`), or `"custom"` with a `storage` implementing `Storage` (`handleFile`, `removeFile`). Left out, storage is chosen as multer chooses it: `dest` writes to disk there, exactly as `storageType: "disk"` with that `dest` (the other disk options apply too), and otherwise the upload is kept in memory, so multer-style options (`{ limits }`, `{ dest }`) work as they are. A `storage` without a `storageType` (a multer storage engine, which bun-common cannot run) throws a `TypeError`. |
+| `storageType` | `"memory"` | `"memory"` (`MemoryStorage`), `"disk"` (`DiskStorage`), or `"custom"` with a `storage` implementing `Storage` (`handleFile`, `removeFile`). Left out, storage is chosen as multer chooses it: `dest` writes to disk there, exactly as `storageType: "disk"` with that `dest` (the other disk options apply too), and otherwise the upload is kept in memory, so multer-style options (`{ limits }`, `{ dest }`) work as they are. A `storage` without a `storageType` (a multer storage engine, which @bunnery/common cannot run) throws a `TypeError`. |
 | `dest` (disk) | OS temp directory | A directory, or a `(file, req) => string` function. Created when missing. |
 | `filename` (disk) | 32 random hex characters plus the original extension | A string or function. A fixed string overwrites on every upload. |
 | `removeAfter` | disk `false`, memory `true` | Whether `removeFile(file)` / `removeAll()` removes files without `force`. |
@@ -4287,7 +4287,7 @@ Its resolved config is built once per options object and shared by every
 request, so it costs no more per request than `parseBody: true`.
 
 **The parser.** The body is always in memory by the time it is parsed, so
-bun-common parses it in place rather than streaming it through busboy, which
+@bunnery/common parses it in place rather than streaming it through busboy, which
 is several times faster. It answers exactly what busboy answers, reusing
 busboy's own parameter and charset decoding. A body with anything unusual (a
 limit reached, a malformed or truncated part, junk after a boundary) is handed
@@ -4354,7 +4354,7 @@ file too many (a second file on `single()`'s, more than `maxCount` on
 
 **Field-name limits.** A bracketed field name builds structure, so one small
 field could build a huge array (`arr[4294967294]`) or a deep object.
-multer 2.4 added two limits against that, and bun-common applies them with
+multer 2.4 added two limits against that, and @bunnery/common applies them with
 platform-express 12.2's defaults, `DEFAULT_FIELD_NAME_LIMITS`
 (`fieldNestingDepth: 32`, `fieldArrayIndexLimit: 1000`), wherever they are
 unset — to the parse made while the request is built and to every upload
@@ -4365,13 +4365,13 @@ multer's `TypeError` when the options are built (`transformUploadOptions`)
 or parsed.
 
 The checks are multer's: one nesting level per `[`, and an array index
-counted only in a name `append-field` reads as a path. **bun-common checks
+counted only in a name `append-field` reads as a path. **@bunnery/common checks
 more than multer in three places, all under its default inflator**, because
 that inflator (the query-string parser) builds more from a name than
 multer's `append-field` does, and a limit that skipped what it builds would
 not protect anything:
 
-| Where | multer | bun-common, default inflator | Why |
+| Where | multer | @bunnery/common, default inflator | Why |
 |---|---|---|---|
 | A `.` in a field name | not a level (`a.b` stays a key) | one level, like `[` | the inflator nests on `.`: `a.b` is `{ a: { b } }`, and 5000 dots nest 5000 levels |
 | An index outside a path (`a[5]suffix`, `a[[5]]`) | not checked (`append-field` keeps it a literal key) | checked | the inflator builds an array there: `x[4294967294]suffix` is a 4294967295-long array |
@@ -4385,11 +4385,11 @@ inflator nests it.
 `removeStorageFiles` and `filterUpload` are exported too.
 
 Examples:
-[`single-and-multiple.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/08-multipart/single-and-multiple.ts),
-[`storage.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/08-multipart/storage.ts),
-[`limits-and-filters.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/08-multipart/limits-and-filters.ts),
+[`single-and-multiple.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/08-multipart/single-and-multiple.ts),
+[`storage.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/08-multipart/storage.ts),
+[`limits-and-filters.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/08-multipart/limits-and-filters.ts),
 tour
-[`multipart-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/12-options/multipart-options.ts).
+[`multipart-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/12-options/multipart-options.ts).
 
 ### WebSockets
 
@@ -4529,7 +4529,7 @@ another `BunWebSocket` to the same router — `setBunWebSocket()`, or simply
 constructing one with `router:`, which calls it — takes over `open`, `message`,
 `close` and the rest even on a server that is already listening, and the
 instance it replaced stops receiving them: last one wins. That is what lets
-bun-nest's `useWebSocketAdapter()` install an adapter after the server has
+@bunnery/nest's `useWebSocketAdapter()` install an adapter after the server has
 started. The `wsOptions` settings are *not* late-bound — Bun reads
 `idleTimeout`, `maxPayloadLength` and `perMessageDeflate` once, when the server
 binds — so a swap changes dispatch, not the socket settings.
@@ -4615,7 +4615,7 @@ app.use("/live", (req, res, next) => {
   never carry over, and an empty set counts as none. `res.upgradeToWsHeaders`
   shows what will be sent.
 - Every server that performs an upgrade passes them on: `BunHttpAdapter`,
-  a dedicated `BunWebSocket` server (`newInstance: true`), and bun-nest's
+  a dedicated `BunWebSocket` server (`newInstance: true`), and @bunnery/nest's
   adapter.
 
 A **function** as the third argument of `ws()` or `setRouteHandler()` is the
@@ -4628,11 +4628,11 @@ is still inferred from its return value; move to
 `{ onUpgrade: (req) => ({ custom: … }) }`.
 
 Examples:
-[`echo-and-events.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/09-websocket/echo-and-events.ts),
-[`rooms-and-broadcast.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/09-websocket/rooms-and-broadcast.ts),
-[`options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/09-websocket/options.ts),
+[`echo-and-events.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/09-websocket/echo-and-events.ts),
+[`rooms-and-broadcast.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/09-websocket/rooms-and-broadcast.ts),
+[`options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/09-websocket/options.ts),
 tour
-[`websocket-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/12-options/websocket-options.ts).
+[`websocket-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/12-options/websocket-options.ts).
 
 #### Validated channels: `defineChannel`
 
@@ -4749,12 +4749,12 @@ the channel, its types and its documents are the inline form's).
   part, `data`), and neither do the contract guards for HTTP.
 
 Example:
-[`validated-channel.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/09-websocket/validated-channel.ts).
+[`validated-channel.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/09-websocket/validated-channel.ts).
 
 #### Live invalidation: `@bunnery/common/live`
 
 Tells a client's query cache when the data under a cache tag changed, so it
-refetches what is filed under it (bun-client's `live()` in `./query` is the
+refetches what is filed under it (@bunnery/client's `live()` in `./query` is the
 client). It is one `defineChannel`, `liveContract`, at `/__live`, with an SSE
 fallback at `/__live/sse`:
 
@@ -4773,7 +4773,7 @@ publishTags(["user:42"]); // or by hand, from anywhere in the process
 - **Sources**: `publishTags(tags)`; a route's `.describe({ cache: {
   invalidates } })`, each `{param}` filled from the request's params (a
   template naming a param the request lacks is skipped), once its response
-  is a 2xx; and, with `source`, a bun-cache cache's `invalidateTags()` (its
+  is a 2xx; and, with `source`, a @bunnery/cache cache's `invalidateTags()` (its
   `invalidate` event, either mode; any object with `on("invalidate",
   listener)` will do).
 - **Mount it first**: the route source is a middleware on the returned
@@ -4805,7 +4805,7 @@ publishTags(["user:42"]); // or by hand, from anywhere in the process
       !tag.startsWith("tenant:") || tag === `tenant:${userOf(req).tenantId}`,
   });
   ```
-- **Frames** (bun-common's envelope): the client sends `subscribe { tags }`,
+- **Frames** (@bunnery/common's envelope): the client sends `subscribe { tags }`,
   `unsubscribe { tags }` and `resume { epoch, seq }`; the server answers
   `subscribe` and `resume` with `hello { epoch, seq, denied? }` (`denied`:
   the `subscribe`'s refused tags, with `authorizeTag`) and sends
@@ -4814,7 +4814,7 @@ publishTags(["user:42"]); // or by hand, from anywhere in the process
 - **Topics**: each tag is a Bun pub/sub topic, refcounted: an invalidation is
   published only on the topics somebody holds, one frame per tag, so a
   socket holding two tags of one invalidation gets two frames with the same
-  `seq` (bun-client invalidates a query once per `seq`).
+  `seq` (@bunnery/client invalidates a query once per `seq`).
 - **Resume**: invalidations are numbered per process (`seq`) within an
   `epoch` (random per process), and the last 1024 are kept. A client that
   reconnects subscribes again, then sends `resume` with its cursor, and is
@@ -4862,14 +4862,14 @@ publishTags(["user:42"]); // or by hand, from anywhere in the process
   `@bunnery/common/lib/live/contract`.
 
 Example:
-[`14-typed-client/live-invalidation.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/14-typed-client/live-invalidation.ts).
+[`14-typed-client/live-invalidation.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/14-typed-client/live-invalidation.ts).
 
 #### WebRTC signalling: `signallingContract` and `signallingRelay`
 
 `@bunnery/common/webrtc` is a ready-made, typed signalling channel
 for WebRTC peers. The server needs no WebRTC: it relays the peers' offers,
 answers and ICE candidates, each to the peer it names, in the sender's room.
-The peers connect with bun-client's `connectPeer`
+The peers connect with @bunnery/client's `connectPeer`
 (`@bunnery/client/webrtc`).
 
 ```ts
@@ -4893,7 +4893,7 @@ app.ws(...signallingRelay(signalling, { authorize, maxPeersPerRoom: 8 }));
 - **The messages are the browser's shapes**: `description` is an
   `RTCSessionDescriptionInit` (`type`, `sdp`), `candidate` an
   `RTCIceCandidateInit` (`candidate`, `sdpMid`, `sdpMLineIndex`,
-  `usernameFragment`). The schemas are bun-common's own (no vendor), carry
+  `usernameFragment`). The schemas are @bunnery/common's own (no vendor), carry
   their JSON Schema for the AsyncAPI document, keep only the declared fields
   and bound every string (a name 1–128 characters, an SDP 64 KiB, a candidate
   line 4 KiB). `signallingContract` takes a channel's other options
@@ -4914,7 +4914,7 @@ app.ws(...signallingRelay(signalling, { authorize, maxPeersPerRoom: 8 }));
   contract's `request` checks (a `401` refuses the socket).
 - `signallingRelay()` returns the `ws()` route's arguments, `[path,
   middleware, handler, options]`, so it spreads into `ws()` on a
-  `BunHttpAdapter`, bun-nest's adapter or a `BunRouter`. Its rooms live in
+  `BunHttpAdapter`, @bunnery/nest's adapter or a `BunRouter`. Its rooms live in
   the process: two relays behind a load balancer do not share peers.
 - `./webrtc` holds the relay, which is server code; a browser imports the
   contract from `@bunnery/common/lib/webrtc/signalling`, which holds
@@ -5002,11 +5002,11 @@ await app.listen(0);
 ```
 
 Examples:
-[`structured-logger.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/10-logging/structured-logger.ts),
-[`sinks.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/10-logging/sinks.ts),
-[`adapters.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/10-logging/adapters.ts),
+[`structured-logger.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/10-logging/structured-logger.ts),
+[`sinks.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/10-logging/sinks.ts),
+[`adapters.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/10-logging/adapters.ts),
 tour
-[`logging-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/12-options/logging-options.ts).
+[`logging-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/12-options/logging-options.ts).
 
 ### Native utilities
 
@@ -5031,15 +5031,15 @@ and are all exported from the package root.
 cannot receive the same one.
 
 Examples:
-[`objects-and-collections.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/11-utilities/objects-and-collections.ts),
-[`http-helpers.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/11-utilities/http-helpers.ts),
-[`async-control.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/11-utilities/async-control.ts),
-[`errors-xml-files.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/11-utilities/errors-xml-files.ts),
+[`objects-and-collections.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/11-utilities/objects-and-collections.ts),
+[`http-helpers.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/11-utilities/http-helpers.ts),
+[`async-control.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/11-utilities/async-control.ts),
+[`errors-xml-files.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/11-utilities/errors-xml-files.ts),
 tour
-[`native-utilities.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/12-options/native-utilities.ts).
+[`native-utilities.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/12-options/native-utilities.ts).
 
 The full export list is in
-[`lib/index.ts`](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/lib/index.ts).
+[`lib/index.ts`](https://github.com/bunnery/bunnery/blob/develop/packages/common/lib/index.ts).
 
 ### Signed envelope (`@bunnery/common/envelope`)
 
@@ -5047,9 +5047,9 @@ An HMAC-SHA256 signature over a message's exact bytes, its direction
 (request or response) and a timestamp, carried in one header
 (`t=<seconds>,v1=<hex>`) and checked in constant time within a replay window
 (300 s either way, `REMOTE_SIGNATURE_WINDOW_MS`, which a verifier may narrow
-with `windowMs`). It moved here from bun-jobs' remote protocol, which
+with `windowMs`). It moved here from @bunnery/jobs' remote protocol, which
 re-exports it unchanged from `@bunnery/jobs/remote` with the same
-wire format; bun-security's signed requests use the same copy. Browser-safe,
+wire format; @bunnery/security's signed requests use the same copy. Browser-safe,
 on WebCrypto, and also exported from the package root.
 
 ```ts
@@ -5080,7 +5080,7 @@ if (!result.ok) return new Response(result.detail, { status: result.status });
   default (`subtleHmacSha256`); both give the same bytes.
 - **`envelopeCodec({ configError, headers })`** returns the same functions
   throwing your own error class and naming your own headers in a refusal's
-  `detail` (bun-jobs binds its `ConfigError` and `bun-jobs-signature` this
+  `detail` (@bunnery/jobs binds its `ConfigError` and `bun-jobs-signature` this
   way). The wire format does not change.
 - **`RemoteNonceStore`** is the interface a shared nonce store implements
   (`remember(nonce, expiresAt, now)`: `true` the first time); the cache is
@@ -5092,130 +5092,130 @@ if (!result.ok) return new Response(result.detail, { status: result.status });
 
 | Project | What it covers |
 |---|---|
-| [`examples/common`](https://github.com/kingsloob1/bun-node/tree/develop/examples/common) | Examples of this package: routing, the HTTP adapter, requests and responses, views, validation, CORS, static files, compression, multipart uploads, WebSockets, logging and utilities, plus option tours that assert every option of one part of the API |
-| [`examples/nest`](https://github.com/kingsloob1/bun-node/tree/develop/examples/nest) | NestJS on Bun: the HTTP adapter, file upload interceptors and the WebSocket adapter, plus option tours |
-| [`examples/jobs`](https://github.com/kingsloob1/bun-node/tree/develop/examples/jobs) | Background work: queues, workers, the job registry, scheduling, flow control, failures, the runner, every driver and integrations, plus option tours |
+| [`examples/common`](https://github.com/bunnery/bunnery/tree/develop/examples/common) | Examples of this package: routing, the HTTP adapter, requests and responses, views, validation, CORS, static files, compression, multipart uploads, WebSockets, logging and utilities, plus option tours that assert every option of one part of the API |
+| [`examples/nest`](https://github.com/bunnery/bunnery/tree/develop/examples/nest) | NestJS on Bun: the HTTP adapter, file upload interceptors and the WebSocket adapter, plus option tours |
+| [`examples/jobs`](https://github.com/bunnery/bunnery/tree/develop/examples/jobs) | Background work: queues, workers, the job registry, scheduling, flow control, failures, the runner, every driver and integrations, plus option tours |
 
-### bun-common examples
+### @bunnery/common examples
 
 Each file is a standalone script whose opening comment says what it shows.
 
 | Folder | File | Shows |
 |---|---|---|
-| `01-quick-start` | [`index.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/01-quick-start/index.ts) | A small JSON API with routes, a JSON body, params, error and not-found handlers, served on port 0 |
-| `02-routing` | [`verbs-and-params.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/02-routing/verbs-and-params.ts) | Every verb method, `all`/`any`/`add`/`addRoute`, param forms, route ordering and `setRouteSpecificity` |
-| `02-routing` | [`middleware-and-errors.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/02-routing/middleware-and-errors.ts) | The Express 5 pipeline: prefix `use()`, `useMethod`, error mode, recovery, `next('route')`, `next('router')` |
-| `02-routing` | [`sub-routers.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/02-routing/sub-routers.ts) | Mounting routers, typed mount params, a validator at the mount, `group`, `domain` |
-| `02-routing` | [`typed-routes.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/02-routing/typed-routes.ts) | `req.params`/`query`/`body` inferred from the path and a validator |
-| `02-routing` | [`fetch-testing.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/02-routing/fetch-testing.ts) | Every `fetch()` input form, router versus adapter `fetch`, parity with a served request |
-| `02-routing` | [`route-cache.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/02-routing/route-cache.ts) | The route cache and `routeCacheMax`, named routes, `RouteClass`, `toNativeRequest` |
-| `02-routing` | [`define-routes.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/02-routing/define-routes.ts) | `defineRoutes()`: named routes as data, mounted as an ordinary sub-router |
-| `02-routing` | [`fetch-aborts.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/02-routing/fetch-aborts.ts) | The caller leaving: `req.signal`, a cancelled streamed body, an aborting caller signal, served and through `router.fetch()` |
-| `02-routing` | [`serving-async.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/02-routing/serving-async.ts) | An asynchronous pipeline: handlers that await, stream, respond early or never finish, and `router.serveRequest()` |
-| `02-routing` | [`synchronous-dispatch.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/02-routing/synchronous-dispatch.ts) | A request with nothing asynchronous in it served without a promise: `BunRequest.init()` and `BunRouter.dispatch()` |
-| `03-http-adapter` | [`listen-and-close.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/03-http-adapter/listen-and-close.ts) | Every `listen()` overload, address getters, events, `setListenOptions`, `close()` |
-| `03-http-adapter` | [`shutdown.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/03-http-adapter/shutdown.ts) | `close()`'s drain: an in-flight request finishing, `closeDrainTimeout` (`0`, a short cap cutting an endless stream), `drainAndStop()` on a plain `Bun.serve` |
-| `03-http-adapter` | [`adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/03-http-adapter/adapter-options.ts) | Every constructor option |
-| `03-http-adapter` | [`handlers.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/03-http-adapter/handlers.ts) | Not-found and error handlers, `enableCors`, `useStaticAssets` and its bare prefix, body parsers, `setTimeout` |
-| `04-request` | [`reading-a-request.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/04-request/reading-a-request.ts) | Every request property, query options, freshness, ranges, content negotiation |
-| `04-request` | [`body-parsing.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/04-request/body-parsing.ts) | Every body-parsing option, size limits, compressed and stacked bodies, raw bodies, invalid JSON refused by the adapter and routed by `router.fetch()`, or by the adapter to a route that opted in with `acceptUndecodableBody` |
-| `04-request` | [`undecodable-bodies.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/04-request/undecodable-bodies.ts) | Which route decides whether the adapter routes a body it could not decode: nested mounts, the `acceptUndecodableBody()` marker, the first matching handler |
-| `04-request` | [`cookies.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/04-request/cookies.ts) | Parsing cookies, signed cookies and secrets, JSON cookies |
-| `04-request` | [`per-route-parsing.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/04-request/per-route-parsing.ts) | `requestParsing()`, the `deferBody` request option, and the request methods underneath them |
-| `05-response` | [`sending.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/05-response/sending.ts) | Status, every `send` body type, `json`/`jsonp`, headers, ETags, `format()`, attachments |
-| `05-response` | [`files-and-streams.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/05-response/files-and-streams.ts) | `sendFile` with every option and byte ranges, streaming, server-sent events (by hand and `res.sse()`), redirects |
-| `05-response` | [`broadcast-channel.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/05-response/broadcast-channel.ts) | `createSseChannel()`: initial state, replay, topics, a bus between processes, `close()` |
-| `05-response` | [`cookies-and-caching.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/05-response/cookies-and-caching.ts) | `cookie()`/`clearCookie()` with every option, signed cookies, cache headers, 304s |
-| `05-response` | [`cache-control.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/05-response/cache-control.ts) | `cacheControl()`, `formatCacheControl()`, `parseCacheControl()`, and `res.addResponseTransform(t, { first: true })` |
-| `05-response` | [`views.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/05-response/views.ts) | `res.render()` and `BunViews`: engines, view lookup, locals, the callback form, every render failure, one `BunViews` and its cache shared by the adapter, its error handler and `router.fetch()` |
-| `06-validation` | [`validate-requests.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/06-validation/validate-requests.ts) | Every target and failure mode, hooks, chained validators, `ValidationError` |
-| `06-validation` | [`schema-libraries.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/06-validation/schema-libraries.ts) | The same schema in zod, yup, valibot and arktype, and superstruct through `toStandardSchema` |
-| `06-validation` | [`typed-handlers.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/06-validation/typed-handlers.ts) | Handler types from the validator, `InferValidatedShape`, typed mounts |
-| `06-validation` | [`cookies-and-headers.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/06-validation/cookies-and-headers.ts) | Validating cookies, signed cookies and headers, and reading every parsed part from `req.valid` |
-| `06-validation` | [`synchronous-validation.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/06-validation/synchronous-validation.ts) | A validator that answers synchronously when every schema does, and waits for one that answers with a Promise |
-| `06-validation` | [`response-checks.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/06-validation/response-checks.ts) | `responses` by status, and what `responseValidation` does with a mismatch |
-| `06-validation` | [`typed-responses.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/06-validation/typed-responses.ts) | A `res` typed by `responses`, and the runtime check agreeing with the types |
-| `06-validation` | [`response-variants.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/06-validation/response-variants.ts) | `variants()` in `responses`, and `res.variant()` naming the one a handler sends |
-| `06-validation` | [`streaming-responses.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/06-validation/streaming-responses.ts) | `chunks()`, `sse()` and `opaque()` responses, checked as they stream |
-| `06-validation` | [`message-scrub.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/06-validation/message-scrub.ts) | Issues that never carry the received value, per library |
-| `06-validation` | [`message-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/06-validation/message-options.ts) | `messages: "generic"` and `redactPaths: true` on requests, responses and warnings |
-| `06-validation` | [`contract-sharing.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/06-validation/contract-sharing.ts) | One contract checked by a server and a browser client: `getContract()`, the guards, `describeContract`, `mergeContracts` |
-| `06-validation` | [`custom-transport.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/06-validation/custom-transport.ts) | `defineTransport`: a chat protocol over UDP, validated on both sides |
-| `07-cors-and-static` | [`cors.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/07-cors-and-static/cors.ts) | Every `CorsOptions` field, preflight versus simple requests, a delegate |
-| `07-cors-and-static` | [`serve-static.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/07-cors-and-static/serve-static.ts) | `createServeStaticHandler` with every option, precompressed siblings, on-the-fly compression, ranges |
-| `07-cors-and-static` | [`compression.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/07-cors-and-static/compression.ts) | `compression()` negotiation, options, SSE through the compressor, `dcb`/`dcz` dictionaries |
-| `08-multipart` | [`single-and-multiple.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/08-multipart/single-and-multiple.ts) | The single, multiple, fields, any and no-files handlers; nested and repeated fields |
-| `08-multipart` | [`storage.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/08-multipart/storage.ts) | Memory storage, disk storage with every option, a custom `Storage` |
-| `08-multipart` | [`limits-and-filters.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/08-multipart/limits-and-filters.ts) | Upload defaults, filters, size and count limits, 413s, `UploadError` codes |
-| `09-websocket` | [`echo-and-events.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/09-websocket/echo-and-events.ts) | Upgrading through the adapter, every event, client data, ping/pong, backpressure, close codes |
-| `09-websocket` | [`rooms-and-broadcast.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/09-websocket/rooms-and-broadcast.ts) | Auth on upgrade, rooms as pub/sub topics, `ws.publish` versus `server.publish` |
-| `09-websocket` | [`options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/09-websocket/options.ts) | Every WebSocket option, a standalone server, an extra port |
-| `09-websocket` | [`validated-channel.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/09-websocket/validated-channel.ts) | `defineChannel`: upgrade checks, validated frames both ways, error frames, ordering, each asserted |
-| `10-logging` | [`structured-logger.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/10-logging/structured-logger.ts) | `createLogger` options, the six levels, `child`, errors lifted onto the record |
-| `10-logging` | [`sinks.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/10-logging/sinks.ts) | `consoleSink` pretty and JSON, `multiSink`, `collectSink`, custom sinks, test loggers |
-| `10-logging` | [`adapters.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/10-logging/adapters.ts) | pino, bunyan, winston, consola, log4js, tslog, NestJS and console adapters; `resolveLogger` |
-| `11-utilities` | [`objects-and-collections.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/11-utilities/objects-and-collections.ts) | Type guards, `get`/`set`/`merge`/`pick`/`omit`/`orderBy`, `cloneDeep` versus `jsonClone` |
-| `11-utilities` | [`http-helpers.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/11-utilities/http-helpers.ts) | `etag`, `fresh`, ranges, `vary`, dates and byte sizes, cookie helpers, `accepts`, `typeIs`, `mime` |
-| `11-utilities` | [`async-control.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/11-utilities/async-control.ts) | `sleep`, `withTimeout`, `waitUntil`, `retry`, `computeBackoff`, `Mutex`, `Semaphore`, `getPort` |
-| `11-utilities` | [`errors-xml-files.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/11-utilities/errors-xml-files.ts) | Serialising errors, parsing XML, random bytes, unique filenames, streams to buffers |
-| `12-options` | [`router-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/12-options/router-options.ts) | Tour: every `BunRouter` option and public method, `views` and `acceptUndecodableBody` included |
-| `12-options` | [`http-adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/12-options/http-adapter-options.ts) | Tour: every `BunHttpAdapter` option and public method, the view helpers and `router.acceptUndecodableBody` included |
-| `12-options` | [`request-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/12-options/request-options.ts) | Tour: every request property, body-parsing and query option |
-| `12-options` | [`response-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/12-options/response-options.ts) | Tour: every response method and option |
-| `12-options` | [`validate-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/12-options/validate-options.ts) | Tour: every validation option, execution order, `toStandardSchema` |
-| `12-options` | [`cors-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/12-options/cors-options.ts) | Tour: every CORS field and value form, delegates, `enableCors` |
-| `12-options` | [`static-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/12-options/static-options.ts) | Tour: every static-file option, caching, traversal, ranges, compression |
-| `12-options` | [`compression-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/12-options/compression-options.ts) | Tour: every `compression()` option, wildcards, dictionaries, `res.flush()` |
-| `12-options` | [`multipart-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/12-options/multipart-options.ts) | Tour: every upload option, `UploadError` codes and statuses, storage options |
-| `12-options` | [`websocket-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/12-options/websocket-options.ts) | Tour: every WebSocket option, event and emitter method |
-| `12-options` | [`logging-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/12-options/logging-options.ts) | Tour: every logger option, sink and adapter mapping |
-| `12-options` | [`native-utilities.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/12-options/native-utilities.ts) | Tour: every exported helper, with options and edge cases |
-| `13-api-docs` | [`from-validators.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/13-api-docs/from-validators.ts) | A validated router documenting itself: `listRoutes()`, `toJsonSchema()`, `generateOpenApi()` |
-| `13-api-docs` | [`annotating-routes.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/13-api-docs/annotating-routes.ts) | `.describe()`: prose, hand-written requests and responses, `hidden` |
-| `13-api-docs` | [`sections.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/13-api-docs/sections.ts) | `tags` and `tagGroups`: a sidebar two levels deep |
-| `13-api-docs` | [`asyncapi-channels.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/13-api-docs/asyncapi-channels.ts) | `defineChannel()` and `generateAsyncApi()` end to end, with an SSE fallback and its viewer page |
-| `13-api-docs` | [`serving-and-viewing.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/13-api-docs/serving-and-viewing.ts) | `docsRouter()`: the JSON, the viewer pages and their options |
-| `13-api-docs` | [`class-dtos.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/13-api-docs/class-dtos.ts) | class-validator DTOs through `useClassDtos()` |
-| `14-typed-client` | [`http-client.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/14-typed-client/http-client.ts) | A typed client over a `defineRoutes` registry, with `RoutesOf` and no generated file |
-| `14-typed-client` | [`generate-client.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/14-typed-client/generate-client.ts) | `bun-client generate` from the server's OpenAPI document |
-| `14-typed-client` | [`query-layer.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/14-typed-client/query-layer.ts) | The route map on TanStack Query: keys, cache tags, `ETag` revalidation, invalidation |
-| `14-typed-client` | [`live-invalidation.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/14-typed-client/live-invalidation.ts) | `liveInvalidation()` on the server, `live()` on the client |
-| `14-typed-client` | [`sse.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/14-typed-client/sse.ts) | `res.sse()` typed on both ends, with a resume after a dropped connection |
-| `14-typed-client` | [`channel.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/14-typed-client/channel.ts) | One `channelContract()` shared by `defineChannel()` and the client's `channel()` |
-| `14-typed-client` | [`webrtc.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/14-typed-client/webrtc.ts) | `signallingRelay` and a typed WebRTC data channel |
-| `14-typed-client` | [`graphql.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/14-typed-client/graphql.ts) | bun-client's typed GraphQL client against a hand-written server |
-| `15-trust-proxy` | [`client-ip.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/15-trust-proxy/client-ip.ts) | `trustProxy` and `clientIpHeader`: the walk, the Cloudflare → Railway chain and its spoofing attempts, `set("trust proxy")`, `ws.data.ip`, each asserted |
-| `16-throttle` | [`adapter-wide.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/16-throttle/adapter-wide.ts) | The adapter's `throttle` option over mounted routers and the not-found handler, the headers, the `429`, the default address key (`req.clientAddress`) over a socket |
-| `16-throttle` | [`per-route.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/16-throttle/per-route.ts) | `skipThrottle()`, same-name overrides, a login keyed on address+account and on address, `scope: "global"` |
-| `16-throttle` | [`stores-and-failures.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/16-throttle/stores-and-failures.ts) | The bounded memory store, a shared store, fail-open and fail-closed, `onLimited`, the three algorithms |
-| `16-throttle` | [`runtime-update.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/16-throttle/runtime-update.ts) | `update()` while serving, `peek()`, `reset()`, a fallback store |
-| `16-throttle` | [`openapi.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/16-throttle/openapi.ts) | The generated `429` and `x-bun-throttle` |
-| `16-throttle` | [`refunds.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/16-throttle/refunds.ts) | `skipSuccessfulRequests`, `skipFailedRequests` (refusals given back), `requestWasSuccessful`, a `limit(req)` per plan, refunds under GCRA |
+| `01-quick-start` | [`index.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/01-quick-start/index.ts) | A small JSON API with routes, a JSON body, params, error and not-found handlers, served on port 0 |
+| `02-routing` | [`verbs-and-params.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/verbs-and-params.ts) | Every verb method, `all`/`any`/`add`/`addRoute`, param forms, route ordering and `setRouteSpecificity` |
+| `02-routing` | [`middleware-and-errors.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/middleware-and-errors.ts) | The Express 5 pipeline: prefix `use()`, `useMethod`, error mode, recovery, `next('route')`, `next('router')` |
+| `02-routing` | [`sub-routers.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/sub-routers.ts) | Mounting routers, typed mount params, a validator at the mount, `group`, `domain` |
+| `02-routing` | [`typed-routes.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/typed-routes.ts) | `req.params`/`query`/`body` inferred from the path and a validator |
+| `02-routing` | [`fetch-testing.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/fetch-testing.ts) | Every `fetch()` input form, router versus adapter `fetch`, parity with a served request |
+| `02-routing` | [`route-cache.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/route-cache.ts) | The route cache and `routeCacheMax`, named routes, `RouteClass`, `toNativeRequest` |
+| `02-routing` | [`define-routes.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/define-routes.ts) | `defineRoutes()`: named routes as data, mounted as an ordinary sub-router |
+| `02-routing` | [`fetch-aborts.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/fetch-aborts.ts) | The caller leaving: `req.signal`, a cancelled streamed body, an aborting caller signal, served and through `router.fetch()` |
+| `02-routing` | [`serving-async.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/serving-async.ts) | An asynchronous pipeline: handlers that await, stream, respond early or never finish, and `router.serveRequest()` |
+| `02-routing` | [`synchronous-dispatch.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/synchronous-dispatch.ts) | A request with nothing asynchronous in it served without a promise: `BunRequest.init()` and `BunRouter.dispatch()` |
+| `03-http-adapter` | [`listen-and-close.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/03-http-adapter/listen-and-close.ts) | Every `listen()` overload, address getters, events, `setListenOptions`, `close()` |
+| `03-http-adapter` | [`shutdown.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/03-http-adapter/shutdown.ts) | `close()`'s drain: an in-flight request finishing, `closeDrainTimeout` (`0`, a short cap cutting an endless stream), `drainAndStop()` on a plain `Bun.serve` |
+| `03-http-adapter` | [`adapter-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/03-http-adapter/adapter-options.ts) | Every constructor option |
+| `03-http-adapter` | [`handlers.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/03-http-adapter/handlers.ts) | Not-found and error handlers, `enableCors`, `useStaticAssets` and its bare prefix, body parsers, `setTimeout` |
+| `04-request` | [`reading-a-request.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/04-request/reading-a-request.ts) | Every request property, query options, freshness, ranges, content negotiation |
+| `04-request` | [`body-parsing.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/04-request/body-parsing.ts) | Every body-parsing option, size limits, compressed and stacked bodies, raw bodies, invalid JSON refused by the adapter and routed by `router.fetch()`, or by the adapter to a route that opted in with `acceptUndecodableBody` |
+| `04-request` | [`undecodable-bodies.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/04-request/undecodable-bodies.ts) | Which route decides whether the adapter routes a body it could not decode: nested mounts, the `acceptUndecodableBody()` marker, the first matching handler |
+| `04-request` | [`cookies.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/04-request/cookies.ts) | Parsing cookies, signed cookies and secrets, JSON cookies |
+| `04-request` | [`per-route-parsing.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/04-request/per-route-parsing.ts) | `requestParsing()`, the `deferBody` request option, and the request methods underneath them |
+| `05-response` | [`sending.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/05-response/sending.ts) | Status, every `send` body type, `json`/`jsonp`, headers, ETags, `format()`, attachments |
+| `05-response` | [`files-and-streams.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/05-response/files-and-streams.ts) | `sendFile` with every option and byte ranges, streaming, server-sent events (by hand and `res.sse()`), redirects |
+| `05-response` | [`broadcast-channel.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/05-response/broadcast-channel.ts) | `createSseChannel()`: initial state, replay, topics, a bus between processes, `close()` |
+| `05-response` | [`cookies-and-caching.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/05-response/cookies-and-caching.ts) | `cookie()`/`clearCookie()` with every option, signed cookies, cache headers, 304s |
+| `05-response` | [`cache-control.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/05-response/cache-control.ts) | `cacheControl()`, `formatCacheControl()`, `parseCacheControl()`, and `res.addResponseTransform(t, { first: true })` |
+| `05-response` | [`views.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/05-response/views.ts) | `res.render()` and `BunViews`: engines, view lookup, locals, the callback form, every render failure, one `BunViews` and its cache shared by the adapter, its error handler and `router.fetch()` |
+| `06-validation` | [`validate-requests.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/06-validation/validate-requests.ts) | Every target and failure mode, hooks, chained validators, `ValidationError` |
+| `06-validation` | [`schema-libraries.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/06-validation/schema-libraries.ts) | The same schema in zod, yup, valibot and arktype, and superstruct through `toStandardSchema` |
+| `06-validation` | [`typed-handlers.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/06-validation/typed-handlers.ts) | Handler types from the validator, `InferValidatedShape`, typed mounts |
+| `06-validation` | [`cookies-and-headers.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/06-validation/cookies-and-headers.ts) | Validating cookies, signed cookies and headers, and reading every parsed part from `req.valid` |
+| `06-validation` | [`synchronous-validation.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/06-validation/synchronous-validation.ts) | A validator that answers synchronously when every schema does, and waits for one that answers with a Promise |
+| `06-validation` | [`response-checks.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/06-validation/response-checks.ts) | `responses` by status, and what `responseValidation` does with a mismatch |
+| `06-validation` | [`typed-responses.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/06-validation/typed-responses.ts) | A `res` typed by `responses`, and the runtime check agreeing with the types |
+| `06-validation` | [`response-variants.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/06-validation/response-variants.ts) | `variants()` in `responses`, and `res.variant()` naming the one a handler sends |
+| `06-validation` | [`streaming-responses.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/06-validation/streaming-responses.ts) | `chunks()`, `sse()` and `opaque()` responses, checked as they stream |
+| `06-validation` | [`message-scrub.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/06-validation/message-scrub.ts) | Issues that never carry the received value, per library |
+| `06-validation` | [`message-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/06-validation/message-options.ts) | `messages: "generic"` and `redactPaths: true` on requests, responses and warnings |
+| `06-validation` | [`contract-sharing.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/06-validation/contract-sharing.ts) | One contract checked by a server and a browser client: `getContract()`, the guards, `describeContract`, `mergeContracts` |
+| `06-validation` | [`custom-transport.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/06-validation/custom-transport.ts) | `defineTransport`: a chat protocol over UDP, validated on both sides |
+| `07-cors-and-static` | [`cors.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/07-cors-and-static/cors.ts) | Every `CorsOptions` field, preflight versus simple requests, a delegate |
+| `07-cors-and-static` | [`serve-static.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/07-cors-and-static/serve-static.ts) | `createServeStaticHandler` with every option, precompressed siblings, on-the-fly compression, ranges |
+| `07-cors-and-static` | [`compression.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/07-cors-and-static/compression.ts) | `compression()` negotiation, options, SSE through the compressor, `dcb`/`dcz` dictionaries |
+| `08-multipart` | [`single-and-multiple.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/08-multipart/single-and-multiple.ts) | The single, multiple, fields, any and no-files handlers; nested and repeated fields |
+| `08-multipart` | [`storage.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/08-multipart/storage.ts) | Memory storage, disk storage with every option, a custom `Storage` |
+| `08-multipart` | [`limits-and-filters.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/08-multipart/limits-and-filters.ts) | Upload defaults, filters, size and count limits, 413s, `UploadError` codes |
+| `09-websocket` | [`echo-and-events.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/09-websocket/echo-and-events.ts) | Upgrading through the adapter, every event, client data, ping/pong, backpressure, close codes |
+| `09-websocket` | [`rooms-and-broadcast.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/09-websocket/rooms-and-broadcast.ts) | Auth on upgrade, rooms as pub/sub topics, `ws.publish` versus `server.publish` |
+| `09-websocket` | [`options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/09-websocket/options.ts) | Every WebSocket option, a standalone server, an extra port |
+| `09-websocket` | [`validated-channel.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/09-websocket/validated-channel.ts) | `defineChannel`: upgrade checks, validated frames both ways, error frames, ordering, each asserted |
+| `10-logging` | [`structured-logger.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/10-logging/structured-logger.ts) | `createLogger` options, the six levels, `child`, errors lifted onto the record |
+| `10-logging` | [`sinks.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/10-logging/sinks.ts) | `consoleSink` pretty and JSON, `multiSink`, `collectSink`, custom sinks, test loggers |
+| `10-logging` | [`adapters.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/10-logging/adapters.ts) | pino, bunyan, winston, consola, log4js, tslog, NestJS and console adapters; `resolveLogger` |
+| `11-utilities` | [`objects-and-collections.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/11-utilities/objects-and-collections.ts) | Type guards, `get`/`set`/`merge`/`pick`/`omit`/`orderBy`, `cloneDeep` versus `jsonClone` |
+| `11-utilities` | [`http-helpers.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/11-utilities/http-helpers.ts) | `etag`, `fresh`, ranges, `vary`, dates and byte sizes, cookie helpers, `accepts`, `typeIs`, `mime` |
+| `11-utilities` | [`async-control.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/11-utilities/async-control.ts) | `sleep`, `withTimeout`, `waitUntil`, `retry`, `computeBackoff`, `Mutex`, `Semaphore`, `getPort` |
+| `11-utilities` | [`errors-xml-files.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/11-utilities/errors-xml-files.ts) | Serialising errors, parsing XML, random bytes, unique filenames, streams to buffers |
+| `12-options` | [`router-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/12-options/router-options.ts) | Tour: every `BunRouter` option and public method, `views` and `acceptUndecodableBody` included |
+| `12-options` | [`http-adapter-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/12-options/http-adapter-options.ts) | Tour: every `BunHttpAdapter` option and public method, the view helpers and `router.acceptUndecodableBody` included |
+| `12-options` | [`request-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/12-options/request-options.ts) | Tour: every request property, body-parsing and query option |
+| `12-options` | [`response-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/12-options/response-options.ts) | Tour: every response method and option |
+| `12-options` | [`validate-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/12-options/validate-options.ts) | Tour: every validation option, execution order, `toStandardSchema` |
+| `12-options` | [`cors-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/12-options/cors-options.ts) | Tour: every CORS field and value form, delegates, `enableCors` |
+| `12-options` | [`static-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/12-options/static-options.ts) | Tour: every static-file option, caching, traversal, ranges, compression |
+| `12-options` | [`compression-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/12-options/compression-options.ts) | Tour: every `compression()` option, wildcards, dictionaries, `res.flush()` |
+| `12-options` | [`multipart-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/12-options/multipart-options.ts) | Tour: every upload option, `UploadError` codes and statuses, storage options |
+| `12-options` | [`websocket-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/12-options/websocket-options.ts) | Tour: every WebSocket option, event and emitter method |
+| `12-options` | [`logging-options.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/12-options/logging-options.ts) | Tour: every logger option, sink and adapter mapping |
+| `12-options` | [`native-utilities.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/12-options/native-utilities.ts) | Tour: every exported helper, with options and edge cases |
+| `13-api-docs` | [`from-validators.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/13-api-docs/from-validators.ts) | A validated router documenting itself: `listRoutes()`, `toJsonSchema()`, `generateOpenApi()` |
+| `13-api-docs` | [`annotating-routes.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/13-api-docs/annotating-routes.ts) | `.describe()`: prose, hand-written requests and responses, `hidden` |
+| `13-api-docs` | [`sections.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/13-api-docs/sections.ts) | `tags` and `tagGroups`: a sidebar two levels deep |
+| `13-api-docs` | [`asyncapi-channels.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/13-api-docs/asyncapi-channels.ts) | `defineChannel()` and `generateAsyncApi()` end to end, with an SSE fallback and its viewer page |
+| `13-api-docs` | [`serving-and-viewing.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/13-api-docs/serving-and-viewing.ts) | `docsRouter()`: the JSON, the viewer pages and their options |
+| `13-api-docs` | [`class-dtos.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/13-api-docs/class-dtos.ts) | class-validator DTOs through `useClassDtos()` |
+| `14-typed-client` | [`http-client.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/14-typed-client/http-client.ts) | A typed client over a `defineRoutes` registry, with `RoutesOf` and no generated file |
+| `14-typed-client` | [`generate-client.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/14-typed-client/generate-client.ts) | `bun-client generate` from the server's OpenAPI document |
+| `14-typed-client` | [`query-layer.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/14-typed-client/query-layer.ts) | The route map on TanStack Query: keys, cache tags, `ETag` revalidation, invalidation |
+| `14-typed-client` | [`live-invalidation.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/14-typed-client/live-invalidation.ts) | `liveInvalidation()` on the server, `live()` on the client |
+| `14-typed-client` | [`sse.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/14-typed-client/sse.ts) | `res.sse()` typed on both ends, with a resume after a dropped connection |
+| `14-typed-client` | [`channel.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/14-typed-client/channel.ts) | One `channelContract()` shared by `defineChannel()` and the client's `channel()` |
+| `14-typed-client` | [`webrtc.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/14-typed-client/webrtc.ts) | `signallingRelay` and a typed WebRTC data channel |
+| `14-typed-client` | [`graphql.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/14-typed-client/graphql.ts) | @bunnery/client's typed GraphQL client against a hand-written server |
+| `15-trust-proxy` | [`client-ip.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/15-trust-proxy/client-ip.ts) | `trustProxy` and `clientIpHeader`: the walk, the Cloudflare → Railway chain and its spoofing attempts, `set("trust proxy")`, `ws.data.ip`, each asserted |
+| `16-throttle` | [`adapter-wide.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/16-throttle/adapter-wide.ts) | The adapter's `throttle` option over mounted routers and the not-found handler, the headers, the `429`, the default address key (`req.clientAddress`) over a socket |
+| `16-throttle` | [`per-route.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/16-throttle/per-route.ts) | `skipThrottle()`, same-name overrides, a login keyed on address+account and on address, `scope: "global"` |
+| `16-throttle` | [`stores-and-failures.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/16-throttle/stores-and-failures.ts) | The bounded memory store, a shared store, fail-open and fail-closed, `onLimited`, the three algorithms |
+| `16-throttle` | [`runtime-update.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/16-throttle/runtime-update.ts) | `update()` while serving, `peek()`, `reset()`, a fallback store |
+| `16-throttle` | [`openapi.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/16-throttle/openapi.ts) | The generated `429` and `x-bun-throttle` |
+| `16-throttle` | [`refunds.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/16-throttle/refunds.ts) | `skipSuccessfulRequests`, `skipFailedRequests` (refusals given back), `requestWasSuccessful`, a `limit(req)` per plan, refunds under GCRA |
 
 The option tours in `12-options` do not just *show* behaviour, they
 **assert** it, so each one doubles as a precise statement of what an option
 does. Every example imports the package by name and listens on port `0`; the
-[examples README](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/README.md)
+[examples README](https://github.com/bunnery/bunnery/blob/develop/examples/common/README.md)
 has more.
 
 ## Related packages
 
-- [`@bunnery/nest`](https://github.com/kingsloob1/bun-node/blob/develop/packages/nest/README.md):
+- [`@bunnery/nest`](https://github.com/bunnery/bunnery/blob/develop/packages/nest/README.md):
   a NestJS HTTP adapter, WebSocket adapter and file interceptors built on this
   package.
-- [`@bunnery/jobs`](https://github.com/kingsloob1/bun-node/blob/develop/packages/jobs/README.md):
+- [`@bunnery/jobs`](https://github.com/bunnery/bunnery/blob/develop/packages/jobs/README.md):
   background jobs, queues and scheduled runners for Bun, over memory, file,
   Redis and SQL drivers.
-- [`@bunnery/contract`](https://github.com/kingsloob1/bun-node/blob/develop/packages/contract/README.md):
+- [`@bunnery/contract`](https://github.com/bunnery/bunnery/blob/develop/packages/contract/README.md):
   the contract core this package re-exports as `./contract`, on its own for a
   browser client.
-- [`@bunnery/client`](https://github.com/kingsloob1/bun-node/blob/develop/packages/client/README.md):
-  a typed client for a bun-common API: HTTP, SSE, channels, WebRTC and a
+- [`@bunnery/client`](https://github.com/bunnery/bunnery/blob/develop/packages/client/README.md):
+  a typed client for a @bunnery/common API: HTTP, SSE, channels, WebRTC and a
   query layer.
-- [`@bunnery/cache`](https://github.com/kingsloob1/bun-node/blob/develop/packages/cache/README.md):
+- [`@bunnery/cache`](https://github.com/bunnery/bunnery/blob/develop/packages/cache/README.md):
   a cache over many storage drivers, with a shared throttle store
   (`./throttle`) and a live-invalidation bus (`./live`) for this package.
-- [`@bunnery/ui`](https://github.com/kingsloob1/bun-node/blob/develop/packages/ui/README.md):
+- [`@bunnery/ui`](https://github.com/bunnery/bunnery/blob/develop/packages/ui/README.md):
   the browser UIs, including the `"self-hosted"` docs viewer.
 
 ## License

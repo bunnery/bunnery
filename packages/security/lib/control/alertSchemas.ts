@@ -42,7 +42,7 @@ const ChannelType = s.enum(["webhook", "slack", "email"] as const);
 
 /** A condition: checked by the rule engine (`checkCondition`), documented as an object. */
 const Condition = s.anyObject(
-  "what the rule watches: threshold, rate, baseline, sustained, banStorm, agentSilent or agentWarning (see the bun-security README's Alerts section)",
+  "what the rule watches: threshold, rate, baseline, sustained, banStorm, agentSilent or agentWarning (see the @bunnery/security README's Alerts section)",
 ) as Schema<unknown> as Schema<AlertCondition>;
 
 /** A URL, write-only. */

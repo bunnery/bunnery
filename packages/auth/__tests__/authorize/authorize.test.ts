@@ -1,6 +1,6 @@
 /**
  * `./authorize` with a real better-auth (the admin and organization plugins)
- * and every consumer actually wired, on one bun-common adapter: a real
+ * and every consumer actually wired, on one @bunnery/common adapter: a real
  * `createJobsApi`, `createSecurityApi`, `jobsUi()`, `securityUi()` and
  * `docsUi()`, each answering 200, 401 or 403 from the session.
  *

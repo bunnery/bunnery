@@ -1,14 +1,14 @@
 /**
  * Signing and verifying an HTTP envelope.
  *
- * The envelope moved to bun-common (`@bunnery/common/envelope`),
- * where bun-security's signed requests use
- * the same copy. This module binds it to bun-jobs: the same names, the same
+ * The envelope moved to @bunnery/common (`@bunnery/common/envelope`),
+ * where @bunnery/security's signed requests use
+ * the same copy. This module binds it to @bunnery/jobs: the same names, the same
  * wire format, the same checks and messages (`bun-jobs-signature`,
- * `bun-jobs-id`), and bun-jobs' own `ConfigError` for an unusable option.
- * See bun-common's `lib/envelope/signing.ts` for the format and the checks.
+ * `bun-jobs-id`), and @bunnery/jobs' own `ConfigError` for an unusable option.
+ * See @bunnery/common's `lib/envelope/signing.ts` for the format and the checks.
  *
- * Browser-safe: bun-common's envelope entry imports no Bun or Node API.
+ * Browser-safe: @bunnery/common's envelope entry imports no Bun or Node API.
  */
 
 import type {
@@ -34,9 +34,9 @@ export type {
 } from "@bunnery/common/envelope";
 
 /**
- * The envelope with bun-jobs' errors and header names. Internal. Annotated
+ * The envelope with @bunnery/jobs' errors and header names. Internal. Annotated
  * so the declaration names the browser-safe `./envelope` entry: inferred,
- * tsc named bun-common's root for the type, which loaded the root's
+ * tsc named @bunnery/common's root for the type, which loaded the root's
  * declarations, and `@types/node`, into a browser consumer of `./remote`.
  */
 export const remoteCodec: EnvelopeCodec = /* @__PURE__ */ envelopeCodec({

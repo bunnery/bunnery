@@ -136,7 +136,7 @@ GET /notes: 200
   body: Remember to buy bread.
 ```
 
-`content-type` is the header that tells the caller what kind of body it got. bun-common sets it for you from what you send.
+`content-type` is the header that tells the caller what kind of body it got. @bunnery/common sets it for you from what you send.
 
 ## The parts that matter
 
@@ -161,7 +161,7 @@ GET /notes: 200
 
 **A route answers once.** After the first `res.send` or `res.json`, a second one is ignored. When a route has two ways to answer, `return` after the first, as the quick start does after its `400`.
 
-**`res.send(42)` sends the text `42`.** Express sends a number as JSON; bun-common sends it as text. Use `res.json(42)` when the caller expects JSON.
+**`res.send(42)` sends the text `42`.** Express sends a number as JSON; @bunnery/common sends it as text. Use `res.json(42)` when the caller expects JSON.
 
 ## Next
 

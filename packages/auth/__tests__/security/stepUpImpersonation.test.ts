@@ -1,6 +1,6 @@
 /**
  * `sessionStepUp` against better-auth's admin plugin impersonation
- * (kingsloob1/bun-node#929): `/admin/impersonate-user` makes a fresh session
+ * (bunnery/bunnery#929): `/admin/impersonate-user` makes a fresh session
  * that belongs to the impersonated user, with `impersonatedBy` set to the
  * admin. By default it must not count as the operator's step-up, while the
  * admin's own fresh sign-in still does; `allowImpersonation: true` lets it

@@ -11,11 +11,11 @@
  *
  * - Import the interceptors from `@bunnery/nest`. `UploadedFile` and
  *   `UploadedFiles` are Nest's own decorators, re-exported for convenience.
- * - An uploaded file is a bun-common `StorageFile`: `fieldname`,
+ * - An uploaded file is a @bunnery/common `StorageFile`: `fieldname`,
  *   `originalFilename`, `mimetype` (what the client claimed),
  *   `validatedMimeType` (what the bytes are), `size`, and a `buffer` or a
  *   `path` depending on the storage.
- * - Options are bun-common's `UploadOptions`: `storageType: "memory"` (the
+ * - Options are @bunnery/common's `UploadOptions`: `storageType: "memory"` (the
  *   default), `"disk"` with a `dest`, or `"custom"` with any `Storage` — such
  *   as a `DiskStorage` with its own `filename` and `removeAfter`. `filter`
  *   accepts (`true`), silently drops (`false`) or rejects (a message) each

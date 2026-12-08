@@ -8,7 +8,7 @@
  * Packing is `bun pm pack --ignore-scripts`: it resolves `workspace:` and
  * `catalog:` as a release does, without building `dts/`, which nothing run
  * needs. A tarball that still names either protocol is refused. A package
- * that ships a built `dist/` (bun-ui's prebuilt dashboards) is built first
+ * that ships a built `dist/` (@bunnery/ui's prebuilt dashboards) is built first
  * with its `build` script, as its `prepack` would, because its code reads
  * `dist/` at run time; a `dist/` the build made is removed after packing, so
  * the checkout is left as it was.

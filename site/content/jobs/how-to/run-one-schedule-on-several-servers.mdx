@@ -1,7 +1,7 @@
 ---
 title: Run a schedule once across several Bun servers
 navTitle: Run one schedule on several servers
-description: Your app runs on three servers and each starts the same bun-jobs runner. Make each scheduled time run once, not three times, and watch it happen.
+description: Your app runs on three servers and each starts the same @bunnery/jobs runner. Make each scheduled time run once, not three times, and watch it happen.
 ---
 
 Your app runs on several servers, or several containers of one service, and each one starts the same runner when it starts. Each runner has its own timetable, so without care a report due every hour runs once per server every hour. This recipe makes each scheduled time run once across all of them. [Runner](/jobs/runner/#several-servers) explains how that works; here you watch it.
@@ -120,7 +120,7 @@ That is a parallel runner's default, and what happens when the servers do not sh
 
 ## Before you ship it
 
-- **Upgrade every server together.** A server on a version of bun-jobs from before the claim still runs every scheduled time itself.
+- **Upgrade every server together.** A server on a version of @bunnery/jobs from before the claim still runs every scheduled time itself.
 - **A claim that cannot be checked is skipped.** If the store fails when a time comes, no server runs that time, and the runner reports an `error`. A missed time is safer than one run twice.
 - **Only the schedule is claimed.** A run you start by hand with `trigger()` runs on the server you call it on.
 

@@ -1,5 +1,5 @@
 /**
- * `./http`: the engine on a bun-common `BunHttpAdapter`.
+ * `./http`: the engine on a @bunnery/common `BunHttpAdapter`.
  *
  * ```ts
  * const app = new BunHttpAdapter();

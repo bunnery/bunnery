@@ -694,7 +694,7 @@ describe("BunWebSocket: an instance attached after listen()", () => {
       const server = await adapter.listen(0);
 
       // A `BunWebSocket` constructed with a router calls `setBunWebSocket()` on
-      // it — the way bun-nest's adapter, and so NestJS's
+      // it — the way @bunnery/nest's adapter, and so NestJS's
       // `useWebSocketAdapter()`, takes over after the server is already up.
       const swapped = new BunWebSocket({
         newInstance: false,

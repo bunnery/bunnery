@@ -253,7 +253,7 @@ export function classOf(wrapper: Wrapper): unknown {
     : wrapper.metatype;
 }
 
-/** The worker options that reach bun-jobs, without what is Nest's. */
+/** The worker options that reach @bunnery/jobs, without what is Nest's. */
 function workerOptionsOf(metadata: ProcessorMetadata): BunJobsWorkerOptions {
   const {
     scope: _scope,
@@ -320,7 +320,7 @@ function checkSchedule(
 
 /**
  * The start that puts an `@Every` on one grid for every replica: the epoch. Without
- * one, bun-jobs anchors a series on when it was created, by whoever's clock, so two
+ * one, @bunnery/jobs anchors a series on when it was created, by whoever's clock, so two
  * replicas creating it at the same moment each schedule their own first occurrence.
  * A phrase naming its own start keeps it, as does a cron schedule, which has no grid.
  */
@@ -1069,7 +1069,7 @@ export class BunJobsExplorer
       }
       if (groups.has(file.queue)) {
         problems.push(
-          `queue "${file.queue}": registerWorker and a @Processor would each claim the other's jobs. A bun-jobs worker claims any job on its queue`,
+          `queue "${file.queue}": registerWorker and a @Processor would each claim the other's jobs. A @bunnery/jobs worker claims any job on its queue`,
         );
       }
     }
@@ -1090,7 +1090,7 @@ export class BunJobsExplorer
   }
 
   /**
-   * Calls a listener, catching what it throws or rejects with: bun-jobs swallows a
+   * Calls a listener, catching what it throws or rejects with: @bunnery/jobs swallows a
    * synchronous throw in silence, and an `async` listener's rejection would be
    * unhandled, so each is logged here and affects nothing.
    */
@@ -1310,7 +1310,7 @@ export class BunJobsExplorer
     });
   }
 
-  /** Builds the workers and the definitions; a bun-jobs refusal is one more problem. */
+  /** Builds the workers and the definitions; a @bunnery/jobs refusal is one more problem. */
   #buildWorkers(
     groups: Map<string, QueueGroup>,
     files: RegisteredWorker[],

@@ -16,8 +16,8 @@ body { margin: 0; width: 1200px; height: 630px; overflow: hidden; background: #f
 main { position: absolute; inset: 28px; border-radius: 44px; background: #d4f04c; padding: 64px 72px; }
 h1 { margin: 0 0 18px -4px; font: 800 104px/0.9 Atkinson; letter-spacing: -0.045em; }
 p { width: 600px; margin: 0; text-wrap: balance; }
-footer { position: absolute; left: 72px; bottom: 56px; display: flex; align-items: center; gap: 16px; font-weight: 800; font-size: 34px; letter-spacing: -0.03em; }
-footer svg { width: 44px; }
+footer { position: absolute; left: 72px; bottom: 56px; display: flex; align-items: center; gap: 14px; font-weight: 800; font-size: 27px; letter-spacing: -0.03em; }
+footer svg { width: 38px; }
 pre { position: absolute; right: 56px; bottom: 56px; width: 540px; margin: 0; padding: 26px 30px; border-radius: 24px; background: #1a1c33; color: #aeb0d6; font: 400 23px/1.6 Mono; }
 pre b { color: #ececff; } pre i { font-style: normal; color: #d4f04c; }`;
 
@@ -41,18 +41,22 @@ const Mark = () => (
   </svg>
 );
 
+/** Each picture: the name it shows, the job under it, and its file (`cards/<file>.png`: a section's address, or the site's name). */
 const cards = [
   {
     package: SITE.name as string,
     job: "Build a server with Bun, one step at a time",
+    file: SITE.name as string,
   },
-  ...sections.filter(({ menu }) => menu.length > 0),
+  ...sections
+    .filter(({ menu }) => menu.length > 0)
+    .map((section) => ({ ...section, file: section.slug })),
 ];
 const server = Bun.serve({
   port: 0,
   fetch(request) {
     const { pathname } = new URL(request.url);
-    const card = cards.find((one) => pathname === `/${one.package}`);
+    const card = cards.find((one) => pathname === `/${one.file}`);
     if (pathname === "/")
       return new Response(
         `<meta name="viewport" content="width=180"><body style="margin:0"><img src="/icon.svg" width="180" height="180">`,
@@ -103,6 +107,6 @@ async function photograph(
   console.log(`public/${name}`);
 }
 for (const card of cards)
-  await photograph(card.package, `cards/${card.package}.png`, 1200, 630);
+  await photograph(card.file, `cards/${card.file}.png`, 1200, 630);
 await photograph("", "icon.png", 180, 180);
 await server.stop(true);

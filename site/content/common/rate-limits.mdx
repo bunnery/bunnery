@@ -1,7 +1,7 @@
 ---
 title: Rate limit requests in Bun with throttle
 navTitle: Rate limits
-description: Limit how often each visitor may call a route in a Bun app, with bun-common's throttle middleware. Copy two files and watch the fourth login get a 429.
+description: Limit how often each visitor may call a route in a Bun app, with @bunnery/common's throttle middleware. Copy two files and watch the fourth login get a 429.
 ---
 
 A rate limit says how often one visitor may do something. In this guide you limit a login route to three attempts a minute for each visitor, so a program that guesses passwords is turned away after its third try.
@@ -10,11 +10,11 @@ Think of a ticket machine that gives each person three tickets a minute. The fou
 
 Put a limit wherever a program could do harm by asking again and again: logging in, sending a text message, or an expensive search. Pages that cost you nothing to serve do not need one.
 
-## bun-common's throttle, or bun-security?
+## @bunnery/common's throttle, or @bunnery/security?
 
-bun-common has a small rate limiter of its own, `throttle`. It is **middleware**, code that runs before your route's code and can answer instead of it. It counts in memory, in the process that serves the request.
+@bunnery/common has a small rate limiter of its own, `throttle`. It is **middleware**, code that runs before your route's code and can answer instead of it. It counts in memory, in the process that serves the request.
 
-Choose bun-security instead when you also want bans, allow and deny lists, limits you change from a dashboard, or one count shared by many servers. Its guide is [Rate limit an API in Bun](/security/rate-limits/). For a few limits in one app, `throttle` is enough.
+Choose @bunnery/security instead when you also want bans, allow and deny lists, limits you change from a dashboard, or one count shared by many servers. Its guide is [Rate limit an API in Bun](/security/rate-limits/). For a few limits in one app, `throttle` is enough.
 
 ## 1. Make a project
 
@@ -92,7 +92,7 @@ A refused request still counts. A program that keeps sending stays refused until
 
 By default each visitor is counted by IP address, the number that identifies their connection.
 
-**Behind a proxy, everyone shares one count.** A proxy, such as nginx or Cloudflare, passes every request on from its own address. Until you tell bun-common to trust it, all your visitors look like one visitor, and the first three logins of the minute lock everyone out. [Find the visitor's real IP address in Bun](/common/behind-a-proxy/) shows the one setting that fixes it.
+**Behind a proxy, everyone shares one count.** A proxy, such as nginx or Cloudflare, passes every request on from its own address. Until you tell @bunnery/common to trust it, all your visitors look like one visitor, and the first three logins of the minute lock everyone out. [Find the visitor's real IP address in Bun](/common/behind-a-proxy/) shows the one setting that fixes it.
 
 To count by account as well, give each limit a `key`, a function that answers who the request counts against. This file allows 10 tries a minute on each account, and 30 a minute from each address:
 
@@ -163,7 +163,7 @@ console.log(`Listening on ${app.url}`);
 | `skip`   | A function: `true` means do not count this request                  | Every request counts     |
 | `store`  | Where the counts live                                               | This process's memory    |
 
-The counts live in memory, so they start again from zero when the server restarts, and two copies of your app count apart. To share one count between servers, give `store` a shared store, such as bun-cache's on Redis.
+The counts live in memory, so they start again from zero when the server restarts, and two copies of your app count apart. To share one count between servers, give `store` a shared store, such as @bunnery/cache's on Redis.
 
 ## Next
 

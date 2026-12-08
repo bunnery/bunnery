@@ -72,7 +72,7 @@ export function schedulesOf(method: object): readonly ScheduleMetadata[] {
 }
 
 /**
- * Runs a method on a cron schedule, as a bun-jobs repeat series: **once per
+ * Runs a method on a cron schedule, as a @bunnery/jobs repeat series: **once per
  * occurrence across every replica**, where `@nestjs/schedule` runs a timer in each.
  * An occurrence is a job, so it retries, survives a restart, and shows in the
  * management API. The series is added at bootstrap, on the module's `scheduleQueue`,
@@ -98,13 +98,13 @@ export function Cron(
 }
 
 /**
- * Runs a method every so often, as a bun-jobs repeat series, once per occurrence
+ * Runs a method every so often, as a @bunnery/jobs repeat series, once per occurrence
  * across every replica: see {@link Cron}. Occurrences fall on one grid every replica
  * agrees on, multiples of the interval from the epoch unless `startAt` says otherwise,
  * so the first comes within one interval of the boot rather than exactly one after it.
  * A one-shot is `{ limit: 1 }`.
  *
- * @param interval Milliseconds, or what bun-jobs' `every` reads: a duration such as
+ * @param interval Milliseconds, or what @bunnery/jobs' `every` reads: a duration such as
  * `"5 minutes"`, a cron expression, or words such as `"every monday"`.
  * @param options See {@link ScheduleOptions}.
  */

@@ -129,7 +129,7 @@ function sameSchema(a: unknown, b: unknown): boolean {
   return !text.includes('"$unresolved"') && Bun.deepEquals(a, b);
 }
 
-/** The encodings each inbound part travels with (bun-common's HTTP transport). */
+/** The encodings each inbound part travels with (@bunnery/common's HTTP transport). */
 const INBOUND_ENCODING: Readonly<Record<string, string>> = {
   params: "path-string",
   query: "querystring",

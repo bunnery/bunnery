@@ -1,5 +1,5 @@
 /**
- * The bun-cache Worker (`@bunnery/cache/cloudflare-worker`): the
+ * The @bunnery/cache Worker (`@bunnery/cache/cloudflare-worker`): the
  * Cloudflare drivers' production transport. Deploy it with your KV namespace
  * and D1 database bound, and point the driver's `endpoint` at it:
  *
@@ -445,7 +445,7 @@ async function handle(
     return failure(
       500,
       10000,
-      "the bun-cache Worker has no BUN_CACHE_PROXY_TOKEN secret, so it refuses every request",
+      "the @bunnery/cache Worker has no BUN_CACHE_PROXY_TOKEN secret, so it refuses every request",
     );
   }
   const given = /^Bearer (.+)$/.exec(

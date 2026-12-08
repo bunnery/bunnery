@@ -1160,7 +1160,7 @@ describe("GET /summon", () => {
 
   it("says a controller is inert, and why, as the per-queue status does", async () => {
     const { jobs } = summoning();
-    // A summon state written by a newer bun-jobs: the controller leaves it
+    // A summon state written by a newer @bunnery/jobs: the controller leaves it
     // alone and goes inert.
     const ref = { ns: jobs.namespace, queue: "work" };
     await jobs.queue("work").add("x", {});

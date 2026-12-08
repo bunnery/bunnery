@@ -1,5 +1,5 @@
 /**
- * `toStandardSchema` (bun-common's `lib/BunValidate.ts`) takes an optional
+ * `toStandardSchema` (@bunnery/common's `lib/BunValidate.ts`) takes an optional
  * JSON Schema. It stays here; `recordOf`'s JSON Schema tests live with the
  * core in `packages/contract/__tests__/describe.test.ts`.
  */

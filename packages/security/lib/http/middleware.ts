@@ -1,6 +1,6 @@
 /**
  * The route stage: a middleware registered ahead of the routes,
- * which finds the route the request will reach (bun-common's matched
+ * which finds the route the request will reach (@bunnery/common's matched
  * layers, as its throttle finds a route's `skipThrottle()`), asks the app
  * who is calling (`identify`), and evaluates the limits and counted rules
  * keyed on the caller or the route, then the CSRF check. Under
@@ -76,7 +76,7 @@ export interface SecurityMiddlewareOptions extends RefusalOptions {
    */
   readonly router?: BunRouter;
   /**
-   * Which proxies in front of the listener to trust, with bun-common's
+   * Which proxies in front of the listener to trust, with @bunnery/common's
    * `trustProxy` values. Default: the router's `trustProxy`, else off.
    */
   readonly trustProxy?: TrustProxyOption;
@@ -131,7 +131,7 @@ export function routeOf(
 
 /** Logs and swallows an error of `complete()`. */
 function reportCompleteError(logger: Logger, error: unknown): void {
-  logger.error("bun-security: complete() failed", { error });
+  logger.error("@bunnery/security: complete() failed", { error });
 }
 
 /**
@@ -211,9 +211,12 @@ export function refusalFor(
   const render = options.renderBlock;
   if (render === undefined) return refusalResponse(decision, request);
   const fallback = (error: unknown): Response => {
-    logger.error("bun-security: renderBlock threw; sent the default refusal", {
-      error,
-    });
+    logger.error(
+      "@bunnery/security: renderBlock threw; sent the default refusal",
+      {
+        error,
+      },
+    );
     return refusalResponse(decision, request);
   };
   try {
@@ -355,7 +358,7 @@ export function createRouteStage(
     error: unknown,
   ): unknown => {
     logger.error(
-      "bun-security: the engine threw; the request was not checked",
+      "@bunnery/security: the engine threw; the request was not checked",
       {
         error,
       },

@@ -1,8 +1,8 @@
 /**
  * `@Invalidates`: when a controller route's handler succeeds, the tags its call
- * invalidates are published to the live channel (bun-common's
+ * invalidates are published to the live channel (@bunnery/common's
  * `publishTags()`, `@bunnery/common/live`), so every client
- * observing a query filed under one of them refetches it (bun-client's
+ * observing a query filed under one of them refetches it (@bunnery/client's
  * `live()`).
  *
  * ```ts
@@ -22,7 +22,7 @@
  * **It follows the handler, not the status**: the tags are published when
  * the handler's observable completes without an error, before the response
  * is written. A handler that throws publishes nothing, even when an
- * exception filter turns the error into a `2xx`. bun-common's live route
+ * exception filter turns the error into a `2xx`. @bunnery/common's live route
  * source (which publishes a route's `cache.invalidates` on any `2xx` once
  * `liveInvalidation()` is mounted) leaves a route carrying `@Invalidates` to
  * it — the `"bun:invalidates"` metadata on the handler says so — so each
@@ -43,7 +43,7 @@ import { setRouteInvalidates } from "./describe";
 
 /**
  * The metadata key the decorator marks the method with: the function form's
- * function, or `true` for templates (read from the route's doc). bun-common's
+ * function, or `true` for templates (read from the route's doc). @bunnery/common's
  * live route source reads the same string, and leaves the route to this
  * interceptor.
  */
@@ -126,7 +126,7 @@ Injectable()(InvalidatesInterceptor);
 
 /**
  * Publishes the tags a successful call to the route invalidates, to the live
- * channel bun-common's `liveInvalidation()` serves (mount it on the adapter,
+ * channel @bunnery/common's `liveInvalidation()` serves (mount it on the adapter,
  * first). The tags, in `@CacheTags`' vocabulary:
  *
  * - **Templates** — `@Invalidates("user:{id}", "users")`: each `{name}`

@@ -45,7 +45,7 @@ export const DEFAULT_TITLE = "Jobs";
 
 export { ASSET_CACHE_CONTROL, ASSETS_SUBPATH };
 
-/** Every option error is bun-jobs' `ConfigError`, the class `jobsUi()` users already catch. */
+/** Every option error is @bunnery/jobs' `ConfigError`, the class `jobsUi()` users already catch. */
 const fail: ConfigFail = (message, context) =>
   new ConfigError(message, context);
 
@@ -82,13 +82,13 @@ export function normalizeBasePath(value: unknown, what: string): string {
 /** Whether `path` is `base` or lies under it, segment-wise. */
 const isWithin = isWithinPath;
 
-/** Resolves `apiUrl` (the kit's resolver, with bun-jobs' `ConfigError`). */
+/** Resolves `apiUrl` (the kit's resolver, with @bunnery/jobs' `ConfigError`). */
 function resolveApiUrl(apiUrl: unknown): ResolvedApiTarget {
   return resolveApiTarget(apiUrl, fail);
 }
 
 /**
- * The read-only summary a newer API exposes as `api.info` (bun-jobs'
+ * The read-only summary a newer API exposes as `api.info` (@bunnery/jobs'
  * `JobsApiInfo`). Typed structurally and feature-detected, so the UI works
  * with an API that predates it and prefers it once it is there.
  */

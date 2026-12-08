@@ -23,15 +23,15 @@
  * checked, and the run's runtime records them here with
  * {@link noteCollationChecked} before the handler builds a driver.
  *
- * The guard is bun-sql's (`createCollationGuard`, PR-D0b), made here under
- * the same registered name as before, so a copy of an older bun-jobs in the
- * same process still shares the set. It is imported from bun-sql's guard
+ * The guard is @bunnery/sql's (`createCollationGuard`, PR-D0b), made here under
+ * the same registered name as before, so a copy of an older @bunnery/jobs in the
+ * same process still shares the set. It is imported from @bunnery/sql's guard
  * module alone, which has no imports: the child runtime loads this before
  * anything else, and keeps its startup cost to what it uses.
  */
 import { createCollationGuard } from "@bunnery/sql/lib/sync/collation-guard";
 
-/** The process's guard, on `globalThis` under bun-jobs' registered name. */
+/** The process's guard, on `globalThis` under @bunnery/jobs' registered name. */
 const GUARD = createCollationGuard("@bunnery/jobs/collation-drift-checked");
 
 /**

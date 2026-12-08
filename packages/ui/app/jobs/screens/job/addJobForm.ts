@@ -99,7 +99,7 @@ export function checkJobId(jobId: string): string | undefined {
   if (jobId.startsWith(".")) {
     return "An id cannot start with a dot.";
   }
-  // Control characters are refused by bun-jobs' `assertJobId`.
+  // Control characters are refused by @bunnery/jobs' `assertJobId`.
   // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001F\u007F]/.test(jobId)) {
     return "An id cannot contain control characters.";

@@ -18,7 +18,7 @@ import { newId } from "../lib/index";
 /**
  * A year always ahead of today, for the calendar dates a test names in a
  * phrase ("2nd december <year>"): a literal year passes and the test starts
- * failing on that day (kingsloob1/bun-node#969). Read once, when the suite
+ * failing on that day (bunnery/bunnery#969). Read once, when the suite
  * loads.
  */
 export const FUTURE_YEAR = new Date().getFullYear() + 1;

@@ -5,7 +5,7 @@
  * before the first request.
  *
  * Since PR-C4 the entry loads its checks (`lib/validation.ts`, and with it
- * bun-contract's guards) with `import()`, only when a call validates. So
+ * @bunnery/contract's guards) with `import()`, only when a call validates. So
  * there are two figures:
  *
  * - **eager**: the entry with the checks module left out (external), which
@@ -94,7 +94,7 @@
  * shares with `.`), its checks (`./channelChecks`) left out as `./sse`'s are.
  * Measured 2026-11-03 (Bun 1.4.4-canary.1+11c367163, over PR-S1): 11,831
  * bytes minified, 4,523 gzipped, against the plan's 4 KB estimate (§10.3,
- * "[I]"). Its checks, a splitting build's chunk with bun-contract's guards
+ * "[I]"). Its checks, a splitting build's chunk with @bunnery/contract's guards
  * and `channelContract` (taken through `./validation`, their one import
  * site, of which a bundler keeps only those), 17,447 and 6,406, against
  * {@link CHANNEL_CHECKS_BUDGET}. The `.` entry is 12,074 and 5,085 (7 and 3
@@ -182,7 +182,7 @@ const BUNDLE_BUDGET = {
  * guards (§10.3, measured 6.8 KB there with `channelContract`), and about
  * 10% above the measured minified figure. The same rule for raising them.
  *
- * Raised 2026-11-08 for `validate.unknownKeys` (bun-contract's
+ * Raised 2026-11-08 for `validate.unknownKeys` (@bunnery/contract's
  * `droppedKeys` and its review in `./validation`): 19,278 → 20,544 bytes minified,
  * 6,895 → 7,313 gzipped, so 19 → 20.5 KiB and 7 → 7.5 KiB. Loading it with
  * its own `import()` kept this chunk under 7 KiB gzipped but made Bun add a
@@ -280,7 +280,7 @@ const CHANNEL_BUDGET = {
 } as const;
 
 /**
- * Byte limits for the channel's checks chunk (bun-contract's guards and
+ * Byte limits for the channel's checks chunk (@bunnery/contract's guards and
  * `channelContract`, and `./channelChecks`): the core checks chunk's
  * limits, which it stays under. The same rule for raising them.
  */

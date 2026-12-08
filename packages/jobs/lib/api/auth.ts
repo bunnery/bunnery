@@ -341,7 +341,7 @@ export interface RequestOriginOptions {
    *
    * - Absent (the default): the request's own trust decides. A `BunRequest`'s
    *   `protocol` and `forwardedHost` follow the app's `trustProxy`
-   *   (bun-common's adapters and routers, Express's `trust proxy`), which
+   *   (@bunnery/common's adapters and routers, Express's `trust proxy`), which
    *   believes the headers only from a trusted socket peer; with that off, or
    *   for a plain `Request`, which carries no trust, they are never read.
    * - `true`: always, whoever sent them. Only behind a proxy that sets both

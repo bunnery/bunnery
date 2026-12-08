@@ -1,8 +1,8 @@
 /**
  * A Server-Sent Events parser, written to the WHATWG HTML standard's "event
- * stream interpretation". Lifted verbatim from bun-jobs'
+ * stream interpretation". Lifted verbatim from @bunnery/jobs'
  * `lib/remote/protocol/sse.ts` into `@bunnery/common/sse`, so the
- * writer's tests round-trip through the standard's rules; bun-jobs'
+ * writer's tests round-trip through the standard's rules; @bunnery/jobs'
  * `lib/remote/protocol/sse.ts` re-exports this copy.
  *
  * Bun has no working `EventSource`: the global is declared by `bun-types`

@@ -1,6 +1,6 @@
 /**
  * IP addresses and ranges as the engine keys and matches them (layers.md
- * L2.1, L2.3): parsed once with bun-common's parser — the trust-proxy
+ * L2.1, L2.3): parsed once with @bunnery/common's parser — the trust-proxy
  * foundation's, so a list and `trustProxy` read an address the same way —
  * then normalised: an IPv4-mapped IPv6 address (`::ffff:a.b.c.d`, what a
  * default dual-stack `Bun.serve` listener reports for an IPv4 client) becomes
@@ -56,7 +56,7 @@ export function maskWords(words: Uint32Array, bits: number): Uint32Array {
   return out;
 }
 
-/** Words of a parsed bun-common address, after mapped IPv4 became IPv4. */
+/** Words of a parsed @bunnery/common address, after mapped IPv4 became IPv4. */
 function wordsOf(ip: ParsedIp): Uint32Array {
   if (ip.kind === "ipv4") {
     const [a = 0, b = 0, c = 0, d = 0] = ip.octets;
@@ -117,7 +117,7 @@ export function formatAddress(family: 4 | 6, words: Uint32Array): string {
 /**
  * Parses and normalises an address: `null` for anything that is not one (a
  * non-string, `""`, a host name). IPv4-mapped IPv6 becomes IPv4; a zone is
- * dropped. Accepts what bun-common's `trustProxy` accepts (its parser is
+ * dropped. Accepts what @bunnery/common's `trustProxy` accepts (its parser is
  * proxy-addr's), legacy IPv4 forms included, and writes them canonically.
  */
 export function parseAddress(value: unknown): ParsedAddress | null {
@@ -141,7 +141,7 @@ export function normalizeAddress(value: unknown): string | null {
 
 /**
  * What a policy is told when it gives a `/0` range: every address of a
- * family. {@link parseCidr} refuses one (bun-common's `parseIpRange` does, as
+ * family. {@link parseCidr} refuses one (@bunnery/common's `parseIpRange` does, as
  * proxy-addr does for `trustProxy`, and the CIDR trie holds no zero-length
  * prefix), and each place that takes a range adds its own advice after it.
  */

@@ -1,5 +1,5 @@
 /**
- * The SSE client against bun-common's writer, end to end (typed-client
+ * The SSE client against @bunnery/common's writer, end to end (typed-client
  * plan `sse.md` §4, bun-native-routes PR-sse2): a real `BunHttpAdapter` on
  * port 0 whose route answers with `res.sse({ contract, ids: "auto", retry,
  * resume })`, read by `sse()` from `@bunnery/client/sse` over the

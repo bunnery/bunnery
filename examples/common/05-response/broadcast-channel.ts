@@ -43,7 +43,7 @@ import { show, step, title, waitFor } from "../shared/console";
 
 title("Broadcast channels");
 
-/** A client of an event stream: its events, read with bun-common's parser. */
+/** A client of an event stream: its events, read with @bunnery/common's parser. */
 function client(response: Response) {
   const iterator = readSse(response.body!)[Symbol.asyncIterator]();
   return {

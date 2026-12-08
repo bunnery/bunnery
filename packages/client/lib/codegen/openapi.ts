@@ -7,7 +7,7 @@
  *   recursive schema recurses through its name;
  * - `Routes`, the flat map `createClient<Routes>()` reads, one entry per
  *   operation keyed `"VERB /path"`: `x-bun-route-key` when the document has
- *   it (bun-common's generator writes it), else the OpenAPI path with
+ *   it (@bunnery/common's generator writes it), else the OpenAPI path with
  *   `{id}` as `:id` (a document from any server);
  * - `manifest`, the runtime facts the types cannot carry (`operationId` for
  *   `api.op`, the declared statuses for `undeclaredStatus`, `x-bun-cache`'s
@@ -90,7 +90,7 @@ export interface GenerateRoutesOptions {
    */
   readonly asyncapi?: object;
   /**
-   * Warnings the document's producer reported (bun-common's
+   * Warnings the document's producer reported (@bunnery/common's
    * `generateOpenApi` result's `warnings`, for `--module`), copied into the
    * header beside the generator's own. Default: none.
    */
@@ -136,7 +136,7 @@ export interface GenerateRoutesResult {
   readonly code: string;
   /** Everything typed `unknown` or left out, in the order found; also listed in the file's header. */
   readonly warnings: readonly CodegenWarning[];
-  /** The documents' hash (bun-common's `typesHash`), recorded in the header. */
+  /** The documents' hash (@bunnery/common's `typesHash`), recorded in the header. */
   readonly hash: string;
   /** How many routes the map holds. */
   readonly routes: number;
@@ -1202,7 +1202,7 @@ function buildResponses(
       unnumbered === undefined
         ? { type: UNKNOWN, stream: false }
         : responseType(unnumbered, context, `${key} response default`, warn);
-    // A `default` with no content (bun-common's placeholder for a route
+    // A `default` with no content (@bunnery/common's placeholder for a route
     // that declares nothing) says nothing of the body.
     if (read.type.kind === "keyword" && read.type.name === "undefined")
       read = { type: UNKNOWN, stream: false };
@@ -1345,7 +1345,7 @@ function responseType(
       // entry's.
       stream = true;
       types.push(keyword("undefined"));
-      // How each event's data decodes (bun-common's `sse({ … }, { data })`):
+      // How each event's data decodes (@bunnery/common's `sse({ … }, { data })`):
       // as text, an event arrives as the string sent, so a schema that
       // describes strings types it and any other is `string`, as a header's.
       const data = isRecord(mediaSchema)
@@ -1364,7 +1364,7 @@ function responseType(
               name,
               optional: false,
               type:
-                // A `null` event carries no data (bun-common's `sse()`).
+                // A `null` event carries no data (@bunnery/common's `sse()`).
                 declared[name] === null
                   ? keyword("undefined")
                   : text && !isStringSchema(context.document, declared[name])
@@ -1500,7 +1500,7 @@ function objectOf(members: readonly TsMember[]): TsType {
  * (`params`, `query` when declared, `receives`, `sends`, `replies`), each
  * message's data its JSON Schema's type (`undefined` for none), and each
  * descriptor's runtime facts (`path`, `idField` when not `"id"`, `replies`,
- * `subprotocol`, `codec` for a bun-nest gateway). Nothing when there is no
+ * `subprotocol`, `codec` for a @bunnery/nest gateway). Nothing when there is no
  * channel.
  */
 function channelsDoc(

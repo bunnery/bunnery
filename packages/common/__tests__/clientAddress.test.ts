@@ -1,6 +1,6 @@
 /**
  * The security-oriented client address beside the Express-exact `req.ip`
- * (bun-node#787): `normalizeIpAddress` and `formatIpAddress`,
+ * (bunnery#787): `normalizeIpAddress` and `formatIpAddress`,
  * `req.clientAddress` and `resolveClientAddress`'s `clientAddress`,
  * `clientEntry` and `truncated`, and the `maxForwardedHops` bound on the
  * request, the router, the adapter and a dedicated WebSocket server.

@@ -1,8 +1,8 @@
 /**
  * Live invalidation's server half (`lib/live/`, typed-client plan
  * `websocket.md` §9, PR-W4), served for real on port 0 and driven by a raw
- * WebSocket or `fetch` client, so nothing of bun-client is involved (its
- * `live()` is tested end to end in bun-client's `live.test.ts`).
+ * WebSocket or `fetch` client, so nothing of @bunnery/client is involved (its
+ * `live()` is tested end to end in @bunnery/client's `live.test.ts`).
  *
  * Covered: `subscribe` answered with `hello`; `publishTags` reaching the
  * holders of a tag and nobody else (control: an unsubscribed tag), one frame
@@ -12,7 +12,7 @@
  * ahead of the server and one off the ring (control: one still on it); a
  * route's `cache.invalidates` on a 2xx (control: a 4xx, and a route without
  * one); a source's `invalidate` event; `authorize` on both endpoints; the
- * SSE fallback on bun-common's writer (`res.sse()`) with `Last-Event-ID`;
+ * SSE fallback on @bunnery/common's writer (`res.sse()`) with `Last-Event-ID`;
  * the documents; the contract's browser
  * safety (control: the server module is caught).
  */
@@ -437,7 +437,7 @@ describe("the SSE fallback", () => {
       );
       expect(response.status).toBe(200);
       expect(response.headers.get("content-type")).toBe("text/event-stream");
-      // bun-common's SSE writer (res.sse()): its headers.
+      // @bunnery/common's SSE writer (res.sse()): its headers.
       expect(response.headers.get("cache-control")).toBe(
         "no-cache, no-transform",
       );
@@ -547,7 +547,7 @@ describe("browser safety", () => {
   const SERVER = [/["'`](?:node|bun):[\w/]+["'`]/, /\bBun\.\w+/, /\brequire\(/];
   const LIB = resolve(import.meta.dir, "../lib");
 
-  /** Bundles `entry` for a browser; the bun-common modules it pulled in and the server markers found. */
+  /** Bundles `entry` for a browser; the @bunnery/common modules it pulled in and the server markers found. */
   async function bundle(entry: string) {
     const modules: string[] = [];
     const result = await Bun.build({

@@ -6,7 +6,7 @@ import type { SpecDocument } from "../../../../../app/docs/api/docs";
  *
  * Why generated rather than committed: the document is ~240 KB, and a
  * committed copy goes stale the moment a route, schema or error code
- * changes in bun-jobs — the tests would then pass against a document the
+ * changes in @bunnery/jobs — the tests would then pass against a document the
  * API no longer serves. Generating it means the viewer is always tested
  * against what the API emits today, in each configuration a test asks for.
  *

@@ -43,7 +43,7 @@ function jsonClone(value: unknown): unknown {
 }
 
 /**
- * Serialises a thrown value as bun-common's `SerializedError` shape, so the
+ * Serialises a thrown value as @bunnery/common's `SerializedError` shape, so the
  * gateway rebuilds it with `deserializeError()`: name, message, code, stack,
  * a bounded `cause` chain, and the error's other own properties as `data`.
  */

@@ -123,7 +123,7 @@ check(
 );
 checkEqual("nothing degraded to a warning", warnings, []);
 
-/* The document served through bun-common's docsRouter, on the same adapter. */
+/* The document served through @bunnery/common's docsRouter, on the same adapter. */
 adapter.use(
   "/docs",
   docsRouter({

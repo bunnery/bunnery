@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 // No runtime import of the `./provider` entry here: that entry loads
 // `../local.ts`, which reads this module's exports as it loads, so a runtime
 // import back would make loading this module first a TDZ error. Types are
-// erased; `toStandardSchema` comes from bun-common, where it is defined;
+// erased; `toStandardSchema` comes from @bunnery/common, where it is defined;
 // `CHILD_BASE_ENV` is passed in by `local.ts`.
 import { resolveLogger, toStandardSchema } from "@bunnery/common";
 
@@ -114,7 +114,7 @@ export interface LocalComputeOptions {
    * (`memory.max`, `pids.max`, `cpu.max`) bind all the units together, and
    * every process a unit starts stays in its cgroup, however it detaches.
    * Stopping a unit then kills its whole cgroup (`cgroup.kill`, Linux 5.14+).
-   * It must exist: bun-jobs neither creates nor configures it. Without root it must sit in a subtree delegated to the
+   * It must exist: @bunnery/jobs neither creates nor configures it. Without root it must sit in a subtree delegated to the
    * host's user, e.g. under `/sys/fs/cgroup/user.slice/user-<uid>.slice/user@<uid>.service/`.
    */
   cgroup?: string;
@@ -390,7 +390,7 @@ function validate(input: unknown): StandardSchemaV1.Result<LocalComputeConfig> {
       };
     } catch {
       issues.push({
-        message: "output.logger is not a logger bun-jobs recognises",
+        message: "output.logger is not a logger @bunnery/jobs recognises",
         path: ["output"],
       });
     }

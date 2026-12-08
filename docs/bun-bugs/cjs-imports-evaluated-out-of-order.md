@@ -5,7 +5,7 @@
 | **Bun** | 1.4.5-canary.1 (`862278db7`) and 1.4.3 (`c6da4a4d3`), Linux x64 |
 | **Status** | Filed: [oven-sh/bun#49614](https://github.com/oven-sh/bun/issues/49614) (2026-11-26) |
 | **Reproduction** | [`cjs-imports-evaluated-out-of-order.ts`](./cjs-imports-evaluated-out-of-order.ts) (exits 1 while present) |
-| **Worked around in** | `examples/nest/07-validation/standard-validation.ts`, and bun-nest's `__tests__/validationGateway.nest.test.ts` and `validationGatewayPipes.nest.test.ts` |
+| **Worked around in** | `examples/nest/07-validation/standard-validation.ts`, and @bunnery/nest's `__tests__/validationGateway.nest.test.ts` and `validationGatewayPipes.nest.test.ts` |
 
 ## What happens
 
@@ -24,7 +24,7 @@ Node keeps it for CommonJS packages imported this way: `big then shared then
 small`. A package whose evaluation order matters, such as one that enters a
 `require` cycle from one end only, breaks under Bun at random.
 
-## How bun-node met it, and works around it
+## How bunnery met it, and works around it
 
 On Nest 11.2.10 and later, `@nestjs/websockets/socket-module` requires
 `./adapters/ws-adapter`, which requires `@nestjs/core`, whose
@@ -38,7 +38,7 @@ On Nest 11.2.10 and later, `@nestjs/websockets/socket-module` requires
 `examples/nest/07-validation/standard-validation.ts` imported
 `@nestjs/core`, `@nestjs/microservices` and `socket-module` statically. It
 failed on Nest 11.2.12 in 7 of 15 runs (0 of 15 on 12.4.2, which has no such
-cycle). bun-nest's two gateway validation tests, which import `socket-module`
+cycle). @bunnery/nest's two gateway validation tests, which import `socket-module`
 statically, failed 5 of 8 and 2 of 8 runs.
 
 The example now loads `socket-module` and `@nestjs/microservices` with

@@ -1,5 +1,5 @@
 /**
- * bun-security's control plane gated by better-auth: `authOperator` is
+ * @bunnery/security's control plane gated by better-auth: `authOperator` is
  * `createSecurityApi`'s `authenticate` and `sessionStepUp` its `stepUp`.
  * Run through the adapter's `fetch()`, with no socket.
  *

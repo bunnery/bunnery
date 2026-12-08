@@ -18,7 +18,7 @@ import {
 
 /**
  * Builds the error a refused option throws: each caller passes its own
- * `ConfigError` (`docsUi()` bun-common's, `jobsUi()` bun-jobs'), so a refusal
+ * `ConfigError` (`docsUi()` @bunnery/common's, `jobsUi()` @bunnery/jobs'), so a refusal
  * is the class that caller's users already catch.
  */
 export type UnauthorizedConfigError = (

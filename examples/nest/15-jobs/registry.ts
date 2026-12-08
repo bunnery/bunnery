@@ -1,5 +1,5 @@
 /**
- * bun-jobs' job registry through `@DefineJob`, asserted: the name is checked,
+ * @bunnery/jobs' job registry through `@DefineJob`, asserted: the name is checked,
  * the definition's defaults reach every job of that name, `jobs.now()` and the
  * builder add it, and a name nobody defines is refused.
  *
@@ -20,7 +20,7 @@
  * - **The builder** (`jobs.run(name, data).in("100ms").start()`) takes the
  *   same definition.
  * - **A name nobody defined is refused where it is added**, with a
- *   `ConfigError` (bun-jobs', not bun-common's: they are two classes).
+ *   `ConfigError` (@bunnery/jobs', not @bunnery/common's: they are two classes).
  * - **A name defined twice** fails the boot, naming both methods.
  *
  * Not shown: a defined job lives on the registry queue (`registryQueue`,

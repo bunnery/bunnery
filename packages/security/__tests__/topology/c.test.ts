@@ -20,8 +20,8 @@
  * - an agent restarted while every instance is down enforces its last
  *   known good.
  *
- * Postgres needs `BUN_SECURITY_TEST_POSTGRES_URL` (or bun-cache's, or
- * bun-jobs'): unset skips visibly, set but unreachable fails. Each run uses
+ * Postgres needs `BUN_SECURITY_TEST_POSTGRES_URL` (or @bunnery/cache's, or
+ * @bunnery/jobs'): unset skips visibly, set but unreachable fails. Each run uses
  * its own table prefix and drops it. Every wait is a condition with a
  * deadline, never a fixed sleep. A heavy job: run it through the heavy-run
  * wrapper.

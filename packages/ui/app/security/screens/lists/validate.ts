@@ -1,6 +1,6 @@
 /**
  * One list entry as the operator writes it (the new-entry form, a CSV
- * row), checked the way bun-security's policy schema checks it
+ * row), checked the way @bunnery/security's policy schema checks it
  * (`checkEntry` in `lib/policy/schema.ts`) before anything is sent: each
  * field's problem by name, so the form flags the field and the import names
  * the line. A malformed account key is never echoed: it may be an account

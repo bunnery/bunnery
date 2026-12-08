@@ -23,13 +23,13 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/kingsloob1/bun-node.git",
+    "url": "git+https://github.com/bunnery/bunnery.git",
     "directory": "packages/jobs"
   },
   "bugs": {
-    "url": "https://github.com/kingsloob1/bun-node/issues"
+    "url": "https://github.com/bunnery/bunnery/issues"
   },
-  "homepage": "https://github.com/kingsloob1/bun-node/tree/develop/packages/jobs#readme",
+  "homepage": "https://github.com/bunnery/bunnery/tree/develop/packages/jobs#readme",
   "exports": {
     ".": {
       "@bunnery/source": "./lib/index.ts",

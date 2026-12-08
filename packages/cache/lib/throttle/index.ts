@@ -1,6 +1,6 @@
 /**
- * `@bunnery/cache/throttle`: a `ThrottleStore` for bun-common's
- * `throttle()` over a bun-cache `Cache`, so one limit holds across every
+ * `@bunnery/cache/throttle`: a `ThrottleStore` for @bunnery/common's
+ * `throttle()` over a @bunnery/cache `Cache`, so one limit holds across every
  * process that shares the cache's backend (Redis, Postgres, MySQL, MariaDB,
  * SQLite, MongoDB, …).
  *
@@ -165,7 +165,7 @@ export interface CacheThrottleStore extends ThrottleStore {
     key: string,
     request: GcraRequest,
   ) => Promise<GcraOutcome>;
-  /** Deletes the counter at `key`: the client's count starts again from zero (bun-common's `handler.reset`). */
+  /** Deletes the counter at `key`: the client's count starts again from zero (@bunnery/common's `handler.reset`). */
   readonly delete: (key: string) => Promise<void>;
   /** Deletes every counter in this store's namespace, and nothing outside it. */
   readonly clear: () => Promise<void>;
@@ -185,8 +185,8 @@ function lacksAtomicIncrement(driver: CacheDriver): boolean {
 }
 
 /**
- * A `ThrottleStore` over a bun-cache `Cache`: pass it as `throttle()`'s
- * `store` (bun-common) to share one limit across processes. See the module
+ * A `ThrottleStore` over a @bunnery/cache `Cache`: pass it as `throttle()`'s
+ * `store` (@bunnery/common) to share one limit across processes. See the module
  * header for how each call maps onto the cache.
  *
  * Throws a `ConfigError` at once for a cache whose driver has no atomic
@@ -206,7 +206,7 @@ export function cacheThrottleStore<
   const driver = cacheDriverOf(cache);
   if (driver !== undefined && lacksAtomicIncrement(driver)) {
     throw new ConfigError(
-      `cacheThrottleStore: the cache's driver "${driver.name}" has no atomic increment, so it cannot count requests (a read-then-write would let concurrent requests through uncounted). Use a driver that has one — redisDriver, postgresDriver, mysqlDriver, mariadbDriver, mongoDriver, sqliteDriver, fileDriver, cloudflareD1Driver, azureBlobDriver, s3Driver with conditional writes, or redundant() over a primary with counters — or, for one process, bun-common's memoryThrottleStore()`,
+      `cacheThrottleStore: the cache's driver "${driver.name}" has no atomic increment, so it cannot count requests (a read-then-write would let concurrent requests through uncounted). Use a driver that has one — redisDriver, postgresDriver, mysqlDriver, mariadbDriver, mongoDriver, sqliteDriver, fileDriver, cloudflareD1Driver, azureBlobDriver, s3Driver with conditional writes, or redundant() over a primary with counters — or, for one process, @bunnery/common's memoryThrottleStore()`,
       { driver: driver.name },
     );
   }

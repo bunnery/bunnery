@@ -1,4 +1,4 @@
-// Moved to bun-common in AD (a) (plan `docs/plans/api-docs-generation/` §6.1);
+// Moved to @bunnery/common in AD (a) (plan `docs/plans/api-docs-generation/` §6.1);
 // kept as a re-export so no import site or test moves.
 export {
   collectRefs,

@@ -11,7 +11,7 @@ import { describe, expect, it } from "bun:test";
 
 const LIB = resolve(import.meta.dir, "../../lib");
 
-/** bun-contract's `lib/`, which the writer's contract checks come from. */
+/** @bunnery/contract's `lib/`, which the writer's contract checks come from. */
 const CONTRACT_LIB = dirname(
   Bun.resolveSync("@bunnery/contract", import.meta.dir),
 );
@@ -76,7 +76,7 @@ describe("the sse subpath in a browser bundle", () => {
       SERVER_MARKERS.filter((m) => m.test(code)).map((m) => m.source),
     ).toEqual([]);
     // Its own modules, the contract core's (for `contract`), and
-    // bun-common's dependency-free logger.
+    // @bunnery/common's dependency-free logger.
     expect(modules.filter((m) => !m.startsWith("bun-contract:"))).toEqual([
       "contract/guard.ts",
       "contract/logger.ts",

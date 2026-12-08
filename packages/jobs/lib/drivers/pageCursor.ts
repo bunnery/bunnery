@@ -34,9 +34,9 @@
  * first. Each cursor-bearing route picks its own versioned prefix, so a cursor
  * names its format and its route in its first four characters.
  *
- * The encoding is bun-sql's (`@bunnery/sql/cursor`, PR-D0b): this
- * module re-exports it, and decodes through bun-jobs' error seam so a bad
- * cursor is still bun-jobs' `ConfigError`.
+ * The encoding is @bunnery/sql's (`@bunnery/sql/cursor`, PR-D0b): this
+ * module re-exports it, and decodes through @bunnery/jobs' error seam so a bad
+ * cursor is still @bunnery/jobs' `ConfigError`.
  */
 
 import type { CursorPart, CursorPartType } from "@bunnery/sql/cursor";
@@ -51,7 +51,7 @@ export { encodePageCursor };
 
 /**
  * Reads a cursor {@link encodePageCursor} minted, refusing one not minted
- * for this walk. Two failures, both bun-jobs' `ConfigError` (a `400`): a
+ * for this walk. Two failures, both @bunnery/jobs' `ConfigError` (a `400`): a
  * cursor that is not one this walk issued (wrong prefix, not JSON, the wrong
  * shape or version, a key part of the wrong type) and one that belongs to
  * another walk.

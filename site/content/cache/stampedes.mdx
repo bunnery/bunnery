@@ -1,7 +1,7 @@
 ---
 title: Stop a cache stampede in Bun
 navTitle: Stampedes
-description: When a popular cached value expires, every visitor can start the same slow work at once. How bun-cache runs it once, and serves the old value while it does.
+description: When a popular cached value expires, every visitor can start the same slow work. How @bunnery/cache runs it once, and serves the old value while it does.
 ---
 
 A **stampede** happens when a popular value is missing from the cache, and every visitor who asks for it starts the same slow work at the same moment. A report that takes a second to build is built a hundred times, and your database slows down for everyone.

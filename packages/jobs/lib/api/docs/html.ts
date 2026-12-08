@@ -1,7 +1,7 @@
 /**
  * The two HTML viewer pages.
  *
- * The pages themselves moved to bun-common (its `lib/docs/viewer.ts`); this shim
+ * The pages themselves moved to @bunnery/common (its `lib/docs/viewer.ts`); this shim
  * keeps the jobs-shaped call sites (`DocsPageContext` carries the resolved
  * config) and the two things that are this API's own: the title default
  * (`bun-jobs management API (<namespace>)`) and the CSRF header line, passed
@@ -41,7 +41,7 @@ export interface DocsPageContext {
 /** The API's title, for the pages. */
 function title(config: ResolvedJobsApiConfig): string {
   const docs = config.docs === false ? undefined : config.docs;
-  return docs?.title ?? `bun-jobs management API (${config.namespace})`;
+  return docs?.title ?? `@bunnery/jobs management API (${config.namespace})`;
 }
 
 /**

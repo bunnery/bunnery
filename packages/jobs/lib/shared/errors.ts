@@ -4,7 +4,7 @@
  * Every one carries a stable `code`, so a caller can branch on the failure
  * without matching message text — and so an error still identifies itself
  * after crossing a process boundary, where the class is gone and only the
- * serialised `name`/`code` survive (see `serializeError` in bun-common).
+ * serialised `name`/`code` survive (see `serializeError` in @bunnery/common).
  *
  * Each class that fills in part of `context` itself declares that part, so
  * `error.context.ms` on a {@link JobTimeoutError} is a `number` rather than
@@ -17,7 +17,7 @@
  */
 // The browser-safe subpath, not the package root: `./remote` is a
 // browser-safe entry of this package and reaches this module, so nothing here
-// may pull in bun-common's server types.
+// may pull in @bunnery/common's server types.
 import type { ValidationIssue } from "@bunnery/common/contract";
 
 /**
@@ -162,7 +162,7 @@ export class UnrecoverableJobError extends JobsError {
  * `job.updateData`, `job.update`) before anything is written; and, for a
  * result under `resultValidation: "error"`, by the worker before it records
  * the completion, so the attempt fails and may be retried. Never carries the
- * value: only the issues, whose messages bun-common's runner has scrubbed of
+ * value: only the issues, whose messages @bunnery/common's runner has scrubbed of
  * anything quoting it.
  */
 export class JobDataValidationError extends JobsError {

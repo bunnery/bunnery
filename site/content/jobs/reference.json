@@ -1,10 +1,10 @@
 [
   {
     "url": "/jobs/reference/install/",
-    "title": "Install bun-jobs: imports and concepts",
+    "title": "Install @bunnery/jobs: imports and concepts",
     "navTitle": "Install and concepts",
-    "description": "How to install bun-jobs, which subpath holds what, the quick start's queue, registry and runner, and the ideas every page uses: namespaces, queues and drivers.",
-    "intro": "How to install bun-jobs, and the words every other page uses. For a first queue, start with [Run background jobs in Bun](/jobs/quick-start/).",
+    "description": "How to install @bunnery/jobs, which subpath holds what, the quick start's queue, registry and runner, and the ideas all pages use: namespaces, queues, drivers.",
+    "intro": "How to install @bunnery/jobs, and the words every other page uses. For a first queue, start with [Run background jobs in Bun](/jobs/quick-start/).",
     "from": [
       "packages/jobs/README.md#contents",
       "packages/jobs/README.md#installation",
@@ -14,7 +14,7 @@
   },
   {
     "url": "/jobs/reference/queues/",
-    "title": "Queue, job and add() options in bun-jobs",
+    "title": "Queue, job and add() options in @bunnery/jobs",
     "navTitle": "Queues and jobs",
     "description": "Every option of queue.add() and of a queue: job ids, queue methods and defaults, rewriting pending jobs, and the job API a processor gets.",
     "intro": "Every option for adding a job, the methods of a queue, and what a processor can do with its job. For a guided example, read [Add jobs to a queue in Bun](/jobs/queues/).",
@@ -43,7 +43,7 @@
     "url": "/jobs/reference/schedules/",
     "title": "Repeatable jobs, debounce and throttle options",
     "navTitle": "Schedules",
-    "description": "How bun-jobs repeats a job on a cron or an interval, disables a series, and debounces or throttles adds with an id and a time to live.",
+    "description": "How @bunnery/jobs repeats a job on a cron or an interval, disables a series, and debounces or throttles adds with an id and a time to live.",
     "intro": "How a job repeats, and how many adds become one. For guided examples, read [Schedule cron jobs in Bun](/jobs/schedules/) and [Stop duplicate jobs in a Bun job queue](/jobs/how-to/stop-duplicate-jobs/).",
     "from": [
       "packages/jobs/README.md#scheduling-and-repeatable-jobs",
@@ -54,7 +54,7 @@
     "url": "/jobs/reference/flows/",
     "title": "Job flow options: parents and children",
     "navTitle": "Flows",
-    "description": "How a bun-jobs flow runs a parent job after its children finish, and every option that shapes the tree.",
+    "description": "How a @bunnery/jobs flow runs a parent job after its children finish, and every option that shapes the tree.",
     "intro": "How one job waits for others. For a guided example, read [Run a job after other jobs finish in Bun](/jobs/flows/).",
     "from": ["packages/jobs/README.md#flows"]
   },
@@ -74,7 +74,7 @@
     "url": "/jobs/reference/targets/",
     "title": "Where job attempts run: threads and processes",
     "navTitle": "Where attempts run",
-    "description": "Where a bun-jobs attempt runs: in process, on a worker thread, in a hardened child process or a container, in a target of your own, or on a remote executor.",
+    "description": "Where a @bunnery/jobs attempt runs: in process, on a worker thread, in a hardened child process or a container, a target of your own, or a remote executor.",
     "intro": "Where each attempt of a job runs, and how to move it out of your server's process. For the runner's view of the same choice, read [Run a script on a schedule in Bun](/jobs/runner/).",
     "from": [
       "packages/jobs/README.md#where-attempts-run-target",
@@ -85,7 +85,7 @@
     "url": "/jobs/reference/summon/",
     "title": "Summoned workers: runSummoned and summoning",
     "navTitle": "Summoning workers",
-    "description": "How bun-jobs starts a worker only when a queue needs one: runSummoned, summoning from code and from the management API.",
+    "description": "How @bunnery/jobs starts a worker only when a queue needs one: runSummoned, summoning from code and from the management API.",
     "intro": "How a worker starts when there is work, and stops when there is none. For a guided example, read [Scale background job workers in Bun](/jobs/scaling/).",
     "from": [
       "packages/jobs/README.md#summoned-workers-runsummoned",
@@ -130,8 +130,8 @@
     "url": "/jobs/reference/events/",
     "title": "Job events, analytics, errors and logging",
     "navTitle": "Events and errors",
-    "description": "bun-jobs events and JobsNotifier, the metrics it records on each driver, the JobsError codes it throws, and its logging.",
-    "intro": "What bun-jobs tells you while it works, and what it throws when it cannot. For a guided example, read [Listen for job events in Bun](/jobs/events/).",
+    "description": "@bunnery/jobs events and JobsNotifier, the metrics it records on each driver, the JobsError codes it throws, and its logging.",
+    "intro": "What @bunnery/jobs tells you while it works, and what it throws when it cannot. For a guided example, read [Listen for job events in Bun](/jobs/events/).",
     "from": [
       "packages/jobs/README.md#events-and-jobsnotifier",
       "packages/jobs/README.md#analytics",
@@ -143,7 +143,7 @@
     "url": "/jobs/reference/management-api/",
     "title": "Job management API: mounting and access",
     "navTitle": "Management API",
-    "description": "How to mount bun-jobs' management API, authorize callers, choose its mode, check its responses, secure it and write a client for it.",
+    "description": "How to mount @bunnery/jobs' management API, authorize callers, choose its mode, check its responses, secure it and write a client for it.",
     "intro": "The HTTP and WebSocket API that lets a dashboard read and control your queues. For a guided example, read [Add an admin API for background jobs in Bun](/jobs/management/).",
     "from": ["packages/jobs/README.md#management-api"]
   },
@@ -151,7 +151,7 @@
     "url": "/jobs/reference/management-routes/",
     "title": "Job management API routes and live events",
     "navTitle": "API routes",
-    "description": "Every route of bun-jobs' management API, the compute provider and analytics routes, paging and filters, its errors and its live events.",
+    "description": "Every route of @bunnery/jobs' management API, the compute provider and analytics routes, paging and filters, its errors and its live events.",
     "intro": "Every route the management API serves, and the events it streams. For mounting it, read [Job management API: mounting and access](/jobs/reference/management-api/).",
     "from": [
       "packages/jobs/README.md#routes",
@@ -165,10 +165,10 @@
   },
   {
     "url": "/jobs/reference/drivers/",
-    "title": "bun-jobs drivers, schema sync and failover",
+    "title": "@bunnery/jobs drivers, schema sync and failover",
     "navTitle": "Drivers",
-    "description": "Choosing a bun-jobs driver, every driver's options and connection fields, syncing the schema of existing tables, and running on a database with failover.",
-    "intro": "Where bun-jobs keeps its queues, and how each database is set up. For a guided example, read [Store job queues in Redis, Postgres or SQLite](/jobs/storage/).",
+    "description": "Choosing a @bunnery/jobs driver, every driver's options and connection fields, syncing the schema of existing tables, and running on a database with failover.",
+    "intro": "Where @bunnery/jobs keeps its queues, and how each database is set up. For a guided example, read [Store job queues in Redis, Postgres or SQLite](/jobs/storage/).",
     "from": [
       "packages/jobs/README.md#drivers",
       "packages/jobs/README.md#schema-sync",
@@ -177,10 +177,10 @@
   },
   {
     "url": "/jobs/reference/examples/",
-    "title": "bun-jobs examples, benchmarks and packages",
+    "title": "@bunnery/jobs examples, benchmarks and packages",
     "navTitle": "Examples",
-    "description": "Every bun-jobs example program and what it shows, where its benchmarks live, the packages it works with, and its licence.",
-    "intro": "The example programs in the repository, each a script that runs on its own, and the packages bun-jobs works with.",
+    "description": "Every @bunnery/jobs example program and what it shows, where its benchmarks live, the packages it works with, and its licence.",
+    "intro": "The example programs in the repository, each a script that runs on its own, and the packages @bunnery/jobs works with.",
     "from": [
       "packages/jobs/README.md#benchmarks",
       "packages/jobs/README.md#examples",

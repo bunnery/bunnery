@@ -416,7 +416,7 @@ checkEqual(
   "no-cache, no-transform",
 );
 
-// bun-common's own parser reads it: Bun has no EventSource.
+// @bunnery/common's own parser reads it: Bun has no EventSource.
 const seenItems: string[] = [];
 for await (const item of readSse(ticks.body!)) {
   seenItems.push(

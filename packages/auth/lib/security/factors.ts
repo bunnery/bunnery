@@ -165,7 +165,7 @@ export function recordedFactors(
 /**
  * A better-auth plugin recording, on each new session, the factors the
  * request creating it proved, in the session field `authFactors` (a string
- * array; one added column, which bun-auth's `./sql` `syncSchema` adds).
+ * array; one added column, which @bunnery/auth's `./sql` `syncSchema` adds).
  * `sessionStepUp(auth, { factors })` needs it in the app's `plugins`.
  *
  * ```ts

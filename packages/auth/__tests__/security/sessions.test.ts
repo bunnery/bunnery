@@ -653,7 +653,7 @@ describe("locking, through createSecurityApi", () => {
       4,
     ]);
     // better-auth itself would still take it (unless its 30 s window just
-    // turned), so the refusal is bun-security's: each code used once.
+    // turned), so the refusal is @bunnery/security's: each code used once.
     if (totp(user.uri) === code)
       expect((await user.b.verify({ code })).json.ok).toBe(true);
   });

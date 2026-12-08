@@ -260,7 +260,7 @@ describe("in one process, on the file backend", () => {
     for (const remote of [list[0], list[2]]) {
       expect(remote).toMatchObject({ local: false, kind: "rec" });
       expect(remote).not.toHaveProperty("readiness");
-      // Inert only for state a newer bun-jobs wrote.
+      // Inert only for state a newer @bunnery/jobs wrote.
       expect(remote).toMatchObject({ inert: false });
     }
     expect(h.mismatches()).toEqual([]);

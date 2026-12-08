@@ -1201,9 +1201,9 @@ export interface SqlDriverOptions extends ConnectionInput {
    */
   syncSchema?: boolean | SchemaSyncOptions;
   /**
-   * Where the driver logs, as any `LoggerLike`: a bun-common `Logger`, a sink
+   * Where the driver logs, as any `LoggerLike`: a @bunnery/common `Logger`, a sink
    * function, or a pino / winston / consola / console-like logger. Defaults
-   * to bun-common's console logger at `info`. Records carry `driver: "sql"`
+   * to @bunnery/common's console logger at `info`. Records carry `driver: "sql"`
    * and `adapter` as bindings.
    *
    * Its one record today is a `warn` on connect when an identifier column of
@@ -1224,7 +1224,7 @@ export interface SqlDriverOptions extends ConnectionInput {
    * own. A runner's spawned and worker runs inherit what their runner checked,
    * so they do not repeat it either.
    *
-   * Pass bun-common's `noopLogger`, or a logger whose level is `error`, to
+   * Pass @bunnery/common's `noopLogger`, or a logger whose level is `error`, to
    * silence it — for a deployment that knows and has scheduled the rewrite.
    *
    * Fixed at construction: a driver keeps the logger it was built with, so

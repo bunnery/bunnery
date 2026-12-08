@@ -1,10 +1,10 @@
 ---
 title: Add an in-memory cache in front of Redis
 navTitle: Tiers
-description: Give each Bun program its own fast memory copy in front of a shared bun-cache store, kept up to date when another program changes a value.
+description: Give each Bun program its own fast memory copy in front of a shared @bunnery/cache store, kept up to date when another program changes a value.
 ---
 
-A shared store such as Redis or Postgres lets every copy of your app see the same values. Each read still travels over the network. bun-cache can add a second **tier**, a small copy of the most-read values in each program's own memory, in front of the shared store. A read from memory takes microseconds rather than a millisecond or more.
+A shared store such as Redis or Postgres lets every copy of your app see the same values. Each read still travels over the network. @bunnery/cache can add a second **tier**, a small copy of the most-read values in each program's own memory, in front of the shared store. A read from memory takes microseconds rather than a millisecond or more.
 
 Think of a library. The shared store is the main catalogue in the hall. Each librarian also keeps a notepad on their desk with the books they looked up today. When a book moves, the library rings every desk, and each librarian crosses that book out.
 
@@ -21,7 +21,7 @@ The first tier, called **L1**, is the memory copy in each program. The second, c
 
 ## Try it
 
-This example uses SQLite as the shared store, so it needs no server. Two caches on one file stand for two copies of your app. In a folder with bun-cache installed:
+This example uses SQLite as the shared store, so it needs no server. Two caches on one file stand for two copies of your app. In a folder with @bunnery/cache installed:
 
 ```sh title="Terminal"
 bun add @bunnery/cache

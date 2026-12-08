@@ -1,5 +1,5 @@
 /**
- * `@Describe`: a controller route's prose for the generated documents — bun-common's
+ * `@Describe`: a controller route's prose for the generated documents — @bunnery/common's
  * `RouteDoc`, exactly what `.describe()` takes on a router route.
  *
  * ```ts
@@ -15,17 +15,17 @@
  *
  * It writes the doc as reflect metadata under `"bun:describe"` on the
  * method; NestJS's `RouterExplorer.copyMetadataToCallback` carries it onto
- * the handler it registers on the adapter, where bun-common's document
+ * the handler it registers on the adapter, where @bunnery/common's document
  * generators read it (`routeDocFor`, beside `describe()`'s own store) — the
  * path a `@Validate` contract takes. So `generateOpenApi(adapter.instance)`
  * documents a controller route as it documents a router route given the same
- * `.describe()`, and bun-common's live route source publishes its
+ * `.describe()`, and @bunnery/common's live route source publishes its
  * `cache.invalidates` on a 2xx as it does a router route's. Prose only: it
  * never reaches the handler's types, and nothing is checked at run time.
  */
 import type { RouteDoc } from "@bunnery/common/lib/docs";
 
-/** The metadata key the doc is written under; bun-common's `routeDocFor` reads the same string. */
+/** The metadata key the doc is written under; @bunnery/common's `routeDocFor` reads the same string. */
 const DESCRIBE_METADATA = "bun:describe";
 
 /** Nest's `METHOD_METADATA` (`@nestjs/common/constants`), by value: what marks a method as a route. */
@@ -117,7 +117,7 @@ function underClass(
 /**
  * Describes a controller route for the generated documents (OpenAPI's
  * operation, the typed client's `x-bun-errors` and `x-bun-cache`): the same
- * {@link RouteDoc} `.describe()` takes on a bun-common router route —
+ * {@link RouteDoc} `.describe()` takes on a @bunnery/common router route —
  * `summary`, `description`, `tags`, `operationId`, `deprecated`, `hidden`,
  * `request`, `responses`, `security`, `errors`, `cache`, `extensions`.
  *
@@ -136,7 +136,7 @@ function underClass(
  *
  * Documentation only: it never reaches the handler's types (to constrain a
  * response, declare it on `@Validate({ responses })`), and nothing is
- * checked at run time. `cache.invalidates` is published by bun-common's
+ * checked at run time. `cache.invalidates` is published by @bunnery/common's
  * `liveInvalidation()` when it is mounted, filled from the request's params,
  * on a 2xx — or, with `@Invalidates` on the method, by its interceptor when
  * the handler succeeds; `@Invalidates`' templates are then the route's

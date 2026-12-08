@@ -34,7 +34,7 @@ import "reflect-metadata";
 
 title("AuthModule, AuthGuard and the decorators on a Nest app");
 
-/** A Nest app over `auth` on bun-nest's adapter, and the adapter itself. */
+/** A Nest app over `auth` on @bunnery/nest's adapter, and the adapter itself. */
 async function createApp(
   auth: ExampleAuth,
   globalGuard = true,

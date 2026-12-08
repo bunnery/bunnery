@@ -1,5 +1,5 @@
 /**
- * The bun-node playground: bun-jobs, its management API and the bun-ui jobs
+ * The bunnery playground: @bunnery/jobs, its management API and the @bunnery/ui jobs
  * app on one BunHttpAdapter, with a live simulation behind them, for trying
  * things by hand and seeing how they look.
  *
@@ -149,7 +149,7 @@ const flows = await startFlows({
   logger: noopLogger,
 });
 
-// better-auth through bun-auth (auth.ts): the operators who may use the jobs
+// better-auth through @bunnery/auth (auth.ts): the operators who may use the jobs
 // API, the jobs UI and the docs viewers, by role. Mounted at /api/auth below.
 const playgroundAuth = createPlaygroundAuth({
   origin: `http://localhost:${port}`,
@@ -188,7 +188,7 @@ const uiLogger =
 
 const ui = jobsUi({
   api,
-  title: "bun-node playground",
+  title: "bunnery playground",
   logger: uiLogger,
   ...(theme === undefined ? {} : { theme }),
   ...(layout === undefined ? {} : { layout }),
@@ -213,17 +213,17 @@ const app = new BunHttpAdapter();
 const openApiDocument = () => playgroundOpenApi(app, api).document;
 // The summoned units' control page (`/playground/compute`) goes on this adapter.
 summoning.mount(app);
-// The bun-cache lab (`/playground/cache`, cache.ts): routes behind
+// The @bunnery/cache lab (`/playground/cache`, cache.ts): routes behind
 // cacheResponse() showing X-Cache, invalidation by path and tag, live stats,
 // and one cache switchable between drivers, compression and an L1 tier; plus
 // PR-C1's cached report (`/playground/cache/report`).
 const cacheDemo = await mountCacheDemo(app);
-// The typed client (`/playground/client`, typed-client.ts): bun-client
+// The typed client (`/playground/client`, typed-client.ts): @bunnery/client
 // against a small API with its generated route map, live typed calls,
 // validation and the query layer, and a devTypes() endpoint for
 // `bun-client watch`.
 const typedClient = await mountTypedClientDemo(app);
-// The security demo (security.ts, bun-security PR-X2): a real control plane
+// The security demo (security.ts, @bunnery/security PR-X2): a real control plane
 // at /security-api, the security UI at /security, three demo services whose
 // engines run behind agents, and an attacker loop keeping every screen moving.
 const securityDemo = await mountSecurityDemo(app, {
@@ -234,7 +234,7 @@ const securityDemo = await mountSecurityDemo(app, {
   logger: uiLogger,
   // Closed by default: the playground's operators, signed in with a TOTP
   // code, and sessionStepUp for its guarded changes, confirmed on the UI's
-  // step-up page over bun-auth's stepUpHandler (security.ts).
+  // step-up page over @bunnery/auth's stepUpHandler (security.ts).
   auth: playgroundAuth,
 });
 // The validated chat channel (bun-validate V8, chat.ts): one `ws()` call —
@@ -245,7 +245,7 @@ mountChatChannel(app);
 // unauthorized: /playground/sign-in, /playground/sign-out (sign-in.ts).
 playgroundAuth.mount(app);
 mountSignIn(app, ui.basePath, playgroundAuth);
-// A throttled route (bun-common's throttle()): five requests per 30 s per
+// A throttled route (@bunnery/common's throttle()): five requests per 30 s per
 // client, with the IETF RateLimit headers, then a 429 with Retry-After.
 app
   .get(
@@ -267,7 +267,7 @@ app
 // and the tag). Mounted as an ordinary sub-router.
 //
 // AD (b2): one DTO-validated endpoint. The class-validator /
-// class-transformer surface is injected, never imported by bun-common;
+// class-transformer surface is injected, never imported by @bunnery/common;
 // `useClassDtos` runs once here, before the validator is built, and the
 // `toJsonSchema` injection is what the OpenAPI document reads for the DTO.
 useClassDtos(
@@ -363,7 +363,7 @@ app.use(
     openapi: () => openApiDocument(),
     asyncapi: () =>
       generateAsyncApi(app, {
-        title: "bun-node playground (events)",
+        title: "bunnery playground (events)",
         version: "1.0.0",
       }).document,
     viewer: { openapi: "redoc", asyncapi: "asyncapi" },
@@ -390,11 +390,11 @@ const apiDocs = docsUi({
 const wsDocs = docsUi({
   document: () =>
     generateAsyncApi(app, {
-      title: "bun-node playground (events)",
+      title: "bunnery playground (events)",
       version: "1.0.0",
     }).document,
   basePath: "/playground/ws-docs",
-  title: "bun-node playground (events)",
+  title: "bunnery playground (events)",
   logger: uiLogger,
   ...(theme === undefined ? {} : { theme }),
   ...(layout === undefined ? {} : { layout }),
@@ -410,7 +410,7 @@ const selfHostedOptions = {
   ...(layout === undefined ? {} : { layout }),
 };
 // The same two documents once more, as docsRouter's "self-hosted" viewer
-// (AD (f) F2): the package's bundle served from this origin by bun-common —
+// (AD (f) F2): the package's bundle served from this origin by @bunnery/common —
 // no separate docsUi() mount, the viewer is one `viewer` name away from the
 // CDN pages above.
 app.use(
@@ -419,7 +419,7 @@ app.use(
     openapi: () => openApiDocument(),
     asyncapi: () =>
       generateAsyncApi(app, {
-        title: "bun-node playground (events)",
+        title: "bunnery playground (events)",
         version: "1.0.0",
       }).document,
     viewer: {
@@ -429,7 +429,7 @@ app.use(
     authorize: (_req, _res, next) => next(),
   }),
 );
-// The host-shell demo (embed.ts, bun-ui EM-4): a page of its own mounting the
+// The host-shell demo (embed.ts, @bunnery/ui EM-4): a page of its own mounting the
 // jobs UI, the security UI and the docs viewer in its content area.
 mountEmbedDemo(app, { jobs: ui, security: securityDemo.ui, docs: apiDocs });
 // The live-events socket, on the same port: `/meta` names its path.
@@ -449,7 +449,7 @@ await summoning.start(jobs, {
 securityDemo.start();
 
 console.log(`
-bun-node playground (${playgroundBackend()} driver)
+bunnery playground (${playgroundBackend()} driver)
 
   UI            ${origin}${ui.basePath}
   Queues        ${origin}${ui.basePath}/queues
@@ -473,7 +473,7 @@ ${OPERATORS.map((operator) => `                ${operator.email}  password ${OPE
   Cache report  ${origin}/playground/cache/report  (PR-C1's getOrSet demo: a 250 ms report, cached 10 s + 30 s stale — fire ten at once, one build)
   Typed client  ${origin}${CLIENT_BASE}  (bun-client: the generated route map beside its OpenAPI document, live typed calls, validation, the query layer; devTypes() for bun-client watch${typedClient.dev.token === undefined ? " — off under NODE_ENV=production" : ""})
   Throttle      ${origin}/playground/throttle  (throttle(): 5 requests per 30 s, RateLimit headers, then a 429 with Retry-After — try curl -i in a loop)
-  Security      ${origin}${securityDemo.uiBase}  (bun-security: the control plane's UI over three demo services and their agents, its operators the users above, a change asking to step up within ${String(STEP_UP_MAX_AGE)} (password and code) on the UI's step-up page, in a popup; idle for ${IDLE_POLICY.timeout}, it warns ${IDLE_POLICY.warnBefore} before and locks until your password opens it; the attacker loop's figures and the alert emails at ${origin}${SECURITY_DEMO_BASE}; the API at ${origin}${SECURITY_API_BASE}/meta)
+  Security      ${origin}${securityDemo.uiBase}  (@bunnery/security: the control plane's UI over three demo services and their agents, its operators the users above, a change asking to step up within ${String(STEP_UP_MAX_AGE)} (password and code) on the UI's step-up page, in a popup; idle for ${IDLE_POLICY.timeout}, it warns ${IDLE_POLICY.warnBefore} before and locks until your password opens it; the attacker loop's figures and the alert emails at ${origin}${SECURITY_DEMO_BASE}; the API at ${origin}${SECURITY_API_BASE}/meta)
   Host shell    ${origin}${EMBED_BASE}  (bun-ui's mount functions: the jobs UI, the security UI and the docs viewer in a page of its own, its menu built from their sections; pick the shell, switch the theme, unmount and mount again)
   Chat channel  ws://localhost:${server.port}/playground/chat/lobby?name=ada  (V8's defineChannel: {"type":"say","data":{"text":"hi"}}; a bad room is a 400)
 

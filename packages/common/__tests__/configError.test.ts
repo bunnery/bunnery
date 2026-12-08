@@ -1,6 +1,6 @@
 /**
- * `ConfigError` lives in bun-contract since kingsloob1/bun-node#966, so a
- * browser entry can throw it without bun-common; bun-common re-exports the
+ * `ConfigError` lives in @bunnery/contract since bunnery/bunnery#966, so a
+ * browser entry can throw it without @bunnery/common; @bunnery/common re-exports the
  * same class. These hold that it is one class across every spelling: an
  * error made through one is `instanceof` the class imported through any
  * other, both ways. The negative control is a look-alike class (same name,

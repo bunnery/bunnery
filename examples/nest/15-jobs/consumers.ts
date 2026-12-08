@@ -67,7 +67,7 @@ class EmailService {
     this.mailbox.sent.push(`now:${to}`);
   }
 
-  /** Called as `(job, ctx)`, with bun-jobs' own types. */
+  /** Called as `(job, ctx)`, with @bunnery/jobs' own types. */
   @Process("welcome")
   welcome(job: Job<Email, string>, ctx: ProcessorContext) {
     check("ctx.signal is not aborted while a job runs", !ctx.signal.aborted);

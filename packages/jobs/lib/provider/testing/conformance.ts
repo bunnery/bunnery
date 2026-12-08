@@ -762,7 +762,7 @@ export async function runProviderConformance<TInput, TConfig>(
     await stopUnits(run);
   }
 
-  // Secrets: nothing bun-jobs would write carries one.
+  // Secrets: nothing @bunnery/jobs would write carries one.
   if (wanted("secrets")) {
     const found = findSecrets(
       [
@@ -781,7 +781,7 @@ export async function runProviderConformance<TInput, TConfig>(
       found.length === 0 ? "pass" : "fail",
       found.length === 0
         ? `${secrets.length} secret(s) looked for in ${run.logs.length} log lines and ${run.scanned.length} results, errors and facts${notes(short, nonString)}`
-        : `declared secret(s) ${[...new Set(found.map((hit) => labels[hit.index]))].join(", ")} appeared in what bun-jobs would log or store${notes(short, nonString)}`,
+        : `declared secret(s) ${[...new Set(found.map((hit) => labels[hit.index]))].join(", ")} appeared in what @bunnery/jobs would log or store${notes(short, nonString)}`,
     );
   }
   return finish(identity);

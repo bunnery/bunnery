@@ -446,7 +446,7 @@ export interface OperatorDto {
 export interface SecurityApiMetaDto {
   /** {@link SECURITY_API_PROTOCOL_VERSION}. */
   readonly protocolVersion: number;
-  /** bun-security's release (its package's version); the managed rule set ships with it. */
+  /** @bunnery/security's release (its package's version); the managed rule set ships with it. */
   readonly version: string;
   /** Where the API is mounted. */
   readonly basePath: string;

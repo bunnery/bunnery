@@ -42,7 +42,7 @@ export const JobIdSchema = JobIdRefSchema;
 
 /**
  * A job id a caller chooses for a new job (`opts.jobId`): at most
- * {@link MAX_JOB_ID_LENGTH} characters, the cap bun-jobs' `assertJobId`
+ * {@link MAX_JOB_ID_LENGTH} characters, the cap @bunnery/jobs' `assertJobId`
  * applies. The schema is a first check only: `assertJobId` is the authority
  * (it counts UTF-16 units and refuses control characters, a leading `.` and a
  * lone surrogate),
@@ -51,7 +51,7 @@ export const JobIdSchema = JobIdRefSchema;
 export const NewJobIdSchema = s.string({
   minLength: 1,
   maxLength: MAX_JOB_ID_LENGTH,
-  description: `A new job's id, at most ${MAX_JOB_ID_LENGTH} characters. bun-jobs may still refuse it (400 INVALID_ARGUMENT): control characters, a leading ".", a lone surrogate, or more than ${MAX_JOB_ID_LENGTH} UTF-16 units.`,
+  description: `A new job's id, at most ${MAX_JOB_ID_LENGTH} characters. @bunnery/jobs may still refuse it (400 INVALID_ARGUMENT): control characters, a leading ".", a lone surrogate, or more than ${MAX_JOB_ID_LENGTH} UTF-16 units.`,
 });
 
 /** Optional fields a client asks for with `include`. */
@@ -105,7 +105,7 @@ export const JobOptionsSchema = s.named(
       explicit: s.optional(
         s.array(s.enum(JOB_DEFAULT_KEYS), {
           description:
-            "The options this job's own `add()` passed explicitly, which stored queue defaults never replace, in `JOB_DEFAULT_KEYS` order. Absent on a job added before bun-jobs recorded it; the apply action skips such a job unless `includeUnmarked`.",
+            "The options this job's own `add()` passed explicitly, which stored queue defaults never replace, in `JOB_DEFAULT_KEYS` order. Absent on a job added before @bunnery/jobs recorded it; the apply action skips such a job unless `includeUnmarked`.",
         }),
       ),
     },

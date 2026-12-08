@@ -1,5 +1,5 @@
 /**
- * `./encryption`: the cache's envelope for one value (bun-security's
+ * `./encryption`: the cache's envelope for one value (@bunnery/security's
  * storage.md §8, PR-D3). A round trip, the binding (purpose, bind parts),
  * tampering, rotation, a wrong key, the separation from the cache's own
  * entries, two known answers (the cache's envelope unchanged by the

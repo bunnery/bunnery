@@ -69,8 +69,9 @@ const crumbsOf = (page: Page): [name: string, url: string][] => [
 const isArticle = (page: Page) =>
   page.section !== undefined && page.html !== "";
 
+/** The page's preview picture: its section's, by the section's address, or the site's. */
 const cardOf = (page: Page) =>
-  `${SITE.url}/cards/${page.section?.package ?? SITE.name}.png`;
+  `${SITE.url}/cards/${page.section?.slug ?? SITE.name}.png`;
 
 /** What the page is, for search engines. */
 function facts(page: Page): object[] {
@@ -169,10 +170,11 @@ function Head({
   missing: boolean;
 }) {
   const url = SITE.url + page.url;
-  const title =
-    page.section && page.url !== `/${page.section.slug}/`
-      ? `${page.title} | ${page.section.package}`
-      : page.title;
+  // The site's name ends every title that does not already name it (the home
+  // page's and a section's start with it, and many guides name @bunnery/<x>).
+  const title = page.title.includes(SITE.name)
+    ? page.title
+    : `${page.title} | ${SITE.name}`;
   return (
     <head>
       <meta charSet="utf-8" />
@@ -460,7 +462,7 @@ const Footer = ({ page, build }: { page?: Page; build: Build }) => (
           href={
             page?.section
               ? `https://www.npmjs.com/package/${packageName(page.section)}`
-              : "https://www.npmjs.com/search?q=%40bunnery%20bun"
+              : "https://www.npmjs.com/org/bunnery"
           }
         >
           npm

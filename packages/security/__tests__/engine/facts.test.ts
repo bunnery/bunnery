@@ -1,6 +1,6 @@
 /**
  * `requestFacts`: a web-standard request turned into bounded, plain facts,
- * the client resolved by bun-common's trust-proxy resolution (plan §4.1).
+ * the client resolved by @bunnery/common's trust-proxy resolution (plan §4.1).
  */
 import { describe, expect, it } from "bun:test";
 import {

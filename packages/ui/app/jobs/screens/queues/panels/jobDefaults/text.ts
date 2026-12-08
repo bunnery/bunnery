@@ -18,7 +18,7 @@ export const APPLY_IRREVERSIBLE =
 
 /** What `includeUnmarked` means, under its checkbox. */
 export const INCLUDE_UNMARKED_HINT =
-  "Jobs added before this version of bun-jobs did not record which options their add() passed explicitly. Left unticked, they are skipped and counted. Ticked, every option of theirs is treated as a default, so a value their add() did pass may be replaced.";
+  "Jobs added before this version of @bunnery/jobs did not record which options their add() passed explicitly. Left unticked, they are skipped and counted. Ticked, every option of theirs is treated as a default, so a value their add() did pass may be replaced.";
 
 /** What lowering `attempts` does to a job that has used them up. */
 export const EXHAUSTED_WARNING =

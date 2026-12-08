@@ -48,7 +48,7 @@ export interface SqlColumnRow extends ColumnRow {
 
 /**
  * Bringing an existing database in line with the schema a driver expects.
- * Moved from bun-jobs' `drivers/sql/sync.ts` (bun-security plan, storage.md
+ * Moved from @bunnery/jobs' `drivers/sql/sync.ts` (@bunnery/security plan, storage.md
  * §4.2); the rules are CLAUDE.md's "Schema sync".
  *
  * `createSchema` is all `IF NOT EXISTS`, which is right for a first run and
@@ -554,7 +554,7 @@ export function collationDrift(
 /**
  * The one warning connecting logs for {@link CollationDrift}: every drifted
  * column, grouped by table and the collation found, and the fix. `subject`
- * names the tables in the message ("the jobs tables" in bun-jobs).
+ * names the tables in the message ("the jobs tables" in @bunnery/jobs).
  */
 export function collationDriftWarning(
   drift: readonly CollationDrift[],

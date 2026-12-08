@@ -1,24 +1,24 @@
 ---
-title: bun-security errors and common mistakes
+title: "@bunnery/security errors and common mistakes"
 navTitle: Mistakes
-description: Why a bun-security rule seems to do nothing, and what each error message means, word for word, with the fix for each.
+description: Why a @bunnery/security rule seems to do nothing, and what each error message means, word for word, with the fix for each.
 ---
 
-This page starts with the mistakes that give no error at all, then lists the messages bun-security prints, word for word, with what each one means. Search the page for the start of your message.
+This page starts with the mistakes that give no error at all, then lists the messages @bunnery/security prints, word for word, with what each one means. Search the page for the start of your message.
 
 ## Mistakes with no error
 
 ### Every request gets through while you test
 
-bun-security trusts your own computer and your private network: the built-in **internal list**. A rule on addresses never refuses a request from them, so a test from your own machine is never limited. Add `internal: false` to the policy while you test, and remove it before you go live, as the [quick start](/security/quick-start/) does.
+@bunnery/security trusts your own computer and your private network: the built-in **internal list**. A rule on addresses never refuses a request from them, so a test from your own machine is never limited. Add `internal: false` to the policy while you test, and remove it before you go live, as the [quick start](/security/quick-start/) does.
 
 ### Every visitor counts as one, or none is ever limited
 
-Your server is behind a proxy, such as a host's load balancer, and every request seems to come from the proxy's address. Tell bun-security which proxy to believe with `trustProxy`. [Get the real visitor IP behind a proxy](/security/behind-a-proxy/) has the setting for each host.
+Your server is behind a proxy, such as a host's load balancer, and every request seems to come from the proxy's address. Tell @bunnery/security which proxy to believe with `trustProxy`. [Get the real visitor IP behind a proxy](/security/behind-a-proxy/) has the setting for each host.
 
 ### A route is never checked
 
-`Bun.serve` answers a path in its `routes` option itself, without calling `fetch`. `withSecurity` wraps only `fetch`, so it never sees those requests. Send every request through `fetch`, or use bun-common, whose routes all pass through the guard.
+`Bun.serve` answers a path in its `routes` option itself, without calling `fetch`. `withSecurity` wraps only `fetch`, so it never sees those requests. Send every request through `fetch`, or use @bunnery/common, whose routes all pass through the guard.
 
 ### A limit lets some requests through
 
@@ -26,7 +26,7 @@ A limit on `user`, `apiKey` or another part of who is calling counts only the re
 
 ### A ban is gone after a restart
 
-Bans, counts and scores live in memory unless you give bun-security a store. [Share rate limits and bans between servers](/security/shared-state/) keeps them, and shares them between copies of your app.
+Bans, counts and scores live in memory unless you give @bunnery/security a store. [Share rate limits and bans between servers](/security/shared-state/) keeps them, and shares them between copies of your app.
 
 ## Error messages
 
@@ -62,11 +62,11 @@ Allowing a country would let it past every defence. Allow the addresses or the n
 
 ### `the policy uses country, which need IP intelligence`
 
-A list entry or a rule names a country, a network provider or a class such as `tor`, and bun-security has no data to tell. Pass `intel` to `createSecurity`, as [Block a country from your Bun server](/security/how-to/block-a-country/) shows.
+A list entry or a rule names a country, a network provider or a class such as `tor`, and @bunnery/security has no data to tell. Pass `intel` to `createSecurity`, as [Block a country from your Bun server](/security/how-to/block-a-country/) shows.
 
 ### `refused pattern: a quantifier inside a quantified group`
 
-A regular expression in a request rule could take seconds on one crafted request, so bun-security refuses it. Rewrite it without a repeat inside a repeat: `(a+)+` matches the same as `a+`. Where you can, use `prefix`, `contains` or `glob` instead of `regex`.
+A regular expression in a request rule could take seconds on one crafted request, so @bunnery/security refuses it. Rewrite it without a repeat inside a repeat: `(a+)+` matches the same as `a+`. Where you can, use `prefix`, `contains` or `glob` instead of `regex`.
 
 ### `must be true (on, as it ships), "enforce" (on, enforced) or false (off)`
 
@@ -74,13 +74,13 @@ A preset takes only those three values. `"on"` and `"off"` are not among them.
 
 ### `the policy is format version 2, newer than this package reads (version 1)`
 
-The policy was written for a newer bun-security than the one installed. Update the package: `bun update @bunnery/security`.
+The policy was written for a newer @bunnery/security than the one installed. Update the package: `bun update @bunnery/security`.
 
 ### `createSecurity(): a shared store needs a secret`
 
 With a store, several processes key usernames and API keys the same way, so they need one shared secret. Pass `secret`, at least 32 characters, the same in every process. Make one with `openssl rand -base64 48` and keep it in an environment variable.
 
-### `bun-security: secret must be at least 32 bytes (a string or a Uint8Array)`
+### `@bunnery/security: secret must be at least 32 bytes (a string or a Uint8Array)`
 
 The `secret` is too short to be safe. Make a longer one, as above.
 
@@ -88,7 +88,7 @@ The `secret` is too short to be safe. Make a longer one, as above.
 
 The policy says `state: { mode: "shared" }` or `"hybrid"`, but `createSecurity` was given no `store`. Pass a store, as [Share rate limits and bans between servers](/security/shared-state/) shows, or remove `state`.
 
-### `bun-security: ban() takes exactly one of ip, user, userHash, apiKey, apiKeyHash`
+### `@bunnery/security: ban() takes exactly one of ip, user, userHash, apiKey, apiKeyHash`
 
 One ban names one thing. To ban an address and an account, call `security.ban()` twice.
 
@@ -106,7 +106,7 @@ The proof of work signs what it asks with this secret. Make one with `openssl ra
 
 ### `installSecurity(): the boot self-test failed: the route stage did not see it`
 
-Something registered before `installSecurity()` answered the test request first, so bun-security would never see real ones either. Call `await installSecurity(app, security)` before any `app.use()` or route.
+Something registered before `installSecurity()` answered the test request first, so @bunnery/security would never see real ones either. Call `await installSecurity(app, security)` before any `app.use()` or route.
 
 ### `Failed to start server. Is port 3000 in use?`
 

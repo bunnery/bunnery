@@ -1,6 +1,6 @@
 /**
  * How a management API route is declared and run: authentication, the
- * CSRF check on mutations, bun-common's `validate()` both ways (which is
+ * CSRF check on mutations, @bunnery/common's `validate()` both ways (which is
  * also what the OpenAPI document reads), the permission check, the
  * step-up, then the handler.
  */
@@ -139,7 +139,7 @@ export function addRoute<P, Q, B>(
     if (spec.public !== true && operator === null) {
       // Never in the audit chain (anonymous traffic must not grow it): the log only.
       plane.logger.info(
-        "bun-security api: refused an unauthenticated request",
+        "@bunnery/security api: refused an unauthenticated request",
         {
           method: req.method,
           path: req.path,
@@ -164,12 +164,15 @@ export function addRoute<P, Q, B>(
         !req.request.headers.has(options.csrf.header)
       ) {
         // A forged request is not the operator's act: the log only, never the chain.
-        plane.logger.info("bun-security api: refused a request as cross-site", {
-          method: req.method,
-          path: req.path,
-          address: req.ip ?? null,
-          reason: refusal ?? "no CSRF header",
-        });
+        plane.logger.info(
+          "@bunnery/security api: refused a request as cross-site",
+          {
+            method: req.method,
+            path: req.path,
+            address: req.ip ?? null,
+            reason: refusal ?? "no CSRF header",
+          },
+        );
         sendProblem(
           res,
           new ApiProblem(

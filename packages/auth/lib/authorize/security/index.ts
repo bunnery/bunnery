@@ -1,7 +1,7 @@
 /**
- * `@bunnery/auth/authorize/security`: bun-security's
+ * `@bunnery/auth/authorize/security`: @bunnery/security's
  * `createSecurityApi` `authenticate` and `authorize`, from a better-auth
- * session. Types only from bun-security (an optional peer this entry needs);
+ * session. Types only from @bunnery/security (an optional peer this entry needs);
  * nothing of it is loaded at run time.
  */
 import type { SecurityApiOptions } from "@bunnery/security/control";
@@ -23,7 +23,7 @@ import {
 export interface AuthorizeSecurityApiOptions {
   /**
    * Where an organisation's grants apply, by organisation id or slug: the
-   * bun-security scopes (`global`, `group:<id>`, `service:<id>`) a rule naming
+   * @bunnery/security scopes (`global`, `group:<id>`, `service:<id>`) a rule naming
    * that organisation grants on, matched exactly (`global` covers every
    * scope). An organisation it does not list grants nowhere. Unset: a rule's
    * organisation grants on every scope, as a role does.
@@ -40,7 +40,7 @@ export interface SecurityApiAuth {
 }
 
 /**
- * bun-security's `createSecurityApi` `authenticate` and `authorize` from a
+ * @bunnery/security's `createSecurityApi` `authenticate` and `authorize` from a
  * better-auth session, to spread into its options:
  *
  * ```ts
@@ -56,7 +56,7 @@ export interface SecurityApiAuth {
  * grants on every scope; one naming an organisation, on the scopes
  * `options.scopes` gives that organisation (every scope when unset).
  *
- * Throws bun-common's `ConfigError` for a rule allowing nothing, one naming an
+ * Throws @bunnery/common's `ConfigError` for a rule allowing nothing, one naming an
  * organisation without the organization plugin, or a scope list that is not
  * a list of strings.
  */

@@ -1,6 +1,6 @@
 /**
  * The ban log over a shared store (lib/engine/banSync.ts), driven by hand:
- * several "processes" (a `BanSync` and a `BanTable` each) over one bun-cache
+ * several "processes" (a `BanSync` and a `BanTable` each) over one @bunnery/cache
  * memory backend. Writes and reads in log order, holes held back for their
  * grace then skipped, the snapshot and its election, the reload that adds
  * and removes, a failed read that removes nothing, and a store found
@@ -310,7 +310,7 @@ describe("the snapshot and the reload", () => {
     await b.sync.reload();
     expect(b.ids()).toHaveLength(3);
     driver.setFaults({ failOn: ["get", "getMany"] });
-    // The negative control: bun-cache's default policy answers the failed
+    // The negative control: @bunnery/cache's default policy answers the failed
     // read with a miss, which a naive reload would take for "no bans".
     const raw = createCache({ driver, logger: quiet }).namespace(
       "bun-security",

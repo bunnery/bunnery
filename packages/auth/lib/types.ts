@@ -1,27 +1,27 @@
 /**
- * The types bun-auth is written in: the shape of an app's `betterAuth()`
+ * The types @bunnery/auth is written in: the shape of an app's `betterAuth()`
  * instance it reads, the session typed from that instance, and the options.
  */
 import type { BunRequest, LoggerLike } from "@bunnery/common";
 import type { BetterAuthOptions } from "better-auth";
 
 /**
- * What bun-auth reads of a `betterAuth({...})` instance: the value
- * `betterAuth()` returns satisfies it, with or without plugins. bun-auth calls
+ * What @bunnery/auth reads of a `betterAuth({...})` instance: the value
+ * `betterAuth()` returns satisfies it, with or without plugins. @bunnery/auth calls
  * `handler` and `api.getSession`, reads `options` and `$context`, and never
  * writes to any of them.
  */
 export interface AuthInstance {
   /** better-auth's Fetch API handler: every route under its base path. */
   handler: (request: Request) => Promise<Response>;
-  /** better-auth's in-process API; bun-auth calls only `getSession`. */
+  /** better-auth's in-process API; @bunnery/auth calls only `getSession`. */
   api: {
     /** The session the request's cookies (or bearer token) carry, or `null`. */
     getSession: (context: { headers: Headers }) => Promise<unknown>;
   };
   /** The options the instance was made with, read and never changed. */
   options: BetterAuthOptions;
-  /** The resolved context; bun-auth reads whether the rate limiter is on. */
+  /** The resolved context; @bunnery/auth reads whether the rate limiter is on. */
   $context: Promise<{
     /** The resolved rate-limit settings. */
     rateLimit: {
@@ -50,7 +50,7 @@ export type AuthSession<A extends AuthInstance = AuthInstance> =
   A["$Infer"]["Session"];
 
 /**
- * A bun-common request carrying the session of an app's auth instance, as
+ * A @bunnery/common request carrying the session of an app's auth instance, as
  * {@link sessionMiddleware} and {@link requireSession} set it: `session` and
  * `user` typed from `A`, `null` when the request has none. After
  * `requireSession` neither is `null`. Both are optional, so a route handler
@@ -83,11 +83,11 @@ export interface BunAuthOptions {
    * one, else its `basePath`, else better-auth's `/api/auth`. Set it when the
    * router is itself mounted under a prefix (`/v1` + `/api/auth`), or when
    * the instance takes its base URL from the environment
-   * (`BETTER_AUTH_URL`), which bun-auth does not read.
+   * (`BETTER_AUTH_URL`), which @bunnery/auth does not read.
    */
   basePath?: string;
   /**
-   * The header bun-auth sets to the client's address on the request it hands
+   * The header @bunnery/auth sets to the client's address on the request it hands
    * to better-auth, after removing any copy a client sent. Name it in
    * better-auth's `advanced.ipAddress.ipAddressHeaders` so its rate limiter
    * and the session's `ipAddress` use it. Default `x-bun-auth-client-ip`.
@@ -101,9 +101,9 @@ export interface BunAuthOptions {
    */
   warn?: boolean;
   /**
-   * Where warnings and errors go: any logger bun-common accepts (pino,
+   * Where warnings and errors go: any logger @bunnery/common accepts (pino,
    * winston, a `LogSink`, …). Defaults to the router's logger for
-   * {@link mountAuth}, and to bun-common's console logger otherwise.
+   * {@link mountAuth}, and to @bunnery/common's console logger otherwise.
    */
   logger?: LoggerLike;
 }

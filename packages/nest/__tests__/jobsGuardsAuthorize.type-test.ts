@@ -23,7 +23,7 @@ declare class Guard implements CanActivate {
   canActivate(context: ExecutionContext): boolean;
 }
 
-/** The jobs UI's `authorize`, by shape: bun-nest does not name bun-ui. */
+/** The jobs UI's `authorize`, by shape: @bunnery/nest does not name @bunnery/ui. */
 type UiAuthorize = (
   req: Parameters<JobsApiAuthorize>[0],
   context: { asset: boolean; path: string },

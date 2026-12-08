@@ -96,7 +96,7 @@ describe("the HTTP reference", () => {
   it("shows the info header with the relative server resolved", async () => {
     await open("");
     expect(page().getByRole("heading", { level: 1 }).textContent).toBe(
-      "bun-jobs management API (shop)",
+      "@bunnery/jobs management API (shop)",
     );
     expect(page().getByTestId("http-server-url").textContent).toBe(
       `${window.location.origin}/jobs-api`,

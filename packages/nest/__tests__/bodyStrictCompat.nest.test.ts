@@ -1,14 +1,14 @@
 /**
  * A body declared JSON, against Express on the installed Nest: body-parser's
  * `strict` default and its charset rule, on a Nest application on both adapters
- * and on plain Express against bun-common's own adapter. Express's answers are
+ * and on plain Express against @bunnery/common's own adapter. Express's answers are
  * measured, so the next release's drift fails here.
  *
- * bun-common answers a refusal on its own adapter with its status page, as
+ * @bunnery/common answers a refusal on its own adapter with its status page, as
  * Express does in production, so that side compares statuses and what reached
  * the handler; a Nest application compares the whole body.
  *
- * bun-common's own cases are in its `__tests__/jsonStrict.test.ts`.
+ * @bunnery/common's own cases are in its `__tests__/jsonStrict.test.ts`.
  *
  * No top-level `await`: it perturbs decorator metadata in other test files.
  */

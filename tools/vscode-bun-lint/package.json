@@ -1,14 +1,14 @@
 {
   "publisher": "kingsleyweb",
   "name": "vscode-bun-lint",
-  "displayName": "Bun Lint (bun-node)",
+  "displayName": "Bun Lint (bunnery)",
   "version": "0.1.0",
   "private": true,
-  "description": "bun lint diagnostics and quick fixes, and bun fmt formatting, for the bun-node repository",
+  "description": "bun lint diagnostics and quick fixes, and bun fmt formatting, for the bunnery repository",
   "license": "UNLICENSED",
   "repository": {
     "type": "git",
-    "url": "https://github.com/kingsloob1/bun-node.git",
+    "url": "https://github.com/bunnery/bunnery.git",
     "directory": "tools/vscode-bun-lint"
   },
   "categories": [
@@ -104,7 +104,7 @@
   },
   "scripts": {
     "build": "bun scripts/build.ts",
-    "package": "bun scripts/build.ts && bunx @vscode/vsce@4.0.0 package --no-dependencies --skip-license --baseContentUrl https://github.com/kingsloob1/bun-node/blob/develop/tools/vscode-bun-lint/ --baseImagesUrl https://github.com/kingsloob1/bun-node/raw/develop/tools/vscode-bun-lint/ --out dist/vscode-bun-lint.vsix",
+    "package": "bun scripts/build.ts && bunx @vscode/vsce@4.0.0 package --no-dependencies --skip-license --baseContentUrl https://github.com/bunnery/bunnery/blob/develop/tools/vscode-bun-lint/ --baseImagesUrl https://github.com/bunnery/bunnery/raw/develop/tools/vscode-bun-lint/ --out dist/vscode-bun-lint.vsix",
     "test": "bun test --check",
     "lint": "bun lint",
     "format": "bun fmt",

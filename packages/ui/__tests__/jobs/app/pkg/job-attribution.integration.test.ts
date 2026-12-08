@@ -8,7 +8,7 @@ import { BunRouter, noopLogger } from "@bunnery/common";
 import { BunJobs, createJobsApi, MemoryDriver, SqlDriver } from "@bunnery/jobs";
 // The schema's own list of the attribution stamp's columns, so the "table an
 // older version made" below drops exactly what the schema adds and cannot
-// drift from it. bun-jobs' `sql-attribution.test.ts` builds its unsynced
+// drift from it. @bunnery/jobs' `sql-attribution.test.ts` builds its unsynced
 // table the same way: the current schema, minus these columns.
 import { STAMP_COLUMNS } from "@bunnery/jobs/lib/drivers/sql/schema.ts";
 import { Database } from "bun:sqlite";

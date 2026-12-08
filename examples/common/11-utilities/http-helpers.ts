@@ -243,7 +243,7 @@ show("the compatibility names are the same functions", [
 /* ------------------------------------------------------------------ */
 step("accepts and typeIs: content negotiation");
 
-// Both packages read only `headers`, and bun-common types them that way
+// Both packages read only `headers`, and @bunnery/common types them that way
 // (`RequestHeadersLike`): a plain header object — or a `BunRequest` — needs
 // no cast.
 const request = accepts({

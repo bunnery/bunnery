@@ -1,23 +1,23 @@
 ---
-title: "bun-contract: check messages in Bun and the browser"
-heading: bun-contract
-navTitle: bun-contract
-description: What bun-contract does, when a Bun app or a browser needs it and when it does not, and which guide to read first.
+title: "@bunnery/contract: check messages in Bun and the browser"
+heading: "@bunnery/contract"
+navTitle: "@bunnery/contract"
+description: What @bunnery/contract does, when a Bun app or a browser needs it and when it does not, and which guide to read first.
 ---
 
-bun-contract checks the messages your program sends and receives against rules you write once. A rule says what a message must look like: which fields it has, and what each one holds. A message that follows the rules comes through, with its values converted. One that does not is refused, with a reason for each problem.
+@bunnery/contract checks the messages your program sends and receives against rules you write once. A rule says what a message must look like: which fields it has, and what each one holds. A message that follows the rules comes through, with its values converted. One that does not is refused, with a reason for each problem.
 
 Think of a form at a bank counter. The clerk checks each box before taking it: a name, an amount in figures, a date. A form with an empty box goes back to you with the box circled, and never reaches the vault. The rules are the contract. The clerk is the guard.
 
 ## When you need it
 
-- **A browser and a server share the same rules.** bun-contract has no dependency and runs in a browser, so the page can check a form with the rules the server uses.
+- **A browser and a server share the same rules.** @bunnery/contract has no dependency and runs in a browser, so the page can check a form with the rules the server uses.
 - **Messages arrive by a way that has no checks of its own**: a WebSocket, a queue, a file, another program on the same machine.
 - **You want to know what bad messages arrive**, without refusing them yet.
 
 ## When you do not
 
-- **Your server is built on bun-common.** Its `validate()` checks HTTP requests and is built on bun-contract already, and bun-common gives you the same functions at `@bunnery/common/contract`. Read [Validate a request body in Bun with zod](/common/validation/) instead.
+- **Your server is built on @bunnery/common.** Its `validate()` checks HTTP requests and is built on @bunnery/contract already, and @bunnery/common gives you the same functions at `@bunnery/common/contract`. Read [Validate a request body in Bun with zod](/common/validation/) instead.
 - **You only check one value, in one place.** Call the schema library directly, such as zod's `parse`.
 
 ## The parts

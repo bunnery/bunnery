@@ -1,5 +1,5 @@
 /**
- * True NestJS integration: a real `@Module` app bootstrapped with bun-nest's
+ * True NestJS integration: a real `@Module` app bootstrapped with @bunnery/nest's
  * `BunHttpAdapter`, using `app.useWebSocketAdapter(httpAdapter.webSocketAdapter)`
  * and real `@WebSocketGateway` / `@SubscribeMessage` gateways driven over a
  * real `WebSocket` connection. Exercises the WsParamsFactory convention

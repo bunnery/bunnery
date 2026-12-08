@@ -6,14 +6,14 @@
   "description": "NestJS on Bun: an HTTP adapter matching @nestjs/platform-express, multer-style file upload interceptors, a WebSocket adapter for @WebSocketGateway, and caching modules and decorators over @bunnery/cache, built on @bunnery/common",
   "author": "okafor obinna <kingsloob1@gmail.com>",
   "license": "MIT",
-  "homepage": "https://github.com/kingsloob1/bun-node/tree/develop/packages/nest#readme",
+  "homepage": "https://github.com/bunnery/bunnery/tree/develop/packages/nest#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/kingsloob1/bun-node.git",
+    "url": "git+https://github.com/bunnery/bunnery.git",
     "directory": "packages/nest"
   },
   "bugs": {
-    "url": "https://github.com/kingsloob1/bun-node/issues"
+    "url": "https://github.com/bunnery/bunnery/issues"
   },
   "keywords": [
     "bun",

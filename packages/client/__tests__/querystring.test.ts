@@ -1,5 +1,5 @@
 /**
- * The query serialiser against bun-common's real parser (plan §6.1, risk R7):
+ * The query serialiser against @bunnery/common's real parser (plan §6.1, risk R7):
  * every shape goes through `createClient` → a real `BunRouter.fetch()`, and
  * the route answers with `req.query` as the server parsed it. What arrives
  * is the value with every leaf as a string (the wire carries strings; the
@@ -143,7 +143,7 @@ describe("the query serialiser round-trips through bun-common's parser", () => {
   });
 
   it("documents the one shape that cannot travel: a key holding [ or ] arrives nested", async () => {
-    // bun-common decodes %5B/%5D before picoquery reads the string
+    // @bunnery/common decodes %5B/%5D before picoquery reads the string
     // (`decodeNestingBrackets`, BunRequest.ts), so no encoding keeps them
     // literal. Pinned so a parser change that lifts it is noticed.
     expect(await roundTrip({ "x[y]": "v" })).toEqual({ x: { y: "v" } });

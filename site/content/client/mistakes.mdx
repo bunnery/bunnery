@@ -1,16 +1,16 @@
 ---
-title: bun-client errors and how to fix them
+title: "@bunnery/client errors and how to fix them"
 navTitle: Common mistakes
-description: The messages bun-client, its generator and TypeScript show when a typed client and its server disagree, what each one means, and the fix.
+description: The messages @bunnery/client, its generator and TypeScript show when a typed client and its server disagree, what each one means, and the fix.
 ---
 
-Each heading below is a message you may see, word for word, from bun-client, from `bun-client generate` or from TypeScript. The names in them, such as `GET /todos/:id`, are your own routes. Search this page for yours with your browser's Find (Ctrl+F, or Cmd+F on a Mac).
+Each heading below is a message you may see, word for word, from @bunnery/client, from `bun-client generate` or from TypeScript. The names in them, such as `GET /todos/:id`, are your own routes. Search this page for yours with your browser's Find (Ctrl+F, or Cmd+F on a Mac).
 
 ## `bun-client generate` prints `Listening on …`
 
 `--module` imports your file, so everything it does when it loads runs, including `listen()`. The command still writes the map and then exits, which stops the server. If the server should not start at all, or the file does other work when it loads, build the app in one file, `app.ts`, which exports it, and start it in another, `server.ts`. Point `--module` at `app.ts`, as [Call your Bun API with a typed client](/client/quick-start/) does.
 
-In bun-client 3.4.0 and earlier the command waited for that server and never ended, so `--check` hung in CI. On those versions, split the file as above.
+In @bunnery/client 3.4.0 and earlier the command waited for that server and never ended, so `--check` hung in CI. On those versions, split the file as above.
 
 ## `bun-client generate: --module ./app.ts: no export "default" (it exports "app"; pick one with --export)`
 
@@ -26,7 +26,7 @@ TypeScript found no route with that path in the map. Check the spelling against 
 
 ## `UnexpectedStatusError: POST /todos answered 400, which it does not declare (declared: 201)`
 
-The server answered with a status its route does not declare, so the map has no type for that answer. Here bun-common's `validate()` refused the body, and by default it does not declare its `400`. Pass `onFailure: "respond"` to `validate()` so the route declares it, as in [Check requests in the browser before sending](/client/validation/), or declare the status in `responses`. Then generate the map again.
+The server answered with a status its route does not declare, so the map has no type for that answer. Here @bunnery/common's `validate()` refused the body, and by default it does not declare its `400`. Pass `onFailure: "respond"` to `validate()` so the route declares it, as in [Check requests in the browser before sending](/client/validation/), or declare the status in `responses`. Then generate the map again.
 
 ## `NetworkError: GET /todos/:id: fetch failed`
 

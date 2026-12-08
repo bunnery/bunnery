@@ -1,9 +1,9 @@
 /**
- * Constants of the bun-jobs management API.
+ * Constants of the @bunnery/jobs management API.
  *
  * They come from `@bunnery/jobs/api/contract`, the package's
  * browser-safe entry: it imports nothing but its own sibling files (no driver,
- * bun-common, `node:*` or `bun:*`), and the server imports the same values, so
+ * @bunnery/common, `node:*` or `bun:*`), and the server imports the same values, so
  * the two cannot disagree. `__tests__/app/pkg/bundle-safety.test.ts` builds
  * the app and asserts nothing of the server reached the bundle.
  *

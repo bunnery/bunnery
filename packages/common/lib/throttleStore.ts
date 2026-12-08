@@ -7,9 +7,9 @@
  * backend is a few lines: an atomic `increment` that sets a lifetime when
  * it creates a counter, and a `get`. That is all the default algorithm (a
  * sliding-window counter) and the fixed window need, and it is what Redis
- * (`INCRBY` + `PEXPIRE NX`), SQL (an upsert) and bun-cache's `increment`
+ * (`INCRBY` + `PEXPIRE NX`), SQL (an upsert) and @bunnery/cache's `increment`
  * all offer. `@bunnery/cache/throttle` implements it over a
- * bun-cache `Cache`, which is how a limit holds across processes.
+ * @bunnery/cache `Cache`, which is how a limit holds across processes.
  *
  * GCRA (the token bucket's exact form) needs a compare-and-set on one
  * value, which plain counters cannot give; a store that can do it atomically
@@ -19,7 +19,7 @@
  *
  * A shared store may also offer {@link ThrottleStore.countWindow} (and
  * {@link ThrottleStore.deleteWindow}): one window step in one round trip,
- * placed by the store's own clock when it keeps one. bun-cache's store does,
+ * placed by the store's own clock when it keeps one. @bunnery/cache's store does,
  * over a script or a statement per backend, so the processes sharing it no
  * longer need synchronised clocks.
  */

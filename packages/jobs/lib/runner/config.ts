@@ -258,7 +258,7 @@ export function legacyExecutionModeHint(value: unknown): string {
 
 /**
  * {@link legacyExecutionModeHint} without the refused value, for a message
- * that reaches a caller through bun-common's `validate()`: its scrub withholds
+ * that reaches a caller through @bunnery/common's `validate()`: its scrub withholds
  * any issue message quoting the received value, so the hint names only the
  * replacement — `: an old spelling of "child-process"` — or is `""`.
  */

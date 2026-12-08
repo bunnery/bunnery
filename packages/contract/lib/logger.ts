@@ -8,18 +8,18 @@
  *
  * On its own the package resolves a `logger` option itself: nothing means
  * the console, a function is called with each record, and an object's
- * `warn`/`error` are called with `(message, fields)`. bun-common installs
+ * `warn`/`error` are called with `(message, fields)`. @bunnery/common installs
  * its own resolver ({@link setLoggerResolver}) when its contract entry
- * loads, so there the option keeps accepting every logger bun-common's
+ * loads, so there the option keeps accepting every logger @bunnery/common's
  * `resolveLogger` adapts (pino and bunyan take their fields first, and are
- * called that way), and an absent one is bun-common's console logger.
+ * called that way), and an absent one is @bunnery/common's console logger.
  *
  * Browser-safe: no import at all.
  */
 
 /**
  * One record handed to a {@link ContractLogSink}. Its fields are those of
- * bun-common's `LogEvent` that a record must have, so a bun-common `LogSink`
+ * @bunnery/common's `LogEvent` that a record must have, so a @bunnery/common `LogSink`
  * is a {@link ContractLogSink}.
  */
 export interface ContractLogEvent {
@@ -40,12 +40,12 @@ export interface ContractLogEvent {
   time: number;
 }
 
-/** A function taking each record; bun-common's `LogSink` is one. */
+/** A function taking each record; @bunnery/common's `LogSink` is one. */
 export type ContractLogSink = (event: ContractLogEvent) => void;
 
 /**
  * The two methods the contract core calls, each with a message and
- * structured fields. bun-common's `Logger` and the console are this shape.
+ * structured fields. @bunnery/common's `Logger` and the console are this shape.
  */
 export interface ContractLogger {
   /** Writes a warning: the message and its fields. */
@@ -56,7 +56,7 @@ export interface ContractLogger {
 
 /**
  * What a `logger` option accepts: a {@link ContractLogger} or a
- * {@link ContractLogSink}. Every logger bun-common's `LoggerLike` names
+ * {@link ContractLogSink}. Every logger @bunnery/common's `LoggerLike` names
  * (its `Logger`, a `LogSink`, pino, bunyan, winston, consola, log4js, tslog,
  * a NestJS or console-like logger) is one of the two, structurally; how it
  * is called depends on the resolver (see the module's comment).
@@ -143,7 +143,7 @@ let installed: ContractLoggerResolver | undefined;
 /**
  * Installs how a `logger` option is resolved, for every guard and merge
  * made afterwards in this copy of the package; `undefined` restores
- * {@link defaultLoggerResolver}. bun-common calls it when its contract entry
+ * {@link defaultLoggerResolver}. @bunnery/common calls it when its contract entry
  * loads. Internal: not exported from the package's root.
  *
  * @param resolver The resolver, or `undefined` for the default.

@@ -160,7 +160,7 @@ describe("what scripts/publish.ts requires of a new package (docs/releasing.md)"
 });
 
 describe("this package's dependencies", () => {
-  // The dialects use bun-common's Mutex and every refusal its ConfigError, so
+  // The dialects use @bunnery/common's Mutex and every refusal its ConfigError, so
   // it is a runtime dependency (storage.md §4.2); nothing else is.
   it("declares bun-common as a runtime dependency on workspace:^, and nothing else", () => {
     expect(manifest.dependencies).toEqual({

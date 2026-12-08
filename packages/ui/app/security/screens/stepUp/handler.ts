@@ -3,9 +3,9 @@
  * `GET <endpoint>/state`, `POST <endpoint>/password` and
  * `POST <endpoint>/totp`, JSON in and out, same-origin with the browser's
  * cookies. A failure is the handler's problem (`application/problem+json`,
- * its `code`), thrown as a {@link StepUpFailure}. bun-auth's `stepUpHandler`
- * serves these routes; this module knows only the HTTP contract, so bun-ui
- * takes no bun-auth or better-auth dependency.
+ * its `code`), thrown as a {@link StepUpFailure}. @bunnery/auth's `stepUpHandler`
+ * serves these routes; this module knows only the HTTP contract, so @bunnery/ui
+ * takes no @bunnery/auth or better-auth dependency.
  */
 
 /** Who is stepping up, and which second factors the handler can verify (`GET /state`). */

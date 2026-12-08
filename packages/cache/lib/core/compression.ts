@@ -8,7 +8,7 @@
  * need (the plan's §8.1). A user compressor may return a promise; the core
  * awaits only then.
  *
- * Nothing here is shared with bun-common's response compression but the
+ * Nothing here is shared with @bunnery/common's response compression but the
  * algorithm names, typed from its `CompressionEncoding`: its codecs are
  * HTTP-shaped (streams, zlib-wrapped deflate, dictionaries), and a cache
  * entry is one buffer whose bytes never reach HTTP (the plan's §8.5).
@@ -34,7 +34,7 @@ interface LevelRange {
 
 /**
  * Each built-in algorithm's levels (the plan's §8.2). A `Record` over
- * bun-common's `CompressionEncoding`, so an encoding bun-common adds fails to
+ * @bunnery/common's `CompressionEncoding`, so an encoding @bunnery/common adds fails to
  * compile here until it is handled.
  */
 const LEVELS: Readonly<Record<CompressionEncoding, LevelRange>> = {
@@ -42,7 +42,7 @@ const LEVELS: Readonly<Record<CompressionEncoding, LevelRange>> = {
   zstd: { default: 3, min: 1, max: 22 },
   // zlib's own default (6), likewise.
   gzip: { default: 6, min: 0, max: 9 },
-  // bun-common's response compression uses quality 4 too
+  // @bunnery/common's response compression uses quality 4 too
   // (lib/compression.ts, its `brotli` default; no constant is exported):
   // Brotli's own default, 11, took 90 ms for 70 KB against 0.64 ms at 4, for
   // at most 1.4× the ratio (the plan's §8.1).

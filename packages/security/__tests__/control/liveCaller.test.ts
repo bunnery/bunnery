@@ -18,7 +18,7 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-/** A listening API whose host answers through `host.answer`, remembering it per native request as bun-auth does. */
+/** A listening API whose host answers through `host.answer`, remembering it per native request as @bunnery/auth does. */
 async function mounted(options: Partial<SecurityApiOptions> = {}) {
   const host = {
     answer: (req: BunRequest): Operator | null | Promise<Operator | null> => {

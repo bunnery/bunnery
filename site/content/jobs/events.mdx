@@ -1,7 +1,7 @@
 ---
 title: Listen for job events in Bun
 navTitle: Events
-description: Hear when a bun-jobs job is added, starts, finishes or fails, in the same program or in another one, to log it, alert someone or update a page.
+description: Hear when a @bunnery/jobs job is added, starts, finishes or fails, in the same program or in another one, to log it, alert someone or update a page.
 ---
 
 An **event** is a message that something happened: a job was added, a worker started it, it finished, it failed. Think of the texts a parcel service sends: picked up, on its way, delivered. You do not have to keep checking; you hear when it changes.
@@ -48,7 +48,7 @@ Add the job's name to hear one kind only: `worker.on("completed:welcome", …)`.
 
 ## Every event in one place
 
-A **notifier** collects the events of every queue and runner in a namespace into one stream. Try it in a folder with bun-jobs installed:
+A **notifier** collects the events of every queue and runner in a namespace into one stream. Try it in a folder with @bunnery/jobs installed:
 
 ```sh title="Terminal"
 bun add @bunnery/jobs

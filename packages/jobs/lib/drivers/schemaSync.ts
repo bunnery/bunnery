@@ -7,7 +7,7 @@
  * What they can *do* differs: MongoDB has no column types, so nothing there
  * can rewrite a collection and `alterColumns` has nothing to mean.
  *
- * The shapes and the defaults are bun-sql's (`@bunnery/sql/sync`,
+ * The shapes and the defaults are @bunnery/sql's (`@bunnery/sql/sync`,
  * PR-D0b), re-exported here unchanged: `SchemaSyncOptions`, `SchemaChange`,
  * the rows a backend reads, and `resolveSyncOptions` ("everything that cannot
  * block").

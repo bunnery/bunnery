@@ -2,7 +2,7 @@ import { UnrecoverableJobError } from "@bunnery/jobs";
 
 /**
  * A guard denied a job. It goes to `dead` with no retry, because a retry would
- * ask the same guard the same question. bun-jobs keys that on the error's
+ * ask the same guard the same question. @bunnery/jobs keys that on the error's
  * **name**, which is `UnrecoverableJobError`'s here, so it survives a process
  * boundary too. `onDenied: "retry"` on a processor keeps the retry instead.
  *

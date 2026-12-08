@@ -1,5 +1,5 @@
 /**
- * The query serialiser: the inverse of bun-common's parser, picoquery with
+ * The query serialiser: the inverse of @bunnery/common's parser, picoquery with
  * `nesting: true`, `nestingSyntax: "js"`, `arrayRepeat: true` and
  * `arrayRepeatSyntax: "repeat"` (`DEFAULT_PARSE_QUERY_OPTS`,
  * `bun-common/lib/BunRequest.ts`).
@@ -77,7 +77,7 @@ function append(
 /**
  * An object as the `[key, value]` pairs the parser reads back into it: the
  * key encoded (as {@link serializeQuery} writes it), the value as it is. A
- * multipart body's fields are these pairs (bun-common reads a multipart
+ * multipart body's fields are these pairs (@bunnery/common reads a multipart
  * field name through the same parser); `[]` for anything but an object.
  */
 export function queryPairs(query: unknown): (readonly [string, string])[] {
@@ -93,7 +93,7 @@ export function queryPairs(query: unknown): (readonly [string, string])[] {
 /**
  * A query object as a query string, without the leading `?`; `""` when it
  * writes nothing. Also an `application/x-www-form-urlencoded` body's text,
- * which bun-common parses with the same parser.
+ * which @bunnery/common parses with the same parser.
  */
 export function serializeQuery(query: unknown): string {
   return queryPairs(query)

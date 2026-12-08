@@ -63,7 +63,9 @@ describe("user-facing strings (#1010)", () => {
     const text = JSON.stringify(SECURITY_POLICY_JSON_SCHEMA);
     expect(text).not.toMatch(PLAN_REFERENCE);
     // and still points the reader somewhere useful
-    expect(text).toContain("see the bun-security README's Rate limits section");
+    expect(text).toContain(
+      "see the @bunnery/security README's Rate limits section",
+    );
   });
 
   test("the management API's OpenAPI document, every part on, cites none", async () => {

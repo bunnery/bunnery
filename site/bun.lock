@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "bun-node-site",
+      "name": "bunnery-site",
       "dependencies": {
         "@mdx-js/mdx": "3.1.1",
         "pagefind": "1.6.0",

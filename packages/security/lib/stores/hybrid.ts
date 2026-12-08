@@ -1,7 +1,7 @@
 /**
  * `hybridThrottleStore`: the `hybrid` state mode (topologies.md §3.2) as a
  * plain `ThrottleStore` in front of a shared one, so any `throttle()` can
- * use it, bun-security's limits included.
+ * use it, @bunnery/security's limits included.
  *
  * A request counts in this process, synchronously, against the shared
  * count as last seen plus what this process counted since; every
@@ -15,7 +15,7 @@
  * while it is in use.
  *
  * When a sync fails the store says so: `increment` and `get` throw (a
- * throttle's `failMode` decides, bun-security's limits their
+ * throttle's `failMode` decides, @bunnery/security's limits their
  * `onStoreError`) until a sync, or a probe of the shared store, succeeds.
  * What was counted before the failure is kept and sent then. Keys are
  * bounded by `maxKeys`, the oldest dropped first (with their unsent counts).
@@ -169,7 +169,7 @@ export function hybridThrottleStore(
     if (at - lastWarn < 10_000) return;
     lastWarn = at;
     logger.warn(
-      `bun-security: the hybrid store's sync to "${shared.name}" failed; its limits run as their onStoreError says until it recovers`,
+      `@bunnery/security: the hybrid store's sync to "${shared.name}" failed; its limits run as their onStoreError says until it recovers`,
       { error },
     );
   };

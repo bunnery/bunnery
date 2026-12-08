@@ -3,7 +3,7 @@
  * W for one key → an action for B". The counters live in the engine's
  * `ThrottleStore`, the throttle foundation's store, as a fixed window: an
  * `increment` that sets the counter's lifetime only when it creates it
- * (Redis's `INCR` + `EXPIRE NX`). A shared store (bun-cache's
+ * (Redis's `INCR` + `EXPIRE NX`). A shared store (@bunnery/cache's
  * `cacheThrottleStore`) therefore shares them across processes with no other
  * change.
  *
@@ -64,7 +64,7 @@ export class CountedState {
     if (now - this.#lastWarn < WARN_EVERY_MS) return;
     this.#lastWarn = now;
     this.logger.warn(
-      `bun-security: throttle store "${store.name}" failed; counted-rule occurrences are ${then}`,
+      `@bunnery/security: throttle store "${store.name}" failed; counted-rule occurrences are ${then}`,
       { error },
     );
   }

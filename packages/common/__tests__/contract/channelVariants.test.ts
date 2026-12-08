@@ -1,6 +1,6 @@
 /**
  * `channelContract()` refuses a `variants()` entry on a send. `variants()` is
- * bun-common's (`lib/responseBodies.ts`), so this case stays here while the
+ * @bunnery/common's (`lib/responseBodies.ts`), so this case stays here while the
  * rest of the channel contract's tests live with the core in
  * `packages/contract/__tests__/channel.test.ts`.
  */

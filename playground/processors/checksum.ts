@@ -13,7 +13,7 @@ import { defineProcessor } from "@bunnery/jobs";
  * would sit still. Run in a child process it burns a CPU the event loop does
  * not own, and the worker carries on claiming, heartbeating and reporting.
  *
- * What the child may use of the job is what bun-jobs' `workerTarget.ts`
+ * What the child may use of the job is what @bunnery/jobs' `workerTarget.ts`
  * answers over the
  * executor's message channel: `job.log()`, `job.updateProgress()`,
  * `job.touch()`/`extendLock()`, `ctx.heartbeat()`, `ctx.logger`, `ctx.signal`,

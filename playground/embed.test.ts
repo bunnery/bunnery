@@ -3,7 +3,7 @@
  * built from each UI's sections, and each UI's mount module and stylesheet
  * named with SRI and served by that UI's router; the jobs group lists what
  * the jobs API serves (#881). The browser's side is
- * bun-ui's `__tests__/kit/e2e/embed.e2e.test.ts`.
+ * @bunnery/ui's `__tests__/kit/e2e/embed.e2e.test.ts`.
  */
 import type { JobsSectionsMeta } from "@bunnery/ui/jobs/browser";
 import { BunHttpAdapter, noopLogger } from "@bunnery/common";

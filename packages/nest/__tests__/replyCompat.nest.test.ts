@@ -1055,7 +1055,7 @@ describe("the adapter's read of the core", () => {
 
     it("keeps the cause of a bad-JSON or bad-path error on every version", () => {
       for (const adapter of [newer, older]) {
-        // As bun-common's body parser throws it: a 400 status on every version.
+        // As @bunnery/common's body parser throws it: a 400 status on every version.
         const error = Object.assign(new SyntaxError("bad json"), {
           status: 400,
         });

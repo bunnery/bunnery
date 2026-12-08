@@ -1,5 +1,5 @@
 /**
- * `lib/hosted.ts`: the one module a host router (bun-common's `"self-hosted"`
+ * `lib/hosted.ts`: the one module a host router (@bunnery/common's `"self-hosted"`
  * docs viewer) imports for the bundle and the shell.
  */
 import { describe, expect, it } from "bun:test";

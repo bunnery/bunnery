@@ -1,5 +1,5 @@
 /**
- * A Nest application on bun-nest with one echo gateway, for
+ * A Nest application on @bunnery/nest with one echo gateway, for
  * `websocketDeepPayload.nest.test.ts`, which runs it as a child process: an
  * error that escapes to the event loop ends this process, which is what the
  * test watches for. It prints `PORT <n>` once listening and runs until

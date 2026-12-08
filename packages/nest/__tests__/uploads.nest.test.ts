@@ -1,8 +1,8 @@
 /**
- * bun-nest's upload interceptors inside a Nest application, against what
+ * @bunnery/nest's upload interceptors inside a Nest application, against what
  * `@nestjs/platform-express` does on the installed Nest:
  *
- * - module-level options (`MulterModule.register`/`registerAsync`, bun-nest's
+ * - module-level options (`MulterModule.register`/`registerAsync`, @bunnery/nest's
  *   or platform-express's own, one token) merged under each interceptor's,
  *   `limits` key by key on Nest 12 (#17818);
  * - two upload changes, each gated on the capability the interceptors read:
@@ -380,7 +380,7 @@ describe("a storage without storageType is refused at bootstrap", () => {
       storageModule({ storage: new MemoryStorage() }),
     );
     expect(error).toBeInstanceOf(TypeError);
-    // Key words only: the wording may be aligned with bun-common's later.
+    // Key words only: the wording may be aligned with @bunnery/common's later.
     expect((error as TypeError).message).toMatch(
       /storage\b.+storageType.*"custom"/,
     );

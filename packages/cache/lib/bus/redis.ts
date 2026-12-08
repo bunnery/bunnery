@@ -9,7 +9,7 @@
  *   the bus's own and is closed by `close()`; a given client never is.
  * - **Reconnects are gaps.** Bun reconnects a dropped connection, but never
  *   resubscribes it: the new connection has no channels while Bun still
- *   holds their listeners (bun-jobs' Redis driver found this). So
+ *   holds their listeners (@bunnery/jobs' Redis driver found this). So
  *   `onconnect` sends a raw `SUBSCRIBE` — `subscribe()` again would add a
  *   second listener — and reports a gap: whatever was published while the
  *   connection was down is lost (measured: after `CLIENT KILL`, Bun

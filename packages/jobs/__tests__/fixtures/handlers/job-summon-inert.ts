@@ -8,7 +8,7 @@ import {
 
 /**
  * A processor that builds a `SummonController` where it runs — inside a
- * bun-jobs child-process target, marked `BUN_JOBS_CHILD=1` — and reports
+ * @bunnery/jobs child-process target, marked `BUN_JOBS_CHILD=1` — and reports
  * whether it is inert there (Q42).
  */
 export default defineProcessor<

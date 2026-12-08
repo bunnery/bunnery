@@ -82,7 +82,7 @@ const Labels = s.record(s.string({ max: 200 }), 50);
  */
 const PolicyObject = s.documented(
   s.anyObject(
-    "a bun-security policy (a partial one at a scope, layered over the scopes above it)",
+    "a @bunnery/security policy (a partial one at a scope, layered over the scopes above it)",
   ),
   inlinePolicyJsonSchema(),
 );
@@ -407,7 +407,7 @@ export const GroupEffective: Schema<GroupEffectivePolicyDto> = s.object({
 
 /** A signed bundle, documented as an object (`bun-security.bundle/1`). */
 export const Bundle = s.anyObject(
-  "a signed bundle, bun-security.bundle/1: a service's compiled policy, signed, as its agents fetch it (see the bun-security README's Agents section)",
+  "a signed bundle, bun-security.bundle/1: a service's compiled policy, signed, as its agents fetch it (see the @bunnery/security README's Agents section)",
 );
 
 /** A role binding. */

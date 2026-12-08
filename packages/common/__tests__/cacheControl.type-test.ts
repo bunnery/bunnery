@@ -1,7 +1,7 @@
 /**
  * Compile-time assertions for `CacheControlDirectives`, `cacheControl()`,
  * `parseCacheControl()`'s `ParsedCacheControl` and
- * `addResponseTransform`'s `{ first }` (bun-cache plan §9.7, PR-H0).
+ * `addResponseTransform`'s `{ first }` (@bunnery/cache plan §9.7, PR-H0).
  *
  * - The plan's contradictions do not compile: `public` with `private` (in
  *   either form), and `noStore` with a lifetime (`maxAge`, `sMaxAge`,

@@ -1,5 +1,5 @@
 /**
- * `installSecurity`: the engine on a bun-common `BunHttpAdapter` (plan
+ * `installSecurity`: the engine on a @bunnery/common `BunHttpAdapter` (plan
  * §3.3), in three places:
  *
  * - **the early stage**, the adapter's before-read hook: layers L1 to L4
@@ -77,7 +77,7 @@ export interface InstallSecurityOptions extends Omit<
    */
   readonly selfTest?: boolean;
   /**
-   * Fail the self-test unless a bun-common throttle ran ahead of the route
+   * Fail the self-test unless a @bunnery/common throttle ran ahead of the route
    * stage (the adapter's `throttle` option): proof that the rate limits the
    * app relies on are in the pipeline. Default `false`: the self-test only
    * reports it.
@@ -89,7 +89,7 @@ export interface InstallSecurityOptions extends Omit<
 export interface SecuritySelfTest {
   /** Whether it ran. */
   readonly ran: boolean;
-  /** Whether a bun-common throttle ran on the request ahead of the route stage. */
+  /** Whether a @bunnery/common throttle ran on the request ahead of the route stage. */
   readonly throttle: boolean;
 }
 
@@ -119,13 +119,13 @@ function isUpgrade(request: Request): boolean {
 }
 
 /**
- * Installs the engine on a bun-common adapter: the early stage
+ * Installs the engine on a @bunnery/common adapter: the early stage
  * on its before-read hook, the route stage as a middleware registered now,
  * and the security headers, stack-trace scrubbing and outcome reporting on
  * its before-write hook; then the boot self-test. Install it before
  * registering routes and middleware: the route stage runs in registration
  * order, and only a throttle the adapter was constructed with runs ahead of
- * it. Rejects with bun-common's `ConfigError` when the self-test's request
+ * it. Rejects with @bunnery/common's `ConfigError` when the self-test's request
  * did not pass all three stages.
  *
  * The client is resolved with the adapter's own `trustProxy` and
@@ -209,7 +209,7 @@ export async function installSecurity<
     error: unknown,
   ): Response | undefined | Promise<Response> => {
     logger.error(
-      "bun-security: the engine threw; the request was not checked",
+      "@bunnery/security: the engine threw; the request was not checked",
       {
         error,
       },
@@ -432,7 +432,7 @@ async function runSelfTest(
     missing.push("the engine threw while explaining it");
   if (expectThrottle && trace?.throttle !== true) {
     missing.push(
-      "no bun-common throttle ran ahead of the route stage (expectThrottle)",
+      "no @bunnery/common throttle ran ahead of the route stage (expectThrottle)",
     );
   }
   if (missing.length > 0) {

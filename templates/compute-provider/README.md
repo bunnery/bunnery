@@ -1,7 +1,7 @@
 # bun-jobs-provider-example
 
-A starter template for a bun-jobs (`@bunnery/jobs`) compute provider:
-a package that teaches bun-jobs' summon controller to start workers on a
+A starter template for a @bunnery/jobs (`@bunnery/jobs`) compute provider:
+a package that teaches @bunnery/jobs' summon controller to start workers on a
 platform. It is written for **Acme Compute**, a fictional platform, so it can
 never go stale against a real API, and it passes the conformance kit as it
 stands.
@@ -17,7 +17,7 @@ scripts/check-types.ts   packs, installs outside, type-checks as a user would
 bun-timings.json         per-file test durations: bun run test's schedule
 ```
 
-The summon facet only: bun-jobs has no execute facet yet.
+The summon facet only: @bunnery/jobs has no execute facet yet.
 
 ## Quick start, as a checklist
 
@@ -25,16 +25,16 @@ The summon facet only: bun-jobs has no execute facet yet.
    (or `@<scope>/bun-jobs-provider-<platform>`). Keep the keywords
    `bun-jobs-provider` and `bun-jobs-provider-summon`: they make it findable.
 2. **Remove `private`** from `package.json`, and **`overrides`**:
-   `overrides` points the install at the bun-node repo's own packages, and
+   `overrides` points the install at the bunnery repo's own packages, and
    works only inside that repo. Without it, `@bunnery/jobs` comes
    from npm (3.5.1, on the `latest` tag).
-   To build against an unreleased checkout of bun-node instead, pack the
-   packages from it (with `@bunnery/contract`, which bun-common
-   depends on, and `@bunnery/sql`, which bun-jobs depends on) and
+   To build against an unreleased checkout of bunnery instead, pack the
+   packages from it (with `@bunnery/contract`, which @bunnery/common
+   depends on, and `@bunnery/sql`, which @bunnery/jobs depends on) and
    point `overrides` at the tarballs:
 
    ```bash
-   cd /path/to/bun-node && bun install
+   cd /path/to/bunnery && bun install
    (cd packages/contract && bun pm pack --destination /path/to/tarballs)
    (cd packages/common && bun pm pack --destination /path/to/tarballs)
    (cd packages/sql && bun pm pack --destination /path/to/tarballs)
@@ -53,7 +53,7 @@ The summon facet only: bun-jobs has no execute facet yet.
    ```
 
    Not the checkout's directories: installed that way from outside the repo,
-   bun-common arrives without its own dependencies
+   @bunnery/common arrives without its own dependencies
    ([oven-sh/bun#44299](https://github.com/oven-sh/bun/issues/44299)).
 3. **Identity**: `name` and `version` equal to `package.json`'s; a `kind` of
    1-24 lowercase letters, digits and dashes; `apiVersion` written as a
@@ -94,7 +94,7 @@ The summon facet only: bun-jobs has no execute facet yet.
     ```
 
     `check-types.ts` type-checks with `bun check`, so it needs Bun 1.4.3 or
-    later; the plugin itself runs wherever bun-jobs does (Bun 1.4.2 or
+    later; the plugin itself runs wherever @bunnery/jobs does (Bun 1.4.2 or
     later). The declarations are still emitted by `tsc` (`scripts/build.ts`),
     because `bun check` only checks.
 
@@ -104,6 +104,6 @@ The summon facet only: bun-jobs has no execute facet yet.
     re-measures it; run it after adding or renaming a test file. `bun run test:serial` is a plain
     `bun test`, in one process, for debugging.
 
-11. **Publish**: the peer range is one bun-jobs minor while the plugin API is
+11. **Publish**: the peer range is one @bunnery/jobs minor while the plugin API is
     `0.x`. Publishing the kit's report (`report.toMarkdown()`) tells users
     what was tested, and that it was tested against a fake.

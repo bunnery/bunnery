@@ -171,7 +171,7 @@ export function isSummonMarker(value: unknown): value is SummonMarker {
 }
 
 /**
- * The shape version of a marker written by a **newer** bun-jobs: an object
+ * The shape version of a marker written by a **newer** @bunnery/jobs: an object
  * whose `v` is a whole number above the `1` this build writes. `undefined`
  * for anything else, garbage included.
  */
@@ -197,7 +197,7 @@ export interface MarkerRead {
    */
   unreadable: boolean;
   /**
-   * The shape version of a marker a newer bun-jobs wrote, which this build
+   * The shape version of a marker a newer @bunnery/jobs wrote, which this build
    * must not write over: set, and `marker` is a fresh one never to be
    * written. `undefined` otherwise.
    */
@@ -208,7 +208,7 @@ export interface MarkerRead {
  * The marker in a queue-state entry, as a private copy. No entry gives a
  * fresh marker to create at `null`; an entry that is not a marker gives a
  * fresh one to write over it at its version — except a marker a newer
- * bun-jobs wrote (`v` above 1), which is reported as `newer` and must be
+ * @bunnery/jobs wrote (`v` above 1), which is reported as `newer` and must be
  * left alone.
  */
 export function readMarker(

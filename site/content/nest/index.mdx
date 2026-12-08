@@ -1,24 +1,24 @@
 ---
 title: Run NestJS on Bun without Express
-heading: bun-nest
-navTitle: bun-nest
-description: bun-nest runs a NestJS app on Bun's own web server in place of Express. What it does, which NestJS versions it supports, and when you need it.
+heading: "@bunnery/nest"
+navTitle: "@bunnery/nest"
+description: "@bunnery/nest runs a NestJS app on Bun's own web server in place of Express. What it does, which NestJS versions it supports, and when you need it."
 ---
 
-NestJS is a framework that organises a server into modules, controllers and services. Out of the box it answers requests through Express, a server library made for Node.js. bun-nest lets the same app answer through Bun's own server, `Bun.serve`, instead. You change one line, in `main.ts`, and your controllers, services and modules stay as they are.
+NestJS is a framework that organises a server into modules, controllers and services. Out of the box it answers requests through Express, a server library made for Node.js. @bunnery/nest lets the same app answer through Bun's own server, `Bun.serve`, instead. You change one line, in `main.ts`, and your controllers, services and modules stay as they are.
 
-Think of a travel plug adapter. Your laptop does not change when you travel; the adapter lets its plug fit the wall in another country. bun-nest is that adapter, NestJS is the laptop, and Bun's server is the wall.
+Think of a travel plug adapter. Your laptop does not change when you travel; the adapter lets its plug fit the wall in another country. @bunnery/nest is that adapter, NestJS is the laptop, and Bun's server is the wall.
 
 ## When you need it
 
 - **You have a NestJS app and want to run it on Bun**, without Express or Node.js underneath.
 - **You start a new NestJS app on Bun**, and want file uploads, WebSockets and validation that work there.
-- **You want bun-node's other packages in NestJS**: background jobs, a cache, request defence and sign-in each come as a NestJS module.
+- **You want bunnery's other packages in NestJS**: background jobs, a cache, request defence and sign-in each come as a NestJS module.
 
 ## When you do not
 
-- **You do not use NestJS.** For a Bun server written as plain routes, the Express way, use [bun-common](/common/). bun-nest is built on it.
-- **Your app runs on Node.js and stays there.** bun-nest needs Bun.
+- **You do not use NestJS.** For a Bun server written as plain routes, the Express way, use [@bunnery/common](/common/). @bunnery/nest is built on it.
+- **Your app runs on Node.js and stays there.** @bunnery/nest needs Bun.
 
 ## What it looks like
 
@@ -38,7 +38,7 @@ await app.listen(3000);
 console.log(`Listening on ${await app.getUrl()}`);
 ```
 
-`@Req()` in a controller hands you bun-common's request, `BunRequest`, which has the same fields as Express's: `params`, `query`, `body`, `cookies`, `ip`.
+`@Req()` in a controller hands you @bunnery/common's request, `BunRequest`, which has the same fields as Express's: `params`, `query`, `body`, `cookies`, `ip`.
 
 ## Which versions
 
@@ -48,11 +48,11 @@ console.log(`Listening on ${await app.getUrl()}`);
 | NestJS            | 11, from 11.1.20, or 12. Both are tested |
 | `@nestjs/swagger` | 11.4 with NestJS 11, 12.0 with NestJS 12 |
 
-One install of bun-nest serves NestJS 11 and 12; your code never names the version. These guides use NestJS 12.4. Where NestJS 11 behaves differently, the page says so.
+One install of @bunnery/nest serves NestJS 11 and 12; your code never names the version. These guides use NestJS 12.4. Where NestJS 11 behaves differently, the page says so.
 
 ## What it replaces
 
-| On Express you use                                    | With bun-nest you use                     |
+| On Express you use                                    | With @bunnery/nest you use                |
 | ----------------------------------------------------- | ----------------------------------------- |
 | `@nestjs/platform-express`                            | `BunHttpAdapter`                          |
 | `FileInterceptor` from `@nestjs/platform-express`     | `FileInterceptor` from `@bunnery/nest`    |
@@ -72,11 +72,11 @@ One install of bun-nest serves NestJS 11 and 12; your code never names the versi
 | [Validate NestJS request bodies with zod](/nest/validation/) | Checking what callers send, with types to match   |
 | [Background jobs in NestJS on Bun](/nest/jobs/)              | Queues and workers as NestJS providers            |
 | [Cache NestJS service results on Bun](/nest/cache/)          | `@Cacheable` on a slow method                     |
-| [Rate limit a NestJS app on Bun](/nest/security/)            | bun-security's defences as a NestJS module        |
+| [Rate limit a NestJS app on Bun](/nest/security/)            | @bunnery/security's defences as a NestJS module   |
 | [Sign-in for a NestJS app on Bun](/nest/auth/)               | better-auth's sessions in controllers             |
 | [Swagger docs for NestJS on Bun](/nest/api-docs/)            | `@nestjs/swagger`, unchanged                      |
 
-Recipes: [Move a NestJS app from Express to Bun](/nest/how-to/move-from-express/). When something fails, [bun-nest error messages and how to fix them](/nest/mistakes/) has the message and the fix.
+Recipes: [Move a NestJS app from Express to Bun](/nest/how-to/move-from-express/). When something fails, [@bunnery/nest error messages and how to fix them](/nest/mistakes/) has the message and the fix.
 
 ## Next
 

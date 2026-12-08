@@ -1,6 +1,6 @@
 /**
  * `@bunnery/auth/serve`: better-auth on a plain `Bun.serve`, without
- * bun-common's router (plan §4.4).
+ * @bunnery/common's router (plan §4.4).
  */
 import { normalizeIpAddress } from "@bunnery/common/lib/utils/native";
 import { reportServerError, withClientAddress } from "../handover";
@@ -37,13 +37,13 @@ export interface ServeServer {
  *
  * The peer is the client only when nothing sits in front of the server: behind
  * a proxy, every client has the proxy's address, so better-auth's limiter
- * counts them as one. Mount on bun-common's adapter with `trustProxy` there
+ * counts them as one. Mount on @bunnery/common's adapter with `trustProxy` there
  * ({@link mountAuth} from `@bunnery/auth`). An error better-auth
  * throws (`onAPIError: { throw: true }`) rejects the returned promise, for
  * `Bun.serve`'s `error` handler; a `5xx` better-auth answers itself is logged.
  * The configuration warnings are logged once, when this is called.
  *
- * @throws ConfigError (bun-common's) for an invalid option or a value that is
+ * @throws ConfigError (@bunnery/common's) for an invalid option or a value that is
  * not a better-auth instance.
  */
 export function withAuth<S extends ServeServer>(

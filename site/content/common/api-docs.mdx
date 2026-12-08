@@ -1,7 +1,7 @@
 ---
 title: Generate OpenAPI docs for a Bun API
 navTitle: API docs
-description: Turn the validators on your Bun routes into an OpenAPI document and a docs page people can browse, with bun-common's generateOpenApi and docsRouter.
+description: Turn the validators on your Bun routes into an OpenAPI document and a docs page people can browse, with @bunnery/common's generateOpenApi and docsRouter.
 ---
 
 People who call your API need to know its addresses, what to send and what comes back. In this guide your app writes that down for them: an **OpenAPI document**, the standard JSON description of an API that many tools read, and a page in the browser where people can read it and try each route.
@@ -12,7 +12,7 @@ You need this as soon as someone other than you calls your API, or when you want
 
 ## Where the document comes from
 
-Your routes already check what callers send with validators, as [Validate a request body in Bun with zod](/common/validation/) shows. A validator holds a **schema**, a description of the data a route accepts. bun-common reads those schemas and turns each into JSON Schema, the format OpenAPI uses. So the document says exactly what your code accepts, because it is built from the same schemas.
+Your routes already check what callers send with validators, as [Validate a request body in Bun with zod](/common/validation/) shows. A validator holds a **schema**, a description of the data a route accepts. @bunnery/common reads those schemas and turns each into JSON Schema, the format OpenAPI uses. So the document says exactly what your code accepts, because it is built from the same schemas.
 
 ## 1. Make a project
 

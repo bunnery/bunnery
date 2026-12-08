@@ -358,7 +358,7 @@ export interface SummonGroupRead {
    */
   unreadable: boolean;
   /**
-   * The shape version of an entry a newer bun-jobs wrote, which this build
+   * The shape version of an entry a newer @bunnery/jobs wrote, which this build
    * must not write over: set, and `entry` is a fresh one never to be
    * written. `undefined` otherwise.
    */
@@ -369,7 +369,7 @@ export interface SummonGroupRead {
  * The entry in a stored queue-state value, as a private copy with its
  * windows rolled to `now`. No entry gives a fresh one to create at `null`;
  * garbage gives a fresh one to write over it at its version; an entry a newer
- * bun-jobs wrote is reported as `newer` and must be left alone.
+ * @bunnery/jobs wrote is reported as `newer` and must be left alone.
  */
 export function readGroupEntry(
   /** What `getQueueState` answered. */
@@ -749,7 +749,7 @@ export type SummonGroupCharge =
       outcome: "contended";
     }
   | {
-      /** The entry was written by a newer bun-jobs; left alone, nothing counted. */
+      /** The entry was written by a newer @bunnery/jobs; left alone, nothing counted. */
       outcome: "newer";
       /** Its shape version. */
       version: number;
@@ -798,7 +798,7 @@ export async function chargeGroup(
     const read = readGroupEntry(await driver.getQueueState!(ref, name), now);
     if (read.newer !== undefined) {
       options.logger?.warn(
-        "the summon group's entry was written by a newer bun-jobs; this controller leaves it alone and summons nothing for the group",
+        "the summon group's entry was written by a newer @bunnery/jobs; this controller leaves it alone and summons nothing for the group",
         { group: group.name, entryVersion: read.newer },
       );
       return { outcome: "newer", version: read.newer };
@@ -954,7 +954,7 @@ export async function refundGroup(
  * and with `circuit` — `true`, or the kind the unit last claimed with — its
  * failures, loss streak, backoff and open circuit. Answers whether it landed
  * (`true` when there was nothing to clear); `false` when every round lost
- * its write, or the entry is a newer bun-jobs'.
+ * its write, or the entry is a newer @bunnery/jobs'.
  */
 export async function resetGroup(
   driver: JobsDriver,

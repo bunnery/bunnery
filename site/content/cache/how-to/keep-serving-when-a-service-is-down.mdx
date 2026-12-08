@@ -1,14 +1,14 @@
 ---
 title: Keep serving when a service is down in Bun
 navTitle: Keep serving when a service is down
-description: Hand out the last good cached answer when a database or API fails, with bun-cache's staleIfError, instead of showing your visitors an error.
+description: Hand out the last good cached answer when a database or API fails, with @bunnery/cache's staleIfError, instead of showing your visitors an error.
 ---
 
-A service you depend on will fail now and then. If your cache still holds its last answer, you can show that instead of an error. bun-cache's `staleIfError` keeps an expired value for a while longer, and hands it out only when making a new one fails.
+A service you depend on will fail now and then. If your cache still holds its last answer, you can show that instead of an error. @bunnery/cache's `staleIfError` keeps an expired value for a while longer, and hands it out only when making a new one fails.
 
 ## Steps
 
-In a folder with bun-cache installed:
+In a folder with @bunnery/cache installed:
 
 ```sh title="Terminal"
 bun add @bunnery/cache
@@ -63,10 +63,10 @@ Nothing kept: The service is down
 - **`ttl: 1_000`** keeps the rate fresh for a second. After that, the cache asks the service again.
 - **`staleIfError`** keeps the old rate for a day longer. When asking the service throws an error inside that day, `getOrSet` hands out the old rate instead of the error.
 - **With nothing kept**, there is nothing to fall back on, and the error reaches your code. Catch it there.
-- **A failed call does not hammer the service.** After a failure, bun-cache treats the old value as fresh for another ten seconds, so a service that is down gets one new try every ten seconds rather than one per visitor.
+- **A failed call does not hammer the service.** After a failure, @bunnery/cache treats the old value as fresh for another ten seconds, so a service that is down gets one new try every ten seconds rather than one per visitor.
 
 Combine it with `staleWhileRevalidate` (in [Stop a cache stampede in Bun](/cache/stampedes/)) to also stop visitors waiting while a new value loads.
 
 ## Next
 
-[bun-cache errors and common mistakes](/cache/mistakes/) covers the cache's own store being down.
+[@bunnery/cache errors and common mistakes](/cache/mistakes/) covers the cache's own store being down.

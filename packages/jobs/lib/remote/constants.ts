@@ -114,7 +114,7 @@ export type WorkerProtocolFeature = (typeof WORKER_PROTOCOL_FEATURES)[number];
  * - `TOO_LARGE`: a body above the receiver's `maxBodyBytes`.
  * - `VALIDATION`: an authentic message that is not valid JSON or does not
  *   match its `op`'s schema (HTTP 400, with `issues`). The management API's
- *   code for the same failure, so every bun-jobs problem reads alike.
+ *   code for the same failure, so every @bunnery/jobs problem reads alike.
  * - `INTERNAL`: the receiver itself failed to answer (HTTP 500), never a
  *   job's failure; the management API's code for the same thing. A gateway
  *   treats it as a transport error.
@@ -150,6 +150,6 @@ export type RemoteProblemCode = (typeof REMOTE_PROBLEM_CODES)[number];
 /**
  * The replay window, and its ceiling: a signature whose timestamp is further
  * than this from the verifier's clock, **in either direction**, is refused.
- * A verifier may narrow it, never widen it. The envelope's, from bun-common.
+ * A verifier may narrow it, never widen it. The envelope's, from @bunnery/common.
  */
 export { REMOTE_SIGNATURE_WINDOW_MS } from "@bunnery/common/envelope";

@@ -13,9 +13,9 @@
  *   Nest's order: middleware → guards → interceptors → pipes → handler →
  *   interceptors → filters. The adapter hands it a `BunRequest` and a
  *   `BunResponse` and sends what comes back.
- * - Validation needs no `class-validator`: bun-nest's `StandardSchemaPipe`
+ * - Validation needs no `class-validator`: @bunnery/nest's `StandardSchemaPipe`
  *   runs any [Standard Schema](https://standardschema.dev) (zod, valibot,
- *   arktype, …), and bun-common's `toStandardSchema` turns a plain function
+ *   arktype, …), and @bunnery/common's `toStandardSchema` turns a plain function
  *   into one. A refused value is a `StandardValidationException`, a
  *   `BadRequestException` whose response is Nest's own 400 body (one
  *   `message` line per issue), so the app's `HttpException` filter answers
@@ -156,7 +156,7 @@ interface NewOrder {
   quantity: number;
 }
 
-/** A Standard Schema from a plain function, via bun-common. */
+/** A Standard Schema from a plain function, via @bunnery/common. */
 const NewOrderSchema = toStandardSchema<unknown, NewOrder>((input) => {
   trail.push("StandardSchemaPipe (NewOrderSchema)");
   const candidate = (input ?? {}) as Record<string, unknown>;

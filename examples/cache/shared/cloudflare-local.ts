@@ -1,5 +1,5 @@
 /**
- * A local stand-in for a deployed bun-cache Worker, so the Cloudflare
+ * A local stand-in for a deployed @bunnery/cache Worker, so the Cloudflare
  * examples run without a Cloudflare account.
  *
  * It bundles the Worker the package ships

@@ -1,7 +1,7 @@
 ---
-title: bun-sql errors and how to fix them
+title: "@bunnery/sql errors and how to fix them"
 navTitle: Common mistakes
-description: The messages bun-sql and the databases under it show when a URL, a schema, a sync or a cursor is wrong, what each one means, and the fix.
+description: The messages @bunnery/sql and the databases under it show when a URL, a schema, a sync or a cursor is wrong, what each one means, and the fix.
 ---
 
 Each heading below is a message you may see, word for word. The names in them, such as `notes` or `ix_note_id`, are your own. Search this page for yours with your browser's Find (Ctrl+F, or Cmd+F on a Mac).
@@ -12,9 +12,9 @@ Each heading below is a message you may see, word for word. The names in them, s
 
 ## `ConfigError: Cannot tell which SQL engine a "postgress:" URL is for`
 
-The URL starts with something bun-sql does not know, often a typo such as `postgress:`. Use `postgres:`, `postgresql:`, `mysql:`, `mariadb:`, `sqlite:` or `file:`, or a SQLite path that starts with `/` or `./`. A path such as `app.sqlite`, with no `./`, is not read as SQLite.
+The URL starts with something @bunnery/sql does not know, often a typo such as `postgress:`. Use `postgres:`, `postgresql:`, `mysql:`, `mariadb:`, `sqlite:` or `file:`, or a SQLite path that starts with `/` or `./`. A path such as `app.sqlite`, with no `./`, is not read as SQLite.
 
-When there is no scheme to name, as in `localhost/app`, the message says so instead: `Cannot tell which SQL engine the URL is for: it has no scheme`. Either way it names the scheme alone, never the rest of the URL. In bun-sql 3.4.0 and earlier it quoted the whole URL, password included ([#1048](https://github.com/kingsloob1/bun-node/issues/1048), fixed in 3.5.0): if your logs kept such an error, change that password.
+When there is no scheme to name, as in `localhost/app`, the message says so instead: `Cannot tell which SQL engine the URL is for: it has no scheme`. Either way it names the scheme alone, never the rest of the URL. In @bunnery/sql 3.4.0 and earlier it quoted the whole URL, password included ([#1048](https://github.com/bunnery/bunnery/issues/1048), fixed in 3.5.0): if your logs kept such an error, change that password.
 
 ## `ConfigError: Unsupported SQL adapter "…"`
 
@@ -50,4 +50,4 @@ That is on purpose. The sync drops or rebuilds only indexes whose names start wi
 
 ## Next
 
-[bun-sql](/sql/) lists every guide.
+[@bunnery/sql](/sql/) lists every guide.

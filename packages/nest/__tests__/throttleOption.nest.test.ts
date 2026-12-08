@@ -1,7 +1,7 @@
 /**
- * `BunHttpAdapter`'s `throttle` option: bun-common's `throttle()`, run ahead
+ * `BunHttpAdapter`'s `throttle` option: @bunnery/common's `throttle()`, run ahead
  * of every route, every Nest middleware, every guard and the not-found
- * handler, so a burst of 404s counts too; its refusal is bun-common's `429`
+ * handler, so a burst of 404s counts too; its refusal is @bunnery/common's `429`
  * problem document, answered before Nest sees the request. Nest's
  * `@SkipThrottle()` does not reach it (it configures `BunThrottlerGuard`).
  *

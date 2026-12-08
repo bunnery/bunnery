@@ -3,7 +3,7 @@
  * transport (both sides keyed by `type`, one part `data`), the channel's
  * declaration shape, the frame shapes (the error frame included), and
  * `channelContract()`, building the contract the server binding
- * (bun-common's `defineChannel`, `lib/channel.ts` there) and a browser client share. Nothing
+ * (@bunnery/common's `defineChannel`, `lib/channel.ts` there) and a browser client share. Nothing
  * here imports a Bun or Node API, so this module is browser-safe.
  */
 import type { StandardSchemaV1 } from "./standardSchema";
@@ -28,7 +28,7 @@ export const wsTransport = defineTransport({
 });
 
 /**
- * The upgrade request's schemas (bun-common's `validate()` targets minus
+ * The upgrade request's schemas (@bunnery/common's `validate()` targets minus
  * `body`: an upgrade is a GET). Checked before the upgrade answers 101; a
  * failure answers the refusal and no socket opens.
  */
@@ -117,7 +117,7 @@ export type ChannelErrorCode =
 /**
  * The error frame: an invalid message is answered
  * `{ type: "error", id?, code: "VALIDATION", status: 400, issues }` (the
- * bun-jobs socket's shape plus the issues, value-free), an unknown message
+ * @bunnery/jobs socket's shape plus the issues, value-free), an unknown message
  * type with `code: "UNKNOWN_MESSAGE"`, and a binary frame the channel did
  * not declare with `code: "UNSUPPORTED_DATA"`. The socket stays open, unless
  * the channel sets `closeOnInvalid` (then it closes with `1007`).
@@ -215,7 +215,7 @@ export interface ChannelContract<S extends ChannelSpec = ChannelSpec> {
  * transport (each message type normalized to `{ data }`, a `null` entry
  * meaning no data), with the implicit `error` frame as a declared outbound
  * key (documents read it through `describeContract`), and the channel's meta
- * (M7) carried. Browser-safe; the server binding is bun-common's
+ * (M7) carried. Browser-safe; the server binding is @bunnery/common's
  * `defineChannel`.
  *
  * @param spec The channel's declaration. A `receives`/`sends` entry that is

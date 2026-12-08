@@ -285,7 +285,7 @@ test("plain drops colours, carriage returns and trailing space", () => {
 
 describe("the registry", () => {
   test("builds a package's dist/ before packing it, and leaves the folder as it was", async () => {
-    // A package that ships a built dist/, as bun-ui ships its dashboards.
+    // A package that ships a built dist/, as @bunnery/ui ships its dashboards.
     const folder = await mkdtemp(join(scratch, "builds-"));
     await Bun.write(
       join(folder, "package.json"),
@@ -318,7 +318,7 @@ describe("the registry", () => {
     expect(await listed(true)).toContain("package/dist/app.js");
     expect(existsSync(join(folder, "dist"))).toBe(false);
     // The negative control: packed without the build, dist/ is missing, as
-    // it was for bun-ui's jobs dashboard (a 500 on its page).
+    // it was for @bunnery/ui's jobs dashboard (a 500 on its page).
     expect(await listed(false)).not.toContain("package/dist/app.js");
   });
 

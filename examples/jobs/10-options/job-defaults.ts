@@ -169,7 +169,7 @@ async function reread(queue: BunQueue, id: string): Promise<Job> {
 }
 
 /**
- * A job as an older bun-jobs would have stored it: the same record without
+ * A job as an older @bunnery/jobs would have stored it: the same record without
  * `opts.explicit`. Written through the driver because no current producer
  * can make one — that is the point of the record.
  */

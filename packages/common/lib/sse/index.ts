@@ -11,7 +11,7 @@
  * - the writer: `SseWriter` (what `res.sse()` returns), and
  *   `sseResponse()` for a standalone `Response`;
  * - the reader: `SseParser` and `readSse` (the HTML standard's parsing
- *   rules, lifted from bun-jobs);
+ *   rules, lifted from @bunnery/jobs);
  * - the broadcast channel: `createSseChannel()` (PR-sse2b), one
  *   event to many streams, with an initial state, replay, topics and a
  *   cross-process transport.

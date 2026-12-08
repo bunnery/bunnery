@@ -1,5 +1,5 @@
 /**
- * Clearance tokens (layers.md L10.2): signed with bun-common's cookie
+ * Clearance tokens (layers.md L10.2): signed with @bunnery/common's cookie
  * signing, bound to the client's network and a hash of its `User-Agent`.
  * A tampered, expired, wrong-client or wrong-browser token is refused, each
  * for its own reason; a valid one passes from any address in the same

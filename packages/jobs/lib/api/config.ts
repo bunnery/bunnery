@@ -279,7 +279,7 @@ export const DEFAULT_JOBS_API_LIMITS: ResolvedJobsApiLimits = Object.freeze({
  * An OpenAPI 3.1 security scheme, as `docs.securitySchemes` takes it. Only the
  * fields the AsyncAPI mapping reads are typed; the rest pass through.
  *
- * The declaration moved to bun-common; this alias keeps the name where it
+ * The declaration moved to @bunnery/common; this alias keeps the name where it
  * was.
  */
 export type OpenApiSecurityScheme = BunCommonOpenApiSecurityScheme;
@@ -298,7 +298,7 @@ export interface JobsApiDocsOptions {
   asyncapiUiPath?: string;
   /** `info.title` of both documents. Defaults to `"bun-jobs management API (<namespace>)"`. */
   title?: string;
-  /** `info.version` of both documents. Defaults to the bun-jobs package version. */
+  /** `info.version` of both documents. Defaults to the @bunnery/jobs package version. */
   version?: string;
   /** `info.description`, Markdown. */
   description?: string;
@@ -564,7 +564,7 @@ export interface JobsApiConfig {
    */
   middleware?: readonly RouterHandler[];
   /**
-   * CORS via bun-common's `cors()`. Defaults to `false` (no CORS headers;
+   * CORS via @bunnery/common's `cors()`. Defaults to `false` (no CORS headers;
    * same-origin only).
    *
    * With `credentials: true` the origin must be an explicit list of origin
@@ -581,7 +581,7 @@ export interface JobsApiConfig {
    * names.
    *
    * Leave it unset to follow the app: the request's own `protocol` and
-   * `forwardedHost`, which honour the `trustProxy` of the bun-common adapter
+   * `forwardedHost`, which honour the `trustProxy` of the @bunnery/common adapter
    * or router serving it (Express's `trust proxy`, believed only from a
    * trusted socket peer). With the app's `trustProxy` off, the default, the
    * headers are never read. A raw `Bun.serve` upgrade and the dedicated
@@ -620,7 +620,7 @@ export interface JobsApiConfig {
   addableNames?: readonly string[] | "any";
   /**
    * Checks every response a route's handler returns against the route's
-   * declared responses, in the modes of bun-common's `responseValidation`:
+   * declared responses, in the modes of @bunnery/common's `responseValidation`:
    *
    * - `"off"` (the default, and `false`) checks nothing;
    * - `"warn"` (and `true`) sends the response and logs one `warn` line per
@@ -630,7 +630,7 @@ export interface JobsApiConfig {
    *   a value from the body);
    * - `"error"` logs the same line at `error` and refuses the response
    *   before anything is sent: the request is answered 500 `INTERNAL`
-   *   through the API's error handler, with bun-common's
+   *   through the API's error handler, with @bunnery/common's
    *   `ResponseValidationError` as the error, which that handler logs too
    *   (`"jobs api request failed"`), so one mismatch gives two `error`
    *   lines. The client sees the generic 500, never the issues.
@@ -712,8 +712,8 @@ export interface JobsApiWebSocket {
   readonly handler: BunWebSocketHandlerType<JobsApiSocketData>;
   /**
    * Registers the upgrade guard and the `ws()` route on a router that has a
-   * `BunWebSocket` (a bun-common `BunHttpAdapter`, its `instance`, or
-   * bun-nest's `getInstance()`). Throws `ConfigError` if none is attached,
+   * `BunWebSocket` (a @bunnery/common `BunHttpAdapter`, its `instance`, or
+   * @bunnery/nest's `getInstance()`). Throws `ConfigError` if none is attached,
    * when `websocket.port` serves the socket itself, or after `close()`.
    */
   attach: (target: BunRouter | { instance: BunRouter }) => void;
@@ -1009,7 +1009,7 @@ function resolveLimits(
 /**
  * Refuses CORS that would let any site make credentialed requests.
  *
- * bun-common's `cors()` defaults `origin` to `"*"`, and `true` (or a `"*"`
+ * @bunnery/common's `cors()` defaults `origin` to `"*"`, and `true` (or a `"*"`
  * inside a list) reflects whatever `Origin` arrives — which, with
  * `credentials: true`, hands every website on the internet an authenticated
  * session against the admin API.
@@ -1487,14 +1487,14 @@ export function resolveConfig(config: JobsApiConfig): ResolvedJobsApiConfig {
   }
 
   // A boolean or nothing: unset follows the app, so a value the checks would
-  // read as neither (a bun-common hop count or address list, say) is refused
+  // read as neither (a @bunnery/common hop count or address list, say) is refused
   // rather than silently meaning `false`.
   if (
     config.trustProxy !== undefined &&
     typeof config.trustProxy !== "boolean"
   ) {
     throw new ConfigError(
-      "trustProxy must be true, false or unset: to trust particular proxies, set `trustProxy` on the bun-common adapter or router serving the API and leave this unset",
+      "trustProxy must be true, false or unset: to trust particular proxies, set `trustProxy` on the @bunnery/common adapter or router serving the API and leave this unset",
       { trustProxy: config.trustProxy },
     );
   }

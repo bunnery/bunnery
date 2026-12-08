@@ -10,7 +10,7 @@
  *
  * Worth knowing:
  *
- * - The behaviour comes from bun-common's router, which the adapter runs
+ * - The behaviour comes from @bunnery/common's router, which the adapter runs
  *   Nest's routes on, so it matches Express 5 the same way there.
  * - `HEAD` to a `@Get()` route runs the handler and answers its status and
  *   headers (`Content-Length` included) without the body — served, and

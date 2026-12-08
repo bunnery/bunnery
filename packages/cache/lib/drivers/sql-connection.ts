@@ -1,10 +1,10 @@
 /**
- * Connection plumbing for the SQL drivers. It is bun-sql's
+ * Connection plumbing for the SQL drivers. It is @bunnery/sql's
  * (`@bunnery/sql/connection`): the helpers are re-exported, and the ones that can refuse an argument
- * are thin wrappers passing bun-cache's error seam (`./sql-seam`), so a
+ * are thin wrappers passing @bunnery/cache's error seam (`./sql-seam`), so a
  * malformed connection is still a `TypeError` with the same message, and
- * every signature is the one bun-cache had. `__tests__/drivers/sql-connection.test.ts`
- * still compares them with bun-jobs' own handling: behaviour, not text.
+ * every signature is the one @bunnery/cache had. `__tests__/drivers/sql-connection.test.ts`
+ * still compares them with @bunnery/jobs' own handling: behaviour, not text.
  */
 import type { SQL } from "bun";
 import type { ConnectionInput, UrlDefaults } from "@bunnery/sql/connection";
@@ -32,8 +32,8 @@ export type {
 export type SqlCacheAdapter = "postgres" | "mysql" | "mariadb";
 
 /**
- * Resolves either form into a URL: bun-sql's `resolveConnectionUrl`
- * through bun-cache's seam, so it throws a `TypeError` where bun-jobs throws
+ * Resolves either form into a URL: @bunnery/sql's `resolveConnectionUrl`
+ * through @bunnery/cache's seam, so it throws a `TypeError` where @bunnery/jobs throws
  * its `ConfigError`.
  *
  * A URL wins when both are given, so an environment variable can override a
@@ -48,9 +48,9 @@ export function resolveConnectionUrl(
 }
 
 /**
- * Takes a boolean query parameter out of a connection URL: bun-sql's
- * `takeBooleanParam` through bun-cache's seam, so it throws a `TypeError`
- * where bun-jobs throws its `ConfigError`.
+ * Takes a boolean query parameter out of a connection URL: @bunnery/sql's
+ * `takeBooleanParam` through @bunnery/cache's seam, so it throws a `TypeError`
+ * where @bunnery/jobs throws its `ConfigError`.
  *
  * Returns the URL without it, and its value: `true` for `true`/`1`/`yes`,
  * `false` for `false`/`0`/`no`, `undefined` when absent. For a parameter the
@@ -70,7 +70,7 @@ export function takeBooleanParam(
 /**
  * What `new SQL(...)` receives for a connection: the URL, and on MySQL and
  * MariaDB the `allowPublicKeyRetrieval` option taken out of it. Pure, so the
- * drift test can compare it with bun-jobs' handling without a server.
+ * drift test can compare it with @bunnery/jobs' handling without a server.
  *
  * On MySQL and MariaDB, `allowPublicKeyRetrieval` comes from the URL's query
  * parameter or, for a connection given as fields, from that field — the URL

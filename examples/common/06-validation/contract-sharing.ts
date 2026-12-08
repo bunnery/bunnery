@@ -329,17 +329,17 @@ checkEqual(
   ["@bunnery/common/contract", "zod"],
 );
 
-/** bun-common's `lib/`, where the root entry resolves. */
+/** @bunnery/common's `lib/`, where the root entry resolves. */
 const LIB = dirname(Bun.resolveSync("@bunnery/common", here));
 /**
  * `@bunnery/contract`'s `lib/`: the contract core itself, which
- * bun-common's `/contract` entry re-exports. It has no dependency at all.
+ * @bunnery/common's `/contract` entry re-exports. It has no dependency at all.
  */
 const CONTRACT_LIB = dirname(Bun.resolveSync("@bunnery/contract", LIB));
 
 /**
- * Bundles `entry` for a browser, recording every bun-common module it loads,
- * and bun-contract's as `bun-contract:<file>`.
+ * Bundles `entry` for a browser, recording every @bunnery/common module it loads,
+ * and @bunnery/contract's as `bun-contract:<file>`.
  */
 async function browserBundle(entry: string) {
   const loaded: string[] = [];
@@ -372,7 +372,7 @@ async function browserBundle(entry: string) {
   return { ok: result.success, code, loaded: [...new Set(loaded)].sort() };
 }
 
-/** bun-common modules a browser should not get: anything outside the contract core and its logger. */
+/** @bunnery/common modules a browser should not get: anything outside the contract core and its logger. */
 const serverModules = (loaded: readonly string[]): string[] =>
   loaded.filter(
     (file) =>

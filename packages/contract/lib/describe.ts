@@ -414,7 +414,7 @@ function jsonDocs(decl: PartDecl): Map<string, string | undefined> {
  *
  * @param layers  The layers' contracts, outermost first, each with its origin (a layer's name or path).
  * @param options Where warnings go.
- * @param options.logger Receives the warnings; default the console (bun-common's console logger once bun-common is loaded).
+ * @param options.logger Receives the warnings; default the console (@bunnery/common's console logger once @bunnery/common is loaded).
  */
 export function mergeContracts<T extends TransportSpec>(
   layers: readonly {

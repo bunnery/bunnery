@@ -1,5 +1,5 @@
 /**
- * `createAuthClient`: bun-client's `createClient` over a route map generated
+ * `createAuthClient`: @bunnery/client's `createClient` over a route map generated
  * from the app's own better-auth instance.
  *
  * Browser-safe: it loads `@bunnery/client` and nothing else at run
@@ -22,7 +22,7 @@ import { createClient } from "@bunnery/client";
  * `"GET /get-session"`, which every instance serves: a map generated from
  * another API is refused at compile time.
  *
- * bun-auth ships no map of its own: the routes are the app's
+ * @bunnery/auth ships no map of its own: the routes are the app's
  * plugin set's, so the app generates its map from its own `auth`.
  */
 export type AuthRoutes<R = Record<string, RouteEntry>> = RouteMap<R> & {
@@ -37,7 +37,7 @@ type ClientConfigFor<
 > = NonNullable<Parameters<typeof createClient<R, F>>[0]>;
 
 /**
- * `createAuthClient`'s options: every option of bun-client's `createClient`
+ * `createAuthClient`'s options: every option of @bunnery/client's `createClient`
  * (`manifest`, `headers`, `middleware`, `retry`, `timeout`, `throwOnError`,
  * …), with `baseUrl` required and `credentials` defaulting to `"include"`.
  *
@@ -67,7 +67,7 @@ export type AuthClientOptions<
 };
 
 /**
- * A typed client for the app's better-auth routes: bun-client's
+ * A typed client for the app's better-auth routes: @bunnery/client's
  * `createClient` over the map `bun-client generate` wrote from the app's own
  * `auth`, sending the session cookie with every request.
  *
@@ -90,7 +90,7 @@ export type AuthClientOptions<
  * `manifest` too: it carries each route's declared statuses and its
  * operation names (`authClient.op.signInEmail(…)`). An error status comes
  * back as `{ ok: false, status, error }`, not thrown. With the manifest, a
- * status the route does not declare throws bun-client's
+ * status the route does not declare throws @bunnery/client's
  * `UnexpectedStatusError` (unless `undeclaredStatus: "result"`); without
  * it, no status is checked and `op` has no operations. `throwOnError: true`
  * throws `HttpError` on an error status either way.

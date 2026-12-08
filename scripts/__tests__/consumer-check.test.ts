@@ -30,7 +30,7 @@ import {
   withoutOtherPeers,
 } from "../consumer-check";
 
-// The sentence that exposed the regex scanner, verbatim from bun-jobs'
+// The sentence that exposed the regex scanner, verbatim from @bunnery/jobs'
 // `lib/drivers/jobCursor.ts`. tsc copies it into `dts/drivers/jobCursor.d.ts`,
 // where a `\bfrom\s*"…"` pattern read it as an import of a package called
 // `ordered by something creation cannot see` and failed the run.
@@ -280,7 +280,7 @@ describe("consumerManifest: the consumer's package.json", () => {
 
   it("overrides the package under test too, so a sibling depending on it never gets the registry's copy", () => {
     // `@scope/viewer` depends on `@scope/core`: without this override that
-    // transitive range resolved from npm (bun-common 2.2.0 under
+    // transitive range resolved from npm (@bunnery/common 2.2.0 under
     // bun-api-docs-ui, until the ranges moved to an unpublished 3.0.0-rc.0).
     expect(manifest.overrides).toEqual({
       "@scope/core": "file:/t/scope-core-3.0.0-rc.0.tgz",
@@ -289,8 +289,8 @@ describe("consumerManifest: the consumer's package.json", () => {
   });
 
   it("overrides a packed sibling the consumer does not depend on, since another sibling may", () => {
-    // bun-sql: an optional peer of bun-auth, a dependency of bun-jobs. With no
-    // override, bun-jobs' `^3.4.0` was asked of npm before 3.4.0 was published.
+    // @bunnery/sql: an optional peer of @bunnery/auth, a dependency of @bunnery/jobs. With no
+    // override, @bunnery/jobs' `^3.4.0` was asked of npm before 3.4.0 was published.
     const sql = { "@scope/sql": "file:/t/scope-sql-3.0.0.tgz" };
     const jobs = { "@scope/jobs": "file:/t/scope-jobs-3.0.0.tgz" };
     const { dependencies, overrides } = consumerManifest({
@@ -363,7 +363,7 @@ describe("planConsumers: one consumer per optional-peer set", () => {
   });
 
   it("gives each distinct peer set its own consumer, holding that set only", () => {
-    // bun-nest's shape: `./jobs` and `./cache` were checked together, in one
+    // @bunnery/nest's shape: `./jobs` and `./cache` were checked together, in one
     // consumer that had both peers.
     const plans = planConsumers(
       [
@@ -508,7 +508,7 @@ function peerPackage(dir: string, pkg: string, name: string): void {
 
 // End to end against real tarballs and installs (the registry supplies
 // TypeScript and @types/bun): a fixture with two optional peers, A and B,
-// where entry `./a` lists A but imports B. bun-nest's `./jobs` and `./cache`
+// where entry `./a` lists A but imports B. @bunnery/nest's `./jobs` and `./cache`
 // have this shape.
 describe("runCheck: an entry scoped to one peer that needs another", () => {
   const root = mkdtempSync(join(tmpdir(), "cc-peer-sets-"));
@@ -729,7 +729,7 @@ describe("runCheck: consumerLib", () => {
 
 // An entry's own `consumerLib`: only the entry that reaches the DOM-typed
 // peer gets the lib, so the package's other entries are still checked
-// without it (bun-nest's `./auth` beside its root).
+// without it (@bunnery/nest's `./auth` beside its root).
 describe("runCheck: an entry's consumerLib", () => {
   const root = mkdtempSync(join(tmpdir(), "cc-entry-lib-"));
   afterAll(() => rmSync(root, { recursive: true, force: true }));

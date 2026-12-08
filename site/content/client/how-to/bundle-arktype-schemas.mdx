@@ -1,7 +1,7 @@
 ---
 title: Bundle arktype schemas without the parser
 navTitle: Bundle arktype schemas
-description: bun-client writes arktype schemas from your OpenAPI document. Compile them ahead of time with @ark/aot, so the browser bundle leaves arktype's parser out.
+description: "@bunnery/client writes arktype schemas from your OpenAPI document. Compile them ahead of time with @ark/aot, so the browser bundle leaves arktype's parser out."
 ---
 
 `bun-client generate --arktype` writes your API's schemas as arktype definitions, so the client can check what it sends and receives. arktype reads each definition when the page loads. To do that, the browser bundle carries arktype's parser: about 380 KB minified, whatever the size of your API.
@@ -22,7 +22,7 @@ Install the exact versions. Each `@ark/aot` release compiles for one arktype rel
 
 ## 2. Describe the API
 
-Save the API's OpenAPI document as `openapi.json`. OpenAPI is a standard format for describing an API; a server built with bun-common can write it for you. This one has one route, which answers with a user:
+Save the API's OpenAPI document as `openapi.json`. OpenAPI is a standard format for describing an API; a server built with @bunnery/common can write it for you. This one has one route, which answers with a user:
 
 ```json title="openapi.json" from="examples/docs/client/how-to/bundle-arktype-schemas/openapi.json"
 {

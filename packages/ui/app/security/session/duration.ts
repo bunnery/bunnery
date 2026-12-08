@@ -1,8 +1,8 @@
 /**
  * Durations as the security API writes and reads them (`"15m"`, `"1h 30m"`,
- * `"90s"`), in the browser: the grammar of bun-common's `parseDuration`,
+ * `"90s"`), in the browser: the grammar of @bunnery/common's `parseDuration`,
  * which the API checks the idle timeout's setting with, so the Sessions
- * screen refuses exactly what the API would (bun-common is not
+ * screen refuses exactly what the API would (@bunnery/common is not
  * browser-safe, so it is restated here; `durationUnits.test.ts` holds the
  * two to the same answers).
  */

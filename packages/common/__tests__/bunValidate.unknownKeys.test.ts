@@ -3,7 +3,7 @@
  * dropped (zod's `z.object()` strips undeclared keys without a word), found
  * by comparing input and output, then left alone (`"strip"`), logged
  * (`"warn"`) or refused (`"reject"`). Also the comparison itself,
- * bun-contract's `droppedKeys`.
+ * @bunnery/contract's `droppedKeys`.
  */
 import { droppedKeys } from "@bunnery/contract/lib/unknownKeys";
 import { describe, expect, it } from "bun:test";

@@ -3,11 +3,11 @@
  * OpenAPI 3.1 meta-schema, vendored at
  * `__tests__/fixtures/schemas/oas-3.1.json` (fetched from
  * https://spec.openapis.org/oas/3.1/schema/2022-10-07 on 2026-09-15 by
- * bun-jobs, copied here 2026-10-25; the file's own `$id` records the source).
+ * @bunnery/jobs, copied here 2026-10-25; the file's own `$id` records the source).
  * It needs ajv 8 with its draft 2020-12 build and ajv-formats, both
- * devDependencies of bun-common.
+ * devDependencies of @bunnery/common.
  *
- * The escape hatch is bun-jobs': `BUN_COMMON_TEST_AJV_DIR` may point at a
+ * The escape hatch is @bunnery/jobs': `BUN_COMMON_TEST_AJV_DIR` may point at a
  * `node_modules` holding them, and where neither is installed the suite skips
  * visibly rather than failing.
  *

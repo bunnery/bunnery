@@ -22,7 +22,7 @@ export function secretBytes(secret: string | Uint8Array): Uint8Array {
     typeof secret === "string" ? new TextEncoder().encode(secret) : secret;
   if (!(bytes instanceof Uint8Array) || bytes.length < MIN_SECRET_BYTES) {
     throw new TypeError(
-      `bun-security: secret must be at least ${MIN_SECRET_BYTES} bytes (a string or a Uint8Array)`,
+      `@bunnery/security: secret must be at least ${MIN_SECRET_BYTES} bytes (a string or a Uint8Array)`,
     );
   }
   return bytes;

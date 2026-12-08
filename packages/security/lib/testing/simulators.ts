@@ -1,5 +1,5 @@
 /**
- * Attack simulators: the traffic of the attacks bun-security
+ * Attack simulators: the traffic of the attacks @bunnery/security
  * defends against, as plain request lists, and a runner that sends them to
  * an app and reports what happened. Apps use them to test their own
  * policies; the package's own suites use them for the named T-cases.
@@ -189,7 +189,7 @@ export async function runAttack(
   });
 }
 
-/** An app with a socket-free `fetch()`: bun-common's `BunRouter` and adapters, bun-nest's adapter. */
+/** An app with a socket-free `fetch()`: @bunnery/common's `BunRouter` and adapters, @bunnery/nest's adapter. */
 export interface FetchableApp {
   /** Runs a request through the app. */
   readonly fetch: (

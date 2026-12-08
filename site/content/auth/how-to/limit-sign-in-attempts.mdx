@@ -1,10 +1,10 @@
 ---
 title: Limit better-auth sign-in attempts in Bun
 navTitle: Limit sign-in attempts
-description: Refuse the fourth wrong password for one account with bun-security, while other people keep signing in. better-auth answers the rest.
+description: Refuse the fourth wrong password for one account with @bunnery/security, while other people keep signing in. better-auth answers the rest.
 ---
 
-Someone who guesses passwords tries one account again and again. In this recipe bun-security counts the sign-ins for each account from each address, and refuses the fourth in an hour. better-auth still checks every password that gets through.
+Someone who guesses passwords tries one account again and again. In this recipe @bunnery/security counts the sign-ins for each account from each address, and refuses the fourth in an hour. better-auth still checks every password that gets through.
 
 ## 1. Make a project
 
@@ -33,7 +33,7 @@ export const auth = betterAuth({
     syncSchema: true,
   }),
   emailAndPassword: { enabled: true },
-  // bun-security counts sign-ins, so better-auth does not.
+  // @bunnery/security counts sign-ins, so better-auth does not.
   rateLimit: { enabled: false },
   onAPIError: { throw: true },
   advanced: {
@@ -44,7 +44,7 @@ export const auth = betterAuth({
 });
 ```
 
-bun-security does the counting here. If better-auth counted too, each sign-in would be counted twice, and bun-auth would print a warning.
+@bunnery/security does the counting here. If better-auth counted too, each sign-in would be counted twice, and @bunnery/auth would print a warning.
 
 ## 3. Write the server
 
@@ -148,14 +148,14 @@ Guess 4: 429 Too Many Requests
 Bob: 200 OK
 ```
 
-better-auth refused the first three guesses: the password was wrong. bun-security refused the fourth with `429` before better-auth saw it. Bob's account has its own count, so he signs in as usual.
+better-auth refused the first three guesses: the password was wrong. @bunnery/security refused the fourth with `429` before better-auth saw it. Bob's account has its own count, so he signs in as usual.
 
 ## What the code does
 
 - **`authSignInProfiles(auth)`** knows better-auth's sign-in addresses. Its `router` marks them as logins (`profile: "login"`), and its `identify` reads which account each attempt names.
-- **The order of the three lines matters.** `installSecurity` comes first, then `signIn.router`, then `mountAuth`. bun-security must see a request before better-auth answers it.
+- **The order of the three lines matters.** `installSecurity` comes first, then `signIn.router`, then `mountAuth`. @bunnery/security must see a request before better-auth answers it.
 - **`key: ["ip", "username"]`** keeps one count for each address and account. A count per address alone would lock out everyone behind one office network.
-- **`internal: false`** counts requests from your own computer too. bun-security trusts it by default, so without this line the limit seems not to work while you try it.
+- **`internal: false`** counts requests from your own computer too. @bunnery/security trusts it by default, so without this line the limit seems not to work while you try it.
 
 ## Before you go live
 
@@ -163,4 +163,4 @@ Remove `internal: false`, so your own servers and health checks are never refuse
 
 ## Next
 
-[Protect a login page from password guessing](/security/sign-in/) shows the other defences bun-security turns on for a login route.
+[Protect a login page from password guessing](/security/sign-in/) shows the other defences @bunnery/security turns on for a login route.

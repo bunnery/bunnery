@@ -4,11 +4,11 @@ navTitle: Move from Express
 description: Run an existing NestJS app on Bun instead of Express and Node.js. The packages to swap, the imports to change, and the four defaults Express had.
 ---
 
-Your NestJS app runs on Express today, through `@nestjs/platform-express`. This recipe moves it to Bun's own server with bun-nest. Your modules, services and most controllers do not change. You swap one package, change a few imports, and set four things Express did for you.
+Your NestJS app runs on Express today, through `@nestjs/platform-express`. This recipe moves it to Bun's own server with @bunnery/nest. Your modules, services and most controllers do not change. You swap one package, change a few imports, and set four things Express did for you.
 
 ## 1. Swap the packages
 
-In your app's folder, add bun-nest, and remove the Express adapter:
+In your app's folder, add @bunnery/nest, and remove the Express adapter:
 
 ```sh title="Terminal"
 mkdir my-app
@@ -19,7 +19,7 @@ bun add @nestjs/common @nestjs/core
 bun add reflect-metadata rxjs
 ```
 
-The `mkdir` and `bun init` lines make an empty app to follow along in; in your own app, run only the `bun add` lines, then `bun remove @nestjs/platform-express`. Remove `@nestjs/platform-socket.io` or `@nestjs/platform-ws` too, if you have them: bun-nest runs gateways itself.
+The `mkdir` and `bun init` lines make an empty app to follow along in; in your own app, run only the `bun add` lines, then `bun remove @nestjs/platform-express`. Remove `@nestjs/platform-socket.io` or `@nestjs/platform-ws` too, if you have them: @bunnery/nest runs gateways itself.
 
 Bun runs TypeScript as it is, so `nest build`, `tsc` and the `dist` folder are no longer needed to start the app. Bun reads the decorator settings from `tsconfig.json`, which must have these two:
 
@@ -75,7 +75,7 @@ export class ProfileController {
 }
 ```
 
-An uploaded file's fields keep multer's names but one: `originalname` is `originalFilename`. `buffer`, `path`, `mimetype` and `size` are where they were. Cookies are read without `cookie-parser`: bun-common reads them for every request.
+An uploaded file's fields keep multer's names but one: `originalname` is `originalFilename`. `buffer`, `path`, `mimetype` and `size` are where they were. Cookies are read without `cookie-parser`: @bunnery/common reads them for every request.
 
 ```ts title="app.module.ts" from="examples/docs/nest/how-to/move-from-express/app.module.ts"
 import { Module } from "@nestjs/common";
@@ -111,9 +111,9 @@ console.log(`Listening on port ${port}`);
 
 The adapter goes in as `NestFactory.create()`'s second argument. Four settings keep what Express did without being asked:
 
-- **`maxContentLength: "100kb"`** refuses bodies over 100 KB, as Express does. bun-nest has no limit unless you set one.
-- **`etag: "weak"`** labels answers so browsers can reuse them, as Express does. bun-nest adds no labels unless you ask.
-- **`"0.0.0.0"`** answers on every network address. Express does this by default; `app.listen(port)` on bun-nest answers only on your own computer, so a container's app would be unreachable.
+- **`maxContentLength: "100kb"`** refuses bodies over 100 KB, as Express does. @bunnery/nest has no limit unless you set one.
+- **`etag: "weak"`** labels answers so browsers can reuse them, as Express does. @bunnery/nest adds no labels unless you ask.
+- **`"0.0.0.0"`** answers on every network address. Express does this by default; `app.listen(port)` on @bunnery/nest answers only on your own computer, so a container's app would be unreachable.
 - **`app.enableShutdownHooks()`** lets requests in progress finish when your host stops the app. It is the same call as on Express: without it, NestJS ignores the signal a host sends before stopping an app.
 
 If your app has gateways, add `app.useWebSocketAdapter(adapter.webSocketAdapter)` before `listen()`.
@@ -170,4 +170,4 @@ A few answers differ from Express in small ways:
 
 ## Next
 
-[bun-nest error messages and how to fix them](/nest/mistakes/) has the messages a move most often shows, and the fix for each.
+[@bunnery/nest error messages and how to fix them](/nest/mistakes/) has the messages a move most often shows, and the fix for each.

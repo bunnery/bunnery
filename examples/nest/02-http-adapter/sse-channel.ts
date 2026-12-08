@@ -1,6 +1,6 @@
 /**
  * A broadcast channel behind NestJS's `@Sse()` on `BunHttpAdapter`:
- * bun-common's `createSseChannel()` served through `channelObservable()`,
+ * @bunnery/common's `createSseChannel()` served through `channelObservable()`,
  * and through `@Res()` with `channel.subscribe(req, res)`.
  *
  * ```bash
@@ -19,11 +19,11 @@
  * - Nest numbers events that carry no `id`, so an initial-state event
  *   arrives as `id: 1`; with `replay`, the channel's own ids pass through.
  * - Nest formats each event per subscriber. `@Res() res` with
- *   `channel.subscribe(req, res)` opens bun-common's `res.sse()` instead and
+ *   `channel.subscribe(req, res)` opens @bunnery/common's `res.sse()` instead and
  *   queues the channel's encoded bytes as they are: one encode per event,
  *   whatever the number of clients.
  * - Every client below is served over a socket; `adapter.fetch()` behaves the
- *   same (bun-nest's `sseChannel.nest.test.ts`).
+ *   same (@bunnery/nest's `sseChannel.nest.test.ts`).
  */
 import type { BunRequest, BunResponse } from "@bunnery/nest";
 import type { MessageEvent } from "@nestjs/common";

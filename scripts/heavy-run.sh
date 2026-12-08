@@ -11,7 +11,7 @@
 #
 # HEAVY_EXCLUSIVE=1 runs the job alone: it takes every slot, in order, and
 # holds a reserve lock while it waits so ordinary jobs stop taking the slots it
-# still needs. Use it for bun-jobs' full suite WITH database URLs and its
+# still needs. Use it for @bunnery/jobs' full suite WITH database URLs and its
 # --randomize run, nothing else: those share five servers and assert on
 # durations, and were measured clean only one at a time. Targeted runs (named
 # files, directories or filters, with or without database URLs) are not heavy
@@ -32,7 +32,7 @@
 #     its own median cores is under HEAVY_MAX_LOAD, and no exclusive job is
 #     waiting or running.
 # HEAVY_EXCLUSIVE=1 and an explicit HEAVY_MODE always win over history. CPU
-# history cannot see a shared database server, so bun-jobs' DB suite must still
+# history cannot see a shared database server, so @bunnery/jobs' DB suite must still
 # be marked HEAVY_EXCLUSIVE=1. A direct job keeps its ticket, records its
 # history and is listed by the queue; it runs with HEAVY_SLOT=direct. The
 # decision is printed to stderr in one line as the wrapper starts.

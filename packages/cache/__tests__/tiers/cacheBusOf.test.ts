@@ -1,5 +1,5 @@
 /**
- * `cacheBusOf(cache)` (bun-node#804): the bus a cache uses, for a library
+ * `cacheBusOf(cache)` (bunnery#804): the bus a cache uses, for a library
  * built on the cache that announces its own changes to other processes —
  * the bus the `bus` option gave, the driver's under `"auto"`, the driver's
  * own when no bus was linked for want of an L1, `undefined` under

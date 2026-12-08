@@ -1,7 +1,7 @@
 ---
 title: Rate limit an API in Bun
 navTitle: Rate limits
-description: What a rate limit is, how bun-security counts requests, and how to add one to Bun.serve, bun-common or NestJS, with code you can copy.
+description: What a rate limit is, how @bunnery/security counts requests, and how to add one to Bun.serve, @bunnery/common or NestJS, with code you can copy.
 ---
 
 A rate limit says how often one visitor may do something. Think of a ticket machine that gives each person three tickets a minute: the fourth press gives nothing until some time has passed.
@@ -18,7 +18,7 @@ flowchart LR
   C -- no --> E[429: wait a while]
 ```
 
-bun-security first works out who is asking. By default that is the visitor's IP address, the number that identifies their connection. It then looks up how many requests they have made in the last minute. If they are under the limit, your code runs. If not, bun-security answers `429 Too Many Requests` and your code never sees the request.
+@bunnery/security first works out who is asking. By default that is the visitor's IP address, the number that identifies their connection. It then looks up how many requests they have made in the last minute. If they are under the limit, your code runs. If not, @bunnery/security answers `429 Too Many Requests` and your code never sees the request.
 
 ## Add one to your server
 

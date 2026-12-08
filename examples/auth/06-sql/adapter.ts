@@ -1,5 +1,5 @@
 /**
- * better-auth's database on bun-sql: `bunSqlAdapter` on SQLite always, and on
+ * better-auth's database on @bunnery/sql: `bunSqlAdapter` on SQLite always, and on
  * Postgres, MySQL and MariaDB when their URLs are set.
  *
  * ```bash

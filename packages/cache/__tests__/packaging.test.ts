@@ -190,9 +190,9 @@ describe("package.json exports", () => {
 });
 
 describe("this package's runtime dependencies", () => {
-  // ./http's declarations import bun-common's router types, and ./throttle's
+  // ./http's declarations import @bunnery/common's router types, and ./throttle's
   // its ThrottleStore; a declaration must never import an undeclared
-  // package, so bun-common stays a runtime dependency (plan §14.1), not a
+  // package, so @bunnery/common stays a runtime dependency (plan §14.1), not a
   // peer or a devDependency.
   it("declares bun-common, which ./http's and ./throttle's declarations import", () => {
     expect(manifest.dependencies["@bunnery/common"]).toBeDefined();

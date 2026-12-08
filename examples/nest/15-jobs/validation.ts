@@ -1,5 +1,5 @@
 /**
- * Validating job data, asserted: bun-jobs' schemas (checked when a job is
+ * Validating job data, asserted: @bunnery/jobs' schemas (checked when a job is
  * **added** and again before the handler), and Nest's pipes on `@JobData`
  * (`StandardSchemaPipe`, `@JobData({ schema })`, and a `SchemaDto` under the
  * global `StandardValidationPipe`).

@@ -1,5 +1,5 @@
 /**
- * A frozen copy of bun-jobs' `lib/remote/mac.ts` at develop 4460651d (see
+ * A frozen copy of @bunnery/jobs' `lib/remote/mac.ts` at develop 4460651d (see
  * `signing.ts` beside it). Never edit it.
  */
 /**

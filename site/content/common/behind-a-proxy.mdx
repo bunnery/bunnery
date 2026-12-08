@@ -4,7 +4,7 @@ navTitle: Behind a proxy
 description: Behind nginx, Cloudflare or a host's load balancer, req.ip shows the proxy's address. One trustProxy setting gives you the visitor's again.
 ---
 
-Your app often does not talk to visitors directly. A **proxy**, a server that takes each request and passes it on, sits in front of it: nginx on the same machine, Cloudflare, or your host's load balancer. Then every request seems to come from the proxy, and `req.ip` shows the proxy's address for every visitor. In this guide you tell bun-common which proxy to believe, and `req.ip` becomes the visitor's address again.
+Your app often does not talk to visitors directly. A **proxy**, a server that takes each request and passes it on, sits in front of it: nginx on the same machine, Cloudflare, or your host's load balancer. Then every request seems to come from the proxy, and `req.ip` shows the proxy's address for every visitor. In this guide you tell @bunnery/common which proxy to believe, and `req.ip` becomes the visitor's address again.
 
 Think of a receptionist who passes on phone messages. Every message arrives from the receptionist's desk, so you read the name they wrote down. You believe that note only because it came from your own receptionist, not from a stranger who walked in with one.
 
@@ -18,7 +18,7 @@ flowchart LR
   P -- "X-Forwarded-For: 203.0.113.7" --> A[Your app]
 ```
 
-The proxy connects to your app from its own address. It writes the visitor's address in a **header**, a named line of text sent with the request, called `X-Forwarded-For`. bun-common reads that header only from a proxy you said to trust.
+The proxy connects to your app from its own address. It writes the visitor's address in a **header**, a named line of text sent with the request, called `X-Forwarded-For`. @bunnery/common reads that header only from a proxy you said to trust.
 
 ## 1. Make a project
 
@@ -134,7 +134,7 @@ const port = Number(Bun.env.PORT ?? 3000);
 await app.listen(port, "0.0.0.0");
 ```
 
-The `...` copies the two settings it returns, `trustProxy` and `clientIpHeader`, into the app's options. The first argument, `0`, means a request has no time limit. bun-common also has `behindRailway()`. For another host, count the proxies it puts in front of you and use that number.
+The `...` copies the two settings it returns, `trustProxy` and `clientIpHeader`, into the app's options. The first argument, `0`, means a request has no time limit. @bunnery/common also has `behindRailway()`. For another host, count the proxies it puts in front of you and use that number.
 
 ## If it does not work
 

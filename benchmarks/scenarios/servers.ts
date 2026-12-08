@@ -26,10 +26,10 @@
  *   POST /xml     `<root><n>7</n></root>`       -> {"n":7}  (only where the
  *                 framework parses XML itself; see UNSUPPORTED in ../wrk.ts)
  *
- * bun-common and bun-nest run with `retainBuffer: false`: no other framework
+ * @bunnery/common and @bunnery/nest run with `retainBuffer: false`: no other framework
  * keeps a body's bytes, so they do not either (the library default keeps them).
  *
- * Targets: bun-common, bun-nest, express, hono, elysia, elysia2, bun-serve
+ * Targets: @bunnery/common, @bunnery/nest, express, hono, elysia, elysia2, bun-serve
  * (Bun's native `routes`). hyper-express is a Node.js addon and runs from
  * `../hyper-express/scenarios.mjs` instead (see `../wrk.ts`).
  */
@@ -77,7 +77,7 @@ interface ExpressStyle {
 }
 
 /**
- * The shared route set on an Express-style API (bun-common, Express).
+ * The shared route set on an Express-style API (@bunnery/common, Express).
  * `wildcard` is the catch-all's spelling: Express 5 requires a named one.
  */
 function registerExpressStyle(app: ExpressStyle, wildcard = "/assets/*"): void {

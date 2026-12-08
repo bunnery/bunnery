@@ -1,8 +1,8 @@
 /**
  * `routeDocFor` reads a `"bun:describe"` reflect-metadata doc beside
  * `describe()`'s store (typed-client plan `nest-typed-routes.md` §3.2,
- * PR-N3): what bun-nest's `@Describe` writes, and NestJS's
- * `copyMetadataToCallback` carries onto a handler. bun-common has no
+ * PR-N3): what @bunnery/nest's `@Describe` writes, and NestJS's
+ * `copyMetadataToCallback` carries onto a handler. @bunnery/common has no
  * reflect-metadata, so this file installs a minimal stand-in for the two
  * calls (removed after), unless the polyfill is already up.
  */

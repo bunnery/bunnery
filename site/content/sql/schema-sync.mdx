@@ -1,10 +1,10 @@
 ---
-title: Add a column to a live database with bun-sql
+title: Add a column to a live database with @bunnery/sql
 navTitle: Schema sync
-description: Change a table that already holds data. bun-sql compares your schema with the database, lists what differs, and makes only the changes that cannot stall an app.
+description: Change a table that already holds data. @bunnery/sql compares your schema with the database, lists what differs, and makes only changes that never stall an app.
 ---
 
-`CREATE TABLE IF NOT EXISTS` does nothing when the table is already there. So when you add a column to your schema, a new install gets it and every existing database does not. bun-sql's schema sync closes that gap. It reads what the database has, compares it with your schema, and makes the difference. It can also stop short and only tell you what it would do.
+`CREATE TABLE IF NOT EXISTS` does nothing when the table is already there. So when you add a column to your schema, a new install gets it and every existing database does not. @bunnery/sql's schema sync closes that gap. It reads what the database has, compares it with your schema, and makes the difference. It can also stop short and only tell you what it would do.
 
 This guide follows on from [Create database tables that work on four databases](/sql/quick-start/). If you have not done it, make the project and run its `notes.ts` first: this guide changes the table it made.
 

@@ -1,9 +1,9 @@
 /**
  * The query layer (`./query`, plan §6.3, §6.4, §12.1's PR-C5 row) against a
- * real bun-common router: through `router.fetch()`, and through `Bun.serve`
+ * real @bunnery/common router: through `router.fetch()`, and through `Bun.serve`
  * on port 0 for the ETag round trip over a socket. Keys and prefix
  * invalidation; declared tag templates; `Cache-Tag` and `Surrogate-Key`
- * headers (bun-cache's `cacheResponse({ surrogateKeys })`); `invalidates`;
+ * headers (@bunnery/cache's `cacheResponse({ surrogateKeys })`); `invalidates`;
  * ETag and 304 keeping the data's identity; optimistic writes and their
  * rollback; infinite pages; `observe()` and its unsubscribe. Each behaviour
  * has a negative control beside it: the same setup without the cause, which
@@ -170,7 +170,7 @@ router.get("/cdn/:id", (req: BunRequest, res: BunResponse) => {
   res.json({ id: req.params.id });
 });
 
-/** Requests sent, by route key, at the client's fetch (bun-cache's hits included). */
+/** Requests sent, by route key, at the client's fetch (@bunnery/cache's hits included). */
 const sent = new Map<string, number>();
 
 /** A client over the router, in process; `withManifest: false` drops the statuses and tags. */

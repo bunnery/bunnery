@@ -2,7 +2,7 @@
  * Class DTOs (AD phase (b2), plan `docs/plans/api-docs-generation/` §3.6):
  * a class-validator / class-transformer DTO class anywhere a Standard Schema
  * is accepted — here on `query` — with the libraries injected through
- * `useClassDtos`, never depended on by bun-common itself.
+ * `useClassDtos`, never depended on by @bunnery/common itself.
  *
  * ```bash
  * bun 13-api-docs/class-dtos.ts

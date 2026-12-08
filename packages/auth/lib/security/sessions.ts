@@ -1,6 +1,6 @@
 /**
  * `authSessions`: the hooks
- * bun-security's idle timeout needs (`createSecurityApi`'s `sessions`), from
+ * @bunnery/security's idle timeout needs (`createSecurityApi`'s `sessions`), from
  * the better-auth instance.
  *
  * - `end` deletes the operator's session by its id, so every page sharing the
@@ -16,7 +16,7 @@
  *
  * Measured on better-auth 1.7.27:
  * a code verified on a signed-in session is accepted twice and its wrong
- * tries lock nothing, so bun-security counts the tries and uses each code
+ * tries lock nothing, so @bunnery/security counts the tries and uses each code
  * once; this module never rate-limits.
  */
 import type { BunRequest, BunResponse } from "@bunnery/common";
@@ -25,11 +25,11 @@ import { resolveSession } from "../session";
 import type { AuthInstance, AuthSession } from "../types";
 import type { AuthOperator } from "./operator";
 
-/** A factor a locked session can be unlocked with: bun-security's `UnlockFactor`. */
+/** A factor a locked session can be unlocked with: @bunnery/security's `UnlockFactor`. */
 type UnlockFactor = "password" | "totp";
 
 /**
- * The hooks {@link authSessions} returns: the shape of bun-security's
+ * The hooks {@link authSessions} returns: the shape of @bunnery/security's
  * `OperatorSessionsOptions` without `maxIdle`, so it spreads into
  * `createSecurityApi`'s `sessions` as it is.
  */
@@ -159,7 +159,7 @@ function bodilessHeaders(req: BunRequest): Headers {
 
 /**
  * `createSecurityApi`'s `sessions` hooks from the better-auth session, for
- * bun-security's idle timeout: `end` signs an inactive operator out of the
+ * @bunnery/security's idle timeout: `end` signs an inactive operator out of the
  * app (their better-auth session deleted, and with a request its cookies
  * cleared), and `factors` and `verify` unlock a locked screen with the
  * account's password, its authenticator's code, or both. Spread it beside
@@ -175,10 +175,10 @@ function bodilessHeaders(req: BunRequest): Headers {
  *
  * `verify` makes no session and records no factor, so unlocking is not a
  * step-up. A code is accepted again within its 30 s window and wrong tries
- * are not limited here: bun-security counts them and uses each code once.
+ * are not limited here: @bunnery/security counts them and uses each code once.
  * An authenticator needs better-auth's `twoFactor()` plugin.
  *
- * @throws ConfigError (bun-common's) for a value that is not a better-auth
+ * @throws ConfigError (@bunnery/common's) for a value that is not a better-auth
  * instance.
  */
 export function authSessions(auth: AuthInstance): AuthSessions {

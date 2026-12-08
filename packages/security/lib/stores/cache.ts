@@ -1,17 +1,17 @@
 /**
- * `cacheStore`: bun-security's shared store over a bun-cache `Cache`
+ * `cacheStore`: @bunnery/security's shared store over a @bunnery/cache `Cache`
  * (topologies.md §3): one Redis, one SQLite file in WAL mode, one Postgres,
  * MySQL, MariaDB or MongoDB database serves every process's shared limits,
  * counted rules, bans, offence scores and distinct counts, beside the
  * cache's own entries, under a namespace of their own.
  *
- * - **Limits** count through bun-cache's `cacheThrottleStore`, in one round
+ * - **Limits** count through @bunnery/cache's `cacheThrottleStore`, in one round
  *   trip on Redis and the SQL engines, by the store's clock; `hybrid`
  *   limits through a {@link hybridThrottleStore} in front of it.
  * - **Everything** goes through a per-call timeout (50 ms by default; 250 ms
  *   for a distinct count's `pfAdd` and `pfCount`) and a circuit breaker (5 failures, 30 s), so a sick store costs a request its
  *   fallback, never a wait (topologies.md §6.1). A read the cache answered
- *   with a miss because its driver failed (bun-cache's default policy, its
+ *   with a miss because its driver failed (@bunnery/cache's default policy, its
  *   `error` event, its open circuit) is a failure here, never "no bans".
  * - **The ban stream** is the cache's own bus by default (`cacheBusOf`: its
  *   `bus` option, else its driver's), or the one `bus` names, and a poll of
@@ -48,7 +48,7 @@ export interface CacheStoreOptions {
   readonly namespace?: string;
   /**
    * The bus that announces new bans to the other processes at once.
-   * Default: the cache's own (bun-cache's `cacheBusOf(cache)`: the cache's
+   * Default: the cache's own (@bunnery/cache's `cacheBusOf(cache)`: the cache's
    * `bus` option, else its driver's, such as Redis's pub/sub or Postgres's
    * `LISTEN`). Give a `CacheBus` (`redisBus(url)`, `pgBus(url)`) or a
    * driver with `publish` and `subscribe` to use another, or `false` for
@@ -91,7 +91,7 @@ export interface CacheStoreOptions {
    * Which clock places a shared limit's request in its window on a backend
    * that counts itself (Redis, the SQL engines): `"store"`, the backend's
    * (the default; processes need no synchronised clocks), or `"process"`.
-   * bun-cache's `cacheThrottleStore` option.
+   * @bunnery/cache's `cacheThrottleStore` option.
    */
   readonly clock?: "process" | "store";
   /** The clock for the timeouts, the circuit and the hybrid store. Default `Date.now`. */
@@ -135,7 +135,7 @@ function durationOption(
 const NAMESPACE_RE = /^[\w.-]{1,64}$/;
 
 /**
- * bun-security's shared store over a bun-cache `Cache`: pass it as
+ * @bunnery/security's shared store over a @bunnery/cache `Cache`: pass it as
  * `createSecurity({ store })`. See the module's description.
  *
  * @example
@@ -231,7 +231,7 @@ export function cacheStore(
   });
   const view = cache.namespace(namespace);
 
-  // A miss is a failure when the cache's driver failed meanwhile (bun-cache's
+  // A miss is a failure when the cache's driver failed meanwhile (@bunnery/cache's
   // default policy answers a failed read with a miss) or its circuit is open.
   let driverErrors = 0;
   let circuitOpen = false;
@@ -357,7 +357,7 @@ export function cacheStore(
       try {
         await hybrid.close();
       } catch (error) {
-        logger.warn("bun-security: closing the hybrid store failed", {
+        logger.warn("@bunnery/security: closing the hybrid store failed", {
           error,
         });
       }

@@ -132,7 +132,7 @@ export class BreakGlass {
       );
     }
     this.#tokenKey = createHash("sha256")
-      .update("bun-security break-glass session|")
+      .update("@bunnery/security break-glass session|")
       .update(this.#secret)
       .digest();
   }

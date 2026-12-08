@@ -1,10 +1,10 @@
 ---
-title: bun-cache errors and common mistakes
+title: "@bunnery/cache errors and common mistakes"
 navTitle: Mistakes
-description: Why a bun-cache value is never cached, why every call is slow, and what each bun-cache error message means, with the fix for each.
+description: Why a @bunnery/cache value is never cached, why every call is slow, and what each @bunnery/cache error message means, with the fix for each.
 ---
 
-This page starts with the mistakes that give no error at all, then lists the messages bun-cache prints, word for word, with what each one means. Search the page for the start of your message.
+This page starts with the mistakes that give no error at all, then lists the messages @bunnery/cache prints, word for word, with what each one means. Search the page for the start of your message.
 
 ## Mistakes with no error
 
@@ -13,7 +13,7 @@ This page starts with the mistakes that give no error at all, then lists the mes
 - **The cache is made inside a function**, so each call gets a new, empty cache. Call `createCache` once, when your program starts, and share that cache.
 - **The TTL is in seconds instead of milliseconds.** `ttl: 60` keeps a value for 60 milliseconds. A minute is `ttl: 60_000`.
 - **The key changes on each call**, for example because it includes the time or a random id. Build keys only from what decides the answer.
-- **The function returns `undefined`.** bun-cache does not keep `undefined`, so a lookup that finds nothing runs again next time. Return `null` instead, or set `cacheUndefined: true`.
+- **The function returns `undefined`.** @bunnery/cache does not keep `undefined`, so a lookup that finds nothing runs again next time. Return `null` instead, or set `cacheUndefined: true`.
 
 ### Two programs do not see each other's values
 
@@ -21,7 +21,7 @@ The memory driver belongs to one program. Two programs, or two copies of one app
 
 ### Every call takes seconds
 
-The cache cannot reach its store, and waits for it on each read and each write. With Redis, Postgres, MySQL, MariaDB, MongoDB, S3 or Azure, each wait stops after 2 seconds by default, so a `getOrSet` can take 4 (a read, then a write) until the cache stops asking. bun-cache never fails your code because the cache is down, so the only sign is the delay. Add `timeout: 500` to `createCache` to cap each wait at half a second, and listen for the failures:
+The cache cannot reach its store, and waits for it on each read and each write. With Redis, Postgres, MySQL, MariaDB, MongoDB, S3 or Azure, each wait stops after 2 seconds by default, so a `getOrSet` can take 4 (a read, then a write) until the cache stops asking. @bunnery/cache never fails your code because the cache is down, so the only sign is the delay. Add `timeout: 500` to `createCache` to cap each wait at half a second, and listen for the failures:
 
 ```ts title="watch.ts" from="examples/docs/cache/mistakes/watch.ts"
 import { createCache, redisDriver } from "@bunnery/cache";

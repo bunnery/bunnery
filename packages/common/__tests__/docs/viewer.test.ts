@@ -2,7 +2,7 @@
  * AD (c): the pinned CDN assets and the viewer pages (`lib/docs/viewer.ts`),
  * served through {@link docsRouter} — the pins, the five page builders, the
  * Content Security Policy, and the `viewer` option's forms. Modelled on
- * bun-jobs' `__tests__/api/api-docs.test.ts` (the donor), whose own pins and
+ * @bunnery/jobs' `__tests__/api/api-docs.test.ts` (the donor), whose own pins and
  * pages it still nets through the shims.
  */
 import { describe, expect, it } from "bun:test";

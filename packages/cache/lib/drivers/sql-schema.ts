@@ -1,11 +1,11 @@
 /**
- * bun-cache's SQL tables as bun-sql definitions, and its schema sync on
- * bun-sql's (`@bunnery/sql/sync`, PR-D0c).
+ * @bunnery/cache's SQL tables as @bunnery/sql definitions, and its schema sync on
+ * @bunnery/sql's (`@bunnery/sql/sync`, PR-D0c).
  *
  * The drivers still create their tables with their own hand-written DDL
  * (`ddl()` in `postgres.ts` and `mysql.ts`, `schema` in `sqlite.ts` and
  * `cloudflare-d1.ts`), byte for byte as before. What this module adds is the
- * same tables described as data, which bun-sql's `syncSqlSchema` compares
+ * same tables described as data, which @bunnery/sql's `syncSqlSchema` compares
  * against what the database has: a missing column or one of the driver's
  * `ix_…` indexes is reported, and repaired unless `dryRun`; an index the
  * driver no longer defines is dropped (only an `ix_…` name, so an index added
@@ -15,7 +15,7 @@
  * `__tests__/drivers/sql-schema.test.ts`: a freshly created schema reports no
  * change.
  *
- * Each of bun-sql's changes is reported in bun-cache's public shape,
+ * Each of @bunnery/sql's changes is reported in @bunnery/cache's public shape,
  * `SchemaChange { description, applied, blocking }` (decision
  * 2): see {@link describeChange}.
  */
@@ -36,7 +36,7 @@ import { resolveSyncOptions, syncSqlSchema } from "@bunnery/sql/sync";
 import { CACHE_SQL } from "./sql-seam";
 import { sqlCacheIndexName } from "./sql-tables";
 
-/** The engines bun-cache syncs: its three server drivers and SQLite (`bun:sqlite` and Cloudflare D1). */
+/** The engines @bunnery/cache syncs: its three server drivers and SQLite (`bun:sqlite` and Cloudflare D1). */
 export type SqlCacheSchemaEngine = "postgres" | "mysql" | "mariadb" | "sqlite";
 
 /** Each MySQL-family engine's exact (binary, `NO PAD`) collation, as `mysql.ts` declares it. */
@@ -97,7 +97,7 @@ function column(name: string, type: string, suffix?: string): ColumnDefinition {
 
 /**
  * The tables the driver for `engine` creates, and their `ix_…` indexes, as
- * bun-sql definitions: column for column what its DDL creates. `tables` are
+ * @bunnery/sql definitions: column for column what its DDL creates. `tables` are
  * the resolved names (`resolveSqlCacheTables`); a table the engine does not
  * have (Postgres's `bus`, and D1's, which `withBus: false` leaves out) is
  * left out.
@@ -211,17 +211,17 @@ export function sqlCacheSchema(
 }
 
 /**
- * A bun-sql change as bun-cache's public `SchemaChange.description`:
+ * A @bunnery/sql change as @bunnery/cache's public `SchemaChange.description`:
  * `"<kind> <table>.<target>: <reason>"`, for instance
  * `"create-index bun_cache_tags.ix_bun_cache_tags_key: the driver defines it and the table does not have it"`.
- * The kinds are bun-sql's: `add-column`, `alter-column`, `create-index`,
+ * The kinds are @bunnery/sql's: `add-column`, `alter-column`, `create-index`,
  * `drop-index`.
  */
 export function describeChange(change: SharedSchemaChange): string {
   return `${change.kind} ${change.table}.${change.target}: ${change.reason}`;
 }
 
-/** A bun-sql change in bun-cache's public shape. */
+/** A @bunnery/sql change in @bunnery/cache's public shape. */
 export function toCacheChange(change: SharedSchemaChange): SchemaChange {
   return {
     description: describeChange(change),
@@ -231,8 +231,8 @@ export function toCacheChange(change: SharedSchemaChange): SchemaChange {
 }
 
 /**
- * Syncs `engine`'s tables over `backend` with bun-sql's engine and reports
- * every change in bun-cache's shape. `options.dryRun` reports without
+ * Syncs `engine`'s tables over `backend` with @bunnery/sql's engine and reports
+ * every change in @bunnery/cache's shape. `options.dryRun` reports without
  * applying; otherwise it adds what is missing and reconciles the driver's own
  * `ix_…` indexes, and never rewrites a column (`alterColumns` off). On SQLite
  * an index build blocks writers while it runs, so its changes say
@@ -245,7 +245,7 @@ export async function syncCacheSchema(
   engine: SqlCacheSchemaEngine,
   /** The tables and indexes to compare against. */
   definition: SchemaDefinition,
-  /** bun-cache's options: `dryRun` only. */
+  /** @bunnery/cache's options: `dryRun` only. */
   options: SchemaSyncOptions,
 ): Promise<SchemaChange[]> {
   const changes = await syncSqlSchema(

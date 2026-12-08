@@ -20,7 +20,7 @@
  *   that is a project of its own (`scripts/typecheck.ts` lists it).
  *
  * The parsing, quoting and compiling are the repo's shared
- * `scripts/docsCheck.ts`, which bun-jobs' provider docs use too.
+ * `scripts/docsCheck.ts`, which @bunnery/jobs' provider docs use too.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -266,7 +266,7 @@ export async function unshown(
   };
   for await (const name of files) {
     const path = `${examples}/${name}`;
-    // A `.gen.ts` file is what a command on the page writes (bun-client
+    // A `.gen.ts` file is what a command on the page writes (@bunnery/client
     // generate), kept so the folder type-checks; the run check makes it anew.
     if (name.endsWith(".gen.ts")) continue;
     if (

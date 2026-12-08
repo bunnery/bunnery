@@ -1,5 +1,5 @@
 /**
- * Compile-time assertions that the route schemas describe the real bun-jobs
+ * Compile-time assertions that the route schemas describe the real @bunnery/jobs
  * types: a field added to `ResolvedJobOptions`, `RunnerSchedule` or
  * `StoredLimits` without the schema following fails here. Checked by `bun check`.
  *

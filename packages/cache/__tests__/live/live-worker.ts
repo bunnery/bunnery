@@ -1,6 +1,6 @@
 /**
  * The child half of `servers.test.ts`: a process of its own serving
- * bun-common's live invalidation on port 0, connected to the job's bus
+ * @bunnery/common's live invalidation on port 0, connected to the job's bus
  * (`cacheLiveBus(redisBus(…))` or `cacheLiveBus(pgBus(…))`) when it names
  * one, with two control routes
  * the test drives it by. It prints `{"port":…,"connectionName":…}` once

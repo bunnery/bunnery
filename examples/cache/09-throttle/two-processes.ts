@@ -2,7 +2,7 @@
  * One limit across processes — two `bun` processes, each with its own cache,
  * its own `cacheThrottleStore` and its own `throttle()` of limit 20, over one
  * shared backend; together they send 60 requests for one client, and exactly
- * 20 get through. With bun-common's default memory store each process would
+ * 20 get through. With @bunnery/common's default memory store each process would
  * let 20 through: 40.
  *
  * ```bash

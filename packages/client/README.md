@@ -1,8 +1,8 @@
 # @bunnery/client
 
-> From 4.0.0 this package is `@bunnery/client`.
+> Formerly `@kingsleyweb/bun-client` (3.x and earlier).
 
-A typed HTTP client for the bun-node servers. Each verb
+A typed HTTP client for the bunnery servers. Each verb
 takes the server's own path literal (`api.get("/users/:id", …)`), so a search
 finds both ends. The params, query and body are typed from a route map, and a
 call returns a result discriminated by status. It also has named operations
@@ -13,7 +13,7 @@ middleware, an auth refresh that runs once for any number of concurrent
 beyond JSON are typed too: multipart uploads with their files, forms,
 downloads and NDJSON or raw streams ([below](#bodies-beyond-json)). It runs
 in browsers: a browser bundle of the entry is 4.9 KiB gzipped, and the
-checks (bun-contract's guards, its one dependency) and the code for those
+checks (@bunnery/contract's guards, its one dependency) and the code for those
 bodies load only when a call needs them.
 
 Beside the core entry, the package has:
@@ -30,7 +30,7 @@ Beside the core entry, the package has:
 - **`./query`**, the routes on TanStack's `@tanstack/query-core`, with cache
   tags, `ETag` revalidation and optimistic updates
   ([below](#the-query-layer-query)), and its `live()`, which keeps observed
-  queries fresh over bun-common's live channel
+  queries fresh over @bunnery/common's live channel
   ([below](#live-invalidation-live));
 - **`./react`**, typed React hooks over the query layer
   ([below](#react-react));
@@ -96,9 +96,9 @@ export interface Routes {
 
 There are three ways to get one:
 
-- **Generate it** from the server's OpenAPI document with `bun-client
+- **Generate it** from the server's OpenAPI document with `@bunnery/client
   generate` (the default): [below](#generating-the-map-bun-client-generate).
-- **Infer it** from a `defineRoutes` registry with bun-common's `RoutesOf`:
+- **Infer it** from a `defineRoutes` registry with @bunnery/common's `RoutesOf`:
   `createClient<RoutesOf<typeof users>>()`. The client reads its `send` and
   `receive` views, the same wire side the generator writes, and an
   event stream's `stream: "sse"` and `events` (from the route's `sse()`
@@ -167,7 +167,7 @@ const api = createClient<Routes>({ baseUrl: "/api", manifest });
 | `--url <url>` | fetches the document (JSON or YAML), or `{ hash, openapi, asyncapi }`. A dev endpoint gets the bearer token of the [token file](#the-token-file) naming it |
 | `--token-file <path>` | with `--url`: the token file, or a directory of them, to read instead of the nearest `node_modules/.cache/bun-types` |
 | `--openapi <file>`, `--asyncapi <file>` | reads the documents from files; the AsyncAPI one joins the hash, and its WebSocket channels are written as `Channels` and `channels` ([below](#websocket-channels-channel)) |
-| `--module <path>`, `--export <name>` | imports the module and reads the export (default `default`): a router or adapter, an OpenAPI document, a `generateOpenApi` result, `{ openapi, asyncapi }`, an object with a `router`, or a function returning one. A router is documented as `{ title: "API", version: "1" }`, with bun-common resolved from the module's own directory (an optional peer). The module is imported, so whatever it does at load runs: a server it starts (`await app.listen(…)` at the end of a one-file app) listens until the command exits, which it does once every file is written or checked |
+| `--module <path>`, `--export <name>` | imports the module and reads the export (default `default`): a router or adapter, an OpenAPI document, a `generateOpenApi` result, `{ openapi, asyncapi }`, an object with a `router`, or a function returning one. A router is documented as `{ title: "API", version: "1" }`, with @bunnery/common resolved from the module's own directory (an optional peer). The module is imported, so whatever it does at load runs: a server it starts (`await app.listen(…)` at the end of a one-file app) listens until the command exits, which it does once every file is written or checked |
 | `--out <file>` | where to write; without it, the module goes to stdout. A file whose content would not change is not rewritten, and a write is atomic |
 | `--check` | writes nothing; exits `1` when `--out` (or `--zod`'s or `--arktype`'s file) is missing or differs from what would be written |
 | `--zod <file>` | also writes the [zod module](#the-generated-zod-module-zod) there (needs `--out`, which it imports `Routes` from) |
@@ -209,7 +209,7 @@ bunx bun-client generate --asyncapi ./asyncapi.json --include asyncapi --out src
 
 ### Keeping it in step: `bun-client watch`
 
-In development, run the server with bun-common's `devTypes()` mounted and leave the watcher running beside it:
+In development, run the server with @bunnery/common's `devTypes()` mounted and leave the watcher running beside it:
 
 ```ts
 // server: the documents at /__bun/types, a change channel at /__bun/types/ws, and a token file
@@ -258,7 +258,7 @@ the adapter does not survive a `bun --hot` re-evaluation yet.
 An app serving several frontends from one server (a customer site and a back
 office) can give each a typed client of its own, so that neither bundle
 carries the other's routes. The server serves a filtered document per
-frontend through `devTypes()`'s `documents` (bun-nest:
+frontend through `devTypes()`'s `documents` (@bunnery/nest:
 `DevTypesModule.forRoot({ documents })`), and one watcher keeps every client
 live:
 
@@ -423,9 +423,9 @@ export const manifest = {
 } as const satisfies RouteManifest<Routes>;
 ```
 
-- **Keys** are the operation's `x-bun-route-key` (bun-common writes the
+- **Keys** are the operation's `x-bun-route-key` (@bunnery/common writes the
   route's own Express path, `"GET /users/:id"`), else the OpenAPI path with
-  `{id}` as `:id`. An optional param that bun-common documents as two paths is
+  `{id}` as `:id`. An optional param that @bunnery/common documents as two paths is
   one entry, the param optional. `params` comes from the key's own params,
   typed by the documented path parameters; a wildcard is a `string[]`.
 - **The wire side**: the documents' schemas are already what
@@ -448,7 +448,7 @@ export const manifest = {
   is marked `stream: "sse"` and its `events` are typed by name, for `sse()`
   ([below](#server-sent-events-sse)), which the verbs then refuse; with
   `--zod`, the zod module gains the route's `events` schemas. Under
-  `x-sse-data: "text"` (bun-common's `sse(events, { data: "text" })`) an
+  `x-sse-data: "text"` (@bunnery/common's `sse(events, { data: "text" })`) an
   event's data is the text as it arrives: typed by its schema when that
   describes strings (a `z.enum`), `string` otherwise (a `z.coerce.number()`
   still arrives as text), checked the same way, and the manifest's
@@ -462,14 +462,14 @@ export const manifest = {
   components by name, statuses numerically, events by name; properties keep
   the document's order. The output is laid out as Prettier lays it out, so
   `bun fmt` and Prettier leave it unchanged.
-- **The header** records the documents' hash (bun-common's `typesHash`), and
+- **The header** records the documents' hash (@bunnery/common's `typesHash`), and
   every warning. The module exports the same hash as `typesHash`, the
   `buster` of a persisted cache ([below](#persistence-persist)).
 - **WebSocket channels**, from the AsyncAPI document (`--asyncapi`, the dev
   endpoint's, or a router's under `--module`): `Channels`, each channel by
   its route path (`/rooms/{room}` → `/rooms/:room`) as `{ params, query?,
   receives, sends, replies }` in the server's names, each message's data
-  its JSON Schema's type (`undefined` for none), read off bun-common's
+  its JSON Schema's type (`undefined` for none), read off @bunnery/common's
   envelope (`{ type, <idField>?, data }`); and `channels:
   ChannelDescriptors<Channels>`, each one's `path`, `idField` (when not
   `"id"`), `replies` and `subprotocol`, for `channel(api,
@@ -507,7 +507,7 @@ export const manifest = {
 A `default` response and a status range (`2XX`) are not typed, with a
 warning; a status the route does not declare goes to `undeclaredStatus`. A
 route that declares no response at all is `{ 200: unknown }`, with a warning.
-A `z.date()` has no JSON Schema, so bun-common documents it as `{}` and it
+A `z.date()` has no JSON Schema, so @bunnery/common documents it as `{}` and it
 arrives `unknown`: declare a wire type such as `z.iso.datetime()`.
 From `--module` the header says where ([below](#the-generated-zod-module-zod)).
 
@@ -587,7 +587,7 @@ later level wins.
 | `attempts` | `2` (after the first) |
 | `methods` | `GET`, `HEAD`, `OPTIONS`, `PUT`, `DELETE` |
 | `on` | `408`, `429`, `500`, `502`, `503`, `504`, `"network"` |
-| `baseMs`, `maxMs`, `jitter` | `300`, `10_000`, `0.5`: the delay doubles from `baseMs`, is capped at `maxMs`, then moves by ±`jitter` of itself (bun-common's `computeBackoff`, `"exponential"`) |
+| `baseMs`, `maxMs`, `jitter` | `300`, `10_000`, `0.5`: the delay doubles from `baseMs`, is capped at `maxMs`, then moves by ±`jitter` of itself (@bunnery/common's `computeBackoff`, `"exponential"`) |
 | `respectRetryAfter` | `true`: a `Retry-After` (seconds or a date) sets the wait, capped at `maxMs` |
 
 A streamed request body is sent once and never retried.
@@ -672,7 +672,7 @@ const api = createClient<Routes>({
 | Layout | The schemas | When |
 | --- | --- | --- |
 | Separate repos, or schemas that are not browser-safe | the generated zod module ([below](#the-generated-zod-module-zod)), or the arktype one ([below](#the-generated-arktype-module-arktype)) | always: it is made from the OpenAPI document |
-| A monorepo whose schemas live in a browser-safe module | **the server's own schemas**: a module exporting `schemas` built from them, `satisfies SchemaSource<Routes>["schemas"]` (any Standard Schema: zod, valibot, arktype, …) | the module imports no server code (no `node:*`, no drivers, no bun-common runtime) |
+| A monorepo whose schemas live in a browser-safe module | **the server's own schemas**: a module exporting `schemas` built from them, `satisfies SchemaSource<Routes>["schemas"]` (any Standard Schema: zod, valibot, arktype, …) | the module imports no server code (no `node:*`, no drivers, no @bunnery/common runtime) |
 
 The second row loses nothing to JSON Schema: a `.refine()` the generated
 module cannot carry (below) runs on the client too. A schema declared inline
@@ -796,7 +796,7 @@ try {
 ```
 
 It extends `ClientError` (its `key` is the route key). Each issue is
-bun-contract's `{ target, message, path }` (with `key`, the status, on a
+@bunnery/contract's `{ target, message, path }` (with `key`, the status, on a
 response), plus `source`: `"builtin"` or `"custom"`. `target` is `params`,
 `query`, `body`, `headers`, `files` or `response` (a response's body; its
 declared headers are `headers`, with `direction: "response"`). No issue quotes the value it is
@@ -1102,13 +1102,13 @@ of `query`, so it never shares a key with the plain query of the same route.
 
 ### Tags
 
-A route's `cache.tags` in the manifest (bun-common's `.describe({ cache: {
+A route's `cache.tags` in the manifest (@bunnery/common's `.describe({ cache: {
 tags: ["user:{id}"] } })`, which the generator carries over from
 `x-bun-cache`) are filled from the call's params into the query's
 `meta.tags`: `["user:7"]`. A template naming a param the call does not have
 is left out. A route's responses can add tags it could not declare: the
 `Cache-Tag` (comma-separated) and `Surrogate-Key` (space-separated) headers,
-which bun-cache's `cacheResponse({ surrogateKeys })` writes from the route's
+which @bunnery/cache's `cacheResponse({ surrogateKeys })` writes from the route's
 `tags` and `addCacheTags()`:
 
 ```ts
@@ -1138,8 +1138,8 @@ failed mutation invalidates nothing.
 
 ### `ETag` and `304`
 
-When a response carries an `ETag` (bun-common's `res.setEtag()`, or
-bun-cache's `cacheResponse`), the query's next fetch sends it as
+When a response carries an `ETag` (@bunnery/common's `res.setEtag()`, or
+@bunnery/cache's `cacheResponse`), the query's next fetch sends it as
 `If-None-Match`, and a `304` keeps the cached data: the same object, so
 nothing downstream sees a change, with `dataUpdatedAt` moved as for a fresh
 answer. An ETag is kept only for the data it came with: writing the query by
@@ -1207,7 +1207,7 @@ apps use `./react` instead ([below](#react-react)).
 ### Live invalidation: `live()`
 
 `live(api, queryClient, options?)` keeps the observed queries fresh over
-bun-common's live channel (`liveInvalidation()` from
+@bunnery/common's live channel (`liveInvalidation()` from
 `@bunnery/common/live` on the server), and answers the function that
 stops it:
 
@@ -1393,7 +1393,7 @@ React's `PersistQueryClientProvider` (`@tanstack/react-query-persist-client`)
 takes the same `persister` and `buster` in its `persistOptions`.
 
 - **The buster is the documents' hash.** The generated module exports
-  `typesHash`, bun-common's hash of the documents it was generated from (the
+  `typesHash`, @bunnery/common's hash of the documents it was generated from (the
   one its header records). When the server's schemas change, the module is
   regenerated (`--check` fails in CI until it is), its hash changes, and a
   cache persisted under the old hash is dropped, and deleted, instead of
@@ -1449,7 +1449,7 @@ const manifest = {
 } as const satisfies RouteManifest<Routes>;
 ```
 
-The generator writes both from the OpenAPI document. bun-common documents
+The generator writes both from the OpenAPI document. @bunnery/common documents
 an upload's files with `.describe({ request: { files } })` (each a
 `format: binary` property beside the validator's fields), a form with
 `requestMediaTypes`, and a stream with `x-bun-chunks` from its `chunks()`
@@ -1457,7 +1457,7 @@ declaration; any server's `format: binary` or `contentMediaType` property, a
 part's `encoding.contentType`, and an NDJSON media type work the same.
 
 - **Uploads.** `files` is a call option beside `body`: given, the body goes
-  out as `multipart/form-data`, its fields as bun-common's parser reads them
+  out as `multipart/form-data`, its fields as @bunnery/common's parser reads them
   back (the [query string](#the-query-string)'s rules, objects nested with
   dots), then each file under its field, a list repeated. A route whose
   `bodyType` is `"multipart"` sends a plain-object body as `FormData` even
@@ -1502,7 +1502,7 @@ pre-built `FormData` or `URLSearchParams` neither.
 An event stream is a route of the map marked `stream: "sse"`, its events by
 name in `events`, each its data's wire type (`undefined` for one that
 carries none). The generator writes both from the document's `x-sse-events`
-and `x-sse-data` (bun-common's `sse({ … }, { data })` declaration), and
+and `x-sse-data` (@bunnery/common's `sse({ … }, { data })` declaration), and
 `--zod` the events' schemas; `RoutesOf` reads the same declaration.
 `sse()` reads it:
 
@@ -1563,11 +1563,11 @@ await stream.closed;                        // settles when it ends
   id }`. A failure warns and delivers; `onFailure: { response: "drop" }`
   discards the event and fires `on("$invalid", error)`; `"throw"` ends the
   stream with the `ValidationError` (`target: "data"`, `key` the event's
-  name). `data: "text"` delivers each event's data as its text (bun-common's
+  name). `data: "text"` delivers each event's data as its text (@bunnery/common's
   `sse(events, { data: "text" })`); by default it is the manifest's
   `sseData` (which the generator writes from `x-sse-data`), else parsed as
   JSON, and data that does not parse is delivered as its text.
-- **Event variants.** An event bun-common declares with `sseVariants()`
+- **Event variants.** An event @bunnery/common declares with `sseVariants()`
   (several schemas for one event name) is typed as the union of its
   variants, through `RoutesOf` or the generated map. Nothing on the wire
   names the variant, so the client checks each event's data against every
@@ -1583,7 +1583,7 @@ The verbs, `request` and `op` do not offer an event stream's route, and
 
 ## WebSocket channels (`/channel`)
 
-`channel()` opens a bun-common `defineChannel()` channel. Its types come
+`channel()` opens a @bunnery/common `defineChannel()` channel. Its types come
 from the channel's contract: in a monorepo, the same `channelContract()`
 module the server passes to `defineChannel(contract)`; in a separate repo,
 the descriptor `bun-client generate` writes from the server's AsyncAPI
@@ -1631,7 +1631,7 @@ const room = channel(api, channels["/rooms/:room"], { params: { room: "lobby" } 
 - **Requests.** `request(type, data, { timeout, retry })` is offered only
   for a type `replies` maps. It stamps the envelope's id field (`"id"`, or
   the contract's `envelope.idField`) with a counter per socket and resolves
-  with the reply type's frame carrying the same id, which bun-common's
+  with the reply type's frame carrying the same id, which @bunnery/common's
   channel echoes; a push of the same type without that id is a push. An
   error frame with the id rejects with `ChannelError` (`code`, `status`,
   `issues`, `detail`, `type`); no reply within `timeout` (the client's, 30 s
@@ -1654,7 +1654,7 @@ const room = channel(api, channels["/rooms/:room"], { params: { room: "lobby" } 
   frame is always checked for its fixed shape. A generated descriptor is
   checked by the zod module's `channelSchemas` (`--zod`), through the
   client's `schemas` source.
-- **Reconnection**, bun-ui's jobs UI tuned values: 500 ms doubling to 30 s,
+- **Reconnection**, @bunnery/ui's jobs UI tuned values: 500 ms doubling to 30 s,
   half-jittered, the count reset after a socket has stayed open 60 s
   (`reconnect: { initialMs, maxMs, stableAfterMs }`, or `false`). A close
   code in `fatalCloseCodes` (1007, 1008, 4400–4499; codes or `[from, to]`
@@ -1674,18 +1674,18 @@ const room = channel(api, channels["/rooms/:room"], { params: { room: "lobby" } 
   animation frame at a time (16 ms outside a browser) until the buffer is
   under the mark. `send` never waits.
 - **Codecs.** `"bun-common"` (the default) is `defineChannel`'s envelope;
-  `"bun-nest"` is a bun-nest gateway's packets (below); a custom `{ encode,
+  `"bun-nest"` is a @bunnery/nest gateway's packets (below); a custom `{ encode,
   decode }` maps another. A generated descriptor names its codec, so it
   needs no option.
 
 The entry is 4.9 KiB gzipped, none of it in the `.` entry; its checks
-(bun-contract's guards) load lazily, as the core client's do. Its error
+(@bunnery/contract's guards) load lazily, as the core client's do. Its error
 classes are exported from `./channel`.
 
-### bun-nest gateways (`codec: "bun-nest"`)
+### @bunnery/nest gateways (`codec: "bun-nest"`)
 
-A gateway on bun-nest's `BunWebSocketAdapter` speaks socket.io-style packets,
-not bun-common frames. With `codec: "bun-nest"`, `send(type, data)` writes an
+A gateway on @bunnery/nest's `BunWebSocketAdapter` speaks socket.io-style packets,
+not @bunnery/common frames. With `codec: "bun-nest"`, `send(type, data)` writes an
 `EVENT` `{ type: 2, namespace: "/", data: [type, data] }` (`[type]` with no
 data), and `request(type, data)` the same with an id, which the gateway
 answers with an `ACK` of that id: the handler's return, or its `@Ack()`
@@ -1746,12 +1746,12 @@ const room = channel(api, chat, { codec: "bun-nest" });
   `BINARY_EVENT`'s or `BINARY_ACK`'s binary arguments arrive as
   `Uint8Array`s. JSON Schema cannot describe bytes, so a generated map types
   them `unknown`; a shared contract can say `z.instanceof(Uint8Array)`.
-- **The namespace** on the wire is `"/"`: bun-nest's adapter echoes it and
+- **The namespace** on the wire is `"/"`: @bunnery/nest's adapter echoes it and
   routes by the URL (the gateway's `path` and `namespace`), not by it.
 
 ## GraphQL (`/graphql`)
 
-bun-node serves no GraphQL, so this is a client for someone else's GraphQL
+bunnery serves no GraphQL, so this is a client for someone else's GraphQL
 API: one typed call over the client's own request path, typed by the document
 your GraphQL tool already makes. Nothing of `graphql` is imported, and no
 GraphQL library is a dependency or a peer.
@@ -1853,8 +1853,8 @@ adds 0.2 KiB to `./query`.
 ## WebRTC (`/webrtc`)
 
 `connectPeer` connects two WebRTC peers over a typed signalling channel:
-bun-common's `signallingContract()`, served by its `signallingRelay`
-([bun-common's README](https://github.com/kingsloob1/bun-node/tree/develop/packages/common#webrtc-signalling-signallingcontract-and-signallingrelay))
+@bunnery/common's `signallingContract()`, served by its `signallingRelay`
+([@bunnery/common's README](https://github.com/bunnery/bunnery/tree/develop/packages/common#webrtc-signalling-signallingcontract-and-signallingrelay))
 and opened with [`channel()`](#websocket-channels-channel). The relay needs
 no WebRTC; the peers bring their own `RTCPeerConnection`: a browser's, or in
 Bun (which has none) node-datachannel's or werift's.
@@ -1990,7 +1990,7 @@ bobDc.on("ask", async (q) => ({ a: await lookUp(q.q) }));
 
 ## The query string
 
-The query is written so that bun-common's parser reads it back unchanged
+The query is written so that @bunnery/common's parser reads it back unchanged
 (picoquery with `nestingSyntax: "js"` and `arrayRepeat: true`):
 
 - **Objects** nest with dots: `a.b=1`.
@@ -2002,7 +2002,7 @@ The query is written so that bun-common's parser reads it back unchanged
 
 Every value reaches the server as a string, and the server's schema coerces
 it. One shape cannot travel: a key containing `[` or `]` arrives nested,
-because bun-common decodes encoded brackets before it parses.
+because @bunnery/common decodes encoded brackets before it parses.
 
 ## Packaging
 

@@ -181,7 +181,7 @@ describe("liftComponents: $defs, identity dedup and collisions (§4.4.1, §4.4.3
   });
 
   it("dedups by identity: one object at two positions shares one component", () => {
-    // bun-jobs' `s` inlines a nested schema by identity — the same object at
+    // @bunnery/jobs' `s` inlines a nested schema by identity — the same object at
     // both positions is the sharing the author wrote.
     const member = Object.freeze({
       type: "object",

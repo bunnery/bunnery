@@ -111,7 +111,7 @@ function roomOf(ws: ServerWebSocket<unknown>): string {
 /**
  * Serves a {@link signallingContract} channel: returns the `ws()` route's
  * arguments, `[path, middleware, handler, options]`, for
- * `app.ws(...signallingRelay(signalling))` on a `BunHttpAdapter`, a bun-nest
+ * `app.ws(...signallingRelay(signalling))` on a `BunHttpAdapter`, a @bunnery/nest
  * adapter or a `BunRouter` with a `BunWebSocket`. Each call keeps its own
  * rooms.
  *

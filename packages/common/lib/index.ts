@@ -252,7 +252,7 @@ export {
   type CorsOrigin,
   type CorsStaticOrigin,
 } from "./cors";
-// Re-export the `busboy` types that appear in bun-common's public type surface
+// Re-export the `busboy` types that appear in @bunnery/common's public type surface
 // (`MultiPartOptions`, `MultiPartFileRecord`, `MultiPartFieldRecord`,
 // `getMultiParts`, ...). Without this a consumer can use those composed types
 // but cannot name the base types directly, and TypeScript declaration emit can
@@ -562,7 +562,7 @@ export {
  * generator and the moved `$ref`/security utilities stay behind the
  * subpath, so a consumer who never imports it never loads them. `ConfigError`
  * is the one value: it is thrown by the generator and, translated, by
- * bun-jobs.
+ * @bunnery/jobs.
  * ------------------------------------------------------------------ */
 export { ConfigError } from "./errors";
 export {
@@ -893,7 +893,7 @@ export { drainAndStop, validateCloseDrainTimeout } from "./serverDrain";
 /**
  * The signed envelope (`lib/envelope/`):
  * HMAC-SHA256 over a message's bytes, direction and timestamp, with a replay
- * window and a nonce store; moved from bun-jobs' remote protocol. Also the
+ * window and a nonce store; moved from @bunnery/jobs' remote protocol. Also the
  * browser-safe subpath `@bunnery/common/envelope`.
  */
 export {

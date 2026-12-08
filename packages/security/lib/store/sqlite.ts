@@ -2,7 +2,7 @@
  * `sqliteStore({ path })`: the security store in one SQLite
  * file — topology (a), and a small (b) on one host. WAL lets several
  * processes share the file (`multiProcess`); writers take the file's write
- * lock with `BEGIN IMMEDIATE`, behind a lock per process and bun-sql's
+ * lock with `BEGIN IMMEDIATE`, behind a lock per process and @bunnery/sql's
  * transient-lock retry. The change feed is polled
  * (`capabilities.changeFeed: "poll"`).
  */

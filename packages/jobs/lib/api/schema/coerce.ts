@@ -4,7 +4,7 @@ import type { JsonSchemaType } from "./validate";
  * Coercion for values that arrive as strings: the query string and path
  * parameters.
  *
- * bun-common parses queries with picoquery (`arrayRepeat: true`), so a key
+ * @bunnery/common parses queries with picoquery (`arrayRepeat: true`), so a key
  * given once is a string and a key repeated is an array of strings; nothing is
  * ever a number or a boolean. A schema that says `integer` therefore needs the
  * string turned into one first — and doing it here, inside validation, rather

@@ -45,7 +45,7 @@ setupDom();
  * the queue screen's Summon panel.
  *
  * The rules it keeps: a queue with no summoning (`configured: false`, or
- * 409 `SUMMON_NOT_CONFIGURED` from bun-jobs 3.2 and earlier) has no tab at
+ * 409 `SUMMON_NOT_CONFIGURED` from @bunnery/jobs 3.2 and earlier) has no tab at
  * all, since `/meta` has no flag for it; the two actions need the opt-in `queues.summon` and a local
  * controller, and ask first; and an outcome this build does not know is
  * shown as its raw string.
@@ -55,7 +55,7 @@ const NOW = Date.now();
 
 /** What the panel says of summon state the server could not read. */
 const UNREADABLE_TEXT =
-  "This queue's summon state cannot be read: it is not in a shape any version of bun-jobs writes, so its attempts, failures and budget are unknown here.";
+  "This queue's summon state cannot be read: it is not in a shape any version of @bunnery/jobs writes, so its attempts, failures and budget are unknown here.";
 
 /** A summon status at this file's {@link NOW} (see {@link summonStatusFixture}). */
 function statusFixture(
@@ -1032,7 +1032,7 @@ describe("a shared summon unit", () => {
   });
 
   it("shows no partial line, and the detail as before, without missing (negative control)", async () => {
-    // An outcome an older bun-jobs wrote: the detail alone names the queues.
+    // An outcome an older @bunnery/jobs wrote: the detail alone names the queues.
     const { panel } = await openUnit(
       unitHandlers(
         { emails: true, thumbs: true, previews: true },

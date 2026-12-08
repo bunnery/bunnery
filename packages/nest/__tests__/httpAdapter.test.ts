@@ -1734,7 +1734,7 @@ describe("BunHttpAdapter.setNotFoundHandler: scoped to the global prefix on Nest
 
   it("matches a plain prefix exactly as the routejs prefix regex it skips would", async () => {
     // A plain prefix is compared without the regex; this pins the two
-    // together, the regex built here as bun-common compiles a `use()` group.
+    // together, the regex built here as @bunnery/common compiles a `use()` group.
     const prefix = "/Api.v-1_x~y/v2";
     const regexp = new RegExp(
       (

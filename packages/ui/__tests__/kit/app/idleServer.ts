@@ -1,5 +1,5 @@
 /**
- * A fake of the idle timeout's server side (bun-security's `/session`
+ * A fake of the idle timeout's server side (@bunnery/security's `/session`
  * routes, plan §3 and §6), as the kit's four calls: it keeps the session's
  * end by `Date.now()` (so fake timers move it), counts the activity it is
  * told about as the server does (in the warning window only `confirm`),

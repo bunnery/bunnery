@@ -64,7 +64,7 @@ interface Reading {
 }
 
 /**
- * A terminus health indicator for bun-jobs.
+ * A terminus health indicator for @bunnery/jobs.
  *
  * ```ts
  * @Get("health") @HealthCheck()
@@ -91,7 +91,7 @@ export class BunJobsHealthIndicator {
   ) {}
 
   /**
-   * Checks bun-jobs, and never rejects: anything that goes wrong is `down`.
+   * Checks @bunnery/jobs, and never rejects: anything that goes wrong is `down`.
    *
    * It is down when the backend's `ping()` answers `false`, throws, or the check outlives
    * `timeout`; when a worker here has ended while the application has not, its `run()` having

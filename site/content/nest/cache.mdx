@@ -4,7 +4,7 @@ navTitle: Cache
 description: Remember a slow method's result in a NestJS app on Bun with @Cacheable, forget it with @CacheEvict, and choose memory, Redis or SQL to keep it in.
 ---
 
-Some answers take a long time to work out and rarely change: a price list read from a database, an exchange rate from another company's API. A **cache** keeps a copy of such an answer for a while, so the next caller gets it at once. In a NestJS app on Bun, bun-nest's `BunCacheModule` puts bun-cache's caches in the app. `@Cacheable` on a service method remembers what it returns. In this page you watch a slow method run once for many calls, and run again after a change.
+Some answers take a long time to work out and rarely change: a price list read from a database, an exchange rate from another company's API. A **cache** keeps a copy of such an answer for a while, so the next caller gets it at once. In a NestJS app on Bun, @bunnery/nest's `BunCacheModule` puts @bunnery/cache's caches in the app. `@Cacheable` on a service method remembers what it returns. In this page you watch a slow method run once for many calls, and run again after a change.
 
 Think of a note stuck on the fridge with the takeaway's number. You look it up once, and every later time you read the note, until the number changes and you throw the note away.
 
@@ -14,7 +14,7 @@ Use a cache when the same question is asked often, its answer costs time or mone
 
 ## Try it
 
-Make a project with bun-cache:
+Make a project with @bunnery/cache:
 
 ```sh title="Terminal"
 mkdir my-app
@@ -218,7 +218,7 @@ The second bread answer is the remembered one: `lookups` stayed at `1`, and it c
 
 ## Before you go live
 
-**Share the cache between copies of your app.** A memory cache belongs to one process. When several copies of your app run, each has its own, and `@CacheEvict` in one does not reach the others. Use bun-cache's Redis or SQL driver instead, with the same `BunCacheModule.forRoot({ driver })`.
+**Share the cache between copies of your app.** A memory cache belongs to one process. When several copies of your app run, each has its own, and `@CacheEvict` in one does not reach the others. Use @bunnery/cache's Redis or SQL driver instead, with the same `BunCacheModule.forRoot({ driver })`.
 
 ## Cache whole answers
 

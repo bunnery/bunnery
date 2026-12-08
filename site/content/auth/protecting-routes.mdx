@@ -1,7 +1,7 @@
 ---
 title: Require sign-in for a route in Bun
 navTitle: Protecting routes
-description: Keep a page for signed-in people only, on bun-common or a plain Bun.serve, and see the 401 answer bun-auth sends everyone else.
+description: Keep a page for signed-in people only, on @bunnery/common or a plain Bun.serve, and see the 401 answer @bunnery/auth sends everyone else.
 ---
 
 Some pages are for signed-in people only: an account page, a list of orders, a settings form. This page shows how to turn everyone else away before your code runs.
@@ -174,7 +174,7 @@ Signed up as Ada
 
 ## What a refused request gets
 
-On bun-common, `requireSession` answers with a **problem**: a small JSON document in a standard shape (`application/problem+json`) that a program can read.
+On @bunnery/common, `requireSession` answers with a **problem**: a small JSON document in a standard shape (`application/problem+json`) that a program can read.
 
 ```json
 {
@@ -190,7 +190,7 @@ It also sends `Cache-Control: no-store`, so no cache keeps the answer and serves
 
 ## Order matters
 
-bun-common runs your code in the order you add it, so add things in this order:
+@bunnery/common runs your code in the order you add it, so add things in this order:
 
 1. **CORS**, if your pages are on another address. better-auth does not answer the browser's preflight request (the question a browser asks before a request from another address).
 2. **`mountAuth(app, auth)`**, so better-auth's own routes are never guarded.

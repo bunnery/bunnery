@@ -150,7 +150,7 @@ const STATUS_TITLES: Record<number, string> = {
 
 /** The title for a code, falling back to the status's. */
 export function problemTitle(code: string, status: number): string {
-  // A 5xx with a bun-jobs code of its own (JOB_TIMEOUT, CHILD_EXIT...) is not
+  // A 5xx with a @bunnery/jobs code of its own (JOB_TIMEOUT, CHILD_EXIT...) is not
   // something a management call produces on purpose; a specific title would
   // hint at internals the generic one does not.
   return (
@@ -243,7 +243,7 @@ export function isNotSupportedError(
   return error instanceof NotSupportedError;
 }
 
-/** Whether a value is bun-common's `ValidationError`, even across module copies. */
+/** Whether a value is @bunnery/common's `ValidationError`, even across module copies. */
 function isValidationError(error: unknown): error is ValidationError {
   return (
     error instanceof ValidationError ||

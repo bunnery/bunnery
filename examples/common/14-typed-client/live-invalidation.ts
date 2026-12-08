@@ -1,6 +1,6 @@
 /**
  * Live invalidation — one client changes data, another client's *observed*
- * queries refetch on their own. Server: bun-common's `liveInvalidation()`;
+ * queries refetch on their own. Server: @bunnery/common's `liveInvalidation()`;
  * client: `live()` from `@bunnery/client/query`. Each step is asserted.
  *
  * ```bash
@@ -31,7 +31,7 @@ import { serveApi } from "./helpers/serve";
 
 title("Live invalidation: a server publish refetches another client's queries");
 
-/** The live topic bun-common publishes `tag` on (the name Bun's `subscriberCount` takes). */
+/** The live topic @bunnery/common publishes `tag` on (the name Bun's `subscriberCount` takes). */
 const topic = (tag: string): string => `bun-common/live:${tag}`;
 
 for (const transport of ["websocket", "sse"] as const) {

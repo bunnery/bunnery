@@ -1,9 +1,9 @@
 /**
  * `@Invalidates` (typed-client plan `nest-typed-routes.md` §4.3, §9.1,
  * PR-N4) over a real Nest app on `BunHttpAdapter` (port 0), with
- * bun-common's `liveInvalidation()` mounted on the adapter first:
+ * @bunnery/common's `liveInvalidation()` mounted on the adapter first:
  *
- * - **End to end**: bun-client's `live()` refetches an observed query when
+ * - **End to end**: @bunnery/client's `live()` refetches an observed query when
  *   another client's call to an `@Invalidates` route succeeds (control:
  *   another user's query is not refetched);
  * - published after success only: a handler that throws publishes nothing,

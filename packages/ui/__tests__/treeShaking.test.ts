@@ -383,13 +383,13 @@ describe("the listed effects survive tree shaking", () => {
 /**
  * `securityStepUpUrl` (#966) is pure and browser-safe, so the browser entry
  * `/security/browser` exports it: a browser app importing it from there gets
- * the kit's path rule and bun-contract's `ConfigError` (the class bun-common
- * re-exports), nothing else of the entry or of bun-contract. Measured 753
+ * the kit's path rule and @bunnery/contract's `ConfigError` (the class @bunnery/common
+ * re-exports), nothing else of the entry or of @bunnery/contract. Measured 753
  * bytes from `/security/browser` and from the module's own `./lib/*`
  * spelling alike (2026-12-03, Bun 1.4.5-canary.1+862278db7). `/security`
- * itself is the server entry (`securityUi()`, bun-common's root): the
+ * itself is the server entry (`securityUi()`, @bunnery/common's root): the
  * negative control, the same export from it, fails a browser build on
- * bun-common's `node:` imports.
+ * @bunnery/common's `node:` imports.
  */
 describe("securityStepUpUrl in a browser bundle", () => {
   /** An app taking the step-up page's URL from `spelling`. */

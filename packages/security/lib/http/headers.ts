@@ -1,6 +1,6 @@
 /**
  * Layer L13.1, security headers: a native helmet
- * equivalent, as a bun-common before-write hook, so it reaches every answer
+ * equivalent, as a @bunnery/common before-write hook, so it reaches every answer
  * the adapter writes: a route's, a not-found page, an error, a refusal.
  */
 import type { BeforeWriteHook } from "@bunnery/common";
@@ -112,7 +112,7 @@ function headerList(options: SecurityHeadersOptions): HeaderList {
   return list;
 }
 
-/** Whether the request was made over HTTPS: bun-common's `req.protocol` (trust-proxy aware) when built, else its URL. */
+/** Whether the request was made over HTTPS: @bunnery/common's `req.protocol` (trust-proxy aware) when built, else its URL. */
 function overHttps(context: Parameters<BeforeWriteHook>[0]): boolean {
   return context.req !== undefined
     ? context.req.protocol === "https"

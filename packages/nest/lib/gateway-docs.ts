@@ -6,7 +6,7 @@
  * **Read this first — the envelope.** The wire format is fixed by
  * {@link MessageEventTypes} (`./BunWebSocketAdapter.ts`): every frame is a
  * socket.io-shaped packet `{ type, namespace, id?, data }`, so **the payload
- * a message documents is the whole envelope** — bun-jobs' `eventEnvelope`
+ * a message documents is the whole envelope** — @bunnery/jobs' `eventEnvelope`
  * precedent — never the bare handler payload. An inbound event ("say")
  * arrives as an `EVENT` packet `{ type: 2, namespace, id?, data: ["say",
  * <payload>] }`; the handler's `@ValidateMessage` schema sits at `data[1]`
@@ -165,7 +165,7 @@ function gatewayOptionsOf(metatype: object): Record<string, unknown> {
 }
 
 /**
- * What {@link gatewayAsyncApi} takes: bun-common's `AsyncApiOptions` minus the
+ * What {@link gatewayAsyncApi} takes: @bunnery/common's `AsyncApiOptions` minus the
  * fields the explorer supplies itself (`servers` come from the gateways'
  * ports; there is no route walk to `filter`), with `title`/`version`
  * optional.
@@ -657,7 +657,7 @@ export function gatewayAsyncApiOf(
     };
   }
 
-  /* Security (the OpenAPI declarations, mapped — bun-common's own rule: one
+  /* Security (the OpenAPI declarations, mapped — @bunnery/common's own rule: one
    * scheme per alternative on a server; a conjunctive requirement warns and is
    * left out). Applied to every discovered server. */
   const security = openApiSecurity(

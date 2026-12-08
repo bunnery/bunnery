@@ -1,7 +1,7 @@
 /**
  * Field sealing for the durable store: a
  * {@link StoreCodec} that seals the named fields of each body with
- * bun-cache's envelope (`@bunnery/cache/encryption`), so a secret
+ * @bunnery/cache's envelope (`@bunnery/cache/encryption`), so a secret
  * the control plane keeps is ciphertext in the database file, its dumps and
  * its backups, while every other field, and so the store's indexes and
  * filters, stay as they were.
@@ -35,7 +35,7 @@ import {
 } from "@bunnery/cache/encryption";
 import { DOC_KINDS } from "../store/types";
 
-/** The purpose the store's fields are sealed under (bun-cache's `FieldContext.purpose`). */
+/** The purpose the store's fields are sealed under (@bunnery/cache's `FieldContext.purpose`). */
 export const SEALING_PURPOSE = "bun-security/store";
 
 /** The key a sealed field's value sits under at rest. */
@@ -155,7 +155,7 @@ export class SealedFieldError extends Error {
     context: StoreCodecContext;
     /** The field's concrete path. */
     path: string;
-    /** What bun-cache threw, when it threw. */
+    /** What @bunnery/cache threw, when it threw. */
     cause?: unknown;
   }) {
     const { context } = init;

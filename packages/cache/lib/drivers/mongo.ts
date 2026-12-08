@@ -3,7 +3,7 @@
  * peer**, loaded on first connect by a dynamic `import()` of a
  * `string`-typed specifier, and spoken to through the structural `*Like`
  * types below, so a project that never builds this driver needs neither the
- * package nor its types (bun-jobs' pattern, `mongo/mongo-driver.ts`).
+ * package nor its types (@bunnery/jobs' pattern, `mongo/mongo-driver.ts`).
  *
  * **Collections** (the default prefix is `bun_cache_`; `collections` names
  * any of them outright):
@@ -57,7 +57,7 @@
  *   prove nothing it had not read was overwritten.
  * - **The server** must be MongoDB 4.2 or later (update pipelines, unbounded
  *   index keys); measured on 7.0, standalone and as a replica set.
- * - **Read preference** `primary` on every collection, as in bun-jobs: the
+ * - **Read preference** `primary` on every collection, as in @bunnery/jobs: the
  *   reads that decide writes (the fence, the lock) must not see a lagging
  *   secondary, and a client the application lends keeps its own preference
  *   for everything else.
@@ -81,7 +81,7 @@ import { ENTRY_OR_COUNTER } from "../core/read";
 import { NETWORK_DEFAULT_TIMEOUT } from "./defaults";
 
 /* ------------------------------------------------------------------ */
-/* The `mongodb` surface this driver uses (after bun-jobs'             */
+/* The `mongodb` surface this driver uses (after @bunnery/jobs'             */
 /* mongo/mongo-driver.ts@6dcef564, "the mongodb surface")              */
 /* ------------------------------------------------------------------ */
 
@@ -198,7 +198,7 @@ interface DbLike {
  * A client, as the `client` option accepts one: the smallest shape this
  * driver needs, because every member named here is one a real `MongoClient`
  * must match. The database is `unknown` and asserted as {@link DbLike} at the
- * one place it is obtained (bun-jobs measured that typing `db()` fully made a
+ * one place it is obtained (@bunnery/jobs measured that typing `db()` fully made a
  * real client unassignable).
  */
 export interface MongoClientLike {
@@ -225,7 +225,7 @@ const COLLECTION_OPTIONS: CollectionOptionsLike = { readPreference: "primary" };
 
 /**
  * The database a connection URL's path names, or `undefined` for none.
- * Copied from bun-jobs' `databaseFromUrl` (its drift test is in
+ * Copied from @bunnery/jobs' `databaseFromUrl` (its drift test is in
  * `__tests__/drivers/mongodb.test.ts`).
  */
 export function databaseFromUrl(url: string): string | undefined {
@@ -365,7 +365,7 @@ export interface MongoDriverOptions extends ConnectionInput {
   prefix?: string;
   /**
    * Exact collection names, for an existing database that was not named here
-   * (as bun-jobs' MongoDB driver takes them): `{ entries: "app_cache" }`.
+   * (as @bunnery/jobs' MongoDB driver takes them): `{ entries: "app_cache" }`.
    * Given as-is, so a name set this way ignores `prefix`; the collections
    * not named keep `<prefix><collection>`. Each must be letters, digits,
    * `_`, `.` and `-`, starting with a letter or `_`, not `system.…`, at most

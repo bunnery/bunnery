@@ -51,9 +51,9 @@ function moduleOf(
 }
 
 /**
- * better-auth on a Nest application served by bun-nest's `BunHttpAdapter`:
+ * better-auth on a Nest application served by @bunnery/nest's `BunHttpAdapter`:
  * the app's own `betterAuth()` instance mounted on its base path with
- * bun-auth's `mountAuth` (ahead of Nest's body parsers, middleware and
+ * @bunnery/auth's `mountAuth` (ahead of Nest's body parsers, middleware and
  * routes, with the body and the client's address handed over intact), the
  * instance provided as `AUTH` (`@InjectAuth()`), and `AuthGuard` for routes
  * and gateways that need a session. A WebSocket handshake's session is
@@ -73,7 +73,7 @@ function moduleOf(
  *
  * `forRootAsync()` builds the instance from the application's own providers.
  *
- * @throws ConfigError (bun-common's), while the application is created, when
+ * @throws ConfigError (@bunnery/common's), while the application is created, when
  * `auth` is not a better-auth instance, an option is invalid, or the
  * application is not served by `BunHttpAdapter`.
  */
@@ -96,7 +96,7 @@ export class AuthModule implements OnModuleInit {
     }
   }
 
-  /** The module over the app's `betterAuth()` instance and bun-auth's mount options. */
+  /** The module over the app's `betterAuth()` instance and @bunnery/auth's mount options. */
   static forRoot<A extends AuthInstance>(
     options: AuthModuleOptions<A>,
   ): DynamicModule {

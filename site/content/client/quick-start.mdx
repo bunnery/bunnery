@@ -1,10 +1,10 @@
 ---
 title: Call your Bun API with a typed client
 navTitle: Quick start
-description: Generate a typed client for a bun-common API with bun-client, and call it from a script or a browser. Every path, parameter, body and answer is typed.
+description: Generate a typed client for a @bunnery/common API with @bunnery/client, and call it from a script or a browser. Every path, parameter, body and answer is typed.
 ---
 
-When a page calls your server with plain `fetch`, nothing checks that the address is right, that the body has the fields the server wants, or what comes back. A typo is found when someone clicks the button. In this guide bun-client reads your server's routes and writes a typed client for them. Then your editor knows every route, what it takes and what it answers, and TypeScript refuses a call the server would refuse.
+When a page calls your server with plain `fetch`, nothing checks that the address is right, that the body has the fields the server wants, or what comes back. A typo is found when someone clicks the button. In this guide @bunnery/client reads your server's routes and writes a typed client for them. Then your editor knows every route, what it takes and what it answers, and TypeScript refuses a call the server would refuse.
 
 It takes about ten minutes. You need [Bun](https://bun.com/docs/installation) 1.4.2 or later.
 
@@ -19,7 +19,7 @@ bun add @bunnery/common @bunnery/client zod
 
 ## 2. Write the API
 
-Create `app.ts`. It builds a small to-do API with bun-common, without starting it:
+Create `app.ts`. It builds a small to-do API with @bunnery/common, without starting it:
 
 ```ts title="app.ts" from="examples/docs/client/quick-start/app.ts"
 import { BunHttpAdapter, validate } from "@bunnery/common";
@@ -60,7 +60,7 @@ app.post(
 );
 ```
 
-- **`validate`** checks each request, and its `responses` say what each status sends back. bun-client reads these to type the answers.
+- **`validate`** checks each request, and its `responses` say what each status sends back. @bunnery/client reads these to type the answers.
 - **`GET /todos/:id`** answers `200` with the to-do, or `404` when there is none.
 
 Create `server.ts`, which starts it:

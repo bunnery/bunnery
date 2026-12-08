@@ -65,7 +65,7 @@ interface BundleBudget {
  *
  * **security**
  * - Set 2026-11-17 (PR-U1, Bun 1.4.5-canary.1): entry measured 296.8 KiB
- *   (95.1 KiB gzipped) — React 19, TanStack Query, bun-client's typed client
+ *   (95.1 KiB gzipped) — React 19, TanStack Query, @bunnery/client's typed client
  *   and SSE stream, the frame, the scope picker and the Overview; the API
  *   reference (the docs viewer's screens) is a lazy chunk, the largest at
  *   54.8 KiB (18.8 KiB gzipped). Later screens (U2–U5) go in lazy chunks.

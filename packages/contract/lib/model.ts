@@ -86,7 +86,7 @@ export type ContractEncoding =
 /**
  * What kind of value a described row is: a whole value, a
  * stream of chunks, server-sent events, or an opaque body declared without
- * being read. A row is `"value"` unless one of bun-common's response body
+ * being read. A row is `"value"` unless one of @bunnery/common's response body
  * helpers declared it: `chunks()`, `sse()` (whose events are expanded into
  * the row's `nested` rows) or `opaque()`.
  */
@@ -189,7 +189,7 @@ export interface ContractMeta {
 /**
  * Where a contract is found at runtime: a non-enumerable property under
  * `Symbol.for("bun-validate.contract")`, so copies of this package (and of
- * bun-common, which re-exports it) in one process agree on it.
+ * @bunnery/common, which re-exports it) in one process agree on it.
  */
 export const CONTRACT: unique symbol = Symbol.for("bun-validate.contract");
 
@@ -336,9 +336,9 @@ export interface GuardOptions {
    * Receives `"warn"`'s one log line per failing message (no values), and a
    * failure of `onIssues`. Any {@link ContractLoggerLike}: an object with
    * `warn(message, fields)` and `error(message, fields)`, or a function taking
-   * each record. Default the console. Once bun-common is loaded, every logger
+   * each record. Default the console. Once @bunnery/common is loaded, every logger
    * its `resolveLogger` adapts (pino, winston, …) is called its own way, and
-   * the default is bun-common's console logger (`lib/logger.ts`).
+   * the default is @bunnery/common's console logger (`lib/logger.ts`).
    */
   logger?: ContractLoggerLike;
   /**

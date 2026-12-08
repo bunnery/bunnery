@@ -1,5 +1,5 @@
 /**
- * The UI beside a real `createJobsApi` (memory driver) on one bun-common
+ * The UI beside a real `createJobsApi` (memory driver) on one @bunnery/common
  * `BunHttpAdapter`: both answer, and the configuration the page carries is
  * what the API actually routes.
  */

@@ -53,7 +53,7 @@ export const PROJECTS = [
   // Needs `bun install --frozen-lockfile` there first, like the other benches.
   "packages/cache/bench/tsconfig.json",
   "packages/client/tsconfig.json",
-  // bun-client's `lib/` with the DOM lib and no Bun types: a browser's view.
+  // @bunnery/client's `lib/` with the DOM lib and no Bun types: a browser's view.
   "packages/client/__tests__/browser/tsconfig.json",
   "packages/security/tsconfig.json",
   "packages/sql/tsconfig.json",

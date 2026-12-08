@@ -63,8 +63,8 @@ const ALL_SCENARIOS = [
 /**
  * Scenarios a framework cannot serve without another package, and why: they
  * are reported, not measured with a stand-in. Express 5 ships parsers for
- * JSON, urlencoded, raw and text only; XML is built into bun-common alone
- * (and bun-nest, which uses its requests).
+ * JSON, urlencoded, raw and text only; XML is built into @bunnery/common alone
+ * (and @bunnery/nest, which uses its requests).
  */
 const UNSUPPORTED: Record<string, Record<string, string>> = {
   express: {

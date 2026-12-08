@@ -1,6 +1,6 @@
 /**
  * A response checker for a `ResponseSchemas` declaration, driven **outside
- * the router** (bun-nest's `@Validate` responses, say): the same engine as
+ * the router** (@bunnery/nest's `@Validate` responses, say): the same engine as
  * the commit gate in `BunResponse` (statuses, headers, cookies, media types with
  * wildcards, `variants()` with `when`/discriminant/`refine` and the adjust,
  * `chunks()`/`sse()` streams, the value scrub), fed with a plain view of the

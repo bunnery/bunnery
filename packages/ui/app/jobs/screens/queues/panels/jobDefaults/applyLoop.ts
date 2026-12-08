@@ -19,7 +19,7 @@ export interface ApplyTotals {
   unchanged: number;
   /** Jobs left alone because every changing key was passed explicitly on their `add()`. */
   skippedExplicit: number;
-  /** Jobs added before bun-jobs recorded which options were explicit, left alone. */
+  /** Jobs added before @bunnery/jobs recorded which options were explicit, left alone. */
   skippedUnmarked: number;
   /** Jobs that left the walked states before their write (a lower bound). */
   moved: number;

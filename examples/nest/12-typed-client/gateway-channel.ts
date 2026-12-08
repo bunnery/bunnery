@@ -1,6 +1,6 @@
 /**
  * A gateway's typed channel — a Nest `@WebSocketGateway` with
- * `@ValidateMessage` and `@Emits`, and bun-client's `channel()` with
+ * `@ValidateMessage` and `@Emits`, and @bunnery/client's `channel()` with
  * `codec: "bun-nest"` speaking the adapter's socket.io-style packets. The
  * client is typed two ways: from the descriptor `bun-client generate` writes
  * from the gateway's AsyncAPI document, and, in a monorepo, from the same

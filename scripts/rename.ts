@@ -12,7 +12,7 @@
  * bun scripts/rename.ts --prose      # a whole bun-<x> in prose → @bunnery/<x>
  * bun scripts/rename.ts --messages   # "bun-<x>: …" literals in lib/ → "@bunnery/<x>: …"
  * bun scripts/rename.ts              # the passes .git-blame-ignore-revs lists (a rebased branch's step 4)
- * bun scripts/rename.ts --check      # change nothing; exit 1 on anything a pass would still change
+ * bun scripts/rename.ts --check      # change nothing; exit 1 on anything a made pass would still change
  * bun scripts/rename.ts --resolve    # in a rebase over the rename: settle its conflicts
  * bun scripts/rename.ts --list-bare  # every quoted "bun-<x>" in code, for sorting into path or value
  * ```
@@ -247,6 +247,9 @@ export function isUntouchable(file: string): boolean {
   );
 }
 
+/** The site's reference pages: their text fields are public prose, their `from` the README sections they quote. */
+const SITE_REFERENCE_RE = /^site\/content\/[^/]+\/reference\.json$/;
+
 /** Whether `pass` may edit `file` at all (its own rules still choose the lines). */
 export function inScope(pass: Pass, file: string): boolean {
   if (isUntouchable(file)) return false;
@@ -258,12 +261,18 @@ export function inScope(pass: Pass, file: string): boolean {
     case "names":
       return file !== "docs/releasing.md";
     case "prose":
+      if (
+        file === "docs/releasing.md" ||
+        file.startsWith("benchmarks/results/")
+      )
+        return false;
       return (
         (/\.mdx?$/.test(file) &&
           (!file.startsWith("docs/plans/") ||
             file === "docs/plans/README.md")) ||
         /\.(?:[cm]?[jt]sx?|sh)$/.test(file) ||
-        /(?:^|\/)package\.json$/.test(file)
+        /(?:^|\/)package\.json$/.test(file) ||
+        SITE_REFERENCE_RE.test(file)
       );
     case "messages":
       return /^packages\/[^/]+\/lib\/.*\.tsx?$/.test(file);
@@ -286,13 +295,17 @@ export function readText(root: string, file: string): string | undefined {
   return buf.toString("utf8");
 }
 
-/** For each line of `text`, whether it sits in a `rename-map` region (the markers included). */
+/** A README's note of the package's former name, under its title: a record, kept whole. */
+const FORMER_NAME_RE =
+  /^(?:> )?Formerly `@kingsleyweb\/bun-[a-z]+` \(3\.x and earlier\)\.$/;
+
+/** For each line of `text`, whether it sits in a `rename-map` region (the markers included) or is a former-name note. */
 export function frozenLines(lines: readonly string[]): boolean[] {
   const out: boolean[] = [];
   let frozen = false;
   for (const line of lines) {
     if (line.includes(FREEZE_BEGIN)) frozen = true;
-    out.push(frozen);
+    out.push(frozen || FORMER_NAME_RE.test(line));
     if (line.includes(FREEZE_END)) frozen = false;
   }
   return out;
@@ -386,7 +399,14 @@ export function namesText(text: string, _file: string): string {
 }
 
 /** A whole `bun-<x>` in prose: not part of a path, a key, a scope or a longer name. */
-const PROSE_RE = new RegExp(`(?<![/@.\\w-])bun-(${P})(?![-/\\w]|:\\S)`, "g");
+const PROSE_RE = new RegExp(
+  `(?<![/@.\\w-])bun-(${P})(?![-/\\w]|:\\S|\\.\\w)`,
+  "g",
+);
+
+/** A conventional-commit type and its opening parenthesis, just before a scope: `feat(`. */
+const COMMIT_SCOPE_RE =
+  /\b(?:feat|fix|chore|docs|test|perf|refactor|build|ci|style|revert)(?:\([^)]*,\s*|\()$/;
 
 /** Replaces the prose matches in `segment`, skipping a whole quoted string and the `bun-client` command. */
 function proseSegment(segment: string): string {
@@ -396,11 +416,35 @@ function proseSegment(segment: string): string {
     if (before && `"'\``.includes(before) && after === before) return m;
     if (
       name === "client" &&
-      /^ (?:generate|--?[a-z])/.test(segment.slice(at + m.length))
+      /^ (?:generate|watch|--?[a-z])/.test(segment.slice(at + m.length))
     )
       return m;
+    if (COMMIT_SCOPE_RE.test(segment.slice(0, at))) return m;
     return `@bunnery/${name}`;
   });
+}
+
+/** An inline code span in single backticks: its text. */
+const CODE_SPAN_RE = /`([^`]+)`/g;
+
+/** A message prefix at the start of an inline code span: `bun-jobs: …`. */
+const SPAN_MESSAGE_RE = new RegExp(`^bun-(${P}): `);
+
+/**
+ * The prose rule for one line: whole names outside inline code; inside a code
+ * span (code, a value, a command) only a quoted message's `bun-<x>: ` prefix,
+ * which follows `--messages`.
+ */
+function proseLine(line: string): string {
+  let out = "";
+  let last = 0;
+  for (const m of line.matchAll(CODE_SPAN_RE)) {
+    const at = m.index ?? 0;
+    out += proseSegment(line.slice(last, at));
+    out += `\`${(m[1] ?? "").replace(SPAN_MESSAGE_RE, "@bunnery/$1: ")}\``;
+    last = at + m[0].length;
+  }
+  return out + proseSegment(line.slice(last));
 }
 
 /** A fence line in Markdown or in a JSDoc comment (`* ```ts`). */
@@ -436,9 +480,31 @@ function isCommentLine(line: string, file: string): boolean {
   return t.startsWith("//") || t.startsWith("/*") || t.startsWith("*");
 }
 
+/**
+ * Quotes a front-matter value that now starts with `@`, which YAML reserves
+ * (`title: @bunnery/jobs errors` does not parse; `title: "@bunnery/jobs errors"` does).
+ */
+function quoteFrontMatter(text: string): string {
+  const m = /^---\n[\s\S]*?\n---\n/.exec(text);
+  if (!m) return text;
+  const front = m[0].replace(
+    /^(\w+): (@.*)$/gm,
+    (_l, key: string, value: string) => `${key}: ${JSON.stringify(value)}`,
+  );
+  return front + text.slice(m[0].length);
+}
+
 /** The `--prose` pass over one file's text. */
 export function proseText(text: string, file: string): string {
-  if (/\.mdx?$/.test(file)) return proseLines(text, () => true, proseSegment);
+  if (/\.mdx?$/.test(file))
+    return quoteFrontMatter(proseLines(text, () => true, proseLine));
+  if (SITE_REFERENCE_RE.test(file))
+    return perLine(text, (line) =>
+      line.replace(
+        /^(\s*"(?:title|navTitle|description|intro)":\s*")(.*)(",?\s*)$/,
+        (_m, a: string, b: string, c: string) => a + proseLine(b) + c,
+      ),
+    );
   if (/(?:^|\/)package\.json$/.test(file))
     return perLine(text, (line) =>
       line.replace(
@@ -452,7 +518,7 @@ export function proseText(text: string, file: string): string {
     (line) => isCommentLine(line, file) || (jsx && />[^<>{}]*</.test(line)),
     (line) =>
       isCommentLine(line, file)
-        ? proseSegment(line)
+        ? proseLine(line)
         : line.replace(
             />([^<>{}]*)</g,
             (_m, inner: string) => `>${proseSegment(inner)}<`,
@@ -463,9 +529,27 @@ export function proseText(text: string, file: string): string {
 /** A string literal in `lib/` that begins with `bun-<x>: `. */
 const MESSAGE_RE = new RegExp(`(["'\`])bun-(${P}): `, "g");
 
+/** A `Symbol(` or `Symbol.for(` call whose argument is the literal that follows: a key or a description, never a message. */
+const SYMBOL_CALL_RE = /\bSymbol(?:\.for)?\(\s*$/;
+
 /** The `--messages` pass over one file's text. */
 export function messagesText(text: string, _file: string): string {
-  return perLine(text, (line) => line.replace(MESSAGE_RE, "$1@bunnery/$2: "));
+  const lines = text.split("\n");
+  const frozen = frozenLines(lines);
+  return lines
+    .map((line, i) => {
+      if (frozen[i]) return line;
+      return line.replace(
+        MESSAGE_RE,
+        (m, q: string, name: string, at: number) =>
+          SYMBOL_CALL_RE.test(line.slice(0, at)) ||
+          (line.slice(0, at).trim() === "" &&
+            SYMBOL_CALL_RE.test(lines[i - 1] ?? ""))
+            ? m
+            : `${q}@bunnery/${name}: `,
+      );
+    })
+    .join("\n");
 }
 
 /** Each text pass's function. */
@@ -507,9 +591,17 @@ export function slug(heading: string): string {
     .replace(/ /g, "-");
 }
 
-/** The anchors a Markdown text defines: its headings' slugs (deduplicated as GitHub does) and its `id`s. */
-export function anchorsOf(text: string): Set<string> {
-  const out = new Set<string>();
+/** A Markdown link with an anchor: `](target#anchor)`. */
+const ANCHOR_LINK_RE = /\]\(([^)\s#]*)#([^)\s]+)\)/g;
+
+/** The repository's own file URLs on GitHub, before and after the transfer. */
+const REPO_FILE_URL =
+  /^https:\/\/github\.com\/(?:kingsloob1\/bun-node|bunnery\/bunnery)\/(?:blob|tree)\/[^/]+\/(.+)$/;
+
+/** A Markdown text's heading anchors in order (deduplicated as GitHub does), and its `id`s. */
+function anchorList(text: string): { headings: string[]; ids: string[] } {
+  const headings: string[] = [];
+  const ids: string[] = [];
   const seen = new Map<string, number>();
   let fence: string | undefined;
   for (const line of text.split("\n")) {
@@ -528,20 +620,85 @@ export function anchorsOf(text: string): Set<string> {
       const s = slug(text);
       const n = seen.get(s) ?? 0;
       seen.set(s, n + 1);
-      out.add(n === 0 ? s : `${s}-${n}`);
+      headings.push(n === 0 ? s : `${s}-${n}`);
     }
     for (const m of line.matchAll(/\b(?:id|name)="([^"]+)"/g))
-      if (m[1]) out.add(m[1]);
+      if (m[1]) ids.push(m[1]);
   }
-  return out;
+  return { headings, ids };
 }
 
-/** A Markdown link with an anchor: `](target#anchor)`. */
-const ANCHOR_LINK_RE = /\]\(([^)\s#]*)#([^)\s]+)\)/g;
+/** The anchors a Markdown text defines: its headings' slugs (deduplicated as GitHub does) and its `id`s. */
+export function anchorsOf(text: string): Set<string> {
+  const { headings, ids } = anchorList(text);
+  return new Set([...headings, ...ids]);
+}
 
-/** The repository's own file URLs on GitHub, before and after the transfer. */
-const REPO_FILE_URL =
-  /^https:\/\/github\.com\/(?:kingsloob1\/bun-node|bunnery\/bunnery)\/(?:blob|tree)\/[^/]+\/(.+)$/;
+/** Where a link in `file` to `target` points, as a repository path, or `undefined` for an outside URL. */
+function linkTarget(file: string, target: string): string | undefined {
+  const url = REPO_FILE_URL.exec(target);
+  if (url) return url[1] ?? "";
+  if (/^[a-z]+:/.test(target) || target.startsWith("/")) return undefined;
+  return target
+    ? posix.normalize(posix.join(posix.dirname(file), target))
+    : file;
+}
+
+/**
+ * Follows renamed headings: for each Markdown file whose heading anchors changed
+ * from `before` to `after` (same count, so paired in order), rewrites the
+ * `#anchor` links to it in every Markdown file of `after`. Returns the files it
+ * changed.
+ */
+export function followAnchors(
+  before: ReadonlyMap<string, string>,
+  after: Map<string, string>,
+): string[] {
+  const moved = new Map<string, Map<string, string>>();
+  for (const [file, text] of after) {
+    if (!/\.mdx?$/.test(file)) continue;
+    const old = before.get(file);
+    if (old === undefined || old === text) continue;
+    const a = anchorList(old).headings;
+    const b = anchorList(text).headings;
+    if (a.length !== b.length) continue;
+    const map = new Map<string, string>();
+    a.forEach((x, i) => {
+      const y = b[i];
+      if (y !== undefined && x !== y) map.set(x, y);
+    });
+    if (map.size > 0) moved.set(file, map);
+  }
+  const changed: string[] = [];
+  if (moved.size === 0) return changed;
+  for (const [file, text] of after) {
+    let next: string;
+    if (/\.mdx?$/.test(file))
+      next = text.replace(
+        ANCHOR_LINK_RE,
+        (m, target: string, anchor: string) => {
+          const to = linkTarget(file, target);
+          const map = to === undefined ? undefined : moved.get(to);
+          const to2 = map?.get(decodeURIComponent(anchor));
+          return to2 === undefined ? m : `](${target}#${to2})`;
+        },
+      );
+    else if (SITE_REFERENCE_RE.test(file))
+      next = text.replace(
+        /"([^"#\s]+\.md)#([^"\s]+)"/g,
+        (m, to: string, anchor: string) => {
+          const to2 = moved.get(to)?.get(anchor);
+          return to2 === undefined ? m : `"${to}#${to2}"`;
+        },
+      );
+    else continue;
+    if (next !== text) {
+      after.set(file, next);
+      changed.push(file);
+    }
+  }
+  return changed;
+}
 
 /** The anchor links in Markdown `files` whose target is a local Markdown file without that anchor. */
 export function brokenAnchors(texts: ReadonlyMap<string, string>): Set<string> {
@@ -560,15 +717,8 @@ export function brokenAnchors(texts: ReadonlyMap<string, string>): Set<string> {
     for (const m of text.matchAll(ANCHOR_LINK_RE)) {
       const target = m[1] ?? "";
       const anchor = m[2] ?? "";
-      const url = REPO_FILE_URL.exec(target);
-      let to: string;
-      if (url) to = url[1] ?? "";
-      else if (/^[a-z]+:/.test(target) || target.startsWith("/")) continue;
-      else
-        to = target
-          ? posix.normalize(posix.join(posix.dirname(file), target))
-          : file;
-      if (!to.endsWith(".md")) continue;
+      const to = linkTarget(file, target);
+      if (to === undefined || !to.endsWith(".md")) continue;
       const set = anchorsFor(to);
       if (set && !set.has(decodeURIComponent(anchor)))
         out.add(`${file} → ${to}#${anchor}`);
@@ -760,6 +910,7 @@ export function textPass(
     before.set(f, t);
     after.set(f, inScope(pass, f) ? fn(t, f) : t);
   }
+  if (pass === "prose") followAnchors(before, after);
   for (const [f, t] of after) {
     if (t !== before.get(f)) {
       writeFileSync(join(root, f), t);
@@ -838,7 +989,11 @@ export function listBare(root: string): string[] {
 
 /** Options for {@link check}. */
 export interface CheckOptions {
-  /** Also fail on a line `--prose` or `--messages` would change (from R2 on). Default `false`. */
+  /**
+   * Also fail on a line `--prose` or `--messages` would change. Default: each
+   * of the two that `.git-blame-ignore-revs` lists as made (from R2 on, both),
+   * so a tree from before R2 is not held to it.
+   */
   prose?: boolean;
 }
 
@@ -847,6 +1002,10 @@ export function check(root: string, options: CheckOptions = {}): string[] {
   const out: string[] = [];
   const bunneryBun =
     /@bunnery(?:\\?\/|%2[fF])bun-|bunnery[-_]bun-[a-z]|bunnerybun-/;
+  const listed = new Set(renameRevs(root, []).map((r) => r.pass));
+  const prosePasses = (["prose", "messages"] as const).filter(
+    (pass) => options.prose ?? listed.has(pass),
+  );
   for (const f of trackedFiles(root)) {
     if (isUntouchable(f)) continue;
     const t = readText(root, f);
@@ -862,8 +1021,8 @@ export function check(root: string, options: CheckOptions = {}): string[] {
       if (pathsText(line, f) !== line)
         out.push(`${f}:${i + 1}: ${line.trim()} (old path)`);
     });
-    if (options.prose) {
-      const p = applyPasses(t, f, ["prose", "messages"]);
+    if (prosePasses.length > 0) {
+      const p = applyPasses(t, f, prosePasses);
       if (p !== t) {
         const a = t.split("\n");
         const b = p.split("\n");
@@ -1115,7 +1274,7 @@ export function main(argv: readonly string[]): number {
   }
 
   if (argv.includes("--check")) {
-    const found = check(root, { prose: argv.includes("--prose") });
+    const found = check(root, argv.includes("--prose") ? { prose: true } : {});
     for (const f of found) console.log(f);
     console.log(
       found.length > 0

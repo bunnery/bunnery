@@ -18,7 +18,7 @@ import { agendaRedis, beeQueue, bullmq, nodeResque } from "./redis-group";
  *
  * The poll interval is a single shared knob rather than each library's own
  * default, because those defaults differ by two orders of magnitude
- * (graphile-worker 2s, node-resque 5s, bun-jobs 1s) and a comparison of
+ * (graphile-worker 2s, node-resque 5s, @bunnery/jobs 1s) and a comparison of
  * defaults would be a comparison of documentation, not of code. Libraries that
  * wait on the backend instead of polling ignore it, and their rows say so.
  */

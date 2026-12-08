@@ -1,7 +1,7 @@
 /**
  * bun-validate V6 (plan `docs/plans/bun-validate/` §4.5.3, §4.5.5): the
  * pipes, `SchemaDto` and the filter, through Nest's real pipeline on
- * bun-nest's adapter and `fetch()`. The same file runs on Nest 12 (the lock)
+ * @bunnery/nest's adapter and `fetch()`. The same file runs on Nest 12 (the lock)
  * and in the nest-matrix's Nest 11 column; nothing here reads a version.
  *
  * Each rule has its negative control: the same app without the global pipe

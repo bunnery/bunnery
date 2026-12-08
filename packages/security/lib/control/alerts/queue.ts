@@ -7,9 +7,9 @@
  * - {@link memoryDeliveryQueue}: in process, bounded (past `maxPending` a
  *   new delivery is dropped and counted, never silently); dead letters
  *   kept, the oldest dropped past `maxDeadLetters` (counted).
- * - {@link jobsDeliveryQueue}: on a bun-jobs queue (an optional peer: the
+ * - {@link jobsDeliveryQueue}: on a @bunnery/jobs queue (an optional peer: the
  *   caller passes its `BunQueue`), so retries survive a restart; a worker
- *   runs {@link AlertDeliveryQueue.deliver} for each job, and bun-jobs'
+ *   runs {@link AlertDeliveryQueue.deliver} for each job, and @bunnery/jobs'
  *   dead-letter queue holds what died.
  */
 import type { AlertDeadLetter, AlertDelivery, AlertMessage } from "./types";
@@ -240,7 +240,7 @@ export function memoryDeliveryQueue(
   return Object.freeze(queue);
 }
 
-/** The part of a bun-jobs `BunQueue` the adapter uses (bun-jobs is an optional peer). */
+/** The part of a @bunnery/jobs `BunQueue` the adapter uses (@bunnery/jobs is an optional peer). */
 export interface JobsQueueLike {
   /** Adds a job. */
   readonly add: (
@@ -270,15 +270,15 @@ export interface JobsQueueLike {
 export const ALERT_DELIVERY_JOB = "bun-security.alert";
 
 /**
- * Deliveries on a bun-jobs queue: each is a job (`bun-security.alert`) with
+ * Deliveries on a @bunnery/jobs queue: each is a job (`bun-security.alert`) with
  * the retry policy as its attempts and backoff, dead letters on
  * `deadLetter`. Run a `BunQueueWorker` on the queue with
  * `(job) => alerts.deliver(job.data)` as its processor.
  */
 export function jobsDeliveryQueue(options: {
-  /** The bun-jobs queue. */
+  /** The @bunnery/jobs queue. */
   readonly queue: JobsQueueLike;
-  /** The dead-letter queue's name. Default none (bun-jobs keeps dead jobs by its `removeOnFail`). */
+  /** The dead-letter queue's name. Default none (@bunnery/jobs keeps dead jobs by its `removeOnFail`). */
   readonly deadLetter?: string;
   /** The clock, epoch ms. */
   readonly now: () => number;
@@ -310,7 +310,7 @@ export function jobsDeliveryQueue(options: {
       );
       sent += 1;
     },
-    // bun-jobs keeps them: its dead-letter queue, or its dead jobs.
+    // @bunnery/jobs keeps them: its dead-letter queue, or its dead jobs.
     deadLetters: () => [],
     replay: async () => false,
     stats: () => ({ pending: 0, sent, failures: 0, dead: 0, dropped: 0 }),

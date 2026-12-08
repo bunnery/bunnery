@@ -30,7 +30,7 @@ export interface ConformanceReport {
   apiVersion: {
     /** What the provider declared. */
     declared: ProviderApiVersions;
-    /** What this build of bun-jobs speaks. */
+    /** What this build of @bunnery/jobs speaks. */
     host: ProviderApiVersions;
   };
   /** Every check, in a fixed order. */
@@ -68,7 +68,7 @@ export function buildReport(
     const lines = [
       `# Conformance: ${subject}`,
       "",
-      "Tested against a fake: passing means the provider behaves correctly against its own fake platform, not that bun-jobs has reviewed it or that the platform behaves as the fake does.",
+      "Tested against a fake: passing means the provider behaves correctly against its own fake platform, not that @bunnery/jobs has reviewed it or that the platform behaves as the fake does.",
       "",
       `API versions: declared ${versions(apiVersion.declared)}; host ${versions(apiVersion.host)}.`,
       "",

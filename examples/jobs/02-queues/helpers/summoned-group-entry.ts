@@ -4,7 +4,7 @@
  * `bun 02-queues/helpers/summoned-group-entry.ts --bun-jobs-summon-id=… …`,
  * once for `emails` and once for `images`. Not meant to be run alone.
  *
- * It is the bun-jobs README's recipe ("One policy for several queues"): the
+ * It is the @bunnery/jobs README's recipe ("One policy for several queues"): the
  * attempt's `--bun-jobs-summon-queue=` argument picks the processor from a
  * map, so one file serves the whole group. The backend comes from
  * `SUMMONED_DRIVER` (a driver config as JSON) and `SUMMONED_IDLE_FOR` sets

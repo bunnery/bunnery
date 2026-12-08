@@ -104,7 +104,7 @@ const EXPECTED: Record<"off" | "weak", Record<string, number[]>> = {
 };
 
 /**
- * The cells bun-common answers differently, and why: a `GET` whose response
+ * The cells @bunnery/common answers differently, and why: a `GET` whose response
  * sets no header is built with no `Headers` object, and that path does not
  * read the request's headers to find `If-None-Match: *` (fresh with no
  * validator), because a served request builds them on first read. Measured

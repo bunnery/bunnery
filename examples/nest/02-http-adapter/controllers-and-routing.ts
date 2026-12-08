@@ -8,7 +8,7 @@
  *
  * Worth knowing:
  *
- * - `@Req()` is a bun-common `BunRequest` and `@Res()` a `BunResponse`: an
+ * - `@Req()` is a @bunnery/common `BunRequest` and `@Res()` a `BunResponse`: an
  *   Express-shaped API (`status`, `json`, `send`, `cookie`, `location`, …)
  *   over a native `Response`.
  * - `@Res()` without `passthrough` means *you* send the response; with

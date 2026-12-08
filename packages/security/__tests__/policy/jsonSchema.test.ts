@@ -350,7 +350,7 @@ function walk(
   const unset = new Set<string>();
   const set = new Set<string>();
   const visit = (raw: Node, value: unknown, path: Path, shape: string) => {
-    // A duration is bun-common's grammar (`toDurationMs`), not the policy's.
+    // A duration is @bunnery/common's grammar (`toDurationMs`), not the policy's.
     if (raw.$ref === "#/$defs/PolicyDuration") return;
     const node = resolved(raw, schema);
     for (const branch of (node.anyOf ?? []) as Node[]) {

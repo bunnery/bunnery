@@ -157,7 +157,7 @@ export interface SchemaChange {
  * atomic primitives its backend has. The core emulates or refuses the rest,
  * the same way on every backend.
  *
- * Construction follows bun-jobs' rule: a driver that receives an existing
+ * Construction follows @bunnery/jobs' rule: a driver that receives an existing
  * client never closes it; one it built itself, it closes in {@link close}.
  */
 export interface CacheDriver {
@@ -386,7 +386,7 @@ export interface CompressOptions {
   threshold?: number;
   /**
    * The built-in algorithm's level: zstd 1–22 (default 3), gzip 0–9
-   * (default 6), `br` quality 0–11 (default 4, as bun-common's response
+   * (default 6), `br` quality 0–11 (default 4, as @bunnery/common's response
    * compression: Brotli's own 11 is two orders of magnitude slower), deflate
    * 0–9 (default 6). Outside the range, or beside a user compressor, it is a
    * `TypeError` at `createCache`.
@@ -1399,7 +1399,7 @@ export interface CreateCacheOptions {
    */
   bus?: "auto" | false | CacheBus;
 
-  /** The logger; a `LoggerLike`, resolved once with bun-common's `resolveLogger`. Defaults to a no-op. */
+  /** The logger; a `LoggerLike`, resolved once with @bunnery/common's `resolveLogger`. Defaults to a no-op. */
   logger?: LoggerLike;
 
   /**

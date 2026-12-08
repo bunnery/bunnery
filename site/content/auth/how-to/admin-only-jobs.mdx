@@ -1,10 +1,10 @@
 ---
 title: Let only admins manage background jobs
 navTitle: Admin-only jobs API
-description: Put bun-jobs' management API behind better-auth sign-in in Bun. Everyone signed in may look at the queues; only an admin may pause one.
+description: Put @bunnery/jobs' management API behind better-auth sign-in in Bun. Everyone signed in may look at the queues; only an admin may pause one.
 ---
 
-bun-jobs has a management API: the routes a dashboard uses to see your queues and to pause, retry or delete jobs. It asks your app who may do each thing. In this recipe bun-auth answers from the better-auth session: everyone signed in may look, and only an admin may change anything.
+@bunnery/jobs has a management API: the routes a dashboard uses to see your queues and to pause, retry or delete jobs. It asks your app who may do each thing. In this recipe @bunnery/auth answers from the better-auth session: everyone signed in may look, and only an admin may change anything.
 
 ## 1. Make a project
 

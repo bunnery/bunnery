@@ -19,7 +19,7 @@ const CHROME_EXIT_SWEEPS = 6;
 const PREFIX = "bun-ui-jobs-";
 
 /**
- * The prefix before the package moved into bun-ui. Profiles an earlier run
+ * The prefix before the package moved into @bunnery/ui. Profiles an earlier run
  * left under it are still swept, so no leftover outlives the rename.
  */
 const LEGACY_PREFIX = "bun-jobs-ui-";

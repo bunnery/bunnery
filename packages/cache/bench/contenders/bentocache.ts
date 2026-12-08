@@ -19,10 +19,10 @@ import { BACKEND_ENV_VAR, backendUrl, splitMysqlUrl } from "../lib/env";
 import { deleteRedisPrefix, dropSqlTables } from "../lib/cleanup";
 
 /**
- * BentoCache 1.6.1, the multi-tier cache bun-cache's design is closest to:
+ * BentoCache 1.6.1, the multi-tier cache @bunnery/cache's design is closest to:
  * single-flight `getOrSet`, tags, and an L1 kept coherent by a Redis bus.
  *
- * Outside the tier scenarios it runs on its L2 alone, as bun-cache runs on its
+ * Outside the tier scenarios it runs on its L2 alone, as @bunnery/cache runs on its
  * driver alone, so the two are compared layer for layer; on the memory
  * backend its store is the L1 memory driver. Its SQL drivers go through Knex
  * (`pg`, `mysql2`), the one database adapter of its three that needs no ORM.

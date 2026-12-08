@@ -10,11 +10,11 @@ import * as protocol from "../../lib/remote/protocol/sse";
 import { keysOf } from "../../lib/remote/signing";
 
 /**
- * The remote protocol's Server-Sent Events: bun-common's parser and encoder
+ * The remote protocol's Server-Sent Events: @bunnery/common's parser and encoder
  * (`@bunnery/common/sse`), re-exported by `lib/remote/protocol/sse.ts`
  * (bun-native-routes plan §16.7, PR-sse5). The standard's cases (every line
  * end, the BOM, comments, multi-line data, `id`, `retry`, every split point,
- * the length bound) are bun-common's `__tests__/sse/parser.test.ts`, lifted
+ * the length bound) are @bunnery/common's `__tests__/sse/parser.test.ts`, lifted
  * verbatim from this file; what stays here is the protocol's own: signed
  * text frames carried as events, written with the encoder an executor's
  * `http-stream` writer uses and read back with the gateway's parser.

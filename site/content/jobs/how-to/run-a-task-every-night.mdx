@@ -1,14 +1,14 @@
 ---
 title: Run a task every night in Bun
 navTitle: Run a task every night
-description: Run a clean-up at 2:00 every night with bun-jobs, in your own time zone, tried again if it fails, and added safely each time your app starts.
+description: Run a clean-up at 2:00 every night with @bunnery/jobs, in your own time zone, tried again if it fails, and added safely each time your app starts.
 ---
 
 You want something to happen at 2:00 every night: delete old rows, send yesterday's figures. This recipe adds a nightly job to a queue, and a worker that runs it. It survives restarts, and a failed night is tried again.
 
 ## The schedule
 
-In a folder with bun-jobs installed:
+In a folder with @bunnery/jobs installed:
 
 ```sh title="Terminal"
 bun add @bunnery/jobs

@@ -1,12 +1,12 @@
 ---
 title: "Bun security course 4: limit by account"
 navTitle: 4. Limit by account
-description: Step 4 of 9 of the bun-security course. Count login attempts per account as well as per visitor, so guesses from many addresses still run out.
+description: Step 4 of 9 of the @bunnery/security course. Count login attempts per account as well as per visitor, so guesses from many addresses still run out.
 ---
 
 The login limit counts each visitor's address. An attacker with many addresses makes one guess from each, and the limit never sees more than one. In this step you add a second limit, counted by the account being attacked: after five guesses at one account, logins to it wait, while other accounts carry on.
 
-This is step 4 of the [bun-security course](/security/course/protect-one-route/). [Rate limit an API in Bun](/security/rate-limits/) explains how limits count.
+This is step 4 of the [@bunnery/security course](/security/course/protect-one-route/). [Rate limit an API in Bun](/security/rate-limits/) explains how limits count.
 
 ## Starting at this step?
 

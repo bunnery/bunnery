@@ -1,8 +1,8 @@
 /**
  * What differs between the SQL engines (`@bunnery/sql/dialect`):
- * the types. Moved from bun-jobs' `drivers/sql/dialect.ts` (bun-security
+ * the types. Moved from @bunnery/jobs' `drivers/sql/dialect.ts` (@bunnery/security
  * plan) without the job queue's claim members, which stay in
- * bun-jobs.
+ * @bunnery/jobs.
  *
  * A driver is written once; everything an engine does its own way —
  * placeholders, JSON columns, upserts, index DDL, transactions — is answered
@@ -11,7 +11,7 @@
  */
 import type { SQL } from "bun";
 
-/** The engines bun-sql speaks. */
+/** The engines @bunnery/sql speaks. */
 export type SqlAdapter = "postgres" | "mysql" | "mariadb" | "sqlite";
 
 /** One engine's answers. */
@@ -30,13 +30,13 @@ export interface SqlDialect {
    * Column type for a JSON document the engine may look inside (a policy, a
    * record queried by a field): `JSONB` on Postgres, `JSON` on MySQL and
    * MariaDB (which MariaDB reports as `longtext`), `TEXT` on SQLite. New in
-   * bun-sql.
+   * @bunnery/sql.
    */
   readonly documentType: string;
   /**
    * Column type for an IP address or CIDR block where the engine has one —
    * `INET` on Postgres — or `null`, where a caller stores the text form
-   * itself. New in bun-sql.
+   * itself. New in @bunnery/sql.
    */
   readonly inetType: string | null;
   /**
@@ -299,9 +299,9 @@ export interface SqlDialect {
   /**
    * "After `cursor` in a listing's order" — the same predicate for **any**
    * `ORDER BY` of some columns and the id that breaks their ties, in either
-   * direction: what a keyset page seeks with (bun-jobs' jobs list).
+   * direction: what a keyset page seeks with (@bunnery/jobs' jobs list).
    *
-   * Two shapes, measured on bun-jobs' claim order: a row-value `>=` bound
+   * Two shapes, measured on @bunnery/jobs' claim order: a row-value `>=` bound
    * plus a tie-stripping disjunction on Postgres and SQLite, which plan it as
    * an index range, and the nested expansion on MySQL and MariaDB, which do
    * not bound a range scan with a row comparison — with every comparison

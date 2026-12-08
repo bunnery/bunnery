@@ -1,9 +1,9 @@
 /**
- * Finding a running dev server through its token file: bun-common's
+ * Finding a running dev server through its token file: @bunnery/common's
  * `devTypes()` writes `{ url, ws, token, pid }`, mode `0600`, to
  * `node_modules/.cache/bun-types/<port>.json` (relative to the server's working
- * directory) once it listens, and removes it on close and at exit. `bun-client
- * watch` reads it to find the server and its bearer token, and `bun-client
+ * directory) once it listens, and removes it on close and at exit. `@bunnery/client
+ * watch` reads it to find the server and its bearer token, and `@bunnery/client
  * generate --url` reads it to authorize a request to a dev endpoint.
  *
  * Reading is split from deciding: {@link readDevServers} and

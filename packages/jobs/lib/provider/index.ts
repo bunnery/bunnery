@@ -1,5 +1,5 @@
 /**
- * The compute provider plugin API: how a package teaches bun-jobs to start
+ * The compute provider plugin API: how a package teaches @bunnery/jobs to start
  * compute on a platform.
  *
  * `defineComputeProvider(definition)` makes a provider; calling it with a

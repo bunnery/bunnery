@@ -56,7 +56,7 @@ export function uiDistDir(ui: string): string {
  * Makes the error this module throws for a bad configuration (a missing
  * entry, a corrupt `dist/`, `dev: false` with no build). It imports no domain
  * package: each UI passes its own domain's `ConfigError` (`jobsUi()` passes
- * bun-jobs', `docsUi()` bun-common's), so the bundle code never makes an
+ * @bunnery/jobs', `docsUi()` @bunnery/common's), so the bundle code never makes an
  * entry need a peer.
  */
 export type AssetsFail = (
@@ -107,7 +107,9 @@ export async function writeMountExports(
   const css = assets.mount?.css[0];
   const js = assets.mount?.js;
   if (css === undefined || js === undefined) {
-    throw new Error("bun-ui: the bundle has no mount module or stylesheet");
+    throw new Error(
+      "@bunnery/ui: the bundle has no mount module or stylesheet",
+    );
   }
   await Bun.write(join(dir, MOUNT_STYLESHEET), assets.files.get(css)!.body);
   if (options.moduleFiles === true) {
@@ -299,7 +301,7 @@ export async function buildAssets(
   const { entry } = options;
   if (!existsSync(entry)) {
     throw (options.fail ?? plainFail)(
-      `bun-ui: the app entry ${entry} does not exist`,
+      `@bunnery/ui: the app entry ${entry} does not exist`,
       { entry },
     );
   }
@@ -384,7 +386,7 @@ async function bundle(
         : `${log.position.file}:${log.position.line}:${log.position.column}: ${log.message}`,
     );
     throw new Error(
-      `bun-ui: building ${entry} failed:\n${messages.join("\n")}`,
+      `@bunnery/ui: building ${entry} failed:\n${messages.join("\n")}`,
     );
   }
 
@@ -402,7 +404,7 @@ async function bundle(
     }
   }
   if (js === undefined) {
-    throw new Error(`bun-ui: building ${entry} produced no entry module`);
+    throw new Error(`@bunnery/ui: building ${entry} produced no entry module`);
   }
   return { files, js, css };
 }
@@ -572,7 +574,7 @@ export function loadDistAssets(
   const manifestPath = join(dir, MANIFEST_FILE);
   const corrupt = (why: string): Error =>
     fail(
-      `bun-ui: ${manifestPath} is not a usable build (${why}); rebuild it with \`bun scripts/build.ts\``,
+      `@bunnery/ui: ${manifestPath} is not a usable build (${why}); rebuild it with \`bun scripts/build.ts\``,
       { dir },
     );
   let manifest: unknown;
@@ -691,7 +693,7 @@ export function buildAssetsOnce(
   let build = memoryBuilds.get(key);
   if (build === undefined) {
     logger.info(
-      `bun-ui: no dist/${ui} build, bundling the app in memory (run \`bun scripts/build.ts\` to prebuild)`,
+      `@bunnery/ui: no dist/${ui} build, bundling the app in memory (run \`bun scripts/build.ts\` to prebuild)`,
       { entry: key },
     );
     build = buildAssets({
@@ -743,7 +745,7 @@ export function resolveAssetSource(
   }
   if (dev === false) {
     throw fail(
-      `bun-ui: no build found at ${join(distDir, MANIFEST_FILE)} and \`dev: false\` forbids building in memory; run \`bun scripts/build.ts\` in the package, or leave \`dev\` unset`,
+      `@bunnery/ui: no build found at ${join(distDir, MANIFEST_FILE)} and \`dev: false\` forbids building in memory; run \`bun scripts/build.ts\` in the package, or leave \`dev\` unset`,
       { distDir },
     );
   }

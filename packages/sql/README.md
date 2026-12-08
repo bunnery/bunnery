@@ -1,23 +1,23 @@
 # @bunnery/sql
 
-> From 4.0.0 this package is `@bunnery/sql`.
+> Formerly `@kingsleyweb/bun-sql` (3.x and earlier).
 
-The SQL layer bun-jobs, bun-cache and bun-security share: what differs
+The SQL layer @bunnery/jobs, @bunnery/cache and @bunnery/security share: what differs
 between Postgres, MySQL, MariaDB and SQLite, table and index definitions
 rendered to DDL, a schema sync that changes only what cannot stall a running
 service unless asked, connection helpers, opaque keyset page cursors, and a
 MongoDB index sync.
 
-It is not an ORM. A driver keeps its own tables and statements; bun-sql
+It is not an ORM. A driver keeps its own tables and statements; @bunnery/sql
 answers the questions every driver otherwise answers again, slightly
 differently each time: which placeholder, which JSON type, how to upsert,
 whether `CREATE INDEX` takes `IF NOT EXISTS`, which index a sync may drop.
 
-The code comes from bun-jobs' SQL driver and bun-cache's connection helpers,
-gathered here so that they and bun-security's SQL stores share one
+The code comes from @bunnery/jobs' SQL driver and @bunnery/cache's connection helpers,
+gathered here so that they and @bunnery/security's SQL stores share one
 implementation.
-bun-jobs and bun-cache run on it. bun-jobs' dialect is bun-sql's plus the job
-queue's claim members, and bun-cache uses its connection helpers and its
+@bunnery/jobs and @bunnery/cache run on it. @bunnery/jobs' dialect is @bunnery/sql's plus the job
+queue's claim members, and @bunnery/cache uses its connection helpers and its
 schema sync; each throws its own error class through the `configError` seam.
 
 ## Contents
@@ -279,9 +279,9 @@ in, typed structurally; `loadMongoClient(what)` loads the optional
 
 ## Errors
 
-An unusable argument throws bun-common's `ConfigError` (`details` carries the
+An unusable argument throws @bunnery/common's `ConfigError` (`details` carries the
 offending values). Every refusing function takes a `configError` option, so a
-package built on bun-sql throws its own class with the same messages:
+package built on @bunnery/sql throws its own class with the same messages:
 
 ```ts
 const dialect = dialectFor("mysql", {
@@ -298,7 +298,7 @@ bun test --randomize    # serially, in a random order
 
 SQLite always runs. The server suites read `BUN_SQL_TEST_POSTGRES_URL`,
 `BUN_SQL_TEST_MYSQL_URL`, `BUN_SQL_TEST_MARIADB_URL` and
-`BUN_SQL_TEST_MONGODB_URL`, falling back to bun-jobs' `BUN_JOBS_TEST_*_URL`
+`BUN_SQL_TEST_MONGODB_URL`, falling back to @bunnery/jobs' `BUN_JOBS_TEST_*_URL`
 (`bun scripts/setup-databases.ts --print-env` from the repository root). An
 unset URL skips its engine visibly; a set but unreachable one fails, named.
 Every table or collection a run makes is prefixed `bun_sql_test_<pid>_` and

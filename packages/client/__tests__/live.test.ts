@@ -1,18 +1,18 @@
 /**
  * `live()` (`./query`, typed-client plan `websocket.md` §9, PR-W4) end to
- * end, in one process: a `BunHttpAdapter` on port 0 serving bun-common's
- * `liveInvalidation()` (with a bun-cache cache as a source) and the routes,
+ * end, in one process: a `BunHttpAdapter` on port 0 serving @bunnery/common's
+ * `liveInvalidation()` (with a @bunnery/cache cache as a source) and the routes,
  * and the client's query layer over a socket.
  *
  * Covered, each beside its control: a mutation's `cache.invalidates`
  * refetching an observed query (an unobserved one, and one under another
  * tag, untouched); one refetch per invalidation however many of its tags a
  * query holds; refcounted tags (the topic left with the last observer, not
- * the first); a tag from a response's `Cache-Tag`; a bun-cache
+ * the first); a tag from a response's `Cache-Tag`; a @bunnery/cache
  * `invalidateTags()`; resume after a drop (what was missed refetched, and
  * nothing else); a restarted server's epoch invalidating every query; the
  * SSE fallback, asked for and automatic when upgrades are refused; `stop()`;
- * the descriptor agreeing with bun-common's `liveContract`.
+ * the descriptor agreeing with @bunnery/common's `liveContract`.
  */
 import type { Server, ServerWebSocket } from "bun";
 import type { BunRequest, BunResponse } from "@bunnery/common";
@@ -353,7 +353,7 @@ describe("live(): tags the server refuses (hello's `denied`)", () => {
   /**
    * A live fallback that answers every stream with one `hello`, listing
    * `denied` when given, then holds the stream open; and a client of it
-   * through `router.fetch()`. (bun-common's `liveInvalidation()` sends
+   * through `router.fetch()`. (@bunnery/common's `liveInvalidation()` sends
    * `denied` once per-tag authorization lands; the frame is scripted here.)
    */
   function scripted(

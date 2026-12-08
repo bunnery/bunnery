@@ -1,10 +1,10 @@
 ---
 title: Make cached values expire in Bun
 navTitle: Expiry
-description: Choose how long bun-cache keeps each value with a TTL, keep some values for ever, and stop many values expiring at the same moment.
+description: Choose how long @bunnery/cache keeps each value with a TTL, keep some values for ever, and stop many values expiring at the same moment.
 ---
 
-A cached value is a copy, and copies go out of date. Each value in bun-cache has a **TTL** (time to live): how long it stays fresh. After that, `get` treats it as gone, and `getOrSet` makes it again.
+A cached value is a copy, and copies go out of date. Each value in @bunnery/cache has a **TTL** (time to live): how long it stays fresh. After that, `get` treats it as gone, and `getOrSet` makes it again.
 
 Think of the "best before" date on a carton of milk. Before the date you drink it without a second thought. After it, you buy a new carton.
 
@@ -14,7 +14,7 @@ Every cached value needs a TTL unless something else removes it, such as a [tag]
 
 ## Set a TTL
 
-Every time in bun-cache is in **milliseconds**, thousandths of a second. `60_000` is a minute (the `_` only makes the number easier to read). `60` is 60 milliseconds, which is almost nothing.
+Every time in @bunnery/cache is in **milliseconds**, thousandths of a second. `60_000` is a minute (the `_` only makes the number easier to read). `60` is 60 milliseconds, which is almost nothing.
 
 Create `expiry.ts`:
 
@@ -71,7 +71,7 @@ logo: never expires
 
 ## After a value expires
 
-By default an expired value is gone: the next caller waits while it is made again. bun-cache can instead hand out the old value for a while longer:
+By default an expired value is gone: the next caller waits while it is made again. @bunnery/cache can instead hand out the old value for a while longer:
 
 - **`staleWhileRevalidate`** hands out the old value at once, and makes a new one in the background. [Stop a cache stampede in Bun](/cache/stampedes/) shows it.
 - **`staleIfError`** hands out the old value when making a new one fails. [Keep serving when a service is down](/cache/how-to/keep-serving-when-a-service-is-down/) shows it.
@@ -80,6 +80,6 @@ An expired value still takes up room for a while. The cache clears expired value
 
 ## Next
 
-When many callers ask for an expired value at once, they can all start the same slow work. [Stop a cache stampede in Bun](/cache/stampedes/) explains how bun-cache prevents that.
+When many callers ask for an expired value at once, they can all start the same slow work. [Stop a cache stampede in Bun](/cache/stampedes/) explains how @bunnery/cache prevents that.
 
 For every option, read [Stampede and stale-while-revalidate options](/cache/reference/freshness/).

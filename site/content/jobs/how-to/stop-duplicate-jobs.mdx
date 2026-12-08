@@ -1,14 +1,14 @@
 ---
 title: Stop duplicate jobs in a Bun job queue
 navTitle: Stop duplicate jobs
-description: Make sure a double click, a retried request or a burst of saves adds one bun-jobs job, not several, with a job id, debounce or throttle.
+description: Make sure a double click, a retried request or a burst of saves adds one @bunnery/jobs job, not several, with a job id, debounce or throttle.
 ---
 
-A visitor clicks "Pay" twice, or a webhook is sent again, and your app adds two jobs: two receipts, two charges. Give the job an id of your own, and bun-jobs adds it once.
+A visitor clicks "Pay" twice, or a webhook is sent again, and your app adds two jobs: two receipts, two charges. Give the job an id of your own, and @bunnery/jobs adds it once.
 
 ## One job per order: `jobId`
 
-In a folder with bun-jobs installed:
+In a folder with @bunnery/jobs installed:
 
 ```sh title="Terminal"
 bun add @bunnery/jobs

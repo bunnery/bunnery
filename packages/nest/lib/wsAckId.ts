@@ -1,6 +1,6 @@
 /**
  * The ack id of the event a gateway exception answers, so the `exception`
- * frame can carry it as `ackId` and a client waiting on that id (bun-client's
+ * frame can carry it as `ackId` and a client waiting on that id (@bunnery/client's
  * `request()`) fails at once instead of timing out.
  *
  * The adapter marks the ack callback it hands a handler (the packet's `id`)

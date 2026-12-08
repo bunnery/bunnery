@@ -411,7 +411,7 @@ for (const backend of backends) {
         ).catch((thrown: unknown) => thrown);
 
         expect(error, String(options?.internal)).toBeInstanceOf(ConfigError);
-        expect((error as Error).message).toMatch(/reserved by bun-jobs/);
+        expect((error as Error).message).toMatch(/reserved by @bunnery\/jobs/);
       }
 
       expect(await queue.driver.getQueueState!(queue.ref, name)).toBeNull();
@@ -696,7 +696,7 @@ describe("reserved queue-state names", () => {
     ).catch((thrown: unknown) => thrown);
 
     expect(error).toBeInstanceOf(ConfigError);
-    expect((error as Error).message).toMatch(/reserved by bun-jobs/);
+    expect((error as Error).message).toMatch(/reserved by @bunnery\/jobs/);
   });
 
   it("still debounces into one job", async () => {

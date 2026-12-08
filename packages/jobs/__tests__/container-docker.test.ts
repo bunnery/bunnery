@@ -27,7 +27,7 @@ import { testNamespace, waitFor } from "./helpers";
  * (`I1_TEST_IMAGE` overrides it); without either, every test here **skips,
  * and says why** on stderr. The repo itself is bind-mounted read-only at its
  * own path, so the image needs nothing installed: the processor and
- * bun-jobs are the worktree's own. On snap Docker, whose AppArmor profile
+ * @bunnery/jobs are the worktree's own. On snap Docker, whose AppArmor profile
  * refuses `no-new-privileges`, the target asks for the snap's profile, and
  * one test shows the probe refusing to run without it.
  *

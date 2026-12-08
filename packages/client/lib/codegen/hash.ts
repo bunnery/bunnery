@@ -1,7 +1,7 @@
 /**
- * The documents' hash: bun-common's `typesHash`
+ * The documents' hash: @bunnery/common's `typesHash`
  * (`bun-common/lib/docs/hash.ts`), copied rather than imported, because the
- * generator must run where bun-common is not installed (a third-party API,
+ * generator must run where @bunnery/common is not installed (a third-party API,
  * a separate client repo). `__tests__/codegen/hash.test.ts` asserts the two
  * agree, so a change to one that the other lacks fails.
  *
@@ -26,7 +26,7 @@ function canonicalJson(value: unknown): string {
 /**
  * SHA-256 over the canonical JSON of `{ asyncapi, openapi }` (an absent
  * document left out), as its first 16 lowercase hex characters: the same
- * value bun-common's `typesHash` gives for the same documents.
+ * value @bunnery/common's `typesHash` gives for the same documents.
  *
  * @param documents The OpenAPI document, and the AsyncAPI one when there is one.
  * @returns 16 lowercase hex characters.

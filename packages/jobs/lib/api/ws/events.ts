@@ -200,7 +200,7 @@ export const QUEUE_EVENT_PAYLOADS = {
     eventId: s.optional(
       s.string({
         description:
-          "This event's own id, a time-sortable UUID: one per event, given once before it is emitted, so every copy published (a shared unit's event goes out once on each of its queues) carries the same one. Dedupe a shared unit's copies by it; `id` names the attempt, and one attempt has several events. Set on every event a controller of this version emits; absent on one an older bun-jobs published.",
+          "This event's own id, a time-sortable UUID: one per event, given once before it is emitted, so every copy published (a shared unit's event goes out once on each of its queues) carries the same one. Dedupe a shared unit's copies by it; `id` names the attempt, and one attempt has several events. Set on every event a controller of this version emits; absent on one an older @bunnery/jobs published.",
       }),
     ),
     missing: s.optional(

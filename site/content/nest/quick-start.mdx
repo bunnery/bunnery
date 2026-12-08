@@ -1,16 +1,16 @@
 ---
 title: Run a NestJS app on Bun
 navTitle: Quick start
-description: Start a NestJS app on Bun's own web server with bun-nest. Make a small to-do API from an empty folder, run it, and call it, in about five minutes.
+description: Start a NestJS app on Bun's own web server with @bunnery/nest. Make a small to-do API from an empty folder, run it, and call it, in about five minutes.
 ---
 
-NestJS is a framework that organises a server into modules, controllers and services, and creates each part for you. It normally runs on Express, a server library made for Node.js. In this guide you run a NestJS app on Bun's own server instead, through bun-nest, and call it.
+NestJS is a framework that organises a server into modules, controllers and services, and creates each part for you. It normally runs on Express, a server library made for Node.js. In this guide you run a NestJS app on Bun's own server instead, through @bunnery/nest, and call it.
 
 It takes about five minutes. You need [Bun](https://bun.com/docs/installation) 1.4.2 or later, and nothing else: no database and no build step.
 
 ## 1. Make a project
 
-Run these commands in a terminal. They create a folder, set up a Bun project in it, and install NestJS with bun-nest.
+Run these commands in a terminal. They create a folder, set up a Bun project in it, and install NestJS with @bunnery/nest.
 
 ```sh title="Terminal"
 mkdir my-app
@@ -21,7 +21,7 @@ bun add @nestjs/common @nestjs/core
 bun add reflect-metadata rxjs
 ```
 
-`@nestjs/platform-express` is not in the list. bun-nest takes its place.
+`@nestjs/platform-express` is not in the list. @bunnery/nest takes its place.
 
 NestJS reads the types of your code while it runs, through **decorators**: the `@Controller()` and `@Get()` lines above classes and methods. That needs two settings Bun does not turn on by itself. Replace the `tsconfig.json` that `bun init` made with this one:
 
@@ -170,7 +170,7 @@ A **provider** is something NestJS creates once and hands to whatever asks for i
 
 ## 5. Start it on Bun
 
-`main.ts` starts the app. This is the one file where bun-nest appears:
+`main.ts` starts the app. This is the one file where @bunnery/nest appears:
 
 ```ts title="main.ts" from="examples/docs/nest/quick-start/main.ts"
 import "reflect-metadata";
@@ -246,7 +246,7 @@ Every answer is the one NestJS gives on Express: `201` for a `POST`, a `404` fro
 
 1. **Listen on every network address.** `app.listen(3000)` answers only on your own computer (`127.0.0.1`). In a container or on a server, write `app.listen(3000, "0.0.0.0")`, or visitors cannot reach it. Express listens everywhere by default, so this one catches people moving an app.
 2. **Read the port from the host.** Most hosts say which port to use in the `PORT` environment variable: `app.listen(Number(Bun.env.PORT ?? 3000), "0.0.0.0")`.
-3. **Cap the size of a request body.** Express refuses bodies over 100 KB by itself; bun-nest has no such default. [Configure the NestJS HTTP adapter for Bun](/nest/adapter/) shows the one option to set.
+3. **Cap the size of a request body.** Express refuses bodies over 100 KB by itself; @bunnery/nest has no such default. [Configure the NestJS HTTP adapter for Bun](/nest/adapter/) shows the one option to set.
 4. **Stop gently.** Call `app.enableShutdownHooks()` before `listen()`, so that when your host stops the app, requests in progress finish first.
 
 ## If it does not work
@@ -259,7 +259,7 @@ Every answer is the one NestJS gives on Express: `201` for a `POST`, a `404` fro
 
 **`Failed to start server. Is port 3000 in use?`** Another program has port 3000. Change `3000` to `3001` in both files.
 
-[bun-nest error messages and how to fix them](/nest/mistakes/) has more.
+[@bunnery/nest error messages and how to fix them](/nest/mistakes/) has more.
 
 ## Next
 

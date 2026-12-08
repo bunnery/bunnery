@@ -1,5 +1,5 @@
 /**
- * Shared helpers for the bun-cache tests: a cache on the memory driver with a
+ * Shared helpers for the @bunnery/cache tests: a cache on the memory driver with a
  * fake clock, and a hand-rolled Standard Schema for the V10 tests (a real
  * vendor — zod — is covered in `validate.test.ts`).
  */

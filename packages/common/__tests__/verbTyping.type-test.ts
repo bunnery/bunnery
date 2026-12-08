@@ -159,7 +159,7 @@ router.query("/search/:index", (_req) => {
   type _ = Expect<Equal<typeof _req.params, { index: string }>>;
 });
 
-// bun-common's adapter inherits it, overloads included.
+// @bunnery/common's adapter inherits it, overloads included.
 adapter.query("/search", validate({ body: BodySchema }), (_req) => {
   type _b = Expect<Equal<typeof _req.body, { title: string }>>;
 });

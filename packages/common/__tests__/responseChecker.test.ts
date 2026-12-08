@@ -1,5 +1,5 @@
 /**
- * `createResponseChecker` (bun-validate V7b's bun-common export): the commit
+ * `createResponseChecker` (bun-validate V7b's @bunnery/common export): the commit
  * gate's engine driven with a plain view, outside the router. The gate's own
  * suites (`bunValidate.responses.test.ts`, `bunValidate.variants.test.ts`)
  * cover the engine; these cover the seam: the view's fields, the modes, a

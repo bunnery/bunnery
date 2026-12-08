@@ -41,7 +41,7 @@ const Email = z.object({
 /** A zod result schema. */
 const Sent = z.object({ id: z.string() });
 
-/** The same shape in bun-jobs' own `s`. */
+/** The same shape in @bunnery/jobs' own `s`. */
 const SEmail = s.object({ to: s.string(), retries: s.integer() });
 
 /** Schemas for a whole registry. */
@@ -126,7 +126,7 @@ export async function jobSchemaTypeChecks(): Promise<void> {
     { schema: { data: Email } },
   );
 
-  // bun-jobs' own `s` works the same way.
+  // @bunnery/jobs' own `s` works the same way.
   jobs.define(
     "withS",
     async (_job) => {

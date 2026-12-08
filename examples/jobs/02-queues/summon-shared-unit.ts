@@ -1812,7 +1812,7 @@ checkEqual(
         "thumbs",
       ],
       [
-        `queue "previews" has a summoned worker naming no summon group while group "media"'s shared unit serves the queue: a per-queue controller's unit, a unit from a build older than the group, or one an older bun-jobs summoned while this group served a single queue. Keep one summoning controller per queue`,
+        `queue "previews" has a summoned worker naming no summon group while group "media"'s shared unit serves the queue: a per-queue controller's unit, a unit from a build older than the group, or one an older @bunnery/jobs summoned while this group served a single queue. Keep one summoning controller per queue`,
         "previews",
       ],
     ],

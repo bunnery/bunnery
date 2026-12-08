@@ -1,5 +1,5 @@
 /**
- * Testing with bun-security (`@bunnery/security/testing`):
+ * Testing with @bunnery/security (`@bunnery/security/testing`):
  *
  * - the security store kit: the conformance suite every
  *   driver passes, and a store that fails on demand for the engine's

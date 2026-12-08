@@ -3,7 +3,7 @@
  *
  * - **Real peers**: node-datachannel's `RTCPeerConnection` polyfill (a
  *   devDependency of this package only) on both sides, signalling through
- *   bun-common's `signallingRelay` on port 0 and this package's `channel()`:
+ *   @bunnery/common's `signallingRelay` on port 0 and this package's `channel()`:
  *   the pair connects and a data channel carries a message each way; a
  *   candidate the remote stack refuses is reported and not fatal.
  * - **A scripted connection** (`FakePeer`), for what a real stack makes a

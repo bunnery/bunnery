@@ -4,10 +4,10 @@
  *
  * `package.json`'s `sideEffects` is true for the whole package. The audit
  * (2026-11-08, every top-level statement of `lib/`) found one module with a
- * real effect at load: `lib/contract/logger.ts`, which installs bun-common's
+ * real effect at load: `lib/contract/logger.ts`, which installs @bunnery/common's
  * logger resolution into `@bunnery/contract` (`setLoggerResolver`).
  * Three modules import it for that effect alone (`import "./logger"`) and
- * otherwise only re-export bun-contract: `lib/contract/index.ts` (the
+ * otherwise only re-export @bunnery/contract: `lib/contract/index.ts` (the
  * `./contract` entry), `guard.ts` and `describe.ts`. All four are listed. A
  * bundler skips a side-effect-free module that only re-exports, and its
  * bare imports with it, so listing `logger.ts` alone keeps nothing (measured:
@@ -21,11 +21,11 @@
  *   stay under their bound and free of text from an unrelated module.
  *   Measured 2026-11-08 (Bun 1.4.4-canary.1+11c367163): 6,185 and 1,470
  *   bytes with the field, 10,708 and 26,215 without it. `./contract` only
- *   re-exports bun-contract, so its weight is bun-contract's field at work
+ *   re-exports @bunnery/contract, so its weight is @bunnery/contract's field at work
  *   (its modules here are all listed): its negative control removes the
  *   field from both packages.
  * - **the listed effect survives**: an app importing from each of the three
- *   modules gets bun-common's resolution (a `Logger`, with `child`, for no
+ *   modules gets @bunnery/common's resolution (a `Logger`, with `child`, for no
  *   logger), run from the built bundle.
  *
  * Negative controls: the size checks fail on a copy of the package without
@@ -69,7 +69,7 @@ interface SizeCase {
   bound: number;
   /** Text from a module the export does not need. */
   unrelated: string;
-  /** Whether the negative control also removes bun-contract's `sideEffects`. */
+  /** Whether the negative control also removes @bunnery/contract's `sideEffects`. */
   viaContract?: boolean;
 }
 
@@ -126,7 +126,7 @@ function appDir(dir: string): string {
   return dir;
 }
 
-/** bun-contract's directory, as this package resolves it. */
+/** @bunnery/contract's directory, as this package resolves it. */
 const CONTRACT_ROOT = dirname(
   Bun.resolveSync("@bunnery/contract/package.json", ROOT),
 );
@@ -156,7 +156,7 @@ function copyInto(dir: string, root: string, sideEffects: unknown): void {
 /**
  * A fresh app directory holding a copy of the package as published, with
  * `sideEffects` replaced (`undefined` removes it); with `withoutContract`,
- * also a copy of bun-contract without its `sideEffects`, which the package's
+ * also a copy of @bunnery/contract without its `sideEffects`, which the package's
  * copy then resolves. An app written there imports the copies.
  */
 function copyPackage(sideEffects: unknown, withoutContract = false): string {
@@ -206,9 +206,9 @@ function problems(c: SizeCase, code: string): string[] {
 
 /**
  * Whether a bundle importing `name` from `from` resolves a contract logger
- * with bun-common's resolution: for no logger, bun-common's console
- * `Logger` (which has `child`), where bun-contract's own has only `warn`
- * and `error`. The app takes the resolver from bun-contract itself, so it
+ * with @bunnery/common's resolution: for no logger, @bunnery/common's console
+ * `Logger` (which has `child`), where @bunnery/contract's own has only `warn`
+ * and `error`. The app takes the resolver from @bunnery/contract itself, so it
  * relies on the effect alone.
  */
 async function installsResolution(

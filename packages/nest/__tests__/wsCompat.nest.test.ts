@@ -1,6 +1,6 @@
 /**
  * The WebSocket differential (NestJS 12 parity plan, §9.2 item 3): the same
- * gateways booted on `@nestjs/platform-ws`'s `WsAdapter` and on bun-nest's
+ * gateways booted on `@nestjs/platform-ws`'s `WsAdapter` and on @bunnery/nest's
  * `BunWebSocketAdapter`, on whichever Nest major is installed, sent the same
  * messages, and compared on **semantics, not frames**: which handler ran, the
  * reply and the ack, whether an exception reaches the client and with what

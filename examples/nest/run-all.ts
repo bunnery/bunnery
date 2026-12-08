@@ -120,7 +120,7 @@ const rank = (file: string): number =>
  * `bun run-all.ts 01` is the usual case. Naming a width overrides it.
  *
  * It is deliberately only a *count*: "this package has no slow examples" is not
- * a reason to go serial. Measured on bun-nest, 16 sub-second examples, all three
+ * a reason to go serial. Measured on @bunnery/nest, 16 sub-second examples, all three
  * back to back under one machine load: the old one-at-a-time runner 6.5 s, this
  * runner serial 6.8 s, this runner at four wide 2.8 s.
  */

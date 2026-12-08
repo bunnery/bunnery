@@ -1,6 +1,6 @@
 /**
  * AsyncAPI 3.0 to the client's channels: {@link readChannels} reads every
- * WebSocket channel of a document — bun-common's `generateAsyncApi`, or any
+ * WebSocket channel of a document — @bunnery/common's `generateAsyncApi`, or any
  * AsyncAPI 3.0 server's — into one {@link ParsedChannel} each, which
  * `./openapi` writes as the route module's `Channels` map and `channels`
  * descriptors, and `./zod` as the zod module's `channelSchemas`.
@@ -10,12 +10,12 @@
  * - **The sides keep the server's names**: a `receive`
  *   operation's messages are what the server `receives` (the client sends
  *   them), a `send` operation's what it `sends`.
- * - **A message** is read off bun-common's envelope (`{ type: { const },
+ * - **A message** is read off @bunnery/common's envelope (`{ type: { const },
  *   <idField>?, data }`): its `type` from the `const`, its data from `data`
  *   (none when the payload declares no `data`). A payload that is not that
  *   envelope (another server's) is typed whole as the data, under the
  *   message's `name`, with a warning: a custom codec maps it.
- * - **A bun-nest packet** (`gatewayAsyncApi()`'s documents: a numeric
+ * - **A @bunnery/nest packet** (`gatewayAsyncApi()`'s documents: a numeric
  *   `type.const`, `MessageEventTypes`) is read as the `"bun-nest"` codec
  *   carries it: an `EVENT`'s type is `data[0]`'s `const` and its data
  *   `data[1]` (none when absent), an `ACK` reply is a sent type of the
@@ -27,10 +27,10 @@
  * - **Replies** come from each `receive` operation's `reply`.
  * - **The implicit error frame** (an outbound `error` with `code` and
  *   `status` at its payload's top level — the flat frame `defineChannel`
- *   sends, as bun-common documents it — or under `data`, as older documents
+ *   sends, as @bunnery/common documents it — or under `data`, as older documents
  *   described it) is left out: the client reads error frames itself
  *   (`on("$error")`, `ChannelError`).
- * - **Params** are the address's, typed by bun-common's
+ * - **Params** are the address's, typed by @bunnery/common's
  *   `x-bun-common-schema` (else `string`); **the query** is the WebSocket
  *   binding's `query` schema; **the subprotocol** is
  *   `x-bun-common-subprotocol`.
@@ -67,7 +67,7 @@ export interface ParsedChannel {
   readonly subprotocol: string | undefined;
   /** The channel's title or description, for the map's JSDoc. */
   readonly doc: string | undefined;
-  /** `"bun-nest"` when the messages are bun-nest's packets. */
+  /** `"bun-nest"` when the messages are @bunnery/nest's packets. */
   readonly codec?: "bun-nest";
 }
 
@@ -134,10 +134,10 @@ function hasCodeAndStatus(schema: unknown): boolean {
 }
 
 /**
- * Whether an outbound `error` message is bun-common's implicit error frame:
+ * Whether an outbound `error` message is @bunnery/common's implicit error frame:
  * `code` and `status` at the payload's top level (the flat frame
- * `{ type: "error", id?, code, status, … }` the runtime sends, as bun-common
- * documents it), or under `data` (the envelope older bun-common documents
+ * `{ type: "error", id?, code, status, … }` the runtime sends, as @bunnery/common
+ * documents it), or under `data` (the envelope older @bunnery/common documents
  * described it in).
  *
  * @param type    The message's type.
@@ -155,7 +155,7 @@ function isImplicitError(
 }
 
 /**
- * A bun-nest packet's message read as `[type, data]` (see the module
+ * A @bunnery/nest packet's message read as `[type, data]` (see the module
  * header): `null` for a lifecycle frame (left out), `undefined` when the
  * payload is not a packet (a numeric `type.const`).
  *
@@ -233,7 +233,7 @@ export function readChannels(
       );
       continue;
     }
-    /** Set once a message is a bun-nest packet. */
+    /** Set once a message is a @bunnery/nest packet. */
     let codec: "bun-nest" | undefined;
 
     let idField: string | undefined;
@@ -277,7 +277,7 @@ export function readChannels(
                 .at(-1)!;
         warn(
           `${at} message "${name}"`,
-          "not a bun-common envelope ({ type, data }): its whole payload is typed as the data; a custom codec maps it",
+          "not a @bunnery/common envelope ({ type, data }): its whole payload is typed as the data; a custom codec maps it",
         );
         return [name, payload ?? {}];
       }
@@ -350,7 +350,7 @@ export function readChannels(
       },
     );
     const ws = isRecord(bindings.ws) ? bindings.ws : {};
-    // The description, without bun-common's (or bun-nest's) own line on the
+    // The description, without @bunnery/common's (or @bunnery/nest's) own line on the
     // envelope (the client's types say it).
     const prose =
       typeof channel.description === "string"

@@ -1,6 +1,6 @@
 /**
  * `stepUpHandler(auth)`: the routes a step-up page calls, with better-auth's
- * two-factor plugin on, so a guarded change on bun-security's control plane
+ * two-factor plugin on, so a guarded change on @bunnery/security's control plane
  * goes ahead after the operator confirms their password and a TOTP code,
  * without the tab they work in being signed out on the way. Run through the
  * adapter's `fetch()`, with no socket; one cookie jar plays the browser,
@@ -11,7 +11,7 @@
  * ```
  *
  * - `sessionStepUp(auth, { maxAge, factors, challenge: "/security/step-up" })`:
- *   `challenge` is a plain URL, the page bun-ui's security UI serves over
+ *   `challenge` is a plain URL, the page @bunnery/ui's security UI serves over
  *   these routes. An aged session's change is answered
  *   `401 step_up_required` with it.
  * - `POST /api/auth-step-up/password` `{ password }`: the session's own
@@ -101,7 +101,7 @@ async function browse(
   headers: Record<string, string> = {},
 ) {
   // Addressed at the origin better-auth is configured for, as a browser on
-  // it would be: bun-security's CSRF check matches Origin against the host.
+  // it would be: @bunnery/security's CSRF check matches Origin against the host.
   const response = await app.fetch(`${ORIGIN}${path}`, {
     method,
     headers: {

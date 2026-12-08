@@ -5,7 +5,7 @@
  * adapter's early refusal (finalhandler's 400/415 before any route).
  *
  * Pinned here:
- * - an opted-in router authorizing first (bun-jobs' order) answers its own
+ * - an opted-in router authorizing first (@bunnery/jobs' order) answers its own
  *   400 for an allowed caller and 403 for a denied one, served and through
  *   `adapter.fetch()`; the same router without the option gets the early
  *   HTML 400 with `authorize` never called (the negative control);
@@ -43,7 +43,7 @@ interface Calls {
 }
 
 /**
- * A router in bun-jobs' management-API order: authorize first (403 without
+ * A router in @bunnery/jobs' management-API order: authorize first (403 without
  * `x-allow`), then refuse an undecodable body with its own JSON 400
  * `INVALID_JSON`, then answer; its own JSON 404 for any other path.
  */

@@ -289,9 +289,9 @@ untyped.on("fenced", ({ reason }) => {
   void (reason === "remote");
 });
 
-/* --- compression: bun-common's spellings, user compressors, per call -- */
+/* --- compression: @bunnery/common's spellings, user compressors, per call -- */
 
-// The algorithm names are bun-common's `CompressionEncoding`, so the two
+// The algorithm names are @bunnery/common's `CompressionEncoding`, so the two
 // cannot drift (the encryption plan's §8.5).
 type _algorithm = Expect<
   Equal<
@@ -453,7 +453,7 @@ type _DriverPfAdd = Expect<
   >
 >;
 
-// cacheBusOf (bun-node#804): the cache's bus, or undefined; a namespace view
+// cacheBusOf (bunnery#804): the cache's bus, or undefined; a namespace view
 // and any schema take it.
 type _CacheBusOf = Expect<
   Equal<

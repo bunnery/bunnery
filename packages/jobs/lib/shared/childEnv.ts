@@ -15,7 +15,7 @@ import { ConfigError } from "./errors";
  * starts a child process applies the same policy with the same names.
  *
  * **What it bounds, and what it does not.** It decides the environment of the
- * child bun-jobs itself starts. It does not touch the parent's own
+ * child @bunnery/jobs itself starts. It does not touch the parent's own
  * `process.env`, so a job that can read the parent's memory or files (an
  * `in-process` or `worker-thread` target) is not stopped by it, and a child
  * that starts processes of its own passes them whatever it has. A child

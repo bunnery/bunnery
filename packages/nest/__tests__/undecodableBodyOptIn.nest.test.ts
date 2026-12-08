@@ -1,12 +1,12 @@
 import type { BunRequest } from "@bunnery/common";
 /**
- * `acceptUndecodableBody` on bun-nest's adapter: a body the adapter could not
+ * `acceptUndecodableBody` on @bunnery/nest's adapter: a body the adapter could not
  * decode reaches a router or route that opted in, `req.bodyDecodingError`
  * set, instead of the adapter's early refusal — so a guard can authorize the
  * caller before anything is said about the body.
  *
- * - a bun-common router mounted on the Nest adapter with the option (how
- *   bun-jobs' management API is mounted) authorizes first: an allowed caller
+ * - a @bunnery/common router mounted on the Nest adapter with the option (how
+ *   @bunnery/jobs' management API is mounted) authorizes first: an allowed caller
  *   gets its own 400 INVALID_JSON, a denied one 403; a Nest controller route
  *   on the same adapter, which did not opt in, is still refused early with
  *   with Nest's own 400, its guard never called (the negative control);
@@ -89,7 +89,7 @@ async function json(res: Response): Promise<[number, unknown]> {
   return [res.status, await res.json()];
 }
 
-/** bun-jobs' order on a bun-common router: authorize, then the body. */
+/** @bunnery/jobs' order on a @bunnery/common router: authorize, then the body. */
 function apiRouter(calls: { authorize: number }): BunRouter {
   const router = new BunRouter({ acceptUndecodableBody: true });
   router.use((req, res, next) => {

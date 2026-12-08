@@ -106,7 +106,7 @@ export class LoginDefences {
       if (now - this.#lastWarn >= 10_000) {
         this.#lastWarn = now;
         this.deps.logger.warn(
-          "bun-security: the shared store failed for the login defences; counting in this process",
+          "@bunnery/security: the shared store failed for the login defences; counting in this process",
           { error },
         );
       }

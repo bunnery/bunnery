@@ -1,6 +1,6 @@
 /**
  * Bodies beyond JSON (typed-client plan, `other-transports.md` §3–§4,
- * PR-C9), against real bun-common routes through `router.fetch()` (and one
+ * PR-C9), against real @bunnery/common routes through `router.fetch()` (and one
  * served socket, for a streamed request body over the network):
  *
  * - multipart bodies built from typed fields and files (a `Blob` named

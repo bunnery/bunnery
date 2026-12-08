@@ -5,7 +5,7 @@
 | **Bun** | 1.4.4-canary.1+11c367163, Linux x64 |
 | **Status** | Filed: [oven-sh/bun#47834](https://github.com/oven-sh/bun/issues/47834) (2026-11-03) |
 | **Reproduction** | [`node-net-write-after-peer-close-no-error.ts`](./node-net-write-after-peer-close-no-error.ts) (exits 1 while present) |
-| **Worked around in** | Documented only: bun-jobs' README, "High availability", MongoDB (`timeoutMS` in the URL) |
+| **Worked around in** | Documented only: @bunnery/jobs' README, "High availability", MongoDB (`timeoutMS` in the URL) |
 
 ## What happens
 
@@ -27,7 +27,7 @@ command written in that window waits for a `drain` that never comes. Measured
 on a single-node replica set (`mongo:7` in Docker), with the container killed
 and restarted under a client reading in a loop: under Node 24.2.0 the client
 recovered (its slowest read 1.0 s); under Bun one read stayed pending for 20 s
-and more in two of three runs. In bun-jobs, that was one `queue.add` that
+and more in two of three runs. In @bunnery/jobs, that was one `queue.add` that
 never settled, and a worker that stopped claiming, in three of three runs.
 `socketTimeoutMS` did not help. `timeoutMS` (client-side operation timeout)
 ended the read with `MongoOperationTimeoutError: Timed out at socket write`
@@ -48,6 +48,6 @@ node: write() returned false; then: error (EPIPE); events: end, write callback E
 
 ## What to remove once it is fixed
 
-The README's advice to set `timeoutMS` on a MongoDB URL for this reason (bun-jobs'
+The README's advice to set `timeoutMS` on a MongoDB URL for this reason (@bunnery/jobs'
 README, "High availability", MongoDB); `timeoutMS` stays worth setting for
 its own sake.

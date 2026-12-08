@@ -1,11 +1,11 @@
 /**
- * The security app's API client: bun-client's typed calls over the
+ * The security app's API client: @bunnery/client's typed calls over the
  * generated route map (`routes.gen.ts`, `bun run gen:client`), through one
  * `fetch` that adds what every call needs — the CSRF header on a mutation,
  * the break-glass token while a session lasts (and forgets it when the API
  * refuses it) —
  * and turns every failure into this app's {@link ApiError} (except the live
- * stream's, which bun-client's `sse` reads to decide whether to reconnect).
+ * stream's, which @bunnery/client's `sse` reads to decide whether to reconnect).
  *
  * For the idle timeout (idle-timeout plan §9) it also tells the app when the
  * API refused the session itself (`401 session_expired` or
@@ -168,7 +168,7 @@ export function createSecurityClient(
   };
   /**
    * Every failed answer becomes an `ApiError`, thrown: except the live
-   * stream's (`GET /live`), which bun-client's `sse` reads itself, so a 429
+   * stream's (`GET /live`), which @bunnery/client's `sse` reads itself, so a 429
    * (honouring `Retry-After`), a 5xx or a lost connection reconnects and
    * only its `fatalStatuses` end it.
    */

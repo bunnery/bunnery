@@ -1,6 +1,6 @@
 /**
- * Throttling a Nest application on bun-nest, asserted: `BunThrottlerModule`
- * and `BunThrottlerGuard` (`@nestjs/throttler` 6's API over bun-common's
+ * Throttling a Nest application on @bunnery/nest, asserted: `BunThrottlerModule`
+ * and `BunThrottlerGuard` (`@nestjs/throttler` 6's API over @bunnery/common's
  * `throttle()`), and the adapter's `throttle` option in front of Nest.
  *
  * ```bash
@@ -36,7 +36,7 @@
  *   throttling off. `seconds()`/`minutes()` answer duration objects here.
  * - `@SkipThrottle()` with no argument skips the throttler named `default`
  *   only, as in `@nestjs/throttler`.
- * - A refused request still counts (bun-common's count-then-check), so a
+ * - A refused request still counts (@bunnery/common's count-then-check), so a
  *   client that keeps hammering stays refused until it slows down.
  * - Method decorators are written with `@`, which needs the working
  *   directory's `tsconfig.json` (Bun reads the decorator options from it,

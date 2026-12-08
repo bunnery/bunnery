@@ -81,7 +81,7 @@ adapter.get("/", (req) => {
   req.proxyChain.push({ address: "x", source: "header", trusted: true });
 });
 
-// The security-oriented address (bun-node#787): a string beside `ip`,
+// The security-oriented address (bunnery#787): a string beside `ip`,
 // read-only, and the resolution's fields; `maxForwardedHops` is a number on
 // the request, the router and the trust settings.
 adapter.get("/client", (req) => {

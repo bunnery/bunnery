@@ -4,7 +4,7 @@
  * and dry-run would-blocks in the last 24 hours and how the draft changes
  * it; the rules it inherits, with the scope each came from and whether it
  * is locked; and the managed probe set as it applies here, which ships
- * with bun-security's release. Changes go through the scope's draft
+ * with @bunnery/security's release. Changes go through the scope's draft
  * (U3's pieces): **New rule** and **Edit** open the editor, **Remove**
  * saves the draft without the rule, **Publish** and **Discard** act on the
  * draft. **Test a request** runs one through the effective policy. Laid

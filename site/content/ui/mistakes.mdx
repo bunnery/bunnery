@@ -1,14 +1,14 @@
 ---
-title: bun-ui errors and how to fix them
+title: "@bunnery/ui errors and how to fix them"
 navTitle: Common mistakes
-description: The messages bun-ui's dashboards and their options show when a package, a path, a colour or a sign-in setting is wrong, what each one means, and the fix.
+description: The messages @bunnery/ui's dashboards and their options show when a package, a path, a colour or a sign-in setting is wrong, what each one means, and the fix.
 ---
 
 Each heading below is a message you may see, word for word. Paths such as `/admin/jobs` are your own. Search this page for yours with your browser's Find (Ctrl+F, or Cmd+F on a Mac).
 
 ## `Cannot find module '@bunnery/jobs' from '…/ui/lib/jobs/jobsUi.ts'`
 
-The jobs dashboard needs bun-jobs, which bun-ui does not install for you, so an app that uses only the docs viewer never downloads it. Run `bun add @bunnery/jobs`. The security dashboard says the same about `@bunnery/security`, and needs that instead.
+The jobs dashboard needs @bunnery/jobs, which @bunnery/ui does not install for you, so an app that uses only the docs viewer never downloads it. Run `bun add @bunnery/jobs`. The security dashboard says the same about `@bunnery/security`, and needs that instead.
 
 ## `ConfigError: basePath /admin/jobs may not equal or sit under the API's basePath /admin/jobs: the API answers every request under its basePath with a JSON 404`
 
@@ -24,7 +24,7 @@ A dashboard answers every address under its path, so at `/` it would answer for 
 
 ## `ConfigError: theme.light.accent must be a colour as "#rgb" or "#rrggbb"`
 
-Colours are written as hex codes only, such as `#0f766e`. A name such as `teal`, or `rgb(…)`, is refused. See [Match bun-ui's dashboards to your brand](/ui/themes-and-layout/).
+Colours are written as hex codes only, such as `#0f766e`. A name such as `teal`, or `rgb(…)`, is refused. See [Match @bunnery/ui's dashboards to your brand](/ui/themes-and-layout/).
 
 ## `ConfigError: layout.maxWidth must be a whole number of CSS pixels, at least 320`
 
@@ -40,7 +40,7 @@ The sign-in page sits inside the dashboard's own path, where the dashboard would
 
 ## The reference lists `/docs/mount.js`, `/docs/assets/{file}` and other routes you never wrote
 
-bun-ui 3.4.0 and earlier listed a dashboard's own routes in `generateOpenApi(app)`'s document, as if they were your API; 3.5.0 leaves them out ([#1053](https://github.com/kingsloob1/bun-node/issues/1053)). On 3.4.0, pass `generateOpenApi` a `filter` that drops the paths under the dashboard's `basePath`: `filter: (route) => !route.path.startsWith("/docs")`.
+@bunnery/ui 3.4.0 and earlier listed a dashboard's own routes in `generateOpenApi(app)`'s document, as if they were your API; 3.5.0 leaves them out ([#1053](https://github.com/bunnery/bunnery/issues/1053)). On 3.4.0, pass `generateOpenApi` a `filter` that drops the paths under the dashboard's `basePath`: `filter: (route) => !route.path.startsWith("/docs")`.
 
 ## A signed-out visitor sees an error instead of the sign-in page
 
@@ -56,4 +56,4 @@ The dashboard learns that port only when it runs, so its security policy does no
 
 ## Next
 
-[bun-ui](/ui/) lists every guide.
+[@bunnery/ui](/ui/) lists every guide.

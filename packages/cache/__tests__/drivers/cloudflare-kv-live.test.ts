@@ -8,7 +8,7 @@
  *   `BUN_CACHE_TEST_CLOUDFLARE_API_TOKEN` (an API token with *Workers KV
  *   Storage: Edit*) and `BUN_CACHE_TEST_CLOUDFLARE_KV_NAMESPACE_ID` (a
  *   namespace made for tests).
- * - **A deployed bun-cache Worker**: `BUN_CACHE_TEST_CLOUDFLARE_PROXY_URL`
+ * - **A deployed @bunnery/cache Worker**: `BUN_CACHE_TEST_CLOUDFLARE_PROXY_URL`
  *   and `BUN_CACHE_TEST_CLOUDFLARE_PROXY_TOKEN` (its `BUN_CACHE_PROXY_TOKEN`
  *   secret), with the KV namespace bound as `CACHE_KV` (the README's
  *   `wrangler.toml`).

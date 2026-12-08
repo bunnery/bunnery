@@ -1,10 +1,10 @@
 /**
- * Field sealing: bun-cache's envelope (the encryption plan's §4.3) for one
+ * Field sealing: @bunnery/cache's envelope (the encryption plan's §4.3) for one
  * value at a time, outside a cache. A value is sealed with AES-256-GCM under
  * a key derived per seal from a ring key, the same ring format as
  * `createCache`'s `encrypt.keys`, and bound to a `purpose` and to the parts a
  * caller names (a table, a row id, a field name), so a sealed value copied
- * anywhere else does not open. bun-security seals its store's secrets with it
+ * anywhere else does not open. @bunnery/security seals its store's secrets with it
  * (its storage.md §8).
  *
  * The bytes are the cache's envelope (magic `"BE"`, version 1, cipher 1, the

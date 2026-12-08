@@ -94,7 +94,7 @@ export interface Group {
   configure?: (app: INestApplication) => void;
   /** `NestFactory.create` options, on both sides (Nest 12 route options). */
   options?: Record<string, unknown>;
-  /** Extra `BunHttpAdapter` options, the Bun side only (bun-common's own ranking). */
+  /** Extra `BunHttpAdapter` options, the Bun side only (@bunnery/common's own ranking). */
   bunOptions?: BunHttpAdapterOptions;
   /** Skip the group unless this is true; a capability, never a version string. */
   when?: boolean;

@@ -1,7 +1,7 @@
 /**
  * The kit's option checks (`lib/kit/options.ts`): every refusal is the
- * caller's error, so `jobsUi()` keeps throwing bun-jobs' `ConfigError` and
- * `docsUi()` bun-common's, and a third UI its own. The messages are the ones
+ * caller's error, so `jobsUi()` keeps throwing @bunnery/jobs' `ConfigError` and
+ * `docsUi()` @bunnery/common's, and a third UI its own. The messages are the ones
  * the UIs threw before the kit (their own tests pin them through
  * `jobsUi()`/`docsUi()`).
  */

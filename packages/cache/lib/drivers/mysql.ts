@@ -1,6 +1,6 @@
 /**
  * The MySQL and MariaDB drivers (plan §7.5), over Bun's built-in `SQL`: the
- * Postgres driver's shape, with the differences bun-jobs' dialects already
+ * Postgres driver's shape, with the differences @bunnery/jobs' dialects already
  * handle.
  *
  * - **Keys are binary**: `VARCHAR(255)` in `utf8mb4_0900_bin` (MySQL) or
@@ -91,7 +91,7 @@ const CAP_LOCK_NS = "__bun_cache_cap__";
 /** The most bus rows one poll reads. */
 const BUS_BATCH = 500;
 
-/** The binary, `NO PAD` collation of each engine (bun-jobs' `idType`). */
+/** The binary, `NO PAD` collation of each engine (@bunnery/jobs' `idType`). */
 const COLLATION = {
   mysql: "utf8mb4_0900_bin",
   mariadb: "utf8mb4_nopad_bin",
@@ -206,7 +206,7 @@ export class MysqlCacheDriver extends SqlCacheDriverBase {
    * transaction, not trusted from the server's default: the fence relies on
    * its gap locks. (Bun's `begin(options)` sends `START TRANSACTION
    * <options>`, which both engines reject with an isolation level, so the
-   * statements are issued in order, as bun-jobs does.)
+   * statements are issued in order, as @bunnery/jobs does.)
    */
   async #transaction<T>(work: (tx: ReservedSQL) => Promise<T>): Promise<T> {
     return await withLockRetry(async () => {

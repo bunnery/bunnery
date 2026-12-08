@@ -1,5 +1,5 @@
 /**
- * The playground's Nest app for bun-jobs (nest-jobs-decorators PR-n10), as an entry of its
+ * The playground's Nest app for @bunnery/jobs (nest-jobs-decorators PR-n10), as an entry of its
  * own, on its own port: the playground itself is not a Nest app. Processors, schedules and
  * the pipeline, with the management API and the jobs UI on `BunJobsModule`'s context, behind
  * one guard.
@@ -358,7 +358,7 @@ if (import.meta.main) {
 
   const url = `http://localhost:${adapter.listeningPort}`;
   console.log(`
-bun-node playground: bun-jobs under Nest
+bunnery playground: bun-jobs under Nest
 
   Start    ${url}
   UI       ${url}/jobs       (sign in first: ${url}/sign-in?role=admin)

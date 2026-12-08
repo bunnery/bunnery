@@ -115,7 +115,7 @@ export class ContainerExecutor {
     this.engine = new ContainerEngine(target);
   }
 
-  /** The variables bun-jobs sets in every container, for one run. */
+  /** The variables @bunnery/jobs sets in every container, for one run. */
   markers(runId: string): Record<string, string> {
     return containerMarkers(this.owner, runId, this.processor);
   }
@@ -296,7 +296,7 @@ export class ContainerExecutor {
             reported ??= fail(
               new ProtocolError(
                 "container channel",
-                `the image's bun-jobs speaks protocol ${String(message.protocol)}, this worker ${PROTOCOL_VERSION}`,
+                `the image's @bunnery/jobs speaks protocol ${String(message.protocol)}, this worker ${PROTOCOL_VERSION}`,
                 { runId },
               ),
             );
@@ -637,7 +637,7 @@ export function containerOutputCutNotice(maxLogBytes: number): string {
   return `[bun-jobs] container output cut at maxLogBytes (${maxLogBytes} bytes): the rest of this attempt's stdout and stderr was dropped`;
 }
 
-/** The variables bun-jobs sets in a container for one run. */
+/** The variables @bunnery/jobs sets in a container for one run. */
 export function containerMarkers(
   owner: ContainerOwner,
   runId: string,

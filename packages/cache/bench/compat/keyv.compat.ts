@@ -11,7 +11,7 @@ import {
  * The harness proven on the reference store, and the facts the plan measured
  * (`docs/plans/bun-cache/evidence/keyv-compat/results.txt`, §10.4) pinned
  * against the real packages. Run with `bun run compat` in this directory;
- * the file is named `.compat.ts`, not `.test.ts`, so bun-cache's own
+ * the file is named `.compat.ts`, not `.test.ts`, so @bunnery/cache's own
  * `bun test`, which would find a `*.test.ts` here, never runs it.
  */
 

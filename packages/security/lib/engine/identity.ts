@@ -5,10 +5,10 @@
  * names a sibling service and, when the policy says so, carries the end-user
  * address the sibling forwards.
  *
- * bun-common's `req.ip` is Express-exact: an IPv4-mapped peer stays mapped,
+ * @bunnery/common's `req.ip` is Express-exact: an IPv4-mapped peer stays mapped,
  * and a malformed X-Forwarded-For entry can become the client. This module
  * normalises the address and falls back to the last good one; both
- * workarounds can go once kingsloob1/bun-node#787 gives a normalised client
+ * workarounds can go once bunnery/bunnery#787 gives a normalised client
  * address.
  */
 import { Buffer } from "node:buffer";
@@ -96,7 +96,7 @@ function clientFromFacts(facts: RequestFacts): {
     };
   }
   // A malformed entry ended the walk (layers.md L2.2 item 7): the last good
-  // address before it, nearest the client, is the client. (bun-node#787)
+  // address before it, nearest the client, is the client. (bunnery#787)
   for (let i = chain.length - 1; i >= 0; i--) {
     const address = parseAddress(chain[i]?.address);
     if (address) {

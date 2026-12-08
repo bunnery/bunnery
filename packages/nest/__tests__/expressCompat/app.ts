@@ -1,6 +1,6 @@
 /**
  * One NestJS application, booted twice — on `@nestjs/platform-express`'s
- * `ExpressAdapter` and on bun-nest's `BunHttpAdapter` — so a test can send
+ * `ExpressAdapter` and on @bunnery/nest's `BunHttpAdapter` — so a test can send
  * both the same request and compare what comes back. Express 5 is the
  * reference: every behaviour asserted against it is what Express itself does,
  * measured, not what we believe it does.
@@ -984,7 +984,7 @@ export const configureCompat: Configure = (app, side) => {
 /**
  * The Bun adapter's options matching an Express app's defaults plus
  * cookie-parser: the cookie secret as its request option, and weak ETags,
- * which Express's `etag` setting turns on by default (bun-nest's is off).
+ * which Express's `etag` setting turns on by default (@bunnery/nest's is off).
  */
 export function bunCookieAdapterOptions() {
   return {

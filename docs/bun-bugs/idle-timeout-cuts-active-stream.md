@@ -5,7 +5,7 @@
 | **Bun** | 1.4.4-canary.1 (`6bb5dc19`, measured here), and 1.4.2 (`744846f8`) and 1.4.3 (`c6da4a4d`) as measured in the comment on the issue; Linux x64 |
 | **Status** | Filed: [oven-sh/bun#46211](https://github.com/oven-sh/bun/issues/46211) (the streaming case is a comment on it) |
 | **Reproduction** | [`idle-timeout-cuts-active-stream.ts`](./idle-timeout-cuts-active-stream.ts) (exits 1 while present; about 18 s) |
-| **Worked around in** | Nothing to work around in code: bun-common's adapter sets no `idleTimeout`. Documented where a user can set one: the `server` option's JSDoc in `packages/common/lib/BunHttpAdapter.ts` and the warning under the adapter options in `packages/common/README.md`. A `res.write()` stream already exempts its own request (`req.socket.setTimeout(0)` → `server.timeout(request, 0)`), so only a stream passed to `res.send()` is exposed |
+| **Worked around in** | Nothing to work around in code: @bunnery/common's adapter sets no `idleTimeout`. Documented where a user can set one: the `server` option's JSDoc in `packages/common/lib/BunHttpAdapter.ts` and the warning under the adapter options in `packages/common/README.md`. A `res.write()` stream already exempts its own request (`req.socket.setTimeout(0)` → `server.timeout(request, 0)`), so only a stream passed to `res.send()` is exposed |
 
 ## What happens
 
@@ -27,7 +27,7 @@ the same way (`start` with `enqueue`, `pull`, `type: "direct"`, an async
 generator), as do `websocket`, `development`, `error` and an async `fetch`
 beside it (all measured 2026-10-21 on 1.4.4-canary.1+6bb5dc195).
 
-Through bun-common's adapter with `server: { idleTimeout: 4 }`, a stream
+Through @bunnery/common's adapter with `server: { idleTimeout: 4 }`, a stream
 passed to `res.send()` (a `ReadableStream`, an async generator, a Node
 `Readable`) is cut at 4.0 s; a `res.write()` server-sent events stream and a
 `Readable` piped into `res` stay open, because opening one calls

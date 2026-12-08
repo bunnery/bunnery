@@ -9,7 +9,7 @@ import {
 } from "../docsCheck";
 
 /**
- * The shared docs checks (`scripts/docsCheck.ts`). bun-jobs' provider docs
+ * The shared docs checks (`scripts/docsCheck.ts`). @bunnery/jobs' provider docs
  * test their excerpts, snippets and links through it; these cover what the
  * documentation site added: fence attributes, quoting a file or a region,
  * and compiling from a folder the caller names.

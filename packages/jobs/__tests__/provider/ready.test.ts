@@ -977,7 +977,7 @@ describe("registration warnings", () => {
     expect(
       warnings(
         events,
-        /written for summon 0\.4; this bun-jobs speaks summon 0\.2/,
+        /written for summon 0\.4; this @bunnery\/jobs speaks summon 0\.2/,
       ),
     ).toHaveLength(1);
 

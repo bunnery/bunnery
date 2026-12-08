@@ -1,7 +1,7 @@
 /**
  * `BunThrottlerModule`, `BunThrottlerGuard`, `@Throttle()` and
  * `@SkipThrottle()`: `@nestjs/throttler` 6's API (https://github.com/nestjs/throttler)
- * over bun-common's `throttle()`, on real Nest applications on
+ * over @bunnery/common's `throttle()`, on real Nest applications on
  * `BunHttpAdapter`, requests through `adapter.fetch()` (no port).
  *
  * Covered: the default throttler per route, `@Throttle()` per method and

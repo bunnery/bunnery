@@ -1,5 +1,5 @@
 /**
- * bun-jobs' management API and bun-ui's jobs UI, authorized from the
+ * @bunnery/jobs' management API and @bunnery/ui's jobs UI, authorized from the
  * better-auth session: by role (the admin plugin) and by organisation (the
  * organization plugin), through `./authorize`.
  *

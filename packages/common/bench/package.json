@@ -3,7 +3,7 @@
   "type": "module",
   "version": "0.0.0",
   "private": true,
-  "description": "bun-common benchmarks: parseXmlToObject vs fast-xml-parser, htmlparser2 and Bun's HTMLRewriter; SSE fan-out of res.sse() vs res.write() and a raw Bun.serve stream; trustProxy's per-request cost",
+  "description": "@bunnery/common benchmarks: parseXmlToObject vs fast-xml-parser, htmlparser2 and Bun's HTMLRewriter; SSE fan-out of res.sse() vs res.write() and a raw Bun.serve stream; trustProxy's per-request cost",
   "scripts": {
     "xml": "bun xml.ts",
     "sse": "bun sse.ts",

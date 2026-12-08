@@ -3,7 +3,7 @@
  * what a handler is handed, and the store it remembers attempts in.
  *
  * Browser-safe: type-only imports of browser-safe modules. Nothing here names
- * a Bun, Node or bun-common type, so the declarations load in an isolate.
+ * a Bun, Node or @bunnery/common type, so the declarations load in an isolate.
  */
 
 import type { RunLogLevel } from "../../api/contract/constants";

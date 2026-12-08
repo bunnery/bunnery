@@ -1,5 +1,5 @@
 /**
- * bun-security on bun-common's `BunHttpAdapter`: `installSecurity` puts the
+ * @bunnery/security on @bunnery/common's `BunHttpAdapter`: `installSecurity` puts the
  * engine in the adapter's three stages, and the boot self-test proves it is
  * in the pipeline.
  *

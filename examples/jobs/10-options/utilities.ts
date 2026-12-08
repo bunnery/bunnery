@@ -1395,7 +1395,7 @@ checkEqual(
 await checkConfig(
   "assertWritableStateName: a caller's name under the prefix",
   () => assertWritableStateName("__win:mine"),
-  /reserved by bun-jobs/,
+  /reserved by @bunnery\/jobs/,
 );
 // The package's own writes carry an unexported symbol; nothing a caller can
 // build gets past — not a symbol with the same description, and not the
@@ -1406,7 +1406,7 @@ await checkConfig(
     assertWritableStateName("__win:debounce:x", {
       internal: Symbol("bun-jobs: reserved queue-state write"),
     }),
-  /reserved by bun-jobs/,
+  /reserved by @bunnery\/jobs/,
 );
 await checkConfig(
   "assertWritableStateName: so is { internal: true }",
@@ -1414,7 +1414,7 @@ await checkConfig(
     assertWritableStateName("__win:debounce:x", {
       internal: true as unknown as symbol,
     }),
-  /reserved by bun-jobs/,
+  /reserved by @bunnery\/jobs/,
 );
 check(
   "assertWritableStateName: any name outside the prefix passes",

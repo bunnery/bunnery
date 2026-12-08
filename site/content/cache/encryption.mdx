@@ -1,10 +1,10 @@
 ---
 title: Encrypt cached data at rest in Bun
 navTitle: Encryption
-description: Seal every value bun-cache stores with AES-256-GCM, so a copy of your Redis, database or cache files shows nothing readable, and change keys safely.
+description: Seal every value @bunnery/cache stores with AES-256-GCM, so a copy of your Redis, database or cache files shows nothing readable, and change keys safely.
 ---
 
-A cache often holds personal data: names, email addresses, orders. Anyone who gets a copy of the store, from a backup, a shared Redis or a stolen disk, can read it. With `encrypt`, bun-cache locks every value with a secret key before it reaches the store, and unlocks it when you read it. Your code sees the same values as before.
+A cache often holds personal data: names, email addresses, orders. Anyone who gets a copy of the store, from a backup, a shared Redis or a stolen disk, can read it. With `encrypt`, @bunnery/cache locks every value with a secret key before it reaches the store, and unlocks it when you read it. Your code sees the same values as before.
 
 Think of a shared storeroom where every box is locked. The people who carry boxes in and out cannot see inside. Only someone with the key can.
 
@@ -17,7 +17,7 @@ It costs a little time on each read and write, and it does not hide everything: 
 
 ## Make a key
 
-An encryption key for bun-cache is 32 random bytes. This command makes one and saves it in a file called `.env`, which Bun reads when your program starts:
+An encryption key for @bunnery/cache is 32 random bytes. This command makes one and saves it in a file called `.env`, which Bun reads when your program starts:
 
 ```sh title="Terminal"
 bun add @bunnery/cache
@@ -90,6 +90,6 @@ Skipping step 1 is safe, but values locked with the new key read as missing on t
 
 ## Next
 
-[bun-cache errors and common mistakes](/cache/mistakes/) lists what goes wrong most often, and the fix for each.
+[@bunnery/cache errors and common mistakes](/cache/mistakes/) lists what goes wrong most often, and the fix for each.
 
 For every option, read [Cache encryption at rest options](/cache/reference/encryption/).

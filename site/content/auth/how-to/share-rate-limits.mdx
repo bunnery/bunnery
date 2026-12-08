@@ -1,10 +1,10 @@
 ---
 title: Share better-auth rate limits between servers
 navTitle: Share rate limits
-description: Keep better-auth's sign-in limit in bun-cache, so two copies of your Bun server count one visitor's attempts together instead of apart.
+description: Keep better-auth's sign-in limit in @bunnery/cache, so two copies of your Bun server count one visitor's attempts together instead of apart.
 ---
 
-better-auth limits how often one address may try to sign in. It counts in the memory of one program. Run two copies of your server, and each copy keeps its own count, so a visitor gets twice the tries. In this recipe both copies count in one bun-cache store, and the fourth guess is refused wherever it lands.
+better-auth limits how often one address may try to sign in. It counts in the memory of one program. Run two copies of your server, and each copy keeps its own count, so a visitor gets twice the tries. In this recipe both copies count in one @bunnery/cache store, and the fourth guess is refused wherever it lands.
 
 ## 1. Make a project
 
@@ -157,4 +157,4 @@ The counting windows start on the clock's hour, not at a visitor's first try. So
 
 ## Next
 
-[Limit better-auth sign-in attempts in Bun](/auth/how-to/limit-sign-in-attempts/) counts with bun-security instead, per account as well as per address.
+[Limit better-auth sign-in attempts in Bun](/auth/how-to/limit-sign-in-attempts/) counts with @bunnery/security instead, per account as well as per address.

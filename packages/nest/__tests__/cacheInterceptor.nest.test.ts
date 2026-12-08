@@ -1,7 +1,7 @@
 /**
  * `@bunnery/nest/cache`'s `BunCacheInterceptor` (plan
  * `docs/plans/bun-cache/` §10.3, §10.4) through real Nest applications on
- * bun-nest's adapter, answered by its socket-free `fetch()` (the production
+ * @bunnery/nest's adapter, answered by its socket-free `fetch()` (the production
  * path), over real `createCache` caches on the memory driver.
  *
  * Covered: hits and misses (the handler, pipes and inner interceptors not run
@@ -1243,7 +1243,7 @@ describe("BunCacheInterceptor.with()", () => {
   });
 });
 
-/* ---- outside an HTTP route on bun-nest's adapter ----------------------- */
+/* ---- outside an HTTP route on @bunnery/nest's adapter ----------------------- */
 
 describe("BunCacheInterceptor: other contexts", () => {
   /** An interceptor made by hand, with a ModuleRef that must not be reached. */

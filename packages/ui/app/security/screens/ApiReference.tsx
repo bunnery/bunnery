@@ -1,5 +1,5 @@
 /**
- * The management API's own reference (ui.md §1: bun-ui's `/docs/embed`, as
+ * The management API's own reference (ui.md §1: @bunnery/ui's `/docs/embed`, as
  * the jobs UI embeds it): its OpenAPI document, read-only (no try-it: the
  * security API's calls change what protects the services).
  */

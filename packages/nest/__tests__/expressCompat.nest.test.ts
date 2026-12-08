@@ -111,7 +111,7 @@ async function sourceClosed(tag: string, ms = 2000): Promise<boolean> {
 
 // Not a request/response comparison: whether a `StreamableFile`'s source is
 // destroyed when the client leaves, as platform-express 12.1.3 destroys it
-// (nestjs/nest #17973). bun-nest destroys it on every Nest; Express is
+// (nestjs/nest #17973). @bunnery/nest destroys it on every Nest; Express is
 // measured too, and held to the same where its `reply()` has the fix.
 describe("bun-nest vs platform-express: StreamableFile, client gone", () => {
   let apps: Record<Side, Booted> | undefined;

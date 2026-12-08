@@ -421,7 +421,7 @@ await checkRejects(
   { code: "CONFIG", message: /segments/ },
 );
 
-// `validateResponses` takes a boolean or one of bun-common's three modes;
+// `validateResponses` takes a boolean or one of @bunnery/common's three modes;
 // anything else is refused rather than read as on or off.
 for (const validateResponses of ["loud", 1]) {
   await checkRejects(
@@ -1647,7 +1647,7 @@ checkEqual(
 
 // Behind a TLS-terminating proxy the forwarded headers are the truth — but
 // only from a proxy the app trusts. Left unset, the API's `trustProxy`
-// follows the app's: the `trustProxy` of the bun-common router or adapter
+// follows the app's: the `trustProxy` of the @bunnery/common router or adapter
 // serving it (Express's `trust proxy`), which believes `X-Forwarded-Proto`
 // and `X-Forwarded-Host` only from a trusted peer.
 const forwarded = {
@@ -2118,7 +2118,7 @@ step(
   'validateResponses: "warn" sends a drifted body and says so, "error" refuses it',
 );
 
-// The API's own serializers are written to match its schemas (bun-jobs' route
+// The API's own serializers are written to match its schemas (@bunnery/jobs' route
 // tests run with `"error"`), so a mismatch comes from what a host plugs in,
 // and the check is how a host finds out. This `serialize.job` hook formats
 // `createdAt` for people, as an ISO string, where the contract — and every
@@ -2214,7 +2214,7 @@ checkEqual(
   ],
 );
 // The API's error handler answered it, so the line it logs for every 5xx,
-// "jobs api request failed", carries bun-common's error.
+// "jobs api request failed", carries @bunnery/common's error.
 const rejectedError = rejecting.events.find(
   (event) => event.message === "jobs api request failed",
 )?.error;

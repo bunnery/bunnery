@@ -40,7 +40,7 @@ function decide(
   return decision;
 }
 
-/** One request through both stages, as the bun-common integration runs it. */
+/** One request through both stages, as the @bunnery/common integration runs it. */
 function twoStages(
   security: ReturnType<typeof engine>,
   early: RequestFacts,

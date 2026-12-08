@@ -270,7 +270,7 @@ describe("this package's peers and the browser bundle", () => {
       .map(([name]) => name),
   );
 
-  // bun-jobs is an optional peer that only `/jobs` (and its `./lib/jobs/*`
+  // @bunnery/jobs is an optional peer that only `/jobs` (and its `./lib/jobs/*`
   // spellings) may need: the build's `checkPeerScopes` fails a declaration
   // reaching it from any other entry, and the consumer check proves the root
   // and `/jobs/browser` in a consumer without it.

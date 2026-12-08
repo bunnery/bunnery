@@ -9,7 +9,7 @@ import { Keyv as Keyv6 } from "keyv-6";
  * adapter driven through the **real** cache-manager 7.2.9, over Keyv 5.6.0 —
  * the version cache-manager depends on — and over Keyv 6.1.0, which breaks
  * it. It lives in the bench package so cache-manager and both Keyv majors
- * stay out of bun-cache's devDependencies.
+ * stay out of @bunnery/cache's devDependencies.
  *
  * PR-K1 runs `toKeyvStore` through {@link describeKeyvCompat}; this PR proves
  * the harness on {@link referenceBacking}, and pins what the plan measured
@@ -111,7 +111,7 @@ export interface ReferenceStore extends KeyvStoreLike {
  * Each adapter keys under its own `namespace`, honours a relative TTL and scopes
  * `clear()` to its own namespace, with Keyv 6's optional bulk methods. Two
  * adapters over one backing are what two caches over one shared backend look
- * like (as two `toKeyvStore(cache)` calls on one bun-cache are). It is what
+ * like (as two `toKeyvStore(cache)` calls on one @bunnery/cache are). It is what
  * the harness is proven on, and the behaviour an adapter must match.
  */
 export function referenceBacking(): { store: () => ReferenceStore } {

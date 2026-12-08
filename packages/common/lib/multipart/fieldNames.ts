@@ -5,7 +5,7 @@
  * A bracketed field name builds structure: `a[b][c]` nests two levels, and
  * `arr[4294967294]` builds an array 4294967295 long — a memory hazard from
  * a single small form field. multer checks every text field's name against
- * both limits before `append-field` places it, and so does bun-common, before
+ * both limits before `append-field` places it, and so does @bunnery/common, before
  * its field inflator (the query-string parser) does.
  */
 import { UploadError } from "./errors";
@@ -27,7 +27,7 @@ export interface FieldNameLimits {
 }
 
 /**
- * bun-common's defaults for the field-name limits, applied wherever one is
+ * @bunnery/common's defaults for the field-name limits, applied wherever one is
  * unset: platform-express 12.2's `DEFAULT_FIELD_NAME_LIMITS` (multer itself
  * leaves both at `Infinity`). `32` is the nesting depth body-parser allows in
  * urlencoded bodies; `1000` the number of parameters it parses.
@@ -149,7 +149,7 @@ function exceedsArrayIndexLimit(
  * (`LIMIT_FIELD_ARRAY_INDEX`). Answers the refusal, `field` naming the
  * field, or `undefined` when the name passes.
  *
- * `defaultInflator` says the name goes through bun-common's default
+ * `defaultInflator` says the name goes through @bunnery/common's default
  * inflator, the query-string parser, which builds more from a name than
  * `append-field` does, so the checks cover what it builds: a `.` nests as a
  * `[` does (`a.b` is `{ a: { b } }`), and a bracketed index builds an array

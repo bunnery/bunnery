@@ -1,10 +1,10 @@
 /**
  * A UI's routes are its own, not the host app's API: mounted in an app that
- * documents itself with bun-common's `generateOpenApi()`, none of the shell,
+ * documents itself with @bunnery/common's `generateOpenApi()`, none of the shell,
  * the bundle, the mount aliases or a UI's extra routes (the docs viewer's
  * `/document.json`) appears in the document, for each of the three UIs.
  * `createUiRouter` marks every route `.describe({ hidden: true })`, as
- * bun-common's `docsRouter` does (issue #1053).
+ * @bunnery/common's `docsRouter` does (issue #1053).
  *
  * Negative control: the same paths on a plain sub-router mounted the same way
  * are listed, so the check sees a mounted route when one is not hidden.

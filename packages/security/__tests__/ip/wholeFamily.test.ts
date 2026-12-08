@@ -1,5 +1,5 @@
 /**
- * A `/0` range (bun-node#822): every address of a family. It is refused
+ * A `/0` range (bunnery#822): every address of a family. It is refused
  * wherever a policy or an option takes a range — a list entry's `ip`, the
  * internal ranges, a request rule's `client.cidr`, `ipIntel()`'s static
  * ranges and `ban()` — and the refusal says why, instead of calling a valid
@@ -156,12 +156,12 @@ describe("where a range is taken, a /0 is refused saying why", () => {
       expect(() =>
         security.ban({ ip: "0.0.0.0/0", duration: "1h", reason: "everyone" }),
       ).toThrow(
-        `bun-security: ban(): ${WHOLE_FAMILY_RANGE} ("0.0.0.0/0"), so the ban would refuse every client; use a request rule instead`,
+        `@bunnery/security: ban(): ${WHOLE_FAMILY_RANGE} ("0.0.0.0/0"), so the ban would refuse every client; use a request rule instead`,
       );
       expect(() =>
         security.ban({ ip: "not-an-ip", duration: "1h", reason: "x" }),
       ).toThrow(
-        'bun-security: ban(): "not-an-ip" is not an address or CIDR range',
+        '@bunnery/security: ban(): "not-an-ip" is not an address or CIDR range',
       );
     } finally {
       security.close();

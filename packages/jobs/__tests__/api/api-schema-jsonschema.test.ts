@@ -2,7 +2,7 @@
  * `s`'s Standard JSON Schema converter, `~standard.jsonSchema` (plan
  * `docs/plans/bun-validate/` §4.8.5, §4.12 m11): what it produces for each
  * target, a defaulted key optional on input and required in output, and how
- * bun-common's readers of `~standard.jsonSchema` (`mergeContracts`,
+ * @bunnery/common's readers of `~standard.jsonSchema` (`mergeContracts`,
  * `res.variant()`'s adjust, `recordOf`) behave with `s`.
  */
 import type { BunResponse } from "@bunnery/common";

@@ -1,7 +1,7 @@
 /**
  * The WebSocket differential's harness (NestJS 12 parity plan, §9.2 item 3):
  * boots one gateway module on `@nestjs/platform-ws`'s `WsAdapter` (over
- * `@nestjs/platform-express`) and on bun-nest's `BunWebSocketAdapter`, and
+ * `@nestjs/platform-express`) and on @bunnery/nest's `BunWebSocketAdapter`, and
  * reads both wires into one shape, so a test compares what happened, not the
  * bytes. The two wires differ by design: platform-ws sends `{ event, data }`
  * JSON, ours socket.io-shaped packets (`MessageEventTypes`).

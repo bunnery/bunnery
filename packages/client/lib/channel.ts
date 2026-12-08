@@ -49,7 +49,7 @@
  *   waits (an animation frame at a time, 16 ms outside a browser) until the
  *   socket's buffer is under `highWaterMark` (1 MiB).
  * - **Codecs**: `"bun-common"` (the default), `"bun-nest"` (a
- *   bun-nest gateway: `request()` resolves with the gateway's ack, typed by
+ *   @bunnery/nest gateway: `request()` resolves with the gateway's ack, typed by
  *   its `@ValidateMessage` `ack` schema), or a custom `{ encode, decode }`.
  *
  * Browser-safe; it imports nothing of the `.` entry's client (it reads the
@@ -255,7 +255,7 @@ export interface ChannelValidationConfig {
  * A codec: how a message is written and how a frame is read.
  * `"bun-common"` (the default) is `defineChannel`'s envelope, `{ type,
  * <idField>?, data }` as JSON, its error frame `{ type: "error", id?, code,
- * status, issues?, detail? }`. `"bun-nest"` is bun-nest's socket.io-style
+ * status, issues?, detail? }`. `"bun-nest"` is @bunnery/nest's socket.io-style
  * packets (`BunWebSocketAdapter`'s `MessageEventTypes`): a message is an
  * `EVENT` `{ type: 2, namespace: "/", id?, data: [type, data] }` (a
  * `BINARY_EVENT`, its data base64, when the data is bytes), a request's
@@ -328,14 +328,14 @@ export interface ChannelOptions<E extends ChannelEntry = ChannelEntry> {
   /**
    * Close codes the client never reconnects after (each a code or an
    * inclusive `[from, to]` range): the channel ends with
-   * {@link ChannelClosedError}. Default: `1007` (bun-common's
+   * {@link ChannelClosedError}. Default: `1007` (@bunnery/common's
    * `closeOnInvalid`), `1008` (policy) and `4400`–`4499`.
    */
   fatalCloseCodes?: CloseCodes;
   /**
    * The server's heartbeat: a message it sends every `intervalMs`. Silence
    * of `2 × intervalMs + slackMs` (any frame counts) closes the socket with
-   * `4000` and reconnects. Default: none (a bun-common channel sends none).
+   * `4000` and reconnects. Default: none (a @bunnery/common channel sends none).
    */
   heartbeat?: {
     /** The heartbeat's message type. */
@@ -371,7 +371,7 @@ export interface ChannelOptions<E extends ChannelEntry = ChannelEntry> {
   resubscribe?: (room: ChannelClient<E>) => void | Promise<void>;
   /**
    * The envelope: `"bun-common"` (a `defineChannel` channel), `"bun-nest"`
-   * (a bun-nest gateway: socket.io-style packets, a request answered by the
+   * (a @bunnery/nest gateway: socket.io-style packets, a request answered by the
    * gateway's ack), or a custom {@link ChannelCodec}. Default: a generated
    * descriptor's `codec`, else `"bun-common"`.
    */
@@ -535,7 +535,7 @@ const BUN_COMMON: ChannelCodec = {
       typeof raw === "string" ? raw : new TextDecoder().decode(raw),
     ) as Record<string, unknown> | null;
     if (typeof frame?.type !== "string") return undefined;
-    // bun-common's error frame carries the echoed id as `id` whatever the
+    // @bunnery/common's error frame carries the echoed id as `id` whatever the
     // channel's idField (`channelErrorFrame`); a message under the idField.
     const id =
       frame[idField] ?? (frame.type === "error" ? frame.id : undefined);
@@ -550,7 +550,7 @@ const BUN_COMMON: ChannelCodec = {
   },
 };
 
-/** Whether `value` is bytes (bun-nest's adapter sends those base64, in a binary packet). */
+/** Whether `value` is bytes (@bunnery/nest's adapter sends those base64, in a binary packet). */
 const isBytes = (value: unknown): value is ArrayBufferView | ArrayBuffer =>
   ArrayBuffer.isView(value) || value instanceof ArrayBuffer;
 
@@ -563,12 +563,12 @@ function unbase64(args: unknown[], marks: unknown): unknown[] {
   );
 }
 
-/** An event's arguments as one payload, as bun-nest's adapter maps them: the one, an array of several, none. */
+/** An event's arguments as one payload, as @bunnery/nest's adapter maps them: the one, an array of several, none. */
 const payloadOf = (args: unknown[]): unknown =>
   args.length > 1 ? args : args[0];
 
 /**
- * The `"bun-nest"` codec: bun-nest's packets, `MessageEventTypes`
+ * The `"bun-nest"` codec: @bunnery/nest's packets, `MessageEventTypes`
  * (`EVENT` 2, `ACK` 3, `ERROR` 4, `BINARY_EVENT` 5, `BINARY_ACK` 6).
  *
  * - A message is an `EVENT` `[type, data]` (`[type]` with no data), a
@@ -579,7 +579,7 @@ const payloadOf = (args: unknown[]): unknown =>
  *   is ignored.
  * - An `EVENT` from the server is a push, never a reply (a server event
  *   asking for an ack, `emitWithAck`, is not supported: its id is dropped).
- *   `["exception", { status, code, issues?, ackId? }]`, what bun-nest's
+ *   `["exception", { status, code, issues?, ackId? }]`, what @bunnery/nest's
  *   `ValidationExceptionFilter` emits, is an error frame. When the frame
  *   carries `ackId`, the id of the event that failed, the request with that
  *   id rejects at once with its {@link ChannelError} (and `$error` is not

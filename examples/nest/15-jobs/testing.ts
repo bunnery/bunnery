@@ -25,7 +25,7 @@
  *   `remoteAddress`, no port) enqueues, the job enqueues a second, and the
  *   drain answers both, in the order they settled.
  *
- * `@nestjs/testing` is a devDependency of bun-nest and resolves from the
+ * `@nestjs/testing` is a devDependency of @bunnery/nest and resolves from the
  * repository's `node_modules`; a project of your own installs it.
  *
  * Decorators on parameters need the working directory's `tsconfig.json`

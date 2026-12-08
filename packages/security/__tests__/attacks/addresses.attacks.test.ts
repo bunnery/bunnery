@@ -124,7 +124,7 @@ describe("T-L9-2: a key-cardinality flood, 3,000 addresses probing /.env once ea
 
   it("plain traffic from 3,000 addresses: the default store's counters stay within maxKeys, each drop counted and warned of once, no one refused", async () => {
     // Nothing scores here: each address only counts in the limits' store,
-    // whose drops at maxKeys the engine now counts (bun-common #821). The
+    // whose drops at maxKeys the engine now counts (@bunnery/common #821). The
     // same run on a store of the app's own (below) gives the exact figure:
     // its `evictions` counts its "cap" drops.
     const flood = paced(keyCardinalityFlood({ count: 3000 }), 2);

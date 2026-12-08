@@ -1,7 +1,7 @@
 /**
  * Module-level upload options: `MulterModule.register()` and
  * `registerAsync()` from `@bunnery/nest`, and
- * `@nestjs/platform-express`'s own `MulterModule`, feeding bun-nest's
+ * `@nestjs/platform-express`'s own `MulterModule`, feeding @bunnery/nest's
  * interceptors — asserted.
  *
  * ```bash
@@ -200,7 +200,7 @@ class SharedOptionsModule {}
         useExisting: SharedOptions,
       }),
     ),
-    // platform-express's own module, feeding bun-nest's interceptors.
+    // platform-express's own module, feeding @bunnery/nest's interceptors.
     feature("express", ExpressMulterModule.register({ dest: dirs.express })),
     // A module storage, and a route `dest` with no storage of its own.
     feature(

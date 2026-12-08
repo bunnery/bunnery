@@ -1,6 +1,6 @@
 /**
- * The logger cut, bun-common's side (typed-client plan PR-K): bun-contract
- * asks for a minimal logger, and bun-common's contract entry installs its
+ * The logger cut, @bunnery/common's side (typed-client plan PR-K): @bunnery/contract
+ * asks for a minimal logger, and @bunnery/common's contract entry installs its
  * own `resolveLogger` as the resolution, so a guard's or a merge's `logger`
  * option means what it did before the core moved out. The package's own
  * resolution is tested in `packages/contract/__tests__/logger.test.ts`.

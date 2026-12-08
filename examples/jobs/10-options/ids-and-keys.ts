@@ -550,7 +550,11 @@ step("Reserved queue-state names: __win: is the package's");
         {},
         null,
       ),
-    { name: "ConfigError", code: "CONFIG", message: /reserved by bun-jobs/ },
+    {
+      name: "ConfigError",
+      code: "CONFIG",
+      message: /reserved by @bunnery\/jobs/,
+    },
   );
   checkEqual(
     "…nothing written",
@@ -575,7 +579,7 @@ step("Reserved queue-state names: __win: is the package's");
           null,
           { internal },
         ),
-      { name: "ConfigError", message: /reserved by bun-jobs/ },
+      { name: "ConfigError", message: /reserved by @bunnery\/jobs/ },
     );
   }
 

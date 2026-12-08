@@ -1,7 +1,7 @@
 /**
  * `@bunnery/ui/security`: `securityUi()`, the
  * management UI of `@bunnery/security` (an optional peer this entry
- * needs), on bun-ui's kit.
+ * needs), on @bunnery/ui's kit.
  */
 export {
   createSecurityUi,

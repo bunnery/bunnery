@@ -91,7 +91,7 @@ describe("the HTTP reference", () => {
       "Workers",
       "Jobs",
       "Runners",
-      // The analytics routes (bun-jobs' `metrics.read` series), a tag of
+      // The analytics routes (@bunnery/jobs' `metrics.read` series), a tag of
       // their own at the end of the document's list.
       "Analytics",
     ]);
@@ -111,7 +111,7 @@ describe("the HTTP reference", () => {
     open("");
     await page().findByTestId("http-servers", {}, LOADED);
     expect(page().getByRole("heading", { level: 1 }).textContent).toBe(
-      "bun-jobs management API (shop)",
+      "@bunnery/jobs management API (shop)",
     );
     expect(page().getByTestId("http-server-url").textContent).toBe(
       `${window.location.origin}/jobs-api`,

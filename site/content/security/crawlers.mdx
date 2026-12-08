@@ -1,10 +1,10 @@
 ---
 title: Let Googlebot crawl your Bun site
 navTitle: Crawlers
-description: Search engine crawlers look like attackers, so bun-security checks that a visitor calling itself Googlebot really is Google, lets it through, and blocks fakes.
+description: Search engine crawlers look like attackers, so @bunnery/security checks that a visitor calling itself Googlebot really is Google, lets it in, and blocks fakes.
 ---
 
-A crawler is a program that a search engine sends to read every page of your site, so that people can find it. Google's is called Googlebot. To a security guard it looks like an attacker: it visits hundreds of pages fast, follows dead links, and runs on servers rather than in a browser. In this guide bun-security checks which visitors really are Googlebot, lets them past your limits, and blocks the ones that only claim to be.
+A crawler is a program that a search engine sends to read every page of your site, so that people can find it. Google's is called Googlebot. To a security guard it looks like an attacker: it visits hundreds of pages fast, follows dead links, and runs on servers rather than in a browser. In this guide @bunnery/security checks which visitors really are Googlebot, lets them past your limits, and blocks the ones that only claim to be.
 
 Think of a building that lets in the electricity company's meter reader. Anyone can wear the uniform, so the guard checks the ID card with the company before opening the door.
 
@@ -14,12 +14,12 @@ You need it when you want people to find your site through search engines, and y
 
 You do not need it for an API or an admin area that search engines should never read. Leave those out with `paths: { exclude: ["/api/**"] }`.
 
-## How bun-security checks a crawler
+## How @bunnery/security checks a crawler
 
-Every program says what it is in the `User-Agent` header, and anyone can write anything there. So bun-security checks the address too:
+Every program says what it is in the `User-Agent` header, and anyone can write anything there. So @bunnery/security checks the address too:
 
 1. **The published list.** Google, Bing and Apple publish the addresses their crawlers use. A claimant from one of those addresses is real.
-2. **The address's name.** Otherwise bun-security asks the internet's phone book, DNS, for the name of the address. A real Googlebot's name ends in `googlebot.com`, and that name leads back to the same address.
+2. **The address's name.** Otherwise @bunnery/security asks the internet's phone book, DNS, for the name of the address. A real Googlebot's name ends in `googlebot.com`, and that name leads back to the same address.
 
 A visitor that claims to be Googlebot and fails both checks is a fake, and is blocked.
 
@@ -66,7 +66,7 @@ console.log(`Listening on ${server.url}`);
 
 - **`crawlers: { allow: ["google"] }`** gives Googlebot its pass. Without the line, Google, Bing, Apple and DuckDuckGo all get one.
 - **`crawlerFeeds`** lists where each allowed crawler publishes its addresses. **`ipIntel`** holds those lists, and **`intel.refresh()`** downloads them.
-- **`intel`** hands the lists to bun-security.
+- **`intel`** hands the lists to @bunnery/security.
 
 This server downloads Google's list when it starts, so it needs an internet connection.
 

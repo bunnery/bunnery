@@ -51,7 +51,7 @@ describe("the WebSocket reference screen", () => {
       calls.filter((call) => call.url === "/docs/document.json"),
     ).toHaveLength(1);
     expect(page().getByRole("heading", { level: 1 }).textContent).toContain(
-      "bun-jobs management API (ui-docs-ws-fixture-both)",
+      "@bunnery/jobs management API (ui-docs-ws-fixture-both)",
     );
     expect(page().getByText("v0.0.0-fixture")).toBeTruthy();
     expect(page().getByTestId("ws-server-url").textContent).toBe(

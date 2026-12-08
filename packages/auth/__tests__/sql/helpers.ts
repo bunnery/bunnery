@@ -1,10 +1,10 @@
 /* eslint-disable bun:test/no-export -- shared test helpers, as the root bunfig allows under __tests__/helpers/ */
 /**
- * The engines bun-auth's SQL adapter suites run on, and their clean-up.
+ * The engines @bunnery/auth's SQL adapter suites run on, and their clean-up.
  *
  * SQLite always runs (in memory, or a temporary file). Each server runs when
  * its URL is set: `BUN_AUTH_TEST_{POSTGRES,MYSQL,MARIADB}_URL`, falling back
- * to bun-jobs' `BUN_JOBS_TEST_*_URL` (`bun scripts/setup-databases.ts
+ * to @bunnery/jobs' `BUN_JOBS_TEST_*_URL` (`bun scripts/setup-databases.ts
  * --print-env`). An unset URL skips that engine visibly; a set URL whose
  * server cannot be reached fails, so a broken URL never reads as coverage.
  *
@@ -20,7 +20,7 @@ import { quoteIdentifier } from "../../lib/sql/identifiers";
 
 /** One engine a suite may run on. */
 export interface Engine {
-  /** The engine's name, as bun-sql's dialects name it. */
+  /** The engine's name, as @bunnery/sql's dialects name it. */
   readonly name: SqlAdapter;
   /** The variable its URL came from, or `null` for SQLite. */
   readonly variable: string | null;
@@ -32,9 +32,9 @@ export interface Engine {
 const SERVERS: readonly {
   /** The engine. */
   name: Exclude<SqlAdapter, "sqlite">;
-  /** bun-auth's own variable. */
+  /** @bunnery/auth's own variable. */
   own: string;
-  /** bun-jobs' variable, the fallback. */
+  /** @bunnery/jobs' variable, the fallback. */
   fallback: string;
 }[] = [
   {
@@ -75,7 +75,7 @@ export function runPrefix(): string {
   return `a6t_${Math.random().toString(36).slice(2, 8)}_`;
 }
 
-/** Opens a client for an engine (MySQL's `allowPublicKeyRetrieval` handled by bun-sql). */
+/** Opens a client for an engine (MySQL's `allowPublicKeyRetrieval` handled by @bunnery/sql). */
 export function openClient(engine: Engine): SQL {
   return openSqlClient(
     engine.name,

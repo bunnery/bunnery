@@ -57,7 +57,7 @@ export function typesHash(documents: {
    */
   readonly openapi?: Readonly<Record<string, unknown>>;
   /**
-   * The AsyncAPI document (`generateAsyncApi(...).document`, bun-nest's
+   * The AsyncAPI document (`generateAsyncApi(...).document`, @bunnery/nest's
    * `gatewayAsyncApi(...)`, or any AsyncAPI 3.x document). Default: none.
    */
   readonly asyncapi?: Readonly<Record<string, unknown>>;

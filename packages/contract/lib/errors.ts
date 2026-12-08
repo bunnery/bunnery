@@ -1,16 +1,16 @@
 /**
- * The configuration error every package of bun-node throws for a caller's
- * mistake (kingsloob1/bun-node#966). It lives here, in the dependency-free
+ * The configuration error every package of bunnery throws for a caller's
+ * mistake (bunnery/bunnery#966). It lives here, in the dependency-free
  * and browser-safe core, so a browser entry can throw the very class a
- * server one does: bun-common re-exports it from its `lib/errors` and its
+ * server one does: @bunnery/common re-exports it from its `lib/errors` and its
  * root, unchanged, so `instanceof` holds across every spelling.
  */
 
 /**
  * An option is missing, malformed or contradictory: a configuration mistake,
  * never a runtime failure — the fix is to the configuration, not a retry.
- * bun-jobs keeps its own `ConfigError` (a `JobsError`); the modules of
- * bun-jobs' that moved to bun-common throw this one, and bun-jobs' shims
+ * @bunnery/jobs keeps its own `ConfigError` (a `JobsError`); the modules of
+ * @bunnery/jobs' that moved to @bunnery/common throw this one, and @bunnery/jobs' shims
  * translate it back (`packages/jobs/lib/api/spec/security.ts`).
  */
 export class ConfigError extends Error {

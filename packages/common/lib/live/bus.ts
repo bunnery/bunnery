@@ -12,7 +12,7 @@
  * const connection = connectLiveBus(cacheLiveBus(redisBus(url)));
  * ```
  *
- * {@link LiveBus} is structural, so bun-common depends on no bus: bun-cache's
+ * {@link LiveBus} is structural, so @bunnery/common depends on no bus: @bunnery/cache's
  * `cacheLiveBus()` adapts any of its buses (Redis pub/sub, Postgres
  * `LISTEN`/`NOTIFY`), and anything with `publish` and `subscribe` will do.
  *
@@ -68,7 +68,7 @@ export interface LiveBusMessage {
   readonly tags: readonly string[];
   /**
    * Set by a bus that could not carry the tags (a payload too large for
-   * Postgres's `NOTIFY`, which bun-cache's bus turns into a `clear`): the
+   * Postgres's `NOTIFY`, which @bunnery/cache's bus turns into a `clear`): the
    * receiver treats the message as a gap. A publisher never sets it.
    */
   readonly truncated?: boolean;
@@ -76,7 +76,7 @@ export interface LiveBusMessage {
 
 /**
  * A bus between processes, as live invalidation uses it: anything with
- * `publish` and `subscribe`, at most once per message. bun-cache's
+ * `publish` and `subscribe`, at most once per message. @bunnery/cache's
  * `cacheLiveBus(bus)` (`@bunnery/cache/live`) adapts its Redis and
  * Postgres buses.
  */
@@ -181,7 +181,7 @@ let link: Link | undefined;
  * published here is published on it, and every one another process
  * publishes on it is delivered here. See the module header.
  *
- * @param bus The bus: bun-cache's `cacheLiveBus(redisBus(url))`, or any
+ * @param bus The bus: @bunnery/cache's `cacheLiveBus(redisBus(url))`, or any
  *   {@link LiveBus}.
  * @param options {@link ConnectLiveBusOptions}.
  * @returns The connection: `ready`, and `close()` to release it.

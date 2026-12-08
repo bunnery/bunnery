@@ -8,11 +8,11 @@
  * a vendor import.
  *
  * AD (c) widened the graph further: `docsRouter` constructs a `BunRouter`, so
- * the graph now includes the whole router stack and bun-common's declared
+ * the graph now includes the whole router stack and @bunnery/common's declared
  * runtime dependencies (`@routejs/router`, `accepts`, …). The rule is
  * therefore: the `lib/docs/` modules are exactly the expected set, no schema
  * vendor appears, and every `node_modules` module belongs to the dependency
- * closure of bun-common's declared `dependencies` — nothing a consumer would
+ * closure of @bunnery/common's declared `dependencies` — nothing a consumer would
  * not already install. The browser-safe half is the `./lib/docs/types` entry
  * (`./browserSafety.test.ts`, plan risk 10).
  */
@@ -56,7 +56,7 @@ function packageName(module: string): string {
   return parts[0].startsWith("@") ? parts.slice(0, 2).join("/") : parts[0];
 }
 
-/** The dependency closure of bun-common's declared `dependencies`. */
+/** The dependency closure of @bunnery/common's declared `dependencies`. */
 function dependencyClosure(): Set<string> {
   const manifest = JSON.parse(
     readFileSync(join(ROOT, "package.json"), "utf8"),
@@ -144,7 +144,7 @@ describe("the lib/docs import graph (plan risk 1f)", () => {
       ).toBe(false);
     }
 
-    // Every dependency module is one a consumer already installs: bun-common's
+    // Every dependency module is one a consumer already installs: @bunnery/common's
     // declared dependencies and their transitive closure, nothing else.
     const closure = dependencyClosure();
     const foreign = [

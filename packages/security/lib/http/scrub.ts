@@ -1,6 +1,6 @@
 /**
  * Layer L13.3, response leakage (layers.md L13.3): a `5xx` answer must not
- * carry a stack trace. bun-common's own error answer never does; an app's
+ * carry a stack trace. @bunnery/common's own error answer never does; an app's
  * error handler might (`res.status(500).json({ message, stack })`). Seen
  * before it is written, a `5xx` whose body has a `stack` field or a stack
  * frame (`at fn (/app/x.ts:12:5)`) is replaced with a bare problem+json of
@@ -103,11 +103,14 @@ export function stackScrubber(
   }
   const replace = (context: BeforeWriteContext, text: string) => {
     if (!carriesStack(text)) return undefined;
-    logger.warn("bun-security: a 5xx answer carried a stack trace; scrubbed", {
-      status: context.response.status,
-      method: context.request.method,
-      path: context.req?.path,
-    });
+    logger.warn(
+      "@bunnery/security: a 5xx answer carried a stack trace; scrubbed",
+      {
+        status: context.response.status,
+        method: context.request.method,
+        path: context.req?.path,
+      },
+    );
     discard(context.response);
     return scrubbed(context.response);
   };

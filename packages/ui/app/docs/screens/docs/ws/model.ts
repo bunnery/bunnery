@@ -1002,12 +1002,12 @@ export interface WsAddressOptions {
   nameRule?: (name: string, value: string) => string | null;
   /**
    * Friendlier refusal wordings for known schema patterns, by the pattern
-   * string (bun-jobs words its contract's pattern). Default: `Must match
+   * string (@bunnery/jobs words its contract's pattern). Default: `Must match
    * <pattern>.`
    */
   patternText?: Readonly<Record<string, string>>;
   /**
-   * Escapes a value for a filled address (bun-jobs escapes job ids with its
+   * Escapes a value for a filled address (@bunnery/jobs escapes job ids with its
    * contract's `encodeJobId`). Default: identity.
    */
   escapeValue?: (name: string, value: string) => string;

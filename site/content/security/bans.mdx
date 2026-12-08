@@ -1,7 +1,7 @@
 ---
 title: Ban an IP address after failed logins in Bun
 navTitle: Bans
-description: Ban a visitor from your Bun server for an hour after three wrong passwords, with a bun-security counted rule. A ban refuses every request until it ends.
+description: Ban a visitor from your Bun server for an hour after three wrong passwords, with a @bunnery/security counted rule. A ban refuses every request until it ends.
 ---
 
 A rate limit slows someone down, but they can carry on once the minute is over. A ban keeps them out for longer: an hour, a day, or until you lift it. In this guide a visitor who types three wrong passwords is banned for an hour, while everyone else carries on.
@@ -24,7 +24,7 @@ flowchart LR
   C -- yes --> E[Ban for one hour]
 ```
 
-You tell bun-security when something happened, such as a wrong password. That is called a signal. A **counted rule** counts the signals for each visitor. When the count reaches its threshold, bun-security bans the visitor.
+You tell @bunnery/security when something happened, such as a wrong password. That is called a signal. A **counted rule** counts the signals for each visitor. When the count reaches its threshold, @bunnery/security bans the visitor.
 
 ## 1. Make a project
 
@@ -83,7 +83,7 @@ console.log(`Listening on ${server.url}`);
 ```
 
 - **`countedRules`** holds the rule: three `auth.failure` signals in 15 minutes (`"15m"`) ban the visitor for an hour (`"1h"`).
-- **`security.signal(facts, "auth.failure")`** is the signal. Your code sends it, because only your code knows the password was wrong. `facts` is what bun-security read from the request, such as the visitor's address.
+- **`security.signal(facts, "auth.failure")`** is the signal. Your code sends it, because only your code knows the password was wrong. `facts` is what @bunnery/security read from the request, such as the visitor's address.
 
 Start it, and leave it running:
 
@@ -176,8 +176,8 @@ Bans left: 0
 
 ## What else to know
 
-- **Bans live in memory.** When your server restarts, they are gone. To keep them, and to share them between several copies of your app, give bun-security a [shared store](/security/shared-state/).
-- **Repeat offenders are banned for longer.** bun-security also keeps a score for each address, which serious events raise. A high score earns a ban of one hour, then six, then 36, and so on.
+- **Bans live in memory.** When your server restarts, they are gone. To keep them, and to share them between several copies of your app, give @bunnery/security a [shared store](/security/shared-state/).
+- **Repeat offenders are banned for longer.** @bunnery/security also keeps a score for each address, which serious events raise. A high score earns a ban of one hour, then six, then 36, and so on.
 - **Your own computer and network are never banned by address.** That is the built-in `internal` list, from [Block or allow an IP address](/security/allow-and-deny/).
 
 ## Next

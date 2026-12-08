@@ -1,10 +1,10 @@
 /**
- * `bunSqlAdapter`: better-auth's database adapter on bun-sql, for Postgres,
+ * `bunSqlAdapter`: better-auth's database adapter on @bunnery/sql, for Postgres,
  * MySQL, MariaDB and SQLite.
  *
  * Built on better-auth's `createAdapterFactory`, which maps model and field
  * names, generates ids and converts values; this module runs the queries.
- * What differs between the engines is bun-sql's dialect, plus three choices
+ * What differs between the engines is @bunnery/sql's dialect, plus three choices
  * of the adapter's own:
  *
  * - **No `RETURNING` on MySQL and MariaDB.** A write that must hand back its
@@ -14,7 +14,7 @@
  * - **Values.** better-auth's factory turns booleans into `1`/`0` on MySQL,
  *   MariaDB and SQLite, dates into ISO 8601 text on SQLite, and every JSON
  *   value into its text; on Postgres that text is cast to JSON as it is bound
- *   (bun-sql's `jsonParameter`), or `JSONB` would store it as a JSON string.
+ *   (@bunnery/sql's `jsonParameter`), or `JSONB` would store it as a JSON string.
  *   Numbers the client returns as text (Postgres's `BIGINT`) come back as
  *   numbers.
  * - **SQLite is one connection.** Every statement on a SQLite client runs
@@ -65,7 +65,7 @@ export interface BunSqlAdapterOptions {
    * `sqlite://path`, `:memory:` or a file path. The adapter opens a client
    * for it and closes it in {@link BunSqlAdapter.close}. On MySQL and MariaDB
    * `allowPublicKeyRetrieval=true` is taken out of the URL and passed as the
-   * client option Bun honours (bun-sql's `sqlClientOptions`).
+   * client option Bun honours (@bunnery/sql's `sqlClientOptions`).
    */
   url?: string;
   /** The connection as fields, used when `url` is absent; needs {@link BunSqlAdapterOptions.adapter}. */
@@ -84,7 +84,7 @@ export interface BunSqlAdapterOptions {
   /**
    * Create and sync better-auth's tables before the first query of each
    * better-auth instance: `true` for a default sync (adds what is missing,
-   * changes nothing that rewrites a table), or bun-sql's
+   * changes nothing that rewrites a table), or @bunnery/sql's
    * `SchemaSyncOptions`. Default `false`: run {@link BunSqlAdapter.syncSchema}
    * yourself, or the SQL better-auth's CLI `generate` writes.
    */
@@ -94,7 +94,7 @@ export interface BunSqlAdapterOptions {
   /**
    * Whether better-auth's multi-step writes run in a transaction (Bun SQL's
    * `begin` on Postgres, a reserved connection in `READ COMMITTED` on MySQL
-   * and MariaDB, `BEGIN IMMEDIATE` on SQLite: bun-sql's dialects). Default
+   * and MariaDB, `BEGIN IMMEDIATE` on SQLite: @bunnery/sql's dialects). Default
    * `true`.
    */
   transaction?: boolean;
@@ -138,7 +138,7 @@ const SQLITE_TRANSACTION = new AsyncLocalStorage<SQL>();
 interface Context {
   /** The engine. */
   readonly engine: SqlAdapter;
-  /** Its bun-sql dialect. */
+  /** Its @bunnery/sql dialect. */
   readonly dialect: SqlDialect;
   /** The table name prefix. */
   readonly prefix: string;
@@ -236,7 +236,7 @@ function createQueries(
         );
       if (!table) {
         throw new Error(
-          `bun-auth's SQL adapter has no table for the model "${model}": it is not in better-auth's schema`,
+          `@bunnery/auth's SQL adapter has no table for the model "${model}": it is not in better-auth's schema`,
         );
       }
       return table;
@@ -400,7 +400,7 @@ function createQueries(
         const row = await byId(table, id);
         if (!row) {
           throw new Error(
-            `bun-auth's SQL adapter could not read back the row it inserted into "${table.name}"`,
+            `@bunnery/auth's SQL adapter could not read back the row it inserted into "${table.name}"`,
           );
         }
         return row as T;
@@ -718,7 +718,7 @@ function createQueries(
 }
 
 /**
- * Runs `work` in a transaction on `client` (bun-sql's dialect: `begin` on
+ * Runs `work` in a transaction on `client` (@bunnery/sql's dialect: `begin` on
  * Postgres, a reserved `READ COMMITTED` connection on MySQL and MariaDB,
  * retried on a deadlock, `BEGIN IMMEDIATE` on SQLite). On SQLite it holds the
  * client's lock throughout and marks its async context, so a statement issued
@@ -757,7 +757,7 @@ function engineOfClient(sql: SQL): SqlAdapter | undefined {
 }
 
 /**
- * better-auth's database adapter on bun-sql: Postgres, MySQL, MariaDB and
+ * better-auth's database adapter on @bunnery/sql: Postgres, MySQL, MariaDB and
  * SQLite through Bun's own `SQL` client.
  *
  * ```ts
@@ -769,7 +769,7 @@ function engineOfClient(sql: SQL): SqlAdapter | undefined {
  * await database.syncSchema(auth.options); // or `syncSchema: true`
  * ```
  *
- * Throws bun-common's `ConfigError` when neither `sql`, `url` nor
+ * Throws @bunnery/common's `ConfigError` when neither `sql`, `url` nor
  * `connection` is given, or the engine cannot be told.
  */
 export function bunSqlAdapter(options: BunSqlAdapterOptions): BunSqlAdapter {
@@ -859,7 +859,7 @@ export function bunSqlAdapter(options: BunSqlAdapterOptions): BunSqlAdapter {
   const configFor = (authOptions: BetterAuthOptions): AdapterFactoryConfig => {
     const config: AdapterFactoryConfig = {
       adapterId: "bun-sql",
-      adapterName: `bun-sql (${engine})`,
+      adapterName: `@bunnery/sql (${engine})`,
       usePlural: options.usePlural ?? false,
       ...(options.debugLogs === undefined
         ? {}

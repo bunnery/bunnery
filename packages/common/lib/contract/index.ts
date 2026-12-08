@@ -3,10 +3,10 @@
  * subpath `@bunnery/common/contract`. It lives in
  * `@bunnery/contract`:
  * this entry re-exports that package's root unchanged, after installing
- * bun-common's logger resolution (`./logger`), so a guard's `logger` option
- * takes every logger bun-common does.
+ * @bunnery/common's logger resolution (`./logger`), so a guard's `logger` option
+ * takes every logger @bunnery/common does.
  *
- * Browser-safe: bun-contract imports no Bun or Node API, and bun-common's
+ * Browser-safe: @bunnery/contract imports no Bun or Node API, and @bunnery/common's
  * logger is dependency-free (`__tests__/contract/browserSafety.test.ts`
  * checks a browser bundle of this entry).
  */

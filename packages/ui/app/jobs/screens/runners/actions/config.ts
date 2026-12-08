@@ -374,7 +374,7 @@ export function configWarnings(
         : {
             id: "to-cluster-scope",
             message:
-              "From the next scheduled time, one process runs each scheduled time and the others skip it. Processes on a version of bun-jobs without this setting still run every scheduled time themselves.",
+              "From the next scheduled time, one process runs each scheduled time and the others skip it. Processes on a version of @bunnery/jobs without this setting still run every scheduled time themselves.",
           },
     );
   }

@@ -1,5 +1,5 @@
 /**
- * The server half of the shared-schemas fixture: a bun-common router that
+ * The server half of the shared-schemas fixture: a @bunnery/common router that
  * validates with the shared module's schemas, as a monorepo's server would.
  */
 import type { RouterErrorMiddlewareHandler } from "@bunnery/common";

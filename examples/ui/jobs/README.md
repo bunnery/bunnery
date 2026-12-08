@@ -3,7 +3,7 @@
 Runnable examples for the jobs UI of [`@bunnery/ui`](../../../packages/ui/guides/jobs.md):
 the React management UI for the
 [`@bunnery/jobs`](../../../packages/jobs) management API. `jobsUi()`
-returns a bun-common router that serves the app's HTML shell for every client
+returns a @bunnery/common router that serves the app's HTML shell for every client
 route under its `basePath` and the hashed bundle under `<basePath>/assets/`.
 Mount it beside `createJobsApi` and the page does the rest through the API.
 

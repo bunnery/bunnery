@@ -1,10 +1,10 @@
 ---
 title: Cache HTTP responses in Bun
 navTitle: HTTP caching
-description: Keep whole responses of a Bun server with bun-cache's cacheResponse middleware, see HIT and MISS, and clear a page when its data changes.
+description: Keep whole responses of a Bun server with @bunnery/cache's cacheResponse middleware, see HIT and MISS, and clear a page when its data changes.
 ---
 
-Some pages of your server take a long time to build, yet give every visitor the same answer. bun-cache can keep the whole answer, its status, headers and body, and send it again to the next visitor without running your code. It works on servers built with [bun-common](/common/), as a **middleware**: a function that runs before your route.
+Some pages of your server take a long time to build, yet give every visitor the same answer. @bunnery/cache can keep the whole answer, its status, headers and body, and send it again to the next visitor without running your code. It works on servers built with [@bunnery/common](/common/), as a **middleware**: a function that runs before your route.
 
 Think of a café that prints its menu once a day, instead of writing it out by hand for every customer. When the menu changes, it prints a new one.
 
@@ -13,11 +13,11 @@ Think of a café that prints its menu once a day, instead of writing it out by h
 - **A `GET` page or API answer is the same for every visitor**, such as a price list, a blog post or a product page.
 - **It is slow to build**: several database queries, or a call to another service.
 
-Leave it out for answers that differ per signed-in person, such as a basket or an account page. bun-cache refuses to keep an answer that sets a cookie or says `Cache-Control: private`.
+Leave it out for answers that differ per signed-in person, such as a basket or an account page. @bunnery/cache refuses to keep an answer that sets a cookie or says `Cache-Control: private`.
 
 ## Cache one route
 
-Install bun-common, which runs the server, beside bun-cache:
+Install @bunnery/common, which runs the server, beside @bunnery/cache:
 
 ```sh title="Terminal"
 bun add @bunnery/common @bunnery/cache

@@ -4,8 +4,8 @@
  * `stripUnknown`, arktype's `"+": "delete"`) strips every key it does not
  * declare and reports nothing, so a field a client sent, or a server added,
  * disappears without a trace. Comparing the input with the output finds them
- * whatever the vendor: used by bun-common's `validate({ unknownKeys })` and
- * bun-client's `validate.unknownKeys`.
+ * whatever the vendor: used by @bunnery/common's `validate({ unknownKeys })` and
+ * @bunnery/client's `validate.unknownKeys`.
  *
  * Internal: reachable by deep import only, not from the package's entry.
  */

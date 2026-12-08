@@ -26,7 +26,7 @@ trusted list included (`bun pm untrusted` lists none).
 
 The servers come from the repository's provisioning script. The benchmark
 uses **databases of its own**: `bun_cache_bench` on Postgres, MySQL, MariaDB
-and MongoDB, and Redis database **12** (bun-jobs' tests use 15, its bench
+and MongoDB, and Redis database **12** (@bunnery/jobs' tests use 15, its bench
 14). A long run cannot disturb a test suite, and a test run cannot make a
 figure look slow. The script creates them on Postgres, MySQL and MariaDB;
 MongoDB creates its database on the first write:
@@ -118,21 +118,21 @@ against its own baseline failed 13 figures.
 **Every scenario checks what it read.** A hit that comes back wrong or
 missing, a key served after its tag was invalidated, a stampede caller
 answered something other than the loaded value, or a write the second process
-never sees (5 s) makes the row `FAILED`, never a figure. bun-cache's stampede
+never sees (5 s) makes the row `FAILED`, never a figure. @bunnery/cache's stampede
 also fails when its loader runs more than once: single-flight is its claim.
 
 Values are `{ id, body }`, the body an **incompressible** string drawn from a
-seeded generator (the same bytes in every process): bun-cache compresses
+seeded generator (the same bytes in every process): @bunnery/cache compresses
 entries above 16 KiB by default and its rivals do not, and filler like
 `"x".repeat(n)` would flatter whoever compresses.
 
 That string draws from 64 symbols, about 6 bits each, so zstd's entropy stage
-alone takes a 1 MB one to three quarters of its size, and bun-cache's "only
+alone takes a 1 MB one to three quarters of its size, and @bunnery/cache's "only
 if smaller" rule rightly keeps the compressed copy. `set-1mb-random` is the
 case it does not reach: its body is 1 MB of seeded **random bytes** (a string
 of code units 0–255, which the structured codec stores as exactly those
 bytes; zstd's ratio on it is 1.000), the shape of data already compressed, an
-image or ciphertext. bun-cache's compressibility probe should store it
+image or ciphertext. @bunnery/cache's compressibility probe should store it
 uncompressed without compressing it whole. The rivals store JSON, which
 escapes the control characters and writes the upper half as two UTF-8 bytes,
 so their payload is about 1.6 MB.
@@ -141,18 +141,18 @@ so their payload is about 1.6 MB.
 
 | Backend | Contenders |
 |---|---|
-| `memory` | **bun-cache**, cache-manager + Keyv's Map store, lru-cache, BentoCache, cacheable |
-| `redis` | **bun-cache**, cache-manager + `@keyv/redis`, BentoCache, cacheable + `@keyv/redis` |
-| `postgres` | **bun-cache**, cache-manager + `@keyv/postgres`, BentoCache (Knex, `pg`), cacheable + `@keyv/postgres` |
-| `mysql`, `mariadb` | **bun-cache**, cache-manager + `@keyv/mysql`, BentoCache (Knex, `mysql2`), cacheable + `@keyv/mysql` |
-| `mongodb` | **bun-cache**, cache-manager + `@keyv/mongo`, cacheable + `@keyv/mongo` |
-| `file` | **bun-cache**, BentoCache's file driver |
-| `sqlite` | **bun-cache** |
+| `memory` | **@bunnery/cache**, cache-manager + Keyv's Map store, lru-cache, BentoCache, cacheable |
+| `redis` | **@bunnery/cache**, cache-manager + `@keyv/redis`, BentoCache, cacheable + `@keyv/redis` |
+| `postgres` | **@bunnery/cache**, cache-manager + `@keyv/postgres`, BentoCache (Knex, `pg`), cacheable + `@keyv/postgres` |
+| `mysql`, `mariadb` | **@bunnery/cache**, cache-manager + `@keyv/mysql`, BentoCache (Knex, `mysql2`), cacheable + `@keyv/mysql` |
+| `mongodb` | **@bunnery/cache**, cache-manager + `@keyv/mongo`, cacheable + `@keyv/mongo` |
+| `file` | **@bunnery/cache**, BentoCache's file driver |
+| `sqlite` | **@bunnery/cache** |
 
 Which contender answers which scenario follows §15.1: cache-manager the
 get/set, batch and stampede rows (`wrap`), lru-cache the memory get/set rows,
 BentoCache the stampede, tags and tier rows, cacheable the tags rows. The
-HTTP rows are bun-cache against itself (§15.1: "a baseline against
+HTTP rows are @bunnery/cache against itself (§15.1: "a baseline against
 ourselves"): `http-uncached` is the same handler without the cache.
 
 Versions: cache-manager 7.2.9, keyv 5.6.0, `@keyv/redis` 5.1.6,
@@ -165,14 +165,14 @@ releases that peer on Keyv 5, which cache-manager 7 depends on), lru-cache
 - **lru-cache holds the object by reference**: no copy and no codec, so a hit
   returns the caller's own object. It is the floor a memory cache's own work is
   measured against, and it leads every memory get/set row by a wide margin.
-  bun-cache's memory driver stores encoded bytes, so a hit is a fresh copy.
+  @bunnery/cache's memory driver stores encoded bytes, so a hit is a fresh copy.
 - **cache-manager's memory store is Keyv's Map**, which keeps Keyv's JSON
   envelope: a hit is a `JSON.parse`, and a `Date` comes back a string.
-- **Every `stampede` row runs its library's defaults**: bun-cache's
+- **Every `stampede` row runs its library's defaults**: @bunnery/cache's
   `getOrSet` takes no cross-process lock unless asked (`lock`), and
   cache-manager's `wrap` and BentoCache's `getOrSet` coalesce inside one
   process. The rows compare one process's 1,000 callers, not a fleet's.
-- **Tag invalidation is eager in bun-cache on index-mode drivers** (the
+- **Tag invalidation is eager in @bunnery/cache on index-mode drivers** (the
   tagged entries are deleted inside `invalidateTags`) and **lazy in
   BentoCache and cacheable** (a stamp, checked by the next read). The
   `tags-invalidate` figure is the call alone; the lazy libraries pay on later
@@ -180,11 +180,11 @@ releases that peer on Keyv 5, which cache-manager 7 depends on), lru-cache
 - **cacheable runs two layers** (its documented default): an in-memory
   primary over the backend's Keyv store. Its reads after a write are answered
   by the primary.
-- **BentoCache runs on its L2 alone** outside the tier rows, as bun-cache runs
+- **BentoCache runs on its L2 alone** outside the tier rows, as @bunnery/cache runs
   on its driver alone, so the two are compared layer for layer. It has **no
   Postgres bus**: in the Postgres tier rows its bus is Redis.
 - **`tier-invalidate` does not prove a rival's L1 held the key**: a reader with
-  no working L1 would see each write at once. bun-cache's tier is shown working
+  no working L1 would see each write at once. @bunnery/cache's tier is shown working
   by `tier-hit` (an order of magnitude above its L2), BentoCache's likewise.
 - **No Keyv store for SQLite or files**: `@keyv/sqlite` runs on the native
   `sqlite3`, whose binary arrives only through an install script, and this
@@ -200,12 +200,12 @@ bun cache.ts --compare          # fails if anything regressed against baselines/
 bun cache.ts --save-baseline    # re-record, after a deliberate change
 ```
 
-The design is bun-jobs' (`../../jobs/bench/lib/compare.ts`), copied:
+The design is @bunnery/jobs' (`../../jobs/bench/lib/compare.ts`), copied:
 
-- `baselines/cache.json` records each of bun-cache's figures, **the best
+- `baselines/cache.json` records each of @bunnery/cache's figures, **the best
   rival's figure and who led**, the platform and the Bun version and revision.
 - `--compare` fails when a figure falls more than **35%** behind its own
-  baseline (`TOLERANCE`: bun-jobs' calibration, kept until bun-cache's own
+  baseline (`TOLERANCE`: @bunnery/jobs' calibration, kept until @bunnery/cache's own
   run-to-run spread is measured), **or when a rival we led has overtaken us**.
   The overtaken check is the sharper one: a busy machine slows both sides.
 - It fails when a figure the baseline has was attempted and not produced (the
@@ -221,15 +221,15 @@ The design is bun-jobs' (`../../jobs/bench/lib/compare.ts`), copied:
 - It never fails on an improvement, and only checks the figures a run
   attempted, so `-b redis` is an ordinary thing to ask.
 
-Two differences from bun-jobs':
+Two differences from @bunnery/jobs':
 
-- **A lead is lost only past a 10% margin** (`OVERTAKE_MARGIN`). bun-jobs'
+- **A lead is lost only past a 10% margin** (`OVERTAKE_MARGIN`). @bunnery/jobs'
   leads are factors; several cache rows are near-ties by construction (a
   stampede's p99 is mostly its 20 ms loader, whoever runs it), and a strict
   reversal flips on noise there. A baseline within 10% records the row as a
   `tie`, which guards the figure against its own past but not against the
   rival.
-- **A run of bun-cache's that fails when the baseline is recorded** is written
+- **A run of @bunnery/cache's that fails when the baseline is recorded** is written
   under the baseline's `failed`, with why, and printed — a wrong answer is a
   finding, not a figure — rather than left out. `--compare` lists those as
   not guarded until they pass and are re-recorded.
@@ -242,7 +242,7 @@ bun throttle.ts --compare          # fail if a cell regressed against baselines/
 bun throttle.ts --save-baseline    # re-record, after a deliberate change
 ```
 
-What bun-common's `throttle()` costs a request (approved by the maintainer,
+What @bunnery/common's `throttle()` costs a request (approved by the maintainer,
 2026-11-08): one `GET` served through `router.fetch()`, the production
 pipeline without a socket, so the router and the throttle are all that is
 timed. Five cells, each in a fresh process: no throttle (`none`); the
@@ -303,7 +303,7 @@ describeKeyvCompat("toKeyvStore over memory", () => {
 on memory, a SQLite file, Postgres and Redis (`BUN_CACHE_BENCH_POSTGRES_URL`
 and `BUN_CACHE_BENCH_REDIS_URL`; unset, each skips by name; its tables and keys
 carry the run's id and are deleted by those exact names), then checks what
-each major hands the store against what bun-cache stored (one serialisation,
+each major hands the store against what @bunnery/cache stored (one serialisation,
 the TTL's unit, namespaces set late, serialisation off, errors as events), and
 drives it through `@nestjs/cache-manager` 12.0.1's `CacheModule.register({
 stores: [toKeyvStore(cache)] })` with `@nestjs/common` and `@nestjs/core`
@@ -322,7 +322,7 @@ timestamp and the store sees namespace `keyv` and `keyv:`-prefixed keys;
 under Keyv 6, `wrap()` runs it twice, `ttl()` answers `undefined` and the
 store sees bare keys. A release that changes any of that fails the file.
 
-The files are named `.compat.ts`, not `.test.ts`: bun-cache's own `bun test`
+The files are named `.compat.ts`, not `.test.ts`: @bunnery/cache's own `bun test`
 walks into nested directories and would run a `*.test.ts` here (measured).
 
 ---
@@ -333,7 +333,7 @@ Recorded 2026-11-03 on the shared 16-thread development machine (Linux x64,
 Bun 1.4.4-canary.1+11c367163), `--ops 2000`, exclusive under the heavy-run
 wrapper at a load of 2.5–3.3, against the bench databases: 116 figures, 79
 of them with a rival. The row's leader is set by a 10% margin, so a figure
-within 10% of its rival is a tie: bun-cache leads 30, ties 13 and trails 36.
+within 10% of its rival is a tie: @bunnery/cache leads 30, ties 13 and trails 36.
 `baselines/cache.json` has every figure. Ratios below are ours against the
 rival's (above 1 is ours ahead; for the latency rows, the rival's time over
 ours). The rows just past the margin (1.10–1.15x either way) are near-ties
@@ -354,13 +354,13 @@ and are named as such: two runs of one build differ by about that much.
   counter, a deliberate choice (pipelining both cost every hit 6–10% and a
   billed command).
 - **Writes**: MongoDB leads at every size (100 B 1.21x, 10 KB 1.22x, 1 MB
-  1.13x, a near-tie). Elsewhere bun-cache trails or ties: `set-100b` Postgres
+  1.13x, a near-tie). Elsewhere @bunnery/cache trails or ties: `set-100b` Postgres
   0.91x (a near-tie), MySQL 0.80x, MariaDB 0.70x, Redis 0.67x; `set-10kb`
   MySQL and MariaDB ties (0.92x, 1.03x), Postgres 0.85x, Redis 0.65x;
   `set-1mb` Redis 0.32x and Postgres 0.49x (zstd on the bench's value, which
   compresses to three quarters, against cache-manager storing JSON as it is).
 - **`set-1mb-random` leads wherever cache-manager has the row**: Redis 4.85x,
-  MongoDB 5.52x, Postgres 5.74x. bun-cache's compressibility probe stores the
+  MongoDB 5.52x, Postgres 5.74x. @bunnery/cache's compressibility probe stores the
   random bytes as they are (1,328/s on Redis against 588/s for the
   compressible `set-1mb`), while cache-manager's JSON of random code units is
   about 1.6 MB: it escapes the control characters (an eighth of them) and
@@ -372,7 +372,7 @@ and are named as such: two runs of one build differ by about that much.
   near-ties on MongoDB (1.10x), and trails on Postgres (0.69x), memory
   (0.56x) and Redis (0.36x).
 - **The stampede ties everywhere** (0.97x–1.01x of cache-manager's p99, 20.7
-  to 22.4 ms): the row is mostly its 20 ms loader. bun-cache's loader runs
+  to 22.4 ms): the row is mostly its 20 ms loader. @bunnery/cache's loader runs
   once per round (it fails the row otherwise); cache-manager's `wrap` is
   single-flight in one process too.
 
@@ -384,7 +384,7 @@ and are named as such: two runs of one build differ by about that much.
   p99 against 49.3 ms, 2.36x).
 - **`tags-set` trails BentoCache on every backend it shares** (memory 0.47x,
   Redis 0.51x, file 0.54x, MariaDB 0.58x, Postgres 0.72x, MySQL 0.75x) and
-  leads cacheable on MongoDB (1.18x). That gap is the design: bun-cache keeps
+  leads cacheable on MongoDB (1.18x). That gap is the design: @bunnery/cache keeps
   an eager tag index and fences a tagged write against a concurrent
   invalidation; BentoCache's tags are lazy, a stamp checked on every read.
 - **`tags-invalidate` trails by the same design**, 0.01x–0.08x: an eager

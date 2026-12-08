@@ -1,6 +1,6 @@
 /**
- * The client's address (plan §4.2, evidence E15): bun-auth sets
- * `x-bun-auth-client-ip` from bun-common's `req.clientAddress`, removing any
+ * The client's address (plan §4.2, evidence E15): @bunnery/auth sets
+ * `x-bun-auth-client-ip` from @bunnery/common's `req.clientAddress`, removing any
  * copy the client sent, and better-auth reads it once the app names it in
  * `advanced.ipAddress.ipAddressHeaders`: in the session's `ipAddress` and in
  * its rate limiter.

@@ -1,10 +1,10 @@
 ---
 title: Log or refuse messages that break a contract
 navTitle: Policies
-description: Decide what bun-contract does with a bad message. Refuse it, log it and let it through, or check nothing, and count the problems as they come.
+description: Decide what @bunnery/contract does with a bad message. Refuse it, log it and let it through, or check nothing, and count the problems as they come.
 ---
 
-When you first add a contract to a program that is already running, you may not know how many of today's messages break it. Refusing them all at once could stop real work. bun-contract lets you choose, for each guard, what happens to a bad message: refuse it, log it and let it through, or not check at all. This page shows all three, and how to count the problems.
+When you first add a contract to a program that is already running, you may not know how many of today's messages break it. Refusing them all at once could stop real work. @bunnery/contract lets you choose, for each guard, what happens to a bad message: refuse it, log it and let it through, or not check at all. This page shows all three, and how to count the problems.
 
 Think of a new rule at a factory gate. For the first week the guard writes down every lorry without the right paper, and lets it in. Once the drivers know the rule, the guard starts turning them away.
 
@@ -16,7 +16,7 @@ Think of a new rule at a factory gate. For the first week the guard writes down 
 
 ## The three policies
 
-Make a folder for this guide, with bun-contract and zod:
+Make a folder for this guide, with @bunnery/contract and zod:
 
 ```sh title="Terminal"
 mkdir policies

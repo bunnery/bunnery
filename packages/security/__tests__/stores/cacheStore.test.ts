@@ -1,5 +1,5 @@
 /**
- * `cacheStore` (lib/stores/cache.ts): the shared store over a bun-cache
+ * `cacheStore` (lib/stores/cache.ts): the shared store over a @bunnery/cache
  * `Cache`. Its values round-trip under its own namespace; a read the cache
  * would answer with a miss because its driver failed is a failure here;
  * every call goes through the timeout and the circuit; the bus carries

@@ -1,6 +1,6 @@
 /**
- * `securityUi()`: a {@link BunRouter} serving bun-security's
- * management UI on bun-ui's kit — the HTML shell (a nonce CSP, SRI, the
+ * `securityUi()`: a {@link BunRouter} serving @bunnery/security's
+ * management UI on @bunnery/ui's kit — the HTML shell (a nonce CSP, SRI, the
  * injected {@link SecurityUiConfig}) for every client route under
  * `basePath`, and the hashed bundle under `<basePath>/assets/`. Mounted
  * beside `createSecurityApi()`'s router, never under it.
@@ -49,7 +49,7 @@ export const DEFAULT_BASE_PATH = "/security";
 /** The default page title. */
 export const DEFAULT_TITLE = "Security";
 
-/** Every option error is bun-common's `ConfigError`, as bun-security throws. */
+/** Every option error is @bunnery/common's `ConfigError`, as @bunnery/security throws. */
 const fail: ConfigFail = (message, context) =>
   new ConfigError(message, context);
 

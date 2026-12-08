@@ -1,9 +1,9 @@
 {
-  "name": "bun-node-site",
+  "name": "bunnery-site",
   "type": "module",
   "version": "0.0.0",
   "private": true,
-  "description": "The bun-node documentation site: MDX pages rendered to static files by Bun and React",
+  "description": "The bunnery documentation site: MDX pages rendered to static files by Bun and React",
   "scripts": {
     "audit": "bun scripts/audit.ts",
     "build": "bun scripts/build.ts",

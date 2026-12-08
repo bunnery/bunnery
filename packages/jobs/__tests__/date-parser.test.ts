@@ -57,11 +57,11 @@ function paydayParser(calls: string[] = []): DateParser {
 
 describe("durations", () => {
   it("are bun-common's parseDuration, with bun-jobs' grammar pinned", () => {
-    // One parser for the repo: bun-jobs' grammar moved to bun-common, and
-    // bun-jobs reads durations through it.
+    // One parser for the repo: @bunnery/jobs' grammar moved to @bunnery/common, and
+    // @bunnery/jobs reads durations through it.
     expect(parseDuration).toBe(commonParseDuration);
     // What every(), delay(), rate limits and ttl windows rely on. A change in
-    // bun-common that moves any of these is a change to bun-jobs' API.
+    // @bunnery/common that moves any of these is a change to @bunnery/jobs' API.
     const cases: [string, number | null][] = [
       ["90s", 90_000],
       ["1h 30m", 5_400_000],

@@ -15,7 +15,7 @@
  *
  * The summoners in the first four steps start nothing — they record what
  * they were asked, or fail — so those steps need no child process. The last
- * step runs the bun-jobs README's recipe for real: one entry file
+ * step runs the @bunnery/jobs README's recipe for real: one entry file
  * ([`helpers/summoned-group-entry.ts`](./helpers/summoned-group-entry.ts))
  * started once per queue of a group, each process serving the queue its
  * arguments name. Summoning needs a backend another process can reach, so on

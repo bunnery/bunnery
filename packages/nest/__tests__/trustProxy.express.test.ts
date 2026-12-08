@@ -1,5 +1,5 @@
 /**
- * bun-common's `trustProxy` against Express 5's `trust proxy`, value for
+ * @bunnery/common's `trustProxy` against Express 5's `trust proxy`, value for
  * value: the same socket peer, forwarded headers and setting go to an
  * Express request (the app `@nestjs/platform-express` builds) and to a
  * `BunRequest`, and `ip`, `ips`, `protocol`, `host` and `hostname` must
@@ -7,7 +7,7 @@
  * with the `ipaddr.js` and `proxy-addr` Express itself loads, on fixed and
  * random input. A negative control shows the comparison can fail.
  *
- * It lives in bun-nest because Express is reached here through a declared
+ * It lives in @bunnery/nest because Express is reached here through a declared
  * dependency (`@nestjs/platform-express`), not borrowed from a hoisted copy.
  */
 import type { TrustProxyOption } from "@bunnery/common";
@@ -107,7 +107,7 @@ function serverWithPeer(peer: string): Server<unknown> {
   return stub as unknown as Server<unknown>;
 }
 
-/** What bun-common answers for `c` with `trustProxy`. */
+/** What @bunnery/common answers for `c` with `trustProxy`. */
 async function viaBun(trustProxy: TrustProxyOption, c: Case) {
   const request = new Request("http://origin.test:3000/", {
     headers: { host: "origin.test:3000", ...c.headers },
@@ -117,7 +117,7 @@ async function viaBun(trustProxy: TrustProxyOption, c: Case) {
     trustProxy,
   });
   return {
-    // Express has `undefined` where bun-common has `""`: no peer.
+    // Express has `undefined` where @bunnery/common has `""`: no peer.
     ip: req.ip === "" ? undefined : req.ip,
     ips: req.ips,
     protocol: req.protocol,

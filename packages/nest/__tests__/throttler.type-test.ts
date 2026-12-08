@@ -148,6 +148,6 @@ export const _adapter = new BunHttpAdapter(0, {
   throttle: { limit: 600, window: "1m" },
 });
 export const _badAdapter = new BunHttpAdapter(0, {
-  // @ts-expect-error the adapter's throttle option takes bun-common's options, whose window is a duration
+  // @ts-expect-error the adapter's throttle option takes @bunnery/common's options, whose window is a duration
   throttle: { limit: 1, window: 60_000 },
 });

@@ -304,7 +304,7 @@ describe("T-L3-5: the conflict check, and a truncated range file", () => {
         .filter((w) => w.kind === "crawler.conflict")
         .map((w) => w.message),
     ).toEqual(
-      conflicts.map((c) => `bun-security: crawler conflict: ${c.message}`),
+      conflicts.map((c) => `@bunnery/security: crawler conflict: ${c.message}`),
     );
     // Each names its entry's key as the effective policy's paths do (PR-AN2).
     expect(conflicts.map((c) => [c.entryId, c.banId])).toEqual([

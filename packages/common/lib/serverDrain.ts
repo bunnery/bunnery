@@ -1,6 +1,6 @@
 /**
- * The graceful stop both adapters' `close()` use (bun-common's
- * `BunHttpAdapter` and bun-nest's): drain in-flight requests for a bounded
+ * The graceful stop both adapters' `close()` use (@bunnery/common's
+ * `BunHttpAdapter` and @bunnery/nest's): drain in-flight requests for a bounded
  * time, then always force-close.
  */
 

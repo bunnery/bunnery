@@ -1350,7 +1350,7 @@ describe("the client address behind proxies (trustProxy)", () => {
 });
 
 /**
- * A store that keeps its own clock, as bun-cache's scripted store does: it
+ * A store that keeps its own clock, as @bunnery/cache's scripted store does: it
  * places every request by `serverNow`, ignoring the throttle's `now`, and
  * implements only `countWindow` and `deleteWindow` past the two required
  * methods, which throw so a fall back to them shows.

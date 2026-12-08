@@ -1,5 +1,5 @@
 /**
- * `@bunnery/auth/sql`: better-auth's database adapter on bun-sql,
+ * `@bunnery/auth/sql`: better-auth's database adapter on @bunnery/sql,
  * for Postgres, MySQL, MariaDB and SQLite through Bun's own `SQL` client.
  *
  * ```ts

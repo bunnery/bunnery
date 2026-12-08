@@ -1,12 +1,12 @@
 ---
 title: Send signed-out visitors to your sign-in page
 navTitle: Send visitors to sign in
-description: Put a bun-ui dashboard behind your app's sign-in. A visitor who is not signed in is sent to your sign-in page, and back to the screen they asked for afterwards.
+description: Put a @bunnery/ui dashboard behind your app's sign-in. A visitor who is not signed in is sent to your sign-in page, and back to the screen they asked for after.
 ---
 
 A dashboard shows your app's inner workings, so only your team should see it. Two checks protect it. The API's `authorize` guards the data: nothing reaches the page without it. The dashboard's own `authorize` guards the page itself, and with `unauthorized` it sends a visitor who is not signed in to your sign-in page, instead of showing them an error.
 
-This builds on [Add a jobs dashboard to your Bun app](/ui/quick-start/). The sign-in here is a stand-in that signs anyone in; your app's real sign-in, such as [bun-auth](/auth/), takes its place.
+This builds on [Add a jobs dashboard to your Bun app](/ui/quick-start/). The sign-in here is a stand-in that signs anyone in; your app's real sign-in, such as [@bunnery/auth](/auth/), takes its place.
 
 ## 1. Make a project
 

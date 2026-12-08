@@ -235,7 +235,7 @@ async function sendWithoutFilename(
 
 /** A `MemoryStorage` that also keeps each record it is handed. */
 class PeekingMemoryStorage extends MemoryStorage {
-  /** The records `handleFile` received, as busboy and bun-common built them. */
+  /** The records `handleFile` received, as busboy and @bunnery/common built them. */
   readonly records: MultiPartFileRecord[] = [];
 
   override async handleFile(record: MultiPartFileRecord) {

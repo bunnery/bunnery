@@ -78,7 +78,7 @@ export interface DocsRouterOptions {
   /**
    * The OpenAPI document, or a function returning a fresh one (re-read per
    * request). Required unless `asyncapi` is given. Any `3.1.x` document:
-   * `generateOpenApi`'s, or another generator's, such as bun-jobs'
+   * `generateOpenApi`'s, or another generator's, such as @bunnery/jobs'
    * `JobsApi.openapi()` (`3.1.0`).
    */
   openapi?: OpenApi31Document | (() => OpenApi31Document);

@@ -12,7 +12,7 @@ Think of a parcel counter. The clerk weighs each parcel, checks what is inside a
 
 A browser sends a form with files as **multipart** data: one request in several parts, one for each field of the form. A text field is a part holding its text; a file is a part holding the file's bytes, its name and its type.
 
-bun-common reads those parts for you. You choose how many files a route takes, where they go, and what to refuse:
+@bunnery/common reads those parts for you. You choose how many files a route takes, where they go, and what to refuse:
 
 | Function                                                 | Takes                          |
 | -------------------------------------------------------- | ------------------------------ |
@@ -25,7 +25,7 @@ If you have used multer with Express, these are its `single`, `array`, `any` and
 
 ## Try it
 
-Make a project with bun-common:
+Make a project with @bunnery/common:
 
 ```sh title="Terminal"
 mkdir my-api
@@ -149,10 +149,10 @@ Every file arrives with a type the sender chose, in `file.mimetype`. The second 
 
 `file.validatedMimeType` is worked out from the file's first bytes instead, the way a program recognises a picture by its contents. Its `mime` is `image/png` only for a real PNG, and it is `undefined` for plain text. The filter above reads it, which is why the fake picture was refused. Check `validatedMimeType` whenever the type matters.
 
-The file's name is the sender's choice too. That is why bun-common saves the file under a random name, and keeps the one it was sent with in `originalFilename`.
+The file's name is the sender's choice too. That is why @bunnery/common saves the file under a random name, and keeps the one it was sent with in `originalFilename`.
 
 ## Next
 
 [Real-time messages with WebSockets in Bun](/common/websockets/) keeps a connection open, so the server can send data without being asked.
 
-For every option, read [Multipart upload options in bun-common](/common/reference/uploads/).
+For every option, read [Multipart upload options in @bunnery/common](/common/reference/uploads/).

@@ -1,13 +1,13 @@
 /**
- * The contract core's logger, as bun-common resolves it.
+ * The contract core's logger, as @bunnery/common resolves it.
  *
  * `@bunnery/contract` asks only for a minimal logger (`warn` and
  * `error`, message first) or a sink. Loading this module installs
- * bun-common's {@link resolveLogger} as its resolution, so a `logger` option
+ * @bunnery/common's {@link resolveLogger} as its resolution, so a `logger` option
  * given to a guard or `mergeContracts` keeps meaning what it did before the
- * core moved out: a bun-common `Logger` as it is, a `LogSink`, or a pino,
+ * core moved out: a @bunnery/common `Logger` as it is, a `LogSink`, or a pino,
  * bunyan, winston, consola, log4js, tslog, NestJS or console-like logger
- * through its adapter, and nothing at all bun-common's console logger. An
+ * through its adapter, and nothing at all @bunnery/common's console logger. An
  * object `resolveLogger` does not recognise but which has `warn` and `error`
  * (a bare `ContractLogger`) is used as it is.
  *
@@ -26,7 +26,7 @@ import { resolveLogger } from "../logging";
 export * from "@bunnery/contract/lib/logger";
 
 /**
- * bun-common's resolution of a contract `logger` option: `resolveLogger`,
+ * @bunnery/common's resolution of a contract `logger` option: `resolveLogger`,
  * falling back to the object itself when it is a bare {@link ContractLogger}.
  *
  * @param input The option's value; `undefined` when none was given.

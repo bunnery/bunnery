@@ -220,7 +220,7 @@ describe("ETag and 304", () => {
   });
 
   test("a conditional miss on a handler with its own ETag: the handler is not let answer 304, so the body is stored", async () => {
-    // A handler that sets a header takes bun-common's full send path, which
+    // A handler that sets a header takes @bunnery/common's full send path, which
     // would answer a matching If-None-Match with a body-less 304 itself.
     const cache = makeHttpCache();
     const router = new BunRouter();

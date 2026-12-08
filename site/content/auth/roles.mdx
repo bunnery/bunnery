@@ -1,7 +1,7 @@
 ---
 title: Give users roles and admin-only pages in Bun
 navTitle: Roles
-description: Add better-auth's admin plugin, make your first admin, and keep a page for admins only with bun-auth's requireSession.
+description: Add better-auth's admin plugin, make your first admin, and keep a page for admins only with @bunnery/auth's requireSession.
 ---
 
 A **role** is a word that says what someone may do: `admin`, `support`, `user`. Signed in is not enough for an admin page; the person must also be an admin. This page adds roles with better-auth's admin plugin, makes a first admin, and guards a page with them.
@@ -174,7 +174,7 @@ bun try.ts
 Hello, Ada. Your role: admin
 ```
 
-The change takes effect on Ada's next request: bun-auth reads the session and the user from the database each time, so she does not have to sign in again.
+The change takes effect on Ada's next request: @bunnery/auth reads the session and the user from the database each time, so she does not have to sign in again.
 
 From here on, an admin can give roles through the admin plugin's own routes, such as `/api/auth/admin/set-role`, without a script.
 

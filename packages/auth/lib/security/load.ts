@@ -1,25 +1,25 @@
 /**
- * Lazy loading of `./security`'s optional peers (plan §3, §8): bun-security
- * for the sign-in profiles' route markers, bun-cache for the rate-limit
+ * Lazy loading of `./security`'s optional peers (plan §3, §8): @bunnery/security
+ * for the sign-in profiles' route markers, @bunnery/cache for the rate-limit
  * storage. Each is required from this package when the function that needs
  * it is called, never at import, so `./security` loads without either, and
- * an app using only `authRateLimitStorage` (no bun-security, §8.4) or only
+ * an app using only `authRateLimitStorage` (no @bunnery/security, §8.4) or only
  * `authOperator` needs nothing else installed.
  */
 import { createRequire } from "node:module";
 import type { RouterMiddlewareHandler } from "@bunnery/common";
 import { ConfigError } from "@bunnery/common/lib/errors";
 
-/** bun-security's entry with `securityProfile`. */
+/** @bunnery/security's entry with `securityProfile`. */
 export const SECURITY_HTTP_ENTRY = "@bunnery/security/http";
 
-/** bun-cache's entry with `cacheThrottleStore`. */
+/** @bunnery/cache's entry with `cacheThrottleStore`. */
 export const CACHE_THROTTLE_ENTRY = "@bunnery/cache/throttle";
 
-/** bun-security's `securityProfile(name, options)`. */
+/** @bunnery/security's `securityProfile(name, options)`. */
 export type SecurityProfileFactory = (name: string) => RouterMiddlewareHandler;
 
-/** What `./security` uses of bun-cache's `cacheThrottleStore()` store: its atomic counter. */
+/** What `./security` uses of @bunnery/cache's `cacheThrottleStore()` store: its atomic counter. */
 export interface CounterStore {
   /** Adds `cost` to the counter at `key`, atomically, creating it with a lifetime of `ttl` ms; answers the new total. */
   readonly increment: (
@@ -29,7 +29,7 @@ export interface CounterStore {
   ) => Promise<number>;
 }
 
-/** bun-cache's `cacheThrottleStore(cache, options)`. */
+/** @bunnery/cache's `cacheThrottleStore(cache, options)`. */
 export type CounterStoreFactory = (
   cache: object,
   options: { namespace: string; expiryMargin?: number },
@@ -42,7 +42,7 @@ function load<T>(entry: string, name: string, where: string, peer: string): T {
     loaded = createRequire(import.meta.url)(entry) as Record<string, unknown>;
   } catch (error) {
     throw new ConfigError(
-      `${where} needs ${peer}, an optional peer of @bunnery/auth: install it beside bun-auth`,
+      `${where} needs ${peer}, an optional peer of @bunnery/auth: install it beside @bunnery/auth`,
       { peer, error: error instanceof Error ? error.message : String(error) },
     );
   }
@@ -56,7 +56,7 @@ function load<T>(entry: string, name: string, where: string, peer: string): T {
   return value as T;
 }
 
-/** bun-security's `securityProfile`, loaded on first use. */
+/** @bunnery/security's `securityProfile`, loaded on first use. */
 export function loadSecurityProfile(where: string): SecurityProfileFactory {
   return load(
     SECURITY_HTTP_ENTRY,
@@ -66,7 +66,7 @@ export function loadSecurityProfile(where: string): SecurityProfileFactory {
   );
 }
 
-/** bun-cache's `cacheThrottleStore`, loaded on first use. */
+/** @bunnery/cache's `cacheThrottleStore`, loaded on first use. */
 export function loadCounterStore(where: string): CounterStoreFactory {
   return load(
     CACHE_THROTTLE_ENTRY,

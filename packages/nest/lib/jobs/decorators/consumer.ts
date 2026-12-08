@@ -30,7 +30,7 @@ export type BunJobsWorkerOptions = Omit<
 >;
 
 /**
- * What {@link Processor} takes: everything a bun-jobs worker takes, passed
+ * What {@link Processor} takes: everything a @bunnery/jobs worker takes, passed
  * through, and where it belongs in Nest. Classes on one queue share one
  * worker, so they must not set different worker options.
  *
@@ -158,7 +158,7 @@ export interface DefineJobMetadata {
 
 /**
  * Marks a provider as consuming a queue: its {@link Process} methods handle
- * the queue's jobs, by name. Each queue in a context gets one bun-jobs worker,
+ * the queue's jobs, by name. Each queue in a context gets one @bunnery/jobs worker,
  * shared by every class on it, because a worker claims any job on its queue.
  *
  * ```ts
@@ -266,7 +266,7 @@ export function Process(
  * Defines a job on the context's registry from a method of any provider:
  * `jobs.define(name, method, options)` at bootstrap, and `jobs.start()` once,
  * so `jobs.now(name, data)` and the builder check the name and apply the
- * options wherever a job is added from. A name nobody defines stays bun-jobs'
+ * options wherever a job is added from. A name nobody defines stays @bunnery/jobs'
  * retryable `ConfigError`, for a deployment that does define it.
  *
  * @param name The job name.

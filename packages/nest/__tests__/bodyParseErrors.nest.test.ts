@@ -1,5 +1,5 @@
 /**
- * Invalid JSON in a body declared JSON is a 400 on bun-nest, as on Nest's
+ * Invalid JSON in a body declared JSON is a 400 on @bunnery/nest, as on Nest's
  * Express platform (body-parser's `entity.parse.failed`), whether the body
  * is read while the request is built or by Nest's body parser middleware.
  *
@@ -117,7 +117,7 @@ const CORE_LEAVES_UNMARKED_SYNTAX_ERRORS = (() => {
 /**
  * Whether the installed platform-express's adapter leaves a `SyntaxError`
  * without a `status` of 400 unmapped (Nest 12.5.0 and later, #895): asked of
- * its own `mapException`, the reference bun-nest's adapter follows.
+ * its own `mapException`, the reference @bunnery/nest's adapter follows.
  */
 const EXPRESS_LEAVES_UNMARKED_SYNTAX_ERRORS = (() => {
   const map = (ExpressAdapter.prototype as { mapException?: unknown })

@@ -3,7 +3,7 @@
  * two-person-impersonation.md`, PR-T3) on better-auth's real admin plugin:
  * an impersonation session (`/admin/impersonate-user`) is the impersonated
  * user's, with `impersonatedBy` the admin; `authOperator` names the admin as
- * the operator's `realActor`, so bun-security's two-person check refuses an
+ * the operator's `realActor`, so @bunnery/security's two-person check refuses an
  * admin on both sides (forward, reverse, twice), while two real people pass.
  * And the start-up warning for chained impersonation.
  */

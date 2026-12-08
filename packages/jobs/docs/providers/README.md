@@ -1,10 +1,10 @@
 # Compute providers
 
-A **compute provider** is a package that teaches bun-jobs to start compute on
+A **compute provider** is a package that teaches @bunnery/jobs to start compute on
 a platform. A [`SummonController`](../../README.md#summoning-a-worker) watches
 a queue, and when the queue has work and no worker it asks the provider to
 start one: an ECS task, a Fly Machine, a Cloud Run job, a unit on a host of
-your own. The worker it starts is an ordinary bun-jobs worker, run with
+your own. The worker it starts is an ordinary @bunnery/jobs worker, run with
 `runSummoned`.
 
 These pages ship in the package, so the copy in
@@ -37,7 +37,7 @@ accepts. It declares:
 
 There is no registry: a provider is an import, passed in where it is used.
 
-One provider ships with bun-jobs: **`localCompute`**, which summons workers
+One provider ships with @bunnery/jobs: **`localCompute`**, which summons workers
 as child processes on the host the controller runs on. See
 [Summoning on this host](./user-guide.md#summoning-on-this-host-localcompute).
 
@@ -60,9 +60,9 @@ refused.
   README: the controller, the policy and the provider errors.
 - [Summoned workers: `runSummoned`](../../README.md#summoned-workers-runsummoned):
   the worker's side of a summon.
-- [The starter template](https://github.com/kingsloob1/bun-node/tree/develop/templates/compute-provider):
+- [The starter template](https://github.com/bunnery/bunnery/tree/develop/templates/compute-provider):
   a complete provider for a fictional platform, its fake and a green
   conformance test, to copy.
-- [A custom provider, as an example](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/02-queues/custom-provider.ts):
+- [A custom provider, as an example](https://github.com/bunnery/bunnery/blob/develop/examples/jobs/02-queues/custom-provider.ts):
   a provider defined, tested with the conformance kit and used by a
   controller, in one runnable file.

@@ -55,7 +55,7 @@ describe("audit", () => {
     [
       GUIDE,
       /<title>[^<]*/,
-      "<title>Limit login attempts in Bun | bun-security",
+      "<title>Limit login attempts in Bun | bunnery",
       "the same title as",
     ],
     [
@@ -136,18 +136,18 @@ describe("audit", () => {
     ],
     [
       GUIDE,
-      'rel="canonical" href="https://bun.',
+      'rel="canonical" href="https://bunnery.',
       'rel="canonical" href="https://www.',
       "canonical",
     ],
     [GUIDE, 'property="og:title"', 'property="title"', "it has no og:title"],
     [
       GUIDE,
-      "/cards/bun-security.png",
+      "/cards/security.png",
       "/cards/none.png",
       "its preview picture does not exist",
     ],
-    [GUIDE, "/cards/bun-security.png", "/icon.png", "is not 1200 by 630"],
+    [GUIDE, "/cards/security.png", "/icon.png", "is not 1200 by 630"],
     [GUIDE, '{"@context"', '{"@context', "structured data cannot be read"],
     [GUIDE, '"dateModified"', '"date"', "no TechArticle with a dateModified"],
     [GUIDE, "SecurityModule", "Securitymodule", "its HTML lacks the text"],
@@ -212,7 +212,7 @@ describe("audit", () => {
   }, 30_000);
 
   test("what looks like a link inside a code block is code", async () => {
-    // Code from a README, as bun-client's validation section has it.
+    // Code from a README, as @bunnery/client's validation section has it.
     const code = "expect(code).not.toMatch(/[\"'](?:node|bun):/);";
     const html = (built.get(GUIDE) as string).replace(
       "</main>",

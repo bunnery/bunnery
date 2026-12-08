@@ -1,8 +1,8 @@
 /**
  * The SSE parser of `@bunnery/common/sse`, lifted verbatim from
- * bun-jobs' `lib/remote/protocol/sse.ts` with its tests (bun-native-routes
- * plan §16.7, S8): these cases are bun-jobs' `remote-sse.test.ts`, less its
- * last section (bun-jobs' signed text frames, which stays there).
+ * @bunnery/jobs' `lib/remote/protocol/sse.ts` with its tests (bun-native-routes
+ * plan §16.7, S8): these cases are @bunnery/jobs' `remote-sse.test.ts`, less its
+ * last section (@bunnery/jobs' signed text frames, which stays there).
  */
 import type { SseItem } from "../../lib/sse/parser";
 import { describe, expect, it } from "bun:test";

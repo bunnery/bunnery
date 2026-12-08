@@ -159,7 +159,7 @@ A browser gets the same pass as a cookie, so it needs no code from you.
 
 ## Use a CAPTCHA instead
 
-A CAPTCHA is a puzzle made for people, such as "tick this box". bun-security works with two services that provide one: Cloudflare Turnstile and hCaptcha. Each gives you two keys in its dashboard: a site key, which the page shows, and a secret, which only your server knows. Swap the provider, and read the keys from environment variables:
+A CAPTCHA is a puzzle made for people, such as "tick this box". @bunnery/security works with two services that provide one: Cloudflare Turnstile and hCaptcha. Each gives you two keys in its dashboard: a site key, which the page shows, and a secret, which only your server knows. Swap the provider, and read the keys from environment variables:
 
 ```ts title="server.ts" from="examples/docs/security/challenges/turnstile.ts"
 import { createSecurity } from "@bunnery/security";
@@ -193,7 +193,7 @@ Bun.serve({
 });
 ```
 
-`hcaptcha({ siteKey, secret })` works the same way. bun-security checks each answer with the service over the internet, so a network failure fails the answer.
+`hcaptcha({ siteKey, secret })` works the same way. @bunnery/security checks each answer with the service over the internet, so a network failure fails the answer.
 
 ## Before you go live
 

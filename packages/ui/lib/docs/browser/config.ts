@@ -63,7 +63,7 @@ export interface DocsUiConfig {
    * How much of its own frame the viewer draws (the `shell` option,
    * checked). Optional, unlike the other UIs': a host that renders the
    * viewer's screens itself (the jobs and security UIs' API reference,
-   * bun-common's self-hosted viewer) builds this config without it, and
+   * @bunnery/common's self-hosted viewer) builds this config without it, and
    * absent is `"full"`.
    */
   shell?: UiShell;

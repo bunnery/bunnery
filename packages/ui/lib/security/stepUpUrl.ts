@@ -1,12 +1,12 @@
 /**
- * The security UI's step-up page's address (kingsloob1/bun-node#966), from
- * the UI's `basePath` alone, so an app can name it as bun-auth's
+ * The security UI's step-up page's address (bunnery/bunnery#966), from
+ * the UI's `basePath` alone, so an app can name it as @bunnery/auth's
  * `sessionStepUp({ challenge })` before either the API or the UI exists.
  * `securityUi()` takes its `basePath` and its `stepUpUrl` from here, so the
  * two cannot drift apart.
  *
  * Pure and browser-safe, so `/security/browser` exports it too: its only
- * imports are bun-contract's `ConfigError` (the class bun-common re-exports,
+ * imports are @bunnery/contract's `ConfigError` (the class @bunnery/common re-exports,
  * a class and nothing else) and the browser kit's mount-path rule
  * (`lib/kit/browser/mountPath.ts`, no import).
  */
@@ -17,7 +17,7 @@ import { normalizeMountPath } from "../kit/browser/mountPath";
 /** The step-up page's path under the UI's `basePath`. */
 const STEP_UP_PAGE = "/step-up";
 
-/** Every option error is `ConfigError` (bun-contract's, which bun-common re-exports), as bun-security throws. */
+/** Every option error is `ConfigError` (@bunnery/contract's, which @bunnery/common re-exports), as @bunnery/security throws. */
 const fail: ConfigFail = (message, context) =>
   new ConfigError(message, context);
 
@@ -38,7 +38,7 @@ export function normalizeBasePath(value: unknown): string {
  * `"<basePath>/step-up"`, with `basePath` normalised as `securityUi()` does
  * (`"/admin/security/"` gives `"/admin/security/step-up"`). It is the
  * `ui.stepUpUrl` of `securityUi({ basePath, stepUp: { endpoint } })`, known
- * before the UI is made, so bun-auth's `sessionStepUp` can name it as its
+ * before the UI is made, so @bunnery/auth's `sessionStepUp` can name it as its
  * `challenge` without a variable filled in later:
  *
  * ```ts

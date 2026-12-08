@@ -1,7 +1,7 @@
 /**
  * The security UI's e2e harness (PR-U6): the REAL app (`app/security/main.tsx`,
  * built in memory) served by `securityUi()` beside a real
- * `createSecurityApi()` on a bun-common adapter bound to port 0, driven in
+ * `createSecurityApi()` on a @bunnery/common adapter bound to port 0, driven in
  * headless Chrome through `Bun.WebView`.
  *
  * The host is what a real one would be:
@@ -302,7 +302,7 @@ export async function startHost(
     req.request.headers.forEach((value, key) => {
       headers[key] = value;
     });
-    // bun-common has read the body already: its parsed form is kept.
+    // @bunnery/common has read the body already: its parsed form is kept.
     hook.push({
       headers,
       body:

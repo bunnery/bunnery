@@ -1,7 +1,7 @@
 import { Job } from "@bunnery/jobs";
 
 /**
- * Whether a value is a bun-jobs job. For a global `ContextIdStrategy`, which
+ * Whether a value is a @bunnery/jobs job. For a global `ContextIdStrategy`, which
  * receives the job here where it receives an HTTP request elsewhere:
  *
  * ```ts

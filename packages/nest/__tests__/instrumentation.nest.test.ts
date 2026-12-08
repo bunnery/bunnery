@@ -73,8 +73,8 @@ interface HookRes {
  * its `runRequestHook`, which 12.1.3 added, never a version. Before it, a
  * request hook's rejection is unhandled (the request hangs), `done` is not
  * once-guarded, and a response hook's error is not caught, so nothing can be
- * compared. bun-nest has 12.1.3's rules on every Nest, so the cases that need
- * them hold bun-nest alone to them there.
+ * compared. @bunnery/nest has 12.1.3's rules on every Nest, so the cases that need
+ * them hold @bunnery/nest alone to them there.
  */
 const REFERENCE_GUARDS_HOOKS = "runRequestHook" in ExpressAdapter.prototype;
 
@@ -124,8 +124,8 @@ async function both(path: string) {
 
 /**
  * `path` on {@link GUARDED_SIDES}: `{ status, body }` each. Without a guarded
- * reference, bun-nest's answer stands in for it, so a case still states what
- * bun-nest must answer.
+ * reference, @bunnery/nest's answer stands in for it, so a case still states what
+ * @bunnery/nest must answer.
  */
 async function bothGuarded(path: string) {
   const answer = (side: Side) => observe(booted![side].base, path);

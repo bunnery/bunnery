@@ -1,5 +1,5 @@
 /**
- * Two node-datachannel peers, connected for real: bun-common's
+ * Two node-datachannel peers, connected for real: @bunnery/common's
  * `signallingRelay` on port 0, this package's `channel()` and `connectPeer`,
  * and one data channel open between them. For `dataChannel.test.ts`.
  */

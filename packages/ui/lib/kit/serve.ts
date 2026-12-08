@@ -123,7 +123,7 @@ export type UiDecision =
     };
 
 /**
- * Normalises an `authorize` answer, as the bun-jobs API's own `decide` does:
+ * Normalises an `authorize` answer, as the @bunnery/jobs API's own `decide` does:
  * a denial is 401 only for `status: 401`, 403 for any other status, and
  * anything unrecognised denies with 403.
  */
@@ -461,14 +461,14 @@ export function createUiRouter(options: UiRouterOptions): BunRouter {
     ) => unknown;
     // Each route is the UI's own, not the host's API: hidden from the
     // documents `generateOpenApi()` makes of the app it is mounted in, as
-    // bun-common's `docsRouter` hides its routes.
+    // @bunnery/common's `docsRouter` hides its routes.
     const register = (path: string, ...callbacks: RouterHandler[]): void => {
       add(path, ...callbacks);
       router.describe({ hidden: true });
     };
     // `:file` is one segment; anything deeper under the assets path is a 404,
     // never the shell. (A named `*file` would lose its name when the router is
-    // mounted — bun-common flattens it to a positional wildcard.)
+    // mounted — @bunnery/common flattens it to a positional wildcard.)
     register(`${ASSETS_SUBPATH}/:file`, ...guards(true, false), serveAsset);
     register(ASSETS_SUBPATH, ...guards(true, false), notFound);
     register(`${ASSETS_SUBPATH}/*`, ...guards(true, false), notFound);

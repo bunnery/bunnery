@@ -1,11 +1,11 @@
 ---
-title: "bun-cache: a cache for Bun apps"
-heading: bun-cache
-navTitle: bun-cache
-description: What bun-cache does, when a Bun app needs a cache and when it does not, and which guide to read first.
+title: "@bunnery/cache: a cache for Bun apps"
+heading: "@bunnery/cache"
+navTitle: "@bunnery/cache"
+description: What @bunnery/cache does, when a Bun app needs a cache and when it does not, and which guide to read first.
 ---
 
-bun-cache remembers the answers that are slow or costly to get, so your app can hand them out again at once. You ask the cache first. If it has the answer, you skip the slow work. If not, you do the work once and keep the result for a while.
+@bunnery/cache remembers the answers that are slow or costly to get, so your app can hand them out again at once. You ask the cache first. If it has the answer, you skip the slow work. If not, you do the work once and keep the result for a while.
 
 Think of a shop that keeps the best-selling items on the counter. Most customers are served from the counter in seconds. Only an unusual request sends someone to the storeroom, and what they bring back stays on the counter for the next customer. The counter is the cache. The storeroom is your database, or another company's service.
 
@@ -13,8 +13,8 @@ Think of a shop that keeps the best-selling items on the counter. Most customers
 
 - **The same slow answer is asked for again and again.** A page that runs ten database queries, a report that takes a second to build, a price list from another company's API.
 - **Another service charges you, or limits you, per call.** A cache turns a thousand calls into one.
-- **Many visitors arrive at once.** Without a cache, each of them starts the same slow work. bun-cache runs it once and shares the result.
-- **A slow service sometimes fails.** bun-cache can keep serving the last good answer while the service is down.
+- **Many visitors arrive at once.** Without a cache, each of them starts the same slow work. @bunnery/cache runs it once and shares the result.
+- **A slow service sometimes fails.** @bunnery/cache can keep serving the last good answer while the service is down.
 
 ## When you do not
 

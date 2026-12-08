@@ -11,7 +11,7 @@
  * session made within `STEP_UP_MAX_AGE` with both factors
  * (`sessionFactors()` records them); an older one, or one missing the code,
  * is asked to step up at the UI's own step-up page, whose calls to
- * bun-auth's `stepUpHandler` make a new one. Negative controls: signed
+ * @bunnery/auth's `stepUpHandler` make a new one. Negative controls: signed
  * out, every surface refuses; the viewer reads and changes nothing; the
  * aged session is revoked once the step-up made a new one; the same fresh
  * session passes once both factors are on it.
@@ -400,7 +400,7 @@ describe("closed by default", () => {
   });
 });
 
-/** Where `security.ts` mounts bun-auth's `stepUpHandler` (its default). */
+/** Where `security.ts` mounts @bunnery/auth's `stepUpHandler` (its default). */
 const STEP_UP_ROUTES = "/api/auth-step-up";
 
 /** What a role binding past the step-up answers: an approval opened. */
@@ -410,7 +410,7 @@ describe("step-up", () => {
   /**
    * A guarded change: binding the viewer a role on a group. Under the
    * demo's two-person approvals a binding that passes the step-up opens an
-   * approval for a second operator (`202`, bun-security #932); one that
+   * approval for a second operator (`202`, @bunnery/security #932); one that
    * does not is a `401`.
    */
   const bind = (cookie: string) =>

@@ -29,7 +29,7 @@ const TIMING_OPTIONS = [
 /**
  * Select values that cannot be job names: "nothing picked yet" is the empty
  * value (no job is named "", and it makes the prompt the select's empty
- * first option, BU-placeholders), and "type another name" one bun-jobs
+ * first option, BU-placeholders), and "type another name" one @bunnery/jobs
  * refuses in a name (control characters; no sane name starts with NUL).
  */
 const PICK_NAME = "";

@@ -360,7 +360,7 @@ export interface SummonPolicy {
   env?: Record<string, string>;
   /**
    * Whether the controller may run in a process that was itself summoned (a
-   * `--bun-jobs-summon-id=` argument) or that is a bun-jobs runner or target
+   * `--bun-jobs-summon-id=` argument) or that is a @bunnery/jobs runner or target
    * child (`BUN_JOBS_CHILD=1`). Defaults to `false`: there the controller is
    * **inert** — no trigger is armed and `check()` answers
    * `skipped: "inert"` — so a shared config module cannot make a worker
@@ -743,7 +743,7 @@ export interface SummonLastOutcome {
    * detail `partial:<queues>`): the queues its attempt registered no worker
    * on, in the policy's order, the same ones the detail names. Stored with
    * the outcome, so a status read from storage (`local: false`) has it too.
-   * Absent otherwise, and on an outcome an older bun-jobs wrote, whose
+   * Absent otherwise, and on an outcome an older @bunnery/jobs wrote, whose
    * detail still names them.
    */
   missing?: string[];
@@ -880,14 +880,14 @@ export interface SummonStatus {
   /**
    * Whether that controller is inert here (see `SummonController.inert`).
    * Read from storage (`local: false`), `true` only for a marker this build
-   * cannot read: one a newer bun-jobs wrote (`inertReason: "newer-marker"`)
+   * cannot read: one a newer @bunnery/jobs wrote (`inertReason: "newer-marker"`)
    * or one that is not a marker's shape at all (`"unreadable-marker"`).
    */
   inert: boolean;
   /**
    * Why it is inert, when it is: `"summoned-process"` (a summoned process or
    * a runner child, without `fromSummoned`), `"newer-marker"` (the queue's
-   * marker was written by a newer bun-jobs, which this build leaves alone),
+   * marker was written by a newer @bunnery/jobs, which this build leaves alone),
    * or `"unreadable-marker"` (read from storage only: the marker is neither
    * this build's shape nor a newer one's, so nothing of it can be shown).
    */
@@ -1288,7 +1288,7 @@ export interface SummonEventPayload {
    * same one. Dedupe a shared unit's copies by it; `id` names the attempt,
    * and one attempt has several events. Set on every event a controller of
    * this version emits, for one queue as for a shared unit; absent on an
-   * event a bun-jobs older than it published.
+   * event a @bunnery/jobs older than it published.
    */
   eventId?: string;
   /**

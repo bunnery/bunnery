@@ -1,20 +1,20 @@
 ---
 title: Background jobs in NestJS on Bun
 navTitle: Jobs
-description: Add a job from a NestJS controller and run it in a worker class with @Processor and @Process, on Bun with bun-jobs. Answer at once, and do the slow work after.
+description: Add a job from a NestJS controller and run it in a worker class with @Processor and @Process, on Bun with @bunnery/jobs. Answer at once, do the slow work after.
 ---
 
-Some work is too slow to do while someone waits: sending an email, resizing a photo, building a report. In a NestJS app on Bun, bun-nest's `BunJobsModule` lets a controller hand that work to a queue and answer at once. A class of yours, marked `@Processor`, picks the work up and does it. In this page a sign-up route queues a welcome email, and you watch it get sent a moment later.
+Some work is too slow to do while someone waits: sending an email, resizing a photo, building a report. In a NestJS app on Bun, @bunnery/nest's `BunJobsModule` lets a controller hand that work to a queue and answer at once. A class of yours, marked `@Processor`, picks the work up and does it. In this page a sign-up route queues a welcome email, and you watch it get sent a moment later.
 
 Think of a restaurant. The waiter takes your order, pins the slip on the kitchen rail and comes back to you at once. The cook takes slips off the rail one by one.
 
 ## The words
 
-A **job** is one piece of work, with a name and its data: "send a welcome email to ada@example.com". A **queue** is the named list jobs wait in. A **worker** takes jobs off a queue and runs them. bun-jobs does all three; [Run background jobs in Bun](/jobs/quick-start/) shows it without NestJS. This page shows only the NestJS side.
+A **job** is one piece of work, with a name and its data: "send a welcome email to ada@example.com". A **queue** is the named list jobs wait in. A **worker** takes jobs off a queue and runs them. @bunnery/jobs does all three; [Run background jobs in Bun](/jobs/quick-start/) shows it without NestJS. This page shows only the NestJS side.
 
 ## Try it
 
-Make a project with bun-jobs:
+Make a project with @bunnery/jobs:
 
 ```sh title="Terminal"
 mkdir my-app
@@ -110,7 +110,7 @@ export class SignupsController {
 
 **`@InjectQueue("emails")`** hands the controller the queue, and **`add(name, data)`** puts a job on it. The route answers `202 Accepted`, which means "taken, not finished yet".
 
-The module sets up bun-jobs once, and the queue:
+The module sets up @bunnery/jobs once, and the queue:
 
 ```ts title="app.module.ts" from="examples/docs/nest/jobs/app.module.ts"
 import { BunJobsModule } from "@bunnery/nest/jobs";

@@ -1,10 +1,10 @@
 ---
 title: Get the real visitor IP behind a proxy in Bun
 navTitle: Behind a proxy
-description: Behind a proxy or load balancer, every visitor seems to share one address. Tell bun-security which proxy to trust, and it finds each real visitor again.
+description: Behind a proxy or load balancer, every visitor seems to share one address. Tell @bunnery/security which proxy to trust, and it finds each real visitor again.
 ---
 
-Most hosts put a proxy in front of your app. A proxy is a server that receives each visitor's request and passes it on to you. Your app then sees one address for everyone: the proxy's. In this guide you tell bun-security which proxy to trust, so it counts each real visitor on their own.
+Most hosts put a proxy in front of your app. A proxy is a server that receives each visitor's request and passes it on to you. Your app then sees one address for everyone: the proxy's. In this guide you tell @bunnery/security which proxy to trust, so it counts each real visitor on their own.
 
 Think of a hotel reception that forwards letters to guests. Every envelope arrives from the reception, but the reception writes the sender's name on the back. You read that name only when you know the letter came from your own reception, because anyone can write a name on an envelope.
 
@@ -24,7 +24,7 @@ flowchart LR
 
 The proxy adds a header called `X-Forwarded-For` (a line of text sent with the request) that names the visitor's address. An IP address is the number that identifies a connection on the internet, such as `203.0.113.5`.
 
-Anyone can send that header, so bun-security ignores it by default. It reads the header only from a proxy you say you trust.
+Anyone can send that header, so @bunnery/security ignores it by default. It reads the header only from a proxy you say you trust.
 
 ## 1. Make a project
 
@@ -37,7 +37,7 @@ bun add @bunnery/security
 
 ## 2. Write the server
 
-Create `server.ts`. It allows each visitor two visits a minute, and greets them by the address bun-security found:
+Create `server.ts`. It allows each visitor two visits a minute, and greets them by the address @bunnery/security found:
 
 ```ts title="server.ts" from="examples/docs/security/behind-a-proxy/server.ts"
 import { createSecurity } from "@bunnery/security";
@@ -66,7 +66,7 @@ console.log(`Listening on ${server.url}`);
 ```
 
 - **`trustProxy: "loopback"`** trusts a proxy on your own computer. Here that proxy is the `try.ts` file you write next.
-- **`requestSecurity(request)`** tells your code what bun-security decided about a request. Its `facts.client` is the visitor's address.
+- **`requestSecurity(request)`** tells your code what @bunnery/security decided about a request. Its `facts.client` is the visitor's address.
 
 Start it, and leave it running:
 
@@ -111,9 +111,9 @@ bun try.ts
 198.51.100.7 gets: Hello, 198.51.100.7
 ```
 
-bun-security counted the two visitors apart. The first used up their two visits, and the second still got in.
+@bunnery/security counted the two visitors apart. The first used up their two visits, and the second still got in.
 
-Take `trustProxy` out of `server.ts`, restart it, and run `try.ts` again. Every line now greets your own computer (`::1` or `127.0.0.1`), and nobody is refused. bun-security trusts your own computer, so every visitor slipped past the limit.
+Take `trustProxy` out of `server.ts`, restart it, and run `try.ts` again. Every line now greets your own computer (`::1` or `127.0.0.1`), and nobody is refused. @bunnery/security trusts your own computer, so every visitor slipped past the limit.
 
 ## Settings for your host
 

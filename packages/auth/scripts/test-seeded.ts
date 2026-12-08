@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * The order-leak check for bun-auth: every test file in one serial
+ * The order-leak check for @bunnery/auth: every test file in one serial
  * `bun test --randomize --seed=N` run, except better-auth's adapter
  * conformance kit, which runs after it in file order.
  *
@@ -27,10 +27,10 @@
  * ```
  *
  * The environment is passed through unchanged: with
- * `BUN_AUTH_TEST_{POSTGRES,MYSQL,MARIADB}_URL` (or bun-jobs'
+ * `BUN_AUTH_TEST_{POSTGRES,MYSQL,MARIADB}_URL` (or @bunnery/jobs'
  * `BUN_JOBS_TEST_*_URL`) set, the database suites run in both parts; unset,
  * they skip visibly. The whole package takes about 16 s serially without the
- * URLs and 23 s with them (measured 2026-12-02), so unlike bun-jobs' script
+ * URLs and 23 s with them (measured 2026-12-02), so unlike @bunnery/jobs' script
  * this one does not shard.
  *
  * The package is type-checked once first (a bare `bun --check`), and no test
