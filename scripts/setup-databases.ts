@@ -251,7 +251,7 @@ export function azureOauthCertDir(
 ): string {
   const base =
     env.BUN_NODE_TEST_CERTS ||
-    resolve(root, "..", "_scratch", "bunnery", "test-certs");
+    resolve(root, "..", "_scratch", "bun-node", "test-certs");
   return `${base}/azure-oauth`;
 }
 
