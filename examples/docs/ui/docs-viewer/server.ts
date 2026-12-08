@@ -39,15 +39,9 @@ app
   .describe({ summary: "Add a to-do", tags: ["To-dos"] });
 
 // The viewer, served from this app: no CDN, nothing to build.
-// The filter keeps the viewer's own routes (its page, scripts and
-// styles) out of the document, so readers see only the API.
 const docs = docsUi({
   document: () =>
-    generateOpenApi(app, {
-      title: "To-do API",
-      version: "1.0.0",
-      filter: (route) => !route.path.startsWith("/docs"),
-    }).document,
+    generateOpenApi(app, { title: "To-do API", version: "1.0.0" }).document,
   basePath: "/docs",
   title: "To-do API",
 });
