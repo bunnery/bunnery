@@ -14,6 +14,10 @@
  *                  --document backoffice --out src/backoffice.gen.ts [--zod …]
  * ```
  *
+ * The bin ends its process once the command is done and its output is
+ * flushed, so a `--module` that starts a server or a timer when imported
+ * does not keep it running.
+ *
  * Exit status: `0` written (or fresh, under `--check`; for `watch`, stopped),
  * `1` stale under `--check` (either file, with `--zod`), `2` a usage error
  * or a source that could not be read. `--zod` (PR-C4) writes the runtime zod
@@ -78,7 +82,9 @@ Sources (one):
   --openapi <file>     an OpenAPI 3.x document (JSON, or YAML by extension)
     --asyncapi <file>  an AsyncAPI document beside it (its WebSocket channels);
                        alone with --include asyncapi for a channels-only client
-  --module <path>      a module exporting a router or a document, documented in process
+  --module <path>      a module exporting a router or a document, documented in process.
+                       Importing it runs it: a server it starts runs until the
+                       command exits, which it does once the file is written
     --export <name>    the export to read (default: "default")
 
 Options:
@@ -772,6 +778,42 @@ async function watch(args: readonly string[], io: Io): Promise<number> {
   }
 }
 
+/**
+ * A writer to `stream` that remembers when its last write is flushed. Each
+ * write's own callback is the signal: under Bun, a pipe's `writableLength`
+ * reads `0` while a write is still pending, and an empty write calls back
+ * before the earlier ones are flushed (oven-sh/bun#46187), so neither can say
+ * when it is safe to exit.
+ */
+function flushingWriter(stream: NodeJS.WriteStream): {
+  /** Writes `text` to the stream. */
+  readonly write: (text: string) => void;
+  /** Settles once everything written so far is flushed (or failed). */
+  readonly flushed: () => Promise<void>;
+} {
+  let last: Promise<void> = Promise.resolve();
+  return {
+    write: (text) => {
+      last = new Promise((settle) => {
+        stream.write(text, () => {
+          settle();
+        });
+      });
+    },
+    flushed: () => last,
+  };
+}
+
 if (import.meta.main) {
-  process.exitCode = await runCli(process.argv.slice(2));
+  const stdout = flushingWriter(process.stdout);
+  const stderr = flushingWriter(process.stderr);
+  const code = await runCli(process.argv.slice(2), {
+    stdout: stdout.write,
+    stderr: stderr.write,
+  });
+  await Promise.all([stdout.flushed(), stderr.flushed()]);
+  // The command is done: end the process, rather than wait on whatever the
+  // --module it imported left running (a server it started, a timer, an open
+  // connection), which would keep it alive after the file is written.
+  process.exit(code);
 }
