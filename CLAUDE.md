@@ -306,6 +306,13 @@ So plain `bun test` is still the one-process run, as is
     not per PR: `HEAVY_EXCLUSIVE=1`, `bun test --randomize --seed=N` with the
     five `BUN_JOBS_TEST_*_URL`s set. bun-ui keeps its serial
     `--randomize` seeds in its own gate, unchanged.
+- **bun-auth's order check is its own `bun run test:seeded`** too
+  (`packages/bun-auth/scripts/test-seeded.ts`): one serial `--randomize` run
+  of every file except better-auth's adapter conformance kit
+  (`__tests__/sql/conformance.*`), which then runs in file order, because the
+  kit is order-dependent by design and fails shuffled on every engine (#926;
+  asked upstream as better-auth/better-auth#13111). A plain
+  `bun test --randomize` there fails on that kit, not on our code.
 - **bun-jobs runs one worker per core too**, with no cap (the user's
   decision, 2026-10-10): its database servers grow with the host instead.
   At about 11 connections per worker per server, a 64-core host opens about
@@ -361,7 +368,15 @@ So plain `bun test` is still the one-process run, as is
     the same `HEAVY_TICKET` attaches to the job still queued or running and
     exits with its status, or returns the recorded status at once if it has
     finished (`HEAVY_RERUN=1` runs it again). A ticket whose job died is free
-    at once, and the next call runs it.
+    at once, and the next call runs it. **So after a rebase or any code
+    change, use a new ticket** (or `HEAVY_RERUN=1`): the old one returns the
+    old tree's status and runs nothing, and the wrapper says only "ticket X
+    finished with exit 0". Check that a log holds real test output before
+    quoting it.
+  - **Never wait with `while pgrep -f "<string>"`** in a Bash call: the
+    loop's own `bash -c` command line contains the string, so it never ends
+    (one ran 17 hours, 2026-10-29). Wait for the notification, or on a PID
+    (`while kill -0 <pid>`).
   - **Exclusive jobs cannot starve ordinary ones:** once one exclusive job has
     started since the last ordinary one, the next steps back while ordinary
     jobs wait, so the two kinds alternate.
@@ -642,6 +657,15 @@ and turned `scripts/typecheck.ts` from 17/17 to 16/17; frozen stayed 17/17
 bun-common's dependencies, no longer matches). Change a lock on purpose, in
 its own commit.
 
+**A pull can leave a stale nested copy** (oven-sh/bun#29793, open). With the
+hoisted linker, when a workspace's `package.json` and `bun.lock` arrive
+changed together (a `git pull`, a checkout of a merged PR), `bun install`
+reports no changes and keeps the workspace's old nested copy of a dependency
+the lock no longer lists, which then shadows the hoisted one (2026-10-20: a
+nested `@nestjs/*` 11 under bun-ui failed the typecheck after develop moved
+to 12). Run `bun prune` after the install, or `rm -rf packages/<ws>/node_modules
+&& bun install`. A fresh worktree is not affected.
+
 ### Nest versions
 
 bun-nest supports NestJS 11 and 12 from one build (the user's decision,
@@ -839,6 +863,61 @@ port 4321 and reloads as you save.
 - **Gate:** `bun run lint`, `format:check`, `test` (Chrome included, about 15 s),
   `snippets`, `pages` (about 7 s a page; the whole site through the heavy-run
   wrapper) and `build`, plus `bun scripts/typecheck.ts` from the root.
+- **A package README edit is a site change.** The reference pages are the
+  READMEs' sections, read at build time (`src/reference.ts`, each section's
+  `content/<section>/reference.json`): a renamed or removed heading, a new
+  `##` no page names, or text the build's checks refuse (a letter glued to a
+  code span, "the `404`s") fails `bun run build`. So any PR touching
+  `packages/*/README.md` runs `cd site && bun install --frozen-lockfile &&
+  bun run build` (#1031 broke develop's build; #1034 fixed it). A change in
+  behaviour also updates the `site/content/` pages that state the old one.
+
+## No internal references in public documentation
+
+Everything a package user can read is written for someone who has never
+seen this repository. That covers:
+
+- the package READMEs;
+- the documentation site (`site/`);
+- the JSDoc on exported declarations, which ships in `dts/` and shows on
+  hover;
+- error and log messages;
+- JSON Schema descriptions and OpenAPI text;
+- the test names of a shipped conformance kit;
+- UI text.
+
+None of it cites the implementation plans or their parts. So no:
+
+- "plan §3.6", "the encryption plan's §7", "layers.md L9";
+- "evidence E2", "Q8", "R21", "PR-C1", "sub-plan";
+- links into `docs/plans/`.
+
+Say what the reference was there to say: the behaviour, the limit, the
+reason, the measurement. Or point at a README section or a site page.
+
+Plan references may stay in places a package user never reads:
+
+- plain `//` comments;
+- tests and fixtures that do not ship;
+- `docs/`, plans, commit messages and PR bodies.
+
+This is the user's rule (2026-12-08, after #1010 and #1047). It applies to
+every package and every plan from now on: **a new package or a new plan's
+code is written without them from its first commit.** It is not cleaned up
+after.
+
+Guards that fail on a citation, each with a negative control:
+
+- `packages/bun-security/__tests__/messages.test.ts` and
+  `packages/bun-ui/__tests__/messages.test.ts`: runtime strings with the
+  comments stripped, the generated JSON Schema and the OpenAPI document;
+- `scripts/__tests__/readmePlanCitations.test.ts`: every package README;
+- still to come: a guard over every package's built `dts/` (#1047), and a
+  check in the site's audit over `site/content/`. Until they land, a
+  review catches these.
+
+A new package adds its own `__tests__/messages.test.ts` with its
+packaging recipe (below).
 
 ## Working with other Claude sessions
 
@@ -852,6 +931,45 @@ Plans live in [`docs/plans/`](docs/plans/README.md), one folder per main plan
 (`docs/plans/<plan>/README.md`, with its sub-plans and `evidence/` inside it);
 a new plan starts in that shape and a follow-up goes in the folder of the plan
 it extends. The index there states the rule.
+
+The maintainer's own rules for every repository (commit, PR and merge consent,
+`.env.example` hygiene, UI standards, where copies go) are in their global
+instructions; `docs/agentic-setup.md` restates the ones this repository leans
+on. These later decisions sit beside them:
+
+- **Fix bugs in scope without asking** (the user, 2026-12-03: "We need to
+  iterate faster"). A bug found in the area being changed is fixed in the
+  same change, with a test, and reported; brief agents the same. Still asked
+  first: a new public name or option, a changed HTTP contract, and each
+  commit, PR and merge.
+- **A heavy enhancement goes to the user before it is planned** (2026-12-05);
+  bugs and light enhancements are simply fixed.
+- **Never state an approval the user did not give**, in a message, a brief
+  or a PR body. A relayed decision says who asked it.
+- **The fast path** (the user, 2026-12-02, after agents idled in the heavy
+  queue): while building, run the touched files and their neighbours
+  directly; run the full gate once, on the final tree, and after a small fix
+  re-run only what it affects, saying so. Re-use a result that still holds (a
+  matrix column or consumer-check on a base with no change to that package
+  since), naming its base. Build the next item while a heavy job waits, and
+  report each item as soon as it is gated.
+- **A change report lists every reworded user-visible message**, old text
+  and new: the examples match warnings and errors by their exact text
+  (2026-10-11: a reworded warning failed 63 of 64 checks after the report
+  said nothing asserted had changed).
+- **Stop a subagent (`TaskStop`) before touching its worktree.** A message
+  queued to a finished agent resumes it, and two actors then run git in one
+  tree (2026-10-20). Before any `reset --hard`, save `git diff` and check its
+  size.
+- **Ask the user in a turn that answers their message.** A popup raised in a
+  turn a background notification started has come back "cancelled" without
+  the user seeing it (2026-10-08): treat that as unseen, not as a no, and ask
+  again at their next message.
+- **Scan the staged diff for secrets before a commit**, and let a hit stop
+  it (`&&`, never `;`). Examples and tests use obvious placeholders
+  (`demo-token-not-a-real-secret`), never key-shaped fakes: GitHub's push
+  protection refused a fake `sk_live_…` used as a redaction demo
+  (2026-11-19).
 
 ## Bun bugs
 
@@ -1018,6 +1136,16 @@ moved is re-measured in fresh processes (twice at most) before it fails.
 Like any benchmark run here, it goes through the heavy-run wrapper,
 exclusive.
 
+**Router speed stays the same or improves** (the user's rule, 2026-10-17).
+Its guard is `benchmarks/router-guard.ts` against `baselines/router.json`
+(`--compare`; `--roots base=<dir>,pr=<dir>` is an A/B of two checkouts).
+**But no speed comparison runs without the user's yes** for that change (the
+user's decision, 2026-10-20, after chained 20–40-minute A/Bs stalled the
+machine): no router-guard A/B, no bench `--compare` and no re-recorded
+baseline. An agent that thinks a change needs one asks first; once the user
+schedules speed work, its A/Bs are allowed for that work. Tests, the Nest
+matrix, consumer-check and the examples are unaffected.
+
 ## Schema sync (`bun-jobs`, SQL and MongoDB)
 
 The schema is created with `IF NOT EXISTS`, so a table an earlier version
@@ -1142,6 +1270,19 @@ Chrome at 2560px; `docsRouter`'s self-hosted viewer passes it through
 (bun-ui 3.3.0 or later). The same goes for any option every UI shares, as
 `theme` does: it lives in the kit, never in one UI.
 
+**Embedding is the kit's too (the user's decisions, 2026-11-18).** `shell:
+"full" | "tabs" | "none"` (`resolveShell`; named for the user's word, not
+"chrome", which reads as the browser) sets how much of its own frame a UI
+draws, and `mountJobsUi`/`mountSecurityUi`/`mountDocsUi` (`./<ui>/mount`, with
+`./<ui>/mount.css`) render it into a host app's element, with no iframe, so
+the host's side menu lists the UI's sections. The mount CSS is unlayered and
+scoped under `[data-bun-ui="<ui>"]` after an `all: revert` guard, and
+keyframes are named `bun-ui-<ui>-<name>`: an `@layer` lost to any unlayered
+host rule (measured in Chrome). **Every text field has an example
+placeholder and every select an empty "Choose a …" first option**: the user's
+rule, guarded across `app/{jobs,security,docs,kit}` by
+`__tests__/placeholders/placeholders.test.ts`, with negative controls.
+
 **Two build outputs, both gitignored, both built on `prepack`:** `dist/<ui>/`
 is a UI's browser bundle (`bun scripts/build.ts`), `dts/` the declarations of
 `lib/` alone (`bun run build:types`). `app/**` and the tests never reach
@@ -1202,7 +1343,13 @@ fails on any server marker, with a negative control.
 `dist/jobs/`. Without one — the normal state in the repo — `jobsUi()` builds
 `app/jobs/main.tsx` in memory on the first request, once per process, and logs
 one `info` line saying so; `dev: true` always builds, `dev: false` requires
-`dist/jobs/`. `__tests__/budget.test.ts` caps each UI's entry module and
+`dist/jobs/`. **A `dist/` left behind hides later changes**: unset, `dev`
+prefers a `dist/<ui>/` that exists, and anything that packs the package
+(`prepack`, so `consumer-check.ts`) writes one, which `git status` does not
+show. When a UI change does not appear, check `ls -ld packages/bun-ui/dist/*`
+before debugging; delete it and restart (the build is once per process), or
+pass `dev: true`, as the playground does (2026-09-22: a stale build hid a
+day of changes). `__tests__/budget.test.ts` caps each UI's entry module and
 every other chunk (`BUNDLE_BUDGETS`, a row per UI, raised only deliberately,
 per its comment).
 
@@ -1368,8 +1515,9 @@ bun-ui, `dts/` sits beside `dist/`, its prebuilt browser bundles). The recipe is
 four files — `tsconfig.build.json` and `scripts/build-declarations.ts` copied
 unchanged (keep the copies identical), a `consumer-check.json`, and
 `__tests__/packaging.test.ts` — plus the `package.json` fields below, `dts/`
-in the package `.gitignore`, and `./scripts/**/*` in its `tsconfig.json`
-`include`.
+in the package `.gitignore`, `./scripts/**/*` in its `tsconfig.json`
+`include`, and a `__tests__/messages.test.ts` guard against plan citations
+(see [No internal references in public documentation](#no-internal-references-in-public-documentation)).
 
 - **Workspace protocol and catalog**: packages name each other `workspace:^`
   and take a devDependency that two or more share at one range from the root's
@@ -1735,6 +1883,25 @@ Compile-time assertions live in `__tests__/verbTyping.type-test.ts`,
 `bun run check`, not `bun test` (`--check` covers test files only). Runtime coverage for mounting is in
 `__tests__/bunValidate.test.ts`.
 
+## bun-nest's WebSocket adapter and Nest gateways
+
+`BunWebSocketAdapter` (`packages/bun-nest/lib/BunWebSocketAdapter.ts`)
+follows socket.io's semantics where Nest's own adapters do:
+
+- **Namespaces:** a gateway's handlers fire only for clients connected on its
+  namespace path (default `/`); an upgrade to a path no gateway serves is
+  refused with a 404 at the HTTP layer, never opened and then closed.
+- **A port is a boundary:** `@WebSocketGateway(port)` handles only clients
+  its own server accepted (`client.data.port === port`), and a port-0
+  gateway only clients of the HTTP adapter's server.
+- **Handlers:** Nest binds the socket as the handler's first argument, so the
+  adapter calls `callback(payload, ack)`; `@Ack()` resolves to that `ack`.
+  A thrown `WsException` reaches the client as an `["exception", { … }]`
+  event.
+- **One adapter per application:** it is bound to one HTTP adapter's router,
+  as `@nestjs/platform-ws`'s is; sharing one between two Nest apps is not a
+  supported shape (the Nest agent's ruling, 2026-10-20).
+
 ## Testing without a socket: `fetch()`
 
 `BunRouter.fetch()` and both adapters' `fetch()` run a request through the real
@@ -1796,6 +1963,13 @@ request built without `fetch()`.
   `docs/plans/nestjs-12-parity/evidence/lifecycle-spike/`.
 - Writing tests has repeatedly surfaced real bugs here — keep test coverage
   thorough, and keep every existing test green.
+- **When database or file tests fail everywhere at once, check the machine
+  before the code.** A Mongo "connection closed": the container's restarts
+  (`docker inspect -f '{{.RestartCount}}' bun-jobs-mongodb | cat`; snap Docker
+  prints nothing without the `| cat`). MariaDB-only "Too many connections":
+  a restart reset its limit (`setup-databases.ts`, `--recreate` if it reports
+  drift). SQLite and file-driver tests failing in milliseconds: `df -h /tmp`
+  and `df -i /tmp`, which can run out of inodes with gigabytes free.
 - **A bun-jobs handler fixture imports `defineHandler` from `lib/runner/types`
   and `defineProcessor` from `lib/queue/types`, not `lib/index`.** A worker or
   child loads the fixture afresh for every run, and the package root takes 150
