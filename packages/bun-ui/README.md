@@ -1,5 +1,7 @@
 # @kingsleyweb/bun-ui
 
+> From 4.0.0 this package is `@bunnery/ui`.
+
 Every bun-node browser UI in one package, each behind its own subpath. A UI is
 a React app prebuilt into `dist/<ui>/` and served by a bun-common router you
 mount on any bun-common `BunHttpAdapter`, `BunRouter` or bun-nest's

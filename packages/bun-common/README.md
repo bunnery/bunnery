@@ -1,5 +1,7 @@
 # `@kingsleyweb/bun-common`
 
+> From 4.0.0 this package is `@bunnery/common`.
+
 An Express-style HTTP layer for [`Bun.serve`](https://bun.com/docs/api/http).
 `BunRouter` runs the Express 5 middleware pipeline, and `BunHttpAdapter` puts
 it on a real server. `BunRequest` and `BunResponse` carry the familiar `req`

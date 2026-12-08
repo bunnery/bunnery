@@ -1,5 +1,7 @@
 # @kingsleyweb/bun-contract
 
+> From 4.0.0 this package is `@bunnery/contract`.
+
 The transport-agnostic **contract core** of the bun-\* packages, on its own:
 no dependency, no Bun or Node API, safe in a browser bundle.
 

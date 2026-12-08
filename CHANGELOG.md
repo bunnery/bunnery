@@ -4,6 +4,302 @@ Every package under `packages/` is released together, at one version.
 Newest first. `bun scripts/changelog.ts <version>` writes an entry from the
 commits since the previous tag; `docs/releasing.md` is the whole flow.
 
+## 3.5.0 (2026-12-08)
+
+<!-- changelog: hand-written; scripts/changelog.ts never replaces it -->
+
+A minor release: all ten packages at one version, and the last under the
+`@kingsleyweb` scope. It has one breaking change, in bun-jobs, and one change
+of default, in bun-cache. Read both before upgrading.
+
+**From 4.0.0 the packages are published as `@bunnery/<x>`** (for example
+`@kingsleyweb/bun-jobs` becomes `@bunnery/jobs`), with no API change; 3.5.0
+is the last release under `@kingsleyweb`. Each package's README says its new
+name.
+
+- **Breaking, bun-jobs: a scheduled time runs once across the processes
+  that share a runner** ([#1004](https://github.com/kingsloob1/bun-node/issues/1004),
+  [#1060](https://github.com/kingsloob1/bun-node/pull/1060)). Each process
+  that starts a `BunRunner` has its own ticker, so a service in three
+  replicas used to run every scheduled time three times. The new
+  `scheduleScope` option decides where a scheduled time runs:
+  - `"cluster"`, now the default in `single` mode: the first process to tick
+    claims that time in the driver and runs it; the others skip it with the
+    new `"fire-claimed"` reason and never queue it, whatever `queueRuns`
+    says. Only scheduled ticks are claimed: `trigger()`, a `triggerNow`
+    resume and queued triggers run as before.
+  - `"process"`, the default in `parallel` mode: every process runs every
+    scheduled time, which is how runners behaved before.
+
+  Set `scheduleScope: "process"` to keep the old behaviour in `single` mode.
+  **Upgrade every process that owns a runner together**: a process on an
+  older version still runs every scheduled time itself, and only the new
+  ones skip the times a peer took. Nothing needs migrating. New names:
+  `scheduleScope`, `ScheduleScope` and `SCHEDULE_SCOPES` (from the root and
+  `./api/contract`). `scheduleScope` is the fourth setting
+  `PUT /runners/:runner/config` can override (after the execution mode, the
+  run mode and the max concurrency); for a runner whose owner was last
+  started by an older version it answers 409 `RUNNER_NOT_CONFIGURABLE`. The
+  jobs UI shows the scope on the runner screen and edits it in Settings.
+- **Changed default, bun-cache: networked drivers bound each operation at
+  2 seconds** ([#1012](https://github.com/kingsloob1/bun-node/issues/1012),
+  [#1041](https://github.com/kingsloob1/bun-node/pull/1041)). A cache with no
+  `timeout` now uses its driver's `capabilities.defaultTimeout`: 2,000 ms
+  for Redis, Postgres, MySQL, MariaDB, MongoDB, S3 and Azure Blob Storage,
+  none for memory, file, SQLite, `redundant()`, Cloudflare KV and D1. The
+  sweeper and `clear()` are not bounded by it. An explicit `timeout` still
+  wins, and `timeout: 0` turns the default off. Against an unreachable
+  Redis, a `getOrSet` now fails in 2–4 s instead of 5–10 s.
+- **An idle timeout ("auto logout") for bun-security's control plane**, in
+  three packages. It is off until an admin turns it on
+  (`PUT /session-policy`: `sessions:write` and a step-up) or the host sets
+  `sessions.maxIdle`.
+  - **bun-security**: `createSecurityApi({ sessions })` tracks each operator
+    session's last real activity; polling, reloads and the live stream never
+    extend it. At the end every request of that session answers
+    `401 session_expired`, its live connections close within 10 seconds,
+    and the host's `sessions.end` signs the person out, once across
+    instances and audited. With `onExpire: "lock"` (which needs
+    `sessions.factors` and `sessions.verify`) the screen is locked instead,
+    and `POST /session/unlock` opens it with a password, a code or both; the
+    fifth wrong try signs the person out. The new routes are `GET /session`
+    (with `idle.timeoutMs`), `POST /session/activity`, `POST /session/end`,
+    `POST /session/unlock` and `/session-policy`. Turn it on once every
+    instance runs 3.5.0 with `sessions` set.
+  - **bun-auth**: `authSessions(auth)` (`./security`) is `createSecurityApi`'s
+    `sessions` for better-auth. It deletes the session and clears its
+    cookies, lists the factors an account can unlock with, and checks a
+    password or code against the session in process.
+  - **bun-ui**: the kit's idle tracker, warning popup and lock screen, wired
+    into the security UI. The security UI also has a Sessions screen that
+    edits the setting, and an `idleText` option on `securityUi()` and
+    `mountSecurityUi()`. The kit's dialogs fade as they open and close (not
+    under reduced motion).
+- **No connection details in configuration errors**
+  ([#1048](https://github.com/kingsloob1/bun-node/issues/1048),
+  [#1054](https://github.com/kingsloob1/bun-node/pull/1054)). Three errors
+  repeated the value they refused, and it could hold a password or an
+  account key. Their messages are reworded, so code matching the old text
+  needs the new:
+  - **bun-sql**: an unknown engine names only the URL's scheme (or says it
+    has none) and lists the schemes it accepts: `Cannot tell which SQL
+    engine a "<scheme>:" URL is for. …`. bun-jobs and bun-cache pass their
+    URLs through it.
+  - **bun-jobs**: an unknown driver type is `Unrecognised driver config type
+    "<type>"` (or `… : it has no type`), and the error's context holds the
+    type alone, not the driver config.
+  - **bun-cache**: the Azure Blob driver names a malformed connection-string
+    part by its position, and no longer quotes a bad endpoint.
+- **bun-security**: `withSecurity` (`./serve`) takes `routeNotFound`. `true`
+  counts every `404` as `route.notFound`; a function decides for each `404`,
+  so an app's own "no such record" is not counted. Counted rules on
+  not-founds and the `not_found_per_minute` preset now fire on a plain
+  `Bun.serve`. Nothing is counted by default. The policy JSON Schema's
+  descriptions and the control plane's OpenAPI text now point to README
+  sections, and the conformance kits' test names are now "signed bundles",
+  "bans", "the audit chain" and "analytics": a test filter on the old names
+  needs the new ones. Also fixed:
+  - `secureAdmin()` serves an API mounted under the UI, so the two
+    packages' default paths (`/security/api` under `/security`) work
+    together;
+  - `withSecurity` records the request's state, so `requestSecurity(request)`
+    answers in the handler;
+  - `createSecurity` without `identify` fits every integration;
+  - `onBehalfOf` applies to the live stream and WebSocket too, and open live
+    connections are re-checked every minute and when a role changes;
+  - a `state.mode` of `"shared"` or `"hybrid"` with no store is refused with
+    a message that names it.
+- **bun-cache**: `getOrSet` and `wrap` take `required: true`, which types
+  the answer `V` rather than `V | undefined` and backs it at run time: a
+  stored negative marker counts as a miss, and a loader that resolves
+  `undefined` rejects with a `TypeError`. New types:
+  `GetOrSetRequiredOptions` and `RequiredCacheLoader`. A write with
+  `expiresAt` keeps exactly that instant as the entry's `freshUntil` (it
+  could land a few milliseconds late). `CacheSchema` is now generic
+  (`Schema extends CacheSchema<Schema>`), so an `interface` is a schema as
+  well as a type alias; bare `CacheSchema` is unchanged.
+- **bun-client**: `bun-client generate --arktype` writes arktype schemas from
+  the OpenAPI document beside the route map, and `--arktype-precompile`
+  compiles them ahead of time with `@ark/aot`, so a browser bundle carries
+  no arktype parser (87 KB against 380 KB, measured). The new `./arktype`
+  entry (`schemasFromArktype`) turns them into the client's validation, as
+  `./zod` does. `arktype` is a new optional peer, `^2.2.10 || ^3`. Also
+  fixed: the bin exits once a command's output is written, so
+  `generate --module` of a file that starts a server no longer hangs; and
+  generated modules are laid out exactly as `bun fmt` lays them out.
+- **bun-contract**: `guard.sync(message)`, on every guard from
+  `createReceiver` and `createSender`, is the same check typed without the
+  Promise, for schemas that are all synchronous. A schema that answers with
+  a Promise makes it throw a `TypeError`. bun-common's `./contract`
+  re-exports it.
+- **bun-common**: a second answer to one response (a second `send()`,
+  `json()`, `redirect()`, `sendFile()`, …) is still ignored, and is now
+  logged as one warning per response through the router's logger, naming
+  the method and path. A bare `end()` stays silent. Also fixed: a
+  `getMultiParts()` call's `limits` (and so an upload interceptor's) merge
+  over the app's key by key, where setting one used to drop all the
+  others; a `json()` after the response was sent does nothing, as `send()`
+  does; a `ws()` route's params are on `req.params` in `onUpgrade`;
+  `useStaticAssets()`'s options are optional in both adapters; and a
+  request timeout's log line names the method and path.
+- **bun-jobs**: `every()`, `repeatEvery()` and `repeat.every` read "every
+  monday at 9am" (weekly from that moment) and a set of days with a time,
+  "every weekday at 8:30" or "every mon, wed and fri at 7pm", as cron, so
+  `tz` holds it across daylight saving. A `BunQueue` with `subscribe: true`,
+  or a started `JobsNotifier`, holds the process until `close()` on every
+  driver; on memory, file and SQL a program that only listened used to exit
+  at once. The README's `logger` default is corrected: the console at
+  `info`, not a no-op.
+- **bun-nest**: the root re-exports bun-common's `BunRequest`,
+  `BunResponse`, `StorageFile`, `DiskStorageFile`, `MemoryStorageFile`,
+  `UploadFilterHandler` and `UploadOptions` as types, so a controller types
+  them without depending on bun-common directly (`--linker isolated`,
+  pnpm). `AuthModule.forRootAsync({ imports, inject, useFactory })` builds
+  the better-auth instance from injected providers. The README now says an
+  upload interceptor's busboy options apply when the adapter parses
+  multipart.
+- **bun-auth**: the warning about double counting is logged only when a
+  bun-security limit counted the request. bun-security 3.4.0 and older do
+  not report that, so with them it is logged as before.
+- **bun-ui**: a dashboard's own routes (`docsUi()`, `jobsUi()`,
+  `securityUi()`) no longer appear in the document bun-common's
+  `generateOpenApi(app)` makes of the host app. The jobs Overview's "Over
+  the range" panel refreshes on live job events, about two seconds behind,
+  instead of on the minute's poll. `sections: { summoning: false }` leaves
+  out the jobs UI's Summoning section; a break-glass session is kept when a
+  change needs a step-up; the mount stylesheet scopes its `@starting-style`
+  blocks.
+- **Every package**: the JSDoc shipped in `dts/` (what an editor shows on
+  hover), the READMEs and the runtime messages say what they mean instead
+  of citing internal design documents.
+- The documentation site's guides grew: sections for bun-common, bun-jobs,
+  bun-auth, bun-cache, bun-nest, bun-client, bun-contract, bun-sql and
+  bun-ui, recipes, and a bun-security course and reference.
+
+Changes since v3.4.0 ([compare](https://github.com/kingsloob1/bun-node/compare/v3.4.0...v3.5.0)).
+
+### Breaking changes
+
+- **bun-jobs**
+  - scheduleScope, one scheduled fire across the processes that own a runner: a runner in the default "single" mode now runs each scheduled time once across every process sharing its driver, where each process used to run it; `scheduleScope: "process"` keeps the old behaviour ([#1060](https://github.com/kingsloob1/bun-node/pull/1060))
+
+### Features
+
+- **bun-auth**
+  - authSessions, the idle timeout's hooks for better-auth ([#989](https://github.com/kingsloob1/bun-node/pull/989))
+- **bun-cache**
+  - getOrSet and wrap answer V with required: true ([#1036](https://github.com/kingsloob1/bun-node/pull/1036))
+  - a 2 s default operation timeout for networked drivers ([#1041](https://github.com/kingsloob1/bun-node/pull/1041))
+- **bun-client**
+  - generate arktype schemas (--arktype, --arktype-precompile) and the ./arktype entry ([#1057](https://github.com/kingsloob1/bun-node/pull/1057))
+- **bun-common,bun-nest**
+  - warn once when a second answer is ignored ([#1022](https://github.com/kingsloob1/bun-node/pull/1022))
+- **bun-jobs**
+  - every() reads a weekday with a time, and a set of days as cron ([#1045](https://github.com/kingsloob1/bun-node/pull/1045))
+- **bun-nest**
+  - AuthModule.forRootAsync builds the instance from injected providers ([#983](https://github.com/kingsloob1/bun-node/pull/983))
+  - re-export bun-common's request, response and upload types from the root ([#1037](https://github.com/kingsloob1/bun-node/pull/1037))
+- **bun-security**
+  - idle timeout that signs out inactive operators ([#985](https://github.com/kingsloob1/bun-node/pull/985))
+  - lock an idle operator's screen and unlock it with the host's check ([#987](https://github.com/kingsloob1/bun-node/pull/987))
+  - withSecurity's routeNotFound option counts a plain Bun.serve's not-founds ([#1031](https://github.com/kingsloob1/bun-node/pull/1031))
+  - GET /session says how long the idle timeout is (idle.timeoutMs) ([#1033](https://github.com/kingsloob1/bun-node/pull/1033))
+- **bun-ui**
+  - let a host leave out the jobs UI's Summoning section ([#981](https://github.com/kingsloob1/bun-node/pull/981))
+  - label the idle timeout approval and regenerate the security client ([#985](https://github.com/kingsloob1/bun-node/pull/985))
+  - regenerate the security client for POST /session/unlock ([#987](https://github.com/kingsloob1/bun-node/pull/987))
+  - the kit's idle tracker, popup and lock screen ([#992](https://github.com/kingsloob1/bun-node/pull/992))
+  - the kit Dialog fades out as it closes; DialogPresence ([#1032](https://github.com/kingsloob1/bun-node/pull/1032))
+  - the security UI's idle timeout, the Sessions screen and idleText ([#1032](https://github.com/kingsloob1/bun-node/pull/1032))
+  - show and edit a runner's scheduleScope in the jobs UI ([#1060](https://github.com/kingsloob1/bun-node/pull/1060))
+- **playground**
+  - the security demo's idle timeout, two minutes and locking ([#1033](https://github.com/kingsloob1/bun-node/pull/1033))
+
+### Fixes
+
+- **bun-auth**
+  - warn of double counting only when a bun-security limit counted the request ([#983](https://github.com/kingsloob1/bun-node/pull/983))
+- **bun-cache**
+  - keep Azure connection-string values out of error messages ([#1054](https://github.com/kingsloob1/bun-node/pull/1054))
+- **bun-cache,bun-security**
+  - expiresAt is freshUntil exactly, an interface is a cache schema, no plan references in errors ([#1024](https://github.com/kingsloob1/bun-node/pull/1024))
+- **bun-client**
+  - lay out generated modules as bun fmt does ([#981](https://github.com/kingsloob1/bun-node/pull/981))
+  - end the bin's process once a command is done and its output flushed ([#1050](https://github.com/kingsloob1/bun-node/pull/1050))
+- **bun-common**
+  - a getMultiParts() call's limits merge over the app's key by key ([#1035](https://github.com/kingsloob1/bun-node/pull/1035))
+- **bun-common,bun-nest**
+  - one answer per json(), route params in onUpgrade, optional useStaticAssets options, timeout log names the request ([#1006](https://github.com/kingsloob1/bun-node/pull/1006))
+- **bun-contract**
+  - guard.sync, a guard call typed without the Promise for synchronous schemas ([#1049](https://github.com/kingsloob1/bun-node/pull/1049))
+- **bun-jobs**
+  - hold the process while listening, on every driver; correct the logger default in the README ([#1007](https://github.com/kingsloob1/bun-node/pull/1007))
+  - keep the driver config out of an unrecognised-type error ([#1054](https://github.com/kingsloob1/bun-node/pull/1054))
+- **bun-security**
+  - createSecurity without identify fits every integration ([#982](https://github.com/kingsloob1/bun-node/pull/982))
+  - apply onBehalfOf to live connections and re-check who is on them ([#984](https://github.com/kingsloob1/bun-node/pull/984))
+  - withSecurity records the request's state for requestSecurity() ([#990](https://github.com/kingsloob1/bun-node/pull/990))
+  - name the policy's shared state when no store is given; mend the README's store table and drop its plan citations ([#1025](https://github.com/kingsloob1/bun-node/pull/1025))
+  - secureAdmin() serves an API mounted under the UI ([#1029](https://github.com/kingsloob1/bun-node/pull/1029))
+  - user-facing text cites README sections, not plan files ([#1046](https://github.com/kingsloob1/bun-node/pull/1046))
+- **bun-sql**
+  - name only the scheme when a URL's engine is unknown ([#1054](https://github.com/kingsloob1/bun-node/pull/1054))
+- **bun-ui**
+  - keep a break-glass session when a change needs a step-up ([#984](https://github.com/kingsloob1/bun-node/pull/984))
+  - scope @starting-style blocks in the mount stylesheet ([#1032](https://github.com/kingsloob1/bun-node/pull/1032))
+  - no plan reference in the security UI; regenerate the route map and schema fixture ([#1046](https://github.com/kingsloob1/bun-node/pull/1046))
+  - refresh the Overview's Over the range panel on live job events ([#1061](https://github.com/kingsloob1/bun-node/pull/1061))
+  - keep a UI's own routes out of the host app's generated OpenAPI document ([#1064](https://github.com/kingsloob1/bun-node/pull/1064))
+
+### Docs
+
+- the idle timeout in the bun-security, bun-auth and bun-ui READMEs and the security guide ([#1033](https://github.com/kingsloob1/bun-node/pull/1033))
+- file issues on peer dependencies upstream, and on bun-node's own packages ([#1038](https://github.com/kingsloob1/bun-node/pull/1038))
+- fix two README Markdown slips the reference pages exposed ([#1040](https://github.com/kingsloob1/bun-node/pull/1040))
+- drop plan citations from the package READMEs, with a guard ([#1046](https://github.com/kingsloob1/bun-node/pull/1046))
+- no internal plan references in public documentation, and the rules kept in memory ([#1051](https://github.com/kingsloob1/bun-node/pull/1051))
+- scheduleScope in the runner guide, the mistakes page and the examples ([#1060](https://github.com/kingsloob1/bun-node/pull/1060))
+- **bun-auth**
+  - link the upstream issue behind test:seeded's in-order run ([#1039](https://github.com/kingsloob1/bun-node/pull/1039))
+- **bun-client**
+  - JSDoc says what it means instead of citing plans ([#1065](https://github.com/kingsloob1/bun-node/pull/1065))
+- **bun-client, bun-contract**
+  - fix a heading level and a Contents anchor ([#1055](https://github.com/kingsloob1/bun-node/pull/1055))
+- **bun-common,bun-nest,examples**
+  - multipart limits merge key by key ([#1035](https://github.com/kingsloob1/bun-node/pull/1035))
+- **bun-nest**
+  - an interceptor's busboy options apply when the adapter parses multipart ([#1023](https://github.com/kingsloob1/bun-node/pull/1023))
+- **bun-nest,examples,site**
+  - import BunRequest and the upload types from bun-nest ([#1037](https://github.com/kingsloob1/bun-node/pull/1037))
+- **bun-security**
+  - generic wording in comments and guides ([#982](https://github.com/kingsloob1/bun-node/pull/982))
+- **bun-ui**
+  - idle timeout, Sessions and idleText in the security guide and README ([#1032](https://github.com/kingsloob1/bun-node/pull/1032))
+  - JSDoc says what it means instead of citing plans ([#1065](https://github.com/kingsloob1/bun-node/pull/1065))
+- **examples**
+  - the idle timeout in bun-security/20-control, bun-auth/04-security and bun-ui/security ([#1033](https://github.com/kingsloob1/bun-node/pull/1033))
+- **packages**
+  - say what the plan references in shipped JSDoc meant ([#1058](https://github.com/kingsloob1/bun-node/pull/1058))
+- **plans**
+  - bun-security idle timeout ([#979](https://github.com/kingsloob1/bun-node/pull/979))
+  - the documentation site ([#980](https://github.com/kingsloob1/bun-node/pull/980))
+  - the plan to rename the product to bunnery ([#1030](https://github.com/kingsloob1/bun-node/pull/1030))
+
+### Other
+
+- guard every package's declarations and runtime strings against plan citations ([#1058](https://github.com/kingsloob1/bun-node/pull/1058))
+- **bun-client**
+  - hold the GET while the hooks tests read pending and the Suspense fallback ([#1063](https://github.com/kingsloob1/bun-node/pull/1063))
+- **bun-jobs**
+  - sweep the Docker test's scratch left by a stopped run ([#1056](https://github.com/kingsloob1/bun-node/pull/1056))
+- **bun-nest**
+  - an interceptor's limits keep the adapter's multipart limits ([#1035](https://github.com/kingsloob1/bun-node/pull/1035))
+- **bun-ui**
+  - move the kit dialog's focusable query into its own module ([#992](https://github.com/kingsloob1/bun-node/pull/992))
+  - the idle guard's DOM tests, Chrome checks and fixture page ([#992](https://github.com/kingsloob1/bun-node/pull/992))
+- **deps**
+  - raise arktype's catalog range to ^2.2.10 ([#1057](https://github.com/kingsloob1/bun-node/pull/1057))
+
 ## 3.4.0 (2026-12-03)
 
 <!-- changelog: hand-written; scripts/changelog.ts never replaces it -->

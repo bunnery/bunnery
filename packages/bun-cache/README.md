@@ -1,5 +1,7 @@
 # @kingsleyweb/bun-cache
 
+> From 4.0.0 this package is `@bunnery/cache`.
+
 Caching over pluggable drivers, for Bun. One typed API — TTLs, tags,
 single-flight `getOrSet`, stale-while-revalidate and stale-if-error, counters,
 events and statistics — over a byte-level driver contract, built on

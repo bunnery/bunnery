@@ -1,5 +1,7 @@
 # @kingsleyweb/bun-security
 
+> From 4.0.0 this package is `@bunnery/security`.
+
 A request-defence engine for Bun services. It decides every request locally,
 from a policy compiled once, before your handler sees it.
 

@@ -1,5 +1,7 @@
 # @kingsleyweb/bun-auth
 
+> From 4.0.0 this package is `@bunnery/auth`.
+
 [better-auth](https://www.better-auth.com) on bun-node. The app brings its own
 `betterAuth({...})` instance; bun-auth mounts it on bun-common (or a plain
 `Bun.serve`), puts the session typed from that instance on the request, and
