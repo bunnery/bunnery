@@ -512,7 +512,7 @@ describe("connecting", () => {
       "X-Forwarded-Proto": "https",
     };
     // The adapter trusts its loopback peer (the test's client), as an app
-    // behind a local proxy would; bun-jobs' own option is left unset.
+    // behind a local proxy would; @bunnery/jobs' own option is left unset.
     const following = await served();
     following.adapter.trustProxy = "loopback";
     const client = await connect(following.url, { headers: forwarded });
@@ -1832,10 +1832,10 @@ describe("sharing a router with other WebSocket routes", () => {
     // the binding this fix removed.
     expect(keysOf(adapter.webSocketAdapter)).not.toContain("/admin/jobs/ws");
 
-    // Delivery after a swap is asserted in bun-nest's module suite instead:
+    // Delivery after a swap is asserted in @bunnery/nest's module suite instead:
     // `bun-common`'s adapter hands `Bun.serve` one `wsHandler` by value at
     // listen (`BunHttpAdapter.ts:985`), so a replacement on the router is
-    // never consulted there — bun-nest's adapter delegates per call, which is
+    // never consulted there — @bunnery/nest's adapter delegates per call, which is
     // the path `useWebSocketAdapter()` actually takes.
   });
 });

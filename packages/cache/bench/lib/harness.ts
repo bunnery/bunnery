@@ -4,7 +4,7 @@ import process from "node:process";
 
 /**
  * How a measured run gets a figure out of a child process; the shape of
- * bun-jobs' `bench/lib/harness.ts`.
+ * @bunnery/jobs' `bench/lib/harness.ts`.
  *
  * Every contender runs each scenario in its **own freshly spawned process**.
  * These libraries hold connection pools, reconnect loops and sweep timers, and

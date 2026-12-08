@@ -1,6 +1,6 @@
 /**
- * bun-common's `requestParsing()` as NestJS functional middleware on
- * bun-nest's adapter, with the adapter's `deferBody` request option: a
+ * @bunnery/common's `requestParsing()` as NestJS functional middleware on
+ * @bunnery/nest's adapter, with the adapter's `deferBody` request option: a
  * route raises its body cap above the adapter's, and changes its query and
  * cookie parsing, without touching other routes.
  *

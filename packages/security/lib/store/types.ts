@@ -720,7 +720,7 @@ export interface SecurityStoreDriver {
   connect: () => Promise<void>;
   /** Closes it. Idempotent. */
   close: () => Promise<void>;
-  /** Brings an existing schema in line with this version's (bun-sql's schema sync). */
+  /** Brings an existing schema in line with this version's (@bunnery/sql's schema sync). */
   syncSchema?: (options?: SchemaSyncOptions) => Promise<SchemaChange[]>;
 
   /** One document, or `undefined`. */

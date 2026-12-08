@@ -1,11 +1,11 @@
 /**
- * Identifiers for bun-auth's SQL adapter: quoting, and the names of the
+ * Identifiers for @bunnery/auth's SQL adapter: quoting, and the names of the
  * indexes it creates.
  *
  * better-auth's names need quoting on every engine: its columns are camelCase
  * (`emailVerified`, which Postgres folds to `emailverified` unquoted), its
  * main table is `user` (reserved on Postgres) and plugins add columns such as
- * `key` (reserved on MySQL). bun-sql's schema sync binds table and column
+ * `key` (reserved on MySQL). @bunnery/sql's schema sync binds table and column
  * names as catalog parameters and splices the same strings into its DDL, so
  * it is given the raw names and every statement this adapter runs is
  * rendered here with quoted ones (see `schema.ts`).
@@ -39,7 +39,7 @@ function hash(value: string): string {
 /**
  * The name of an index this adapter defines on `table` over `columns`.
  *
- * `ix_` for a plain index, which bun-sql's sync manages (it drops an `ix_`
+ * `ix_` for a plain index, which @bunnery/sql's sync manages (it drops an `ix_`
  * index the definition no longer has, and never touches another name), and
  * `ux_` for a unique one, which the adapter creates itself and never drops.
  * Index names are global to a schema on Postgres and SQLite, so the table's

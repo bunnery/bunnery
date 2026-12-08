@@ -1,8 +1,8 @@
 /**
  * Table and index definitions, rendered to DDL
- * (`@bunnery/sql/schema`). Moved from bun-jobs'
+ * (`@bunnery/sql/schema`). Moved from @bunnery/jobs'
  * `drivers/sql/schema.ts` without
- * bun-jobs' own tables, which stay there: a driver describes its tables as
+ * @bunnery/jobs' own tables, which stay there: a driver describes its tables as
  * data, `createSchema` renders them, and `syncSqlSchema`
  * (`@bunnery/sql/sync`) compares the same description with what a
  * database has, so the two can never disagree about what the schema is.

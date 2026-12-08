@@ -6,7 +6,7 @@
  *   `encodings`, `enforceEncoding`, `dictionaryEncodings` or a precompressed
  *   extension map is a compile error, while `"*"` stays allowed.
  * - The middleware is a `RouterMiddlewareHandler`, so `router.use`,
- *   `adapter.use` and bun-nest's `app.use` accept it.
+ *   `adapter.use` and @bunnery/nest's `app.use` accept it.
  *
  * Runtime behaviour lives in `compression.test.ts` and `serveStatic.test.ts`.
  */

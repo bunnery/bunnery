@@ -1,5 +1,5 @@
 /**
- * bun-cache's schema sync on bun-sql's (PR-D0c), on SQLite (`bun:sqlite`):
+ * @bunnery/cache's schema sync on @bunnery/sql's (PR-D0c), on SQLite (`bun:sqlite`):
  * the definitions in `lib/drivers/sql-schema.ts` match the driver's DDL (a
  * schema it created answers `[]`), a drifted file is reported and repaired
  * unless `dryRun`, the `syncSchema` option repairs it before anything else

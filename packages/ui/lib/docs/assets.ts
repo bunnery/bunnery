@@ -1,8 +1,8 @@
 /**
  * The docs viewer's bundle: the kit's asset code (`lib/kit/assets.ts`) bound
- * to `app/docs/main.tsx` and `dist/docs/`, throwing bun-common's
+ * to `app/docs/main.tsx` and `dist/docs/`, throwing @bunnery/common's
  * `ConfigError`. Every name this module had before the kit keeps its
- * signature; `lib/docs/hosted.ts` (`./docs/hosted`, which bun-common's
+ * signature; `lib/docs/hosted.ts` (`./docs/hosted`, which @bunnery/common's
  * `"self-hosted"` viewer loads), `scripts/build.ts` and the tests import it.
  */
 import type { Logger } from "@bunnery/common";
@@ -44,7 +44,7 @@ export type {
 /** This UI's name in the kit: `app/docs/`, `dist/docs/`. */
 const UI = "docs";
 
-/** The viewer's errors: bun-common's `ConfigError`, a dependency, not a peer. */
+/** The viewer's errors: @bunnery/common's `ConfigError`, a dependency, not a peer. */
 const fail: AssetsFail = (message, context) =>
   new ConfigError(message, context);
 
@@ -66,7 +66,7 @@ export interface BuildAssetsOptions extends Omit<
 /**
  * Bundles the app with `Bun.build`, in memory: browser target, content-hashed
  * names (`[name]-[hash].[ext]`), code splitting, `NODE_ENV=production`.
- * Throws with the bundler's messages when the build fails, and bun-common's
+ * Throws with the bundler's messages when the build fails, and @bunnery/common's
  * `ConfigError` when the entry does not exist.
  */
 export async function buildAssets(

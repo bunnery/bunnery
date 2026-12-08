@@ -191,7 +191,7 @@ export interface SseWriterOptions<C extends SseEvents | undefined = undefined> {
   readonly validation?: Policy;
   /**
    * Where a `"warn"` mismatch, a slow client's disconnection and an error
-   * of `resume` (with no {@link onError}) are logged. Any logger bun-common
+   * of `resume` (with no {@link onError}) are logged. Any logger @bunnery/common
    * adapts (`resolveLogger`). Default: a console logger.
    */
   readonly logger?: LoggerLike;
@@ -218,7 +218,7 @@ export interface SseWriterOptions<C extends SseEvents | undefined = undefined> {
   /**
    * A `retry:` sent with the opening: the ms a client waits before it
    * reconnects. A non-negative integer. Default: none (the client's own,
-   * 3 s for `EventSource` and bun-client).
+   * 3 s for `EventSource` and @bunnery/client).
    */
   readonly retry?: number;
   /**

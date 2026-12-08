@@ -23,7 +23,7 @@ carries `filename="blob"`.
 
 The WHATWG XHR standard's "create an entry" step names a `Blob` value that is
 not a `File` `"blob"` when no file name is given. With `filename=""`, busboy
-(bun-common's multipart parser) reads a part whose type is not
+(@bunnery/common's multipart parser) reads a part whose type is not
 `application/octet-stream` as a text **field**, not a file: a typed `Blob`
 uploaded by a client vanishes from the files (measured:
 `packages/client/__tests__/bodies.test.ts`, "control: appended bare, a
@@ -31,7 +31,7 @@ typed Blob reaches busboy as a field").
 
 ## How bun-node works around it
 
-bun-client's multipart builder turns every `Blob` that is not a named `File`
+@bunnery/client's multipart builder turns every `Blob` that is not a named `File`
 into `new File([blob], "blob", { type })` before it is checked and appended,
 and appends it with its name (`asFile`, `normaliseFiles`). Covered by
 `__tests__/bodies.test.ts` ("a Blob goes out named \"blob\""); removing the

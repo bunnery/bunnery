@@ -2,7 +2,7 @@
  * `typedDataChannel` (lib/webrtc.ts, PR-R2), two ways:
  *
  * - **Real peers**: node-datachannel's polyfill on both sides, connected by
- *   `connectPeer` over bun-common's relay (`fixtures/peers.ts`): typed,
+ *   `connectPeer` over @bunnery/common's relay (`fixtures/peers.ts`): typed,
  *   checked messages each way in the channel envelope and in order,
  *   request/response with the answer from the other peer's listener, the
  *   sender guard refusing before the wire and the receiver guard on what a

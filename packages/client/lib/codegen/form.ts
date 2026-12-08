@@ -5,11 +5,11 @@
  * - a `multipart/form-data` body's schema split into its **fields** (the
  *   call's `body`) and its **files** (the call's `files`): a property is a
  *   file when it is a binary string (`format: "binary"`, OpenAPI 3.0's
- *   spelling, which bun-common's `RouteDoc.request.files` writes, or a
+ *   spelling, which @bunnery/common's `RouteDoc.request.files` writes, or a
  *   `contentMediaType` without a `contentEncoding`, 3.1's), or an array of
  *   them; its size from `x-bun-max-bytes`, its media types from the media
  *   type object's `encoding.<field>.contentType`;
- * - a response body's **framing**: `x-bun-chunks` (bun-common's `chunks()`)
+ * - a response body's **framing**: `x-bun-chunks` (@bunnery/common's `chunks()`)
  *   or an NDJSON media type.
  */
 import type { SchemaContext } from "./schema";
@@ -224,7 +224,7 @@ export function isNdjsonType(mediaType: string): boolean {
 }
 
 /**
- * A response body's framing: its schema's `x-bun-chunks` (bun-common's
+ * A response body's framing: its schema's `x-bun-chunks` (@bunnery/common's
  * `chunks()`), else `"ndjson"` for an NDJSON media type; `undefined` for a
  * body read whole.
  */

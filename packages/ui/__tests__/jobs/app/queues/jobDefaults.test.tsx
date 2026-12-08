@@ -38,7 +38,7 @@ setupDom();
 /**
  * The queue screen's Job defaults panel, its Settings… editor and its Apply
  * to pending jobs… action, against a mocked API: the routes are not served by
- * bun-jobs yet, so every answer here is the contract's shape, typed by it.
+ * @bunnery/jobs yet, so every answer here is the contract's shape, typed by it.
  */
 
 /** One apply answer. */

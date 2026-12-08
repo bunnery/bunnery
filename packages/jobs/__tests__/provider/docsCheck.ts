@@ -87,7 +87,7 @@ function snippetOptions(): ts.CompilerOptions {
     ...options,
     noEmit: true,
     baseUrl: PACKAGE,
-    // One copy of bun-jobs for the snippets and the template alike: the
+    // One copy of @bunnery/jobs for the snippets and the template alike: the
     // template's own install is a second copy, whose brand symbols would
     // not be the package's.
     paths: {

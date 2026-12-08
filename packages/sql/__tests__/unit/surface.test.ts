@@ -1,6 +1,6 @@
 /**
- * bun-sql's own surface, without a server: what each refusing function
- * throws by default (bun-common's `ConfigError`) and through the
+ * @bunnery/sql's own surface, without a server: what each refusing function
+ * throws by default (@bunnery/common's `ConfigError`) and through the
  * `configError` seam, `createSchema`'s refusals, the dialects' identity and
  * new column types, the sync defaults, collation guards kept apart by name,
  * and `loadMongoClient`.

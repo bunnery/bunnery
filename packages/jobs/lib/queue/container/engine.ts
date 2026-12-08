@@ -203,7 +203,7 @@ export class ContainerEngine {
       owner: ContainerOwner;
       /** The processor's path inside the image. */
       processor: string;
-      /** The variables bun-jobs sets, exactly as an attempt gets them. */
+      /** The variables @bunnery/jobs sets, exactly as an attempt gets them. */
       markers: Readonly<Record<string, string>>;
       /** Aborts the probe: a close during start-up. */
       signal?: AbortSignal;

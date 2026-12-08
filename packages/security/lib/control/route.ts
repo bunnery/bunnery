@@ -1,6 +1,6 @@
 /**
  * How a management API route is declared and run: authentication, the
- * CSRF check on mutations, bun-common's `validate()` both ways (which is
+ * CSRF check on mutations, @bunnery/common's `validate()` both ways (which is
  * also what the OpenAPI document reads), the permission check, the
  * step-up, then the handler.
  */

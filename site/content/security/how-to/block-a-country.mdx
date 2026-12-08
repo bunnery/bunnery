@@ -1,10 +1,10 @@
 ---
 title: Block a country from your Bun server
 navTitle: Block a country
-description: Refuse every visitor from one country with a bun-security list entry and a free country database. One file to download, one line of policy.
+description: Refuse every visitor from one country with a @bunnery/security list entry and a free country database. One file to download, one line of policy.
 ---
 
-An address does not say which country it is in. A **country database** does: it is a file that maps each range of addresses to a country. In this recipe you download a free one, give it to bun-security, and refuse every visitor from one country.
+An address does not say which country it is in. A **country database** does: it is a file that maps each range of addresses to a country. In this recipe you download a free one, give it to @bunnery/security, and refuse every visitor from one country.
 
 Block a country only when you have a reason to: a law, or attacks that come from there and nowhere else. A block also turns away every honest person in that country, and anyone abroad using a server there.
 
@@ -19,7 +19,7 @@ bun add @bunnery/security
 
 ## 2. Download a country database
 
-bun-security ships no country data. This recipe uses DB-IP's free database, which DB-IP publishes again every month. Create `download.ts`:
+@bunnery/security ships no country data. This recipe uses DB-IP's free database, which DB-IP publishes again every month. Create `download.ts`:
 
 ```ts title="download.ts" from="examples/docs/security/how-to/block-a-country/download.ts"
 // Downloads DB-IP's free country database: this month's,
@@ -51,7 +51,7 @@ bun download.ts
 Saved country.mmdb
 ```
 
-`country.mmdb` is about 8 MB. The `.mmdb` format is MaxMind's, and bun-security reads any file in it: MaxMind's GeoLite2, DB-IP's and IPinfo's.
+`country.mmdb` is about 8 MB. The `.mmdb` format is MaxMind's, and @bunnery/security reads any file in it: MaxMind's GeoLite2, DB-IP's and IPinfo's.
 
 ## 3. Write the server
 
@@ -125,9 +125,9 @@ bun try.ts
 
 ## What the code does
 
-- **`ipIntel({ databases })`** opens the database. bun-security calls what it knows about an address its **IP intelligence**.
+- **`ipIntel({ databases })`** opens the database. @bunnery/security calls what it knows about an address its **IP intelligence**.
 - **`{ country: "US", action: "block" }`** is a list entry. Every request from a United States address gets `403 Forbidden`.
-- **`intel`** hands the database to bun-security. Without it, `createSecurity` refuses a policy that names a country.
+- **`intel`** hands the database to @bunnery/security. Without it, `createSecurity` refuses a policy that names a country.
 - An address the database does not place is let in, and so is your own computer.
 
 `try.ts` plays visitors from other places by sending the header a proxy adds, which `trustProxy: "loopback"` lets through from your own computer. [Get the real visitor IP behind a proxy](/security/behind-a-proxy/) explains it.
@@ -136,7 +136,7 @@ bun try.ts
 
 - **Download a new copy every month**, and restart your server or call `intel.reload()`. Addresses move between countries.
 - **Credit DB-IP.** Its free database is under the CC BY 4.0 licence, so a page of your site must say "IP Geolocation by DB-IP" with a link to `https://db-ip.com`.
-- **You cannot allow a whole country.** bun-security refuses `action: "allow"` on a country entry, because it would let that country past every other defence.
+- **You cannot allow a whole country.** @bunnery/security refuses `action: "allow"` on a country entry, because it would let that country past every other defence.
 
 ## Next
 

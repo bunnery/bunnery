@@ -14,10 +14,10 @@ import { constantTimeEqual } from "../../lib/envelope/mac";
 import { nodeHmacSha256 } from "./nodeMac";
 
 /**
- * The signed envelope's tests, moved with it from bun-jobs'
+ * The signed envelope's tests, moved with it from @bunnery/jobs'
  * `__tests__/remote/remote-signing.test.ts` (PR-P4) and run against
- * bun-common's copy: bun-common's `ConfigError`, and a `node:crypto` MAC of
- * the test's own (`nodeMac.ts`) where bun-jobs used its host's. bun-jobs
+ * @bunnery/common's copy: @bunnery/common's `ConfigError`, and a `node:crypto` MAC of
+ * the test's own (`nodeMac.ts`) where @bunnery/jobs used its host's. @bunnery/jobs
  * keeps its copy, run against its re-exports.
  *
  * `signEnvelope`/`verifyEnvelope`: `worker-runtimes/README.md` §5.6. Every clock is
@@ -1224,7 +1224,7 @@ describe("direction: a signature is a request's or a response's, never both", ()
         now: T0,
       }),
     ).toMatchObject({ ok: false, code: "SIGNATURE_INVALID", status: 401 });
-    // (bun-jobs' copy also checks the body would not parse as a request:
+    // (@bunnery/jobs' copy also checks the body would not parse as a request:
     // its protocol's schemas, not the envelope's.)
   });
 

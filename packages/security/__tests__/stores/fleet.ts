@@ -1,6 +1,6 @@
 /**
- * A fleet of engines in one process sharing one bun-cache backend, each with
- * its own `Cache` and `cacheStore` over the same driver (bun-cache's memory
+ * A fleet of engines in one process sharing one @bunnery/cache backend, each with
+ * its own `Cache` and `cacheStore` over the same driver (@bunnery/cache's memory
  * driver, wrapped in its `faulty()` so a test can take the store down): the
  * processes of topology (b), without the processes.
  */

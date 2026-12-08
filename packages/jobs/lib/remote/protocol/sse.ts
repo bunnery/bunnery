@@ -2,11 +2,11 @@
  * Server-Sent Events for the remote protocol: the parser the gateway reads an `http-stream` response with,
  * and the encoder an executor writes one with.
  *
- * Both are bun-common's, from its browser-safe `@bunnery/common/sse`
+ * Both are @bunnery/common's, from its browser-safe `@bunnery/common/sse`
  * entry (S8, PR-sse5). The parser was written
- * here and lifted verbatim into bun-common, with its vectors, in PR-sse2;
+ * here and lifted verbatim into @bunnery/common, with its vectors, in PR-sse2;
  * this module now re-exports that one copy, so the reader and the writer of
- * the format cannot drift. bun-common's `__tests__/sse/parser.test.ts`
+ * the format cannot drift. @bunnery/common's `__tests__/sse/parser.test.ts`
  * carries the standard's cases; `__tests__/remote/remote-sse.test.ts` keeps
  * the protocol's own (signed text frames as events).
  *
@@ -19,7 +19,7 @@
  *
  * Internal; browser-safe: `@bunnery/common/sse` imports no Bun or
  * Node API, and an app importing only the parser from it bundles the parser
- * alone (bun-common's `__tests__/treeShaking.test.ts`).
+ * alone (@bunnery/common's `__tests__/treeShaking.test.ts`).
  */
 export {
   encodeSseEvent,

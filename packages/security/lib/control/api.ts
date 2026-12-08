@@ -1,6 +1,6 @@
 /**
  * `createSecurityApi` (control-plane.md §4): the control plane's
- * management API, a bun-common router to mount on the admin listener
+ * management API, a @bunnery/common router to mount on the admin listener
  * (`secureAdmin`), never on a protected service's public one.
  */
 import type { Logger, RouterErrorMiddlewareHandler } from "@bunnery/common";
@@ -74,7 +74,7 @@ export interface SecurityApi {
   readonly openapi: () => Record<string, unknown>;
   /**
    * Whether the break-glass account is configured: what a UI shows a
-   * signed-out operator, who cannot read `/meta` (bun-ui's `/security`).
+   * signed-out operator, who cannot read `/meta` (@bunnery/ui's `/security`).
    */
   readonly breakGlass: boolean;
   /** The AsyncAPI 3.0 document of the live stream: its SSE route and its WebSocket channel. */

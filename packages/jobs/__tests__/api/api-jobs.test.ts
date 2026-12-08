@@ -228,7 +228,7 @@ describe("queues", () => {
     });
     expect(invalid.body).toMatchObject({ code: "VALIDATION" });
 
-    // A bare `null` is not a body any more: bun-common's JSON parsing is strict.
+    // A bare `null` is not a body any more: @bunnery/common's JSON parsing is strict.
     const bare = await h.call("PUT", "/queues/mail/limits", "null");
     expect(bare.status).toBe(400);
     expect(bare.body).toMatchObject({ code: "INVALID_JSON" });

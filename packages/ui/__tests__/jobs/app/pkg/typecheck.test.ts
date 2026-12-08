@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "bun:test";
 
 /**
- * Typechecks this directory's project: the tests that import the bun-jobs
+ * Typechecks this directory's project: the tests that import the @bunnery/jobs
  * package itself (the real-API integration test and the bundle-safety test).
  * It is compiled without the DOM lib; see tsconfig.json. Running it from
  * `bun test` means it cannot be skipped by a typecheck script that does not

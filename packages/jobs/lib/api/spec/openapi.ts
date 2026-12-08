@@ -47,7 +47,7 @@ const SUCCESS_DESCRIPTIONS: Record<number, string> = {
   204: "No Content",
 };
 
-/** The bun-jobs package version, the default `info.version`. */
+/** The @bunnery/jobs package version, the default `info.version`. */
 function packageVersion(): string {
   return (import.meta.require("../../../package.json") as { version: string })
     .version;
@@ -197,7 +197,7 @@ function operation(
       "x-bun-jobs-codes": codes,
     };
   }
-  // No per-operation `default`: as bun-common's generator does, an
+  // No per-operation `default`: as @bunnery/common's generator does, an
   // operation lists the statuses it answers. A status it does not list (a
   // 500 INTERNAL, a 503 from a closing queue) is still a problem, which
   // `components.responses.Problem` describes; a typed client meets it as an

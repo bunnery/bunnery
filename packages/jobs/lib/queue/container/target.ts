@@ -938,7 +938,7 @@ export interface ContainerOwner {
 }
 
 /**
- * The script `bun -e` runs inside the container: finds the bun-jobs container
+ * The script `bun -e` runs inside the container: finds the @bunnery/jobs container
  * entry from the processor's directory — where the image's app and its
  * dependencies are — and imports it. The entry reads the prefix and the
  * processor from the same argv.
@@ -977,7 +977,7 @@ export function containerRunArgs(
     processor: string;
     /** The `bun -e` script. */
     script: string;
-    /** Variables bun-jobs itself sets, after the target's own. */
+    /** Variables @bunnery/jobs itself sets, after the target's own. */
     markers: Readonly<Record<string, string>>;
   },
 ): string[] {

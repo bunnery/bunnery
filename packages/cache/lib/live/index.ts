@@ -1,7 +1,7 @@
 /**
- * `@bunnery/cache/live`: a bun-cache bus as bun-common's live bus,
+ * `@bunnery/cache/live`: a @bunnery/cache bus as @bunnery/common's live bus,
  * so an invalidation published in one process (`publishTags()`, a route's
- * `cache.invalidates`, bun-nest's `@Invalidates`) reaches the live
+ * `cache.invalidates`, @bunnery/nest's `@Invalidates`) reaches the live
  * subscribers of every process on the bus.
  *
  * ```ts
@@ -61,10 +61,10 @@ function decodeOrigin(
 }
 
 /**
- * A bun-cache bus as bun-common's {@link LiveBus}, for `liveInvalidation()`'s
+ * A @bunnery/cache bus as @bunnery/common's {@link LiveBus}, for `liveInvalidation()`'s
  * `bus` or `connectLiveBus()`. See the module header.
  *
- * @param bus A bun-cache bus: `redisBus(url)`, `pgBus(url)`, or any `CacheBus`.
+ * @param bus A @bunnery/cache bus: `redisBus(url)`, `pgBus(url)`, or any `CacheBus`.
  * @param options {@link CacheLiveBusOptions}.
  * @throws TypeError for a namespace that is not a non-empty string.
  */

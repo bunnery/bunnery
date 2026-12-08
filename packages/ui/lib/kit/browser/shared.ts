@@ -51,7 +51,7 @@ export type UiThemeColors = Partial<Record<UiColorToken, string>>;
 
 /**
  * A custom colour theme: the `theme` option's object form (`jobsUi()`,
- * `docsUi()`, bun-common's `docsRouter` `"self-hosted"` viewer).
+ * `docsUi()`, @bunnery/common's `docsRouter` `"self-hosted"` viewer).
  */
 export interface UiThemeOptions {
   /** The scheme the UI starts in, as the string form of `theme`. Default: `"system"`. */
@@ -90,7 +90,7 @@ export type UiLayoutScope = "content" | "page";
 export type UiDensity = "compact" | "comfortable";
 
 /**
- * The `layout` option (`jobsUi()`, `securityUi()`, `docsUi()`, bun-common's `docsRouter`
+ * The `layout` option (`jobsUi()`, `securityUi()`, `docsUi()`, @bunnery/common's `docsRouter`
  * `"self-hosted"` viewer): where the content sits on a wide screen. Every
  * field is optional.
  */

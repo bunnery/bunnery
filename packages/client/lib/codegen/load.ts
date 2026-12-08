@@ -3,13 +3,13 @@
  * files, or a module imported in process.
  *
  * - **A URL** serving one OpenAPI document (JSON or YAML), or the dev
- *   endpoint's `{ hash, openapi, asyncapi }` (bun-common's
+ *   endpoint's `{ hash, openapi, asyncapi }` (@bunnery/common's
  *   `/__bun/types`). Nothing here depends on the endpoint's code: it reads
  *   what the URL answers.
  * - **Files**: an OpenAPI document, and optionally an AsyncAPI one, as JSON
  *   or YAML (by extension: `.yaml`/`.yml` is YAML, anything else JSON).
  * - **A module**: imported, and its export read as a router (documented in
- *   process with bun-common's `generateOpenApi` and `generateAsyncApi`), an
+ *   process with @bunnery/common's `generateOpenApi` and `generateAsyncApi`), an
  *   OpenAPI document, a `generateOpenApi` result, `{ openapi, asyncapi }`,
  *   an object with a `router`, or a function returning any of those. So CI
  *   needs no running server.
@@ -68,7 +68,7 @@ export interface AsyncApiFileSource {
 /** The document options a module's router is documented with: the dev sync's example's. */
 const MODULE_DOCUMENT_INFO = { title: "API", version: "1" } as const;
 
-/** What bun-common's documents entry provides, as far as the loader uses it. */
+/** What @bunnery/common's documents entry provides, as far as the loader uses it. */
 interface DocsModule {
   /** `generateOpenApi(router, options)`. */
   readonly generateOpenApi: (
@@ -136,7 +136,7 @@ async function readDocument(path: string): Promise<object> {
 }
 
 /**
- * Imports bun-common's documents entry: the module's own copy first (the
+ * Imports @bunnery/common's documents entry: the module's own copy first (the
  * one its router was built with), else the one this package resolves.
  */
 async function importDocs(modulePath: string): Promise<DocsModule> {
@@ -161,7 +161,7 @@ async function importDocs(modulePath: string): Promise<DocsModule> {
 }
 
 /**
- * bun-common's `listRoutes`, from the copy the module resolves (the one its
+ * @bunnery/common's `listRoutes`, from the copy the module resolves (the one its
  * router was built with); `undefined` when it does not load, which leaves
  * the zod drops unreported rather than failing the generation.
  */

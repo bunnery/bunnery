@@ -18,7 +18,7 @@
  *
  * Framework-agnostic: it imports no test runner. Passing means the provider
  * behaves correctly against its own fake; it does not mean the platform
- * behaves as the fake does, nor that bun-jobs has reviewed the provider.
+ * behaves as the fake does, nor that @bunnery/jobs has reviewed the provider.
  */
 import { FIXTURE_WORKER } from "./worker";
 

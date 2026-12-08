@@ -30,8 +30,8 @@ export const SELF_HOSTED_PACKAGE = "@bunnery/ui";
 const HOSTED_SUBPATH = `${SELF_HOSTED_PACKAGE}/docs/hosted`;
 
 /**
- * A colour of the self-hosted viewer, by name: bun-ui's `UiColorToken`,
- * mirrored here because bun-ui is an optional peer (bun-ui's type tests fail
+ * A colour of the self-hosted viewer, by name: @bunnery/ui's `UiColorToken`,
+ * mirrored here because @bunnery/ui is an optional peer (@bunnery/ui's type tests fail
  * when the two differ).
  */
 export type SelfHostedColorToken =
@@ -66,9 +66,9 @@ export type SelfHostedColorToken =
   | "stateWaitingChildren";
 
 /**
- * A custom colour theme for the self-hosted viewer: bun-ui's
+ * A custom colour theme for the self-hosted viewer: @bunnery/ui's
  * `UiThemeOptions`, mirrored. Each scheme's colours are `#rgb` or
- * `#rrggbb`; bun-ui checks them (it needs 3.2.0 or later).
+ * `#rrggbb`; @bunnery/ui checks them (it needs 3.2.0 or later).
  */
 export interface SelfHostedTheme {
   /** The scheme the page starts in. Default: `"system"`. */
@@ -80,15 +80,15 @@ export interface SelfHostedTheme {
 }
 
 /**
- * Where the self-hosted viewer's content sits on a wide screen: bun-ui's
- * `UiLayoutOptions`, mirrored. bun-ui checks it (it needs 3.3.0 or later).
+ * Where the self-hosted viewer's content sits on a wide screen: @bunnery/ui's
+ * `UiLayoutOptions`, mirrored. @bunnery/ui checks it (it needs 3.3.0 or later).
  */
 export interface SelfHostedLayout {
   /** Where the content sits on a screen wider than `maxWidth`. Default: `"center"`. */
   align?: "left" | "center" | "right";
   /**
    * What `align` moves: `"content"` (default) or `"page"`. The viewer has no
-   * side nav, so the two look the same; it takes the option as every bun-ui
+   * side nav, so the two look the same; it takes the option as every @bunnery/ui
    * page does.
    */
   scope?: "content" | "page";
@@ -96,7 +96,7 @@ export interface SelfHostedLayout {
   maxWidth?: number;
   /**
    * How tightly tables and lists are set: `"compact"` (default, 32 px rows)
-   * or `"comfortable"` (40 px). Needs bun-ui 3.4.0 or later; an
+   * or `"comfortable"` (40 px). Needs @bunnery/ui 3.4.0 or later; an
    * older one refuses it as an unknown key.
    */
   density?: "compact" | "comfortable";
@@ -113,7 +113,7 @@ export interface SelfHostedViewerOptions {
   theme?: "system" | "light" | "dark" | SelfHostedTheme;
   /**
    * Where the content sits on a wide screen (a {@link SelfHostedLayout}).
-   * Unset: centred, at most 1400px wide. Needs bun-ui 3.3.0 or later; with
+   * Unset: centred, at most 1400px wide. Needs @bunnery/ui 3.3.0 or later; with
    * an older one, setting it is a `ConfigError`, and unset the page keeps
    * that version's layout.
    */
@@ -196,7 +196,7 @@ interface HostedConfig {
   csrfHeader: string | null;
   extensions: readonly string[];
   theme: "system" | "light" | "dark";
-  /** The checked layout; left out with a bun-ui older than 3.3.0, which has none. */
+  /** The checked layout; left out with a @bunnery/ui older than 3.3.0, which has none. */
   layout?: HostedLayout;
 }
 
@@ -208,7 +208,7 @@ interface HostedLayout {
   readonly scope: "content" | "page";
   /** The width cap in CSS pixels. */
   readonly maxWidth: number;
-  /** How tightly tables and lists are set; absent from a bun-ui without it. */
+  /** How tightly tables and lists are set; absent from a @bunnery/ui without it. */
   readonly density?: "compact" | "comfortable";
 }
 
@@ -222,7 +222,7 @@ interface HostedTheme {
 
 /** The slice of the peer's `lib/hosted` this module uses. */
 interface HostedModule {
-  /** Checks a theme (bun-ui 3.2.0 and later; absent before). */
+  /** Checks a theme (@bunnery/ui 3.2.0 and later; absent before). */
   resolveThemeInput?: (
     value: unknown,
     fail: (message: string, context: Record<string, unknown>) => Error,
@@ -234,7 +234,7 @@ interface HostedModule {
     loadAssets: () => Promise<HostedAssets>,
     warn: (message: string) => void,
   ) => () => Promise<HostedAssets>;
-  /** Checks a layout, defaulting each field (bun-ui 3.3.0 and later; absent before). */
+  /** Checks a layout, defaulting each field (@bunnery/ui 3.3.0 and later; absent before). */
   resolveLayout?: (
     value: unknown,
     fail: (message: string, context: Record<string, unknown>) => Error,
@@ -274,7 +274,7 @@ function defaultLoad(internals: SelfHostedInternals): HostedModule {
 
 /**
  * The `theme` pass-through, checked: a scheme here; a theme object by the
- * peer, which owns the token names (bun-ui 3.2.0 or later).
+ * peer, which owns the token names (@bunnery/ui 3.2.0 or later).
  */
 function resolveViewerTheme(
   mod: HostedModule,
@@ -305,7 +305,7 @@ function resolveViewerTheme(
 
 /**
  * The `layout` pass-through, checked by the peer, which owns the rules
- * (bun-ui 3.3.0 or later). With an older peer, unset is left out of the
+ * (@bunnery/ui 3.3.0 or later). With an older peer, unset is left out of the
  * config (that version has no layout to set) and set is a ConfigError.
  */
 function resolveViewerLayout(

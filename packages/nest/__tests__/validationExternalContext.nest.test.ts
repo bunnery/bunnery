@@ -1,5 +1,5 @@
 /**
- * bun-validate V6 for job handlers: bun-nest exposes no job handler yet
+ * bun-validate V6 for job handlers: @bunnery/nest exposes no job handler yet
  * (the nest-jobs-decorators plan's, not built), so this runs a handler the
  * way that plan builds one, through Nest's `ExternalContextCreator` with a
  * parameter decorator of its own and a non-HTTP context type: the pipe's

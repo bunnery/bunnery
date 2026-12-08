@@ -16,7 +16,7 @@ import type {
  * The name of every HTTP verb method `BunRouter` registers a route with —
  * `@routejs/router`'s verb set, WebDAV's included, plus `proppatch` and
  * `query` (HTTP QUERY), which it lacks. `all`, `any` and `use` are
- * not verbs and are left out. An adapter may carry fewer (bun-nest's has no
+ * not verbs and are left out. An adapter may carry fewer (@bunnery/nest's has no
  * `checkout`, say), so narrow with `Extract<RouterVerb, keyof TAdapter>` there.
  */
 export type RouterVerb =
@@ -50,7 +50,7 @@ export type RouterVerb =
 /**
  * A verb method with its generated typed overloads set aside: the untyped
  * `(path, ...handlers)` signature every verb (and `all`) shares, on
- * `BunRouter`, bun-common's `BunHttpAdapter` and bun-nest's alike.
+ * `BunRouter`, @bunnery/common's `BunHttpAdapter` and @bunnery/nest's alike.
  *
  * It exists for a verb chosen at runtime. `router[verb]` with `verb` a union
  * such as `"get" | "post"` is a union of overloaded methods. TypeScript calls

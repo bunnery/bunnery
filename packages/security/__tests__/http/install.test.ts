@@ -1,5 +1,5 @@
 /**
- * `installSecurity` on a bun-common adapter (plan §3.3, PR-S5): the early
+ * `installSecurity` on a @bunnery/common adapter (plan §3.3, PR-S5): the early
  * stage before the body is read, the route stage with the matched route and
  * the caller, the response stage (headers, scrubbing, outcomes), and the
  * boot self-test.

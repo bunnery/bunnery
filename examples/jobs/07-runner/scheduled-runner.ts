@@ -6,7 +6,7 @@
  * bun 07-runner/scheduled-runner.ts
  * ```
  *
- * `BunRunner` is the other half of bun-jobs: not a queue of many small jobs,
+ * `BunRunner` is the other half of @bunnery/jobs: not a queue of many small jobs,
  * but *one* piece of work — a file — run on a schedule or on demand. Think
  * cron jobs, done properly: a run can time out, be killed, report progress,
  * and by default only one run happens at a time across the whole cluster.

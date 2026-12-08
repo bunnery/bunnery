@@ -1,7 +1,7 @@
 ---
 title: Add structured logging to a Bun server
 navTitle: Logging
-description: Write logs with levels, names and fields from a Bun app with bun-common's createLogger, as text while you develop and as JSON in production.
+description: Write logs with levels, names and fields from a Bun app with @bunnery/common's createLogger, as text while you develop and as JSON in production.
 ---
 
 A **log** is the record your server writes about what it does: it started, someone viewed an order, the database stopped answering. In this guide you make a logger that writes each record with a level, a name and some **fields**, the named values that go with a message. You then see the same records as text for you to read, and as JSON for a log service to search.
@@ -149,7 +149,7 @@ The logger keeps the error's name, message and stack in their own place on the r
 
 ## Already using pino or winston?
 
-Every `logger` option in bun-common also takes a logger from another library: pino, bunyan, winston, consola, log4js, tslog, NestJS's logger, or `console`. bun-common recognises its shape and writes through it, so `new BunHttpAdapter(0, { logger: pino() })` sends the app's own records to your pino. Your library keeps its own level and format.
+Every `logger` option in @bunnery/common also takes a logger from another library: pino, bunyan, winston, consola, log4js, tslog, NestJS's logger, or `console`. @bunnery/common recognises its shape and writes through it, so `new BunHttpAdapter(0, { logger: pino() })` sends the app's own records to your pino. Your library keeps its own level and format.
 
 ## Next
 

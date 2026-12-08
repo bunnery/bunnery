@@ -2,7 +2,7 @@ import type { LatencySummary } from "./types";
 
 /**
  * Turning a list of samples into the few numbers worth printing; copied from
- * bun-jobs' `bench/lib/stats.ts`.
+ * @bunnery/jobs' `bench/lib/stats.ts`.
  *
  * Latency is reported as percentiles rather than a mean, because a cache's
  * mean hides exactly what matters: the tail where a lock wait or a cold round

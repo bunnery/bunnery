@@ -108,7 +108,7 @@ describe("determinism", () => {
   });
 
   it("ignores the document-level x-tagGroups: only the hash differs", async () => {
-    // bun-common's `generateOpenApi({ tagGroups })` emits it; it is the
+    // @bunnery/common's `generateOpenApi({ tagGroups })` emits it; it is the
     // viewers' sidebar, not the API's shape.
     const document = await corpus();
     const grouped = {

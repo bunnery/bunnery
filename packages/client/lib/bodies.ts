@@ -45,7 +45,7 @@ export function normaliseFiles(
 }
 
 /**
- * A multipart body: the fields as bun-common's parser reads them back (the
+ * A multipart body: the fields as @bunnery/common's parser reads them back (the
  * query serialiser's pairs, handed over by the client so this chunk shares
  * no module with the entry: nested objects with dots, arrays of scalars
  * repeated), then each file under its field, a list repeated.
@@ -134,7 +134,7 @@ export type LineCheck = (value: unknown) => Promise<unknown>;
 
 /**
  * An NDJSON body (`chunks()` with `framing: "ndjson"`), one value per line,
- * as bun-common frames it: lines split across chunk boundaries, a trailing
+ * as @bunnery/common frames it: lines split across chunk boundaries, a trailing
  * `\r` dropped, blank lines skipped, the last line checked when the stream
  * ends without its `\n`. Each line is parsed and handed to `check` (the
  * status's response checks, under the call's failure mode), and what it

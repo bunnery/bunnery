@@ -16,7 +16,7 @@ import process from "node:process";
 // Deep paths, deliberately, not the `@bunnery/common` barrel.
 //
 // This module is the whole of a child's start-up, and the barrel re-exports
-// bun-common's HTTP layer — which pulls in `file-type`, `busboy`, `accepts`,
+// @bunnery/common's HTTP layer — which pulls in `file-type`, `busboy`, `accepts`,
 // `type-is` and `parse-domain` at module scope, none of which a runner child
 // ever touches. Measured on Bun 1.4.3: the barrel costs 58.5ms to import,
 // `lib/logging` 1.4ms and `lib/utils/native` 8.0ms. Since a fresh child is
@@ -152,7 +152,7 @@ function readReply<TOperation extends JobChannelOperation>(
  * A stored progress value as a {@link RunProgress}, or `null`.
  *
  * Mirrors `Job`'s own narrowing (`queue/Job.ts`), which is not exported, and
- * could not be imported here anyway: `Job.ts` pulls in the bun-common barrel
+ * could not be imported here anyway: `Job.ts` pulls in the @bunnery/common barrel
  * this module deliberately avoids (see the imports above).
  */
 function asProgress(value: unknown): RunProgress | null {

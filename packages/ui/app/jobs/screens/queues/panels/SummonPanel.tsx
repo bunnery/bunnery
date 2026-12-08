@@ -83,7 +83,7 @@ export interface SummonPanelProps {
  *
  * Shown only where the status answers a status: the queue screen reads it
  * before offering the tab, and a queue with no summoning (`configured:
- * false`, or 409 `SUMMON_NOT_CONFIGURED` from bun-jobs 3.2 and earlier) has
+ * false`, or 409 `SUMMON_NOT_CONFIGURED` from @bunnery/jobs 3.2 and earlier) has
  * no tab at all.
  *
  * A shared summon unit (a status with `queues`) is one process serving

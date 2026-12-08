@@ -1,13 +1,13 @@
 /**
  * AD (e), plan §9.1: every generated AsyncAPI document is validated against
  * the official AsyncAPI 3.0.0 schema from `@asyncapi/specs` (a pinned
- * devDependency of bun-common), whose `schemas/3.0.0.json` is a draft-07
+ * devDependency of @bunnery/common), whose `schemas/3.0.0.json` is a draft-07
  * bundle — compiled with ajv's **draft-07** build, the embedded draft-07
  * `$schema` definition deleted first (ajv already registers it; two schemas
  * under one id are refused, and the built-in one is the same document).
- * bun-jobs' own test (`__tests__/api/api-spec.test.ts`) is the model.
+ * @bunnery/jobs' own test (`__tests__/api/api-spec.test.ts`) is the model.
  *
- * The escape hatches are bun-jobs': `BUN_COMMON_TEST_AJV_DIR` /
+ * The escape hatches are @bunnery/jobs': `BUN_COMMON_TEST_AJV_DIR` /
  * `BUN_COMMON_TEST_ASYNCAPI_DIR` may point at a `node_modules` holding the
  * packages, and where either is absent the suite skips **visibly** rather
  * than failing.

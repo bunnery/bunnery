@@ -1,10 +1,10 @@
 ---
-title: Refresh an expired token once with bun-client
+title: Refresh an expired token once with @bunnery/client
 navTitle: Refresh an expired token
-description: When a sign-in token expires, let bun-client get a new one once and send the failed calls again, even when several calls fail together.
+description: When a sign-in token expires, let @bunnery/client get a new one once and send the failed calls again, even when several calls fail together.
 ---
 
-Many APIs sign people in with a token that expires after a while, plus a way to get a new one. When it expires, every call answers `401 Unauthorized`. A page that loads three things at once then gets three `401`s together, and naive code asks for three new tokens. bun-client asks once, waits, and sends each failed call again with the new token. In this recipe three calls share one refresh.
+Many APIs sign people in with a token that expires after a while, plus a way to get a new one. When it expires, every call answers `401 Unauthorized`. A page that loads three things at once then gets three `401`s together, and naive code asks for three new tokens. @bunnery/client asks once, waits, and sends each failed call again with the new token. In this recipe three calls share one refresh.
 
 ## 1. Make a project
 
@@ -129,7 +129,7 @@ if (count.ok) console.log("Refreshed", count.data, "time");
 ```
 
 - **`token`** is read before every call and sent as `Authorization: Bearer …`.
-- **`refresh`** gets a new token and returns it. bun-client calls it when a call answers `401`, then sends that call again with the new token.
+- **`refresh`** gets a new token and returns it. @bunnery/client calls it when a call answers `401`, then sends that call again with the new token.
 - **Returning `null`** means "no new token": the `401` is then the call's answer, and your page can send the person to sign in.
 
 Run it in a second terminal:

@@ -235,7 +235,7 @@ async function many(
  * `stampede`: 1000 concurrent `getOrSet` misses on one key, a 20 ms loader.
  * The figure is the best round's p99 of the callers' latencies; the loader's
  * calls are reported beside it,
- * and more than one fails bun-cache's run (single-flight is its claim).
+ * and more than one fails @bunnery/cache's run (single-flight is its claim).
  */
 async function stampede(
   identity: Pick<Measurement, "contender" | "scenario" | "backend">,

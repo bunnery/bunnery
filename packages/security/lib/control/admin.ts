@@ -55,7 +55,7 @@ export interface SecureAdminOptions {
   readonly tls?: Readonly<Record<string, unknown>> & {
     readonly requestCert?: boolean;
   };
-  /** The proxies in front of the listener (bun-common's trust-proxy). */
+  /** The proxies in front of the listener (@bunnery/common's trust-proxy). */
   readonly trustProxy?: TrustProxyOption;
   /** An engine of the control plane's own, installed on the listener's routes. */
   readonly security?: Security<BunRequest>;

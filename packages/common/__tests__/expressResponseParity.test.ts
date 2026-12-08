@@ -1,5 +1,5 @@
 /**
- * Express 5 behaviours of `BunResponse` / `BunRequest` that bun-nest's
+ * Express 5 behaviours of `BunResponse` / `BunRequest` that @bunnery/nest's
  * differential test against `@nestjs/platform-express` measured, pinned here
  * at the unit level: the view system (`BunViews`, `res.render`),
  * `res.redirect`, `res.clearCookie`, the error a malformed JSON body raises,
@@ -331,7 +331,7 @@ describe("BunResponse.redirect (Express 5 res.redirect)", () => {
   });
 
   it("sends the body platform-express 12.2.0 (Express 5.3.0) sent for the same redirect", async () => {
-    // Measured by bun-nest's differential run against @nestjs/platform-express
+    // Measured by @bunnery/nest's differential run against @nestjs/platform-express
     // 12.2.0 on 2026-10-20 (expressCompat.common.test.ts, GET /redir).
     const html = await redirected((res) => res.redirect(302, "/a b/ü?q=1 2"), {
       headers: { accept: "text/html" },

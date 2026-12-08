@@ -1,5 +1,5 @@
 /**
- * `formatCacheControl()` and `cacheControl()` (bun-cache plan §9.7, PR-H0):
+ * `formatCacheControl()` and `cacheControl()` (@bunnery/cache plan §9.7, PR-H0):
  * RFC 9111 §5.2.2 response directives, RFC 5861's stale windows and
  * RFC 8246's `immutable`, in seconds; contradictions and malformed values
  * refused at run time as the types refuse them at compile time

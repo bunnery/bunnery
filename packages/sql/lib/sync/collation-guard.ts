@@ -1,7 +1,7 @@
 /**
  * Which sets of tables this process has already been warned about.
  *
- * bun-jobs' SQL driver warns on connect when a MySQL or MariaDB identifier column
+ * @bunnery/jobs' SQL driver warns on connect when a MySQL or MariaDB identifier column
  * compares in another collation (`SqlDriverOptions.logger`). That is advice
  * about a database, not about a driver, so saying it once per process is
  * enough: a service that builds several drivers over the same tables, or
@@ -23,8 +23,8 @@
  * checked, and the run's runtime records them here with
  * {@link noteCollationChecked} before the handler builds a driver.
  *
- * Moved from bun-jobs' `drivers/sql/collation-guard.ts` as a factory: each package keeps its own set under its own
- * registered symbol, so bun-jobs, moving onto bun-sql, keeps the one its
+ * Moved from @bunnery/jobs' `drivers/sql/collation-guard.ts` as a factory: each package keeps its own set under its own
+ * registered symbol, so @bunnery/jobs, moving onto @bunnery/sql, keeps the one its
  * older copies share (`@bunnery/jobs/collation-drift-checked`).
  *
  * Deliberately free of imports: a child runtime loads it before anything

@@ -1,10 +1,10 @@
 /**
  * `authSignInProfiles`: better-auth's sign-in routes marked with
- * bun-security's route profiles, and the attempted username read for its
- * `identify()`, so bun-security's login defences count better-auth's
+ * @bunnery/security's route profiles, and the attempted username read for its
+ * `identify()`, so @bunnery/security's login defences count better-auth's
  * sign-ins per address and account.
  *
- * better-auth's routes are one mounted handler, which bun-security's route
+ * better-auth's routes are one mounted handler, which @bunnery/security's route
  * stage cannot see a profile on, so the markers are routes of their own: a
  * router of `POST` routes at better-auth's paths, each holding the profile
  * and calling `next()`, which the route stage finds among the matched
@@ -18,7 +18,7 @@ import { assertAuthInstance, instanceBasePath } from "../options";
 import type { AuthInstance } from "../types";
 import { loadSecurityProfile } from "./load";
 
-/** A bun-security profile name (its built-in ones). */
+/** A @bunnery/security profile name (its built-in ones). */
 export type SignInProfileName = "login" | "mfa" | "otp" | "reset" | "signup";
 
 /**
@@ -59,7 +59,7 @@ export interface AuthSignInProfilesOptions {
   readonly routes?: Readonly<Record<string, SignInProfileName | false>>;
 }
 
-/** What a sign-in request tells bun-security about the attempt: fields of its `SecurityIdentity`. */
+/** What a sign-in request tells @bunnery/security about the attempt: fields of its `SecurityIdentity`. */
 export interface SignInIdentity {
   /** The login identifier attempted (on a `login`, `mfa` or `signup` route): the body's `username`, else `email`, else `phoneNumber`. */
   readonly username?: string;
@@ -70,7 +70,7 @@ export interface SignInIdentity {
 /** What {@link authSignInProfiles} returns. */
 export interface AuthSignInProfiles {
   /**
-   * The marker routes: mount it on the router bun-security is installed on
+   * The marker routes: mount it on the router @bunnery/security is installed on
    * (`app.use(profiles.router)`), before or after `mountAuth`.
    */
   readonly router: BunRouter;
@@ -153,13 +153,13 @@ async function bodyFields(
 }
 
 /**
- * Marks better-auth's sign-in routes with bun-security's route profiles
+ * Marks better-auth's sign-in routes with @bunnery/security's route profiles
  * (`securityProfile("login")` and the rest), so its login defences (per
  * attempted username, device cookies, credential stuffing, password
  * spraying) apply to better-auth's sign-ins, and reads the attempted
  * username for its `identify`. better-auth answers a wrong password and a
  * missing account alike (`401`, the same body and timing, measured), which
- * bun-security counts as a failure with nothing more. Needs
+ * @bunnery/security counts as a failure with nothing more. Needs
  * `@bunnery/security` installed (a `ConfigError` otherwise).
  *
  * ```ts

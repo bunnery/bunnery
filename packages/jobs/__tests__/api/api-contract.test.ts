@@ -589,8 +589,8 @@ describe("one definition of each constant", () => {
     // The streams are defined in the contract alone: the runtime re-exports
     // that very array rather than keeping a copy, so the two cannot drift.
     expect(SharedConstants.RUN_LOG_STREAMS).toBe(Contract.RUN_LOG_STREAMS);
-    // The levels are bun-common's six, restated because the contract cannot
-    // import bun-common either. A level added to the logger and not here would
+    // The levels are @bunnery/common's six, restated because the contract cannot
+    // import @bunnery/common either. A level added to the logger and not here would
     // reach the wire as a value no client is typed against.
     expect([...Contract.RUN_LOG_LEVELS]).toEqual([...LOG_LEVELS]);
     expect([...Contract.RUN_LOG_LEVELS]).toEqual([

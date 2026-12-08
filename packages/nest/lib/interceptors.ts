@@ -129,11 +129,11 @@ const BUSBOY_MALFORMED_MESSAGES: ReadonlySet<string> = new Set([
 /**
  * The {@link UploadError} codes platform-express's `transformException`
  * answers `400` (`multer/multer.utils.js`, the `multerExceptions` of
- * `multer/multer.constants.js` but `LIMIT_FILE_SIZE`), plus bun-common's own
+ * `multer/multer.constants.js` but `LIMIT_FILE_SIZE`), plus @bunnery/common's own
  * `FILTER_REJECTED`. `LIMIT_FIELD_NESTING`, `LIMIT_FIELD_ARRAY_INDEX` and
  * `INVALID_FIELD_NAME` are multer 2.4's field-name codes (nestjs/nest #17857).
  * Strings, not `UploadErrorCode`s, so the set can name a code before
- * bun-common raises it.
+ * @bunnery/common raises it.
  */
 const BAD_REQUEST_UPLOAD_CODES: ReadonlySet<string> = new Set([
   "LIMIT_PART_COUNT",
@@ -185,14 +185,14 @@ export interface UploadExceptionBody {
  * | an `HttpException` (e.g. from a custom storage) | kept as it is | its own |
  * | `UploadError` `LIMIT_FILE_SIZE` | `PayloadTooLargeException` | 413 |
  * | `UploadError` `LIMIT_PART_COUNT`, `LIMIT_FILE_COUNT`, `LIMIT_FIELD_KEY`, `LIMIT_FIELD_VALUE`, `LIMIT_FIELD_COUNT`, `LIMIT_FIELD_NESTING`, `LIMIT_FIELD_ARRAY_INDEX`, `INVALID_FIELD_NAME`, `LIMIT_UNEXPECTED_FILE`, `MISSING_FIELD_NAME` | `BadRequestException` | 400 |
- * | `UploadError` `FILTER_REJECTED` (bun-common only) | `BadRequestException` | 400 |
+ * | `UploadError` `FILTER_REJECTED` (@bunnery/common only) | `BadRequestException` | 400 |
  * | `UploadError` with any other code | returned unchanged, as platform-express leaves a code it does not list | 500 |
- * | any other error with `statusCode` 413 (bun-common's `PayloadTooLargeError`) | `PayloadTooLargeException` | 413 |
+ * | any other error with `statusCode` 413 (@bunnery/common's `PayloadTooLargeError`) | `PayloadTooLargeException` | 413 |
  * | busboy's `Multipart: Boundary not found` | `BadRequestException`, message as it is | 400 |
  * | busboy's `Malformed part header`, `Unexpected end of form`, `Unexpected end of file` | `BadRequestException`, prefixed `Multipart: ` | 400 |
  * | anything else — an error a `filter` or storage throws, a `TypeError` | returned unchanged, so Nest answers it 500 (multer passes such errors on) | 500 |
  *
- * Note the count limits are `400` here: bun-common's standalone
+ * Note the count limits are `400` here: @bunnery/common's standalone
  * {@link UploadError.status} stays `413` for every size and count limit, but
  * inside Nest the platform-express mapping applies, because that is what a
  * Nest application expects.
@@ -213,7 +213,7 @@ export function transformUploadException(error: unknown): unknown {
   }
 
   if (error instanceof UploadError) {
-    // platform-express maps by `code`, never by status: bun-common's own
+    // platform-express maps by `code`, never by status: @bunnery/common's own
     // `status` is 413 for every size and count limit.
     // platform-express: only LIMIT_FILE_SIZE is a 413, with the bare message.
     if (error.code === "LIMIT_FILE_SIZE") {

@@ -1,7 +1,7 @@
 /**
  * The event-stream parser (`lib/sseParser.ts`; typed-client plan, `sse.md`
  * §3.1, §5): the HTML standard's rules over a corpus, and the same corpus
- * through bun-common's `SseFramer` (the server's response check), so the
+ * through @bunnery/common's `SseFramer` (the server's response check), so the
  * client reads every event the server checks, and the two cannot drift.
  *
  * Each case runs three ways: in the chunks it lists, whole, and one byte at
@@ -209,7 +209,7 @@ function parse(chunks: readonly Uint8Array[]): {
   return { events: events.map((event) => ({ ...event })), parser };
 }
 
-/** Runs bun-common's framer over chunks as the server's response check does. */
+/** Runs @bunnery/common's framer over chunks as the server's response check does. */
 function frame(
   chunks: readonly Uint8Array[],
   framer: {

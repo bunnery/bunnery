@@ -5,7 +5,7 @@
  * names a sibling service and, when the policy says so, carries the end-user
  * address the sibling forwards.
  *
- * bun-common's `req.ip` is Express-exact: an IPv4-mapped peer stays mapped,
+ * @bunnery/common's `req.ip` is Express-exact: an IPv4-mapped peer stays mapped,
  * and a malformed X-Forwarded-For entry can become the client. This module
  * normalises the address and falls back to the last good one; both
  * workarounds can go once kingsloob1/bun-node#787 gives a normalised client

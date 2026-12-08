@@ -1,8 +1,8 @@
 /**
- * Signing and verifying an HTTP envelope, moved from bun-jobs'
+ * Signing and verifying an HTTP envelope, moved from @bunnery/jobs'
  * `lib/remote/signing.ts` with its wire
- * format, its checks and its messages unchanged: bun-jobs' remote protocol
- * and bun-security's signed agent
+ * format, its checks and its messages unchanged: @bunnery/jobs' remote protocol
+ * and @bunnery/security's signed agent
  * requests use this one copy.
  *
  * ```
@@ -51,11 +51,11 @@
  * key.
  *
  * **Errors.** An unusable option throws the `ConfigError` of the codec that
- * made the functions ({@link envelopeCodec}'s `configError`): bun-common's
- * for the functions exported here, bun-jobs' for the ones it re-exports, so
+ * made the functions ({@link envelopeCodec}'s `configError`): @bunnery/common's
+ * for the functions exported here, @bunnery/jobs' for the ones it re-exports, so
  * every caller keeps the error class it always had. The codec also names the
  * two headers in the refusals' `detail` (`bun-jobs-signature`, `bun-jobs-id`
- * in bun-jobs).
+ * in @bunnery/jobs).
  *
  * Browser-safe: WebCrypto by default, no Bun or Node API. A Bun host may
  * inject `node:crypto` through {@link signEnvelopeWith} and
@@ -200,7 +200,7 @@ const ELEMENT_NAME = /^[a-z][a-z0-9]*$/;
 /** A `v1` element: 32 bytes of hex. */
 const V1 = /^[\da-f]{64}$/i;
 
-/** The keys of a secret, as bytes, after checking it is usable (`fail` makes the error). Internal; bun-jobs' frame codec shares it. */
+/** The keys of a secret, as bytes, after checking it is usable (`fail` makes the error). Internal; @bunnery/jobs' frame codec shares it. */
 export function keysOfWith(
   fail: EnvelopeConfigError,
   secret: RemoteSecret,
@@ -494,7 +494,7 @@ export interface EnvelopeHeaderNames {
 export interface EnvelopeCodecOptions {
   /**
    * Makes the error an unusable option throws (a bad secret, a bad clock, a
-   * bad direction, a bad nonce cache size). Default: bun-common's
+   * bad direction, a bad nonce cache size). Default: @bunnery/common's
    * `ConfigError`.
    */
   readonly configError?: EnvelopeConfigError;
@@ -536,13 +536,13 @@ export interface EnvelopeCodec {
   readonly keysOf: (secret: RemoteSecret) => Uint8Array[];
 }
 
-/** The headers bun-common's own functions name. */
+/** The headers @bunnery/common's own functions name. */
 const DEFAULT_NAMES: EnvelopeHeaderNames = Object.freeze({
   signature: "x-signature",
   id: "x-signature-id",
 });
 
-/** bun-common's `ConfigError`, as a codec's error maker. */
+/** @bunnery/common's `ConfigError`, as a codec's error maker. */
 function commonConfigError(
   message: string,
   details?: Record<string, unknown>,
@@ -552,7 +552,7 @@ function commonConfigError(
 
 /**
  * The envelope's functions with a package's own errors and header names
- * (see the module's description): how bun-jobs keeps throwing its
+ * (see the module's description): how @bunnery/jobs keeps throwing its
  * `ConfigError` and naming `bun-jobs-signature`. The wire format is the same
  * whatever the options.
  */
@@ -613,8 +613,8 @@ export function verifyEnvelopeWith(
 }
 
 /**
- * A bounded in-memory {@link RemoteNonceStore} (bun-jobs' remote nonce
- * cache, moved): see `nonce.ts`. Throws bun-common's `ConfigError` for a
+ * A bounded in-memory {@link RemoteNonceStore} (@bunnery/jobs' remote nonce
+ * cache, moved): see `nonce.ts`. Throws @bunnery/common's `ConfigError` for a
  * `max` that is not a positive integer.
  */
 export function createRemoteNonceCache(

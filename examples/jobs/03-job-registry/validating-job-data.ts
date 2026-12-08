@@ -8,7 +8,7 @@
  * ```
  *
  * `schema: { data, result }` takes any [Standard Schema](https://standardschema.dev):
- * zod here, and valibot, arktype, yup or bun-jobs' own `s` the same way. It
+ * zod here, and valibot, arktype, yup or @bunnery/jobs' own `s` the same way. It
  * goes on `jobs.define()`, and on `jobs.queue()`, `jobs.worker()`,
  * `jobs.start()`, `new BunQueue` and `new BunQueueWorker` for a queue of
  * their own. Two policies say what a failure does, each `"error"`, `"warn"`

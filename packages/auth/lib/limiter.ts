@@ -1,10 +1,10 @@
 /**
  * Whether a request is counted by two rate limiters: better-auth's own and
- * one of bun-node's, bun-security's or a bun-common `throttle()` ahead of
- * the handler (one owner per concern). bun-auth only warns; it
+ * one of bun-node's, @bunnery/security's or a @bunnery/common `throttle()` ahead of
+ * the handler (one owner per concern). @bunnery/auth only warns; it
  * never turns either off.
  *
- * bun-security is an optional peer, so it is loaded lazily, once, and only
+ * @bunnery/security is an optional peer, so it is loaded lazily, once, and only
  * when better-auth's limiter is on: an app without it loads nothing.
  */
 import type { BunRequest } from "@bunnery/common";
@@ -12,11 +12,11 @@ import { createRequire } from "node:module";
 import { getThrottleResults } from "@bunnery/common/lib/throttle";
 import type { AuthInstance } from "./types";
 
-/** The bun-security entry whose `requestSecurity()` says whether it counted a request. */
+/** The @bunnery/security entry whose `requestSecurity()` says whether it counted a request. */
 export const SECURITY_ENTRY = "@bunnery/security/http";
 
 /**
- * What bun-auth uses of bun-security: whether a limit of its own counted a
+ * What @bunnery/auth uses of @bunnery/security: whether a limit of its own counted a
  * request, `undefined` for one it has not seen.
  */
 export type RequestSecurityProbe = (request: Request) =>
@@ -26,7 +26,7 @@ export type RequestSecurityProbe = (request: Request) =>
     }
   | undefined;
 
-/** Loads bun-security's `requestSecurity`, or answers `undefined` when it is not installed. */
+/** Loads @bunnery/security's `requestSecurity`, or answers `undefined` when it is not installed. */
 export type SecurityLoader = () => RequestSecurityProbe | undefined;
 
 /** The default loader: `require` from this package, so it finds the app's copy. */
@@ -80,7 +80,7 @@ export function createLimiterCheck(
       }
       if (probe === undefined) probe = load() ?? null;
       const seen = probe?.(request);
-      // A bun-security that does not say whether it counted (3.4.0) may have.
+      // A @bunnery/security that does not say whether it counted (3.4.0) may have.
       return seen === undefined || seen.counted === false
         ? undefined
         : "bun-security";

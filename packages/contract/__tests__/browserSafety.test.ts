@@ -11,7 +11,7 @@ import { describe, expect, it } from "bun:test";
 const ROOT = resolve(import.meta.dir, "..");
 const LIB = join(ROOT, "lib");
 
-/** Text only server code contains (bun-common's and bun-client's markers). */
+/** Text only server code contains (@bunnery/common's and @bunnery/client's markers). */
 const SERVER_MARKERS: readonly RegExp[] = [
   /["'`](?:node|bun):[\w/]+["'`]/,
   /\bimport\.meta\.(?:require|dir|path)\b/,
@@ -71,7 +71,7 @@ describe("the package in a browser bundle", () => {
       expect(code).toContain(`function ${name}`);
     }
     expect(serverMarkersIn(code)).toEqual([]);
-    // Only the package's own modules: no other package, not even bun-common's
+    // Only the package's own modules: no other package, not even @bunnery/common's
     // logger, which the core loaded before it moved out.
     expect(modules).toEqual([
       "lib/channel.ts",

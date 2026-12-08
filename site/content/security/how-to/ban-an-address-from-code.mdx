@@ -1,7 +1,7 @@
 ---
 title: Ban an IP address from your own Bun code
 navTitle: Ban an address from code
-description: When your code spots abuse that only it can see, such as a spam comment, ban the visitor's address for a day with one call to bun-security.
+description: When your code spots abuse that only it can see, such as a spam comment, ban the visitor's address for a day with one call to @bunnery/security.
 ---
 
 Some abuse only your own code can recognise: a comment full of spam links, or an order with a stolen card. In this recipe the code that reads a comment bans the address it came from, for a day. Every later request from that address is refused before it reaches your code.
@@ -100,7 +100,7 @@ The spam itself was answered `200 OK`, so the spammer cannot tell what gave them
 
 ## What the code does
 
-- **`requestSecurity(request)`** gives your code what bun-security decided about this request. Its `decision.subject.address` is the visitor's address, read through any proxy you trust.
+- **`requestSecurity(request)`** gives your code what @bunnery/security decided about this request. Its `decision.subject.address` is the visitor's address, read through any proxy you trust.
 - **`security.ban()`** bans the address. `duration` takes a unit (`"1d"`, `"12h"`), or `null` for a ban until you lift it. `reason` is for you, and is never sent to the visitor.
 - **`withSecurity`** refuses every later request from a banned address with `403 Forbidden`.
 
@@ -108,4 +108,4 @@ Bans live in memory, so a restart forgets them. A [shared store](/security/share
 
 ## Next
 
-[Ban an IP address after failed logins in Bun](/security/bans/) shows how to list bans and lift one, and how bun-security bans by itself.
+[Ban an IP address after failed logins in Bun](/security/bans/) shows how to list bans and lift one, and how @bunnery/security bans by itself.

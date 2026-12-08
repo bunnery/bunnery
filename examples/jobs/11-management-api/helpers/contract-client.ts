@@ -4,7 +4,7 @@
  *
  * That entry point holds the API's constants and a named type for every
  * request, response, socket frame and event, and imports nothing outside
- * itself — no driver, no bun-common, no `node:*` — so this file bundles for a
+ * itself — no driver, no @bunnery/common, no `node:*` — so this file bundles for a
  * browser as it stands. `typed-client.ts` builds it for one to prove it.
  *
  * It reads `GET /meta` once and follows what it says: the CSRF header and

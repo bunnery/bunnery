@@ -1,5 +1,5 @@
 /**
- * `@bunnery/sql`: the SQL layer bun-jobs, bun-cache and bun-security
+ * `@bunnery/sql`: the SQL layer @bunnery/jobs, @bunnery/cache and @bunnery/security
  * share. Every area is also its own
  * subpath — `./dialect`, `./schema`, `./sync`, `./cursor`, `./connection`,
  * `./mongo` — so a service imports only what it uses; the MongoDB client is

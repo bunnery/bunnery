@@ -1,5 +1,5 @@
 /**
- * bun-nest's `addBeforeReadHook` (PR-S6): bun-common's before-read hook on
+ * @bunnery/nest's `addBeforeReadHook` (PR-S6): @bunnery/common's before-read hook on
  * the Nest adapter, run before the adapter reads anything of a request.
  */
 import type { Server } from "bun";

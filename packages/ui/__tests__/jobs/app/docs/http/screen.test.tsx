@@ -91,7 +91,7 @@ describe("the HTTP reference", () => {
       "Workers",
       "Jobs",
       "Runners",
-      // The analytics routes (bun-jobs' `metrics.read` series), a tag of
+      // The analytics routes (@bunnery/jobs' `metrics.read` series), a tag of
       // their own at the end of the document's list.
       "Analytics",
     ]);

@@ -212,7 +212,7 @@ async function closeAll(): Promise<void> {
 
 if (!meta.features.addFlow) {
   // A backend without the driver methods a flow needs (`recordChild`,
-  // `requeueParent`, `markChildRecorded`). Every driver bun-jobs ships has
+  // `requeueParent`, `markChildRecorded`). Every driver @bunnery/jobs ships has
   // them; a custom one may not. Then even opted in, the route is not
   // registered, so there is nothing more to show here.
   show(`${meta.driver.name} cannot add flows; the route is absent`);

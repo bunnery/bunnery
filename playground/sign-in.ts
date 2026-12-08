@@ -18,7 +18,7 @@
  * or code stays on the page with a `401`.
  *
  * The security UI's step-up is not this page: the UI serves its own
- * (`/security/step-up`) over bun-auth's `stepUpHandler` (`security.ts`).
+ * (`/security/step-up`) over @bunnery/auth's `stepUpHandler` (`security.ts`).
  * `/playground/sign-out` ends the session (`?stay=1` stays on a
  * page saying so). The seeded operators are in the start-up banner, with
  * their `otpauth://` URIs.
@@ -83,7 +83,7 @@ function field(body: unknown, name: string): string {
 }
 
 /**
- * The request's headers for a call to `auth.api`, with bun-auth's client
+ * The request's headers for a call to `auth.api`, with @bunnery/auth's client
  * address set as `mountAuth` sets it for better-auth's own routes, so the
  * session records the client and the limiter counts it.
  */

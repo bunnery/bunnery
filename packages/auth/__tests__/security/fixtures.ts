@@ -1,7 +1,7 @@
 /**
  * Fixtures for `./security`'s tests: a real `betterAuth()` on the memory
  * adapter whose tables the test can read and change (to age a session), and
- * a sign-up on a bun-common adapter.
+ * a sign-up on a @bunnery/common adapter.
  */
 import type { BunHttpAdapter } from "@bunnery/common";
 import type { BetterAuthOptions, BetterAuthPlugin } from "better-auth";

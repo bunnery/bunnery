@@ -16,8 +16,8 @@ it sends.
 depends on this package and re-exports it, unchanged, as
 `@bunnery/common/contract`: its `validate()`, `defineChannel()`,
 documents and route listing are built on it. A server keeps importing from
-bun-common. This package is for the other end, a browser or any client that
-wants the server's own checks without bun-common's dependencies.
+@bunnery/common. This package is for the other end, a browser or any client that
+wants the server's own checks without @bunnery/common's dependencies.
 
 ## Contents
 
@@ -92,7 +92,7 @@ no schema, or a guard under `"off"`, is the identity (`guard.checks` is
 
 The full guide (policies, `onIssues`, keyed sides, `describeContract`,
 `mergeContracts`, carrying a contract on a middleware, channels) is
-bun-common's
+@bunnery/common's
 [Contracts](https://github.com/kingsloob1/bun-node/tree/develop/packages/common#contracts)
 section: every name there is this package's, under either import path. Its
 [Writing a transport](https://github.com/kingsloob1/bun-node/tree/develop/packages/common#writing-a-transport)
@@ -114,7 +114,7 @@ above.
 | `messages` | unset | `"generic"` replaces every issue message with `Invalid value` (plus the vendor's issue code when it has one). By default only messages that quote a received value are withheld. |
 | `stripProtoKeys` | `"nest"` | Which prototype-pollution keys a receiver deletes, in place, before its schemas run: `"nest"` removes every own `__proto__`, `prototype` and `constructor` key, recursively; `"minimal"` only own `__proto__` keys and own `constructor` keys whose value is an object with an own `prototype`. A sender never strips. Any other value throws a `TypeError` when the guard is built. |
 
-A side declaring a key with variants (bun-common's HTTP `variants()`) is
+A side declaring a key with variants (@bunnery/common's HTTP `variants()`) is
 not checked by these guards yet: building one throws a `TypeError`.
 
 ## Logging
@@ -125,21 +125,21 @@ A guard under the `"warn"` policy writes one warning per failing message
 `ContractLoggerLike`:
 
 - a **`ContractLogger`**: an object with `warn(message, fields)` and
-  `error(message, fields)`, such as the console or bun-common's `Logger`;
+  `error(message, fields)`, such as the console or @bunnery/common's `Logger`;
 - a **`ContractLogSink`**: a function taking each record
   (`{ level, message, error?, fields, bindings, time }`, a subset of
-  bun-common's `LogEvent`).
+  @bunnery/common's `LogEvent`).
 
 With no logger the records go to the console. Objects are called message
 first, so a logger that takes its fields first (pino, bunyan) needs an
-adapter, such as bun-common's `fromPino`.
+adapter, such as @bunnery/common's `fromPino`.
 
-**With bun-common loaded**, its contract entry installs bun-common's
+**With @bunnery/common loaded**, its contract entry installs @bunnery/common's
 `resolveLogger` as the resolution: the option then takes every `LoggerLike`
-bun-common does (pino, bunyan, winston, consola, log4js, tslog, NestJS and
+@bunnery/common does (pino, bunyan, winston, consola, log4js, tslog, NestJS and
 console-like loggers, each called its own way), and the default is
-bun-common's console logger, exactly as before the core moved here. Every
-bun-common `LoggerLike` is a `ContractLoggerLike`, so the types accept the
+@bunnery/common's console logger, exactly as before the core moved here. Every
+@bunnery/common `LoggerLike` is a `ContractLoggerLike`, so the types accept the
 same loggers either way.
 
 ## What it exports
@@ -152,7 +152,7 @@ From `@bunnery/contract` (and `/lib`):
 | Guards | `createReceiver`, `createSender`, `ContractError`, `validateStandard` |
 | Reading contracts | `describeContract`, `mergeContracts`, `documented`, `recordOf` |
 | Channels | `channelContract`, `channelErrorFrame`, `wsTransport` |
-| Errors | `ConfigError`: an option is missing, malformed or contradictory (`message`, and `details`, the offending values). bun-common re-exports the same class from its root and `lib/errors`, so `instanceof` holds across both; bun-ui's browser helpers throw it without loading bun-common |
+| Errors | `ConfigError`: an option is missing, malformed or contradictory (`message`, and `details`, the offending values). @bunnery/common re-exports the same class from its root and `lib/errors`, so `instanceof` holds across both; @bunnery/ui's browser helpers throw it without loading @bunnery/common |
 | Types | `Contract`, `ContractDef`, `GuardOptions`, `Guard`, `Policy`, `Received`, `Sent`, `WireInput`, `ValidationIssue`, `IssueContext`, `ContractEntry`, `ContractDescription`, the `Channel*` types and the rest of the model |
 | Logging types | `ContractLogger`, `ContractLoggerLike`, `ContractLogSink`, `ContractLogEvent` |
 | Standard Schema | `StandardSchemaV1`, `StandardTypedV1`, `StandardJSONSchemaV1` (vendored, types only) |
@@ -160,7 +160,7 @@ From `@bunnery/contract` (and `/lib`):
 Every module is also reachable by deep import,
 `@bunnery/contract/lib/<module>` (`guard`, `model`, `http`, `sse`,
 `channel`, `logger`, `errors`, `standardSchema`, …), for the internal helpers the root
-does not export; bun-common's `lib/contract/<module>` paths re-export the
+does not export; @bunnery/common's `lib/contract/<module>` paths re-export the
 same modules.
 
 ## Browser safety and tree-shaking
@@ -178,4 +178,4 @@ same modules.
   TypeScript from `node_modules`, such as `Bun.build` or esbuild.
 
 The contract symbols are `Symbol.for(…)` keys, so two copies of the package
-in one process (or this package and an older bun-common) agree on them.
+in one process (or this package and an older @bunnery/common) agree on them.

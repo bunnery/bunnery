@@ -160,7 +160,7 @@ function isRecord(value: unknown): value is object {
 /**
  * Checks rules when a helper is built: a rule must grant something, and a
  * rule naming an organisation needs the organization plugin. Throws
- * bun-common's `ConfigError`.
+ * @bunnery/common's `ConfigError`.
  */
 export function checkRules(
   helper: string,

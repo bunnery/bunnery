@@ -30,7 +30,7 @@ export type SecurityUiAuthorize = (
  * frame, that confirms the signed-in operator again (a password, then a code
  * from an authenticator app) over a step-up handler's HTTP routes, then
  * tells the window that opened it (`{ type: "bun-security:step-up", ok: true }`)
- * and closes. bun-auth's `stepUpHandler` serves those routes.
+ * and closes. @bunnery/auth's `stepUpHandler` serves those routes.
  */
 export interface SecurityUiStepUpOptions {
   /**
@@ -122,7 +122,7 @@ export interface SecurityUi {
   /** The configuration the app is given. */
   readonly config: SecurityUiConfig;
   /**
-   * The step-up page's path (`"<basePath>/step-up"`), for bun-auth's
+   * The step-up page's path (`"<basePath>/step-up"`), for @bunnery/auth's
    * `sessionStepUp({ challenge })`; `undefined` without the `stepUp` option.
    */
   readonly stepUpUrl: string | undefined;

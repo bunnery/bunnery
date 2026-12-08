@@ -27,7 +27,7 @@
  *   way, so they are not in it either.
  * - `SwaggerModule.setup` serves its own bundled `swagger-ui-dist` copy from
  *   `node_modules` through `useStaticAssets` — nothing is fetched from a
- *   CDN, and nothing is shared with bun-common's `docsRouter`, which serves
+ *   CDN, and nothing is shared with @bunnery/common's `docsRouter`, which serves
  *   its own pinned viewer from a CDN. The two never share a route or an
  *   origin.
  * - Decorator metadata comes from the **working directory's** `tsconfig.json`

@@ -7,7 +7,7 @@
  * cd examples/nest && bun 15-jobs/remote-executor.ts
  * ```
  *
- * A remote executor is an HTTP endpoint a bun-jobs worker elsewhere calls to
+ * A remote executor is an HTTP endpoint a @bunnery/jobs worker elsewhere calls to
  * run jobs here. `BunRemoteExecutorModule.forRoot({ path, secret })` mounts it
  * on the adapter at `path`, with `path/healthz` and `path/readyz` under it, and
  * collects the handlers from every provider's `@RemoteHandler(name)` methods.

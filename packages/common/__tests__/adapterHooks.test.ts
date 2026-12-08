@@ -1,5 +1,5 @@
 /**
- * The adapter's two request-path hooks (bun-security PR-P2):
+ * The adapter's two request-path hooks (@bunnery/security PR-P2):
  * `addBeforeReadHook`, run before the adapter reads anything of a request,
  * and `addBeforeWriteHook`, run on every response before it is written.
  */

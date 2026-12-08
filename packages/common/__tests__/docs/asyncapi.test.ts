@@ -1,5 +1,5 @@
 /**
- * AD (e), plan §5/§9.2: the AsyncAPI generator over bun-common's own
+ * AD (e), plan §5/§9.2: the AsyncAPI generator over @bunnery/common's own
  * channels — a `defineChannel` contract channel (params, the upgrade's
  * request schemas, replies, topics, subprotocol, binary, the SSE fallback and
  * the implicit error frame), an SSE endpoint's channel and the fallback

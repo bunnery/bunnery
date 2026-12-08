@@ -1,7 +1,7 @@
 /**
- * The jobs API's documents through bun-common's `docsRouter()` (#771).
+ * The jobs API's documents through @bunnery/common's `docsRouter()` (#771).
  *
- * `JobsApi.openapi()` writes OpenAPI `3.1.0`, and bun-common's own generator
+ * `JobsApi.openapi()` writes OpenAPI `3.1.0`, and @bunnery/common's own generator
  * `3.1.2`. `docsRouter`'s `openapi` used to take only the generator's type,
  * pinned to `"3.1.2"`, so handing it the jobs API's document was a type
  * error, though it served fine. It now takes any `3.1.x` document

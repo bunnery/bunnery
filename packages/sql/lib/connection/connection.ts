@@ -2,10 +2,10 @@
  * Connecting (`@bunnery/sql/connection`): a connection given as a URL
  * or as fields, MySQL's `allowPublicKeyRetrieval` taken out of the URL and
  * passed as the client option Bun honours (Bun ignores it in a URL), and the
- * transient-lock retry every engine needs. Moved from bun-cache's
- * `drivers/sql-connection.ts` and bun-jobs' `shared/connection.ts` and
+ * transient-lock retry every engine needs. Moved from @bunnery/cache's
+ * `drivers/sql-connection.ts` and @bunnery/jobs' `shared/connection.ts` and
  * `drivers/sql/dialect.ts`, which were
- * copies of one another; bun-cache's drift test compared them.
+ * copies of one another; @bunnery/cache's drift test compared them.
  *
  * Bun only: it opens `bun`'s `SQL` client.
  */
@@ -16,8 +16,8 @@ import { SQL as BunSQL } from "bun";
 import { failWith } from "../errors";
 
 /**
- * A connection described as fields rather than a URL (bun-jobs'
- * `ConnectionOptions`, bun-cache's `SqlConnectionOptions`).
+ * A connection described as fields rather than a URL (@bunnery/jobs'
+ * `ConnectionOptions`, @bunnery/cache's `SqlConnectionOptions`).
  *
  * ```ts
  * { url: "postgres://user:pass@db:5432/app" }
@@ -238,7 +238,7 @@ const DEFAULT_PORTS: Record<SqlAdapter, number | undefined> = {
 /**
  * What `new SQL(...)` receives for a connection: the URL, on SQLite the
  * adapter, and on MySQL and MariaDB the `allowPublicKeyRetrieval` option
- * taken out of it. Pure, so the drift test can compare it with bun-jobs'
+ * taken out of it. Pure, so the drift test can compare it with @bunnery/jobs'
  * handling without a server.
  *
  * SQLite names its adapter because Bun reads a URL with no scheme as

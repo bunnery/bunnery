@@ -6,7 +6,7 @@
  * password"), and every answer, success included, no sooner than
  * `minResponseMs` after the request arrived, so neither the status, the
  * body nor the "quick exit" timing tells an existing account from a missing
- * one. bun-security's own refusals (`429`, `403`) are kept as they are.
+ * one. @bunnery/security's own refusals (`429`, `403`) are kept as they are.
  */
 import type { RouterMiddlewareHandler } from "@bunnery/common";
 

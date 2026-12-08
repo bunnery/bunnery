@@ -1,5 +1,5 @@
 /**
- * The shared route set as a Nest 11 application on bun-nest's adapter, for
+ * The shared route set as a Nest 11 application on @bunnery/nest's adapter, for
  * `servers.ts bun-nest`. The three `/mw` middleware go through Nest's own
  * `MiddlewareConsumer`, which is how a Nest app would write them; the
  * thousand `/r<i>/:id` routes are one generated controller each.

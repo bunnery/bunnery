@@ -1,6 +1,6 @@
 /**
  * Which Express the differentials compare against, and which one
- * bun-common's response helpers copy, so a difference that only an older
+ * @bunnery/common's response helpers copy, so a difference that only an older
  * Express shows is known there and nowhere else.
  *
  * The version is read from the installed `express/package.json` on disk —
@@ -39,8 +39,8 @@ export const EXPRESS_VERSION = packageVersion(
 
 /**
  * The Express minor whose `res.redirect` body and `Content-Disposition`
- * (`res.download`, `res.attachment`) bun-common copies. Bumped in the change
- * that makes bun-common copy a newer one (Express 5.3.0: an HTML document
+ * (`res.download`, `res.attachment`) @bunnery/common copies. Bumped in the change
+ * that makes @bunnery/common copy a newer one (Express 5.3.0: an HTML document
  * around the redirect body, and a filename quoted only where it must be).
  */
 export const BUN_COMMON_COPIES_EXPRESS = "5.3";
@@ -52,9 +52,9 @@ function minorOf(version: string): [number, number] {
 }
 
 /**
- * Whether the installed Express is older than the one bun-common copies, so
+ * Whether the installed Express is older than the one @bunnery/common copies, so
  * the redirect body and `Content-Disposition` it answers are its own, not
- * bun-common's. A newer Express is no known difference: bun-common follows.
+ * @bunnery/common's. A newer Express is no known difference: @bunnery/common follows.
  */
 export const EXPRESS_OLDER_THAN_BUN_COMMON = (() => {
   const [major, minor] = minorOf(EXPRESS_VERSION);

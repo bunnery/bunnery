@@ -156,7 +156,7 @@ describe("createUnauthorizedRedirect", () => {
 });
 
 describe("watchAuthFailures", () => {
-  /** A rejection carrying `status`, as ApiError and bun-client's HttpError do. */
+  /** A rejection carrying `status`, as ApiError and @bunnery/client's HttpError do. */
   const failing = (status: number) => () =>
     Promise.reject(Object.assign(new Error(`HTTP ${status}`), { status }));
 

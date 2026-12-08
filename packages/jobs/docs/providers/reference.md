@@ -95,7 +95,7 @@ is the host's, and copying it would make the check meaningless.
 
 ### `COMPUTE_PROVIDER_API`
 
-The plugin API versions this build of bun-jobs speaks: `{ core: "0.1",
+The plugin API versions this build of @bunnery/jobs speaks: `{ core: "0.1",
 summon: "0.2" }`. Summon `0.2` added `SummonRequest.queues`, `.group` and
 `.demands` and `SummonReleaseRequest.queues` and `.group`, all additive: a provider
 written for `0.1` runs unchanged, negotiated at `0.1`. At definition, a different major is a `ConfigError`. At
@@ -151,7 +151,7 @@ accepts.
 ### `COMPUTE_PROVIDER`
 
 The brand symbol on a provider, `Symbol.for("@bunnery/jobs/compute-provider")`,
-so two copies of bun-jobs in one tree recognise each other's providers.
+so two copies of @bunnery/jobs in one tree recognise each other's providers.
 
 ### `CONFIGURED_PROVIDER`
 
@@ -166,7 +166,7 @@ What a facet factory receives once, when the provider is configured.
 - `api`: the versions the host negotiated, per facet: the lower of the
   provider's minor and the host's. A provider written for a newer minor can
   degrade here.
-- `hostVersion`: the host's bun-jobs version, for diagnostics only. Branch on
+- `hostVersion`: the host's @bunnery/jobs version, for diagnostics only. Branch on
   `api`, never on this.
 - `logger`: a logger bound to the provider, redacting its declared secrets.
 
@@ -341,7 +341,7 @@ Why a check ran:
 - `add`: a job was added through a queue the controller is attached to.
 - `event`: another process published an event on the queue.
 - `poll`: the poll timer.
-- `schedule`: a scheduled check: nothing in bun-jobs uses it, for a caller's
+- `schedule`: a scheduled check: nothing in @bunnery/jobs uses it, for a caller's
   own `check({ reason: "schedule" })` from a cron or a scheduled function.
 - `manual`: `check()`'s default, and "summon now" on the management API.
 - `timer`: a delayed job added here came due.
@@ -431,7 +431,7 @@ How a platform failure is treated:
 
 ### `JobsError`
 
-The base class of everything bun-jobs throws, re-exported so a provider can
+The base class of everything @bunnery/jobs throws, re-exported so a provider can
 recognise one.
 
 - `code`: a stable identifier for the failure, e.g. `"CONFIG"`,
@@ -446,29 +446,29 @@ malformed facet.
 
 ### `toStandardSchema`
 
-bun-common's helper, re-exported: wraps a plain validate function, sync or
+@bunnery/common's helper, re-exported: wraps a plain validate function, sync or
 async, as a Standard Schema, so a provider needs no validation library. The
 starter template's config uses it.
 
 ### `StandardSchemaV1`
 
 The [Standard Schema](https://standardschema.dev) type, re-exported from
-bun-common: what `ComputeProviderDefinition.config` accepts.
+@bunnery/common: what `ComputeProviderDefinition.config` accepts.
 
 ### `Logger`
 
-bun-common's structured logger, re-exported: what the contexts' `logger` is.
+@bunnery/common's structured logger, re-exported: what the contexts' `logger` is.
 Six levels, each `(message, fields?)`, plus `child()` and
 `isLevelEnabled()`.
 
 ### `LoggerLike`
 
-bun-common's type, re-exported: anything accepted where a logger is asked for
+@bunnery/common's type, re-exported: anything accepted where a logger is asked for
 (a `Logger`, a sink function, pino, winston and others).
 
 ### `LogLevel`
 
-bun-common's type, re-exported: one log level.
+@bunnery/common's type, re-exported: one log level.
 
 ### `localCompute`
 
@@ -1137,7 +1137,7 @@ driver. Built by `jobs.summonController(queue)`, from
   unit's queues.
 - `namespace`: the queue's namespace.
 - `inert`: whether it is inert (built in a summoned process or runner child
-  without `fromSummoned`, or it found a newer bun-jobs's marker). An inert
+  without `fromSummoned`, or it found a newer @bunnery/jobs's marker). An inert
   controller summons nothing.
 - `check`: `(options?) => Promise<SummonCheckResult>`: runs one check now.
   `options.reason` names it (default `"manual"`); `options.force` skips the
@@ -1198,7 +1198,7 @@ The payload of a `summon` event, locally and across processes.
 - `eventId`: optional in the type, set on every event a controller emits:
   the event's own id (a UUIDv7), the same on the local event and on every
   published copy, so a shared unit's N copies dedupe by it. Absent on an
-  event an older bun-jobs published.
+  event an older @bunnery/jobs published.
 - `missing`: optional. On a shared unit's `registered` event with the
   detail `partial:<queues>`: those queues, as a list.
 
@@ -1472,7 +1472,7 @@ The most recent outcome on the shared state.
   registered no worker on, in the policy's order, the same ones the detail
   names. Stored with the outcome, so a status read from storage
   (`local: false`) has it too. Absent otherwise, and on an outcome an older
-  bun-jobs wrote, whose detail still names them.
+  @bunnery/jobs wrote, whose detail still names them.
 
 ### `SUMMON_ARGS`
 

@@ -79,7 +79,7 @@ export interface SqlCacheDriverOptions extends ConnectionInput {
   prefix?: string;
   /**
    * Exact table names, for an existing schema that was not named here (as
-   * bun-jobs' SQL driver takes them): `{ entries: "app_cache" }`. Given
+   * @bunnery/jobs' SQL driver takes them): `{ entries: "app_cache" }`. Given
    * as-is, so a name set this way ignores `prefix`; the tables not named keep
    * `<prefix><table>`. Each must be an SQL identifier of at most 63
    * characters, and no two tables may share a name; anything else throws.
@@ -94,7 +94,7 @@ export interface SqlCacheDriverOptions extends ConnectionInput {
    * created: `true` with the default options, or the options to pass. Off by
    * default. **A no-op until the schema first changes**: there is one schema
    * version today, so a sync finds nothing to do — set it now so later
-   * migrations run on connect. As in bun-jobs, its report is not returned by
+   * migrations run on connect. As in @bunnery/jobs, its report is not returned by
    * `connect()`; call `syncSchema({ dryRun: true })` to read one.
    */
   syncSchema?: boolean | SchemaSyncOptions;
@@ -296,7 +296,7 @@ export abstract class SqlCacheDriverBase implements CacheDriver {
         }
       }
       // After the tables exist, not instead of creating them: a sync
-      // compares against what is there (bun-jobs' order). And before
+      // compares against what is there (@bunnery/jobs' order). And before
       // `afterMigrate`, which reads what the tables have (MySQL's tag index),
       // so it sees an index the sync has just built.
       if (this.#syncOnConnect !== false) {
@@ -308,7 +308,7 @@ export abstract class SqlCacheDriverBase implements CacheDriver {
     } catch (error) {
       // The client's own wording names a client option the caller never sees
       // and says nothing of the URL, so the driver says what to change (as
-      // bun-jobs' SQL driver does).
+      // @bunnery/jobs' SQL driver does).
       if (isPublicKeyRetrievalRefusal(error)) {
         throw new Error(
           `${this.name === "mariadb" ? "MariaDB" : "MySQL"} asked for its RSA public key to authenticate over a connection without TLS, which is refused by default. Either connect over TLS (add ?ssl=true to the URL, or tls: true to the connection), or allow the key to be fetched: add ?allowPublicKeyRetrieval=true to the URL, or allowPublicKeyRetrieval: true to the connection. Only do the latter on a trusted network, since the key is not authenticated.`,
@@ -337,7 +337,7 @@ export abstract class SqlCacheDriverBase implements CacheDriver {
   }
 
   /**
-   * Creates the tables if they are missing, then syncs them with bun-sql's
+   * Creates the tables if they are missing, then syncs them with @bunnery/sql's
    * engine (`sql-schema.ts`): `[]` for a schema the driver created; a missing
    * column or `ix_…` index is reported, and repaired unless `dryRun`.
    */

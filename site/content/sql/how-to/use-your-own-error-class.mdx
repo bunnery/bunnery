@@ -1,10 +1,10 @@
 ---
-title: Throw your own error class from bun-sql
+title: Throw your own error class from @bunnery/sql
 navTitle: Use your own error class
-description: Make bun-sql throw your app's own error class, with the same messages, by passing a configError function. Useful when your error handler matches on the class.
+description: Make @bunnery/sql throw your app's own error class, with the same messages, by passing a configError function. Useful when your error handler checks the class.
 ---
 
-When bun-sql refuses something, such as a schema with an index on a table it does not define, it throws a `ConfigError` from bun-common. If your app already has an error class that its handlers and logs know, you can have bun-sql throw that one instead. The message and its details stay the same.
+When @bunnery/sql refuses something, such as a schema with an index on a table it does not define, it throws a `ConfigError` from @bunnery/common. If your app already has an error class that its handlers and logs know, you can have @bunnery/sql throw that one instead. The message and its details stay the same.
 
 ## 1. Make the project
 
@@ -34,7 +34,7 @@ export class SchemaError extends Error {
 }
 ```
 
-## 3. Pass it to bun-sql
+## 3. Pass it to @bunnery/sql
 
 Create `create.ts`:
 
@@ -84,6 +84,6 @@ SchemaError: The SQL schema's index "ix_note_id" is on a table it does not defin
 Details: {"index":"ix_note_id","table":"note"}
 ```
 
-- **`configError`** takes the message and its details and returns the error to throw. Return it; bun-sql throws it.
+- **`configError`** takes the message and its details and returns the error to throw. Return it; @bunnery/sql throws it.
 - **Every function that can refuse takes it**: `dialectFor`, `detectAdapter`, `createSchema`, `decodePageCursor`, `openSqlClient` and the rest. A refusal that comes from a function you did not pass it to is still a `ConfigError`, so pass it everywhere, or keep it in one place as `create.ts` does.
 - **The details hold the values that were wrong**, here the index and the table it named.

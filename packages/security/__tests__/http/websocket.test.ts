@@ -1,5 +1,5 @@
 /**
- * `securityWebSocket` (layers.md L9.5) on a real bun-common WebSocket route:
+ * `securityWebSocket` (layers.md L9.5) on a real @bunnery/common WebSocket route:
  * a flooding client's messages are dropped and its connection closed 1008,
  * a polite client's all arrive, in order, also when a shared limit's answer
  * is awaited; the facts come from the upgrade (`ws.data.ip`, the route,

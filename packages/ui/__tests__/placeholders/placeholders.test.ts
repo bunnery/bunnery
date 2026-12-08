@@ -1,5 +1,5 @@
 /**
- * Every text field in bun-ui's apps has an example placeholder, and every
+ * Every text field in @bunnery/ui's apps has an example placeholder, and every
  * select an empty first option (BU-placeholders, the user's rule): the
  * scanner (`scan.ts`) reads each TSX file of `app/jobs`, `app/security`,
  * `app/docs` and `app/kit` with TypeScript's parser. The kit's own controls

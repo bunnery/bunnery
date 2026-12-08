@@ -59,7 +59,7 @@ export type AlertChannelSpec = {
       readonly url: string;
     }
   | {
-      /** Email, through the host's `send` hook (bun-security ships no SMTP client). */
+      /** Email, through the host's `send` hook (@bunnery/security ships no SMTP client). */
       readonly type: "email";
       /** The addresses. */
       readonly to: readonly string[];

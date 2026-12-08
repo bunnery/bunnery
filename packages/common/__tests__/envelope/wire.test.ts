@@ -1,11 +1,11 @@
 /**
- * The envelope's wire compatibility across PR-P4's move (bun-security plan
- * §15.1): envelopes bun-jobs signed before the move (a fixture captured from
- * the old code, `fixtures/bun-jobs-envelopes.json`) verify with bun-common's
+ * The envelope's wire compatibility across PR-P4's move (@bunnery/security plan
+ * §15.1): envelopes @bunnery/jobs signed before the move (a fixture captured from
+ * the old code, `fixtures/bun-jobs-envelopes.json`) verify with @bunnery/common's
  * copy and are signed to the same bytes by it; and the old code itself (a
  * frozen copy, `fixtures/old/`) verifies what the moved code signs, and the
  * moved code what the old code signs, both ways and with each MAC. The
- * codec that bun-jobs binds keeps its error class and header names.
+ * codec that @bunnery/jobs binds keeps its error class and header names.
  */
 import { describe, expect, it } from "bun:test";
 import { Buffer } from "node:buffer";
@@ -169,7 +169,7 @@ describe("envelopeCodec", () => {
     });
     expect(refused).toMatchObject({ ok: false, code: "SIGNATURE_MISSING" });
     expect(refused.ok === false && refused.detail).toContain("x-own-signature");
-    // bun-common's own functions throw its ConfigError and name generic headers.
+    // @bunnery/common's own functions throw its ConfigError and name generic headers.
     await expect(
       signEnvelope("{}", { direction: "request", secret: "" }),
     ).rejects.toBeInstanceOf(ConfigError);

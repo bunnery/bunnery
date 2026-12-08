@@ -1,8 +1,8 @@
 /**
- * `res.upgradeToWebsocket(data, { headers })` through bun-nest's adapter,
+ * `res.upgradeToWebsocket(data, { headers })` through @bunnery/nest's adapter,
  * which performs the upgrade with its own `server.upgrade` call.
  *
- * The 101 is read off a raw TCP socket with bun-common's test helpers, since
+ * The 101 is read off a raw TCP socket with @bunnery/common's test helpers, since
  * a `WebSocket` client exposes only the negotiated protocol.
  */
 import type { RawResponseHead } from "../../common/__tests__/helpers";

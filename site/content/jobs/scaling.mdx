@@ -1,10 +1,10 @@
 ---
 title: Scale background job workers in Bun
 navTitle: Scaling
-description: Run more bun-jobs workers when jobs pile up, cap how fast all of them call another service, and tell an autoscaler how much work is waiting.
+description: Run more @bunnery/jobs workers when jobs pile up, cap how fast all of them call another service, and tell an autoscaler how much work is waiting.
 ---
 
-When jobs come in faster than one worker finishes them, the queue grows. Think of a supermarket: when the lines get long, the manager opens more tills, and when the shop is quiet, closes them again. In bun-jobs you open more tills by running more workers, and the queue shares the jobs out between them.
+When jobs come in faster than one worker finishes them, the queue grows. Think of a supermarket: when the lines get long, the manager opens more tills, and when the shop is quiet, closes them again. In @bunnery/jobs you open more tills by running more workers, and the queue shares the jobs out between them.
 
 You do not need this on day one. One worker with a little `concurrency` handles a lot. Come back when the waiting count keeps climbing.
 
@@ -16,7 +16,7 @@ You do not need this on day one. One worker with a little `concurrency` handles 
 
 ## How much is waiting
 
-To decide whether you need more workers, ask the queue. In a folder with bun-jobs installed:
+To decide whether you need more workers, ask the queue. In a folder with @bunnery/jobs installed:
 
 ```sh title="Terminal"
 bun add @bunnery/jobs
@@ -103,10 +103,10 @@ The duration is stored in milliseconds. Running workers read the new limits with
 
 On a host that adds and removes copies of your app, such as Kubernetes, an **autoscaler** decides how many copies to run. Point it at the management API's demand route, `GET /queues/emails/demand`, which answers the same three figures. Scale on `outstanding`: scaling on `demand` would stop a worker in the middle of a long job, because `demand` is already zero while the last job runs.
 
-bun-jobs can also start workers itself, on a platform you describe, when demand appears. The package's README covers both, with recipes for each platform: [scaling on demand](https://github.com/kingsloob1/bun-node/blob/develop/packages/jobs/README.md#recipes-summoning-workers-and-scaling-on-demand).
+@bunnery/jobs can also start workers itself, on a platform you describe, when demand appears. The package's README covers both, with recipes for each platform: [scaling on demand](https://github.com/kingsloob1/bun-node/blob/develop/packages/jobs/README.md#recipes-summoning-workers-and-scaling-on-demand).
 
 ## Next
 
-[Common mistakes with bun-jobs](/jobs/mistakes/) lists the errors you may meet, and what each one means.
+[Common mistakes with @bunnery/jobs](/jobs/mistakes/) lists the errors you may meet, and what each one means.
 
 For every option, read [Summoned workers: runSummoned and summoning](/jobs/reference/summon/).

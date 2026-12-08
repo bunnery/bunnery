@@ -1,11 +1,11 @@
 /**
- * The drift test for bun-cache's connection helpers against bun-jobs' own
+ * The drift test for @bunnery/cache's connection helpers against @bunnery/jobs' own
  * (plan §8.3): the same inputs through both, compared — behaviour, not text.
- * bun-cache's are bun-sql's since PR-D0c, through its `TypeError` seam;
- * bun-jobs still has its own (`lib/shared/connection.ts`), so a fix that
+ * @bunnery/cache's are @bunnery/sql's since PR-D0c, through its `TypeError` seam;
+ * @bunnery/jobs still has its own (`lib/shared/connection.ts`), so a fix that
  * lands in one and not the other fails here.
  *
- * bun-jobs is not a dependency of bun-cache, so its source is imported by
+ * @bunnery/jobs is not a dependency of @bunnery/cache, so its source is imported by
  * relative path: this test only exists inside the repository.
  *
  * Also pinned: the Bun behaviour the MySQL handling exists for — Bun ignores

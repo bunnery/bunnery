@@ -1,5 +1,5 @@
 /**
- * Serves `helpers/api.ts` on port 0, optionally with bun-common's live
+ * Serves `helpers/api.ts` on port 0, optionally with @bunnery/common's live
  * invalidation mounted first (the route source publishes a route's
  * `.describe({ cache: { invalidates } })` tags once its response is a 2xx).
  * A helper, not an example.

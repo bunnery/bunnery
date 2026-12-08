@@ -752,7 +752,7 @@ describe("origins", () => {
       "x-forwarded-proto": "https",
       "x-forwarded-host": "admin.example",
     };
-    // The app trusts one proxy (bun-common's `trustProxy`, Express's `trust
+    // The app trusts one proxy (@bunnery/common's `trustProxy`, Express's `trust
     // proxy`); a socket-free fetch has no peer, so a hop count trusts it by
     // position.
     const following = harness();

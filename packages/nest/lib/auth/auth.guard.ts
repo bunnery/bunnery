@@ -1,6 +1,6 @@
 /**
  * `AuthGuard`: a better-auth session required on a Nest route or gateway
- * message (bun-auth plan §6).
+ * message (@bunnery/auth plan §6).
  */
 import { createRequire } from "node:module";
 import type { CanActivate, ExecutionContext } from "@nestjs/common";

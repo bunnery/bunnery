@@ -115,7 +115,7 @@ interface MountAdapter {
 /**
  * The request the executor verifies, with the exact bytes received. The adapter has usually
  * read the body by the time a route runs, since it reads it before the pipeline unless told
- * otherwise, and bun-common keeps those bytes. Bun gives a copy of a read `Request` an empty
+ * otherwise, and @bunnery/common keeps those bytes. Bun gives a copy of a read `Request` an empty
  * body (oven-sh/bun#44307), so a request is rebuilt from them rather than copied.
  */
 function unreadRequest(req: BunRequest): Request {

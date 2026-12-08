@@ -291,7 +291,7 @@ describe("upload errors map to HTTP exceptions (as platform-express)", () => {
     "maps %s to 400 BadRequestException, as platform-express",
     (code, message) => {
       const error = new UploadError(code);
-      // bun-common's own status is unchanged (413 for its size and count
+      // @bunnery/common's own status is unchanged (413 for its size and count
       // limits); only the Nest mapping differs.
       const standalone413: readonly string[] = [
         "LIMIT_PART_COUNT",
@@ -533,7 +533,7 @@ describe("mergeUploadOptions: module-level options under the interceptor's, as p
     ).not.toThrow();
 
     const storage = new MemoryStorage();
-    // Key words only: the wording may be aligned with bun-common's later.
+    // Key words only: the wording may be aligned with @bunnery/common's later.
     expect(() => mergeUploadOptions({}, { storage })).toThrow(
       /storage\b.+storageType.*"custom"/,
     );

@@ -3,7 +3,7 @@
  * a `SchemaDto` message under `StandardValidationPipe` (in `@UsePipes`, and
  * global, which only Nest 12 applies to gateways), and
  * `ValidationExceptionFilter` with `@UseFilters` (Nest applies no global
- * filter to gateways), over bun-nest's `BunWebSocketAdapter`.
+ * filter to gateways), over @bunnery/nest's `BunWebSocketAdapter`.
  *
  * The control is the same gateway without the filter: the pipe's error is
  * not a `WsException`, so Nest answers `Internal server error`, as it does

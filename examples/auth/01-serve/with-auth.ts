@@ -11,7 +11,7 @@
  * - It sets `x-bun-auth-client-ip` to the socket peer, replacing any copy the
  *   client sent, so better-auth's rate limiter and the session's `ipAddress`
  *   see the real client. Behind a proxy every client is the proxy: mount on
- *   bun-common's adapter with `trustProxy` instead (`02-common`).
+ *   @bunnery/common's adapter with `trustProxy` instead (`02-common`).
  */
 import { withAuth } from "@bunnery/auth/serve";
 import { cookieOf, jsonPost, makeAuth, ORIGIN, PASSWORD } from "../shared/auth";

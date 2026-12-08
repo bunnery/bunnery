@@ -1,7 +1,7 @@
 /**
  * bun-validate V7b (plan `docs/plans/bun-validate/` §4.5.4, §4.7.2):
  * `@Validate({ responses, responseValidation })`, the response side, through
- * Nest's real pipeline on bun-nest's adapter and `fetch()`. The interceptor
+ * Nest's real pipeline on @bunnery/nest's adapter and `fetch()`. The interceptor
  * checks what `map()` and `catchError` see (the final status, the `@Header()`
  * headers, the returned body, a thrown non-2xx) and each `@Sse()` event; the
  * adapter's before-write hook checks what they cannot (a plain `@Res()`, a

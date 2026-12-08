@@ -1,5 +1,5 @@
 /**
- * The decorators of `@bunnery/nest/auth` (bun-auth plan §6): the
+ * The decorators of `@bunnery/nest/auth` (@bunnery/auth plan §6): the
  * session and the user as handler parameters, what `AuthGuard` lets
  * through, and the instance's injection.
  */

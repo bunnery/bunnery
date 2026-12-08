@@ -1,5 +1,5 @@
 /**
- * Injection tokens for bun-nest's jobs modules.
+ * Injection tokens for @bunnery/nest's jobs modules.
  *
  * Kept in their own module, importing nothing, so a consumer can name a token
  * in a provider or a test without pulling in the module — or, with it,

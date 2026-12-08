@@ -1,9 +1,9 @@
 /**
- * `readChannels` on a bun-nest gateway's document (typed-client plan,
+ * `readChannels` on a @bunnery/nest gateway's document (typed-client plan,
  * `websocket.md` §11, PR-W3): `gatewayAsyncApi()` documents each message as
  * the whole packet (`{ type: <MessageEventTypes>, namespace, id?, data:
  * [event, payload] }`), the ack as the receive operation's reply. The shape
- * here is that document's, cut down; bun-nest's suite generates from a real
+ * here is that document's, cut down; @bunnery/nest's suite generates from a real
  * gateway's (`packages/nest/__tests__/channelClient.nest.test.ts`, its
  * golden `fixtures/nest-channel/chat.gen.ts`).
  */

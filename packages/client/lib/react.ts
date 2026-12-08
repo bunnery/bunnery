@@ -25,7 +25,7 @@
  * rollback. The `QueryClient` comes from react-query's own
  * `QueryClientProvider`; there is no provider of ours.
  *
- * `useLive` keeps the provider's queries fresh over bun-common's live
+ * `useLive` keeps the provider's queries fresh over @bunnery/common's live
  * channel (`./query`'s `live()`) while a component is mounted.
  *
  * Not here yet: an `<ApiHydrate state>` component. Until then react-query's
@@ -304,7 +304,7 @@ export interface ApiHooks<R> {
     OptimisticSnapshot
   >;
   /**
-   * Keeps the provider's queries fresh over bun-common's live channel while
+   * Keeps the provider's queries fresh over @bunnery/common's live channel while
    * the calling component is mounted
    * (`liveInvalidation()` on the server): `./query`'s `live()` over the
    * client `q` was made from and react-query's `QueryClient`, started in an

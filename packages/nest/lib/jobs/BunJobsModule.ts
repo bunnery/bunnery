@@ -122,7 +122,7 @@ export interface BunJobsBuildOptions
   /** Not given: the module builds the context, and closes it. */
   jobs?: undefined;
   /**
-   * Where bun-jobs logs: anything `resolveLogger` accepts. Defaults to
+   * Where @bunnery/jobs logs: anything `resolveLogger` accepts. Defaults to
    * `new Logger("BunJobs")` from `@nestjs/common`, so its records reach
    * `app.useLogger()`. `false` drops them.
    */
@@ -554,7 +554,7 @@ function queueProviders(
 }
 
 /**
- * The bun-jobs context, and its queues, as a NestJS module: one `BunJobs`,
+ * The @bunnery/jobs context, and its queues, as a NestJS module: one `BunJobs`,
  * built from options or borrowed, with injectable queues.
  *
  * ```ts
@@ -574,7 +574,7 @@ function queueProviders(
  *
  * A context the module built closes in `onApplicationShutdown`, after the HTTP
  * server has stopped; a borrowed one stays the application's. The checks run
- * in `onModuleInit`, and collect every problem into one bun-common
+ * in `onModuleInit`, and collect every problem into one @bunnery/common
  * `ConfigError`: two `forRoot()`s for one context, two registrations of one
  * queue with different options, and decorator metadata that is off.
  */
@@ -775,7 +775,7 @@ export class BunJobsModule {
    * Registers runners with the context: built with `jobs.runner()`, started at
    * bootstrap (unless `autoStart: false`), and stopped when workers drain. Each is
    * injectable with `@InjectRunner(id, context?)` where this is imported, and
-   * `@OnRunnerEvent` hears it. An id registered twice in one context is bun-jobs'
+   * `@OnRunnerEvent` hears it. An id registered twice in one context is @bunnery/jobs'
    * `ConfigError`.
    *
    * @param runners The runners.
@@ -817,7 +817,7 @@ export class BunJobsModule {
 
   /**
    * Runs a processor **file** as a worker the module owns: it starts and drains
-   * with the others, in any bun-jobs `target`. This is the off-thread path: a
+   * with the others, in any @bunnery/jobs `target`. This is the off-thread path: a
    * `@Process` method can only run in-process, because a function cannot be sent
    * to another thread or process. A queue takes a file or `@Processor` classes,
    * never both, since either would claim the other's jobs.

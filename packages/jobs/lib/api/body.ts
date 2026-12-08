@@ -6,12 +6,12 @@ import { ApiError } from "./errors";
 /**
  * Tells a malformed JSON body apart from a missing one.
  *
- * bun-common's body parser swallows a JSON syntax error: the request carries
+ * @bunnery/common's body parser swallows a JSON syntax error: the request carries
  * its raw bytes but `req.body` stays `undefined`, exactly as it does for no
  * body at all. A body schema then reports "Required", which sends a client
  * looking for a field it did send. This guard looks at the raw bytes the
  * parser kept and answers 400 `INVALID_JSON` instead — without re-parsing, and
- * without changing bun-common.
+ * without changing @bunnery/common.
  */
 
 /** The 413 for a body over a route's own cap. */
@@ -83,7 +83,7 @@ export function emptyBodyAsObject(): RouterHandler {
 }
 
 /**
- * A router handler refusing a request whose body bun-common refused or could
+ * A router handler refusing a request whose body @bunnery/common refused or could
  * not parse: a body the parser left on `req.bodyDecodingError` is answered 415
  * `UNSUPPORTED_MEDIA_TYPE` (a charset or `Content-Encoding` it does not take),
  * or 400 `INVALID_JSON` otherwise, whatever the media type, so no handler runs

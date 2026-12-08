@@ -135,7 +135,7 @@ export interface RouteDef<P, Q, B, R extends RouteResponses> {
   /**
    * Largest request body accepted, in bytes; a larger one is 413
    * `PAYLOAD_TOO_LARGE`, checked before the body is validated. Unset, only
-   * bun-common's own cap applies.
+   * @bunnery/common's own cap applies.
    */
   maxBodyBytes?: number;
   /** An extra condition on the configuration, e.g. docs being enabled. */
@@ -342,7 +342,7 @@ export function routeProblems(
 }
 
 /**
- * A route's responses as a bun-common response table: each
+ * A route's responses as a @bunnery/common response table: each
  * declared status with its JSON body schema (`null` for none), the default
  * status's alternate representations beside it as string bodies, and every
  * problem status the route can answer with as `application/problem+json`.
@@ -439,9 +439,9 @@ function respond(def: AnyRouteDef, services: RouteServices): RouterHandler {
 }
 
 /**
- * Why a response does not match its declaration, as bun-common's response
+ * Why a response does not match its declaration, as @bunnery/common's response
  * issues (target `status` or `body`, `key` the status): none when it matches.
- * Issues come from bun-common's runner, so no message quotes the body.
+ * Issues come from @bunnery/common's runner, so no message quotes the body.
  */
 async function responseIssues(
   schema: Schema<any, any> | null | undefined,
@@ -584,8 +584,8 @@ function selfAuthorizedGate(
  * answered, and step 5 asks `authorize` once before the client learns what was
  * wrong — with the target the path decides when the path is valid
  * ({@link RouteDef.pathTarget}), without one when it is not. Only the
- * declared-size 413 is answered before `authorize`. bun-common parses a body before the router runs, so this cap
- * cannot stop bun-common buffering one: its own `maxContentLength` bounds that.
+ * declared-size 413 is answered before `authorize`. @bunnery/common parses a body before the router runs, so this cap
+ * cannot stop @bunnery/common buffering one: its own `maxContentLength` bounds that.
  *
  * Refuses (with `ConfigError`) two routes on one method and path, and two
  * routes with one operation id. Returns what was registered.

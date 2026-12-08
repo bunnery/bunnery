@@ -1,12 +1,12 @@
 ---
-title: bun-jobs errors and common mistakes
+title: "@bunnery/jobs errors and common mistakes"
 navTitle: Mistakes
-description: Why a bun-jobs worker never picks up a job, why a job ran twice or not at all, and what each error message means, with the fix for each.
+description: Why a @bunnery/jobs worker never picks up a job, why a job ran twice or not at all, and what each error message means, with the fix for each.
 ---
 
-This page starts with the mistakes that give no error at all, then lists the messages bun-jobs prints, word for word, with what each one means. Search the page for the start of your message.
+This page starts with the mistakes that give no error at all, then lists the messages @bunnery/jobs prints, word for word, with what each one means. Search the page for the start of your message.
 
-Every error bun-jobs throws has a `code` that stays the same between versions, such as `CONFIG` or `QUEUE_CLOSED`. Check `error.code` in your code rather than the message text.
+Every error @bunnery/jobs throws has a `code` that stays the same between versions, such as `CONFIG` or `QUEUE_CLOSED`. Check `error.code` in your code rather than the message text.
 
 ## Mistakes with no error
 
@@ -32,7 +32,7 @@ The same job added twice is two jobs. Give it a `jobId` of your own: [Stop dupli
 
 ### A runner's script ran on every server
 
-Each server's runner fires its own timetable. A runner in the default `single` mode claims each scheduled time in its store, so only one server runs it, but only when the servers share a store (a Redis or SQL `driver`, not the default memory one) and all run a version of bun-jobs with that claim: an older server still runs every scheduled time itself. A runner with `runMode: "parallel"` or `scheduleScope: "process"` runs on every server by design; set `scheduleScope: "cluster"` to keep one run per scheduled time. [Runner](/jobs/runner/) shows it.
+Each server's runner fires its own timetable. A runner in the default `single` mode claims each scheduled time in its store, so only one server runs it, but only when the servers share a store (a Redis or SQL `driver`, not the default memory one) and all run a version of @bunnery/jobs with that claim: an older server still runs every scheduled time itself. A runner with `runMode: "parallel"` or `scheduleScope: "process"` runs on every server by design; set `scheduleScope: "cluster"` to keep one run per scheduled time. [Runner](/jobs/runner/) shows it.
 
 ### A runner's script reads `undefined` from `process.env`
 
@@ -86,7 +86,7 @@ The queue was used after `close()`. Close a queue once, when your program stops,
 
 ### `redis driver failed during connect`
 
-bun-jobs could not reach Redis within five seconds. Check that Redis is running, and that the address in your `url` is right, port included. The default port is 6379.
+@bunnery/jobs could not reach Redis within five seconds. Check that Redis is running, and that the address in your `url` is right, port included. The default port is 6379.
 
 ### ``createJobsApi needs `authorize`, or `allowUnauthenticated: true` for local development``
 

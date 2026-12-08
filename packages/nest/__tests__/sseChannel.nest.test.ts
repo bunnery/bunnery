@@ -1,7 +1,7 @@
 import type { SseChannelOptions, SseItem } from "@bunnery/common/sse";
 /**
  * `channelObservable()` (bun-native-routes plan §16.14.4, PR-sse3's delta):
- * a bun-common broadcast channel behind NestJS's `@Sse()`, on bun-nest's
+ * a @bunnery/common broadcast channel behind NestJS's `@Sse()`, on @bunnery/nest's
  * `BunHttpAdapter` (served and through `adapter.fetch()`) and on
  * `@nestjs/platform-express` (served), with `@SseSignal()` where Nest has it
  * (11.2.0 and later). Plus `@Res()` with `channel.subscribe(req, res)`, the
@@ -105,7 +105,7 @@ class PricesController {
     });
   }
 
-  /** The byte path: bun-common's writer through `@Res()`. */
+  /** The byte path: @bunnery/common's writer through `@Res()`. */
   @Get("bytes")
   bytes(@Req() req: BunRequest, @Res() res: BunResponse): void {
     prices.subscribe(req, res);

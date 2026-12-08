@@ -1,7 +1,7 @@
 /**
  * The logger cut (typed-client plan §10.1): the core asks for a
  * `ContractLogger` or a sink, resolves either on its own, and lets a host
- * package install its own resolution (bun-common installs `resolveLogger`;
+ * package install its own resolution (@bunnery/common installs `resolveLogger`;
  * its suite checks that side, `contract/loggerResolution.test.ts`).
  */
 import type {

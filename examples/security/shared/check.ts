@@ -1,7 +1,7 @@
 import process from "node:process";
 
 /**
- * Checks: every bun-security example asserts what it shows, so running one
+ * Checks: every @bunnery/security example asserts what it shows, so running one
  * is a test of the behaviour it covers. A failed check prints what was
  * expected and what happened, and marks the process as failed — but does not
  * stop it, so one run reports every broken option rather than the first.

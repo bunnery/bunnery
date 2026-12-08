@@ -7,7 +7,7 @@ import { describe, expect, it } from "bun:test";
  * A fresh process or Worker is created per run, so every module in the child's
  * graph is imported again on every dispatch — the start-up cost *is* the
  * dispatch latency. `bootstrap/child-runtime.ts` needs exactly two things from
- * bun-common, `createLogger` and `serializeError`, and taking them from the
+ * @bunnery/common, `createLogger` and `serializeError`, and taking them from the
  * package barrel drags in the whole HTTP layer with them: `busboy`, `accepts`,
  * `type-is`, `parse-domain`, `file-type` and the router, none of which a child
  * ever touches.

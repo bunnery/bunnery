@@ -56,7 +56,7 @@ export function uiDistDir(ui: string): string {
  * Makes the error this module throws for a bad configuration (a missing
  * entry, a corrupt `dist/`, `dev: false` with no build). It imports no domain
  * package: each UI passes its own domain's `ConfigError` (`jobsUi()` passes
- * bun-jobs', `docsUi()` bun-common's), so the bundle code never makes an
+ * @bunnery/jobs', `docsUi()` @bunnery/common's), so the bundle code never makes an
  * entry need a peer.
  */
 export type AssetsFail = (

@@ -1,10 +1,10 @@
 ---
 title: Block or allow an IP address in Bun
 navTitle: Allow and deny lists
-description: Keep one address or a whole range out of your Bun server, and always let your own office in, with bun-security's allow and deny lists.
+description: Keep one address or a whole range out of your Bun server, and always let your own office in, with @bunnery/security's allow and deny lists.
 ---
 
-Sometimes you know who to keep out: an address that keeps attacking you, or a whole range of them. Sometimes you know who to always let in: your office, or a partner's server. In this guide you write both into a list, and watch bun-security refuse one visitor and wave another past every limit.
+Sometimes you know who to keep out: an address that keeps attacking you, or a whole range of them. Sometimes you know who to always let in: your office, or a partner's server. In this guide you write both into a list, and watch @bunnery/security refuse one visitor and wave another past every limit.
 
 Think of a door with two lists pinned beside it. Names on the first list are turned away. Names on the second walk straight in, even when the queue is full.
 
@@ -121,8 +121,8 @@ The blocked visitor got `403 Forbidden`, which means "you may not come in". The 
 
 Two limits keep a list from doing harm:
 
-- **An allow entry covers at most `/8`**, about 16 million addresses. A wider one would let in a large part of the internet, so bun-security refuses the policy.
-- **Your own computer and network are never blocked by address.** bun-security keeps a built-in list called `internal` for them. It is why the [quick start](/security/quick-start/) needed `internal: false` to see a refusal.
+- **An allow entry covers at most `/8`**, about 16 million addresses. A wider one would let in a large part of the internet, so @bunnery/security refuses the policy.
+- **Your own computer and network are never blocked by address.** @bunnery/security keeps a built-in list called `internal` for them. It is why the [quick start](/security/quick-start/) needed `internal: false` to see a refusal.
 
 ## Next
 

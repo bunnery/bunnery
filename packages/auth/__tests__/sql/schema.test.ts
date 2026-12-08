@@ -3,7 +3,7 @@
  * drifted table, planned by a dry run, written as better-auth's CLI script,
  * and created on first use with `syncSchema: true`.
  *
- * The baseline is bun-sql's: a schema the adapter has just created reports
+ * The baseline is @bunnery/sql's: a schema the adapter has just created reports
  * no change, so the definitions and the DDL agree on every column type the
  * engine reports back. Its negative control plants a drift and expects it
  * reported.
@@ -95,7 +95,7 @@ await forEachEngine((engine, client) => {
         expect(createdTables(first).sort()).toEqual(expected.sort());
         expect(first.every((change) => change.applied)).toBe(true);
 
-        // bun-sql's baseline: what the adapter created matches its definition.
+        // @bunnery/sql's baseline: what the adapter created matches its definition.
         expect(summary(await adapter.syncSchema(auth))).toEqual([]);
 
         // Negative control: drop a column the definition has; it is reported.
@@ -249,7 +249,7 @@ await forEachEngine((engine, client) => {
   });
 });
 
-/** The exact (binary, NO PAD) collation bun-sql gives identifiers on MySQL or MariaDB. */
+/** The exact (binary, NO PAD) collation @bunnery/sql gives identifiers on MySQL or MariaDB. */
 function binaryCollation(engine: SqlAdapter): string {
   return engine === "mysql" ? "utf8mb4_0900_bin" : "utf8mb4_nopad_bin";
 }

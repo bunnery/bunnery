@@ -1,10 +1,10 @@
 ---
 title: Add better-auth sign-in to a NestJS app on Bun
 navTitle: NestJS
-description: Mount better-auth in a NestJS app with bun-nest's AuthModule, build it from your own database provider with forRootAsync, and guard routes with AuthGuard.
+description: Mount better-auth in a NestJS app with @bunnery/nest's AuthModule, build it from your own database provider with forRootAsync, and guard routes with AuthGuard.
 ---
 
-NestJS is a framework that organises a server into modules, controllers and services, and creates each part for you. bun-nest runs a NestJS app on Bun's own server. Its `AuthModule` puts better-auth in that app: it mounts better-auth's routes, guards your controllers, and hands the signed-in user to your code.
+NestJS is a framework that organises a server into modules, controllers and services, and creates each part for you. @bunnery/nest runs a NestJS app on Bun's own server. Its `AuthModule` puts better-auth in that app: it mounts better-auth's routes, guards your controllers, and hands the signed-in user to your code.
 
 This page builds a small NestJS app whose better-auth uses the app's own database connection.
 
@@ -246,8 +246,8 @@ Signed up: 200
 - **Roles.** `@RequireRoles("admin")` on a method or a controller answers `403` to anyone without one of the roles. It reads the admin plugin's `role`, as [Give users roles](/auth/roles/) shows.
 - **better-auth in a service.** `@InjectAuth()` hands your better-auth instance to a constructor, to call `auth.api` from a service.
 - **WebSocket gateways.** A connection's session is the one its first request carried. Put `@UseGuards(AuthGuard)` on the gateway itself: on NestJS 11, `APP_GUARD` does not reach gateways.
-- **Only on bun-nest.** `AuthModule` needs bun-nest's `BunHttpAdapter`. An app on another adapter is refused when it starts.
+- **Only on @bunnery/nest.** `AuthModule` needs @bunnery/nest's `BunHttpAdapter`. An app on another adapter is refused when it starts.
 
 ## Next
 
-[Sign out idle admins of the security dashboard](/auth/idle-timeout/) connects better-auth to bun-security's admin.
+[Sign out idle admins of the security dashboard](/auth/idle-timeout/) connects better-auth to @bunnery/security's admin.

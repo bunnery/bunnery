@@ -1,11 +1,11 @@
 /**
- * Adapters — hand bun-common the logger you already run.
+ * Adapters — hand @bunnery/common the logger you already run.
  *
  * ```bash
  * bun 10-logging/adapters.ts
  * ```
  *
- * Everywhere bun-common (and bun-nest, bun-jobs) asks for a logger it takes a
+ * Everywhere @bunnery/common (and @bunnery/nest, @bunnery/jobs) asks for a logger it takes a
  * `LoggerLike`: a `Logger`, a bare sink function, or a pino, bunyan, winston,
  * consola, log4js, tslog, NestJS or console-shaped logger. `resolveLogger`
  * detects which by shape; `fromPino` and friends skip the detection.
@@ -18,7 +18,7 @@
  *
  * The loggers below are *structural fakes*: objects with the methods each
  * library's logger has, recording what they receive. That is all the adapters
- * rely on — nothing in bun-common imports those libraries — so a real
+ * rely on — nothing in @bunnery/common imports those libraries — so a real
  * instance is called the same way.
  */
 import type {

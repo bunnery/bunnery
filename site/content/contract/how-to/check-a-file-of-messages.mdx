@@ -1,7 +1,7 @@
 ---
 title: Check each line of a JSON Lines file in Bun
 navTitle: Check a file of messages
-description: Import a file of orders with Bun and keep only the lines that follow a contract. bun-contract names each refused line and the fields that were wrong.
+description: Import a file of orders with Bun and keep only the lines that follow a contract. @bunnery/contract names each refused line and the fields that were wrong.
 ---
 
 Files of records arrive from other systems: an export, a nightly drop, a log. One bad line should not stop the import, and it should not slip in either. In this recipe Bun reads a JSON Lines file, a text file with one JSON object on each line, and checks every line against a contract. Good lines are kept, and each bad one is reported with the fields to fix.

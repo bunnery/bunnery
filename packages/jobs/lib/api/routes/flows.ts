@@ -162,7 +162,7 @@ async function authorizeQueues(
 /**
  * What `addFlow` itself would refuse, and what this API adds to it, found
  * all at once with a path for each: `ignoreFailure` on the top job, a `jobId`
- * bun-jobs refuses, and a `queue:id` placed twice (both places are named).
+ * @bunnery/jobs refuses, and a `queue:id` placed twice (both places are named).
  * Names are not checked here: see {@link nameNotAddable}.
  */
 function ruleIssues(placed: readonly PlacedNode[]): ProblemIssueDto[] {

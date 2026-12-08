@@ -1,6 +1,6 @@
 /**
- * The SQL schema sync: bun-sql's (`@bunnery/sql/sync`, PR-D0b),
- * re-exported for bun-jobs' SQL driver unchanged, with the drift warning
+ * The SQL schema sync: @bunnery/sql's (`@bunnery/sql/sync`, PR-D0b),
+ * re-exported for @bunnery/jobs' SQL driver unchanged, with the drift warning
  * naming "the jobs tables" as it always has.
  *
  * `syncSqlSchema` adds what is missing and reconciles the driver's own `ix_`

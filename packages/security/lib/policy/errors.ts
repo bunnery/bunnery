@@ -41,7 +41,7 @@ export function formatIssuePath(path: readonly (string | number)[]): string {
 /**
  * The policy was refused: {@link issues} lists every problem found, not only
  * the first, so one round of edits can fix them all. A configuration error
- * (bun-common's `ConfigError`), never a runtime failure.
+ * (@bunnery/common's `ConfigError`), never a runtime failure.
  */
 export class SecurityPolicyError extends ConfigError {
   /** Every problem found. */

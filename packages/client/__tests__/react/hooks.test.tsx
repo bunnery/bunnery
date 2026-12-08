@@ -1,6 +1,6 @@
 /**
  * The React binding (`./react`, plan §7.1, §12.1's PR-C6 row) in a DOM
- * (happy-dom, registered per file by `./dom.ts`), against a real bun-common
+ * (happy-dom, registered per file by `./dom.ts`), against a real @bunnery/common
  * router through `router.fetch()`: pending, success and error; one fetch
  * for two components; a refetch on invalidation; a mutation's
  * `invalidates`; an optimistic write rendered and rolled back; Suspense's

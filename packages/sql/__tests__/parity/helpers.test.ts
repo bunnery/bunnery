@@ -1,16 +1,16 @@
 /**
- * Parity with the helpers bun-sql moved (PR-D0a): the same inputs through
- * bun-sql's copy and the originals — bun-jobs' connection helpers, lock
- * retry, page cursors, collation guard and drift warning, and bun-cache's
+ * Parity with the helpers @bunnery/sql moved (PR-D0a): the same inputs through
+ * @bunnery/sql's copy and the originals — @bunnery/jobs' connection helpers, lock
+ * retry, page cursors, collation guard and drift warning, and @bunnery/cache's
  * `sqlClientOptions` — compared. Behaviour, not text; the one difference
- * allowed is the error class, which the `configError` seam restores (bun-jobs'
- * `ConfigError`, bun-cache's `TypeError`), message for message.
+ * allowed is the error class, which the `configError` seam restores (@bunnery/jobs'
+ * `ConfigError`, @bunnery/cache's `TypeError`), message for message.
  *
- * Since PR-D0b and PR-D0c bun-jobs' lock retry, cursors and guard and
- * bun-cache's helpers are bun-sql's, so those comparisons now guard the
+ * Since PR-D0b and PR-D0c @bunnery/jobs' lock retry, cursors and guard and
+ * @bunnery/cache's helpers are @bunnery/sql's, so those comparisons now guard the
  * seams (the error class, message for message) rather than a copy.
  *
- * Reads bun-jobs' and bun-cache's source by relative path, which only this
+ * Reads @bunnery/jobs' and @bunnery/cache's source by relative path, which only this
  * repository has. No server is needed.
  */
 import { describe, expect, test } from "bun:test";
@@ -36,12 +36,12 @@ function outcome(run: () => unknown): unknown {
   }
 }
 
-/** bun-jobs' error class through the seam. */
+/** @bunnery/jobs' error class through the seam. */
 const asJobs: sql.SqlErrorOptions = {
   configError: (message, details) => new JobsConfigError(message, details),
 };
 
-/** bun-cache's error class through the seam. */
+/** @bunnery/cache's error class through the seam. */
 const asCache: sql.SqlErrorOptions = {
   configError: (message) => new TypeError(message),
 };

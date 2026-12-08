@@ -6,7 +6,7 @@
  * bun 09-integrations/logging.ts
  * ```
  *
- * Every option named `logger` accepts a `LoggerLike`: bun-common's structured
+ * Every option named `logger` accepts a `LoggerLike`: @bunnery/common's structured
  * `Logger`, a bare sink function `(event) => void`, or an existing pino,
  * bunyan, winston, consola, log4js, tslog, NestJS or console-shaped logger —
  * detected by shape and adapted, with nothing imported.

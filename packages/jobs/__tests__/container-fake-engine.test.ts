@@ -33,7 +33,7 @@ import { installFakeEngine } from "./helpers/fakeEngine";
  * The `container` target against a fake engine (`helpers/fakeEngine.ts`): a
  * `docker` on `PATH` that answers from a state directory and runs each
  * "container" as a local process with exactly the command and `--env` values
- * it was given. So everything bun-jobs does — the argument list, the CLI's
+ * it was given. So everything @bunnery/jobs does — the argument list, the CLI's
  * environment, the probe's steps, the channel, the kill sequence, the sweep —
  * runs for real, without a daemon. `container-docker.test.ts` repeats the
  * parts that need one.
@@ -137,7 +137,7 @@ describe("a container attempt, end to end", () => {
     expect(result.data).toEqual({ n: 1 });
     expect(result.mode).toBe("container");
     expect(result.lockHeld).toBe(true);
-    // Only the literal env and bun-jobs' markers (the fake adds PATH and
+    // Only the literal env and @bunnery/jobs' markers (the fake adds PATH and
     // HOME, as an image's defaults would be).
     expect(result.env).toEqual([
       "BUN_JOBS_CHILD",

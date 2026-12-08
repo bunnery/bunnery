@@ -1,9 +1,9 @@
 /**
  * `onUpgrade` and the router- / response-level upgrade values through
- * bun-nest: the HTTP adapter's `websocket.onUpgrade` option and its
+ * @bunnery/nest: the HTTP adapter's `websocket.onUpgrade` option and its
  * `webSocketUpgradeHeaders`/`webSocketUpgradeData` (delegated to the app's
  * router), and `BunWebSocketAdapter`'s own `onUpgrade` option, both as
- * `localOptions` and in the normal shape. bun-nest's adapter performs the
+ * `localOptions` and in the normal shape. @bunnery/nest's adapter performs the
  * upgrade with its own `server.upgrade` call, so each layer is checked on
  * the wire.
  */

@@ -30,7 +30,7 @@ export interface ConformanceReport {
   apiVersion: {
     /** What the provider declared. */
     declared: ProviderApiVersions;
-    /** What this build of bun-jobs speaks. */
+    /** What this build of @bunnery/jobs speaks. */
     host: ProviderApiVersions;
   };
   /** Every check, in a fixed order. */

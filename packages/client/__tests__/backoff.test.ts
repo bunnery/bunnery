@@ -1,7 +1,7 @@
 /**
- * The backoff vector shared with bun-common (plan §6.1): the client's
- * `backoffDelay` is a copy of bun-common's `computeBackoff` (exponential,
- * factor 2, capped, jittered), kept a copy so bun-common never reaches a
+ * The backoff vector shared with @bunnery/common (plan §6.1): the client's
+ * `backoffDelay` is a copy of @bunnery/common's `computeBackoff` (exponential,
+ * factor 2, capped, jittered), kept a copy so @bunnery/common never reaches a
  * frontend (D17). Both run over `fixtures/backoff-vector.json` with the same
  * random draw, and must reproduce every expected value, so neither can change
  * without this failing.
@@ -25,7 +25,7 @@ interface VectorCase {
 const cases = vector.cases as VectorCase[];
 
 afterEach(() => {
-  // Each bun-common run below stubs Math.random; restore it.
+  // Each @bunnery/common run below stubs Math.random; restore it.
   (Math.random as unknown as { mockRestore?: () => void }).mockRestore?.();
 });
 

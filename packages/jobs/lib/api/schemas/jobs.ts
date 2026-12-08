@@ -42,7 +42,7 @@ export const JobIdSchema = JobIdRefSchema;
 
 /**
  * A job id a caller chooses for a new job (`opts.jobId`): at most
- * {@link MAX_JOB_ID_LENGTH} characters, the cap bun-jobs' `assertJobId`
+ * {@link MAX_JOB_ID_LENGTH} characters, the cap @bunnery/jobs' `assertJobId`
  * applies. The schema is a first check only: `assertJobId` is the authority
  * (it counts UTF-16 units and refuses control characters, a leading `.` and a
  * lone surrogate),

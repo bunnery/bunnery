@@ -1,5 +1,5 @@
 /**
- * `@bunnery/cache/http`: response caching for bun-common's
+ * `@bunnery/cache/http`: response caching for @bunnery/common's
  * `BunRouter` and both HTTP adapters.
  *
  * ```ts

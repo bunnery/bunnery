@@ -51,7 +51,7 @@ documents in reading order and lists the rules that must never be broken.
 
   | PR | Branch, head | What | To land |
   |---|---|---|---|
-  | #515 | `feat/bun-validate-v5c-flows`, `d4046e65` | bun-validate V5c: schemas for flows (bun-jobs) | rebase onto develop (the conflict is in `docs/plans/bun-validate/README.md` only), re-gate, merge |
+  | #515 | `feat/bun-validate-v5c-flows`, `d4046e65` | bun-validate V5c: schemas for flows (@bunnery/jobs) | rebase onto develop (the conflict is in `docs/plans/bun-validate/README.md` only), re-gate, merge |
   | #517 | `examples/v5c-warn-refused`, `c3dc87c2` | the examples check for #515's `"warn"` fix; its base is #515's branch | merge into #515's branch first |
 
   The exact steps, gate and resolution are in the bun-validate plan's
@@ -93,7 +93,7 @@ The machine rebooted on 2026-10-22, which empties `/tmp`. Before any gate:
 3. **Databases.** Run `bun scripts/setup-databases.ts` (`--dry-run` first
    prints the plan and the five URLs). A restart resets MariaDB's
    `max_connections` to 151, which shows up as MariaDB-only "Too many
-   connections" failures in bun-jobs' full suite. Check that all five ports
+   connections" failures in @bunnery/jobs' full suite. Check that all five ports
    answer: Postgres 5432, MariaDB **3306**, MySQL **3307**, Redis 6379,
    MongoDB 27017. Postgres's raised limit needs `--restart-postgres`. A
    container made before a setting existed keeps losing it on a restart:
@@ -120,7 +120,7 @@ The machine rebooted on 2026-10-22, which empties `/tmp`. Before any gate:
 
 - Clone, then `bun upgrade --canary` (development needs Bun ≥ 1.4.4).
   Install as in step 6 above. Provide the databases with
-  `bun scripts/setup-databases.ts --docker`. For bun-ui's e2e tests and
+  `bun scripts/setup-databases.ts --docker`. For @bunnery/ui's e2e tests and
   examples, provide a Chrome (`BUN_CHROME_PATH`).
 - **Signed commits.** develop's ruleset requires them. This machine signs
   with the repository's SSH key configuration (`gpg.format=ssh`,
@@ -138,9 +138,9 @@ One developer now holds every role in [The agents](#the-agents). The rules
 between agents still hold; they become a checklist per PR:
 
 - **Reviews by the owner**: run that package's whole gate yourself before
-  merging a PR that touches it ([Gates](#gates)). After a bun-common change,
-  also run bun-nest's and bun-jobs' gates, bun-jobs' `test:seeded` included.
-  For bun-nest, also the 11.2.7 Nest matrix column.
+  merging a PR that touches it ([Gates](#gates)). After a @bunnery/common change,
+  also run @bunnery/nest's and @bunnery/jobs' gates, @bunnery/jobs' `test:seeded` included.
+  For @bunnery/nest, also the 11.2.7 Nest matrix column.
 - **CHANGE REPORT to the examples agent**: for every user-facing change,
   write the PR body as that report (what changed, signatures, defaults,
   limits, which example checks change). Land the example additions or fixes
@@ -405,8 +405,8 @@ edited or committed, including edits the user made and asked you to commit.
   fix deletes deliberate compile-time guards.
 - Don't edit generated code by hand: the typed verb overloads come from
   `bun scripts/generate-verb-overloads.ts`.
-- **Parsed READMEs are code**: the bun-ui jobs guide's "What each element needs"
-  table and bun-jobs' scaler recipes are read by examples. (2026-09: a
+- **Parsed READMEs are code**: the @bunnery/ui jobs guide's "What each element needs"
+  table and @bunnery/jobs' scaler recipes are read by examples. (2026-09: a
   docs-only edit turned develop red, #141.)
 - **Type-check with `bun check`**, not `tsc` (2026-10-10). tsc stays only
   for emitting declarations and consumer-check's TS 5.9/6.0/7.0 matrix.
@@ -427,7 +427,7 @@ edited or committed, including edits the user made and asked you to commit.
   workspace `version`. After changing any of those in a `package.json`, run a
   plain `bun install` at the root and commit `bun.lock` with it;
   `scripts/__tests__/lockRanges.test.ts` (`test:scripts`) enforces it.
-- **A bun-common change runs bun-jobs' `test:seeded` and `bun run check`**,
+- **A @bunnery/common change runs @bunnery/jobs' `test:seeded` and `bun run check`**,
   not a subset. (2026-10-21: a gate that ran only `__tests__/api` let V1
   break `runner-legacy-modes.test.ts`.)
 - **Examples green in the merge window**: a change that breaks an example
@@ -443,7 +443,7 @@ edited or committed, including edits the user made and asked you to commit.
 
 - **Heavy jobs go through the wrapper**, with a ticket, under `nice -n 10`
   and a `timeout`, started in the background and never polled
-  ([Heavy runs](#heavy-runs)). bun-jobs' suite with database URLs is
+  ([Heavy runs](#heavy-runs)). @bunnery/jobs' suite with database URLs is
   `HEAVY_EXCLUSIVE=1`. While a seeded or full suite runs, start nothing else
   of your own: an unwrapped job beside it caused 7 timing failures
   (2026-10-17). (2026-10-08: load around 30 on 16 cores rebooted the
@@ -478,10 +478,10 @@ shows today, and think in roles.
 
 | Role | Owns | Does |
 |---|---|---|
-| **bun-common agent** | `packages/common/**` | the HTTP layer: router, request/response, adapter, WebSocket, multipart, logging, `native.ts`; its tests, bench and package README |
-| **bun-nest agent** | `packages/nest/**` | the NestJS adapter, WebSocket adapter, interceptors and decorators; its tests and package README |
-| **bun-jobs agent** | `packages/jobs/**` (but see `lib/runner/**` below) | queues, drivers, schema sync, the management API; its tests, bench and package README; reviews every PR that touches `packages/jobs/**` — compute providers, summon and host isolation are built by the features agent under this review |
-| **bun-ui agent** | `packages/ui/**`, `playground/**` | every UI of `@bunnery/ui` (the React apps and their servers); their tests, e2e, README and guides; reviews every playground change. Whoever led the docs viewer before it became bun-ui's `/docs` reviews `/docs` changes (plan bun-ui Q12) |
+| **@bunnery/common agent** | `packages/common/**` | the HTTP layer: router, request/response, adapter, WebSocket, multipart, logging, `native.ts`; its tests, bench and package README |
+| **@bunnery/nest agent** | `packages/nest/**` | the NestJS adapter, WebSocket adapter, interceptors and decorators; its tests and package README |
+| **@bunnery/jobs agent** | `packages/jobs/**` (but see `lib/runner/**` below) | queues, drivers, schema sync, the management API; its tests, bench and package README; reviews every PR that touches `packages/jobs/**` — compute providers, summon and host isolation are built by the features agent under this review |
+| **@bunnery/ui agent** | `packages/ui/**`, `playground/**` | every UI of `@bunnery/ui` (the React apps and their servers); their tests, e2e, README and guides; reviews every playground change. Whoever led the docs viewer before it became @bunnery/ui's `/docs` reviews `/docs` changes (plan @bunnery/ui Q12) |
 | **Examples agent** | `examples/**`, and the example links and tables in package READMEs | a self-asserting example for every user-facing change; reviews runner changes |
 | **Features agent** | nothing exclusively | cross-package and phase work: performance; summon and compute providers (`lib/summon/**`, `lib/provider/**`, `lib/providers/**`, `localCompute`); remote workers and the gateway (`lib/remote/**`); host isolation (the runner's executors, the container target); and their plans in `docs/plans/`. Built in the owner's package with the owner's review. Also the [main agent](#the-main-agent) |
 
@@ -504,10 +504,10 @@ started with:
 
 | Name (the address) | Started as | Owns | Leads |
 |---|---|---|---|
-| Bun-Node Common, Validate & Cache Agent | bun-node-11 | `packages/common/**` (the bun-common agent) | [`bun-validate/`](plans/bun-validate/README.md), [`bun-cache/`](plans/bun-cache/README.md) (and the `@bunnery/cache` package once it exists, except its S3 driver sub-plan), [`api-docs-generation/`](plans/api-docs-generation/README.md), [`bun-native-routes/`](plans/bun-native-routes/README.md) (including the SSE helpers, PR-sse2 to sse5) |
-| Bun-Node Nest Agent | bun-node-15 | `packages/nest/**` (the bun-nest agent) | [`nestjs-12-parity/`](plans/nestjs-12-parity/README.md), [`nest-jobs-decorators/`](plans/nest-jobs-decorators/README.md), [`typed-client/nest-typed-routes.md`](plans/typed-client/nest-typed-routes.md) |
-| Bun-Node Jobs & Telemetry Agent | bun-node-e9 | `packages/jobs/**` (the bun-jobs agent) | [`opentelemetry/`](plans/opentelemetry/README.md), [`bun-cache/bun-jobs-s3-driver.md`](plans/bun-cache/bun-jobs-s3-driver.md) |
-| Bun-Node UI, Views & Client Agent | bun-node-99 | `packages/ui/**`, `playground/**` (the bun-ui agent) | [`bun-views/`](plans/bun-views/README.md) (and `@bunnery/views` once it exists), [`typed-client/`](plans/typed-client/README.md) (except its Nest sub-plan) |
+| Bun-Node Common, Validate & Cache Agent | bun-node-11 | `packages/common/**` (the @bunnery/common agent) | [`bun-validate/`](plans/bun-validate/README.md), [`bun-cache/`](plans/bun-cache/README.md) (and the `@bunnery/cache` package once it exists, except its S3 driver sub-plan), [`api-docs-generation/`](plans/api-docs-generation/README.md), [`bun-native-routes/`](plans/bun-native-routes/README.md) (including the SSE helpers, PR-sse2 to sse5) |
+| Bun-Node Nest Agent | bun-node-15 | `packages/nest/**` (the @bunnery/nest agent) | [`nestjs-12-parity/`](plans/nestjs-12-parity/README.md), [`nest-jobs-decorators/`](plans/nest-jobs-decorators/README.md), [`typed-client/nest-typed-routes.md`](plans/typed-client/nest-typed-routes.md) |
+| Bun-Node Jobs & Telemetry Agent | bun-node-e9 | `packages/jobs/**` (the @bunnery/jobs agent) | [`opentelemetry/`](plans/opentelemetry/README.md), [`bun-cache/bun-jobs-s3-driver.md`](plans/bun-cache/bun-jobs-s3-driver.md) |
+| Bun-Node UI, Views & Client Agent | bun-node-99 | `packages/ui/**`, `playground/**` (the @bunnery/ui agent) | [`bun-views/`](plans/bun-views/README.md) (and `@bunnery/views` once it exists), [`typed-client/`](plans/typed-client/README.md) (except its Nest sub-plan) |
 | Bun-Node Examples & Tooling Agent | bun-node-74 (until renamed) | `examples/**` (the examples agent) | [`bun-lint-fmt/`](plans/bun-lint-fmt/README.md): the lint and format tooling in every directory, each package's config changed under its owner's review |
 | Bun-Node Features Agent and Coordinator of other UI Agents | bun-node-ae | nothing exclusively (the features agent; also the [main agent](#the-main-agent)) | [`worker-runtimes/`](plans/worker-runtimes/README.md) and all its sub-plans (summon and compute providers, remote workers and the gateway, host isolation); performance; anything cross-package no one else leads |
 
@@ -531,7 +531,7 @@ again after a restart or a usage limit, it:
    prompt from [Starting a new agent](#starting-a-new-agent) with the role
    filled in. It recommends; the user starts sessions. Until a session takes
    the role, the main agent tells the user who covers that role's work — for
-   bun-common and bun-nest, the features agent, as the paragraph above says.
+   @bunnery/common and @bunnery/nest, the features agent, as the paragraph above says.
 3. Once the user has started a session, assigns it its role by message: the
    role, the paths it owns, today's roster, and any in-flight work it
    inherits (branches, open PRs, owed reviews and reports).
@@ -561,7 +561,7 @@ failure this split exists to prevent.
 - **`lib/runner/**` and `lib/queue/workerTarget.ts`** are written by whoever
   builds the feature, and reviewed by the examples agent. Host-isolation and
   executor changes (`lib/runner/executors/**`, `workerTarget.ts`, the
-  container target) are also reviewed by the bun-jobs agent (the user's
+  container target) are also reviewed by the @bunnery/jobs agent (the user's
   decision, 2026-10-01). Both check against the pitfalls in
   [Reviewing runner changes](#reviewing-runner-changes).
 - **Package READMEs:** a feature branch writes the reference section for its
@@ -570,23 +570,23 @@ failure this split exists to prevent.
 - **Done includes the playground.** Whoever builds a feature writes its
   addition to `playground/` (`bun playground/index.ts`, served at
   `http://localhost:4000/jobs`) so the user can see and try it, as its own
-  small PR or in the feature's last one. The playground is the bun-ui
+  small PR or in the feature's last one. The playground is the @bunnery/ui
   agent's (the user's decision, 2026-10-06), so it reviews every playground
   change before merge: the typecheck, `cd playground && bun run lint && bun run format:check`,
   and a smoke run on `PORT=0` that exercises the feature, stops on SIGINT and
   leaves no processes or data. The playground runs the working tree live, so
   flip a feature's capability flag last, after everything it advertises works.
 - **Contract fixtures are the one exception to one writer per file.** A
-  change to bun-jobs' `api/contract` may make the minimal fixture additions in
-  bun-ui's jobs tests that the typecheck needs (as #277 did), and tells the
-  bun-ui agent (the user's decision, 2026-10-06).
+  change to @bunnery/jobs' `api/contract` may make the minimal fixture additions in
+  @bunnery/ui's jobs tests that the typecheck needs (as #277 did), and tells the
+  @bunnery/ui agent (the user's decision, 2026-10-06).
 - **A parsed table belongs to the package that states the rules.** The
-  bun-ui jobs guide's "What each element needs" table is the bun-ui
+  @bunnery/ui jobs guide's "What each element needs" table is the @bunnery/ui
   agent's; the examples agent parses it and owns `permissions.ts`. Likewise
-  bun-jobs' scaler recipes are the bun-jobs agent's.
+  @bunnery/jobs' scaler recipes are the @bunnery/jobs agent's.
 - **Parsed READMEs are code.** `examples/ui/jobs/04-screens/permissions.ts`
-  parses the bun-ui jobs guide's "What each element needs" table, and
-  `11-management-api/scaler-recipes.ts` parses bun-jobs' scaler recipes. A
+  parses the @bunnery/ui jobs guide's "What each element needs" table, and
+  `11-management-api/scaler-recipes.ts` parses @bunnery/jobs' scaler recipes. A
   one-line, docs-only edit to those turned develop red (#141). Send the exact
   new row to the examples agent before merging, and run the parsing example.
 
@@ -656,7 +656,7 @@ pointing at a pending decision ("waiting on your merge decision"). If
 something of yours is ready and undecided, the turn ends with the popup. The
 text beside it carries the evidence: what ran, what passed, what is unproven.
 
-- **Conditional approval** is fine and common: "merge after the bun-jobs
+- **Conditional approval** is fine and common: "merge after the @bunnery/jobs
   agent's check", "after the joint gate". Merge when the condition is met,
   without asking again — and bring it back to the user if the check finds a
   problem. If the permission classifier refuses a merge made on a conditional
@@ -765,17 +765,17 @@ short:
   `bun scripts/reformat.ts --resolve` (`CLAUDE.md` has the three steps), not by
   hand; `git config blame.ignoreRevsFile .git-blame-ignore-revs` once per clone.
 - `bun run test` in each changed package (it type-checks the tests first,
-  `bun test --check`), plus `bun test --randomize` (serial) for bun-ui
-  and `bun run test:seeded` for bun-jobs: 4 serial shards side by side,
+  `bun test --check`), plus `bun test --randomize` (serial) for @bunnery/ui
+  and `bun run test:seeded` for @bunnery/jobs: 4 serial shards side by side,
   without the database URLs, in an ordinary slot through the heavy-run
-  wrapper with a ticket, about 6 minutes (the user's decision, 2026-10-10). bun-jobs' serial `--randomize` run with all
+  wrapper with a ticket, about 6 minutes (the user's decision, 2026-10-10). @bunnery/jobs' serial `--randomize` run with all
   five URLs is exclusive and runs once per merge window, not per PR. After a
-  bun-common change, also bun-nest and bun-jobs;
-  after a bun-jobs `api/contract` change, also bun-ui, whose jobs fixtures and
+  @bunnery/common change, also @bunnery/nest and @bunnery/jobs;
+  after a @bunnery/jobs `api/contract` change, also @bunnery/ui, whose jobs fixtures and
   tests type against the contract.
-- `bun run-all.ts` in each affected `examples/*` directory. A bun-ui
+- `bun run-all.ts` in each affected `examples/*` directory. A @bunnery/ui
   change runs both `examples/ui` and `examples/nest` (whose
-  `06-jobs-ui/mount.ts` serves the UI). For bun-jobs, set
+  `06-jobs-ui/mount.ts` serves the UI). For @bunnery/jobs, set
   `EXAMPLE_DRIVER` **and** the five `EXAMPLE_*_URL`s (from
   `bun scripts/setup-databases.ts --dry-run`); a URL alone runs on memory, and
   a run without URLs is three short, because three examples sit out.
@@ -809,17 +809,17 @@ HEAVY_TICKET=c0-db-suite HEAVY_EXCLUSIVE=1 /tmp/claude-1000/bun-node-heavy-run.s
   instead of a new place at the back. Its state is in
   `/tmp/claude-1000/bun-node-heavy-jobs/<ticket>.status`.
 
-- **Exclusive** (`HEAVY_EXCLUSIVE=1`): bun-jobs' full suite with database
+- **Exclusive** (`HEAVY_EXCLUSIVE=1`): @bunnery/jobs' full suite with database
   URLs, and its serial `--randomize` run with them, once per merge window.
   Its per-PR `bun run test:seeded` removes the URLs and takes a slot.
-- **Wrapper:** full suites, every bun-ui test (DOM and Chrome), the
-  bun-jobs and bun-ui run-alls, `check-types.ts`, benches, and repeat,
+- **Wrapper:** full suites, every @bunnery/ui test (DOM and Chrome), the
+  @bunnery/jobs and @bunnery/ui run-alls, `check-types.ts`, benches, and repeat,
   concurrent-copy and load loops.
 - **Direct, no wrapper:** lint and format checks in any directory (`bun lint`, `bun fmt --check`), `bun scripts/typecheck.ts`,
   `bun scripts/consumer-check.ts`, every targeted test run in any package
-  except bun-ui (named files, directories or filters, with or without
+  except @bunnery/ui (named files, directories or filters, with or without
   database URLs, e.g. `bun test __tests__/summon __tests__/api`), the
-  bun-common and bun-nest suites and run-alls, single examples, the template
+  @bunnery/common and @bunnery/nest suites and run-alls, single examples, the template
   test. (The user's rulings, 2026-10-07.)
 - Wrap the heavy command, not a script that also installs or sleeps; give it a
   `timeout`; never `flock -o` (it drops the lock while the command runs).
@@ -838,7 +838,7 @@ HEAVY_TICKET=c0-db-suite HEAVY_EXCLUSIVE=1 /tmp/claude-1000/bun-node-heavy-run.s
 
   `HEAVY_EXCLUSIVE=1` and an explicit `HEAVY_MODE` (`slot`, `exclusive`,
   `direct`) always win. CPU history cannot see the database servers, so the
-  bun-jobs DB suite still needs `HEAVY_EXCLUSIVE=1`. The wrapper prints its
+  @bunnery/jobs DB suite still needs `HEAVY_EXCLUSIVE=1`. The wrapper prints its
   decision on stderr as it starts, e.g.
   `bun-node-heavy-run: auto → slot (median 6m10s, 3.2 cores, n=4)`. A job run
   at once keeps its ticket, records its history and is listed by the queue.
@@ -965,13 +965,13 @@ the issue where the workaround lives, so it can go when Bun fixes it.
 
 For when the multi-session setup resumes (it was retired on 2026-10-22,
 [above](#handoff-2026-10-22-read-this-first)). The user starts a session in this repository and gives it its role. A kickoff
-prompt, for the bun-common agent (swap the package for bun-nest):
+prompt, for the @bunnery/common agent (swap the package for @bunnery/nest):
 
-> You are the **bun-common agent** for bun-node. You own
+> You are the **@bunnery/common agent** for bun-node. You own
 > `packages/common/**`. Read `CLAUDE.md` and `docs/agentic-setup.md`
 > first, then `ListAgents` to find the other sessions and introduce yourself
 > to each: your role, the paths you own, and that you will send CHANGE
-> REPORTs to the examples agent. Ask the features agent which bun-common work
+> REPORTs to the examples agent. Ask the features agent which @bunnery/common work
 > it has in flight, and agree who finishes each item. Review every PR that
 > touches `packages/common/**`. Follow the commit, PR and merge rules
 > exactly: every step is a popup.
@@ -991,8 +991,8 @@ On the first day, the new agent:
 1. Tells the main agent its role and session name, for the dated roster
    table above; the main agent makes that edit, so the table has one writer.
 2. Learns the package's gate: `bun run test`, `bun run lint`, `bun run format:check`,
-   `bun run check`, and — for bun-common — the downstream bun-nest and bun-jobs
-   checks and the bench guard; for bun-nest, `examples/nest`.
+   `bun run check`, and — for @bunnery/common — the downstream @bunnery/nest and @bunnery/jobs
+   checks and the bench guard; for @bunnery/nest, `examples/nest`.
 3. Reads its package's open PRs and the memory entries that mention it.
 
 When a session is retired, it hands its in-flight work to its successor in

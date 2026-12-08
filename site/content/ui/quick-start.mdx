@@ -1,10 +1,10 @@
 ---
 title: Add a jobs dashboard to your Bun app
 navTitle: Quick start
-description: Serve bun-ui's ready-made jobs dashboard beside your app's background jobs and watch them run in the browser. One file, about ten minutes, no build step.
+description: Serve @bunnery/ui's ready-made jobs dashboard beside your app's background jobs and watch them run in the browser. One file, about ten minutes, no build step.
 ---
 
-Background jobs run out of sight. When one fails at 3 am, or a queue piles up, you want a page that shows it. bun-ui has that page ready-made. In this guide you start some jobs, serve the dashboard beside them, and open it in your browser.
+Background jobs run out of sight. When one fails at 3 am, or a queue piles up, you want a page that shows it. @bunnery/ui has that page ready-made. In this guide you start some jobs, serve the dashboard beside them, and open it in your browser.
 
 It takes about ten minutes. You need [Bun](https://bun.com/docs/installation) 1.4.2 or later and a web browser. There is nothing to build: the dashboard comes ready to serve.
 
@@ -17,9 +17,9 @@ bun init -y
 bun add @bunnery/common @bunnery/jobs @bunnery/ui
 ```
 
-- **bun-common** serves the pages.
-- **bun-jobs** runs the jobs, and its management API reads them.
-- **bun-ui** is the dashboard that shows what the API reads.
+- **@bunnery/common** serves the pages.
+- **@bunnery/jobs** runs the jobs, and its management API reads them.
+- **@bunnery/ui** is the dashboard that shows what the API reads.
 
 ## 2. Serve the jobs and the dashboard
 
@@ -103,7 +103,7 @@ The check in `server.ts` lets in only this computer, which is right for trying i
 
 ## Not working?
 
-**`Cannot find module "@bunnery/jobs"`.** The dashboard's entry needs bun-jobs. Run `bun add @bunnery/jobs` in this folder.
+**`Cannot find module "@bunnery/jobs"`.** The dashboard's entry needs @bunnery/jobs. Run `bun add @bunnery/jobs` in this folder.
 
 **The page loads, but shows no jobs.** The API refused the browser with `403`. You probably opened the page through your machine's network address, which the check does not count as this computer. Open `http://localhost:3000/admin/jobs`.
 

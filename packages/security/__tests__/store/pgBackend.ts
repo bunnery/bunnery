@@ -1,7 +1,7 @@
 /**
  * The Postgres server the store's suites run against:
- * `BUN_SECURITY_TEST_POSTGRES_URL`, falling back to bun-cache's and
- * bun-jobs' (`bun scripts/setup-databases.ts --print-env`). Unset, the suite
+ * `BUN_SECURITY_TEST_POSTGRES_URL`, falling back to @bunnery/cache's and
+ * @bunnery/jobs' (`bun scripts/setup-databases.ts --print-env`). Unset, the suite
  * skips visibly; set but unreachable, it fails, named. Each case's tables
  * carry a prefix of their own and are dropped by their exact names.
  */

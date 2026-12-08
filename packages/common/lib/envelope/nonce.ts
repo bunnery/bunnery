@@ -1,8 +1,8 @@
 /**
  * Replay protection: remembering which signed requests were already seen
- * within the replay window. Moved from bun-jobs' `lib/remote/nonce.ts`
+ * within the replay window. Moved from @bunnery/jobs' `lib/remote/nonce.ts`
  * unchanged; the bounded cache's
- * `ConfigError` comes from the codec (`signing.ts`), so bun-jobs keeps
+ * `ConfigError` comes from the codec (`signing.ts`), so @bunnery/jobs keeps
  * throwing its own.
  *
  * Browser-safe: no imports.

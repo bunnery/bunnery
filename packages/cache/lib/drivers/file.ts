@@ -13,7 +13,7 @@
  * <root>/bus.log                             append-only bus log
  * ```
  *
- * `seg` is the case-proof `encodeSegment` (copied from bun-jobs, see
+ * `seg` is the case-proof `encodeSegment` (copied from @bunnery/jobs, see
  * `file-names.ts`). `hh` is the first byte of the key's SHA-256 as two hex
  * characters — one level of 256 directories, so a million keys stay under
  * ~4,000 entries per directory. `shard: 0 | 1 | 2` flattens or deepens it.
@@ -21,7 +21,7 @@
  * **Atomic writes.** Every entry is written to
  * `<path>.<pid>.<uuid>.tmp` and renamed into place: a reader never sees a
  * torn entry. **Locks** are `O_EXCL` lock files, stale after their TTL and
- * broken by renaming them aside (bun-jobs' `#lockFile` pattern), so a dead
+ * broken by renaming them aside (@bunnery/jobs' `#lockFile` pattern), so a dead
  * holder's lock lapses and a live one is never stolen. **Counters and lock
  * operations run under the per-key lock file**, and so do distinct-count
  * sketches (`pfAdd`): read, merged and renamed into place under it.

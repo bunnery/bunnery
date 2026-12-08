@@ -212,7 +212,7 @@ describe("audit", () => {
   }, 30_000);
 
   test("what looks like a link inside a code block is code", async () => {
-    // Code from a README, as bun-client's validation section has it.
+    // Code from a README, as @bunnery/client's validation section has it.
     const code = "expect(code).not.toMatch(/[\"'](?:node|bun):/);";
     const html = (built.get(GUIDE) as string).replace(
       "</main>",

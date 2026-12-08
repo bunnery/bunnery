@@ -29,7 +29,7 @@ import {
 
 /**
  * Registers a failing test for a backend whose URL is set but whose server
- * cannot be reached (bun-jobs' `reportUnreachable`, copied). The backend is
+ * cannot be reached (@bunnery/jobs' `reportUnreachable`, copied). The backend is
  * then skipped, so the run shows one named, explained failure rather than a
  * storm of connection errors.
  */

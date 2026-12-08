@@ -5,7 +5,7 @@
  *   parts (`params`, `query`, `headers`, `cookies`, `signedCookies`, `body`)
  *   against Standard Schemas, before the handler and before Nest's pipes.
  *   Parsed parts are written back in place (headers excepted, which are never
- *   written back, as on bun-common's `validate()`) and recorded on the
+ *   written back, as on @bunnery/common's `validate()`) and recorded on the
  *   request's `valid` view. A failure throws a
  *   `StandardValidationException` (400), which `ValidationExceptionFilter`
  *   answers with `{ error, issues }`.
@@ -88,11 +88,11 @@ type ValidatePart =
 
 /**
  * The `schemas` argument of {@link Validate}: the request parts to check
- * (bun-common's `ValidationSchemas` shape, but **Standard Schemas only** —
- * bun-nest takes no DTO classes: DTO schemas are bun-common's alone, and a DTO keeps
+ * (@bunnery/common's `ValidationSchemas` shape, but **Standard Schemas only** —
+ * @bunnery/nest takes no DTO classes: DTO schemas are @bunnery/common's alone, and a DTO keeps
  * its native `@nestjs/swagger` path; `checkSchemas` refuses one at
  * decoration), the responses to check
- * (`responses`, the same `ResponseSchemas` as bun-common's `validate()`),
+ * (`responses`, the same `ResponseSchemas` as @bunnery/common's `validate()`),
  * and the responses' policy (`responseValidation`, default `"off"`, as
  * `validate()`'s).
  */
@@ -115,7 +115,7 @@ export type ValidateSchemas = {
 
 /**
  * The parts in the order they are checked: a cheap header or session check
- * fails before a body is parsed (bun-common's order).
+ * fails before a body is parsed (@bunnery/common's order).
  */
 const VALIDATE_PARTS: readonly ValidatePart[] = [
   "headers",
@@ -131,7 +131,7 @@ const VALIDATE_SCHEMAS: unique symbol = Symbol.for("bun-nest.validateSchemas");
 
 /**
  * The strip rule for a part checked here: Nest 12's own (`"nest"`), as the
- * pipes'. A `params` schema checks without it, as bun-common's `validate()`
+ * pipes'. A `params` schema checks without it, as @bunnery/common's `validate()`
  * runs them: the keys are the route's own, and the matched-pipeline cache
  * shares the object across requests.
  */
@@ -155,7 +155,7 @@ function isStandardSchema(value: unknown): value is StandardSchemaV1 {
 
 /**
  * Checks the `schemas` argument of {@link Validate}: known keys only, each
- * part a Standard Schema, `responses` checked by bun-common's `validate()`
+ * part a Standard Schema, `responses` checked by @bunnery/common's `validate()`
  * (a bad declaration throws here, at decoration), `responseValidation` one
  * of the three policies.
  */
@@ -225,7 +225,7 @@ function readPart(req: Record<string, unknown>, part: ValidatePart): unknown {
 }
 
 /**
- * Writes a parsed part back onto the request, in place. bun-common's
+ * Writes a parsed part back onto the request, in place. @bunnery/common's
  * `BunRequest` has a setter for each of these; Express 5's `query` is a
  * getter with no setter, which a plain assignment cannot override, so that
  * one is defined over (plan §4.5.6).
@@ -518,7 +518,7 @@ class ValidateInterceptor implements NestInterceptor {
         settled: StandardOutcome<unknown, ValidatePart>,
       ): void => {
         if (settled.ok) {
-          // Headers are never written back (bun-common's rule: the live
+          // Headers are never written back (@bunnery/common's rule: the live
           // header store feeds `accepts`, `type-is` and the body parsers);
           // their parsed view is on `req.valid` alone.
           if (part !== "headers") {
@@ -831,7 +831,7 @@ Inject(HttpAdapterHost)(ValidateInterceptor, undefined, 1);
  * The response phase's helpers
  * ------------------------------------------------------------------ */
 
-/** The slice of the Nest-facing response the response phase reads and writes (bun-nest's `BunResponse`, and Express's). */
+/** The slice of the Nest-facing response the response phase reads and writes (@bunnery/nest's `BunResponse`, and Express's). */
 interface NestResponseView {
   /** The status Nest set (`@HttpCode`, POST's 201, `@Res()`'s own). */
   statusCode: number;
@@ -839,7 +839,7 @@ interface NestResponseView {
   set: (name: string, value: string) => unknown;
   /** A snapshot of the headers set so far, `set-cookie` an array of lines. */
   getHeaders: () => Record<string, string | string[]>;
-  /** Whether the response has been committed (bun-common's and Express's `headersSent`). */
+  /** Whether the response has been committed (@bunnery/common's and Express's `headersSent`). */
   readonly headersSent?: boolean;
 }
 
@@ -875,7 +875,7 @@ async function applyReplacement(
   return contentType.includes("json") ? replacement.json() : replacement.text();
 }
 
-/** Whether `adapter` takes before-write hooks (bun-nest's `BunHttpAdapter`). */
+/** Whether `adapter` takes before-write hooks (@bunnery/nest's `BunHttpAdapter`). */
 function hasBeforeWriteHooks(
   adapter: unknown,
 ): adapter is Pick<BunHttpAdapter, "addBeforeWriteHook"> {
@@ -1254,7 +1254,7 @@ export function Validate(
 ): MethodDecorator & ClassDecorator {
   checkSchemas(schemas);
   // The route's contract, recorded so documents read every schema — the one
-  // bun-common's `validate()` builds for the same parts and responses. The
+  // @bunnery/common's `validate()` builds for the same parts and responses. The
   // two non-target keys go in its options, not its schemas.
   const {
     responses,

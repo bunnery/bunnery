@@ -1,7 +1,7 @@
 ---
 title: Read the signed-in user in a Bun server
 navTitle: Sessions
-description: What a better-auth session is, how bun-auth puts the signed-in user on each request, and how signing out ends it. With a server you can run.
+description: What a better-auth session is, how @bunnery/auth puts the signed-in user on each request, and how signing out ends it. With a server you can run.
 ---
 
 When someone signs in, your server has to remember them on every later request. better-auth does it with a **session**: a record in the database that says "this person signed in, until this date". The browser holds a cookie that names the session, and sends it with every request.

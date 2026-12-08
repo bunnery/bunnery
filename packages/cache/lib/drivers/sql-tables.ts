@@ -1,7 +1,7 @@
 /**
  * Table names for the SQL-family drivers (SQLite, Postgres, MySQL, MariaDB):
  * a `prefix` for all of them, or exact names per table through `tables`, as
- * bun-jobs' SQL driver takes them (`tablePrefix` and `tables` there). A name
+ * @bunnery/jobs' SQL driver takes them (`tablePrefix` and `tables` there). A name
  * given in `tables` is used as-is and ignores the prefix; every other table
  * keeps `<prefix><table>`.
  *

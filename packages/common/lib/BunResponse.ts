@@ -123,7 +123,7 @@ export type BunCookieOptions = Omit<CookieSerializeOptions, "maxAge"> & {
 /**
  * Options accepted by {@link BunResponse.sendFile}: every `SendFileOptions`
  * field, with the semantics of Express `res.sendFile` (the `send` package),
- * plus bun-common's `download`/`filename`.
+ * plus @bunnery/common's `download`/`filename`.
  */
 export type SendFileCallOptions = Omit<
   SendFileOptions,
@@ -553,7 +553,7 @@ function skipToSemicolon(header: string, index: number): number {
  * `header` with its charset set to `utf-8`, as Express's `res.send` sets it on
  * a string body's existing `Content-Type`; `undefined` for a type or parameter
  * `content-type` cannot write (where Express throws). Express's `res.set`
- * expands a bare `json` into a full type before that, which bun-common's does
+ * expands a bare `json` into a full type before that, which @bunnery/common's does
  * not, so the caller falls back to JSON's own type rather than fail.
  */
 function withUtf8Charset(header: string): string | undefined {
@@ -734,7 +734,7 @@ export interface ParkedPipeline {
  * Built by `openSocketFree` (BunRouter.ts), through which the adapters' and
  * the router's `fetch()` serve. A served request never has one.
  *
- * Exported only so bun-nest's adapter serves `fetch()` through the same
+ * Exported only so @bunnery/nest's adapter serves `fetch()` through the same
  * path; not part of the supported API, and it may change without notice.
  *
  * @internal
@@ -889,7 +889,7 @@ export class SocketFreeExchange {
    * outside it (the request body being read, an adapter's not-found
    * handling) does not see a `Request`'s abort until it ends. That is the
    * price of reading nothing on the common path: a wrapper promise and its
-   * registry cost ~100-250 ns of a bun-nest request's ~3-4 µs (measured,
+   * registry cost ~100-250 ns of a @bunnery/nest request's ~3-4 µs (measured,
    * router guard A/B), and reading the signal makes Bun create it (~200 ns).
    */
   race<T>(
@@ -1167,7 +1167,7 @@ export class SocketFreeExchange {
     this.#pipeline = undefined;
     // Leaves the deferred queue at once when it is its last entry, as it is
     // for a caller awaiting one fetch() after another: what the queue held
-    // until the next flush cost a bun-nest request ~5-8% (measured, against
+    // until the next flush cost a @bunnery/nest request ~5-8% (measured, against
     // ~1% without it).
     const waiting = SocketFreeExchange.#waiting;
     if (waiting.length > 0 && waiting[waiting.length - 1] === this) {
@@ -1321,7 +1321,7 @@ export interface ResponseStreamCheck {
  * the request (its method, route and headers — a conditional request's
  * freshness, a variant's `when`, a `refine`'s second argument), never the
  * response, so a checker outside the router can drive it with any host that
- * carries one (bun-nest's response checker does).
+ * carries one (@bunnery/nest's response checker does).
  */
 export interface ResponseGateRequest {
   /** The request the response answers. */
@@ -2308,7 +2308,7 @@ export class BunResponse<
    * came after the first and was ignored, through the logger of the router
    * running the request (see {@link routerLoggerOf}). The answer is still
    * ignored and nothing throws: Express 5 throws `ERR_HTTP_HEADERS_SENT`
-   * here, bun-common keeps the first answer and says so.
+   * here, @bunnery/common keeps the first answer and says so.
    */
   #warnSecondAnswer(): void {
     const holder = (this.#state ??=

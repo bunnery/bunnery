@@ -1,10 +1,10 @@
 ---
 title: Configure the NestJS HTTP adapter for Bun
 navTitle: Adapter
-description: What bun-nest's BunHttpAdapter does between Bun's server and NestJS, what your controllers receive, and the options for body size, ETags and timeouts.
+description: What @bunnery/nest's BunHttpAdapter does between Bun's server and NestJS, what your controllers receive, and the options for body size, ETags and timeouts.
 ---
 
-NestJS does not answer requests by itself. It hands that job to an **adapter**, a class that connects it to a web server. On Express that is `@nestjs/platform-express`; on Bun it is bun-nest's `BunHttpAdapter`. This page shows what the adapter does, what your controllers receive from it, and the settings you are most likely to change.
+NestJS does not answer requests by itself. It hands that job to an **adapter**, a class that connects it to a web server. On Express that is `@nestjs/platform-express`; on Bun it is @bunnery/nest's `BunHttpAdapter`. This page shows what the adapter does, what your controllers receive from it, and the settings you are most likely to change.
 
 Think of an interpreter between two people who speak different languages. NestJS asks for things the way it would ask Express, and the adapter says the same thing to Bun's server, then carries the answer back.
 
@@ -18,15 +18,15 @@ flowchart LR
   D --> E[Your controller]
 ```
 
-Bun's server receives the request. The adapter turns it into a `BunRequest`, which reads its body, cookies and query. bun-common's router finds the route, with the same path rules as Express 5. NestJS then runs its own steps, as it does on Express, and finally your controller's method.
+Bun's server receives the request. The adapter turns it into a `BunRequest`, which reads its body, cookies and query. @bunnery/common's router finds the route, with the same path rules as Express 5. NestJS then runs its own steps, as it does on Express, and finally your controller's method.
 
 ## What a controller receives
 
-`@Req()` hands a method the request, and `@Res()` the response. On bun-nest they are bun-common's `BunRequest` and `BunResponse`. Their fields have Express's names (`params`, `query`, `body`, `cookies`, `ip`, `path`), so code written for Express reads them unchanged. Type them with those classes, which bun-nest re-exports as types, not with Express's.
+`@Req()` hands a method the request, and `@Res()` the response. On @bunnery/nest they are @bunnery/common's `BunRequest` and `BunResponse`. Their fields have Express's names (`params`, `query`, `body`, `cookies`, `ip`, `path`), so code written for Express reads them unchanged. Type them with those classes, which @bunnery/nest re-exports as types, not with Express's.
 
 ## Try it
 
-Make a project with NestJS and bun-nest:
+Make a project with NestJS and @bunnery/nest:
 
 ```sh title="Terminal"
 mkdir my-app
@@ -166,7 +166,7 @@ The `413` came from the adapter: the note never reached the controller.
 | `server`            | Settings passed to `Bun.serve`, such as `idleTimeout` or `tls`             | Bun's defaults               |
 | `closeDrainTimeout` | Milliseconds `app.close()` waits for requests in progress                  | `10_000`                     |
 
-`trustProxy` matters as soon as your app runs behind a host's proxy: [Find the visitor's real IP address in Bun](/common/behind-a-proxy/) explains it for bun-common, and the option is the same here.
+`trustProxy` matters as soon as your app runs behind a host's proxy: [Find the visitor's real IP address in Bun](/common/behind-a-proxy/) explains it for @bunnery/common, and the option is the same here.
 
 ## Where it differs from Express
 

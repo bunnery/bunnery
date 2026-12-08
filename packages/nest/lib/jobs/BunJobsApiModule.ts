@@ -16,7 +16,7 @@ import { BunHttpAdapter } from "../BunHttpAdapter";
 import { BUN_JOBS_API, BUN_JOBS_API_OPTIONS, getBunJobsToken } from "./tokens";
 
 /**
- * The bun-jobs management API as a NestJS module.
+ * The @bunnery/jobs management API as a NestJS module.
  *
  * It is deliberately **not** exported from `@bunnery/nest`'s barrel:
  * this package ships raw `.ts`, so a re-export would make every Nest app

@@ -1,6 +1,6 @@
 /**
  * The route stage: a middleware registered ahead of the routes,
- * which finds the route the request will reach (bun-common's matched
+ * which finds the route the request will reach (@bunnery/common's matched
  * layers, as its throttle finds a route's `skipThrottle()`), asks the app
  * who is calling (`identify`), and evaluates the limits and counted rules
  * keyed on the caller or the route, then the CSRF check. Under
@@ -76,7 +76,7 @@ export interface SecurityMiddlewareOptions extends RefusalOptions {
    */
   readonly router?: BunRouter;
   /**
-   * Which proxies in front of the listener to trust, with bun-common's
+   * Which proxies in front of the listener to trust, with @bunnery/common's
    * `trustProxy` values. Default: the router's `trustProxy`, else off.
    */
   readonly trustProxy?: TrustProxyOption;

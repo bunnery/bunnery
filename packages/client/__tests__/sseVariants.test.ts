@@ -1,5 +1,5 @@
 /**
- * The SSE client reading events bun-common declared with `sseVariants()`
+ * The SSE client reading events @bunnery/common declared with `sseVariants()`
  * (bun-validate V11): nothing on the wire names the variant, so the client
  * checks each event's data against every variant (the declaration is a
  * Standard Schema of their union) and needs no change of its own. Over a

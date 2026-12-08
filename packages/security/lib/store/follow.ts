@@ -67,7 +67,7 @@ export interface PolicySourceStatus {
   readonly unavailable: boolean;
 }
 
-/** The default poll interval of a polled feed, in milliseconds (bun-cache's SQL bus). */
+/** The default poll interval of a polled feed, in milliseconds (@bunnery/cache's SQL bus). */
 export const DEFAULT_POLICY_POLL_MS = 250;
 
 /** The default reconcile interval, in milliseconds. */

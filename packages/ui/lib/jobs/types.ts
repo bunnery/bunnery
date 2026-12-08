@@ -182,7 +182,7 @@ export type JobsUiOptions = JobsUiApiOptions | JobsUiUrlOptions;
 export interface JobsUi {
   /**
    * Serves the shell and the bundle. Mount with `use(ui.basePath, ui.router)`,
-   * on a bun-common or a bun-nest adapter.
+   * on a @bunnery/common or a @bunnery/nest adapter.
    */
   readonly router: BunRouter;
   /** The normalised `basePath`, no trailing slash. */

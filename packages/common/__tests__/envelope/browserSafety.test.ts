@@ -1,7 +1,7 @@
 /**
  * The browser-safe subpath `@bunnery/common/envelope` (PR-P4): an
  * executor in a V8 isolate signs with it, so its bundle for the browser
- * holds its own modules and bun-common's dependency-free errors, and no
+ * holds its own modules and @bunnery/common's dependency-free errors, and no
  * server code; and it signs and verifies there on WebCrypto alone. The
  * negative control: the package root, which holds the server, is caught by
  * the same markers.
@@ -57,7 +57,7 @@ describe("the envelope subpath in a browser bundle", () => {
     );
     expect(result.success).toBe(true);
     expect(modules).toEqual([
-      // `ConfigError`, which `errors.ts` re-exports from bun-contract (#966).
+      // `ConfigError`, which `errors.ts` re-exports from @bunnery/contract (#966).
       "../../contract/lib/errors.ts",
       "envelope/index.ts",
       "envelope/mac.ts",

@@ -1,12 +1,12 @@
 /**
- * bun-nest's `BunHttpAdapter` under `bun --hot`, in a real child process: a
+ * @bunnery/nest's `BunHttpAdapter` under `bun --hot`, in a real child process: a
  * NestJS app whose module is re-evaluated on an edit.
  *
  * The adapter's `listen()` passes `Bun.serve` no `id`, so Bun derives one from
  * the address (`[http]-tcp:<hostname>:<port>`, `[http]-unix:<path>`) and,
  * under `--hot`, reloads the running server with the re-evaluated app's
  * handlers instead of binding again (`Serve.Options.id` in bun-types;
- * oven-sh/bun#7207). bun-common's `hotReload.test.ts` covers the mechanism,
+ * oven-sh/bun#7207). @bunnery/common's `hotReload.test.ts` covers the mechanism,
  * WebSockets and the `id: null` control; this file checks that Nest's
  * `app.listen()` on the same port, and on the same unix socket path, answers
  * with the edited controller, with no `EADDRINUSE`.

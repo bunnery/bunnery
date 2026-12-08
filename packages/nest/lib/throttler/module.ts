@@ -199,9 +199,9 @@ function moduleOf(
 }
 
 /**
- * Request throttling for a Nest application on bun-nest:
+ * Request throttling for a Nest application on @bunnery/nest:
  * `@nestjs/throttler` 6's `ThrottlerModule` (https://github.com/nestjs/throttler)
- * over bun-common's `throttle()` and its stores. Global, like
+ * over @bunnery/common's `throttle()` and its stores. Global, like
  * `ThrottlerModule`; it provides {@link BunThrottlerService} (the throttlers
  * at run time) and {@link BUN_THROTTLER_OPTIONS}. Install
  * {@link BunThrottlerGuard} to throttle anything (its boot check says so

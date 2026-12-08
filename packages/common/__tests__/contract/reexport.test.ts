@@ -1,5 +1,5 @@
 /**
- * bun-common re-exports `@bunnery/contract` unchanged (typed-client
+ * @bunnery/common re-exports `@bunnery/contract` unchanged (typed-client
  * plan PR-K, §10.2): its `./contract` entry, every `lib/contract/<module>`
  * path and the root's contract names are the package's very objects, so a
  * contract, guard or symbol from one is the other's. The types are pinned in

@@ -1,10 +1,10 @@
 ---
 title: Protect a login page from password guessing
 navTitle: Sign-in
-description: Mark your Bun login route, and bun-security slows down, then stops, anyone guessing one account's password, while the owner can still sign in.
+description: Mark your Bun login route, and @bunnery/security slows down, then stops, anyone guessing one account's password, while the owner can still sign in.
 ---
 
-Someone who wants into an account tries one password after another, often from many addresses at once so that no single address looks busy. In this guide you mark your login route, and bun-security watches the account being guessed rather than only the address. After five wrong guesses each new one is slowed down, and after ten they stop.
+Someone who wants into an account tries one password after another, often from many addresses at once so that no single address looks busy. In this guide you mark your login route, and @bunnery/security watches the account being guessed rather than only the address. After five wrong guesses each new one is slowed down, and after ten they stop.
 
 Think of a bank card. Type the wrong PIN a few times and the machine makes you wait, then keeps the card, whichever machine you use.
 
@@ -71,9 +71,9 @@ console.log(`Listening on ${server.url}`);
 Two options do the work:
 
 - **`profile`** marks a route. It is a function that gets each request and returns a name; `"login"` turns on the sign-in defences for that request.
-- **`identify`** tells bun-security which account the request is for. Here it reads `username` from a copy of the request's body (`request.clone()`), so your own code can still read the original.
+- **`identify`** tells @bunnery/security which account the request is for. Here it reads `username` from a copy of the request's body (`request.clone()`), so your own code can still read the original.
 
-You never tell bun-security whether the password was right. It reads your answer: `401` means the sign-in failed, and `200` means it worked.
+You never tell @bunnery/security whether the password was right. It reads your answer: `401` means the sign-in failed, and `200` means it worked.
 
 Start it, and leave it running:
 
@@ -126,17 +126,17 @@ Guess 10: 401 Unauthorized, slowed
 Guess 11: 429 Too Many Requests
 ```
 
-From the sixth guess, bun-security held each answer for one or two seconds, which costs a person nothing and an attacker's program hours. From the eleventh, it asked for proof that a person is there, called a challenge. This server has no challenges set up, so bun-security refuses instead, with `429`.
+From the sixth guess, @bunnery/security held each answer for one or two seconds, which costs a person nothing and an attacker's program hours. From the eleventh, it asked for proof that a person is there, called a challenge. This server has no challenges set up, so @bunnery/security refuses instead, with `429`.
 
 Usernames are counted, not only addresses. A guesser who changes address on every try is still stopped at the eleventh guess.
 
 ## The account's owner keeps signing in
 
-A locked account would let an attacker lock anyone out. bun-security avoids that with a **device cookie**: after a good sign-in, it sends the browser a small signed note that says "this device knew the password". Guesses from other devices are counted apart, so the owner's own browser signs in as usual.
+A locked account would let an attacker lock anyone out. @bunnery/security avoids that with a **device cookie**: after a good sign-in, it sends the browser a small signed note that says "this device knew the password". Guesses from other devices are counted apart, so the owner's own browser signs in as usual.
 
 ## What else the sign-in defences catch
 
-| The attack                                           | What bun-security does                                              |
+| The attack                                           | What @bunnery/security does                                         |
 | ---------------------------------------------------- | ------------------------------------------------------------------- |
 | One address tries ten usernames in an hour           | Challenges that address. At 30, bans it for an hour                 |
 | Ten addresses try one username in an hour            | Tags the request `step-up`, so your app can ask for a second factor |
@@ -147,7 +147,7 @@ The same defences come with the other names `profile` can return: `"mfa"` for a 
 
 ## Before you go live
 
-1. **Give bun-security a `secret`.** It keeps usernames scrambled with this key, never in plain text, and signs device cookies with it. Without one it makes a new key each time it starts, so every device cookie stops working after a restart. Use 32 or more random characters, kept in an environment variable.
+1. **Give @bunnery/security a `secret`.** It keeps usernames scrambled with this key, never in plain text, and signs device cookies with it. Without one it makes a new key each time it starts, so every device cookie stops working after a restart. Use 32 or more random characters, kept in an environment variable.
 2. **Set up [challenges](/security/challenges/)**, so a person who forgot their password gets a puzzle rather than a refusal.
 
 ## Next

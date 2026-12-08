@@ -85,7 +85,7 @@ interface JobsDocumentLike {
 
 /**
  * The whole-app document: `generateOpenApi` over `app` with the playground's
- * tags and sections. The jobs management API's routes are bun-jobs' and carry
+ * tags and sections. The jobs management API's routes are @bunnery/jobs' and carry
  * no `.describe()`, so `defaultTags` tags them with the tags the API's own
  * document (`api.openapi()`) gives the same operations, as a "Jobs API"
  * section in front. A fresh document per call, so a docs mount always shows

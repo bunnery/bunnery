@@ -1,6 +1,6 @@
 /**
  * `BunJobsModule` (nest-jobs-decorators PR-n1): the context and its queues
- * under a real Nest application, on a real bun-jobs driver, with nothing
+ * under a real Nest application, on a real @bunnery/jobs driver, with nothing
  * mocked between the two.
  *
  * `reflect-metadata` is imported last, as the other suites do.
@@ -1086,7 +1086,7 @@ describe("the logger", () => {
     return { logger, lines };
   }
 
-  /** Makes bun-jobs log a warning through the context's logger. */
+  /** Makes @bunnery/jobs log a warning through the context's logger. */
   function causeWarning(jobs: BunJobs): void {
     jobs.queue("warned", { defaultJobOptions: { attempts: 1 } });
     jobs.queue("warned", { defaultJobOptions: { attempts: 2 } });

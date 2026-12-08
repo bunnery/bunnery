@@ -163,7 +163,7 @@ export function crossProcessDriver(): DriverConfig {
  *
  * On the memory driver the plain name is used. A persistent backend outlives
  * the process, so there a short suffix keeps one run from finding the jobs an
- * earlier run left — namespaces are how bun-jobs keeps anything apart.
+ * earlier run left — namespaces are how @bunnery/jobs keeps anything apart.
  */
 export function exampleNamespace(base: string): string {
   return exampleBackend() === "memory"

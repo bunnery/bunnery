@@ -35,7 +35,7 @@ export interface ProviderSetupContext {
    * provider written for a newer minor can degrade here.
    */
   readonly api: ProviderApiVersions;
-  /** The host's bun-jobs version, for diagnostics only. Never branch on it; branch on `api`. */
+  /** The host's @bunnery/jobs version, for diagnostics only. Never branch on it; branch on `api`. */
   readonly hostVersion: string;
   /** A logger bound to the provider, with its declared secrets redacted. */
   readonly logger: Logger;

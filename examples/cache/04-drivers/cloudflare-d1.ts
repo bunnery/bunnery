@@ -1,6 +1,6 @@
 /**
  * The Cloudflare D1 driver — a cache in a D1 database (SQLite on Cloudflare),
- * reached over HTTP through the bun-cache Worker (PR-C11).
+ * reached over HTTP through the @bunnery/cache Worker (PR-C11).
  *
  * ```bash
  * bun 04-drivers/cloudflare-d1.ts

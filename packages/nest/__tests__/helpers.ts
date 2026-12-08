@@ -1,5 +1,5 @@
 /**
- * Shared test helpers for the bun-nest package.
+ * Shared test helpers for the @bunnery/nest package.
  */
 import type { CallHandler, ExecutionContext } from "@nestjs/common";
 import type { Server } from "bun";

@@ -1,6 +1,6 @@
 /**
- * `@bunnery/nest/auth` over HTTP (bun-auth plan §6, PR-A2): a real
- * Nest application on bun-nest's adapter, with a real `betterAuth()` mounted
+ * `@bunnery/nest/auth` over HTTP (@bunnery/auth plan §6, PR-A2): a real
+ * Nest application on @bunnery/nest's adapter, with a real `betterAuth()` mounted
  * by `AuthModule.forRoot()`. Sign-up through the mounted handler, then
  * `AuthGuard` (`401`, `403`, `200`), `@RequireRoles()`, `@AllowAnonymous()`,
  * `@Session()`, `@CurrentUser()`, `@InjectAuth()` and `AUTH`, per controller

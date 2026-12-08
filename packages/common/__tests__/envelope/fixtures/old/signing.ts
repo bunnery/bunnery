@@ -1,6 +1,6 @@
 /**
- * A frozen copy of bun-jobs' `lib/remote/signing.ts` at develop 4460651d,
- * before PR-P4 moved it into bun-common: the wire-compatibility test verifies
+ * A frozen copy of @bunnery/jobs' `lib/remote/signing.ts` at develop 4460651d,
+ * before PR-P4 moved it into @bunnery/common: the wire-compatibility test verifies
  * the moved code's signatures with it, and its signatures with the moved
  * code. Its three imports (the error class, the window, the nonce store's
  * type) are inlined; nothing else is changed. Never edit it.
@@ -66,10 +66,10 @@ import {
   utf8,
 } from "./mac";
 
-/** The window as bun-jobs' `constants.ts` had it. */
+/** The window as @bunnery/jobs' `constants.ts` had it. */
 const REMOTE_SIGNATURE_WINDOW_MS = 300_000;
 
-/** What the old code threw for an unusable option (bun-jobs' `ConfigError`, its shape). */
+/** What the old code threw for an unusable option (@bunnery/jobs' `ConfigError`, its shape). */
 class ConfigError extends Error {
   constructor(
     /** What is wrong. */
@@ -83,7 +83,7 @@ class ConfigError extends Error {
 
 /** The nonce store the old verifier took. */
 interface RemoteNonceStore {
-  /** See bun-common's `RemoteNonceStore`. */
+  /** See @bunnery/common's `RemoteNonceStore`. */
   remember: (
     nonce: string,
     expiresAt: number,

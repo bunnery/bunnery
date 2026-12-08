@@ -1,7 +1,7 @@
 /**
  * A NestJS WebSocket gateway on Bun — `@WebSocketGateway`, `@SubscribeMessage`,
  * `@MessageBody`, `@ConnectedSocket`, `@Ack` and the three lifecycle hooks,
- * served by bun-nest's `BunHttpAdapter` and its built-in WebSocket adapter.
+ * served by @bunnery/nest's `BunHttpAdapter` and its built-in WebSocket adapter.
  *
  * ```bash
  * bun 04-websockets/gateway-basics.ts

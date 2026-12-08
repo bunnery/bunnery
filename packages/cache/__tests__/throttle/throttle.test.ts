@@ -1,6 +1,6 @@
 /**
  * `cacheThrottleStore` (`@bunnery/cache/throttle`) on the memory
- * driver: bun-common's `throttle()` counting through a bun-cache `Cache`,
+ * driver: @bunnery/common's `throttle()` counting through a @bunnery/cache `Cache`,
  * driven with `router.fetch()` on one fake clock shared by the throttle and
  * the cache, aligned to a window boundary at {@link T0} so window edges are
  * exact. The shared backends (Redis, Postgres) and the two-process proof are

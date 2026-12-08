@@ -1,17 +1,17 @@
 #!/usr/bin/env bun
 /**
  * Checks the plugin the way its users will meet it: packed, installed into a
- * project of their own with nothing but bun-jobs beside it, and type-checked
+ * project of their own with nothing but @bunnery/jobs beside it, and type-checked
  * with the declarations it ships.
  *
  * 1. Packs every `file:` directory in `overrides` (inside the bun-node repo,
- *    bun-jobs and bun-common, which are not on a registry there), as a
+ *    @bunnery/jobs and @bunnery/common, which are not on a registry there), as a
  *    publish would, declarations built, and any dependency of theirs found
- *    beside them (bun-common's bun-contract). With no such overrides,
- *    bun-jobs comes from the registry.
+ *    beside them (@bunnery/common's @bunnery/contract). With no such overrides,
+ *    @bunnery/jobs comes from the registry.
  * 2. Copies the plugin out, installs it against those packages, and checks
  *    its own sources with its own `tsconfig.json` (no custom conditions:
- *    bun-jobs' published declarations), then packs it (`prepack` builds).
+ *    @bunnery/jobs' published declarations), then packs it (`prepack` builds).
  * 3. Installs the tarball into a consumer and type-checks {@link PROBE}
  *    under `bundler` and `node16` resolution, `skipLibCheck` off.
  *
@@ -93,7 +93,7 @@ const COLUMNS: Record<string, Record<string, unknown>> = {
 interface Manifest {
   /** The package name. */
   name: string;
-  /** Its dev dependencies: bun-jobs, Bun's types and TypeScript (for the declarations build). */
+  /** Its dev dependencies: @bunnery/jobs, Bun's types and TypeScript (for the declarations build). */
   devDependencies: Record<string, string>;
   /** Where dependencies resolve instead of the registry. */
   overrides?: Record<string, string>;
@@ -210,7 +210,7 @@ function siblingPackage(dir: string, name: string): string | undefined {
 
 // 1. The packages the overrides point at, packed as a publish would, and
 // the dependencies of theirs that sit beside them, packed too: inside the
-// bun-node repo, bun-common depends on bun-contract, which no registry has
+// bun-node repo, @bunnery/common depends on @bunnery/contract, which no registry has
 // either, so its tarball's install would fail without one.
 const overrides: Record<string, string> = {};
 const toPack: [string, string][] = [];
@@ -257,7 +257,7 @@ results.push({
 });
 const tarball = pack(plugin);
 
-// 3. A consumer with the plugin, bun-jobs and Bun's types, and nothing else.
+// 3. A consumer with the plugin, @bunnery/jobs and Bun's types, and nothing else.
 const consumer = join(work, "consumer");
 mkdirSync(consumer);
 writeFileSync(

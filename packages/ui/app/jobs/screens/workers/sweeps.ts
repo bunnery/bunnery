@@ -10,7 +10,7 @@ import type { WorkerDto } from "../../api/types";
  * happen on every worker and cannot be turned off, so a queue nobody sweeps
  * still runs. It only accumulates what nobody tidies.
  *
- * **The verb is queue-level on purpose.** Once the pass is leased (bun-jobs
+ * **The verb is queue-level on purpose.** Once the pass is leased (@bunnery/jobs
  * #108), one `sweeps: true` worker holds the lease per pass and the rest stand
  * down, so saying a *worker* "runs the sweeps" is wrong most of the time —
  * `true` is a capability, never a live activity, and a per-worker label must

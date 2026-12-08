@@ -1,14 +1,14 @@
 ---
 title: Rate limit calls to an API from Bun jobs
 navTitle: Limit calls to an API
-description: Keep bun-jobs workers under another service's rate limit, such as two text messages a second, however many workers and programs you run.
+description: Keep @bunnery/jobs workers under another service's rate limit, such as two text messages a second, however many workers and programs you run.
 ---
 
 The services your jobs call have limits of their own: a text-message provider allows so many messages a second, an email service so many an hour. Go over and they refuse you. A rate limit on the queue keeps every worker under it together.
 
 ## Try it
 
-In a folder with bun-jobs installed:
+In a folder with @bunnery/jobs installed:
 
 ```sh title="Terminal"
 bun add @bunnery/jobs

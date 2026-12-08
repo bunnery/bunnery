@@ -4,10 +4,10 @@
  * the `429` answer, service identities and the allow and internal lists.
  *
  * T-L9-1 is a differential: the same arrivals (a burst, a steady stream,
- * traffic straddling a window edge) through bun-security and through
- * bun-common's `throttle()` used directly on a `BunRouter`, for each
+ * traffic straddling a window edge) through @bunnery/security and through
+ * @bunnery/common's `throttle()` used directly on a `BunRouter`, for each
  * algorithm; the foundation's own tests cover the algorithms, this covers
- * bun-security's wiring, keys and run-time updates. For the fixed window
+ * @bunnery/security's wiring, keys and run-time updates. For the fixed window
  * an independent model checks both.
  */
 import { describe, expect, it } from "bun:test";
@@ -69,7 +69,7 @@ const SHAPES: Readonly<Record<string, readonly number[]>> = {
   ],
 };
 
-/** What bun-common's throttle answers for `arrivals`, used directly on a router. */
+/** What @bunnery/common's throttle answers for `arrivals`, used directly on a router. */
 async function foundation(
   algorithm: LimitAlgorithm,
   limit: number,

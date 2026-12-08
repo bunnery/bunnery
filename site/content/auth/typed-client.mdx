@@ -1,14 +1,14 @@
 ---
 title: Call better-auth from the browser with types
 navTitle: Typed client
-description: Generate a typed client for your own better-auth routes with bun-client, so your editor checks every sign-in request and its answer.
+description: Generate a typed client for your own better-auth routes with @bunnery/client, so your editor checks every sign-in request and its answer.
 ---
 
 Your sign-in form sends a request to better-auth and reads its answer. If the form sends `mail` where better-auth wants `email`, nothing warns you until someone tries to sign in. A **typed client** makes your editor check each request before it runs: the route, the fields of its body, and the shape of its answer.
 
 Think of a form with labelled boxes. You cannot put a phone number in the box marked "email", because the form says what goes where.
 
-bun-auth has no list of better-auth's routes built in, because each app has its own: every plugin adds routes. Instead, you generate the list from your own better-auth setup, with bun-client's `generate` command.
+@bunnery/auth has no list of better-auth's routes built in, because each app has its own: every plugin adds routes. Instead, you generate the list from your own better-auth setup, with @bunnery/client's `generate` command.
 
 ## 1. Make a project
 
@@ -174,7 +174,7 @@ Change `email` to `mail` in `try.ts`, and your editor underlines it before you r
 
 - **Cookies.** The browser keeps the session cookie and sends it with each call: the client asks it to with `credentials: "include"`, its default. A script run by Bun keeps no cookies, which is why `try.ts` stops at signing in.
 - **Another address.** If better-auth runs on another address than your pages, `baseUrl` names it in full. That server must then allow your pages' address with credentials (CORS), and better-auth must list it in `trustedOrigins`.
-- **Nothing of the server reaches the browser.** `client.ts` imports bun-client and the generated file, and nothing else: no better-auth and no database code.
+- **Nothing of the server reaches the browser.** `client.ts` imports @bunnery/client and the generated file, and nothing else: no better-auth and no database code.
 
 ## The generated file
 

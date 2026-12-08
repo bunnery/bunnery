@@ -1,6 +1,6 @@
 /**
  * Compile-time assertions that the Nest adapter's verb methods narrow their
- * handlers the same way bun-common's do, response variants (V3c) included.
+ * handlers the same way @bunnery/common's do, response variants (V3c) included.
  * Checked by `bun check`, not `bun test`.
  */
 import type { ParamsDictionary, StandardSchemaV1 } from "@bunnery/common";

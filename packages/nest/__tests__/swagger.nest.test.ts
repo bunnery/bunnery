@@ -11,7 +11,7 @@
  * `@nestjs/platform-express` must produce a deep-equal `createDocument`
  * output and answer the same probes. The gap probes of §8.6 are assertions
  * here: what `setGlobalPrefix` does to the document and to the docs routes
- * (with and without `useGlobalPrefix: true`), whether bun-common's
+ * (with and without `useGlobalPrefix: true`), whether @bunnery/common's
  * `listRoutes`/`generateOpenApi` see the prefixed controller paths, the
  * scanner in an app also mounting the jobs API module and a WebSocket
  * gateway, and what `@Render("index")` does with no engine registered.
@@ -350,7 +350,7 @@ describe.skipIf(!SWAGGER_PRESENT)(
           expect((await fetch(`${app.base}/users/3`)).status).toBe(404);
 
           // Risk 17(b), answered: Nest bakes the prefix into the routes it
-          // registers, so bun-common's `listRoutes` sees `/v1/users/:id`…
+          // registers, so @bunnery/common's `listRoutes` sees `/v1/users/:id`…
           const keys = listRoutes(app.adapter!.getInstance()).map(
             (route) => route.key,
           );

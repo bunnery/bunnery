@@ -619,7 +619,7 @@ function specProbes(): Probe[] {
 
 /**
  * Nest 12's `routeResolutionStrategy` and `routeConflictPolicy`, alone and
- * with bun-common's own `routeSpecificity` on top. The options do not exist
+ * with @bunnery/common's own `routeSpecificity` on top. The options do not exist
  * on 11 (where Nest ignores them), so the groups run on 12 only.
  */
 function specGroups(): Group[] {
@@ -713,7 +713,7 @@ function known(
  * this test until it takes the entry off.
  */
 export const KNOWN: Record<string, KnownDifference> = {
-  // D8 (opt-in): bun-common's `routeSpecificity` also ranks an exact method
+  // D8 (opt-in): @bunnery/common's `routeSpecificity` also ranks an exact method
   // over `all`, and, without Nest's strategy, re-ranks the routes itself.
   ...known(
     D8,

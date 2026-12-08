@@ -1,10 +1,10 @@
 ---
 title: Connect to SQLite, Postgres, MySQL or MariaDB
 navTitle: Connections
-description: Open a database from one URL setting with bun-sql, see what changes between engines, and retry a statement when another writer holds a lock.
+description: Open a database from one URL setting with @bunnery/sql, see what changes between engines, and retry a statement when another writer holds a lock.
 ---
 
-Your app probably uses SQLite on a laptop and Postgres or MySQL in production. With bun-sql, one setting picks which: a file path for SQLite, a server's URL for the others. The code that reads it does not change.
+Your app probably uses SQLite on a laptop and Postgres or MySQL in production. With @bunnery/sql, one setting picks which: a file path for SQLite, a server's URL for the others. The code that reads it does not change.
 
 ## 1. Make the project
 
@@ -70,14 +70,14 @@ With no `DATABASE_URL`, the script uses `./app.sqlite`, a file it creates. Set `
 
 Instead of a URL you can pass the parts: `{ connection: { host, port, user, password, database } }`. A URL wins when both are given.
 
-**MySQL 8 and `allowPublicKeyRetrieval`.** Bun reads this setting as a client option and ignores it in a URL. bun-sql takes it out of the URL (`?allowPublicKeyRetrieval=true`) and passes it the way Bun reads it. It lets the server send its key over an unchecked connection, so use TLS in production instead.
+**MySQL 8 and `allowPublicKeyRetrieval`.** Bun reads this setting as a client option and ignores it in a URL. @bunnery/sql takes it out of the URL (`?allowPublicKeyRetrieval=true`) and passes it the way Bun reads it. It lets the server send its key over an unchecked connection, so use TLS in production instead.
 
 ## Keep the password out of your logs
 
-Keep the URL in an environment variable, never in code. When bun-sql cannot read a URL, such as one that starts `postgress:`, its error names the scheme alone, never the password.
+Keep the URL in an environment variable, never in code. When @bunnery/sql cannot read a URL, such as one that starts `postgress:`, its error names the scheme alone, never the password.
 
-In bun-sql 3.4.0 and earlier, that error quoted the whole URL, password included (issue [#1048](https://github.com/kingsloob1/bun-node/issues/1048), fixed in 3.5.0). On those versions, check the scheme yourself before you pass the URL in, or replace the error's message before you log it.
+In @bunnery/sql 3.4.0 and earlier, that error quoted the whole URL, password included (issue [#1048](https://github.com/kingsloob1/bun-node/issues/1048), fixed in 3.5.0). On those versions, check the scheme yourself before you pass the URL in, or replace the error's message before you log it.
 
 ## Next
 
-[bun-sql errors and how to fix them](/sql/mistakes/) lists the messages you may meet.
+[@bunnery/sql errors and how to fix them](/sql/mistakes/) lists the messages you may meet.

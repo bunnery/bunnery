@@ -1,5 +1,5 @@
 /**
- * `@Sse()` under `@Validate` with an event declared by bun-common's
+ * `@Sse()` under `@Validate` with an event declared by @bunnery/common's
  * `sseVariants()` (bun-validate V11): each event is checked against the
  * variants whose `when` holds, `when` asked with the parts `@Validate`
  * parsed. The leak (data only an excluded variant matches) reaches the

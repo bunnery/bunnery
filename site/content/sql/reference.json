@@ -1,10 +1,10 @@
 [
   {
     "url": "/sql/reference/install/",
-    "title": "Install bun-sql and import only what you use",
+    "title": "Install @bunnery/sql and import only what you use",
     "navTitle": "Install and entries",
-    "description": "What bun-sql needs, how to install it, every entry point with what each one holds, and its licence.",
-    "intro": "What bun-sql needs and what each entry holds. For a guided first run, start with [Create database tables that work on four databases](/sql/quick-start/).",
+    "description": "What @bunnery/sql needs, how to install it, every entry point with what each one holds, and its licence.",
+    "intro": "What @bunnery/sql needs and what each entry holds. For a guided first run, start with [Create database tables that work on four databases](/sql/quick-start/).",
     "from": [
       "packages/sql/README.md#contents",
       "packages/sql/README.md#requirements",
@@ -14,17 +14,17 @@
   },
   {
     "url": "/sql/reference/dialects/",
-    "title": "bun-sql dialects: types and SQL per database",
+    "title": "@bunnery/sql dialects: types and SQL per database",
     "navTitle": "Dialects",
-    "description": "Every member of a bun-sql dialect: the column types, the statements, the JSON helpers and the behaviour that differ between Postgres, MySQL, MariaDB and SQLite.",
+    "description": "Every member of a @bunnery/sql dialect: the column types, the statements, the JSON helpers and what differs between Postgres, MySQL, MariaDB and SQLite.",
     "intro": "What a dialect answers for each database. For a running example, read [Create database tables that work on four databases](/sql/quick-start/).",
     "from": ["packages/sql/README.md#dialects"]
   },
   {
     "url": "/sql/reference/schemas/",
-    "title": "bun-sql schemas and the schema sync options",
+    "title": "@bunnery/sql schemas and the schema sync options",
     "navTitle": "Schemas and sync",
-    "description": "How bun-sql renders a schema to DDL, and every option of the schema sync: what it adds, drops and rebuilds, and what it leaves alone.",
+    "description": "How @bunnery/sql renders a schema to DDL, and every option of the schema sync: what it adds, drops and rebuilds, and what it leaves alone.",
     "intro": "How a schema becomes SQL, and every option of the sync. For a running example, read [Add a column to a live database](/sql/schema-sync/).",
     "from": [
       "packages/sql/README.md#schemas",
@@ -33,17 +33,17 @@
   },
   {
     "url": "/sql/reference/cursors/",
-    "title": "bun-sql keyset cursors and keysetAfter",
+    "title": "@bunnery/sql keyset cursors and keysetAfter",
     "navTitle": "Keyset cursors",
-    "description": "How bun-sql's keyset cursors are made, bound to their list and read back, and the seek condition keysetAfter writes for each database.",
-    "intro": "Cursors and the seek they write. For a running example, read [Page through database rows with bun-sql cursors](/sql/cursors/).",
+    "description": "How @bunnery/sql's keyset cursors are made, bound to their list and read back, and the seek condition keysetAfter writes for each database.",
+    "intro": "Cursors and the seek they write. For a running example, read [Page through database rows with @bunnery/sql cursors](/sql/cursors/).",
     "from": ["packages/sql/README.md#keyset-cursors"]
   },
   {
     "url": "/sql/reference/connections/",
-    "title": "bun-sql connections, errors and tests",
+    "title": "@bunnery/sql connections, errors and tests",
     "navTitle": "Connections and errors",
-    "description": "How bun-sql opens a connection from a URL or its parts, the MySQL key option, lock retries, its own error class option and how its tests run.",
+    "description": "How @bunnery/sql opens a connection from a URL or its parts, the MySQL key option, lock retries, its own error class option and how its tests run.",
     "intro": "Connections, lock retries and errors. For a running example, read [Connect to SQLite, Postgres, MySQL or MariaDB](/sql/connections/).",
     "from": [
       "packages/sql/README.md#connections",
@@ -53,9 +53,9 @@
   },
   {
     "url": "/sql/reference/mongodb/",
-    "title": "bun-sql MongoDB index sync",
+    "title": "@bunnery/sql MongoDB index sync",
     "navTitle": "MongoDB indexes",
-    "description": "How bun-sql keeps a MongoDB database's indexes in step with a list, and why it drops only the indexes you retire by name.",
+    "description": "How @bunnery/sql keeps a MongoDB database's indexes in step with a list, and why it drops only the indexes you retire by name.",
     "intro": "MongoDB's indexes, kept in step with a list. Read [Add a column to a live database](/sql/schema-sync/) first: the same rules apply.",
     "from": ["packages/sql/README.md#mongodb-indexes"]
   }

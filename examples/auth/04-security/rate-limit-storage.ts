@@ -1,6 +1,6 @@
 /**
- * better-auth's own limiter counted on bun-cache, for an app without
- * bun-security: `authRateLimitStorage(cache)` is better-auth's
+ * better-auth's own limiter counted on @bunnery/cache, for an app without
+ * @bunnery/security: `authRateLimitStorage(cache)` is better-auth's
  * `rateLimit.customStorage`. Run through the adapters' `fetch()`, with no
  * socket.
  *

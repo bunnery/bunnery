@@ -1,21 +1,21 @@
 /**
- * Parity with bun-jobs' dialects. Written for PR-D0a, when bun-jobs still
- * had its own copy: for each engine, every member bun-sql shares with
- * bun-jobs' `SqlDialect` answers the same — every constant, and every
+ * Parity with @bunnery/jobs' dialects. Written for PR-D0a, when @bunnery/jobs still
+ * had its own copy: for each engine, every member @bunnery/sql shares with
+ * @bunnery/jobs' `SqlDialect` answers the same — every constant, and every
  * statement rendered from the same arguments — so the move could not change
- * a byte bun-jobs sends.
+ * a byte @bunnery/jobs sends.
  *
- * Since PR-D0b bun-jobs' dialect is bun-sql's (made through bun-jobs' error
+ * Since PR-D0b @bunnery/jobs' dialect is @bunnery/sql's (made through @bunnery/jobs' error
  * seam) plus the job queue's claim members, so the comparisons now guard the
- * seam and the composition: bun-jobs' dialect has every bun-sql member,
+ * seam and the composition: @bunnery/jobs' dialect has every @bunnery/sql member,
  * `documentType` and `inetType` included, and exactly the claim members
- * beside them, and a refusal is still bun-jobs' `ConfigError`. Byte parity
- * with bun-jobs' former copy was measured once, before it was deleted (the
- * PR's evidence); bun-jobs' `__tests__/sql-on-bun-sql.test.ts` checks that
- * each shared member is bun-sql's own.
+ * beside them, and a refusal is still @bunnery/jobs' `ConfigError`. Byte parity
+ * with @bunnery/jobs' former copy was measured once, before it was deleted (the
+ * PR's evidence); @bunnery/jobs' `__tests__/sql-on-bun-sql.test.ts` checks that
+ * each shared member is @bunnery/sql's own.
  *
- * Reads bun-jobs' source by relative path, which only this repository has:
- * bun-sql takes no dependency on bun-jobs.
+ * Reads @bunnery/jobs' source by relative path, which only this repository has:
+ * @bunnery/sql takes no dependency on @bunnery/jobs.
  */
 import type { SqlAdapter, SqlDialect } from "../../lib/index";
 import { describe, expect, it } from "bun:test";
@@ -23,7 +23,7 @@ import { dialectFor as jobsDialectFor } from "../../../jobs/lib/drivers/sql/dial
 import { ConfigError as JobsConfigError } from "../../../jobs/lib/shared/errors";
 import { dialectFor } from "../../lib/index";
 
-/** bun-jobs' members bun-sql leaves to bun-jobs. */
+/** @bunnery/jobs' members @bunnery/sql leaves to @bunnery/jobs. */
 const JOBS_ONLY = [
   "claim",
   "claimById",
@@ -35,7 +35,7 @@ const JOBS_ONLY = [
   "stampType",
 ];
 
-/** bun-sql's members bun-jobs' claim layer does not use (it has them, since PR-D0b). */
+/** @bunnery/sql's members @bunnery/jobs' claim layer does not use (it has them, since PR-D0b). */
 const SQL_ONLY = ["documentType", "inetType"];
 
 /** A placeholder binder for the keyset predicate, numbering from 1. */
@@ -172,7 +172,7 @@ const CALLS: Record<string, (dialect: SqlDialect) => unknown> = {
   notifyingInsert: (d) =>
     d.notifyingInsert("INSERT INTO t (id) VALUES ($1)", "chan"),
   // Not callable without a server (the engine suites run it): the source,
-  // whitespace collapsed, since bun-sql's dialects sit one level deeper.
+  // whitespace collapsed, since @bunnery/sql's dialects sit one level deeper.
   transaction: (d) => String(d.transaction).replace(/\s+/g, " "),
   analyze: (d) => d.analyze("t"),
   estimatedRows: (d) => d.estimatedRows("t"),

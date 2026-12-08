@@ -12,11 +12,11 @@
  * A mirror (or an air-gapped copy) is configured through `docs.cdn.baseUrl`,
  * with its own hashes if the mirror re-encodes anything.
  *
- * The resolution machinery moved to bun-common in AD (c) (plan
+ * The resolution machinery moved to @bunnery/common in AD (c) (plan
  * `docs/plans/api-docs-generation/` §6.1): `resolveDocsCdn` and `assetUrl`
  * here are shims over `@bunnery/common/lib/docs/viewer`, translating
- * its `ConfigError` back into bun-jobs' own (a `JobsError`), like the
- * `spec/security.ts` shim. The **pins stay here** — bun-common ships its own
+ * its `ConfigError` back into @bunnery/jobs' own (a `JobsError`), like the
+ * `spec/security.ts` shim. The **pins stay here** — @bunnery/common ships its own
  * `DOCS_CDN` copy and each package's pins are netted by its own network hash
  * test (the maintainer's decision, 2026-10-25).
  */

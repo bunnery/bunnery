@@ -21,7 +21,7 @@
  *
  * - Middleware ahead of an opted-in route still runs, with `req.body` unset,
  *   so a route can authorize the caller before saying anything about the
- *   body — bun-jobs' management API answers `403` or its own
+ *   body — @bunnery/jobs' management API answers `403` or its own
  *   `400 INVALID_JSON` this way.
  * - Nested mounts: the innermost router that sets the option wins. A router
  *   that leaves it unset takes its mount's setting, and `false` refuses even
@@ -109,7 +109,7 @@ step("Middleware ahead of an opted-in route runs: authorize first");
 /** Calls of `authorize` on each router. */
 const authorized = { opted: 0, plain: 0 };
 
-/** bun-jobs' order: authorize (403 without `x-allow`), then judge the body. */
+/** @bunnery/jobs' order: authorize (403 without `x-allow`), then judge the body. */
 function apiRouter(
   name: keyof typeof authorized,
   options?: { acceptUndecodableBody?: boolean },

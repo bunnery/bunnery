@@ -1,9 +1,9 @@
 /**
  * The rate-limit warning (plan §8.4, Q3): once, when better-auth's own
- * limiter is on and a limit of bun-security (or a bun-common `throttle()`)
- * also counted the request; not when bun-security only checked it
- * (kingsloob1/bun-node#974). bun-auth never turns either off. On a plain
- * `Bun.serve` too, `withAuth` under bun-security's `withSecurity`
+ * limiter is on and a limit of @bunnery/security (or a @bunnery/common `throttle()`)
+ * also counted the request; not when @bunnery/security only checked it
+ * (kingsloob1/bun-node#974). @bunnery/auth never turns either off. On a plain
+ * `Bun.serve` too, `withAuth` under @bunnery/security's `withSecurity`
  * (kingsloob1/bun-node#986).
  */
 import type { BunRequest } from "@bunnery/common";
@@ -32,7 +32,7 @@ setDefaultTimeout(30_000);
 
 const ON = { enabled: true, storage: "database" } as const;
 
-/** An adapter, optionally under bun-security, with better-auth mounted. */
+/** An adapter, optionally under @bunnery/security, with better-auth mounted. */
 async function appWith(rateLimit: { enabled: boolean }, withSecurity: boolean) {
   const { logger, events } = createTestLogger();
   const app = new BunHttpAdapter(0, { logger });

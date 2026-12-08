@@ -35,6 +35,6 @@ export function getCacheToken(name?: string): symbol {
 /**
  * Where `@Cacheable`, `@CachePut` and `@CacheEvict` record themselves on the
  * method they wrap. Read by value here so `./jobs` can refuse caching a job
- * handler without reaching for bun-cache.
+ * handler without reaching for @bunnery/cache.
  */
 export const CACHE_WRAPPED_METADATA = "bun-cache:wrapped";

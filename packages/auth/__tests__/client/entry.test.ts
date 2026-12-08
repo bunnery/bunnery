@@ -7,10 +7,10 @@
  *   type-only imports, which never load, are not followed), and the packages
  *   it reaches are held against {@link ALLOWED}. `./client` may reach
  *   `@bunnery/client` and nothing else: no `node:*`, no `bun`, no
- *   better-auth, no bun-common. A negative control plants a `node:` import
+ *   better-auth, no @bunnery/common. A negative control plants a `node:` import
  *   and a better-auth import in the walk.
  * - **the browser bundle:** `Bun.build({ target: "browser" })` of the entry,
- *   unminified so identifiers survive, with bun-client inlined, holds nothing
+ *   unminified so identifiers survive, with @bunnery/client inlined, holds nothing
  *   only server code contains. A negative control builds an entry that also
  *   imports the session module, and the check must catch it.
  *
@@ -44,11 +44,11 @@ const SQL = [
 const PASSWORD = ["@better-auth/core", "better-auth", "bun"];
 const CLIENT = ["@bunnery/client"];
 /**
- * `./security` requires bun-security and bun-cache by name when its functions
+ * `./security` requires @bunnery/security and @bunnery/cache by name when its functions
  * are called (`lib/security/load.ts`, through `node:module`), never at load.
  */
 const SECURITY = ["@bunnery/common", "better-auth", "node:module"];
-/** `./authorize*` import bun-jobs and bun-security as types only: nothing of them at run time. */
+/** `./authorize*` import @bunnery/jobs and @bunnery/security as types only: nothing of them at run time. */
 const AUTHORIZE = ["@bunnery/common"];
 
 /** Every literal `exports` key and what it may reach. */
@@ -237,7 +237,7 @@ describe("the browser bundle of ./client", () => {
   it("builds with bun-client inlined and holds nothing of a server", async () => {
     const code = await build(join(ROOT, "lib/client/index.ts"));
     expect(code).toContain("createAuthClient");
-    // bun-client's createClient is in it, inlined.
+    // @bunnery/client's createClient is in it, inlined.
     expect(code).toContain("UnexpectedStatusError");
     expect(serverMarkersIn(code)).toEqual([]);
   });

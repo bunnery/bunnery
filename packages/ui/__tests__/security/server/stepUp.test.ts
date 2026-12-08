@@ -194,7 +194,7 @@ describe("securityStepUpUrl", () => {
 
   it("is the same function from /security/browser, throwing the one ConfigError", () => {
     expect(browserStepUpUrl).toBe(securityStepUpUrl);
-    // bun-contract's class, which bun-common re-exports: both checks hold.
+    // @bunnery/contract's class, which @bunnery/common re-exports: both checks hold.
     const error = thrown(() => browserStepUpUrl("security"));
     expect(error).toBeInstanceOf(ContractConfigError);
     expect(ContractConfigError).toBe(ConfigError);

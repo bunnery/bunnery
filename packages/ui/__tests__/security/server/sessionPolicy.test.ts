@@ -4,7 +4,7 @@
  * table goes through the screen's `checkDraft` and through a real
  * `createSecurityApi()`'s `PUT /session-policy`, and the two must agree,
  * with and without a server ceiling. The browser's duration grammar
- * (`app/security/session/duration.ts`) is held to bun-common's
+ * (`app/security/session/duration.ts`) is held to @bunnery/common's
  * `parseDuration`, which the API reads the setting with.
  */
 import type { SessionDraft } from "../../../app/security/screens/sessions/sessionForm";

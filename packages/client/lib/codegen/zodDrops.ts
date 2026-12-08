@@ -13,7 +13,7 @@
  *
  * Only the document's side of a schema is walked: a `pipe` (what
  * `.transform()` and `z.preprocess()` build) by its input for a request or a
- * response documented from the input (bun-common's default), by its output
+ * response documented from the input (@bunnery/common's default), by its output
  * under `responseOutput: "parsed"`.
  */
 import type { CodegenWarning } from "./openapi";
@@ -176,7 +176,7 @@ export function dropWarnings(
   }));
 }
 
-/** One schema row of a route's described contract (bun-contract's `ContractEntry`), as read here. */
+/** One schema row of a route's described contract (@bunnery/contract's `ContractEntry`), as read here. */
 interface ContractRow {
   /** `"inbound"` (the request) or `"outbound"` (a response). */
   readonly side?: unknown;
@@ -190,7 +190,7 @@ interface ContractRow {
   readonly nested?: unknown;
 }
 
-/** One route of bun-common's `listRoutes`, as read here. */
+/** One route of @bunnery/common's `listRoutes`, as read here. */
 export interface ListedRouteLike {
   /** `"GET /users/:id"`. */
   readonly key: string;
@@ -212,7 +212,7 @@ const CLIENT_PARTS = new Set(["params", "query", "headers", "body"]);
  * The drops of every documented route, as warnings: each zod node reported
  * once, at the first route part (in `listRoutes`' order) it is met in.
  *
- * @param routes     bun-common's `listRoutes(router)`.
+ * @param routes     @bunnery/common's `listRoutes(router)`.
  * @param documented The route keys the document holds (its
  *   `x-bun-route-key`s); a route not among them is skipped.
  */

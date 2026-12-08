@@ -1,7 +1,7 @@
 /**
  * The request rules screens (PR-U5, ui.md §4.3, §4.5): the scope's own
  * rules with their hits and dry-run would-blocks, the inherited ones with
- * their origin and lock, the managed set as part of bun-security's
+ * their origin and lock, the managed set as part of @bunnery/security's
  * release; a new rule built in the matcher builder and saved into the
  * draft (the regex verdict live, a refused one not saved); an edit; a
  * removal; a draft changed meanwhile; the draft's publish and discard; the

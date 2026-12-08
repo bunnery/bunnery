@@ -115,7 +115,7 @@ function registerSuite(backend: SqlBackend): void {
     });
 
     it("a table that does not exist yet is left to createSchema: no column change, only its indexes", async () => {
-      // As in bun-jobs, where createSchema always runs first: the columns of a
+      // As in @bunnery/jobs, where createSchema always runs first: the columns of a
       // missing table are not compared, but its indexes read as missing.
       const prefix = prefixed();
       const plan = await sync(prefix, { dryRun: true });

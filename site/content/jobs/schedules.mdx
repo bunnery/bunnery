@@ -1,16 +1,16 @@
 ---
 title: Schedule cron jobs in Bun
 navTitle: Schedules
-description: Run a bun-jobs job every few minutes, every day at nine, or every Monday, with cron or plain durations, in the time zone you choose.
+description: Run a @bunnery/jobs job every few minutes, every day at nine, or every Monday, with cron or plain durations, in the time zone you choose.
 ---
 
-Some jobs run on a timetable: a report every morning, a clean-up every night, a check every five minutes. Think of an alarm clock set to ring each day: you set it once, and it keeps ringing. In bun-jobs you add the job once with a `repeat` option, and the queue adds the next run each time one finishes.
+Some jobs run on a timetable: a report every morning, a clean-up every night, a check every five minutes. Think of an alarm clock set to ring each day: you set it once, and it keeps ringing. In @bunnery/jobs you add the job once with a `repeat` option, and the queue adds the next run each time one finishes.
 
 Use a schedule when the work belongs to a queue: it should run on whichever worker is free, be retried when it fails, and show up beside your other jobs. To run one script file on a timetable with no queue, the [runner](/jobs/runner/) is simpler.
 
 ## Try it
 
-In a folder with bun-jobs installed:
+In a folder with @bunnery/jobs installed:
 
 ```sh title="Terminal"
 bun add @bunnery/jobs

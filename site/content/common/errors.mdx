@@ -22,7 +22,7 @@ flowchart LR
   E --> R
 ```
 
-When a route throws an error, bun-common skips the rest of the routes and middleware, and calls your **error handler** instead. An `async` route that fails is caught the same way. A route can also pass an error on itself, with `next(error)`.
+When a route throws an error, @bunnery/common skips the rest of the routes and middleware, and calls your **error handler** instead. An `async` route that fails is caught the same way. A route can also pass an error on itself, with `next(error)`.
 
 ## Try it
 

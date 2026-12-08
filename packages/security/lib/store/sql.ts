@@ -1,5 +1,5 @@
 /**
- * The security store over SQL, written once over bun-sql's dialect, schema
+ * The security store over SQL, written once over @bunnery/sql's dialect, schema
  * and sync: `sqliteStore` is this with SQLite's dialect, and
  * `postgresStore` will be this with Postgres'. Three tables under a
  * prefix: `docs` (kind, id, revision, body, time), `versions` (each policy's

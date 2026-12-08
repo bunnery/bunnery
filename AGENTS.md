@@ -32,7 +32,7 @@ what order, and the rules that must never be broken.
   #517 (its examples check) both merged 2026-10-22; no PRs are open.
 - The next work, in the maintainer's order: the small "warn after the write"
   follow-up (built and gated; its commit, PR and merge are the maintainer's
-  calls), then **V7a** (`@Validate`, request side, in bun-nest). The
+  calls), then **V7a** (`@Validate`, request side, in @bunnery/nest). The
   bun-validate handoff has the brief for each.
 - Every other plan is either complete (NestJS 12 parity) or held until the
   maintainer schedules it. Only PR F of the lint plan is left.

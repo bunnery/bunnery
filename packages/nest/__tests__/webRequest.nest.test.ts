@@ -1,5 +1,5 @@
 /**
- * bun-common's `req.webRequest()` through bun-nest's adapter (bun-auth plan
+ * @bunnery/common's `req.webRequest()` through @bunnery/nest's adapter (@bunnery/auth plan
  * §4.1, PR-A0): a Nest route hands a Fetch API handler (a stand-in for
  * better-auth's) the request with its body as received, after Nest's body
  * parser — or the adapter's own parse — has already read it.

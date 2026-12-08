@@ -1,7 +1,7 @@
 /**
  * What counts, and how much is allowed, per request — express-rate-limit's
  * `skipSuccessfulRequests`, `skipFailedRequests`, `requestWasSuccessful` and
- * a `limit` function, on bun-common's `throttle()`.
+ * a `limit` function, on @bunnery/common's `throttle()`.
  *
  * ```bash
  * bun 16-throttle/refunds.ts

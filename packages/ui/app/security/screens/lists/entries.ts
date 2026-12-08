@@ -1,5 +1,5 @@
 /**
- * A scope's list entries as the API carries them (bun-security's
+ * A scope's list entries as the API carries them (@bunnery/security's
  * `ListEntry`, layers.md L3.1): one subject (an address or CIDR range, an
  * account's key, a country, an ASN), an action and its options. Account
  * entries are **keys** (`userHash`, `apiKeyHash`) as the API returns them;

@@ -18,14 +18,14 @@ import { describe, expect, it } from "bun:test";
 
 const ROOT = resolve(import.meta.dir, "..");
 
-/** The jobs UI's server entries: bun-common, and its own domain package. */
+/** The jobs UI's server entries: @bunnery/common, and its own domain package. */
 const JOBS = ["@bunnery/common", "@bunnery/jobs"] as const;
 
-/** The docs viewer's server entries: bun-common alone (no peer). */
+/** The docs viewer's server entries: @bunnery/common alone (no peer). */
 const DOCS = ["@bunnery/common"] as const;
 
 /**
- * The security UI's server entries: bun-common, bun-contract (the
+ * The security UI's server entries: @bunnery/common, @bunnery/contract (the
  * `ConfigError` `securityStepUpUrl` throws, #966), and its own domain package
  * (its contract's constants).
  */
@@ -36,8 +36,8 @@ const SECURITY = [
 ] as const;
 
 /**
- * The security UI's browser entries: bun-contract alone, for the
- * `ConfigError` `securityStepUpUrl` throws (bun-common re-exports the class).
+ * The security UI's browser entries: @bunnery/contract alone, for the
+ * `ConfigError` `securityStepUpUrl` throws (@bunnery/common re-exports the class).
  */
 const SECURITY_BROWSER = ["@bunnery/contract"] as const;
 
@@ -56,8 +56,8 @@ const ALLOWED: Record<string, readonly string[]> = {
   "./lib/docs/browser": [],
   "./security": SECURITY,
   "./lib/security": SECURITY,
-  // bun-contract's `ConfigError`, which `securityStepUpUrl` throws (#966):
-  // the dependency-free core, browser-safe; bun-common stays out.
+  // @bunnery/contract's `ConfigError`, which `securityStepUpUrl` throws (#966):
+  // the dependency-free core, browser-safe; @bunnery/common stays out.
   "./security/browser": SECURITY_BROWSER,
   "./lib/security/browser": SECURITY_BROWSER,
   "./docs/embed": [],
@@ -69,8 +69,8 @@ const ALLOWED: Record<string, readonly string[]> = {
   "./docs/embed/errors": [],
   "./docs/embed/unauthorized": [],
   // The mount modules (embedding.md §3), walked from their source: what
-  // each app imports, every one browser-safe (bun-jobs' and bun-security's
-  // contract entries, bun-client, the package's own `./docs/embed`).
+  // each app imports, every one browser-safe (@bunnery/jobs' and @bunnery/security's
+  // contract entries, @bunnery/client, the package's own `./docs/embed`).
   "./jobs/mount": ["@bunnery/client", "@bunnery/jobs", "@bunnery/ui"],
   "./security/mount": ["@bunnery/client", "@bunnery/security", "@bunnery/ui"],
   "./docs/mount": [],
@@ -240,8 +240,8 @@ describe("entry isolation", () => {
     }
   });
 
-  // The negative control for the security browser rows: bun-contract is
-  // allowed there, bun-common (which `/security` loads) is not.
+  // The negative control for the security browser rows: @bunnery/contract is
+  // allowed there, @bunnery/common (which `/security` loads) is not.
   it("negative control: names bun-common reached from ./security/browser", () => {
     const browser = ENTRIES.find(([key]) => key === "./security/browser")![1];
     const planted = (path: string) =>

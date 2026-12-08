@@ -1,5 +1,5 @@
 /**
- * better-auth's `where` clauses as SQL, for bun-auth's SQL adapter.
+ * better-auth's `where` clauses as SQL, for @bunnery/auth's SQL adapter.
  *
  * A clause list is `{ field, operator, value, connector, mode }` entries
  * (`CleanedWhere`, after better-auth's adapter factory has mapped the field to
@@ -9,7 +9,7 @@
  *
  * Every value is bound, never inlined. String comparisons are exact by
  * default, on every engine: the adapter's string columns compare exactly
- * (bun-sql's binary collation on MySQL and MariaDB), Postgres's `LIKE` is
+ * (@bunnery/sql's binary collation on MySQL and MariaDB), Postgres's `LIKE` is
  * case-sensitive, and on SQLite, whose `LIKE` ignores ASCII case, the pattern
  * operators use `GLOB` instead. `mode: "insensitive"` compares
  * lowercased (Postgres's `ILIKE` for patterns). A pattern's own `%`, `_` and

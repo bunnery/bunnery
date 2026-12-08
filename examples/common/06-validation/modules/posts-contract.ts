@@ -14,7 +14,7 @@ import { z } from "zod";
 
 /**
  * The API's transport: what a request carries (its query and body), and a
- * response keyed by its status. `validate()` uses bun-common's own HTTP
+ * response keyed by its status. `validate()` uses @bunnery/common's own HTTP
  * transport; this is the same shape, declared where a client can import it.
  */
 export const postsApi = defineTransport({

@@ -36,7 +36,7 @@ the first `Z_STREAM_END`). [S]
 
 ## How bun-node works around it
 
-bun-cache decodes a small gzip entry with `Bun.gunzipSync` when its length
+@bunnery/cache decodes a small gzip entry with `Bun.gunzipSync` when its length
 proves the output fits the entry limit (the decompression cap). This cache
 writes one member, but an entry planted in the store, or written by another
 program, may hold more. So after a native decode the output's length is held

@@ -1,6 +1,6 @@
 /**
  * The Cloudflare KV driver — a cache in a Workers KV namespace, reached over
- * HTTP through the bun-cache Worker (PR-C10).
+ * HTTP through the @bunnery/cache Worker (PR-C10).
  *
  * ```bash
  * bun 04-drivers/cloudflare-kv.ts

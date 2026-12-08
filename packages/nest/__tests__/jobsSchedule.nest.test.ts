@@ -1,6 +1,6 @@
 /**
  * `@Cron`, `@Every`, `pruneSchedules` and `registerRunner` (nest-jobs-decorators
- * PR-n5), under real Nest applications on a real bun-jobs driver. The two-instance
+ * PR-n5), under real Nest applications on a real @bunnery/jobs driver. The two-instance
  * tests are the point: a series runs once per occurrence, however many replicas
  * declare it.
  *

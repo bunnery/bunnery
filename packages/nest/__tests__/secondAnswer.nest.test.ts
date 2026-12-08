@@ -2,7 +2,7 @@
  * A second answer on Nest: a passthrough handler that sends and then returns
  * a value has Nest `reply()` a second time. The first answer stands, nothing
  * throws, and the adapter's router warns once through its `logger` with the
- * method and path, as bun-common's `BunResponse` does under any router.
+ * method and path, as @bunnery/common's `BunResponse` does under any router.
  *
  * Nest replying `undefined` to a response already sent is not a second
  * answer: an interceptor that answered itself (`BunCacheInterceptor`'s hit)

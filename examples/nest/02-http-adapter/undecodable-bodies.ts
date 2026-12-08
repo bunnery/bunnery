@@ -16,13 +16,13 @@
  *   every controller in. The request is routed with `req.body` unset and the
  *   refusal on `req.bodyDecodingError`, which a controller reads through
  *   `@Req()`; guards run first, so a caller they refuse gets `403`.
- * - A bun-common `BunRouter` built with `acceptUndecodableBody: true` and
+ * - A @bunnery/common `BunRouter` built with `acceptUndecodableBody: true` and
  *   mounted with `adapter.use()` opts in only its own routes: a controller
  *   beside it keeps the early refusal.
  * - A body over its cap is still a `413` before any guard, whatever the
  *   setting.
  * - Which route decides when several could, and the per-route
- *   `acceptUndecodableBody()` marker for a bun-common route:
+ *   `acceptUndecodableBody()` marker for a @bunnery/common route:
  *   `examples/common/04-request/undecodable-bodies.ts`.
  */
 import type { BunRequest } from "@bunnery/nest";

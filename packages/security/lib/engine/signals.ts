@@ -17,7 +17,7 @@ import type { CompiledPolicy } from "../policy/compile";
 import { compileGlob, globRefusal } from "../rules/glob";
 import type { GlobMatcher } from "../rules/glob";
 
-/** The signals bun-security reads. */
+/** The signals @bunnery/security reads. */
 export type BotSignalName =
   | "noUserAgent"
   | "libraryUserAgent"

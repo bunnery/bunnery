@@ -246,7 +246,7 @@ function shownDetail(
 /**
  * The queues a summon status's last outcome registered no worker on: a
  * shared unit's partial attempt (`last.missing`), each made safe as text.
- * Empty for any other outcome, and for one an older bun-jobs wrote, whose
+ * Empty for any other outcome, and for one an older @bunnery/jobs wrote, whose
  * `partial:<queues>` detail is then shown as it is.
  */
 export function summonLastMissing(

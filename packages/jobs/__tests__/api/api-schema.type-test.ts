@@ -9,7 +9,7 @@ import type {
  * Compile-time assertions for the API schema builder.
  *
  * The builder's promise is that one definition is both the validator and the
- * type. These assertions hold that promise against the real bun-jobs types —
+ * type. These assertions hold that promise against the real @bunnery/jobs types —
  * a schema that drifts from `JobState`, `TriggerOutcome` or `RunnerStats`
  * fails to compile here. Checked by `bun check` (the package `tsconfig.json`
  * includes `__tests__/**`), not by `bun test`.
@@ -36,7 +36,7 @@ type Equal<X, Y> =
     : false;
 type Expect<T extends true> = T;
 
-/* --- real bun-jobs types ------------------------------------------- */
+/* --- real @bunnery/jobs types ------------------------------------------- */
 
 type JobStateEqual = Equal<Infer<typeof JobStateSchema>, JobState>;
 export type JobStateMatches = Expect<JobStateEqual>;
@@ -231,7 +231,7 @@ type M11InRequiresDefaulted = Equal<M11In["d"], number>;
 // @ts-expect-error — `d` has a default, so the input may leave it out.
 export type M11DefaultedRequiredOnInput = Expect<M11InRequiresDefaulted>;
 
-// The converter is declared, so bun-common's readers see it in the type.
+// The converter is declared, so @bunnery/common's readers see it in the type.
 type Converter = (typeof _M11)["~standard"]["jsonSchema"];
 type ConverterReturns = Equal<
   ReturnType<Converter["input"] | Converter["output"]>,
@@ -239,7 +239,7 @@ type ConverterReturns = Equal<
 >;
 export type ConverterTyped = Expect<ConverterReturns>;
 
-/* --- s through bun-common's res.variant(): literal fields fillable --- */
+/* --- s through @bunnery/common's res.variant(): literal fields fillable --- */
 
 const _Kinded = s.object({ kind: s.literal("a"), n: s.integer() });
 const variantRouter = new BunRouter();
@@ -264,7 +264,7 @@ variantRouter.get(
   },
 );
 
-/* --- through bun-common's typed routes ------------------------------- */
+/* --- through @bunnery/common's typed routes ------------------------------- */
 
 const PageQuery = s.query(
   s.object({ limit: s.optional(s.integer({ default: 20 })) }),

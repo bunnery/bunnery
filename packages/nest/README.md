@@ -50,7 +50,7 @@ Underneath, routing is
   - [Adapter options](#adapter-options)
   - [Adapter methods and properties](#adapter-methods-and-properties)
   - [Routing and typed routes](#routing-and-typed-routes)
-    - [Mounting a bun-common router](#mounting-a-bun-common-router)
+    - [Mounting a @bunnery/common router](#mounting-a-bunnerycommon-router)
   - [Nest middleware](#nest-middleware)
   - [Responses: `@Redirect`, `StreamableFile`, `@Render`](#responses-redirect-streamablefile-render)
     - [Views: `@Render()` and `res.render()`](#views-render-and-resrender)
@@ -138,12 +138,12 @@ Underneath, routing is
   - [The jobs UI, with no module](#the-jobs-ui-with-no-module)
   - [Mounting, injection and shutdown](#mounting-injection-and-shutdown)
   - [Sharing the server with gateways](#sharing-the-server-with-gateways)
-  - [Installing bun-jobs is what makes the subpath compile](#installing-bun-jobs-is-what-makes-the-subpath-compile)
+  - [Installing @bunnery/jobs is what makes the subpath compile](#installing-bunneryjobs-is-what-makes-the-subpath-compile)
 - [The cache module](#the-cache-module)
   - [Modules, names and shutdown](#modules-names-and-shutdown)
   - [`@Cacheable`, `@CachePut`, `@CacheEvict`](#cacheable-cacheput-cacheevict)
   - [The cache interceptor](#the-cache-interceptor)
-  - [Installing bun-cache is what makes the subpath compile](#installing-bun-cache-is-what-makes-the-subpath-compile)
+  - [Installing @bunnery/cache is what makes the subpath compile](#installing-bunnerycache-is-what-makes-the-subpath-compile)
 - [Throttling](#throttling)
 - [Request defence: `SecurityModule`](#request-defence-securitymodule)
 - [Authentication: `AuthModule`](#authentication-authmodule)
@@ -154,7 +154,7 @@ Underneath, routing is
   - [Migrating from `@nestjs/throttler`](#migrating-from-nestjsthrottler)
 - [Exported API](#exported-api)
 - [Examples](#examples)
-  - [bun-nest examples](#bun-nest-examples)
+  - [@bunnery/nest examples](#bunnerynest-examples)
 - [Related packages](#related-packages)
 - [License](#license)
 
@@ -173,13 +173,13 @@ bun add -d @types/bun           # optional peer, >= 1.4.2
 `@nestjs/platform-express` is not needed.
 
 The types a controller, an interceptor's options or a middleware names come
-from bun-nest's root, re-exported from bun-common: `BunRequest`,
+from @bunnery/nest's root, re-exported from @bunnery/common: `BunRequest`,
 `BunResponse`, `StorageFile`, `DiskStorageFile`, `MemoryStorageFile`,
 `UploadFilterHandler` and `UploadOptions` (`import type { BunRequest } from
 "@bunnery/nest"`). They are types only. To import one of
-bun-common's values, such as `validate`, `DiskStorage` or `compression`, or
+@bunnery/common's values, such as `validate`, `DiskStorage` or `compression`, or
 a type not in that list, add `@bunnery/common` yourself, at the
-version bun-nest depends on: under `bun install --linker isolated` (or
+version @bunnery/nest depends on: under `bun install --linker isolated` (or
 pnpm) a package's own dependencies are not importable from your code, and
 two copies at different versions give two `BunRequest`s that do not match.
 
@@ -188,7 +188,7 @@ The other peers are **optional**, each needed only by what uses it:
 | Peer | Needed by |
 |---|---|
 | `@nestjs/websockets` | gateways on [`BunWebSocketAdapter`](#bunwebsocketadapter) |
-| `@bunnery/jobs` | `@bunnery/nest/jobs`, `./jobs/testing` and `./jobs/terminus`: [`BunJobsModule`](#jobs-bunjobsmodule) and [the jobs API module](#the-jobs-api-module). See [the note there](#installing-bun-jobs-is-what-makes-the-subpath-compile) for what `tsc` reports without it |
+| `@bunnery/jobs` | `@bunnery/nest/jobs`, `./jobs/testing` and `./jobs/terminus`: [`BunJobsModule`](#jobs-bunjobsmodule) and [the jobs API module](#the-jobs-api-module). See [the note there](#installing-bunneryjobs-is-what-makes-the-subpath-compile) for what `tsc` reports without it |
 | `@bunnery/cache` | `@bunnery/nest/cache`: [the cache module](#the-cache-module) and `cacheThrottleStore` |
 | `@nestjs/terminus` (`^11.1.1 \|\| ^12.0.0`) | `@bunnery/nest/jobs/terminus`: [the health indicator](#health-jobsterminus) |
 | `@nestjs/microservices` | `ValidationExceptionFilter`'s answer to an rpc call, loaded only there ([`ValidationExceptionFilter`](#validationexceptionfilter)) |
@@ -396,7 +396,7 @@ A dash means the adapter reads nothing: the core calls what it needs
 (`getRouteMatchingOptions()` for `exclude()`), and an older core never calls
 it. "Nest's" exclusion matching is the core's own (path-to-regexp's
 defaults: case-insensitive, an optional trailing slash), on both adapters
-alike. The last row is bun-common's answer on
+alike. The last row is @bunnery/common's answer on
 every release, which Express matches from 5.3.0 (Nest 12.2.0); the
 difference is listed under
 [known differences](#known-differences-from-nestjsplatform-express), with
@@ -405,7 +405,7 @@ the rows that are known on some releases only.
 ## `BunHttpAdapter`
 
 `BunHttpAdapter` extends NestJS's `AbstractHttpAdapter`. Its `instance` is a
-bun-common `BunRouter`, and `listen()` binds `Bun.serve`. `getInstance()`
+@bunnery/common `BunRouter`, and `listen()` binds `Bun.serve`. `getInstance()`
 returns that router typed as `BunRouter` (NestJS's own signature defaults to
 `any`). The adapter goes to `NestFactory.create()`, and its `webSocketAdapter`
 to `app.useWebSocketAdapter()`, with no cast. `BunNestHttpAdapter` is the same
@@ -420,15 +420,15 @@ class under a second name. Its constructor is
 | `request` | `Partial<BunRequestOptions>` | `{ parseBody: true, parseCookies: true }` | Request parsing forwarded to every `BunRequest`: body, cookie and query parsing, size caps (`parseBody.maxContentLength`, `parseBody.contentTypes`, …) and the cookie secret (`parseCookies: { secret }`). Merged over the default object (`mergeBunRequestOptions`, nested `parseBody`, `parseQuery` and `parseCookies` objects included), so `{ parseCookies: { secret } }` alone keeps body parsing on; set a default explicitly to turn it off (`{ parseBody: false }`). |
 | `router` | `BunRouterOptions` | `{ caseSensitive: false, debug: false }` | Options for the `BunRouter`, merged over the default. Paths match case-insensitively, as on `@nestjs/platform-express`; `{ caseSensitive: true }` opts in to exact case. |
 | `routeCacheMax` | `number` | `50_000` (`DEFAULT_ROUTE_CACHE_MAX`) | Upper bound on the router's matched-pipeline cache before FIFO eviction. `0` disables it. The cache is keyed by resolved path, so size it above the number of distinct paths in flight, or use `0`. |
-| `etag` | `boolean \| "weak" \| "strong" \| (body) => string \| undefined` | `false` | How every response is tagged with an `ETag`, so a matching `If-None-Match` is answered `304`: `true`/`"strong"`, `"weak"`, or a function returning the tag. A controller overrules it for its own response with `@Res({ passthrough: true }) res` and `res.setEtag(false)` (or `res.etag = "weak"`); see bun-common's `setEtag`. |
+| `etag` | `boolean \| "weak" \| "strong" \| (body) => string \| undefined` | `false` | How every response is tagged with an `ETag`, so a matching `If-None-Match` is answered `304`: `true`/`"strong"`, `"weak"`, or a function returning the tag. A controller overrules it for its own response with `@Res({ passthrough: true }) res` and `res.setEtag(false)` (or `res.etag = "weak"`); see @bunnery/common's `setEtag`. |
 | `logger` | NestJS `Logger` | `new Logger()` | Logger for adapter diagnostics: bind failures and unhandled errors. |
 | `closeDrainTimeout` | `number` (ms) | `10_000` | The longest `close()` (and `app.close()`) waits for in-flight requests before cutting them. `0` waits for nothing; `forceCloseConnections: true` skips the wait whatever it says. A negative or non-finite value throws a `RangeError` at construction. See [`listen()` and `close()`](#listen-and-close). |
-| `server` | `BunServeNormalOptions` | `{}` | Base `Bun.serve` options (TLS, `idleTimeout`, `maxRequestBodySize`, …). `port`, `hostname`, `fetch`, `websocket`, `error` and `development` are set by the adapter and override these. `routes` serves constants (a health check, `robots.txt`) natively, ahead of Nest: every method, no middleware, guards or interceptors; see bun-common's [Native static routes](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md#native-static-routes-serverroutes). |
+| `server` | `BunServeNormalOptions` | `{}` | Base `Bun.serve` options (TLS, `idleTimeout`, `maxRequestBodySize`, …). `port`, `hostname`, `fetch`, `websocket`, `error` and `development` are set by the adapter and override these. `routes` serves constants (a health check, `robots.txt`) natively, ahead of Nest: every method, no middleware, guards or interceptors; see @bunnery/common's [Native static routes](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md#native-static-routes-serverroutes). |
 | `websocket` | `Partial<WebsocketOptions>` | bound to this adapter | Overrides for the built-in WebSocket adapter. See [the `websocket` option](#the-websocket-option). |
 | `trustProxy` | `boolean \| number \| string \| string[] \| (addr, i) => boolean` | `false` | Which proxies to believe about the client, as Express's `trust proxy`; `app.set("trust proxy", value)` sets it too. See [Client IP behind proxies](#client-ip-behind-proxies-trust-proxy). |
-| `clientIpHeader` | `string` | none | A header carrying the client address as one value (`"cf-connecting-ip"`), believed only when `trustProxy` trusts the whole chain. bun-common's `behindCloudflare()` sets both. |
-| `maxForwardedHops` | `number` | none (read every entry) | The most `X-Forwarded-For` entries a request reads, closest first; `adapter.maxForwardedHops` reads it. Wins over `router.maxForwardedHops` and `request.maxForwardedHops`. `@Ip()` stays Express's `req.ip`; `@Req() request: BunRequest` gives `request.clientAddress`, the normalised client a rate limit or ban should key on. See bun-common's [security view](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md#the-security-view-reqclientaddress). |
-| `throttle` | `ThrottleOptions \| ThrottleHandler` | none | bun-common's `throttle()`, run first: ahead of every route, Nest middleware, guard and the not-found handler, so 404s count. Refused with bun-common's `429` before Nest sees the request; `@Throttle()`/`@SkipThrottle()` do not affect it. See [Throttling](#throttling). |
+| `clientIpHeader` | `string` | none | A header carrying the client address as one value (`"cf-connecting-ip"`), believed only when `trustProxy` trusts the whole chain. @bunnery/common's `behindCloudflare()` sets both. |
+| `maxForwardedHops` | `number` | none (read every entry) | The most `X-Forwarded-For` entries a request reads, closest first; `adapter.maxForwardedHops` reads it. Wins over `router.maxForwardedHops` and `request.maxForwardedHops`. `@Ip()` stays Express's `req.ip`; `@Req() request: BunRequest` gives `request.clientAddress`, the normalised client a rate limit or ban should key on. See @bunnery/common's [security view](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md#the-security-view-reqclientaddress). |
+| `throttle` | `ThrottleOptions \| ThrottleHandler` | none | @bunnery/common's `throttle()`, run first: ahead of every route, Nest middleware, guard and the not-found handler, so 404s count. Refused with @bunnery/common's `429` before Nest sees the request; `@Throttle()`/`@SkipThrottle()` do not affect it. See [Throttling](#throttling). |
 
 ```ts
 import { BunHttpAdapter } from "@bunnery/nest";
@@ -458,7 +458,7 @@ NestJS calls most of these for you. The ones you are likely to call directly:
 | `listen(port, hostname?, callback?)` | Binds `Bun.serve`. See [`listen()` and `close()`](#listen-and-close). |
 | `close()` | Drains in-flight requests (at most `closeDrainTimeout`, 10 s; none with `forceCloseConnections`), stops the server and emits `close`. Routes and handlers stay registered. See [`listen()` and `close()`](#listen-and-close). |
 | `fetch(input, init?)` | Runs a request through the adapter without a socket. See [Testing with `fetch()`](#testing-with-fetch). |
-| `use`, `get`, `post`, `put`, `patch`, `delete`, `head`, `options`, `all`, `search`, `query`, `propfind`, `proppatch`, `mkcol`, `copy`, `move`, `lock`, `unlock` | Register raw router middleware and routes beside Nest's controllers. `use` also mounts a `BunRouter`: see [Mounting a bun-common router](#mounting-a-bun-common-router). |
+| `use`, `get`, `post`, `put`, `patch`, `delete`, `head`, `options`, `all`, `search`, `query`, `propfind`, `proppatch`, `mkcol`, `copy`, `move`, `lock`, `unlock` | Register raw router middleware and routes beside Nest's controllers. `use` also mounts a `BunRouter`: see [Mounting a @bunnery/common router](#mounting-a-bunnerycommon-router). |
 | `enableCors(options, prefix?)` | See [CORS](#cors). |
 | `useStaticAssets(path, options)` | See [Static assets](#static-assets). |
 | `useBodyParser(type, rawBody, options)`, `registerParserMiddleware(prefix?, rawBody?)` | See [Body parsing and raw bodies](#body-parsing-and-raw-bodies). |
@@ -518,13 +518,13 @@ which converts a legacy path with Nest's `LegacyRouteConverter` (`users/*`
 becomes `users/{*path}`, with Nest's warning) and throws a `PathSyntaxError`
 (a `TypeError` carrying path-to-regexp's message, as Express's adapter
 throws) for one it cannot convert. **That makes the adapter stricter than a
-bare bun-common `BunRouter`**, which still accepts routejs-only forms: a
+bare @bunnery/common `BunRouter`**, which still accepts routejs-only forms: a
 route such as `archive/:year(\d{4})/:month?` fails `app.init()` here. Write
 it `archive/:year{/:month}` and validate the year with a pipe.
 `getRequestHostname` (what `@Controller({ host })` matches) is the `Host`
 header as sent, without its port.
 
-Matching and validation otherwise behave exactly as in bun-common. See its
+Matching and validation otherwise behave exactly as in @bunnery/common. See its
 [README](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md)
 for route patterns, `routeSpecificity`, sub-routers and validators.
 Demonstrated in
@@ -532,9 +532,9 @@ Demonstrated in
 and
 [`adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/adapter-options.ts).
 
-#### Mounting a bun-common router
+#### Mounting a @bunnery/common router
 
-`use()` mounts a bun-common `BunRouter` (or any `@routejs/router` `Router`) as
+`use()` mounts a @bunnery/common `BunRouter` (or any `@routejs/router` `Router`) as
 it takes middleware, with or without a path prefix, and with no cast. That is
 how `BunJobsApiModule` mounts the jobs API, and how the
 [jobs UI](https://github.com/kingsloob1/bun-node/blob/develop/packages/ui/guides/jobs.md)
@@ -556,7 +556,7 @@ orgs.get("/members", (req, res) => res.json({ org: req.params.org, page: req.que
 adapter.use("/orgs/:org", validate({ query: PageQuery }), orgs);
 ```
 
-The mounting rules are bun-common's; see its
+The mounting rules are @bunnery/common's; see its
 [typed routes](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md#typed-routes).
 Like other raw routes, a mounted router runs below Nest's pipeline: guards,
 interceptors and `setGlobalPrefix` do not apply to it. Mount before
@@ -699,7 +699,7 @@ See
 NestJS's own `@Sse()` is the API: return an `Observable<MessageEvent>` and
 it streams, served and through [`adapter.fetch()`](#testing-with-fetch),
 with Nest's headers (`text/event-stream`, `no-cache, no-store, …,
-no-transform`, `X-Accel-Buffering: no`). bun-nest adds no decorator.
+no-transform`, `X-Accel-Buffering: no`). @bunnery/nest adds no decorator.
 
 ```ts
 import { Controller, Headers, MessageEvent, Sse } from "@nestjs/common";
@@ -757,11 +757,11 @@ What holds on `BunHttpAdapter`, and where it differs by Nest release:
 - **Compression.** Nest's `no-transform` makes
   [`compression()`](#response-compression) leave `@Sse()` streams alone.
 - **Cost.** Nest formats each event once per subscriber. For one event sent
-  to many clients, encode it once with bun-common's `encodeSseEvent` and
+  to many clients, encode it once with @bunnery/common's `encodeSseEvent` and
   send the bytes through `res.sse()` writers.
 
 **Imperative streams: `@Res() res.sse()`.** `@Res()` is a `BunResponse`, so
-bun-common's [`res.sse()`](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md#server-sent-events-ressse)
+@bunnery/common's [`res.sse()`](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md#server-sent-events-ressse)
 works in a Nest handler. Its writer sets the headers (`no-cache,
 no-transform`), opens with a `: ok` comment, exempts the request from the
 idle timeout, sends a heartbeat, takes an `sse({ … })` contract, and has an
@@ -792,7 +792,7 @@ export class FeedController {
 As with any `@Res()` handler, Nest's interceptors do not see the response,
 and once the stream is open an exception filter can no longer answer.
 
-**One event to many clients: `channelObservable()`.** bun-common's
+**One event to many clients: `channelObservable()`.** @bunnery/common's
 [broadcast channel](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md#broadcast-channels-createssechannel)
 (`createSseChannel()`: an initial state per client, `Last-Event-ID` replay,
 topics, a bus between processes) serves `@Sse()` through
@@ -891,7 +891,7 @@ See
 ### CORS
 
 `app.enableCors(options)` (or `adapter.enableCors(options, prefix?)`) uses
-bun-common's native `cors`, which takes the same options as the `cors`
+@bunnery/common's native `cors`, which takes the same options as the `cors`
 package: `origin` (a string, a `RegExp`, an array of either, or a function),
 `methods`, `allowedHeaders`, `exposedHeaders`, `credentials`, `maxAge`,
 `preflightContinue`, `optionsSuccessStatus`.
@@ -938,7 +938,7 @@ parsers, guards and routes, for every request, matched or not.
 `adapter.useStaticAssets(directory, options)` serves a directory under
 `options.prefix`. It registers `GET <prefix>/*`, and `GET <prefix>`, which
 answers `301` to `<prefix>/` as Express's `serve-static` does. It shares
-bun-common's static file implementation. That implementation provides directory indexes, extension
+@bunnery/common's static file implementation. That implementation provides directory indexes, extension
 fallbacks, dotfile policy, `ETag` / `Last-Modified` validators (conditional
 requests answer `304`), `Cache-Control`, byte ranges (`206`) and a `404` for a
 path that resolves to nothing.
@@ -1023,7 +1023,7 @@ On top of that, NestJS's body-parser hooks map to two adapter methods:
 - **The adapter's `parseBody: false` wins.** With it, these parsers parse
   nothing, whatever Nest's `bodyParser` option says; `requestParsing({
   parseBody })` turns parsing on for the routes it is applied to (see
-  bun-common's README).
+  @bunnery/common's README).
 - **Each kind is registered once.** A second `useBodyParser` call for the same
   kind (and prefix) does nothing; different kinds stack, each with its own
   options.
@@ -1062,10 +1062,10 @@ and
 
 ### Per-route parsing with `requestParsing()`
 
-bun-common's `requestParsing()` (re-exported here) is functional middleware,
+@bunnery/common's `requestParsing()` (re-exported here) is functional middleware,
 so `consumer.apply()` takes it. It sets how a route's requests are parsed
 (query, cookies, body) for those requests only, and parses them that way
-before calling `next()`. The options and their semantics are bun-common's;
+before calling `next()`. The options and their semantics are @bunnery/common's;
 see its
 [Per-route parsing](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md#per-route-parsing-requestparsing).
 
@@ -1110,7 +1110,7 @@ A body over a route's cap reaches Nest's exception layer as a `413`
 
 ### Response compression
 
-bun-common's `compression()` is ordinary router middleware, so `app.use`
+@bunnery/common's `compression()` is ordinary router middleware, so `app.use`
 accepts it. It compresses Nest controllers' responses with gzip, deflate, br
 or zstd, and appends `Accept-Encoding` to `Vary` (after `Origin` when CORS set
 one).
@@ -1123,7 +1123,7 @@ app.use(compression({ threshold: 0 }));
 
 Its options (`threshold`, `filter`, `encodings`, dictionaries, …) are
 documented in the
-[bun-common README](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md).
+[@bunnery/common README](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md).
 See
 [`http-adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/10-options/http-adapter-options.ts).
 
@@ -1147,13 +1147,13 @@ Errors reach one of three layers, depending on where they are raised.
    parse is refused here too (`400`), unless its route opted in with the
    router option `acceptUndecodableBody`:
    `new BunHttpAdapter(0, { router: { acceptUndecodableBody: true } })` for
-   every controller, or a bun-common router built with it and mounted with
+   every controller, or a @bunnery/common router built with it and mounted with
    `adapter.use()`. Such a request is routed with the refusal on
    `req.bodyDecodingError`, so a guard runs before anything is said about the
-   body. The option is unset by default, which refuses. bun-common's
+   body. The option is unset by default, which refuses. @bunnery/common's
    per-route `acceptUndecodableBody()` marker does not apply to Nest
    controllers, whose handlers Nest registers itself: opt in with the
-   adapter's router option, or through a mounted bun-common router. A body over its cap stays a `413` before routing; bun-common's
+   adapter's router option, or through a mounted @bunnery/common router. A body over its cap stays a `413` before routing; @bunnery/common's
    README says which route decides. Error handlers run as Express error
    middleware: `(err, req, res, next)` in registration order, where
    `next(err)` passes the error to the next handler, `next()` ends error
@@ -1220,7 +1220,7 @@ every response the request ends with, those of the adapter's error handling
 except a page `finalhandler` answers when no Nest error handler is
 registered.
 
-`addBeforeWriteHook` has bun-common's `addBeforeWriteHook` contract: it sees
+`addBeforeWriteHook` has @bunnery/common's `addBeforeWriteHook` contract: it sees
 what an interceptor's `map()` and a response's transforms cannot, such as a
 redirect, a `StreamableFile`, a plain `@Res()` response, a not-found answer,
 the headers the adapter adds, and the answers the error handling writes on a
@@ -1244,7 +1244,7 @@ and headers every answer must carry. The hook gets a context with:
   (`BunBeforeWriteResponseContext | BunBeforeWriteErrorContext`), so a check
   on `phase === "response"` narrows it to the response.
 
-Return nothing to let the response go, with any header changed in place. Any other value that is not a `Response` (or a promise of one) is a refusal with a `TypeError`, as in bun-common.
+Return nothing to let the response go, with any header changed in place. Any other value that is not a `Response` (or a promise of one) is a refusal with a `TypeError`, as in @bunnery/common.
 Return a `Response` to replace it: later hooks see it, and it is written
 instead (the one replaced is not cancelled, so the replacement may reuse its
 body). Throw, or reject, to refuse it: the response is discarded (its body and
@@ -1322,7 +1322,7 @@ ban or an allow list, read `request.clientAddress` through
 malformed entry. `maxForwardedHops` bounds how many `X-Forwarded-For`
 entries are read; unset, every entry is, as on Express.
 
-bun-common's README covers the walk, the client address header, the
+@bunnery/common's README covers the walk, the client address header, the
 Cloudflare and Railway helpers, a worked Cloudflare → Railway example and the
 spoofing traps:
 [Client address behind proxies](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md#client-address-behind-proxies-trustproxy).
@@ -1362,7 +1362,7 @@ await app.close();
 - To test `@Ip()`, `trust proxy` or a throttle keyed by the client address,
   name the socket peer: `adapter.fetch("/who", { headers, remoteAddress:
   "10.0.0.4" })` reports it as a served socket's would, listening or not
-  (bun-common's README, "Testing without a socket").
+  (@bunnery/common's README, "Testing without a socket").
 
 See
 [`middleware-and-versioning.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/middleware-and-versioning.ts)
@@ -1405,7 +1405,7 @@ it.
   failing with `EADDRINUSE`. Bun finds the server by an `id` derived from
   its address. Two adapters on one address in one process share a server
   under `--hot`, port `0` included; give each a `server: { id }` adapter
-  option to keep them apart. The rest is in bun-common's
+  option to keep them apart. The rest is in @bunnery/common's
   [`bun --hot`](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md#bun---hot) section.
 
 `close()` drains, as `@nestjs/platform-express` 12 does: it stops accepting
@@ -1519,11 +1519,11 @@ headers and body from each, on every Nest version
 - Multipart field names are limited on every Nest version
   (`fieldNestingDepth: 32`, `fieldArrayIndexLimit: 1000`, Nest 12.2's
   defaults). platform-express 11 sets none, and multer's are `Infinity`, so
-  on Nest 11 bun-nest refuses a name nested deeper than 32 or indexed past
+  on Nest 11 @bunnery/nest refuses a name nested deeper than 32 or indexed past
   1000 that Express accepts. Pass `Infinity` in `limits` to accept it.
   platform-express 11.1.20 runs multer 2.1.1, which has no field-name
   limits at all, so there Express also accepts what an explicit
-  `fieldNestingDepth` or `fieldArrayIndexLimit` makes bun-nest refuse.
+  `fieldNestingDepth` or `fieldArrayIndexLimit` makes @bunnery/nest refuse.
 - An error-shaped body (`statusCode` 400 or more) returned under a
   `Content-Type` that is not JSON is sent as JSON with Nest's warning, by Nest
   12's rule: a `+json` type counts as JSON. Nest 11 on Express also forces a
@@ -1539,19 +1539,19 @@ headers and body from each, on every Nest version
   rejection before `done()` is `done(error)`, `done` counts once, a response
   hook's error is logged), where platform-express 11 leaves those rejections
   and errors unhandled.
-- bun-common copies **Express 5.3.0**'s `res.redirect` body and
+- @bunnery/common copies **Express 5.3.0**'s `res.redirect` body and
   `Content-Disposition`: an HTML redirect is a small `<!DOCTYPE html>`
   document, and a download's filename is bare when it is a token
   (`filename=report.csv`). On Express 5.2.1, which Nest 11 and Nest 12.0–12.1.3
   install, Express answers `<p>Found. Redirecting to …</p>` and always quotes
-  the filename; Nest 12.2.0's Express 5.3.0 answers as bun-common does.
+  the filename; Nest 12.2.0's Express 5.3.0 answers as @bunnery/common does.
 - On Nest 11 before 11.2.8, and on 12 before 12.1.3, `forRoutes("*")` with a
   global prefix also runs on the bare prefix (`GET /api`), where Express does
   not. Nest marks that route exact (`/api$`), which this adapter honours on
   every version and platform-express only from 11.2.8 and 12.1.3 (nestjs/nest
   #17942). On
   `GET /api/` both run it once, on every version.
-- `router: { routeSpecificity: true }` is bun-common's ranking, not Nest
+- `router: { routeSpecificity: true }` is @bunnery/common's ranking, not Nest
   12's `routeResolutionStrategy: "specificity"`: it also ranks a route's own
   method above `@All()`, and re-ranks the routes by path itself, where
   Nest's sorter ranks path segments only. Under Nest 12, use Nest's option.
@@ -1561,14 +1561,14 @@ headers and body from each, on every Nest version
   12.0.2 and later do.
 - Nest middleware gets no route params: `req.params` is `{}` in a
   `forRoutes("files/*path")` middleware (Express: `{ path: [...] }`), as
-  bun-common binds params only for route handlers.
+  @bunnery/common binds params only for route handlers.
 - Several Nest applications on one adapter: a not-found handler runs only
   once no route matched, so one application's handler never shadows the
   routes of an application initialised after it. On Express it does where it
   covers the path: on Nest 11, where every handler is global, and on Nest 12
   with a parameterised global prefix (`setGlobalPrefix(":tenant")`), which
   covers every first segment.
-- Two Nest 12 behaviours read Nest's own code, in the copy bun-nest resolves:
+- Two Nest 12 behaviours read Nest's own code, in the copy @bunnery/nest resolves:
   the not-found scoping is turned on by `@nestjs/core`'s
   `AbstractHttpAdapter.prototype.mapException`, and WebSocket exceptions keep
   this adapter's packet format through a patch to `@nestjs/websockets`'
@@ -1595,7 +1595,7 @@ which checks four of these against this list.
 
 ## File upload interceptors
 
-The `@nestjs/platform-express` upload API, implemented with bun-common's
+The `@nestjs/platform-express` upload API, implemented with @bunnery/common's
 multipart handling (busboy). Import the interceptors from
 `@bunnery/nest`. `UploadedFile` and `UploadedFiles` are Nest's own
 decorators, re-exported for convenience.
@@ -1660,7 +1660,7 @@ export class AvatarsController {
   are, as on Express. Earlier Nest versions keep them in both cases, as
   platform-express does there.
 
-An uploaded file is a bun-common `StorageFile`:
+An uploaded file is a @bunnery/common `StorageFile`:
 
 | Field | Description |
 |---|---|
@@ -1674,7 +1674,7 @@ An uploaded file is a bun-common `StorageFile`:
 
 ### Upload options and storages
 
-The options are bun-common's `UploadOptions`, a union keyed by `storageType`.
+The options are @bunnery/common's `UploadOptions`, a union keyed by `storageType`.
 `storageType` may be left out, as in multer: `{ dest }` alone is disk storage
 at `dest` (exactly `"disk"`), and anything else (`{ limits }`) is memory. A
 multer storage engine (`storage` without `storageType`) throws a `TypeError`;
@@ -1694,7 +1694,7 @@ Options every storage type accepts:
 | `limits` | busboy's, plus `fieldNestingDepth: 32`, `fieldArrayIndexLimit: 1000` | busboy limits: `fileSize`, `files`, `fields`, `parts`, `fieldNameSize`, `fieldSize` (`headerPairs` is accepted, but busboy 1.x's multipart parser never reads it); and multer 2.4's field-name limits, `fieldNestingDepth` (`a[b][c]` is 2) and `fieldArrayIndexLimit` (the largest `[n]`), defaulting to Nest 12.2's values on every Nest version. Over either is a `400` (`LIMIT_FIELD_NESTING`, `LIMIT_FIELD_ARRAY_INDEX`); `Infinity` turns a check off. |
 | `inflate` | `true` | Replace a field value that parses as JSON (or urlencoded) with the parsed value; `false` keeps raw strings. |
 | `fieldInflator`, `fileInflator` | none | Custom inflation of a field value or a file's bytes. |
-| `detectFileType` | `true` | Sniff each file's bytes for `validatedMimeType`; `false` skips it (`undefined`). The body is parsed while the request is built, so set it in the adapter's `parseBody.contentTypes.multipart.opts` too, or the interceptor parses it again (see bun-common's README). |
+| `detectFileType` | `true` | Sniff each file's bytes for `validatedMimeType`; `false` skips it (`undefined`). The body is parsed while the request is built, so set it in the adapter's `parseBody.contentTypes.multipart.opts` too, or the interceptor parses it again (see @bunnery/common's README). |
 | `isPartAFile` | ignored | Deprecated: busboy 1.x never read it. A part is a file when it has a `filename` or is `application/octet-stream`. |
 | other busboy options | | `preservePath`, `highWaterMark`, `fileHwm`, `defParamCharset`, … |
 
@@ -1772,7 +1772,7 @@ with `request.parseBody.contentTypes.multipart.opts` (none unless you set
 them). An upload interceptor reads that parse. When its own options change it
 (a busboy option such as `limits`, `preservePath`, `defCharset` or
 `defParamCharset`, or `inflate`, `fieldInflator`, `fileInflator` or
-`detectFileType` set to another value), bun-common parses the buffered body
+`detectFileType` set to another value), @bunnery/common parses the buffered body
 again with the interceptor's options merged over the adapter's, `limits` key
 by key. So an
 interceptor's options apply whether the adapter parses multipart or not:
@@ -1829,13 +1829,13 @@ exception filter is needed:
 | `UploadError` `LIMIT_PART_COUNT`, `LIMIT_FILE_COUNT`, `LIMIT_FIELD_KEY`, `LIMIT_FIELD_VALUE`, `LIMIT_FIELD_COUNT`, `LIMIT_FIELD_NESTING`, `LIMIT_FIELD_ARRAY_INDEX`, `INVALID_FIELD_NAME`, `LIMIT_UNEXPECTED_FILE`, `MISSING_FIELD_NAME` | `BadRequestException` | `400` |
 | `UploadError` with a code not listed here | returned unchanged, as platform-express leaves a code it does not list | `500` |
 | `UploadError` `FILTER_REJECTED` (a `filter` returned a string) | `BadRequestException` | `400` |
-| any other error with `statusCode` `413` (bun-common's `PayloadTooLargeError`) | `PayloadTooLargeException` | `413` |
+| any other error with `statusCode` `413` (@bunnery/common's `PayloadTooLargeError`) | `PayloadTooLargeException` | `413` |
 | busboy's `Multipart: Boundary not found` | `BadRequestException`, message as it is | `400` |
 | busboy's `Malformed part header`, `Unexpected end of form`, `Unexpected end of file` | `BadRequestException`, message prefixed `Multipart: ` | `400` |
 | anything else: an error a `filter` or storage throws, a `TypeError` | returned unchanged, so Nest answers it | `500` |
 
 - Inside Nest, only a file over `limits.fileSize` is `413`. Every count limit
-  is `400`. That is platform-express's mapping. bun-common's standalone
+  is `400`. That is platform-express's mapping. @bunnery/common's standalone
   `UploadError.status` uses `413` for every size and count limit.
 - `LIMIT_FIELD_NESTING`, `LIMIT_FIELD_ARRAY_INDEX` and `INVALID_FIELD_NAME`
   are multer 2.4's field-name codes. They are `400` on every Nest version, as
@@ -1941,7 +1941,7 @@ share a dependency. Nest 11.2.10 added a require cycle through
 `@nestjs/websockets/socket-module` and `@nestjs/core`, so an app that
 **statically** imports `@nestjs/microservices` or
 `@nestjs/websockets/socket-module` beside `@nestjs/core` can enter it from
-the wrong end, and Nest then has no WebSocket module. bun-nest cannot see
+the wrong end, and Nest then has no WebSocket module. @bunnery/nest cannot see
 Nest's private `SocketModule`, so it cannot detect this.
 
 The workaround: load those two modules with `import()` after your static
@@ -2081,7 +2081,7 @@ without it on Nest 11.2.8 and later and 12.2 and later, as on platform-ws.
 ### Validated gateways: `@ValidateMessage`, `@Emits`, `TypedSocket`
 
 One declaration gives a gateway checked payloads, checked acks and checked,
-typed emits, on bun-common's contract core:
+typed emits, on @bunnery/common's contract core:
 
 ```ts
 import { Emits, TypedSocket, ValidateMessage, ValidationExceptionFilter } from "@bunnery/nest";
@@ -2110,7 +2110,7 @@ class ChatGateway {
   `@SubscribeMessage` handler. A payload failing `schema` throws a
   `StandardValidationException` (400, value-free issues), which
   `ValidationExceptionFilter` emits as an `exception` event `{ status, code:
-  "VALIDATION", issues }` — the same frame shape bun-common's channels answer
+  "VALIDATION", issues }` — the same frame shape @bunnery/common's channels answer
   with. The parsed value is written back, so `@MessageBody()` sees the
   schema's output. With `ack` declared, each non-nullish value the handler
   returns (a Promise's or Observable's included) is checked against it — a
@@ -2137,13 +2137,13 @@ class ChatGateway {
   payload at compile time. (Deriving the map from the class —
   `TypedSocket<typeof ChatGateway>` — is not expressible in TypeScript: a
   class decorator's argument is invisible to the type system.)
-- **A typed browser client**: bun-client's `channel()` with `codec:
+- **A typed browser client**: @bunnery/client's `channel()` with `codec:
   "bun-nest"` speaks the adapter's packets, and its `request()` resolves with
   the handler's ack, typed by the `ack` schema. Its types come from the
   `gatewayAsyncApi(app)` document (`bun-client generate`), or, in a
   monorepo, from the same maps: put `Say`, `SayAck` and `chatEmits` in a
   shared, browser-safe module that both the gateway and a `channelContract()`
-  for the client import (bun-client's README, "bun-nest gateways").
+  for the client import (@bunnery/client's README, "@bunnery/nest gateways").
 
 Example:
 [`validated-gateway.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/04-websockets/validated-gateway.ts).
@@ -2253,7 +2253,7 @@ passed outright — `res.upgradeToWebsocket(data)` or `onUpgrade`'s `data` — i
 used as is, with no router or response data merged in; headers are inherited
 all the same, and an explicit header wins per name (`inherit: false` sends only
 the call's own). With nothing set, the `101` is exactly Bun's default. The full
-rules are in bun-common's
+rules are in @bunnery/common's
 [Headers on the 101](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md#headers-on-the-101).
 
 ### Authentication on upgrade
@@ -2369,11 +2369,11 @@ and
 ## Validation
 
 BunValidate's Nest pipes and filter: any [Standard Schema](https://standardschema.dev)
-(zod, valibot, arktype, yup, or a function wrapped with bun-common's
-`toStandardSchema`), the same runner and issue shape as bun-common's
+(zod, valibot, arktype, yup, or a function wrapped with @bunnery/common's
+`toStandardSchema`), the same runner and issue shape as @bunnery/common's
 `validate()`, on Nest 11 and 12 alike. They are platform-neutral: the filter
 answers through the application's adapter, and the same app answers the same
-on bun-nest and `@nestjs/platform-express`.
+on @bunnery/nest and `@nestjs/platform-express`.
 
 | You want | Use | Works on |
 |---|---|---|
@@ -2467,12 +2467,12 @@ create() {
 }
 ```
 
-`responses` is the same `ResponseSchemas` table as bun-common's `validate()`
+`responses` is the same `ResponseSchemas` table as @bunnery/common's `validate()`
 — per status, `headers`, `cookies` and a `content` map from media type to
 body schema (`null` for no body; `chunks()`, `sse()` and `opaque()` for the
 other body kinds, and `variants()` for several whole responses of one
 status) — and is checked with the same engine (`createResponseChecker` in
-bun-common). `responseValidation` is `"off"` (the default, which only
+@bunnery/common). `responseValidation` is `"off"` (the default, which only
 applies a named variant's adjust), `"warn"` or `"error"`. With
 `responseOutput: "parsed"`, a passing buffered JSON body is sent as
 the schema's **output** (unknown keys the vendor strips, defaults and
@@ -2487,8 +2487,8 @@ before-write hook can only pass or refuse, so it is checked as sent.
   and body are typed from the route's table (the body is the schema's wire
   input), the status and headers are applied, and the body is checked — a
   named variant's literals are filled and its undeclared body fields
-  stripped, as `res.variant()` does on bun-common.
-- What the interceptor cannot see goes through bun-nest's **before-write
+  stripped, as `res.variant()` does on @bunnery/common.
+- What the interceptor cannot see goes through @bunnery/nest's **before-write
   hook**: a plain `@Res()` route, a `StreamableFile`, a redirect (status and
   `location` checked, the generated body exempt). On another platform those
   are checked only as far as the interceptor reaches.
@@ -2647,7 +2647,7 @@ Nest's 400). It answers `{ error, issues }` with the error's status:
 
 Without the filter, the last two are Nest's `500 Internal server error`.
 Built with no adapter (`new ValidationExceptionFilter()`) it writes an
-Express-style response (`status().json()`), which bun-nest's and Express's
+Express-style response (`status().json()`), which @bunnery/nest's and Express's
 are. In a gateway (`@UseFilters`, since Nest applies no global filter there)
 it emits an `exception` event with `{ status, code: "VALIDATION", issues }`
 (`status` the error's, as over HTTP; `code` in place of `error`), exactly as
@@ -2690,7 +2690,7 @@ given them.
 
 ### Issues carry no received value
 
-Every issue comes from bun-common's runner, which never puts what the client
+Every issue comes from @bunnery/common's runner, which never puts what the client
 sent into an issue, an error or a log line: a vendor message that quotes it
 (yup, valibot, zod's unknown keys) is replaced by a generic one. The pipes
 and the module take `validate()`'s two wording options, with the same names
@@ -2788,13 +2788,13 @@ are never touched.
 `@nestjs/swagger` reads **Nest metadata only**:
 
 - A route registered directly on the adapter (`adapter.get("/direct", …)`),
-  a mounted bun-common router and the jobs API module's mounted routes are
+  a mounted @bunnery/common router and the jobs API module's mounted routes are
   all **served but never documented**. The docs routes above are registered
   the same way, so they are not in the document either.
 - The scanner's document is built from controllers only; an app also
   mounting `BunJobsApiModule` and a `@WebSocketGateway` scans exactly the
   same — the container is Nest's own, untouched by the adapter.
-- bun-common's `listRoutes`/`generateOpenApi` look at the other side of the
+- @bunnery/common's `listRoutes`/`generateOpenApi` look at the other side of the
   same wall: the router's whole table, controllers included, but with no DTO
   metadata (each such route warns it has no declared responses). One sharp
   edge: run `generateOpenApi` over a router that also serves
@@ -2831,7 +2831,7 @@ no extension on the view, `@Render("index")` answers Nest's 500
 ### Two bundles, two origins
 
 The UI above is `@nestjs/swagger`'s **own bundled** `swagger-ui-dist` copy,
-served from `node_modules` through `useStaticAssets`. bun-common's
+served from `node_modules` through `useStaticAssets`. @bunnery/common's
 `docsRouter()` is a different thing: it serves its **own pinned** viewer
 assets from a CDN (or, with its `"self-hosted"` viewer, from
 `@bunnery/ui`), for a document `generateOpenApi` built. The two never
@@ -2840,7 +2840,7 @@ document it was given.
 
 ## Typed clients: documents from controllers
 
-bun-common's generators document a Nest app as they document a router app:
+@bunnery/common's generators document a Nest app as they document a router app:
 `generateOpenApi(adapter.instance)` lists every controller route with its
 final path (global prefix included), and a `@Validate` route with its
 schemas — the contract is reflect metadata, which Nest copies onto the
@@ -2850,7 +2850,7 @@ frontend the same client.
 
 ### `@Describe`
 
-The prose a router route gets from `.describe()`: bun-common's `RouteDoc`,
+The prose a router route gets from `.describe()`: @bunnery/common's `RouteDoc`,
 on a controller method or a controller.
 
 ```ts
@@ -2878,7 +2878,7 @@ export class UsersController {
 ```
 
 - **The same document as a router.** A controller's
-  `generateOpenApi(adapter.instance)` document equals a bun-common router
+  `generateOpenApi(adapter.instance)` document equals a @bunnery/common router
   app's with the same routes, `validate()` and `.describe()`.
 - **On a controller**, the doc is merged under each route method the class
   declares: the method's keys win, and `tags` are the controller's followed
@@ -2889,7 +2889,7 @@ export class UsersController {
   `.describe()` calls do.
 - **Documentation only**: it never reaches the handler's types (declare a
   checked response on `@Validate({ responses })`), and nothing checks it at
-  run time. With bun-common's `liveInvalidation()` mounted, a route's
+  run time. With @bunnery/common's `liveInvalidation()` mounted, a route's
   `cache.invalidates` is published on a 2xx, filled from the request's
   params, as on a router.
 - It is stored as reflect metadata under `"bun:describe"`, which
@@ -2935,7 +2935,7 @@ adapter.use("/docs", docsRouter({ asyncapi: () => gatewayAsyncApi(app).document,
   `@ValidateMessage` schema at `data[1]` (`{}` for a handler without one),
   and an ack is an `ACK` packet (`type: 3`). The `CONNECT`, `DISCONNECT` and
   `ERROR` frames and the `exception` event are on every channel.
-- **Options** are bun-common's `generateAsyncApi` options without `servers`
+- **Options** are @bunnery/common's `generateAsyncApi` options without `servers`
   and `filter`; `title` defaults to `"WebSocket gateways"` and `version` to
   `"0.0.0"`. A wildcard gateway route (`/*`) cannot be an AsyncAPI address
   and is a warning; `strict: "strict"` makes every warning a `ConfigError`,
@@ -2948,7 +2948,7 @@ Example:
 
 ### `DevTypesModule`: the dev type sync
 
-bun-common's `devTypes()` (the endpoint `bun-client watch` follows) as a
+@bunnery/common's `devTypes()` (the endpoint `bun-client watch` follows) as a
 Nest module, with the app's own documents:
 
 ```ts
@@ -2975,7 +2975,7 @@ bunx bun-client watch --out src/api.gen.ts   # beside it: regenerates on every c
   `generateOpenApi(adapter.instance)` — every controller route with its
   `@Validate` schemas and `@Describe` prose, and the routes registered on the
   adapter itself; the AsyncAPI document is `gatewayAsyncApi`'s, the app's
-  gateways. For the same routes, the OpenAPI document equals a bun-common
+  gateways. For the same routes, the OpenAPI document equals a @bunnery/common
   router app's `devTypes()`.
 - **Fail closed**, as `devTypes()`: `enabled` must be exactly `true`
   (anything else is an empty module that registers nothing); `forRoot`
@@ -2995,7 +2995,7 @@ bunx bun-client watch --out src/api.gen.ts   # beside it: regenerates on every c
   `documents`, below.
 - **One client per frontend: `documents`.** Named documents beside the
   unnamed one, each filtered from the same app, each at `<path>/<name>` with
-  a hash of its own (bun-common's `devTypes()` `documents`). One watcher keeps
+  a hash of its own (@bunnery/common's `devTypes()` `documents`). One watcher keeps
   a client per frontend live, and editing a controller regenerates only the
   clients whose document it changes. Each document takes `openapi` and
   `asyncapi` like the module (either omitted is the module's); `filter` sees
@@ -3020,7 +3020,7 @@ bunx bun-client watch --out src/api.gen.ts   # beside it: regenerates on every c
 
 When a mutation succeeds, the tags it invalidates are published to the live
 channel, and every client observing a query filed under one of them
-refetches it (bun-client's `live()`). Mount bun-common's
+refetches it (@bunnery/client's `live()`). Mount @bunnery/common's
 `liveInvalidation()` on the adapter first, then mark the routes:
 
 ```ts
@@ -3070,9 +3070,9 @@ export class UsersController {
 - **Across instances**, give `liveInvalidation()` a bus, so an
   `@Invalidates` in one instance reaches the live subscribers of every one:
   `cacheLiveBus(bus)`, re-exported from `@bunnery/nest/cache` (it
-  needs `@bunnery/cache`), turns a bun-cache `redisBus()` or `pgBus()`
+  needs `@bunnery/cache`), turns a @bunnery/cache `redisBus()` or `pgBus()`
   into one. Its `namespace` option (default `DEFAULT_LIVE_NAMESPACE`,
-  `"bun-common/live"`) must be the same in every instance. See bun-cache's
+  `"bun-common/live"`) must be the same in every instance. See @bunnery/cache's
   [live invalidation](https://github.com/kingsloob1/bun-node/blob/develop/packages/cache/README.md#live-invalidation-across-processes).
 
   ```ts
@@ -3085,7 +3085,7 @@ export class UsersController {
 ## Jobs: `BunJobsModule`
 
 [`@bunnery/jobs`](https://github.com/kingsloob1/bun-node/blob/develop/packages/jobs/README.md)
-as a Nest module, on the **`@bunnery/nest/jobs`** entry (bun-jobs is an
+as a Nest module, on the **`@bunnery/nest/jobs`** entry (@bunnery/jobs is an
 optional peer, and the package's root never reaches it). One `BunJobs` context
 for the application, and injectable queues:
 
@@ -3142,7 +3142,7 @@ through untouched, and these of its own:
 | `jobs`     | none    | An existing `BunJobs` to borrow instead of building one (and then no `BunJobs` option beside it). |
 | `name`     | none    | The context's name; see [several contexts](#several-contexts-in-one-application). |
 | `token`    | none    | A named class extending `BunJobs<Jobs>`, provided as well, so a typed registry keeps its checks where it is injected. |
-| `logger`   | `new Logger("BunJobs")` | bun-jobs' `logger`. The default is Nest's, so its records reach `app.useLogger()`; `false` drops them; anything `resolveLogger` accepts takes them instead. |
+| `logger`   | `new Logger("BunJobs")` | @bunnery/jobs' `logger`. The default is Nest's, so its records reach `app.useLogger()`; `false` drops them; anything `resolveLogger` accepts takes them instead. |
 | `autoStart` | `true` | Whether workers start at bootstrap. See [starting and draining](#starting-and-draining). |
 | `shutdown` | `{ timeout: 30_000 }` | `{ timeout?, force? }`, given to each `worker.close()` on `app.close()`. |
 | `registryWorker` | none | What `jobs.start()` is given for `@DefineJob`: the registry worker's options. |
@@ -3244,7 +3244,7 @@ provided under the class `BunJobs`.
 
 Put `@Processor` on a provider, and `@Process` on the methods that handle a job
 name. A method with no parameter decorator is called as `(job, ctx)`, with
-bun-jobs' `Job` and `ProcessorContext`; one with them gets what they say, below. The
+@bunnery/jobs' `Job` and `ProcessorContext`; one with them gets what they say, below. The
 class is an ordinary service: its other methods stay
 ordinary methods, and everything it needs is injected as usual.
 
@@ -3271,7 +3271,7 @@ export class EmailService {
 }
 ```
 
-**One worker per queue, not per method.** A bun-jobs worker claims any job on its
+**One worker per queue, not per method.** A @bunnery/jobs worker claims any job on its
 queue, whatever its name, so a worker per method would claim the other methods'
 jobs and fail them. Classes on one queue (in one context) share one worker, with
 their handlers merged. Two handlers for one name, two catch-alls, or two classes
@@ -3279,10 +3279,10 @@ setting different worker options are a `ConfigError` at boot.
 
 **A job nobody handles goes to `dead` at once**, as `UnrecoverableJobError`,
 because a `@Processor` queue belongs to this service and no retry here would find
-a handler. (`@DefineJob`'s registry keeps bun-jobs' retryable rule, below.)
+a handler. (`@DefineJob`'s registry keeps @bunnery/jobs' retryable rule, below.)
 
 `@Processor(queue, options)` takes a name or a [`@QueueToken`](#typed-queues-queuetoken)
-class, and every option a bun-jobs worker takes, passed through: `concurrency`,
+class, and every option a @bunnery/jobs worker takes, passed through: `concurrency`,
 `lockDuration`, `deadLetterQueue`, `control`, `metrics`, `schema`, `id`, `key`, ….
 One worker serves the queue, so its `schema` covers every name on it. Beside them
 are `scope` (the Nest scope, which needs no `@Injectable()` beside it) and
@@ -3354,7 +3354,7 @@ canActivate(context: ExecutionContext) {
 }
 ```
 
-bun-nest's own global enhancers already do: `BunThrottlerGuard`, `BunCacheInterceptor`,
+@bunnery/nest's own global enhancers already do: `BunThrottlerGuard`, `BunCacheInterceptor`,
 `@Invalidates`, `@Validate`'s interceptors, and `ValidationExceptionFilter`. The module
 names the global guards a job will meet in one `debug` line at bootstrap.
 `enhancers: false`, on the module or a class, turns the whole pipeline off and calls
@@ -3376,7 +3376,7 @@ attempt, under one lock, invisibly to `attemptsMade`, backoff, dead letters and 
 use the job's `attempts`. An `rxjs` `timeout()` abandons the work without aborting it:
 use the job's `timeout`, which aborts `ctx.signal`. `JobLoggingInterceptor` logs one line
 per attempt through the job's logger, with its name, attempt, duration and outcome, and
-passes anything but a job through. Tracing is a job for spans inside bun-jobs, not an
+passes anything but a job through. Tracing is a job for spans inside @bunnery/jobs, not an
 interceptor.
 
 A guard suits what a job claims: a feature flag or a kill switch, or a `data.tenantId`
@@ -3399,7 +3399,7 @@ caller: authorization at enqueue stays the producer's.
 
 **Once one parameter is decorated, every one must be**: Nest fills only decorated
 positions, and the rest would arrive as `null`, so that is a `ConfigError` at boot. A
-progress value written after the attempt was given up is dropped, silently, as bun-jobs
+progress value written after the attempt was given up is dropped, silently, as @bunnery/jobs
 does.
 
 ### Validating job data
@@ -3408,7 +3408,7 @@ Two layers, and which to use:
 
 | Layer | Where | Checks | On failure |
 |---|---|---|---|
-| **bun-jobs' job schemas** | `registerQueue({ options: { schema } })` at enqueue, `@Processor(queue, { schema })` before the handler, `@DefineJob(name, { schema })` | every job on the queue, in every process that adds or runs it, Nest or not | enqueue: `JobDataValidationError`, nothing written. Processing: the attempt fails as `UnrecoverableJobError` |
+| **@bunnery/jobs' job schemas** | `registerQueue({ options: { schema } })` at enqueue, `@Processor(queue, { schema })` before the handler, `@DefineJob(name, { schema })` | every job on the queue, in every process that adds or runs it, Nest or not | enqueue: `JobDataValidationError`, nothing written. Processing: the attempt fails as `UnrecoverableJobError` |
 | **[Validation pipes](#validation)** on a parameter | `@JobData(new StandardSchemaPipe(S))`, `@JobData({ schema: S })`, or a `SchemaDto` type under a global `StandardValidationPipe` | one method's input, after the guards | `StandardValidationException`, and the job ends with no retry |
 
 Use a schema for data that crosses a deployment boundary, since the producer checks it
@@ -3442,7 +3442,7 @@ so applied globally it leaves a job's failure alone.
 | A filter rethrows | fails with what it threw |
 | `UnrecoverableJobError` or `job.fail()` | `dead`, as without Nest |
 
-`JobForbiddenError`'s `name` is `UnrecoverableJobError`'s, which is what bun-jobs keys on. Its
+`JobForbiddenError`'s `name` is `UnrecoverableJobError`'s, which is what @bunnery/jobs keys on. Its
 `code` is `JOB_FORBIDDEN`, so a stored job's `failedReason.code` says it was a denial.
 Nest's own denial is told apart by its message, `"Forbidden resource"`, so a guard's own
 `ForbiddenException` with that same message is treated alike.
@@ -3549,12 +3549,12 @@ export default defineProcessor(async (job, ctx) => {
 });
 ```
 
-- **The bootstrap is paid on every attempt.** bun-jobs starts a fresh thread or process per
+- **The bootstrap is paid on every attempt.** @bunnery/jobs starts a fresh thread or process per
   attempt, so even a small module's bootstrap (on the order of a hundred milliseconds) comes on
-  top of loading bun-jobs there, and a module that opens database connections pays for those
+  top of loading @bunnery/jobs there, and a module that opens database connections pays for those
   too. The cache helps only an `"in-process"` file.
 - **The Nest pipeline does not cross the boundary.** Inside the file, call services directly.
-- **A child sees what bun-jobs passes it.** A `child-process` attempt gets an environment
+- **A child sees what @bunnery/jobs passes it.** A `child-process` attempt gets an environment
   allowlist, so a module reading `process.env.DATABASE_URL` at construction needs `passEnv` to
   name it.
 - **Nothing starts in there.** No worker, series or runner in the module starts, so a module
@@ -3562,7 +3562,7 @@ export default defineProcessor(async (job, ctx) => {
 
 ### Summoned workers: `runSummonedApplication`
 
-The file a platform runs, when bun-jobs summons compute for a queue:
+The file a platform runs, when @bunnery/jobs summons compute for a queue:
 
 ```ts
 // worker.ts
@@ -3634,7 +3634,7 @@ to each handler. The job and context are the executor's own: `@CurrentJob()` giv
 
 ### The registry: `@DefineJob`
 
-bun-jobs' registry gives every job of a name its defaults (attempts, backoff,
+@bunnery/jobs' registry gives every job of a name its defaults (attempts, backoff,
 timeout, per-name concurrency) wherever it is added from. Its Nest form is a method
 decorator on any provider:
 
@@ -3649,7 +3649,7 @@ await jobs.now("send-report", { month: "may" }); // the name checked, the defaul
 ```
 
 At bootstrap the module calls `jobs.define()` for each, and `jobs.start()` once. The
-difference from `@Process` is bun-jobs': a defined job lives on the registry queue
+difference from `@Process` is @bunnery/jobs': a defined job lives on the registry queue
 (`registryQueue`, by default `"jobs"`), and a name nobody defines stays a retryable
 `ConfigError`, for a deployment that does define it. `{ context }` picks a named
 context, and `forRoot({ token: AppJobs })` keeps a typed registry's compile-time
@@ -3657,7 +3657,7 @@ checks where it is injected.
 
 ### Events
 
-bun-jobs has four event sources, and a decorator for each, attached at bootstrap before
+@bunnery/jobs has four event sources, and a decorator for each, attached at bootstrap before
 any worker starts:
 
 | Decorator | Hears | Where it may sit |
@@ -3694,7 +3694,7 @@ export class Audit {
 form exists only for the job events that have one. A method can carry several.
 
 - **An error in a listener is logged, never rethrown**, with the class and method, thrown
-  or rejected, and affects no job. bun-jobs swallows a synchronous throw in silence, and an
+  or rejected, and affects no job. @bunnery/jobs swallows a synchronous throw in silence, and an
   `async` listener's rejection would otherwise be unhandled.
 - **Listeners do not run through the Nest pipeline.** A listener observes, so a guard or a
   pipe has nothing to decide.
@@ -3727,7 +3727,7 @@ export class Maintenance {
 }
 ```
 
-Each is **a bun-jobs repeat series**, added at bootstrap on `scheduleQueue`, or on
+Each is **a @bunnery/jobs repeat series**, added at bootstrap on `scheduleQueue`, or on
 `{ queue }`. A worker there runs each occurrence through the pipeline, so guards,
 parameter decorators and `attempts` all apply. **It runs once per occurrence across every
 replica**, since an occurrence's id comes from the series and its due time.
@@ -3747,7 +3747,7 @@ import, so alias one side.
 - **The series key is `name`, else `<Class>.<method>`**, and it is the job's name too, so a
   restart updates the series rather than adding one. Renaming the class or method leaves
   the old series behind unless `name` is given.
-- **The options** are bun-jobs' `tz`, `limit`, `startAt`, `endAt`, `immediately` and
+- **The options** are @bunnery/jobs' `tz`, `limit`, `startAt`, `endAt`, `immediately` and
   `catchUp`, and the job options `attempts`, `backoff`, `timeout` and `deadLetter`, beside
   `context`, `enhancers`, `onDenied` and `onInvalid`.
 - **`@Every` takes** what `every` reads: milliseconds, a duration (`"1h 30m"`), a cron
@@ -3838,11 +3838,11 @@ your platform's grace period. Nest runs none of this on `SIGTERM` unless the app
 
 The module checks the application before any job can run, in `onModuleInit` for
 registrations and in `onApplicationBootstrap` for processors (the rules are under
-[workers](#workers-processor-and-process)), and fails the boot with one bun-common
+[workers](#workers-processor-and-process)), and fails the boot with one @bunnery/common
 `ConfigError` that lists every problem:
 
 - **Two registrations of one queue with different options**, naming the modules
-  that imported them. A queue's options apply only when it is created, and bun-jobs
+  that imported them. A queue's options apply only when it is created, and @bunnery/jobs
   would warn and ignore the later set; a declarative registration can say so up
   front. Data compares by value and `schema`, `logger`, `dateParser` and
   `publishGate` by identity, so register one schema object rather than two that
@@ -3856,13 +3856,13 @@ registrations and in `onApplicationBootstrap` for processors (the rules are unde
   and with them off it drops parameter decorators without a word, so Nest injects
   `undefined`. The check names the classes that would get it, and the directory:
   run from the application's root, or set both options in that `tsconfig.json`.
-  bun-nest's own classes apply their decorators by call, so they work either way,
+  @bunnery/nest's own classes apply their decorators by call, so they work either way,
   and an application whose classes do have their metadata (built ahead of time,
   say) boots without one.
 
-The two `ConfigError` classes are different ones: these checks throw bun-common's,
-as bun-nest's other modules do, and what bun-jobs throws (a bad `namespace`, a
-closed context) is bun-jobs' own and passes through as it is.
+The two `ConfigError` classes are different ones: these checks throw @bunnery/common's,
+as @bunnery/nest's other modules do, and what @bunnery/jobs throws (a bad `namespace`, a
+closed context) is @bunnery/jobs' own and passes through as it is.
 
 ### Testing jobs: `./jobs/testing`
 
@@ -3993,7 +3993,7 @@ wherever it is. `isHealthy(key, options?)` never rejects: anything that goes wro
   a platform restarting the service for it would undo the decision. There is no option to make it down; alert on
   `parked` in the details if you want to know. A worker never started, with `autoStart: false`, is up too, and a
   paused queue has no demand.
-- **`requireWorkers`** counts a parked worker as alive. Every built-in bun-jobs driver keeps worker records. On
+- **`requireWorkers`** counts a parked worker as alive. Every built-in @bunnery/jobs driver keeps worker records. On
   a third-party driver with none, nobody can tell, so it is not down: `workers` reads `"unknown"`, and it is logged once.
 - **The result's details** are `queues` (per queue, `outstanding` and `workers`), `parked` when a worker here is
   parked, and `queuesNotRead` when `"all"` left queues out.
@@ -4110,7 +4110,7 @@ is a `ConfigError`, since it would allow everyone.
 
 ### The jobs UI, with no module
 
-`jobsUi()` from `@bunnery/ui/jobs` is a bun-common router, so it mounts on the adapter, beside
+`jobsUi()` from `@bunnery/ui/jobs` is a @bunnery/common router, so it mounts on the adapter, beside
 the API. One `guardsAuthorize(...)` value fits the UI's `authorize` as well; a guard reads the UI's
 `{ asset, path }` with `jobsApiContextOf<JobsUiAuthorizeContext>(context)`, since its bundle holds no
 data and is usually left public.
@@ -4176,10 +4176,10 @@ below it, the socket's included, so the two overlap:
 - **Or avoid the overlap entirely** with `websocket: { port }`, which serves
   the socket on a server of its own.
 
-### Installing bun-jobs is what makes the subpath compile
+### Installing @bunnery/jobs is what makes the subpath compile
 
 `@bunnery/jobs` is an *optional* peer, and only the `./jobs` subpath's
-declarations import it. In a project with bun-jobs not installed:
+declarations import it. In a project with @bunnery/jobs not installed:
 
 | Import | `skipLibCheck: false` | `skipLibCheck: true` |
 |---|---|---|
@@ -4194,7 +4194,7 @@ path resolves either way — `@bunnery/nest/jobs` and
 failure is the missing peer, not a bad specifier. The barrel's 0 is the point
 of the split: no entry other than the jobs subpaths (`./jobs`,
 `./jobs/testing`, `./jobs/terminus` and their `./lib/...` spellings) reaches a
-declaration that imports bun-jobs.
+declaration that imports @bunnery/jobs.
 
 ## The cache module
 
@@ -4235,11 +4235,11 @@ export class UsersService {
 }
 ```
 
-**Staying on `@nestjs/cache-manager` for now?** bun-cache's
+**Staying on `@nestjs/cache-manager` for now?** @bunnery/cache's
 `toKeyvStore(cache)` (`@bunnery/cache/keyv`) is a Keyv store, so
-`CacheModule.register({ stores: [toKeyvStore(cache)] })` puts any bun-cache
+`CacheModule.register({ stores: [toKeyvStore(cache)] })` puts any @bunnery/cache
 driver under `CACHE_MANAGER` without this module — with `keyv` pinned to
-5.6.0, and without tags, the stale windows or cross-process locks. See bun-cache's
+5.6.0, and without tags, the stale windows or cross-process locks. See @bunnery/cache's
 [Keyv and `@nestjs/cache-manager`](https://github.com/kingsloob1/bun-node/blob/develop/packages/cache/README.md#keyv-and-nestjscache-manager).
 
 ### Modules, names and shutdown
@@ -4398,7 +4398,7 @@ when the class is made. Three defaults differ from `cacheResponse()`'s:
 
 `ttl` defaults to `"headers-or-cache"`: without `@CacheTTL` (or
 `with({ ttl })`), an answer's own `Cache-Control`/`Expires` lifetime is
-used — `@Header("Cache-Control", "max-age=60")` or bun-common's
+used — `@Header("Cache-Control", "max-age=60")` or @bunnery/common's
 `cacheControl()` — and when it has none, the cache's own TTL
 (`BunCacheModule.forRoot({ ttl })`, `createCache`'s; with none set, no
 expiry), as `@nestjs/cache-manager`'s interceptor falls back to its store's.
@@ -4430,7 +4430,7 @@ The refusals apply either way: `no-store`, `private`, a cookie, `statuses`.
   Written **below** it, `@Validate` runs first: request checks on every
   request, and its response check skips a response already sent (the hit).
   Either way, an answer `@Validate` refuses is a 500 and never stored.
-- **A before-write hook** (bun-nest's `addBeforeWriteHook`, which `@Validate`
+- **A before-write hook** (@bunnery/nest's `addBeforeWriteHook`, which `@Validate`
   uses on `@Res()`, `StreamableFile` and redirect routes) runs after the
   answer is captured; when one refuses it, the interceptor drops the path's
   stored entries, and drops them again once the write in flight lands
@@ -4458,11 +4458,11 @@ metadata this interceptor reads (`cache_module:cache_key`,
 `cache_module:cache_ttl`) when ours are absent, so a controller moving from
 its `CacheInterceptor` keeps them; `@CacheTTL()` is in ms in both.
 
-### Installing bun-cache is what makes the subpath compile
+### Installing @bunnery/cache is what makes the subpath compile
 
 `@bunnery/cache` is an *optional* peer, and only the `./cache`
 subpath's declarations import it. The barrel never reaches it:
-`@bunnery/nest` type-checks and loads in a project without bun-cache
+`@bunnery/nest` type-checks and loads in a project without @bunnery/cache
 installed, and no entry other than `./cache` (and `./lib/cache`) reaches a
 declaration that imports it. At
 runtime the subpath fails with "Cannot find module `@bunnery/cache`",
@@ -4473,20 +4473,20 @@ which import nothing, load without it.
 
 Two layers, which can be used together:
 
-- **The adapter's `throttle` option** is bun-common's `throttle()`
+- **The adapter's `throttle` option** is @bunnery/common's `throttle()`
   middleware, run ahead of everything: every route, Nest middleware, every
   guard and the not-found handler, so a burst of 404s counts too. One budget
-  per client across the application, refused with bun-common's `429`
+  per client across the application, refused with @bunnery/common's `429`
   problem document before Nest sees the request. Nest's decorators do not
-  reach it. See bun-common's
+  reach it. See @bunnery/common's
   [Throttling](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md#throttling).
 - **`BunThrottlerModule` and `BunThrottlerGuard`** are
   [`@nestjs/throttler`](https://github.com/nestjs/throttler) 6's API over
   the same `throttle()`: named throttlers counted **per route per client**,
   `@Throttle()` and `@SkipThrottle()` on controllers and routes, a
   `ThrottlerException` (`429`) through Nest's exception layer, and any
-  bun-common `ThrottleStore` (memory by default, Redis or SQL through
-  bun-cache).
+  @bunnery/common `ThrottleStore` (memory by default, Redis or SQL through
+  @bunnery/cache).
 
 ```ts
 import {
@@ -4546,9 +4546,9 @@ checked at boot: a bad one fails it with a `ConfigError`.
 | `getTracker` | the address | `(req, context) => string`: who a request counts against. Default `req.clientAddress` (the client `req.ip` names, normalised, never a malformed forwarded entry; the same tracker `req.ip` gave before 3.3 wherever that is an address), an IPv6 address reduced to `ipv6SubnetPrefix`, `"unknown"` without one. Per throttler, per module, per `@Throttle()`, or by overriding the guard's `getTracker()`. |
 | `generateKey` | per route, hashed | `(context, tracker, name) => string`: the counter key. Default SHA-256 of controller, handler, throttler and tracker, as `@nestjs/throttler`: one count per route per client, and no address or account in the store's keys. |
 | `ipv6SubnetPrefix` | `56` | The IPv6 prefix the default tracker keeps; `false` keeps the whole address. |
-| `store` | one memory store | Any bun-common `ThrottleStore`. Every guard of the module shares it. `cacheThrottleStore(cache)` from `@bunnery/nest/cache` holds a limit across processes and instances. |
-| `algorithm` | `"sliding-window"` | `"sliding-window"`, `"fixed-window"` or `"gcra"` (bun-common's), per module or per throttler. |
-| `skipSuccessfulRequests`, `skipFailedRequests` | `false` | express-rate-limit's (bun-common's `throttle()` options): once the response is sent, a successful (or a failed) request is given back, so only failures (or only successes) count: `@Throttle({ default: { skipSuccessfulRequests: true } })` on a login route counts failed logins alone. Per module, per throttler and per `@Throttle()`. A refusal is a `429`, so `skipFailedRequests` gives it back too. `@nestjs/throttler` has neither. |
+| `store` | one memory store | Any @bunnery/common `ThrottleStore`. Every guard of the module shares it. `cacheThrottleStore(cache)` from `@bunnery/nest/cache` holds a limit across processes and instances. |
+| `algorithm` | `"sliding-window"` | `"sliding-window"`, `"fixed-window"` or `"gcra"` (@bunnery/common's), per module or per throttler. |
+| `skipSuccessfulRequests`, `skipFailedRequests` | `false` | express-rate-limit's (@bunnery/common's `throttle()` options): once the response is sent, a successful (or a failed) request is given back, so only failures (or only successes) count: `@Throttle({ default: { skipSuccessfulRequests: true } })` on a login route counts failed logins alone. Per module, per throttler and per `@Throttle()`. A refusal is a `429`, so `skipFailedRequests` gives it back too. `@nestjs/throttler` has neither. |
 | `requestWasSuccessful` | `res.statusCode < 400` | `(req, res) => boolean`: what the two options above call success, read once Nest has answered (an exception counts by the status it was answered with). |
 | `headers` | `false` | `"legacy"` sends `@nestjs/throttler`'s `X-RateLimit-Limit`/`-Remaining`/`-Reset` (suffixed `-<name>` for a throttler not named `default`, with `Retry-After-<name>` on a refusal); `"ietf"` or `true` the IETF draft's `RateLimit-Policy`/`RateLimit`; `"both"`. A `429` always carries `Retry-After`: the longest wait among the throttlers that refused. |
 | `failMode` | `"open"` | When the store fails: `"open"` lets requests through (with a warning at most every 10 s), `"closed"` answers `503` (`ServiceUnavailableException`), a `ThrottleStore` counts in that store instead. |
@@ -4578,7 +4578,7 @@ checked at boot: a bad one fails it with a `ConfigError`.
 
 Each throttler not skipped counts the request, in parallel, and a request
 is refused when any of them refuses; a refused request counts against all of
-them (bun-common's count-then-check).
+them (@bunnery/common's count-then-check).
 
 ### The guard
 
@@ -4636,12 +4636,12 @@ BunThrottlerModule.forRoot({ throttlers: [{ limit: 600, ttl: "1m" }], store: cac
 ```
 
 `cacheThrottleStore` is re-exported from the `./cache` subpath, where
-bun-nest's optional dependency on bun-cache starts; `BunThrottlerModule`
-itself is in the package root and never reaches bun-cache.
+@bunnery/nest's optional dependency on @bunnery/cache starts; `BunThrottlerModule`
+itself is in the package root and never reaches @bunnery/cache.
 
 ### Migrating from `@nestjs/throttler`
 
-| `@nestjs/throttler` 6 | bun-nest |
+| `@nestjs/throttler` 6 | @bunnery/nest |
 |---|---|
 | `ThrottlerModule.forRoot({ throttlers })`, `forRootAsync(...)` | `BunThrottlerModule.forRoot(...)`, `forRootAsync(...)`: same shapes (object or array, `useFactory`/`useClass`/`useExisting`) |
 | `ThrottlerGuard` as `APP_GUARD` | `BunThrottlerGuard`, same overridable methods |
@@ -4651,11 +4651,11 @@ itself is in the package root and never reaches bun-cache.
 | `ThrottlerException`, its message and `errorMessage` | the same (`429`, `"ThrottlerException: Too Many Requests"`); `errorMessage`'s detail is `BunThrottlerLimitDetail` |
 | `getTracker`, `generateKey`, `skipIf`, `ignoreUserAgents` | the same, module-wide or per throttler; `getTracker` also per `@Throttle()` |
 | `X-RateLimit-*` headers on by default (`setHeaders`) | **off by default**: `headers: "legacy"` sends the same headers and suffixes; `setHeaders` is refused with that hint |
-| `storage` (a `ThrottlerStorage`) | `store`: a bun-common `ThrottleStore` (`memoryThrottleStore()`, `cacheThrottleStore(cache)` for Redis/SQL); `storage` is refused with that hint |
+| `storage` (a `ThrottlerStorage`) | `store`: a @bunnery/common `ThrottleStore` (`memoryThrottleStore()`, `cacheThrottleStore(cache)` for Redis/SQL); `storage` is refused with that hint |
 | fixed windows | **sliding window** by default (no double burst across a window edge); `algorithm: "fixed-window"` counts as `@nestjs/throttler` does |
 | `blockDuration` | **not supported** yet: a refused client is refused only until its count falls back under the limit; refused at boot |
 | throttlers checked in `ttl` order, stopping at the first that blocks | every throttler counts the request, and a **refused request counts** against all of them |
-| `ipv6SubnetPrefix` default `64` | default `56` (bun-common's, express-rate-limit 8's) |
+| `ipv6SubnetPrefix` default `64` | default `56` (@bunnery/common's, express-rate-limit 8's) |
 | `@Throttle()` with an unknown name: ignored | declares a throttler for those routes (needs `limit` and `ttl`) |
 | a forgotten guard throttles nothing, silently | the boot check logs an error (`guardCheck`) |
 | `InjectThrottlerOptions()`, `InjectThrottlerStorage()` | `@Inject(BUN_THROTTLER_OPTIONS)`, and `BunThrottlerService` (its `store`, `throttlers`, `update()`) |
@@ -4665,7 +4665,7 @@ itself is in the package root and never reaches bun-cache.
 `@bunnery/nest/security` puts
 [`@bunnery/security`](../security/README.md) on a Nest
 application served by `BunHttpAdapter`.
-bun-security is an optional peer: install it to use this subpath.
+@bunnery/security is an optional peer: install it to use this subpath.
 
 ```ts
 import { SecurityModule, SecurityProfile, SkipSecurity, InjectSecurity } from "@bunnery/nest/security";
@@ -4688,7 +4688,7 @@ export class AuthController {
 }
 ```
 
-The engine runs in the same three stages as bun-common's `installSecurity`:
+The engine runs in the same three stages as @bunnery/common's `installSecurity`:
 
 - **The early stage**, on the adapter's `addBeforeReadHook`, before the
   request is read: in-flight limits, client identity, the lists' address
@@ -4747,7 +4747,7 @@ the `APP_GUARD`, say, raises no error of its own). `SecurityGuard` declares its
 dependencies with `@Inject`, so a subclass of it injects on a cold boot
 without emitted metadata. `selfTest: false` turns the self-test off.
 
-The security headers and scrubbing ride on bun-common's response transforms,
+The security headers and scrubbing ride on @bunnery/common's response transforms,
 which predate `addBeforeWriteHook`'s ability to change a response
 (bun-node#801): they reach every
 answer written on the request's response (a route's, Nest's not-found and
@@ -4761,12 +4761,12 @@ parsing, outside Nest's exception zone).
 [better-auth](https://www.better-auth.com) instance on a Nest application
 served by `BunHttpAdapter`, through
 [`@bunnery/auth`](../auth/README.md).
-bun-auth is an optional peer, and better-auth the app's own: install both to
+@bunnery/auth is an optional peer, and better-auth the app's own: install both to
 use this subpath. An app that type-checks its dependencies
 (`skipLibCheck: false`) adds `"DOM"` to its `lib`, because better-auth's
 declarations name `HeadersInit` and `JsonWebKey`
-([bun-auth's README](../auth/README.md) says more); the consumer check
-runs `./auth` that way (`consumerLib` on its entries), and bun-nest's other
+([@bunnery/auth's README](../auth/README.md) says more); the consumer check
+runs `./auth` that way (`consumerLib` on its entries), and @bunnery/nest's other
 entries without it.
 
 ```ts
@@ -4800,10 +4800,10 @@ export class MeController {
 ```
 
 - **`AuthModule.forRoot({ auth, global? })`** mounts better-auth on its base
-  path with bun-auth's `mountAuth`, on the adapter's router while Nest builds
+  path with @bunnery/auth's `mountAuth`, on the adapter's router while Nest builds
   the application. It runs ahead of Nest's body parsers, middleware, guards
   and routes, with the body and the client's address handed over intact.
-  bun-auth's options (`basePath`, `clientIpHeader`, `warn`, `logger`) are
+  @bunnery/auth's options (`basePath`, `clientIpHeader`, `warn`, `logger`) are
   passed on to it. The module provides the instance as `AUTH`
   (`@InjectAuth()`), and is global unless `global: false`. It never changes
   the instance's configuration. An application served by another adapter is
@@ -4811,7 +4811,7 @@ export class MeController {
 - **`AuthModule.forRootAsync({ imports?, inject?, useFactory, global? })`** is
   the same module over an instance built from the application's own providers:
   `useFactory` gets what `inject` names and answers what `forRoot` takes
-  (`{ auth }` and bun-auth's options), or a promise of it. It runs once per
+  (`{ auth }` and @bunnery/auth's options), or a promise of it. It runs once per
   application, while Nest builds it, so better-auth is mounted just as early.
   Each application in a process has its own instance (one per test file, say),
   and the providers behind it, such as a database pool, are closed by Nest's
@@ -4845,7 +4845,7 @@ export class MeController {
   session.
 - **Gateways.** The session of a WebSocket connection is the one its
   handshake carried. It is looked up from the upgrade request as the client
-  connects, once per connection, and bun-common copies its user to the
+  connects, once per connection, and @bunnery/common copies its user to the
   client's `data.user`. `@UseGuards(AuthGuard)` on a gateway refuses its
   messages without a session, or without a required role, with a
   `WsException` carrying `{ status, code, message }` (an `exception` event),
@@ -4869,15 +4869,15 @@ Any `lib/` module is importable by path too (`@bunnery/nest/lib/<module>`).
 
 | Group | Exports |
 |---|---|
-| Cache module (subpath only) | `BunCacheModule`, `InjectCache`, `getCacheToken`, `BUN_CACHE`, `BUN_CACHE_OPTIONS`, `Cacheable`, `CachePut`, `CacheEvict`, `CacheNotReadyError`, `BunCacheInterceptor`, `CacheKey`, `CacheTTL`, `CacheTags`, `NoCache`; types `BunCacheInterceptorOptions`, `BunCacheModuleOptions`, `BunCacheModuleAsyncOptions`, `CacheableOptions`, `CachePutOptions`, `CacheEvictOptions`, and bun-cache's `Cache`, `CreateCacheOptions`, `GetOrSetOptions`, `SetOptions` re-exported; `cacheThrottleStore` (types `CacheThrottleStore`, `CacheThrottleStoreOptions`), bun-cache's throttle store, for [Throttling](#throttling); `cacheLiveBus`, `DEFAULT_LIVE_NAMESPACE` (type `CacheLiveBusOptions`), bun-cache's live bus, for [`@Invalidates`](#invalidates-live-invalidation) across instances |
-| Jobs module (subpath only) | `BunJobsModule`, `InjectQueue`, `InjectBunJobs`, `InjectWorker`, `QueueToken`, `Processor`, `Process`, `DefineJob`, `Cron`, `Every`, `InjectRunner`, `getRunnerToken`, `runSummonedApplication`, `createProcessorContext`, `InjectSummonController`, `getSummonControllerToken`, `RemoteHandler`, `BunRemoteExecutorModule`, `OnWorkerEvent`, `OnQueueEvent`, `OnJobsEvent`, `OnRunnerEvent`, `InjectJobsNotifier`, `getJobsNotifierToken`, `JobsHost`, `WorkerRef`, `BunJobsLifecycle`, `isBunJob`, `BunJobsExecutionContext`, `isBunJobsContext`, `JobData`, `JobId`, `JobName`, `CurrentJob`, `JobContext`, `JobSignal`, `JobProgress`, `JobLogger`, `JobAttempt`, `JobForbiddenError`, `UnrecoverableOn`, `BaseJobExceptionFilter`, `JobLoggingInterceptor`, `getBunJobsToken`, `getQueueToken`, `getWorkerToken`; types `RunSummonedApplicationOptions`, `RemoteHandlerOptions`, `BunRemoteExecutorModuleOptions`, `BunRemoteExecutorModuleAsyncOptions`, `CronOptions`, `EveryOptions`, `ScheduleOptions`, `RegisterRunnerOptions`, `JobsEventKind`, `JobsEventOf`, `OnEventOptions`, `OnJobsEventOptions`, `TypedListenerDecorator`, `BunJobsContextType`, `JobDataOptions`, `JobPipe`, `JobProgressFn`, `OnDenied`, `OnInvalid`, `QueueJobData`, `QueueJobName`, `QueueJobResult`, `TypedProcessDecorator`, `BunJobsModuleOptions`, `BunJobsModuleAsyncOptions`, `BunJobsModuleContextOptions`, `BunJobsContextOptions`, `BunJobsBuildOptions`, `BunJobsBorrowOptions`, `BunJobsRunOptions`, `BunJobsShutdownOptions`, `BunJobsOptionsFactory`, `BunJobsQueueOptions`, `BunJobsWorkerOptions`, `RegisterQueueOptions`, `RegisterQueueAsyncOptions`, `RegisterWorkerOptions`, `ProcessorOptions`, `ProcessOptions`, `DefineJobOptions`, `QueueTokenClass`, and bun-jobs's `BunJobsOptions`, `BunQueueOptions`, `BunQueueWorker`, `Job`, `JobDefinitionOptions`, `NameLimits`, `ProcessorContext`, `BunQueueEvents`, `BunQueueWorkerEvents`, `BunRunnerEvents`, `DriverEvent`, `JobsNotifier`, `JobsNotifierOptions`, `BunRunner`, `BunRunnerOptions`, `RunSummonedOptions`, `SummonController`, `SummonedExit`, `SummonPolicy` |
+| Cache module (subpath only) | `BunCacheModule`, `InjectCache`, `getCacheToken`, `BUN_CACHE`, `BUN_CACHE_OPTIONS`, `Cacheable`, `CachePut`, `CacheEvict`, `CacheNotReadyError`, `BunCacheInterceptor`, `CacheKey`, `CacheTTL`, `CacheTags`, `NoCache`; types `BunCacheInterceptorOptions`, `BunCacheModuleOptions`, `BunCacheModuleAsyncOptions`, `CacheableOptions`, `CachePutOptions`, `CacheEvictOptions`, and @bunnery/cache's `Cache`, `CreateCacheOptions`, `GetOrSetOptions`, `SetOptions` re-exported; `cacheThrottleStore` (types `CacheThrottleStore`, `CacheThrottleStoreOptions`), @bunnery/cache's throttle store, for [Throttling](#throttling); `cacheLiveBus`, `DEFAULT_LIVE_NAMESPACE` (type `CacheLiveBusOptions`), @bunnery/cache's live bus, for [`@Invalidates`](#invalidates-live-invalidation) across instances |
+| Jobs module (subpath only) | `BunJobsModule`, `InjectQueue`, `InjectBunJobs`, `InjectWorker`, `QueueToken`, `Processor`, `Process`, `DefineJob`, `Cron`, `Every`, `InjectRunner`, `getRunnerToken`, `runSummonedApplication`, `createProcessorContext`, `InjectSummonController`, `getSummonControllerToken`, `RemoteHandler`, `BunRemoteExecutorModule`, `OnWorkerEvent`, `OnQueueEvent`, `OnJobsEvent`, `OnRunnerEvent`, `InjectJobsNotifier`, `getJobsNotifierToken`, `JobsHost`, `WorkerRef`, `BunJobsLifecycle`, `isBunJob`, `BunJobsExecutionContext`, `isBunJobsContext`, `JobData`, `JobId`, `JobName`, `CurrentJob`, `JobContext`, `JobSignal`, `JobProgress`, `JobLogger`, `JobAttempt`, `JobForbiddenError`, `UnrecoverableOn`, `BaseJobExceptionFilter`, `JobLoggingInterceptor`, `getBunJobsToken`, `getQueueToken`, `getWorkerToken`; types `RunSummonedApplicationOptions`, `RemoteHandlerOptions`, `BunRemoteExecutorModuleOptions`, `BunRemoteExecutorModuleAsyncOptions`, `CronOptions`, `EveryOptions`, `ScheduleOptions`, `RegisterRunnerOptions`, `JobsEventKind`, `JobsEventOf`, `OnEventOptions`, `OnJobsEventOptions`, `TypedListenerDecorator`, `BunJobsContextType`, `JobDataOptions`, `JobPipe`, `JobProgressFn`, `OnDenied`, `OnInvalid`, `QueueJobData`, `QueueJobName`, `QueueJobResult`, `TypedProcessDecorator`, `BunJobsModuleOptions`, `BunJobsModuleAsyncOptions`, `BunJobsModuleContextOptions`, `BunJobsContextOptions`, `BunJobsBuildOptions`, `BunJobsBorrowOptions`, `BunJobsRunOptions`, `BunJobsShutdownOptions`, `BunJobsOptionsFactory`, `BunJobsQueueOptions`, `BunJobsWorkerOptions`, `RegisterQueueOptions`, `RegisterQueueAsyncOptions`, `RegisterWorkerOptions`, `ProcessorOptions`, `ProcessOptions`, `DefineJobOptions`, `QueueTokenClass`, and @bunnery/jobs's `BunJobsOptions`, `BunQueueOptions`, `BunQueueWorker`, `Job`, `JobDefinitionOptions`, `NameLimits`, `ProcessorContext`, `BunQueueEvents`, `BunQueueWorkerEvents`, `BunRunnerEvents`, `DriverEvent`, `JobsNotifier`, `JobsNotifierOptions`, `BunRunner`, `BunRunnerOptions`, `RunSummonedOptions`, `SummonController`, `SummonedExit`, `SummonPolicy` |
 | Jobs health (`./jobs/terminus` only) | `BunJobsHealthIndicator`, `BunJobsHealthModule`; type `BunJobsHealthOptions` |
 | Jobs testing (`./jobs/testing` only) | `BunJobsTestingModule`, `runJob`, `drainJobs`; types `BunJobsTestingModuleOptions`, `RunJobOptions`, `RunJobOutcome`, `DrainJobsOptions` |
-| Jobs API module (subpath only) | `BunJobsApiModule`, `InjectJobsApi`, `BUN_JOBS_API`, `BUN_JOBS_API_OPTIONS`, `guardsAuthorize`, `jobsApiContextOf`; types `GuardsAuthorize`, `GuardsAuthorizeGuard`, `GuardsAuthorizeOptions`, `GuardsAuthorizePolicy`, `BunJobsApiModuleOptions`, `BunJobsApiModuleAsyncOptions`, and bun-jobs's `JobsApi`, `JobsApiAction`, `JobsApiAuthorize`, `JobsApiConfig` re-exported so they can be named without importing bun-jobs directly |
+| Jobs API module (subpath only) | `BunJobsApiModule`, `InjectJobsApi`, `BUN_JOBS_API`, `BUN_JOBS_API_OPTIONS`, `guardsAuthorize`, `jobsApiContextOf`; types `GuardsAuthorize`, `GuardsAuthorizeGuard`, `GuardsAuthorizeOptions`, `GuardsAuthorizePolicy`, `BunJobsApiModuleOptions`, `BunJobsApiModuleAsyncOptions`, and @bunnery/jobs's `JobsApi`, `JobsApiAction`, `JobsApiAuthorize`, `JobsApiConfig` re-exported so they can be named without importing @bunnery/jobs directly |
 | HTTP adapter | `BunHttpAdapter`, `BunNestHttpAdapter`, `channelObservable` (type `ChannelObservableOptions`, see [Server-sent events](#server-sent-events-sse)); types `ListenCallback`, `MiddlewareFactoryRespType`, `RenderOptions`, `VersionedRoute`, `WebsocketOptions`, `BunRequestHook`, `BunResponseHook`, `BunBeforeWriteHook`, `BunBeforeWriteContext`, `BunBeforeWriteResponseContext`, `BunBeforeWriteErrorContext`, `BunBeforeWriteBody`, `BunBeforeReadHook` |
 | WebSocket adapter | `BunWebSocketAdapter`, `BunNestWebsocketAdapter`, `MessageEventTypes`; types `BunWebSocketAdapterOptions`, `BunWebSocketAdapterOptionsFromHttpAdapter`, `BunWebSocketAdapterNormalOptions`, `BunWebSocketGatewayOptions`, `BunWebsocketHttpAdapter`, `BunNestWebSocketClient`, `WsResponse`, `WsResponseTransform`, `WsAckFunction`, `WsEmitFunction`, `WsEventMap`, `WsEncodedArg`, `WsEncodedArgs` |
 | Packets | types `MessageFormat`, `MessagePacket`, `MessagePacketMap`, `MessageConnectType`, `MessageDisConnectType`, `MessageEventType`, `MessageAckType`, `MessageErrorType`, `MessageBinaryEventType`, `MessageBinaryAckType` |
-| Re-exported from bun-common | `requestParsing` (type `RequestParsingOptions`); types `BunRequest`, `BunResponse`, `StorageFile`, `DiskStorageFile`, `MemoryStorageFile`, `UploadFilterHandler`, `UploadOptions`, `BunWebSocketOptions`, `BunWebSocketServerType`, `BunWebsocketHandlerFor`, `WebSocketClient`, `WebSocketClientData` |
+| Re-exported from @bunnery/common | `requestParsing` (type `RequestParsingOptions`); types `BunRequest`, `BunResponse`, `StorageFile`, `DiskStorageFile`, `MemoryStorageFile`, `UploadFilterHandler`, `UploadOptions`, `BunWebSocketOptions`, `BunWebSocketServerType`, `BunWebsocketHandlerFor`, `WebSocketClient`, `WebSocketClientData` |
 | Uploads | `FileInterceptor`, `FilesInterceptor`, `FileFieldsInterceptor`, `AnyFilesInterceptor`, `NoFilesInterceptor`, `getMultipartRequest`, `transformUploadException`, `mergeUploadOptions`, `MulterModule`, `MULTER_MODULE_OPTIONS`; types `UploadExceptionBody`, `MulterModuleOptions`, `MulterModuleAsyncOptions`, `MulterOptionsFactory` |
 | Decorators | `UploadedFile`, `UploadedFiles` (Nest's own) |
 | [Typed clients](#typed-clients-documents-from-controllers) | `Describe`, `DevTypesModule`, `Invalidates`, `gatewayAsyncApi`; types `DevTypesModuleOptions`, `GatewayAsyncApiOptions` |
@@ -4887,7 +4887,7 @@ Any `lib/` module is importable by path too (`@bunnery/nest/lib/<module>`).
 | [Validation](#validation) | `StandardSchemaPipe`, `SchemaDto`, `StandardValidationPipe`, `ValidationExceptionFilter`, `StandardValidationModule`, `StandardValidationException`, `Validate`, `Validated`, `ValidBody`, `ValidQuery`, `ValidParams`, `ValidHeaders`, `ValidCookies`, `ValidSignedCookies`, `reply`, `ResponseValidationInterceptor`; types `StandardValidationPipeOptions`, `ValidateSchemas` |
 | [Validated gateways](#validated-gateways-validatemessage-emits-typedsocket) | `ValidateMessage`, `Emits`; types `TypedSocket`, `EmitsEventMap`, `EmitsSchemas` |
 
-bun-common's values, such as `DiskStorage`, `MemoryStorage`, `compression`
+@bunnery/common's values, such as `DiskStorage`, `MemoryStorage`, `compression`
 and `validate`, and the rest of the HTTP layer's types are imported from
 `@bunnery/common`, which an app then adds as its own dependency (see
 [Installation](#installation)).
@@ -4902,14 +4902,14 @@ programs that assert what they show. The ones closest to this package:
 | [`examples/nest`](https://github.com/kingsloob1/bun-node/tree/develop/examples/nest) | NestJS on Bun: this package's HTTP adapter, upload interceptors, WebSocket adapter, validation, documents, caching, throttling and jobs, plus option tours |
 | [`examples/common`](https://github.com/kingsloob1/bun-node/tree/develop/examples/common) | The HTTP layer on its own: routing, the adapter, requests and responses, validation, CORS, static files, compression, multipart, WebSockets, logging, utilities, plus option tours |
 | [`examples/jobs`](https://github.com/kingsloob1/bun-node/tree/develop/examples/jobs) | Background work: queues, workers, scheduling, flow control, failures, the runner, every driver, integrations, plus option tours |
-| [`examples/cache`](https://github.com/kingsloob1/bun-node/tree/develop/examples/cache) | bun-cache's caches and drivers |
+| [`examples/cache`](https://github.com/kingsloob1/bun-node/tree/develop/examples/cache) | @bunnery/cache's caches and drivers |
 | [`examples/ui`](https://github.com/kingsloob1/bun-node/tree/develop/examples/ui) | The jobs UI and the docs viewer |
-| [`examples/auth`](https://github.com/kingsloob1/bun-node/tree/develop/examples/auth) | better-auth through bun-auth; its `03-nest` is this package's [`AuthModule`](#authentication-authmodule), `AuthGuard` and decorators on a Nest app |
+| [`examples/auth`](https://github.com/kingsloob1/bun-node/tree/develop/examples/auth) | better-auth through @bunnery/auth; its `03-nest` is this package's [`AuthModule`](#authentication-authmodule), `AuthGuard` and decorators on a Nest app |
 
 [`examples/README.md`](https://github.com/kingsloob1/bun-node/blob/develop/examples/README.md)
 describes the conventions they share.
 
-### bun-nest examples
+### @bunnery/nest examples
 
 | Folder | File | Shows |
 |---|---|---|
@@ -4920,7 +4920,7 @@ describes the conventions they share.
 | `02-http-adapter` | [`adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/adapter-options.ts) | adapter options, `enableCors`, static assets, body parsing and raw bodies, the logger, server introspection, `fetch()`, `close()` |
 | `02-http-adapter` | [`views.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/views.ts) | `@Render()` and `res.render()` with a view engine: `setBaseViewsDir`, `setViewEngine`, `engine(ext, fn)`, `setLocal`, both view lookups, how locals merge, and the errors when a view or engine is missing |
 | `02-http-adapter` | [`express-parity.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/express-parity.ts) | what `@nestjs/platform-express` users rely on: `HEAD` on `@Get()`, late `next()`, the request timeout, redirect bodies, host matching, the static-prefix redirect, `clearCookie`, invalid JSON, and the [known differences](#known-differences-from-nestjsplatform-express) checked as deliberate |
-| `02-http-adapter` | [`undecodable-bodies.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/undecodable-bodies.ts) | a body that does not parse, refused before any guard by default; routed to the controllers with `router: { acceptUndecodableBody: true }` (guard first, `req.bodyDecodingError` through `@Req()`), or to a mounted bun-common router built with it |
+| `02-http-adapter` | [`undecodable-bodies.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/undecodable-bodies.ts) | a body that does not parse, refused before any guard by default; routed to the controllers with `router: { acceptUndecodableBody: true }` (guard first, `req.bodyDecodingError` through `@Req()`), or to a mounted @bunnery/common router built with it |
 | `02-http-adapter` | [`per-route-parsing.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/per-route-parsing.ts) | `requestParsing()` applied per route with `consumer.apply()`, and raising one route's body limit |
 | `02-http-adapter` | [`query-method.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/query-method.ts) | HTTP `QUERY`: `@QueryMethod()` and `RequestMethod.QUERY` from Nest 11.2.0, the adapter's own `query()` on every version |
 | `02-http-adapter` | [`security.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/02-http-adapter/security.ts) | `useSecurityHeaders()` and `enableCsrfProtection()` (Nest 12.1): the `403` and its headers, the body read only once allowed, errors raised outside a route |
@@ -4938,12 +4938,12 @@ describes the conventions they share.
 | `04-websockets` | [`adapter-options.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/04-websockets/adapter-options.ts) | the `websocket` option, auth on upgrade, client data, namespaces, gateway ports, broadcasting, a standalone adapter |
 | `04-websockets` | [`custom-adapter.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/04-websockets/custom-adapter.ts) | subclassing the adapter and wiring it with `app.useWebSocketAdapter` |
 | `05-jobs-api` | [`module.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/05-jobs-api/module.ts) | `BunJobsApiModule.forRoot`, `@InjectJobsApi()`, authorized requests against the mounted API, and what `app.close()` closes |
-| `06-jobs-ui` | [`mount.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/06-jobs-ui/mount.ts) | the bun-jobs management UI, `jobsUi()`, mounted beside `BunJobsApiModule` with `adapter.use()` and served with and without a socket |
+| `06-jobs-ui` | [`mount.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/06-jobs-ui/mount.ts) | the @bunnery/jobs management UI, `jobsUi()`, mounted beside `BunJobsApiModule` with `adapter.use()` and served with and without a socket |
 | `08-openapi` | [`swagger-module.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/08-openapi/swagger-module.ts) | [OpenAPI with `@nestjs/swagger`](#openapi-with-nestjsswagger): `createDocument` + `SwaggerModule.setup` on `BunHttpAdapter`, the JSON document, the UI page and its bundled assets, a mutating route beside the docs |
 | `07-validation` | [`standard-validation.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/07-validation/standard-validation.ts) | [Validation](#validation): `StandardValidationModule` with a `SchemaDto` body, `StandardSchemaPipe` on a query and a param, `ValidationExceptionFilter` over HTTP, WebSocket and a microservice, a gateway's `@UsePipes(...StandardValidationModule.gatewayPipes())` (and the double run a plain `@UsePipes` gives on Nest 12), `stripProtoKeys`, Nest 12's `@Body({ schema })` beside them, `forRoot({ messages })` |
 | `04-websockets` | [`validated-gateway.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/04-websockets/validated-gateway.ts) | [Validated gateways](#validated-gateways-validatemessage-emits-typedsocket): `@ValidateMessage` (payload and ack), `@Emits`, `TypedSocket`, the `VALIDATION` exception frame |
 | `07-validation` | [`validate-decorator.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/07-validation/validate-decorator.ts) | [`@Validate`](#validate): a route's whole request and its responses checked, `@Validated(part)` and its aliases, `reply()` |
-| `09-asyncapi` | [`gateway-docs.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/09-asyncapi/gateway-docs.ts) | [`gatewayAsyncApi`](#gatewayasyncapi-an-asyncapi-document-from-gateways): the gateways' AsyncAPI document, served through bun-common's `docsRouter` |
+| `09-asyncapi` | [`gateway-docs.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/09-asyncapi/gateway-docs.ts) | [`gatewayAsyncApi`](#gatewayasyncapi-an-asyncapi-document-from-gateways): the gateways' AsyncAPI document, served through @bunnery/common's `docsRouter` |
 | `11-cache` | [`module-and-decorators.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/11-cache/module-and-decorators.ts), [`interceptor.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/11-cache/interceptor.ts) | [The cache module](#the-cache-module): `BunCacheModule`, `@InjectCache`, `@Cacheable`/`@CachePut`/`@CacheEvict`, and `BunCacheInterceptor` with `@CacheKey`, `@CacheTTL`, `@CacheTags` and `@NoCache` behind a guard |
 | `12-typed-client` | [`controller-client.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/12-typed-client/controller-client.ts), [`dev-types.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/12-typed-client/dev-types.ts), [`gateway-channel.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/12-typed-client/gateway-channel.ts), [`invalidates.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/12-typed-client/invalidates.ts) | [Typed clients](#typed-clients-documents-from-controllers): a client typed from controllers (`@Describe`), `DevTypesModule`, a gateway's typed channel, `@Invalidates` with `liveInvalidation()` |
 | `15-jobs` | [the folder](https://github.com/kingsloob1/bun-node/tree/develop/examples/nest/15-jobs) | [Jobs](#jobs-bunjobsmodule): producers, consumers, the pipeline around a job (a guard's denial as `JobForbiddenError`), validation, request scope, the registry, events, `@Cron`/`@Every`, runners, summoned and off-thread workers, a remote executor, `./jobs/testing`, the API behind `guardsAuthorize`, and `./jobs/terminus` |
@@ -4962,7 +4962,7 @@ result, so a failed check fails the script:
 | [`13-trust-proxy/client-ip.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/13-trust-proxy/client-ip.ts) | `app.set("trust proxy")`, `@Ip()` and a host-scoped controller behind a trusted proxy, `behindCloudflare()`, a gateway client's `client.data.ip` |
 
 The
-[bun-nest examples README](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/README.md)
+[@bunnery/nest examples README](https://github.com/kingsloob1/bun-node/blob/develop/examples/nest/README.md)
 lists every file and what each one asserts.
 
 ## Related packages

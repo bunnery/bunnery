@@ -5,7 +5,7 @@
 | **Bun** | 1.4.5-canary.1 (`862278db7`), Linux x64 |
 | **Status** | Same root cause as [oven-sh/bun#46187](https://github.com/oven-sh/bun/issues/46187) (`child.stdin`); our case [commented](https://github.com/oven-sh/bun/issues/46187#issuecomment-7500086855) (2026-12-08) |
 | **Reproduction** | [`stdout-pipe-pending-write-unseen.ts`](./stdout-pipe-pending-write-unseen.ts) (exits 1 while present) |
-| **Worked around in** | bun-client's `bun-client` bin (`lib/codegen/cli.ts`, `flushingWriter`) |
+| **Worked around in** | @bunnery/client's `bun-client` bin (`lib/codegen/cli.ts`, `flushingWriter`) |
 
 ## What happens
 
@@ -28,7 +28,7 @@ complete. Bun has the same API and breaks both.
 The `bun-client` bin ends its process once a command is done (a `--module`
 may have started a server). It waits for the callback of its **last real
 write** to each stream, which Bun does call after that write is flushed.
-Covered by bun-client's `__tests__/codegen/cli.test.ts` ("delivers all of a
+Covered by @bunnery/client's `__tests__/codegen/cli.test.ts` ("delivers all of a
 module larger than a pipe's buffer to stdout"): with the wait removed, it
 received 438528 of 737196 bytes.
 

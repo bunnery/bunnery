@@ -2,10 +2,10 @@
  * `@Describe` (typed-client plan `nest-typed-routes.md` §3.2, PR-N3): a
  * controller route's `RouteDoc`, written as `"bun:describe"` reflect
  * metadata, which NestJS's `copyMetadataToCallback` carries onto the handler
- * it registers, and bun-common's generators read beside `.describe()`'s store.
+ * it registers, and @bunnery/common's generators read beside `.describe()`'s store.
  *
  * - **Parity**: a controller app's `generateOpenApi(adapter.instance)`
- *   document deep-equals a bun-common router app's for the same routes,
+ *   document deep-equals a @bunnery/common router app's for the same routes,
  *   declared with `validate()` and `.describe()` (summary, description,
  *   tags, operationId, deprecated, errors, cache, extensions, responses,
  *   hidden, a global prefix). Control: the controller app without

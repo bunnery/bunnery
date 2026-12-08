@@ -10,7 +10,7 @@ It takes about five minutes. You need [Bun](https://bun.com/docs/installation) 1
 
 ## 1. Make a project
 
-Run these commands in a terminal. They create a folder, set up a Bun project in it, and install bun-security.
+Run these commands in a terminal. They create a folder, set up a Bun project in it, and install @bunnery/security.
 
 ```sh title="Terminal"
 mkdir my-app
@@ -97,7 +97,7 @@ Attempt 4: 429 Too Many Requests
 Attempt 5: 429 Too Many Requests
 ```
 
-The first three attempts reached your code. bun-security answered the last two itself, with status `429`, which means "you are asking too often". Its answer also says how many seconds to wait, in the `Retry-After` header.
+The first three attempts reached your code. @bunnery/security answered the last two itself, with status `429`, which means "you are asking too often". Its answer also says how many seconds to wait, in the `Retry-After` header.
 
 ## Before you go live
 

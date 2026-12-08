@@ -1,18 +1,18 @@
 /**
- * Creating and syncing better-auth's tables on bun-sql.
+ * Creating and syncing better-auth's tables on @bunnery/sql.
  *
- * The comparison is bun-sql's (`syncSqlSchema`, run as a dry run over the
+ * The comparison is @bunnery/sql's (`syncSqlSchema`, run as a dry run over the
  * definition with the names as stored): which columns are missing, which have
  * another type or collation, which `ix_…` indexes are missing, have drifted or
  * are no longer defined. The statements are this module's, rendered with
- * quoted identifiers (see `identifiers.ts`). On top of bun-sql it creates the
- * tables that are missing and the unique indexes, which bun-sql's definitions
+ * quoted identifiers (see `identifiers.ts`). On top of @bunnery/sql it creates the
+ * tables that are missing and the unique indexes, which @bunnery/sql's definitions
  * cannot express.
  * kingsloob1/bun-node#889 proposes both (quoted identifiers through the sync,
- * unique indexes in a definition); once bun-sql has them, this module shrinks
+ * unique indexes in a definition); once @bunnery/sql has them, this module shrinks
  * to building the definition.
  *
- * The rules are bun-sql's ("Schema sync"): adding a column, adding
+ * The rules are @bunnery/sql's ("Schema sync"): adding a column, adding
  * or rebuilding an index and dropping one of the adapter's own `ix_` indexes
  * happen by default; a column type change rewrites the table under a lock and
  * runs only with `alterColumns`; `dryRun` reports everything and changes
@@ -40,11 +40,11 @@ import { toDefinition } from "./schema";
 
 /**
  * One difference between the tables better-auth needs and the database:
- * bun-sql's `SchemaChange`, plus `create-table` for a table that is not
+ * @bunnery/sql's `SchemaChange`, plus `create-table` for a table that is not
  * there at all.
  */
 export interface AuthSchemaChange extends Omit<SchemaChange, "kind"> {
-  /** What sort of change it is: bun-sql's four kinds, or `create-table`. */
+  /** What sort of change it is: @bunnery/sql's four kinds, or `create-table`. */
   kind: SchemaChange["kind"] | "create-table";
 }
 
@@ -104,7 +104,7 @@ async function runStatement(
   }
 }
 
-/** Whether building an index blocks writes to its table: SQLite only (bun-sql's measurement). */
+/** Whether building an index blocks writes to its table: SQLite only (@bunnery/sql's measurement). */
 function indexBuildBlocks(dialect: SqlDialect): boolean {
   return dialect.name === "sqlite";
 }
@@ -125,7 +125,7 @@ function renderUniqueIndex(
 /**
  * Works out every change better-auth's tables need on this database, and
  * applies whichever of them `options` allows, in order: missing tables (with
- * their indexes), then bun-sql's changes to existing ones, then their missing
+ * their indexes), then @bunnery/sql's changes to existing ones, then their missing
  * unique indexes. Returns every change found, each marked `applied` or not;
  * with `dryRun`, a plan.
  */
@@ -199,7 +199,7 @@ export async function syncAuthSchema(
     }
   }
 
-  // Existing tables: bun-sql's comparison, our quoted statements.
+  // Existing tables: @bunnery/sql's comparison, our quoted statements.
   if (existing.length > 0) {
     const found = await syncSqlSchema(
       backend,
@@ -283,7 +283,7 @@ export async function syncAuthSchema(
 
   return changes;
 
-  /** A bun-sql change's statement, rendered again with quoted identifiers. */
+  /** A @bunnery/sql change's statement, rendered again with quoted identifiers. */
   function quotedStatement(change: SchemaChange, table: AuthTable): string {
     switch (change.kind) {
       case "add-column": {
@@ -333,7 +333,7 @@ export async function syncAuthSchema(
   }
 }
 
-/** Whether `options` allow a change to be applied (bun-sql's rules, plus `create-table` with `add`). */
+/** Whether `options` allow a change to be applied (@bunnery/sql's rules, plus `create-table` with `add`). */
 function allowed(
   change: AuthSchemaChange,
   options: ResolvedSyncOptions,

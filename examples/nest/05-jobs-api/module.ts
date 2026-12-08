@@ -1,6 +1,6 @@
 import type { JobsApi } from "@bunnery/nest/jobs";
 /**
- * The bun-jobs management API as a NestJS module: mount it, inject it, call it
+ * The @bunnery/jobs management API as a NestJS module: mount it, inject it, call it
  * with credentials, shut it down.
  *
  * ```bash

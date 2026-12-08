@@ -1,5 +1,5 @@
 /**
- * `AuthService`: better-auth on bun-nest's adapter (bun-auth plan §6). It
+ * `AuthService`: better-auth on @bunnery/nest's adapter (@bunnery/auth plan §6). It
  * mounts the app's `betterAuth()` instance on the adapter's router, looks up
  * the session of a WebSocket handshake there, and answers the session of an
  * HTTP request or a gateway's client for `AuthGuard` and the parameter
@@ -24,7 +24,7 @@ import { BunHttpAdapter } from "../BunHttpAdapter";
 
 /**
  * The sessions looked up at a WebSocket handshake, by the upgrade request's
- * headers: the object bun-common keeps as the client's `data.headers`, so a
+ * headers: the object @bunnery/common keeps as the client's `data.headers`, so a
  * gateway's client finds its handshake's session by it.
  */
 const HANDSHAKES = new WeakMap<Headers, AuthSession | null>();
@@ -40,7 +40,7 @@ function isUpgrade(req: BunRequest): boolean {
   return req.headersObj.get("upgrade")?.toLowerCase() === "websocket";
 }
 
-/** The client of a gateway's message, as bun-nest's WebSocket adapter hands it over. */
+/** The client of a gateway's message, as @bunnery/nest's WebSocket adapter hands it over. */
 function clientOf(context: ExecutionContext): BunNestWebSocketClient {
   return context.switchToWs().getClient<BunNestWebSocketClient>();
 }
@@ -48,7 +48,7 @@ function clientOf(context: ExecutionContext): BunNestWebSocketClient {
 /**
  * The session of the request or client `context` carries, as `AuthGuard`
  * looked it up, read without a lookup: `{ session, user }`, or `null` when it
- * has none. For an HTTP request it is bun-auth's `getAuthSession`; for a
+ * has none. For an HTTP request it is @bunnery/auth's `getAuthSession`; for a
  * gateway's client, the session of its handshake. What the parameter
  * decorators read.
  *
@@ -89,14 +89,14 @@ export function readSession(context: ExecutionContext): AuthSession | null {
 }
 
 /**
- * better-auth on bun-nest's `BunHttpAdapter`, built while Nest builds the
+ * better-auth on @bunnery/nest's `BunHttpAdapter`, built while Nest builds the
  * application, so what it registers on the adapter's router runs ahead of
  * Nest's body parsers, middleware and routes:
  *
- * - better-auth's handler, with bun-auth's `mountAuth` (the body and the
+ * - better-auth's handler, with @bunnery/auth's `mountAuth` (the body and the
  *   client's address handed over intact) on the instance's base path;
  * - a head middleware that, for a WebSocket upgrade, looks up the session
- *   (bun-auth's lookup, on `req.session` and `req.user`, so bun-common copies
+ *   (@bunnery/auth's lookup, on `req.session` and `req.user`, so @bunnery/common copies
  *   the user to the client's `data.user`) and keeps it for the client.
  *
  * Provided by `AuthModule`, which `AuthGuard` injects; not exported.
@@ -106,9 +106,9 @@ export class AuthService {
   readonly auth: AuthInstance;
 
   constructor(
-    /** The module's options: the instance and bun-auth's mount options. */
+    /** The module's options: the instance and @bunnery/auth's mount options. */
     options: AuthModuleOptions,
-    /** The application's HTTP adapter, which must be bun-nest's `BunHttpAdapter`. */
+    /** The application's HTTP adapter, which must be @bunnery/nest's `BunHttpAdapter`. */
     adapter: AbstractHttpAdapter | undefined,
     /** What made it, for error messages. */
     where = "AuthModule.forRoot()",
@@ -148,7 +148,7 @@ export class AuthService {
 
   /**
    * Looks up the session of the request or client `context` carries, at
-   * most once: an HTTP request's with bun-auth's lookup (also on
+   * most once: an HTTP request's with @bunnery/auth's lookup (also on
    * `req.session` and `req.user`), a gateway client's from its handshake,
    * or, for a client whose upgrade did not pass the handshake middleware,
    * from its handshake's headers. `undefined` for any other context.

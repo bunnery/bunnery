@@ -413,7 +413,7 @@ function toTemplate(items: readonly CombinationItem[]): OpenApiPathTemplate {
 
 /**
  * Converts an Express/routejs route path to its OpenAPI path template(s), the
- * ported `toOpenApiPath` of bun-jobs' `lib/api/spec/openapi.ts` extended with
+ * ported `toOpenApiPath` of @bunnery/jobs' `lib/api/spec/openapi.ts` extended with
  * the rules below. Never throws:
  *
  * | Path | Result |
@@ -899,7 +899,7 @@ function mountSuffix(mount: string, first: string): string {
   return defaultOperationId("", template);
 }
 
-/** Whether a converted JSON Schema describes an array (bun-jobs' emission rule). */
+/** Whether a converted JSON Schema describes an array (@bunnery/jobs' emission rule). */
 function isArraySchema(schema: unknown): boolean {
   if (typeof schema !== "object" || schema === null) return false;
   const type = (schema as { type?: unknown }).type;

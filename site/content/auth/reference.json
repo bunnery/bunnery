@@ -1,10 +1,10 @@
 [
   {
     "url": "/auth/reference/install/",
-    "title": "Install bun-auth and its better-auth settings",
+    "title": "Install @bunnery/auth and its better-auth settings",
     "navTitle": "Install and settings",
-    "description": "What bun-auth needs, which entry holds what, its quick start, and the two better-auth settings it recommends and warns about.",
-    "intro": "What bun-auth needs, where each part is imported from, and the better-auth settings it recommends. For a first server, start with [Add sign-up and sign-in to a Bun server](/auth/quick-start/).",
+    "description": "What @bunnery/auth needs, which entry holds what, its quick start, and the two better-auth settings it recommends and warns about.",
+    "intro": "What @bunnery/auth needs, where each part is imported from, and the better-auth settings it recommends. For a first server, start with [Add sign-up and sign-in to a Bun server](/auth/quick-start/).",
     "from": [
       "packages/auth/README.md#contents",
       "packages/auth/README.md#requirements",
@@ -17,7 +17,7 @@
     "url": "/auth/reference/mounting/",
     "title": "Mount better-auth and read the session",
     "navTitle": "Mounting and sessions",
-    "description": "How bun-auth mounts better-auth on bun-common or a plain Bun.serve, and puts the typed session and user on the request.",
+    "description": "How @bunnery/auth mounts better-auth on @bunnery/common or a plain Bun.serve, and puts the typed session and user on the request.",
     "intro": "How better-auth's routes reach your server, and how a handler reads who is signed in. For guided examples, read [Read the signed-in user in a Bun server](/auth/sessions/) and [Require sign-in for a route in Bun](/auth/protecting-routes/).",
     "from": [
       "packages/auth/README.md#mounting",
@@ -29,7 +29,7 @@
     "url": "/auth/reference/database/",
     "title": "better-auth SQL adapter and Bun.password",
     "navTitle": "Database and passwords",
-    "description": "bun-auth's bunSqlAdapter, better-auth's database adapter on bun-sql, and bunPassword, which hashes passwords with Bun.password.",
+    "description": "@bunnery/auth's bunSqlAdapter, better-auth's database adapter on @bunnery/sql, and bunPassword, which hashes passwords with Bun.password.",
     "intro": "Where better-auth keeps its users, and how their passwords are hashed. For guided examples, read [Use better-auth with SQLite, Postgres or MySQL](/auth/database/) and [Hash better-auth passwords with argon2 in Bun](/auth/passwords/).",
     "from": [
       "packages/auth/README.md#a-sql-database",
@@ -40,8 +40,8 @@
     "url": "/auth/reference/authorize/",
     "title": "Role rules for the jobs and security UIs",
     "navTitle": "Authorizing by role",
-    "description": "How bun-auth decides who may use the jobs and security APIs and bun-ui's dashboards, from the session's roles and organisation memberships.",
-    "intro": "How bun-auth turns a session's roles into the `authorize` callbacks of the management APIs and dashboards. For a guided example, read [Give users roles and admin-only pages in Bun](/auth/roles/).",
+    "description": "How @bunnery/auth decides who may use the jobs and security APIs and @bunnery/ui's dashboards, from the session's roles and organisation memberships.",
+    "intro": "How @bunnery/auth turns a session's roles into the `authorize` callbacks of the management APIs and dashboards. For a guided example, read [Give users roles and admin-only pages in Bun](/auth/roles/).",
     "from": [
       "packages/auth/README.md#authorizing-the-jobs-and-security-apis-and-uis"
     ]
@@ -50,24 +50,24 @@
     "url": "/auth/reference/client/",
     "title": "Typed better-auth client options",
     "navTitle": "Typed client",
-    "description": "bun-auth's createAuthClient: a typed client for your app's better-auth routes, built on bun-client and safe in a browser.",
+    "description": "@bunnery/auth's createAuthClient: a typed client for your app's better-auth routes, built on @bunnery/client and safe in a browser.",
     "intro": "How a browser calls your better-auth routes with types. For a guided example, read [Call better-auth from the browser with types](/auth/typed-client/).",
     "from": ["packages/auth/README.md#a-typed-client"]
   },
   {
     "url": "/auth/reference/security/",
-    "title": "bun-auth with bun-security and bun-cache",
-    "navTitle": "bun-security and bun-cache",
-    "description": "bun-auth's security entry: operators, step-up, the step-up handler, idle sessions, sign-in profiles and better-auth's rate limit storage on bun-cache.",
-    "intro": "How bun-auth connects sign-in to bun-security's control plane and to bun-cache. For a guided example, read [Sign out idle admins of the security dashboard](/auth/idle-timeout/).",
-    "from": ["packages/auth/README.md#bun-security-and-bun-cache"]
+    "title": "@bunnery/auth with @bunnery/security and @bunnery/cache",
+    "navTitle": "@bunnery/security and @bunnery/cache",
+    "description": "@bunnery/auth's security entry: operators, step-up, the step-up handler, idle sessions, sign-in profiles and better-auth's rate limit storage on @bunnery/cache.",
+    "intro": "How @bunnery/auth connects sign-in to @bunnery/security's control plane and to @bunnery/cache. For a guided example, read [Sign out idle admins of the security dashboard](/auth/idle-timeout/).",
+    "from": ["packages/auth/README.md#bunnerysecurity-and-bunnerycache"]
   },
   {
     "url": "/auth/reference/warnings/",
-    "title": "bun-auth warnings, errors and telemetry",
+    "title": "@bunnery/auth warnings, errors and telemetry",
     "navTitle": "Warnings and errors",
-    "description": "The warnings bun-auth logs about better-auth's configuration, what happens to its errors, better-auth's telemetry, and the package's own checks.",
-    "intro": "What bun-auth warns about, and where an error goes. For the usual fixes, read [Common mistakes with bun-auth and better-auth](/auth/mistakes/).",
+    "description": "The warnings @bunnery/auth logs about better-auth's configuration, what happens to its errors, better-auth's telemetry, and the package's own checks.",
+    "intro": "What @bunnery/auth warns about, and where an error goes. For the usual fixes, read [Common mistakes with @bunnery/auth and better-auth](/auth/mistakes/).",
     "from": [
       "packages/auth/README.md#warnings",
       "packages/auth/README.md#errors",

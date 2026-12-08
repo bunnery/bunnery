@@ -183,7 +183,7 @@ describe("the generated document", () => {
       },
     });
     // No catch-all `default`: the operation lists the statuses it answers,
-    // as bun-common's generator does.
+    // as @bunnery/common's generator does.
     expect(responses.default).toBeUndefined();
     // `x-bun-errors`: every code of every problem status, sorted, its own
     // `errors` (`BULK_LIMIT`, `QUEUE_NOT_FOUND`) among them.
@@ -359,8 +359,8 @@ describe("the generated document", () => {
   });
 
   it("the moved security module's ConfigError is translated back to bun-jobs' own (AD (a))", () => {
-    // `openApiSecurity` moved to bun-common; its ConfigError is bun-common's.
-    // The shim must rethrow bun-jobs' own (a JobsError), same message, the
+    // `openApiSecurity` moved to @bunnery/common; its ConfigError is @bunnery/common's.
+    // The shim must rethrow @bunnery/jobs' own (a JobsError), same message, the
     // details carried as the context.
     let caught: unknown;
     try {
@@ -567,7 +567,7 @@ describe("AsyncAPI security mapping", () => {
  * `__tests__/fixtures/schemas/oas-3.1.json`, fetched from
  * https://spec.openapis.org/oas/3.1/schema/2022-10-07 on 2026-09-15 (its own
  * `$id` records the source). It needs ajv 8 with its draft 2020-12 build and
- * ajv-formats, which are devDependencies of bun-jobs.
+ * ajv-formats, which are devDependencies of @bunnery/jobs.
  *
  * TODO(merge): until `bun install` has installed those devDependencies in the
  * workspace, `ajv/dist/2020` does not resolve and this block is skipped
@@ -913,7 +913,7 @@ describe("the generated AsyncAPI document", () => {
 
   it("serves /asyncapi.json with the request's host, or the configured server", async () => {
     const api = createJobsApi(apiConfig());
-    // `X-Forwarded-Proto` counts only from a proxy the app trusts (bun-common's
+    // `X-Forwarded-Proto` counts only from a proxy the app trusts (@bunnery/common's
     // `trustProxy`, Express's `trust proxy`); a socket-free fetch has no peer,
     // so a hop count trusts it by position.
     const untrusted = await api.router.fetch("/asyncapi.json", {
@@ -1034,7 +1034,7 @@ describe("the generated AsyncAPI document", () => {
 /*
  * AsyncAPI 3.0.0 JSON Schema validation.
  *
- * The official schema ships in `@asyncapi/specs` (a devDependency of bun-jobs)
+ * The official schema ships in `@asyncapi/specs` (a devDependency of @bunnery/jobs)
  * as `schemas/3.0.0.json`, a draft-07 bundle, so it is compiled with ajv's
  * draft-07 build rather than the 2020-12 one above.
  *

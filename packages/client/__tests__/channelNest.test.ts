@@ -1,8 +1,8 @@
 /**
  * The `"bun-nest"` codec (typed-client plan, `websocket.md` §11, PR-W3) on
- * the wire, against a scripted server on port 0 speaking bun-nest's packets
+ * the wire, against a scripted server on port 0 speaking @bunnery/nest's packets
  * (`MessageEventTypes`: `EVENT` 2, `ACK` 3, `ERROR` 4, `BINARY_EVENT` 5,
- * `BINARY_ACK` 6), so every packet shape is pinned here; bun-nest's own
+ * `BINARY_ACK` 6), so every packet shape is pinned here; @bunnery/nest's own
  * suite runs the codec against a real gateway
  * (`packages/nest/__tests__/channelClient.nest.test.ts`).
  *

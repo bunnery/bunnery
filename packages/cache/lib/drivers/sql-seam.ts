@@ -1,15 +1,15 @@
 /**
- * bun-cache on bun-sql (PR-D0c): the options bun-cache hands every bun-sql
+ * @bunnery/cache on @bunnery/sql (PR-D0c): the options @bunnery/cache hands every @bunnery/sql
  * function that can refuse an argument, so a refusal is still the
- * `TypeError` bun-cache has always thrown, message for message. bun-cache has no config error: a malformed
+ * `TypeError` @bunnery/cache has always thrown, message for message. @bunnery/cache has no config error: a malformed
  * connection or table name is a programmer's mistake.
  *
- * One frozen object: bun-sql caches its dialects per error maker, so every
- * bun-cache driver shares one set.
+ * One frozen object: @bunnery/sql caches its dialects per error maker, so every
+ * @bunnery/cache driver shares one set.
  */
 import type { SqlErrorOptions } from "@bunnery/sql";
 
-/** bun-cache's `TypeError`, as bun-sql's error maker. */
+/** @bunnery/cache's `TypeError`, as @bunnery/sql's error maker. */
 export const CACHE_SQL: SqlErrorOptions = Object.freeze({
   configError: (message: string) => new TypeError(message),
 });

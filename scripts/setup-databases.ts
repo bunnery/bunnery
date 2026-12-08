@@ -19,17 +19,17 @@ const REPO_ROOT = resolve(import.meta.dir, "..");
  *     fails, so an existing database, user or password is left alone;
  *   - nothing is ever dropped, reset or overwritten.
  *
- * Postgres, MariaDB and MySQL also get a database of bun-cache's own
+ * Postgres, MariaDB and MySQL also get a database of @bunnery/cache's own
  * ({@link CACHE_DATABASE}, `BUN_CACHE_TEST_*_URL`), on the same server, user
- * and password as bun-jobs', created only when connecting to it fails;
+ * and password as @bunnery/jobs', created only when connecting to it fails;
  * MongoDB's (`BUN_CACHE_TEST_MONGODB_URL`) is created by its first write.
  * `mongodb-rs` is a single-node MongoDB replica set (`BUN_CACHE_TEST_MONGODB_RS_URL`),
- * always a container on 27018 beside the standalone server, so bun-cache's change-stream
+ * always a container on 27018 beside the standalone server, so @bunnery/cache's change-stream
  * bus is tested routinely; it initiates the set once, on a fresh container.
- * bun-cache's Redis suite uses bun-jobs' test database (15) instead, its keys
+ * @bunnery/cache's Redis suite uses @bunnery/jobs' test database (15) instead, its keys
  * under a per-run prefix: `--print-env` names it `BUN_CACHE_TEST_REDIS_URL`.
  *
- * bun-cache's benchmarks have databases of their own, never the suites':
+ * @bunnery/cache's benchmarks have databases of their own, never the suites':
  * Postgres, MariaDB and MySQL get {@link CACHE_BENCH_DATABASE}
  * (`BUN_CACHE_BENCH_*_URL`), created and granted to the same user by the same
  * rule as the test database (only when connecting to it fails); MongoDB's
@@ -41,7 +41,7 @@ const REPO_ROOT = resolve(import.meta.dir, "..");
  * {@link S3_CACHE_BUCKET}), created by a signed `PUT` when absent.
  *
  * Azure Blob Storage is Azurite in a container ({@link AZURE_CONTAINER_IMAGE}),
- * blob service only, for bun-cache's `azureBlobDriver`
+ * blob service only, for @bunnery/cache's `azureBlobDriver`
  * (`BUN_CACHE_TEST_AZURE_URL`), with its blob container
  * {@link AZURE_CACHE_CONTAINER} created by a Shared Key-signed `PUT` when absent.
  * `azure-oauth` is a second Azurite on 10100, HTTPS with `--oauth basic`
@@ -104,7 +104,7 @@ type Mode = "native" | "docker";
 /**
  * The `max_connections` MariaDB and MySQL are given unless `--max-connections`
  * says otherwise; change it here. Their default of 151 is too few: measured
- * during one 16-worker `bun test --parallel` run of bun-jobs against every
+ * during one 16-worker `bun test --parallel` run of @bunnery/jobs against every
  * database, the peak was about 180 connections per server (Postgres 182,
  * MySQL 171, and MariaDB pinned at its 151 ceiling with a `Too many
  * connections`, errno 1040). Two runs at once need about 350 to 400. The
@@ -128,7 +128,7 @@ export const MAX_CONNECTIONS_CEILING = 100_000;
 /**
  * The `max_connections` Postgres is given unless `--postgres-max-connections`
  * says otherwise; change it here. One 16-worker `bun test --parallel` run of
- * bun-jobs peaked at 182 Postgres connections against the default of 100, so
+ * @bunnery/jobs peaked at 182 Postgres connections against the default of 100, so
  * this leaves room for several concurrent runs plus the server's other users.
  * Lower than {@link MAX_CONNECTIONS} because every Postgres connection is a
  * process with its own memory, where MariaDB's and MySQL's are threads. Like
@@ -162,15 +162,15 @@ export const POSTGRES_CONTAINER_IMAGE = "postgres:16-alpine";
 export const POSTGRES_DATA_ROOT = "/var/lib/postgresql";
 
 /**
- * The database bun-cache's suites use on the Postgres, MariaDB, MySQL and
- * MongoDB servers (`BUN_CACHE_TEST_*_URL`), beside bun-jobs' `bun_jobs_test`: same
+ * The database @bunnery/cache's suites use on the Postgres, MariaDB, MySQL and
+ * MongoDB servers (`BUN_CACHE_TEST_*_URL`), beside @bunnery/jobs' `bun_jobs_test`: same
  * server, user and password, its own database, so neither package's test
  * data can touch the other's.
  */
 export const CACHE_DATABASE = "bun_cache_test";
 
 /**
- * The database bun-cache's benchmarks (`packages/cache/bench`) use on the
+ * The database @bunnery/cache's benchmarks (`packages/cache/bench`) use on the
  * Postgres, MariaDB, MySQL and MongoDB servers (`BUN_CACHE_BENCH_*_URL`): same
  * server, user and password as the suites, but never their database, so a
  * benchmark's load cannot disturb a test run or the other way round.
@@ -196,10 +196,10 @@ export const S3_ACCESS_KEY = "test";
 /** The S3 server's secret key; see {@link S3_ACCESS_KEY}. */
 export const S3_SECRET_KEY = "test";
 
-/** bun-jobs' S3 bucket (`BUN_JOBS_TEST_S3_URL`). Bucket names allow no `_`, hence not `bun_jobs_test`. */
+/** @bunnery/jobs' S3 bucket (`BUN_JOBS_TEST_S3_URL`). Bucket names allow no `_`, hence not `bun_jobs_test`. */
 export const S3_BUCKET = "bun-jobs-test";
 
-/** bun-cache's S3 bucket (`BUN_CACHE_TEST_S3_URL`). */
+/** @bunnery/cache's S3 bucket (`BUN_CACHE_TEST_S3_URL`). */
 export const S3_CACHE_BUCKET = "bun-cache-test";
 
 /** Why the last S3 request failed, for the summary. */
@@ -225,7 +225,7 @@ export const AZURE_ACCOUNT = "devstoreaccount1";
 export const AZURE_ACCOUNT_KEY =
   "Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==";
 
-/** bun-cache's blob container (`BUN_CACHE_TEST_AZURE_URL`). Container names allow no `_`. */
+/** @bunnery/cache's blob container (`BUN_CACHE_TEST_AZURE_URL`). Container names allow no `_`. */
 export const AZURE_CACHE_CONTAINER = "bun-cache-test";
 
 /** The Blob service REST version the script's requests ask for. */
@@ -261,9 +261,9 @@ let lastAzureError = "";
 /**
  * The core count {@link MAX_CONNECTIONS} and {@link POSTGRES_MAX_CONNECTIONS}
  * were measured on. Every test suite runs `bun test --parallel`, one worker
- * per core, and each bun-jobs worker holds its own connections, so the
+ * per core, and each @bunnery/jobs worker holds its own connections, so the
  * connections a run needs grow with the host's cores. Measured 2026-10-10
- * during a full 16-worker run of bun-jobs with all five database URLs
+ * during a full 16-worker run of @bunnery/jobs with all five database URLs
  * (sampled each second): peaks of 191 on Postgres, 201 on MySQL, 181 on
  * MariaDB and 17 on Redis — about 12 a worker per SQL server, so 1000 and
  * 700 per 16 cores leave a margin of about 3.5 to 5 times one run.
@@ -326,10 +326,10 @@ interface Options {
   password: string;
   /** Database this script creates. */
   database: string;
-  /** bun-cache's database on the SQL and MongoDB servers ({@link CACHE_DATABASE}). */
+  /** @bunnery/cache's database on the SQL and MongoDB servers ({@link CACHE_DATABASE}). */
   cacheDatabase: string;
   /**
-   * bun-cache's benchmark database on the SQL and MongoDB servers
+   * @bunnery/cache's benchmark database on the SQL and MongoDB servers
    * ({@link CACHE_BENCH_DATABASE}).
    */
   cacheBenchDatabase: string;
@@ -1490,29 +1490,29 @@ interface ServicePlan {
   /** Port it listens on. */
   port: number;
   /**
-   * Environment variable bun-jobs' suites read. Absent on a server only
-   * bun-cache uses (the MongoDB replica set).
+   * Environment variable @bunnery/jobs' suites read. Absent on a server only
+   * @bunnery/cache uses (the MongoDB replica set).
    */
   envVar?: string;
   /** The URL the suites should use once it is ready. */
   url: (options: Options) => string;
   /**
-   * The variable bun-cache's suites read for this server. Printed by
+   * The variable @bunnery/cache's suites read for this server. Printed by
    * `--print-env` with {@link cacheUrl}, or with {@link url} on a server where
-   * bun-cache has no database of its own (Redis).
+   * @bunnery/cache has no database of its own (Redis).
    */
   cacheEnvVar?: string;
   /**
-   * The URL of bun-cache's database ({@link CACHE_DATABASE}): bun-jobs' URL
+   * The URL of @bunnery/cache's database ({@link CACHE_DATABASE}): @bunnery/jobs' URL
    * with the other database. Only on the servers where the script creates
    * that database (the SQL ones), and on MongoDB, which creates it itself on
    * the first write.
    */
   cacheUrl?: (options: Options) => string;
-  /** The variable bun-cache's benchmarks read for this server. */
+  /** The variable @bunnery/cache's benchmarks read for this server. */
   cacheBenchEnvVar?: string;
   /**
-   * The URL of bun-cache's benchmark database ({@link CACHE_BENCH_DATABASE}),
+   * The URL of @bunnery/cache's benchmark database ({@link CACHE_BENCH_DATABASE}),
    * printed by `--print-env`. The script creates that database on the SQL
    * servers; MongoDB makes it on the first write; Redis's is database 12.
    */
@@ -2466,7 +2466,7 @@ export const PLANS: Record<Service, ServicePlan> = {
     envVar: "BUN_JOBS_TEST_REDIS_URL",
     // Database 15, so a test run cannot disturb anything on database 0.
     url: () => "redis://127.0.0.1:6379/15",
-    // bun-cache's suite shares database 15 (the repository's test database),
+    // @bunnery/cache's suite shares database 15 (the repository's test database),
     // its keys under a per-run prefix; there is no database to create.
     cacheEnvVar: "BUN_CACHE_TEST_REDIS_URL",
     // The benchmarks' own database, 12: nothing to create.
@@ -2697,8 +2697,8 @@ export const PLANS: Record<Service, ServicePlan> = {
       // URL looks broken when probed by hand and works in the suites.
       `mysql://${options.user}:${options.password}@127.0.0.1:3307/${options.database}?allowPublicKeyRetrieval=true`,
     cacheEnvVar: "BUN_CACHE_TEST_MYSQL_URL",
-    // The same parameter, for the same reason: bun-cache's driver takes it out
-    // of the URL as bun-jobs' does.
+    // The same parameter, for the same reason: @bunnery/cache's driver takes it out
+    // of the URL as @bunnery/jobs' does.
     cacheUrl: (options) =>
       `mysql://${options.user}:${options.password}@127.0.0.1:3307/${options.cacheDatabase}?allowPublicKeyRetrieval=true`,
     cacheBenchEnvVar: "BUN_CACHE_BENCH_MYSQL_URL",
@@ -2780,7 +2780,7 @@ export const PLANS: Record<Service, ServicePlan> = {
   "mongodb-rs": {
     service: "mongodb-rs",
     port: MONGO_RS_PORT,
-    // bun-cache only: bun-jobs has no use for a replica set.
+    // @bunnery/cache only: @bunnery/jobs has no use for a replica set.
     cacheEnvVar: "BUN_CACHE_TEST_MONGODB_RS_URL",
     url: (options) => PLANS["mongodb-rs"].cacheUrl!(options),
     // The member is named 127.0.0.1:27018 in the replica-set config, so the
@@ -2810,7 +2810,7 @@ export const PLANS: Record<Service, ServicePlan> = {
         "--bind_ip_all",
         "--port",
         String(MONGO_RS_PORT),
-        // bun-cache's history-lost case injects a failure with
+        // @bunnery/cache's history-lost case injects a failure with
         // `configureFailPoint`, which only a server started with this
         // accepts; without it that case skips. Fixed at creation.
         "--setParameter",
@@ -2916,9 +2916,9 @@ export const PLANS: Record<Service, ServicePlan> = {
   azure: {
     service: "azure",
     port: 10_000,
-    // bun-cache only: bun-jobs has no Azure driver. The URL is
+    // @bunnery/cache only: @bunnery/jobs has no Azure driver. The URL is
     // azureBlobDriver's form, printed as BUN_CACHE_TEST_AZURE_URL (no
-    // `cacheUrl`: the blob container is bun-cache's alone).
+    // `cacheUrl`: the blob container is @bunnery/cache's alone).
     cacheEnvVar: "BUN_CACHE_TEST_AZURE_URL",
     url: () => azureTestUrl(AZURE_CACHE_CONTAINER),
     // A container, so there are no binaries on the host to look for.
@@ -2982,7 +2982,7 @@ export const PLANS: Record<Service, ServicePlan> = {
   "azure-oauth": {
     service: "azure-oauth",
     port: AZURE_OAUTH_PORT,
-    // bun-cache only: the Entra ID lane of azureBlobDriver
+    // @bunnery/cache only: the Entra ID lane of azureBlobDriver
     // (azure-auth.test.ts). The URL has no `scheme`, so the driver speaks
     // HTTPS to it.
     cacheEnvVar: "BUN_CACHE_TEST_AZURE_OAUTH_URL",
@@ -3095,7 +3095,7 @@ function hmacSha256(key: string | Uint8Array, data: string): Uint8Array {
 
 /**
  * Signs a request with AWS Signature Version 4 (`UNSIGNED-PAYLOAD`, every
- * header given signed). Copied from bun-cache's
+ * header given signed). Copied from @bunnery/cache's
  * `packages/cache/lib/drivers/s3-sign.ts` (`signS3Request`), cut to what
  * the bucket requests need: nothing in `scripts/` loads a workspace package.
  * Bun's `S3Client` cannot create a bucket, hence a signed `fetch`.
@@ -3195,7 +3195,7 @@ async function ensureS3Bucket(
   }
 }
 
-/** bun-cache's bucket ({@link S3_CACHE_BUCKET}), on an S3 server that is ready for bun-jobs: created when absent. */
+/** @bunnery/cache's bucket ({@link S3_CACHE_BUCKET}), on an S3 server that is ready for @bunnery/jobs: created when absent. */
 async function ensureCacheBucket(
   plan: ServicePlan,
   options: Options,
@@ -3321,7 +3321,7 @@ export function parseAzureTestUrl(url: string): {
 /**
  * Signs a Blob service request with Shared Key (the 2009-09-19 and later
  * string to sign; every header empty but the `x-ms-*` ones). Copied from
- * bun-cache's `packages/cache/lib/drivers/azure-sign.ts`
+ * @bunnery/cache's `packages/cache/lib/drivers/azure-sign.ts`
  * (`signAzureRequest`), cut to the bodiless requests a blob container needs:
  * nothing in `scripts/` loads a workspace package.
  */
@@ -3509,21 +3509,21 @@ interface Outcome {
   ready: boolean;
   /** What the script did, for the summary. */
   note: string;
-  /** Whether bun-cache's database could not be made usable, on a server that has one. */
+  /** Whether @bunnery/cache's database could not be made usable, on a server that has one. */
   cacheFailed?: boolean;
   /** Whether `--recreate` was asked for and did not recreate this server's container. */
   recreateFailed?: boolean;
 }
 
 /**
- * The statements that create bun-cache's database ({@link CACHE_DATABASE}) on
+ * The statements that create @bunnery/cache's database ({@link CACHE_DATABASE}) on
  * a SQL server and give the suites' user all of it. Each is conditional
  * (`IF NOT EXISTS`, or Postgres's `\gexec` over a `NOT EXISTS` check when
  * run through `psql`), so an existing database keeps its tables. `host` says
  * how they are run: through the server's own client as its administrator on
  * a native install, or over SQL as the root account of this script's
  * container — where Postgres cannot use `\gexec` and the caller checks
- * `pg_database` first. Empty for a server with no bun-cache database.
+ * `pg_database` first. Empty for a server with no @bunnery/cache database.
  */
 export function cacheDatabaseStatements(
   service: Service,
@@ -3554,7 +3554,7 @@ export function cacheDatabaseStatements(
 }
 
 /**
- * Makes bun-cache's database usable on a server that is ready for bun-jobs:
+ * Makes @bunnery/cache's database usable on a server that is ready for @bunnery/jobs:
  * nothing when connecting to it already works; otherwise the
  * {@link cacheDatabaseStatements}, run as the server's administrator, then a
  * real connection over the suites' URL. Returns a note for the summary, and
@@ -3731,7 +3731,7 @@ const RECONCILED: Reconciled = { note: "", failed: false, down: false };
 
 /**
  * A SQL server's databases this script provides, by name and the suites' URL
- * to each: bun-jobs', bun-cache's and bun-cache's benchmark one. Empty for a
+ * to each: @bunnery/jobs', @bunnery/cache's and @bunnery/cache's benchmark one. Empty for a
  * server that is not SQL.
  */
 function sqlDatabases(
@@ -3911,7 +3911,7 @@ async function reconcileContainer(
 }
 
 /**
- * {@link setupServer}, then bun-cache's database on a server that has one and
+ * {@link setupServer}, then @bunnery/cache's database on a server that has one and
  * came up ready.
  */
 async function setupService(

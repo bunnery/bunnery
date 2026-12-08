@@ -1,5 +1,5 @@
 /**
- * `authOperator`: bun-security's control plane authenticated by
+ * `authOperator`: @bunnery/security's control plane authenticated by
  * the better-auth session.
  */
 import type { BunRequest } from "@bunnery/common";
@@ -8,7 +8,7 @@ import { resolveSession } from "../session";
 import type { AuthInstance, AuthSession } from "../types";
 
 /**
- * Who is calling, as bun-security's control plane reads it: the shape of its
+ * Who is calling, as @bunnery/security's control plane reads it: the shape of its
  * `Operator`, so the function {@link authOperator} returns is
  * `createSecurityApi`'s `authenticate` as it is.
  */
@@ -17,13 +17,13 @@ export interface AuthOperator {
   readonly id: string;
   /** The display name: {@link AuthOperatorOptions.name}'s, else the user's name, else their e-mail address. */
   readonly name?: string;
-  /** The better-auth session's id (an id, never the session token), recorded in bun-security's audit entries. */
+  /** The better-auth session's id (an id, never the session token), recorded in @bunnery/security's audit entries. */
   readonly sessionId?: string;
   /**
    * The admin impersonating the user, on a session the admin plugin's
    * `impersonate-user` made (`impersonatedBy`): their user id, and their
    * display name by the same rule as `name` (left out when the user is not
-   * found). bun-security records it on the audit and approvals, and refuses a
+   * found). @bunnery/security records it on the audit and approvals, and refuses a
    * decision it shares with the proposal. Absent on an ordinary session. A
    * chained impersonation (an admin impersonating another admin, then a
    * user) names only the last admin.
@@ -80,7 +80,7 @@ function defaultName(user: Named): string | undefined {
  * session's user is the operator (`id` the user id, `sessionId` the session
  * id, never its token), and a request without a session is `null` (the API
  * answers it `401`). The session is looked up once per request, shared with
- * bun-auth's middleware and `sessionStepUp`.
+ * @bunnery/auth's middleware and `sessionStepUp`.
  *
  * ```ts
  * createSecurityApi({ store, authenticate: authOperator(auth), owners: [adminUserId], stepUp: sessionStepUp(auth, { maxAge: "10m", challenge }) });

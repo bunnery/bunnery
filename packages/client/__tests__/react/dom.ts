@@ -1,6 +1,6 @@
 /**
  * The DOM for the React binding's tests, with react-dom loaded AFTER it:
- * bun-ui's jobs rules (`packages/ui/__tests__/jobs/app/dom.ts`, CLAUDE.md
+ * @bunnery/ui's jobs rules (`packages/ui/__tests__/jobs/app/dom.ts`, CLAUDE.md
  * "DOM tests — rules learned the hard way"), cut to what a hooks test needs.
  *
  * - happy-dom is registered before react-dom is evaluated: react-dom decides
@@ -13,7 +13,7 @@
  *   the process (`bun test --randomize`).
  * - Bun's timers and networking globals stay: React's scheduler captures a
  *   timer at load, and the client under test sends Bun `Request`s (with Bun
- *   `AbortSignal`s, which Bun's `Request` requires) to a bun-common router
+ *   `AbortSignal`s, which Bun's `Request` requires) to a @bunnery/common router
  *   in process. happy-dom's `fetch` and `Request` would be neither.
  * - TanStack Query asks whether it runs on a server per call
  *   (`environmentManager.setIsServer`), instead of once at load: a DOM-less
@@ -21,7 +21,7 @@
  *   with no timers.
  *
  * Its own render helper rather than Testing Library: the tests sit in the
- * package's DOM-free project (they import bun-common's sources, whose
+ * package's DOM-free project (they import @bunnery/common's sources, whose
  * Bun-typed streams the DOM lib contradicts), so they read the DOM through
  * the small {@link DomNode} view below.
  */

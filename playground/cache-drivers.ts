@@ -1,5 +1,5 @@
 /**
- * The cache lab's drivers (`cache.ts`): every bun-cache driver the playground
+ * The cache lab's drivers (`cache.ts`): every @bunnery/cache driver the playground
  * can switch to, whether it is available here, how to open one, and how to
  * remove exactly the data an opening created.
  *
@@ -454,7 +454,7 @@ async function visitMongoCollections(
   prefix: string,
   remove: boolean,
 ): Promise<number> {
-  // Loaded only when the MongoDB driver is used: `mongodb` is bun-cache's
+  // Loaded only when the MongoDB driver is used: `mongodb` is @bunnery/cache's
   // optional peer, so a checkout without it still starts the playground.
   const { MongoClient } = await import("mongodb");
   const client = new MongoClient(serverUrl("mongodb"), {

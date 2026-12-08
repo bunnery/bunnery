@@ -8,8 +8,8 @@ import process from "node:process";
  * Which backends this machine can run, and where they live.
  *
  * The benchmark uses databases of its own (plan §14.3): **`bun_cache_bench`**
- * on Postgres, MySQL, MariaDB and MongoDB, and Redis database **12** — bun-jobs'
- * tests use 15, its bench 14, bun-cache's tests 13 or 15 — so a long run
+ * on Postgres, MySQL, MariaDB and MongoDB, and Redis database **12** — @bunnery/jobs'
+ * tests use 15, its bench 14, @bunnery/cache's tests 13 or 15 — so a long run
  * cannot disturb a test suite, and a test run cannot make a figure look slow.
  * Inside them, every child names what it creates after its own run id and
  * deletes exactly that when it ends.

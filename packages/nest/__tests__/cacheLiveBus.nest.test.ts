@@ -1,8 +1,8 @@
 /**
  * `cacheLiveBus` from `@bunnery/nest/cache`: the re-export is
- * bun-cache's own function, and the bus it makes carries a live publish
- * (`publishTags()`, which `@Invalidates` calls) onto the bun-cache bus.
- * That bun-cache stays off the package root is `packaging.test.ts`'s
+ * @bunnery/cache's own function, and the bus it makes carries a live publish
+ * (`publishTags()`, which `@Invalidates` calls) onto the @bunnery/cache bus.
+ * That @bunnery/cache stays off the package root is `packaging.test.ts`'s
  * (the `./cache` entry's `peers`).
  */
 import { afterEach, describe, expect, it } from "bun:test";

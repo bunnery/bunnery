@@ -1,10 +1,10 @@
 ---
 title: Create database tables that work on four databases
 navTitle: Quick start
-description: Describe a table once as data, create it on SQLite with bun-sql, save rows with an upsert, and print the same table for Postgres. About ten minutes, no server.
+description: Describe a table once as data, create it on SQLite with @bunnery/sql, save rows with an upsert, and print the same table for Postgres. Ten minutes, no server.
 ---
 
-Every database speaks a slightly different SQL. Postgres calls a big number `BIGINT` and SQLite `INTEGER`; MySQL has no `CREATE INDEX IF NOT EXISTS`; each one writes "insert, or update if it is there" its own way. bun-sql answers those questions for you. In this guide you describe a table once, as data, create it in a SQLite file, save some rows, and then print the same table as Postgres would need it.
+Every database speaks a slightly different SQL. Postgres calls a big number `BIGINT` and SQLite `INTEGER`; MySQL has no `CREATE INDEX IF NOT EXISTS`; each one writes "insert, or update if it is there" its own way. @bunnery/sql answers those questions for you. In this guide you describe a table once, as data, create it in a SQLite file, save some rows, and then print the same table as Postgres would need it.
 
 It takes about ten minutes. You need [Bun](https://bun.com/docs/installation) 1.4.2 or later. SQLite comes with Bun, so there is no database server to install.
 
@@ -49,7 +49,7 @@ export function notesSchema(dialect: SqlDialect): SchemaDefinition {
 - **A schema is plain data**: a list of tables, each with its columns, and a list of indexes. Nothing touches a database yet.
 - **`dialect`** is one database's answers. `dialect.idType` is the right type for an id on that database, and `dialect.timeType` the right one for a time stored as milliseconds.
 - **`suffix`** is the rest of the column's definition, written as SQL.
-- **Index names start with `ix_`.** That is how bun-sql knows an index is yours to manage, as [Add a column to a live database](/sql/schema-sync/) explains.
+- **Index names start with `ix_`.** That is how @bunnery/sql knows an index is yours to manage, as [Add a column to a live database](/sql/schema-sync/) explains.
 
 ## 3. Create it and save some rows
 
@@ -140,7 +140,7 @@ The schema did not change; only the dialect did. On Postgres the time column is 
 
 **`SQLiteError: no such table: notes`.** The `SELECT` ran before the table was created. Keep the `createSchema` loop above it, and `await` each statement.
 
-**`ConfigError: Cannot tell which SQL engine a "…" URL is for`.** The URL starts with something bun-sql does not know. Use a path that starts with `./` or `/`, `:memory:`, or a URL that starts with `postgres:`, `mysql:`, `mariadb:`, `sqlite:` or `file:`.
+**`ConfigError: Cannot tell which SQL engine a "…" URL is for`.** The URL starts with something @bunnery/sql does not know. Use a path that starts with `./` or `/`, `:memory:`, or a URL that starts with `postgres:`, `mysql:`, `mariadb:`, `sqlite:` or `file:`.
 
 ## Next
 

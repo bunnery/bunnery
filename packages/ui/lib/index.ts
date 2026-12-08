@@ -1,12 +1,12 @@
 /**
  * `@bunnery/ui`: every bun-node browser UI, one subpath each.
  *
- * - `@bunnery/ui/jobs`: `jobsUi()`, the bun-jobs management UI
+ * - `@bunnery/ui/jobs`: `jobsUi()`, the @bunnery/jobs management UI
  *   (needs the optional peer `@bunnery/jobs`);
  *   `@bunnery/ui/jobs/browser`: its browser-safe config contract.
  * - `@bunnery/ui/docs`: `docsUi()`, the viewer for one OpenAPI or
  *   AsyncAPI document; `/docs/browser` its browser-safe contract;
- *   `/docs/hosted` what bun-common's `"self-hosted"` viewer loads;
+ *   `/docs/hosted` what @bunnery/common's `"self-hosted"` viewer loads;
  *   `/docs/embed*` the viewer's screens, as source, for a host app to bundle.
  *
  * This root entry holds only what every UI shares and a browser may import:

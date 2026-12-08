@@ -29,12 +29,12 @@ import { ALERT_SEVERITIES } from "./types";
 
 /** `createSecurityApi`'s `alerts` option. */
 export interface AlertingOptions {
-  /** Sends an email for an email channel (bun-security ships no SMTP client). */
+  /** Sends an email for an email channel (@bunnery/security ships no SMTP client). */
   readonly email?: (message: AlertEmail) => Promise<void>;
   /** `fetch`, for the webhooks. Default the global. */
   readonly fetch?: (url: string, init: RequestInit) => Promise<Response>;
   /**
-   * Where deliveries wait: `jobsDeliveryQueue({ queue })` on bun-jobs, so
+   * Where deliveries wait: `jobsDeliveryQueue({ queue })` on @bunnery/jobs, so
    * retries survive a restart. Default in process (`memoryDeliveryQueue`).
    */
   readonly queue?: (

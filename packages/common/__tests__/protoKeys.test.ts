@@ -138,8 +138,8 @@ describe("validateStandard strips only when given a rule, synchronously", () => 
   });
 
   it("with no rule it strips nothing: a value a server built keeps its __proto__-named key", () => {
-    // bun-jobs checks its own response bodies with validateStandard, where a
-    // queue named "__proto__" is a record key and data (bun-jobs'
+    // @bunnery/jobs checks its own response bodies with validateStandard, where a
+    // queue named "__proto__" is a record key and data (@bunnery/jobs'
     // api-summon-groups-authz test); stripping there deleted it.
     const queues = JSON.parse(
       '{"__proto__":{"day":1},"renders":{"day":2}}',

@@ -1,7 +1,7 @@
 ---
-title: Common mistakes with bun-auth and better-auth
+title: Common mistakes with @bunnery/auth and better-auth
 navTitle: Mistakes
-description: The error messages and warnings you may meet with bun-auth and better-auth on Bun, what each one means, and how to fix it.
+description: The error messages and warnings you may meet with @bunnery/auth and better-auth on Bun, what each one means, and how to fix it.
 ---
 
 Each entry starts with what you see, then says why, then how to fix it.
@@ -22,7 +22,7 @@ By default, when something breaks inside better-auth, such as a database that is
 WARN  [bun-auth] bun-auth: better-auth reads the client's address from x-forwarded-for, which a client can send itself, for its rate limiter and the session's ipAddress. bun-auth sets x-bun-auth-client-ip to the address bun-common resolved: set advanced: { ipAddress: { ipAddressHeaders: ["x-bun-auth-client-ip"] } } in betterAuth({...}).
 ```
 
-better-auth counts sign-in attempts per address, to slow down password guessing. By default it reads the address from a header any visitor can write, so an attacker sends a new address with each guess and is never counted. bun-auth puts the real address in its own header. Tell better-auth to read that one:
+better-auth counts sign-in attempts per address, to slow down password guessing. By default it reads the address from a header any visitor can write, so an attacker sends a new address with each guess and is never counted. @bunnery/auth puts the real address in its own header. Tell better-auth to read that one:
 
 ```ts title="auth.ts"
 import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
@@ -39,7 +39,7 @@ export const auth = betterAuth({
 });
 ```
 
-Name only that header. Behind a proxy, give bun-common's adapter the `trustProxy` option, so the address bun-auth passes on is the visitor's, not the proxy's.
+Name only that header. Behind a proxy, give @bunnery/common's adapter the `trustProxy` option, so the address @bunnery/auth passes on is the visitor's, not the proxy's.
 
 ## Answers from better-auth
 
@@ -99,7 +99,7 @@ You called `app.listen()` without a port. `BunHttpAdapter`'s first argument is a
 
 ### `TypeError: Body is disturbed or locked`
 
-You handed better-auth the request yourself, with `app.use("/api/auth", (req) => auth.handler(req.request))`. bun-common has already read the request's body by then, so better-auth finds it used up. Use `mountAuth(app, auth)`: it gives better-auth the body as it arrived.
+You handed better-auth the request yourself, with `app.use("/api/auth", (req) => auth.handler(req.request))`. @bunnery/common has already read the request's body by then, so better-auth finds it used up. Use `mountAuth(app, auth)`: it gives better-auth the body as it arrived.
 
 ### `TypeError: undefined is not an object (evaluating 'descriptor.value')`
 

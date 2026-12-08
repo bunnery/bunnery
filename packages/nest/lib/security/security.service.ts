@@ -1,6 +1,6 @@
 /**
- * `SecurityService`: bun-security on bun-nest's adapter (plan §3.5), in the
- * same three stages as bun-common's `installSecurity` (plan §3.3):
+ * `SecurityService`: @bunnery/security on @bunnery/nest's adapter (plan §3.5), in the
+ * same three stages as @bunnery/common's `installSecurity` (plan §3.3):
  *
  * - **the early stage**, the adapter's before-read hook: layers L1 to L4,
  *   L6 and L8's honeypots, and the limits keyed on the address alone,
@@ -15,8 +15,8 @@
  *   for the security headers and stack-trace scrubbing; an observing
  *   before-write hook reports the outcome to `complete()`.
  *
- * bun-nest's before-write hooks may only refuse an answer, never change it,
- * so the headers and scrubbing ride on bun-common's response transforms,
+ * @bunnery/nest's before-write hooks may only refuse an answer, never change it,
+ * so the headers and scrubbing ride on @bunnery/common's response transforms,
  * which every answer Nest writes on the request's response passes through
  * (a route's, Nest's not-found and exception answers).
  */
@@ -210,7 +210,7 @@ export class SecurityService {
   constructor(
     /** Where the engine comes from, and the settings. */
     source: SecuritySource & SecurityModuleSettings,
-    /** The application's adapter: bun-nest's `BunHttpAdapter`. */
+    /** The application's adapter: @bunnery/nest's `BunHttpAdapter`. */
     adapter: unknown,
   ) {
     if (

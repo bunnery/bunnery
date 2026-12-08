@@ -2,7 +2,7 @@
  * The docs viewer under each `shell` (embedding.md §12 item 8): `"tabs"`
  * names the one `DOCS_SECTIONS` entry matching the document in the kit's
  * compact bar; `"full"` (as before) and `"none"` draw no frame. And the
- * config check: a missing `shell` (bun-common's mirrored config, an older
+ * config check: a missing `shell` (@bunnery/common's mirrored config, an older
  * shell) is `"full"`, a bad one is refused.
  */
 import { describe, expect, it } from "bun:test";

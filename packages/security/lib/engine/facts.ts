@@ -81,11 +81,11 @@ export interface RequestFacts {
   /** The socket peer's address, `""` when there is none (a Unix socket, a socket-free call). */
   readonly peer: string;
   /**
-   * The client's address as the trusted proxy chain resolves it (bun-common's
+   * The client's address as the trusted proxy chain resolves it (@bunnery/common's
    * `req.ip`); the peer when no proxy is trusted.
    */
   readonly client: string;
-  /** How {@link client} was resolved, closest first (bun-common's `req.proxyChain`). */
+  /** How {@link client} was resolved, closest first (@bunnery/common's `req.proxyChain`). */
   readonly chain: readonly ProxyChainEntry[];
   /** `Content-Length`, when sent and a whole number. */
   readonly contentLength?: number;
@@ -120,7 +120,7 @@ export interface RequestFactsInit {
    */
   readonly peer?: string | null;
   /**
-   * Which proxies in front of the listener to trust, with bun-common's
+   * Which proxies in front of the listener to trust, with @bunnery/common's
    * `trustProxy` values (Express's `trust proxy`): off by default, so the
    * client is the peer and no forwarding header is read.
    */
@@ -128,7 +128,7 @@ export interface RequestFactsInit {
   /**
    * A header the outermost trusted proxy puts the client's address in
    * (`cf-connecting-ip`), believed only through a fully trusted chain; see
-   * bun-common's `clientIpHeader`.
+   * @bunnery/common's `clientIpHeader`.
    */
   readonly clientIpHeader?: string;
   /** The matched route, when known. */
@@ -221,7 +221,7 @@ type MutableFacts = { -readonly [K in keyof RequestFacts]: RequestFacts[K] };
 /**
  * The facts of a web-standard `Request`, as a plain `Bun.serve` handler sees
  * it: `peer` from `server.requestIP(request)`, the client resolved from it
- * and the forwarding headers by bun-common's trust-proxy resolution, which
+ * and the forwarding headers by @bunnery/common's trust-proxy resolution, which
  * reads them only when `trustProxy` trusts the hops they came through.
  *
  * @example

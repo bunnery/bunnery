@@ -1,7 +1,7 @@
 /**
  * End-to-end smoke for the security UI (PR-U1): the REAL app
  * (`app/security/main.tsx`, built in memory) served by `securityUi()` beside
- * a real `createSecurityApi()` on a bun-common adapter bound to port 0,
+ * a real `createSecurityApi()` on a @bunnery/common adapter bound to port 0,
  * loaded in headless Chrome through `Bun.WebView`.
  *
  * - Signed in: the analytics page (PR-U2) renders its panels from the real
@@ -223,7 +223,7 @@ describe.skipIf(chromePath === undefined)(
         `[...document.querySelectorAll('[data-testid="traffic-chart"] button')].find((b) => b.textContent === "Table").click()`,
       );
       await waitFor('[data-testid="traffic-chart"] table', "Blocked");
-      // The real `/live` stream, through bun-client's `sse()`.
+      // The real `/live` stream, through @bunnery/client's `sse()`.
       await waitFor(".app-header-end", "Live");
       // A decision the hub streams appears in the activity feed.
       await waitFor('[data-testid="panel-feed"]');

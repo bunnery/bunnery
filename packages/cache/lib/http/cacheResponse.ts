@@ -1,6 +1,6 @@
 /**
  * `cacheResponse(cache, options)`: a response
- * cache for bun-common's `BunRouter`, and so for both HTTP adapters.
+ * cache for @bunnery/common's `BunRouter`, and so for both HTTP adapters.
  *
  * A hit answers from the cache and does not call `next()`. A miss hands on
  * and captures what the handler produced with a response transform
@@ -128,7 +128,7 @@ export interface CacheResponseOptions {
    * the same headers and, for a response that has none, falls back to the
    * cache's own TTL (`createCache`'s `ttl`: a number, a function of the
    * value, or `null`, never stale) instead of not storing it. Defaults to
-   * `"headers"`, so a route caches what its `Cache-Control` (bun-common's
+   * `"headers"`, so a route caches what its `Cache-Control` (@bunnery/common's
    * `cacheControl()`) says.
    */
   ttl?: number | "headers" | "headers-or-cache";
@@ -217,7 +217,7 @@ export interface CacheResponseOptions {
   uncacheableTtl?: number;
   /**
    * Whether a stored response with no `ETag` gets one computed from its
-   * body (bun-common's `etag()`), so every hit can answer a conditional
+   * body (@bunnery/common's `etag()`), so every hit can answer a conditional
    * request with 304. Defaults to `true`.
    */
   etag?: boolean;
@@ -294,7 +294,7 @@ export interface CacheResponseOptions {
   /**
    * Where the middleware's warnings go (a tag left out of `surrogateKeys`'
    * header): a `Logger` or anything `resolveLogger` adapts (pino, winston,
-   * a console…). Defaults to bun-common's console logger, as the router's.
+   * a console…). Defaults to @bunnery/common's console logger, as the router's.
    */
   logger?: LoggerLike;
 }
@@ -305,7 +305,7 @@ export interface CacheResponseOptions {
  * Put it **before** `validate()`: between `validate()` and the handler it
  * takes the validator's typed slot, and the handler's validated `req.query`
  * and `req.body` fall back to the untyped defaults. A slot brand
- * (`__shape?: never`) is not applied: with bun-common's verb
+ * (`__shape?: never`) is not applied: with @bunnery/common's verb
  * overloads it also makes `res` and `req.query` unusable in the ordinary
  * `router.get(path, pages, handler)` (see `__tests__/http.type-test.ts`).
  */
@@ -970,7 +970,7 @@ export function cacheResponse(
           handle.onTransformed?.();
           if (handle.abandoned) {
             // Given up (the hard timeout answered stale): this is that
-            // answer, or a late one bun-common already refuses to send.
+            // answer, or a late one @bunnery/common already refuses to send.
             return conditional ? answerConditional(req, response) : response;
           }
           // From here the outcome is always reported: an invalidation of
@@ -1205,7 +1205,7 @@ export function cacheResponse(
   /**
    * With a stale entry inside its stale-if-error window and a `hardTimeout`,
    * answers the stale entry when the handler has not answered in time, and
-   * gives the capture up (the late answer is not stored; bun-common does not
+   * gives the capture up (the late answer is not stored; @bunnery/common does not
    * send it). `onFire` runs after the stale answer.
    */
   const armHardTimeout = (

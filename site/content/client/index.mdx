@@ -1,23 +1,23 @@
 ---
-title: "bun-client: a typed client for your Bun API"
-heading: bun-client
-navTitle: bun-client
-description: What bun-client does, when a page or a script calling your Bun server needs it and when it does not, and which guide to read first.
+title: "@bunnery/client: a typed client for your Bun API"
+heading: "@bunnery/client"
+navTitle: "@bunnery/client"
+description: What @bunnery/client does, when a page or a script calling your Bun server needs it and when it does not, and which guide to read first.
 ---
 
-bun-client calls your own server from a browser page or a script, with types. It reads your server's routes and writes them down as a route map. Then your editor knows every address, what each one takes and what it can answer, and TypeScript refuses a call the server would refuse. It works in browsers and in Bun.
+@bunnery/client calls your own server from a browser page or a script, with types. It reads your server's routes and writes them down as a route map. Then your editor knows every address, what each one takes and what it can answer, and TypeScript refuses a call the server would refuse. It works in browsers and in Bun.
 
 Think of a phone with your contacts saved, against dialling each number from memory. With the contacts, you pick a name and the right number is dialled. When someone changes their number, you update the contact once, and every call after that is right.
 
 ## When you need it
 
-- **A page or an app calls your own bun-common or bun-nest server**, and you want a typo in a path or a field caught before anyone clicks.
+- **A page or an app calls your own @bunnery/common or @bunnery/nest server**, and you want a typo in a path or a field caught before anyone clicks.
 - **You want each answer typed by its status**: the data on success, and the right error body for a `404`.
 - **You want retries, timeouts and a token refresh** without writing them yourself.
 
 ## When you do not
 
-- **You call another company's API once or twice.** Plain `fetch` is enough. bun-client can still read their OpenAPI document if they publish one.
+- **You call another company's API once or twice.** Plain `fetch` is enough. @bunnery/client can still read their OpenAPI document if they publish one.
 - **Your page and your server are one Bun program with no browser code.** Call the functions directly.
 
 ## The parts

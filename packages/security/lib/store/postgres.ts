@@ -1,7 +1,7 @@
 /**
  * `postgresStore({ url })` (storage.md §5, PR-D2): the security store in
  * Postgres, for topologies (b) and (c), on D1's SQL core (`sql.ts`) with
- * bun-sql's Postgres dialect. Several processes and hosts share it.
+ * @bunnery/sql's Postgres dialect. Several processes and hosts share it.
  *
  * **Change sequence safety.** Postgres commits concurrent transactions in
  * any order, so a sequence number taken first can commit last: a reader that

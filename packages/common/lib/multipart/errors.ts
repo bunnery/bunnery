@@ -1,6 +1,6 @@
 /**
  * Why an upload was refused — multer's `MulterError` codes, plus the ones
- * bun-common adds.
+ * @bunnery/common adds.
  *
  * - `LIMIT_PART_COUNT` — busboy `limits.parts` exceeded.
  * - `LIMIT_FILE_SIZE` — a file exceeded busboy `limits.fileSize`.
@@ -13,13 +13,13 @@
  *   both).
  * - `MISSING_FIELD_NAME` — a part arrived without a field name.
  * - `LIMIT_FIELD_NESTING` — a field name nests deeper than
- *   `limits.fieldNestingDepth` (multer 2.4; bun-common defaults it to 32).
+ *   `limits.fieldNestingDepth` (multer 2.4; @bunnery/common defaults it to 32).
  * - `LIMIT_FIELD_ARRAY_INDEX` — a field name holds an array index above
- *   `limits.fieldArrayIndexLimit` (multer 2.4; bun-common defaults it to
+ *   `limits.fieldArrayIndexLimit` (multer 2.4; @bunnery/common defaults it to
  *   1000).
  * - `INVALID_FIELD_NAME` — a field name the field inflator could not place
  *   (it threw), where multer's `append-field` throwing raises it.
- * - `FILTER_REJECTED` — bun-common only: an upload `filter` answered a string.
+ * - `FILTER_REJECTED` — @bunnery/common only: an upload `filter` answered a string.
  *
  * The three field-name codes carry the offending name as `field` and are
  * `400`s, as platform-express maps them.
@@ -82,7 +82,7 @@ export interface UploadErrorOptions {
 }
 
 /**
- * Raised when an upload is refused — bun-common's `MulterError`.
+ * Raised when an upload is refused — @bunnery/common's `MulterError`.
  *
  * Tell failures apart by {@link code}, not by message: the messages are meant
  * for people. `status`/`statusCode` follow `http-errors`: `413` for a size or

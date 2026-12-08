@@ -3,14 +3,14 @@
  *
  * Builds the package entry with `Bun.build({ target: "browser" })`,
  * unminified so identifiers survive, and looks for anything only server code
- * contains: a `node:` or `bun:` import, a `Bun.` API, an import of bun-common
+ * contains: a `node:` or `bun:` import, a `Bun.` API, an import of @bunnery/common
  * or any other package (the client has no runtime dependency at all). A
- * negative control builds an entry that does import bun-common, and the
- * check must catch it. Copied from bun-ui's jobs
+ * negative control builds an entry that does import @bunnery/common, and the
+ * check must catch it. Copied from @bunnery/ui's jobs
  * `__tests__/app/pkg/bundle-safety.test.ts`.
  *
  * Since PR-C4 it also proves the lazy load (plan §10.1): a splitting build
- * of the entry puts bun-contract's guards in the checks chunk alone, so an
+ * of the entry puts @bunnery/contract's guards in the checks chunk alone, so an
  * HTTP-only page with validation off never loads them; a negative control
  * importing the checks statically puts them in its entry chunk. And the
  * `./zod` entry carries no zod (it imports zod's types only), and the
@@ -21,7 +21,7 @@
  * imports that package and nothing else, carries nothing of a server and
  * none of the core client (the app's `createClient` comes from `.`); built
  * with query-core inlined, it still carries nothing of a server. A negative
- * control beside bun-common must be caught.
+ * control beside @bunnery/common must be caught.
  *
  * Since PR-W4 `./query` loads its live layer (`lib/live.ts`) lazily, so the
  * entry is checked with that module left out, and the layer on its own,
@@ -34,35 +34,35 @@
  * nothing else, and carries none of the query layer or the core client
  * (it takes the app's `queries()` object); with react-query and query-core
  * inlined (React left to the app), still nothing of a server. A negative
- * control beside bun-common must be caught.
+ * control beside @bunnery/common must be caught.
  *
  * Since PR-C8 the `./persist` entry (plan §6.4, §10.1): it imports only
  * types from its optional peer, so its bundle imports nothing at all,
  * carries nothing of a server, the query layer or the core client, and
  * reaches IndexedDB through the page's own `indexedDB`. A negative control
- * beside bun-common must be caught.
+ * beside @bunnery/common must be caught.
  *
  * Since PR-S1 the `./sse` entry (`sse.md`, plan §10.1): it imports nothing,
  * carries nothing of a server and none of the core client's pipeline (it
- * calls the app's client), and a splitting build loads bun-contract's guards
- * only lazily, as the `.` entry does. A negative control beside bun-common
+ * calls the app's client), and a splitting build loads @bunnery/contract's guards
+ * only lazily, as the `.` entry does. A negative control beside @bunnery/common
  * must be caught.
  *
  * Since PR-W2 the `./channel` entry (`websocket.md`, plan §10.1): the same
  * three checks — it imports nothing and holds nothing of a server or the
- * core client's pipeline, bun-contract only in a lazily imported chunk, and
- * a negative control beside bun-common is caught.
+ * core client's pipeline, @bunnery/contract only in a lazily imported chunk, and
+ * a negative control beside @bunnery/common is caught.
  *
  * Since PR-G1 the `./graphql` entry (`graphql.md`, plan §10.1): it imports
  * nothing (no GraphQL library, and nothing of the core client's pipeline:
  * it calls the app's client), holds nothing of a server, and has no lazy
  * chunk at all (its result checks are the HTTP client's). A negative
- * control beside bun-common must be caught.
+ * control beside @bunnery/common must be caught.
  *
  * Since PR-R1 the `./webrtc` entry (`webrtc.md`): it imports nothing, holds
  * nothing of a server, the core client or the channel client (it drives the
- * app's channel); since PR-R2 its data channels load bun-contract's guards
- * only lazily, as `./channel` does; a negative control beside bun-common's
+ * app's channel); since PR-R2 its data channels load @bunnery/contract's guards
+ * only lazily, as `./channel` does; a negative control beside @bunnery/common's
  * relay is caught.
  */
 import { join } from "node:path";
@@ -124,7 +124,7 @@ async function build(
   return { code, logs: [] };
 }
 
-/** Text only bun-contract's guards and runner contain (unminified names). */
+/** Text only @bunnery/contract's guards and runner contain (unminified names). */
 const CONTRACT_MARKERS: readonly string[] = [
   "class ContractError",
   "function createReceiver",
@@ -209,7 +209,7 @@ describe("the lazy load of the checks (plan §10.1)", () => {
     expect(eager.includes("createClient")).toBe(true);
     expect(contractMarkersIn(eager)).toEqual([]);
     expect(eager).toMatch(/import\("\.\/chunk-[\w-]+\.js"\)/);
-    // Two lazy chunks: the checks (bun-contract), and the bodies (PR-C9:
+    // Two lazy chunks: the checks (@bunnery/contract), and the bodies (PR-C9:
     // forms, downloads, streams), which holds none of it.
     expect(lazy.length).toBe(2);
     const [checks, bodies] = lazy.toSorted(

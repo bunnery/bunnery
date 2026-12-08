@@ -1,10 +1,10 @@
 ---
 title: Handle errors from a typed Bun API client
 navTitle: Results and errors
-description: Every answer a bun-client call can give, from a declared 404 to a timeout and a server that is down, and how retries and throwOnError change them.
+description: Every answer a @bunnery/client call can give, from a declared 404 to a timeout and a server that is down, and how retries and throwOnError change them.
 ---
 
-A call to a server can go wrong in several ways: the server says no, the server is busy, the answer takes too long, or there is no server at all. bun-client gives each its own shape, so your code handles each on purpose. This page calls one server five ways, one for each.
+A call to a server can go wrong in several ways: the server says no, the server is busy, the answer takes too long, or there is no server at all. @bunnery/client gives each its own shape, so your code handles each on purpose. This page calls one server five ways, one for each.
 
 Think of a parcel service. A parcel can come back marked "no such address", the service can try a second time when nobody answers, or it can lose track of the van. Each needs a different letter to the customer.
 

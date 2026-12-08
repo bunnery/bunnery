@@ -1,12 +1,12 @@
 ---
 title: "Bun security course 8: a security dashboard"
 navTitle: 8. Control plane
-description: Step 8 of 9 of the bun-security course. Start a control plane with a dashboard, send it my-app's rules, and watch an attack on it.
+description: Step 8 of 9 of the @bunnery/security course. Start a control plane with a dashboard, send it my-app's rules, and watch an attack on it.
 ---
 
 So far `my-app` keeps its rules in its own code, and nobody sees what it refuses. In this step you start a control plane: a second server that holds the rules, sends them to `my-app` signed, and collects what `my-app` refused. It serves a dashboard too, and you watch an attack arrive on it.
 
-This is step 8 of the [bun-security course](/security/course/protect-one-route/). [Manage security for many Bun services](/security/control-plane/) explains the control plane in more depth.
+This is step 8 of the [@bunnery/security course](/security/course/protect-one-route/). [Manage security for many Bun services](/security/control-plane/) explains the control plane in more depth.
 
 ## How it fits together
 
@@ -19,7 +19,7 @@ flowchart LR
 
 - **The control plane** keeps every policy and publishes it. Here it runs on port 4000, beside `my-app` on 3000.
 - **The agent** runs inside `my-app`. It fetches the policy as a **bundle**: the policy, signed with a key only the control plane holds. `my-app` refuses a bundle whose signature does not match.
-- **The dashboard** is a ready-made page from bun-ui, served by the control plane.
+- **The dashboard** is a ready-made page from @bunnery/ui, served by the control plane.
 
 ## Starting at this step?
 
@@ -227,7 +227,7 @@ console.log(`Control plane on ${admin.url}`);
 ```
 
 - **`createSecurityApi`** is the control plane. `memoryStore()` keeps everything in memory, so it forgets it all when it stops. A real one uses a SQLite or Postgres store.
-- **`authenticate`** says who is calling: here, the person whose token is in the `operator` cookie. Only Ada is an **operator**, someone who may use the control plane. `owners` gives her every permission. Your app's own sign-in replaces this; [bun-auth](/auth/) provides one.
+- **`authenticate`** says who is calling: here, the person whose token is in the `operator` cookie. Only Ada is an **operator**, someone who may use the control plane. `owners` gives her every permission. Your app's own sign-in replaces this; [@bunnery/auth](/auth/) provides one.
 - **`allowWithoutStepUp: true`** lets this step change rules without a second factor. [Step 9](/security/course/approvals/) adds one.
 - **`signing`** is the key that signs each bundle. `bundle-key.pem` is its public half, which `my-app` checks signatures with.
 - **`securityUi`** is the dashboard, and **`secureAdmin`** serves both on `127.0.0.1`, your own computer only. A control plane must never face the internet.

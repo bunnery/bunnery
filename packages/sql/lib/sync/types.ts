@@ -1,8 +1,8 @@
 /**
  * What a schema sync is, independent of which database it runs against
- * (`@bunnery/sql/sync`). Moved from bun-jobs' `drivers/schemaSync.ts`:
- * the one contract bun-jobs' drivers
- * already follow, and bun-security's stores will.
+ * (`@bunnery/sql/sync`). Moved from @bunnery/jobs' `drivers/schemaSync.ts`:
+ * the one contract @bunnery/jobs' drivers
+ * already follow, and @bunnery/security's stores will.
  *
  * A SQL and a MongoDB driver both reconcile an existing database with the
  * schema the current version expects, and both report what they found in the

@@ -4,7 +4,7 @@
  *
  * The interceptor runs `@bunnery/cache/http`'s `cacheResponse()`
  * from inside Nest's pipeline, on the request and response the route already
- * has (bun-common's `BunRequest` and `BunResponse`), so it is the **same
+ * has (@bunnery/common's `BunRequest` and `BunResponse`), so it is the **same
  * cache** as on a router — keys, `Vary` variants, the refuse-to-store rules,
  * `ETag` and `304`, `Age`, `X-Cache`, coalescing, hit-for-miss,
  * stale-while-revalidate, stale-if-error, streams, `HEAD` and the
@@ -17,7 +17,7 @@
  *   be.
  * - **A hit**: the middleware answers on the response itself, and the
  *   interceptor returns `of(undefined)`. Nest's `reply()` then finds the
- *   response sent, and bun-common's `send()` leaves it as it is.
+ *   response sent, and @bunnery/common's `send()` leaves it as it is.
  *
  * Why the public middleware rather than its internals: they are not
  * exported, and the state they share — a background replay waiting for its
@@ -251,7 +251,7 @@ interface RequestState {
   middleware: CacheResponseMiddleware;
 }
 
-/** Whether `res` is bun-common's `BunResponse` (bun-nest's adapter's response), structurally. */
+/** Whether `res` is @bunnery/common's `BunResponse` (@bunnery/nest's adapter's response), structurally. */
 function isBunResponse(res: unknown): res is BunResponse {
   return (
     typeof res === "object" &&
@@ -296,7 +296,7 @@ function routeName(context: ExecutionContext): string {
  *   `@CacheKey` or a response that allows it (`public`, `s-maxage`).
  * - **`@nestjs/cache-manager`'s** `@CacheKey()` and `@CacheTTL()` are read
  *   too, when ours are absent.
- * - **Needs bun-nest's adapter**: it throws on another platform's response.
+ * - **Needs @bunnery/nest's adapter**: it throws on another platform's response.
  */
 export class BunCacheInterceptor implements NestInterceptor {
   /**
@@ -532,7 +532,7 @@ export class BunCacheInterceptor implements NestInterceptor {
   }
 
   /**
-   * Registers, once, a before-write hook on the adapter (bun-nest's
+   * Registers, once, a before-write hook on the adapter (@bunnery/nest's
    * `addBeforeWriteHook`): a response the middleware captured — and may be
    * storing — can still be refused by a later hook (`@Validate` on a
    * `@Res()` route, an application's own), and is then answered afresh with

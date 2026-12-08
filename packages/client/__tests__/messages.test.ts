@@ -1,5 +1,5 @@
 /**
- * What bun-client says to its users never cites the plans it was built from
+ * What @bunnery/client says to its users never cites the plans it was built from
  * (#1010, #1047): its thrown and logged messages, and every
  * other string in `lib/`. "plan §4.12", "(Q-C11)", "PR-K" or
  * "storage.md §4" mean nothing to a reader of an error; a pointer to the

@@ -19,7 +19,7 @@
  *   index-mode); the soft purge's control is the reader without it.
  *
  * L2s: an SQLite file (its polled bus, 250 ms by default); Postgres
- * (`LISTEN`/`NOTIFY`) when `BUN_CACHE_TEST_POSTGRES_URL` (or the bun-jobs
+ * (`LISTEN`/`NOTIFY`) when `BUN_CACHE_TEST_POSTGRES_URL` (or the @bunnery/jobs
  * fallback) is set; the SQLite file with `redisBus` when a Redis URL is.
  * Set `BUN_CACHE_MEASURE=1` to print each pass's windows on stderr.
  */

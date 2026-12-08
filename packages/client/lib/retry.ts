@@ -2,9 +2,9 @@
  * Retry timing: the backoff between attempts and
  * the `Retry-After` header.
  *
- * The backoff is bun-common's `computeBackoff` (`bun-common/lib/utils/native.ts`)
+ * The backoff is @bunnery/common's `computeBackoff` (`bun-common/lib/utils/native.ts`)
  * with `type: "exponential"`, `factor: 2`, copied rather than imported so the
- * client never pulls bun-common into a frontend.
+ * client never pulls @bunnery/common into a frontend.
  * `__tests__/backoff.test.ts` runs both over one vector
  * (`__tests__/fixtures/backoff-vector.json`), so the copies cannot drift.
  */

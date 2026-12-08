@@ -1,6 +1,6 @@
 /**
- * Layer L9 on the throttle foundation (layers.md L9.1): bun-security ships
- * no rate limiter of its own. Each limit of the policy is a bun-common
+ * Layer L9 on the throttle foundation (layers.md L9.1): @bunnery/security ships
+ * no rate limiter of its own. Each limit of the policy is a @bunnery/common
  * `throttle()` with that one named limit, counted by key with the
  * throttle's `count()` and read by `explain()` with `peekCount()`, which
  * consumes nothing (kingsloob1/bun-node#791: no stand-in request any more).
@@ -134,7 +134,7 @@ export class Limiter {
    * The throttles for `limits` under `prefix`, ready to swap in with
    * {@link commit}: built anew where a limit is new or its algorithm, state
    * or the prefix changed, otherwise the old one, updated at commit. Throws
-   * bun-common's `ConfigError` (a `gcra` limit on a store without
+   * @bunnery/common's `ConfigError` (a `gcra` limit on a store without
    * `consumeGcra`; a `shared` or `hybrid` limit without that store) and
    * changes nothing.
    */

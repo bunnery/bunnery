@@ -5,7 +5,7 @@ import { failWith } from "../errors";
 
 /**
  * The shared encoding behind every **keyset** page cursor
- * (`@bunnery/sql/cursor`), moved from bun-jobs'
+ * (`@bunnery/sql/cursor`), moved from @bunnery/jobs'
  * `drivers/pageCursor.ts`, and the
  * seek predicate a SQL listing pages with.
  *
@@ -30,7 +30,7 @@ import { failWith } from "../errors";
  *    would otherwise resume from a position that means nothing here and
  *    silently skip rows, which is the bug `sealWalkCursor` was written for.
  * 3. **A bad one is a 400, never a quiet restart.** Both failures raise a
- *    `ConfigError` (see `errors.ts`), which bun-jobs' API answers
+ *    `ConfigError` (see `errors.ts`), which @bunnery/jobs' API answers
  *    `400 INVALID_ARGUMENT`. Serving page one instead would look like the end
  *    of a list.
  *
@@ -113,7 +113,7 @@ export function decodePageCursor(
   walk: readonly CursorPart[],
   /** What each ordering-key part must be; a `"number"` must be finite. */
   keyTypes: readonly CursorPartType[],
-  /** Which error a refusal throws; bun-common's `ConfigError` by default. */
+  /** Which error a refusal throws; @bunnery/common's `ConfigError` by default. */
   options?: SqlErrorOptions,
 ): CursorPart[] {
   const fail = failWith(options);

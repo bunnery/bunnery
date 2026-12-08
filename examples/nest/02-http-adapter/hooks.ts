@@ -1,7 +1,7 @@
 /**
  * The adapter's instrumentation hooks: `setOnRequestHook` and
  * `setOnResponseHook` (platform-express's), and `addBeforeWriteHook`
- * (bun-nest's own, for checking a response before it is written).
+ * (@bunnery/nest's own, for checking a response before it is written).
  *
  * ```bash
  * bun 02-http-adapter/hooks.ts

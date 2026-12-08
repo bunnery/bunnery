@@ -143,7 +143,7 @@ export function JobName(...pipes: JobPipe[]): ParameterDecorator {
 }
 
 /**
- * The bun-jobs `Job` itself: `log`, `updateProgress`, `extendLock`, `fail`, and
+ * The @bunnery/jobs `Job` itself: `log`, `updateProgress`, `extendLock`, `fail`, and
  * `getChildrenValues()` for a flow parent.
  */
 export function CurrentJob(): ParameterDecorator {
@@ -162,7 +162,7 @@ export function JobSignal(): ParameterDecorator {
 
 /**
  * A {@link JobProgressFn}. A value reported after the attempt was given up is
- * dropped, silently, as bun-jobs does.
+ * dropped, silently, as @bunnery/jobs does.
  */
 export function JobProgress(): ParameterDecorator {
   return recordParam(JobParamType.Progress, undefined, []);

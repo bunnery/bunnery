@@ -2,7 +2,7 @@
  * The idle timeout's shapes in the kit (idle-timeout plan §9): what a UI's
  * server says about the caller's session, and the four calls a UI supplies
  * so the tracker, the popup and the lock screen work over its own API. The
- * kit imports no domain package, so these mirror bun-security's
+ * kit imports no domain package, so these mirror @bunnery/security's
  * `SessionStateDto` structurally rather than import it; the security UI
  * binds them to its client, and the jobs UI can bind its own later.
  */
@@ -75,7 +75,7 @@ export interface IdleCallOptions {
 }
 
 /**
- * The four calls a UI supplies (plan §9): the bun-security binding is
+ * The four calls a UI supplies (plan §9): the @bunnery/security binding is
  * `GET /session`, `POST /session/activity`, `POST /session/unlock` and
  * `POST /session/end`.
  */

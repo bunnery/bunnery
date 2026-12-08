@@ -17,10 +17,10 @@
  *
  * **One departure, on purpose**: a block with an `event:` line and no
  * `data:` line is dispatched, its data `undefined`, where `EventSource` drops
- * it. That is how bun-common reads an event declared to carry no data
+ * it. That is how @bunnery/common reads an event declared to carry no data
  * (`sse({ done: null })`, its `SseFramer`), and the client reads what the
  * server checks. `__tests__/sseParser.test.ts` runs this parser and
- * bun-common's `SseFramer` over one corpus, so the two cannot drift.
+ * @bunnery/common's `SseFramer` over one corpus, so the two cannot drift.
  *
  * @internal Not an approved name: `sse()` is the way in.
  */

@@ -1,19 +1,19 @@
 /**
- * better-auth's tables as bun-sql definitions.
+ * better-auth's tables as @bunnery/sql definitions.
  *
  * `getAuthTables(options)` describes every table better-auth and its plugins
  * use as data; {@link buildAuthSchema} turns that into one {@link AuthTable}
  * per table, with each column's type for the engine, and from there into the
- * bun-sql `SchemaDefinition` that `createSchema` renders and `syncSqlSchema`
+ * @bunnery/sql `SchemaDefinition` that `createSchema` renders and `syncSqlSchema`
  * compares. Both read the same description, so the schema the adapter
- * creates and the one its sync expects can never disagree (bun-sql's
+ * creates and the one its sync expects can never disagree (@bunnery/sql's
  * baseline: a schema the adapter just created reports no change).
  *
  * Column types, per engine (each measured against the real engines):
  *
  * | better-auth type | Postgres | MySQL, MariaDB | SQLite |
  * |---|---|---|---|
- * | id, a reference to an id, and any unique, indexed or sortable string | `TEXT` | bun-sql's `idType`: `VARCHAR(191)`, binary `NO PAD` collation | `TEXT` |
+ * | id, a reference to an id, and any unique, indexed or sortable string | `TEXT` | @bunnery/sql's `idType`: `VARCHAR(191)`, binary `NO PAD` collation | `TEXT` |
  * | any other string | `TEXT` | `MEDIUMTEXT`, the same collation | `TEXT` |
  * | number (`bigint`) | `INTEGER` (`BIGINT`) | `INTEGER` (`BIGINT`) | `INTEGER` |
  * | boolean | `BOOLEAN` | `TINYINT(1)` | `INTEGER` |
@@ -23,9 +23,9 @@
  * With `generateId: "serial"` the id is the engine's auto-increment integer
  * and a reference to it a `BIGINT` (`INTEGER` on SQLite).
  *
- * No foreign keys: bun-sql's definitions have none, MySQL ignores an inline
+ * No foreign keys: @bunnery/sql's definitions have none, MySQL ignores an inline
  * `REFERENCES` (measured, E16), and better-auth deletes a user's sessions and
- * accounts itself. Unique indexes are not bun-sql's either (its
+ * accounts itself. Unique indexes are not @bunnery/sql's either (its
  * `IndexDefinition` has no `unique`); they are kept here, beside the
  * definition, and created by `sync.ts`.
  */
@@ -70,7 +70,7 @@ export interface AuthTable {
   readonly columns: readonly AuthColumn[];
   /** The columns of its primary key: `id`, or none where SQLite's serial id carries it inline. */
   readonly primaryKey: readonly string[];
-  /** Its plain indexes, which bun-sql's sync manages. */
+  /** Its plain indexes, which @bunnery/sql's sync manages. */
   readonly indexes: readonly AuthIndex[];
   /** Its unique indexes, which the adapter creates and never drops. */
   readonly uniques: readonly AuthIndex[];
@@ -90,7 +90,7 @@ export interface AuthSchema {
 export interface BuildAuthSchemaOptions {
   /** The engine to type the columns for. */
   readonly engine: SqlAdapter;
-  /** That engine's bun-sql dialect. */
+  /** That engine's @bunnery/sql dialect. */
   readonly dialect: SqlDialect;
   /** Put before every table name. */
   readonly prefix: string;
@@ -136,7 +136,7 @@ function typeFor(
         return { type: dialect.idType };
       }
       // Each engine reports these as their plain integer type, so a sync must
-      // not compare them (bun-sql's `retype: false`).
+      // not compare them (@bunnery/sql's `retype: false`).
       if (engine === "postgres") {
         return { type: "BIGSERIAL", retype: false };
       }
@@ -155,7 +155,7 @@ function typeFor(
     case "ident":
       return { type: dialect.idType };
     case "text":
-      // Compared exactly on MySQL and MariaDB too, in the collation bun-sql
+      // Compared exactly on MySQL and MariaDB too, in the collation @bunnery/sql
       // gives identifiers: their default collations are case-insensitive.
       return mysqlFamily
         ? {
@@ -341,7 +341,7 @@ export function buildAuthSchema(
 }
 
 /**
- * The bun-sql definition of `tables`, with names as the database stores them
+ * The @bunnery/sql definition of `tables`, with names as the database stores them
  * (`quoted: false`, what `syncSqlSchema` compares, since it binds them as
  * catalog parameters) or quoted for `engine` (`quoted: true`, what
  * `createSchema` renders into DDL). The plain indexes only: unique ones are

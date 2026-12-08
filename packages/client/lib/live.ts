@@ -24,7 +24,7 @@
  *   warning. The `403` ends the stream (no reconnect); the tags stay held,
  *   so a later subscription (a new tag, a reconnect, another login) asks
  *   for them again.
- * - **Transports**: bun-common's live channel (`./channel`, at `/__live`
+ * - **Transports**: @bunnery/common's live channel (`./channel`, at `/__live`
  *   under the client's `baseUrl`), or its SSE fallback (`./sse`, at
  *   `/__live/sse`, the tags in the query, the cursor as `Last-Event-ID`):
  *   SSE when asked, when the platform has no `WebSocket`, or when the
@@ -43,7 +43,7 @@ interface Cursor {
   seq: number;
 }
 
-/** The live channel's types, as bun-common's `liveContract` declares them. */
+/** The live channel's types, as @bunnery/common's `liveContract` declares them. */
 interface LiveEntry {
   /** The client sends. */
   receives: {
@@ -67,7 +67,7 @@ interface LiveEntry {
   replies: { subscribe: "hello"; resume: "hello" };
 }
 
-/** The live channel, as a descriptor (bun-common's `liveContract`, which this package cannot import). */
+/** The live channel, as a descriptor (@bunnery/common's `liveContract`, which this package cannot import). */
 export const LIVE_CHANNEL: ChannelDescriptor<LiveEntry> = {
   path: "/__live",
   replies: { subscribe: "hello", resume: "hello" },

@@ -263,12 +263,12 @@ export const yupConverter: JsonSchemaConverter = (schema, context) => {
 };
 
 /**
- * bun-jobs' `s`: its schema **is** JSON Schema already, read from `.json`
+ * @bunnery/jobs' `s`: its schema **is** JSON Schema already, read from `.json`
  * (deep-frozen; returned as-is, which keeps the identity `liftComponents`
  * dedups on — `s.object({ a: A, b: A })` holds `A.json` itself at both
  * positions). A skew fallback only: since V4, `s` carries
  * `~standard.jsonSchema` and takes the primary path, so this runs for a
- * stale bun-jobs or a hand-built lookalike.
+ * stale @bunnery/jobs or a hand-built lookalike.
  */
 export const bunJobsConverter: JsonSchemaConverter = (schema) => {
   const json = (schema as { json?: unknown }).json;

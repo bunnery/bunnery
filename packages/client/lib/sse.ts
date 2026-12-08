@@ -208,7 +208,7 @@ interface StreamConfig {
   /**
    * How each event's `data` is decoded: `"json"` parses it (data that does
    * not parse is delivered as its text, and is a validation issue), `"text"`
-   * delivers it as it is; as bun-common's `sse(events, { data })`. Default:
+   * delivers it as it is; as @bunnery/common's `sse(events, { data })`. Default:
    * the manifest's `sseData` (the generator writes it from `x-sse-data`),
    * else `"json"`.
    */

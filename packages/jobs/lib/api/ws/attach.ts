@@ -493,7 +493,7 @@ export function createJobsApiWebSocket(
    *
    * Detection reads the `BunWebSocket`'s own route table, whose keys are the
    * patterns `setRouteHandler` registered and whose values identify the owner
-   * by reference. That table is private to bun-common, so the shape is checked
+   * by reference. That table is private to @bunnery/common, so the shape is checked
    * before it is trusted: if it is ever not a `Map`, this warns and skips
    * rather than guessing — matching arbitrary middleware would report every
    * ordinary `use()` layer as a conflict.

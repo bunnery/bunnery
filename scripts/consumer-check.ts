@@ -40,8 +40,8 @@
  * the run passes and kept, with its path printed, when it fails.
  *
  * The package supplies its own spellings in `<package>/consumer-check.json`
- * (see {@link CheckConfig}), so bun-common, bun-nest, bun-jobs and
- * bun-ui all run this script unchanged.
+ * (see {@link CheckConfig}), so @bunnery/common, @bunnery/nest, @bunnery/jobs and
+ * @bunnery/ui all run this script unchanged.
  *
  * Optional peers get one consumer per distinct peer set ({@link planConsumers}).
  * Entries without `peers` are checked in a `consumer/` that has none of the
@@ -102,7 +102,7 @@ export interface EntryConfig {
   /** Import it under Bun as well. Default `true`; turn off for type-only modules. */
   runtime?: boolean;
   /**
-   * Optional peers this entry legitimately needs (e.g. bun-nest's `./jobs`
+   * Optional peers this entry legitimately needs (e.g. @bunnery/nest's `./jobs`
    * needs `@bunnery/jobs`). The entry is checked in a consumer that
    * has exactly these optional peers installed and none of the package's
    * others, which proves it needs no peer it does not list; every entry
@@ -115,7 +115,7 @@ export interface EntryConfig {
    * Extra `lib` entries for this entry's cells alone, on top of the
    * package's {@link CheckConfig.consumerLib}: for an entry whose optional
    * peer's declarations need a lib the package's other entries do not (e.g.
-   * bun-nest's `./auth`, whose peer bun-auth brings better-auth and its
+   * @bunnery/nest's `./auth`, whose peer @bunnery/auth brings better-auth and its
    * `HeadersInit`/`JsonWebKey`, `["DOM"]`). Default none.
    */
   consumerLib?: string[];
@@ -134,10 +134,10 @@ export interface CheckConfig {
   /**
    * Extra `lib` entries for every consumer's compiler options, in every
    * column (e.g. `["DOM"]`), for a package whose required peer's own
-   * declarations name globals only those libs declare: bun-auth's peer
+   * declarations name globals only those libs declare: @bunnery/auth's peer
    * better-auth names `HeadersInit` and `JsonWebKey`, which Bun's types do
    * not declare globally, so every app type-checking its dependencies needs
-   * `"DOM"` with or without bun-auth. An entry already in a column's `lib`
+   * `"DOM"` with or without @bunnery/auth. An entry already in a column's `lib`
    * (in any case) is not repeated. Default none.
    */
   consumerLib?: string[];
@@ -404,7 +404,7 @@ function classify(
  *
  * TypeScript's own pre-processor reads them rather than a regex, because tsc
  * copies JSDoc into the declarations it emits and a regex cannot tell code
- * from prose: bun-jobs' `jobCursor.ts` has a doc comment reading
+ * from prose: @bunnery/jobs' `jobCursor.ts` has a doc comment reading
  * `from "ordered by something creation cannot see"`, which a `\bfrom\s*"…"`
  * pattern reported as an import of a package by that name. `preProcessFile`
  * skips comments and the contents of string and template literals. Fixing the
@@ -434,14 +434,14 @@ function packageOf(specifier: string): string {
  * workspace siblings as `file:` dependencies, each also an override.
  *
  * The package itself is overridden too, not only depended on: a sibling that
- * depends on it (bun-ui on bun-common) would otherwise resolve it
+ * depends on it (@bunnery/ui on @bunnery/common) would otherwise resolve it
  * from the registry, so the consumer checked a second, published copy. With
  * the ranges at an unpublished version the install fails instead; at a
  * published one (`^2.2.0`, until 3.0.0-rc.0) it passed with that copy.
  *
  * Every packed sibling is overridden for the same reason, even one this
- * consumer must not depend on: bun-sql is an optional peer of bun-auth and a
- * dependency of bun-jobs, so a consumer with bun-jobs alone still installs
+ * consumer must not depend on: @bunnery/sql is an optional peer of @bunnery/auth and a
+ * dependency of @bunnery/jobs, so a consumer with @bunnery/jobs alone still installs
  * it. An override installs nothing by itself.
  */
 export function consumerManifest(options: {

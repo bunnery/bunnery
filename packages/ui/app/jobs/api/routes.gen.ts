@@ -22,7 +22,7 @@ export interface AddFlowNode {
   data: unknown;
   /** The options POST /queues/{queue}/jobs accepts, plus `ignoreFailure`. Repeat, debounce, throttle, dead-letter and retention options are not accepted over HTTP. */
   opts?: {
-    /** A new job's id, at most 191 characters. bun-jobs may still refuse it (400 INVALID_ARGUMENT): control characters, a leading ".", a lone surrogate, or more than 191 UTF-16 units. */
+    /** A new job's id, at most 191 characters. @bunnery/jobs may still refuse it (400 INVALID_ARGUMENT): control characters, a leading ".", a lone surrogate, or more than 191 UTF-16 units. */
     jobId?: string;
     priority?: number;
     delay?: number;
@@ -369,7 +369,7 @@ export interface JobOptions {
   deadLetter?: string;
   keepLogs?: number;
   ignoreFailure?: boolean;
-  /** The options this job's own `add()` passed explicitly, which stored queue defaults never replace, in `JOB_DEFAULT_KEYS` order. Absent on a job added before bun-jobs recorded it; the apply action skips such a job unless `includeUnmarked`. */
+  /** The options this job's own `add()` passed explicitly, which stored queue defaults never replace, in `JOB_DEFAULT_KEYS` order. Absent on a job added before @bunnery/jobs recorded it; the apply action skips such a job unless `includeUnmarked`. */
   explicit?: (
     | "attempts"
     | "backoff"
@@ -1330,9 +1330,9 @@ export interface SummonList {
     kind: string;
     /** Whether the summoner can be called, as `GET /queues/{queue}/summon` has it: `ready`, `pending` while its provider's config is still validating, or `failed`. Only when `local`. */
     readiness?: "ready" | "pending" | "failed";
-    /** Whether the controller is inert, as `GET /queues/{queue}/summon` has it: it summons nothing, whatever `readiness` says. Read from storage (`local: false`), `true` only for summon state a newer bun-jobs wrote (`inertReason: newer-marker`). */
+    /** Whether the controller is inert, as `GET /queues/{queue}/summon` has it: it summons nothing, whatever `readiness` says. Read from storage (`local: false`), `true` only for summon state a newer @bunnery/jobs wrote (`inertReason: newer-marker`). */
     inert?: boolean;
-    /** Why it is inert, as `GET /queues/{queue}/summon` has it: `summoned-process` (the API's process was itself summoned, or is a runner child, and the policy has no `fromSummoned`) or `newer-marker` (a newer bun-jobs wrote the queue's summon state). Never `unreadable-marker` here: the list leaves a queue whose summon state cannot be read out. */
+    /** Why it is inert, as `GET /queues/{queue}/summon` has it: `summoned-process` (the API's process was itself summoned, or is a runner child, and the policy has no `fromSummoned`) or `newer-marker` (a newer @bunnery/jobs wrote the queue's summon state). Never `unreadable-marker` here: the list leaves a queue whose summon state cannot be read out. */
     inertReason?: "summoned-process" | "newer-marker" | "unreadable-marker";
     /** When the queue's open circuit closes, epoch ms, while it is open, as `GET /queues/{queue}/summon` has it. */
     circuitOpenUntil?: number;
@@ -1354,14 +1354,14 @@ export interface SummonList {
       at: number;
       /** A short, secret-free explanation. */
       detail?: string;
-      /** For a shared unit's partial registration (`outcome: registered`, detail `partial:<queues>`): the queues its attempt registered no worker on, in the policy's order, the same ones the detail names. Stored with the outcome, so a status read from storage (`local: false`) has it too. Absent otherwise, and on an outcome an older bun-jobs wrote, whose detail still names them. Only the queues the caller may read; `detail` then names the same ones. */
+      /** For a shared unit's partial registration (`outcome: registered`, detail `partial:<queues>`): the queues its attempt registered no worker on, in the policy's order, the same ones the detail names. Stored with the outcome, so a status read from storage (`local: false`) has it too. Absent otherwise, and on an outcome an older @bunnery/jobs wrote, whose detail still names them. Only the queues the caller may read; `detail` then names the same ones. */
       missing?: string[];
     };
     budget?: SummonBudget;
   }[];
 }
 
-/** A queue with no summoning: no summon controller for it runs in the API's process and it has no summon state in storage (or the API has no driver to read one from), the usual state of a queue nothing summons compute for. A state, not a failure: "summon now" and reset still answer 409 `SUMMON_NOT_CONFIGURED` for it. bun-jobs 3.2 and earlier answered this read 409 `SUMMON_NOT_CONFIGURED` too: a client that may talk to one reads that 409 as this state. */
+/** A queue with no summoning: no summon controller for it runs in the API's process and it has no summon state in storage (or the API has no driver to read one from), the usual state of a queue nothing summons compute for. A state, not a failure: "summon now" and reset still answer 409 `SUMMON_NOT_CONFIGURED` for it. @bunnery/jobs 3.2 and earlier answered this read 409 `SUMMON_NOT_CONFIGURED` too: a client that may talk to one reads that 409 as this state. */
 export interface SummonNotConfigured {
   /** The queue asked about. */
   queue: string;
@@ -1472,7 +1472,7 @@ export interface SummonPolicyStatus {
 
 /** A queue's summon status: its shared summon state (read from the backend, so the same from every process) plus the local controller's policy (`policy`: only when `local` is `true`, since only the process running the controller knows it; advertised by `/meta.features.summonPolicy`). */
 export interface SummonStatus {
-  /** Always `true`: the queue has summoning, from a controller in the API's process or from summon state in storage. What tells this answer of `GET /queues/{queue}/summon` from `SummonNotConfigured` (`configured: false`). An API from bun-jobs 3.2 or earlier sends no `configured` (it answered 409 `SUMMON_NOT_CONFIGURED` instead of the `configured: false` state), so test `configured === false`, never `!configured`. */
+  /** Always `true`: the queue has summoning, from a controller in the API's process or from summon state in storage. What tells this answer of `GET /queues/{queue}/summon` from `SummonNotConfigured` (`configured: false`). An API from @bunnery/jobs 3.2 or earlier sends no `configured` (it answered 409 `SUMMON_NOT_CONFIGURED` instead of the `configured: false` state), so test `configured === false`, never `!configured`. */
   configured: true;
   /** The queue. For a shared unit, the first of `queues`: the first of its queues the caller may read. */
   queue: string;
@@ -1482,9 +1482,9 @@ export interface SummonStatus {
   overlaps?: string[];
   /** Whether the controller runs in the API's process. `false`: read from the queue's summon state in storage, for a queue whose controller runs elsewhere — no `summoner`, the budget's limits the ones its last claim persisted (`off` when its budget was off, absent when none was persisted; for a shared unit, the group's own limits, since a stricter `budget` in its policy is known only to its controller), and "summon now" and reset still 409 `SUMMON_NOT_CONFIGURED`. A queue a shared unit in another process serves is answered with the unit's status, read from its group's state, when the unit claimed at or after the queue's own summon state did. Advertised by `/meta.features.summonStoredStatus`. */
   local: boolean;
-  /** Whether that controller is inert: it summons nothing, and "summon now" answers `skipped` with reason `inert`. Read from storage (`local: false`), `true` only for summon state this build cannot read: state a newer bun-jobs wrote, or state not in the shape of summon state at all (with nothing pending, no failures and no `budget`). */
+  /** Whether that controller is inert: it summons nothing, and "summon now" answers `skipped` with reason `inert`. Read from storage (`local: false`), `true` only for summon state this build cannot read: state a newer @bunnery/jobs wrote, or state not in the shape of summon state at all (with nothing pending, no failures and no `budget`). */
   inert: boolean;
-  /** Why it is inert: `summoned-process` (the API's process was itself summoned, or is a runner child, and the policy has no `fromSummoned`), `newer-marker` (a newer bun-jobs wrote the queue's summon state) or `unreadable-marker` (the queue's summon state cannot be read at all; `GET /summon` leaves such a queue out). Show a reason you do not know as text. */
+  /** Why it is inert: `summoned-process` (the API's process was itself summoned, or is a runner child, and the policy has no `fromSummoned`), `newer-marker` (a newer @bunnery/jobs wrote the queue's summon state) or `unreadable-marker` (the queue's summon state cannot be read at all; `GET /summon` leaves such a queue out). Show a reason you do not know as text. */
   inertReason?: "summoned-process" | "newer-marker" | "unreadable-marker";
   summoner?: {
     provider: {
@@ -1555,7 +1555,7 @@ export interface SummonStatus {
     at: number;
     /** A short, secret-free explanation. */
     detail?: string;
-    /** For a shared unit's partial registration (`outcome: registered`, detail `partial:<queues>`): the queues its attempt registered no worker on, in the policy's order, the same ones the detail names. Stored with the outcome, so a status read from storage (`local: false`) has it too. Absent otherwise, and on an outcome an older bun-jobs wrote, whose detail still names them. Only the queues the caller may read; `detail` then names the same ones. */
+    /** For a shared unit's partial registration (`outcome: registered`, detail `partial:<queues>`): the queues its attempt registered no worker on, in the policy's order, the same ones the detail names. Stored with the outcome, so a status read from storage (`local: false`) has it too. Absent otherwise, and on an outcome an older @bunnery/jobs wrote, whose detail still names them. Only the queues the caller may read; `detail` then names the same ones. */
     missing?: string[];
   };
   group?: SummonGroupStatus;
@@ -3313,7 +3313,7 @@ export interface Routes {
       cursor?: string;
       /** Examine and count exactly as a real call, write nothing. */
       dryRun?: boolean;
-      /** Also rewrite jobs added before bun-jobs recorded which options were explicit, treating every option of theirs as defaulted. */
+      /** Also rewrite jobs added before @bunnery/jobs recorded which options were explicit, treating every option of theirs as defaulted. */
       includeUnmarked?: boolean;
     };
     responses: {
@@ -3515,7 +3515,7 @@ export interface Routes {
       data: unknown;
       /** Repeat, debounce, throttle, dead-letter, retention and flow options are not accepted over HTTP. */
       opts?: {
-        /** A new job's id, at most 191 characters. bun-jobs may still refuse it (400 INVALID_ARGUMENT): control characters, a leading ".", a lone surrogate, or more than 191 UTF-16 units. */
+        /** A new job's id, at most 191 characters. @bunnery/jobs may still refuse it (400 INVALID_ARGUMENT): control characters, a leading ".", a lone surrogate, or more than 191 UTF-16 units. */
         jobId?: string;
         priority?: number;
         delay?: number;

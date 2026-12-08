@@ -2,7 +2,7 @@
  * The challenge page (layers.md L10.2): a tiny HTML page under a strict
  * Content Security Policy of its own — nothing by default, scripts only by
  * nonce and from the provider's origins, frames and connections only to
- * the provider, forms only to this origin — the policy shape bun-ui's pages
+ * the provider, forms only to this origin — the policy shape @bunnery/ui's pages
  * use. It holds the provider's widget in a form that posts the answer to the
  * challenge endpoint, then returns to the page that was asked for.
  */

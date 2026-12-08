@@ -1,7 +1,7 @@
 /**
  * The health indicator on real backends: the file and SQLite drivers always, and Redis,
  * Postgres, MySQL, MariaDB and MongoDB when `BUN_JOBS_TEST_*_URL` names a server. A backend
- * with no URL skips visibly; a URL that cannot be reached fails, as bun-jobs' suites do.
+ * with no URL skips visibly; a URL that cannot be reached fails, as @bunnery/jobs' suites do.
  *
  * Each case reads what the plan needs a backend to answer: that a live worker is counted, so
  * `requireWorkers` is not down for it; that it is down with demand and no worker, since this

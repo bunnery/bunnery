@@ -15,7 +15,7 @@
  * normalising the prefix first (`normalizePrefix`: a leading slash, no
  * trailing one).
  *
- * bun-nest scopes to the prefix correctly on every 12.x, so against the
+ * @bunnery/nest scopes to the prefix correctly on every 12.x, so against the
  * unfixed reference the prefix not-found rows of `expressCompat.nest.test.ts`
  * and `notFoundMultiApp.nest.test.ts` (19 of them) failed on 12.0.0 with our
  * answers right. Rather than skip those rows there, the reference gets

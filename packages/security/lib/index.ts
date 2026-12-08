@@ -3,15 +3,15 @@
  *
  * - {@link createSecurity}: the engine — `evaluate`, `explain`, `complete`,
  *   `signal`, `load`, `status`, `close` — decided locally from a compiled
- *   policy, with rate limits on bun-common's throttle foundation;
+ *   policy, with rate limits on @bunnery/common's throttle foundation;
  * - {@link compilePolicy} and {@link securityPolicySchema}: the policy format,
  *   validated and compiled once;
  * - {@link requestFacts}: a web-standard request turned into the facts the
  *   engine decides from.
  *
  * `./serve` wraps a plain `Bun.serve` handler (`withSecurity`,
- * `hardenServe`); `./http` is the bun-common integration; `./stores` the
- * shared store over bun-cache (`cacheStore`, `hybridThrottleStore`).
+ * `hardenServe`); `./http` is the @bunnery/common integration; `./stores` the
+ * shared store over @bunnery/cache (`cacheStore`, `hybridThrottleStore`).
  */
 export { ACTION_SEVERITY } from "./engine/actions";
 export type {

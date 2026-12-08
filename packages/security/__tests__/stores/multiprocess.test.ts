@@ -10,7 +10,7 @@
  * ban reaches the service's other process and no other service, a shared
  * one every shared service and no per-service one.
  *
- * Redis needs `BUN_SECURITY_TEST_REDIS_URL` (or bun-cache's, or bun-jobs'):
+ * Redis needs `BUN_SECURITY_TEST_REDIS_URL` (or @bunnery/cache's, or @bunnery/jobs'):
  * unset skips visibly, set but unreachable fails. SQLite always runs. Each
  * run uses its own key and table prefix and removes it. A heavy job: run it
  * through the heavy-run wrapper.

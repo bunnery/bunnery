@@ -3,7 +3,7 @@
  * versions screen's tests (PR-U4), over the lists' fake (`policyApi`): the
  * OpenAPI document with the policy's JSON Schema as its `SecurityPolicy`
  * component (the API's own, `policySchema.fixture.json`, kept equal to
- * bun-security's by a server test), the draft's diff, the version history
+ * @bunnery/security's by a server test), the draft's diff, the version history
  * and rollback.
  */
 import type { MockCall, MockHandler, MockReply } from "./mockApi";

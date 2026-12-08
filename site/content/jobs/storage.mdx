@@ -1,12 +1,12 @@
 ---
 title: Store job queues in Redis, Postgres or SQLite
 navTitle: Storage
-description: Choose where bun-jobs keeps its jobs, from memory for tests to Postgres, MySQL, Redis or MongoDB for many servers, and change it with one line.
+description: Choose where @bunnery/jobs keeps its jobs, from memory for tests to Postgres, MySQL, Redis or MongoDB for many servers, and change it with one line.
 ---
 
 Jobs have to be written down somewhere while they wait. Think of order slips in a kitchen: a note in your pocket is fine if you do the cooking yourself, a pad on the counter works for one kitchen, and a board that every branch can see is needed once you have several.
 
-In bun-jobs, a **driver** is that place. Every queue, worker and runner takes a `driver` option, and programs that use the same one share their queues. Your code stays the same whichever you pick.
+In @bunnery/jobs, a **driver** is that place. Every queue, worker and runner takes a `driver` option, and programs that use the same one share their queues. Your code stays the same whichever you pick.
 
 ## Which one to use
 
@@ -23,7 +23,7 @@ Start with what you already run. If you have a Postgres database, use it. If you
 
 ## Try it with SQLite
 
-SQLite is a database in a single file, built into Bun, so there is nothing to install. In a folder with bun-jobs installed:
+SQLite is a database in a single file, built into Bun, so there is nothing to install. In a folder with @bunnery/jobs installed:
 
 ```sh title="Terminal"
 bun add @bunnery/jobs
@@ -128,9 +128,9 @@ export async function shutDown() {
 
 The memory driver must be shared this way: two `{ type: "memory" }` settings are two separate stores.
 
-## After you upgrade bun-jobs
+## After you upgrade @bunnery/jobs
 
-bun-jobs makes its SQL tables and MongoDB collections the first time, and never changes a table that already exists. A new version can add a column or an index. Add `syncSchema: true` to the driver's settings, and it brings existing tables up to date each time it connects:
+@bunnery/jobs makes its SQL tables and MongoDB collections the first time, and never changes a table that already exists. A new version can add a column or an index. Add `syncSchema: true` to the driver's settings, and it brings existing tables up to date each time it connects:
 
 ```ts title="sync.ts" from="examples/docs/jobs/storage/sync.ts"
 import type { DriverConfig } from "@bunnery/jobs";
@@ -148,4 +148,4 @@ The changes it makes by default do not stop a running queue, apart from new inde
 
 [Events](/jobs/events/) let one program hear what happens to jobs in another.
 
-For every option, read [bun-jobs drivers, schema sync and failover](/jobs/reference/drivers/).
+For every option, read [@bunnery/jobs drivers, schema sync and failover](/jobs/reference/drivers/).

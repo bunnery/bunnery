@@ -1,12 +1,12 @@
 ---
-title: Page through database rows with bun-sql cursors
+title: Page through database rows with @bunnery/sql cursors
 navTitle: Cursors
-description: Show a long list a page at a time with bun-sql's keyset cursors. Each page seeks past the last row instead of counting; a cursor for another list is refused.
+description: Show a long list a page at a time with @bunnery/sql's keyset cursors. Each page seeks past the last row instead of counting; a cursor for another list fails.
 ---
 
 A list of thousands of rows is shown a page at a time. The usual way, `LIMIT 50 OFFSET 5000`, makes the database count past 5,000 rows to find page 101, and a row added meanwhile shifts every page after it. A keyset cursor remembers where the last page stopped instead: the time and id of its last row. The next page asks for the rows after that point, which the database finds straight from an index.
 
-bun-sql gives you three pieces: `encodePageCursor` makes the cursor, `decodePageCursor` reads it back and refuses one that is malformed or was made for another list, and `keysetAfter` writes the "after this row" condition for each database.
+@bunnery/sql gives you three pieces: `encodePageCursor` makes the cursor, `decodePageCursor` reads it back and refuses one that is malformed or was made for another list, and `keysetAfter` writes the "after this row" condition for each database.
 
 ## 1. Make the project
 

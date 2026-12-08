@@ -1,5 +1,5 @@
 /**
- * What the policy screens (PR-U4) copy or derive from bun-security, checked
+ * What the policy screens (PR-U4) copy or derive from @bunnery/security, checked
  * against it here, since the app may import its contract only:
  *
  * - the crawler registry's ids, the default allowed set and the series'

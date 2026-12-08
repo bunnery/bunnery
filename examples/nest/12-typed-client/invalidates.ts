@@ -1,6 +1,6 @@
 /**
  * `@Invalidates` — a controller method names the cache tags it invalidates,
- * and two things follow: the Nest app publishes them to bun-common's live
+ * and two things follow: the Nest app publishes them to @bunnery/common's live
  * channel when the handler succeeds (so *another* client's observed queries
  * refetch), and the generated manifest documents them (so the client's *own*
  * mutation invalidates its own queries). Each step is asserted.
@@ -42,7 +42,7 @@ if (server === undefined) throw new Error("the app is not listening");
 const hits = (key: string): number =>
   store.hits.filter((hit) => hit === key).length;
 
-/** The live topic bun-common publishes `tag` on (the name Bun's `subscriberCount` takes). */
+/** The live topic @bunnery/common publishes `tag` on (the name Bun's `subscriberCount` takes). */
 const topic = (tag: string): string => `bun-common/live:${tag}`;
 
 try {

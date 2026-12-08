@@ -1,6 +1,6 @@
 /**
  * `authRateLimitStorage` (plan §8.4): better-auth's own rate limiter counted
- * on bun-cache, for an app without bun-security, so its counts are shared by
+ * on @bunnery/cache, for an app without @bunnery/security, so its counts are shared by
  * every process and instance on the cache's backend instead of one process's
  * memory.
  */
@@ -21,7 +21,7 @@ export interface AuthRateLimitStorageOptions {
   readonly namespace?: string;
   /**
    * Milliseconds added to every counter's lifetime, for a backend that
-   * expires keys by its own clock (bun-cache's `cacheThrottleStore`
+   * expires keys by its own clock (@bunnery/cache's `cacheThrottleStore`
    * `expiryMargin`). Default `1000`.
    */
   readonly expiryMargin?: number;
@@ -46,7 +46,7 @@ export interface AuthRateLimitStorage {
 }
 
 /**
- * better-auth's `rateLimit.customStorage` on a bun-cache `Cache`: each
+ * better-auth's `rateLimit.customStorage` on a @bunnery/cache `Cache`: each
  * request is one atomic increment of a counter per key and window, so the
  * count holds across every process on the cache's backend (Redis, Postgres,
  * MySQL, MariaDB, SQLite, MongoDB, …). Windows are fixed and aligned to the
@@ -57,10 +57,10 @@ export interface AuthRateLimitStorage {
  * and better-auth answers the request with its error.
  *
  * Throws a `ConfigError` for a cache whose driver cannot count atomically
- * (bun-cache's `cacheThrottleStore` refuses it), or when
+ * (@bunnery/cache's `cacheThrottleStore` refuses it), or when
  * `@bunnery/cache` is not installed.
  *
- * With bun-security installed, bun-security owns rate limits:
+ * With @bunnery/security installed, @bunnery/security owns rate limits:
  * turn better-auth's off (`rateLimit: { enabled: false }`) instead.
  *
  * ```ts

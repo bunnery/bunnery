@@ -5,8 +5,8 @@ folder per UI, mirroring the package's subpaths:
 
 | Folder | UI | Runner |
 |---|---|---|
-| [`jobs/`](./jobs/README.md) | `@bunnery/ui/jobs`: the bun-jobs management UI | `bun jobs/run-all.ts` |
-| [`security/`](./security/README.md) | `@bunnery/ui/security`: the bun-security management UI | `bun security/run-all.ts` |
+| [`jobs/`](./jobs/README.md) | `@bunnery/ui/jobs`: the @bunnery/jobs management UI | `bun jobs/run-all.ts` |
+| [`security/`](./security/README.md) | `@bunnery/ui/security`: the @bunnery/security management UI | `bun security/run-all.ts` |
 
 The folders are one project: one `package.json`, one `tsconfig.json`
 (checked by `bun scripts/typecheck.ts` from the repo root) and the root's

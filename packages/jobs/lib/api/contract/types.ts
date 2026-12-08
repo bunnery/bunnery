@@ -33,7 +33,7 @@ import type {
  * types a client can compile against.
  *
  * **Browser-safe**: this file imports only its sibling `constants.ts`, and
- * only types, so it never reaches a driver, bun-common or Bun's own types.
+ * only types, so it never reaches a driver, @bunnery/common or Bun's own types.
  *
  * **Cannot drift from the server.** Each type here restates a schema in
  * `lib/api/schemas/`, and `__tests__/api/api-contract.type-test.ts` asserts,
@@ -58,7 +58,7 @@ import type {
  */
 export type RunProgress = number | Record<string, unknown>;
 
-/** A validation issue inside a problem, as bun-common's `validate()` reports it. */
+/** A validation issue inside a problem, as @bunnery/common's `validate()` reports it. */
 export interface ProblemIssueDto {
   /** Which part of the request failed. */
   target: "params" | "query" | "body" | "headers" | "cookies" | "signedCookies";
@@ -68,10 +68,10 @@ export interface ProblemIssueDto {
   message: string;
 }
 
-/** Codes the API itself raises, or maps a bun-jobs error to: the keys of `API_ERROR_STATUS`. */
+/** Codes the API itself raises, or maps a @bunnery/jobs error to: the keys of `API_ERROR_STATUS`. */
 export type ApiOwnErrorCode = keyof typeof API_ERROR_STATUS;
 
-/** A bun-jobs error's code the API answers with as it is, as a 500. See `API_INTERNAL_ERROR_CODES`. */
+/** A @bunnery/jobs error's code the API answers with as it is, as a 500. See `API_INTERNAL_ERROR_CODES`. */
 export type ApiInternalErrorCode = (typeof API_INTERNAL_ERROR_CODES)[number];
 
 /**
@@ -89,7 +89,7 @@ export type ApiForeignErrorCode =
 
 /**
  * Every code a problem from the management API may carry, a closed union:
- * the API's own, a bun-jobs error's passed through, or a foreign error's.
+ * the API's own, a @bunnery/jobs error's passed through, or a foreign error's.
  * A route's OpenAPI operation lists the ones it documents in `x-bun-errors`.
  */
 export type ApiErrorCode =
@@ -242,7 +242,7 @@ export interface JobOptionsDto {
   /**
    * The options this job's own `add()` passed explicitly, which stored queue
    * defaults never replace, in `JOB_DEFAULT_KEYS` order. Absent on a job added
-   * before bun-jobs recorded it — nothing can say which of its options were
+   * before @bunnery/jobs recorded it — nothing can say which of its options were
    * explicit, so the apply action skips it unless told otherwise.
    */
   explicit?: JobDefaultKey[];
@@ -721,7 +721,7 @@ export interface RetryAllResultDto {
 export interface AddJobOptions {
   /**
    * A caller-chosen id, at most `MAX_JOB_ID_LENGTH` (191) characters; an
-   * existing one answers that job with `added: false`. bun-jobs may still
+   * existing one answers that job with `added: false`. @bunnery/jobs may still
    * refuse it (400 `INVALID_ARGUMENT`): control characters, a leading `.`, a
    * lone surrogate, or more than 191 UTF-16 units.
    */
@@ -1337,7 +1337,7 @@ export interface SummonLastOutcomeDto {
    * detail `partial:<queues>`): the queues its attempt registered no worker
    * on, in the policy's order, the same ones the detail names. Stored with
    * the outcome, so a status read from storage (`local: false`) has it too.
-   * Absent otherwise, and on an outcome an older bun-jobs wrote, whose
+   * Absent otherwise, and on an outcome an older @bunnery/jobs wrote, whose
    * detail still names them. Only the queues the caller may read; `detail`
    * then names the same ones.
    */
@@ -1364,7 +1364,7 @@ export interface SummonStatusDto {
    * Always `true`: the queue has summoning, from a controller here or from
    * summon state in storage. What tells this answer of `GET
    * /queues/{queue}/summon` from {@link SummonNotConfiguredDto}. An API
-   * from bun-jobs 3.2 or earlier sends no `configured` (it answered 409
+   * from @bunnery/jobs 3.2 or earlier sends no `configured` (it answered 409
    * `SUMMON_NOT_CONFIGURED` instead of the `configured: false` state), so
    * test `configured === false`, never `!configured`.
    */
@@ -1413,7 +1413,7 @@ export interface SummonStatusDto {
    * Whether that controller is inert: it summons nothing, and "summon now"
    * answers `{ action: "skipped", reason: "inert" }`. Read from storage
    * (`local: false`), `true` only for summon state this build cannot read:
-   * state a newer bun-jobs wrote (`inertReason: "newer-marker"`), or state
+   * state a newer @bunnery/jobs wrote (`inertReason: "newer-marker"`), or state
    * that is not summon state's shape at all (`"unreadable-marker"`, with
    * nothing pending, no failures and no `budget`, since none could be read).
    */
@@ -1421,7 +1421,7 @@ export interface SummonStatusDto {
   /**
    * Why it is inert: `"summoned-process"` (the API's process was itself
    * summoned, or is a runner child, and the policy has no `fromSummoned`),
-   * `"newer-marker"` (a newer bun-jobs wrote the queue's summon state) or
+   * `"newer-marker"` (a newer @bunnery/jobs wrote the queue's summon state) or
    * `"unreadable-marker"` (the queue's summon state cannot be read at all;
    * only `GET /queues/{queue}/summon` answers one, `GET /summon` leaves the
    * queue out). A client should show a reason it does not know as text.
@@ -1522,7 +1522,7 @@ export interface SummonStatusDto {
  * 409 `SUMMON_NOT_CONFIGURED` for such a queue, and an unknown queue is
  * still 404 `QUEUE_NOT_FOUND`.
  *
- * bun-jobs 3.2 and earlier answered the read 409 `SUMMON_NOT_CONFIGURED`
+ * @bunnery/jobs 3.2 and earlier answered the read 409 `SUMMON_NOT_CONFIGURED`
  * too: a client that may talk to one reads that 409 as this state.
  */
 export interface SummonNotConfiguredDto {
@@ -1871,7 +1871,7 @@ export interface SummonListItemDto {
   /**
    * Whether the controller is inert, as `SummonStatusDto.inert` has it: it
    * summons nothing, whatever `readiness` says. Read from storage
-   * (`local: false`), `true` only for summon state a newer bun-jobs wrote
+   * (`local: false`), `true` only for summon state a newer @bunnery/jobs wrote
    * (`inertReason: "newer-marker"`).
    */
   inert?: boolean;
@@ -1887,7 +1887,7 @@ export interface SummonListItemDto {
   /**
    * Budget usage, the limits and the window reset times, as
    * `SummonStatusDto.budget` has them. Absent for a queue whose summon state a
-   * newer bun-jobs wrote (`inert: true`, `inertReason: "newer-marker"`): this
+   * newer @bunnery/jobs wrote (`inert: true`, `inertReason: "newer-marker"`): this
    * build cannot read its counts.
    */
   budget?: SummonBudgetDto;
@@ -2016,7 +2016,7 @@ export interface ProviderDto {
  * none is.
  */
 export interface ProviderListDto {
-  /** The plugin API versions this bun-jobs speaks (`COMPUTE_PROVIDER_API`), `"major.minor"`. */
+  /** The plugin API versions this @bunnery/jobs speaks (`COMPUTE_PROVIDER_API`), `"major.minor"`. */
   api: {
     /** The shared core. */
     core: string;
@@ -2173,7 +2173,7 @@ export interface SummonEventDto {
    * same one. Dedupe a shared unit's copies by it; `id` names the attempt,
    * and one attempt has several events. Set on every event a controller of
    * this version emits, for one queue as for a shared unit; absent on an
-   * event a bun-jobs older than it published.
+   * event a @bunnery/jobs older than it published.
    */
   eventId?: string;
   /**
@@ -3089,7 +3089,7 @@ export interface WorkerDto {
    * not compute it.
    */
   stale?: boolean;
-  /** The bun-jobs version the worker runs; absent on an older worker. */
+  /** The @bunnery/jobs version the worker runs; absent on an older worker. */
   version?: string;
   /**
    * Jobs this incarnation has completed since it started, as of its last
@@ -3420,7 +3420,7 @@ export type JobDefaultsPendingDto = Record<JobDefaultsApplyState, number> & {
  *
  * Precedence, highest first: an option passed explicitly on the job's own
  * `add()`; the stored override; the code's defaults (a `define()`
- * definition's for its name, then the queue's `defaultJobOptions`); bun-jobs'
+ * definition's for its name, then the queue's `defaultJobOptions`); @bunnery/jobs'
  * built-ins. The override beats a `define()` default: only `add()` wins.
  */
 export interface JobDefaultsDto {
@@ -3430,7 +3430,7 @@ export interface JobDefaultsDto {
   effective: JobDefaultsValues;
   /**
    * What the code asks for before any override: the `defaultJobOptions` of the
-   * queue instance **this API** holds, over bun-jobs' built-ins. A producer in
+   * queue instance **this API** holds, over @bunnery/jobs' built-ins. A producer in
    * another process built with different `defaultJobOptions` asks for its own,
    * and a `define()` definition may ask for its own per name; the override
    * replaces all of them alike. See `codeSource`.
@@ -3521,7 +3521,7 @@ export interface ApplyJobDefaultsBody {
   /** Examine and count, write nothing. Defaults to `false`. */
   dryRun?: boolean;
   /**
-   * Also rewrite jobs added before bun-jobs recorded which options were
+   * Also rewrite jobs added before @bunnery/jobs recorded which options were
    * explicit, treating every option of theirs as defaulted — which may replace
    * a value their `add()` did pass. Defaults to `false`: they are counted in
    * `skippedUnmarked` and left alone.

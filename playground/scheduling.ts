@@ -7,7 +7,7 @@ import type {
 } from "@bunnery/jobs";
 
 /**
- * Every way bun-jobs lets you say *when*, *how often* and *what if it fails*,
+ * Every way @bunnery/jobs lets you say *when*, *how often* and *what if it fails*,
  * one seeded job per answer, on two queues of their own:
  *
  * | Queue          | Worker (stable key)            | What it is for |
@@ -180,7 +180,7 @@ export async function startScheduling(jobs: BunJobs): Promise<ScheduledWorld> {
       // series, and its Workers panel says so. That note is what this setting
       // is here to show.
       //
-      // Safe to demonstrate since bun-jobs #121: `maintenance` decides the
+      // Safe to demonstrate since @bunnery/jobs #121: `maintenance` decides the
       // housekeeping pass alone. Delayed jobs are still promoted and stalled
       // ones recovered on every worker, whatever it says — which is why a
       // dead letter added here is still archived. Before #121 this same line

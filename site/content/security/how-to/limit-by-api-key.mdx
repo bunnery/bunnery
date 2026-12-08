@@ -1,7 +1,7 @@
 ---
 title: Limit requests by API key in Bun
 navTitle: Limit by API key
-description: Give each API key the same rate limit wherever its requests come from, and refuse unknown keys, with bun-security on a Bun server.
+description: Give each API key the same rate limit wherever its requests come from, and refuse unknown keys, with @bunnery/security on a Bun server.
 ---
 
 An **API key** is a secret string a program sends with each request to say who it is. A limit per address cannot hold a customer who calls from many servers at once. In this recipe each key gets three requests a minute, counted together from every address it uses.
@@ -125,9 +125,9 @@ The first key's fourth call was refused, although it came from a new address. Th
 
 - **`identify`** says who is calling. It returns the key's **id**, never the key itself, so the secret is never kept or logged.
 - **`key: "apiKey"`** counts each key on its own, wherever its requests come from.
-- **Your code refuses an unknown key** with `401`. bun-security does not know which keys are real.
+- **Your code refuses an unknown key** with `401`. @bunnery/security does not know which keys are real.
 
-A request with no key is not counted by a limit on keys at all. That is why the handler refuses it. Without that line, a caller with no key meets only bun-security's built-in limit of 600 requests a minute from each address, on each route.
+A request with no key is not counted by a limit on keys at all. That is why the handler refuses it. Without that line, a caller with no key meets only @bunnery/security's built-in limit of 600 requests a minute from each address, on each route.
 
 ## Next
 

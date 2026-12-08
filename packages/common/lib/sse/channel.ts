@@ -240,7 +240,7 @@ export interface SseSubscription {
   unsubscribe: () => void;
 }
 
-/** What {@link SseChannel.subscribe} needs of a response: bun-common's `BunResponse` has it. */
+/** What {@link SseChannel.subscribe} needs of a response: @bunnery/common's `BunResponse` has it. */
 interface SseChannelResponse {
   /** Opens the event stream (`res.sse()`). */
   sse: (options?: SseWriterOptions) => SseWriter;
@@ -445,7 +445,7 @@ export class SseChannel<C extends SseEvents | undefined = undefined> {
    * and returns `undefined`.
    *
    * @param _req    The request (the writer reads its `Last-Event-ID` through `res`).
-   * @param res     The response: bun-common's `BunResponse` (`@Res()` in a Nest handler).
+   * @param res     The response: @bunnery/common's `BunResponse` (`@Res()` in a Nest handler).
    * @param options The subscriber's topics and `Last-Event-ID`.
    */
   subscribe(
@@ -548,7 +548,7 @@ export class SseChannel<C extends SseEvents | undefined = undefined> {
 
   /**
    * Subscribes a function that gets each event as a message, for an adapter
-   * that formats events itself (bun-nest's `channelObservable()` for
+   * that formats events itself (@bunnery/nest's `channelObservable()` for
    * `@Sse()`). It gets the initial state or the replay first, as any
    * subscriber, but no heartbeat. Call `unsubscribe()` when its client
    * leaves; `onEnd` runs if the channel closes first. On a closed channel,

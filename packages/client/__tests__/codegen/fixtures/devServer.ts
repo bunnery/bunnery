@@ -1,6 +1,6 @@
 /**
  * A real dev server for the watcher's tests: a `BunHttpAdapter` on port 0
- * with bun-common's `devTypes()` mounted, writing its token file under a
+ * with @bunnery/common's `devTypes()` mounted, writing its token file under a
  * test's own directory (`<dir>/node_modules/.cache/bun-types/<port>.json`,
  * where the CLI looks when run with `cwd: dir`).
  */

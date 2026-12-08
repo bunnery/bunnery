@@ -1,6 +1,6 @@
 /**
  * `/meta`'s `version` (PR-U5, the user's decision of 2026-11-18):
- * bun-security's release, its package's version, which the UI shows the
+ * @bunnery/security's release, its package's version, which the UI shows the
  * managed rule set as part of. The document declares it.
  */
 import { describe, expect, it } from "bun:test";

@@ -4,7 +4,7 @@
  * Every signature and frame MAC in the protocol is HMAC-SHA256, computed
  * through {@link HmacSha256}: WebCrypto by default ({@link subtleHmacSha256}),
  * `node:crypto` injected by the Bun-only host side (`host/mac.ts`). The
- * seam and its byte helpers moved to bun-common with the envelope
+ * seam and its byte helpers moved to @bunnery/common with the envelope
  * (`lib/envelope/mac.ts`), so the envelope and the frame codec share
  * one copy, and one cache of imported keys; this module re-exports them.
  *

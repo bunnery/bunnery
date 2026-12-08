@@ -1,7 +1,7 @@
 /**
  * The security UI's step-up, end to end in headless Chrome (`Bun.WebView`),
  * as the playground wires it: the UI's own step-up page in a real popup,
- * over bun-auth's `stepUpHandler` (`security.ts`). The admin is signed in
+ * over @bunnery/auth's `stepUpHandler` (`security.ts`). The admin is signed in
  * with a password and a TOTP code, the session ages past
  * `STEP_UP_MAX_AGE`, and a bulk lift of two bans asks for a step-up. The
  * popup opens on `/security/step-up` (`ui.stepUpUrl`), the password goes
@@ -72,7 +72,7 @@ function dataDir(prefix: string): string {
   return mkdtempSync(join(parent, prefix));
 }
 
-/** Where `security.ts` mounts the step-up handler (bun-auth's default). */
+/** Where `security.ts` mounts the step-up handler (@bunnery/auth's default). */
 const STEP_UP_ROUTES = "/api/auth-step-up";
 
 let app: BunHttpAdapter | undefined;
@@ -253,7 +253,7 @@ async function age(minutes: number): Promise<void> {
 /**
  * A playground host as `index.ts` wires the security demo, listening, and a
  * fresh Chrome profile. With `planted`, the step-up routes are answered by
- * bun-auth's handler with those seams on, mounted ahead of the demo's own
+ * @bunnery/auth's handler with those seams on, mounted ahead of the demo's own
  * at the same path, so it answers first.
  */
 async function start(planted?: StepUpHandlerInternals): Promise<void> {

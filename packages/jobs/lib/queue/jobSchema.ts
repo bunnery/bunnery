@@ -11,7 +11,7 @@
  * - **After the handler** the worker checks the result, when
  *   `resultValidation` asks it to, before recording the completion.
  *
- * Every check runs through bun-common's `validateStandard`, so an issue never
+ * Every check runs through @bunnery/common's `validateStandard`, so an issue never
  * carries the value that failed. A queue or worker with no schema runs none of
  * this: its paths read one property and go on as before.
  */
@@ -35,7 +35,7 @@ import { assertJsonSafe } from "../shared/json";
 
 /**
  * A job's schemas, each any [Standard Schema](https://standardschema.dev)
- * (zod, valibot, arktype, yup, bun-jobs' own `s`, ...).
+ * (zod, valibot, arktype, yup, @bunnery/jobs' own `s`, ...).
  */
 export interface JobSchema {
   /**
@@ -231,9 +231,9 @@ export type JobMapFromSchemas<
 
 /**
  * The jobs transport's spec. Named, and the transport's type written out
- * below, so its declaration names `Transport` through bun-common: an inferred
+ * below, so its declaration names `Transport` through @bunnery/common: an inferred
  * one names the package the type is declared in, `@bunnery/contract`,
- * which bun-jobs does not depend on (the declarations build refuses it).
+ * which @bunnery/jobs does not depend on (the declarations build refuses it).
  */
 const JOBS_SPEC = {
   name: "jobs",

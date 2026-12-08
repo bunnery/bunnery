@@ -21,7 +21,7 @@ const CONTEXTS = new Map<unknown, Promise<INestApplicationContext>>();
  * });
  * ```
  *
- * **bun-jobs starts a fresh thread or process per attempt, so the bootstrap is paid on
+ * **@bunnery/jobs starts a fresh thread or process per attempt, so the bootstrap is paid on
  * every attempt**: a median 115 to 130 ms measured on a three-provider module, on top of
  * the ~135 ms the thread or process already spends, and a module that opens database
  * connections pays for those too. The cache helps only an `"in-process"` file. The Nest

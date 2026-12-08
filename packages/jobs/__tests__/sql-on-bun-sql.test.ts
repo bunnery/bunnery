@@ -1,12 +1,12 @@
 /**
- * bun-jobs on bun-sql (PR-D0b, bun-security plan §15.1a): bun-jobs' SQL
- * dialect is bun-sql's plus the job queue's claim members, under the same
+ * @bunnery/jobs on @bunnery/sql (PR-D0b, @bunnery/security plan §15.1a): @bunnery/jobs' SQL
+ * dialect is @bunnery/sql's plus the job queue's claim members, under the same
  * name; the schema renderers, the sync, the page cursors and the collation
- * guard are bun-sql's, re-exported; and every refusal still throws bun-jobs'
- * own `ConfigError` (`code: "CONFIG"`), through bun-sql's error seam.
+ * guard are @bunnery/sql's, re-exported; and every refusal still throws @bunnery/jobs'
+ * own `ConfigError` (`code: "CONFIG"`), through @bunnery/sql's error seam.
  *
- * The negative controls are bun-sql called without the seam: it throws
- * bun-common's `ConfigError`, which is not bun-jobs', so a module that
+ * The negative controls are @bunnery/sql called without the seam: it throws
+ * @bunnery/common's `ConfigError`, which is not @bunnery/jobs', so a module that
  * dropped the seam fails here rather than turning a `400 INVALID_ARGUMENT`
  * into a `500`.
  */
@@ -46,7 +46,7 @@ import { ConfigError } from "../lib/shared/errors";
 
 const ADAPTERS: SqlAdapter[] = ["postgres", "mysql", "mariadb", "sqlite"];
 
-/** The members bun-jobs adds to bun-sql's dialect. */
+/** The members @bunnery/jobs adds to @bunnery/sql's dialect. */
 const CLAIM_MEMBERS = [
   "claim",
   "claimById",
@@ -92,7 +92,7 @@ describe("bun-jobs' dialect is bun-sql's plus the claim members", () => {
     it(`${adapter}: the negative control, bun-sql's default dialect, is another set`, () => {
       const jobs = dialectFor(adapter);
       const unseamed = sharedDialectFor(adapter);
-      // Built for bun-common's error maker, so its throwing members differ.
+      // Built for @bunnery/common's error maker, so its throwing members differ.
       expect(jobs.jsonOrBit === unseamed.jsonOrBit).toBe(false);
       const error = thrown(() => unseamed.jsonOrBit("opts", "m", 0));
       expect(error).toBeInstanceOf(CommonConfigError);
@@ -129,7 +129,7 @@ describe("bun-jobs' dialect is bun-sql's plus the claim members", () => {
     expect(
       (thrown(() => detectAdapter("oracle://h/db")) as Error).message,
     ).toStartWith('Cannot tell which SQL engine a "oracle:" URL is for.');
-    // The negative control: bun-sql without the seam.
+    // The negative control: @bunnery/sql without the seam.
     const unseamed = thrown(() => sharedDetect("oracle://h/db"));
     expect(unseamed).toBeInstanceOf(CommonConfigError);
     expect(unseamed).not.toBeInstanceOf(ConfigError);
@@ -160,7 +160,7 @@ describe("the rest of the SQL layer is bun-sql's", () => {
     expect(collationDriftWarning(drift).message).toContain(
       "1 identifier column of the jobs tables compares",
     );
-    // The negative control: bun-sql's own default subject.
+    // The negative control: @bunnery/sql's own default subject.
     expect(sharedSync.collationDriftWarning(drift).message).toContain(
       "1 identifier column of the tables compares",
     );
@@ -201,7 +201,7 @@ describe("the rest of the SQL layer is bun-sql's", () => {
       expect(error).toBeInstanceOf(ConfigError);
       expect((error as ConfigError).code).toBe("CONFIG");
     }
-    // The negative control: bun-sql without the seam.
+    // The negative control: @bunnery/sql without the seam.
     const unseamed = thrown(() =>
       sharedDecode(cursor, "rh1.", "runs", ["other"], ["number", "string"]),
     );
@@ -220,7 +220,7 @@ describe("the rest of the SQL layer is bun-sql's", () => {
       expect(claimCollationWarning("k1")).toBe(true);
       expect(claimCollationWarning("k1")).toBe(false);
       expect(host[slot]?.has("k1")).toBe(true);
-      // A key an older copy of bun-jobs recorded on the same slot is seen.
+      // A key an older copy of @bunnery/jobs recorded on the same slot is seen.
       host[slot]?.add("k2");
       expect(claimCollationWarning("k2")).toBe(false);
       noteCollationChecked(["k3"]);

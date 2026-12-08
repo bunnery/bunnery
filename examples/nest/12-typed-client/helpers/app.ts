@@ -1,7 +1,7 @@
 /**
  * The Nest app the `12-typed-client` examples share: a controller with
  * `@Validate`, `@Describe` and `@Invalidates`, a gateway on the shared maps,
- * and optionally `DevTypesModule` and bun-common's `liveInvalidation()`. A
+ * and optionally `DevTypesModule` and @bunnery/common's `liveInvalidation()`. A
  * helper, not an example: `run-all.ts` skips this folder.
  *
  * Its default export documents the app with no server left running, which is
@@ -180,11 +180,11 @@ export class ChatGateway {
 export interface AppOptions {
   /** `DevTypesModule.forRoot(...)`'s options: the dev type sync, mounted when given. */
   devTypes?: Parameters<typeof DevTypesModule.forRoot>[0];
-  /** Mounts bun-common's `liveInvalidation()` on the adapter first, so `@Invalidates` reaches clients. */
+  /** Mounts @bunnery/common's `liveInvalidation()` on the adapter first, so `@Invalidates` reaches clients. */
   live?: boolean;
 }
 
-/** Builds the app on bun-nest's adapters, not listening yet. */
+/** Builds the app on @bunnery/nest's adapters, not listening yet. */
 export async function createApp(
   options: AppOptions = {},
 ): Promise<{ app: INestApplication; adapter: BunHttpAdapter }> {

@@ -2130,7 +2130,7 @@ export interface ApplyJobDefaultsOptions {
   /** Examine and count exactly as a real call would, but write nothing. Defaults to `false`. */
   dryRun?: boolean;
   /**
-   * Also rewrite jobs added before bun-jobs recorded which options were
+   * Also rewrite jobs added before @bunnery/jobs recorded which options were
    * explicit, treating every option of theirs as defaulted — which may replace
    * a value their `add()` did pass. Defaults to `false`: they are counted in
    * `skippedUnmarked` and left alone.

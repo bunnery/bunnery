@@ -514,7 +514,7 @@ type UndecodableBodyMarker = RouterHandler & {
 
 /**
  * Opts one route in to receiving a request whose body could not be decoded,
- * which a `BunHttpAdapter` (or bun-nest's adapter) otherwise refuses before
+ * which a `BunHttpAdapter` (or @bunnery/nest's adapter) otherwise refuses before
  * routing. It goes among the route's callbacks:
  *
  * ```ts
@@ -877,7 +877,7 @@ function peekBodyBlob(body: unknown): Blob | undefined {
  * {@link SocketFreeExchange.deliver}'s response; reject first with
  * {@link SocketFreeExchange.preflight} when it says to.
  *
- * Exported only so bun-nest's adapter serves `fetch()` through the same
+ * Exported only so @bunnery/nest's adapter serves `fetch()` through the same
  * path; not part of the supported API, and it may change without notice.
  *
  * @internal
@@ -1167,7 +1167,7 @@ const requestTimeoutErrors = new WeakSet<object>();
 /**
  * The error a parked pipeline fails with when its `timeout` runs out — the
  * same `Request Timedout` the adapters' response wait has always raised.
- * Exported so code that holds a response on the router's behalf (bun-nest's
+ * Exported so code that holds a response on the router's behalf (@bunnery/nest's
  * before-write hook) can time out the same way: {@link isRequestTimeoutError}
  * recognises every error this returns, and nothing else.
  */
@@ -1438,7 +1438,7 @@ export class BunRouter<
   constructor(
     private localOptions?: {
       /**
-       * Whether a `BunHttpAdapter` (or bun-nest's adapter) routes a request
+       * Whether a `BunHttpAdapter` (or @bunnery/nest's adapter) routes a request
        * whose body could not be decoded to this router's routes — `415` for a
        * `Content-Encoding` it cannot decode, `400` for a corrupt stream or
        * JSON that does not parse — instead of refusing it before routing.
@@ -5988,7 +5988,7 @@ export class BunRouter<
    * `req.bodyDecodingError`, as on a `BunWebSocket`'s dedicated server
    * serving this router: a bare router leaves the decision to its routes, so
    * one can authorize the caller before saying anything about the body
-   * (bun-jobs' management API answers `400 INVALID_JSON` only then). The
+   * (@bunnery/jobs' management API answers `400 INVALID_JSON` only then). The
    * adapters instead refuse it before routing, as Express's global `json()`
    * parser does, except for a route that opted in (`acceptUndecodableBody`,
    * see {@link routesUndecodableBody}). Responses render through

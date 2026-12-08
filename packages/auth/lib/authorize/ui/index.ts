@@ -1,10 +1,10 @@
 /**
- * `@bunnery/auth/authorize/ui`: the `authorize` option of bun-ui's
+ * `@bunnery/auth/authorize/ui`: the `authorize` option of @bunnery/ui's
  * `jobsUi()`, `securityUi()` and `docsUi()`, from a better-auth session.
  *
- * Its type is written here, from bun-common's `BunRequest` alone, so this
- * entry needs no bun-ui (or bun-jobs) installed; the tests check it against
- * bun-ui's `JobsUiAuthorize`, `SecurityUiAuthorize` and `DocsUiAuthorize`.
+ * Its type is written here, from @bunnery/common's `BunRequest` alone, so this
+ * entry needs no @bunnery/ui (or @bunnery/jobs) installed; the tests check it against
+ * @bunnery/ui's `JobsUiAuthorize`, `SecurityUiAuthorize` and `DocsUiAuthorize`.
  */
 import type { BunRequest } from "@bunnery/common";
 import type { AuthorizeAuth, AuthRule } from "../rules";
@@ -15,7 +15,7 @@ import {
   ruleApplies,
 } from "../rules";
 
-/** What a UI's `authorize` is told: the shape every bun-ui UI passes. */
+/** What a UI's `authorize` is told: the shape every @bunnery/ui UI passes. */
 export interface UiAuthorizeRequestContext {
   /** `true` for a bundle file under `<basePath>/assets/`. */
   readonly asset: boolean;
@@ -38,14 +38,14 @@ export type UiAuthorizeDecision =
       reason: string;
     };
 
-/** The `authorize` option {@link authorizeUi} returns: assignable to each bun-ui UI's. */
+/** The `authorize` option {@link authorizeUi} returns: assignable to each @bunnery/ui UI's. */
 export type UiAuthorizer = (
   req: BunRequest,
   context: UiAuthorizeRequestContext,
 ) => Promise<UiAuthorizeDecision>;
 
 /**
- * A bun-ui UI's `authorize` from the request's better-auth session: `401`
+ * A @bunnery/ui UI's `authorize` from the request's better-auth session: `401`
  * without one; `403` unless some rule applying to the user grants anything;
  * allowed otherwise. A UI only serves its page and bundle (its API guards
  * the data, action by action), so who may use any of an API may load its UI.
@@ -55,7 +55,7 @@ export type UiAuthorizer = (
  * jobsUi({ api, authorize: authorizeUi(auth, rules) });
  * ```
  *
- * Throws bun-common's `ConfigError` as `authorizeJobsApi` does.
+ * Throws @bunnery/common's `ConfigError` as `authorizeJobsApi` does.
  */
 export function authorizeUi(
   auth: AuthorizeAuth,

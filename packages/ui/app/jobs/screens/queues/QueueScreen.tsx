@@ -226,7 +226,7 @@ function QueuePanels({ queue, limits, detailLoading }: QueuePanelsProps) {
   const api = useApiClient();
   // `/meta` says nothing about summoning: the status read itself decides. A
   // queue with no summoning reads as `null` (`configured: false`, or 409
-  // `SUMMON_NOT_CONFIGURED` from bun-jobs 3.2 and earlier) and gets no tab;
+  // `SUMMON_NOT_CONFIGURED` from @bunnery/jobs 3.2 and earlier) and gets no tab;
   // the panel reuses this read.
   const summon = useQuery({
     queryKey: summonKeys.status(api, queue),

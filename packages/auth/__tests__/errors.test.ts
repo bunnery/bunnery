@@ -1,7 +1,7 @@
 /**
  * Errors (plan §4.3, evidence E4): with `onAPIError: { throw: true }` a
- * failure inside better-auth reaches bun-common's error handlers; without it
- * better-auth answers an empty `500`, which bun-auth logs and warns about.
+ * failure inside better-auth reaches @bunnery/common's error handlers; without it
+ * better-auth answers an empty `500`, which @bunnery/auth logs and warns about.
  * better-auth's own `4xx` answers are never turned into errors.
  */
 import type {

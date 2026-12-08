@@ -1,10 +1,10 @@
 ---
-title: Write a bun-contract contract with valibot
+title: Write a @bunnery/contract contract with valibot
 navTitle: Use valibot
-description: Use valibot instead of zod for a bun-contract contract. Its schemas plug in as they are, and a message that quotes a sent value is replaced.
+description: Use valibot instead of zod for a @bunnery/contract contract. Its schemas plug in as they are, and a message that quotes a sent value is replaced.
 ---
 
-bun-contract reads any schema that follows the [Standard Schema](https://standardschema.dev) format, so you can write a contract with the library you already use. valibot is one of them; its schemas are small, which suits a page in a browser. In this recipe you write an order contract with valibot and check two messages.
+@bunnery/contract reads any schema that follows the [Standard Schema](https://standardschema.dev) format, so you can write a contract with the library you already use. valibot is one of them; its schemas are small, which suits a page in a browser. In this recipe you write an order contract with valibot and check two messages.
 
 ## 1. Make a project
 
@@ -75,7 +75,7 @@ Refused: item - Invalid length: Expected >=1 but received 0
 Refused: quantity - Invalid value (min_value)
 ```
 
-The two refusals read differently on purpose. valibot's message for `item` names the length it got, `0`, which is not what was sent. Its message for `quantity` quoted the number that was sent, so bun-contract replaced it with `Invalid value` and valibot's code for the check, `min_value`. A problem never carries a value from the message, so a password sent in the wrong field cannot end up in a log.
+The two refusals read differently on purpose. valibot's message for `item` names the length it got, `0`, which is not what was sent. Its message for `quantity` quoted the number that was sent, so @bunnery/contract replaced it with `Invalid value` and valibot's code for the check, `min_value`. A problem never carries a value from the message, so a password sent in the wrong field cannot end up in a log.
 
 ## Other libraries
 

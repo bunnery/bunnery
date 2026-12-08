@@ -1,7 +1,7 @@
 /**
  * `createAuthClient` against a real better-auth (`__tests__/helpers.ts`'s
  * `makeAuth()`, the plugin set `routes.gen.ts` was generated from), mounted
- * on bun-common's adapter and called through its socket-free `fetch()`:
+ * on @bunnery/common's adapter and called through its socket-free `fetch()`:
  * sign up, sign in (a wrong password too), read the session, call a plugin's
  * route and sign out, each typed by the generated map.
  *

@@ -1,7 +1,7 @@
 /**
  * The event decorators (nest-jobs-decorators PR-n4): `@OnWorkerEvent`,
  * `@OnQueueEvent`, `@OnJobsEvent`, `@OnRunnerEvent` and `@InjectJobsNotifier`, under a
- * real Nest application on a real bun-jobs driver.
+ * real Nest application on a real @bunnery/jobs driver.
  *
  * `reflect-metadata` is imported last, as the other suites do.
  */

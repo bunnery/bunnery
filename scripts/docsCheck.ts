@@ -1,12 +1,12 @@
 /**
- * The checks that keep code in documentation true, shared by bun-jobs'
+ * The checks that keep code in documentation true, shared by @bunnery/jobs'
  * `docs/providers/` (`packages/jobs/__tests__/provider/docsCheck.ts`) and
  * the documentation site (`site/src/snippets.ts`, docs/plans/docs-site/ §6).
  * It imports nothing from either, and runs nothing when imported.
  *
  * - **Code blocks** ({@link codeBlocks}): the fenced blocks of a Markdown or
  *   MDX text, with the attributes after the language (`title="…"`,
- *   `from="…"`, `twoslash`) and bun-jobs' `<!-- excerpt: … -->` marker.
+ *   `from="…"`, `twoslash`) and @bunnery/jobs' `<!-- excerpt: … -->` marker.
  * - **Quotes**: a block that names a file must equal it ({@link quoteOf},
  *   whole or one `#region`), or appear in it verbatim ({@link isExcerptOf}).
  * - **Snippets** ({@link compileSnippets}): a TypeScript block that names no
@@ -42,7 +42,7 @@ export interface CodeBlock {
   title?: string;
   /** The `from="…"` attribute: the file the block shows, from the repo root, with an optional `#region`. */
   from?: string;
-  /** For bun-jobs' `<!-- excerpt: <path> -->` marker, the file it quotes, from the repo root. */
+  /** For @bunnery/jobs' `<!-- excerpt: <path> -->` marker, the file it quotes, from the repo root. */
   excerptOf?: string;
 }
 
@@ -376,10 +376,10 @@ export const PLAN_CITATION =
  * number on the same line ("RFC 9111 §5.2", "RFC 9842 §2.2, §4 and §5"), a bare question or requirement number in a
  * list or parentheses ("(Q8)", "R21)", "Q3,"), and a Markdown file's name
  * other than a README or CHANGELOG (a plan's document), unless it is one a
- * package ships (bun-jobs' `docs/providers/`, bun-ui's `guides/`), and the
+ * package ships (@bunnery/jobs' `docs/providers/`, @bunnery/ui's `guides/`), and the
  * plans' milestone and decision names: "Q-C11", "(D25)", "decision D7",
  * "AD (a)", "CP4", "(V13)" or "V9's", "N-D6", "PR V7a"; and a plan named
- * without a section ("(bun-security plan)", "plan Status", "the plan's
+ * without a section ("(@bunnery/security plan)", "plan Status", "the plan's
  * evidence", "risk R3"). For the declarations a package ships in `dts/`, whose prose is
  * written in code and has no RFC tables or file lists of its own.
  */

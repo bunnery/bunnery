@@ -46,7 +46,7 @@ function roomTopic(room: string): string {
 /**
  * The channel's contract, declared once: the browser-safe half a client
  * imports too (the typed-client section's `channel` scenario opens it with
- * bun-client's `channel()`, typed by this declaration).
+ * @bunnery/client's `channel()`, typed by this declaration).
  */
 export const chatContract = channelContract({
   path: "/playground/chat/:room",

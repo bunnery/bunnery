@@ -3,8 +3,8 @@
 A management UI and API documentation viewer for the
 [`@bunnery/jobs`](https://github.com/kingsloob1/bun-node/tree/develop/packages/jobs) management API. It is a React app,
 prebuilt into `dist/jobs/`, served by a `jobsUi()` router that mounts beside
-`createJobsApi` on any bun-common router: a bun-common `BunHttpAdapter`, a
-`BunRouter`, or bun-nest's `BunHttpAdapter`.
+`createJobsApi` on any @bunnery/common router: a @bunnery/common `BunHttpAdapter`, a
+`BunRouter`, or @bunnery/nest's `BunHttpAdapter`.
 
 The UI holds no data of its own and no secrets. Everything it shows comes from
 the API, through the API's own `authorize`.
@@ -56,7 +56,7 @@ requests under the API's path alone.
 
 ### Mounting on NestJS
 
-On bun-nest's `BunHttpAdapter`, mount the router on the adapter's instance,
+On @bunnery/nest's `BunHttpAdapter`, mount the router on the adapter's instance,
 which needs no cast:
 
 ```ts
@@ -95,7 +95,7 @@ call it and throws a `ConfigError` for anything unusable.
 | `layout` | `{ align?, scope?, maxWidth?, density? }` | centred, `"content"`, 1400, `"compact"` | Where the content sits on a screen wider than `maxWidth`: `align` `"center"`, `"left"` (the layout before 3.3.0) or `"right"`; `scope` `"content"` (the screen moves, the side nav stays at the edge) or `"page"` (the nav and the screen move together); `maxWidth` in CSS pixels, at least 320; `density` `"compact"` (32px table rows) or `"comfortable"` (40px). See [Layout](../README.md#layout). |
 | `shell` | `"full" \| "tabs" \| "none"` | `"full"` | How much of its own frame the UI draws: `"full"` the header and side nav (a rail from 768 to 1279px, a drawer behind a menu button below 768px); `"tabs"` a compact bar of the sections and the live status; `"none"` the screen alone, for a page whose own menu is the nav (built from `JOBS_SECTIONS`). The keyboard shortcuts work in every mode. See [Frame and sections](../README.md#frame-and-sections). |
 | `dev` | `boolean` | unset | Unset: serve `dist/jobs/` if it is there, otherwise build in memory on the first request (once per process, logged once). `true`: always build from `app/jobs/` (in the repo only: the package does not ship it). `false`: require `dist/jobs/`, or `jobsUi()` throws. |
-| `logger` | `LoggerLike` | console | Anything that bun-common's `resolveLogger` accepts. |
+| `logger` | `LoggerLike` | console | Anything that @bunnery/common's `resolveLogger` accepts. |
 
 Routes, relative to `basePath` (`GET` and `HEAD` only; other methods fall
 through to the host):
@@ -158,7 +158,7 @@ The app's routes sit under the UI's `basePath`. A path the caller has no
 route for shows a not-found screen.
 
 The `failed` job state is labelled **Retrying** on every screen (tabs,
-badges, counts, filters and dialogs): in bun-jobs it is a job that failed an
+badges, counts, filters and dialogs): in @bunnery/jobs it is a job that failed an
 attempt and is waiting for its retry, while a job that has used up its
 attempts is `dead`. Only the label changed: requests, URLs (`?state=failed`)
 and events still say `failed`. The state's badge and tab carry a tooltip
@@ -326,7 +326,7 @@ separate action, with its own permission. N is the jobs pending in the states
 it rewrites (waiting, delayed, retrying, waiting on children), an upper bound.
 Its confirmation lists the values it writes. It has a box for each state,
 all ticked, and **Include jobs added before this version**, unticked:
-without it, jobs added before bun-jobs recorded which options their `add()`
+without it, jobs added before @bunnery/jobs recorded which options their `add()`
 passed are skipped and counted. When the stored `attempts` is below the
 code's, it warns that a job that has already used up the new number of
 attempts is not dropped: it gets one final attempt. **Preview (dry run)**
@@ -462,7 +462,7 @@ authority, since the map is never asked about one particular job.
 | Job defaults Apply to N pending jobs… | the Job defaults panel, `features.jobDefaultsApply`, and mutation `queues.applyDefaults` (opt-in, separate from `queues.defaults`), and the queue has an override and pending jobs in the states it rewrites; otherwise the panel says why |
 | Workers panel | `workers.list` and `features.workers`. It also carries the housekeeping note: where a live worker reports `sweeps: false` and none reports `true`, the panel says no worker on the queue runs the housekeeping sweeps — expired results, repeat series and stale queue state — while making plain that jobs still run |
 | Demand panel | `queues.read` and `features.demand`, which is true on every backend and false only in `runner` mode. Each figure as its answer qualifies it: "≥" on every count when the answer is `capped`, since the API does not say which count reached the cap, and "≈" on demand, outstanding, due now and stalled when it is not `exact`, never on waiting or active. A note says which applies, and a paused queue gets a note that its 0 is not an empty queue |
-| Summon panel | `queues.read`, and summon state for the queue: the queue screen reads `GET /queues/:queue/summon` before offering the tab, and an answer of `configured: false` (no summon controller in the API's process and no summon state another process wrote; bun-jobs 3.2 and earlier answered it 409 `SUMMON_NOT_CONFIGURED`, read the same way), or a 404 from a server without the summon routes, shows no tab. It shows the last outcome, the attempts on their way, the consecutive failures, a backoff or open circuit while one runs, the budget, and the summoner with its declared style, boot budget and facts. For a queue whose controller runs in another process (a status with `local: false`, which the API answers where it reads summon state from storage) the panel is read-only, with a note that the controller runs there: no summoner, so no readiness and no Test connection, and no Summon now… or Reset…. For a queue whose summon state cannot be read at all (inert, its state in no shape any version of bun-jobs writes), only the inert notice, without the attempts on their way, the failures, a backoff, a circuit or a budget, which would be placeholders. An outcome, reason or mode this version does not know shows as its raw string, and handles only when the API sends them (`serialize.exposeSummonHandles`) |
+| Summon panel | `queues.read`, and summon state for the queue: the queue screen reads `GET /queues/:queue/summon` before offering the tab, and an answer of `configured: false` (no summon controller in the API's process and no summon state another process wrote; @bunnery/jobs 3.2 and earlier answered it 409 `SUMMON_NOT_CONFIGURED`, read the same way), or a 404 from a server without the summon routes, shows no tab. It shows the last outcome, the attempts on their way, the consecutive failures, a backoff or open circuit while one runs, the budget, and the summoner with its declared style, boot budget and facts. For a queue whose controller runs in another process (a status with `local: false`, which the API answers where it reads summon state from storage) the panel is read-only, with a note that the controller runs there: no summoner, so no readiness and no Test connection, and no Summon now… or Reset…. For a queue whose summon state cannot be read at all (inert, its state in no shape any version of @bunnery/jobs writes), only the inert notice, without the attempts on their way, the failures, a backoff, a circuit or a budget, which would be placeholders. An outcome, reason or mode this version does not know shows as its raw string, and handles only when the API sends them (`serialize.exposeSummonHandles`) |
 | Summon panel budget | the Summon panel's needs, and a status with `budget`. Per UTC window, a meter of what is left, the attempts left ("28 of 30 left this hour", "290 of 300 left today") and when the window resets, in UTC ("14:00 UTC", "midnight UTC") and from now ("in 23m"); a window at its limit reads "Exhausted", in the warning tone, and the attempts used show under the row. With the budget off (`budget.off`), "Off: N this hour, M today (UTC), no limit", with the reset times as its tooltip; for a queue in a summon group whose own budget is off while the group's is not, "Off: the group's budget applies", with the queue's own counts and the reset times as its tooltip. A budget whose limits were never stored (`budget.limitsUnknown`, summon state from before limits were recorded) reads "N this hour, M today (UTC), limits unknown", never Off, with where its limits are set and the reset times as its tooltip. Where the Summon panel policy section shows, the row carries a default tag when the policy did not set the budget |
 | Summon panel Summon now… | the Summon panel's needs, mutation `queues.summon` (opt-in, off by default, removed by `readOnly`), and a status with `local` true. For a shared summon unit (a status with `queues`) the action is needed on every member queue the caller can see, each by its own queue map, and nothing is offered while any of those maps is loading or failed to load; a member the caller cannot see may still refuse it, and that refusal is toasted as needing the action on every queue of the unit. It asks first, with "Skip the cooldown" on by default, and toasts what the check did, naming the queue whose demand it read |
 | Summon panel Reset… | the Summon panel Summon now…'s needs. It asks first, then clears the failures, the backoff and an open circuit, keeping the attempts on their way |
@@ -997,7 +997,7 @@ assets path, which the CSP's `script-src 'self'` allows. Styles are not split
 the same way: Bun's entry stylesheet carries every rule, the lazily loaded
 screens' included, so the shell links only that one and never a chunk's
 stylesheet, which would repeat its rules (`entryStylesheets` in
-`lib/kit/assets.ts`, the bundle code every bun-ui UI shares).
+`lib/kit/assets.ts`, the bundle code every @bunnery/ui UI shares).
 
 The API docs are one chunk for `/docs`, the HTTP reference and the WebSocket
 reference together, with the schema tree they share: 62.7 KiB (19.9 KiB
@@ -1029,7 +1029,7 @@ gzipped) when M5 was built.
   animation runs, except the spinner, which keeps turning slowly so it still
   reads as busy.
 - **Contrast.** Every colour pair in `app/kit/styles/tokens.css` (the design
-  tokens every bun-ui UI shares) meets WCAG AA
+  tokens every @bunnery/ui UI shares) meets WCAG AA
   in both themes: 4.5:1 for text, 3:1 for input outlines, the focus ring and
   state colours.
 - **Structure.** Every screen has one `h1`, no skipped heading level, the

@@ -1,12 +1,12 @@
 /**
- * What the policy screens know of bun-security's crawler allowance without
+ * What the policy screens know of @bunnery/security's crawler allowance without
  * importing it (the app may import its contract only): the registry's ids,
- * the default allowed set and the series' outcomes. A bun-ui test checks
- * each against bun-security's own (`CRAWLER_IDS`, `DEFAULT_CRAWLERS`,
+ * the default allowed set and the series' outcomes. A @bunnery/ui test checks
+ * each against @bunnery/security's own (`CRAWLER_IDS`, `DEFAULT_CRAWLERS`,
  * `CRAWLER_OUTCOMES`).
  */
 
-/** The crawler registry's ids, in bun-security's order (`CRAWLER_IDS`). */
+/** The crawler registry's ids, in @bunnery/security's order (`CRAWLER_IDS`). */
 export const CRAWLER_REGISTRY = [
   "google",
   "google-special",

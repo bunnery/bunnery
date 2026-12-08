@@ -1,6 +1,6 @@
 /**
  * The live stream (ui.md §6): CP5's `GET /live` as server-sent events
- * through bun-client's `./sse` (reconnect with backoff, resume by
+ * through @bunnery/client's `./sse` (reconnect with backoff, resume by
  * `Last-Event-ID`), subscribed to the scope's topics the operator may read
  * (`bans:<scope>`, `policy:<scope>`). Each event invalidates the screens'
  * queries, coalesced over 250 ms; a `gap` refetches them. Its state feeds
@@ -187,7 +187,7 @@ export function LiveProvider({ scope, children }: LiveProviderProps) {
       } else if (response.status === 401 || response.status === 403) {
         set("refused", `the API answered ${response.status}`);
       } else {
-        // A 429 or a 5xx: bun-client's `sse` waits and reconnects.
+        // A 429 or a 5xx: @bunnery/client's `sse` waits and reconnects.
         set("reconnecting", `the API answered ${response.status}`);
       }
       return response;

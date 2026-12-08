@@ -43,7 +43,7 @@ function mounted(ui: ReturnType<typeof fixtureDocsUi>): BunRouter {
   return host;
 }
 
-/** Asserts `docsUi()` refuses `unauthorized` with bun-common's ConfigError matching `message`. */
+/** Asserts `docsUi()` refuses `unauthorized` with @bunnery/common's ConfigError matching `message`. */
 function refuses(unauthorized: unknown, message: RegExp): void {
   let thrown: unknown;
   try {

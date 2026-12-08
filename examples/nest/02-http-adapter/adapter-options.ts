@@ -23,7 +23,7 @@
  *   adapter pipeline without binding a port. The caller leaving is honoured
  *   there as served: a `Request` whose own signal aborts while a controller
  *   is still working rejects the call with the abort's reason. The
- *   bun-common examples' `02-routing/fetch-aborts.ts` has the rest.
+ *   @bunnery/common examples' `02-routing/fetch-aborts.ts` has the rest.
  */
 import type { DefaultRequestBody } from "@bunnery/common";
 import type { BunRequest } from "@bunnery/nest";

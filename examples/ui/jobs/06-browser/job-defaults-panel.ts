@@ -525,7 +525,7 @@ async function seedRetrying(queue: string, id: string): Promise<void> {
 }
 
 /**
- * Adds `id` as a job added by a bun-jobs from before the explicit record:
+ * Adds `id` as a job added by a @bunnery/jobs from before the explicit record:
  * added normally, then stored again without `opts.explicit`.
  */
 async function seedUnmarked(queue: string, id: string): Promise<void> {

@@ -1,18 +1,18 @@
 ---
 title: Rate limit a NestJS app on Bun
 navTitle: Security
-description: Put bun-security's rate limits, bans and request checks in a NestJS app on Bun with SecurityModule, and refuse the fourth login attempt in a minute.
+description: Put @bunnery/security's rate limits, bans and request checks in a NestJS app on Bun with SecurityModule, and refuse the fourth login attempt in a minute.
 ---
 
-Someone who wants to break into an account tries thousands of passwords, one after another. bun-security refuses them, and many other attacks, before they reach your code. In a NestJS app on Bun, bun-nest's `SecurityModule` installs it. In this page a login route accepts three attempts a minute from each visitor and refuses the fourth.
+Someone who wants to break into an account tries thousands of passwords, one after another. @bunnery/security refuses them, and many other attacks, before they reach your code. In a NestJS app on Bun, @bunnery/nest's `SecurityModule` installs it. In this page a login route accepts three attempts a minute from each visitor and refuses the fourth.
 
 Think of a ticket machine that gives each person three tickets a minute: the fourth press gives nothing until some time has passed.
 
-This page shows only the NestJS side. The rules themselves are bun-security's, and its guides explain them: [Limit login attempts in Bun](/security/quick-start/) starts from nothing, and [Rate limit an API in Bun](/security/rate-limits/) explains how requests are counted.
+This page shows only the NestJS side. The rules themselves are @bunnery/security's, and its guides explain them: [Limit login attempts in Bun](/security/quick-start/) starts from nothing, and [Rate limit an API in Bun](/security/rate-limits/) explains how requests are counted.
 
 ## Try it
 
-Make a project with bun-security:
+Make a project with @bunnery/security:
 
 ```sh title="Terminal"
 mkdir my-app
@@ -57,7 +57,7 @@ export class LoginController {
 }
 ```
 
-The module installs bun-security with its **policy**, the list of rules it follows:
+The module installs @bunnery/security with its **policy**, the list of rules it follows:
 
 ```ts title="app.module.ts" from="examples/docs/nest/security/app.module.ts"
 import { SecurityModule } from "@bunnery/nest/security";
@@ -86,7 +86,7 @@ export class AppModule {}
 ```
 
 - **`limits`** holds one rule: `POST /login` accepts `3` requests in one minute (`"1m"`) from each visitor.
-- **`internal: false`** makes bun-security treat your own computer as a visitor. Without that line it trusts requests from your computer, and you would never see a refusal. Remove it before you go live.
+- **`internal: false`** makes @bunnery/security treat your own computer as a visitor. Without that line it trusts requests from your computer, and you would never see a refusal. Remove it before you go live.
 
 `main.ts` is the quick start's:
 
@@ -162,13 +162,13 @@ Three decorators change it for one method or controller:
 | --------------------------- | ---------------------------------------------------------------------- |
 | `@SecurityProfile("login")` | Turns on the defences for that kind of route, such as login or webhook |
 | `@SkipSecurity()`           | Leaves the route out of the checks that run before your method         |
-| `@InjectSecurity()`         | Hands bun-security to a service, to report a wrong password, say       |
+| `@InjectSecurity()`         | Hands @bunnery/security to a service, to report a wrong password, say  |
 
-All three come from `@bunnery/nest/security`. Its options are bun-security's own, so every bun-security guide applies: put its `policy` in `SecurityModule.forRoot()`.
+All three come from `@bunnery/nest/security`. Its options are @bunnery/security's own, so every @bunnery/security guide applies: put its `policy` in `SecurityModule.forRoot()`.
 
 ## Coming from `@nestjs/throttler`?
 
-bun-nest also has `BunThrottlerModule`, with `@nestjs/throttler`'s names: `@Throttle()`, `@SkipThrottle()` and `ThrottlerGuard`'s behaviour. It counts per route and per visitor, and does nothing else. Use it to move an app that already uses `@nestjs/throttler`. Use `SecurityModule` for bans, block lists and checks on what a request asks for.
+@bunnery/nest also has `BunThrottlerModule`, with `@nestjs/throttler`'s names: `@Throttle()`, `@SkipThrottle()` and `ThrottlerGuard`'s behaviour. It counts per route and per visitor, and does nothing else. Use it to move an app that already uses `@nestjs/throttler`. Use `SecurityModule` for bans, block lists and checks on what a request asks for.
 
 ## Next
 

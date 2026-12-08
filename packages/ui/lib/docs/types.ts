@@ -26,7 +26,7 @@ export interface DocsUiAuthorizeContext {
 }
 
 /**
- * What `authorize` answers — the same shape as bun-jobs' API and UI take:
+ * What `authorize` answers — the same shape as @bunnery/jobs' API and UI take:
  * `true`/`false`, or `{ allow: true }` / `{ allow: false, status?: 401 | 403,
  * reason? }`. A denial is a 401 only when `status` is exactly `401`; any other
  * `status` (a `429`, a `500`, a string) is a 403 — fail closed. Rate limiting
@@ -89,7 +89,7 @@ export interface DocsUiOptions {
   csrfHeader?: string | false;
   /**
    * Guards the shell, the bundle and a thunk's document. Same result shape as
-   * the bun-jobs API's, and fails closed the same way: a denial is 401 only
+   * the @bunnery/jobs API's, and fails closed the same way: a denial is 401 only
    * for `status: 401` and 403 for any other status (`429` included), an
    * unrecognised answer is 403 and a throw is 500. Omitted: everyone may load
    * the page.
@@ -168,7 +168,7 @@ export interface DocsUiOptions {
 export interface DocsUi {
   /**
    * Serves the shell, the bundle and a thunk's document. Mount with
-   * `use(ui.basePath, ui.router)`, on a bun-common or a bun-nest adapter.
+   * `use(ui.basePath, ui.router)`, on a @bunnery/common or a @bunnery/nest adapter.
    */
   readonly router: BunRouter;
   /** The normalised `basePath`, no trailing slash. */

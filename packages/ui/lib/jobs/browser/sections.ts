@@ -1,7 +1,7 @@
 /**
  * The jobs UI's sections, the list its own nav reads
  * (`app/jobs/layout/nav.ts`) and a host's side menu is built
- * from. Each names the bun-jobs API action it needs
+ * from. Each names the @bunnery/jobs API action it needs
  * (`JobsApiAction`, spelled out here so this browser-safe entry imports no
  * domain package; the app's nav holds each to that union). Overview needs
  * either of two (the user's decision, 2026-11-18).
@@ -49,12 +49,12 @@ export type JobsSection = (typeof JOBS_SECTIONS)[number];
 /** A section's id. */
 export type JobsSectionId = JobsSection["id"];
 
-/** The permission a section of {@link JOBS_SECTIONS} names: a bun-jobs API action. */
+/** The permission a section of {@link JOBS_SECTIONS} names: a @bunnery/jobs API action. */
 export type JobsSectionPermission = SectionPermission<JobsSection>;
 
 /**
  * What {@link jobsSectionsFor} reads of the API's `GET <api>/meta` body
- * (bun-jobs' `MetaDto`, which fits it as it is), spelled out so this
+ * (@bunnery/jobs' `MetaDto`, which fits it as it is), spelled out so this
  * browser-safe entry imports no domain package.
  */
 export interface JobsSectionsMeta {

@@ -1,5 +1,5 @@
 /**
- * A thenable-returning Standard Schema through bun-common's `validate()` and
+ * A thenable-returning Standard Schema through @bunnery/common's `validate()` and
  * its response gate (`variants()`): the router half of the thenable tests.
  * The core's half (`isPromiseLike`, `andThen`, `validateStandard`, the guard
  * receiver) is in `packages/contract/__tests__/thenable.test.ts`.

@@ -1,8 +1,8 @@
 /**
- * `channelObservable()`: a bun-common broadcast channel (`createSseChannel()`)
+ * `channelObservable()`: a @bunnery/common broadcast channel (`createSseChannel()`)
  * as the `Observable<MessageEvent>` NestJS's `@Sse()` returns
  * (PR-sse3's delta). rxjs is Nest's
- * dependency, so this lives in bun-nest, not bun-common.
+ * dependency, so this lives in @bunnery/nest, not @bunnery/common.
  *
  * ```ts
  * @Sse("prices")
@@ -63,7 +63,7 @@ function nestWritesComments(): boolean {
 
 /**
  * A channel event as Nest's `MessageEvent`: `event` as `type`, the `id` as a
- * string, and the data as text the way bun-common writes it (a string as it
+ * string, and the data as text the way @bunnery/common writes it (a string as it
  * is, anything else `JSON.stringify`ed, so every Nest release writes it the
  * same; under a contract whose `data` is `"json"`, strings stringified too;
  * no data is `""`). A comment-only block is a comment event where Nest
@@ -105,7 +105,7 @@ function toMessageEvent(
  * leaves, `signal` aborts or the channel closes. See the module's
  * documentation.
  *
- * @param channel The channel (`createSseChannel()` from bun-common); with a
+ * @param channel The channel (`createSseChannel()` from @bunnery/common); with a
  *   contract, its events reach Nest encoded as the contract's `data` format
  *   says, as they reach a byte subscriber.
  * @param options The subscriber's topics, `Last-Event-ID`, `signal` and heartbeat.

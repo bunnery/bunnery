@@ -1,10 +1,10 @@
 ---
 title: Test a Bun API through its typed client
 navTitle: Test with the client
-description: Run bun-client against your bun-common app inside bun test, with no server and no port, so tests call the API the way the browser does.
+description: Run @bunnery/client against your @bunnery/common app inside bun test, with no server and no port, so tests call the API the way the browser does.
 ---
 
-Tests that call your API with plain `fetch` repeat its paths and bodies as untyped strings, and need a running server. With bun-client, a test calls the API through the same typed client the browser uses, and the client hands each request straight to the app in the test's own process. There is no port to open or close.
+Tests that call your API with plain `fetch` repeat its paths and bodies as untyped strings, and need a running server. With @bunnery/client, a test calls the API through the same typed client the browser uses, and the client hands each request straight to the app in the test's own process. There is no port to open or close.
 
 ## 1. Make a project
 

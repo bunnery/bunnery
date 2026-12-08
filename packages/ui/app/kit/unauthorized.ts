@@ -63,7 +63,7 @@ export interface UnauthorizedRedirectOptions {
   fetch?: () => typeof fetch;
 }
 
-/** The status an error carries, if any: `ApiError`'s, bun-client's `HttpError`'s, anything with a numeric `status`. */
+/** The status an error carries, if any: `ApiError`'s, @bunnery/client's `HttpError`'s, anything with a numeric `status`. */
 export function statusOf(error: unknown): number | undefined {
   if (typeof error !== "object" || error === null || !("status" in error)) {
     return undefined;

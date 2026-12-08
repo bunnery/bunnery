@@ -1,5 +1,5 @@
 /**
- * The generator's `documentsHash` is a copy of bun-common's `typesHash`
+ * The generator's `documentsHash` is a copy of @bunnery/common's `typesHash`
  * (typed-client plan §3.0): the same documents must hash the same in both,
  * or a generated file's header would never match the dev endpoint's `ETag`
  * (PR-M2) and the watcher (PR-C3) would regenerate forever.

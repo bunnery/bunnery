@@ -92,7 +92,7 @@
  *   and offers the tab on any status: a controller in the API's process
  *   (`local: true`), or, where `features.summonStoredStatus` is on, summon
  *   state another process's controller wrote (`local: false`). A queue with
- *   neither answers `{ queue, configured: false }` (bun-jobs 3.2 and earlier,
+ *   neither answers `{ queue, configured: false }` (@bunnery/jobs 3.2 and earlier,
  *   409 `SUMMON_NOT_CONFIGURED`; a server without the routes, 404) and has no
  *   tab. The memory driver refuses a `summon` policy, so the
  *   host above has no tab anywhere; a second host, on a backend another
@@ -570,7 +570,7 @@ interface ScreenInputs {
    * before it offers the Summon tab: the status (`local` true for a controller
    * in the API's process, `false` for summon state another process's
    * controller wrote), or `null` where it answered `configured: false`
-   * (neither; 409 `SUMMON_NOT_CONFIGURED` from bun-jobs 3.2 and earlier) or
+   * (neither; 409 `SUMMON_NOT_CONFIGURED` from @bunnery/jobs 3.2 and earlier) or
    * 404 (a server without the summon routes). Absent when not read, which
    * closes the tab too.
    */
@@ -1490,7 +1490,7 @@ const GATES = [
     // `GET /queues/:queue/summon` itself (with `queues.read`, on the queue's
     // own map) and offers the tab on any status, `local` or not. A queue with
     // neither a controller in the API's process nor summon state another
-    // process wrote answers `configured: false` (bun-jobs 3.2 and earlier,
+    // process wrote answers `configured: false` (@bunnery/jobs 3.2 and earlier,
     // 409 `SUMMON_NOT_CONFIGURED`; `getSummonStatus` in `api/summon.ts`),
     // and a server without the routes 404: each reads as `null`, and no
     // tab.
@@ -1518,7 +1518,7 @@ const GATES = [
     // controller runs in the API's process, and `false` for one whose
     // controller runs in another process, which the API answers from the
     // summon state in storage wherever `features.summonStoredStatus` is on
-    // (bun-jobs #314): the panel is then read-only, and the API answers both
+    // (@bunnery/jobs #314): the panel is then read-only, and the API answers both
     // POSTs 409 `SUMMON_NOT_CONFIGURED` even where `queues.summon` is granted.
     name: "summon: Summon now…",
     row: "Summon panel Summon now…",
@@ -7425,7 +7425,7 @@ checkEqual(
 );
 // Both rows are controllers in this process (`local: true`), and a local
 // controller's row always has its budget: only a row for summon state a newer
-// bun-jobs wrote has none. A row without one fails here, saying so.
+// @bunnery/jobs wrote has none. A row without one fails here, saying so.
 checkEqual(
   "each listed row is a controller here (local: true) and carries its budget, with both limits and both reset times, as the Summon panel's status does",
   summonHostAll.list.body.controllers.map(({ queue, local, budget }) =>

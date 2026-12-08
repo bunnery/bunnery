@@ -32,7 +32,7 @@ import { crossProcessBackends } from "./helpers/backends";
  * and `summonedFromArgs()` builds that from the `--bun-jobs-summon-*=`
  * arguments a summon passes.
  *
- * Reworked after the bun-jobs session's review (2026-09-26): identity travels
+ * Reworked after the @bunnery/jobs session's review (2026-09-26): identity travels
  * **only as arguments**, because an environment leaks to every descendant —
  * `Bun.spawn` with no `env` passes the environment the process started with,
  * whatever `process.env` says now. The descendant tests below prove the fix

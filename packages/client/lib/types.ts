@@ -3,7 +3,7 @@
  * call's options derived from one entry, and the {@link Result} it returns.
  *
  * A map is flat and keyed like the server, `"GET /users/:id"`. It is
- * written by hand, read off a registry with bun-common's `RoutesOf`, or
+ * written by hand, read off a registry with @bunnery/common's `RoutesOf`, or
  * written by the generator from the OpenAPI document. All three produce
  * the same shape.
  */
@@ -27,7 +27,7 @@ export type UndeclaredStatus = "throw" | "result";
  * - `responses`: the body type per status; left out, `{ 200: unknown }`. A
  *   download is `Blob`, a streamed body `AsyncIterable` of its values.
  * - `responseHeaders`: the headers each status declares, by lower-case name.
- * - `send`/`receive`: the sender and receiver views of bun-common's
+ * - `send`/`receive`: the sender and receiver views of @bunnery/common's
  *   `RoutesOf`; when present they win over the fields above.
  */
 export interface RouteEntry {
@@ -73,7 +73,7 @@ export interface RouteEntry {
   /**
    * An event stream's events by name, each its `data`'s wire type
    * (`undefined` for an event that carries none), as `x-sse-events` (and
-   * bun-common's `sse({ … })`) declares them. Default: undeclared, so any
+   * @bunnery/common's `sse({ … })`) declares them. Default: undeclared, so any
    * event name with `unknown` data.
    */
   events?: object;
@@ -277,7 +277,7 @@ type ToStatus<K> = K extends number
     : never;
 
 /**
- * bun-common's `RoutesOf` (without its `receive` view) holds each
+ * @bunnery/common's `RoutesOf` (without its `receive` view) holds each
  * status's handler spec, `{ json, send, headers, cookies }`; its `json` is
  * the body a handler sends, which is the wire body.
  */
@@ -607,7 +607,7 @@ export type RouteManifest<R> = {
     /** Every status the route declares. */
     readonly statuses?: readonly StatusOf<R[K]>[];
     /**
-     * The route's cache tags (`x-bun-cache`, bun-common's
+     * The route's cache tags (`x-bun-cache`, @bunnery/common's
      * `.describe({ cache })`), read by the query layer (`./query`):
      * `tags` its queries are filed under, `invalidates` what a successful
      * call invalidates. A template names the route's path params in braces
@@ -630,14 +630,14 @@ export type RouteManifest<R> = {
     readonly bodyType?: "json" | "multipart" | "urlencoded";
     /**
      * How an event stream's data is decoded (`x-sse-data`,
-     * bun-common's `sse(events, { data })`): `"json"`, or `"text"`,
+     * @bunnery/common's `sse(events, { data })`): `"json"`, or `"text"`,
      * delivered as it arrives. `sse()`'s own `data` option wins. Default:
      * `"json"`.
      */
     readonly sseData?: "json" | "text";
     /**
      * The statuses whose body streams, by how
-     * it is cut, as bun-common's `chunks()` says: `"ndjson"`, one JSON value
+     * it is cut, as @bunnery/common's `chunks()` says: `"ndjson"`, one JSON value
      * per line, each checked as the status's response schema; `"raw"`, the
      * bytes as they arrive (`Uint8Array`s). The call's `data` is then an
      * `AsyncIterable` of them, read as it is iterated. Default: none; a
@@ -859,7 +859,7 @@ export interface RouteSchemas {
   readonly files?: StandardSchemaV1;
   /**
    * Response bodies by status, after JSON; `null`: no body. For a streamed
-   * NDJSON status, the schema of one line (a bun-common `chunks()`
+   * NDJSON status, the schema of one line (a @bunnery/common `chunks()`
    * declaration is read as its chunk schema). A status not listed is not
    * checked.
    */
@@ -879,7 +879,7 @@ export interface RouteSchemas {
    * An event stream's events by name: the schema of each
    * event's `data` after it is decoded, `null` for an event that carries
    * none. An event whose name is not listed is a validation issue (the
-   * server's rule). A bun-common `sse({ … })` declaration as the stream
+   * server's rule). A @bunnery/common `sse({ … })` declaration as the stream
    * status's response stands for this (its `events` and its `data`
    * decoding). Default: none, so events are not checked.
    */
@@ -988,7 +988,7 @@ export interface ClientConfig<R = Record<string, RouteEntry>> {
   schemas?: SchemaSource<R> | (() => Promise<SchemaSource<R>>);
   /**
    * Validation switches, failure modes and BYO schemas for every route;
-   * `false` turns it all off. Validation code (bun-contract's guards) is
+   * `false` turns it all off. Validation code (@bunnery/contract's guards) is
    * loaded only when a check runs. Default: see {@link ValidationConfig}.
    */
   validate?: ValidationConfig | false;

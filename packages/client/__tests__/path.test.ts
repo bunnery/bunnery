@@ -1,6 +1,6 @@
 /**
  * The URL builder against the server's matcher (plan §6.1): each path form
- * bun-common compiles (path-to-regexp 8, and routejs's bridged `:x?` and
+ * @bunnery/common compiles (path-to-regexp 8, and routejs's bridged `:x?` and
  * `:x(re)`) is built with params, sent to a real `BunRouter.fetch()` route
  * registered with the same literal, and the params the router matched must
  * be the ones given.

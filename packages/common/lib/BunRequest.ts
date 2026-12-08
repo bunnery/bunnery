@@ -1081,7 +1081,7 @@ function decodeNestingBrackets(input: string): string {
 
 /**
  * Parse a raw query (or `x-www-form-urlencoded`) string into an object,
- * honouring bun-common's {@link QueryParserExtraOpts}. It strips a leading `?`,
+ * honouring @bunnery/common's {@link QueryParserExtraOpts}. It strips a leading `?`,
  * then decodes the string ahead of picoquery using, in precedence order:
  *
  * - a user-supplied `decode` function, if given, which takes full control
@@ -1942,7 +1942,7 @@ export class BunRequest<
 
   /**
    * The path the router handling this request was mounted at, as Express's
-   * `req.baseUrl`. `""` by default: bun-common's router matches a mount by
+   * `req.baseUrl`. `""` by default: @bunnery/common's router matches a mount by
    * prefix without rewriting `url`, so nothing sets it unless the router does.
    */
   public baseUrl: string = "";
@@ -2409,7 +2409,7 @@ export class BunRequest<
        * With `true`, every body is read as bytes first, as before: `buffer`,
        * `rawBody` and the `data` events hold exactly what was received. Turn
        * it on for an app that verifies signatures over the raw body or
-       * re-parses a body under other options; bun-nest's `rawBody: true`
+       * re-parses a body under other options; @bunnery/nest's `rawBody: true`
        * turns it on for you. {@link requestParsing} can set it per route for
        * a body not read yet (with `deferBody`).
        */
@@ -4187,7 +4187,7 @@ export class BunRequest<
             : undefined;
         const nameTooLong = (name: string) =>
           fieldNameSize !== undefined && name.length > fieldNameSize;
-        // multer 2.4's field-name limits, with bun-common's defaults.
+        // multer 2.4's field-name limits, with @bunnery/common's defaults.
         const fieldNameLimits = resolveFieldNameLimits(limits);
         /**
          * Refuses a name over the field-name limits; `defaultInflator` says

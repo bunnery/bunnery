@@ -1,7 +1,7 @@
 /**
  * `@Processor`, `@Process`, `@DefineJob`, `registerWorker`, `@InjectWorker`,
  * `JobsHost`, `autoStart` and request scope (nest-jobs-decorators PR-n2), under
- * a real Nest application on a real bun-jobs driver. The lifecycle matrix is in
+ * a real Nest application on a real @bunnery/jobs driver. The lifecycle matrix is in
  * `jobsLifecycle.nest.test.ts`.
  *
  * `reflect-metadata` is imported last, as the other suites do.

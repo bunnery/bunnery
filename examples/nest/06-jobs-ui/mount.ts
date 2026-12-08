@@ -6,8 +6,8 @@ import type {
   INestApplication,
 } from "@nestjs/common";
 /**
- * The bun-jobs management UI in a NestJS application: `jobsUi()` from
- * `@bunnery/ui/jobs`, mounted beside `BunJobsApiModule` on bun-nest's
+ * The @bunnery/jobs management UI in a NestJS application: `jobsUi()` from
+ * `@bunnery/ui/jobs`, mounted beside `BunJobsApiModule` on @bunnery/nest's
  * `BunHttpAdapter`, over `BunJobsModule`'s context, with one Nest guard deciding
  * who may open either.
  *
@@ -15,7 +15,7 @@ import type {
  * bun 06-jobs-ui/mount.ts
  * ```
  *
- * There is no Nest module for the UI: it is a bun-common router, and it is
+ * There is no Nest module for the UI: it is a @bunnery/common router, and it is
  * mounted on the adapter the same way the jobs API module mounts the API.
  *
  * Worth knowing:
@@ -24,7 +24,7 @@ import type {
  *   with the `JobsApi` once `NestFactory.create` has resolved; `jobsUi({ api })`
  *   then reads its basePath, socket and docs paths.
  * - **Mount it with `adapter.use(ui.basePath, ui.router)`.** The adapter's
- *   `use()` takes a bun-common router as it takes middleware, with no cast —
+ *   `use()` takes a @bunnery/common router as it takes middleware, with no cast —
  *   the same way `BunJobsApiModule` mounts the API.
  * - **Below Nest's pipeline.** Like the API, the UI's routes are not
  *   controllers: Nest guards, interceptors and `setGlobalPrefix` do not apply on
@@ -104,7 +104,7 @@ class HealthController {
       useFactory: (moduleRef: ModuleRef) => ({
         basePath: "/admin/jobs-api",
         authorize: guardsAuthorize(moduleRef, [SessionGuard]),
-        // This example is about the page; 05-jobs-api and bun-jobs' examples
+        // This example is about the page; 05-jobs-api and @bunnery/jobs' examples
         // cover the live-events socket.
         websocket: false,
       }),
@@ -140,7 +140,7 @@ const ui = jobsUi({
 });
 show("ui.config", ui.config);
 
-// `ui.router` is a bun-common `BunRouter`; the adapter's `use()` mounts it
+// `ui.router` is a @bunnery/common `BunRouter`; the adapter's `use()` mounts it
 // under `ui.basePath` like any sub-router.
 adapter.use(ui.basePath, ui.router);
 

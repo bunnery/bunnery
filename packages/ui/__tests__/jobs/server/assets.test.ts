@@ -107,8 +107,8 @@ describe("buildAssets", () => {
     ).rejects.toBeInstanceOf(ConfigError);
   });
 
-  // The module imports no domain package (plan bun-ui D7): without a
-  // factory it throws a plain Error, never bun-jobs' ConfigError.
+  // The module imports no domain package (plan @bunnery/ui D7): without a
+  // factory it throws a plain Error, never @bunnery/jobs' ConfigError.
   it("throws a plain Error when the caller passes no factory", async () => {
     const missing = buildAssets({ entry: "/nope/main.tsx" });
     await expect(missing).rejects.toThrow(/does not exist/);

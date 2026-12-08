@@ -11,7 +11,7 @@
  * "but the final value was …", valibot's `Received "…"`, arktype's
  * `(was "…")`, zod's `Unrecognized key: "…"`. Sent back in a 400 or written
  * to a log, that echoes whatever a client sent, a password or a token
- * included. So bun-common checks each failing message against the value it
+ * included. So @bunnery/common checks each failing message against the value it
  * was given, and replaces one that quotes it with `Invalid value`, plus the
  * library's issue code when it has one (yup's issues have none). A message
  * that quotes nothing is kept as the library wrote it.
@@ -186,7 +186,7 @@ checkEqual(
 /* ------------------------------------------------------------------ */
 step("A message is compared with the value at its path");
 
-/** The messages and paths bun-common reports for `value`. */
+/** The messages and paths @bunnery/common reports for `value`. */
 async function scrubbed(
   schema: StandardSchemaV1,
   value: unknown,

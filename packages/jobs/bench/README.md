@@ -67,14 +67,14 @@ bun runner.ts -c bun-runner-spawn,bree -s cycle
 
 | Backend      | Contenders                                                     |
 | ------------ | -------------------------------------------------------------- |
-| `redis`      | **bun-jobs**, BullMQ, bee-queue, node-resque, Agenda            |
-| `postgres`   | **bun-jobs**, pg-boss, graphile-worker, Agenda                  |
-| `mongodb`    | **bun-jobs**, Agenda                                            |
-| `mysql`      | **bun-jobs**                                                    |
-| `mariadb`    | **bun-jobs**                                                    |
-| `sqlite`     | **bun-jobs**                                                    |
-| `file`       | **bun-jobs**                                                    |
-| `memory`     | **bun-jobs**                                                    |
+| `redis`      | **@bunnery/jobs**, BullMQ, bee-queue, node-resque, Agenda            |
+| `postgres`   | **@bunnery/jobs**, pg-boss, graphile-worker, Agenda                  |
+| `mongodb`    | **@bunnery/jobs**, Agenda                                            |
+| `mysql`      | **@bunnery/jobs**                                                    |
+| `mariadb`    | **@bunnery/jobs**                                                    |
+| `sqlite`     | **@bunnery/jobs**                                                    |
+| `file`       | **@bunnery/jobs**                                                    |
+| `memory`     | **@bunnery/jobs**                                                    |
 
 **Results are only ranked within a backend.** A Redis figure next to a Postgres
 figure measures the database, not the library, and a ranking across them would
@@ -122,10 +122,10 @@ cases where it does not.
   `throughput`, `payload` and `contention` are timed from the worker starting
   to the moment the library has *recorded* the last job as completed, not to
   the last handler call. Libraries that write completions off the critical
-  path (bun-jobs, graphile-worker) otherwise leave those writes outside the
+  path (@bunnery/jobs, graphile-worker) otherwise leave those writes outside the
   clock — measured, up to 330ms of them, which inflated our own contention
   figure 2.4×. Each contender is timed to its own completion signal where the
-  library fires one after the write lands: bun-jobs' and BullMQ's
+  library fires one after the write lands: @bunnery/jobs' and BullMQ's
   `completed`, bee-queue's `succeeded`, node-resque's `success` (after its
   processed counters are written; Resque removes a job when it claims it), and
   Agenda's `complete` (after its finished state is saved; its

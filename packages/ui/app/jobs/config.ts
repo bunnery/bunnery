@@ -51,7 +51,7 @@ export function parseUiConfig(value: unknown): JobsUiConfig {
   }
   // Missing in a shell from before the option existed: off.
   // Missing in a shell from a host that mirrors the config without it (an
-  // older bun-common's docsRouter): the default layout.
+  // older @bunnery/common's docsRouter): the default layout.
   // A layout from before `density` (an older server, or a host mirroring the
   // config without it): compact, the default.
   const layout =
@@ -66,7 +66,7 @@ export function parseUiConfig(value: unknown): JobsUiConfig {
     );
   }
   // Missing in a shell from before the option, or a mirrored config without
-  // it (bun-common's self-hosted docs viewer): the shell's frame.
+  // it (@bunnery/common's self-hosted docs viewer): the shell's frame.
   const shell = value.shell === undefined ? DEFAULT_PAGE_SHELL : value.shell;
   if (!isUiShell(shell)) {
     throw new UiConfigError(

@@ -1,14 +1,14 @@
 ---
 title: Cache an API response in Bun
 navTitle: Cache an API response
-description: Call another company's API once and reuse its answer in Bun, with bun-cache's getOrSet, so you stay under its limits and your pages load faster.
+description: Call another company's API once and reuse its answer in Bun, with @bunnery/cache's getOrSet, so you stay under its limits and your pages load faster.
 ---
 
 Calling another company's API takes time, and many charge you or limit you per call. If your app asks it the same question again and again, keep the answer in a cache and ask again only when it has expired. This recipe caches a weather API's answers for ten minutes.
 
 ## Steps
 
-Make a project and install bun-cache:
+Make a project and install @bunnery/cache:
 
 ```sh title="Terminal"
 mkdir my-app

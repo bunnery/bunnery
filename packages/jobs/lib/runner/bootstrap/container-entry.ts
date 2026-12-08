@@ -14,7 +14,7 @@ import { encodeFrames, writeWhole } from "./container-frames";
  *
  * The worker starts each container as `bun -e <bootstrap> <prefix>
  * <processor>` (under the engine's `--init`), and the bootstrap imports this
- * module from the processor's directory, where the image's copy of bun-jobs
+ * module from the processor's directory, where the image's copy of @bunnery/jobs
  * is. It speaks the child protocol — the same messages, and the same closed
  * list of job operations, as a `child-process` attempt — over the
  * container's stdio:

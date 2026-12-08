@@ -1,8 +1,8 @@
 /**
  * An `exception` frame for an event that asked for an ack carries its id
- * (`ackId`), and bun-client's `"bun-nest"` codec rejects the waiting
+ * (`ackId`), and @bunnery/client's `"bun-nest"` codec rejects the waiting
  * `request()` with it at once instead of timing out (30 s by default),
- * against real gateways on bun-nest's adapters, port 0, with the real client
+ * against real gateways on @bunnery/nest's adapters, port 0, with the real client
  * (as `channelClient.nest.test.ts`).
  *
  * Covered, each with the 5 s request timeout as the control (a rejection
@@ -160,7 +160,7 @@ async function withRoom<T>(use: (room: ReturnType<typeof open>) => Promise<T>) {
   }
 }
 
-/** A client of the gateway on the bun-nest codec. */
+/** A client of the gateway on the @bunnery/nest codec. */
 function open() {
   const api = createClient({
     baseUrl: `http://127.0.0.1:${port}`,

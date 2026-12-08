@@ -19,7 +19,7 @@
  *   checks those, so the types the page claims are the types the code has.
  *   Each answer carries what the client sent (every attempt, at the
  *   client's `fetch`), what the API saw, and the client's warnings.
- * - **The dev endpoint**: bun-common's `devTypes()` at
+ * - **The dev endpoint**: @bunnery/common's `devTypes()` at
  *   `/playground/client/__bun/types`, documenting this API only, on in
  *   development (`NODE_ENV` not `production`), loopback peers only, behind
  *   a random bearer token written to its token file (never answered by any
@@ -84,7 +84,7 @@ z.config(z.locales.en());
 /** The section's mount point. */
 export const CLIENT_BASE = "/playground/client";
 
-/** Where the dev endpoint is served (bun-common's `devTypes({ path })`). */
+/** Where the dev endpoint is served (@bunnery/common's `devTypes({ path })`). */
 export const DEV_TYPES_PATH = `${CLIENT_BASE}/__bun/types`;
 
 /** Where the GraphQL stand-in is served, under the section's base URL (the typed client's `url: "/graphql"`). */
@@ -387,11 +387,11 @@ export async function mountTypedClientDemo(
     asyncapi: () => generateAsyncApi(documented(), DOCUMENT_INFO).document,
   });
   app.use(dev);
-  // Live invalidation (bun-common's ./live), before the API so its routes'
+  // Live invalidation (@bunnery/common's ./live), before the API so its routes'
   // cache.invalidates are published on a 2xx, and the API's cache as a
   // source. The playground answers loopback only, so every client is let in.
   // With PLAYGROUND_LIVE_BUS, invalidations also cross to every playground
-  // on the same Redis or Postgres (bun-cache's cacheLiveBus).
+  // on the same Redis or Postgres (@bunnery/cache's cacheLiveBus).
   app.use(
     liveInvalidation(app, {
       authorize: (_req, _res, next) => next(),

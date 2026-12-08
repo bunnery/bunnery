@@ -3,7 +3,7 @@ import type { Measurement } from "./types";
 import process from "node:process";
 
 /**
- * Checking that what was won stays won — bun-jobs' `bench/lib/compare.ts`
+ * Checking that what was won stays won — @bunnery/jobs' `bench/lib/compare.ts`
  * design (plan §15.2), copied rather than imported: the two benches are
  * separate packages, and each owns its calibration.
  *
@@ -22,9 +22,9 @@ import process from "node:process";
  * How far a figure may fall behind its own baseline before it counts as a
  * regression.
  *
- * bun-jobs' figure, calibrated to its own run-to-run spread (28% on an
- * unchanged build), kept until bun-cache's spread has been measured (§15.2).
- * It is blunt on purpose: every regression bun-jobs' guard has caught was a
+ * @bunnery/jobs' figure, calibrated to its own run-to-run spread (28% on an
+ * unchanged build), kept until @bunnery/cache's spread has been measured (§15.2).
+ * It is blunt on purpose: every regression @bunnery/jobs' guard has caught was a
  * factor, not a percentage, and a guard that cries wolf is one people learn
  * to ignore. It will not catch a 20% slip; the overtaken check is for that.
  */
@@ -33,7 +33,7 @@ export const TOLERANCE = 0.35;
 /**
  * How far a rival must now be ahead of us before a lead counts as lost.
  *
- * bun-jobs' check fails on any reversal, which suits it: its leads are
+ * @bunnery/jobs' check fails on any reversal, which suits it: its leads are
  * factors. Several of these scenarios are near-ties by construction — a
  * `stampede` p99 is mostly its 20 ms loader, whoever runs it — and a strict
  * reversal there flips on noise. So a lead is lost only when the rival is now
@@ -73,7 +73,7 @@ export interface Baseline {
   /** The figures, keyed `<scenario>/<backend>`. */
   entries: Record<string, BaselineEntry>;
   /**
-   * bun-cache's runs that failed when the baseline was recorded, keyed like
+   * @bunnery/cache's runs that failed when the baseline was recorded, keyed like
    * `entries`, with why: a wrong answer is a finding, not a figure, so it is
    * recorded here — in the committed file, where it cannot be missed — rather
    * than silently left out. Such a figure is not guarded until it passes and

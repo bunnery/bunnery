@@ -1,7 +1,7 @@
 ---
 title: Get and set values in a Bun cache
 navTitle: Get and set
-description: Keep, read and delete values in a bun-cache cache, wrap a slow function so it is cached, and give your keys and values types.
+description: Keep, read and delete values in a @bunnery/cache cache, wrap a slow function so it is cached, and give your keys and values types.
 ---
 
 A cache holds values under names you choose. You put a value in with `set`, read it with `get`, and remove it with `delete`. For the common case, "read it, and if it is missing, make it", `getOrSet` does all three steps in one call.
@@ -14,7 +14,7 @@ Use `set` and `get` when the value is made in one place and read in another: a j
 
 ## Keep, read and delete
 
-In a folder with bun-cache installed:
+In a folder with @bunnery/cache installed:
 
 ```sh title="Terminal"
 bun add @bunnery/cache
@@ -66,7 +66,7 @@ get: undefined
 - **`has(key)`** says whether a fresh value is there.
 - **`delete(key)`** removes it, and says whether there was one to remove.
 
-The date came back as a real `Date`, not as text. bun-cache keeps dates, `Map`, `Set`, `BigInt` and byte arrays as they are. A class instance comes back as a plain object, without its methods.
+The date came back as a real `Date`, not as text. @bunnery/cache keeps dates, `Map`, `Set`, `BigInt` and byte arrays as they are. A class instance comes back as a plain object, without its methods.
 
 ## Wrap a slow function
 

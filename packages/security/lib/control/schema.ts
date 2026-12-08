@@ -2,7 +2,7 @@
  * A small schema builder for the management API's requests and responses:
  * each schema is a Standard Schema that also
  * carries its JSON Schema (the Standard JSON Schema converter, through
- * bun-common's `withJsonSchema`), so bun-common's `validate()` checks a
+ * @bunnery/common's `withJsonSchema`), so @bunnery/common's `validate()` checks a
  * route both ways and `generateOpenApi()` documents it, with no dependency.
  *
  * It covers what the API's documents need and no more: strings, whole

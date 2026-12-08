@@ -445,7 +445,7 @@ describe("the per-route pipeline", () => {
         status: 200,
         issues: WRONG_BODY_ISSUES,
       });
-      // The API's error handler answered it, with bun-common's error.
+      // The API's error handler answered it, with @bunnery/common's error.
       const failed = events.find(
         (event) => event.message === "jobs api request failed",
       );

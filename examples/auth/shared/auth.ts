@@ -1,9 +1,9 @@
 /**
  * The better-auth instance most examples share: email and password, the admin
  * plugin (for `user.role`), on better-auth's memory adapter so nothing needs a
- * server, with the two settings bun-auth recommends (`onAPIError.throw`, and
- * the client's address read from bun-auth's header). `06-sql` swaps the
- * database for bun-sql's.
+ * server, with the two settings @bunnery/auth recommends (`onAPIError.throw`, and
+ * the client's address read from @bunnery/auth's header). `06-sql` swaps the
+ * database for @bunnery/sql's.
  */
 import type { BetterAuthOptions } from "better-auth";
 import { DEFAULT_CLIENT_IP_HEADER } from "@bunnery/auth";
@@ -28,7 +28,7 @@ export function sharedOptions(database: BetterAuthOptions["database"]) {
     database,
     emailAndPassword: { enabled: true },
     logger: { disabled: true },
-    // bun-auth's recommendations (its README, "The recommended configuration").
+    // @bunnery/auth's recommendations (its README, "The recommended configuration").
     onAPIError: { throw: true },
     advanced: { ipAddress: { ipAddressHeaders: [DEFAULT_CLIENT_IP_HEADER] } },
   } satisfies BetterAuthOptions;

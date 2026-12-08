@@ -1,6 +1,6 @@
 # Security
 
-What a compute provider can do, what bun-jobs does to keep its secrets out
+What a compute provider can do, what @bunnery/jobs does to keep its secrets out
 of logs and out of the management API, and what it cannot do for you. Read
 it before installing a provider, and before publishing one.
 
@@ -11,16 +11,16 @@ that implements it.
 
 A provider is code you imported into your process. It runs with everything
 the process has: `process.env`, the filesystem, the network, and every object
-it is handed. **bun-jobs provides no sandbox.** And a provider holds a
+it is handed. **@bunnery/jobs provides no sandbox.** And a provider holds a
 credential that can start compute, which costs money.
 
-What bun-jobs does control is what it hands a provider and what it does with
+What @bunnery/jobs does control is what it hands a provider and what it does with
 what the provider hands back.
 
 ## What a provider is given
 
 - **At configuration**, its own validated config, and a setup context of
-  three things: the negotiated API versions (`api`), the host's bun-jobs
+  three things: the negotiated API versions (`api`), the host's @bunnery/jobs
   version (`hostVersion`), and a redacting `logger`.
 - **On every call**, the request and a call context of four things: an abort
   `signal`, a redacting `logger`, the `fetch` to use, and the clock (`now`).
@@ -75,7 +75,7 @@ export const provider = defineComputeProvider<Config>({
   longer.
 - Before an asynchronous config has validated, the values at the same paths
   of the **input** are what is redacted.
-- The configured provider's `config` still holds the secrets. bun-jobs never
+- The configured provider's `config` still holds the secrets. @bunnery/jobs never
   serialises it; never serialise it yourself.
 
 Source: [`lib/provider/configure.ts`](../../lib/provider/configure.ts)
@@ -180,7 +180,7 @@ values themselves are not included.
 
 A schema that **throws** rather than answering issues, and a facet build
 (the definition's `summon`) that throws, are the provider's own code, and
-their error may quote the config. So bun-jobs never passes it on as it is:
+their error may quote the config. So @bunnery/jobs never passes it on as it is:
 
 - **Synchronously**, `provider(config)` throws a **redacted copy**: the same
   class and fields, with the declared secrets (8 characters or more, in
@@ -310,7 +310,7 @@ Source: [`lib/summon/controller.ts`](../../lib/summon/controller.ts)
 ## Handles
 
 The handles `summon()` returns (a task ARN, a run id) are the platform's
-names for what it started, and bun-jobs keeps them exactly as given: they
+names for what it started, and @bunnery/jobs keeps them exactly as given: they
 are **never redacted**. They are stored raw on the queue's summon state,
 emitted on the `summon` event (which travels through the backend to every
 subscriber), passed back to the provider's `status()` and `cancel()`, and
@@ -432,7 +432,7 @@ Source: [`lib/api/routes/providers.ts`](../../lib/api/routes/providers.ts)
   WebCrypto.
 - **Run the conformance kit.** Its `summon.secrets.no-leak` check
   configures the provider with a canary wherever a declared path holds a
-  string in the config you pass it, and then looks, in everything bun-jobs
+  string in the config you pass it, and then looks, in everything @bunnery/jobs
   would log or store, both for those canaries and for every declared
   secret's real validated value: so a secret the schema derives (a token
   read from a file, one exchanged for another) that leaks fails it too.

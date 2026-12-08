@@ -5,7 +5,7 @@ import { renderApp } from "../renderApp";
 /**
  * Drives the queue screen for `pkg/queues.integration.test.ts`, which runs it
  * against a REAL `createJobsApi`. That test is compiled without the DOM lib
- * (the bun-jobs source graph conflicts with it), so everything touching the
+ * (the @bunnery/jobs source graph conflicts with it), so everything touching the
  * DOM lives here, in the DOM project, and the test loads it by a dynamic
  * import it does not follow. It returns what the screen shows and leaves
  * the assertions about the API's state to the test.

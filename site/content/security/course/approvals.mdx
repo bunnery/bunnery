@@ -1,12 +1,12 @@
 ---
 title: "Bun security course 9: approve changes"
 navTitle: 9. Approvals
-description: Step 9 of 9 of the bun-security course. Ask for a second factor before any rule changes, and make a dangerous change wait for a second person.
+description: Step 9 of 9 of the @bunnery/security course. Ask for a second factor before any rule changes, and make a dangerous change wait for a second person.
 ---
 
 In step 8, anyone with Ada's cookie could change every rule at once. In this step the control plane asks for two more things. Before any change, the person proves it is them again with a code: a step-up. A dangerous change, such as letting an address past every limit, then waits until a second person approves it.
 
-This is the last step of the [bun-security course](/security/course/protect-one-route/).
+This is the last step of the [@bunnery/security course](/security/course/protect-one-route/).
 
 ## Starting at this step?
 
@@ -299,7 +299,7 @@ What changed from step 8:
 - **`stepUp`** replaces `allowWithoutStepUp`. `verify` says whether the person typed their code in the last five minutes. `challenge` is the page that asks for it: `/step-up`.
 - **The step-up page** asks for the code. `POST /step-up` checks it, and sets a `stepped` cookie that `verify` looks up. The page then tells the dashboard it is done, with the `bun-security:step-up` message.
 
-Each person's code here is fixed, and stands in for an authenticator app (an app on a phone that shows a new code every 30 seconds). [bun-auth](/auth/) provides real ones, with `sessionStepUp`.
+Each person's code here is fixed, and stands in for an authenticator app (an app on a phone that shows a new code every 30 seconds). [@bunnery/auth](/auth/) provides real ones, with `sessionStepUp`.
 
 Start it:
 
@@ -508,7 +508,7 @@ Start it after the approval, not before. Until a policy is published for `my-app
 
 ## Before you go live
 
-1. **Use your real sign-in.** Replace the cookie tokens and fixed codes with your app's sign-in and an authenticator app: [bun-auth](/auth/) provides both.
+1. **Use your real sign-in.** Replace the cookie tokens and fixed codes with your app's sign-in and an authenticator app: [@bunnery/auth](/auth/) provides both.
 2. **Keep the control plane's state.** Use `sqliteStore` or `postgresStore` instead of `memoryStore`, and keep the signing keys in your secret store, so a restart keeps every version.
 3. **Replace the secret.** `bans.secret` needs 32 random characters: `openssl rand -base64 32` makes some.
 4. **Trust your host's proxy**, not `"loopback"`, as in step 2.

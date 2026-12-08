@@ -1,6 +1,6 @@
 /**
  * The request builder (plan §6.1) and the result (§4.3, §4.4), against a real
- * bun-common router through `router.fetch()`: verbs, `request`, `url`, named
+ * @bunnery/common router through `router.fetch()`: verbs, `request`, `url`, named
  * operations, params, bodies, headers at three levels (§6.2), results by
  * status, `throwOnError`, and undeclared statuses.
  */

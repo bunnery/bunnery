@@ -31,7 +31,7 @@ import {
  * - resumes with `{ epoch, afterSeq }` on reconnect, and turns
  *   `resumed: false` or a new epoch into a gap for the holders; after a drop
  *   mid-way through a resume split over several frames, resumes again from
- *   that resume's position until every resuming frame is acked (bun-jobs #55);
+ *   that resume's position until every resuming frame is acked (@bunnery/jobs #55);
  * - waits on acks without a timeout: broad channels may ack late.
  */
 
@@ -181,7 +181,7 @@ interface Pending {
   filter: string;
   /**
    * A resuming subscribe that was not the resume's first frame. Servers
-   * before bun-jobs #55 skipped, in a replay, events an earlier frame's
+   * before @bunnery/jobs #55 skipped, in a replay, events an earlier frame's
    * replay had sent, so an event matching channels of both reached only the
    * first frame's channels while the ack still said `resumed: true`. The
    * server now replays each frame's channels in full (#55); its holders are
@@ -333,7 +333,7 @@ export class LiveClient {
    * later frame's replay can carry `seq`s below ones an earlier frame's
    * replay already delivered, so the highest `seq` seen is not a safe
    * position until every resuming frame is acked: a reconnect before then
-   * resumes from this same position (bun-jobs #55). Survives teardown.
+   * resumes from this same position (@bunnery/jobs #55). Survives teardown.
    */
   #resuming:
     | {

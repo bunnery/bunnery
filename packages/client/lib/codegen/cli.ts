@@ -25,7 +25,7 @@
  * schemas beside the route map, for both commands, and `--arktype` the
  * arktype ones (`--arktype-precompile`: compiled by the app's `@ark/aot`).
  *
- * `generate --url` against a dev endpoint (bun-common's `devTypes()`) sends
+ * `generate --url` against a dev endpoint (@bunnery/common's `devTypes()`) sends
  * the bearer token of the matching token file, the one `watch`
  * reads; a URL no token file names is fetched without one.
  */

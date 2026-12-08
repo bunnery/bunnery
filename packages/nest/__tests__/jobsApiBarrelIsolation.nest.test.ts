@@ -3,7 +3,7 @@
  *
  * Bun executes `@bunnery/nest`'s shipped `.ts` sources, and the
  * consumer type-checks its `dts/` declarations. If the barrel re-exported the
- * jobs module, every Nest application without bun-jobs would break — at type
+ * jobs module, every Nest application without @bunnery/jobs would break — at type
  * level and at import time. This test covers import time; the declaration
  * build's verify step (`checkPeerScopes`) and the consumer check cover types. The dependency starts at
  * `@bunnery/nest/jobs` and nowhere else.
@@ -12,7 +12,7 @@
  * `Bun.loadedModules`, and a plugin's `onResolve` observes nothing for a
  * dynamic import, so both would make the test vacuous. Instead the package is
  * copied to a scratch directory whose `node_modules` holds everything the
- * barrel needs and deliberately **not** bun-jobs or bun-cache, and each entry point is
+ * barrel needs and deliberately **not** @bunnery/jobs or @bunnery/cache, and each entry point is
  * imported in its own process. The barrel must load; the jobs subpath must
  * fail naming the missing package — which is what makes the first assertion
  * mean something.
@@ -42,7 +42,7 @@ afterAll(async () => {
  * barrel needs linked in — except `@bunnery/jobs` and `@bunnery/cache`.
  */
 async function isolatedCopy(
-  /** Links bun-jobs in too, for what a peer past it needs. */
+  /** Links @bunnery/jobs in too, for what a peer past it needs. */
   withJobs = false,
 ): Promise<string> {
   const root = `${tmpdir()}/bun-nest-isolation-${crypto.randomUUID()}`;
@@ -109,7 +109,7 @@ describe("barrel isolation", () => {
   it("loads the barrel with bun-jobs and bun-cache absent, and only their subpaths need them", async () => {
     const pkg = await isolatedCopy();
 
-    // The barrel: must load with no bun-jobs anywhere.
+    // The barrel: must load with no @bunnery/jobs anywhere.
     const barrel = await importInIsolation(`${pkg}/lib/index.ts`);
     expect({ entry: "barrel", ...barrel }).toEqual({
       entry: "barrel",
@@ -124,7 +124,7 @@ describe("barrel isolation", () => {
     expect(jobs.ok).toBe(false);
     expect(jobs.message).toContain("@bunnery/jobs");
 
-    // The same for bun-cache: the copy has none, so the cache subpath fails
+    // The same for @bunnery/cache: the copy has none, so the cache subpath fails
     // naming it, while its tokens and error — importing nothing — load.
     const cache = await importInIsolation(`${pkg}/lib/cache/index.ts`);
     expect(cache.ok).toBe(false);
@@ -134,7 +134,7 @@ describe("barrel isolation", () => {
       expect({ leaf, ...loaded }).toEqual({ leaf, ok: true, message: "" });
     }
 
-    // Without bun-jobs, the terminus subpath does not load either.
+    // Without @bunnery/jobs, the terminus subpath does not load either.
     const terminus = await importInIsolation(
       `${pkg}/lib/jobs/terminus/index.ts`,
     );

@@ -2,7 +2,7 @@
  * What the integration knows of each request, between its stages: the
  * facts, the decisions, the route's profile, and whether it has been
  * reported to `complete()`. Keyed by the `Request` as `Bun.serve` handed it
- * over, which bun-common's route stage finds at `req.request`. `./serve`'s
+ * over, which @bunnery/common's route stage finds at `req.request`. `./serve`'s
  * `withSecurity` records it too, for the time its handler runs.
  */
 import type { BunRequest } from "@bunnery/common";
@@ -21,7 +21,7 @@ export interface SelfTestTrace {
   route: boolean;
   /** The before-write hook saw its answer. */
   write: boolean;
-  /** A throttle of bun-common's ran on it ahead of the route stage. */
+  /** A throttle of @bunnery/common's ran on it ahead of the route stage. */
   throttle: boolean;
   /** An error the engine threw while explaining it. */
   error: unknown;
@@ -29,7 +29,7 @@ export interface SelfTestTrace {
 
 /** One request's state. */
 export interface RequestState {
-  /** The engine that decided it: bun-common's route stage's, or `withSecurity`'s on a plain `Bun.serve`. */
+  /** The engine that decided it: @bunnery/common's route stage's, or `withSecurity`'s on a plain `Bun.serve`. */
   readonly security: Security<BunRequest> | Security<Request>;
   /** The early stage's facts (no route, no caller). */
   facts: RequestFacts | undefined;
@@ -103,7 +103,7 @@ export interface RequestSecurity {
   /** Whether routing found a route handler; `undefined` before the route stage ran. */
   readonly routeMatched: boolean | undefined;
   /**
-   * Whether bun-security counts the request against a limit: a rate limit
+   * Whether @bunnery/security counts the request against a limit: a rate limit
    * (a preset's included) or a counted rule of `request` counted it, or the
    * login defences count its outcome (a `login` route, the attempted
    * username known). True in dry run too. `false` for a request it only
@@ -113,7 +113,7 @@ export interface RequestSecurity {
 }
 
 /**
- * What bun-security decided about a request, for the app's handlers: the
+ * What @bunnery/security decided about a request, for the app's handlers: the
  * decision (its `tags`, `risk`, `hits`), the facts, the route's profile.
  * `undefined` for a request it has not seen.
  *

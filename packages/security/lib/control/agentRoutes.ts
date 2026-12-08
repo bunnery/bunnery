@@ -410,7 +410,7 @@ export async function verifyAgentBody(
   let body: Uint8Array = new Uint8Array(0);
   if (!isBodyless) {
     // The signature covers the body's content (decoded, when sent gzip).
-    // bun-common's router has read the body before any route runs (under
+    // @bunnery/common's router has read the body before any route runs (under
     // its own limits; measured even with the adapter's `deferBody`) and kept
     // its bytes (`req.buffer`, decoded); a body still unread is read here,
     // capped.

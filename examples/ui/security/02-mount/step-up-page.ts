@@ -9,7 +9,7 @@
  * ```
  *
  * - **The option.** `endpoint` is the step-up handler's base path on this
- *   origin: bun-auth's `stepUpHandler(auth)` mounts one at
+ *   origin: @bunnery/auth's `stepUpHandler(auth)` mounts one at
  *   `"/api/auth-step-up"`. A URL on another origin is a `ConfigError`, and
  *   so is a path the UI's or the API's router would answer.
  * - **The page** is the kit's shell at `<basePath>/step-up`, behind the UI's
@@ -37,7 +37,7 @@ import { cspDirectives } from "../../jobs/shared/shell";
 title("securityUi({ stepUp }): the UI's own step-up page");
 
 const BASE_PATH = "/admin/security";
-/** Where bun-auth's `stepUpHandler(auth)` mounts by default. */
+/** Where @bunnery/auth's `stepUpHandler(auth)` mounts by default. */
 const ENDPOINT = "/api/auth-step-up";
 /** The page's address, before the API and the UI are made. */
 const STEP_UP_PAGE = securityStepUpUrl(BASE_PATH);

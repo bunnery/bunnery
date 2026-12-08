@@ -1,6 +1,6 @@
 /**
  * `useLive` (`./react`, plan §7.1; `websocket.md` §9) in a DOM (happy-dom,
- * registered per file by `./dom.ts`), against bun-common's
+ * registered per file by `./dom.ts`), against @bunnery/common's
  * `liveInvalidation()` on a router run through `router.fetch()`: its SSE
  * fallback (the live channel needs a socket, and happy-dom's `WebSocket`
  * is not Bun's). An invalidation refetches a rendered query, and nothing
@@ -53,7 +53,7 @@ function hooksOf(router: BunRouter) {
   return createApiHooks(queries(api, { manifest }));
 }
 
-/** The app: bun-common's live fallback first, then the users. */
+/** The app: @bunnery/common's live fallback first, then the users. */
 const app = new BunRouter();
 app.setLogger(createTestLogger().logger);
 app.use(liveInvalidation(app, { authorize: (_req, _res, next) => next() }));

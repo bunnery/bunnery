@@ -1253,7 +1253,7 @@ export type RunnerHistoryOk = Expect<
 
 /* --- run logs --------------------------------------------------------- */
 
-// The contract restates the runtime's stream table and bun-common's levels,
+// The contract restates the runtime's stream table and @bunnery/common's levels,
 // because it may import neither. Restatements have to be the *same* types, not
 // two lists that happen to read alike today.
 export type RunLogStreamOk = Expect<

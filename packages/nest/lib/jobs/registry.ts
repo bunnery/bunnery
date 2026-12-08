@@ -76,7 +76,7 @@ function carried(
 
 /**
  * Options that carry behaviour rather than data, compared by identity as
- * bun-jobs' own check does: comparing a logger's insides could walk a large
+ * @bunnery/jobs' own check does: comparing a logger's insides could walk a large
  * object graph.
  */
 const IDENTITY_OPTIONS: ReadonlySet<string> = new Set([
@@ -107,7 +107,7 @@ export function differingOptions(
 /**
  * The problem with a `schema` that is a bare Standard Schema rather than
  * `{ data, result }`. The types refuse one, but anything typed `any` gets past them.
- * bun-jobs refuses it too, with its own error class and without the module's list.
+ * @bunnery/jobs refuses it too, with its own error class and without the module's list.
  *
  * @returns The problem, or `undefined` when there is none.
  */
@@ -263,7 +263,7 @@ export class BunJobsRegistry {
    * A queue's summon controller, for `registerQueue`: built from a policy given there,
    * or the one the context's `summon` option built, and `undefined` when there is neither
    * and nothing asked for it. One queue has one controller, so a second policy for it is
-   * a problem at boot, as bun-jobs' own "named twice" rule is for its option.
+   * a problem at boot, as @bunnery/jobs' own "named twice" rule is for its option.
    *
    * @throws ConfigError when a class asks for a controller and no policy exists.
    */
@@ -444,7 +444,7 @@ export class BunJobsRegistry {
     }
     state.created = true;
     const options = state.registrations[0]?.options;
-    // bun-jobs refuses this too, with its own error class: say it in ours,
+    // @bunnery/jobs refuses this too, with its own error class: say it in ours,
     // since providers are built before the boot check collects its problems.
     const bare = bareSchemaProblem(
       (options as { schema?: unknown } | undefined)?.schema,

@@ -33,7 +33,7 @@ hundreds of MiB.
 
 ## How bun-node works around it
 
-bun-cache reads entries anyone with write access to the store could have
+@bunnery/cache reads entries anyone with write access to the store could have
 planted, so decompression is bounded by the cache's entry limit. The native
 decoder runs only on a payload whose own bytes prove it decodes to at most
 the cap and to at most 16 MiB (`nativeBound`, `NATIVE_LIMIT`): every frame

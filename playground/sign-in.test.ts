@@ -16,7 +16,7 @@
  * internal credential fails with the API's 401.
  *
  * The security UI's step-up is not this page's: `step-up.e2e.test.ts` and
- * `security.test.ts` cover it, over bun-auth's `stepUpHandler`.
+ * `security.test.ts` cover it, over @bunnery/auth's `stepUpHandler`.
  */
 import type { Server } from "bun";
 import type { JobsApiAction } from "@bunnery/jobs";

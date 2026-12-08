@@ -1553,7 +1553,7 @@ checkEqual(
 checkEqual("…and use() error middleware never saw it", middlewareSaw, []);
 
 // With no setErrorHandler, the adapter's final handler answers the 400 with
-// bun-common's own error page, as Express's finalhandler does (bun-nest's
+// @bunnery/common's own error page, as Express's finalhandler does (@bunnery/nest's
 // adapter answers Nest's JSON instead).
 const plainAdapter = new BunHttpAdapter(0);
 adapters.push(plainAdapter);
@@ -1572,7 +1572,7 @@ checkEqual(
 
 // A bare router refuses nothing before routing: router.fetch() runs the route,
 // which finds no body and the refusal on req.bodyDecodingError. A route can
-// then answer in its own time — bun-jobs' management API authorizes the
+// then answer in its own time — @bunnery/jobs' management API authorizes the
 // caller before saying anything about the body.
 const bareRouter = new BunRouter();
 let bareRouteRan = false;

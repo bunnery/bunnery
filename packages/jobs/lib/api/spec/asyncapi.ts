@@ -663,7 +663,7 @@ export function asyncApiDocumentFor(
   return SOURCES.get(config)?.(req);
 }
 
-/** The bun-jobs package version, the default `info.version`. */
+/** The @bunnery/jobs package version, the default `info.version`. */
 function packageVersion(): string {
   return (import.meta.require("../../../package.json") as { version: string })
     .version;

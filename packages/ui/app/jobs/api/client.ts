@@ -73,7 +73,7 @@ export interface PermissionsTarget {
   runner?: string;
 }
 
-/** A typed client for the bun-jobs management API. */
+/** A typed client for the @bunnery/jobs management API. */
 export interface ApiClient {
   /** The API base URL requests are prefixed with. */
   readonly base: string;

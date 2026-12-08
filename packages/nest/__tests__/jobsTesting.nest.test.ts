@@ -687,7 +687,7 @@ describe("in parallel test files", () => {
 });
 
 /**
- * The testing entry stays out of a production import graph, the way bun-jobs'
+ * The testing entry stays out of a production import graph, the way @bunnery/jobs'
  * `provider/testing` does.
  */
 describe("the ./jobs entry", () => {

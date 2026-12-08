@@ -12,7 +12,7 @@ Think of a form at a bank counter. The clerk checks every box before the form go
 
 Every route that reads a body, a query or parameters needs it. Without validation, a typing mistake from a caller becomes a crash or bad data in your database.
 
-On Express, NestJS apps often use `ValidationPipe` with class-validator. That works on bun-nest too. This page shows the other way bun-nest offers: a schema from zod, valibot, arktype or yup, whose type your code reuses, so you never write the fields twice.
+On Express, NestJS apps often use `ValidationPipe` with class-validator. That works on @bunnery/nest too. This page shows the other way @bunnery/nest offers: a schema from zod, valibot, arktype or yup, whose type your code reuses, so you never write the fields twice.
 
 ## Try it
 
@@ -165,7 +165,7 @@ The pipe finds a DTO through the parameter's type, which NestJS reads while the 
 | Check what your app answers, too              | `@Validate({ responses, responseValidation: "error" })`                                                                    |
 | A gateway's messages                          | A `SchemaDto` on `@MessageBody()`, and on NestJS 11 `@UsePipes(...StandardValidationModule.gatewayPipes())` on the gateway |
 
-The messages never repeat what the caller sent, so a password typed into the wrong field cannot end up in an answer or a log. [Validate a request body in Bun with zod](/common/validation/) explains the same checks for bun-common routes.
+The messages never repeat what the caller sent, so a password typed into the wrong field cannot end up in an answer or a log. [Validate a request body in Bun with zod](/common/validation/) explains the same checks for @bunnery/common routes.
 
 ## Next
 

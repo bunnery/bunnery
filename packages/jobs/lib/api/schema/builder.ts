@@ -7,7 +7,7 @@ import { compilePattern, registerEnumHints, validateJson } from "./validate";
  * The management API's schema builder.
  *
  * One definition feeds three consumers: the request validator (through
- * Standard Schema, so bun-common's `validate()` accepts it unchanged), the
+ * Standard Schema, so @bunnery/common's `validate()` accepts it unchanged), the
  * TypeScript types handlers see (through {@link Infer}), and the OpenAPI and
  * AsyncAPI documents (through {@link Schema.json}, and for any other reader
  * through the Standard JSON Schema converter `~standard.jsonSchema`). Writing
@@ -28,12 +28,12 @@ declare const HAS_DEFAULT: unique symbol;
  *
  * `TOut` is what validation produces (after defaults and coercion), `TIn` what
  * it accepts. Implements Standard Schema V1, so it can be handed to
- * bun-common's `validate()` or to anything else that speaks the spec.
+ * @bunnery/common's `validate()` or to anything else that speaks the spec.
  */
 export interface Schema<TOut, TIn = TOut> extends StandardSchemaV1<TIn, TOut> {
   /**
    * The Standard Schema properties, with the Standard JSON Schema converter
-   * (`jsonSchema`): document generators and bun-common's response checks read
+   * (`jsonSchema`): document generators and @bunnery/common's response checks read
    * the schema's JSON Schema from it rather than from {@link json}.
    */
   readonly "~standard": StandardSchemaV1.Props<TIn, TOut> & {

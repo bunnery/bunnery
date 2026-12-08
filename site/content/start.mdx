@@ -4,24 +4,24 @@ navTitle: Which package?
 description: Pick the bun-node package for what your Bun server should do, from routes and sign-in to background jobs, caching and security. Most apps need one or two.
 ---
 
-bun-node is ten packages, and you install only the ones you need. Each solves one problem. Find your problem below, and start with the package beside it. A package installs the packages it is built on, such as bun-common, so you never add those by hand.
+bun-node is ten packages, and you install only the ones you need. Each solves one problem. Find your problem below, and start with the package beside it. A package installs the packages it is built on, such as @bunnery/common, so you never add those by hand.
 
 ## Pick by what your server should do
 
-| Your server should                                                                              | Use                        |
-| ----------------------------------------------------------------------------------------------- | -------------------------- |
-| Answer requests the Express way: routes, middleware, uploads and WebSockets on Bun's own server | [bun-common](/common/)     |
-| Run an existing NestJS app on Bun, keeping your controllers as they are                         | [bun-nest](/nest/)         |
-| Let people sign up and sign in                                                                  | [bun-auth](/auth/)         |
-| Refuse bots, floods and password guessing                                                       | [bun-security](/security/) |
-| Run work later, every night, or on many servers: queues, workers, schedules and retries for Bun | [bun-jobs](/jobs/)         |
-| Remember slow results in memory, SQLite, Redis or SQL, so the next visitor gets them at once    | [bun-cache](/cache/)       |
-| Show jobs or security on a ready-made dashboard                                                 | [bun-ui](/ui/)             |
-| Call your own server from a browser, with types                                                 | [bun-client](/client/)     |
-| Describe database tables once, for Postgres, MySQL, MariaDB and SQLite                          | [bun-sql](/sql/)           |
-| Check every message a browser and a server send each other                                      | [bun-contract](/contract/) |
+| Your server should                                                                              | Use                             |
+| ----------------------------------------------------------------------------------------------- | ------------------------------- |
+| Answer requests the Express way: routes, middleware, uploads and WebSockets on Bun's own server | [@bunnery/common](/common/)     |
+| Run an existing NestJS app on Bun, keeping your controllers as they are                         | [@bunnery/nest](/nest/)         |
+| Let people sign up and sign in                                                                  | [@bunnery/auth](/auth/)         |
+| Refuse bots, floods and password guessing                                                       | [@bunnery/security](/security/) |
+| Run work later, every night, or on many servers: queues, workers, schedules and retries for Bun | [@bunnery/jobs](/jobs/)         |
+| Remember slow results in memory, SQLite, Redis or SQL, so the next visitor gets them at once    | [@bunnery/cache](/cache/)       |
+| Show jobs or security on a ready-made dashboard                                                 | [@bunnery/ui](/ui/)             |
+| Call your own server from a browser, with types                                                 | [@bunnery/client](/client/)     |
+| Describe database tables once, for Postgres, MySQL, MariaDB and SQLite                          | [@bunnery/sql](/sql/)           |
+| Check every message a browser and a server send each other                                      | [@bunnery/contract](/contract/) |
 
-Install a package by its name, such as `bun add @bunnery/security`. bun-auth also needs better-auth, the sign-in library it builds on: `bun add @bunnery/auth better-auth`. Every package needs [Bun](https://bun.com/docs/installation) 1.4.2 or later.
+Install a package by its name, such as `bun add @bunnery/security`. @bunnery/auth also needs better-auth, the sign-in library it builds on: `bun add @bunnery/auth better-auth`. Every package needs [Bun](https://bun.com/docs/installation) 1.4.2 or later.
 
 ## Where each one fits
 
@@ -37,24 +37,24 @@ flowchart TB
   S --> U
 ```
 
-- **bun-common is the base.** It turns `Bun.serve`, Bun's own web server, into one with routes and middleware (code that runs before your routes). Most of the other packages build on it, and install it for you.
-- **bun-nest is for NestJS**, a framework that organises a large app into modules. If your app already uses NestJS, start here instead of bun-common.
-- **bun-security and bun-auth guard the door.** bun-auth says who someone is; bun-security refuses whoever is attacking you. Most apps that let people sign in want both.
-- **bun-jobs and bun-cache take work off your requests.** bun-jobs runs slow work, such as sending an email, after the answer has gone. bun-cache keeps an answer you worked out once, so you do not work it out again.
-- **bun-ui shows it all**, with a dashboard for bun-jobs and one for bun-security.
-- **bun-client, bun-contract and bun-sql** are for later. Reach for them when you need them, not on day one.
+- **@bunnery/common is the base.** It turns `Bun.serve`, Bun's own web server, into one with routes and middleware (code that runs before your routes). Most of the other packages build on it, and install it for you.
+- **@bunnery/nest is for NestJS**, a framework that organises a large app into modules. If your app already uses NestJS, start here instead of @bunnery/common.
+- **@bunnery/security and @bunnery/auth guard the door.** @bunnery/auth says who someone is; @bunnery/security refuses whoever is attacking you. Most apps that let people sign in want both.
+- **@bunnery/jobs and @bunnery/cache take work off your requests.** @bunnery/jobs runs slow work, such as sending an email, after the answer has gone. @bunnery/cache keeps an answer you worked out once, so you do not work it out again.
+- **@bunnery/ui shows it all**, with a dashboard for @bunnery/jobs and one for @bunnery/security.
+- **@bunnery/client, @bunnery/contract and @bunnery/sql** are for later. Reach for them when you need them, not on day one.
 
 ## Common combinations
 
-| You are building                    | Start with                                          |
-| ----------------------------------- | --------------------------------------------------- |
-| An API, small or large              | bun-common, then bun-security                       |
-| An app where people have accounts   | bun-common, bun-auth and bun-security               |
-| An app that sends emails or reports | add bun-jobs                                        |
-| A NestJS app                        | bun-nest, and its `security` and `auth` parts later |
+| You are building                    | Start with                                               |
+| ----------------------------------- | -------------------------------------------------------- |
+| An API, small or large              | @bunnery/common, then @bunnery/security                  |
+| An app where people have accounts   | @bunnery/common, @bunnery/auth and @bunnery/security     |
+| An app that sends emails or reports | add @bunnery/jobs                                        |
+| A NestJS app                        | @bunnery/nest, and its `security` and `auth` parts later |
 
 ## Still not sure?
 
-Start with bun-security's five-minute guide, [Limit login attempts in Bun](/security/quick-start/). It uses a plain `Bun.serve`, so you need nothing else, and it shows how every guide on this site works.
+Start with @bunnery/security's five-minute guide, [Limit login attempts in Bun](/security/quick-start/). It uses a plain `Bun.serve`, so you need nothing else, and it shows how every guide on this site works.
 
 [Every word the guides use](/words/) explains the terms on this page, from middleware to proxy.

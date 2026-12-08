@@ -8,7 +8,7 @@
  * data when it failed), `replace` dropping the built-in, a passing BYO
  * schema's output being what is sent or delivered.
  *
- * **Loaded lazily**, by `./channel` alone; it takes bun-contract's guards
+ * **Loaded lazily**, by `./channel` alone; it takes @bunnery/contract's guards
  * and `channelContract` through `./validation`, their one import site, so a
  * bundler keeps only what this module uses of it.
  */

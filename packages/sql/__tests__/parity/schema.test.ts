@@ -1,13 +1,13 @@
 /**
- * Parity with bun-jobs' schema and sync (PR-D0a): bun-jobs' own table
- * definitions — all eleven tables, every index — rendered by bun-sql give
- * the same DDL as bun-jobs renders, on every engine; and on every reachable
- * server, bun-sql's sync finds no drift in the schema bun-jobs' code
- * creates, and the same changes as bun-jobs' sync in one drifted on
- * purpose. So moving bun-jobs onto bun-sql (PR-D0b) cannot change what it
+ * Parity with @bunnery/jobs' schema and sync (PR-D0a): @bunnery/jobs' own table
+ * definitions — all eleven tables, every index — rendered by @bunnery/sql give
+ * the same DDL as @bunnery/jobs renders, on every engine; and on every reachable
+ * server, @bunnery/sql's sync finds no drift in the schema @bunnery/jobs' code
+ * creates, and the same changes as @bunnery/jobs' sync in one drifted on
+ * purpose. So moving @bunnery/jobs onto @bunnery/sql (PR-D0b) cannot change what it
  * creates or what a sync reports.
  *
- * Reads bun-jobs' source by relative path, which only this repository has.
+ * Reads @bunnery/jobs' source by relative path, which only this repository has.
  */
 import type { SQL } from "bun";
 import type { SqlAdapter } from "../../lib/index";
@@ -32,7 +32,7 @@ import {
 import { clientFor, forEachSqlBackend, runPrefix } from "../helpers/backends";
 import { backendOf, runStatements } from "../helpers/fixture";
 
-/** bun-jobs' table names under `prefix`, every one of them. */
+/** @bunnery/jobs' table names under `prefix`, every one of them. */
 function jobsNames(
   prefix: string,
 ): Record<(typeof SQL_TABLES)[number], string> {
@@ -115,7 +115,7 @@ function registerSuite(backend: SqlBackend): void {
     await client?.close();
   });
 
-  /** bun-jobs' schema, created by bun-jobs' code under a fresh prefix. */
+  /** @bunnery/jobs' schema, created by @bunnery/jobs' code under a fresh prefix. */
   const created = async (): Promise<string> => {
     const prefix = runPrefix();
     made.push(prefix);
@@ -123,7 +123,7 @@ function registerSuite(backend: SqlBackend): void {
     return prefix;
   };
 
-  /** Both syncs' dry-run plans over bun-jobs' definition. */
+  /** Both syncs' dry-run plans over @bunnery/jobs' definition. */
   const plans = async (prefix: string) => {
     const definition = schemaDefinition(jobsNames(prefix), jobs);
     const backendSql = backendOf(sql());
@@ -175,7 +175,7 @@ function registerSuite(backend: SqlBackend): void {
           : ["alter-column", "create-index", "drop-index"],
       );
       expect(mine).toEqual(theirs);
-      // Applied by bun-sql, then bun-jobs' sync finds nothing left.
+      // Applied by @bunnery/sql, then @bunnery/jobs' sync finds nothing left.
       await syncSqlSchema(
         backendOf(sql()),
         ours,

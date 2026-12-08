@@ -1,5 +1,5 @@
 /**
- * `@bunnery/nest/security` (PR-S6): bun-security's three stages on
+ * `@bunnery/nest/security` (PR-S6): @bunnery/security's three stages on
  * a Nest application, the decorators, the module's options and its boot
  * self-test.
  */

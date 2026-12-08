@@ -3,8 +3,8 @@
 > From 4.0.0 this package is `@bunnery/ui`.
 
 Every bun-node browser UI in one package, each behind its own subpath. A UI is
-a React app prebuilt into `dist/<ui>/` and served by a bun-common router you
-mount on any bun-common `BunHttpAdapter`, `BunRouter` or bun-nest's
+a React app prebuilt into `dist/<ui>/` and served by a @bunnery/common router you
+mount on any @bunnery/common `BunHttpAdapter`, `BunRouter` or @bunnery/nest's
 `BunHttpAdapter`: hash-named immutable assets, computed Subresource Integrity
 and a strict Content-Security-Policy. React and TanStack Query are bundled, so
 the host installs neither and has no build step.
@@ -20,7 +20,7 @@ the host installs neither and has no build step.
 | `@bunnery/ui/docs` | `docsUi()`: a self-hosted viewer for one OpenAPI 3.1 or AsyncAPI 3.0 document. [Guide](guides/docs.md) | nothing |
 | `@bunnery/ui/docs/browser` | the docs viewer's browser-safe config contract and the `unauthorized` helpers | nothing |
 | `@bunnery/ui/docs/mount`, `/docs/mount.css` | `mountDocsUi()`: the docs viewer in your own page's layout, prebuilt with React bundled in ([Mounting a UI in your page](#mounting-a-ui-in-your-page)) | nothing |
-| `@bunnery/ui/docs/hosted` | what bun-common's `docsRouter` `"self-hosted"` viewer loads to serve the viewer itself | nothing |
+| `@bunnery/ui/docs/hosted` | what @bunnery/common's `docsRouter` `"self-hosted"` viewer loads to serve the viewer itself | nothing |
 | `@bunnery/ui/docs/embed`, `/docs/embed/{routing,router,context,permissions,client,errors,unauthorized}` | the viewer's screens as source, for a React app that bundles them into its own UI | the host's `react` and `@tanstack/react-query` |
 | `@bunnery/ui` | what every UI shares, browser-safe: `UiTheme`, the `unauthorized` option's types and defaults, `ASSET_CACHE_CONTROL` | nothing |
 
@@ -58,7 +58,7 @@ bun add @bunnery/ui @bunnery/security   # for /security
 ```
 
 Requires Bun >= 1.4.2. `@bunnery/common` and `@bunnery/contract`
-(the browser-safe core bun-common is built on) are dependencies and are
+(the browser-safe core @bunnery/common is built on) are dependencies and are
 installed with it; `@bunnery/jobs`, `@bunnery/security` and
 `@types/bun` (>= 1.4.2) are optional peers. Bun runs the shipped TypeScript source in `lib/`; your type
 checker reads the built declarations in `dts/`, which describe `lib/` only,
@@ -66,7 +66,7 @@ so no React or TanStack type reaches your project.
 
 ## The jobs UI: `/jobs`
 
-A management UI and API documentation viewer for the bun-jobs management API
+A management UI and API documentation viewer for the @bunnery/jobs management API
 (`createJobsApi`). It holds no data and no secrets of its own: everything it
 shows comes from the API, through the API's own `authorize`.
 
@@ -87,7 +87,7 @@ await app.listen(3000);
 
 `jobsUi(options)` returns `{ router, basePath, config }`, all read-only;
 `config` is the exact `JobsUiConfig` the page receives. It checks every
-option when called and throws bun-jobs' `ConfigError` for anything unusable.
+option when called and throws @bunnery/jobs' `ConfigError` for anything unusable.
 
 | Option | Default | Notes |
 |---|---|---|
@@ -104,9 +104,9 @@ option when called and throws bun-jobs' `ConfigError` for anything unusable.
 | `layout` | centred, 1400px | `{ align?, scope?, maxWidth? }`: where the content sits on a wide screen ([Layout](#layout)). |
 | `shell` | `"full"` | `"full"`, `"tabs"` or `"none"`: how much of its own frame the UI draws ([Frame and sections](#frame-and-sections)). |
 | `dev` | unset | Unset or `false`: serve the prebuilt `dist/jobs/` (`false` throws without it). `true` rebuilds from the app's source, which the published package does not ship for `/jobs`: leave it unset. |
-| `logger` | console | Any `LoggerLike` bun-common's `resolveLogger` accepts. |
+| `logger` | console | Any `LoggerLike` @bunnery/common's `resolveLogger` accepts. |
 
-On NestJS, mount the router on bun-nest's adapter:
+On NestJS, mount the router on @bunnery/nest's adapter:
 `adapter.getInstance().use(ui.basePath, ui.router)` (or
 `adapter.use(ui.basePath, ui.router)`). The guide,
 [guides/jobs.md](guides/jobs.md), has every option in full, the screens, the
@@ -145,14 +145,14 @@ router leaves the API's paths to it). With the API elsewhere, name it:
 `securityUi(options)` returns `{ router, basePath, config, stepUpUrl }`;
 `config` is the exact `SecurityUiConfig` the page receives, and `stepUpUrl`
 the UI's step-up page (`<basePath>/step-up`) when `stepUp` is set. It checks every option when
-called and throws bun-common's `ConfigError` for anything unusable.
+called and throws @bunnery/common's `ConfigError` for anything unusable.
 
 | Option | Default | Notes |
 |---|---|---|
 | `api` | — | The `createSecurityApi` result: its `basePath` and whether it has a break-glass account are read from it. Exactly one of `api` and `apiUrl` is required. |
 | `apiUrl` | — | An API in another process or origin: a same-origin path or an `http(s)://` URL; a URL's origin is added to the CSP's `connect-src`. |
 | `breakGlass` | `false` | With `apiUrl`: whether that API has a break-glass account (the sign-in form is offered only then). |
-| `stepUp` | none | `{ endpoint }`: serve the UI's own step-up page at `stepUpUrl`, over a step-up handler at `endpoint` on this origin (bun-auth's `stepUpHandler()`); a URL on another origin is a `ConfigError`. Name `stepUpUrl` as the API's challenge ([guide](guides/security.md#the-step-up-page)). |
+| `stepUp` | none | `{ endpoint }`: serve the UI's own step-up page at `stepUpUrl`, over a step-up handler at `endpoint` on this origin (@bunnery/auth's `stepUpHandler()`); a URL on another origin is a `ConfigError`. Name `stepUpUrl` as the API's challenge ([guide](guides/security.md#the-step-up-page)). |
 | `basePath` | `"/security"` | Absolute, not `"/"`. It must not equal or sit under the API's `basePath`. |
 | `title` | `"Security"` | Page title and brand text. |
 | `idleText` | the defaults | The idle timeout's wording: `{ warningTitle?, lockTitle?, coveredTitle?, signedOut? }`, with `{app}` (and, in `signedOut`, `{duration}`: the timeout in words, from `GET /session`'s `idle.timeoutMs`) filled in; each a non-blank string of at most 120 characters (400 for `signedOut`). `mountSecurityUi()` takes it too ([guide](guides/security.md#the-wording-idletext)). |
@@ -224,7 +224,7 @@ app.use(events.basePath, events.router);
 ```
 
 `docsUi(options)` returns `{ router, basePath, config }` and throws
-bun-common's `ConfigError` for an unusable option. Every URL under
+@bunnery/common's `ConfigError` for an unusable option. Every URL under
 `basePath` is a client-routed deep link the router answers with the shell.
 
 | Option | Default | Notes |
@@ -248,7 +248,7 @@ guide.
 
 ## Serving the viewer from `docsRouter`: `/docs/hosted`
 
-bun-common's `docsRouter` can serve this viewer instead of a CDN one, from
+@bunnery/common's `docsRouter` can serve this viewer instead of a CDN one, from
 your own origin, once `@bunnery/ui` is installed:
 
 ```ts
@@ -261,12 +261,12 @@ app.use("/docs", docsRouter({
 ```
 
 `viewer.asyncapi: "self-hosted"` does the same for an AsyncAPI document.
-bun-common loads `@bunnery/ui/docs/hosted` lazily, only for that
+@bunnery/common loads `@bunnery/ui/docs/hosted` lazily, only for that
 viewer; without the package installed, it throws a `ConfigError` saying
 `bun add @bunnery/ui`. Each page takes the same `theme` as
 `docsUi()`, colours included (`viewer: { openapi: { name: "self-hosted",
-theme: { … } } }`; a theme object needs bun-ui 3.2.0 or later), and the
-same `layout` (bun-ui 3.3.0 or later). The entry itself is server-side
+theme: { … } } }`; a theme object needs @bunnery/ui 3.2.0 or later), and the
+same `layout` (@bunnery/ui 3.3.0 or later). The entry itself is server-side
 (`resolveHostedAssets`, `createShellRenderer`, `cspHeader`, `createNonce`
 and the asset types): an app rarely imports it directly.
 
@@ -310,7 +310,7 @@ reading the injected config) may import them:
   `SECURITY_UI_CONFIG_ELEMENT_ID`, `SECURITY_SECTIONS`, and
   `securityStepUpUrl(basePath)`, the step-up page's address, for a host's
   browser code that links to it (the same function `/security` exports; it
-  throws bun-contract's `ConfigError`, the class bun-common re-exports).
+  throws @bunnery/contract's `ConfigError`, the class @bunnery/common re-exports).
 - **Every `/<ui>/browser` entry** also carries the kit's frame and mount
   contract: `UiSection` and `sectionsFor` ([Frame and
   sections](#frame-and-sections)); `UiShell`, `UI_SHELLS`,
@@ -527,8 +527,8 @@ const menu = sectionsFor(JOBS_SECTIONS, (action) => permissions.actions[action] 
 
 - `JOBS_SECTIONS`, `SECURITY_SECTIONS` and `DOCS_SECTIONS`, each
   `{ id, label, path, needs }`, in the UI's nav order.
-- `needs` is the permission the section needs (a bun-jobs action, a
-  bun-security permission), a list of which any one is enough (the jobs
+- `needs` is the permission the section needs (a @bunnery/jobs action, a
+  @bunnery/security permission), a list of which any one is enough (the jobs
   UI's Overview: `metrics.read` or `queues.list`), or `null`.
 - `sectionsFor(sections, can)` keeps those needing nothing and those whose
   permission `can` grants, the filter the UI's own nav applies. The jobs UI
@@ -723,7 +723,7 @@ routers leave their API's paths to it when the API is mounted under the
 UI's `basePath`.
 
 None of these routes is part of your API, so none appears in the document
-bun-common's `generateOpenApi()` makes of the app the UI is mounted in: each
+@bunnery/common's `generateOpenApi()` makes of the app the UI is mounted in: each
 is marked `.describe({ hidden: true })`, as `docsRouter`'s routes are. The
 document lists only your own routes, with no filter needed.
 
@@ -755,7 +755,7 @@ stylesheets the `/docs/embed` screens import.
   only discovered at runtime, so it is not in the CSP's `connect-src`. Serve
   the socket on the API's own port in that setup.
 - **`docsRouter` says the `"self-hosted"` viewer needs `@bunnery/ui`**:
-  install it beside bun-common.
+  install it beside @bunnery/common.
 - **TypeScript errors inside `/docs/embed`**: set
   `allowImportingTsExtensions` and declare `*.css` modules
   ([Embedding the docs screens](#embedding-the-docs-screens-docsembed)).

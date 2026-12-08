@@ -13,7 +13,7 @@ import { dataOf, failedError, toApiError, typedApi } from "./typed";
  * what decides whether a queue has anything to show. It answers the status
  * where the queue has summoning (a controller in the API's process, or
  * summon state in storage), and `{ queue, configured: false }` everywhere
- * else; bun-jobs 3.2 and earlier answered that 409 `SUMMON_NOT_CONFIGURED`
+ * else; @bunnery/jobs 3.2 and earlier answered that 409 `SUMMON_NOT_CONFIGURED`
  * instead. A queue without summoning reads as `null` either way, rather than
  * as a failure.
  *
@@ -35,7 +35,7 @@ import { dataOf, failedError, toApiError, typedApi } from "./typed";
 /**
  * The code "summon now" and reset answer where no controller for the queue
  * runs in the API's process, and the code the status read answered for a
- * queue with no summoning on bun-jobs 3.2 and earlier.
+ * queue with no summoning on @bunnery/jobs 3.2 and earlier.
  */
 export const SUMMON_NOT_CONFIGURED = "SUMMON_NOT_CONFIGURED";
 
@@ -76,7 +76,7 @@ function isStatus(fields: Record<string, unknown>): boolean {
   );
 }
 
-/** Whether a `GET /summon` row has the parts every answer carries; `budget` is absent for summon state a newer bun-jobs wrote, an object otherwise. */
+/** Whether a `GET /summon` row has the parts every answer carries; `budget` is absent for summon state a newer @bunnery/jobs wrote, an object otherwise. */
 function isListItem(item: unknown): boolean {
   return (
     isRecord(item) &&
@@ -96,7 +96,7 @@ function isGroup(value: unknown): boolean {
 }
 
 /**
- * Whether `error` is the 409 `SUMMON_NOT_CONFIGURED` an API from bun-jobs
+ * Whether `error` is the 409 `SUMMON_NOT_CONFIGURED` an API from @bunnery/jobs
  * 3.2 or earlier answered the status read with for a queue with no
  * summoning. The route no longer declares it, so the typed client throws it
  * as an undeclared status, which {@link toApiError} turns into this.
@@ -178,7 +178,7 @@ export async function summonNow(api: ApiClient, queue: string, force: boolean) {
  * `GET /summon`: every summoning queue the API can reach, by queue — with a
  * controller in the API's process (`local: true`) or read from storage
  * (`local: false`) — with its readiness (local only), last outcome and
- * budget usage (absent for summon state a newer bun-jobs wrote). An empty
+ * budget usage (absent for summon state a newer @bunnery/jobs wrote). An empty
  * list, never a 409, where none summons.
  */
 export async function listSummonControllers(

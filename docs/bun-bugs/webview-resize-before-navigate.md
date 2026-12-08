@@ -5,7 +5,7 @@
 | **Bun** | 1.4.5-canary.1 (`862278db7`), Linux x64, Chrome 158 |
 | **Status** | Filed: [oven-sh/bun#49900](https://github.com/oven-sh/bun/issues/49900) (2026-12-02) |
 | **Reproduction** | [`webview-resize-before-navigate.ts`](./webview-resize-before-navigate.ts) (exits 1 while present) |
-| **Worked around in** | bun-ui's `__tests__/security/e2e/responsive.e2e.test.ts` and `screens.e2e.test.ts` (`beforeAll`) |
+| **Worked around in** | @bunnery/ui's `__tests__/security/e2e/responsive.e2e.test.ts` and `screens.e2e.test.ts` (`beforeAll`) |
 
 ## What happens
 

@@ -55,7 +55,7 @@
  *   be read answers as an unknown one. Resetting a group asks
  *   `queues.summon` about every member and needs all of them.
  *
- * And two the bun-jobs README states, which this tour does not set out to
+ * And two the @bunnery/jobs README states, which this tour does not set out to
  * prove:
  *
  * - **It never overspends.** Each attempt is charged to the group *before*

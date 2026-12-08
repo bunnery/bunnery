@@ -1,29 +1,29 @@
 ---
 title: Express-style routes and middleware for Bun
-heading: bun-common
-navTitle: bun-common
-description: bun-common gives Bun's own fast web server the Express way of working, with routes, middleware, req and res, plus uploads, WebSockets and validation.
+heading: "@bunnery/common"
+navTitle: "@bunnery/common"
+description: "@bunnery/common gives Bun's own fast web server the Express way of working, with routes, middleware, req and res, plus uploads, WebSockets and validation."
 ---
 
-Bun comes with a fast web server, `Bun.serve`, but it hands every request to one function. Once your app has more than a few addresses, that function fills with `if` statements. bun-common sorts requests for you: you write one small function per address, the way Express does, and it runs them on Bun's server.
+Bun comes with a fast web server, `Bun.serve`, but it hands every request to one function. Once your app has more than a few addresses, that function fills with `if` statements. @bunnery/common sorts requests for you: you write one small function per address, the way Express does, and it runs them on Bun's server.
 
-Think of the post room of a large office. Letters arrive at one door, and the post room reads each address and carries the letter to the right desk. bun-common is that post room, and your functions are the desks.
+Think of the post room of a large office. Letters arrive at one door, and the post room reads each address and carries the letter to the right desk. @bunnery/common is that post room, and your functions are the desks.
 
 ## When you need it
 
 - **Your server answers more than a handful of addresses**, such as an API with users, orders and payments.
 - **You know Express**, or are following an Express tutorial. The names are the same: `app.get`, `req.params`, `res.json`, `next()`.
 - **You want the parts most servers need in one package**: checking what callers send, file uploads, WebSockets, live updates, logging and documents that describe your API.
-- **You use bun-nest or bun-jobs.** Both are built on it, so what you learn here works there too.
+- **You use @bunnery/nest or @bunnery/jobs.** Both are built on it, so what you learn here works there too.
 
 ## When you do not
 
 - **One or two addresses.** `Bun.serve` alone is enough, and Bun's own [`routes` option](https://bun.com/docs/api/http) can sort a few fixed paths.
-- **You already like another framework** made for Bun, such as Hono or Elysia. bun-common is for people who want the Express way.
+- **You already like another framework** made for Bun, such as Hono or Elysia. @bunnery/common is for people who want the Express way.
 
 ## What it looks like
 
-Make a project and install bun-common:
+Make a project and install @bunnery/common:
 
 ```sh title="Terminal"
 mkdir hello
@@ -76,7 +76,7 @@ bun hello.ts
 | [Add structured logging to a Bun server](/common/logging/)           | Records of what your server did                          |
 | [Generate OpenAPI docs for a Bun API](/common/api-docs/)             | A document that describes every route                    |
 
-Recipes: [Enable CORS in Bun for one website](/common/how-to/enable-cors/), [Serve static files and HTML pages in Bun](/common/how-to/serve-static-files/) and [Compress responses with gzip in Bun](/common/how-to/compress-responses/). When something fails, [bun-common error messages and how to fix them](/common/mistakes/) has the message and the fix.
+Recipes: [Enable CORS in Bun for one website](/common/how-to/enable-cors/), [Serve static files and HTML pages in Bun](/common/how-to/serve-static-files/) and [Compress responses with gzip in Bun](/common/how-to/compress-responses/). When something fails, [@bunnery/common error messages and how to fix them](/common/mistakes/) has the message and the fix.
 
 ## Next
 

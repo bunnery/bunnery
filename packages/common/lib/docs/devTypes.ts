@@ -157,7 +157,7 @@ export interface DevTypesOptions {
   /**
    * The OpenAPI document's source: `generateOpenApi(app, options)`'s
    * options (`title` and `version` optional), or a function returning the
-   * document (sync or async) — bun-nest's `DevTypesModule` passes
+   * document (sync or async) — @bunnery/nest's `DevTypesModule` passes
    * `() => generateOpenApi(adapter.instance, …).document`. Default:
    * `generateOpenApi(app, { title: "API", version: "dev" })`. Either way the
    * document is rebuilt only when the app's routes change.
@@ -166,7 +166,7 @@ export interface DevTypesOptions {
   /**
    * The AsyncAPI document's source: `generateAsyncApi(app, options)`'s
    * options (`title` and `version` optional), or a function returning the
-   * document (bun-nest: `() => gatewayAsyncApi(app)`). Default:
+   * document (@bunnery/nest: `() => gatewayAsyncApi(app)`). Default:
    * `generateAsyncApi(app, { title: "API", version: "dev" })`.
    */
   asyncapi?: DevTypesAsyncApiSource;
@@ -174,7 +174,7 @@ export interface DevTypesOptions {
    * Named documents served beside the unnamed one, each at `<path>/<name>`
    * (and `<path>/<name>/openapi.json`, `<path>/<name>/asyncapi.json`) with a
    * hash of its own, which the change channel announces by name: one typed
-   * client per frontend, each generated from a filtered document (`bun-client
+   * client per frontend, each generated from a filtered document (`@bunnery/client
    * watch --document <name> --out <file>`, several in one watcher). A name is
    * letters, digits, `_` and `-`, starting with a letter or digit, and not
    * `ws`. Each is built with the others, only when the app's routes change.

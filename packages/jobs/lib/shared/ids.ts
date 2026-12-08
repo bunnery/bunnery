@@ -58,7 +58,7 @@ export function newToken(scope?: string): string {
  * 1.4.3, from its source and by timing: the buffered calls slow down every
  * 128th call, this one does not). `RAND_bytes` is itself a per-thread DRBG
  * seeded from the OS, so how far it resists a clone of the process is
- * BoringSSL's to decide; this only keeps bun-jobs from adding a buffer of its
+ * BoringSSL's to decide; this only keeps @bunnery/jobs from adding a buffer of its
  * own on top. It costs a few microseconds per claim call, against the
  * round trip the claim makes anyway.
  */

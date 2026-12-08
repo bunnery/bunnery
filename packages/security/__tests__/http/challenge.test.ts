@@ -1,5 +1,5 @@
 /**
- * Challenges on bun-common's adapter (layers.md L10.2): under
+ * Challenges on @bunnery/common's adapter (layers.md L10.2): under
  * `installSecurity` an address challenge is answered in the early stage and
  * its answer taken there, before the body is read by anything else; a
  * caller's challenge (a user list entry) in the route stage; and with

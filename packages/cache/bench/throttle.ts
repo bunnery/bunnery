@@ -3,8 +3,8 @@
  * The throttle's per-request overhead (approved by the maintainer,
  * 2026-11-08): a `BunRouter` serving one `GET` through `router.fetch()` (the
  * production pipeline, no socket, so nothing but the router and the
- * throttle is timed), with no throttle, with bun-common's
- * `throttle()` over its default memory store, and over bun-cache's
+ * throttle is timed), with no throttle, with @bunnery/common's
+ * `throttle()` over its default memory store, and over @bunnery/cache's
  * `cacheThrottleStore()` on Redis (the store's default `clock: "store"`, one
  * Lua script per limit), each with one limit and with three. Headers off
  * (the default), the sliding window (the default), a limit no client
@@ -25,7 +25,7 @@
  *   (Redis pipelines the concurrent scripts on its one connection).
  *
  * `--compare` fails when a cell's concurrent requests/s falls more than 35%
- * behind its baseline (the tolerance bun-jobs' guard uses), or when its
+ * behind its baseline (the tolerance @bunnery/jobs' guard uses), or when its
  * ratio to the unthrottled cell of the same run falls more than 20% below
  * the baseline's ratio. The second is the sharper check: a busy machine
  * slows the throttled cell and the unthrottled one alike.

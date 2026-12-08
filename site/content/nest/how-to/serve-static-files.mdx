@@ -1,10 +1,10 @@
 ---
 title: Serve static files from NestJS on Bun
 navTitle: Serve static files
-description: Serve HTML, CSS and images from a folder in a NestJS app on Bun, with useStaticAssets on bun-nest's adapter and a cache time for browsers.
+description: Serve HTML, CSS and images from a folder in a NestJS app on Bun, with useStaticAssets on @bunnery/nest's adapter and a cache time for browsers.
 ---
 
-Most apps have files that never change while the app runs: a page, a stylesheet, pictures. In this recipe bun-nest serves a whole folder of them beside your NestJS controllers, and tells browsers how long to keep each file.
+Most apps have files that never change while the app runs: a page, a stylesheet, pictures. In this recipe @bunnery/nest serves a whole folder of them beside your NestJS controllers, and tells browsers how long to keep each file.
 
 ## 1. Make a project
 
@@ -99,7 +99,7 @@ await app.listen(3000);
 console.log(`Listening on ${await app.getUrl()}`);
 ```
 
-- **`useStaticAssets(folder, options)`** is called on the adapter, before `NestFactory.create`. On Express it is a method of the app; on bun-nest it belongs to the adapter.
+- **`useStaticAssets(folder, options)`** is called on the adapter, before `NestFactory.create`. On Express it is a method of the app; on @bunnery/nest it belongs to the adapter.
 - **`join(import.meta.dir, "public")`** finds the folder next to `main.ts`, wherever you start the app from.
 - **`prefix: "/static"`** puts the files under `/static/`: `public/style.css` is at `/static/style.css`.
 - **`maxAge: "1h"`** lets a browser keep each file for an hour before it asks again.
@@ -151,4 +151,4 @@ Open `http://localhost:3000/static/` in a browser to see the page with its style
 
 ## Next
 
-[Configure the NestJS HTTP adapter for Bun](/nest/adapter/) covers the adapter's other options. Every option of `useStaticAssets`, such as `dotfiles` and `precompressed`, is in the bun-nest README's "Static assets" section.
+[Configure the NestJS HTTP adapter for Bun](/nest/adapter/) covers the adapter's other options. Every option of `useStaticAssets`, such as `dotfiles` and `precompressed`, is in the @bunnery/nest README's "Static assets" section.

@@ -1,13 +1,13 @@
 /**
- * The SQL servers bun-cache's driver suites run against (plan §13.2): the
- * same rules as bun-jobs' `__tests__/helpers/backends.ts`.
+ * The SQL servers @bunnery/cache's driver suites run against (plan §13.2): the
+ * same rules as @bunnery/jobs' `__tests__/helpers/backends.ts`.
  *
  * - **Unset**: the backend skips, visibly (`describe.skip("backend X: not
  *   configured")`).
  * - **Set but unreachable**: a named, failing test — a set variable is a
  *   claim of coverage, and a skip, however loud, is still a green run.
  * - **The variable** is `BUN_CACHE_TEST_<X>_URL`, falling back to
- *   `BUN_JOBS_TEST_<X>_URL`, so a machine set up for bun-jobs tests bun-cache
+ *   `BUN_JOBS_TEST_<X>_URL`, so a machine set up for @bunnery/jobs tests @bunnery/cache
  *   with no extra export. `bun scripts/setup-databases.ts` provides both.
  * - **Own data**: each run's tables carry the prefix `bun_cache_test_<pid>_`,
  *   and the run drops exactly those tables — never a prefix sweep.
@@ -36,7 +36,7 @@ import { sqlClientOptions } from "../../lib/drivers/sql-connection";
 export interface SqlBackend {
   /** `postgres`, `mysql` or `mariadb`, as in the test titles. */
   name: "postgres" | "mysql" | "mariadb";
-  /** The variable that points at it (the bun-cache one, even when the URL came from the fallback). */
+  /** The variable that points at it (the @bunnery/cache one, even when the URL came from the fallback). */
   variable: string;
   /** The URL, when one is set. */
   url: string | undefined;
@@ -89,13 +89,13 @@ export function sqlBackends(): SqlBackend[] {
 }
 
 /**
- * The MongoDB server bun-cache's suite runs against (`mongodb.test.ts`):
+ * The MongoDB server @bunnery/cache's suite runs against (`mongodb.test.ts`):
  * `BUN_CACHE_TEST_MONGODB_URL`, falling back to `BUN_JOBS_TEST_MONGODB_URL`,
  * under the same rules as the SQL backends. Each run's collections carry the
  * prefix `bun_cache_test_<pid>_` and are dropped by name.
  */
 export function mongoBackend(): {
-  /** The variable that points at it (the bun-cache one, even when the URL came from the fallback). */
+  /** The variable that points at it (the @bunnery/cache one, even when the URL came from the fallback). */
   variable: string;
   /** The URL, when one is set. */
   url: string | undefined;
@@ -112,7 +112,7 @@ export function mongoBackend(): {
 /**
  * The single-node MongoDB replica set the change-stream bus is tested on
  * (`mongodb.test.ts` runs its whole suite there too): only
- * `BUN_CACHE_TEST_MONGODB_RS_URL`, with no bun-jobs fallback, because bun-jobs
+ * `BUN_CACHE_TEST_MONGODB_RS_URL`, with no @bunnery/jobs fallback, because @bunnery/jobs
  * has no replica set. `bun scripts/setup-databases.ts` provides it (a docker
  * container on 27018). The same rules as {@link mongoBackend}: unset skips
  * visibly, set but unreachable fails.
@@ -311,7 +311,7 @@ export async function deleteS3Prefix(
 /**
  * The Azure Blob Storage server the Azure driver's suite runs against:
  * `BUN_CACHE_TEST_AZURE_URL` — Azurite from `bun scripts/setup-databases.ts`,
- * whose `--print-env` prints it (bun-jobs has no Azure driver, so there is no
+ * whose `--print-env` prints it (@bunnery/jobs has no Azure driver, so there is no
  * `BUN_JOBS_TEST_*` fallback). The URL is the driver's own form,
  * `azure://<account>:<key>@<host>:<port>/<account>/<container>?scheme=http`.
  */

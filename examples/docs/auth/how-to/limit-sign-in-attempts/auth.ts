@@ -9,7 +9,7 @@ export const auth = betterAuth({
     syncSchema: true,
   }),
   emailAndPassword: { enabled: true },
-  // bun-security counts sign-ins, so better-auth does not.
+  // @bunnery/security counts sign-ins, so better-auth does not.
   rateLimit: { enabled: false },
   onAPIError: { throw: true },
   advanced: {

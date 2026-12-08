@@ -74,7 +74,7 @@ export interface StepUpHook {
   readonly challenge: (req: BunRequest) => string;
 }
 
-/** The host's side of the idle timeout: bun-security owns no sign-ins. */
+/** The host's side of the idle timeout: @bunnery/security owns no sign-ins. */
 export interface OperatorSessionsOptions {
   /**
    * Ends `operator`'s session (`operator.sessionId`) in the host's app, so

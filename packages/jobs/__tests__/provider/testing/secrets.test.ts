@@ -49,7 +49,7 @@ type DerivedConfig = AcmeConfig & {
 /**
  * An Acme provider whose schema derives a second secret, `derived`, from
  * the token, and declares both. With `leak`, `summon` returns the derived
- * secret as one of its handles, which bun-jobs would store.
+ * secret as one of its handles, which @bunnery/jobs would store.
  */
 function derivingProvider(options: {
   /** Put the derived secret in summon's handles. */

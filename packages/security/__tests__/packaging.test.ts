@@ -254,8 +254,8 @@ describe("what scripts/publish.ts requires of a new package (docs/releasing.md)"
 });
 
 describe("this package's dependencies", () => {
-  // Every module's declarations import bun-common (trust-proxy types, the
-  // duration type, ConfigError), and the store's import bun-sql (its sync
+  // Every module's declarations import @bunnery/common (trust-proxy types, the
+  // duration type, ConfigError), and the store's import @bunnery/sql (its sync
   // types, sqliteStore's dialect); a declaration must never import an
   // undeclared package, so both are runtime dependencies.
   it("declares bun-common and bun-sql as runtime dependencies on workspace:^, and nothing else", () => {

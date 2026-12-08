@@ -45,7 +45,7 @@ setupDom();
  * the queue screen's Summon panel.
  *
  * The rules it keeps: a queue with no summoning (`configured: false`, or
- * 409 `SUMMON_NOT_CONFIGURED` from bun-jobs 3.2 and earlier) has no tab at
+ * 409 `SUMMON_NOT_CONFIGURED` from @bunnery/jobs 3.2 and earlier) has no tab at
  * all, since `/meta` has no flag for it; the two actions need the opt-in `queues.summon` and a local
  * controller, and ask first; and an outcome this build does not know is
  * shown as its raw string.
@@ -1032,7 +1032,7 @@ describe("a shared summon unit", () => {
   });
 
   it("shows no partial line, and the detail as before, without missing (negative control)", async () => {
-    // An outcome an older bun-jobs wrote: the detail alone names the queues.
+    // An outcome an older @bunnery/jobs wrote: the detail alone names the queues.
     const { panel } = await openUnit(
       unitHandlers(
         { emails: true, thumbs: true, previews: true },

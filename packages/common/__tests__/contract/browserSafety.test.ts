@@ -7,7 +7,7 @@
  *
  * The core itself lives in `@bunnery/contract` since the typed-client
  * plan's PR-K, and the entry re-exports it: the graph is that package's
- * modules, this entry and bun-common's dependency-free logger, which the
+ * modules, this entry and @bunnery/common's dependency-free logger, which the
  * entry installs as the core's logger resolution.
  */
 import { dirname, join, relative, resolve } from "node:path";
@@ -15,7 +15,7 @@ import { describe, expect, it } from "bun:test";
 
 const LIB = resolve(import.meta.dir, "../../lib");
 
-/** bun-contract's `lib/`, where the core now lives. */
+/** @bunnery/contract's `lib/`, where the core now lives. */
 const CONTRACT_LIB = dirname(
   Bun.resolveSync("@bunnery/contract", import.meta.dir),
 );
@@ -84,8 +84,8 @@ describe("the contract subpath in a browser bundle", () => {
       expect(code).toContain(`function ${name}`);
     }
     expect(serverMarkersIn(code)).toEqual([]);
-    // Its module graph: the core (bun-contract's), this entry, and
-    // bun-common's dependency-free logger with the module installing it.
+    // Its module graph: the core (@bunnery/contract's), this entry, and
+    // @bunnery/common's dependency-free logger with the module installing it.
     expect(modules).toEqual([
       "bun-contract:channel.ts",
       "bun-contract:describe.ts",

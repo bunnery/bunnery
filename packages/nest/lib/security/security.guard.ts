@@ -1,5 +1,5 @@
 /**
- * `SecurityGuard`: bun-security's route stage as a Nest guard (plan §3.5).
+ * `SecurityGuard`: @bunnery/security's route stage as a Nest guard (plan §3.5).
  */
 import type { BunRequest, BunResponse } from "@bunnery/common";
 import type { CanActivate, ExecutionContext } from "@nestjs/common";
@@ -15,7 +15,7 @@ import { SecurityRefusalException } from "./security.exception";
 import { SecurityService } from "./security.service";
 
 /**
- * The route stage of bun-security on a Nest application: for each HTTP
+ * The route stage of @bunnery/security on a Nest application: for each HTTP
  * request that reaches a route, the route's `@SecurityProfile()` and
  * `@SkipSecurity()`, the caller from `identify(req)`, the limits and
  * counted rules keyed on the caller or the route, the lists' user and

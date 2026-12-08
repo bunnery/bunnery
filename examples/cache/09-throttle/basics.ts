@@ -1,6 +1,6 @@
 /**
  * The throttle store — `cacheThrottleStore(cache)` from
- * `@bunnery/cache/throttle`, given to bun-common's `throttle()`, on
+ * `@bunnery/cache/throttle`, given to @bunnery/common's `throttle()`, on
  * the memory driver and a fake clock so every window edge is exact.
  *
  * ```bash

@@ -1,7 +1,7 @@
 ---
 title: Run a script on a schedule in Bun
 navTitle: Runner
-description: Run one TypeScript file every night, or when you ask, in its own process, once at a time across all your servers, with bun-jobs' runner.
+description: Run one TypeScript file every night, or when you ask, in its own process, once at a time across all your servers, with @bunnery/jobs' runner.
 ---
 
 Some work is a whole script: delete old files every night, rebuild a search index every hour, send yesterday's figures at 7:00. Think of a timer plug on a lamp: one appliance, switched on at the times you set. A **runner** is that timer for one script file.
@@ -10,7 +10,7 @@ A runner has no queue. It runs one file on a timetable, or when you call `trigge
 
 ## Try it
 
-In a folder with bun-jobs installed:
+In a folder with @bunnery/jobs installed:
 
 ```sh title="Terminal"
 bun add @bunnery/jobs
@@ -99,7 +99,7 @@ When your app runs on three servers, each one starts the runner, and each one's 
 
 The claim and the lock live in the runner's store, so the servers must share one: give each runner the same `driver`, such as a Redis or Postgres database. The default store is memory, which each program has its own of, so it keeps nothing apart. [Storage](/jobs/storage/) lists the stores.
 
-**Upgrade every server together.** A server on a version of bun-jobs from before the claim still runs every scheduled time itself; only the new ones skip the times another server took.
+**Upgrade every server together.** A server on a version of @bunnery/jobs from before the claim still runs every scheduled time itself; only the new ones skip the times another server took.
 
 `runMode: "parallel"` turns the lock off for scripts that may overlap, and then every server runs every scheduled time, as each server's own copy of the work. To keep one run per scheduled time in parallel mode, add `scheduleScope: "cluster"`; to have every server run it in single mode, `scheduleScope: "process"`.
 

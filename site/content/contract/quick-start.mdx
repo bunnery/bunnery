@@ -1,7 +1,7 @@
 ---
 title: Check messages against a contract in Bun
 navTitle: Quick start
-description: Write the rules a message must follow once, with zod, and check every message against them with bun-contract. One file of rules, one script, about five minutes.
+description: Write the rules a message must follow once, with zod, and check every message against them with @bunnery/contract. One file of rules, one script, five minutes.
 ---
 
 Every message your program gets from outside can be wrong: a field missing, a number where text should be, a date that is not a date. In this guide you write the rules for one kind of message, called a contract, and check messages against it. Good messages come through with their values converted, and bad ones are refused with a reason for each problem.
@@ -17,7 +17,7 @@ bun init -y
 bun add @bunnery/contract zod
 ```
 
-zod is a library for describing what data looks like. bun-contract works with any library that follows the [Standard Schema](https://standardschema.dev) format, and zod is one of them.
+zod is a library for describing what data looks like. @bunnery/contract works with any library that follows the [Standard Schema](https://standardschema.dev) format, and zod is one of them.
 
 ## 2. Write the contract
 

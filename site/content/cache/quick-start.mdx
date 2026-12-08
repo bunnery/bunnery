@@ -1,7 +1,7 @@
 ---
 title: Add a cache to a Bun app
 navTitle: Quick start
-description: Cache a slow function in Bun with bun-cache. One file, no database, and you watch the slow work run once, then again only when the value expires.
+description: Cache a slow function in Bun with @bunnery/cache. One file, no database, and you watch the slow work run once, then again only when the value expires.
 ---
 
 Some answers take a long time to get: a call to another company's service, a big database query, a report. If you ask for the same answer twice, you wait twice. In this guide you put a cache in front of a slow function, so it runs once and the next callers get its answer at once.
@@ -10,7 +10,7 @@ It takes about five minutes. You need [Bun](https://bun.com/docs/installation) 1
 
 ## 1. Make a project
 
-Run these commands in a terminal. They create a folder, set up a Bun project in it, and install bun-cache.
+Run these commands in a terminal. They create a folder, set up a Bun project in it, and install @bunnery/cache.
 
 ```sh title="Terminal"
 mkdir my-app
@@ -60,7 +60,7 @@ Four parts do the work:
 
 - **`createCache`** makes the cache. `Record<string, string>` tells TypeScript that every value is a string.
 - **`memoryDriver()`** keeps the values in this program's memory. A driver is the place a cache stores its values.
-- **`ttl: 2_000`** keeps each value fresh for two seconds. Every time in bun-cache is in **milliseconds** (thousandths of a second), so `60` would mean 60 milliseconds, not a minute.
+- **`ttl: 2_000`** keeps each value fresh for two seconds. Every time in @bunnery/cache is in **milliseconds** (thousandths of a second), so `60` would mean 60 milliseconds, not a minute.
 - **`getOrSet`** looks up the key `weather:Lagos`. If the cache has a fresh value, it returns it. If not, it calls your function, keeps what it returns, and returns that.
 
 ## 3. Run it

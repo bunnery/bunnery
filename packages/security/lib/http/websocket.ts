@@ -1,5 +1,5 @@
 /**
- * `securityWebSocket`: WebSocket message limits on a bun-common WebSocket
+ * `securityWebSocket`: WebSocket message limits on a @bunnery/common WebSocket
  * route. An HTTP limit sees the upgrade; once the socket is open it could
  * send without limit. This wraps a route's handlers so each inbound message
  * first passes the policy's `messages` section (`Security.socket()`): a
@@ -14,7 +14,7 @@
  * ```
  *
  * The connection's facts come from its upgrade (`ws.data`, built by
- * bun-common): the client address as the adapter's `trustProxy` resolved it
+ * @bunnery/common): the client address as the adapter's `trustProxy` resolved it
  * (`ws.data.ip`), the path, the route, the headers; `identify` adds who is
  * calling, for limits keyed on a user, session, tenant or API key.
  */

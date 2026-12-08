@@ -1,9 +1,9 @@
 /**
- * `@bunnery/security/stores`: shared state over bun-cache,
+ * `@bunnery/security/stores`: shared state over @bunnery/cache,
  * the entry that needs `@bunnery/cache` (an
  * optional peer):
  *
- * - {@link cacheStore}: the engine's shared store over a bun-cache `Cache`,
+ * - {@link cacheStore}: the engine's shared store over a @bunnery/cache `Cache`,
  *   for `createSecurity({ store })`: shared and hybrid limits, counted
  *   rules, the ban stream, offence scores, distinct counts;
  * - {@link hybridThrottleStore}: the `hybrid` mode as a plain

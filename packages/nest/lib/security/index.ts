@@ -1,7 +1,7 @@
 /**
- * `@bunnery/nest/security`: bun-security on a Nest application.
+ * `@bunnery/nest/security`: @bunnery/security on a Nest application.
  * Needs `@bunnery/security` (an optional peer of
- * bun-nest, needed by this subpath only).
+ * @bunnery/nest, needed by this subpath only).
  *
  * ```ts
  * @Module({ imports: [SecurityModule.forRoot({ policy, identify })] })

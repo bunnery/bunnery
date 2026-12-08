@@ -1025,7 +1025,7 @@ export function createRemoteExecutorWith(
  * **It must be handed the request unread.** Every signature is over the exact
  * body bytes, so the executor reads the body itself. Mount it where nothing
  * reads the body first: `Bun.serve`'s `fetch` or `routes`, a platform's fetch
- * handler, or a bun-common adapter with body parsing off
+ * handler, or a @bunnery/common adapter with body parsing off
  * (`new BunHttpAdapter(port, { request: { parseBody: false } })`, passing
  * `req.request`). A request whose body was already read is answered 500
  * `INTERNAL` naming the cause, never a misleading 401, and so is one rebuilt

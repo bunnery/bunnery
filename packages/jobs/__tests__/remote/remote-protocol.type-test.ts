@@ -183,7 +183,7 @@ export type AllOpsOk = Expect<
 
 /* --- the wire error ---------------------------------------------------- */
 
-/** Whatever bun-common's `serializeError` produces is a valid `RemoteError`. */
+/** Whatever @bunnery/common's `serializeError` produces is a valid `RemoteError`. */
 export const _serialized = (error: SerializedError): Remote.RemoteError =>
   error;
 

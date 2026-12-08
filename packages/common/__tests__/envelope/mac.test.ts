@@ -9,8 +9,8 @@ import {
 import { nodeHmacSha256 } from "./nodeMac";
 
 /**
- * Moved with the envelope from bun-jobs' `__tests__/remote/remote-mac.test.ts`
- * (PR-P4), against bun-common's copy. The WebCrypto MAC's key cache: imported `CryptoKey`s are cached so a key is
+ * Moved with the envelope from @bunnery/jobs' `__tests__/remote/remote-mac.test.ts`
+ * (PR-P4), against @bunnery/common's copy. The WebCrypto MAC's key cache: imported `CryptoKey`s are cached so a key is
  * not re-imported per message, but the cache is keyed by a one-way digest of
  * the key, never the key itself, and it is bounded.
  */

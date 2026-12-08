@@ -1,10 +1,10 @@
 ---
 title: Sign-in for a NestJS app on Bun
 navTitle: Auth
-description: Let people sign in to a NestJS app on Bun with better-auth and bun-nest's AuthModule. Guard every route, open some, and read the signed-in user.
+description: Let people sign in to a NestJS app on Bun with better-auth and @bunnery/nest's AuthModule. Guard every route, open some, and read the signed-in user.
 ---
 
-Most apps have pages only signed-in people may see. In a NestJS app on Bun, bun-nest's `AuthModule` connects [better-auth](https://www.better-auth.com), a well-known sign-in library, to NestJS. It answers better-auth's own routes, such as sign-up and sign-in, refuses a request with no session where you ask it to, and hands the signed-in person to your method. A **session** is the record that someone is signed in, found again from a cookie on each request.
+Most apps have pages only signed-in people may see. In a NestJS app on Bun, @bunnery/nest's `AuthModule` connects [better-auth](https://www.better-auth.com), a well-known sign-in library, to NestJS. It answers better-auth's own routes, such as sign-up and sign-in, refuses a request with no session where you ask it to, and hands the signed-in person to your method. A **session** is the record that someone is signed in, found again from a cookie on each request.
 
 Think of a festival. better-auth is the ticket office that hands out wristbands. `AuthModule` puts staff at the doors of your controllers, who look at the wristband and let people in or turn them away.
 
@@ -78,7 +78,7 @@ All of them come from `@bunnery/nest/auth`, and need `@bunnery/auth` and `better
 ## Two things to know
 
 - **Gateways.** A WebSocket connection's session is the one its first request carried. Put `@UseGuards(AuthGuard)` on the gateway itself: on NestJS 11, `APP_GUARD` does not reach gateways.
-- **Only on bun-nest.** `AuthModule` needs `BunHttpAdapter`. An app on another adapter is refused when it starts.
+- **Only on @bunnery/nest.** `AuthModule` needs `BunHttpAdapter`. An app on another adapter is refused when it starts.
 
 ## Next
 

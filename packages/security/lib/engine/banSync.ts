@@ -1,7 +1,7 @@
 /**
  * The ban stream over a shared store: how
  * a ban written by one process reaches every other, over a store that can
- * count and get but cannot list (a bun-cache cache).
+ * count and get but cannot list (a @bunnery/cache cache).
  *
  * - **The log.** Each ban and lift is a record at `bans:log:<n>`, `n` from
  *   an atomic counter (`bans:seq`), kept {@link LOG_TTL}. A process reads the

@@ -1,5 +1,5 @@
 /**
- * NestJS gateway *feature* coverage for the bun-nest WebSocket adapter: a
+ * NestJS gateway *feature* coverage for the @bunnery/nest WebSocket adapter: a
  * custom-port gateway, a namespaced gateway, `@MessageBody("key")` property
  * extraction, multiple gateways coexisting on one app, and the arguments of
  * `handleDisconnect`. All run against a

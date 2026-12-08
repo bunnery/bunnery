@@ -1,8 +1,8 @@
 /**
  * The typed client's route map (`app/jobs/api/routes.gen.ts`) matches the API it
  * was generated from: `bun-client generate --check` over the document
- * `scripts/jobs/routes-openapi.ts` builds from bun-jobs as it is now, the same
- * command as `bun run check:client`. A bun-jobs change to a route, a schema
+ * `scripts/jobs/routes-openapi.ts` builds from @bunnery/jobs as it is now, the same
+ * command as `bun run check:client`. A @bunnery/jobs change to a route, a schema
  * or an error code makes the committed map stale, and this fails until
  * `bun run gen:client` is run and its output committed.
  */
@@ -51,7 +51,7 @@ describe("the typed client's route map", () => {
     const dir = await mkdtemp(join(tmpdir(), "bun-ui-jobs-routes-gen-"));
     try {
       // The committed map with one route's type changed, as a map generated
-      // before a bun-jobs change would be.
+      // before a @bunnery/jobs change would be.
       const stale = (await readFile(MAP, "utf8")).replace(
         '"none" | "skipped" | "summoned" | "released"',
         '"none" | "skipped" | "summoned"',

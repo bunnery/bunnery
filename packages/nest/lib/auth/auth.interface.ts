@@ -10,7 +10,7 @@ import type {
 
 /**
  * The options of `AuthModule.forRoot()`: the app's own `betterAuth()`
- * instance, whether the module is global, and bun-auth's mount options
+ * instance, whether the module is global, and @bunnery/auth's mount options
  * (`basePath`, `clientIpHeader`, `warn`, `logger`), which reach `mountAuth`
  * as they are.
  */
@@ -41,7 +41,7 @@ export interface AuthModuleAsyncOptions extends Pick<
   /** Providers injected into {@link useFactory}: singletons, as better-auth is mounted once. */
   readonly inject?: (InjectionToken | OptionalFactoryDependency)[];
   /**
-   * Builds the instance and bun-auth's mount options with whatever
+   * Builds the instance and @bunnery/auth's mount options with whatever
    * {@link inject} resolved, once per application, while Nest builds it.
    */
   readonly useFactory: (

@@ -1,10 +1,10 @@
 ---
 title: Serve your Bun API's reference from your own server
 navTitle: Docs viewer
-description: Show an OpenAPI or AsyncAPI document as a readable reference with bun-ui's docs viewer, served by your Bun app itself, with nothing loaded from another site.
+description: Show an OpenAPI or AsyncAPI document as a readable reference with @bunnery/ui's docs viewer, served by your Bun app itself, loading nothing from another site.
 ---
 
-Your API describes itself in an OpenAPI document: every route, what it takes and what it answers. A document is for programs; people want a page they can read and search. bun-ui's docs viewer is that page. Your app serves it, and the page loads nothing from any other site, so it works on a private network and passes a strict security policy.
+Your API describes itself in an OpenAPI document: every route, what it takes and what it answers. A document is for programs; people want a page they can read and search. @bunnery/ui's docs viewer is that page. Your app serves it, and the page loads nothing from any other site, so it works on a private network and passes a strict security policy.
 
 This guide uses the to-do API from [Generate OpenAPI docs for a Bun API](/common/api-docs/), which explains how the routes describe themselves. You need [Bun](https://bun.com/docs/installation) 1.4.2 or later and a web browser.
 
@@ -110,7 +110,7 @@ Open an operation to see its body and answers, and try it against the running se
 
 ## Already using `docsRouter`?
 
-bun-common's `docsRouter` can show the same viewer instead of one loaded from a CDN. With bun-ui installed, set `viewer: { openapi: "self-hosted" }`.
+@bunnery/common's `docsRouter` can show the same viewer instead of one loaded from a CDN. With @bunnery/ui installed, set `viewer: { openapi: "self-hosted" }`.
 
 ## Next
 

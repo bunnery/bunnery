@@ -245,7 +245,7 @@ describe.skipIf(unprepared !== undefined)("--arktype-precompile", () => {
     const loaded = bun("load.ts");
     expect(loaded.code).not.toBe(0);
     expect(loaded.output).toContain("Export named 'ark' not found");
-    // bun-client as an install has it: a copy under node_modules, which the
+    // @bunnery/client as an install has it: a copy under node_modules, which the
     // plugin leaves alone (it compiles every other module the app loads).
     const installed = join(app, "node_modules", "@bunnery", "client");
     await cp(join(PACKAGE, "lib"), join(installed, "lib"), {

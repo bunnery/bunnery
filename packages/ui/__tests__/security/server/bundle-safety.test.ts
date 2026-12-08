@@ -1,10 +1,10 @@
 /**
  * The security app's browser bundle carries nothing of the server: it
- * reaches bun-security only through `./control/contract` (types and
+ * reaches @bunnery/security only through `./control/contract` (types and
  * constants), never the API, the store or `node:*`. Built for real,
  * unminified; a negative control proves the markers catch a value import of
  * the server side. The step-up page (#937) talks to its handler over HTTP
- * only: nothing of bun-auth or better-auth reaches the bundle either.
+ * only: nothing of @bunnery/auth or better-auth reaches the bundle either.
  */
 import { join } from "node:path";
 import { describe, expect, it } from "bun:test";

@@ -19,8 +19,8 @@
  * Subresource Integrity and a strict Content Security Policy.
  *
  * The router says the same thing without either document: the layer that
- * answers each route carries the route's HTTP contract (bun-common's
- * `getContract`), so anything that walks a bun-common router finds a
+ * answers each route carries the route's HTTP contract (@bunnery/common's
+ * `getContract`), so anything that walks a @bunnery/common router finds a
  * management route's params, query and every status it answers.
  */
 import { BunHttpAdapter, describeContract, getContract } from "@bunnery/common";
@@ -64,7 +64,7 @@ show("one operation", {
   // can reason about permissions without a second source of truth.
   action: getJob["x-bun-jobs-action"],
   mutation: getJob["x-bun-jobs-mutation"],
-  // Every problem code it answers with, which a typed client (bun-client's
+  // Every problem code it answers with, which a typed client (@bunnery/client's
   // generator) narrows each error body's `code` to.
   errors: getJob["x-bun-errors"],
 });

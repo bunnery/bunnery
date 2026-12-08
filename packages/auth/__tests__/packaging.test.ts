@@ -163,7 +163,7 @@ describe("what scripts/publish.ts requires of a new package (docs/releasing.md)"
 });
 
 describe("this package's dependencies", () => {
-  // Plan §3: bun-common is the one runtime dependency; better-auth is the
+  // Plan §3: @bunnery/common is the one runtime dependency; better-auth is the
   // app's, a required peer.
   it("declares bun-common as a runtime dependency on workspace:^, and nothing else", () => {
     expect(manifest.dependencies).toEqual({
@@ -193,9 +193,9 @@ describe("this package's dependencies", () => {
       expect(manifest.peerDependencies[peer]).toBe("workspace:^");
       expect(manifest.peerDependenciesMeta[peer]?.optional).toBe(true);
     }
-    // bun-security is only probed, lazily, by name (lib/limiter.ts), and
-    // `./authorize` imports bun-jobs' and bun-security's types only;
-    // `./security` requires bun-security and bun-cache by name when called
+    // @bunnery/security is only probed, lazily, by name (lib/limiter.ts), and
+    // `./authorize` imports @bunnery/jobs' and @bunnery/security's types only;
+    // `./security` requires @bunnery/security and @bunnery/cache by name when called
     // (lib/security/load.ts). Bun's
     // transpiler lists the imports left after type-only ones are erased.
     const transpiler = new Bun.Transpiler({ loader: "ts" });

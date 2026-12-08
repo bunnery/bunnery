@@ -1189,7 +1189,7 @@ export interface ValidatorMiddleware<TShape> extends RouterHandler {
  * rather than a member of `ValidatorMiddleware`, so the verb overloads'
  * validator slot — typed `ValidatorMiddleware<TShape>` — is unchanged: an
  * optional member there changed what the handler after a `__shape?: never`
- * branded middleware sees (measured: bun-cache's `http.type-test.ts`).
+ * branded middleware sees (measured: @bunnery/cache's `http.type-test.ts`).
  */
 type SchemaCarrying<TShape, TSchemas> = ValidatorMiddleware<TShape> & {
   /**

@@ -15,6 +15,7 @@ import {
   brokenAnchors,
   check,
   fencesOf,
+  followAnchors,
   foldersPass,
   inScope,
   main,
@@ -247,9 +248,51 @@ describe("--prose", () => {
     ).toBe(`  "description": "Queues for @bunnery/common",\n`);
   });
 
-  it("stays out of the plans, except their index", () => {
+  it("stays out of the plans (except their index), the release history and benchmark results", () => {
     expect(inScope("prose", "docs/plans/bun-ui/README.md")).toBe(false);
     expect(inScope("prose", "docs/plans/README.md")).toBe(true);
+    expect(inScope("prose", "docs/releasing.md")).toBe(false);
+    expect(inScope("prose", "benchmarks/results/scenarios-wrk.md")).toBe(false);
+    expect(inScope("prose", "benchmarks/README.md")).toBe(true);
+  });
+
+  it("leaves inline code alone, except a quoted message's prefix", () => {
+    expect(
+      proseText(
+        "The `bun-jobs.v1` protocol, `servers.ts bun-nest`, `bun-security: refused` and bun-jobs.v1 stay; bun-jobs ends a sentence. Not `bun-jobs`.",
+        "README.md",
+      ),
+    ).toBe(
+      "The `bun-jobs.v1` protocol, `servers.ts bun-nest`, `@bunnery/security: refused` and bun-jobs.v1 stay; @bunnery/jobs ends a sentence. Not `bun-jobs`.",
+    );
+    expect(proseText("// see `bun-ui.theme` in bun-ui\n", "a.ts")).toBe(
+      "// see `bun-ui.theme` in @bunnery/ui\n",
+    );
+  });
+
+  it("quotes a front-matter value that now starts with @, as YAML needs", () => {
+    const mdx =
+      "---\ntitle: bun-jobs errors\ndescription: Queues with bun-jobs.\n---\n\nbun-jobs: hello\n";
+    const out = proseText(mdx, "site/content/jobs/mistakes.mdx");
+    expect(out).toBe(
+      '---\ntitle: "@bunnery/jobs errors"\ndescription: Queues with @bunnery/jobs.\n---\n\n@bunnery/jobs: hello\n',
+    );
+    expect(Bun.YAML.parse(out.split("---\n")[1] ?? "")).toEqual({
+      title: "@bunnery/jobs errors",
+      description: "Queues with @bunnery/jobs.",
+    });
+    expect(proseText(out, "site/content/jobs/mistakes.mdx")).toBe(out);
+  });
+
+  it("keeps commit scopes and the bun-client command", () => {
+    expect(
+      proseText(
+        "Use feat(bun-jobs) or fix(bun-ui, bun-common); run bun-client watch, then bun-client --help, for bun-client.",
+        "README.md",
+      ),
+    ).toBe(
+      "Use feat(bun-jobs) or fix(bun-ui, bun-common); run bun-client watch, then bun-client --help, for @bunnery/client.",
+    );
   });
 
   it("reads fences for the fence check", () => {
@@ -290,6 +333,77 @@ describe("anchors", () => {
       ]),
     );
     expect([...broken]).toEqual(["docs/a.md → docs/a.md#nope"]);
+  });
+});
+
+describe("following renamed headings", () => {
+  it("rewrites #anchor links to a heading the pass renamed, in its file and in others", () => {
+    const before = new Map([
+      [
+        "docs/a.md",
+        "# Title\n## bun-jobs examples\n[here](#bun-jobs-examples)\n",
+      ],
+      [
+        "docs/b.md",
+        "[there](a.md#bun-jobs-examples) [title](a.md#title) [out](https://example.com/x#bun-jobs-examples)\n",
+      ],
+      ["site/c.mdx", "[mdx](../docs/a.md#bun-jobs-examples)\n"],
+    ]);
+    const after = new Map(
+      [...before].map(([f, t]) => [f, proseText(t, f)] as [string, string]),
+    );
+    expect(followAnchors(before, after).sort()).toEqual([
+      "docs/a.md",
+      "docs/b.md",
+      "site/c.mdx",
+    ]);
+    expect(after.get("docs/a.md")).toBe(
+      "# Title\n## @bunnery/jobs examples\n[here](#bunneryjobs-examples)\n",
+    );
+    expect(after.get("docs/b.md")).toBe(
+      "[there](a.md#bunneryjobs-examples) [title](a.md#title) [out](https://example.com/x#bun-jobs-examples)\n",
+    );
+    expect(after.get("site/c.mdx")).toBe(
+      "[mdx](../docs/a.md#bunneryjobs-examples)\n",
+    );
+    expect(brokenAnchors(after)).toEqual(new Set());
+  });
+
+  it("follows them in the site's reference pages, whose text fields are prose", () => {
+    const ref = [
+      "[",
+      "  {",
+      '    "description": "Put bun-security in front of `Bun.serve`.",',
+      '    "from": ["packages/security/README.md#a-bun-common-adapter"]',
+      "  }",
+      "]",
+      "",
+    ].join("\n");
+    const before = new Map([
+      ["packages/security/README.md", "## A bun-common adapter\n"],
+      ["site/content/security/reference.json", ref],
+    ]);
+    const after = new Map(
+      [...before].map(([f, t]) => [f, proseText(t, f)] as [string, string]),
+    );
+    followAnchors(before, after);
+    expect(after.get("site/content/security/reference.json")).toBe(
+      ref
+        .replace("Put bun-security", "Put @bunnery/security")
+        .replace("#a-bun-common-adapter", "#a-bunnerycommon-adapter"),
+    );
+  });
+
+  it("leaves the links alone when nothing was renamed (the negative control)", () => {
+    const before = new Map([["docs/a.md", "## bun-jobs\n[x](#bun-jobs)\n"]]);
+    const after = new Map(before);
+    expect(followAnchors(before, after)).toEqual([]);
+    const renamed = new Map([
+      ["docs/a.md", "## @bunnery/jobs\n[x](#bun-jobs)\n"],
+    ]);
+    expect([...brokenAnchors(renamed)]).toEqual([
+      "docs/a.md → docs/a.md#bun-jobs",
+    ]);
   });
 });
 

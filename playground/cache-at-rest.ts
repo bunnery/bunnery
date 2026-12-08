@@ -11,7 +11,7 @@
  *   index tables, the sealed bytes in hex and base64, and a counter's row.
  * - **The sealed entry is opened by hand**, from the README's "The format"
  *   and "Hiding names" alone (HKDF-SHA-256, HMAC-SHA-256, AES-256-GCM from
- *   `node:crypto`; none of bun-cache's code): the envelope's fields, the
+ *   `node:crypto`; none of @bunnery/cache's code): the envelope's fields, the
  *   sealed body, the entry header and its value, and each stored name
  *   recomputed from the names key. A mismatch is reported, so this checks
  *   the README's format against the code every time it runs.

@@ -4,7 +4,7 @@
  * bundled with `Bun.build({ target: "browser" })`, unminified so identifiers
  * survive, holds no server code and pulls in only the contract core. The
  * negative control is the `./webrtc` entry itself, which also holds the
- * relay (bun-common's channel binding and the router's validator): a browser
+ * relay (@bunnery/common's channel binding and the router's validator): a browser
  * bundle of it fails or carries server markers.
  */
 import { dirname, join, relative, resolve } from "node:path";
@@ -12,7 +12,7 @@ import { describe, expect, it } from "bun:test";
 
 const LIB = resolve(import.meta.dir, "../../lib");
 
-/** bun-contract's `lib/`, which the contract core comes from. */
+/** @bunnery/contract's `lib/`, which the contract core comes from. */
 const CONTRACT_LIB = dirname(
   Bun.resolveSync("@bunnery/contract", import.meta.dir),
 );
@@ -27,7 +27,7 @@ const SERVER_MARKERS: readonly RegExp[] = [
   /\bBuffer\.(?:from|alloc|concat|isBuffer)\b/,
 ];
 
-/** Bundles `entry` for a browser; returns its code and every bun-common module it pulled in. */
+/** Bundles `entry` for a browser; returns its code and every @bunnery/common module it pulled in. */
 async function bundle(entry: string) {
   const modules: string[] = [];
   const result = await Bun.build({

@@ -1,18 +1,18 @@
 ---
 title: Sign out idle admins of the security dashboard
 navTitle: Idle timeout
-description: Connect bun-security's idle timeout to better-auth with authSessions, so an admin who walks away is signed out of the whole app, or their screen is locked.
+description: Connect @bunnery/security's idle timeout to better-auth with authSessions, so an admin who walks away is signed out of the whole app, or their screen is locked.
 ---
 
-An admin who walks away from a signed-in dashboard leaves it open to whoever sits down next. bun-security's control plane, the API behind its security dashboard, can end such a session after a time without activity: an **idle timeout**.
+An admin who walks away from a signed-in dashboard leaves it open to whoever sits down next. @bunnery/security's control plane, the API behind its security dashboard, can end such a session after a time without activity: an **idle timeout**.
 
-bun-security does not own your sign-ins: better-auth does. So when the time is up, bun-security asks your app to end the session. `authSessions(auth)` is that request's answer, written for better-auth.
+@bunnery/security does not own your sign-ins: better-auth does. So when the time is up, @bunnery/security asks your app to end the session. `authSessions(auth)` is that request's answer, written for better-auth.
 
-Think of a hotel room key that stops working when you check out. The front desk (bun-security) decides when, and the lock (better-auth) is what stops opening.
+Think of a hotel room key that stops working when you check out. The front desk (@bunnery/security) decides when, and the lock (better-auth) is what stops opening.
 
 ## What `authSessions` does
 
-It gives bun-security three things, and you spread them into `createSecurityApi`'s `sessions` option:
+It gives @bunnery/security three things, and you spread them into `createSecurityApi`'s `sessions` option:
 
 - **`end`** deletes the admin's better-auth session, so they are signed out of every page of your app that shares it, not only the dashboard. When a request is there to answer, it also clears the session's cookies.
 - **`factors`** says what the admin can unlock a locked screen with: `password` when the account has one, and `totp` when two-factor sign-in is on with an authenticator app they have finished setting up.
@@ -20,7 +20,7 @@ It gives bun-security three things, and you spread them into `createSecurityApi`
 
 ## Try it
 
-This app mounts better-auth and bun-security's control plane side by side. Make a project:
+This app mounts better-auth and @bunnery/security's control plane side by side. Make a project:
 
 ```sh title="Terminal"
 mkdir my-app
@@ -190,6 +190,6 @@ A session that cannot be unlocked is signed out instead: an account with no pass
 
 ## Next
 
-[Common mistakes with bun-auth](/auth/mistakes/) lists the errors you may meet, and what each one means.
+[Common mistakes with @bunnery/auth](/auth/mistakes/) lists the errors you may meet, and what each one means.
 
-For every option, read [bun-auth with bun-security and bun-cache](/auth/reference/security/).
+For every option, read [@bunnery/auth with @bunnery/security and @bunnery/cache](/auth/reference/security/).

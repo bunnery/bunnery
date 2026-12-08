@@ -552,7 +552,7 @@ export interface SpawnOptions {
    * also started with `--no-env-file`, so Bun does not load a `.env` from its
    * `cwd` and hand the secrets back; `"inherit"` keeps Bun's loading.
    *
-   * This bounds the environment of the child bun-jobs starts, nothing more:
+   * This bounds the environment of the child @bunnery/jobs starts, nothing more:
    * the child can still read files this process can (see `uid`/`gid`), and a
    * process it starts itself gets whatever the child passes it.
    */

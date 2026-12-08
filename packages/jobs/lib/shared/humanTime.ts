@@ -10,7 +10,7 @@ import { ConfigError } from "./errors";
  * place to be wrong by a factor of sixty.
  *
  * The two halves are split on purpose, because their costs differ. A *duration*
- * is a small, closed grammar, parsed by bun-common with no dependency: nothing
+ * is a small, closed grammar, parsed by @bunnery/common with no dependency: nothing
  * about "90 seconds" needs a library. A *date* is not — "2nd december 2026",
  * "next friday", "tomorrow at 9" is natural language, and doing it properly is
  * what `chrono-node` exists for.
@@ -23,7 +23,7 @@ import { ConfigError } from "./errors";
 
 /**
  * Reads a duration like `"2 days"`, `"90s"` or `"1h 30m"` as milliseconds:
- * bun-common's `parseDuration`, whose grammar was copied from this file and
+ * @bunnery/common's `parseDuration`, whose grammar was copied from this file and
  * is the same, unit for unit (a month 30.4375 days, a year 365.25; one or
  * more `<number><unit>` pairs; anything else left over is not a duration).
  *

@@ -300,11 +300,11 @@ export interface AddedSource {
 export type AddedJob = LocalAddedJob;
 
 /**
- * Whether this process was summoned, or is a bun-jobs runner or target child:
+ * Whether this process was summoned, or is a @bunnery/jobs runner or target child:
  * where a controller is inert unless its policy says `fromSummoned`.
  *
  * Refuse-only, like `summonedFromArgs()`'s own check: `BUN_JOBS_CHILD` is set
- * explicitly on every child bun-jobs starts, so reading it can only make a
+ * explicitly on every child @bunnery/jobs starts, so reading it can only make a
  * controller inert, never grant anything.
  */
 export function inSummonedProcess(
@@ -946,7 +946,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
   /**
    * Whether it is inert: built in a summoned process or a runner child
    * without `fromSummoned` (then no trigger is ever armed), or it found the
-   * queue's marker written by a newer bun-jobs, which it leaves alone rather
+   * queue's marker written by a newer @bunnery/jobs, which it leaves alone rather
    * than overwrite. An inert controller summons nothing: `check()` answers
    * `skipped: "inert"` at once, reading nothing. It stays inert until it is
    * rebuilt; `status().inertReason` says why.
@@ -1085,7 +1085,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
   #budgetNoted: string | undefined;
   /** The group budget windows a `budget-exhausted` event was already emitted for, locally. */
   #groupBudgetNoted: string | undefined;
-  /** Whether the one `warn` about a group entry a newer bun-jobs wrote was logged. */
+  /** Whether the one `warn` about a group entry a newer @bunnery/jobs wrote was logged. */
   #warnedGroupNewer = false;
   /**
    * When this controller's last group charge was made, epoch ms (its share's
@@ -2508,7 +2508,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
           this.#armRetry();
           return { action: "skipped", reason: "contended", demand };
         }
-        // An entry a newer bun-jobs wrote: its rules are not this build's to
+        // An entry a newer @bunnery/jobs wrote: its rules are not this build's to
         // apply, so nothing is summoned against it (failing closed).
         if (!this.#warnedGroupNewer) {
           this.#warnedGroupNewer = true;

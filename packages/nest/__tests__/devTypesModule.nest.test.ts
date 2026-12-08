@@ -1,6 +1,6 @@
 /**
  * `DevTypesModule` (typed-client plan `nest-typed-routes.md` §6, §9.1,
- * PR-N2): bun-common's `devTypes()` mounted on a Nest app's `BunHttpAdapter`,
+ * PR-N2): @bunnery/common's `devTypes()` mounted on a Nest app's `BunHttpAdapter`,
  * its documents the app's controllers (`generateOpenApi(adapter.instance)`)
  * and gateways (`gatewayAsyncApi`). Each check beside its control:
  *
@@ -10,7 +10,7 @@
  *   `200` with an `ETag` and `no-store`, `304` on `If-None-Match`, each
  *   document alone; the change channel's `hello` over a socket, refused
  *   without the subprotocol;
- * - the documents and the hash equal a bun-common router app's `devTypes()`
+ * - the documents and the hash equal a @bunnery/common router app's `devTypes()`
  *   for the same routes; with a gateway, the AsyncAPI document is
  *   `gatewayAsyncApi`'s;
  * - the token file follows `app.listen()` and `app.close()`;
@@ -144,7 +144,7 @@ async function bootNest(
   return { app, adapter, close, port, base: `http://127.0.0.1:${port}` };
 }
 
-/** The same routes on a bun-common router app, with `devTypes()` mounted. */
+/** The same routes on a @bunnery/common router app, with `devTypes()` mounted. */
 async function bootRouter(path: string) {
   const { logger } = createTestLogger();
   const app = new RouterAdapter(0, { logger });

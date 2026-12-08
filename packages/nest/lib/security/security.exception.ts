@@ -13,10 +13,10 @@ const TITLES: Readonly<Record<number, string>> = {
 };
 
 /**
- * A refusal by bun-security's route stage (a limit keyed on the caller, a
+ * A refusal by @bunnery/security's route stage (a limit keyed on the caller, a
  * listed or banned user, a canary credential, the CSRF check), thrown by
  * `SecurityGuard` into Nest's exception layer. Its response is the
- * problem body bun-security answers with everywhere (`{ type, title,
+ * problem body @bunnery/security answers with everywhere (`{ type, title,
  * status, code }`, never the rule's name), so the default filter sends it
  * as JSON; an app's own filter can render it from {@link decision}. The
  * guard sets `Retry-After` and `Cache-Control: no-store` on the response

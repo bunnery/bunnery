@@ -1,5 +1,5 @@
 /**
- * `DevTypesModule`: the dev type sync in a Nest application — bun-common's
+ * `DevTypesModule`: the dev type sync in a Nest application — @bunnery/common's
  * `devTypes()` mounted on the adapter, with the app's controllers (through
  * `generateOpenApi(adapter.instance)`) and its gateways (through
  * `gatewayAsyncApi`) as the documents it serves. One implementation of the
@@ -105,7 +105,7 @@ export interface DevTypesModuleOptions {
    * The AsyncAPI document: `gatewayAsyncApi(app, options)`'s options (title
    * and version optional), or a function returning the document. Default:
    * the app's gateways, `{ title: "API", version: "dev" }`. The adapter's own
-   * bun-common channels (`defineChannel`) are not in it; pass a function
+   * @bunnery/common channels (`defineChannel`) are not in it; pass a function
    * combining `generateAsyncApi(adapter.instance)` for those.
    */
   asyncapi?:
@@ -120,7 +120,7 @@ export interface DevTypesModuleOptions {
   tokenFile?: string | false;
   /**
    * Named documents served beside the unnamed one, each at `<path>/<name>`
-   * with a hash of its own (bun-common's `devTypes()` `documents`): one typed
+   * with a hash of its own (@bunnery/common's `devTypes()` `documents`): one typed
    * client per frontend, each from a filtered document, kept live by one
    * watcher (`bun-client watch --document <name> --out <file>`, repeated).
    * A name is letters, digits, `_` and `-`, starting with a letter or digit,
@@ -289,7 +289,7 @@ Inject(HttpAdapterHost)(DevTypesMount, undefined, 1);
 Inject(ModulesContainer)(DevTypesMount, undefined, 2);
 
 /**
- * The dev type sync as a Nest module: bun-common's `devTypes()` mounted on the `BunHttpAdapter` at
+ * The dev type sync as a Nest module: @bunnery/common's `devTypes()` mounted on the `BunHttpAdapter` at
  * bootstrap, below Nest's pipeline (no guard or interceptor runs there, so
  * an app's global `AuthGuard` never decides whether the dev channel is
  * reachable, and the endpoint does its own: the token, loopback peers, and

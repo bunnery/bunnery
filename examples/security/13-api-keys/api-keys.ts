@@ -6,7 +6,7 @@
  * bun 13-api-keys/api-keys.ts
  * ```
  *
- * - bun-security never issues or stores keys. `identify()` names the key's
+ * - @bunnery/security never issues or stores keys. `identify()` names the key's
  *   **id** (never the key), its plan, and optionally its own address limit.
  * - Everything the engine keeps about a key is keyed by `HMAC(secret, id)`:
  *   a ban's subject is a hash, never the id. List entries and

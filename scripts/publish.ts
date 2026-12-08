@@ -25,8 +25,8 @@
  *    a tag (`next` for a prerelease, `latest` otherwise; `--tag` overrides,
  *    but never `latest` for a prerelease), and `npm whoami`.
  * 3. **Orders them** from the dependency graph (`dependencies` and required
- *    peers; optional peers do not order, which is how bun-common and
- *    bun-ui name each other), ties by name, and prints the order.
+ *    peers; optional peers do not order, which is how @bunnery/common and
+ *    @bunnery/ui name each other), ties by name, and prints the order.
  * 4. **Skips what the registry has** (`npm view <name>@<version> version`),
  *    like lerna's `from-package`, so a re-run after a partial publish carries
  *    on from where it stopped.
@@ -100,7 +100,7 @@ export interface Manifest {
   scripts?: Record<string, string>;
   /** npm's publish settings: `access` and `registry`. */
   publishConfig?: { access?: string; registry?: string };
-  /** Runtime dependencies (bun-contract's is `null`). */
+  /** Runtime dependencies (@bunnery/contract's is `null`). */
   dependencies?: Record<string, string> | null;
   /** Peer dependencies. */
   peerDependencies?: Record<string, string> | null;

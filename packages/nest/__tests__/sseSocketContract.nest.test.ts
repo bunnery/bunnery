@@ -1,6 +1,6 @@
 /**
  * The request-socket contract NestJS's SSE support relies on, asserted
- * directly on bun-common's `BunRequest`/`BunResponse` as bun-nest hands them
+ * directly on @bunnery/common's `BunRequest`/`BunResponse` as @bunnery/nest hands them
  * to a controller.
  *
  * Why this exists: Nest's `RouterResponseController.sse()` (11 and 12) and
@@ -8,7 +8,7 @@
  * `request.socket ?? response` emitting `close`, and Nest 12 also reads
  * `socket.destroyed` first, for a client that left before the handler ran.
  * That is how `@Sse()` streams are torn down and how `@SseSignal()` aborts.
- * Bun has no per-request socket: `req.socket` is a shim in bun-common whose
+ * Bun has no per-request socket: `req.socket` is a shim in @bunnery/common whose
  * `close` and `destroyed` come from the request's abort signal. A change to
  * that shim (the planned SSE helpers, `bun-native-routes` PR-sse2 to sse5)
  * would break SSE teardown silently, since the `@SseSignal()` suite only runs
@@ -34,9 +34,9 @@ const TEST_TIMEOUT_MS = 30_000;
 
 /** What one request's handler was handed, and what its socket and response emitted. */
 class Seen {
-  /** The request bun-nest passed to the controller. */
+  /** The request @bunnery/nest passed to the controller. */
   req: BunRequest | undefined;
-  /** The response bun-nest passed to the controller. */
+  /** The response @bunnery/nest passed to the controller. */
   res: BunResponse | undefined;
   /** `req.socket.destroyed` when the handler ran. */
   destroyedAtStart: boolean | undefined;

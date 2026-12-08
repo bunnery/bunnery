@@ -1,6 +1,6 @@
 /**
- * Compile-time checks for the root's type-only re-exports of bun-common's
- * request, response and upload types (#1016): each is bun-common's own type,
+ * Compile-time checks for the root's type-only re-exports of @bunnery/common's
+ * request, response and upload types (#1016): each is @bunnery/common's own type,
  * not a copy, so an app can type a controller from `@bunnery/nest`
  * alone. Checked by `bun run check` (`bun test` never reads a
  * `*.type-test.ts`). The runtime half, that the root exports no value under

@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * The NestJS version matrix: bun-nest's checks against a Nest version other
+ * The NestJS version matrix: @bunnery/nest's checks against a Nest version other
  * than the one the repo's lockfile pins, without touching the checkout.
  *
  * ```bash
@@ -13,15 +13,15 @@
  * `--prepare` copies this checkout (no `node_modules`, `.git`, `dts`, `dist`)
  * to `<base>/<version>/`, pins every `@nestjs/*` dependency to the version
  * (`NEST_PACKAGE_OVERRIDES` first: `@nestjs/swagger`'s line is not Nest's),
- * widens bun-nest's peer range so the version is admitted, runs `bun install`
+ * widens @bunnery/nest's peer range so the version is admitted, runs `bun install`
  * and asserts the copy resolves `@bunnery/*` from itself and exactly one
  * `@nestjs/core`, at the version. It installs, so it is not a heavy run.
  *
- * `--run` runs, in each copy, bun-nest's suite, a bare `bun --check` in
- * bun-nest, `examples/nest`'s `run-all.ts`, bun-ui's jobs Nest test and
+ * `--run` runs, in each copy, @bunnery/nest's suite, a bare `bun --check` in
+ * @bunnery/nest, `examples/nest`'s `run-all.ts`, @bunnery/ui's jobs Nest test and
  * consumer-check, printing one line per check with what ran, and exits 1 on
  * any failure. It is a heavy run: through the wrapper, in the background.
- * Separate invocations may run at once (bun-nest's suite binds only port 0);
+ * Separate invocations may run at once (@bunnery/nest's suite binds only port 0);
  * the wrapper decides how many.
  *
  * The base is `<checkout>/../_scratch/bun-node/nest-matrix`, a sibling of the
@@ -53,8 +53,8 @@ export const REPO_ROOT = resolve(import.meta.dir, "..");
 
 /**
  * The Nest packages the repo installs, all released in lockstep, and whose
- * resolution at the column's version `--prepare` asserts from bun-nest.
- * `@nestjs/platform-ws` is bun-nest's devDependency for the WebSocket
+ * resolution at the column's version `--prepare` asserts from @bunnery/nest.
+ * `@nestjs/platform-ws` is @bunnery/nest's devDependency for the WebSocket
  * differential (`wsCompat.nest.test.ts`).
  */
 export const NEST_PACKAGES = [
@@ -101,7 +101,7 @@ export const NEST_PACKAGE_OVERRIDES: Readonly<
         ? "12.0.4"
         : version,
   // Its line stops at 11.1.1, then 12.0.0 and 12.1.0, whose peers take either Nest. A column
-  // pins the line's own, so an 11 column runs bun-nest's floor for this peer.
+  // pins the line's own, so an 11 column runs @bunnery/nest's floor for this peer.
   "@nestjs/terminus": (version) =>
     version.startsWith("11.")
       ? "11.1.1"
@@ -399,7 +399,7 @@ export interface Rewrite {
 /** Options of {@link rewriteManifest}. */
 export interface RewriteOptions {
   /**
-   * Widen `@nestjs/*` peer ranges that do not admit the version (bun-nest's
+   * Widen `@nestjs/*` peer ranges that do not admit the version (@bunnery/nest's
    * manifest). Default false.
    */
   widenPeers?: boolean;
@@ -506,7 +506,7 @@ export function findNestManifests(root: string): string[] {
 /**
  * Adds `consumerDependencies` pinning Nest to `version` to a
  * `consumer-check.json`. Without it the consumer takes the highest version
- * bun-nest's peer range admits, not the column's.
+ * @bunnery/nest's peer range admits, not the column's.
  */
 export function pinConsumerCheck(
   config: Record<string, unknown>,
@@ -1107,7 +1107,7 @@ export function assertResolution(version: string, dir: string): CheckResult[] {
   }
   // A package whose line does not move with Nest's (NEST_PACKAGE_OVERRIDES)
   // resolves at its override, not at the column's version — assert that where
-  // the copy's bun-nest declares it.
+  // the copy's @bunnery/nest declares it.
   const bunNestManifest = JSON.parse(
     readFileSync(join(dir, "packages", "nest", "package.json"), "utf8"),
   ) as Manifest;

@@ -6,7 +6,7 @@
 
 /**
  * The last instant a `Date` holds, in epoch ms (ECMAScript's limit,
- * 8.64e15). The same value as bun-jobs' contract `MAX_DATE_MS`, which the
+ * 8.64e15). The same value as @bunnery/jobs' contract `MAX_DATE_MS`, which the
  * jobs API enforces; written out here so the kit imports no UI's contract.
  */
 const MAX_DATE_MS = 8_640_000_000_000_000;

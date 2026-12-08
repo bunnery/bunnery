@@ -38,7 +38,7 @@ function eventIssue(name: string, message: string): ValidationErrorIssue {
 
 /**
  * A route's events for status `status`: its `events`, else
- * a bun-common `sse({ … })` declaration as the status's response (a
+ * a @bunnery/common `sse({ … })` declaration as the status's response (a
  * server's own schema module may hold one).
  */
 function eventsOf(route: RouteSchemas, status: number): RouteSchemas["events"] {

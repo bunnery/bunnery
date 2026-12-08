@@ -1,7 +1,7 @@
 /**
  * The typed-client section's small API (`typed-client.ts`, served under
  * `/playground/client`): a `defineRoutes` registry with zod schemas, in the
- * shape of bun-client's codegen fixture app, plus a few routes that exist to
+ * shape of @bunnery/client's codegen fixture app, plus a few routes that exist to
  * show one client behaviour each.
  *
  * Its route map is generated from this file and committed beside it:
@@ -27,7 +27,7 @@
  * | `GET /api/slow` | sleeps `?ms=` (default 1000, at most 5000) |
  * | `GET /api/brew` | declares a 200 and answers 418, which no manifest lists |
  * | `GET /api/drifted/:id` | declares a `User` and answers one whose `role` the schema refuses |
- * | `GET /api/orgs/:id` | behind bun-cache's `cacheResponse({ surrogateKeys: "Cache-Tag" })`, tagged `team:<team>` from the data |
+ * | `GET /api/orgs/:id` | behind @bunnery/cache's `cacheResponse({ surrogateKeys: "Cache-Tag" })`, tagged `team:<team>` from the data |
  * | `GET /api/jobs/:id/events` | an event stream (`sse({ progress, done, gap })`) written with `res.sse({ contract, resume })`: three events with ids `1`–`3`, replayed after a known `Last-Event-ID`, a `gap` first for an unknown one |
  *
  * `extraApi` is one more route, `GET /api/users/:id/badge`, which the page's

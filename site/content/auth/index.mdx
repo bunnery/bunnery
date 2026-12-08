@@ -1,12 +1,12 @@
 ---
 title: Sign-in for Bun servers with better-auth
-navTitle: bun-auth
-description: bun-auth runs better-auth, the sign-in library, on a Bun server. What it does, when you need it, and when you do not.
+navTitle: "@bunnery/auth"
+description: "@bunnery/auth runs better-auth, the sign-in library, on a Bun server. What it does, when you need it, and when you do not."
 ---
 
-bun-auth lets people sign up and sign in to your Bun server. It does not check passwords itself: [better-auth](https://www.better-auth.com), a well-known sign-in library, does that. bun-auth fits better-auth to your server, so you write the settings once and every route can ask who is signed in.
+@bunnery/auth lets people sign up and sign in to your Bun server. It does not check passwords itself: [better-auth](https://www.better-auth.com), a well-known sign-in library, does that. @bunnery/auth fits better-auth to your server, so you write the settings once and every route can ask who is signed in.
 
-Think of a festival. better-auth is the ticket office: it checks who you are and hands you a wristband. bun-auth is the staff at each gate, who look at the wristband and let you in or turn you away.
+Think of a festival. better-auth is the ticket office: it checks who you are and hands you a wristband. @bunnery/auth is the staff at each gate, who look at the wristband and let you in or turn you away.
 
 ## What it adds to better-auth
 
@@ -30,7 +30,7 @@ It also gives better-auth a database on Bun's own SQL client, password hashing o
 
 ## When you need it
 
-- Your server runs on Bun with bun-common or bun-nest, or on a plain `Bun.serve`.
+- Your server runs on Bun with @bunnery/common or @bunnery/nest, or on a plain `Bun.serve`.
 - People sign in with an email and password, a social account, a passkey or a code. better-auth supports each of these.
 - Some pages are for signed-in people only, or only for people with a role such as `admin`.
 
@@ -38,11 +38,11 @@ It also gives better-auth a database on Bun's own SQL client, password hashing o
 
 - **Only programs call your API**, never people. An API key suits them better: give each program its own key and check it.
 - **Your sign-in lives in another service**, such as a hosted login page. Your server then only checks the token that service hands out.
-- **You do not use better-auth.** bun-auth works with better-auth only.
+- **You do not use better-auth.** @bunnery/auth works with better-auth only.
 
 ## Where to start
 
 1. [Add sign-up and sign-in to a Bun server](/auth/quick-start/) takes about five minutes.
 2. [Read the signed-in user](/auth/sessions/) explains sessions.
 3. [Require sign-in for a route](/auth/protecting-routes/) and [Give users roles](/auth/roles/) keep pages private.
-4. [Common mistakes with bun-auth](/auth/mistakes/) lists the error messages you may meet, and their fixes.
+4. [Common mistakes with @bunnery/auth](/auth/mistakes/) lists the error messages you may meet, and their fixes.

@@ -3,7 +3,7 @@
  * a `defineRoutes` registry with zod schemas, so the same routes can be typed
  * two ways and compared — generated from the OpenAPI document
  * (`app.gen.ts`, written by `bun-client generate --module` from this file),
- * and inferred with bun-common's `RoutesOf` (its `send`/`receive` views).
+ * and inferred with @bunnery/common's `RoutesOf` (its `send`/`receive` views).
  *
  * It covers named components (`.meta({ id })`), recursion, an enum, a
  * nullable field, a record, arrays, a discriminated union, a coerced and
@@ -89,7 +89,7 @@ const Shape = z.discriminatedUnion("kind", [
 /**
  * Documents a handler: `.describe()` keys its doc on the route's terminal
  * callback, so documenting the handler once carries the doc into the
- * registry that registers it (bun-common's `routeDoc.ts`).
+ * registry that registers it (@bunnery/common's `routeDoc.ts`).
  */
 function documented<H extends object>(handler: H, doc: RouteDoc): H {
   new BunRouter().get("/", handler as never).describe(doc);

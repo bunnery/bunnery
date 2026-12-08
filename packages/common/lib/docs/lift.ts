@@ -10,7 +10,7 @@
  * a schema.
  *
  * Dedup is by **identity** (`Map<object, string>`): two positions holding the
- * same object share one component — bun-jobs' `s` inlines nested schemas by
+ * same object share one component — @bunnery/jobs' `s` inlines nested schemas by
  * identity, so this restores the sharing the author wrote — while two
  * structurally equal but distinct objects never merge (comparing JSON would
  * be O(n²) and would merge schemas the author meant to keep apart). A name

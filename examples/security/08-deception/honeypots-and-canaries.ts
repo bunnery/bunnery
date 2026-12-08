@@ -52,7 +52,7 @@ app.get("/signup", (_req, res) =>
     .send(`<form method="post">${trap.html}<input name="email"></form>`),
 );
 app.post("/signup", async (req, res) => {
-  // The parsed form, as bun-common's body parser left it.
+  // The parsed form, as @bunnery/common's body parser left it.
   const form = (req.body ?? {}) as Readonly<Record<string, unknown>>;
   if (isTrapFilled(form, trap.name)) {
     const facts = requestSecurity(req)?.facts;

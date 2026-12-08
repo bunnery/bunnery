@@ -7,14 +7,14 @@
  * - **the field is true**: no `lib/` module has a statement that runs at
  *   load, read from each file's syntax tree;
  * - **one export weighs one export**: `requireSession` bundles to under
- *   {@link BOUND} without the mount module (`webRequest`, the bun-security
+ *   {@link BOUND} without the mount module (`webRequest`, the @bunnery/security
  *   probe), and `./serve`'s `withAuth` without the session module;
  * - **the field is honoured**: the negative control plants a statement that
  *   runs at load in the mount module of a copy; with the field the bundle
  *   leaves it out, and without it the bundle keeps it.
  *
- * bun-common is imported by its `lib/*` modules, not its root, so one export
- * does not carry the whole of bun-common (its root bundled to about 351 KB).
+ * @bunnery/common is imported by its `lib/*` modules, not its root, so one export
+ * does not carry the whole of @bunnery/common (its root bundled to about 351 KB).
  * Bytes are a correctness check here, not a benchmark.
  */
 import {
@@ -54,12 +54,12 @@ const SERVE_BOUND = 16_384;
 
 /**
  * The most `./client`'s one-export app may weigh, built for a browser with
- * bun-client inlined: measured 35,804 bytes, of which bun-client's
+ * @bunnery/client inlined: measured 35,804 bytes, of which @bunnery/client's
  * `createClient` alone is 35,390.
  */
 const CLIENT_BOUND = 49_152;
 
-/** The most `createAuthClient` may add to bun-client's `createClient`: measured 414 bytes. */
+/** The most `createAuthClient` may add to @bunnery/client's `createClient`: measured 414 bytes. */
 const CLIENT_OVERHEAD = 1024;
 
 /** Text from the mount module (its `webRequest()` hand-over), unrelated to `requireSession`. */
@@ -80,7 +80,7 @@ const SERVE_APP = `import { withAuth } from "${MANIFEST.name}/serve";\nexport co
 /** The one-export app of `./client`. */
 const CLIENT_APP = `import { createAuthClient } from "${MANIFEST.name}/client";\nexport const make = createAuthClient;\n`;
 
-/** The same app over bun-client's `createClient`, what `createAuthClient` wraps. */
+/** The same app over @bunnery/client's `createClient`, what `createAuthClient` wraps. */
 const BARE_CLIENT_APP = `import { createClient } from "@bunnery/client";\nexport const make = createClient;\n`;
 
 /** Scratch space under `node_modules`, so dependencies resolve from it. */

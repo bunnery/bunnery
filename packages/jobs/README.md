@@ -36,7 +36,7 @@ apply to this package's source. `mongodb` and `chrono-node` stay optional: no
 shipped declaration imports either.
 
 Besides this README, every export carries JSDoc, and the
-[option tours](#bun-jobs-examples) run each feature end to end.
+[option tours](#bunneryjobs-examples) run each feature end to end.
 
 ## Contents
 
@@ -152,7 +152,7 @@ Besides this README, every export carries JSDoc, and the
 - [Benchmarks](#benchmarks)
 - [Examples](#examples)
   - [Example projects](#example-projects)
-  - [bun-jobs examples](#bun-jobs-examples)
+  - [@bunnery/jobs examples](#bunneryjobs-examples)
 - [Related packages](#related-packages)
 - [License](#license)
 
@@ -1612,7 +1612,7 @@ whether or not the types would also have caught it.
 
 A definition, a queue or a worker can check job data, and results, with any
 [Standard Schema](https://standardschema.dev) — zod, valibot, arktype, yup,
-or bun-jobs' own `s`:
+or @bunnery/jobs' own `s`:
 
 ```ts
 import { z } from "zod";
@@ -1753,12 +1753,12 @@ siblings), so `definition.options` stays plain data: it is what
 `GET /definitions` serves and what every job of the name inherits, and a
 vendor schema in it would leak into both. A definition with a schema carries
 a jobs contract, `inbound: { data }` and `outbound: { result }`, read with
-bun-common's `describeContract(getContract(definition))`.
+@bunnery/common's `describeContract(getContract(definition))`.
 
 **No schema, no cost.** A queue or worker with no schema runs none of this:
 its add and its attempt read one property and go on, with no extra `await`
 and no allocation per job. A check never carries the value that failed: the
-issues come from bun-common's `validateStandard`, which scrubs a vendor's
+issues come from @bunnery/common's `validateStandard`, which scrubs a vendor's
 message that quotes it, and a warning logs only the job's name, queue, id
 and the issues.
 
@@ -2593,7 +2593,7 @@ only the process they were given to. A process is summoned only when
 `--bun-jobs-summon-id=` is present. Inside a runner or worker-target child
 (`BUN_JOBS_CHILD=1`) the answer is always `undefined`: that marker is the one
 variable read, and only ever to refuse, as defence in depth — Bun gives a
-`Worker` thread an empty `argv` (Node copies the parent's), and bun-jobs does
+`Worker` thread an empty `argv` (Node copies the parent's), and @bunnery/jobs does
 not rely on that alone.
 
 A malformed argument throws a `ConfigError`, and so does `summon` on a worker
@@ -3356,7 +3356,7 @@ defaults, now needs that name in `passEnv`. A runner's handler does not need
 it for `ctx.driverConfig`, which crosses in the run's context.
 
 **What the allowlist does not do.** It bounds the environment of the child
-bun-jobs starts, nothing more. The child still runs as this process's user,
+@bunnery/jobs starts, nothing more. The child still runs as this process's user,
 so it can read whatever that user can: a config file, `~/.ssh`, and on Linux
 the parent's own `/proc/<ppid>/environ`, which holds every variable the
 parent *started* with. Running the child as another user with `uid`/`gid`
@@ -3419,7 +3419,7 @@ entirely off Linux.
 fails with `OutputLimitError` (`code: "OUTPUT_LIMIT"`). The output forwarded
 is cut after the last whole line that fits, so every stored log line is whole
 and [redaction](#secrets-are-redacted) sees it whole. The run's log then gets
-one `warn` line on its `log` stream, `[bun-jobs] output cut at maxBuffer (N
+one `warn` line on its `log` stream, `[@bunnery/jobs] output cut at maxBuffer (N
 bytes): the rest of this run's stdout and stderr was dropped`, and so does a
 run that had already succeeded when the excess was read: its child's result
 and exit can arrive before the last of its output, and the run keeps its
@@ -4016,8 +4016,8 @@ is read from storage instead (`local: false`):
 
 | Method | Path | Action | Answers |
 |---|---|---|---|
-| GET | `/summon` | `queues.list` | `SummonListDto`: every summoning queue, by queue — with a controller in the API's process (`local: true`, with the summoner's `readiness`) or summon state in storage (`local: false`) — its namespace, the summoner's `kind`, whether it is `inert`, the last outcome, the open circuit's end and the budget usage (no `budget` for state a newer bun-jobs wrote, which is `inert` with `inertReason: "newer-marker"`; state that cannot be read at all is left out, and answered by its own `GET /queues/:queue/summon` as `inert` with `inertReason: "unreadable-marker"`). A [shared unit](#one-unit-for-several-queues-groupunit-shared) is one item, listed when the caller may read any of its queues: `queues` names those it may read (of those the API can reach), `queue` is the first of them and `group` its summon group; one whose controller runs in another process is read from its group's state (`local: false`, the queues its last claim persisted, less any whose own summon state claimed later), for one listing of the group entries and one read of each. Each queue only where `authorize` allows `queues.read` on it, asked as `GET /queues/:queue/summon` asks it. An empty list, never 409, when none summons. It reads the summon state of every reachable queue without a local controller, one queue-state read each: about 20–35 ms per 1,000 queues on SQLite and 75 ms on Postgres |
-| GET | `/queues/:queue/summon` | `queues.read` | `QueueSummonDto`: `{ queue, configured: false }` (`SummonNotConfiguredDto`) for a queue with no summoning, as below, else a `SummonStatusDto` (`configured: true`): attempts in flight, failures, backoff, circuit, budget, the last outcome, the summon group's state (`group`) when it is in one — redacted to the members the caller may read, as below — for a queue a shared unit serves, the unit's status with `queues` (only those the caller may read; `queue` the first of them), each pending attempt's per-queue `coverage` and a partial outcome's `last.missing`, both naming only those queues — from storage (`local: false`) when the unit runs in another process and claimed at or after the queue's own state (and `overlaps`, the other groups' units seen on its queues at the last check); and, from a local controller, the summoner's provider, `providerId` (for the [provider routes](#compute-provider-routes)), `readiness`, capabilities (once ready) and facts, and `policy`: the [policy it runs with](#summon-policy), defaults filled in, with `explicit` naming what the policy set (`jobsPerWorker` `null` for unlimited, `env` by name only, a shared unit's `perQueue` redacted like `queues`; advertised by `/meta.features.summonPolicy`). A status read from storage (`local: false`) has no `policy`: only the process running the controller knows it. Read from storage, summon state a newer bun-jobs wrote is `inert` with `inertReason: "newer-marker"` and no `budget`, and state that cannot be read at all is `inert` with `inertReason: "unreadable-marker"`, nothing pending, no failures and no `budget`, never a healthy idle queue |
+| GET | `/summon` | `queues.list` | `SummonListDto`: every summoning queue, by queue — with a controller in the API's process (`local: true`, with the summoner's `readiness`) or summon state in storage (`local: false`) — its namespace, the summoner's `kind`, whether it is `inert`, the last outcome, the open circuit's end and the budget usage (no `budget` for state a newer @bunnery/jobs wrote, which is `inert` with `inertReason: "newer-marker"`; state that cannot be read at all is left out, and answered by its own `GET /queues/:queue/summon` as `inert` with `inertReason: "unreadable-marker"`). A [shared unit](#one-unit-for-several-queues-groupunit-shared) is one item, listed when the caller may read any of its queues: `queues` names those it may read (of those the API can reach), `queue` is the first of them and `group` its summon group; one whose controller runs in another process is read from its group's state (`local: false`, the queues its last claim persisted, less any whose own summon state claimed later), for one listing of the group entries and one read of each. Each queue only where `authorize` allows `queues.read` on it, asked as `GET /queues/:queue/summon` asks it. An empty list, never 409, when none summons. It reads the summon state of every reachable queue without a local controller, one queue-state read each: about 20–35 ms per 1,000 queues on SQLite and 75 ms on Postgres |
+| GET | `/queues/:queue/summon` | `queues.read` | `QueueSummonDto`: `{ queue, configured: false }` (`SummonNotConfiguredDto`) for a queue with no summoning, as below, else a `SummonStatusDto` (`configured: true`): attempts in flight, failures, backoff, circuit, budget, the last outcome, the summon group's state (`group`) when it is in one — redacted to the members the caller may read, as below — for a queue a shared unit serves, the unit's status with `queues` (only those the caller may read; `queue` the first of them), each pending attempt's per-queue `coverage` and a partial outcome's `last.missing`, both naming only those queues — from storage (`local: false`) when the unit runs in another process and claimed at or after the queue's own state (and `overlaps`, the other groups' units seen on its queues at the last check); and, from a local controller, the summoner's provider, `providerId` (for the [provider routes](#compute-provider-routes)), `readiness`, capabilities (once ready) and facts, and `policy`: the [policy it runs with](#summon-policy), defaults filled in, with `explicit` naming what the policy set (`jobsPerWorker` `null` for unlimited, `env` by name only, a shared unit's `perQueue` redacted like `queues`; advertised by `/meta.features.summonPolicy`). A status read from storage (`local: false`) has no `policy`: only the process running the controller knows it. Read from storage, summon state a newer @bunnery/jobs wrote is `inert` with `inertReason: "newer-marker"` and no `budget`, and state that cannot be read at all is `inert` with `inertReason: "unreadable-marker"`, nothing pending, no failures and no `budget`, never a healthy idle queue |
 | GET | `/summon/groups` | `queues.list` | `SummonGroupListDto`: every [summon group](#one-budget-for-several-queues-group) with shared state, by name — its budget usage and limits, each queue's share, and every provider kind's shared circuit (`circuits`) — read from storage, whether or not a controller in it runs here. Each group redacted to the members the caller may read (below), and left out when it may read none |
 | GET | `/summon/groups/:group` | `queues.read`, per member | `SummonGroupStatusDto`: one group, as above. 409 `SUMMON_NOT_CONFIGURED` for a group with neither state nor a local controller, and — answered alike — for one none of whose members the caller may read |
 | POST | `/summon/groups/:group/reset` | `queues.summon`, on every member | `{ "circuit"?: true, "budget"?: true }` (`SummonGroupResetBody`): closes the group's shared circuit (every kind) and clears its budget usage, then the `SummonGroupStatusDto` after it. 403 unless `authorize` allows `queues.summon` on every member. Needs a controller in the group in the API's process |
@@ -4068,10 +4068,10 @@ has no summon state either — the usual state of a queue nothing summons for
 `{ "queue": "<name>", "configured": false }` (`SummonNotConfiguredDto`), and
 the API logs no failure for it, so a dashboard can ask on every queue page.
 Every other status says `configured: true`; tell the two apart with
-`configured === false`, not `!configured`, since bun-jobs 3.2 and earlier
+`configured === false`, not `!configured`, since @bunnery/jobs 3.2 and earlier
 sent no `configured` and answered this read 409 `SUMMON_NOT_CONFIGURED` (a
 client that may talk to one reads that 409 as `configured: false`, as the
-bun-ui dashboard does). An unknown queue is 404 as everywhere, except that a
+@bunnery/ui dashboard does). An unknown queue is 404 as everywhere, except that a
 queue with a controller is found before its first job. A reset that other
 controllers kept outwriting is 409 `SUMMON_MARKER_CONTENDED`: try again.
 
@@ -4453,7 +4453,7 @@ group's state (`local: false`):
   only state that cannot be read); otherwise the queue's own state does. A
   queue switched back from a shared unit to a controller of its own is
   answered by its own state once that claims, and the other way round. A
-  queue's state written by a newer bun-jobs, which this build cannot date,
+  queue's state written by a newer @bunnery/jobs, which this build cannot date,
   answers for itself. One queue in two units is answered by the one that
   claimed last (by group name on a tie).
 - **Cost**: one listing of the namespace's group entries and one read of
@@ -4855,7 +4855,7 @@ Bun.serve({ port: 8080, idleTimeout: 255, fetch: executor });
 **Mount it where the body is untouched.** The signature covers the exact
 bytes sent, so the executor reads the body itself and must be handed the
 request unread: `Bun.serve`'s `fetch` or `routes`, a platform's fetch
-handler, or a bun-common adapter with body parsing off.
+handler, or a @bunnery/common adapter with body parsing off.
 
 ```ts
 const app = new BunHttpAdapter(0, { request: { parseBody: false } });
@@ -6128,13 +6128,13 @@ import { BunJobsApiModule } from "@bunnery/nest/jobs";
 export class AppModule {}
 ```
 
-> **That subpath needs bun-jobs installed.** `@bunnery/nest` declares
+> **That subpath needs @bunnery/jobs installed.** `@bunnery/nest` declares
 > `@bunnery/jobs` as an *optional* peer, and both packages ship raw
 > `.ts` — so a consumer compiles their sources. Importing
-> `@bunnery/nest/jobs` without bun-jobs installed fails `tsc` with
+> `@bunnery/nest/jobs` without @bunnery/jobs installed fails `tsc` with
 > `TS2307` (three of them), which `skipLibCheck` cannot suppress, even though
-> the import path itself resolves. Importing the bun-nest **barrel** without
-> bun-jobs is clean — 0 errors — which is the point of keeping the module on
+> the import path itself resolves. Importing the @bunnery/nest **barrel** without
+> @bunnery/jobs is clean — 0 errors — which is the point of keeping the module on
 > its own subpath.
 
 ### Authorization
@@ -6276,7 +6276,7 @@ its parent's, the top one in the path's. Each takes the options
 to, and a refusal for any of them is 403 with the queue in `context.queue`.
 Everything is checked before anything is written. At most 100 jobs, nested
 at most 10 levels (`limits.maxFlowNodes`, `limits.maxFlowDepth`), no
-`ignoreFailure` on the top job, a `jobId` bun-jobs accepts, and no `queue:id`
+`ignoreFailure` on the top job, a `jobId` @bunnery/jobs accepts, and no `queue:id`
 twice: each refusal is 400 `VALIDATION` whose issues give the path into the
 body, such as `children.1.children.0.opts.jobId` (both paths, for a repeated
 id). Only a body that passes those has its names checked: the first job, in
@@ -6609,7 +6609,7 @@ infrastructure (clusters, regions, which accounts are reachable):
 
 | Method | Path | Action | Answers |
 |---|---|---|---|
-| GET | `/providers` | `providers.read` | `ProviderListDto`: each provider's `id`, identity, `readiness`, secret-free `facts`, and whether it has a `preflight` and a `configSchema`; and `api`, the plugin API versions this bun-jobs speaks. `{ providers: [] }` when none is configured |
+| GET | `/providers` | `providers.read` | `ProviderListDto`: each provider's `id`, identity, `readiness`, secret-free `facts`, and whether it has a `preflight` and a `configSchema`; and `api`, the plugin API versions this @bunnery/jobs speaks. `{ providers: [] }` when none is configured |
 | POST | `/providers/:id/validate` | `providers.validate` | `ProviderValidationDto`: "Test connection", the provider's preflight (`ConfiguredProvider.validate()`), bounded by the body's `timeoutMs` (1,000–60,000, default 15,000) |
 | GET | `/providers/:id/schema` | `providers.read` | `ProviderSchemaDto`: the config as a draft-2020-12 JSON Schema, for a config form, when the provider's config schema implements [Standard JSON Schema](https://standardschema.dev); else 404 `PROVIDER_SCHEMA_NOT_FOUND` |
 
@@ -7012,9 +7012,9 @@ default `limits.maxQueues`) and answers `page` beside `items`; `truncated` is
 `page.hasMore`. Its `search` matches a substring of the queue name ignoring
 case, as job search does.
 
-A new job's `opts.jobId` is at most 191 characters, the cap bun-jobs applies
+A new job's `opts.jobId` is at most 191 characters, the cap @bunnery/jobs applies
 to every id a caller chooses; more is 400 `VALIDATION`. That schema is only a
-first check: bun-jobs' own `assertJobId` is the authority — it counts UTF-16
+first check: @bunnery/jobs' own `assertJobId` is the authority — it counts UTF-16
 units rather than characters, and refuses control characters, a leading `.`
 and a lone surrogate — so an id the schema passes can still be refused, answered 400
 `INVALID_ARGUMENT`. An id that *addresses* a job (a path, a bulk body, a
@@ -7094,7 +7094,7 @@ at that field. A cron expression or time zone the scheduler refuses is 400
 
 **A problem's `code` is a closed union**, `ApiErrorCode`, exported from the
 browser-safe contract (`@bunnery/jobs/api/contract`) with the table
-above as `API_ERROR_STATUS`. Beside the codes above it holds a bun-jobs
+above as `API_ERROR_STATUS`. Beside the codes above it holds a @bunnery/jobs
 error's own code passed through as a 500 (`API_INTERNAL_ERROR_CODES`:
 `JOB_TIMEOUT`, `CHILD_EXIT`, `PROTOCOL`, …) and a foreign error's
 (`NOT_FOUND`, `RATE_LIMITED`, `HTTP_<status>`, for a host middleware that
@@ -7121,7 +7121,7 @@ tests in `"error"`, so a response that drifts from the document fails them.
 |---|---|
 | `"off"`, `false` or unset (the default) | nothing is checked |
 | `"warn"` or `true` | sent as it is, plus one `warn` line, `jobs api response did not match its schema`, with `{ operationId, status, issues }` |
-| `"error"` | refused before anything is sent: the client gets the generic 500 `INTERNAL` problem; the same line is logged at `error`, and the API's error handler logs `jobs api request failed` with bun-common's `ResponseValidationError` |
+| `"error"` | refused before anything is sent: the client gets the generic 500 `INTERNAL` problem; the same line is logged at `error`, and the API's error handler logs `jobs api request failed` with @bunnery/common's `ResponseValidationError` |
 
 Each issue is `{ target, path, message, key, mediaType }`, `key` being the
 status. Issues never carry a value from the body, and are never sent to the
@@ -7133,7 +7133,7 @@ documentation page) is not checked. Anything else as `validateResponses` is a
 
 Every route also carries its full HTTP contract (params, query, body and every
 response it can answer with, problem statuses and alternate content included)
-on the layer that answers it, so bun-common's `getContract` and
+on the layer that answers it, so @bunnery/common's `getContract` and
 `describeContract` read the same declaration the OpenAPI document does.
 
 ### Live events
@@ -7285,7 +7285,7 @@ the socket's channels and messages — both pruned the same way the router is,
 so they never describe a route that does not exist. `api.openapi()` and
 `api.asyncapi()` return the same documents in process.
 
-**Serving them beside your own documents.** bun-common's `docsRouter()` takes
+**Serving them beside your own documents.** @bunnery/common's `docsRouter()` takes
 the jobs API's documents as they are, so one docs area can show both (its
 `openapi` accepts any OpenAPI `3.1.x` document; the jobs API writes `3.1.0`):
 
@@ -7339,7 +7339,7 @@ mirror re-encodes anything — or leave the pages off and use the JSON.
 - **Behind a proxy, trust it on the app.** The same-origin checks (CSRF and
   the upgrade) and the served AsyncAPI document read the scheme and host the
   way the request itself does: `X-Forwarded-Proto` and `X-Forwarded-Host`
-  count only when the `trustProxy` of the bun-common adapter or router
+  count only when the `trustProxy` of the @bunnery/common adapter or router
   serving the API (Express's `trust proxy`) trusts the peer that sent them.
   `createJobsApi`'s own `trustProxy` overrides that: `false` never reads
   them, and `true` believes them from any peer, for a raw `Bun.serve` upgrade
@@ -7444,7 +7444,7 @@ event (`EventWire`, with payload errors as `ErrorWire`), plus
 channel names. The server defines none of the socket types itself: the root
 entry's `JobsApiEventMessage` and the rest *are* the contract's, so the two
 imports mix freely. It imports nothing outside itself — no driver, no
-bun-common, no `node:*` — so it bundles for the browser, and the server takes
+@bunnery/common, no `node:*` — so it bundles for the browser, and the server takes
 its constants from it, so the two cannot disagree.
 
 ```ts
@@ -7602,7 +7602,7 @@ who starts the process:
 
 | Model | Who notices | Who starts the worker | What must stay awake |
 |---|---|---|---|
-| bun-jobs-driven | a `SummonController` | your summoner | a bun-jobs process that polls |
+| bun-jobs-driven | a `SummonController` | your summoner | a @bunnery/jobs process that polls |
 | platform-driven | the platform's scaler | the platform | the scaler, and the API it polls |
 | schedule-driven | a scheduled `check()` | your summoner | a scheduler you already have |
 
@@ -7806,7 +7806,7 @@ which reads the recipes from this README.
 
 On Kubernetes or ACA the platform's scaler can start workers itself, polling
 the [depth endpoint](#reading-a-queue-search-totals-workers-and-throughput),
-and bun-jobs writes no summoner. Point it at the right figure:
+and @bunnery/jobs writes no summoner. Point it at the right figure:
 
 - **`demand`** for a scaler that starts a process per burst (a KEDA
   `ScaledJob`, an ACA event job): work a worker could claim now.
@@ -7817,7 +7817,7 @@ and bun-jobs writes no summoner. Point it at the right figure:
   counts active jobs too.
 
 A paused queue reads `0` on both, so its workers scale away and its backlog
-waits. KEDA counts the Jobs it started, not bun-jobs workers, so a worker
+waits. KEDA counts the Jobs it started, not @bunnery/jobs workers, so a worker
 started some other way does not lower its count. And something must
 answer the poll: the process serving the endpoint cannot scale to zero with
 the workers.
@@ -8628,7 +8628,7 @@ await driver.syncSchema({ alterColumns: true }); // rewrites each table under a 
   column collation there. Postgres equality is exact under any deterministic
   collation, and every ordering and range the driver runs names `COLLATE "C"`
   itself. SQLite's default `BINARY` is exact.
-- The warning goes to the driver's `logger` option: bun-common's console
+- The warning goes to the driver's `logger` option: @bunnery/common's console
   logger by default, or whatever `BunJobs`, `BunQueue`, `BunQueueWorker` or
   `BunRunner` was given when it builds the driver from a config. To silence
   it while a rewrite waits for its window, pass that driver `noopLogger`, or a
@@ -8693,12 +8693,12 @@ Example:
 
 ## High availability
 
-bun-jobs has no failover of its own, and does not want one: every guarantee
+@bunnery/jobs has no failover of its own, and does not want one: every guarantee
 it gives (claim once, the lock and its fencing token, stalled recovery,
 compare-and-set on queue state) is one atomic conditional write on **one**
-backend. Two backends written to by bun-jobs would each claim the same job.
+backend. Two backends written to by @bunnery/jobs would each claim the same job.
 So availability is the database's: run its own HA, connect through the
-endpoint that always names the current primary, and bun-jobs carries on
+endpoint that always names the current primary, and @bunnery/jobs carries on
 across a failover the way it carries on across any lost connection.
 
 What any failover costs, whatever the driver:
@@ -8715,7 +8715,7 @@ What any failover costs, whatever the driver:
   twice, and counts one stall. Handlers should be idempotent, as they should
   be for a crashed worker anyway. A shorter `lockDuration` and
   `stalledInterval` shorten the wait.
-- **What the database loses, bun-jobs loses.** With asynchronous
+- **What the database loses, @bunnery/jobs loses.** With asynchronous
   replication, a write acknowledged by the old primary and not yet on the new
   one is gone: an added job, a claim (the job runs again), a completion (it
   runs again). Only synchronous or majority commit makes every acknowledged
@@ -8748,7 +8748,7 @@ after that long, and the driver recovers. `socketTimeoutMS` does not help.
 
 - **Connect through the leader**: Patroni's REST API names it, and HAProxy
   (or a load balancer health-checking `/primary`) gives one address that
-  follows it. A plain list of hosts does not: bun-jobs must write to the
+  follows it. A plain list of hosts does not: @bunnery/jobs must write to the
   primary, and a replica refuses writes. Behind a pooler, set `notify: false`
   and keep the polling (see [Driver configs](#driver-configs)): a
   transaction pooler cannot carry `LISTEN`.
@@ -8765,7 +8765,7 @@ after that long, and the driver recovers. `socketTimeoutMS` does not help.
 
 - **Single-primary group replication** (InnoDB Cluster), connecting through
   MySQL Router's read-write port, which follows the primary. Multi-primary
-  mode is not for bun-jobs: two primaries certify conflicting claims
+  mode is not for @bunnery/jobs: two primaries certify conflicting claims
   optimistically, and the loser's transaction fails at commit.
 - Group replication commits on a majority of the group, so an acknowledged
   write survives the primary's loss. Set
@@ -8785,7 +8785,7 @@ after that long, and the driver recovers. `socketTimeoutMS` does not help.
 
 - A replica set, `?replicaSet=` in the URL, and `w: "majority"` (the
   default for most replica sets since MongoDB 5.0; say it in the URL to be
-  sure, `&w=majority`). bun-jobs reads from the primary whatever the
+  sure, `&w=majority`). @bunnery/jobs reads from the primary whatever the
   client's `readPreference`, because the reads that decide writes must not
   see a lagging secondary.
 - The `mongodb` package's retryable writes and reads (on by default) retry
@@ -8863,11 +8863,11 @@ so a caller can add to them but never overwrite them.
 `ErrorContext<Reserved>` types the extra detail you can pass to the
 constructors.
 
-A subclass can carry a code of its own. bun-nest's `JobForbiddenError` (a
+A subclass can carry a code of its own. @bunnery/nest's `JobForbiddenError` (a
 guard denied a job) is an `UnrecoverableJobError` whose `code` is
 `JOB_FORBIDDEN`, so once the job is stored, `job.failedReason.code` tells a
 denial from any other unrecoverable failure. It is documented in
-[bun-nest's README](https://github.com/kingsloob1/bun-node/blob/develop/packages/nest/README.md).
+[@bunnery/nest's README](https://github.com/kingsloob1/bun-node/blob/develop/packages/nest/README.md).
 
 Example:
 [`10-options/errors.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/10-options/errors.ts).
@@ -8875,20 +8875,20 @@ Example:
 ## Logging
 
 Every `logger` option accepts a `LoggerLike`, from
-[bun-common's structured logger](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md). It can
+[@bunnery/common's structured logger](https://github.com/kingsloob1/bun-node/blob/develop/packages/common/README.md). It can
 be any of these:
 
-- a bun-common `Logger`;
+- a @bunnery/common `Logger`;
 - a bare sink function;
 - a pino, bunyan, winston, consola, log4js, tslog, NestJS or console-like
   logger, detected and wrapped structurally.
 
-**Without a `logger`, records go to the console**: bun-common's
+**Without a `logger`, records go to the console**: @bunnery/common's
 `createLogger()`, pretty-printed, at level `info` and above. That is on
-purpose, since some of what bun-jobs logs is a warning about your own
+purpose, since some of what @bunnery/jobs logs is a warning about your own
 configuration (a queue's options passed again and ignored, the SQL driver's
 collation warning). To silence it, pass a sink that drops every record,
-`logger: () => {}`, or bun-common's `noopLogger`; to keep it but change the
+`logger: () => {}`, or @bunnery/common's `noopLogger`; to keep it but change the
 threshold, pass `createLogger({ level: "warn" })`.
 
 Each queue, worker and runner binds its identity (`namespace`, `queue`,
@@ -8933,7 +8933,7 @@ within each backend, are in
 See [`examples/README.md`](https://github.com/kingsloob1/bun-node/blob/develop/examples/README.md)
 for the conventions they share.
 
-### bun-jobs examples
+### @bunnery/jobs examples
 
 Each file is a script whose opening comment says what it shows. Examples that
 are not about one backend read `EXAMPLE_DRIVER`, so the same script runs on
@@ -8988,7 +8988,7 @@ says how to run them.
 | | [`redis.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/08-drivers/redis.ts) | blocking waits, pushed events, the key layout |
 | | [`mongodb.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/08-drivers/mongodb.ts) | `MongoDriver`, competing workers, index sync |
 | | [`cross-process/main.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/08-drivers/cross-process/main.ts) | two producer and three consumer processes (`producer.ts`, `consumer.ts`); every job exactly once; `SIGTERM` shutdown |
-| [`09-integrations`](https://github.com/kingsloob1/bun-node/tree/develop/examples/jobs/09-integrations) | [`http-api.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/09-integrations/http-api.ts) | a `202 Accepted` plus status-URL API with bun-common's `BunHttpAdapter` |
+| [`09-integrations`](https://github.com/kingsloob1/bun-node/tree/develop/examples/jobs/09-integrations) | [`http-api.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/09-integrations/http-api.ts) | a `202 Accepted` plus status-URL API with @bunnery/common's `BunHttpAdapter` |
 | | [`logging.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/09-integrations/logging.ts) | structured logs with bound job fields; a sink; pino, winston or console |
 | | [`graceful-shutdown.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/09-integrations/graceful-shutdown.ts) | `SIGTERM` / `SIGINT` handling for a worker service |
 | | [`namespaces.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/jobs/09-integrations/namespaces.ts) | two services on one backend with identical queue names and job ids, isolated |
@@ -9047,7 +9047,7 @@ The full list of files is in the
   the HTTP layer and utilities this package builds on (logging, backoff, error
   serialisation), and the router the management API mounts on.
 - [`@bunnery/nest`](https://github.com/kingsloob1/bun-node/blob/develop/packages/nest/README.md):
-  a NestJS adapter built on bun-common. Its `./jobs` entry (`BunJobsModule`,
+  a NestJS adapter built on @bunnery/common. Its `./jobs` entry (`BunJobsModule`,
   `BunJobsApiModule`, `@DefineJob`, `./jobs/testing` and the
   `./jobs/terminus` health indicator) runs this package inside a Nest
   application.

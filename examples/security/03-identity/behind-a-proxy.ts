@@ -10,7 +10,7 @@
  * - `requestFacts(request, { peer, trustProxy })` is what every integration
  *   builds for the engine; here it is called directly, so each step shows
  *   one request's resolution (`explain().client`).
- * - `trustProxy` is bun-common's (Express's `trust proxy`): a list of
+ * - `trustProxy` is @bunnery/common's (Express's `trust proxy`): a list of
  *   ranges, a hop count, or a preset. An `X-Forwarded-For` from a peer it
  *   does not trust is never read.
  * - A service token is checked against its SHA-256 in the policy (the token

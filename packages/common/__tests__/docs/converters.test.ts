@@ -2,7 +2,7 @@
  * The built-in converters themselves (plan §4.2): the yup `describe()` mapper
  * (its `matches` regex read as `.source`, never a stringified RegExp;
  * `oneOf` → `enum`; the dialects' two spellings of nullable), the arktype
- * fallback's morph recovery, bun-jobs' `.json` reader as the skew fallback it
+ * fallback's morph recovery, @bunnery/jobs' `.json` reader as the skew fallback it
  * is, and valibot's injected converter degrading a transform rather than
  * throwing.
  */

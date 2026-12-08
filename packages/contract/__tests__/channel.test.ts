@@ -2,7 +2,7 @@
  * `channelContract()` (lib/channel.ts), the pure half of a WebSocket
  * channel: the message maps' normalization, the implicit `error` frame, the
  * declaration TypeErrors and the meta the typed client reads. Socket-free; the
- * server binding (bun-common's `defineChannel`) is covered in
+ * server binding (@bunnery/common's `defineChannel`) is covered in
  * packages/common/__tests__/channel.test.ts.
  */
 import type { StandardSchemaV1 } from "../lib/standardSchema";

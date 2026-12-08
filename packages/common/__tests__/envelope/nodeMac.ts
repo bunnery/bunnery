@@ -1,6 +1,6 @@
 /**
  * HMAC-SHA256 through `node:crypto`, for the envelope's tests: the second
- * implementation the WebCrypto default is checked against (bun-jobs' host
+ * implementation the WebCrypto default is checked against (@bunnery/jobs' host
  * injects the same, `remote/host/mac.ts`).
  */
 import { createHmac } from "node:crypto";

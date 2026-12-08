@@ -6,7 +6,7 @@
  * bun 10-logging/structured-logger.ts
  * ```
  *
- * `createLogger` is the only `Logger` implementation in bun-common. Every
+ * `createLogger` is the only `Logger` implementation in @bunnery/common. Every
  * adapter and `createTestLogger` is built on it, so what this file shows holds
  * for all of them. Each level method takes `(message, fields?)` — a string or
  * an `Error`, then an object — never a variadic argument list, so a call site

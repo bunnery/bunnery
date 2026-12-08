@@ -1,9 +1,9 @@
 /**
- * `sessionStepUp`: bun-security's step-up from the better-auth
+ * `sessionStepUp`: @bunnery/security's step-up from the better-auth
  * session's age. A sign-in makes a new session, so a session created within
  * `maxAge` is a recent proof of the user's credentials. With `factors` it
  * also asks which factors made the session: better-auth 1.7 records none
- * (E17), so they come from bun-auth's `sessionFactors()` plugin (E18), which
+ * (E17), so they come from @bunnery/auth's `sessionFactors()` plugin (E18), which
  * the app adds to its `plugins`; without it `factors` is refused.
  */
 import type { BunRequest, Duration } from "@bunnery/common";
@@ -31,7 +31,7 @@ export interface SessionStepUpOptions {
    * Where to send the operator to sign in again (a URL), for the `401` the
    * control plane answers when the session is older: a URL, or a function
    * answering one per request. Required; there is no default, since the page
-   * is the app's (bun-ui's security UI serves one at `ui.stepUpUrl`, over
+   * is the app's (@bunnery/ui's security UI serves one at `ui.stepUpUrl`, over
    * `stepUpHandler`'s routes).
    *
    * ```ts
@@ -65,7 +65,7 @@ export interface SessionStepUpOptions {
   readonly factors?: readonly (AuthFactor | readonly AuthFactor[])[];
 }
 
-/** The step-up hook: the shape of bun-security's `StepUpHook`, so it is `createSecurityApi`'s `stepUp` as it is. */
+/** The step-up hook: the shape of @bunnery/security's `StepUpHook`, so it is `createSecurityApi`'s `stepUp` as it is. */
 export interface SessionStepUp {
   /** Whether the request's session belongs to `operator`, was created within `maxAge`, is not an impersonation (`impersonatedBy` set by better-auth's admin plugin) unless `allowImpersonation`, and, with `factors`, was made with them. */
   readonly verify: (

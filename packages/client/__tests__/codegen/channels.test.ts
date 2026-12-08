@@ -54,7 +54,7 @@ function documentOf(
   };
 }
 
-/** A bun-common envelope payload for `type`, with `data` when given. */
+/** A @bunnery/common envelope payload for `type`, with `data` when given. */
 const envelope = (type: string, data?: unknown, idField = "id") => ({
   payload: {
     type: "object",

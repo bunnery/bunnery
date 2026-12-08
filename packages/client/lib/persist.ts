@@ -19,7 +19,7 @@
  *
  * The **buster is the documents' hash**: `bun-client generate` writes it
  * into the route module as `typesHash`, the hash its header records and the
- * dev endpoint's `ETag` (bun-common's `typesHash`). A deployment whose
+ * dev endpoint's `ETag` (@bunnery/common's `typesHash`). A deployment whose
  * schemas changed regenerates the module, so its hash differs, and
  * `persistQueryClient` drops a cache persisted under the old one instead of
  * hydrating data of the old shape. Persisting is query-core's: what is

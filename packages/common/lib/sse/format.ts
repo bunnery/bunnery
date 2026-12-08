@@ -9,7 +9,7 @@
  * - An event with an `event:` and no data still gets one empty `data:`
  *   line: the standard drops a block whose data buffer is empty, so without
  *   it `EventSource` (and any parser that follows the standard) would never
- *   see the event. bun-common's response check and bun-client read that
+ *   see the event. @bunnery/common's response check and @bunnery/client read that
  *   empty data as "no data" for an event declared `null`.
  * - Each block ends in a blank line; only LF is written.
  * - `event` and `id` must not hold CR or LF, and `id` no NUL (a parser

@@ -1,5 +1,5 @@
 /**
- * `parseCacheControl()` (bun-cache plan §9.7, PR-H0; the user's decision of
+ * `parseCacheControl()` (@bunnery/cache plan §9.7, PR-H0; the user's decision of
  * 2026-10-28): RFC 9111 §5.2's request and response directives, RFC 5861's
  * stale windows and RFC 8246's `immutable`. Case-insensitive names, token
  * and quoted-string arguments, the 2^31 cap (§1.2.2), first occurrence wins

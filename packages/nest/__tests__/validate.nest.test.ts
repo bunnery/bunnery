@@ -1,7 +1,7 @@
 /**
  * bun-validate V7a (plan `docs/plans/bun-validate/` §4.5.1–§4.5.2):
  * `@Validate`, the request side, and `@Validated(part)` with its aliases,
- * through Nest's real pipeline on bun-nest's adapter and `fetch()`. The same
+ * through Nest's real pipeline on @bunnery/nest's adapter and `fetch()`. The same
  * file runs on Nest 12 (the lock) and in the nest-matrix's Nest 11 column;
  * the skip rule's tests read the capability (whether the installed
  * `@nestjs/common` has `StandardSchemaValidationPipe`), never a version.

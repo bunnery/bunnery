@@ -52,7 +52,7 @@ export type BunThrottlerGenerateKey = (
 
 /**
  * One named throttler, as `BunThrottlerModule.forRoot({ throttlers: [...] })`
- * takes it (`@nestjs/throttler` 6's `ThrottlerOptions`, with bun-common's
+ * takes it (`@nestjs/throttler` 6's `ThrottlerOptions`, with @bunnery/common's
  * extras). Every route the guard covers counts against every throttler it
  * does not skip, once per route per client by default.
  */
@@ -91,7 +91,7 @@ export interface BunThrottlerOptions {
   /**
    * Gives a successful request's count back once its response is sent, so
    * only failures count (a login throttler that counts failed attempts):
-   * express-rate-limit's `skipSuccessfulRequests`, through bun-common's
+   * express-rate-limit's `skipSuccessfulRequests`, through @bunnery/common's
    * `throttle()`. Success is the module's {@link BunThrottlerModuleOptions.requestWasSuccessful}.
    * Default the module's, else `false`.
    */
@@ -112,7 +112,7 @@ export interface BunThrottlerOptions {
 
 /**
  * What `BunThrottlerModule.forRoot()` takes (`@nestjs/throttler` 6's
- * `ThrottlerModuleOptions` object form, with bun-common's extras). A bare
+ * `ThrottlerModuleOptions` object form, with @bunnery/common's extras). A bare
  * array of throttlers is accepted too, as there.
  */
 export interface BunThrottlerModuleOptions {
@@ -138,7 +138,7 @@ export interface BunThrottlerModuleOptions {
         detail: BunThrottlerLimitDetail,
       ) => string | Promise<string>);
   /**
-   * Where the counts live: any bun-common `ThrottleStore`. Default one
+   * Where the counts live: any @bunnery/common `ThrottleStore`. Default one
    * `memoryThrottleStore()` for the module (per process; every guard of the
    * module shares it). For limits across processes and instances, a shared
    * store: `cacheThrottleStore(cache)` from `@bunnery/nest/cache`
@@ -148,11 +148,11 @@ export interface BunThrottlerModuleOptions {
   /**
    * The prefix length an IPv6 address is reduced to by the default tracker,
    * since one client usually holds a whole `/64` or `/56`. Default `56`
-   * (bun-common's and express-rate-limit 8's; `@nestjs/throttler` 6.5
+   * (@bunnery/common's and express-rate-limit 8's; `@nestjs/throttler` 6.5
    * defaults to `64`); `false` keeps the full address.
    */
   readonly ipv6SubnetPrefix?: false | number;
-  /** How every throttler counts. Default `"sliding-window"` (bun-common's; `@nestjs/throttler` counts fixed windows). */
+  /** How every throttler counts. Default `"sliding-window"` (@bunnery/common's; `@nestjs/throttler` counts fixed windows). */
   readonly algorithm?: ThrottleAlgorithm;
   /** {@link BunThrottlerOptions.skipSuccessfulRequests} for every throttler without its own. Default `false`. */
   readonly skipSuccessfulRequests?: boolean;
@@ -167,7 +167,7 @@ export interface BunThrottlerModuleOptions {
   readonly requestWasSuccessful?: ThrottleRequestWasSuccessful;
   /**
    * Which rate-limit headers a throttled response carries: `false` (the
-   * default, as bun-common's `throttle()`), `"legacy"` for
+   * default, as @bunnery/common's `throttle()`), `"legacy"` for
    * `@nestjs/throttler`'s `X-RateLimit-Limit`/`-Remaining`/`-Reset` (with a
    * `-<name>` suffix for a throttler not named `default`), `"ietf"` or
    * `true` for the IETF draft's `RateLimit-Policy`/`RateLimit`, `"both"`.
@@ -178,7 +178,7 @@ export interface BunThrottlerModuleOptions {
   /**
    * What a request gets when the store fails: `"open"` (the default) lets it
    * through, `"closed"` answers `503`, a `ThrottleStore` is counted in
-   * instead (degrade to local). bun-common's `throttle()` option.
+   * instead (degrade to local). @bunnery/common's `throttle()` option.
    */
   readonly failMode?: ThrottleOptions["failMode"];
   /**
@@ -331,7 +331,7 @@ export interface ResolvedThrottlerOptions {
   readonly now?: () => number;
 }
 
-/** The throttler-name grammar: bun-common's limit names. */
+/** The throttler-name grammar: @bunnery/common's limit names. */
 const NAME = /^[a-z0-9][\w.-]*$/i;
 
 /**
@@ -506,7 +506,7 @@ export function resolveThrottlerOptions(
   const failMode = options.failMode ?? "open";
   const skipSuccessfulRequests = options.skipSuccessfulRequests ?? false;
   const skipFailedRequests = options.skipFailedRequests ?? false;
-  // bun-common checks the store, the algorithm, the headers and the fail
+  // @bunnery/common checks the store, the algorithm, the headers and the fail
   // mode when a throttle is built; build one now so a bad value fails here,
   // at startup, not on the first request a guard counts. Each throttler's
   // own algorithm and headers are checked the same way.

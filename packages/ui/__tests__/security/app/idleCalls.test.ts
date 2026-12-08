@@ -1,6 +1,6 @@
 /**
  * The security UI's binding of the kit's idle calls (`idleCalls.ts`): each
- * answer of bun-security's session routes sorted into the kit's
+ * answer of @bunnery/security's session routes sorted into the kit's
  * `IdleAnswer`, and the client's own idle plumbing (the refusal listener
  * and the hold).
  */

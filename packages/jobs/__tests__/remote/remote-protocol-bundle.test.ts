@@ -12,7 +12,7 @@ import { describe, expect, it } from "bun:test";
  * never reaches them; this test bundles them directly, for the browser, and
  * runs the bundle with WebCrypto alone.
  *
- * `sse.ts` re-exports bun-common's browser-safe `@bunnery/common/sse`
+ * `sse.ts` re-exports @bunnery/common's browser-safe `@bunnery/common/sse`
  * (PR-sse5), and `mac.ts`, `signing.ts` and `constants.ts` its browser-safe
  * envelope (`@bunnery/common/envelope`, PR-P4): the bare specifiers
  * a protocol file may reach. Inside those graphs Bun resolves as usual, but
@@ -35,16 +35,16 @@ const ALLOWED = new Set(
   ].map((file) => join(LIB, file)),
 );
 
-/** The one package a protocol file may import: bun-common's browser-safe SSE entry. */
+/** The one package a protocol file may import: @bunnery/common's browser-safe SSE entry. */
 const SSE_ENTRY = "@bunnery/common/sse";
 
-/** bun-common's browser-safe envelope entries, which the MAC and signing modules re-export (PR-P4). */
+/** @bunnery/common's browser-safe envelope entries, which the MAC and signing modules re-export (PR-P4). */
 const ENVELOPE_ENTRIES = [
   "@bunnery/common/envelope",
   "@bunnery/common/lib/envelope/mac",
 ];
 
-/** bun-common's package directory, and bun-contract's, which its contract modules re-export. */
+/** @bunnery/common's package directory, and @bunnery/contract's, which its contract modules re-export. */
 const COMMON = join(dirname(Bun.resolveSync(SSE_ENTRY, LIB)), "../../");
 const PACKAGES = [
   COMMON,
@@ -57,7 +57,7 @@ const PACKAGES = [
  * inside {@link PACKAGES}, defers to Bun but refuses `node:*` and `bun`.
  *
  * @param entry The package specifier a protocol file may name; the control
- *              passes bun-common's root, whose graph reaches `node:*`.
+ *              passes @bunnery/common's root, whose graph reaches `node:*`.
  */
 function confineTo(entry: string): BunPlugin {
   return {
@@ -74,7 +74,7 @@ function confineTo(entry: string): BunPlugin {
           return undefined;
         }
         if (args.path === entry || ENVELOPE_ENTRIES.includes(args.path)) {
-          // Resolved from bun-jobs, wherever the importer is (the control's
+          // Resolved from @bunnery/jobs, wherever the importer is (the control's
           // entry sits in a temporary directory).
           return { path: Bun.resolveSync(args.path, LIB) };
         }
@@ -171,7 +171,7 @@ describe("lib/remote/protocol is browser-safe", () => {
   it("inside bun-common's graph, node:* is refused (the control)", async () => {
     const dir = await mkdtemp(join(tmpdir(), "bun-jobs-protocol-"));
     try {
-      // bun-common's root reaches node:* (its router, its file helpers): let
+      // @bunnery/common's root reaches node:* (its router, its file helpers): let
       // through as if it were the SSE entry, the plugin must still refuse it.
       const entry = join(dir, "entry.ts");
       await Bun.write(entry, `export { BunRouter } from "@bunnery/common";\n`);

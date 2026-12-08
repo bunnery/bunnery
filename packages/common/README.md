@@ -99,7 +99,7 @@ the package's source.
   - [Signed envelope](#signed-envelope-bunnerycommonenvelope)
 - [Examples](#examples)
   - [Example projects](#example-projects)
-  - [bun-common examples](#bun-common-examples)
+  - [@bunnery/common examples](#bunnerycommon-examples)
 - [Related packages](#related-packages)
 - [License](#license)
 
@@ -209,7 +209,7 @@ Runnable version:
 ### BunRouter
 
 `BunRouter` extends `@routejs/router` and gives it Express 5 semantics.
-`BunHttpAdapter` *is* a `BunRouter`, and bun-nest's adapter delegates to one,
+`BunHttpAdapter` *is* a `BunRouter`, and @bunnery/nest's adapter delegates to one,
 so everything here applies to both.
 
 Verb methods cover every `@routejs/router` verb (`get`, `post`, `put`,
@@ -261,10 +261,10 @@ Paths follow **Express 5's syntax**, path-to-regexp 8, the grammar it uses:
   `+`, `(…)?` groups (`/reports(/archived)?`) and a bare `*` (`/assets/*`,
   which sets `{ "0": "css/site.css" }`; Express 5 itself rejects a bare `*`),
   mixed with a named wildcard too (`/files/:bucket/:version?/*key`, where
-  `key` is a `string[]`). **bun-nest's adapter is stricter**: it validates
+  `key` is a `string[]`). **@bunnery/nest's adapter is stricter**: it validates
   Nest route paths as Express 5 does, so a routejs-only form such as
   `:year(\d{4})/:month?` fails `app.init()` with a `PathSyntaxError` (see
-  bun-nest's README).
+  @bunnery/nest's README).
 - **A malformed path throws at registration**, as Express does: a
   `PathSyntaxError` (a `TypeError`; its class name, `constructor.name`, is
   `"PathError"`, as in path-to-regexp) with path-to-regexp's message. That covers characters with
@@ -704,7 +704,7 @@ owns a `Bun.serve` server. Each request goes through one method,
 |---|---|---|---|
 | `requestTimeout` (1st argument) | `number` | `0` | Milliseconds a request may wait on a layer that has not finished — a callback that has not called `next()` or responded yet, or an async handler that has not settled — before it fails with `Request Timedout` (a `500`, through the final handling). An open stream is never timed out. `0` means no timeout. Also settable with `setTimeout(ms, cb)`. |
 | `request` | `Partial<BunRequestOptions>` | `{ parseBody: true, parseCookies: true }` | Parsing options for every request; see [Request options](#request-options). Merged over the default object (`mergeBunRequestOptions`), so `{ parseQuery: { nesting: false } }` alone keeps body and cookie parsing on; set a default explicitly to turn it off. Change it later with `setRequestOpts()`. |
-| `router` | `BunRouterOptions` | `{ caseSensitive: false, debug: false }` | [Router options](#router-options), merged over those defaults. Matching ignores case by default, as a bare `BunRouter`, bun-nest's adapter and Express do; `{ caseSensitive: true }` opts in. |
+| `router` | `BunRouterOptions` | `{ caseSensitive: false, debug: false }` | [Router options](#router-options), merged over those defaults. Matching ignores case by default, as a bare `BunRouter`, @bunnery/nest's adapter and Express do; `{ caseSensitive: true }` opts in. |
 | `routeCacheMax` | `number` | `50_000` | Forwarded to the router. `0` disables the cache. |
 | `responseValidation` | `"off" \| "warn" \| "error"` | unset (`"off"`) | Forwarded to the router, over `router.responseValidation`. See [Responses](#responses). |
 | `responseOutput` | `"as-sent" \| "parsed"` | unset (`"as-sent"`) | Forwarded to the router, over `router.responseOutput`. See [Responses](#responses). |
@@ -793,7 +793,7 @@ Example tours:
 
   The same sequence is exported as `drainAndStop(server, drainMs)`, with
   `validateCloseDrainTimeout(ms)` for the option, for a server you stop
-  yourself (bun-nest's adapter uses it too).
+  yourself (@bunnery/nest's adapter uses it too).
 
   A streamed response, server-sent events included, is in flight until it
   ends, so a stream that never ends is cut by the cap and holds `close()`
@@ -843,7 +843,7 @@ WebSockets stay open and reach the new handlers, and there is no
   the source) when the file is outside the working directory
   (oven-sh/bun#47787), so start `bun --hot` from the project root.
 
-bun-nest's adapter behaves the same, with `app.listen()` on a port or a
+@bunnery/nest's adapter behaves the same, with `app.listen()` on a port or a
 unix socket path.
 
 #### Not-found and error handlers
@@ -1039,7 +1039,7 @@ The adapter refuses it before routing, as Express's global `json()` parser
 does: its `setErrorHandler` handlers get the `400` `SyntaxError` (or the
 `415`/`400`), and without one it is finalhandler's `400`. A bare router routes
 it, with `req.body` unset and the refusal on `req.bodyDecodingError`, so a
-route decides what to say and when: bun-jobs' management API authorizes the
+route decides what to say and when: @bunnery/jobs' management API authorizes the
 caller first and only then answers `400 INVALID_JSON`. `router.fetch()` and a
 `BunWebSocket` dedicated server serving the router behave the same here.
 
@@ -1075,7 +1075,7 @@ unset by default, which refuses.
   opted-in router, and a route's `acceptUndecodableBody()` marker wins over
   both.
 - **413 is not covered.** A body over its cap is refused before routing
-  whatever the setting: that guard protects the server, and bun-jobs' API
+  whatever the setting: that guard protects the server, and @bunnery/jobs' API
   answers its own cap before `authorize` for the same reason.
 - **Only the early refusal.** A body read later, inside the pipeline
   (`deferBody`, a body parser middleware, `parseBody()`), is answered through
@@ -1170,7 +1170,7 @@ a boolean on either side replaces the other.
 | `cookieParseOptions` | `CookieParseOptions` | none | **Deprecated**: use `parseCookies: { decode }`. Still honoured where the object form leaves `decode` out. |
 | `cookieSecret` | `string \| string[]` | none | **Deprecated**: use `parseCookies: { secret }`. Still honoured where the object form leaves `secret` out. |
 | `deferBody` | `boolean` | `false` | Read the body on first need instead of while the request is built. See [Per-route parsing](#per-route-parsing-requestparsing). |
-| `retainBuffer` | `boolean` | `true` | Keep (`true`) or drop (`false`) the exact bytes of every body; `parseBody.contentTypes.<kind>.retainBuffer` overrides it per kind. See [Bodies read without their bytes](#body-decoding). bun-nest's `rawBody: true` turns it on. |
+| `retainBuffer` | `boolean` | `true` | Keep (`true`) or drop (`false`) the exact bytes of every body; `parseBody.contentTypes.<kind>.retainBuffer` overrides it per kind. See [Bodies read without their bytes](#body-decoding). @bunnery/nest's `rawBody: true` turns it on. |
 | `trustProxy` | `TrustProxyOption` | `false` | Which proxies to believe about the client. The adapter's top-level `trustProxy` sets it, and wins over it. See [Client address behind proxies](#client-address-behind-proxies-trustproxy). |
 | `clientIpHeader` | `string` | none | A single-value client address header, believed only when `trustProxy` trusts the whole chain. |
 | `maxForwardedHops` | `number` | none (read every entry) | The most `X-Forwarded-For` entries read, closest first. An adapter's or router's option sets it. |
@@ -1688,7 +1688,7 @@ What such a read does not give back is the bytes:
 - a chunked JSON body that turns out empty is a 400, where the byte path gives
   `{}` (`Content-Length: 0` is unaffected: it is never read).
 
-Keep the bytes to verify a signature over the raw body; bun-nest turns
+Keep the bytes to verify a signature over the raw body; @bunnery/nest turns
 `retainBuffer` on when the app is created with `rawBody: true`.
 
 **Handing the body to a Fetch API handler (`req.webRequest()`).** A handler
@@ -1814,7 +1814,7 @@ above does not look for `If-None-Match: *`, and answers it with its own status
 where Express answers `304` (a `HEAD`, or a `GET` that sets any header, gets
 the `304`). Looking would make Bun build the request's headers on every plain
 `GET`, which would slow every one of them. The exported `fresh()`
-also accepts a header given as an array (bun-common's request headers can be
+also accepts a header given as an array (@bunnery/common's request headers can be
 `string[]`), where `fresh` 2.0.0 throws.
 
 Example:
@@ -2098,7 +2098,7 @@ matches variant "admin", which does not apply to this request`, the leak
 `when` exists to catch. A `when` that throws, rejects or answers a
 non-boolean fails the check: its error is thrown under `"error"`, logged
 under `"warn"`. `variant` is never sent: a client reads the event's data as
-the union (the declaration is a Standard Schema of it, so bun-client's
+the union (the declaration is a Standard Schema of it, so @bunnery/client's
 checks take any variant), and a `validate()` response, or `@Sse()` under
 `@Validate`, checks the stream's events by the same rules with every
 variant selected. Documents list such an event as `anyOf` its variants with
@@ -2225,7 +2225,7 @@ whether `close()` was called, and `channel.contract` is the contract given.
   reconnecting.
 - **Lower level.** `attach(writer, opts)` subscribes a writer you opened
   (with `heartbeatMs: 0`); `listen(fn, opts)` subscribes a function that
-  gets each message, for code that formats events itself (bun-nest's
+  gets each message, for code that formats events itself (@bunnery/nest's
   `channelObservable()` for `@Sse()`). Each returns an `SseSubscription`:
   `writer` (absent for a `listen()` subscriber), `replay`, `replayed`, `ready`
   (the initial state or replay is queued; it never rejects) and
@@ -2249,7 +2249,7 @@ refused one goes to `onError` and is skipped). An event declared with
 `sseVariants()` is checked against the union of its variants: a broadcast
 has no request for a variant's `when` to ask about. The contract's `data`
 format decides the encoding (`"json"` stringifies strings too), for writer
-subscribers and for bun-nest's `channelObservable()` alike. A channel sends
+subscribers and for @bunnery/nest's `channelObservable()` alike. A channel sends
 at once, so its schemas must check synchronously: one that answers with a
 promise makes `send()` throw a `TypeError`. Events from other processes were
 checked by their sender and are not checked again.
@@ -2366,7 +2366,7 @@ has its prototype-pollution keys deleted in place, recursively, by the
 (`constructor`, `toString`), so a plain `constructor` field kept by
 `"minimal"` still answers 500 there. Either way `{"name":"a","__proto__":{…}}`
 reaches yup as `{ name: "a" }` instead of crashing it. The contract guards'
-receivers (`GuardOptions`; a sender never strips) and bun-nest's pipes take
+receivers (`GuardOptions`; a sender never strips) and @bunnery/nest's pipes take
 the same option with the same default; a response is never touched.
 `validateStandard` strips only when its options name a rule, since it also
 checks values a server built itself (a response body whose `__proto__`-named
@@ -2388,7 +2388,7 @@ app.post("/users", validate({ body: User }, { unknownKeys: "reject" }), create);
 
 Only what the output really lost counts: a key the schema renamed, or a value
 it transformed into a non-object (a `Date`, a number), is not looked into.
-`params`, `headers` and cookies are never checked. bun-client's
+`params`, `headers` and cookies are never checked. @bunnery/client's
 `validate.unknownKeys` does the same for its BYO schemas.
 
 `messages: "generic"` and `redactPaths: true` are the contract guards'
@@ -2452,7 +2452,7 @@ inside the definition.
 A class-validator / class-transformer DTO class works **wherever a schema is
 accepted** — every request target, a `responses` status, `.describe()`'s
 `request.*` and response `schema` — once the libraries are injected, since
-bun-common neither depends on nor peers with them:
+@bunnery/common neither depends on nor peers with them:
 
 ```ts
 import "reflect-metadata"; // first: class-transformer reads metadata through it
@@ -2524,8 +2524,8 @@ who wants the Standard Schema explicitly (its `~standard.vendor` is
 `toStandardSchema(fn, { jsonSchema })`, which remains the way to wrap a
 plain validate function.
 
-In **bun-nest** none of this exists, deliberately: a DTO keeps its native
-`@nestjs/swagger` path, which produces a named component. Note the direction, opposite to bun-nest's `SchemaDto`:
+In **@bunnery/nest** none of this exists, deliberately: a DTO keeps its native
+`@nestjs/swagger` path, which produces a named component. Note the direction, opposite to @bunnery/nest's `SchemaDto`:
 `SchemaDto(schema)` turns a Standard Schema *into* a class for Nest's pipes;
 `useClassDtos` turns a class-validator class *into* a Standard Schema.
 
@@ -2938,10 +2938,10 @@ Example:
 `validate()` is built on a transport-agnostic **contract core**, also
 published on its own as `@bunnery/common/contract`. The core is the
 package [`@bunnery/contract`](https://github.com/kingsloob1/bun-node/tree/develop/packages/contract#readme), which
-bun-common depends on and re-exports at that entry unchanged; it has no
+@bunnery/common depends on and re-exports at that entry unchanged; it has no
 dependency and imports no Bun or Node API, so a contract module can be
 shared by a server and a browser client, and a client can install the core
-without bun-common. Through bun-common, a guard's `logger` option takes any
+without @bunnery/common. Through @bunnery/common, a guard's `logger` option takes any
 [`LoggerLike`](#structured-logging). A transport declares the **parts** its messages carry
 on each **side** (and, when a side carries several kinds of message, the name
 of its **key**). A **contract** maps parts to Standard Schemas, and **guards**
@@ -3047,7 +3047,7 @@ The engine of `validate()`'s response gate (statuses, headers, cookies,
 media types with wildcards, `variants()` with `when`/discriminant/`refine`
 and the adjust, `chunks()`/`sse()` streams, the value scrub) is also a
 checker on its own, for a transport that can map its response onto a plain
-view — a Nest interceptor, the before-write hook of bun-nest's adapter:
+view — a Nest interceptor, the before-write hook of @bunnery/nest's adapter:
 
 ```ts
 import { createResponseChecker } from "@bunnery/common";
@@ -3425,7 +3425,7 @@ app
   It is the generator's own: a `.describe({ extensions })` value for it is
   replaced (with a warning when it differs).
 - **`errors` and `cache` are documentation**: they reach the documents, never
-  the handler's types or bun-cache's runtime. A cache template names the
+  the handler's types or @bunnery/cache's runtime. A cache template names the
   route's own params in braces; a name the path lacks is emitted as written,
   with a warning. Both win over a hand-written `extensions["x-bun-errors"]` or
   `["x-bun-cache"]` (with a warning when the two differ); a hand-written one
@@ -3520,7 +3520,7 @@ generateOpenApi(app, {
   first-use order.
 
 **Tagging a whole router: `defaultTags`.** A router with no `.describe()` of
-its own (another package's, such as bun-jobs' management API) is tagged from
+its own (another package's, such as @bunnery/jobs' management API) is tagged from
 the listing instead: `defaultTags: (route) => route.path.startsWith("/jobs-api/") ? ["Jobs API"] : undefined`.
 It is asked only for an operation whose own `.describe()` declares no `tags`
 (a route's own tags always win; an own `tags: []` is an explicit opt-out), and
@@ -3563,7 +3563,7 @@ app.use(
   per request, so a mounted router can serve the live document of the router
   it is mounted on.
 - **Any OpenAPI `3.1.x` document** (`OpenApi31Document`), not only the
-  `3.1.2` `generateOpenApi` writes: bun-jobs' `api.openapi()` (`3.1.0`), say,
+  `3.1.2` `generateOpenApi` writes: @bunnery/jobs' `api.openapi()` (`3.1.0`), say,
   goes in with no cast, so one docs area can serve an app's documents and the
   jobs API's.
 - **`viewer.openapi` / `viewer.asyncapi`** are a viewer's name as a string
@@ -3572,7 +3572,7 @@ app.use(
   config for Scalar, Swagger UI and Redoc, assigned as element properties for
   RapiDoc, spread into `config` for the AsyncAPI component). An unknown name
   is a `ConfigError` at construction, as is a page without its document.
-- **The viewers and their pins** (bun-common's `DOCS_CDN`; each asset an
+- **The viewers and their pins** (@bunnery/common's `DOCS_CDN`; each asset an
   exact version with a sha384 hash on jsDelivr, the page under a
   `default-src 'none'` CSP with a per-request nonce):
 
@@ -3589,17 +3589,17 @@ app.use(
 - **`"self-hosted"`** (for either document) serves
   [`@bunnery/ui`](https://github.com/kingsloob1/bun-node/tree/develop/packages/ui#readme)'s
   own docs viewer from this origin instead of a CDN: hash-named immutable
-  assets, SRI over the local bytes, and a self-only CSP. bun-ui is an
+  assets, SRI over the local bytes, and a self-only CSP. @bunnery/ui is an
   optional peer: naming the viewer without it installed is a `ConfigError` at
   construction, naming the package. Its options are `theme` (`"system"`,
   `"light"` or `"dark"`, or `{ mode?, light?, dark? }` with your own colours
-  by token, which needs bun-ui 3.2.0 or later; see bun-ui's
+  by token, which needs @bunnery/ui 3.2.0 or later; see @bunnery/ui's
   [Colour themes](https://github.com/kingsloob1/bun-node/tree/develop/packages/ui#colour-themes)),
   `layout` (`{ align?, scope?, maxWidth?, density? }`: where the content sits
   on a wide screen, centred by default, and how tightly tables are set,
-  `"compact"` by default or `"comfortable"`; needs bun-ui 3.3.0 or later,
-  and `density` bun-ui 3.4.0 or later, which an older one refuses as
-  an unknown key; see bun-ui's
+  `"compact"` by default or `"comfortable"`; needs @bunnery/ui 3.3.0 or later,
+  and `density` @bunnery/ui 3.4.0 or later, which an older one refuses as
+  an unknown key; see @bunnery/ui's
   [Layout](https://github.com/kingsloob1/bun-node/tree/develop/packages/ui#layout)),
   `extensions` (the extension prefixes it reads) and
   `csrfHeader` (the header its try-it panel adds on mutations, or `false`).
@@ -3646,7 +3646,7 @@ The documents are exactly `generateOpenApi(app, …)`'s and
 `generateAsyncApi(app, …)`'s, and the hash is `typesHash()`'s. `openapi` and
 `asyncapi` take the generators' options (`title` defaults to `"API"`,
 `version` to `"dev"`) or a function returning the document, which is how
-another source plugs in (bun-nest:
+another source plugs in (@bunnery/nest:
 `() => gatewayAsyncApi(app)`). The endpoint's own routes and channel are
 hidden from both documents.
 
@@ -3737,7 +3737,7 @@ own `authorize`; the dev endpoint never replaces them.
   warning.
 - **The server.** On a `BunHttpAdapter` the token file follows its
   `listening` and `close` events. For a bare router behind your own
-  `Bun.serve()`, or another adapter (bun-nest's), call
+  `Bun.serve()`, or another adapter (@bunnery/nest's), call
   `dev.listening(server)` once it listens and `dev.close()` when it stops;
   `dev.token` is the token, `dev.tokenFile` the file written. `close()` also
   closes the watchers' sockets (`1001`). A wildcard listener (`0.0.0.0`,
@@ -4108,7 +4108,7 @@ limit off for the route, and `skipThrottle("burst")` only that one
 |---|---|---|---|
 | `"sliding-window"` (default) | two fixed windows, the previous weighted by its overlap (Cloudflare's sliding-window counter) | `increment` with a lifetime, and `get` | Smooth at window edges; approximate, as it assumes the previous window was spread evenly. |
 | `"fixed-window"` | one counter per aligned window | `increment` | Exact and cheapest, but a client can send twice the limit across a boundary. |
-| `"gcra"` | a token bucket of `limit` refilling over `window` | an atomic `consumeGcra` | Exact and smooth; the memory store has it, and so has bun-cache's `cacheThrottleStore` on Redis, Postgres, MySQL, MariaDB and SQLite; other stores are refused at construction. A refused request takes nothing. |
+| `"gcra"` | a token bucket of `limit` refilling over `window` | an atomic `consumeGcra` | Exact and smooth; the memory store has it, and so has @bunnery/cache's `cacheThrottleStore` on Redis, Postgres, MySQL, MariaDB and SQLite; other stores are refused at construction. A refused request takes nothing. |
 
 Under the window algorithms a refused request counts too (counted, then
 checked, in one step, as express-rate-limit and `@nestjs/throttler` do), so
@@ -4144,7 +4144,7 @@ window step itself, in one call: it adds the cost to the current window's
 counter and answers `{ current, previous, elapsed }`, and the two window
 algorithms use it instead of `increment` and `get`; `reset()` then calls its
 `deleteWindow(base, { window, now })`. Such a store may place the request by
-its own clock rather than `now`, as bun-cache's `cacheThrottleStore` does on
+its own clock rather than `now`, as @bunnery/cache's `cacheThrottleStore` does on
 Redis, Postgres, MySQL, MariaDB and SQLite (the server's `TIME` or `now()`),
 and `consumeGcra` may likewise ignore `now`. **Clocks:** processes sharing a
 store that counts by their clocks (`increment` and `get`, or a store that
@@ -4235,7 +4235,7 @@ repeated names become arrays.
 
 | Upload option | Default | Meaning |
 |---|---|---|
-| `storageType` | `"memory"` | `"memory"` (`MemoryStorage`), `"disk"` (`DiskStorage`), or `"custom"` with a `storage` implementing `Storage` (`handleFile`, `removeFile`). Left out, storage is chosen as multer chooses it: `dest` writes to disk there, exactly as `storageType: "disk"` with that `dest` (the other disk options apply too), and otherwise the upload is kept in memory, so multer-style options (`{ limits }`, `{ dest }`) work as they are. A `storage` without a `storageType` (a multer storage engine, which bun-common cannot run) throws a `TypeError`. |
+| `storageType` | `"memory"` | `"memory"` (`MemoryStorage`), `"disk"` (`DiskStorage`), or `"custom"` with a `storage` implementing `Storage` (`handleFile`, `removeFile`). Left out, storage is chosen as multer chooses it: `dest` writes to disk there, exactly as `storageType: "disk"` with that `dest` (the other disk options apply too), and otherwise the upload is kept in memory, so multer-style options (`{ limits }`, `{ dest }`) work as they are. A `storage` without a `storageType` (a multer storage engine, which @bunnery/common cannot run) throws a `TypeError`. |
 | `dest` (disk) | OS temp directory | A directory, or a `(file, req) => string` function. Created when missing. |
 | `filename` (disk) | 32 random hex characters plus the original extension | A string or function. A fixed string overwrites on every upload. |
 | `removeAfter` | disk `false`, memory `true` | Whether `removeFile(file)` / `removeAll()` removes files without `force`. |
@@ -4287,7 +4287,7 @@ Its resolved config is built once per options object and shared by every
 request, so it costs no more per request than `parseBody: true`.
 
 **The parser.** The body is always in memory by the time it is parsed, so
-bun-common parses it in place rather than streaming it through busboy, which
+@bunnery/common parses it in place rather than streaming it through busboy, which
 is several times faster. It answers exactly what busboy answers, reusing
 busboy's own parameter and charset decoding. A body with anything unusual (a
 limit reached, a malformed or truncated part, junk after a boundary) is handed
@@ -4354,7 +4354,7 @@ file too many (a second file on `single()`'s, more than `maxCount` on
 
 **Field-name limits.** A bracketed field name builds structure, so one small
 field could build a huge array (`arr[4294967294]`) or a deep object.
-multer 2.4 added two limits against that, and bun-common applies them with
+multer 2.4 added two limits against that, and @bunnery/common applies them with
 platform-express 12.2's defaults, `DEFAULT_FIELD_NAME_LIMITS`
 (`fieldNestingDepth: 32`, `fieldArrayIndexLimit: 1000`), wherever they are
 unset — to the parse made while the request is built and to every upload
@@ -4365,13 +4365,13 @@ multer's `TypeError` when the options are built (`transformUploadOptions`)
 or parsed.
 
 The checks are multer's: one nesting level per `[`, and an array index
-counted only in a name `append-field` reads as a path. **bun-common checks
+counted only in a name `append-field` reads as a path. **@bunnery/common checks
 more than multer in three places, all under its default inflator**, because
 that inflator (the query-string parser) builds more from a name than
 multer's `append-field` does, and a limit that skipped what it builds would
 not protect anything:
 
-| Where | multer | bun-common, default inflator | Why |
+| Where | multer | @bunnery/common, default inflator | Why |
 |---|---|---|---|
 | A `.` in a field name | not a level (`a.b` stays a key) | one level, like `[` | the inflator nests on `.`: `a.b` is `{ a: { b } }`, and 5000 dots nest 5000 levels |
 | An index outside a path (`a[5]suffix`, `a[[5]]`) | not checked (`append-field` keeps it a literal key) | checked | the inflator builds an array there: `x[4294967294]suffix` is a 4294967295-long array |
@@ -4529,7 +4529,7 @@ another `BunWebSocket` to the same router — `setBunWebSocket()`, or simply
 constructing one with `router:`, which calls it — takes over `open`, `message`,
 `close` and the rest even on a server that is already listening, and the
 instance it replaced stops receiving them: last one wins. That is what lets
-bun-nest's `useWebSocketAdapter()` install an adapter after the server has
+@bunnery/nest's `useWebSocketAdapter()` install an adapter after the server has
 started. The `wsOptions` settings are *not* late-bound — Bun reads
 `idleTimeout`, `maxPayloadLength` and `perMessageDeflate` once, when the server
 binds — so a swap changes dispatch, not the socket settings.
@@ -4615,7 +4615,7 @@ app.use("/live", (req, res, next) => {
   never carry over, and an empty set counts as none. `res.upgradeToWsHeaders`
   shows what will be sent.
 - Every server that performs an upgrade passes them on: `BunHttpAdapter`,
-  a dedicated `BunWebSocket` server (`newInstance: true`), and bun-nest's
+  a dedicated `BunWebSocket` server (`newInstance: true`), and @bunnery/nest's
   adapter.
 
 A **function** as the third argument of `ws()` or `setRouteHandler()` is the
@@ -4754,7 +4754,7 @@ Example:
 #### Live invalidation: `@bunnery/common/live`
 
 Tells a client's query cache when the data under a cache tag changed, so it
-refetches what is filed under it (bun-client's `live()` in `./query` is the
+refetches what is filed under it (@bunnery/client's `live()` in `./query` is the
 client). It is one `defineChannel`, `liveContract`, at `/__live`, with an SSE
 fallback at `/__live/sse`:
 
@@ -4773,7 +4773,7 @@ publishTags(["user:42"]); // or by hand, from anywhere in the process
 - **Sources**: `publishTags(tags)`; a route's `.describe({ cache: {
   invalidates } })`, each `{param}` filled from the request's params (a
   template naming a param the request lacks is skipped), once its response
-  is a 2xx; and, with `source`, a bun-cache cache's `invalidateTags()` (its
+  is a 2xx; and, with `source`, a @bunnery/cache cache's `invalidateTags()` (its
   `invalidate` event, either mode; any object with `on("invalidate",
   listener)` will do).
 - **Mount it first**: the route source is a middleware on the returned
@@ -4805,7 +4805,7 @@ publishTags(["user:42"]); // or by hand, from anywhere in the process
       !tag.startsWith("tenant:") || tag === `tenant:${userOf(req).tenantId}`,
   });
   ```
-- **Frames** (bun-common's envelope): the client sends `subscribe { tags }`,
+- **Frames** (@bunnery/common's envelope): the client sends `subscribe { tags }`,
   `unsubscribe { tags }` and `resume { epoch, seq }`; the server answers
   `subscribe` and `resume` with `hello { epoch, seq, denied? }` (`denied`:
   the `subscribe`'s refused tags, with `authorizeTag`) and sends
@@ -4814,7 +4814,7 @@ publishTags(["user:42"]); // or by hand, from anywhere in the process
 - **Topics**: each tag is a Bun pub/sub topic, refcounted: an invalidation is
   published only on the topics somebody holds, one frame per tag, so a
   socket holding two tags of one invalidation gets two frames with the same
-  `seq` (bun-client invalidates a query once per `seq`).
+  `seq` (@bunnery/client invalidates a query once per `seq`).
 - **Resume**: invalidations are numbered per process (`seq`) within an
   `epoch` (random per process), and the last 1024 are kept. A client that
   reconnects subscribes again, then sends `resume` with its cursor, and is
@@ -4869,7 +4869,7 @@ Example:
 `@bunnery/common/webrtc` is a ready-made, typed signalling channel
 for WebRTC peers. The server needs no WebRTC: it relays the peers' offers,
 answers and ICE candidates, each to the peer it names, in the sender's room.
-The peers connect with bun-client's `connectPeer`
+The peers connect with @bunnery/client's `connectPeer`
 (`@bunnery/client/webrtc`).
 
 ```ts
@@ -4893,7 +4893,7 @@ app.ws(...signallingRelay(signalling, { authorize, maxPeersPerRoom: 8 }));
 - **The messages are the browser's shapes**: `description` is an
   `RTCSessionDescriptionInit` (`type`, `sdp`), `candidate` an
   `RTCIceCandidateInit` (`candidate`, `sdpMid`, `sdpMLineIndex`,
-  `usernameFragment`). The schemas are bun-common's own (no vendor), carry
+  `usernameFragment`). The schemas are @bunnery/common's own (no vendor), carry
   their JSON Schema for the AsyncAPI document, keep only the declared fields
   and bound every string (a name 1–128 characters, an SDP 64 KiB, a candidate
   line 4 KiB). `signallingContract` takes a channel's other options
@@ -4914,7 +4914,7 @@ app.ws(...signallingRelay(signalling, { authorize, maxPeersPerRoom: 8 }));
   contract's `request` checks (a `401` refuses the socket).
 - `signallingRelay()` returns the `ws()` route's arguments, `[path,
   middleware, handler, options]`, so it spreads into `ws()` on a
-  `BunHttpAdapter`, bun-nest's adapter or a `BunRouter`. Its rooms live in
+  `BunHttpAdapter`, @bunnery/nest's adapter or a `BunRouter`. Its rooms live in
   the process: two relays behind a load balancer do not share peers.
 - `./webrtc` holds the relay, which is server code; a browser imports the
   contract from `@bunnery/common/lib/webrtc/signalling`, which holds
@@ -5047,9 +5047,9 @@ An HMAC-SHA256 signature over a message's exact bytes, its direction
 (request or response) and a timestamp, carried in one header
 (`t=<seconds>,v1=<hex>`) and checked in constant time within a replay window
 (300 s either way, `REMOTE_SIGNATURE_WINDOW_MS`, which a verifier may narrow
-with `windowMs`). It moved here from bun-jobs' remote protocol, which
+with `windowMs`). It moved here from @bunnery/jobs' remote protocol, which
 re-exports it unchanged from `@bunnery/jobs/remote` with the same
-wire format; bun-security's signed requests use the same copy. Browser-safe,
+wire format; @bunnery/security's signed requests use the same copy. Browser-safe,
 on WebCrypto, and also exported from the package root.
 
 ```ts
@@ -5080,7 +5080,7 @@ if (!result.ok) return new Response(result.detail, { status: result.status });
   default (`subtleHmacSha256`); both give the same bytes.
 - **`envelopeCodec({ configError, headers })`** returns the same functions
   throwing your own error class and naming your own headers in a refusal's
-  `detail` (bun-jobs binds its `ConfigError` and `bun-jobs-signature` this
+  `detail` (@bunnery/jobs binds its `ConfigError` and `bun-jobs-signature` this
   way). The wire format does not change.
 - **`RemoteNonceStore`** is the interface a shared nonce store implements
   (`remember(nonce, expiresAt, now)`: `true` the first time); the cache is
@@ -5096,7 +5096,7 @@ if (!result.ok) return new Response(result.detail, { status: result.status });
 | [`examples/nest`](https://github.com/kingsloob1/bun-node/tree/develop/examples/nest) | NestJS on Bun: the HTTP adapter, file upload interceptors and the WebSocket adapter, plus option tours |
 | [`examples/jobs`](https://github.com/kingsloob1/bun-node/tree/develop/examples/jobs) | Background work: queues, workers, the job registry, scheduling, flow control, failures, the runner, every driver and integrations, plus option tours |
 
-### bun-common examples
+### @bunnery/common examples
 
 Each file is a standalone script whose opening comment says what it shows.
 
@@ -5183,7 +5183,7 @@ Each file is a standalone script whose opening comment says what it shows.
 | `14-typed-client` | [`sse.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/14-typed-client/sse.ts) | `res.sse()` typed on both ends, with a resume after a dropped connection |
 | `14-typed-client` | [`channel.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/14-typed-client/channel.ts) | One `channelContract()` shared by `defineChannel()` and the client's `channel()` |
 | `14-typed-client` | [`webrtc.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/14-typed-client/webrtc.ts) | `signallingRelay` and a typed WebRTC data channel |
-| `14-typed-client` | [`graphql.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/14-typed-client/graphql.ts) | bun-client's typed GraphQL client against a hand-written server |
+| `14-typed-client` | [`graphql.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/14-typed-client/graphql.ts) | @bunnery/client's typed GraphQL client against a hand-written server |
 | `15-trust-proxy` | [`client-ip.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/15-trust-proxy/client-ip.ts) | `trustProxy` and `clientIpHeader`: the walk, the Cloudflare → Railway chain and its spoofing attempts, `set("trust proxy")`, `ws.data.ip`, each asserted |
 | `16-throttle` | [`adapter-wide.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/16-throttle/adapter-wide.ts) | The adapter's `throttle` option over mounted routers and the not-found handler, the headers, the `429`, the default address key (`req.clientAddress`) over a socket |
 | `16-throttle` | [`per-route.ts`](https://github.com/kingsloob1/bun-node/blob/develop/examples/common/16-throttle/per-route.ts) | `skipThrottle()`, same-name overrides, a login keyed on address+account and on address, `scope: "global"` |
@@ -5210,7 +5210,7 @@ has more.
   the contract core this package re-exports as `./contract`, on its own for a
   browser client.
 - [`@bunnery/client`](https://github.com/kingsloob1/bun-node/blob/develop/packages/client/README.md):
-  a typed client for a bun-common API: HTTP, SSE, channels, WebRTC and a
+  a typed client for a @bunnery/common API: HTTP, SSE, channels, WebRTC and a
   query layer.
 - [`@bunnery/cache`](https://github.com/kingsloob1/bun-node/blob/develop/packages/cache/README.md):
   a cache over many storage drivers, with a shared throttle store

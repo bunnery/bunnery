@@ -11,7 +11,7 @@ import type {
 } from "@bunnery/jobs/api/contract";
 
 /**
- * Request and response shapes of the bun-jobs management API.
+ * Request and response shapes of the @bunnery/jobs management API.
  *
  * They are the package's own types, from its browser-safe
  * `@bunnery/jobs/api/contract` entry, so they cannot drift from what

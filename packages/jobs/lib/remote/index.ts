@@ -6,7 +6,7 @@
  * a type for every HTTP envelope; and `signEnvelope`/`verifyEnvelope`, the
  * HMAC-SHA256 signing every request and response carries, over WebCrypto.
  *
- * Nothing this entry reaches imports a driver, bun-common, or any `node:*` or
+ * Nothing this entry reaches imports a driver, @bunnery/common, or any `node:*` or
  * `bun:*` module: an executor on Cloudflare Workers or Deno Deploy bundles
  * it as it is. `__tests__/remote/remote-bundle.test.ts` holds it to that.
  */

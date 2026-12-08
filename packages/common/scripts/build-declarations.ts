@@ -260,7 +260,7 @@ export function typesTarget(
 /**
  * An optional peer may appear in a declaration only when every entry that can
  * reach that declaration says, in `consumer-check.json` `peers`, that it needs
- * the peer. A subpath like bun-nest's `./jobs` exists *for* its peer; the root
+ * the peer. A subpath like @bunnery/nest's `./jobs` exists *for* its peer; the root
  * entry must never reach it, or a consumer without the peer gets `TS2307` for
  * importing nothing but the package.
  *

@@ -31,7 +31,7 @@ import { cacheManagerOver, KEYV_VERSION, keyvOver, recording } from "./harness";
  * over Keyv 5.6.0 and Keyv 6.1.0: the contract on memory, on a SQLite file,
  * on Postgres and on Redis (`BUN_CACHE_BENCH_POSTGRES_URL`,
  * `BUN_CACHE_BENCH_REDIS_URL`; unset, each skips by name), then what each
- * major hands the adapter, checked against what bun-cache stored, and
+ * major hands the adapter, checked against what @bunnery/cache stored, and
  * `@nestjs/cache-manager` 12.0.1's `CacheModule` over it. Run with
  * `bun run compat` in this directory.
  */

@@ -232,7 +232,7 @@ describe("unauthorized: API failures", () => {
     const { queryClient } = renderApp({ config: { unauthorized: TO_LOGIN } });
     await page().findByTestId("app-ready", {}, LOADED);
     expect(assign).not.toHaveBeenCalled();
-    // The shape of bun-client's HttpError: not an ApiError, a numeric status.
+    // The shape of @bunnery/client's HttpError: not an ApiError, a numeric status.
     const foreign = Object.assign(new Error("HTTP 401"), { status: 401 });
     await act(async () => {
       await queryClient

@@ -10,7 +10,7 @@
  *
  * No cluster runs here: KEDA, ACA, Cloud Run and GKE are configuration this
  * cannot execute. What it can hold to account is everything in those
- * recipes that is bun-jobs' side of the contract:
+ * recipes that is @bunnery/jobs' side of the contract:
  *
  * - **The scaler's own API**, built from the README's own code block
  *   (`basePath`, `actions`): the routes it registers against the README's

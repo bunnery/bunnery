@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
  * The better-auth version matrix (`docs/plans/bun-auth/README.md` §12):
- * bun-auth's checks against a better-auth other than the one the lockfile
+ * @bunnery/auth's checks against a better-auth other than the one the lockfile
  * pins, without touching the checkout. Shaped like `scripts/nest-matrix.ts`,
  * whose parsing, verdicts and resolution helpers it reuses.
  *
@@ -19,18 +19,18 @@
  * prerelease is admitted by no plain range, and outside one the hoisted
  * linker nests duplicate copies: measured 2026-12-02, 2 better-auth and 9
  * `@better-auth/core` for `1.8.0-beta.12`) and puts the published ranges
- * back after it, so the tests read bun-auth's real manifest, pins bun-auth's
+ * back after it, so the tests read @bunnery/auth's real manifest, pins @bunnery/auth's
  * consumer-check consumer to it, runs `bun install`, and asserts the copy
  * resolves `@bunnery/*` from itself and exactly one `better-auth` and one
- * `@better-auth/core`, at the version. When bun-auth has a `gen:client`
+ * `@better-auth/core`, at the version. When @bunnery/auth has a `gen:client`
  * script (PR-A7), it then regenerates the `./client` tests' route map from
  * the column's better-auth, since the committed one is the lock's. It
  * installs, so it is not a heavy run.
  *
- * `--run` runs, in each copy, bun-auth's suite, a bare `bun --check` in
- * bun-auth, bun-nest's `./auth` tests (the files in `packages/nest/__tests__`
- * that import bun-auth or better-auth;
- * reported as skipped while the base has none) and bun-auth's
+ * `--run` runs, in each copy, @bunnery/auth's suite, a bare `bun --check` in
+ * @bunnery/auth, @bunnery/nest's `./auth` tests (the files in `packages/nest/__tests__`
+ * that import @bunnery/auth or better-auth;
+ * reported as skipped while the base has none) and @bunnery/auth's
  * consumer-check, one line per check with what ran, and exits 1 on any
  * failure. It is a heavy run, consumer-check above all: through the wrapper,
  * in the background.
@@ -93,19 +93,19 @@ export const MARKER = "better-auth-matrix.json";
 /** The directory in a copy that holds each check's full output. */
 export const LOG_DIR = "matrix-logs";
 
-/** bun-nest's test directory, relative to the copy: its `./auth` tests live there (PR-A2). */
+/** @bunnery/nest's test directory, relative to the copy: its `./auth` tests live there (PR-A2). */
 export const NEST_TESTS = join("packages", "nest", "__tests__");
 
 /**
- * An import of bun-auth or better-auth, or of bun-nest's `./authFixtures`
+ * An import of @bunnery/auth or better-auth, or of @bunnery/nest's `./authFixtures`
  * (which builds the tests' `betterAuth()` instance).
  */
 const AUTH_IMPORT =
   /\bfrom\s+["'](?:@bunnery\/auth|better-auth|@better-auth\/[^"'/]+|\.\/authFixtures)(?:\/[^"']*)?["']/;
 
 /**
- * bun-nest's test files that exercise better-auth: those whose source
- * imports bun-auth, better-auth or `./authFixtures`, as `./__tests__/<file>`
+ * @bunnery/nest's test files that exercise better-auth: those whose source
+ * imports @bunnery/auth, better-auth or `./authFixtures`, as `./__tests__/<file>`
  * paths for `bun test` in `packages/nest`, sorted. Empty on a base
  * without them (before PR-A2). A mention in a comment does not count.
  */
@@ -375,7 +375,7 @@ export function rewriteManifest(manifest: Manifest, version: string): Rewrite {
 /**
  * `rewritten` with `original`'s peer ranges: what `--prepare` writes back
  * after the install, so the copy's tests and its consumer-check read the
- * ranges bun-auth publishes. Pure.
+ * ranges @bunnery/auth publishes. Pure.
  */
 export function restorePeers(
   rewritten: Manifest,
@@ -542,10 +542,10 @@ export function rsyncCommand(source: string, dest: string): string[] {
   ];
 }
 
-/** bun-auth's `consumer-check.json`, relative to a copy. */
+/** @bunnery/auth's `consumer-check.json`, relative to a copy. */
 const CONSUMER_CHECK = join("packages", "auth", "consumer-check.json");
 
-/** Whether the copy's bun-auth regenerates a client route map (`gen:client`, PR-A7). */
+/** Whether the copy's @bunnery/auth regenerates a client route map (`gen:client`, PR-A7). */
 export function hasGenClient(dir: string): boolean {
   const manifest = JSON.parse(
     readFileSync(join(dir, "packages", "auth", "package.json"), "utf8"),

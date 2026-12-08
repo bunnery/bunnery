@@ -1,5 +1,5 @@
 /**
- * bun-security's idle timeout over better-auth: `authSessions(auth)` is
+ * @bunnery/security's idle timeout over better-auth: `authSessions(auth)` is
  * `createSecurityApi`'s `sessions` hooks, so an operator who leaves the
  * security admin unattended has their screen locked (their password opens
  * it) or is signed out of the whole app. Run through the adapter's

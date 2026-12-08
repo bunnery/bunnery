@@ -1,6 +1,6 @@
 /**
  * `runSummonedApplication`, `createProcessorContext` and summon policies on `registerQueue`
- * (nest-jobs-decorators PR-n7). A summoned process is a real child, on SQLite, as bun-jobs' own
+ * (nest-jobs-decorators PR-n7). A summoned process is a real child, on SQLite, as @bunnery/jobs' own
  * summon tests run it, and one case goes through a real `localCompute` summon end to end.
  *
  * `reflect-metadata` is imported last, as the other suites do.

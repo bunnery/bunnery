@@ -13,7 +13,7 @@ import { afterAll, describe, expect, it } from "bun:test";
  *    (`../docs/ws/fixtures/*.json`) are what the API serves today, in three
  *    configurations: mode `both`, mode `runner` (pruning), and mode `jobs`
  *    with security schemes and replay off. `UPDATE_WS_FIXTURES=1` rewrites
- *    them. `info.version` (the bun-jobs version) is normalised, so a release
+ *    them. `info.version` (the @bunnery/jobs version) is normalised, so a release
  *    does not stale them.
  * 2. The screen, over a fetch shim into the real router, renders the served
  *    document's channels, and its try-it builds a job channel the Events

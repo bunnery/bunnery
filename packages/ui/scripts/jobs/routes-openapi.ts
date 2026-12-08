@@ -17,7 +17,7 @@
  * every mutation itself (`ApiClient.headers`). The problems it documents
  * (403 `CSRF_REJECTED`, 415 `UNSUPPORTED_MEDIA_TYPE`) are typed all the same.
  *
- * Not part of the app: it imports the bun-jobs package root (drivers, the
+ * Not part of the app: it imports the @bunnery/jobs package root (drivers, the
  * server), which no browser module may.
  */
 import { noopLogger } from "@bunnery/common";

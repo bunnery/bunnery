@@ -1,7 +1,7 @@
 /**
  * The `connect-src` sources a UI's shell allows after `'self'`, one helper
  * per shape of UI: {@link connectSources} for a UI talking to an API and its
- * socket (the jobs UI; bun-security's UI will be the same shape), and
+ * socket (the jobs UI; @bunnery/security's UI will be the same shape), and
  * {@link documentOriginSource} for one fetching a document (the docs viewer).
  * Each drops anything that is not a well-formed source rather than writing it
  * into the header.

@@ -3,8 +3,8 @@
  * WebRTC signalling channel, a `channelContract()` whose messages are the
  * browser's own shapes (`RTCSessionDescriptionInit`, `RTCIceCandidateInit`)
  * addressed to a named peer in a room. The relay that serves it is
- * `signallingRelay` (`./relay.ts`); a client opens it with bun-client's
- * `channel()` and hands it to `connectPeer` (bun-client `./webrtc`).
+ * `signallingRelay` (`./relay.ts`); a client opens it with @bunnery/client's
+ * `channel()` and hands it to `connectPeer` (@bunnery/client `./webrtc`).
  *
  * ```ts
  * // shared, browser-safe module
@@ -324,7 +324,7 @@ export type SignallingSpec<O extends SignallingOptions = SignallingOptions> =
  * Builds a signalling channel's contract: a `channelContract()` with the
  * fixed signalling messages (see the module's table) on `options.path`.
  * Browser-safe, so one shared module serves the relay (`signallingRelay`)
- * and the client (bun-client's `channel()` and `connectPeer`).
+ * and the client (@bunnery/client's `channel()` and `connectPeer`).
  *
  * @param options The channel's path and, optionally, its upgrade checks,
  *   policies, subprotocol and documents' name. A path that does not start

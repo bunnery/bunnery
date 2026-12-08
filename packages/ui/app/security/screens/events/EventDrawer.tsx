@@ -76,7 +76,7 @@ function Part({
 }
 
 /**
- * The redacted request (bun-security's `RequestSample`): its method and
+ * The redacted request (@bunnery/security's `RequestSample`): its method and
  * path, headers, query, body (type, length, fields) and the answer. A
  * sample of another shape is shown as it is.
  */

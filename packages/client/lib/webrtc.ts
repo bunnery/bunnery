@@ -158,7 +158,7 @@ export type PeerConnectionConstructor<
 
 /**
  * A signalling channel's entry, as far as {@link connectPeer} reads it:
- * bun-common's `signallingContract()` channel, opened with `channel()`, has
+ * @bunnery/common's `signallingContract()` channel, opened with `channel()`, has
  * this shape (and more: `join`, `leave`, `peers`).
  */
 export interface SignallingEntry extends ChannelEntry {
@@ -305,7 +305,7 @@ function offeredDescription(
 }
 
 /**
- * Connects to the peer `to` over a signalling channel (bun-common's
+ * Connects to the peer `to` over a signalling channel (@bunnery/common's
  * `signallingContract()`, opened with `channel()` and joined): makes the
  * `RTCPeerConnection` and runs the offer/answer exchange and trickle ICE
  * over the channel. Offers, unless `offer` is given (then it answers). The

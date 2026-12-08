@@ -1,7 +1,7 @@
 /**
  * Runs a fixture module in a child `bun` process, under `bun --hot` or not,
- * and rewrites it to make `--hot` re-evaluate it. Shared by bun-common's and
- * bun-nest's `--hot` tests.
+ * and rewrites it to make `--hot` re-evaluate it. Shared by @bunnery/common's and
+ * @bunnery/nest's `--hot` tests.
  *
  * The fixture reports on stdout, one JSON object per line with an `event`
  * field (`listening`, `failed`, …); everything else it prints is kept for the
@@ -76,7 +76,7 @@ export interface StartChildOptions {
   /** Runs it under `bun --hot` when `true`; a plain `bun` run otherwise. */
   hot: boolean;
   /**
-   * The child's working directory, whose `tsconfig.json` Bun reads (bun-nest
+   * The child's working directory, whose `tsconfig.json` Bun reads (@bunnery/nest
    * needs the decorator options) and whose `node_modules` it resolves from.
    */
   cwd: string;

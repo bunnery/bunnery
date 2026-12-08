@@ -16,7 +16,7 @@
  * - {@link decodeEventBatch} and {@link ingestEventBatch}: a posted batch
  *   decoded within its bounds and stored once;
  * - {@link analyticsMaintenance}: rollups and retention, on a timer or a
- *   bun-jobs schedule.
+ *   @bunnery/jobs schedule.
  */
 import type { Decision } from "../engine/decision";
 import type { RequestFacts } from "../engine/facts";

@@ -127,7 +127,7 @@ async function seed(
  * handler ran.
  *
  * The two differ by as much as the drain itself on a library that writes
- * completions off the critical path — bun-jobs and graphile-worker both do —
+ * completions off the critical path — @bunnery/jobs and graphile-worker both do —
  * and a clock stopped at the last handler call left up to 330ms of
  * completion writes outside the measurement. Every contender is timed to the
  * same point: its own completion signal where the library fires one after the

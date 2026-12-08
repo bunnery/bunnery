@@ -1,7 +1,7 @@
 /**
- * bun-common's `BunHttpAdapter` and `BunRouter` brought to the Express
- * behaviour bun-nest's adapter has (PR #320), pinned at the unit level. The
- * expected values are Express 5.2's, measured by bun-nest's
+ * @bunnery/common's `BunHttpAdapter` and `BunRouter` brought to the Express
+ * behaviour @bunnery/nest's adapter has (PR #320), pinned at the unit level. The
+ * expected values are Express 5.2's, measured by @bunnery/nest's
  * `expressCompat.common.test.ts`, which sends the same requests to
  * `@nestjs/platform-express`'s adapter:
  *

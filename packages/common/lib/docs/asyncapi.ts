@@ -12,14 +12,14 @@
  *   a wildcard is undocumentable, `:id(\d+)` lifts a `pattern`);
  * - its address parameters, with the schema the upgrade checks carried as
  *   `x-bun-common-schema` (AsyncAPI 3.0 parameters have no `schema` keyword —
- *   bun-jobs' `x-bun-jobs-schema` precedent);
+ *   @bunnery/jobs' `x-bun-jobs-schema` precedent);
  * - the upgrade's query/headers schemas on `bindings.ws` (the binding's
  *   native fields), its cookies noted in prose;
  * - its messages: inbound rows → `receive` operations (one per message type,
  *   so a declared reply lands on `operation.reply`), outbound rows → one
  *   `send` operation (the implicit `error` frame included). A channel's frame
  *   is the envelope `{ type, id?, data }`, so every message payload is
- *   documented as that envelope (bun-jobs' `eventEnvelope` precedent) with
+ *   documented as that envelope (@bunnery/jobs' `eventEnvelope` precedent) with
  *   the declared schema at `data` — except the implicit error frame, which
  *   the runtime sends flat (`{ type: "error", id?, code, status, … }`, the id
  *   always under `id`) and which is documented as sent. A type declared on
@@ -620,7 +620,7 @@ export function generateAsyncApi(
             ...(typeof schema.description === "string"
               ? { description: schema.description }
               : {}),
-            // AsyncAPI 3.0 parameters carry no schema keyword (bun-jobs'
+            // AsyncAPI 3.0 parameters carry no schema keyword (@bunnery/jobs'
             // x-bun-jobs-schema precedent).
             "x-bun-common-schema": schema,
           },
@@ -696,7 +696,7 @@ export function generateAsyncApi(
 
   /**
    * The implicit error frame's payload, as the runtime sends it
-   * (`channelErrorFrame`, bun-contract's `lib/channel.ts`): flat — `{ type:
+   * (`channelErrorFrame`, @bunnery/contract's `lib/channel.ts`): flat — `{ type:
    * "error", id?, code, status, issues?, detail? }` — not the `{ type,
    * <idField>?, data }` envelope, and the offending frame's id echoed under
    * `id` whatever the channel's `envelope.idField`. `body` is the declared

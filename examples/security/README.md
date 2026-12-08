@@ -2,7 +2,7 @@
 
 Runnable examples for
 [`@bunnery/security`](../../packages/security): the
-request-defence engine on a plain `Bun.serve`, on bun-common's
+request-defence engine on a plain `Bun.serve`, on @bunnery/common's
 `BunHttpAdapter` and in a NestJS application, from lists, bans and limits to
 sign-in protection, challenges, verified crawlers, API keys, shared state,
 secrets sealed at rest, policies kept in a file or a store, testing a policy

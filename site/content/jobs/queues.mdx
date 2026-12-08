@@ -4,7 +4,7 @@ navTitle: Queues
 description: How a Bun job queue holds work until a worker is free, and how to add a job now, later, or ahead of the others, with code you can run.
 ---
 
-A queue holds work until something is free to do it. Think of the ticket roll at a deli counter: each customer takes a number, and the staff serve the numbers in order. With bun-jobs your app adds a job to a queue, and a worker takes it when it can.
+A queue holds work until something is free to do it. Think of the ticket roll at a deli counter: each customer takes a number, and the staff serve the numbers in order. With @bunnery/jobs your app adds a job to a queue, and a worker takes it when it can.
 
 Use a queue for anything you want done soon but not while someone waits. If the result has to be in the page you send back, do the work in the request instead.
 
@@ -17,7 +17,7 @@ A queue is only a name, such as `"emails"`. There is nothing to create or regist
 
 ## Try it
 
-Work in the `my-app` folder from the [quick start](/jobs/quick-start/), or in any folder where you install bun-jobs:
+Work in the `my-app` folder from the [quick start](/jobs/quick-start/), or in any folder where you install @bunnery/jobs:
 
 ```sh title="Terminal"
 bun add @bunnery/jobs
@@ -121,4 +121,4 @@ A job waits, a worker takes it and makes it `active`, and it ends `completed` or
 
 [Workers](/jobs/workers/) take the jobs off the queue and run them.
 
-For every option, read [Queue, job and add() options in bun-jobs](/jobs/reference/queues/).
+For every option, read [Queue, job and add() options in @bunnery/jobs](/jobs/reference/queues/).

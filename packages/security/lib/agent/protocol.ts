@@ -42,7 +42,7 @@ export type AgentRoute = (typeof AGENT_ROUTES)[keyof typeof AGENT_ROUTES];
 /** An agent id: 1 to 64 of letters, digits, `_` and `-`. */
 export const AGENT_ID_PATTERN = /^[\w-]{1,64}$/;
 
-/** The envelope with this protocol's header names and bun-common's `ConfigError`. */
+/** The envelope with this protocol's header names and @bunnery/common's `ConfigError`. */
 export const agentEnvelope = /* @__PURE__ */ envelopeCodec({
   headers: { signature: AGENT_SIGNATURE_HEADER, id: AGENT_REQUEST_ID_HEADER },
   configError: (message, details) => new ConfigError(message, details),

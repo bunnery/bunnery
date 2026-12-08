@@ -1,7 +1,7 @@
 ---
 title: Add an admin API for background jobs in Bun
 navTitle: Management
-description: Serve an HTTP API to list, retry and pause bun-jobs queues, workers and runners, protected by your own check, with an OpenAPI document and live events.
+description: Serve an HTTP API to list, retry and pause @bunnery/jobs queues, workers and runners, protected by your own check, with an OpenAPI document and live events.
 ---
 
 Sooner or later someone asks: how many emails are waiting? Why did that payment job fail? Can we pause the queue while the bank is down? Think of the window into a restaurant kitchen: you can see every order and step in when one goes wrong.
@@ -10,7 +10,7 @@ Sooner or later someone asks: how many emails are waiting? Why did that payment 
 
 ## Try it
 
-In a folder, install bun-jobs and bun-common, the package that serves the API:
+In a folder, install @bunnery/jobs and @bunnery/common, the package that serves the API:
 
 ```sh title="Terminal"
 bun add @bunnery/jobs @bunnery/common
@@ -137,7 +137,7 @@ The [full list of routes](https://github.com/kingsloob1/bun-node/blob/develop/pa
 
 ## A page to go with it
 
-[bun-ui](https://github.com/kingsloob1/bun-node/blob/develop/packages/ui/guides/jobs.md) has a ready-made dashboard for this API: queues, jobs, workers, runners and charts, with the live events. You mount it beside the API, at a path of its own, and give it an `authorize` check too.
+[@bunnery/ui](https://github.com/kingsloob1/bun-node/blob/develop/packages/ui/guides/jobs.md) has a ready-made dashboard for this API: queues, jobs, workers, runners and charts, with the live events. You mount it beside the API, at a path of its own, and give it an `authorize` check too.
 
 ## Next
 

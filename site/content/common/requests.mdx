@@ -128,7 +128,7 @@ Look at `age`. Sent as JSON, it is the number `36`. Sent as a form, it is the te
 
 A **cookie** is a small value the browser stores and sends back with every request to your server. A **header** is a named line of extra information that comes with a request. `req.get` finds one by name, in any mix of upper and lower case.
 
-bun-common reads the body before your route runs. JSON and forms become objects. A request with no body leaves `req.body` as `undefined`.
+@bunnery/common reads the body before your route runs. JSON and forms become objects. A request with no body leaves `req.body` as `undefined`.
 
 ## Traps
 

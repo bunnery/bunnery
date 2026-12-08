@@ -1,6 +1,6 @@
 /**
  * The Cloudflare D1 driver, over HTTP: the REST
- * API with an API token, or the bun-cache Worker
+ * API with an API token, or the @bunnery/cache Worker
  * (`@bunnery/cache/cloudflare-worker`) with its secret — the README
  * recommends the Worker for production, since the REST API is capped at
  * 1,200 requests per five minutes per token (`../cloudflare/client.ts`).
@@ -89,7 +89,7 @@ export interface CloudflareD1DriverOptions {
    */
   databaseId: string;
   /**
-   * The bun-cache Worker's URL (`https://bun-cache.<you>.workers.dev`); the
+   * The @bunnery/cache Worker's URL (`https://bun-cache.<you>.workers.dev`); the
    * REST API when absent. `https:`, or `http:` to a loopback host. The
    * README recommends the Worker for production: the REST API is capped at
    * 1,200 requests per five minutes per token.
@@ -792,7 +792,7 @@ export class CloudflareD1CacheDriver implements CacheDriver {
 
   /**
    * Creates the tables first when they are missing, then syncs them with
-   * bun-sql's SQLite engine (`sql-schema.ts`), over the same REST calls:
+   * @bunnery/sql's SQLite engine (`sql-schema.ts`), over the same REST calls:
    * `[]` for a schema the driver created; a missing column or `ix_…` index
    * is reported, and repaired unless `dryRun`. An index build blocks writers
    * while it runs, so it says `blocking: true`. The triggers are the

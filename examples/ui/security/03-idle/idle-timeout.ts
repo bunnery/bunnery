@@ -12,7 +12,7 @@
  *   the API has the host's `sessions` hooks (`GET /meta`'s `sessions`), and
  *   is read-only without them.
  * - **`idleText`** replaces the warning's, the lock screen's, the tab's and
- *   the signed-out wording. It is checked when the UI is made (bun-common's
+ *   the signed-out wording. It is checked when the UI is made (@bunnery/common's
  *   `ConfigError`), and the page carries it in its configuration.
  * - **The page's calls**: `GET /session` says how long the timeout is
  *   (`idle.timeoutMs`), which the signed-out screen and `{duration}` show,

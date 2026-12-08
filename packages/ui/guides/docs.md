@@ -12,7 +12,7 @@ Requires Bun ≥ 1.4.2 and `bun add @bunnery/ui`. `/docs` needs no peer:
 not `@bunnery/jobs`, which only the package's `/jobs` entry uses. The
 browser-safe half (`DocsUiConfig`, `DOCS_UI_CONFIG_ELEMENT_ID`,
 `DEFAULT_EXTENSION_PREFIXES` and the `unauthorized` helpers) is
-`@bunnery/ui/docs/browser`; what bun-common's `docsRouter`
+`@bunnery/ui/docs/browser`; what @bunnery/common's `docsRouter`
 `"self-hosted"` viewer loads is `@bunnery/ui/docs/hosted`.
 
 ## Usage
@@ -117,7 +117,7 @@ of this standalone viewer.
 
 ## The page
 
-Each reference opens with the kit's page header, the one every bun-ui UI
+Each reference opens with the kit's page header, the one every @bunnery/ui UI
 uses: the document's title (the page's one `h1`), its format and version as
 badges, and "HTTP API" or "WebSocket API (AsyncAPI 3.0)" under it; the
 description and servers follow. Its tables (the WebSocket reference's

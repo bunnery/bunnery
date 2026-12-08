@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
  * Builds what the package ships (run on `prepack`): `dist/index.js`, one
- * bundle of `src/` with bun-jobs left external (it is a peer), and
+ * bundle of `src/` with @bunnery/jobs left external (it is a peer), and
  * `dist/*.d.ts` from `tsc`.
  *
  * ```bash

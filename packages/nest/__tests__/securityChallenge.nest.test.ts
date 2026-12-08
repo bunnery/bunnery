@@ -1,5 +1,5 @@
 /**
- * Challenges on a Nest application (bun-security PR-S9, layers.md L10.2):
+ * Challenges on a Nest application (@bunnery/security PR-S9, layers.md L10.2):
  * `SecurityModule` with a challenge flow answers an address challenge in
  * the early stage with the flow's problem, takes the answer there (before
  * Nest's body parser), and admits the client holding the clearance. A

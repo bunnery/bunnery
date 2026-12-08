@@ -1,5 +1,5 @@
 /**
- * `@bunnery/cache/keyv`: a Keyv store adapter over a bun-cache,
+ * `@bunnery/cache/keyv`: a Keyv store adapter over a @bunnery/cache,
  * for apps already on `@nestjs/cache-manager` or
  * cache-manager, whose only storage seam is a Keyv store.
  *

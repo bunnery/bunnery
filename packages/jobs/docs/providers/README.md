@@ -1,10 +1,10 @@
 # Compute providers
 
-A **compute provider** is a package that teaches bun-jobs to start compute on
+A **compute provider** is a package that teaches @bunnery/jobs to start compute on
 a platform. A [`SummonController`](../../README.md#summoning-a-worker) watches
 a queue, and when the queue has work and no worker it asks the provider to
 start one: an ECS task, a Fly Machine, a Cloud Run job, a unit on a host of
-your own. The worker it starts is an ordinary bun-jobs worker, run with
+your own. The worker it starts is an ordinary @bunnery/jobs worker, run with
 `runSummoned`.
 
 These pages ship in the package, so the copy in
@@ -37,7 +37,7 @@ accepts. It declares:
 
 There is no registry: a provider is an import, passed in where it is used.
 
-One provider ships with bun-jobs: **`localCompute`**, which summons workers
+One provider ships with @bunnery/jobs: **`localCompute`**, which summons workers
 as child processes on the host the controller runs on. See
 [Summoning on this host](./user-guide.md#summoning-on-this-host-localcompute).
 

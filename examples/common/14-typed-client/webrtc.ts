@@ -1,5 +1,5 @@
 /**
- * A typed WebRTC data channel, headless — two peers connect through bun-common's
+ * A typed WebRTC data channel, headless — two peers connect through @bunnery/common's
  * `signallingRelay` (a typed WebSocket channel, no WebRTC on the server),
  * `connectPeer` runs the offer/answer/ICE exchange, and `typedDataChannel`
  * puts a channel contract over the data channel: typed, checked messages and

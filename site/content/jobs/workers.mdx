@@ -1,7 +1,7 @@
 ---
 title: Process jobs with a worker in Bun
 navTitle: Workers
-description: How a bun-jobs worker takes jobs off a queue and runs them, several at once, and how to stop it without losing the job in progress.
+description: How a @bunnery/jobs worker takes jobs off a queue and runs them, several at once, and how to stop it without losing the job in progress.
 ---
 
 A worker is the part of your app that does the work. It takes the next job off a queue, runs your function with it, records the result, and takes the next. If the queue is the rail of order slips in a kitchen, the worker is the cook.
@@ -10,7 +10,7 @@ You need one worker, at least, for every queue you add jobs to. Without one, job
 
 ## Try it
 
-In a folder with bun-jobs installed:
+In a folder with @bunnery/jobs installed:
 
 ```sh title="Terminal"
 bun add @bunnery/jobs

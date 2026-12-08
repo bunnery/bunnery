@@ -1,5 +1,5 @@
 /**
- * `@bunnery/nest/auth` on a gateway (bun-auth plan §6, PR-A2): the
+ * `@bunnery/nest/auth` on a gateway (@bunnery/auth plan §6, PR-A2): the
  * session of a WebSocket handshake, looked up from the upgrade request's
  * cookie as the client connects, and `AuthGuard`, `@RequireRoles()`,
  * `@AllowAnonymous()`, `@Session()` and `@CurrentUser()` on its messages.
@@ -66,7 +66,7 @@ class LiveGateway {
     return { event: "open", data: { email: user?.email ?? null } };
   }
 
-  /** What bun-common copied from the handshake's `req.user`. */
+  /** What @bunnery/common copied from the handshake's `req.user`. */
   @SubscribeMessage("data")
   @AllowAnonymous()
   data(@ConnectedSocket() client: BunNestWebSocketClient) {

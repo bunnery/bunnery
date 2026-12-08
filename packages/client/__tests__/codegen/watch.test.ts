@@ -1,6 +1,6 @@
 /**
  * `bun-client watch` (typed-client plan §3.3, §12.1's PR-C3 row) against a
- * real bun-common `devTypes()` server on port 0, in process, found through
+ * real @bunnery/common `devTypes()` server on port 0, in process, found through
  * the token file the server writes under the test's directory:
  *
  * - a route added at run time regenerates the file, which gains the route;

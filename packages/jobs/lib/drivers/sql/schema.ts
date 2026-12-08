@@ -28,8 +28,8 @@ export type {
 /**
  * The tables, and the indexes that make the hot paths cheap.
  *
- * The definitions are bun-jobs'; the types they are written in, and the
- * renderers that turn them into DDL, are bun-sql's
+ * The definitions are @bunnery/jobs'; the types they are written in, and the
+ * renderers that turn them into DDL, are @bunnery/sql's
  * (`@bunnery/sql/schema`, PR-D0b), re-exported here.
  *
  * Eleven tables rather than one per concern: `jobs`, `locks`, `kv` (runner
@@ -1002,8 +1002,8 @@ function buildDefinition(
 }
 
 /**
- * Statements creating everything, each safe to run repeatedly: bun-sql's
- * `createSchema` over bun-jobs' {@link schemaDefinition}.
+ * Statements creating everything, each safe to run repeatedly: @bunnery/sql's
+ * `createSchema` over @bunnery/jobs' {@link schemaDefinition}.
  *
  * `existing` names tables that were already there, whose indexes are left
  * out. An index the driver defines on a table it did not just create is a new

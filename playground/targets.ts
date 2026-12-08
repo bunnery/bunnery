@@ -171,9 +171,9 @@ export async function startTargets(jobs: BunJobs): Promise<TargetWorld> {
       maxBlock: 2_000,
       // Skips the **housekeeping** pass — pruning expired results, healing
       // repeat series, sweeping stale queue state — which is all
-      // `maintenance` decides since bun-jobs #121. It costs this queue
+      // `maintenance` decides since @bunnery/jobs #121. It costs this queue
       // nothing, because `previewWorker` above consumes the same queue and
-      // takes part in housekeeping: the pass is leased (bun-jobs #108), so one
+      // takes part in housekeeping: the pass is leased (@bunnery/jobs #108), so one
       // worker holds it per pass while the rest stand down — a queue needs a
       // taker, not every worker. The Workers panel says nothing here for that
       // reason; the queue that shows the UI's note is `dead-letters`.
@@ -202,7 +202,7 @@ export async function startTargets(jobs: BunJobs): Promise<TargetWorld> {
     // so there is nothing to spare it. It is also the only worker on
     // `imports`, and this queue depends on the two things maintenance used to
     // gate: promoting a delayed retry, and recovering a job whose child was
-    // killed. Both are unconditional since bun-jobs #121 — `maintenance` now
+    // killed. Both are unconditional since @bunnery/jobs #121 — `maintenance` now
     // decides only the housekeeping pass — but measured here before that
     // landed, with `maintenance: false`: one job left `active` with no logs
     // for 45 minutes, and four frozen at attempt 1 of 2.

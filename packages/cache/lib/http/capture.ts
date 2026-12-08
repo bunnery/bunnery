@@ -2,7 +2,7 @@
  * Capturing a response as the handler produced it, shared by
  * `cacheResponse()` and `coalesceRequests()`: the headers set before the
  * middleware ran, the body's bytes from a response transform registered
- * first (bun-common's `addResponseTransform(t, { first: true })`), and the 304 a conditional request is owed once the full response
+ * first (@bunnery/common's `addResponseTransform(t, { first: true })`), and the 304 a conditional request is owed once the full response
  * has been captured.
  */
 import type {
@@ -13,10 +13,10 @@ import type {
 import { fresh } from "@bunnery/common";
 import type { PresetHeaders } from "./policy";
 
-/** The statuses whose body bun-common drops (and so never hands a transform). */
+/** The statuses whose body @bunnery/common drops (and so never hands a transform). */
 const BODILESS = new Set([204, 205, 304]);
 
-/** The fields a 304 drops, as bun-common's own 304 does (RFC 9110 §15.4.5 keeps the rest). */
+/** The fields a 304 drops, as @bunnery/common's own 304 does (RFC 9110 §15.4.5 keeps the rest). */
 const NOT_MODIFIED_DROPS = [
   "content-type",
   "content-length",
@@ -38,7 +38,7 @@ export function snapshotHeaders(res: BunResponse): PresetHeaders {
 /**
  * For a conditional request (`If-None-Match`, `If-Modified-Since`), makes
  * `req.fresh` read `false` for the rest of the request, so the handler
- * produces the full response the cache needs instead of bun-common's 304;
+ * produces the full response the cache needs instead of @bunnery/common's 304;
  * {@link answerConditional} then answers the 304 from what was captured.
  * Varnish strips a client's conditional headers on a miss the same way.
  * Answers whether the request was conditional.
@@ -60,7 +60,7 @@ export function maskConditional(req: BunRequest): boolean {
 
 /**
  * The 304 a conditional request is owed for `response` (RFC 9110 §13.1.1 and
- * RFC 9110 §13.1.3, through bun-common's `fresh()`), or `response` itself when the
+ * RFC 9110 §13.1.3, through @bunnery/common's `fresh()`), or `response` itself when the
  * request's validators do not match or the status is not 2xx.
  */
 export function answerConditional(

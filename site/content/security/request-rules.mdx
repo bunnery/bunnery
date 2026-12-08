@@ -1,7 +1,7 @@
 ---
 title: Block requests by path or User-Agent in Bun
 navTitle: Request rules
-description: Refuse requests for files your Bun app never serves, such as .env, or from known attack tools, with bun-security's request rules. No code, only data.
+description: Refuse requests for files your Bun app never serves, such as .env, or from known attack tools, with @bunnery/security's request rules. No code, only data.
 ---
 
 Attack programs knock on the same doors on every server they find. They ask for `/.env`, a file that often holds passwords, or announce themselves as `sqlmap`, a tool for breaking into databases. In this guide you write two rules that refuse those requests before your code sees them.
@@ -133,7 +133,7 @@ A regular expression (`regex`, a pattern language for text) is checked before it
 
 ## Rules you get without writing them
 
-bun-security ships a set of rules for the paths scanners try most: `.env` files, `.git` folders, WordPress and phpMyAdmin logins, and more. They start in dry run: they record what they would refuse, and refuse nothing. To turn them on:
+@bunnery/security ships a set of rules for the paths scanners try most: `.env` files, `.git` folders, WordPress and phpMyAdmin logins, and more. They start in dry run: they record what they would refuse, and refuse nothing. To turn them on:
 
 ```ts title="policy.ts" from="examples/docs/security/request-rules/managed.ts"
 import type { SecurityPolicy } from "@bunnery/security";
@@ -149,4 +149,4 @@ export const policy: SecurityPolicy = {
 
 ## Next
 
-Sign-in pages need more than one rule. [Protect a login page from password guessing](/security/sign-in/) shows what bun-security does for them.
+Sign-in pages need more than one rule. [Protect a login page from password guessing](/security/sign-in/) shows what @bunnery/security does for them.

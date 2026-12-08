@@ -127,12 +127,12 @@ export {
   type EmitsSchemas,
   type TypedSocket,
 } from "./wsValidation";
-// bun-common's per-route parsing middleware, for `consumer.apply(...)`.
+// @bunnery/common's per-route parsing middleware, for `consumer.apply(...)`.
 export { requestParsing, type RequestParsingOptions } from "@bunnery/common";
-// bun-common's request, response and upload types, which a controller,
+// @bunnery/common's request, response and upload types, which a controller,
 // interceptor option or middleware names (`@Req() req: BunRequest`,
 // `@UploadedFile() file: MemoryStorageFile`). Type-only: nothing changes at
-// run time, and an app needs no direct bun-common dependency to name them.
+// run time, and an app needs no direct @bunnery/common dependency to name them.
 export type {
   BunRequest,
   BunResponse,

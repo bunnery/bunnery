@@ -7,7 +7,7 @@
  * (an optional peer), and so do `cacheThrottleStore`, the shared store
  * for `BunThrottlerModule`, and `cacheLiveBus`, the bus that carries live
  * invalidations (`@Invalidates`) between instances. The package barrel never reaches it, so a Nest app
- * without bun-cache neither compiles nor loads a line of it.
+ * without @bunnery/cache neither compiles nor loads a line of it.
  *
  * ```ts
  * import { memoryDriver } from "@bunnery/cache";
@@ -53,10 +53,10 @@ export {
 export { BUN_CACHE, BUN_CACHE_OPTIONS, getCacheToken } from "./tokens";
 
 /**
- * A bun-cache cache as `BunThrottlerModule`'s (or bun-common's
+ * A @bunnery/cache cache as `BunThrottlerModule`'s (or @bunnery/common's
  * `throttle()`'s) store, so a limit holds across processes and instances
  * (`@bunnery/cache/throttle`, re-exported here because this subpath
- * is where bun-nest's dependency on bun-cache starts; the package root,
+ * is where @bunnery/nest's dependency on @bunnery/cache starts; the package root,
  * where `BunThrottlerModule` lives, never reaches it).
  *
  * ```ts
@@ -70,7 +70,7 @@ export {
 } from "@bunnery/cache/throttle";
 
 /**
- * A bun-cache bus (`redisBus`, `pgBus`) as bun-common's live bus, so a
+ * A @bunnery/cache bus (`redisBus`, `pgBus`) as @bunnery/common's live bus, so a
  * `@Invalidates` (or any `publishTags()`) in one instance reaches the live
  * subscribers of every instance (`@bunnery/cache/live`, re-exported
  * here for the same reason as `cacheThrottleStore`).
@@ -86,7 +86,7 @@ export {
 } from "@bunnery/cache/live";
 
 /**
- * The bun-cache types this module's surface is written in, re-exported so a
+ * The @bunnery/cache types this module's surface is written in, re-exported so a
  * consumer can name them without reaching for `@bunnery/cache` itself
  * — and so TypeScript's declaration emit never raises TS2742 for a type it
  * cannot name.

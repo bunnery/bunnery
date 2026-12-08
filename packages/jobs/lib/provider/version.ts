@@ -15,7 +15,7 @@ import { ConfigError } from "../shared/errors";
  */
 
 /**
- * The plugin API versions this build of bun-jobs speaks, per facet:
+ * The plugin API versions this build of @bunnery/jobs speaks, per facet:
  * `"major.minor"`. A provider's `apiVersion` is checked against it.
  */
 export const COMPUTE_PROVIDER_API: {

@@ -1,7 +1,7 @@
 /**
- * The UI mounted on a NestJS app through bun-nest's `BunHttpAdapter.use()`,
+ * The UI mounted on a NestJS app through @bunnery/nest's `BunHttpAdapter.use()`,
  * beside the API — the documented Nest recipe (no module). `reflect-metadata`
- * is imported last, as bun-nest's own suites do.
+ * is imported last, as @bunnery/nest's own suites do.
  */
 import type { INestApplication } from "@nestjs/common";
 import { noopLogger } from "@bunnery/common";
@@ -55,7 +55,7 @@ describe("on bun-nest's BunHttpAdapter", () => {
       logger: false,
     })) as INestApplication;
     cleanups.push(() => app.close());
-    // Typed: bun-nest's `use()` takes a bun-common router, no cast.
+    // Typed: @bunnery/nest's `use()` takes a @bunnery/common router, no cast.
     adapter.use(api.basePath, api.router);
     adapter.use(ui.basePath, ui.router);
     await app.init();

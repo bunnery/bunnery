@@ -24,7 +24,7 @@ export interface RunnerBadge {
 /**
  * Display of each runner status. It is the INSTANCE's lifecycle, not whether
  * a run is in flight: `running` means started (its schedule armed in that
- * process), `idle` registered but not started (bun-jobs runner/BunRunner.ts
+ * process), `idle` registered but not started (@bunnery/jobs runner/BunRunner.ts
  * `start()`/`stop()`). A run in flight is `isRunning`, shown separately.
  */
 export const RUNNER_STATUS: Readonly<Record<RunnerStatusDto, RunnerBadge>> = {

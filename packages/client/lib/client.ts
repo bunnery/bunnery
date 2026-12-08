@@ -4,7 +4,7 @@
  *
  * 1. the configuration, merged global → route → call;
  * 2. the URL (params into the path literal, the query serialised as
- *    bun-common's parser reads it) and the body (JSON; a form's fields and
+ *    @bunnery/common's parser reads it) and the body (JSON; a form's fields and
  *    files as `multipart/form-data` or urlencoded; or passed through);
  * 3. one **attempt** per try: a fresh `Request`, the headers of each level
  *    applied in order, the auth token, then the middleware onion, then
@@ -24,7 +24,7 @@
  * the body is read (the headers alone for a body left unread). The checks
  * live in `./validation`, imported with `import()` only when a call has
  * something to check, so a client with validation off loads neither it nor
- * bun-contract.
+ * @bunnery/contract.
  *
  * **Bodies beyond JSON** live in
  * `./bodies`, imported the same way only when a call sends files or a
@@ -103,7 +103,7 @@ interface RuntimeOptions extends CallConfig {
   query?: unknown;
   /**
    * The body: JSON, a form's fields, or a type `fetch` takes as it is. A server
-   * on bun-common or Express answers 400 to a JSON body that is not an object
+   * on @bunnery/common or Express answers 400 to a JSON body that is not an object
    * or an array, unless it turned `strict` off; this does not check it.
    */
   body?: unknown;

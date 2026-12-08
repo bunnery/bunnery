@@ -1,6 +1,6 @@
 /**
  * The management API answers the host's body errors as the client's (#883):
- * with `deferBody`, bun-common reads a body on the route's first need and
+ * with `deferBody`, @bunnery/common reads a body on the route's first need and
  * throws an `http-errors`-shaped error for one it refuses. A body over the
  * host's `maxContentLength` is a `413 too_large`, malformed JSON a
  * `400 invalid_request`, a refused charset or coding a

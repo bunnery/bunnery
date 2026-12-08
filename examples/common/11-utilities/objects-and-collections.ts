@@ -1,6 +1,6 @@
 /**
  * Objects and collections — the type guards and lodash-style helpers that
- * replaced lodash-es in bun-common, and where they differ from lodash.
+ * replaced lodash-es in @bunnery/common, and where they differ from lodash.
  *
  * ```bash
  * bun 11-utilities/objects-and-collections.ts

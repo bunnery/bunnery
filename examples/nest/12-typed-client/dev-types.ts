@@ -30,7 +30,7 @@
  *   committed `helpers/api.gen.ts` is byte for byte what the running app's
  *   endpoint produces. `watch` follows the same endpoint and rewrites the
  *   file when the hash changes; it runs until a signal, so it is not started
- *   here (the playground's smoke check and bun-nest's own suite cover it).
+ *   here (the playground's smoke check and @bunnery/nest's own suite cover it).
  */
 import { runCli } from "@bunnery/client/codegen";
 import { mkdtemp, readFile, rm } from "node:fs/promises";

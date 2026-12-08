@@ -9,7 +9,7 @@
  * Pass the adapter to `NestFactory.create` in place of
  * `@nestjs/platform-express` and nothing else in the app changes — modules,
  * controllers, decorators, pipes and exceptions are plain NestJS. Underneath,
- * routing is bun-common's `BunRouter`, and every request is a `BunRequest` /
+ * routing is @bunnery/common's `BunRouter`, and every request is a `BunRequest` /
  * `BunResponse` pair, which is what `@Req()` and `@Res()` hand you.
  *
  * Worth knowing:

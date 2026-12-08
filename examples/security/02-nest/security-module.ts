@@ -1,6 +1,6 @@
 /**
- * bun-security in a NestJS application: `SecurityModule.forRoot()` from
- * `@bunnery/nest/security`, on bun-nest's `BunHttpAdapter`.
+ * @bunnery/security in a NestJS application: `SecurityModule.forRoot()` from
+ * `@bunnery/nest/security`, on @bunnery/nest's `BunHttpAdapter`.
  *
  * ```bash
  * bun 02-nest/security-module.ts

@@ -110,7 +110,7 @@ async function closeAndDrop(
   await dropRunData(backend, ctx);
 }
 
-/** The scenarios every bun-cache contender takes part in. */
+/** The scenarios every @bunnery/cache contender takes part in. */
 const CORE: readonly Scenario[] = [
   "get-hit-100b",
   "get-hit-10kb",
@@ -133,7 +133,7 @@ const TIERED: ReadonlySet<Backend> = new Set(["redis", "postgres"]);
 /** The backends of the HTTP scenarios (§15.1). */
 const HTTP: ReadonlySet<Backend> = new Set(["memory", "redis"]);
 
-/** Builds the bun-cache contender for one backend. */
+/** Builds the @bunnery/cache contender for one backend. */
 function contender(backend: Backend, label: string): CacheContender {
   return {
     id: `bun-cache-${backend}`,
@@ -200,7 +200,7 @@ function contender(backend: Backend, label: string): CacheContender {
   };
 }
 
-/** Every bun-cache contender. */
+/** Every @bunnery/cache contender. */
 export function bunCacheContenders(): CacheContender[] {
   return [
     contender("memory", "memory"),

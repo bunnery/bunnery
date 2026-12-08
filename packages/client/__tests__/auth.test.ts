@@ -3,7 +3,7 @@
  * **single-flight** — ten concurrent 401s run `refresh()` once and each is
  * sent once more with the new token; a second 401 is returned as it is.
  *
- * The server is a real bun-common router behind `router.fetch()`, accepting
+ * The server is a real @bunnery/common router behind `router.fetch()`, accepting
  * only the current token.
  */
 import { BunRouter } from "@bunnery/common";

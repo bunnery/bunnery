@@ -1,6 +1,6 @@
 /**
  * Impersonation and two-person approval: better-auth's admin plugin lets an
- * admin impersonate a user, and bun-security's control plane must still see
+ * admin impersonate a user, and @bunnery/security's control plane must still see
  * one person, not two operators. Run through the adapter's `fetch()`, with
  * no socket.
  *
@@ -23,7 +23,7 @@
  * - `onBehalfOf: "read-only"` lets an impersonating admin read, and answers
  *   every change `403 acting_on_behalf`.
  * - A chain (admin X impersonates admin Y, then a user) names only Y, so
- *   bun-auth warns at mount (`impersonation-chain`) when the admin plugin
+ *   @bunnery/auth warns at mount (`impersonation-chain`) when the admin plugin
  *   allows impersonating admins.
  */
 import { generateKeyPairSync } from "node:crypto";

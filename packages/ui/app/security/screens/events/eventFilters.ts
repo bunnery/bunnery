@@ -18,7 +18,7 @@ export type EventPageDto = Routes["GET /analytics/events"]["responses"][200];
 export type EventDetailDto =
   Routes["GET /analytics/events/:id"]["responses"][200];
 
-/** The actions an event can carry, least severe first (bun-security's `SecurityAction`). */
+/** The actions an event can carry, least severe first (@bunnery/security's `SecurityAction`). */
 export const EVENT_ACTIONS = [
   "allow",
   "log",

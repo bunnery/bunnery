@@ -3,7 +3,7 @@
   "type": "module",
   "version": "0.1.0",
   "private": true,
-  "description": "A starter template for a bun-jobs compute provider: the fictional Acme Compute platform, its fake, and a green conformance test",
+  "description": "A starter template for a @bunnery/jobs compute provider: the fictional Acme Compute platform, its fake, and a green conformance test",
   "keywords": [
     "bun-jobs-provider",
     "bun-jobs-provider-summon"

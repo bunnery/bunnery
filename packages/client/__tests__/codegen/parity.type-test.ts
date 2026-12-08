@@ -1,7 +1,7 @@
 /**
  * Parity (typed-client plan §12.1, PR-C2): the map the generator writes from
  * the fixture app's OpenAPI document (`fixtures/app.gen.ts`) against the
- * map bun-common's `RoutesOf` infers from the same registry — its `send` and
+ * map @bunnery/common's `RoutesOf` infers from the same registry — its `send` and
  * `receive` views (PR-M1, §8.5), which agree with the generated types by
  * construction: both are the schemas' wire side (§4.1).
  *

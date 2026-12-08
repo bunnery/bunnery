@@ -1,7 +1,7 @@
 /**
  * Addresses and CIDR ranges in the browser, for the lists' validation and
  * their search ("an address finds the CIDR entries containing it"): IPv4
- * and IPv6, an IPv4-mapped IPv6 address read as IPv4, as bun-security's
+ * and IPv6, an IPv4-mapped IPv6 address read as IPv4, as @bunnery/security's
  * `parseCidr` reads them. A range's host bits are masked off.
  */
 

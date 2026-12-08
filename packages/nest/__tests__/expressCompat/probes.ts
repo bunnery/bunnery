@@ -59,7 +59,7 @@ const html = { headers: { accept: "text/html" } };
 /**
  * Why `version-media-params` is skipped on the installed Nest, if it is: on
  * Nest 12 before platform-express 12.1.2, which still read the first
- * parameter only (bun-nest reads any on every Nest 12; nothing in
+ * parameter only (@bunnery/nest reads any on every Nest 12; nothing in
  * `@nestjs/core` tells 12.1.2 apart). Read from the reference's capability,
  * the `getMediaTypeVersion` helper 12.1.2 added, never from a version.
  */
@@ -787,7 +787,7 @@ export const GROUPS: ProbeGroup[] = [
   {
     // Nest 12's platform-express reads the version from any parameter of
     // any media range (12.1.2 on); Nest 11's from the first parameter only,
-    // which bun-nest keeps on 11, so these compare on both majors.
+    // which @bunnery/nest keeps on 11, so these compare on both majors.
     name: "version-media-params",
     module: VersionedModule,
     configure: (app) => {
@@ -1009,7 +1009,7 @@ const EXPRESS_HONOURS_EXACT_MARKER = /endsWith\(["']\$["']\)/.test(
  * Whether the installed `@nestjs/platform-express` judges a reply's
  * Content-Type JSON by `isJsonContentType` (12: a `+json` type counts), not
  * by `startsWith("application/json")` (11). No capability exposes it, so its
- * `reply` is read. bun-nest follows 12; on 11 one probe differs.
+ * `reply` is read. @bunnery/nest follows 12; on 11 one probe differs.
  */
 const EXPRESS_REPLY_KEEPS_PLUS_JSON = /isJsonContentType\(/.test(
   ExpressAdapter.prototype.reply.toString(),
@@ -1019,7 +1019,7 @@ const EXPRESS_REPLY_KEEPS_PLUS_JSON = /isJsonContentType\(/.test(
  * Whether the installed `@nestjs/platform-express` also treats an object
  * body replied with a status of 400 or more as an error body, `statusCode`
  * of its own or not (11.2.8 and 12.2.0: `isObject(body) && !isNil(statusCode)`),
- * as bun-nest does on every version. Asked of its own `reply`, with a stand-in
+ * as @bunnery/nest does on every version. Asked of its own `reply`, with a stand-in
  * response: does it force a JSON type on such a body? 11's is compiled to
  * CommonJS, so its source does not read as 12's.
  */
@@ -1093,8 +1093,8 @@ export const KNOWN: Record<string, KnownDifference> = {
         reason: `${TEXT_CHARSET}; ${OLDER_EXPRESS}`,
       }
     : { fields: ["content-type"], reason: TEXT_CHARSET },
-  // Where Express predates the release bun-common copies (5.2.1 under Nest
-  // 11 and 12.0-12.1.3, once bun-common copies 5.3.0).
+  // Where Express predates the release @bunnery/common copies (5.2.1 under Nest
+  // 11 and 12.0-12.1.3, once @bunnery/common copies 5.3.0).
   ...(EXPRESS_OLDER_THAN_BUN_COMMON
     ? {
         "compat/@Redirect default, Accept html": {

@@ -1,7 +1,7 @@
 ---
 title: Run a job after other jobs finish in Bun
 navTitle: Flows
-description: Make one bun-jobs job wait until several others are done, read their results, and decide what happens when one of them fails.
+description: Make one @bunnery/jobs job wait until several others are done, read their results, and decide what happens when one of them fails.
 ---
 
 Some work comes in parts. A weekly report needs the orders of each day first. A video needs each part encoded before they are joined. Think of baking a cake: the oven waits until the eggs are whisked and the flour is weighed, and the whisking and weighing can happen at the same time.
@@ -12,7 +12,7 @@ Use a flow when the parts can run apart and the last step needs all of them. If 
 
 ## Try it
 
-In a folder with bun-jobs installed:
+In a folder with @bunnery/jobs installed:
 
 ```sh title="Terminal"
 bun add @bunnery/jobs
@@ -135,7 +135,7 @@ To try a failed flow again, retry the dead parent and the failed child, in eithe
 
 - A child cannot `repeat`. Put the schedule on a job that adds the flow.
 - `debounce` and `throttle` are not allowed in a flow.
-- On a SQL database whose tables were made by an older bun-jobs, run `syncSchema()` once before adding a flow. The error says so. [Storage](/jobs/storage/) explains schema sync.
+- On a SQL database whose tables were made by an older @bunnery/jobs, run `syncSchema()` once before adding a flow. The error says so. [Storage](/jobs/storage/) explains schema sync.
 
 ## Next
 

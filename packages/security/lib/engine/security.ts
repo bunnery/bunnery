@@ -213,7 +213,7 @@ export interface CreateSecurityOptions<TRequest = Request> {
    */
   readonly onWarning?: (warning: SecurityWarning) => void;
   /**
-   * Where warnings and errors are logged: any logger bun-common's
+   * Where warnings and errors are logged: any logger @bunnery/common's
    * `resolveLogger` accepts. Default: a console logger named `bun-security`.
    */
   readonly logger?: LoggerLike;
@@ -235,7 +235,7 @@ export interface CreateSecurityOptions<TRequest = Request> {
    * counted in `status().state.evictions` and raises a `state.evictions`
    * warning (once, until a minute passes with none). A counter that expired
    * is not an eviction. A `throttleStore` the app passes is its own: its
-   * drops are not counted here (bun-common's `memoryThrottleStore` reports
+   * drops are not counted here (@bunnery/common's `memoryThrottleStore` reports
    * them to its `onEvict`). A positive whole number, per table and per
    * process. Default `100_000`.
    */
@@ -1168,7 +1168,7 @@ class SecurityEngine<TRequest> implements Security<TRequest> {
       ...(options.store === undefined ? {} : { store: options.store }),
       now: this.#now,
     });
-    // The default store's own drops at `maxKeys` (`"cap"`, bun-common #821)
+    // The default store's own drops at `maxKeys` (`"cap"`, @bunnery/common #821)
     // are evictions like the engine's tables'; a counter that expired is
     // not, and a store the app passed reports to the app.
     const counters =
@@ -4771,7 +4771,7 @@ function prefixOf(policy: CompiledPolicy): string {
 
 /**
  * Creates the engine from a policy. Throws a `SecurityPolicyError` when the
- * policy is refused, and bun-common's `ConfigError` for a bad option (or a
+ * policy is refused, and @bunnery/common's `ConfigError` for a bad option (or a
  * `gcra` limit on a store without `consumeGcra`).
  *
  * @example
@@ -4802,7 +4802,7 @@ export function createSecurity(
 /**
  * Creates the engine from a policy, with an `identify` hook. The hook's
  * request is `Request` (a plain `Bun.serve`) unless its parameter says
- * otherwise: with bun-common's adapter, `identify: (req: BunRequest) => …`.
+ * otherwise: with @bunnery/common's adapter, `identify: (req: BunRequest) => …`.
  */
 export function createSecurity<TRequest = Request>(
   options: CreateSecurityOptions<TRequest>,

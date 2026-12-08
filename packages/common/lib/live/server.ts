@@ -21,7 +21,7 @@
  *   `seq` (the client dedupes by it).
  * - **Resume**: the process numbers its invalidations (`seq`) within an
  *   epoch (random per process) and keeps the last 1024 in a ring
- *   (bun-jobs' hub is the model). A client that reconnects subscribes to
+ *   (@bunnery/jobs' hub is the model). A client that reconnects subscribes to
  *   its tags, then sends `resume` with its cursor, and is replayed what it
  *   missed for the tags it holds, before the `hello` answering it (an
  *   invalidation it also heard live since the `subscribe` comes twice, with
@@ -29,10 +29,10 @@
  *   server, or what it missed fell off the ring, it gets a `gap` instead,
  *   and invalidates everything.
  * - **Sources**: {@link publishTags}; a route's `cache.invalidates` (TC
- *   §8.1, `.describe({ cache })`, or bun-nest's `@Describe`), filled from
+ *   §8.1, `.describe({ cache })`, or @bunnery/nest's `@Describe`), filled from
  *   the request's params, when its response is a 2xx (unless its handler
- *   publishes its own: bun-nest's `@Invalidates`); and a cache's tag invalidations when `source`
- *   is given (bun-cache's `invalidate` event, which `invalidateTags`
+ *   publishes its own: @bunnery/nest's `@Invalidates`); and a cache's tag invalidations when `source`
+ *   is given (@bunnery/cache's `invalidate` event, which `invalidateTags`
  *   emits, either mode).
  * - **Across processes**: the ring, the epoch and the subscribers are this
  *   process's. With a `bus` (or `connectLiveBus()`, `./bus.ts`), every
@@ -40,7 +40,7 @@
  *   number it in their own epoch and deliver it to their subscribers; when
  *   one may have been lost, they send a `gap`. Without one, a client sees
  *   another process's invalidations only by its own route, cache or
- *   `publishTags` call (bun-cache's bus does not emit `invalidate` for
+ *   `publishTags` call (@bunnery/cache's bus does not emit `invalidate` for
  *   another process's invalidation).
  */
 import type { ServerWebSocket, WebSocketHandler } from "bun";
@@ -92,7 +92,7 @@ export interface LiveInvalidationOptions {
   authorize: RouterHandler;
   /**
    * A cache whose tag invalidations are published too: anything with
-   * bun-cache's `on("invalidate", listener)` (a `createCache()` cache, or
+   * @bunnery/cache's `on("invalidate", listener)` (a `createCache()` cache, or
    * one of its namespaces, which share their events). Every
    * `invalidateTags()` on it, in either mode, publishes its tags. Default:
    * none.
@@ -107,7 +107,7 @@ export interface LiveInvalidationOptions {
   /**
    * A bus to the other processes serving (or publishing) live invalidation,
    * so an invalidation published in any of them reaches the subscribers of
-   * every one: bun-cache's `cacheLiveBus(redisBus(url))`
+   * every one: @bunnery/cache's `cacheLiveBus(redisBus(url))`
    * (`@bunnery/cache/live`), or any {@link LiveBus}. Connected with
    * `connectLiveBus(bus, { logger: app.logger })` for the life of the
    * process; call `connectLiveBus` yourself to close it, or in a process
@@ -243,7 +243,7 @@ const PLACEHOLDER = /\{([^{}]+)\}/g;
 /**
  * The tags `templates` name for `params`: each `{name}` filled with the
  * param's value; a template naming a param the request lacks (or one that
- * is not a scalar) is skipped, as bun-client's query layer fills them.
+ * is not a scalar) is skipped, as @bunnery/client's query layer fills them.
  */
 export function fillTagTemplates(
   templates: readonly string[],
@@ -272,7 +272,7 @@ export function fillTagTemplates(
 
 /**
  * The reflect-metadata key marking a handler that publishes its own
- * invalidations: bun-nest's `@Invalidates` (typed-client plan
+ * invalidations: @bunnery/nest's `@Invalidates` (typed-client plan
  * `nest-typed-routes.md` §4.3), whose interceptor publishes when the handler
  * succeeds rather than on the status. Written by value on both sides, as
  * `"bun:describe"` is.
@@ -297,7 +297,7 @@ function publishesItself(callback: unknown): boolean {
  * The middleware publishing a route's `cache.invalidates` once its response
  * is a 2xx: read from the matched route's doc (its terminal callback's, as
  * the documents read it) when the response is produced. A route whose
- * handler publishes its own (bun-nest's `@Invalidates`, marked with
+ * handler publishes its own (@bunnery/nest's `@Invalidates`, marked with
  * `"bun:invalidates"` metadata) is left to it, so a success publishes once.
  */
 function invalidatesOnSuccess(
@@ -373,7 +373,7 @@ function missedEvents(after: number, tags: ReadonlySet<string>): LiveEvent[] {
 
 /**
  * The SSE fallback's handler: `GET /__live/sse?tag=a&tag=b`, with the cursor
- * in `Last-Event-ID`, on bun-common's writer (`res.sse()`: the opening
+ * in `Last-Event-ID`, on @bunnery/common's writer (`res.sse()`: the opening
  * comment, a heartbeat comment every 15 s, the exemption from Bun's
  * `idleTimeout`, backpressure and its bound). Its `resume` answers what the
  * cursor missed (or a `gap`, for one this process cannot replay or cannot
@@ -411,7 +411,7 @@ function sseHandlerFor(
 
 /**
  * The fallback's answer when `authorizeTag` refused every tag asked for:
- * `403` with an RFC 9457 `application/problem+json` body in bun-common's
+ * `403` with an RFC 9457 `application/problem+json` body in @bunnery/common's
  * error style (`urn:bun-common:error:LIVE_TAGS_DENIED`), its `denied`
  * member listing the tags (the request's own), and `Cache-Control:
  * no-store`. A stream that could never deliver anything is not opened.

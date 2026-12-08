@@ -1,12 +1,12 @@
 /**
  * The security UI's binding of the kit's idle tracker (idle-timeout plan §9,
- * §11): the four calls over bun-security's `GET /session`,
+ * §11): the four calls over @bunnery/security's `GET /session`,
  * `POST /session/activity`, `POST /session/unlock` and `POST /session/end`,
  * each answer sorted into the kit's {@link IdleAnswer}.
  *
  * - `401 session_expired` and `session_locked` are refusals; `422
  *   unlock_failed` is a wrong unlock, with the tries left.
- * - An API without the routes (`404`, an older bun-security) or a caller
+ * - An API without the routes (`404`, an older @bunnery/security) or a caller
  *   who is not signed in at all (any other `401`) is a session with no idle
  *   timeout: the guard shows the app, which says "Sign in required" or
  *   redirects as it always has.

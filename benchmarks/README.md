@@ -39,7 +39,7 @@ rule, 2026-10-17), and two checks hold it to that:
   `baselines/router.json`, a run recorded on another day, judged at **15%**
   net of the machine's drift.
 
-It is the router's counterpart of bun-jobs' guard (`packages/jobs/bench`,
+It is the router's counterpart of @bunnery/jobs' guard (`packages/jobs/bench`,
 CLAUDE.md "Benchmark regression guard").
 
 ```bash
@@ -69,16 +69,16 @@ first.
 
 | Level | Timed | Targets |
 |---|---|---|
-| `match` | `getMatchedLayers()` alone: the matcher, where a 2x matching regression is not diluted by the wrappers around it | bun-common |
-| `route` | the route walk: `router.dispatch()` on pipeline options over a `BunRequest` and `BunResponse` built (1,024 at a time) before the clock starts, as `serveNativeRequest` builds them. Matching, every layer, the handler's `res.send`; not `fetch()`'s entry, not the `Response` | bun-common, bun-nest |
+| `match` | `getMatchedLayers()` alone: the matcher, where a 2x matching regression is not diluted by the wrappers around it | @bunnery/common |
+| `route` | the route walk: `router.dispatch()` on pipeline options over a `BunRequest` and `BunResponse` built (1,024 at a time) before the clock starts, as `serveNativeRequest` builds them. Matching, every layer, the handler's `res.send`; not `fetch()`'s entry, not the `Response` | @bunnery/common, @bunnery/nest |
 | `fetch` | `adapter.fetch(new Request(url))`, socket-free: the same `handleNativeRequest` `Bun.serve` calls, plus `fetch()`'s entry and the `Response` | all three |
 | `served` | a real `Bun.serve` on port 0, closed with `stop(true)`: a `fetch()` round trip over loopback, one at a time (`static`, `param`, `notfound` only) | all three |
 
 The targets, each with 1,000 `/r<i>/:id` routes registered beside the
 scenario routes: `bun-common` (its `BunHttpAdapter`, body/cookie/query
-parsing off), `bun-nest` (a Nest app on bun-nest's adapter, `app.init()`,
+parsing off), `bun-nest` (a Nest app on @bunnery/nest's adapter, `app.init()`,
 listening only for `served`), and `hono` (`app.fetch` on the same routes,
-the rival each bun-common figure records).
+the rival each @bunnery/common figure records).
 
 | Scenario | Request |
 |---|---|
@@ -90,10 +90,10 @@ the rival each bun-common figure records).
 | `middleware` | `/mw/hit` behind three `/mw` middleware (Nest: `MiddlewareConsumer`) |
 | `mounted` | `/api/v2/acme/items/5`, a sub-router mounted at `/api/v2/:org` |
 | `prefix-param`, `prefix-notfound-inside`, `prefix-notfound-outside` | Nest only, `setGlobalPrefix("v1")`: `/v1/user/42`, `/v1/no/such`, `/no/such` (the 404s exercise the prefix-scoped not-found handler) |
-| `routes-1000-specificity` | `routes-1000` with `routeSpecificity: true`, which re-orders the matched layers (bun-common, bun-nest) |
+| `routes-1000-specificity` | `routes-1000` with `routeSpecificity: true`, which re-orders the matched layers (@bunnery/common, @bunnery/nest) |
 | `head` | `HEAD /user/42`, answered by the GET route (the HEAD branch of `matchRoute`) |
 | `host` | `acme.example.com/tenant/users/7` on `domain(":tenant.example.com")` (Nest: `@Controller({ host })` with `@HostParam`) |
-| `validate` | `/validated/42` behind `validate({ params })` with a hand-written Standard Schema (bun-common) |
+| `validate` | `/validated/42` behind `validate({ params })` with a hand-written Standard Schema (@bunnery/common) |
 
 A scenario that changes the router as a whole is built only in its own
 process: a host-scoped route puts the host into every cache key, and route
@@ -138,7 +138,7 @@ three, before any drift correction:
 
 15% sits clear of the worst on every level (the first version, `fetch` and
 `match` only, measured 8.4% worst over 43 cells). It is far tighter than
-bun-jobs' 35% because nothing here crosses a process boundary or touches a
+@bunnery/jobs' 35% because nothing here crosses a process boundary or touches a
 database. What it is for is a factor: the controls below.
 
 **Machine drift.** Hono's code never changes here (this directory's lockfile
@@ -156,7 +156,7 @@ and is judged without a correction.
 A comparison fails on:
 
 - **slower**: a cell grew more than 15% past its baseline, net of drift;
-- **overtaken**: a bun-common cell that beat Hono in the baseline no longer
+- **overtaken**: a @bunnery/common cell that beat Hono in the baseline no longer
   does. This one normalises itself, as a busy machine slows both;
 - **missing**: a cell the baseline has, and this run attempted, produced no
   figure (a scenario that stopped answering correctly fails `--verify` the
@@ -218,21 +218,21 @@ saved with `--json`: `bun router-guard.ts --from <run.json> --compare
 **Could `--compare` be tighter?** Not on this data. Same build, growth net of
 drift: three runs one evening (+5f5799ed1) reached +6.8%; seven runs over
 four hours (+6bb5dc195) against the committed baseline reached `match`
-+11.5%, `route` +10.9%, `fetch` +8.4%, `served` +3.4%; and the same bun-nest
-code measured two days apart (bun-nest only, so no rival to correct by)
++11.5%, `route` +10.9%, `fetch` +8.4%, `served` +3.4%; and the same @bunnery/nest
+code measured two days apart (@bunnery/nest only, so no rival to correct by)
 moved up to +12.0%. 15% stays. `--compare` spans days and machines; the A/B,
 both sides in one session, is what can be tight.
 
 **Controls**, measured 2026-10-17/18 against the baseline committed then
 (Bun +5f5799ed1), each in
-a scratch copy of bun-common with the slowdown at the top of
+a scratch copy of @bunnery/common with the slowdown at the top of
 `getMatchedLayers()` (so inside `dispatch()`, and under every level):
 
 | Change | Result |
 |---|---|
 | none (the same build, two more runs) | **passes** both: drift at most 2.4% on any level, ours at most +4.8% raw |
 | none, on a busy machine (load 42 at the start; first version) | **refuses to judge**: drift +16.3% fails the run as `drift` (exit 4 since the A/B gate), and no cell of ours is blamed |
-| a `new RegExp` compiled per request | **fails** all 48 bun-common cells: `match` 30-90 ns to 3.0-3.6 µs, `route` +356% to +5,995%, `fetch` +160% to +301%, `served` +19% to +22% |
+| a `new RegExp` compiled per request | **fails** all 48 @bunnery/common cells: `match` 30-90 ns to 3.0-3.6 µs, `route` +356% to +5,995%, `fetch` +160% to +301%, `served` +19% to +22% |
 | a 1,200 ns spin per request (about 2x on `fetch`) | **fails** all 45 `match`, `route` and `fetch` cells (`route` +129% to +2,318%, `fetch` +50% to +107%); the 3 `served` cells pass at +2% to +7% |
 | a 250 ns spin (it measured about +300 ns) | **fails** all 15 `match` and all 15 `route` cells (+30% to +553%) and 12 of 15 `fetch` cells (+15% to +27%); `fetch` on the two cold rotations and `head` pass at +7% to +11% |
 
@@ -245,7 +245,7 @@ socket path (`Bun.serve`'s entry, the `Response` on the wire), not to resolve
 routing.
 
 **The PR gate: the A/B against the PR's base.** A PR that touches the
-request path (bun-common, bun-nest) runs an A/B of the commit it targets and
+request path (@bunnery/common, @bunnery/nest) runs an A/B of the commit it targets and
 its branch: a detached worktree of the base (`git worktree add --detach
 <dir> origin/develop`, then `bun install --frozen-lockfile` in it) and the
 PR's worktree, **base first** (`--roots base=<dir>,pr=<dir>`, the command
@@ -306,7 +306,7 @@ over the worst A = A cell.
 | Change | Result |
 |---|---|
 | none: the three A = A runs above, and one more on Bun 1.4.4-canary.1+5f5799ed1 | **pass** all four (worst +4.0%) |
-| the 404 negative control: the bun-nest not-found fast path with PR-2's per-request `split` and `some`/`filter`/`map` put back (base: develop + the fast path; side: the same plus the control) | **fails exactly the three 404 cells** at `fetch`: `notfound` +7.6% (best +7.6%, paired +7.6%), `prefix-notfound-inside` +8.1% (+8.1%, +8.7%), `prefix-notfound-outside` +7.9% (+9.2%, +7.9%); every other cell passes (`served/notfound` +2.3%) |
+| the 404 negative control: the @bunnery/nest not-found fast path with PR-2's per-request `split` and `some`/`filter`/`map` put back (base: develop + the fast path; side: the same plus the control) | **fails exactly the three 404 cells** at `fetch`: `notfound` +7.6% (best +7.6%, paired +7.6%), `prefix-notfound-inside` +8.1% (+8.1%, +8.7%), `prefix-notfound-outside` +7.9% (+9.2%, +7.9%); every other cell passes (`served/notfound` +2.3%) |
 | the same control's earlier A/B (Bun +5f5799ed1, judged with `--from`) | **fails** the same three: +6.8%, +6.6%, +6.2% |
 | a side with `caseSensitive` changed (a saved run, doctored) | **exit 3**: 45 cells flagged `options`, all judged inside 5%; with one of those 45 at +10% (it measured +9.4%), **exit 1**: `FAIL … slower … ; router options changed: caseSensitive true → false` and `verdict: regression (exit 1): 1 cell(s) slower past 5.0% or missing; router options changed in 45 cell(s) (judged too)` |
 | a Hono cell at +10% on one side (doctored) | **exit 4**, `noise`; with a cell of ours +10% too, **exit 1**, naming both |
@@ -322,7 +322,7 @@ re-records too. `--from <file>` judges a run saved with `--json` again
 without measuring: an A/B file as an A/B (its first root the base), a single
 run with `--compare`.
 
-**`--root` and `--roots`.** bun-common, bun-nest and the `@nestjs/*` packages
+**`--root` and `--roots`.** @bunnery/common, @bunnery/nest and the `@nestjs/*` packages
 are loaded from the checkout named, so this one copy of the script measures
 any revision (a worktree, a `scripts/nest-matrix.ts` copy for another Nest
 major), always with this directory's Hono and `tsconfig.json`. The Nest app
@@ -361,13 +361,13 @@ bun wrk.ts --rounds 5 --markdown out.md --json out.json
 | `text` | `POST /text`, `text/plain`, its length back |
 | `xml` | `POST /xml <root><n>7</n></root>`, the parsed value back |
 
-Every framework is measured doing the same work. bun-common and bun-nest run
+Every framework is measured doing the same work. @bunnery/common and @bunnery/nest run
 with `retainBuffer: false` (no other framework keeps a parsed body's bytes)
 and multipart's `detectFileType: false` (none sniffs an upload's type), set
 once in `scenarios/parse-body.ts`. A framework without a built-in parser for
 a kind is listed under **Not measured** with the reason, not given a
-third-party one: Express has none for multipart or XML, and only bun-common
-and bun-nest parse XML.
+third-party one: Express has none for multipart or XML, and only @bunnery/common
+and @bunnery/nest parse XML.
 
 Results are in `results/`: `scenarios-wrk.md` for the routing scenarios,
 `body-scenarios-wrk.md` for the bodies.

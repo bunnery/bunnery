@@ -762,7 +762,7 @@ export async function runProviderConformance<TInput, TConfig>(
     await stopUnits(run);
   }
 
-  // Secrets: nothing bun-jobs would write carries one.
+  // Secrets: nothing @bunnery/jobs would write carries one.
   if (wanted("secrets")) {
     const found = findSecrets(
       [

@@ -13,7 +13,7 @@
  *   pipes' with `{ error, issues }` and the error's status. Opt-in.
  * - {@link StandardValidationModule}: registers the global pipe and filter.
  *
- * Every issue comes from bun-common's runner (`validateStandard`), so it has
+ * Every issue comes from @bunnery/common's runner (`validateStandard`), so it has
  * the core's shape and keeps its rule: no received value in an issue, an
  * error or a log line, and the value's prototype-pollution keys stripped
  * first, as Nest 12's pipes strip them. Everything here works on Nest 11 and
@@ -106,7 +106,7 @@ export interface StandardValidationPipeOptions {
 /**
  * The part a pipe's issue names, from Nest's `ArgumentMetadata.type`:
  * `"body"` (also a gateway's `@MessageBody()`), `"query"`, `"params"`
- * (Nest's `"param"`, under bun-common's name for it), or `"custom"` (a
+ * (Nest's `"param"`, under @bunnery/common's name for it), or `"custom"` (a
  * custom decorator, `@RawBody()`, Nest 12's `@Cookies()`, a direct call).
  */
 type PipeTarget = "body" | "query" | "params" | "custom";
@@ -664,10 +664,10 @@ function rpcUnknownError(
  * Over HTTP it answers through the application's adapter, so the body is
  * the same on any platform (compared with platform-express); built with no
  * adapter (`new ValidationExceptionFilter()`) it writes an Express-style
- * response (`status().json()`, which bun-nest's is too). In a gateway (with
+ * response (`status().json()`, which @bunnery/nest's is too). In a gateway (with
  * `@UseFilters`, since Nest applies no global filter there) it emits an
  * `exception` event with `{ status, code: "VALIDATION", issues, ackId? }` (`ackId`: the id of the
- * event, when it asked for an ack; the frame shape bun-nest's gateway
+ * event, when it asked for an ack; the frame shape @bunnery/nest's gateway
  * validation emits), exactly as Nest emits a
  * `WsException` built with that object. In a microservice (`rpc`: global
  * filters apply there, so `StandardValidationModule` applies it too) it
@@ -778,7 +778,7 @@ export class ValidationExceptionFilter implements ExceptionFilter<Error> {
  * Emits `payload` to a gateway client exactly as Nest emits a thrown
  * `new WsException(payload)`: through Nest's own `BaseWsExceptionFilter`, so
  * the frame is the platform's on either major (Nest 11's `client.emit`, Nest
- * 12's `emitMessage`, and bun-nest's adapter's packet either way).
+ * 12's `emitMessage`, and @bunnery/nest's adapter's packet either way).
  * `@nestjs/websockets` is an optional peer, required here only, where a
  * gateway is running and it is therefore installed.
  */

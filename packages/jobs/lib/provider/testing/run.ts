@@ -103,7 +103,7 @@ export interface KitRun {
   readonly fresh: () => Summoner;
   /** The secret values (canaries) the scan looks for. */
   readonly secrets: string[];
-  /** Everything bun-jobs would write, collected for the secrets scan. */
+  /** Everything @bunnery/jobs would write, collected for the secrets scan. */
   readonly scanned: unknown[];
   /** Every log line the provider and the kit's controllers wrote. */
   readonly logs: LogEvent[];

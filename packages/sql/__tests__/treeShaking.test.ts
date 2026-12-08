@@ -42,12 +42,12 @@ const MANIFEST = JSON.parse(
 /**
  * The most the one-export app may weigh, minified. Measured 2026-11-16 (Bun
  * 1.4.5-canary.1+862278db7): 181 bytes with the field, 1,206 without, which
- * keeps the dialect module's lock and bun-common's `Mutex` with it.
+ * keeps the dialect module's lock and @bunnery/common's `Mutex` with it.
  */
 const BOUND = 1024;
 
 /**
- * Text from bun-common's `Mutex`, which only `lib/dialect/dialect.ts`
+ * Text from @bunnery/common's `Mutex`, which only `lib/dialect/dialect.ts`
  * reaches (its SQLite write lock): present only when the field is missing.
  */
 const UNRELATED = "runExclusive";

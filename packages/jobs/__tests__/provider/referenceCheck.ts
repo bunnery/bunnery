@@ -8,7 +8,7 @@ import ts from "typescript";
  * - **Names.** Every export of each documented entry has a `` ### `name` ``
  *   heading under that entry's `` ## `spelling` `` section, and every such
  *   heading names an export.
- * - **Members.** Every exported type declared in bun-jobs has a
+ * - **Members.** Every exported type declared in @bunnery/jobs has a
  *   `` - `member` `` bullet (at the start of a line) for each of its members,
  *   under a heading of its name, and no bullet names a member it lacks. A
  *   name exported by more than one entry is documented once: the bullets
@@ -17,7 +17,7 @@ import ts from "typescript";
  *   properties, a union's branches' properties, a class's own public
  *   members (a symbol-keyed one is the package's own hook, and skipped),
  *   and a union of string literals' values.
- * - Types re-exported from another package (bun-common's `Logger`,
+ * - Types re-exported from another package (@bunnery/common's `Logger`,
  *   `StandardSchemaV1`, …) need a heading, not member bullets: that package
  *   documents them.
  *
@@ -42,7 +42,7 @@ export interface ExportInfo {
   /** Whether it exists at run time (a function, class or constant). */
   value: boolean;
   /**
-   * Its members, when it is a type declared in bun-jobs; `undefined` for a
+   * Its members, when it is a type declared in @bunnery/jobs; `undefined` for a
    * re-export from another package, whose members are not checked.
    */
   members: string[] | undefined;
@@ -137,7 +137,7 @@ function declarationMembers(declaration: ts.Declaration): string[] {
   return [];
 }
 
-/** Whether a file belongs to bun-jobs' own source. */
+/** Whether a file belongs to @bunnery/jobs' own source. */
 function inPackage(file: string): boolean {
   return resolve(file).startsWith(join(PACKAGE, "lib") + sep);
 }

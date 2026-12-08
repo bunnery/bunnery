@@ -1,7 +1,7 @@
 /**
  * A body declared JSON, as body-parser's `json()` judges it: `strict` by
  * default, a `charset` that is `utf-*`, and a BOM dropped. Express's own answers
- * are compared in bun-nest's `bodyStrictCompat.nest.test.ts`.
+ * are compared in @bunnery/nest's `bodyStrictCompat.nest.test.ts`.
  */
 import { describe, expect, it } from "bun:test";
 import { BunHttpAdapter, BunRouter, requestParsing } from "../lib";

@@ -225,7 +225,7 @@ export function parseSummonArgs(
  *   read — **only to refuse provenance, never to grant it**, so it cannot
  *   reintroduce the leak. It is defence in depth: a `Worker` thread runs in
  *   its parent's process, and today Bun gives it an empty `argv`, but Node
- *   copies the parent's, and bun-jobs does not rely on that behaviour alone.
+ *   copies the parent's, and @bunnery/jobs does not rely on that behaviour alone.
  *   It also keeps a runner child's own arguments from reading as a summon.
  *
  * - **A repeated flag:** `queue` collects every value, in order, and

@@ -19,7 +19,7 @@
  * Subjects are read as Conventional Commits and grouped by type — Breaking
  * (a `!:` or a `BREAKING CHANGE:` footer), Features, Fixes, Performance,
  * Docs, Other — and, inside each, by scope (`feat(bun-client): …` under
- * bun-client).
+ * @bunnery/client).
  *
  * An entry already in the file is refused. `--force` replaces one this
  * script wrote ({@link GENERATED_MARK}); a hand-written entry

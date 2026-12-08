@@ -8,7 +8,7 @@
  *   status, headers and body must be platform-express's.
  * - `validation-vs-nest12`: Nest 12's own `StandardSchemaValidationPipe` and
  *   `@Body({ schema })` on platform-express against `StandardSchemaPipe` on
- *   bun-nest, on schemas whose messages quote nothing and parameters with no
+ *   @bunnery/nest, on schemas whose messages quote nothing and parameters with no
  *   key: the answers must be the same, a yup body with an own `__proto__`
  *   key included (both strip it first: 201, where yup alone crashes).
  *   Skipped visibly on Nest 11, which has no such pipe (read from
@@ -167,7 +167,7 @@ const PROBES: Probe[] = [
   { name: "invalid JSON, not caught", path: "/v/dto", init: json('{"name":') },
 ];
 
-/* ---- ours on bun-nest against Nest 12's on platform-express -------- */
+/* ---- ours on @bunnery/nest against Nest 12's on platform-express -------- */
 
 /** Nest 12's `StandardSchemaValidationPipe`, when the installed `@nestjs/common` has it. */
 const NestStandardSchemaValidationPipe = (
@@ -267,7 +267,7 @@ function nest12Modules(): Record<Side, new () => object> {
 
 /**
  * The Nest 12 pipe, global on the platform-express side; ours on the
- * bun-nest side, for its `SchemaDto` route (it passes the others through).
+ * @bunnery/nest side, for its `SchemaDto` route (it passes the others through).
  */
 const configureNest12: Configure = (app, side) => {
   app.useGlobalPipes(

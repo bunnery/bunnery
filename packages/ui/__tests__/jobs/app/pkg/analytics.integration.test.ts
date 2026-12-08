@@ -360,7 +360,7 @@ beforeAll(async () => {
   fleet = deploy(fleetJobs, "jobs");
   // The rows are read over the queues the API lists, and a queue is listed
   // once it has held a job: without one, the keys' counts reach the summed
-  // series but no row (reported to the bun-jobs session).
+  // series but no row (reported to the @bunnery/jobs session).
   await fleetJobs.queue("bulk").add("seed", {});
   const now = Date.now();
   for (let index = 0; index < FLEET_KEYS; index++) {

@@ -1,5 +1,5 @@
 /**
- * A fake step-up handler for the e2e (#937): the HTTP contract bun-auth's
+ * A fake step-up handler for the e2e (#937): the HTTP contract @bunnery/auth's
  * `stepUpHandler` serves, answered in the test with no better-auth —
  * `GET /state`, `POST /password` (`{ password }`), `POST /totp` (`{ code }`),
  * JSON in and out, problems as `application/problem+json` with a `code`

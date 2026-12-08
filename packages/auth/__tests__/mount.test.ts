@@ -1,5 +1,5 @@
 /**
- * `mountAuth` with a real better-auth on bun-common's adapter, under the
+ * `mountAuth` with a real better-auth on @bunnery/common's adapter, under the
  * three body configurations that matter (plan §4.1, evidence E5 and E14):
  * the default (bytes kept), `deferBody` (the body unread) and
  * `retainBuffer: false` (read without its bytes, handed over as `"parsed"`).

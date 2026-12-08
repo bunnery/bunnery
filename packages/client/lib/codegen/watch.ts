@@ -106,7 +106,7 @@ export interface WatchOptions {
   readonly fetchTimeoutMs?: number;
 }
 
-/** The subprotocol of the dev channel (bun-common's `devTypes()`). */
+/** The subprotocol of the dev channel (@bunnery/common's `devTypes()`). */
 const SUBPROTOCOL = "bun-types.v1";
 /** The prefix of every line the watcher writes. */
 const PREFIX = "bun-client watch";

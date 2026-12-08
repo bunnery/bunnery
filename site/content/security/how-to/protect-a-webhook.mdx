@@ -1,7 +1,7 @@
 ---
 title: Protect a webhook endpoint in Bun
 navTitle: Protect a webhook
-description: Accept a payment provider's webhooks only from its own addresses, refuse forged ones, and cap how many arrive, with bun-security and a signature check.
+description: Accept a payment provider's webhooks only from its own addresses, refuse forged ones, and cap how many arrive, with @bunnery/security and a signature check.
 ---
 
 A **webhook** is a request another service sends your server when something happens, such as a payment going through. Anyone who finds its address can send a fake one. In this recipe you accept a webhook only from your provider's addresses, check its signature, and limit how many can arrive in a minute.
@@ -128,7 +128,7 @@ bun try.ts
 203.0.113.5, signed: 403 Forbidden
 ```
 
-bun-security refused the request from outside the provider's range before it reached your code. Your code refused the forged signature.
+@bunnery/security refused the request from outside the provider's range before it reached your code. Your code refused the forged signature.
 
 ## What the code does
 

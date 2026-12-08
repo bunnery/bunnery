@@ -9,7 +9,7 @@
  * ```
  *
  * `withSecurity` turns each request into facts (the peer from
- * `server.requestIP()`, the client through bun-common's trust-proxy
+ * `server.requestIP()`, the client through @bunnery/common's trust-proxy
  * resolution), asks the engine, and answers a refusal itself; everything
  * else reaches the handler. `hardenServe` sets the listener's own limits.
  */
@@ -46,14 +46,14 @@ export interface WithSecurityOptions {
    */
   readonly profile?: (request: Request) => string | undefined;
   /**
-   * Which proxies in front of this listener to trust, with bun-common's
+   * Which proxies in front of this listener to trust, with @bunnery/common's
    * `trustProxy` values (Express's `trust proxy`). Off by default: the
    * client is the socket peer and no forwarding header is read. Spread
-   * bun-common's `behindCloudflare()` or `behindRailway()` here. Deploy-time
+   * @bunnery/common's `behindCloudflare()` or `behindRailway()` here. Deploy-time
    * configuration, never policy.
    */
   readonly trustProxy?: TrustProxyOption;
-  /** A client-address header set by the outermost trusted proxy; see bun-common's `clientIpHeader`. */
+  /** A client-address header set by the outermost trusted proxy; see @bunnery/common's `clientIpHeader`. */
   readonly clientIpHeader?: string;
   /**
    * The answer to a refusal, in place of the default problem+json or HTML
@@ -412,7 +412,7 @@ export interface HardenableServeOptions {
  * that opens a connection and goes quiet is closed) and
  * `maxRequestBodySize` (default {@link DEFAULT_MAX_REQUEST_BODY_SIZE}),
  * keeping values the options already set once they pass the checks.
- * Throws bun-common's `ConfigError` for an `idleTimeout` of `0` (no
+ * Throws @bunnery/common's `ConfigError` for an `idleTimeout` of `0` (no
  * timeout) or outside Bun's 1–255 seconds, a body size that is not a
  * positive whole number, and `development` left on in production.
  *

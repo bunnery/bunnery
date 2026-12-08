@@ -1124,7 +1124,7 @@ export const SummonListItemSchema = s.object({
     ),
   ),
   last: s.optional(SummonLastSchema),
-  // Absent for a queue whose summon state a newer bun-jobs wrote (`inert`,
+  // Absent for a queue whose summon state a newer @bunnery/jobs wrote (`inert`,
   // `newer-marker`): this build cannot read its counts.
   budget: s.optional(SummonBudgetSchema),
 });

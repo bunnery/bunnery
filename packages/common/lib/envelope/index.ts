@@ -4,7 +4,7 @@
  * from the package root: an HMAC-SHA256 signature over a message's exact
  * bytes, its direction and a timestamp, verified in constant time within a
  * replay window, with an optional nonce store against replays. Moved from
- * bun-jobs' remote protocol, which re-exports it unchanged; bun-security's
+ * @bunnery/jobs' remote protocol, which re-exports it unchanged; @bunnery/security's
  * signed agent requests use it too.
  *
  * ```ts

@@ -19,7 +19,7 @@
  * - The file got **dependency injection**: it resolved `ResizeService`, which
  *   has an injected `Dependency`.
  * - **The context is built once per process**: a second call is the same
- *   object, and the service was constructed once. (bun-jobs starts a fresh
+ *   object, and the service was constructed once. (@bunnery/jobs starts a fresh
  *   process per attempt, so this is a cache within one attempt; a processor
  *   file pays the bootstrap on every attempt, a median of 115 to 130 ms
  *   measured on a trivial module. That figure is the package's and is not

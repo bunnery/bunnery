@@ -2,7 +2,7 @@
  * Distinct counts: how many different usernames one
  * address tried, how many addresses one account was tried from, within a
  * fixed window. They are not rate limits: a HyperLogLog per key in the
- * shared store (`pfAdd`/`pfCount`, bun-cache's `distinctCount`), keyed by
+ * shared store (`pfAdd`/`pfCount`, @bunnery/cache's `distinctCount`), keyed by
  * the window's index; in this process, an exact set per key, bounded by
  * `maxKeys` keys and {@link MAX_LOCAL_ELEMENTS} elements each (a count past
  * that reads as the bound: the thresholds that use it are small). When the

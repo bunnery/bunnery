@@ -1,5 +1,5 @@
 /**
- * `trust proxy` on a Nest app over bun-nest: the adapter option,
+ * `trust proxy` on a Nest app over @bunnery/nest: the adapter option,
  * `app.set("trust proxy", …)` as on `@nestjs/platform-express`, `@Ip()`,
  * host-scoped controllers behind a trusted proxy, and the adapter's router
  * carrying the setting (its `fetch()`, dedicated WebSocket servers). The

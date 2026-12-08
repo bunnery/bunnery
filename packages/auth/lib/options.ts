@@ -8,7 +8,7 @@ import { ConfigError } from "@bunnery/common/lib/errors";
 import { resolveLogger } from "@bunnery/common/lib/logging";
 import type { AuthInstance, BunAuthOptions } from "./types";
 
-/** The header bun-auth sets to the client's address, unless told otherwise. */
+/** The header @bunnery/auth sets to the client's address, unless told otherwise. */
 export const DEFAULT_CLIENT_IP_HEADER = "x-bun-auth-client-ip";
 
 /** better-auth's own default base path. */
@@ -17,7 +17,7 @@ export const BETTER_AUTH_BASE_PATH = "/api/auth";
 /** An HTTP header name (RFC 9110 `token`). */
 const HEADER_NAME = /^[!#$%&'*+.^`|~\w-]+$/;
 
-/** The kinds of warning bun-auth logs, each at most once per mount. */
+/** The kinds of warning @bunnery/auth logs, each at most once per mount. */
 export type WarningKind =
   | "error-handling"
   | "client-address"
@@ -37,7 +37,7 @@ export interface ResolvedAuthOptions {
   readonly logger: Logger;
 }
 
-/** Throws bun-common's `ConfigError` unless `auth` looks like a better-auth instance. */
+/** Throws @bunnery/common's `ConfigError` unless `auth` looks like a better-auth instance. */
 export function assertAuthInstance(auth: unknown, where: string): void {
   const candidate = auth as Partial<AuthInstance> | null | undefined;
   if (
@@ -132,7 +132,7 @@ export function createWarner(
 
 /**
  * The warnings the instance's options call for, known at mount: errors that
- * never reach the host, and a client address read from a header bun-auth does
+ * never reach the host, and a client address read from a header @bunnery/auth does
  * not set.
  */
 export function configurationWarnings(

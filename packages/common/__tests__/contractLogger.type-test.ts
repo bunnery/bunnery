@@ -1,7 +1,7 @@
 /**
  * Compile-time guarantees of the contract core's move to
- * `@bunnery/contract` (typed-client plan PR-K): every logger bun-common
- * accepts is still a contract `logger` option, and bun-common's contract
+ * `@bunnery/contract` (typed-client plan PR-K): every logger @bunnery/common
+ * accepts is still a contract `logger` option, and @bunnery/common's contract
  * entries name the package's very types, with negative controls.
  *
  * Checked by `bun run check`; never run. Every `@ts-expect-error` must fire:
@@ -36,7 +36,7 @@ function expectType<T extends true>(): T | void {}
 type Assignable<A, B> = [A] extends [B] ? true : false;
 
 // Every LoggerLike, and each of its members, is a ContractLoggerLike: no
-// logger bun-common took before the move is refused by the moved option.
+// logger @bunnery/common took before the move is refused by the moved option.
 expectType<Assignable<LoggerLike, Contract.ContractLoggerLike>>();
 expectType<Assignable<Logger, Contract.ContractLogger>>();
 expectType<Assignable<LogSink, Contract.ContractLogSink>>();
@@ -61,7 +61,7 @@ expectType<Assignable<{ warn: () => void }, Contract.ContractLoggerLike>>();
 // @ts-expect-error a sink must take a record, not a number
 expectType<Assignable<(line: number) => void, Contract.ContractLoggerLike>>();
 
-// bun-common's entries name the package's very types and values: the
+// @bunnery/common's entries name the package's very types and values: the
 // re-export is unchanged, not a copy that could drift.
 expectType<Equal<Common.GuardOptions, Contract.GuardOptions>>();
 expectType<Equal<Model.GuardOptions, Contract.GuardOptions>>();

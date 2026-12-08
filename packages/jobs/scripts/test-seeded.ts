@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 /**
- * The order-leak check for bun-jobs: the test files split into serial shards,
+ * The order-leak check for @bunnery/jobs: the test files split into serial shards,
  * run side by side.
  *
  * `bun run test` runs `bun test --parallel`, and `--parallel` implies
@@ -9,7 +9,7 @@
  * spot — a file that leaks state (a module singleton, a global, a timer, a
  * subscription) into the next one can never be caught by it, because there is
  * no next one in the same global. The check for that is a serial run,
- * `bun test --randomize --seed=N`, where files share one process. For bun-jobs
+ * `bun test --randomize --seed=N`, where files share one process. For @bunnery/jobs
  * that run is long, so this script deals the files into `--shards` groups
  * (4 by default) and runs each group as one serial
  * `bun test --randomize --seed=N ./file ...` process, all groups at once.
@@ -105,7 +105,7 @@ export const DEFAULT_TIMINGS = "bun-timings.seeded.json";
 /**
  * A file is heavy, and placed before the shuffled rest, when its weight is at
  * least this share of one shard's fair share of the total. Measured on
- * bun-jobs' serial timings over 200 seeds, the longest shard: dealt
+ * @bunnery/jobs' serial timings over 200 seeds, the longest shard: dealt
  * round-robin, median 485 s (p90 613); every file shuffled into the
  * lightest shard, 368 s (p90 451); heavy files first at this share, 331 s
  * (p90 348), against a fair share of 319 s.
@@ -200,7 +200,7 @@ export function seededShuffle<T>(items: readonly T[], seed: number): T[] {
  * ({@link HEAVY_SHARE}) — are placed first, in shuffled order: each on a
  * shard the seed picks among those it still fits on without passing the fair
  * share, or on the lightest shard when it fits on none. So two heavy files
- * can share a shard (about one seed in four for a pair in bun-jobs) without
+ * can share a shard (about one seed in four for a pair in @bunnery/jobs) without
  * three of them piling up. The rest follow in shuffled order, each to the
  * shard with the least weight so far (fewest files, then lowest index, on a
  * tie), so which files share a shard follows the seed. A file with no weight

@@ -1,7 +1,7 @@
 /**
  * The Nest pipeline around a job (nest-jobs-decorators PR-n3): guards,
  * interceptors, pipes, filters and parameter decorators, under a real Nest
- * application on a real bun-jobs driver. The conformance target is Nest's own
+ * application on a real @bunnery/jobs driver. The conformance target is Nest's own
  * pipeline, so each is paired with the same enhancer on an HTTP route in the
  * same application.
  *

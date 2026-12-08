@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 
 /**
  * Two instruments the conformance kit measures a provider with: a secret
- * scanner over everything bun-jobs would write, and a tracker of the timers
+ * scanner over everything @bunnery/jobs would write, and a tracker of the timers
  * a call leaves behind. Internal.
  */
 

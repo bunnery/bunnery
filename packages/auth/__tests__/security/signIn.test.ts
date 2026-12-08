@@ -1,5 +1,5 @@
 /**
- * `authSignInProfiles` (plan §8.3) under a real bun-security
+ * `authSignInProfiles` (plan §8.3) under a real @bunnery/security
  * (`installSecurity`) in front of a real `betterAuth()`: a limit on the
  * `login` profile keyed by address and attempted username counts
  * better-auth's sign-ins per account, which needs both the route markers
@@ -37,7 +37,7 @@ const POLICY: SecurityPolicy = {
   ],
 };
 
-/** An adapter with bun-security installed, then (optionally) the markers, then better-auth. */
+/** An adapter with @bunnery/security installed, then (optionally) the markers, then better-auth. */
 async function host(options: { markers?: boolean } = {}) {
   const { auth } = makeAuthWithDb();
   const signIn = authSignInProfiles(auth);
@@ -75,7 +75,7 @@ describe("authSignInProfiles under bun-security", () => {
       statuses.push((await attempt(alice.email, "wrong")).status);
     expect(statuses).toEqual([401, 401, 429]);
     // Another account from the same address has its own count, and
-    // better-auth still reads the body bun-auth's identify() read first.
+    // better-auth still reads the body @bunnery/auth's identify() read first.
     const ok = await attempt(bob.email, PASSWORD);
     expect(ok.status).toBe(200);
     expect(((await ok.json()) as { user: { email: string } }).user.email).toBe(
@@ -228,7 +228,7 @@ describe("authSignInProfiles under bun-security", () => {
 
 /**
  * The phone-number and password-reset defaults (the user's decision,
- * 2026-12-02), each under a real bun-security: a limit of two a day on the
+ * 2026-12-02), each under a real @bunnery/security: a limit of two a day on the
  * route's profile, keyed by address and the field its `identify()` gives,
  * refuses the third request for one account or destination, and not a
  * fourth for another; without the markers (the negative control) it never
@@ -271,7 +271,7 @@ describe("authSignInProfiles' phone-number and reset routes under bun-security",
     },
   ];
 
-  /** bun-security with a two-a-day limit on `c`'s profile, then (optionally) the markers, then better-auth with the phone-number plugin. */
+  /** @bunnery/security with a two-a-day limit on `c`'s profile, then (optionally) the markers, then better-auth with the phone-number plugin. */
   async function routeHost(c: RouteCase, markers: boolean) {
     const sent: string[] = [];
     const { auth } = makeAuthWithDb({

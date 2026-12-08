@@ -11,7 +11,7 @@ import { testServer } from "./helpers";
 /**
  * `req.webRequest()`: the request as a web `Request` carrying its body as
  * received, for a handler written against the Fetch API (better-auth's,
- * bun-auth plan §4.1, PR-A0). Requests are served-shaped (they carry a
+ * @bunnery/auth plan §4.1, PR-A0). Requests are served-shaped (they carry a
  * `Content-Length`, as a served request does), so a body is read the way a
  * served one is: `request.json()`/`request.text()` with `retainBuffer: false`,
  * as bytes otherwise.
