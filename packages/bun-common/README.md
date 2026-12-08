@@ -2971,7 +2971,11 @@ export const send = createSender(sendMail, "outbound"); // checks, and hands bac
 - **A guard returns** the message, or a `ContractError` (with `issues` and
   `context`). It never throws one, and it answers synchronously when every
   schema it runs does (zod, valibot, arktype); yup and async schemas give a
-  Promise.
+  Promise. Its type is always "the result, or a Promise of it", because
+  Standard Schema types every `validate` as possibly async, so in
+  TypeScript `await` the call, or use `guard.sync(message)`: the same check,
+  typed without the Promise, for a side whose every schema is synchronous.
+  `guard.sync` throws a `TypeError` when a schema answers with a Promise.
 - **The policy** is `"off" | "warn" | "error"` (default `"error"`). A receiver
   under `"warn"` or `"off"` may hand on a message its schemas did not parse,
   so it is typed to hand on `unknown`.

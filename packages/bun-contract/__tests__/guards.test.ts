@@ -672,3 +672,120 @@ describe("a flow (C21)", () => {
     ]);
   });
 });
+
+describe("guard.sync: the call typed without the Promise (#1043)", () => {
+  const orders = defineTransport({
+    name: "orders",
+    inbound: { parts: ["data"] },
+  });
+  const syncVendors: Record<string, StandardSchemaV1> = {
+    "zod 4": z.object({ x: z.number() }),
+    "valibot 1": v.object({ x: v.number() }),
+    "arktype 2": type({ x: "number" }),
+    "custom sync": custom(isPoint),
+  };
+
+  for (const [name, schema] of Object.entries(syncVendors)) {
+    it(`${name}: answers in place, parsed, and a ContractError on a mismatch`, () => {
+      const c = orders.contract({ inbound: { data: schema } });
+      const receive = createReceiver(c, "inbound");
+      const good = { data: { x: 1 } };
+      const parsed = receive.sync(good);
+      expect(parsed).not.toBeInstanceOf(Promise);
+      expect(parsed).toEqual(good);
+      const bad = receive.sync({ data: { x: "one" } });
+      expect(bad).toBeInstanceOf(ContractError);
+      expect((bad as ContractError).context).toEqual({
+        transport: "orders",
+        side: "inbound",
+        policy: "error",
+      });
+    });
+  }
+
+  it("hands a sender's message back, the very object", () => {
+    const c = broker.contract({
+      outbound: { t: { payload: z.object({ x: z.number() }) } },
+    });
+    const msg = { topic: "t", payload: { x: 1 } };
+    expect<unknown>(createSender(c, "outbound").sync(msg as never)).toBe(msg);
+  });
+
+  it("is the identity on a side with nothing to check", () => {
+    const none = createReceiver(jobs.contract({}), "inbound");
+    const msg = { data: 1 };
+    expect(none.checks).toBe(false);
+    expect(none.sync(msg)).toBe(msg);
+  });
+
+  it("answers a keyed side's schema-less and undeclared keys in place", () => {
+    const c = broker.contract({
+      inbound: {
+        bare: {},
+        typed: { payload: z.object({ n: z.number() }) },
+        slow: { payload: yup.object({ n: yup.number().required() }) },
+      },
+    });
+    const receive = createReceiver(c, "inbound");
+    const bare = { topic: "bare", payload: 1 };
+    expect<unknown>(receive.sync(bare)).toBe(bare);
+    expect(receive.sync({ topic: "nope", payload: 1 })).toBeInstanceOf(
+      ContractError,
+    );
+    expect(() => receive.sync({ topic: "slow", payload: { n: 1 } })).toThrow(
+      TypeError,
+    );
+  });
+
+  for (const [name, schema] of Object.entries({
+    "yup 1.7": yup.object({ x: yup.number().required() }),
+    "custom async": custom(isPoint, true),
+  })) {
+    it(`${name}: throws a TypeError, as the plain call answers with a Promise`, async () => {
+      const c = orders.contract({ inbound: { data: schema } });
+      const receive = createReceiver(c, "inbound");
+      expect(() => receive.sync({ data: { x: 1 } })).toThrow(
+        new TypeError(
+          "orders inbound: a schema answered with a Promise, so guard.sync() cannot return its result; call the guard and await it instead",
+        ),
+      );
+      // The plain call still answers, once awaited.
+      expect(await receive({ data: { x: 1 } })).toEqual({ data: { x: 1 } });
+    });
+  }
+
+  it("leaves no unhandled rejection behind when the abandoned check fails", async () => {
+    const rejecting: StandardSchemaV1 = {
+      "~standard": {
+        version: 1,
+        vendor: "custom-reject",
+        validate: () => Promise.reject(new Error("the schema's own failure")),
+      },
+    };
+    const c = orders.contract({ inbound: { data: rejecting } });
+    const receive = createReceiver(c, "inbound");
+    const unhandled: unknown[] = [];
+    const record = (reason: unknown): void => {
+      unhandled.push(reason);
+    };
+    process.on("unhandledRejection", record);
+    try {
+      expect(() => receive.sync({ data: 1 })).toThrow(TypeError);
+      await Bun.sleep(10);
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", record);
+    }
+  });
+
+  it("keeps the warn policy's raw hand-on", () => {
+    const { logger, events } = createTestLogger();
+    const c = orders.contract({
+      inbound: { data: z.object({ x: z.number() }) },
+    });
+    const receive = createReceiver(c, "inbound", { policy: "warn", logger });
+    const msg = { data: { x: "one" } };
+    expect(receive.sync(msg)).toBe(msg);
+    expect(events).toHaveLength(1);
+  });
+});

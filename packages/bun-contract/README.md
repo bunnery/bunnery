@@ -44,7 +44,7 @@ bun add @kingsleyweb/bun-contract
 ## Usage
 
 ```ts
-import { createReceiver, createSender, defineTransport } from "@kingsleyweb/bun-contract";
+import { ContractError, createReceiver, createSender, defineTransport } from "@kingsleyweb/bun-contract";
 import { z } from "zod";
 
 const jobs = defineTransport({
@@ -70,10 +70,23 @@ A **receiver** parses, so what it hands on carries each part's output (the
 `z.coerce.date()` above arrives as a `Date`). A **sender** checks and
 resolves to the very message it was given, which is what goes on the wire.
 Either guard resolves to a `ContractError` (with `issues` and `context`) on a
-mismatch under the default `"error"` policy; it never throws one. A guard is
-synchronous when every schema it runs is, so `await` is only needed for an
-async schema. A side with no schema, or a guard under `"off"`, is the
-identity (`guard.checks` is `false`).
+mismatch under the default `"error"` policy; it never throws one. A guard
+answers synchronously at run time when every schema it runs does (zod,
+valibot, arktype), but its type is always "the result, or a Promise of it":
+Standard Schema types every schema's `validate` as possibly async, so the
+type cannot tell which ones are. In TypeScript, either `await` the call, or,
+where every schema is synchronous, call `guard.sync(message)`, which is
+typed without the Promise:
+
+```ts
+const parsed = receive.sync({ data: { to: "a@example.com", at: "2026-11-02" } });
+if (!(parsed instanceof ContractError)) console.log(parsed.data.at.getFullYear()); // a Date, no await
+```
+
+`guard.sync` throws a `TypeError` if a schema answers with a Promise (yup,
+an async refinement), since it then has no result to return. A side with
+no schema, or a guard under `"off"`, is the identity (`guard.checks` is
+`false`).
 
 The full guide (policies, `onIssues`, keyed sides, `describeContract`,
 `mergeContracts`, carrying a contract on a middleware, channels) is
