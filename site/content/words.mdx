@@ -169,6 +169,27 @@ The guides explain each new word where it first appears. This page has them all,
 | Tier (L1, L2)         | A layer of a cache: L1 is a fast copy in each program's memory, L2 the shared store behind it. |
 | TTL (time to live)    | How long a cached value stays fresh, in milliseconds in bun-cache.                             |
 
+## Databases
+
+| Word          | What it means                                                                                                                     |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| DDL           | The SQL statements that create or change tables and indexes, such as `CREATE TABLE`, as opposed to those that read or write rows. |
+| Dialect       | One database's way of writing SQL. In bun-sql, an object with that database's column types and statements.                        |
+| Dry run       | A run that reports what it would change and changes nothing.                                                                      |
+| Keyset cursor | A marker for where a page of rows ended, holding the last row's sort values, so the next page starts right after it.              |
+| Schema sync   | bun-sql's comparison of your tables' description with a database, which then makes the safe changes.                              |
+| Upsert        | An insert that updates the row instead when one with the same key is already there.                                               |
+
+## Dashboards
+
+| Word              | What it means                                                                                                                 |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| AsyncAPI document | The standard description of an API's messages, such as a WebSocket's, as an OpenAPI document describes its routes.            |
+| Contrast ratio    | How far apart two colours are in lightness, from 1:1 (the same) to 21:1 (black on white). Text needs 4.5:1 to be read easily. |
+| Dashboard         | A page that shows how part of your app is doing at a glance, and lets you act on it.                                          |
+| Mount (bun-ui)    | To serve a dashboard at a path of your app with `app.use(ui.basePath, ui.router)`, or to show it inside a page of your own.   |
+| Sign-in redirect  | Sending a visitor who is not signed in to the sign-in page, with the page they asked for, so they can come back to it.        |
+
 ## NestJS
 
 | Word             | What it means                                                                                              |

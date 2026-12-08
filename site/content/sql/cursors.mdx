@@ -1,0 +1,163 @@
+---
+title: Page through database rows with bun-sql cursors
+navTitle: Cursors
+description: Show a long list a page at a time with bun-sql's keyset cursors. Each page seeks past the last row instead of counting; a cursor for another list is refused.
+---
+
+A list of thousands of rows is shown a page at a time. The usual way, `LIMIT 50 OFFSET 5000`, makes the database count past 5,000 rows to find page 101, and a row added meanwhile shifts every page after it. A keyset cursor remembers where the last page stopped instead: the time and id of its last row. The next page asks for the rows after that point, which the database finds straight from an index.
+
+bun-sql gives you three pieces: `encodePageCursor` makes the cursor, `decodePageCursor` reads it back and refuses one that is malformed or was made for another list, and `keysetAfter` writes the "after this row" condition for each database.
+
+## 1. Make the project
+
+```sh title="Terminal"
+mkdir notes
+cd notes
+bun init -y
+bun add @kingsleyweb/bun-sql
+```
+
+Create `schema.ts`, the table from the [quick start](/sql/quick-start/):
+
+```ts title="schema.ts" from="examples/docs/sql/cursors/schema.ts"
+import type { SqlDialect } from "@kingsleyweb/bun-sql/dialect";
+import type { SchemaDefinition } from "@kingsleyweb/bun-sql/schema";
+
+// The tables, as data. The dialect fills in each database's own types.
+export function notesSchema(dialect: SqlDialect): SchemaDefinition {
+  return {
+    tables: [
+      {
+        name: "notes",
+        primaryKey: ["id"],
+        columns: [
+          { name: "id", type: dialect.idType, suffix: "NOT NULL" },
+          { name: "title", type: dialect.longTextType, suffix: "NOT NULL" },
+          { name: "updated_at", type: dialect.timeType, suffix: "NOT NULL" },
+        ],
+      },
+    ],
+    indexes: [
+      { name: "ix_notes_updated", table: "notes", columns: ["updated_at"] },
+    ],
+  };
+}
+```
+
+## 2. List the notes a page at a time
+
+Create `pages.ts`:
+
+```ts title="pages.ts" from="examples/docs/sql/cursors/pages.ts"
+import { openSqlClient } from "@kingsleyweb/bun-sql/connection";
+import {
+  decodePageCursor,
+  encodePageCursor,
+  keysetAfter,
+} from "@kingsleyweb/bun-sql/cursor";
+import { detectAdapter, dialectFor } from "@kingsleyweb/bun-sql/dialect";
+import { createSchema } from "@kingsleyweb/bun-sql/schema";
+import { notesSchema } from "./schema";
+
+const url = ":memory:";
+const adapter = detectAdapter(url);
+const dialect = dialectFor(adapter);
+const sql = openSqlClient(adapter, { url }, "The notes database");
+for (const statement of createSchema(notesSchema(dialect), dialect)) {
+  await sql.unsafe(statement);
+}
+
+// Five notes, a minute apart.
+const save = dialect.upsert(
+  "notes",
+  ["id", "title", "updated_at"],
+  ["id"],
+  ["title", "updated_at"],
+);
+const titles = ["Bread", "Bank", "Boiler", "Books", "Bins"];
+for (const [i, title] of titles.entries()) {
+  await sql.unsafe(save, [`n${i + 1}`, title, 1_700_000_000_000 + i * 60_000]);
+}
+
+interface Note {
+  id: string;
+  title: string;
+  updated_at: number;
+}
+
+/** One page of notes, oldest first, and the cursor for the next one. */
+async function listNotes(cursor?: string) {
+  const params: unknown[] = [];
+  const bind = (value: unknown) => {
+    params.push(value);
+    return dialect.placeholder(params.length);
+  };
+  let where = "";
+  if (cursor) {
+    // Refuses a cursor that is malformed, or made for another list. The
+    // parts come back as the types asked for: a number, then a string.
+    const [at, id] = decodePageCursor(
+      cursor,
+      "nt1.",
+      "notes",
+      [],
+      ["number", "string"],
+    ) as [number, string];
+    where = `WHERE ${keysetAfter(dialect, bind, {
+      columns: ["updated_at"],
+      values: [at],
+      idColumn: "id",
+      id,
+      direction: "asc",
+    })}`;
+  }
+  const rows: Note[] = await sql.unsafe(
+    `SELECT id, title, updated_at FROM notes ${where}
+     ORDER BY updated_at, id LIMIT 2`,
+    params,
+  );
+  const last = rows.at(-1);
+  const next =
+    rows.length === 2 && last
+      ? encodePageCursor("nt1.", "notes", [], [last.updated_at, last.id])
+      : undefined;
+  return { rows, next };
+}
+
+let page = await listNotes();
+let number = 1;
+for (;;) {
+  console.log(`Page ${number}:`, page.rows.map((row) => row.title).join(", "));
+  if (!page.next) break;
+  page = await listNotes(page.next);
+  number += 1;
+}
+
+try {
+  await listNotes("nt1.not-a-real-cursor");
+} catch (error) {
+  console.log("Refused:", (error as Error).message);
+}
+await sql.close();
+```
+
+```sh title="Terminal"
+bun pages.ts
+```
+
+```text title="You should see"
+Page 1: Bread, Bank
+Page 2: Boiler, Books
+Page 3: Bins
+Refused: cursor is not one this walk issued
+```
+
+- **The order needs a tie-breaker.** Two notes can share a time, so the list is sorted by `updated_at` and then `id`, and the cursor holds both.
+- **`encodePageCursor(prefix, kind, walk, key)`** makes the cursor. `"nt1."` is a prefix of your choosing; change it when the cursor's contents change, and old cursors stop working. `"notes"` names the list, so a cursor from another list is refused. `walk` holds whatever else decides what the list shows, such as a filter; here there is none. `key` is the last row's sort values.
+- **`decodePageCursor`** checks the cursor and hands back the sort values, each of the type you name. A malformed cursor, or one made for another list or filter, throws an error rather than quietly showing page one.
+- **`keysetAfter`** writes the condition for "after this row", in the form each database reads from an index. `bind` adds each value to the parameters and returns its placeholder, so no value is pasted into the SQL.
+- **Send the cursor to the browser as it is**, and take it back in the next request. It is not secret and not signed: it is the list's name and the last row's sort values, written so a program can read them back, and anyone can decode it. So put nothing in it the reader has not already seen, and keep checking in the query which rows the reader may see.
+
+## Next
+
+[Connect to SQLite, Postgres, MySQL or MariaDB](/sql/connections/) uses the same code with a server's URL.

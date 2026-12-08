@@ -1,0 +1,199 @@
+---
+title: Check a database schema before you deploy
+navTitle: Check the schema in CI
+description: Stop a deploy when the database is behind your code. A bun-sql dry run lists the changes a sync would make, and the script fails while there are any.
+---
+
+You added a column in code, and the deploy went out before anyone ran the sync. The app starts, and its first query fails on a column that is not there. A check in your pipeline catches this first: it asks bun-sql what a sync would change, changes nothing, and fails while the answer is not "nothing".
+
+This uses the table from [Create database tables that work on four databases](/sql/quick-start/). [Add a column to a live database](/sql/schema-sync/) explains the sync itself.
+
+## 1. Make a database to check
+
+```sh title="Terminal"
+mkdir notes
+cd notes
+bun init -y
+bun add @kingsleyweb/bun-sql
+```
+
+```ts title="schema.ts" from="examples/docs/sql/quick-start/schema.ts"
+import type { SqlDialect } from "@kingsleyweb/bun-sql/dialect";
+import type { SchemaDefinition } from "@kingsleyweb/bun-sql/schema";
+
+// The tables, as data. The dialect fills in each database's own types.
+export function notesSchema(dialect: SqlDialect): SchemaDefinition {
+  return {
+    tables: [
+      {
+        name: "notes",
+        primaryKey: ["id"],
+        columns: [
+          { name: "id", type: dialect.idType, suffix: "NOT NULL" },
+          { name: "title", type: dialect.longTextType, suffix: "NOT NULL" },
+          { name: "updated_at", type: dialect.timeType, suffix: "NOT NULL" },
+        ],
+      },
+    ],
+    indexes: [
+      { name: "ix_notes_updated", table: "notes", columns: ["updated_at"] },
+    ],
+  };
+}
+```
+
+```ts title="notes.ts" from="examples/docs/sql/quick-start/notes.ts"
+import { openSqlClient } from "@kingsleyweb/bun-sql/connection";
+import { detectAdapter, dialectFor } from "@kingsleyweb/bun-sql/dialect";
+import { createSchema } from "@kingsleyweb/bun-sql/schema";
+import { notesSchema } from "./schema";
+
+const url = "./notes.sqlite";
+const adapter = detectAdapter(url); // "sqlite"
+const dialect = dialectFor(adapter);
+const sql = openSqlClient(adapter, { url }, "The notes database");
+
+// Create the tables. Each statement is safe to run again.
+for (const statement of createSchema(notesSchema(dialect), dialect)) {
+  await sql.unsafe(statement);
+}
+
+// Insert a note, or update it when its id is already there.
+const save = dialect.upsert(
+  "notes",
+  ["id", "title", "updated_at"],
+  ["id"],
+  ["title", "updated_at"],
+);
+await sql.unsafe(save, ["n1", "Buy bread", Date.now()]);
+await sql.unsafe(save, ["n1", "Buy bread and milk", Date.now()]);
+await sql.unsafe(save, ["n2", "Call the bank", Date.now()]);
+
+const rows: { id: string; title: string }[] = await sql.unsafe(
+  "SELECT id, title FROM notes ORDER BY id",
+);
+for (const row of rows) console.log(row.id, row.title);
+await sql.close();
+```
+
+```sh title="Terminal"
+bun notes.ts
+```
+
+```text title="You should see"
+n1 Buy bread and milk
+n2 Call the bank
+```
+
+## 2. Write the check
+
+Create `check.ts`:
+
+```ts title="check.ts" from="examples/docs/sql/how-to/check-the-schema-in-ci/check.ts"
+import process from "node:process";
+import { openSqlClient } from "@kingsleyweb/bun-sql/connection";
+import { detectAdapter, dialectFor } from "@kingsleyweb/bun-sql/dialect";
+import { resolveSyncOptions, syncSqlSchema } from "@kingsleyweb/bun-sql/sync";
+import { notesSchema } from "./schema";
+
+const url = process.env.DATABASE_URL ?? "./notes.sqlite";
+const adapter = detectAdapter(url);
+const dialect = dialectFor(adapter);
+const sql = openSqlClient(adapter, { url }, "The notes database");
+const backend = {
+  all: <T>(text: string, params: unknown[]): Promise<T[]> =>
+    sql.unsafe(text, params),
+  run: (text: string) => sql.unsafe(text),
+};
+
+// A dry run changes nothing: it only lists what a sync would do.
+const changes = await syncSqlSchema(
+  backend,
+  dialect,
+  notesSchema(dialect),
+  resolveSyncOptions({ dryRun: true }),
+);
+await sql.close();
+
+if (changes.length === 0) {
+  console.log("The database matches the schema.");
+} else {
+  console.log(`The database is ${changes.length} change(s) behind:`);
+  for (const change of changes) console.log(`- ${change.statement}`);
+  process.exitCode = 1;
+}
+```
+
+```sh title="Terminal"
+bun check.ts
+```
+
+```text title="You should see"
+The database matches the schema.
+```
+
+- **`dryRun: true`** makes the sync list its changes without making any.
+- **`process.exitCode = 1`** fails the step in CI while the list is not empty, after the client has closed.
+- **`DATABASE_URL`** points the check at the database you are about to deploy against.
+
+## 3. Change the code, and see it fail
+
+Replace `schema.ts` with a version that adds a column and an index:
+
+```ts title="schema.ts" from="examples/docs/sql/how-to/check-the-schema-in-ci/schema.ts"
+import type { SqlDialect } from "@kingsleyweb/bun-sql/dialect";
+import type { SchemaDefinition } from "@kingsleyweb/bun-sql/schema";
+
+// The tables, as data. The dialect fills in each database's own types.
+export function notesSchema(dialect: SqlDialect): SchemaDefinition {
+  return {
+    tables: [
+      {
+        name: "notes",
+        primaryKey: ["id"],
+        columns: [
+          { name: "id", type: dialect.idType, suffix: "NOT NULL" },
+          { name: "title", type: dialect.longTextType, suffix: "NOT NULL" },
+          { name: "updated_at", type: dialect.timeType, suffix: "NOT NULL" },
+          // New: a column the first version did not have.
+          { name: "done", type: "INTEGER", suffix: "NOT NULL DEFAULT 0" },
+        ],
+      },
+    ],
+    indexes: [
+      { name: "ix_notes_updated", table: "notes", columns: ["updated_at"] },
+      // New: an index for the to-do list.
+      {
+        name: "ix_notes_done",
+        table: "notes",
+        columns: ["done", "updated_at"],
+      },
+    ],
+  };
+}
+```
+
+```sh title="Terminal"
+bun check.ts
+```
+
+```text title="You should see"
+The database is 2 change(s) behind:
+- ALTER TABLE notes ADD COLUMN done INTEGER NOT NULL DEFAULT 0
+- CREATE INDEX IF NOT EXISTS ix_notes_done ON notes (done, updated_at)
+```
+
+The command exits with status 1, so the pipeline stops here. Run the sync, as in [Add a column to a live database](/sql/schema-sync/), and the check passes again.
+
+## In your pipeline
+
+Run it as a step before the deploy, with the database's URL from your CI's secrets. In GitHub Actions, for example:
+
+```yaml
+- name: Check the database schema
+  run: bun check.ts
+  env:
+    DATABASE_URL: ${{ secrets.DATABASE_URL }}
+```
+
+The check only reads the database's own description of its tables, so it is safe to run against production.

@@ -1,0 +1,89 @@
+---
+title: Throw your own error class from bun-sql
+navTitle: Use your own error class
+description: Make bun-sql throw your app's own error class, with the same messages, by passing a configError function. Useful when your error handler matches on the class.
+---
+
+When bun-sql refuses something, such as a schema with an index on a table it does not define, it throws a `ConfigError` from bun-common. If your app already has an error class that its handlers and logs know, you can have bun-sql throw that one instead. The message and its details stay the same.
+
+## 1. Make the project
+
+```sh title="Terminal"
+mkdir own-errors
+cd own-errors
+bun init -y
+bun add @kingsleyweb/bun-sql
+```
+
+## 2. Write the error class
+
+Create `errors.ts`:
+
+```ts title="errors.ts" from="examples/docs/sql/how-to/use-your-own-error-class/errors.ts"
+/** The error your app throws for a setting or a definition it cannot use. */
+export class SchemaError extends Error {
+  override name = "SchemaError";
+
+  constructor(
+    message: string,
+    /** The values that were wrong. */
+    readonly details?: Record<string, unknown>,
+  ) {
+    super(message);
+  }
+}
+```
+
+## 3. Pass it to bun-sql
+
+Create `create.ts`:
+
+```ts title="create.ts" from="examples/docs/sql/how-to/use-your-own-error-class/create.ts"
+import { dialectFor } from "@kingsleyweb/bun-sql/dialect";
+import { createSchema } from "@kingsleyweb/bun-sql/schema";
+import { SchemaError } from "./errors";
+
+// Every bun-sql function that can refuse takes the same option.
+const configError = (message: string, details?: Record<string, unknown>) =>
+  new SchemaError(message, details);
+
+const dialect = dialectFor("sqlite", { configError });
+
+try {
+  createSchema(
+    {
+      tables: [
+        {
+          name: "notes",
+          primaryKey: ["id"],
+          columns: [{ name: "id", type: dialect.idType, suffix: "NOT NULL" }],
+        },
+      ],
+      // A typo: the table is "notes", not "note".
+      indexes: [{ name: "ix_note_id", table: "note", columns: ["id"] }],
+    },
+    dialect,
+    { configError },
+  );
+} catch (error) {
+  if (error instanceof SchemaError) {
+    console.log(`${error.name}: ${error.message}`);
+    console.log("Details:", JSON.stringify(error.details));
+  } else {
+    throw error;
+  }
+}
+```
+
+```sh title="Terminal"
+bun create.ts
+```
+
+```text title="You should see"
+SchemaError: The SQL schema's index "ix_note_id" is on a table it does not define
+Details: {"index":"ix_note_id","table":"note"}
+```
+
+- **`configError`** takes the message and its details and returns the error to throw. Return it; bun-sql throws it.
+- **Every function that can refuse takes it**: `dialectFor`, `detectAdapter`, `createSchema`, `decodePageCursor`, `openSqlClient` and the rest. A refusal that comes from a function you did not pass it to is still a `ConfigError`, so pass it everywhere, or keep it in one place as `create.ts` does.
+- **The details hold the values that were wrong**, here the index and the table it named.

@@ -1,0 +1,226 @@
+---
+title: Add a column to a live database with bun-sql
+navTitle: Schema sync
+description: Change a table that already holds data. bun-sql compares your schema with the database, lists what differs, and makes only the changes that cannot stall an app.
+---
+
+`CREATE TABLE IF NOT EXISTS` does nothing when the table is already there. So when you add a column to your schema, a new install gets it and every existing database does not. bun-sql's schema sync closes that gap. It reads what the database has, compares it with your schema, and makes the difference. It can also stop short and only tell you what it would do.
+
+This guide follows on from [Create database tables that work on four databases](/sql/quick-start/). If you have not done it, make the project and run its `notes.ts` first: this guide changes the table it made.
+
+## 1. Make the project
+
+```sh title="Terminal"
+mkdir notes
+cd notes
+bun init -y
+bun add @kingsleyweb/bun-sql
+```
+
+Create `schema.ts` and `notes.ts` as the quick start does:
+
+```ts title="schema.ts" from="examples/docs/sql/quick-start/schema.ts"
+import type { SqlDialect } from "@kingsleyweb/bun-sql/dialect";
+import type { SchemaDefinition } from "@kingsleyweb/bun-sql/schema";
+
+// The tables, as data. The dialect fills in each database's own types.
+export function notesSchema(dialect: SqlDialect): SchemaDefinition {
+  return {
+    tables: [
+      {
+        name: "notes",
+        primaryKey: ["id"],
+        columns: [
+          { name: "id", type: dialect.idType, suffix: "NOT NULL" },
+          { name: "title", type: dialect.longTextType, suffix: "NOT NULL" },
+          { name: "updated_at", type: dialect.timeType, suffix: "NOT NULL" },
+        ],
+      },
+    ],
+    indexes: [
+      { name: "ix_notes_updated", table: "notes", columns: ["updated_at"] },
+    ],
+  };
+}
+```
+
+```ts title="notes.ts" from="examples/docs/sql/quick-start/notes.ts"
+import { openSqlClient } from "@kingsleyweb/bun-sql/connection";
+import { detectAdapter, dialectFor } from "@kingsleyweb/bun-sql/dialect";
+import { createSchema } from "@kingsleyweb/bun-sql/schema";
+import { notesSchema } from "./schema";
+
+const url = "./notes.sqlite";
+const adapter = detectAdapter(url); // "sqlite"
+const dialect = dialectFor(adapter);
+const sql = openSqlClient(adapter, { url }, "The notes database");
+
+// Create the tables. Each statement is safe to run again.
+for (const statement of createSchema(notesSchema(dialect), dialect)) {
+  await sql.unsafe(statement);
+}
+
+// Insert a note, or update it when its id is already there.
+const save = dialect.upsert(
+  "notes",
+  ["id", "title", "updated_at"],
+  ["id"],
+  ["title", "updated_at"],
+);
+await sql.unsafe(save, ["n1", "Buy bread", Date.now()]);
+await sql.unsafe(save, ["n1", "Buy bread and milk", Date.now()]);
+await sql.unsafe(save, ["n2", "Call the bank", Date.now()]);
+
+const rows: { id: string; title: string }[] = await sql.unsafe(
+  "SELECT id, title FROM notes ORDER BY id",
+);
+for (const row of rows) console.log(row.id, row.title);
+await sql.close();
+```
+
+```sh title="Terminal"
+bun notes.ts
+```
+
+```text title="You should see"
+n1 Buy bread and milk
+n2 Call the bank
+```
+
+The database now holds two notes, in a table that has no `done` column.
+
+## 2. Change the schema
+
+Replace `schema.ts` with this version, which adds a column and an index:
+
+```ts title="schema.ts" from="examples/docs/sql/schema-sync/schema.ts"
+import type { SqlDialect } from "@kingsleyweb/bun-sql/dialect";
+import type { SchemaDefinition } from "@kingsleyweb/bun-sql/schema";
+
+// The tables, as data. The dialect fills in each database's own types.
+export function notesSchema(dialect: SqlDialect): SchemaDefinition {
+  return {
+    tables: [
+      {
+        name: "notes",
+        primaryKey: ["id"],
+        columns: [
+          { name: "id", type: dialect.idType, suffix: "NOT NULL" },
+          { name: "title", type: dialect.longTextType, suffix: "NOT NULL" },
+          { name: "updated_at", type: dialect.timeType, suffix: "NOT NULL" },
+          // New: a column the first version did not have.
+          { name: "done", type: "INTEGER", suffix: "NOT NULL DEFAULT 0" },
+        ],
+      },
+    ],
+    indexes: [
+      { name: "ix_notes_updated", table: "notes", columns: ["updated_at"] },
+      // New: an index for the to-do list.
+      {
+        name: "ix_notes_done",
+        table: "notes",
+        columns: ["done", "updated_at"],
+      },
+    ],
+  };
+}
+```
+
+A new column on a table that holds rows needs a default, or `NOT NULL` would refuse the rows already there.
+
+## 3. See what would change
+
+Create `sync.ts`:
+
+```ts title="sync.ts" from="examples/docs/sql/schema-sync/sync.ts"
+import process from "node:process";
+import { openSqlClient } from "@kingsleyweb/bun-sql/connection";
+import { detectAdapter, dialectFor } from "@kingsleyweb/bun-sql/dialect";
+import { resolveSyncOptions, syncSqlSchema } from "@kingsleyweb/bun-sql/sync";
+import { notesSchema } from "./schema";
+
+const url = "./notes.sqlite";
+const adapter = detectAdapter(url);
+const dialect = dialectFor(adapter);
+const sql = openSqlClient(adapter, { url }, "The notes database");
+
+// How the sync reads the database and runs a statement.
+const backend = {
+  all: <T>(text: string, params: unknown[]): Promise<T[]> =>
+    sql.unsafe(text, params),
+  run: (text: string) => sql.unsafe(text),
+};
+
+// Plan only with --dry-run; otherwise apply.
+const dryRun = process.argv.includes("--dry-run");
+const changes = await syncSqlSchema(
+  backend,
+  dialect,
+  notesSchema(dialect),
+  resolveSyncOptions({ dryRun }),
+);
+
+if (changes.length === 0) console.log("Nothing to change.");
+for (const change of changes) {
+  const state = change.applied ? "done" : "planned";
+  const note = change.blocking ? " (blocks writes while it runs)" : "";
+  console.log(`${state}: ${change.kind} ${change.target}${note}`);
+  console.log(`  ${change.statement}`);
+}
+await sql.close();
+```
+
+- **`backend`** is how the sync talks to your database: `all` runs a query and returns its rows, and `run` runs a statement. Here both use the client from `openSqlClient`.
+- **`resolveSyncOptions`** fills in the defaults for the options you leave out.
+- **Each change** says what it is (`kind`), what it changes (`target`), the SQL it runs (`statement`), whether it ran (`applied`), and whether it stops other writes while it runs (`blocking`).
+
+Ask for a plan first:
+
+```sh title="Terminal"
+bun sync.ts --dry-run
+```
+
+```text title="You should see"
+planned: add-column done
+  ALTER TABLE notes ADD COLUMN done INTEGER NOT NULL DEFAULT 0
+planned: create-index ix_notes_done (blocks writes while it runs)
+  CREATE INDEX IF NOT EXISTS ix_notes_done ON notes (done, updated_at)
+```
+
+Nothing has changed yet. On SQLite, building an index locks out other writers until it finishes, so that change is marked. On a small table it takes moments; on a table of millions of rows, run it when the app is quiet.
+
+## 4. Make the changes
+
+```sh title="Terminal"
+bun sync.ts
+```
+
+```text title="You should see"
+done: add-column done
+  ALTER TABLE notes ADD COLUMN done INTEGER NOT NULL DEFAULT 0
+done: create-index ix_notes_done (blocks writes while it runs)
+  CREATE INDEX IF NOT EXISTS ix_notes_done ON notes (done, updated_at)
+```
+
+Run it once more, and there is nothing left to do:
+
+```sh title="Terminal"
+bun sync.ts
+```
+
+```text title="You should see"
+Nothing to change.
+```
+
+Your two notes are still there, each with `done` set to `0`.
+
+## What it changes, and what it leaves
+
+- **It adds** missing columns and indexes. On Postgres it builds indexes `CONCURRENTLY`, and on MySQL and MariaDB online, so a running app keeps writing.
+- **It rebuilds** an index whose columns you changed, and **drops** an index you removed, but only one whose name starts with `ix_`. An index someone added by hand never starts that way, so it is never touched. A unique index is never dropped either.
+- **It does not change a column's type unless you ask.** Changing a type rewrites the whole table and blocks every read and write while it does. The sync lists that change with `blocking: true` and `applied: false`. Pass `alterColumns: true` to `resolveSyncOptions` to make it, at a quiet time. SQLite cannot change a column's type at all, so there the sync leaves it.
+- **It does not create tables.** Run `createSchema` first, as `notes.ts` does, and the sync after it.
+
+## Next
+
+[Check the schema before you deploy](/sql/how-to/check-the-schema-in-ci/) runs the dry run in CI, so a database that is behind stops the deploy.

@@ -359,8 +359,30 @@ export const sections: Section[] = [
     slug: "ui",
     package: "bun-ui",
     job: "Show it all on a dashboard",
-    about: "Ready-made pages to manage jobs and security.",
-    menu: [],
+    about:
+      "Guides to bun-ui, the ready-made dashboards for background jobs, request security and API documentation.",
+    menu: [
+      { title: "Start here", pages: ["quick-start"] },
+      {
+        title: "One idea at a time",
+        pages: ["docs-viewer", "themes-and-layout"],
+      },
+      { title: "How to", pages: ["how-to/send-visitors-to-sign-in"] },
+      { title: "When it goes wrong", pages: ["mistakes"] },
+      {
+        title: "Reference",
+        pages: [
+          "reference/install",
+          "reference/jobs",
+          "reference/security",
+          "reference/docs",
+          "reference/sign-in",
+          "reference/look",
+          "reference/mounting",
+          "reference/serving",
+        ],
+      },
+    ],
   },
   {
     slug: "client",
@@ -406,8 +428,34 @@ export const sections: Section[] = [
     slug: "sql",
     package: "bun-sql",
     job: "Keep database tables up to date",
-    about: "One way to describe tables on four databases.",
-    menu: [],
+    about:
+      "Guides to bun-sql, which describes tables once and keeps them in step on SQLite, Postgres, MySQL and MariaDB.",
+    menu: [
+      { title: "Start here", pages: ["quick-start"] },
+      {
+        title: "One idea at a time",
+        pages: ["schema-sync", "cursors", "connections"],
+      },
+      {
+        title: "How to",
+        pages: [
+          "how-to/check-the-schema-in-ci",
+          "how-to/use-your-own-error-class",
+        ],
+      },
+      { title: "When it goes wrong", pages: ["mistakes"] },
+      {
+        title: "Reference",
+        pages: [
+          "reference/install",
+          "reference/dialects",
+          "reference/schemas",
+          "reference/cursors",
+          "reference/connections",
+          "reference/mongodb",
+        ],
+      },
+    ],
   },
   {
     slug: "contract",

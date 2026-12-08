@@ -1,0 +1,59 @@
+---
+title: bun-ui errors and how to fix them
+navTitle: Common mistakes
+description: The messages bun-ui's dashboards and their options show when a package, a path, a colour or a sign-in setting is wrong, what each one means, and the fix.
+---
+
+Each heading below is a message you may see, word for word. Paths such as `/admin/jobs` are your own. Search this page for yours with your browser's Find (Ctrl+F, or Cmd+F on a Mac).
+
+## `Cannot find module '@kingsleyweb/bun-jobs' from '…/bun-ui/lib/jobs/jobsUi.ts'`
+
+The jobs dashboard needs bun-jobs, which bun-ui does not install for you, so an app that uses only the docs viewer never downloads it. Run `bun add @kingsleyweb/bun-jobs`. The security dashboard says the same about `@kingsleyweb/bun-security`, and needs that instead.
+
+## `ConfigError: basePath /admin/jobs may not equal or sit under the API's basePath /admin/jobs: the API answers every request under its basePath with a JSON 404`
+
+The dashboard and its API were given the same path, or the dashboard's sits inside the API's. Give each its own: `/admin/jobs` for the dashboard and `/admin/jobs-api` for the API, as [the quick start](/ui/quick-start/) does. The API inside the dashboard's path works; the other way round does not.
+
+## `ConfigError: basePath may not be "/": the viewer's catch-all would answer for every GET route of the host`
+
+A dashboard answers every address under its path, so at `/` it would answer for your whole app. Give it a path of its own, such as `/docs`.
+
+## `ConfigError: document must be an absolute path, an http(s) URL or a thunk`
+
+`docsUi` was given no document, or a relative one. Pass the path your app serves it at, starting with `/`, or a function that returns the document, as [Serve your Bun API's reference](/ui/docs-viewer/) does.
+
+## `ConfigError: theme.light.accent must be a colour as "#rgb" or "#rrggbb"`
+
+Colours are written as hex codes only, such as `#0f766e`. A name such as `teal`, or `rgb(…)`, is refused. See [Match bun-ui's dashboards to your brand](/ui/themes-and-layout/).
+
+## `ConfigError: layout.maxWidth must be a whole number of CSS pixels, at least 320`
+
+`maxWidth` is a number of pixels, such as `1200`, with no `px`, and no smaller than a narrow phone.
+
+## `warn: theme.light: accentContrast #ffffff on accent #8ab4f8 is 2.11:1, below 4.5:1 (primary buttons, accent badges)`
+
+The two colours named are too close for text to be read easily, where the brackets say. The dashboard still starts. Darken the background colour or lighten the text until the ratio reaches the one given.
+
+## `ConfigError: unauthorized.redirectTo /docs/login is inside the UI's basePath /docs: the UI would deny it again and redirect to itself, a redirect loop. Point it at a page outside /docs`
+
+The sign-in page sits inside the dashboard's own path, where the dashboard would refuse it too. Serve the sign-in page elsewhere, such as `/login`.
+
+## The reference lists `/docs/mount.js`, `/docs/assets/{file}` and other routes you never wrote
+
+The viewer, or a dashboard, is part of your app, so `generateOpenApi(app)` documents its routes along with yours. Pass `generateOpenApi` a `filter` that drops the paths under the dashboard's `basePath`, as [Serve your Bun API's reference](/ui/docs-viewer/) does: `filter: (route) => !route.path.startsWith("/docs")`.
+
+## A signed-out visitor sees an error instead of the sign-in page
+
+The dashboard's `authorize` answered `false`, which is `403`, "not allowed". Only `401`, "sign in first", sends a visitor to the sign-in page by default. Answer `{ allow: false, status: 401 }` for a visitor who is not signed in, as [Send signed-out visitors to your sign-in page](/ui/how-to/send-visitors-to-sign-in/) does.
+
+## A change fails with `CSRF_REJECTED`
+
+The API wants a header on every change that the dashboard is not sending. This happens when the dashboard is given `apiUrl` instead of `api`, so it cannot read the header's name. Set the dashboard's `csrfHeader` to the API's `csrf.header`.
+
+## No live updates, with `apiUrl` and a separate socket port
+
+The dashboard learns that port only when it runs, so its security policy does not allow it. Serve the API's socket on the API's own port.
+
+## Next
+
+[bun-ui](/ui/) lists every guide.
