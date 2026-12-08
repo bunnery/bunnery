@@ -617,6 +617,8 @@ interface RunnerBody {
       runMode: string;
       /** The cap, `null` for unlimited. */
       maxConcurrency: number | null;
+      /** Where the schedule fires: once across the processes, or in each. */
+      scheduleScope: string;
     };
     /** The overridden keys. */
     overridden: string[];
@@ -933,6 +935,8 @@ try {
         executionMode: "worker-thread",
         runMode: "parallel",
         maxConcurrency: 3,
+        // Left out in code, the scope follows the run mode in force.
+        scheduleScope: "process",
       },
       ["worker-thread", "parallel", 3],
     ],
@@ -979,7 +983,12 @@ try {
   checkEqual(
     "GET the runner → no override, back to in-process, single, unlimited",
     reset.config.effective,
-    { executionMode: "in-process", runMode: "single", maxConcurrency: null },
+    {
+      executionMode: "in-process",
+      runMode: "single",
+      maxConcurrency: null,
+      scheduleScope: "cluster",
+    },
   );
   checkEqual(
     "the summary says so, and the override notes are gone",
@@ -1106,7 +1115,12 @@ try {
     ],
     [
       ["executionMode", "maxConcurrency", "runMode"],
-      { executionMode: "in-process", runMode: "parallel", maxConcurrency: 2 },
+      {
+        executionMode: "in-process",
+        runMode: "parallel",
+        maxConcurrency: 2,
+        scheduleScope: "process",
+      },
       'executionMode "worker-thread" needs a driver config for the child, and this runner was built from a driver instance',
     ],
   );
@@ -1188,6 +1202,7 @@ try {
         executionMode: "in-process",
         runMode: "single",
         maxConcurrency: null,
+        scheduleScope: "cluster",
       },
       ["executionMode"],
     ],
