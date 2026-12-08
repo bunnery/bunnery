@@ -284,7 +284,9 @@ export interface UiRouterOptions {
 /**
  * Builds a UI's router: for `GET` and `HEAD`, `/assets/:file` (one segment;
  * `/assets` and anything deeper under it is a 404, never the shell), then the
- * UI's own routes, then `/` and `/*` (the shell). Every route runs `before`,
+ * UI's own routes, then `/` and `/*` (the shell). Every route is
+ * `.describe({ hidden: true })`, so none appears in the documents
+ * `generateOpenApi()` makes of the app the UI is mounted in. Every route runs `before`,
  * then `middleware`, then `authorize` ({@link authorizeStep}) when set. The
  * bundle is loaded on the first request that needs it; a load failure is
  * logged and answered 500.
@@ -453,10 +455,17 @@ export function createUiRouter(options: UiRouterOptions): BunRouter {
 
   const router = new BunRouter();
   for (const verb of ["get", "head"] as const) {
-    const register = router[verb].bind(router) as unknown as (
+    const add = router[verb].bind(router) as unknown as (
       path: string,
       ...callbacks: RouterHandler[]
     ) => unknown;
+    // Each route is the UI's own, not the host's API: hidden from the
+    // documents `generateOpenApi()` makes of the app it is mounted in, as
+    // bun-common's `docsRouter` hides its routes.
+    const register = (path: string, ...callbacks: RouterHandler[]): void => {
+      add(path, ...callbacks);
+      router.describe({ hidden: true });
+    };
     // `:file` is one segment; anything deeper under the assets path is a 404,
     // never the shell. (A named `*file` would lose its name when the router is
     // mounted — bun-common flattens it to a positional wildcard.)

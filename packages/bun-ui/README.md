@@ -720,6 +720,11 @@ This holds for each UI (`jobsUi()` at `/jobs`, `securityUi()` at
 routers leave their API's paths to it when the API is mounted under the
 UI's `basePath`.
 
+None of these routes is part of your API, so none appears in the document
+bun-common's `generateOpenApi()` makes of the app the UI is mounted in: each
+is marked `.describe({ hidden: true })`, as `docsRouter`'s routes are. The
+document lists only your own routes, with no filter needed.
+
 The published package ships each UI's prebuilt bundle in `dist/<ui>/`
 (hashed files and a `manifest.json` with each file's SRI digest), so a UI
 serves it with no build step and no build at runtime.
