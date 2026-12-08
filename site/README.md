@@ -139,3 +139,12 @@ site, `bun run pages`, through the heavy-run wrapper.
 **A package a guide needs** must already be in the root `node_modules` for
 `examples/docs` to type-check (NestJS and the validation libraries are). A new
 one is a new dependency of the repository: ask first.
+
+**A guide whose packages clash with the repository's** (another major, or a
+tool that pins one version) makes its folder a project of its own, as
+`examples/docs/client/how-to/bundle-arktype-schemas/` does for arktype 3:
+a `package.json` (`private`, exact versions, `trustedDependencies: []`), a
+committed `bun.lock`, and a `tsconfig.json` extending the base. List it in
+`scripts/typecheck.ts`, leave it out of `examples/docs/tsconfig.json`, and add
+it to the frozen-install lists (`CLAUDE.md`, `docs/agentic-setup.md`). Its
+`package.json`, `bun.lock` and `tsconfig.json` need no page.

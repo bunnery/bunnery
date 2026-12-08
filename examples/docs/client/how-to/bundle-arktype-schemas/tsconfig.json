@@ -1,0 +1,12 @@
+{
+  // The guide "Bundle arktype schemas without the parser": its own project,
+  // with its own node_modules (arktype 3.0.4 and the @ark/aot that pins it),
+  // so examples/docs/tsconfig.json leaves it out. bun-client resolves from the
+  // repository's node_modules, above.
+  "extends": "../../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "typeRoots": ["../../../../../node_modules/@types"]
+  },
+  "include": ["./**/*.ts"],
+  "exclude": ["node_modules", "dist"]
+}

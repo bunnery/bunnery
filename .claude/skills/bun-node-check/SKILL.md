@@ -20,8 +20,9 @@ Developing needs **Bun ≥ 1.4.4**, the canary until it is stable
    Covers every project in the repo (the packages, their nested bench /
    playground / app projects, `benchmarks/`, the examples and the root
    `scripts/`); must end with "no type errors". Run `bun install
-   --frozen-lockfile` in the three bench directories, the template and
-   `tools/vscode-bun-lint/` first. It filters no error code.
+   --frozen-lockfile` in the three bench directories, the template,
+   `tools/vscode-bun-lint/` and `examples/docs/client/how-to/bundle-arktype-schemas/`
+   first. It filters no error code.
 
 Then, for **each affected package** (`packages/bun-common`, `packages/bun-nest`,
 `packages/bun-jobs`, `packages/bun-ui`), from that package's directory:

@@ -123,6 +123,39 @@ describe("nothing untested", () => {
       ),
     ]);
   });
+
+  test("a page folder that is a project of its own: its manifest, lock, tsconfig and generated modules need no page (control: elsewhere they do)", async () => {
+    const folder = join(scratch, "projects");
+    const own = "docs/client/how-to/own-project";
+    for (const file of [
+      "package.json",
+      "bun.lock",
+      "tsconfig.json",
+      "src/api.gen.ts",
+      "check.ts",
+      "stray.ts",
+      "node_modules/x/package.json",
+    ])
+      await Bun.write(join(folder, own, file), "{}");
+    // Control: the same names in a page folder with no package.json.
+    for (const file of ["bun.lock", "tsconfig.json", "notes.ts"])
+      await Bun.write(join(folder, "docs/security/plain-page", file), "{}");
+    const shown = new Set([`projects/${own}/check.ts`]);
+    expect(await unshown(scratch, "projects/docs", shown)).toEqual([
+      expect.stringContaining(
+        "projects/docs/client/how-to/own-project/stray.ts: no page shows it",
+      ),
+      expect.stringContaining(
+        "projects/docs/security/plain-page/bun.lock: no page shows it",
+      ),
+      expect.stringContaining(
+        "projects/docs/security/plain-page/notes.ts: no page shows it",
+      ),
+      expect.stringContaining(
+        "projects/docs/security/plain-page/tsconfig.json: no page shows it",
+      ),
+    ]);
+  });
 });
 
 describe("types", () => {

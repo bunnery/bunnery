@@ -12,5 +12,7 @@
     "typeRoots": ["../../node_modules/@types"]
   },
   "include": ["./**/*.ts", "./**/*.tsx"],
-  "exclude": ["node_modules"]
+  // A guide whose files are a project of their own, with its own
+  // node_modules and tsconfig.json (scripts/typecheck.ts lists it).
+  "exclude": ["node_modules", "client/how-to/bundle-arktype-schemas"]
 }
