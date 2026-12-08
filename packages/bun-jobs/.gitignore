@@ -173,3 +173,7 @@ dist
 # Built declarations (`bun run build:types`, also on `prepack`). Published via
 # "files", never committed: derived from lib/.
 dts/
+
+# A Docker test's per-run marker directories (__tests__/container-docker.test.ts),
+# removed by the run, or by the next one when a signal stopped it first.
+__tests__/.container-scratch-*/

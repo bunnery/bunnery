@@ -14,6 +14,7 @@ import { ContainerEngine } from "../lib/queue/container/engine";
 import { ContainerExecutor } from "../lib/queue/container/executor";
 import { resolveContainerTarget } from "../lib/queue/container/target";
 import { buildChildEnv } from "../lib/shared/childEnv";
+import { sweepDeadScratch } from "./helpers/scratch";
 import { testNamespace, waitFor } from "./helpers";
 
 /**
@@ -87,8 +88,15 @@ const SECURITY: ContainerTarget["security"] = SNAP
   ? { apparmor: "snap.docker.dockerd" }
   : undefined;
 
+/** The scratch directories' name before the run's pid. */
+const SCRATCH_PREFIX = ".container-scratch-";
+
 /** A writable directory under the repo (snap Docker cannot read /tmp). */
-const SCRATCH = join(import.meta.dir, `.container-scratch-${process.pid}`);
+const SCRATCH = join(import.meta.dir, `${SCRATCH_PREFIX}${process.pid}`);
+
+// A run stopped by a signal never reaches the afterAll below, so its
+// directory stays: remove those of runs that have ended.
+sweepDeadScratch(import.meta.dir, SCRATCH_PREFIX);
 
 /** The worker keys this run used, whose containers it may remove. */
 const keys = new Set<string>();
@@ -106,6 +114,16 @@ afterEach(async () => {
 // engine calls per key: on a loaded machine those outlasted the default hook
 // budget, the hook was abandoned, and containers were left behind.
 afterAll(() => {
+  try {
+    removeTestContainers();
+  } finally {
+    // Whatever the engine answered, the markers go.
+    rmSync(SCRATCH, { recursive: true, force: true });
+  }
+}, 60_000);
+
+/** Removes every container labelled with a key this run used. */
+function removeTestContainers(): void {
   if (keys.size > 0) {
     const ids = lines(
       docker([
@@ -122,8 +140,7 @@ afterAll(() => {
       docker(["rm", "--force", ...ids]);
     }
   }
-  rmSync(SCRATCH, { recursive: true, force: true });
-}, 60_000);
+}
 
 /** A fresh marker directory the container (uid 65534) can write. */
 function markerDir(): string {
