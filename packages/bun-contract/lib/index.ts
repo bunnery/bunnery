@@ -1,7 +1,6 @@
 /**
- * `@kingsleyweb/bun-contract`: the transport-agnostic contract core (plan
- * `docs/plans/bun-validate/` §4.1), extracted from bun-common
- * (`docs/plans/typed-client/` §10.1, PR-K) so a browser client can use the
+ * `@kingsleyweb/bun-contract`: the transport-agnostic contract core,
+ * extracted from bun-common so a browser client can use the
  * server's own guards without bun-common's dependencies. bun-common depends
  * on it and re-exports this entry, unchanged, as
  * `@kingsleyweb/bun-common/contract`.
@@ -12,9 +11,8 @@
  * a browser bundle of this entry, and `__tests__/packaging.test.ts` that the
  * package has no dependency.
  *
- * Only the names approved for the entry are exported here: bun-validate's
- * plan §9, the types a transport author needs to name (the user's choice of
- * 2026-10-21), and the logger and Standard Schema types an option or a
+ * Only the entry's public names are exported here: the contract helpers,
+ * the types a transport author needs to name, and the logger and Standard Schema types an option or a
  * schema is written in, and `ConfigError` (moved from bun-common for a
  * browser entry to throw, kingsloob1/bun-node#966; bun-common re-exports the
  * same class). The remaining helpers stay internal, reachable only

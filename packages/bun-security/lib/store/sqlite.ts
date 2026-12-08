@@ -1,5 +1,5 @@
 /**
- * `sqliteStore({ path })` (storage.md §5): the security store in one SQLite
+ * `sqliteStore({ path })`: the security store in one SQLite
  * file — topology (a), and a small (b) on one host. WAL lets several
  * processes share the file (`multiProcess`); writers take the file's write
  * lock with `BEGIN IMMEDIATE`, behind a lock per process and bun-sql's
@@ -32,7 +32,7 @@ export interface SqliteStoreOptions {
   readonly now?: () => number;
   /**
    * Encodes every stored body and decodes it on the way out: where
-   * storage.md §8's field sealing plugs in (`sealedFields` from
+   * field sealing plugs in (`sealedFields` from
    * `./sealing`). Default: stored as given.
    */
   readonly codec?: StoreCodec;

@@ -1,5 +1,5 @@
 /**
- * The alerts' wire types (README §9.3, PR-CP6): what a rule watches, and
+ * The alerts' wire types: what a rule watches, and
  * what `/alerts/*` takes and answers. Browser-safe, with no runtime import.
  *
  * What the API never answers (the user's decisions, 2026-11-17): a
@@ -25,7 +25,7 @@ export interface AlertMetric {
 }
 
 /**
- * What a rule watches (README §9.3):
+ * What a rule watches:
  *
  * - `threshold`: a metric's sum over `windowMs` reaches `value`; with
  *   `groupBy`, each value of that dimension on its own (a rule, a subject),
@@ -70,7 +70,7 @@ export type AlertCondition =
     }
   | (AlertMetric & {
       /**
-       * Sustained (PR-AN2): fires, per `groupBy` value (or for the rule as
+       * Sustained: fires, per `groupBy` value (or for the rule as
        * a whole), when every one of the last `hours` complete clock hours
        * counted above zero; it clears after a complete hour with none.
        */

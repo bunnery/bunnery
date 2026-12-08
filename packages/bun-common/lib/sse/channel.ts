@@ -1,6 +1,6 @@
 /**
  * `createSseChannel()`: a broadcast channel of event streams
- * (bun-native-routes plan §16.14, PR-sse2b), express-sse's conveniences on
+ * (PR-sse2b), express-sse's conveniences on
  * top of {@link SseWriter}'s guarantees:
  *
  * - **Initial state** for each new subscriber (express-sse's `initial`,

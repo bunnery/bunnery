@@ -1,5 +1,5 @@
 /**
- * The analytics reads' and the live stream's schemas (PR-CP5): what
+ * The analytics reads' and the live stream's schemas: what
  * `GET /analytics/*` takes and answers, and what `/live` sends, in the
  * management API's documents.
  */
@@ -89,7 +89,7 @@ export const SeriesQuery = s.query({
   ...dimFilters,
 });
 
-/** `GET /analytics/distinct`'s query (PR-AN). */
+/** `GET /analytics/distinct`'s query. */
 export const DistinctQuery = s.query({
   scope: s.optional(Scope),
   metric: Metric,
@@ -107,7 +107,7 @@ export const Distinct: Schema<AnalyticsDistinctDto> = s.object({
   other: s.boolean(),
 });
 
-/** `GET /analytics/scores`' query (PR-AN). */
+/** `GET /analytics/scores`' query. */
 export const ScoresQuery = s.query({
   scope: s.optional(Scope),
   from: s.int({ min: 0, description: "the range's start (ms)" }),

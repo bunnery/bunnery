@@ -1,5 +1,5 @@
 /**
- * The two stages of an integration that sees a request twice (plan §3.3):
+ * The two stages of an integration that sees a request twice:
  *
  * - **`"early"`**, before the request is read or routed: layers L1 to L4
  *   and the limits and counted rules that need nothing routing or the app

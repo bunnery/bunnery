@@ -1,0 +1,70 @@
+/**
+ * What bun-jobs says to its users never cites the plans it was built from
+ * (#1010, #1047): its thrown and logged messages, its management API's OpenAPI and AsyncAPI documents, and every
+ * other string in `lib/`. "plan §4.12", "(Q-C11)", "PR-K" or
+ * "storage.md §4" mean nothing to a reader of an error; a pointer to the
+ * README's section does. Comments may cite them: the scan reads the code
+ * with comments stripped, and covers all of `lib/`, so a new string anywhere
+ * is caught. The pattern is the one the `dts/` guard uses
+ * (`scripts/dtsPlanCitations.ts`), shared in `scripts/docsCheck.ts`.
+ */
+import { describe, expect, test, afterAll } from "bun:test";
+import { Glob } from "bun";
+import { DECLARATION_PLAN_CITATION } from "../../../scripts/docsCheck";
+import { createJobsApi } from "../lib/api/createJobsApi";
+import { apiConfig, openContexts } from "./api/fixtures";
+
+const LIB = new URL("../lib/", import.meta.url).pathname;
+
+const transpiler = new Bun.Transpiler({ loader: "ts" });
+
+/** The lines of `source`, comments stripped, that cite a plan. */
+function planReferences(source: string): string[] {
+  return transpiler
+    .transformSync(source)
+    .split("\n")
+    .filter((line) => DECLARATION_PLAN_CITATION.test(line))
+    .map((line) => line.trim());
+}
+
+afterAll(async () => {
+  await Promise.all(openContexts.map((jobs) => jobs.close()));
+});
+
+describe("user-facing strings (#1010, #1047)", () => {
+  test("the scan finds a reference in a string and ignores one in a comment (negative control)", () => {
+    const source = [
+      "// a comment may cite plan §4.12 and storage.md §4",
+      "/** so may JSDoc (PR-K, Q-C11) */",
+      'export function f(): never { throw new Error("refused (plan §4.12)"); }',
+      "export const g = (): string => `see layers.md L9 (PR-AN)`;",
+      'export const h = (): string => "as decided (Q-C11)";',
+      'export const ok = (): string => "see the README\'s Errors section (RFC 9111 §5.2)";',
+    ].join("\n");
+    expect(planReferences(source)).toHaveLength(3);
+  });
+
+  test("no module in lib/ ships a plan reference", async () => {
+    const found: string[] = [];
+    let files = 0;
+    for await (const file of new Glob("**/*.ts").scan(LIB)) {
+      files++;
+      const source = await Bun.file(LIB + file).text();
+      for (const line of planReferences(source)) {
+        found.push(`${file}: ${line}`);
+      }
+    }
+    expect(files).toBeGreaterThan(0);
+    expect(found).toEqual([]);
+  });
+
+  test("the management API's OpenAPI and AsyncAPI documents cite none", () => {
+    const api = createJobsApi(apiConfig());
+    const openapi = JSON.stringify(api.openapi());
+    const asyncapi = JSON.stringify(api.asyncapi());
+    expect(openapi.length).toBeGreaterThan(1000);
+    expect(asyncapi.length).toBeGreaterThan(1000);
+    expect(openapi).not.toMatch(DECLARATION_PLAN_CITATION);
+    expect(asyncapi).not.toMatch(DECLARATION_PLAN_CITATION);
+  });
+});

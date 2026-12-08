@@ -1,5 +1,5 @@
 /**
- * Layer L1's request counts (layers.md L1): requests in flight per client
+ * Layer L1's request counts: requests in flight per client
  * address and in all, local to the process. A request holds a **slot** from
  * the moment the engine admits it until the integration calls `complete()`
  * for it; only requests the integration tracks (`evaluate(facts, { track:

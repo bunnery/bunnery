@@ -1,6 +1,5 @@
 /**
- * `@Describe` (typed-client plan `nest-typed-routes.md` §3.2, N-D2, PR-N3):
- * a controller route's prose for the generated documents — bun-common's
+ * `@Describe`: a controller route's prose for the generated documents — bun-common's
  * `RouteDoc`, exactly what `.describe()` takes on a router route.
  *
  * ```ts

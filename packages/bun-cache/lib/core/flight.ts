@@ -1,5 +1,5 @@
 /**
- * The in-process single-flight behind `getOrSet` (plan §3.4): the first
+ * The in-process single-flight behind `getOrSet`: the first
  * caller for a key leads the load; everyone else awaits the leader's promise.
  *
  * The rules that make it safe (Go's singleflight, moka, HybridCache):
@@ -22,7 +22,7 @@
  *   flight's write) and reads again. Without this, a backend whose reads
  *   queue for longer than the load (MongoDB under a 1,000-caller stampede)
  *   answered some callers' misses after the first flight had settled, and
- *   they led a second load (found by the bench, PR-B1).
+ *   they led a second load (found by the bench).
  */
 
 /** The suffixes `shareRead` keys a read under: none for a read through the L1 tier, `"\nl2"` for one that bypasses it. */

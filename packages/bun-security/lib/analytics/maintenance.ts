@@ -1,5 +1,5 @@
 /**
- * Analytics rollups and retention (README §8.3, §8.4): one pass rolls the
+ * Analytics rollups and retention: one pass rolls the
  * closed minutes up into hours and the closed hours into days, then deletes
  * what is past each table's retention in bounded batches. Run it every few
  * minutes: `start()` on a timer in the control plane's process (topology
@@ -19,7 +19,7 @@ import {
 /** A day. */
 const DAY = 86_400_000;
 
-/** Each table's retention by default (README §8.4). */
+/** Each table's retention by default. */
 export const DEFAULT_RETENTION: Readonly<Record<RetainedTable, number>> =
   Object.freeze({
     events: 14 * DAY,
@@ -29,7 +29,7 @@ export const DEFAULT_RETENTION: Readonly<Record<RetainedTable, number>> =
     batches: 2 * DAY,
   });
 
-/** The longest each table may be kept (README §8.4). */
+/** The longest each table may be kept. */
 export const MAX_RETENTION: Readonly<Record<RetainedTable, number>> =
   Object.freeze({
     events: 90 * DAY,

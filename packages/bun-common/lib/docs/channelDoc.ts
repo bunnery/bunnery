@@ -1,12 +1,11 @@
 /**
- * `describeChannel()` metadata (AD (e), plan `docs/plans/api-docs-generation/`
- * §5.1): what a **bare** `ws()` route contributes to the generated AsyncAPI
+ * `describeChannel()` metadata: what a **bare** `ws()` route contributes to the generated AsyncAPI
  * document, and the store it lives in.
  *
  * A channel declared with `defineChannel` documents itself — its contract
  * carries the messages, the meta the subprotocol/topics/fallback — so this
  * declaration is for a route `BunWebSocket` knows only as a path with
- * lifecycle handlers (§5.1's re-scoped role: `WsChannelDoc` enriches a raw
+ * lifecycle handlers (`WsChannelDoc` enriches a raw
  * `ws()` route's otherwise-honest-but-useless stub).
  *
  * The store is a module-level `WeakMap` keyed on the `BunWebSocket` instance
@@ -19,7 +18,7 @@
 import type { StandardSchemaV1 } from "../types/standardSchema";
 import type { JsonSchemaLike } from "./convert";
 
-/** One message on a channel (plan §5.1). */
+/** One message on a channel. */
 export interface WsMessageDoc {
   /** One-line summary. Default: none. */
   summary?: string;
@@ -43,7 +42,7 @@ export interface WsMessageDoc {
   reply?: string;
 }
 
-/** Documents a bare WebSocket route's messages (plan §5.1, re-scoped). */
+/** Documents a bare WebSocket route's messages (re-scoped). */
 export interface WsChannelDoc {
   /** The channel's title. Default: the path. */
   title?: string;

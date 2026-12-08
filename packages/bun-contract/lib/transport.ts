@@ -161,7 +161,7 @@ export function makeContract<T extends TransportSpec, D>(
 }
 
 /**
- * Declares a transport by its part and key names (plan §4.1.1); typing,
+ * Declares a transport by its part and key names; typing,
  * validation and document rows follow from it. A key that is also a part, a
  * media part or encoding that names no part, and a repeated part are
  * `TypeError`s.
@@ -277,7 +277,7 @@ export function getContract(carrier: unknown): unknown {
 /**
  * Copies the contract `inner` carries onto `wrapper`, for middleware that
  * wraps another (`deferred(validate(schemas))`) and would otherwise hide its
- * contract from a route listing (plan §4.12 M5). A no-op when `inner` carries
+ * contract from a route listing. A no-op when `inner` carries
  * none. Returns `wrapper`.
  *
  * @param wrapper The function or object registered in `inner`'s place.

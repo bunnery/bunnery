@@ -1,5 +1,5 @@
 /**
- * `faulty` (plan §13.1): a fault-injection wrapper around a driver, for
+ * `faulty`: a fault-injection wrapper around a driver, for
  * testing the failure policy, the circuit and timeouts —
  * `faulty(inner, { down: true })` makes every operation throw,
  * `failOn: ["set"]` fails writes only, `hangMs` holds an operation open, and

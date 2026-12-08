@@ -1,7 +1,7 @@
 /**
  * Whether a request is counted by two rate limiters: better-auth's own and
  * one of bun-node's, bun-security's or a bun-common `throttle()` ahead of
- * the handler (plan §8.4: one owner per concern). bun-auth only warns; it
+ * the handler (one owner per concern). bun-auth only warns; it
  * never turns either off.
  *
  * bun-security is an optional peer, so it is loaded lazily, once, and only

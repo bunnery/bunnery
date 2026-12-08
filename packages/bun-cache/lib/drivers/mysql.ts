@@ -70,7 +70,7 @@ import { NETWORK_DEFAULT_TIMEOUT } from "./defaults";
 
 /** `mysqlDriver()`'s and `mariadbDriver()`'s options. */
 export interface MysqlDriverOptions extends SqlCacheDriverOptions {
-  /** How often a bus subscriber polls `<p>bus`, in ms. Defaults to 250 (§4.2). */
+  /** How often a bus subscriber polls `<p>bus`, in ms. Defaults to 250. */
   busPollInterval?: number;
   /** How long a bus row is kept before the sweeper prunes it, in ms. Defaults to 60,000. A subscriber lagging past it sees a gap. */
   busRetention?: number;
@@ -104,7 +104,7 @@ function marks(count: number): string {
 
 /** The MySQL / MariaDB driver. See the module header. */
 export class MysqlCacheDriver extends SqlCacheDriverBase {
-  /** Everything atomic, with a polled bus (§7.10). `maxEntryBytes` is read from the server on connect. */
+  /** Everything atomic, with a polled bus. `maxEntryBytes` is read from the server on connect. */
   readonly capabilities: CacheDriverCapabilities = {
     multiProcess: true,
     ttl: "sweep",
@@ -1074,12 +1074,12 @@ export class MysqlCacheDriver extends SqlCacheDriverBase {
   }
 }
 
-/** A MySQL driver (§7.5) over Bun's `SQL`. See {@link MysqlCacheDriver} and {@link MysqlDriverOptions}. */
+/** A MySQL driver over Bun's `SQL`. See {@link MysqlCacheDriver} and {@link MysqlDriverOptions}. */
 export function mysqlDriver(options: MysqlDriverOptions): CacheDriver {
   return new MysqlCacheDriver("mysql", options);
 }
 
-/** A MariaDB driver (§7.5) over Bun's `SQL`. See {@link MysqlCacheDriver} and {@link MysqlDriverOptions}. */
+/** A MariaDB driver over Bun's `SQL`. See {@link MysqlCacheDriver} and {@link MysqlDriverOptions}. */
 export function mariadbDriver(options: MysqlDriverOptions): CacheDriver {
   return new MysqlCacheDriver("mariadb", options);
 }

@@ -1,12 +1,12 @@
 /**
- * The keys and the automatic tag of `cacheResponse()` (plan §9.1, §9.3).
+ * The keys and the automatic tag of `cacheResponse()`.
  *
  * A base key is `GET` (HEAD shares GET's entry), the host when keyed, the
  * path, the normalised query and the `varyBy` headers' values — or the `key`
  * function's string in place of everything after `GET`. A variant key adds
  * the values of the headers the response's own `Vary` names. Both are JSON
  * arrays, so no value can be mistaken for a separator; the core hashes a key
- * past `maxKeyLength` (§3.7).
+ * past `maxKeyLength`.
  */
 import type { BunRequest } from "@kingsleyweb/bun-common";
 

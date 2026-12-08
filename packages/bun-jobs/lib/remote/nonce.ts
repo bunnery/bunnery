@@ -1,9 +1,9 @@
 /**
  * Replay protection: remembering which signed requests were already seen
- * within the replay window (`worker-runtimes/README.md` §5.6, "Nonce cache").
+ * within the replay window.
  *
  * The store's interface and the bounded cache moved to bun-common
- * (`@kingsleyweb/bun-common/envelope`, PR-P4); this module re-exports the
+ * (`@kingsleyweb/bun-common/envelope`); this module re-exports the
  * interface and binds the cache to bun-jobs' `ConfigError`, unchanged.
  *
  * Browser-safe: bun-common's envelope entry imports no Bun or Node API.

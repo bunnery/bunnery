@@ -12,7 +12,7 @@
  * unique indexes in a definition); once bun-sql has them, this module shrinks
  * to building the definition.
  *
- * The rules are bun-sql's (CLAUDE.md, "Schema sync"): adding a column, adding
+ * The rules are bun-sql's ("Schema sync"): adding a column, adding
  * or rebuilding an index and dropping one of the adapter's own `ix_` indexes
  * happen by default; a column type change rewrites the table under a lock and
  * runs only with `alterColumns`; `dryRun` reports everything and changes

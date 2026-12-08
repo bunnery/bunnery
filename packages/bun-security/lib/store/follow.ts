@@ -1,5 +1,5 @@
 /**
- * Following a policy in a security store (storage.md §6): what
+ * Following a policy in a security store: what
  * `createSecurity({ policy: { store, id } })` runs. The engine loads the
  * policy's head version, then follows the store's change feed — pushed
  * where the driver can (`subscribe`), polled every 250 ms where it cannot
@@ -70,7 +70,7 @@ export interface PolicySourceStatus {
 /** The default poll interval of a polled feed, in milliseconds (bun-cache's SQL bus). */
 export const DEFAULT_POLICY_POLL_MS = 250;
 
-/** The default reconcile interval, in milliseconds (storage.md §6). */
+/** The default reconcile interval, in milliseconds. */
 export const DEFAULT_POLICY_RECONCILE_MS = 60_000;
 
 /** The last-known-good file's format id. */

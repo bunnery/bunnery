@@ -9,7 +9,7 @@ import { runScript } from "./spawn";
 
 /**
  * One of the two processes the conformance kit's compare-and-set check races
- * (plugins §12.2, "the CAS"): a real `SummonController` over the shared
+ * (the compare-and-set check): a real `SummonController` over the shared
  * driver, whose summoner forwards every call to the kit, which calls the
  * provider under test. So both controllers race on the real marker, and
  * every call that wins reaches the real provider and its fake.

@@ -3,7 +3,7 @@
  * `x-sse-events`, AsyncAPI's messages), shared by both generators: one
  * entry per event name, in declaration order, its data's JSON Schema.
  *
- * An event declared with `sseVariants()` (bun-validate V11) has one
+ * An event declared with `sseVariants()` has one
  * `describeContract` row per variant; it is documented as
  * `{ anyOf: [one per variant, in declaration order], "x-variants": { names,
  * conditional, descriptions? } }`. `anyOf`, not HTTP's `oneOf`: nothing on

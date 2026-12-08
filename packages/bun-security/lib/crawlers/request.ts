@@ -1,5 +1,5 @@
 /**
- * A request's crawler claim (layers.md L3.2): which allowed crawler its
+ * A request's crawler claim: which allowed crawler its
  * `User-Agent` names, what verification found, and whether the allowance
  * covers it (its method and path) — what each layer reads to decide what
  * the allowance lifts.

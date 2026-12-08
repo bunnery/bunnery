@@ -1,6 +1,6 @@
 /**
  * AWS Signature Version 4 header signing for the S3 driver's conditional
- * requests (plan §7.8; `bun-jobs-s3-driver.md` §3.1).
+ * requests (`If-Match`, `If-None-Match`), which Bun's `S3Client` cannot send.
  *
  * Bun's `S3Client` sends no `If-None-Match` or `If-Match` header on any path,
  * and its `write()` answers no ETag (oven-sh/bun#17339, open: "S3 - Conditional
@@ -8,7 +8,7 @@
  * must also answer the object's ETag, are therefore signed here and sent with
  * `fetch`. Every header passed is signed, the conditional ones included: the
  * AWS SDK signs them into a request too, and nothing shows AWS honouring an
- * unsigned one (`bun-jobs-s3-driver.md` §3.1). The payload is
+ * unsigned one. The payload is
  * `UNSIGNED-PAYLOAD`, as Bun's own client sends it.
  *
  * Remove this module once Bun's client sends conditional headers and answers
@@ -21,7 +21,7 @@ export interface S3SigningTarget {
   endpoint: string;
   /** The bucket. */
   bucket: string;
-  /** The region the signature is scoped to (`us-east-1`, `auto` for R2). */
+  /** The region the signature is scoped to: `us-east-1`, say, or `auto` on Cloudflare R2. */
   region: string;
   /** The access key id. */
   accessKeyId: string;

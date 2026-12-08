@@ -1,5 +1,5 @@
 /**
- * The counters behind `cache.stats()` (plan §3.12), shared by a cache and its
+ * The counters behind `cache.stats()`, shared by a cache and its
  * namespace views. Load durations feed percentiles over a rolling 60 s
  * window.
  */

@@ -1,6 +1,5 @@
 /**
- * `defineChannel` (bun-validate V8, plan `docs/plans/bun-validate/` §4.6.1,
- * §4.12 M7/m12; typed-client `websocket.md` §10, PR-W1): a WebSocket channel
+ * `defineChannel`: a WebSocket channel
  * on the contract core — a contract keyed by message `type` on both sides
  * (`./contract/channel.ts` has the pure half, browser-safe) plus the server
  * binding: the route's handler, the upgrade's request check, typed, checked
@@ -74,8 +73,7 @@
  *   says.
  * - A `sends` entry declared with `variants()` throws a `TypeError` at the
  *   declaration for now: a frame has one part (`data`), and the variants
- *   declaration shape for it is an open design point (the plan's §4.4.6
- *   lists the intent).
+ *   declaration shape for it is still open.
  * - The handler carries the contract (`getContract`), so documents find it.
  */
 import type { Server, ServerWebSocket, WebSocketHandler } from "bun";

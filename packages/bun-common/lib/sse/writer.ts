@@ -1,7 +1,6 @@
 /**
- * `SseWriter`: a writer onto one event stream (bun-native-routes plan §16.3,
- * PR-sse2), the body `res.sse()` and `sseResponse()` send. What it does,
- * each for a measured reason (§16.2, §16.9):
+ * `SseWriter`: a writer onto one event stream, the body `res.sse()` and `sseResponse()` send. What it does,
+ * each for a measured reason:
  *
  * - **Opens at once**: an opening comment (`: ok`) is the first chunk,
  *   because Bun sends no header block before a body's first chunk.
@@ -9,7 +8,7 @@
  *   high-water mark (64 KiB), and `send()` resolves at once below it and
  *   otherwise when the client has read (one shared promise per backed-up
  *   period, and one shared resolved promise below the mark: no allocation
- *   per call, §16.14 C2).
+ *   per call).
  * - **A bound**: past `maxQueuedBytes` queued (8 MiB) a client that stopped
  *   reading is disconnected, not buffered without limit.
  * - **A heartbeat**: an empty comment every `heartbeatMs` (15 s) without
@@ -18,7 +17,7 @@
  *   `signal`), or the bound; `onClose`, `signal` and `closed` say so, and
  *   `send()` resolves `false` from then on.
  *
- * And the typed client's four additions (typed-client plan `sse.md` §4):
+ * And the typed client's four additions:
  *
  * 1. **`contract`**: an `sse({ … })` declaration types `send()` by event
  *    name and checks each event with the contract core's sender guard
@@ -246,7 +245,7 @@ export interface SseWriterOptions<C extends SseEvents | undefined = undefined> {
   /**
    * `true` lets `compression()` and proxies transform the stream: the
    * `Cache-Control` is then `no-cache` alone. Default `false`:
-   * `no-cache, no-transform`, which `compression()` skips (§16.5, S7).
+   * `no-cache, no-transform`, which `compression()` skips (S7).
    * Read by `res.sse()` and `sseResponse()`, which set the headers.
    */
   readonly compress?: boolean;

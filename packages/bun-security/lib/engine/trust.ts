@@ -1,5 +1,5 @@
 /**
- * Layer L2.5: detecting a wrong trust configuration (layers.md L2.5).
+ * Layer L2.5: detecting a wrong trust configuration.
  *
  * A wrong `trustProxy` fails silently in one of two ways, and each has a
  * per-minute gauge here:
@@ -49,18 +49,17 @@ export interface TrustMinute {
 export type TrustWarningKind = "trust.internal" | "trust.unread-forwarding";
 
 /**
- * Every warning the engine raises: the trust check's two (layers.md L2.5);
- * `state.evictions`, local state full and evicting keys (layers.md L9.6);
- * `bans.aggregated`, the ban table full and widening new address bans
- * (layers.md L4); `canary.used`, a canary credential used (layers.md L8);
- * `store.unavailable`, the shared store failing for 30 s (topologies.md
- * §6.2); `store.distinct-fallback`, a distinct count falling back from the
- * shared store (layers.md L9.2, L11.2); `login.risky-success`, a login succeeding from an address with many
- * failed ones (layers.md L11.2); `policy.refused`, a version of a policy
+ * Every warning the engine raises: the trust check's two;
+ * `state.evictions`, local state full and evicting keys;
+ * `bans.aggregated`, the ban table full and widening new address bans;
+ * `canary.used`, a canary credential used;
+ * `store.unavailable`, the shared store failing for 30 s;
+ * `store.distinct-fallback`, a distinct count falling back from the
+ * shared store; `login.risky-success`, a login succeeding from an address with many
+ * failed ones; `policy.refused`, a version of a policy
  * followed in a security store that did not compile, and
- * `policy.unavailable`, that store failing (storage.md §6); and
- * `login.failure-rate`, a `login` route's failures far above its baseline
- * (layers.md L11.2).
+ * `policy.unavailable`, that store failing; and
+ * `login.failure-rate`, a `login` route's failures far above its baseline.
  */
 export type SecurityWarningKind =
   | TrustWarningKind
@@ -77,7 +76,7 @@ export type SecurityWarningKind =
   | "feed.refresh-failed";
 
 /**
- * A warning (layers.md L2.5, L9.6): the trust configuration looks wrong, or
+ * A warning: the trust configuration looks wrong, or
  * local state is evicting keys.
  */
 export interface SecurityWarning {

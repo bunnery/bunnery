@@ -506,7 +506,7 @@ function closed(ws: ServerWebSocket<unknown>): void {
 }
 
 /**
- * Serves live invalidation (`websocket.md` §9): {@link liveContract} at
+ * Serves live invalidation: {@link liveContract} at
  * `/__live` (a `defineChannel`, registered on `app`, whose socket router
  * serves it), and, on the returned router, the SSE fallback at
  * `/__live/sse` and the middleware that publishes a route's

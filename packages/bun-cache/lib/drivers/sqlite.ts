@@ -1,5 +1,5 @@
 /**
- * The SQLite driver (plan §7.3): one database file over `bun:sqlite`, shared
+ * The SQLite driver: one database file over `bun:sqlite`, shared
  * by every process on the host that opens the same file.
  *
  * **Tables** (`<p>` is the prefix, `bun_cache_` by default; the `tables`
@@ -14,11 +14,11 @@
  * ```
  *
  * An entry row holds `v` (the core's opaque bytes) and `n IS NULL`; a counter
- * row holds `n` and no `v` (§3.8). `tg` is the entry's tags as JSON, so a hit
+ * row holds `n` and no `v`. `tg` is the entry's tags as JSON, so a hit
  * is one row; the tag index answers `deleteByTags`. `ca` is when the row was
  * written (an entry) or created (a counter).
  *
- * **One connection per file per process** (§7.3): `bun:sqlite` is fully
+ * **One connection per file per process**: `bun:sqlite` is fully
  * synchronous, so every driver on the same file in this process shares one
  * `Database` through a module-level registry, and nothing in this process
  * ever waits on itself for the write lock. Other processes are the only
@@ -32,15 +32,15 @@
  * index delete and the stamps (`deleteByTags`); a counter's `RETURNING`
  * upsert (`increment`). A lock is one conditional upsert whose `WHERE` *is*
  * the staleness judgment, evaluated under the database's write lock — there
- * is no read-then-break step for a herd to race (the file driver's herd bug,
- * plan Status), and no way for a break to overwrite a live lock.
+ * is no read-then-break step for a herd to race (a herd bug the file driver once
+ * had), and no way for a break to overwrite a live lock.
  *
  * **Expiry.** Reads filter `exp > now` and never write; the core's sweeper
  * calls `sweep`, which deletes through the partial `exp` index.
  *
  * **Bus.** The `<p>bus` table, polled every `busPollInterval` and pruned by
  * age. A gap — rows pruned before a subscriber read them, or the table
- * reset — is signalled (§4.2).
+ * reset — is signalled.
  */
 import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
@@ -124,7 +124,7 @@ export interface SqliteDriverOptions {
    * to read one.
    */
   syncSchema?: boolean | SchemaSyncOptions;
-  /** The bus table's poll interval, in ms. Defaults to 250 (§4.2). */
+  /** The bus table's poll interval, in ms. Defaults to 250. */
   busPollInterval?: number;
   /**
    * How long bus rows are kept, in ms; older ones are pruned on publish and
@@ -134,14 +134,14 @@ export interface SqliteDriverOptions {
   busRetention?: number;
   /**
    * At most this many entries in this prefix's table (every namespace
-   * together); no cap by default (§3.9: the database is sized by its
+   * together); no cap by default (the database is sized by its
    * operator). Enforced by `sweep`, in the same transaction as the expired
    * delete — so between sweeps the table can briefly exceed it — and at most
    * the sweep's `limit` evictions per pass. The victims are the entries
    * **nearest to expiry first**, then those with no expiry, oldest write
    * first; each goes with its tag rows and is reported as an `evict` event
    * (reason `"cap"`). Counters are not entries and are never evicted (one
-   * would silently reset a rate-limit window, §3.8). A positive integer.
+   * would silently reset a rate-limit window). A positive integer.
    */
   maxEntries?: number;
   /** The clock, epoch ms. Internal: for tests. Defaults to `Date.now`. */
@@ -1135,7 +1135,7 @@ class SqliteDriver implements CacheDriver {
 }
 
 /**
- * An SQLite driver (§7.3) over `bun:sqlite`: one connection per file per
+ * An SQLite driver over `bun:sqlite`: one connection per file per
  * process, WAL, a tag index with an atomic fence, lock rows and a polled bus
  * table. See {@link SqliteDriverOptions}.
  *

@@ -1,5 +1,5 @@
 /**
- * The MongoDB driver (plan §7.6), over the `mongodb` package — an **optional
+ * The MongoDB driver, over the `mongodb` package — an **optional
  * peer**, loaded on first connect by a dynamic `import()` of a
  * `string`-typed specifier, and spoken to through the structural `*Like`
  * types below, so a project that never builds this driver needs neither the
@@ -16,7 +16,7 @@
  * <p>bus     capped (busSize, 16 MiB), { _id, ts: Timestamp, m: BusMessage }
  * ```
  *
- * An entry carries its value in `v`; a counter (§3.8) carries its value in
+ * An entry carries its value in `v`; a counter carries its value in
  * `n` and has no `v`, so `$inc` adds atomically and `get` never mistakes one
  * for the other. A distinct-count sketch is a document of the sketch
  * namespace `<ns>#d` carrying its bytes in `sk` (neither `v` nor `n`, so the
@@ -30,7 +30,7 @@
  *   **every read filters `exp` itself**. `sweep` also deletes expired entries
  *   (bounded by its `limit`), so the core's sweeper reclaims them sooner, and
  *   enforces `maxEntries`.
- * - **The fence** (§3.6) is check-then-write, as the plan says MongoDB's must
+ * - **The fence** is check-then-write, as MongoDB's must
  *   be without a transaction, with a **compensating re-check**: read the
  *   stamps, write the entry with a fresh write id, read the stamps again, and
  *   when a stamp at or after the load's start appeared meanwhile, delete the
@@ -45,7 +45,7 @@
  *   an expired counter) — upserting, answering the new value.
  * - **Locks**: `findOneAndUpdate({ _id, $or: [lapsed, ours] }, …, { upsert })`;
  *   a duplicate-key error means someone else holds it.
- * - **The bus** (§4.2): a **change stream** on the capped `bus` collection
+ * - **The bus**: a **change stream** on the capped `bus` collection
  *   when the server is a replica set or `mongos`, otherwise a **tailable,
  *   awaitData cursor** on it (a standalone server refuses change streams:
  *   measured, code 40573). Each message is written by an upsert stamping a
@@ -241,13 +241,13 @@ export function databaseFromUrl(url: string): string | undefined {
 /* Names                                                               */
 /* ------------------------------------------------------------------ */
 
-/** The default collection prefix (§7, §21). */
+/** The default collection prefix. */
 export const DEFAULT_MONGO_PREFIX = "bun_cache_";
 
 /** The default database when neither the options nor the URL name one. */
 export const DEFAULT_MONGO_DATABASE = "bun_cache";
 
-/** The default size of the capped bus collection, in bytes (§7.6). */
+/** The default size of the capped bus collection, in bytes. */
 export const DEFAULT_MONGO_BUS_SIZE = 16 * 1024 * 1024;
 
 /** The collections the MongoDB cache driver keeps. */
@@ -346,7 +346,7 @@ export interface MongoDriverOptions extends ConnectionInput {
   /**
    * An already-created client (a `MongoClient`), when the application has one
    * to share. The driver calls its `connect()` (idempotent) and **never
-   * closes it** (§6.1); `url`/`connection` are then ignored. Typed
+   * closes it**; `url`/`connection` are then ignored. Typed
    * structurally, so this package never names the optional peer.
    */
   client?: MongoClientLike;
@@ -383,14 +383,14 @@ export interface MongoDriverOptions extends ConnectionInput {
    */
   syncSchema?: boolean | SchemaSyncOptions;
   /**
-   * At most this many entries across every namespace in the collection
-   * (§3.9). No cap by default: the database is sized by its operator.
+   * At most this many entries across every namespace in the collection.
+   * No cap by default: the database is sized by its operator.
    * Enforced by `sweep` — so between sweeps the collection can briefly exceed
    * it — and at most the sweep's `limit` evictions per pass. The victims are
    * the entries **nearest to expiry first**, then those with no expiry,
    * oldest write first; each is reported as an `evict` event (reason
    * `"cap"`). Counters are never counted or evicted (one would silently reset
-   * a rate-limit window, §3.8). Two processes sweeping at once take turns
+   * a rate-limit window). Two processes sweeping at once take turns
    * through a lock document. Each pass counts and sorts the collection
    * without an index of its own, so it costs a scan: size the sweep interval
    * accordingly. A positive integer.
@@ -478,7 +478,7 @@ interface Subscription {
 /** The MongoDB driver. See the module header. */
 export class MongoCacheDriver implements CacheDriver {
   readonly name = "mongodb";
-  /** Every primitive, the fence by check-then-write, a pushed bus (§7.10). */
+  /** Every primitive, the fence by check-then-write, a pushed bus. */
   readonly capabilities: CacheDriverCapabilities = {
     multiProcess: true,
     ttl: "native",
@@ -1994,7 +1994,7 @@ export function resolveMongoCollections(
   return resolved;
 }
 
-/** A MongoDB driver (§7.6). See {@link MongoCacheDriver} and {@link MongoDriverOptions}. */
+/** A MongoDB driver. See {@link MongoCacheDriver} and {@link MongoDriverOptions}. */
 export function mongoDriver(options: MongoDriverOptions): CacheDriver {
   return new MongoCacheDriver(options);
 }

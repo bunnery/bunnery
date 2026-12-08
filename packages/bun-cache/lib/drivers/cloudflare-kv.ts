@@ -1,6 +1,5 @@
 /**
- * The Cloudflare KV driver (plan Status: PR-C10; the spike,
- * `docs/plans/bun-cache/evidence/cloudflare-spike.md`), over HTTP: the REST
+ * The Cloudflare KV driver, over HTTP: the REST
  * API with an API token, or the bun-cache Worker
  * (`@kingsleyweb/bun-cache/cloudflare-worker`) with its secret — the README
  * recommends the Worker for production, since the REST API is capped at
@@ -24,7 +23,7 @@
  *   (KV's `bulk/get` refuses binary values); `setMany` one bulk write per
  *   10,000 pairs. `delete` reads each key first (KV answers a delete alike
  *   either way, and the count must be exact), then one bulk delete.
- * - **Tags are `stamps`** (§3.6): one stamp per invalidated tag, read back in
+ * - **Tags are `stamps`**: one stamp per invalidated tag, read back in
  *   one `bulk/get` per 100 tags; the core's read check does the
  *   invalidating. KV has no compare-and-swap, so a stamp is read and written
  *   forward (the later `at` kept), which narrows but cannot close the window
@@ -50,7 +49,7 @@ import type { KvBulkPair } from "../cloudflare/client";
 import { CloudflareClient } from "../cloudflare/client";
 import { encodeSegment } from "./file-names";
 
-/** The default key prefix (§7, §21). */
+/** The default key prefix. */
 export const DEFAULT_CLOUDFLARE_KV_PREFIX = "bun-cache";
 
 /** The frame's magic, "BK". */
@@ -224,7 +223,7 @@ export class CloudflareKvCacheDriver implements CacheDriver {
   /** `"cloudflare-kv"`. */
   readonly name = "cloudflare-kv";
 
-  /** KV's own expiry, stamp-mode tags, no counters, locks or bus (plan Status, PR-C10). */
+  /** KV's own expiry, stamp-mode tags, no counters, locks or bus. */
   readonly capabilities: CacheDriverCapabilities = {
     multiProcess: true,
     ttl: "native",
@@ -505,13 +504,13 @@ export class CloudflareKvCacheDriver implements CacheDriver {
     }
   }
 
-  /** There is no schema; nothing to sync (§7.4). */
+  /** There is no schema; nothing to sync. */
   syncSchema(_options?: SchemaSyncOptions): Promise<SchemaChange[]> {
     return Promise.resolve([]);
   }
 }
 
-/** A Cloudflare KV driver (plan Status, PR-C10): one key per entry, KV's own expiry, stamp-mode tags; no counters, locks or bus. See {@link CloudflareKvDriverOptions}. */
+/** A Cloudflare KV driver: one key per entry, KV's own expiry, stamp-mode tags; no counters, locks or bus. See {@link CloudflareKvDriverOptions}. */
 export function cloudflareKvDriver(
   options: CloudflareKvDriverOptions,
 ): CacheDriver {

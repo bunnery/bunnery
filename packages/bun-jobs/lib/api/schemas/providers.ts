@@ -7,7 +7,7 @@ import {
 
 /**
  * The compute provider routes' schemas: `GET /providers`, `POST
- * /providers/{id}/validate` and `GET /providers/{id}/schema` (plugins §14.1).
+ * /providers/{id}/validate` and `GET /providers/{id}/schema`.
  */
 
 /** The shortest preflight wait a request may ask for, in ms. */

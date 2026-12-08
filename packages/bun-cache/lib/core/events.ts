@@ -1,5 +1,5 @@
 /**
- * The event emitter behind `cache.on` (plan §3.12). Listeners are synchronous
+ * The event emitter behind `cache.on`. Listeners are synchronous
  * and isolated: a throwing listener is logged and never breaks the operation
  * that emitted.
  */

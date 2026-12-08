@@ -1,8 +1,8 @@
 /**
- * The conflict check (layers.md L3.2): a block list entry, a manual ban, or
+ * The conflict check: a block list entry, a manual ban, or
  * a country or ASN entry that covers an allowed crawler's published ranges
  * (a block on Google's ASN, a country block over Googlebot's addresses)
- * would de-index the site (R19). The engine reports each as a
+ * would de-index the site. The engine reports each as a
  * `crawler.conflict` warning when it starts, on `load()`, and on
  * `crawlerConflicts()` — after the range feeds have loaded, call it again.
  * Keeping the entry is allowed: the warning names the crawler, the entry
@@ -25,10 +25,10 @@ export interface CrawlerConflict {
   /**
    * The list entry's key, as the effective policy's paths name it
    * (`lists[id=<key>]`: its `id`, else its subject and any paths), when a
-   * list entry covers them (PR-AN2).
+   * list entry covers them.
    */
   readonly entryId?: string;
-  /** The manual ban's id, when a ban covers them (PR-AN2). */
+  /** The manual ban's id, when a ban covers them. */
   readonly banId?: string;
   /** One range of the crawler's it covers. */
   readonly range: string;

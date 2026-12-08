@@ -1,5 +1,5 @@
 /**
- * The agent routes (control-plane.md §4 and §7, PR-CP4), on the API's
+ * The agent routes, on the API's
  * router under `/agent`, with agent authentication, never an operator's:
  *
  * - the agent is named by `x-bun-security-agent`; an unknown one is a 401
@@ -18,7 +18,7 @@
  * `GET /agent/bundle` (`ETag`), `GET /agent/bans?since=&full=` (a ban
  * batch signed with the bundle key), `GET /agent/artefacts/:sha256`,
  * `POST /agent/heartbeat` and `GET /agent/nudge` (server-sent events) are
- * here; `POST /agent/events` is PR-CP1's, on {@link agentRequest}.
+ * here; `POST /agent/events` is on {@link agentRequest}.
  */
 import type {
   BunRequest,
@@ -139,7 +139,7 @@ export async function agentRequest(
 }
 
 /**
- * A `use` guard for an agent route (PR-CP1's `POST /agent/events`): the
+ * A `use` guard for an agent route (`POST /agent/events`): the
  * header checks, before the router reads a deferred body; the route's
  * handler then calls {@link verifyAgentBody}.
  */
@@ -787,8 +787,7 @@ export async function banBatchFor(
 }
 
 /**
- * PR-CP1's `POST /agent/events` on the agents' signed requests (the
- * coordinator's split): the guard, a `use` middleware that runs before the
+ * `POST /agent/events` on the agents' signed requests: the guard, a `use` middleware that runs before the
  * router reads a deferred body, checks the headers (the agent, its key,
  * the time, the rate) and leaves the body unread; the handler verifies the
  * signature over the body (decoded, at most 1 MiB as sent and 8 MiB

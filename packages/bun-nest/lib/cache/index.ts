@@ -1,8 +1,7 @@
 /**
  * `@kingsleyweb/bun-nest/cache` — `@kingsleyweb/bun-cache` in NestJS: the
  * module, the injection decorator, caching decorators for service methods,
- * and an interceptor caching routes' responses (plan `docs/plans/bun-cache/`
- * §10.1–§10.3).
+ * and an interceptor caching routes' responses.
  *
  * This subpath, and only this subpath, depends on `@kingsleyweb/bun-cache`
  * (an optional peer), and so do `cacheThrottleStore`, the shared store

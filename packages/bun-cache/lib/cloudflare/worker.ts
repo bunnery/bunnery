@@ -26,7 +26,7 @@
  * the drivers use, in the same shapes, over the bindings — so the driver's
  * client is one client, and the tests run this very file in workerd
  * (miniflare). Unlike the REST API it is not capped at 1,200 requests per
- * five minutes (plan Status, the Cloudflare spike):
+ * five minutes (measured):
  *
  * - `GET|PUT|DELETE /storage/kv/namespaces/<binding>/values/<key>` (a `PUT`
  *   takes the raw body and `expiration`/`expiration_ttl`; no metadata),

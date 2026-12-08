@@ -1,5 +1,5 @@
 /**
- * Identifier checks where data is created (layers.md L11.7):
+ * Identifier checks where data is created:
  * `security.check(facts, kind, value)` refuses an email, a phone number, a
  * username or a domain that matches an operator's pattern or the built-in
  * policy for self-chosen addresses (reserved names, the operator's own

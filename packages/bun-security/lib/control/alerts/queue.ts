@@ -1,5 +1,5 @@
 /**
- * Delivery queues for alert messages (README §9.3, PR-CP6). Each delivery
+ * Delivery queues for alert messages. Each delivery
  * is tried up to 6 times, waiting between tries from 30 s doubling to an
  * hour, with jitter; one that runs out of tries becomes a dead letter,
  * kept and listed until replayed.

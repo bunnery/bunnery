@@ -1,5 +1,5 @@
 /**
- * Internal facts the control plane sets on a throwaway engine (PR-CP7),
+ * Internal facts the control plane sets on a throwaway engine,
  * never part of the public API: a request's account subjects already keyed
  * (a stored event's, replayed by the impact estimate), and state to assume
  * while explaining (the test-a-request tool's "as if this address had sent

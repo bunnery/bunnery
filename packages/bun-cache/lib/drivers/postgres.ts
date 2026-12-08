@@ -85,7 +85,7 @@ export interface PostgresDriverOptions extends SqlCacheDriverOptions {
 
 /** The Postgres driver. See the module header. */
 export class PostgresCacheDriver extends SqlCacheDriverBase {
-  /** Everything atomic, with a pushed bus (§7.10). */
+  /** Everything atomic, with a pushed bus. */
   readonly capabilities: CacheDriverCapabilities = {
     multiProcess: true,
     ttl: "sweep",
@@ -870,7 +870,7 @@ export class PostgresCacheDriver extends SqlCacheDriverBase {
   }
 }
 
-/** A Postgres driver (§7.4) over Bun's `SQL`. See {@link PostgresCacheDriver} and {@link PostgresDriverOptions}. */
+/** A Postgres driver over Bun's `SQL`. See {@link PostgresCacheDriver} and {@link PostgresDriverOptions}. */
 export function postgresDriver(options: PostgresDriverOptions): CacheDriver {
   return new PostgresCacheDriver(options);
 }

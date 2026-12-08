@@ -1,23 +1,22 @@
 /**
- * Response contracts for HTTP (plan `docs/plans/bun-validate/` §4.4, V3a,
- * V3b and V3c): what `validate(schemas, { responses })` declares per status
+ * Response contracts for HTTP: what `validate(schemas, { responses })` declares per status
  * (one spec, or several whole variants with `variants()`), how it
  * is compiled once, and the gate `BunResponse` consults at its single commit
  * point (its private `response` setter, which every producer passes
  * through) for the status, the headers, the `Set-Cookie`s, the media type
  * and the body, and then, for a streamed body declared with `chunks()` or
- * `sse()`, at each chunk (plan §4.4.2's chunk gate).
+ * `sse()`, at each chunk (the chunk gate).
  *
  * Every body kind is checked: `json()`, `send()` of an object, a string,
  * bytes, a `Blob` (read with `arrayBuffer()`), a native `Response` (read
  * through `clone()`) and `sendFile()`'s bytes against a whole-body schema;
  * a piped stream and a `write()`/`end()` stream chunk by chunk under
  * `chunks()`/`sse()`. A stream against a whole-body schema is never
- * buffered: it is skipped, with one warning per route (plan Q-H4).
+ * buffered: it is skipped, with one warning per route.
  * `opaque()` declares a media type whose content is never read.
  *
  * Only `ResponseValidationError` and the declaration types are exported from
- * the package (plan §9's approved names), with the body helpers of
+ * the package, with the body helpers of
  * `lib/responseBodies.ts`.
  */
 import type { BunRequest } from "./BunRequest";
@@ -90,7 +89,7 @@ import { decideSseVariant, SseWhenScope } from "./sse/variants";
 export type ResponseValidationMode = Policy;
 
 /**
- * What a passing buffered JSON body is sent as (plan §6's V13, Q5):
+ * What a passing buffered JSON body is sent as:
  * `"as-sent"` (the default) sends the value the handler gave; `"parsed"`
  * sends the schema's **output** — unknown keys the vendor strips, defaults
  * and transforms applied — for every response, not only those `.variant()`
@@ -131,8 +130,8 @@ export interface ResponseSpecObject {
   readonly content?: Readonly<Record<string, ContentValue>> | null;
   /**
    * A whole-response check, run synchronously once every declared part
-   * passes, with the response as the gate saw it and the request (plan
-   * §4.4.6). Its issues' messages are scrubbed against every part. On a
+   * passes, with the response as the gate saw it and the request.
+   * Its issues' messages are scrubbed against every part. On a
    * variant it runs before the status's own (`variants(…, { refine })`).
    */
   readonly refine?: Refine;
@@ -151,7 +150,7 @@ type ContentValue =
 
 /**
  * One status's contract: a schema (shorthand for `{ content: {
- * "application/json": schema } }`; a DTO class (AD (b2)) validates and
+ * "application/json": schema } }`; a DTO class validates and
  * documents as one too), `opaque(mediaType)` (shorthand for `{
  * content: { [mediaType]: opaque() } }`), `null` (no body), or the full
  * {@link ResponseSpecObject}.
@@ -162,7 +161,7 @@ export type ResponseSpec =
 /**
  * The declared responses, by status code (100–599). A status not listed is a
  * mismatch. Each is a {@link ResponseSpec}, or several whole variants
- * (`variants()`, plan §4.4.6).
+ * (`variants()`).
  *
  * @typeParam V The request view a variant's `when` takes: the validator's
  *   parsed parts inside `validate()`, {@link UntypedValid} (the default)
@@ -553,11 +552,11 @@ function toBy(
 /**
  * Merges response tables outermost first (an adapter's `commonResponses`,
  * then a router's, then a validator's `responses`): per status and part, the
- * innermost declaration wins, as `mergeContracts` merges an outbound side
- * (plan Q-C11). So a route's `404` body replaces the router's, while the
+ * innermost declaration wins, as `mergeContracts` merges an outbound side.
+ * So a route's `404` body replaces the router's, while the
  * router's `404` headers still apply if the route declares none. A status
  * declared with `variants()` on either side is replaced **whole** by the
- * inner declaration, never merged per part (plan Q-H22).
+ * inner declaration, never merged per part.
  *
  * @param layers The tables, outermost first.
  */
@@ -578,7 +577,7 @@ export function mergeOutboundDefs(layers: readonly OutboundDef[]): OutboundDef {
   return out;
 }
 
-/** Whether a table declares any status with variants (so `"off"` installs the adjust-only step, Q-H29). */
+/** Whether a table declares any status with variants (so `"off"` installs the adjust-only step). */
 export function declaresVariants(def: OutboundDef): boolean {
   for (const parts of Object.values(def)) {
     if (variantsOf(parts) !== undefined) return true;
@@ -1906,7 +1905,7 @@ const isStream = (kind: ResponseCommit["kind"]): boolean =>
  * validator and router binding, not per request): checks the response at
  * its commit point against the compiled table, under one mode, and hands a
  * streamed body's per-chunk check back to the response. Under `"off"` it is
- * the adjust-only step of a table declaring variants (plan Q-H29): it applies
+ * the adjust-only step of a table declaring variants: it applies
  * `res.variant()`'s fills and strips and checks nothing.
  */
 export class ResponseContractGate implements ResponseGate {
@@ -1916,7 +1915,7 @@ export class ResponseContractGate implements ResponseGate {
   readonly #def: OutboundDef;
   /** The mode: `"warn"` or `"error"`; `"off"` only for a table declaring variants (the adjust-only step), or with `"parsed"` (the parse-only step). */
   readonly #mode: Policy;
-  /** What a passing buffered JSON body is sent as: the schema's output under `"parsed"` (V13), the handler's value otherwise. */
+  /** What a passing buffered JSON body is sent as: the schema's output under `"parsed"`, the handler's value otherwise. */
   readonly #output: ResponseOutputMode;
   /** The logger, resolved when first needed (the router's, once bound). */
   readonly #logger: () => Logger;

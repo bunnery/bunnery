@@ -1,5 +1,5 @@
 /**
- * `./http`: the engine on a bun-common `BunHttpAdapter` (plan §3.3).
+ * `./http`: the engine on a bun-common `BunHttpAdapter`.
  *
  * ```ts
  * const app = new BunHttpAdapter();
@@ -15,7 +15,7 @@
  * - {@link requestSecurity}: what was decided about a request, for handlers;
  * - {@link securityWebSocket}: WebSocket message limits on a `ws()` route;
  * - {@link uniformAuthResponse}: a sign-in route's failures made one, its
- *   answers held to a minimum time (layers.md L11.5).
+ *   answers held to a minimum time.
  */
 export { csrf } from "./csrf";
 export type {

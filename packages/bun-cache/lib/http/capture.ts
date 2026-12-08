@@ -2,8 +2,7 @@
  * Capturing a response as the handler produced it, shared by
  * `cacheResponse()` and `coalesceRequests()`: the headers set before the
  * middleware ran, the body's bytes from a response transform registered
- * first (bun-common's `addResponseTransform(t, { first: true })`, plan
- * §9.7), and the 304 a conditional request is owed once the full response
+ * first (bun-common's `addResponseTransform(t, { first: true })`), and the 304 a conditional request is owed once the full response
  * has been captured.
  */
 import type {
@@ -60,8 +59,8 @@ export function maskConditional(req: BunRequest): boolean {
 }
 
 /**
- * The 304 a conditional request is owed for `response` (RFC 9110 §13.1.1,
- * §13.1.3, through bun-common's `fresh()`), or `response` itself when the
+ * The 304 a conditional request is owed for `response` (RFC 9110 §13.1.1 and
+ * RFC 9110 §13.1.3, through bun-common's `fresh()`), or `response` itself when the
  * request's validators do not match or the status is not 2xx.
  */
 export function answerConditional(
@@ -161,8 +160,8 @@ export type TappedBody =
   | "failed";
 
 /**
- * A pull-through copy of a streamed body, for `streams: { buffer }` (plan
- * §9.4): `stream` hands every chunk on as it arrives, keeping a copy of at
+ * A pull-through copy of a streamed body, for `streams: { buffer }`:
+ * `stream` hands every chunk on as it arrives, keeping a copy of at
  * most `maxBytes`. `bytes` settles with the copy once the source ends, or
  * with `"too-large"` as soon as the copy outgrows `maxBytes`.
  *
@@ -174,8 +173,7 @@ export type TappedBody =
  * Deliberately not `body.tee()`: a tee's second branch keeps pulling the
  * source at its own pace, so a slow client stops back-pressuring the
  * handler and a client that leaves no longer cancels its stream (measured:
- * an endless stream kept being pulled after the client aborted,
- * `docs/plans/bun-cache/evidence/stream-tap.ts`). Here the client's reads
+ * an endless stream kept being pulled after the client aborted). Here the client's reads
  * drive the source, and its cancel reaches it.
  */
 export function tapStream(

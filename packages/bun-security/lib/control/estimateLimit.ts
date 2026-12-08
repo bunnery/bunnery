@@ -1,6 +1,6 @@
 /**
- * The per-operator budget the read-heavy policy estimates share (PR-CP7,
- * PR-U4F): `POST /policies/:scope/impact` and
+ * The per-operator budget the read-heavy policy estimates share:
+ * `POST /policies/:scope/impact` and
  * `GET /policies/:scope/draft/effect` count against one budget, at most
  * {@link RULE_TEST_LIMITS}'s `estimatesPerMinute` a minute per operator
  * across the instances (the store's `incrementCounter`); past it a `429`

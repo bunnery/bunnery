@@ -1,10 +1,10 @@
 /**
- * `liftComponents` (plan §4.4): post-processes a converted JSON Schema into
+ * `liftComponents`: post-processes a converted JSON Schema into
  * the shape an OpenAPI document wants — its `$defs` lifted into
  * `components.schemas`, every `#/$defs/X` rewritten to
  * `#/components/schemas/X`, `$schema` stripped (OpenAPI 3.1 forbids a
  * per-schema dialect differing from `jsonSchemaDialect`), and zod's
- * self-recursive `$ref: "#"` (measured, §4.4.2) rewritten to the root's
+ * self-recursive `$ref: "#"` (measured) rewritten to the root's
  * component — the root is lifted when any root-relative ref appears, since
  * inlined into a document `#` would point at the document root, which is not
  * a schema.
@@ -60,7 +60,7 @@ function isRootRelative(ref: string): boolean {
 }
 
 /**
- * Post-processes a converted JSON Schema (plan §4.4): lifts `$defs` into
+ * Post-processes a converted JSON Schema: lifts `$defs` into
  * components, rewrites refs, strips `$schema`, dedups shared objects by
  * identity, and lifts the root when a self-recursive `$ref: "#"` requires it.
  * The input is not mutated; every returned node is fresh.

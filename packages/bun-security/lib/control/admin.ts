@@ -1,5 +1,5 @@
 /**
- * `secureAdmin` (README §3.6, topologies.md §2.1): the admin listener, a
+ * `secureAdmin`: the admin listener, a
  * second `Bun.serve` for the management API and UI, bound to loopback or
  * an internal interface. A public bind is refused unless asked for, with
  * client certificates or a trusted proxy in front.
@@ -57,7 +57,7 @@ export interface SecureAdminOptions {
   };
   /** The proxies in front of the listener (bun-common's trust-proxy). */
   readonly trustProxy?: TrustProxyOption;
-  /** An engine of the control plane's own, installed on the listener's routes (control-plane.md §4). */
+  /** An engine of the control plane's own, installed on the listener's routes. */
   readonly security?: Security<BunRequest>;
   /** Where errors are logged. */
   readonly logger?: LoggerLike;

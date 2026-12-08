@@ -61,18 +61,18 @@ export interface InstallSecurityOptions extends Omit<
   "router" | "trustProxy" | "clientIpHeader"
 > {
   /**
-   * The security headers (layers.md L13.1) on every answer: their options,
+   * The security headers on every answer: their options,
    * or `false` for none. Default on, with `securityHeaders()`'s defaults.
    */
   readonly headers?: SecurityHeadersOptions | false;
   /**
    * Replace a `5xx` answer that carries a stack trace with a bare
-   * problem+json (layers.md L13.3): `"production"` while `NODE_ENV` is
+   * problem+json: `"production"` while `NODE_ENV` is
    * `production`, `"always"`, or `false`. Default `"production"`.
    */
   readonly scrub?: ScrubMode | false;
   /**
-   * Run the boot self-test (plan §3.3, D25) before resolving. Default
+   * Run the boot self-test before resolving. Default
    * `true`. With it off the install resolves at once, untested.
    */
   readonly selfTest?: boolean;
@@ -119,7 +119,7 @@ function isUpgrade(request: Request): boolean {
 }
 
 /**
- * Installs the engine on a bun-common adapter (plan §3.3): the early stage
+ * Installs the engine on a bun-common adapter: the early stage
  * on its before-read hook, the route stage as a middleware registered now,
  * and the security headers, stack-trace scrubbing and outcome reporting on
  * its before-write hook; then the boot self-test. Install it before

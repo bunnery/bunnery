@@ -1,5 +1,5 @@
 /**
- * `@kingsleyweb/bun-security`: the request-defence engine (plan §3.1).
+ * `@kingsleyweb/bun-security`: the request-defence engine.
  *
  * - {@link createSecurity}: the engine — `evaluate`, `explain`, `complete`,
  *   `signal`, `load`, `status`, `close` — decided locally from a compiled

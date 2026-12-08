@@ -1,5 +1,5 @@
 /**
- * The built-in `internal` list (layers.md L3.1): ranges whose requests are
+ * The built-in `internal` list: ranges whose requests are
  * internal hops or have lost their client address, so refusing them could
  * refuse everyone behind them.
  */

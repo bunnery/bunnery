@@ -1,5 +1,5 @@
 /**
- * The `maxEntries` sweeper for the SQL-family drivers (plan §3.9, the SQL
+ * The `maxEntries` sweeper for the SQL-family drivers (the SQL
  * row): the statements that pick which entries go when a table holds more
  * than its cap. Written for SQLite first and shaped so the Postgres, MySQL
  * and MariaDB drivers can use it unchanged, with their own placeholder.
@@ -7,7 +7,7 @@
  * **The pattern**, in one transaction, after the sweep's expired delete:
  *
  * 1. `count` the entries — rows with `n IS NULL`. Counters are not entries:
- *    evicting one would silently reset a rate-limit window (§3.8), and the
+ *    evicting one would silently reset a rate-limit window, and the
  *    memory driver's cap counts entries only. Locks, stamps and bus rows live
  *    in other tables.
  * 2. Evict `min(count - maxEntries, limit)` rows, **nearest to expiry
@@ -46,7 +46,7 @@ export interface EntryCapStatements {
 }
 
 /**
- * Builds the cap sweep's statements for an entries table (§3.9).
+ * Builds the cap sweep's statements for an entries table.
  *
  * @param entries The entries table, quoted as the dialect needs.
  * @param limitParam The dialect's spelling of the one parameter, the limit (`"?"`, `"?1"`, `"$1"`).

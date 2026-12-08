@@ -1,7 +1,7 @@
 /**
- * The public types of `@kingsleyweb/bun-cache`: the driver contract
- * (plan §6.1), the stored-entry shape (§3.2), the cache's options and events,
- * and the typed-cache machinery (§3.13, bun-validate's V10).
+ * The public types of `@kingsleyweb/bun-cache`: the driver contract,
+ * the stored-entry shape, the cache's options and events,
+ * and the typed-cache machinery.
  */
 import type {
   CompressionEncoding,
@@ -18,10 +18,10 @@ import type { ValidationIssue } from "@kingsleyweb/bun-common/contract";
 /**
  * What a driver stores: opaque bytes with an absolute expiry and tags. The
  * core encodes its header and the value's codec bytes into `value`; a driver
- * never decodes them (plan §3.2).
+ * never decodes them.
  */
 export interface StoredEntry {
-  /** The stored key: namespaced by the driver call's `ns`, hashed when long (§3.7). */
+  /** The stored key: namespaced by the driver call's `ns`, hashed when long. */
   key: string;
   /** Header + payload, opaque to the driver. */
   value: Uint8Array;
@@ -31,7 +31,7 @@ export interface StoredEntry {
   tags: readonly string[];
 }
 
-/** The write-side tag fence (§3.6): refuse a write whose loader started before a tag's invalidation. */
+/** The write-side tag fence: refuse a write whose loader started before a tag's invalidation. */
 export interface TagFence {
   /** The tags the write carries. */
   tags: readonly string[];
@@ -46,7 +46,7 @@ export interface TagFence {
 export interface FencedWrite {
   /** The entry to write. */
   entry: StoredEntry;
-  /** The tag fence (§3.6) the write is held to; absent for an entry that needs none (untagged). */
+  /** The tag fence the write is held to; absent for an entry that needs none (untagged). */
   fence?: TagFence;
 }
 
@@ -60,11 +60,11 @@ export interface CacheDriverCapabilities {
   atomicIncrement: boolean;
   /** Whether {@link CacheDriver.acquireLock}/{@link CacheDriver.releaseLock} work. */
   lock: boolean;
-  /** How tags invalidate (§3.6): eager deletion through an index plus the write fence, or lazy stamps checked on read. */
+  /** How tags invalidate: eager deletion through an index plus the write fence, or lazy stamps checked on read. */
   tags: "index" | "stamps";
   /** For `tags: "index"`: whether `set` with a fence is one atomic operation, or a check followed by a write. */
   fence: "atomic" | "check-then-write";
-  /** How the multi-tier bus (§4.2) delivers: pushed, polled, or not at all. With `"none"`, a cache's `bus: "auto"` finds no bus. */
+  /** How the multi-tier bus delivers: pushed, polled, or not at all. With `"none"`, a cache's `bus: "auto"` finds no bus. */
   bus: "push" | "poll" | "none";
   /** The backend's own per-entry byte limit, when it has one; the core's `maxEntryBytes` is capped by it. */
   maxEntryBytes?: number;
@@ -87,8 +87,8 @@ export interface CacheDriverCapabilities {
 }
 
 /**
- * A message on the multi-tier bus (§4.2): what changed in the shared tier, so
- * other processes drop their L1 copies. Carries keys, never values (R13), so
+ * A message on the multi-tier bus: what changed in the shared tier, so
+ * other processes drop their L1 copies. Carries keys, never values, so
  * nothing stale or oversized can arrive by it. A driver or a {@link CacheBus}
  * carries it as it is (JSON), every field included.
  */
@@ -113,7 +113,7 @@ export interface BusMessage {
 }
 
 /**
- * The multi-tier bus on its own (§4.2), separable from the driver: `bus:
+ * The multi-tier bus on its own, separable from the driver: `bus:
  * redisBus(url)` or `bus: pgBus(url)` on `createCache` replaces the driver's
  * own bus — S3 as the shared tier with a Redis bus, for instance. Delivery is
  * at most once; a subscriber that may have missed messages is told so through
@@ -155,7 +155,7 @@ export interface SchemaChange {
 /**
  * A cache driver: stores opaque entries under a namespace, and declares the
  * atomic primitives its backend has. The core emulates or refuses the rest,
- * the same way on every backend (plan §6.1).
+ * the same way on every backend.
  *
  * Construction follows bun-jobs' rule: a driver that receives an existing
  * client never closes it; one it built itself, it closes in {@link close}.
@@ -180,7 +180,7 @@ export interface CacheDriver {
     keys: readonly string[],
   ) => Promise<(StoredEntry | undefined)[]>;
   /**
-   * Writes one entry. With `fence` (§3.6), a driver with `tags: "index"`
+   * Writes one entry. With `fence`, a driver with `tags: "index"`
    * refuses the write when any of its tags was invalidated after
    * `fence.createdAt`, and answers `"fenced"`. Drivers with `tags: "stamps"`
    * never see a fence: the read-side check covers the race.
@@ -226,7 +226,7 @@ export interface CacheDriver {
   /**
    * `tags: "index"`: deletes every entry carrying any of `tags`, writes a
    * stamp per tag living until `stampUntil`, and answers how many entries
-   * were deleted (§3.6).
+   * were deleted.
    */
   deleteByTags?: (
     ns: string,
@@ -248,7 +248,7 @@ export interface CacheDriver {
   /**
    * Adds `by` to the counter at `key`, atomically, and answers the new value.
    * `expiresAt` applies only when the counter is created, so a rate-limit
-   * window does not slide (§3.8).
+   * window does not slide.
    */
   increment?: (
     ns: string,
@@ -297,7 +297,7 @@ export interface CacheDriver {
 
   /** Deletes expired rows, at most `limit` of them; answers how many went. Called by the core on `sweepInterval`. Optional. */
   sweep?: (now: number, limit: number) => Promise<number>;
-  /** Publishes a bus message (§4.2); a cache's `bus: "auto"` uses it with {@link subscribe}. Optional. */
+  /** Publishes a bus message; a cache's `bus: "auto"` uses it with {@link subscribe}. Optional. */
   publish?: (message: BusMessage) => Promise<void>;
   /** Subscribes to the bus; answers an unsubscribe function. `onGap` signals a missed stretch of the log. Optional. */
   subscribe?: (
@@ -309,8 +309,8 @@ export interface CacheDriver {
     listener: (ns: string, key: string, reason: string) => void,
   ) => void;
   /**
-   * Registers a listener for a combinator's member events (`redundant()`,
-   * §5.4): a member's circuit opening (`member-down`), a member that missed a
+   * Registers a listener for a combinator's member events (`redundant()`):
+   * a member's circuit opening (`member-down`), a member that missed a
    * write or delete (`member-dirty`), and a member serving reads again
    * (`member-up`). `createCache` forwards each to `cache.on`. Optional, like
    * {@link onEviction}: a driver made of no other drivers has none.
@@ -321,13 +321,13 @@ export interface CacheDriver {
       payload: CacheEventMap[E],
     ) => void,
   ) => void;
-  /** Creates or migrates the backend's schema. v1 drivers answer `[]`: the schema is new, there is nothing to sync (§7.4). */
+  /** Creates or migrates the backend's schema. v1 drivers answer `[]`: the schema is new, there is nothing to sync. */
   syncSchema?: (options?: SchemaSyncOptions) => Promise<SchemaChange[]>;
 }
 
 /**
  * The minimal driver shape {@link fromSimpleDriver} wraps into a full
- * {@link CacheDriver} (§7.9): single-key `get`/`set`/`delete`, optional
+ * {@link CacheDriver}: single-key `get`/`set`/`delete`, optional
  * `clear`. The wrapper adds the batch loops and stores tag stamps as ordinary
  * entries, so a three-method driver still gets correct lazy tags.
  */
@@ -356,7 +356,7 @@ export interface SimpleCacheDriver {
  * A value codec. Ids 0–127 are reserved for the package (`1` structured
  * clone, `2` JSON, `3` raw); a custom codec uses 128–255. The id is stored in
  * each entry's header, so entries written with different codecs coexist, and
- * a value whose codec the cache does not know decodes as a miss (§3.2).
+ * a value whose codec the cache does not know decodes as a miss.
  */
 export interface Codec {
   /** The id stored in the entry header: 128–255 for a custom codec. */
@@ -368,8 +368,8 @@ export interface Codec {
 }
 
 /**
- * How entries are compressed once their encoded size passes a threshold
- * (§3.11; the encryption plan's §8). Every built-in algorithm always
+ * How entries are compressed once their encoded size passes a threshold.
+ * Every built-in algorithm always
  * decompresses, whatever this says, so changing `algorithm` needs no flush.
  */
 export interface CompressOptions {
@@ -402,7 +402,7 @@ export interface CompressOptions {
 }
 
 /**
- * A user compressor (the encryption plan's §8.4), given as
+ * A user compressor, given as
  * {@link CompressOptions.algorithm} — a dictionary-trained zstd through
  * `node:zlib`, say. Either function may be synchronous or return a promise;
  * the core awaits only a returned promise, so a synchronous one pays nothing
@@ -435,7 +435,7 @@ export interface CacheCompressor {
 /* ------------------------------------------------------------------ */
 
 /**
- * One key of the built-in cipher's ring (the encryption plan's §5): exactly
+ * One key of the built-in cipher's ring: exactly
  * 32 bytes, as a `Uint8Array` or a string that decodes to 32 bytes as hex,
  * base64 or base64url (`openssl rand -base64 32`). Anything else is a
  * `TypeError` at `createCache`. There are no passphrases.
@@ -464,8 +464,7 @@ export interface CacheCipherContext {
   /** The full key, plaintext. */
   key: string;
   /**
-   * The additional authenticated data the core built (the encryption plan's
-   * §4.5): a label, the namespace, the key, `encrypt.aad` and the envelope's
+   * The additional authenticated data the core built: a label, the namespace, the key, `encrypt.aad` and the envelope's
    * first four bytes. The cipher **must** authenticate it, so that an entry
    * moved to another key or namespace does not open;
    * `runCacheCipherConformance` fails a cipher that does not.
@@ -482,7 +481,7 @@ export interface CacheNameContext {
 }
 
 /**
- * A user cipher (the encryption plan's §6), given as
+ * A user cipher, given as
  * `encrypt.cipher` ({@link CacheEncryptOptions}) in place of the built-in
  * `"aes-256-gcm"`: a KMS, an HSM, a library cipher. Its key management is its
  * own. Either function may be synchronous or return a promise; the core
@@ -548,7 +547,7 @@ interface CacheEncryptCommonOptions {
   aad?: string | Uint8Array;
   /**
    * Store keys, namespaces and tags as keyed hashes, so a dump of the store
-   * shows none of them (the encryption plan's §7). Default: off. It needs a
+   * shows none of them. Default: off. It needs a
    * cipher, which both of `encrypt`'s shapes have: `keys`, or a user
    * `cipher`.
    *
@@ -610,7 +609,7 @@ export interface CacheEncryptWithKeys extends CacheEncryptCommonOptions {
 }
 
 /**
- * `createCache`'s `encrypt` option (the encryption plan's §10): every entry is
+ * `createCache`'s `encrypt` option: every entry is
  * sealed — its header, full key, payload, tags and hard expiry — with
  * AES-256-GCM under a key derived per entry, or with a user cipher. Order on
  * write: encode → compress → encrypt; on read the reverse. Counters stay
@@ -647,16 +646,16 @@ export type CacheErrorPhase =
   | "encrypt"
   | "decrypt";
 
-/** Why a `fenced` event's write was dropped: the driver's tag fence, or a local delete/clear/invalidation that forgot the flight (§3.4, §3.6). */
+/** Why a `fenced` event's write was dropped: the driver's tag fence, or a local delete/clear/invalidation that forgot the flight. */
 export type CacheFencedReason = "fence" | "local";
 
-/** The events a cache emits (§3.12). Listeners are synchronous and isolated: a throwing one is logged, never breaks the operation. */
+/** The events a cache emits. Listeners are synchronous and isolated: a throwing one is logged, never breaks the operation. */
 export interface CacheEventMap {
   /** A read found a fresh entry. */
   hit: {
     key: string;
     namespace: string;
-    /** Which tier served it: `"l1"`, the process's own memory tier (§4.1), or `"l2"`, the driver. Always `"l2"` without an L1. */
+    /** Which tier served it: `"l1"`, the process's own memory tier, or `"l2"`, the driver. Always `"l2"` without an L1. */
     tier: "l1" | "l2";
     /** The id of the ring key that sealed the entry, on an encrypted cache's built-in cipher: watch an old key drain before dropping it. Absent otherwise. */
     keyId?: string;
@@ -673,8 +672,8 @@ export interface CacheEventMap {
   /** An entry was stored. */
   set: { key: string; namespace: string; bytes: number };
   /**
-   * A loaded value was not stored because an invalidation won the race
-   * (§3.4, §3.6). The value is still returned to its loader's caller.
+   * A loaded value was not stored because an invalidation won the race.
+   * The value is still returned to its loader's caller.
    */
   fenced: {
     key: string;
@@ -698,14 +697,14 @@ export interface CacheEventMap {
   invalidate: {
     namespace: string;
     tags: readonly string[];
-    /** How: `"delete"` removed the entries, `"stale"` (a soft purge, R21) marked them stale. */
+    /** How: `"delete"` removed the entries, `"stale"` (a soft purge) marked them stale. */
     mode: "delete" | "stale";
   };
-  /** A loader ran. `shared` is true when other callers joined the same flight (§3.4). */
+  /** A loader ran. `shared` is true when other callers joined the same flight. */
   load: { key: string; namespace: string; duration: number; shared: boolean };
   /** A background refresh stored a fresh value. */
   refresh: { key: string; namespace: string; duration: number };
-  /** A loader failed or hard-timed out and the stale value was served instead (§3.5). */
+  /** A loader failed or hard-timed out and the stale value was served instead. */
   "stale-if-error": { key: string; namespace: string; error: unknown };
   /** A `getOrSet` with `lock` found the lock held and started waiting. */
   "lock-wait": { key: string; namespace: string };
@@ -713,7 +712,7 @@ export interface CacheEventMap {
   "lock-timeout": { key: string; namespace: string };
   /** The driver evicted an entry (the memory driver's LRU and size caps). Its `key` and `namespace` are the stored forms the driver holds: hashed under `encrypt.hashNames`, `#`-hashed for a long key. */
   evict: { key: string; namespace: string; reason: string };
-  /** A `set` encoded above `maxEntryBytes`, stored or before compression, and was skipped (§3.9); `bytes` is the larger of the two sizes. */
+  /** A `set` encoded above `maxEntryBytes`, stored or before compression, and was skipped; `bytes` is the larger of the two sizes. */
   oversize: { key: string; namespace: string; bytes: number; limit: number };
   /** Something failed: a driver operation, a decode, a `validate` refusal, a background refresh. */
   error: {
@@ -722,14 +721,14 @@ export interface CacheEventMap {
     phase: CacheErrorPhase;
     driver: string;
     error: unknown;
-    /** The issues a `validate` refusal produced, each with `target: "cache"` and value-free (V10). */
+    /** The issues a `validate` refusal produced, each with `target: "cache"` and value-free. */
     issues?: readonly ValidationIssue[];
   };
-  /** A driver's circuit opened after too many consecutive failures (§3.14). */
+  /** A driver's circuit opened after too many consecutive failures. */
   "circuit-open": { driver: string; failures: number };
   /** A driver's circuit closed again after a successful probe. */
   "circuit-close": { driver: string };
-  /** A `redundant()` member's own circuit opened (§5.4): it gets no reads or writes until a `ping()` probe closes it. */
+  /** A `redundant()` member's own circuit opened: it gets no reads or writes until a `ping()` probe closes it. */
   "member-down": {
     /** The combinator's `name`. */
     driver: string;
@@ -740,7 +739,7 @@ export interface CacheEventMap {
     /** The consecutive failures or timeouts that opened it (1 for a failed `connect`). */
     failures: number;
   };
-  /** A `redundant()` member serves reads again (§5.4): its circuit closed after a probe, or a member marked dirty was emptied. */
+  /** A `redundant()` member serves reads again: its circuit closed after a probe, or a member marked dirty was emptied. */
   "member-up": {
     /** The combinator's `name`. */
     driver: string;
@@ -748,11 +747,11 @@ export interface CacheEventMap {
     index: number;
     /** The member's own driver `name`. */
     member: string;
-    /** Whether it was emptied first: it rejoined empty because it had missed a write or delete (§5.3). */
+    /** Whether it was emptied first: it rejoined empty because it had missed a write or delete. */
     cleared: boolean;
   };
   /**
-   * A `redundant()` member missed a write or delete (§5.3): reads skip it
+   * A `redundant()` member missed a write or delete: reads skip it
    * until it has been emptied (`clear()` of every namespace the combinator
    * wrote to in this process), and then `member-up` follows. Emitted once
    * per episode, for the first miss.
@@ -771,7 +770,7 @@ export interface CacheEventMap {
   };
 }
 
-/** The events a driver made of other drivers reports through {@link CacheDriver.onMemberEvent} (`redundant()`, §5.4). */
+/** The events a driver made of other drivers reports through {@link CacheDriver.onMemberEvent} (`redundant()`). */
 export type CacheMemberEvent = "member-down" | "member-up" | "member-dirty";
 
 /** The event names a cache emits. */
@@ -789,7 +788,7 @@ export interface CacheLoadDurations {
   p99: number;
 }
 
-/** What {@link Cache.stats} returns (§3.12). */
+/** What {@link Cache.stats} returns. */
 export interface CacheStats {
   /** Fresh reads served. */
   hits: number;
@@ -820,7 +819,7 @@ export interface CacheStats {
   /** Load-duration percentiles over a rolling 60 s window. */
   loadDurations: CacheLoadDurations;
   /**
-   * The L1 tier's own counts (§4.1, §3.12), present only when the cache has
+   * The L1 tier's own counts, present only when the cache has
    * an L1. The top-level `hits` include L1's; `hits - l1.hits` were served by
    * the driver.
    */
@@ -874,14 +873,14 @@ export interface SetOptions<Tag extends string = string> {
   expiresAt?: number | Date | null;
   /** The entry's tags, for {@link Cache.invalidateTags}. */
   tags?: readonly Tag[];
-  /** After freshness, serve stale for this long while refreshing in the background (§3.5). Defaults to the cache's. */
+  /** After freshness, serve stale for this long while refreshing in the background. Defaults to the cache's. */
   staleWhileRevalidate?: number;
-  /** Serve stale for this long when the loader fails (§3.5). Defaults to the cache's. */
+  /** Serve stale for this long when the loader fails. Defaults to the cache's. */
   staleIfError?: number;
   /** Spread this entry's TTL by up to ± this fraction (`0.1` = ±10%), so bulk-written entries do not expire together. Defaults to the cache's `jitter` (0). */
   jitter?: number;
   /**
-   * `"l2"`: this call bypasses the L1 tier (§4.3) — it neither reads nor
+   * `"l2"`: this call bypasses the L1 tier — it neither reads nor
    * fills L1, so it sees the driver's value, not a copy another process may
    * not have invalidated yet. A write still drops this process's L1 copy and
    * publishes on the bus. A no-op without an L1.
@@ -898,7 +897,7 @@ export interface SetOptions<Tag extends string = string> {
   compress?: false;
 }
 
-/** How a cross-process lock wait behaves (§3.4). */
+/** How a cross-process lock wait behaves. */
 export interface CacheLockOptions {
   /** The lock's TTL, in ms; defaults to 30 s, or the hard timeout when that is shorter… never below 1 s. */
   ttl?: number;
@@ -916,7 +915,7 @@ export interface GetOrSetOptions<
   Tag extends string = string,
 > extends SetOptions<Tag> {
   /**
-   * Take a cross-process lock on the key before loading (§3.4), on drivers
+   * Take a cross-process lock on the key before loading, on drivers
    * with `capabilities.lock`; `true` for the defaults. On a driver without
    * locks, one `warn` is logged per cache and the in-process single-flight
    * still applies.
@@ -926,17 +925,17 @@ export interface GetOrSetOptions<
   onLockTimeout?: "load" | "throw";
   /**
    * Aborts waiting. The loader's own signal aborts only when *every* waiting
-   * caller has aborted (§3.4), so one impatient caller cannot cancel work
+   * caller has aborted, so one impatient caller cannot cancel work
    * others wait on.
    */
   signal?: AbortSignal;
-  /** When a stale value exists and the loader outlasts this, return the stale value now and let the loader finish in the background (§3.5). */
+  /** When a stale value exists and the loader outlasts this, return the stale value now and let the loader finish in the background. */
   softTimeout?: number;
-  /** Stop waiting on the loader after this and throw `LoaderTimeoutError`; stale-if-error still applies (§3.5). */
+  /** Stop waiting on the loader after this and throw `LoaderTimeoutError`; stale-if-error still applies. */
   hardTimeout?: number;
   /** Eager refresh: a hit in the last fraction of the TTL (`0.2` = the last fifth) refreshes in the background while the hit is served. Off by default. */
   refreshAhead?: number;
-  /** Probabilistic early expiration (XFetch, §3.5): recompute when `now - loadMs * beta * ln(rand()) >= freshUntil`. Off by default. */
+  /** Probabilistic early expiration (XFetch): recompute when `now - loadMs * beta * ln(rand()) >= freshUntil`. Off by default. */
   earlyExpiry?: { beta: number };
   /** Cache a loader's `undefined` as a negative marker. Defaults to the cache's `cacheUndefined` (`false`). */
   cacheUndefined?: boolean;
@@ -993,7 +992,7 @@ export type CachePatternKey<Pattern extends string = string> =
   Pattern extends `${infer Head}*` ? `${Head}${string}` : Pattern;
 
 /**
- * The `Cache` schema implied by a `validate` map (bun-validate's V10):
+ * The `Cache` schema implied by a `validate` map:
  * `CacheSchemaFrom<{ "user:*": typeof UserSchema }>` is
  * `{ [k: \`user:${string}\`]: User }` when `UserSchema` outputs `User`.
  */
@@ -1005,7 +1004,7 @@ export type CacheSchemaFrom<
   ]: StandardSchemaV1.InferOutput<M[P]>;
 };
 
-/** The schema a cache with `codec: "json"` truthfully has: JSON's view of every value (§3.13). */
+/** The schema a cache with `codec: "json"` truthfully has: JSON's view of every value. */
 export type JsonifySchema<
   Schema extends CacheSchema<Schema> = Record<string, unknown>,
 > = {
@@ -1041,7 +1040,7 @@ export type CacheCounterKeys<Schema extends CacheSchema<Schema> = CacheSchema> =
       }[Extract<keyof Schema, string>];
 
 /**
- * The cache (§3.1). `Schema` maps key patterns — literals and template
+ * The cache. `Schema` maps key patterns — literals and template
  * literals — to value types; `Tag` narrows the tags. Both default to
  * untyped: `Cache` is `Cache<Record<string, unknown>, string>`. `Schema`
  * is any object type here, an interface or a type alias; the functions
@@ -1058,7 +1057,7 @@ export interface Cache<
   get: <K extends Extract<keyof Schema, string>>(
     key: K,
     options?: {
-      /** `"l2"`: read the driver, bypassing (and not filling) the L1 tier (§4.3). */
+      /** `"l2"`: read the driver, bypassing (and not filling) the L1 tier. */
       tier?: "l2";
     },
   ) => Promise<Schema[K] | undefined>;
@@ -1066,7 +1065,7 @@ export interface Cache<
   getEntry: <K extends Extract<keyof Schema, string>>(
     key: K,
     options?: {
-      /** `"l2"`: read the driver, bypassing (and not filling) the L1 tier (§4.3). */
+      /** `"l2"`: read the driver, bypassing (and not filling) the L1 tier. */
       tier?: "l2";
     },
   ) => Promise<CacheEntry<Schema[K]> | undefined>;
@@ -1074,7 +1073,7 @@ export interface Cache<
   has: <K extends Extract<keyof Schema, string>>(
     key: K,
     options?: {
-      /** `"l2"`: read the driver, bypassing (and not filling) the L1 tier (§4.3). */
+      /** `"l2"`: read the driver, bypassing (and not filling) the L1 tier. */
       tier?: "l2";
     },
   ) => Promise<boolean>;
@@ -1082,7 +1081,7 @@ export interface Cache<
   getMany: <K extends Extract<keyof Schema, string>>(
     keys: readonly K[],
     options?: {
-      /** `"l2"`: read the driver, bypassing (and not filling) the L1 tier (§4.3). */
+      /** `"l2"`: read the driver, bypassing (and not filling) the L1 tier. */
       tier?: "l2";
     },
   ) => Promise<(Schema[K] | undefined)[]>;
@@ -1116,10 +1115,10 @@ export interface Cache<
   /** Deletes every entry of this namespace (never the whole backend). */
   clear: () => Promise<void>;
   /**
-   * Invalidates every entry carrying any of `tags` (§3.6).
+   * Invalidates every entry carrying any of `tags`.
    *
    * `mode: "delete"` (the default) removes them. `mode: "stale"` is a soft
-   * purge (R21, Fastly's): the entries stay, but stop being fresh at the
+   * purge (Fastly's): the entries stay, but stop being fresh at the
    * purge — `get` and `has` miss them, `getEntry` answers them `stale`,
    * `getOrSet` serves them within `staleWhileRevalidate` (refreshing) or
    * `staleIfError` (when the loader fails), counted from the purge, and a
@@ -1136,7 +1135,7 @@ export interface Cache<
 
   /**
    * Reads the key, and on a miss runs `loader` — once, however many callers
-   * asked at the same time (§3.4). A loader's throw rejects every waiter with
+   * asked at the same time. A loader's throw rejects every waiter with
    * the one error and is never cached; a loader's `undefined` is not cached
    * unless `cacheUndefined`. Callers that ask while a load for the key runs
    * join it without reading, and callers that ask while a read of the key
@@ -1162,7 +1161,7 @@ export interface Cache<
   };
   /**
    * Wraps `fn` so identical calls share one run and its cached result; `key`
-   * receives `fn`'s own arguments (§3.4). The wrapped function answers
+   * receives `fn`'s own arguments. The wrapped function answers
    * `V | undefined` for the reasons `getOrSet` does, or `V` with
    * `required: true`.
    */
@@ -1183,7 +1182,7 @@ export interface Cache<
     ): (...args: Args) => Promise<Schema[K] | undefined>;
   };
 
-  /** Adds to a counter, atomically; answers the new value. The TTL is set only when the counter is created (§3.8). */
+  /** Adds to a counter, atomically; answers the new value. The TTL is set only when the counter is created. */
   increment: <K extends CacheCounterKeys<Schema>>(
     key: K,
     by?: number,
@@ -1202,7 +1201,7 @@ export interface Cache<
    * answers whether it changed. The sketch lives beside any entry or counter
    * of the key, in the driver alone (never in L1), and is removed by
    * `delete(key)`, `clear()` and its expiry. The TTL is set only when the
-   * sketch is created (as a counter's, §3.8), measured by the backend's
+   * sketch is created (as a counter's), measured by the backend's
    * clock where it has one. Under `encrypt.hashNames`, the elements are
    * hashed as names are. Throws `UnsupportedOperationError` on a driver
    * without the `distinctCount` capability, and, as `increment`, throws on a
@@ -1220,7 +1219,7 @@ export interface Cache<
    */
   pfCount: (keys: string | readonly string[]) => Promise<number>;
 
-  /** A view of the same cache under a longer namespace: `cache.namespace("users")` on `"app"` stores `app:users:*` (§3.7). */
+  /** A view of the same cache under a longer namespace: `cache.namespace("users")` on `"app"` stores `app:users:*`. */
   namespace: (name: string) => Cache<Schema, Tag>;
 
   /**
@@ -1240,7 +1239,7 @@ export interface Cache<
     event: E,
     listener: (payload: CacheEventMap[E]) => void,
   ) => () => void;
-  /** The counters (§3.12); `stats({ reset: true })` reads and zeroes them. */
+  /** The counters; `stats({ reset: true })` reads and zeroes them. */
   stats: (options?: { reset?: boolean }) => CacheStats;
 
   /** Stops the sweeper, unsubscribes from the bus, and closes the driver and an explicit bus. Idempotent. */
@@ -1253,26 +1252,26 @@ export interface Cache<
 /* createCache's options                                              */
 /* ------------------------------------------------------------------ */
 
-/** `createCache`'s options (§3.1). */
+/** `createCache`'s options. */
 export interface CreateCacheOptions {
   /** The driver to store through — `memoryDriver()`, a future built-in, or a custom {@link CacheDriver}. */
   driver: CacheDriver;
   /** Every key is stored under this namespace; `cache.namespace("x")` extends it. Defaults to `"cache"`. */
   namespace?: string;
-  /** A version that joins the namespace (`app@v3:`): a deploy that changes a value's shape bumps it instead of flushing (§3.7). */
+  /** A version that joins the namespace (`app@v3:`): a deploy that changes a value's shape bumps it instead of flushing. */
   version?: string;
-  /** The default TTL in ms; `null` means no expiry; a function computes it per value (§3.1). */
+  /** The default TTL in ms; `null` means no expiry; a function computes it per value. */
   ttl?: number | null | ((value: unknown) => number | null);
-  /** The value codec (§3.10): `"structured"` (the default, `bun:jsc`), `"json"`, `"raw"`, or a custom {@link Codec}. */
+  /** The value codec: `"structured"` (the default, `bun:jsc`), `"json"`, `"raw"`, or a custom {@link Codec}. */
   codec?: "structured" | "json" | "raw" | Codec;
-  /** Compress entries whose encoded size passes the threshold (§3.11); `false` disables. Defaults to zstd above 16 KiB. */
+  /** Compress entries whose encoded size passes the threshold; `false` disables. Defaults to zstd above 16 KiB. */
   compress?: false | CompressOptions;
   /** The size cap per entry, in bytes; defaults to 4 MiB, capped by the driver's own limit. It holds both the stored entry and its payload before compression: oversize writes resolve `false` with an `oversize` event, and a read decompresses no further (a stored entry that would is a miss, with an `error` event of phase `"decode"`). */
   maxEntryBytes?: number;
-  /** Keys longer than this many bytes are stored as `#` + their SHA-256 (§3.7). Defaults to 200. */
+  /** Keys longer than this many bytes are stored as `#` + their SHA-256. Defaults to 200. */
   maxKeyLength?: number;
   /**
-   * At-rest encryption (the encryption plan): every entry sealed, bound to
+   * At-rest encryption: every entry sealed, bound to
    * its namespace and key, with its tags and hard expiry sealed too. An entry
    * that does not open is a miss with an `error` event (`phase: "decrypt"`),
    * and is **not** deleted; a write that cannot seal resolves `false`. Off by
@@ -1280,33 +1279,33 @@ export interface CreateCacheOptions {
    */
   encrypt?: CacheEncryptOptions;
 
-  /** Default stale-while-revalidate window, in ms (§3.5). Defaults to 0. */
+  /** Default stale-while-revalidate window, in ms. Defaults to 0. */
   staleWhileRevalidate?: number;
-  /** Default stale-if-error window, in ms (§3.5). Defaults to 0. */
+  /** Default stale-if-error window, in ms. Defaults to 0. */
   staleIfError?: number;
-  /** Default soft loader timeout, in ms (§3.5). Off by default. */
+  /** Default soft loader timeout, in ms. Off by default. */
   softTimeout?: number;
-  /** Default hard loader timeout, in ms (§3.5). Off by default. */
+  /** Default hard loader timeout, in ms. Off by default. */
   hardTimeout?: number;
-  /** Default eager-refresh fraction (§3.5). Off by default. */
+  /** Default eager-refresh fraction. Off by default. */
   refreshAhead?: number;
-  /** Default probabilistic early expiration (§3.5). Off by default. */
+  /** Default probabilistic early expiration. Off by default. */
   earlyExpiry?: { beta: number };
-  /** Spread every TTL by up to ± this fraction (§3.3). Defaults to 0. */
+  /** Spread every TTL by up to ± this fraction. Defaults to 0. */
   jitter?: number;
-  /** Cache loaders' `undefined` results as negative markers (§3.4). Defaults to `false`. */
+  /** Cache loaders' `undefined` results as negative markers. Defaults to `false`. */
   cacheUndefined?: boolean;
   /** The default TTL of negative markers, in ms; the entry's own TTL when unset. */
   negativeTtl?: number;
-  /** After a failed refresh, the stale value's freshness is pushed forward by this, in ms (§3.5). Defaults to 10 s. */
+  /** After a failed refresh, the stale value's freshness is pushed forward by this, in ms. Defaults to 10 s. */
   failSafeBackoff?: number;
-  /** How long an invalidation stamp lives, in ms (§3.6). Defaults to the cache's longest TTL, capped at 24 h. */
+  /** How long an invalidation stamp lives, in ms. Defaults to the cache's longest TTL, capped at 24 h. */
   tagStampTtl?: number;
-  /** How long a stamps-mode driver caches tag stamps in process, in ms (§3.6). Defaults to 1000. */
+  /** How long a stamps-mode driver caches tag stamps in process, in ms. Defaults to 1000. */
   tagStampCacheMs?: number;
   /**
-   * Lets the cache soft-purge, `invalidateTags(tags, { mode: "stale" })`
-   * (R21). Defaults to `false`; every cache needs it, on every driver,
+   * Lets the cache soft-purge, `invalidateTags(tags, { mode: "stale" })`.
+   * Defaults to `false`; every cache needs it, on every driver,
    * encrypted or not — without it `mode: "stale"` throws
    * `UnsupportedOperationError`.
    *
@@ -1338,13 +1337,13 @@ export interface CreateCacheOptions {
    * turns it off, the default included.
    */
   timeout?: number;
-  /** Throw on driver failures instead of degrading to misses and `false` (§3.14). Defaults to `false`. */
+  /** Throw on driver failures instead of degrading to misses and `false`. Defaults to `false`. */
   strict?: boolean;
-  /** Open the circuit after this many consecutive driver failures, for `cooldown` ms (§3.14). Defaults to 5 and 30 s. */
+  /** Open the circuit after this many consecutive driver failures, for `cooldown` ms. Defaults to 5 and 30 s. */
   circuit?: { failures?: number; cooldown?: number };
 
   /**
-   * Runtime-checked reads (bun-validate's V10): a map of key patterns
+   * Runtime-checked reads: a map of key patterns
    * (`"user:*"`, or an exact key) to any Standard Schema. A stored value that
    * fails its schema is a miss, is deleted, and emits an `error` event whose
    * issues target `"cache"`. Opt-in: it costs a schema run per hit. When it
@@ -1354,7 +1353,7 @@ export interface CreateCacheOptions {
   validate?: Record<string, StandardSchemaV1>;
 
   /**
-   * The L1 tier (§4.1): a per-process memory tier over the driver, holding
+   * The L1 tier: a per-process memory tier over the driver, holding
    * **decoded values**, so a hit skips both the round trip and the decode.
    * `true` for the defaults. Off by default.
    *
@@ -1365,13 +1364,13 @@ export interface CreateCacheOptions {
    *   without L1.
    * - **Only fresh copies**: an entry is held until the first of its
    *   freshness, its driver expiry and `ttl` — copied from the driver's entry
-   *   on a read, never a fresh TTL (R14), so a stale value is never served
-   *   from L1; the stale windows (§3.5) are the driver's.
-   * - **Counters never enter L1** (§3.8): an increment is the driver's alone.
+   *   on a read, never a fresh TTL, so a stale value is never served
+   *   from L1; the stale windows are the driver's.
+   * - **Counters never enter L1**: an increment is the driver's alone.
    * - **Kept coherent by the bus** (`bus`): another cache's write or
    *   invalidation drops this process's copy once its message arrives; a bus
    *   gap flushes the whole tier. With no bus, a copy can be stale for up to
-   *   `ttl` (§4.3).
+   *   `ttl`.
    */
   l1?:
     | true
@@ -1380,13 +1379,13 @@ export interface CreateCacheOptions {
         maxEntries?: number;
         /** At most this many decoded payload bytes (the codec's bytes, before compression). Defaults to 64 MiB. */
         maxBytes?: number;
-        /** The longest an entry is held, in ms — the staleness bound when the bus is down or absent (§4.3). Defaults to 30,000. */
+        /** The longest an entry is held, in ms — the staleness bound when the bus is down or absent. Defaults to 30,000. */
         ttl?: number;
         /** Return a `structuredClone` of each hit (and store a clone of each value), so callers cannot mutate L1's copy. Defaults to `false`. */
         clone?: boolean;
       };
   /**
-   * The bus that keeps L1s coherent (§4.2): `"auto"` uses the driver's own
+   * The bus that keeps L1s coherent: `"auto"` uses the driver's own
    * (Postgres `LISTEN`/`NOTIFY`, the polled SQLite/MySQL/MariaDB/file logs,
    * the memory driver's in-process one) when it has one; a {@link CacheBus}
    * (`redisBus(url)`, `pgBus(url)`) replaces it, and is closed by the
@@ -1396,7 +1395,7 @@ export interface CreateCacheOptions {
    * A cache with a bus and no `l1` still **publishes** its writes and
    * invalidations, so a process that writes the shared tier keeps the other
    * processes' L1s coherent without holding one itself; it also receives
-   * other caches' tag invalidations into its tag-stamp cache (§3.6).
+   * other caches' tag invalidations into its tag-stamp cache.
    */
   bus?: "auto" | false | CacheBus;
 

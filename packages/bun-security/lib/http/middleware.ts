@@ -1,5 +1,5 @@
 /**
- * The route stage (plan §3.3): a middleware registered ahead of the routes,
+ * The route stage: a middleware registered ahead of the routes,
  * which finds the route the request will reach (bun-common's matched
  * layers, as its throttle finds a route's `skipThrottle()`), asks the app
  * who is calling (`identify`), and evaluates the limits and counted rules
@@ -40,14 +40,14 @@ import type { SecurityProfileMark } from "./profile";
 import { createState, stateOf } from "./state";
 import type { RequestState } from "./state";
 
-/** The longest a `delay` decision holds a request, in milliseconds (layers.md §0.1's `maxDelayMs`). */
+/** The longest a `delay` decision holds a request, in milliseconds. */
 export const MAX_DELAY_MS = 2_000;
 
 /** How a refusal is answered, shared by both stages. */
 export interface RefusalOptions {
   /**
    * The answer to a refusal, in place of the default problem+json or HTML
-   * page (plan §4.2). Not called for `drop`. If it throws, the default is
+   * page. Not called for `drop`. If it throws, the default is
    * sent and the error logged.
    */
   readonly renderBlock?: (
@@ -57,7 +57,7 @@ export interface RefusalOptions {
   /**
    * When the engine itself throws (a bug), answer `503` instead of letting
    * the request through. Default `false`: a defence bug must not take the
-   * site down (topologies.md §6.2).
+   * site down.
    */
   readonly failClosedOnEngineError?: boolean;
   /** Where engine and hook errors are logged. Default: a console logger named `bun-security`. */
@@ -83,7 +83,7 @@ export interface SecurityMiddlewareOptions extends RefusalOptions {
   /** A client-address header set by the outermost trusted proxy. Default: the router's, else none. */
   readonly clientIpHeader?: string;
   /**
-   * The CSRF check (layers.md L13.2), run once the request is admitted:
+   * The CSRF check, run once the request is admitted:
    * its options, a guard from `csrf()`, or `false` for none. Default on,
    * with `csrf()`'s defaults (Fetch Metadata and `Origin`, for requests
    * carrying cookies).

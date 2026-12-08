@@ -62,8 +62,8 @@ export interface ChallengesOptions {
   /** The page's title. Default `"Checking your browser"`. */
   readonly title?: string;
   /**
-   * Renders the challenge page in place of the built-in one (layers.md
-   * L10.2's app hook): given the provider's descriptor and where the form
+   * Renders the challenge page in place of the built-in one (the
+   * app's hook): given the provider's descriptor and where the form
    * posts. The page must keep the descriptor's markup inside a form that
    * posts its field and `return` to `options.action`, and set its own CSP
    * (`challengeCsp` builds the built-in one). Default `challengePage`.

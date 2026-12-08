@@ -1,7 +1,7 @@
 /**
  * The transport-agnostic contract core, published as the browser-safe
  * subpath `@kingsleyweb/bun-common/contract`. It lives in
- * `@kingsleyweb/bun-contract` since the typed-client plan's PR-K (§10.1):
+ * `@kingsleyweb/bun-contract`:
  * this entry re-exports that package's root unchanged, after installing
  * bun-common's logger resolution (`./logger`), so a guard's `logger` option
  * takes every logger bun-common does.

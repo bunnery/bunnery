@@ -2,7 +2,7 @@
  * The errors `@kingsleyweb/bun-cache` throws.
  *
  * The default failure policy never throws for a driver problem: a failing
- * read is a miss, a failing write resolves `false` (plan §3.14). These errors
+ * read is a miss, a failing write resolves `false`. These errors
  * surface under `strict: true`, for misuse (`UnsupportedOperationError`), and
  * for the loader timeouts that are the caller's to handle
  * (`LoaderTimeoutError`).
@@ -64,7 +64,7 @@ export class CircuitOpenError extends Error {
 /**
  * Waiting on a loader took longer than `hardTimeout`, or waiting on a
  * cross-process lock longer than its `wait.timeout` with
- * `onLockTimeout: "throw"` (plan §3.4, §3.5).
+ * `onLockTimeout: "throw"`.
  */
 export class LoaderTimeoutError extends Error {
   /** The cache key being loaded. */
@@ -112,7 +112,7 @@ export class UnsupportedOperationError extends Error {
 /**
  * An entry encoded above `maxEntryBytes`, as stored or before compression
  * (a read decompresses no further). Not thrown by default — an
- * oversized `set` resolves `false` and emits `oversize` (plan §3.9); thrown
+ * oversized `set` resolves `false` and emits `oversize`; thrown
  * only under `strict: true`.
  */
 export class EntryTooLargeError extends Error {
@@ -142,7 +142,7 @@ export class EntryTooLargeError extends Error {
 }
 
 /**
- * An entry did not open on an encrypted cache (the encryption plan's §4.6).
+ * An entry did not open on an encrypted cache.
  * Never thrown, not even under `strict`: the read is a miss, and this is the
  * `error` event's `error` (`phase: "decrypt"`). The entry is **not** deleted —
  * a process missing a peer's new key would otherwise wipe its entries during

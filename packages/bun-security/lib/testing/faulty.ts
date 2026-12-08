@@ -1,5 +1,5 @@
 /**
- * `faultyStore(store, options)` (storage.md §9): a security store that
+ * `faultyStore(store, options)`: a security store that
  * fails on demand — chosen operations reject, or answer late — for testing
  * what an engine does when its store degrades. Everything else is the
  * wrapped store's.

@@ -1,7 +1,7 @@
 /**
  * What differs between the SQL engines (`@kingsleyweb/bun-sql/dialect`):
  * the four dialects. Moved from bun-jobs' `drivers/sql/dialect.ts`
- * (bun-security plan, storage.md §4.2) without the job queue's claim
+ * without the job queue's claim
  * statements, which stay in bun-jobs; every statement here renders the same
  * text it did there (`__tests__/parity/` compares them).
  */

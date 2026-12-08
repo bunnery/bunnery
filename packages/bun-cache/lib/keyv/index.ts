@@ -1,6 +1,6 @@
 /**
- * `@kingsleyweb/bun-cache/keyv`: a Keyv store adapter over a bun-cache
- * (plan §10.4, D12), for apps already on `@nestjs/cache-manager` or
+ * `@kingsleyweb/bun-cache/keyv`: a Keyv store adapter over a bun-cache,
+ * for apps already on `@nestjs/cache-manager` or
  * cache-manager, whose only storage seam is a Keyv store.
  *
  * ```ts
@@ -200,7 +200,7 @@ function isSerialised(value: unknown): value is string | Uint8Array {
 }
 
 /**
- * A Keyv store over `cache` (plan §10.4): give it to `@nestjs/cache-manager`'s
+ * A Keyv store over `cache`: give it to `@nestjs/cache-manager`'s
  * `stores`, to `new Keyv({ store })`, or to cache-manager through a Keyv.
  *
  * - **Where entries live.** Under `cache.namespace(options.namespace)` (or

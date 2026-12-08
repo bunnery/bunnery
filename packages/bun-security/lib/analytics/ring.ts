@@ -1,5 +1,5 @@
 /**
- * An enforcement point's event ring (README §8.1, control-plane.md §9, the
+ * An enforcement point's event ring (the
  * user's caps of 2026-11-17): the decisions worth an event, sampled and
  * capped so an attack's volume cannot become the store's, held in bounded
  * memory until a batch takes them.
@@ -41,7 +41,7 @@ export interface EventCaps {
   readonly day: number;
 }
 
-/** The caps' defaults (control-plane.md §9, the user's decision of 2026-11-17). */
+/** The caps' defaults (the user's decision of 2026-11-17). */
 export const DEFAULT_EVENT_CAPS: EventCaps = Object.freeze({
   /** Events a minute per subject and rule. */
   subjectRule: 10,
@@ -57,7 +57,7 @@ export const DEFAULT_EVENT_CAPS: EventCaps = Object.freeze({
 export interface EventRingOptions {
   /** The service: every event's. */
   readonly service: string;
-  /** The most events held. Default 10,000 (control-plane.md §9). */
+  /** The most events held. Default 10,000. */
   readonly capacity?: number;
   /** The share of `allow` decisions kept, 0 to 1. Default 0.001. */
   readonly sampleAllows?: number;

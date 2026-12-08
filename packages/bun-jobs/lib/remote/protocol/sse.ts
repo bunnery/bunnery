@@ -1,10 +1,9 @@
 /**
- * Server-Sent Events for the remote protocol (`remote-transports.md`
- * §7.3–§7.4): the parser the gateway reads an `http-stream` response with,
+ * Server-Sent Events for the remote protocol: the parser the gateway reads an `http-stream` response with,
  * and the encoder an executor writes one with.
  *
  * Both are bun-common's, from its browser-safe `@kingsleyweb/bun-common/sse`
- * entry (bun-native-routes plan §16.7, S8, PR-sse5). The parser was written
+ * entry (S8, PR-sse5). The parser was written
  * here and lifted verbatim into bun-common, with its vectors, in PR-sse2;
  * this module now re-exports that one copy, so the reader and the writer of
  * the format cannot drift. bun-common's `__tests__/sse/parser.test.ts`

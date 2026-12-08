@@ -27,7 +27,7 @@ export const KIND_COUNTER = 1;
 /** The sentinel for "no expiry" in the frame's `expiresAt` slot. */
 export const NO_EXPIRY = -1;
 
-/** The `Content-Type` of each kind of object (§7.8). */
+/** The `Content-Type` of each kind of object. */
 export const TYPES = {
   entry: "application/x-bun-cache",
   counter: "application/x-bun-cache-counter",

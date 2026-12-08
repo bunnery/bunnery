@@ -1,7 +1,7 @@
 /**
  * What differs between the SQL engines (`@kingsleyweb/bun-sql/dialect`):
  * the types. Moved from bun-jobs' `drivers/sql/dialect.ts` (bun-security
- * plan, storage.md §4.2) without the job queue's claim members, which stay in
+ * plan) without the job queue's claim members, which stay in
  * bun-jobs.
  *
  * A driver is written once; everything an engine does its own way —
@@ -30,13 +30,13 @@ export interface SqlDialect {
    * Column type for a JSON document the engine may look inside (a policy, a
    * record queried by a field): `JSONB` on Postgres, `JSON` on MySQL and
    * MariaDB (which MariaDB reports as `longtext`), `TEXT` on SQLite. New in
-   * bun-sql (bun-security plan, storage.md §4.2).
+   * bun-sql.
    */
   readonly documentType: string;
   /**
    * Column type for an IP address or CIDR block where the engine has one —
    * `INET` on Postgres — or `null`, where a caller stores the text form
-   * itself. New in bun-sql (storage.md §4.2).
+   * itself. New in bun-sql.
    */
   readonly inetType: string | null;
   /**

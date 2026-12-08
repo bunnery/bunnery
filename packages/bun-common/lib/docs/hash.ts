@@ -1,8 +1,8 @@
 /**
- * The documents' hash (typed-client plan §3.0, §8.2 item 2): the change
+ * The documents' hash: the change
  * detector a typed client's tooling compares — the dev sync's `ETag` and
- * greeting (PR-M2), a generated file's header and its `--check` (PR-C2), a
- * persisted query cache's buster (PR-C8).
+ * greeting, a generated file's header and its `--check`, a
+ * persisted query cache's buster.
  *
  * Imports nothing: Bun's `CryptoHasher` does the hashing.
  */
@@ -34,7 +34,7 @@ function canonicalJson(value: unknown): string {
  * Deterministic: the same documents hash the same in any process, whatever
  * order their keys were built in. **Every** change to the documents changes
  * it, prose included (a `summary`, a `description`): the documents are the
- * model and are hashed whole (typed-client plan §3.0). A consumer that wants
+ * model and are hashed whole. A consumer that wants
  * to ignore prose hashes a copy without it.
  *
  * ```ts

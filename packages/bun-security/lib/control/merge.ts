@@ -1,5 +1,5 @@
 /**
- * Policy inheritance (control-plane.md §2.2): a service's effective policy
+ * Policy inheritance: a service's effective policy
  * is its layers merged in order, built-in defaults ← global ← each ancestor
  * group, outermost first ← the service.
  *
@@ -49,7 +49,7 @@ export interface MergedPolicy {
   /** Overrides of locked items, dropped. */
   readonly locked: readonly LockedOverride[];
   /**
-   * Each locked keyed item's path → the scope that locked it (PR-AN2): the
+   * Each locked keyed item's path → the scope that locked it: the
    * outermost scope that set `locked: true` on it, since nothing below can
    * change it after that.
    */

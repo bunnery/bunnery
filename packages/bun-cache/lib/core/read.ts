@@ -4,8 +4,8 @@
  * Internal: nothing here is exported from the package.
  *
  * Through the driver contract a read is `get`, then — when that finds no
- * entry — `getCounter`, since a counter lives outside the entry bytes
- * (§3.8). That is two round trips for every miss. A driver whose row holds
+ * entry — `getCounter`, since a counter lives outside the entry bytes.
+ * That is two round trips for every miss. A driver whose row holds
  * either can answer both from one read, so it offers this reader under a
  * symbol the core knows, and the contract stays as it is: a third-party
  * driver keeps `get` and `getCounter`, and the core reads it as before.

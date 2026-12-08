@@ -1,7 +1,7 @@
 /**
  * What every mount does around better-auth's handler: the client address
- * set on the request it hands over (plan §4.2), and an internal error that
- * better-auth answered as a bare `500` reported to the host's logger (§4.3).
+ * set on the request it hands over, and an internal error that
+ * better-auth answered as a bare `500` reported to the host's logger.
  * Shared by `mountAuth`/`authHandler` and `./serve`'s `withAuth`.
  */
 import type { Logger } from "@kingsleyweb/bun-common";
@@ -37,7 +37,7 @@ export function withClientAddress(
 /**
  * Logs a `5xx` better-auth answered without throwing: by default an internal
  * error becomes an empty `500` whose cause better-auth prints to the console
- * only (evidence E4). The answer itself is sent unchanged.
+ * only. The answer itself is sent unchanged.
  */
 export function reportServerError(
   logger: Logger,

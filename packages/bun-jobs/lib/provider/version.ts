@@ -3,8 +3,7 @@ import type { ProviderApiVersions, ProviderIdentity } from "./define";
 import { ConfigError } from "../shared/errors";
 
 /**
- * The per-facet version check (plugins §10.2) and the per-process name map
- * (plugins §9.3).
+ * The per-facet version check and the per-process name map.
  *
  * A provider says, per facet it implements, which `"major.minor"` of the
  * plugin API it was written against. At definition, a different major, or a
@@ -162,7 +161,7 @@ const UNMAPPED = new Set<string>();
 
 /**
  * Internal: says, once per process per `name@version`, that a provider threw
- * something other than a `ProviderError` (plugins §6.5), which is treated as
+ * something other than a `ProviderError`, which is treated as
  * `transient`. Never for a provider `defineSummoner` built: that is the
  * user's own code, and each of its failures is already logged as an `error`.
  */

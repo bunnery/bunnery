@@ -235,7 +235,7 @@ export function cidrContains(
 }
 
 /**
- * The key an address is counted and banned under (layers.md L2.3): an IPv4
+ * The key an address is counted and banned under: an IPv4
  * address as itself, an IPv6 address as its `/prefix` network (`/64` by
  * default, so one subscriber's rotation through its /64 is one key), or as
  * itself at `/128`.

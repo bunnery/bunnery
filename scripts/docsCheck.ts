@@ -15,10 +15,13 @@
  *   way the caller's real files do.
  * - **Headings and links** ({@link slug}, {@link anchorsOf},
  *   {@link linksOf}): GitHub's anchors, and the inline links outside code.
- * - **Plan citations** ({@link PLAN_CITATION}, {@link planCitations}): public
- *   text never cites the plans a package was built from. The package READMEs'
- *   test (`scripts/__tests__/readmePlanCitations.test.ts`) and the site's
- *   audit (`site/src/audit.ts`) both read this pattern.
+ * - **Plan citations** ({@link PLAN_CITATION}, {@link planCitations},
+ *   {@link DECLARATION_PLAN_CITATION}): public text never cites the plans a
+ *   package was built from. The package READMEs' test
+ *   (`scripts/__tests__/readmePlanCitations.test.ts`) and the site's audit
+ *   (`site/src/audit.ts`) read the first pattern; the shipped declarations'
+ *   scan (`scripts/dtsPlanCitations.ts`) and each package's
+ *   `__tests__/messages.test.ts` read the second.
  */
 import { resolve } from "node:path";
 import ts from "typescript";
@@ -367,11 +370,35 @@ export function linksOf(markdown: string): MarkdownLink[] {
 export const PLAN_CITATION =
   /\bplan §|\bplan [QR]\d|\bevidence E\d|\b[\w-]+\.md §|docs\/plans\/|\bsub-plan\b|\bPR-[A-Z][A-Z0-9]*\b/;
 
-/** The lines of `text` that cite a plan, as `"<line number>: <line>"`, numbered from 1. */
-export function planCitations(text: string): string[] {
+/**
+ * {@link PLAN_CITATION}, plus the shorter forms JSDoc used for the same
+ * thing (#1047): a bare section sign ("(§3.5)") unless it follows an RFC's
+ * number on the same line ("RFC 9111 §5.2", "RFC 9842 §2.2, §4 and §5"), a bare question or requirement number in a
+ * list or parentheses ("(Q8)", "R21)", "Q3,"), and a Markdown file's name
+ * other than a README or CHANGELOG (a plan's document), unless it is one a
+ * package ships (bun-jobs' `docs/providers/`, bun-ui's `guides/`), and the
+ * plans' milestone and decision names: "Q-C11", "(D25)", "decision D7",
+ * "AD (a)", "CP4", "(V13)" or "V9's", "N-D6", "PR V7a"; and a plan named
+ * without a section ("(bun-security plan)", "plan Status", "the plan's
+ * evidence", "risk R3"). For the declarations a package ships in `dts/`, whose prose is
+ * written in code and has no RFC tables or file lists of its own.
+ */
+export const DECLARATION_PLAN_CITATION = new RegExp(
+  `${PLAN_CITATION.source}|(?<!\\bRFC \\d{3,5}(?:'s)? (?:§[\\d.]+(?:, | and | or ))*)§|\\([QR]\\d+\\b|\\b[QR]\\d+\\)|\\b[QR]\\d+[,;]|(?<!docs\\/providers\\/|guides\\/|[\\w-])(?!README\\.md\\b|CHANGELOG\\.md\\b)[\\w-]+\\.md\\b|\\bQ-[A-Z]{1,2}\\d|\\(D\\d+\\)|\\b(?:decisions?|plan) D\\d|\\bD(?:[2-9]|\\d{2,})'s\\b|\\bAD (?:\\(|phase)|\\bCP\\d+\\b|\\(V\\d+[a-z]?\\b|\\bV\\d+[a-z]?(?:'s\\b|\\))|\\b(?:N-D|TC D)\\d|\\bPR [A-Z]\\d|\\b(?:bun-[\\w-]+|typed-client|encryption|summon-[\\w-]+|analytics) plan\\b|\\bplan (?:Status|risk|[A-Z]{1,2}\\d|[a-z]+(?:-[a-z]+)+\\b)|\\bplan's (?:evidence|slot|[A-Z]{1,2}\\d)|\\b(?:the plan says|of the plan)\\b|\\b[Rr]isk R\\d`,
+);
+
+/**
+ * The lines of `text` that cite a plan, as `"<line number>: <line>"`, numbered
+ * from 1. `pattern` is {@link PLAN_CITATION} unless given
+ * ({@link DECLARATION_PLAN_CITATION} for code).
+ */
+export function planCitations(
+  text: string,
+  pattern: RegExp = PLAN_CITATION,
+): string[] {
   return text
     .split("\n")
     .flatMap((line, index) =>
-      PLAN_CITATION.test(line) ? [`${index + 1}: ${line.trim()}`] : [],
+      pattern.test(line) ? [`${index + 1}: ${line.trim()}`] : [],
     );
 }

@@ -1,5 +1,5 @@
 /**
- * The login profile's account defences (layers.md L11.2 to L11.4, L11.8),
+ * The login profile's account defences,
  * on routes marked `login`:
  *
  * - **Failures per attempted username**, kept per username and device for a

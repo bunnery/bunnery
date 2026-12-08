@@ -649,7 +649,7 @@ function circuitOpen(marker: SummonMarker, now: number): boolean {
 /**
  * The most bytes a summon's arguments may take, counting one separator per
  * argument: 8 KiB. A guess at the tightest common platform limit on a
- * command override (plan Q10); each argument a group adds costs about 30
+ * command override; each argument a group adds costs about 30
  * bytes plus the queue's name. Internal.
  */
 export const SUMMON_ARGV_MAX_BYTES = 8 * 1024;
@@ -898,8 +898,8 @@ function controllerQueues(
 /**
  * Watches one queue and summons compute when it has work and no worker — or,
  * built with `queues` and `group: { name, unit: "shared" }`, a group of
- * queues, summoning one unit that runs a worker for each (plan
- * summon-multi-queue §4): demand combined by the most-starved queue, each
+ * queues, summoning one unit that runs a worker for each:
+ * demand combined by the most-starved queue, each
  * queue's capacity counted apart, and the attempts, failures, backoff,
  * circuit and budget kept in the group's entry instead of a queue's marker.
  *

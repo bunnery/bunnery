@@ -551,7 +551,7 @@ export class BunHttpAdapter<
        */
       responseValidation?: ResponseValidationMode;
       /**
-       * What a passing buffered JSON body is sent as (V13): `"parsed"` or
+       * What a passing buffered JSON body is sent as: `"parsed"` or
        * `"as-sent"` (the default). Forwarded to the underlying
        * {@link BunRouter} (it wins over `router.responseOutput`); see that
        * option.
@@ -2583,7 +2583,7 @@ export class BunHttpAdapter<
    * WebSocket connections are not waited for; they are closed when the
    * server stops. Nothing of the stopped server outlives the returned
    * promise, so a server bound on the same port next can never be answered
-   * by this one (the port-release rule in CLAUDE.md).
+   * by this one (a graceful stop alone leaves open streams and sockets on it).
    *
    * Everything registered survives — routes, middleware, and the
    * {@link setErrorHandler}/{@link setNotFoundHandler} handlers — so the

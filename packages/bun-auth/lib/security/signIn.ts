@@ -1,5 +1,5 @@
 /**
- * `authSignInProfiles` (plan §8.3): better-auth's sign-in routes marked with
+ * `authSignInProfiles`: better-auth's sign-in routes marked with
  * bun-security's route profiles, and the attempted username read for its
  * `identify()`, so bun-security's login defences count better-auth's
  * sign-ins per address and account.
@@ -162,7 +162,7 @@ async function bodyFields(
  * attempted username, device cookies, credential stuffing, password
  * spraying) apply to better-auth's sign-ins, and reads the attempted
  * username for its `identify`. better-auth answers a wrong password and a
- * missing account alike (`401`, the same body and timing, plan E13), which
+ * missing account alike (`401`, the same body and timing, measured), which
  * bun-security counts as a failure with nothing more. Needs
  * `@kingsleyweb/bun-security` installed (a `ConfigError` otherwise).
  *

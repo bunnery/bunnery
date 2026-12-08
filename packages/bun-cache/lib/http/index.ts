@@ -1,6 +1,6 @@
 /**
  * `@kingsleyweb/bun-cache/http`: response caching for bun-common's
- * `BunRouter` and both HTTP adapters (plan §9).
+ * `BunRouter` and both HTTP adapters.
  *
  * ```ts
  * import { createCache, memoryDriver } from "@kingsleyweb/bun-cache";

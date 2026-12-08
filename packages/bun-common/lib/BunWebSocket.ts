@@ -1372,8 +1372,8 @@ export class BunWebSocket<
   }
 
   /**
-   * The live WebSocket routes, for a document generator (AD (e),
-   * `lib/docs/asyncapi.ts`): one entry per pattern with at least one handler,
+   * The live WebSocket routes, for a document generator
+   * (`lib/docs/asyncapi.ts`): one entry per pattern with at least one handler,
    * fresh copies — the mutable maps are never exposed. A pattern whose
    * handlers were all removed (see {@link removeRouteHandler}) is absent, as
    * is one never registered. A channel declared with `defineChannel`

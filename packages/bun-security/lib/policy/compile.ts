@@ -118,7 +118,7 @@ export interface CompiledCountedRule {
   readonly profile: string | undefined;
 }
 
-/** WebSocket message limits (layers.md L9.5), compiled. */
+/** WebSocket message limits, compiled. */
 export interface CompiledMessages {
   /** The per-connection bucket: its refill (`limit` per `window` ms) and its size; `undefined` when off. */
   readonly perConnection:
@@ -245,14 +245,14 @@ export interface CompiledDeception {
   readonly canaryKeyHashes: ReadonlyMap<string, string>;
 }
 
-/** The default honeypot paths (layers.md L8). */
+/** The default honeypot paths. */
 export const DEFAULT_HONEYPOTS: readonly string[] = Object.freeze([
   "/wp-login.php",
   "/.env",
   "/admin.php",
 ]);
 
-/** The default event weights (layers.md §0.2, L8, L6). */
+/** The default event weights. */
 export const DEFAULT_WEIGHTS: Readonly<Record<string, number>> = Object.freeze({
   "honeypot.hit": 10,
   "canary.used": 100,
@@ -347,9 +347,9 @@ export interface PolicyInternals {
   readonly apiKeys: ReadonlyMap<string, readonly CompiledEntry[]>;
   /** API key entries named by their key (`apiKeyHash`), by the key. */
   readonly apiKeyHashes: ReadonlyMap<string, readonly CompiledEntry[]>;
-  /** Country entries, by ISO code (layers.md L5; need the engine's `intel`). */
+  /** Country entries, by ISO code (need the engine's `intel`). */
   readonly countries: ReadonlyMap<string, readonly CompiledEntry[]>;
-  /** ASN entries, by number (layers.md L5; need the engine's `intel`). */
+  /** ASN entries, by number (need the engine's `intel`). */
   readonly asns: ReadonlyMap<number, readonly CompiledEntry[]>;
   /** The service-token header. */
   readonly serviceHeader: string;
@@ -413,7 +413,7 @@ export interface CompiledPolicy {
 export interface CompilePolicyOptions extends PolicyBounds {
   /**
    * The most list entries, the `internal` list not counted. Default
-   * `DEFAULT_MAX_LIST_ENTRIES` (1,000,000, control-plane.md §9).
+   * `DEFAULT_MAX_LIST_ENTRIES` (1,000,000).
    */
   readonly maxListEntries?: number;
 }

@@ -1,6 +1,5 @@
 /**
- * BunValidate for NestJS, the `@Validate` decorator's request side (plan
- * `docs/plans/bun-validate/` §4.5.1–§4.5.2, PR V7a):
+ * BunValidate for NestJS, the `@Validate` decorator's request side:
  *
  * - {@link Validate}: a method or class decorator checking a route's request
  *   parts (`params`, `query`, `headers`, `cookies`, `signedCookies`, `body`)
@@ -30,7 +29,7 @@
  *
  * Everything here works on Nest 11 and 12 alike, on any adapter: the request
  * is read and written through plain properties (Express 5's getter-only
- * `query` is defined over, as plan §4.5.6 says).
+ * `query` is defined over).
  */
 import type {
   CallHandler,
@@ -90,8 +89,8 @@ type ValidatePart =
 /**
  * The `schemas` argument of {@link Validate}: the request parts to check
  * (bun-common's `ValidationSchemas` shape, but **Standard Schemas only** —
- * bun-nest takes no DTO classes: AD (b2) is bun-common-only, and a DTO keeps
- * its native `@nestjs/swagger` path (AD (d)); `checkSchemas` refuses one at
+ * bun-nest takes no DTO classes: DTO schemas are bun-common's alone, and a DTO keeps
+ * its native `@nestjs/swagger` path; `checkSchemas` refuses one at
  * decoration), the responses to check
  * (`responses`, the same `ResponseSchemas` as bun-common's `validate()`),
  * and the responses' policy (`responseValidation`, default `"off"`, as
@@ -105,7 +104,7 @@ export type ValidateSchemas = {
   /** The responses' policy: `"warn"` logs and sends, `"error"` refuses (500), `"off"` (the default) checks nothing but still applies a named variant's adjust. */
   responseValidation?: ResponseValidationMode;
   /**
-   * What a passing buffered JSON body is sent as (V13): `"parsed"` sends the
+   * What a passing buffered JSON body is sent as: `"parsed"` sends the
    * schema's output (unknown keys stripped, defaults applied); `"as-sent"`
    * (the default) sends the handler's value. Only what `map()` sees is
    * parsed: a plain `@Res()` response (the before-write hook can pass or
@@ -480,7 +479,7 @@ class ValidateInterceptor implements NestInterceptor {
    * Checks the route's parts, in `VALIDATE_PARTS` order, then hands on.
    * Synchronous when every schema answers synchronously; a Promise only when
    * one answers with one (yup). Not an HTTP context (a gateway's): nothing
-   * is checked — gateway validation is V9's.
+   * is checked — gateways are validated by `@ValidateMessage`.
    */
   intercept(
     context: ExecutionContext,
@@ -1090,8 +1089,7 @@ function isReply(value: unknown): value is ReplyValue {
 }
 
 /**
- * Answers a route's declared response, per status (plan
- * `docs/plans/bun-validate/` Q-N2, V7b): the status, body and variant are
+ * Answers a route's declared response, per status: the status, body and variant are
  * typed from the route's `responses` declaration, and `@Validate`'s
  * interceptor unwraps it — the status and headers are applied, the body is
  * checked against the declaration (and adjusted, for a variant), and a
@@ -1139,8 +1137,7 @@ export function reply<
  * ------------------------------------------------------------------ */
 
 /**
- * The global response-checking interceptor (plan
- * `docs/plans/bun-validate/` §4.5.4, V7b): checks every route that declares
+ * The global response-checking interceptor: checks every route that declares
  * `responses` (with `@Validate`), with its own policy — so one line turns
  * checks on in development, without editing the routes:
  *

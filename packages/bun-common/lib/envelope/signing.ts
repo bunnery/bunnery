@@ -1,8 +1,8 @@
 /**
  * Signing and verifying an HTTP envelope, moved from bun-jobs'
- * `lib/remote/signing.ts` (bun-security plan §15.1, PR-P4) with its wire
+ * `lib/remote/signing.ts` with its wire
  * format, its checks and its messages unchanged: bun-jobs' remote protocol
- * (`worker-runtimes/README.md` §5.6) and, later, bun-security's signed agent
+ * and bun-security's signed agent
  * requests use this one copy.
  *
  * ```

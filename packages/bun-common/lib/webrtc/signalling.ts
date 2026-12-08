@@ -1,5 +1,5 @@
 /**
- * `signallingContract` (typed-client plan, `webrtc.md` §3, PR-R1): a ready-made
+ * `signallingContract`: a ready-made
  * WebRTC signalling channel, a `channelContract()` whose messages are the
  * browser's own shapes (`RTCSessionDescriptionInit`, `RTCIceCandidateInit`)
  * addressed to a named peer in a room. The relay that serves it is

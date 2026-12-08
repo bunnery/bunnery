@@ -1,7 +1,7 @@
 /**
  * `channelObservable()`: a bun-common broadcast channel (`createSseChannel()`)
  * as the `Observable<MessageEvent>` NestJS's `@Sse()` returns
- * (bun-native-routes plan §16.14.4, PR-sse3's delta). rxjs is Nest's
+ * (PR-sse3's delta). rxjs is Nest's
  * dependency, so this lives in bun-nest, not bun-common.
  *
  * ```ts

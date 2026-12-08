@@ -152,7 +152,7 @@ const ROUND_TRIP_GROUP = "conformance";
 const ROUND_TRIP_WITHIN_MS = 10_000;
 
 /**
- * The argv group (summon-multi-queue §4.8): a request for a unit serving
+ * The argv group: a request for a unit serving
  * three queues repeats `--bun-jobs-summon-queue=` three times, and the
  * process the fake starts for it must see every argument of `request.argv`,
  * in order — what a shared unit's worker reads its queues from. A platform

@@ -13,7 +13,7 @@ import { Buffer } from "node:buffer";
 import { timingSafeEqual } from "node:crypto";
 import type { BunRequest } from "@kingsleyweb/bun-common";
 
-/** The internal request header carrying the replay token (plan §21). */
+/** The internal request header carrying the replay token. */
 export const REVALIDATE_HEADER = "x-bun-cache-revalidate";
 
 /** This process's replay token: 32 random bytes, hex. */

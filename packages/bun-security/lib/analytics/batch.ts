@@ -1,9 +1,9 @@
 /**
- * Shipping events to the control plane (README §8.5, control-plane.md §9):
+ * Shipping events to the control plane:
  * the batch an agent posts to `/agent/events`, and the control plane's side
  * that decodes a posted body within its bounds and stores it once. The
  * agent's batcher, which builds one a second from an event ring and a
- * recorder and keeps a bounded retry queue, is PR-CP4's; so is the
+ * recorder and keeps a bounded retry queue, is the agent's; so is the
  * authentication that tells `ingestEventBatch` which service the agent
  * belongs to.
  */
@@ -18,7 +18,7 @@ import { ConfigError } from "@kingsleyweb/bun-common";
 /** The batch format's id. */
 export const EVENT_BATCH_FORMAT = "bun-security.events/1";
 
-/** The bounds of a posted batch (README §8.5). */
+/** The bounds of a posted batch. */
 export const EVENT_BATCH_LIMITS = Object.freeze({
   /** Events a batch carries. */
   events: 500,

@@ -1,5 +1,5 @@
 /**
- * What the API key anomalies remember (layers.md L12), on S4's shared state
+ * What the API key anomalies remember, on S4's shared state
  * when the engine has a store, so a fleet watches each key once:
  *
  * - **a key's ASNs**: one counter per key (`ak:k:<key>`, its requests) and

@@ -1,5 +1,5 @@
 /**
- * The global failure-rate rule (layers.md L11.2, "global failure ratio";
+ * The global failure-rate rule ("global failure ratio";
  * the `login.failure-rate` preset): sign-in failures across every client of
  * a route marked `login`, against the route's own baseline.
  *

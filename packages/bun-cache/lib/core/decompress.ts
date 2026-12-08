@@ -61,7 +61,7 @@ const DECODERS: ReadonlyMap<
  *
  * The Bun bugs this works around: a declared size above 16 MiB is not
  * enforced (oven-sh/bun#48215), and a frame declaring none has no output
- * limit at all (oven-sh/bun#28162); `docs/bun-bugs/zstd-declared-size-over-16mib.md`.
+ * limit at all (oven-sh/bun#28162).
  * Once both are fixed, a native zstd decode needs no bound but the cap.
  */
 export const NATIVE_LIMIT = 16 * 1024 * 1024;
@@ -106,8 +106,8 @@ export function outputLimit(cap: number): number {
  * declare more than `limit` (so no decoder need run when `limit` is the cap);
  * `undefined` when nothing is proven, and node:zlib decodes it under the cap.
  *
- * - **zstd**: the payload is walked frame by frame and block by block (RFC
- *   8878 §3.1.1), as libzstd's `ZSTD_findDecompressedSize` walks it, and the
+ * - **zstd**: the payload is walked frame by frame and block by block
+ *   (RFC 8878 §3.1.1), as libzstd's `ZSTD_findDecompressedSize` walks it, and the
  *   frames' declared content sizes are summed. Proven only when the payload
  *   is nothing but zstd frames, each declaring its size, using no dictionary,
  *   with no reserved bit set, ending exactly at the payload's end. Bun then

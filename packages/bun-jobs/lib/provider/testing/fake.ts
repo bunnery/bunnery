@@ -3,7 +3,7 @@ import { Buffer } from "node:buffer";
 import { ConfigError } from "../../shared/errors";
 
 /**
- * Fake platforms (plugins §12.4): a local stand-in for a platform's control
+ * Fake platforms: a local stand-in for a platform's control
  * API, served by `Bun.serve` on port 0. The author writes the routes and,
  * where the platform's error shapes matter, the fault renderings;
  * {@link fakePlatform} does the rest: units, a token memory, fault queues,

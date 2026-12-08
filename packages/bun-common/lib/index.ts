@@ -891,7 +891,7 @@ export { default as mime } from "mime";
 export { drainAndStop, validateCloseDrainTimeout } from "./serverDrain";
 
 /**
- * The signed envelope (`lib/envelope/`, bun-security plan §15.1, PR-P4):
+ * The signed envelope (`lib/envelope/`):
  * HMAC-SHA256 over a message's bytes, direction and timestamp, with a replay
  * window and a nonce store; moved from bun-jobs' remote protocol. Also the
  * browser-safe subpath `@kingsleyweb/bun-common/envelope`.

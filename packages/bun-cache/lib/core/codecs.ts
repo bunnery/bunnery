@@ -16,7 +16,7 @@ export const CODEC_IDS = {
   raw: 3,
 } as const;
 
-/** The id range a custom codec may use (§3.10). */
+/** The id range a custom codec may use. */
 export const CUSTOM_CODEC_RANGE = { min: 128, max: 255 } as const;
 
 /** `"structured"`: `bun:jsc`'s `serialize`/`deserialize`. Round-trips `Date`, `Map`, `Set`, `Uint8Array`, `BigInt`, `NaN`, `RegExp`, `Error`; class instances become plain objects; cycles throw. */
@@ -103,8 +103,7 @@ export function resolveCodec(
 
 /**
  * The codec for an entry's codec id: a built-in, or the cache's configured
- * custom codec. `undefined` when the id is unknown — the entry is then a miss
- * (§3.2).
+ * custom codec. `undefined` when the id is unknown — the entry is then a miss.
  */
 export function codecById(
   id: number,

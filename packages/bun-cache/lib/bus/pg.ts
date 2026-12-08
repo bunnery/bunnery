@@ -1,5 +1,5 @@
 /**
- * `pgBus()` (plan §4.2): the multi-tier bus over Postgres `LISTEN`/`NOTIFY`
+ * `pgBus()`: the multi-tier bus over Postgres `LISTEN`/`NOTIFY`
  * on its own, for a cache whose shared tier is not Postgres (S3 or a file
  * share as L2, Postgres to keep the L1s coherent). It is the Postgres
  * driver's own bus code (`lib/drivers/pg-notify.ts`), so by default it uses
@@ -128,7 +128,7 @@ class PgBus implements CacheBus {
 }
 
 /**
- * A multi-tier bus over Postgres `LISTEN`/`NOTIFY` (§4.2), for `createCache`'s
+ * A multi-tier bus over Postgres `LISTEN`/`NOTIFY`, for `createCache`'s
  * `bus` option: a URL, or {@link PgBusOptions}. The cache's `close()` closes
  * it (and the client, when the bus built it).
  */

@@ -6,8 +6,8 @@
  * it — is answered here. Keeping the list explicit is what makes it possible
  * to say honestly which engines are supported and how.
  *
- * Since PR-D0b every answer but the claim is bun-sql's
- * (`@kingsleyweb/bun-sql/dialect`, the bun-security plan's storage.md §4):
+ * Every answer but the claim is bun-sql's
+ * (`@kingsleyweb/bun-sql/dialect`):
  * bun-jobs' {@link SqlDialect} is bun-sql's plus the job queue's claim
  * members, under the same name, and each engine here is bun-sql's dialect with
  * those members added. bun-sql's dialects are made through bun-jobs' error

@@ -6,7 +6,7 @@ import { failWith } from "../errors";
 /**
  * The shared encoding behind every **keyset** page cursor
  * (`@kingsleyweb/bun-sql/cursor`), moved from bun-jobs'
- * `drivers/pageCursor.ts` (bun-security plan, storage.md §3.4, §4.2), and the
+ * `drivers/pageCursor.ts`, and the
  * seek predicate a SQL listing pages with.
  *
  * A cursor says *where a walk stopped*, as a value rather than a position, so

@@ -1,12 +1,12 @@
 /**
- * The L1 tier (plan §4.1): a per-process memory tier holding **decoded**
+ * The L1 tier: a per-process memory tier holding **decoded**
  * entries over the shared driver (L2), so a hit skips the round trip and the
  * decode.
  *
  * - **Only fresh copies.** An entry is held until the first of its
  *   `freshUntil`, its L2 `expiresAt` and `now + ttl`: backfill copies the L2
- *   entry's own expiry, never a fresh TTL (R14), and a stale value is never
- *   served from here — the stale windows (§3.5) are L2's.
+ *   entry's own expiry, never a fresh TTL, and a stale value is never
+ *   served from here — the stale windows are L2's.
  * - **Caps.** `maxEntries` and `maxBytes` (the decoded payload's byte length),
  *   evicting in LRU order: `Map` insertion order, refreshed on each hit.
  * - **Coherence: generations.** Every invalidation (a key, a tag, a namespace,
@@ -21,7 +21,7 @@
  *   disarmed — nothing is served or stored — and arms it when the bus's
  *   first subscribe settles: on success through a flush (whatever was in
  *   flight is dropped, since messages before the subscription never
- *   arrived), on failure as is (a copy is then bounded by `ttl`, §4.3).
+ *   arrived), on failure as is (a copy is then bounded by `ttl`).
  */
 
 /** What L1 needs of the entries it holds. */

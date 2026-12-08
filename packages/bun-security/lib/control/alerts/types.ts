@@ -1,5 +1,5 @@
 /**
- * Alerts (README §9.3, PR-CP6): what a rule watches, where an alert goes,
+ * Alerts: what a rule watches, where an alert goes,
  * and what is queued for delivery.
  */
 import type { AlertCondition, AlertSeverity } from "../contract/alerts";
@@ -36,7 +36,7 @@ export type AlertChannelSpec = {
   readonly id: string;
   /** Its name, for a person. */
   readonly name: string;
-  /** Which of the control plane's own alerts (CP3's, CP4's) it also receives: their kinds (`*` for every one) at or above a severity. Default none. */
+  /** Which of the control plane's own alerts (the audit log's, the agents') it also receives: their kinds (`*` for every one) at or above a severity. Default none. */
   readonly receives?: {
     /** The kinds; `*` for every one. */
     readonly kinds: readonly string[];
@@ -47,7 +47,7 @@ export type AlertChannelSpec = {
   | {
       /** A JSON webhook, HMAC-signed with a timestamp (`x-bun-security-timestamp`, `x-bun-security-signature: sha256=…`). */
       readonly type: "webhook";
-      /** Where it posts (sealed at rest by D3's defaults). */
+      /** Where it posts (sealed at rest by the store's default sealed fields). */
       readonly url: string;
       /** The signing secret, at least 32 bytes (sealed at rest). */
       readonly secret: string;

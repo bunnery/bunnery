@@ -1,6 +1,6 @@
 /**
  * `@kingsleyweb/bun-security/sealing`: the durable store's secrets sealed
- * at rest (storage.md §8), the entry that needs `@kingsleyweb/bun-cache`
+ * at rest, the entry that needs `@kingsleyweb/bun-cache`
  * (an optional peer) for its envelope:
  *
  * - {@link sealedFields}: a `StoreCodec` for `sqliteStore` and

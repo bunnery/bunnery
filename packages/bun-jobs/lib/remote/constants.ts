@@ -7,9 +7,6 @@
  * running in a V8 isolate (a Cloudflare Worker, a Deno Deploy function) can
  * bundle it. Every value here is a **wire string**: once an executor speaks
  * it, changing it is as hard as changing a stored value.
- *
- * Designed in `docs/plans/worker-runtimes/README.md` §5.3–§5.6 and
- * `docs/plans/worker-runtimes/remote-transports.md` §4.1–§4.2, §4.10.
  */
 
 /**
@@ -39,10 +36,10 @@ export const REMOTE_HEADERS = Object.freeze({
 /**
  * Every message `op`, on every binding.
  *
- * The first twenty are the session messages of `remote-transports.md` §4.1.
+ * The first twenty are the session messages.
  * The last three exist only on the HTTP exchange shape: `handshake` (the
- * `GET` answer, `worker-runtimes/README.md` §5.4), `invoke-result` (the unary invoke
- * answer, §5.5) and `cancel-result` (the cancel answer, §5.3).
+ * `GET` answer), `invoke-result` (the unary invoke
+ * answer) and `cancel-result` (the cancel answer).
  */
 export const REMOTE_OPS = [
   "hello",
@@ -153,7 +150,6 @@ export type RemoteProblemCode = (typeof REMOTE_PROBLEM_CODES)[number];
 /**
  * The replay window, and its ceiling: a signature whose timestamp is further
  * than this from the verifier's clock, **in either direction**, is refused.
- * A verifier may narrow it, never widen it. The envelope's, from bun-common
- * (PR-P4).
+ * A verifier may narrow it, never widen it. The envelope's, from bun-common.
  */
 export { REMOTE_SIGNATURE_WINDOW_MS } from "@kingsleyweb/bun-common/envelope";

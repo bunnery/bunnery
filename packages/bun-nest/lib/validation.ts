@@ -1,6 +1,5 @@
 /**
- * BunValidate for NestJS, the pipes and the filter (plan
- * `docs/plans/bun-validate/` §4.5.3 and §4.5.5, PR V6):
+ * BunValidate for NestJS, the pipes and the filter:
  *
  * - {@link StandardSchemaPipe}: one parameter, one Standard Schema, for
  *   controllers, gateways and anything Nest runs through its pipes (a job
@@ -21,7 +20,7 @@
  * 12 alike; the one difference between them it reads, whether global pipes
  * reach gateways, is read from a capability (`gatewayPipes()`), never a
  * version. Nest 12's own `StandardSchemaValidationPipe` and
- * `@Body({ schema })` are not read or replaced (composition is V7a's).
+ * `@Body({ schema })` are not read or replaced (`@Validate` composes with them).
  *
  * Decorators are applied by call, not with `@`: Bun reads the decorator
  * options from the working directory's tsconfig (oven-sh/bun#28605), and the
@@ -71,7 +70,7 @@ import { withAckIdOf } from "./wsAckId";
  * The options of {@link StandardSchemaPipe}, {@link StandardValidationPipe}
  * and `StandardValidationModule.forRoot()`: how the pipes word their issues,
  * and which prototype-pollution keys they strip, with `validate()`'s
- * options of the same names and meaning (plan Q-C2, Q-C3). A value an option
+ * options of the same names and meaning. A value an option
  * does not take throws a `TypeError` when the pipe (or the module) is built,
  * rather than leaving messages (or keys) as they were.
  */
@@ -668,8 +667,8 @@ function rpcUnknownError(
  * response (`status().json()`, which bun-nest's is too). In a gateway (with
  * `@UseFilters`, since Nest applies no global filter there) it emits an
  * `exception` event with `{ status, code: "VALIDATION", issues, ackId? }` (`ackId`: the id of the
- * event, when it asked for an ack; the frame
- * shape plan §4.6.2 gives V9's gateway validation), exactly as Nest emits a
+ * event, when it asked for an ack; the frame shape bun-nest's gateway
+ * validation emits), exactly as Nest emits a
  * `WsException` built with that object. In a microservice (`rpc`: global
  * filters apply there, so `StandardValidationModule` applies it too) it
  * returns what Nest's `BaseRpcExceptionFilter` returns, an Observable that

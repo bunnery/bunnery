@@ -1,5 +1,5 @@
 /**
- * Keys and namespaces (plan §3.7). The driver receives the namespace and the
+ * Keys and namespaces. The driver receives the namespace and the
  * stored key separately (`get(ns, key)`); the namespace is a chain
  * (`app:users`), optionally versioned (`app@v3`), and a key longer than
  * `maxKeyLength` bytes is stored as `#` + its SHA-256, with the full key kept
@@ -32,7 +32,7 @@ export function checkNamespace(name: string, what = "namespace"): string {
 
 /**
  * The full namespace a cache stores under: `namespace`, with `@version`
- * appended when a version is given (§3.7).
+ * appended when a version is given.
  */
 export function fullNamespace(namespace: string, version?: string): string {
   const ns = checkNamespace(namespace);
@@ -47,7 +47,7 @@ export function fullNamespace(namespace: string, version?: string): string {
  * The stored form of a key: itself, or — longer than `maxKeyLength` bytes —
  * `"#"` plus the SHA-256 (hex) of the full key. The entry header keeps the
  * full key, so a hash collision reads as a miss rather than as the wrong
- * value (§3.7).
+ * value.
  */
 export function storedKey(key: string, maxKeyLength: number): string {
   if (new TextEncoder().encode(key).byteLength <= maxKeyLength) {
@@ -59,7 +59,7 @@ export function storedKey(key: string, maxKeyLength: number): string {
 }
 
 /**
- * The first character of a stale stamp's name (R21's soft purge): a tag's
+ * The first character of a stale stamp's name (for a soft purge): a tag's
  * stale stamp is the stamp of this character plus the tag's stored name, in
  * the tag's own namespace, so it travels in the same `getStamps` call as the
  * tag's ordinary stamp. No stored tag may start with it, so the two never

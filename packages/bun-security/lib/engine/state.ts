@@ -1,6 +1,5 @@
 /**
- * The engine's own local state is bounded (layers.md L9.6, control-plane.md
- * §9): every table holds at most `maxKeys` entries and, past that, drops the
+ * The engine's own local state is bounded: every table holds at most `maxKeys` entries and, past that, drops the
  * oldest. A client rotating keys (addresses in a /64, invented user ids)
  * cannot grow it, but can push other subjects out early; each such eviction
  * is counted, and evictions raise a `state.evictions` warning (a key-rotation
@@ -8,7 +7,7 @@
  */
 import type { SecurityWarning } from "./trust";
 
-/** The default bound on each table of local state (layers.md L9.6). */
+/** The default bound on each table of local state. */
 export const DEFAULT_MAX_KEYS = 100_000;
 
 /** The evictions of one minute, and the warning in force. */

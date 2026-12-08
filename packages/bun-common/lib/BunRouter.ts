@@ -1527,7 +1527,7 @@ export class BunRouter<
        */
       responseValidation?: ResponseValidationMode;
       /**
-       * What a passing buffered JSON body is sent as (V13):
+       * What a passing buffered JSON body is sent as:
        * `"parsed"` sends the schema's output, `"as-sent"` (the default) the
        * handler's value, for the validators on this router's routes that
        * declare `responses` but no `responseOutput` of their own. The most

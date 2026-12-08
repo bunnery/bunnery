@@ -1,6 +1,5 @@
 /**
- * The Cloudflare D1 driver (plan Status: PR-C11; the spike,
- * `docs/plans/bun-cache/evidence/cloudflare-spike.md`), over HTTP: the REST
+ * The Cloudflare D1 driver, over HTTP: the REST
  * API with an API token, or the bun-cache Worker
  * (`@kingsleyweb/bun-cache/cloudflare-worker`) with its secret — the README
  * recommends the Worker for production, since the REST API is capped at
@@ -269,7 +268,7 @@ export class CloudflareD1CacheDriver implements CacheDriver {
   /** `"cloudflare-d1"`. */
   readonly name = "cloudflare-d1";
 
-  /** SQLite's atomicity, one statement at a time: a tag index with an atomic fence, counters and locks; no bus (plan Status, PR-C11). */
+  /** SQLite's atomicity, one statement at a time: a tag index with an atomic fence, counters and locks; no bus. */
   readonly capabilities: CacheDriverCapabilities = {
     multiProcess: true,
     ttl: "sweep",
@@ -824,7 +823,7 @@ export class CloudflareD1CacheDriver implements CacheDriver {
   }
 }
 
-/** A Cloudflare D1 driver (plan Status, PR-C11): the SQLite driver's tables over HTTP, every write one statement. See {@link CloudflareD1DriverOptions}. */
+/** A Cloudflare D1 driver: the SQLite driver's tables over HTTP, every write one statement. See {@link CloudflareD1DriverOptions}. */
 export function cloudflareD1Driver(
   options: CloudflareD1DriverOptions,
 ): CacheDriver {

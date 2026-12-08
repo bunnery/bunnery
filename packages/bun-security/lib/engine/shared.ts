@@ -1,5 +1,5 @@
 /**
- * The shared store (topologies.md §3): where state shared between
+ * The shared store: where state shared between
  * enforcement points lives — shared and hybrid limits, counted-rule
  * counters, the active bans and their log, offence scores and the ladder's
  * ban history, distinct counts. `cacheStore(cache)` from
@@ -11,8 +11,7 @@
  * fails, a miss being `undefined`, never a failure: the ban log treats a
  * failed read as "not known", so a sick store can never empty the bans.
  * {@link StoreGuard} gives an implementation the per-call timeout and the
- * circuit breaker the engine relies on to never wait on a sick store
- * (topologies.md §6.1).
+ * circuit breaker the engine relies on to never wait on a sick store.
  */
 import type { ThrottleStore } from "@kingsleyweb/bun-common";
 
@@ -37,7 +36,7 @@ export interface SharedStateIntervals {
 }
 
 /**
- * Hot state shared between processes (topologies.md §3.1), as the engine
+ * Hot state shared between processes, as the engine
  * uses it: `createSecurity({ store })`. Values are plain JSON data; keys are
  * the engine's, under the store's own namespace. Each method throws or
  * rejects when the store fails; a miss is `undefined`.
@@ -110,8 +109,8 @@ export interface StoreGuardOptions {
 }
 
 /**
- * A per-call timeout and a circuit breaker around a store's calls
- * (topologies.md §6.1): a call slower than `timeout` fails (it is not
+ * A per-call timeout and a circuit breaker around a store's calls:
+ * a call slower than `timeout` fails (it is not
  * cancelled; its answer is ignored); `failures` failures in a row open the
  * circuit, and calls then fail at once until `cooldown` has passed, when one
  * call probes and its success closes the circuit. So a dead store costs a

@@ -1,5 +1,5 @@
 /**
- * The alerts' schemas (PR-CP6): what `/alerts/*` takes and answers, in the
+ * The alerts' schemas: what `/alerts/*` takes and answers, in the
  * management API's documents.
  */
 import type {

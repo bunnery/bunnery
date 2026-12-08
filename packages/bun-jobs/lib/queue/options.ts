@@ -235,7 +235,7 @@ export interface JobOptionLayers {
   /**
    * A `define()` definition's defaults for the job's name. Above `code` —
    * the per-name choice is the more specific one — and below `override`: a
-   * queue's stored defaults reach defined names too (decision D3).
+   * queue's stored defaults reach defined names too.
    */
   definition?: JobOptions;
   /**

@@ -1,6 +1,5 @@
 /**
- * `DevTypesModule` (typed-client plan `nest-typed-routes.md` §6, N-D6,
- * PR-N2): the dev type sync in a Nest application — bun-common's
+ * `DevTypesModule`: the dev type sync in a Nest application — bun-common's
  * `devTypes()` mounted on the adapter, with the app's controllers (through
  * `generateOpenApi(adapter.instance)`) and its gateways (through
  * `gatewayAsyncApi`) as the documents it serves. One implementation of the
@@ -290,8 +289,7 @@ Inject(HttpAdapterHost)(DevTypesMount, undefined, 1);
 Inject(ModulesContainer)(DevTypesMount, undefined, 2);
 
 /**
- * The dev type sync as a Nest module (typed-client plan `nest-typed-routes.md`
- * §6): bun-common's `devTypes()` mounted on the `BunHttpAdapter` at
+ * The dev type sync as a Nest module: bun-common's `devTypes()` mounted on the `BunHttpAdapter` at
  * bootstrap, below Nest's pipeline (no guard or interceptor runs there, so
  * an app's global `AuthGuard` never decides whether the dev channel is
  * reachable, and the endpoint does its own: the token, loopback peers, and

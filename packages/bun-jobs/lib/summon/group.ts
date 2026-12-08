@@ -50,7 +50,7 @@ export const SUMMON_GROUP_PREFIX = `${RESERVED_STATE_PREFIX}summon-group:`;
 
 /**
  * Rounds of compare-and-set a charge makes before giving up as contended.
- * Measured (plan §3.7): the losers of a 16-way race at one instant need up to
+ * Measured: the losers of a 16-way race at one instant need up to
  * 15 rounds, so a few of them answer `contended` and run again a debounce
  * later — never a poll later.
  */
@@ -537,7 +537,7 @@ export type SharedSummonMarker = SummonMarker &
     budget: SummonMarker["budget"] & Pick<SummonGroupEntry["budget"], "clears">;
     /**
      * The queues the unit serves, in its policy's order, as of its last
-     * claim (Q1): written by every claim, so a process with no controller
+     * claim: written by every claim, so a process with no controller
      * can name the unit's queues — the shares cannot, since they empty at
      * UTC midnight and, beside per-queue controllers of the group, hold
      * theirs too. Internal and optional, with `v` unchanged: absent on an
@@ -595,7 +595,7 @@ export interface SharedMarkerRead extends MarkerRead {
 }
 
 /**
- * A group's entry read as a shared unit's marker (plan §4.3): the entry
+ * A group's entry read as a shared unit's marker: the entry
  * becomes a full marker, and stays a group entry.
  *
  * An entry only Part A has written (a group budget's counts, shares and

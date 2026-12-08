@@ -10,7 +10,7 @@ import { configure } from "./configure";
 import { checkApiVersions, markHostBuilt } from "./version";
 
 /**
- * The provider plugin API's core (plugins §6–§7): who a provider is, what it
+ * The provider plugin API's core: who a provider is, what it
  * declares, and `defineComputeProvider`, which makes one.
  *
  * A provider is a factory: `defineComputeProvider(definition)` returns a

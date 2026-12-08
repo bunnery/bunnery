@@ -94,7 +94,7 @@ export interface OpenApiPathParam {
   name: string;
   /**
    * The anchored pattern a `:name(…)` regex constraint declared, e.g.
-   * `"^(?:\\d+)$"`; lifted onto the parameter's schema (plan §10.2).
+   * `"^(?:\\d+)$"`; lifted onto the parameter's schema.
    */
   pattern?: string;
 }
@@ -125,7 +125,7 @@ export interface OpenApiPathResult {
 export interface OpenApiPathOptions {
   /**
    * How an optional parameter (`/opt/:a?`, or an optional `{…}` group)
-   * documents (plan §10.2; OpenAPI path parameters are always
+   * documents (OpenAPI path parameters are always
    * `required: true`):
    *
    * - `"two-paths"` (default) — two paths, with and without the optional part;
@@ -414,7 +414,7 @@ function toTemplate(items: readonly CombinationItem[]): OpenApiPathTemplate {
 /**
  * Converts an Express/routejs route path to its OpenAPI path template(s), the
  * ported `toOpenApiPath` of bun-jobs' `lib/api/spec/openapi.ts` extended with
- * plan §10.2's rules. Never throws:
+ * the rules below. Never throws:
  *
  * | Path | Result |
  * |---|---|
@@ -657,7 +657,7 @@ export interface OpenApiOptions {
   /**
    * Names a schema so it is emitted once under `components.schemas` and
    * referenced with `$ref` everywhere. Return `undefined` to inline.
-   * Default: a schema's own `$id`/`title`, else inline (plan §4.4).
+   * Default: a schema's own `$id`/`title`, else inline.
    */
   componentName?: (
     schema: StandardSchemaV1 | JsonSchemaLike,

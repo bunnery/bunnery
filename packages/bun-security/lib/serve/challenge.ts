@@ -1,5 +1,5 @@
 /**
- * What every integration does with challenges (layers.md L10.2), in one
+ * What every integration does with challenges, in one
  * place: a `challenge` decision answered with the challenge flow's page or
  * problem, and an answer posted to the flow's path verified, its outcome
  * signalled to the engine (`challenge.passed`, `challenge.failed`, the

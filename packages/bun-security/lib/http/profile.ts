@@ -1,9 +1,9 @@
 /**
- * Route profiles (plan §3.3): a marker among a route's own callbacks that
+ * Route profiles: a marker among a route's own callbacks that
  * names what kind of endpoint it is and carries its per-route options. The
  * route stage reads it from the matched route before the route runs, as
  * bun-common's `skipThrottle()` is read, so it works wherever the marker
- * sits among the route's callbacks. PR-S7 gives the built-in names
+ * sits among the route's callbacks. bun-security gives the built-in names
  * (`login`, `otp`, `reset`, `signup`) their counters; here a profile names
  * the route and carries its options.
  */

@@ -23,7 +23,7 @@ import {
 /**
  * The vendors `/definitions` has already reported as unconvertible to JSON
  * Schema: each is warned about once per process, not once per definition or
- * request (plan bun-validate V5b).
+ * request.
  */
 const UNCONVERTIBLE = new Set<string>();
 

@@ -41,7 +41,7 @@ export interface BanSubject {
   readonly value: string;
 }
 
-/** A ban (layers.md L4). */
+/** A ban. */
 export interface Ban {
   /** Its id, `<type>:<value>` (`ip:203.0.113.5`, `cidr:203.0.113.0/24`): one per subject. */
   readonly id: string;

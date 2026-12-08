@@ -1,5 +1,5 @@
 /**
- * Media-type keys (plan Q-C4, Q-C14, §4.12 m2): how a declared media map is
+ * Media-type keys: how a declared media map is
  * matched against the media type a message travels as.
  *
  * - Keys are **bare** `type/subtype`, matched **case-insensitively**.

@@ -65,7 +65,7 @@ export class Keyring {
   }
 
   /**
-   * The key of an API key's id (layers.md L12): its HMAC, so the id is
+   * The key of an API key's id: its HMAC, so the id is
    * never stored or shared in clear (limits, bans, distinct counts).
    */
   apiKey(id: string): string {

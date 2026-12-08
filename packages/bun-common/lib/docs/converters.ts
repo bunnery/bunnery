@@ -1,5 +1,5 @@
 /**
- * The built-in vendor converters (plan §4.2/§4.3). Every one is
+ * The built-in vendor converters. Every one is
  * **structural**: it reads a method the schema object carries
  * (`toJSONSchema`, `toJsonSchema`, `describe`, `json`) and never imports the
  * vendor's package, so `lib/docs/` has no vendor in its import graph
@@ -23,7 +23,7 @@ function isPlainObject(value: unknown): value is JsonSchemaLike {
 /**
  * zod, through the instance `toJSONSchema` the schema carries since zod 4.2
  * (zod#5477) — the **retry** for when the primary `~standard.jsonSchema` path
- * threw, per §4.2's "fallback path" column. Runs degraded
+ * threw. Runs degraded
  * (`unrepresentable: "any"`), matching the primary path: a `z.date()` or a
  * transform becomes `{}` rather than an exception. Pinned against zod 4.6.1.
  */
@@ -242,7 +242,7 @@ function yupNode(
 }
 
 /**
- * yup, mapped from the schema's own `.describe()` (§4.2 — yup ships no
+ * yup, mapped from the schema's own `.describe()` (yup ships no
  * converter of its own). Covers `min`/`max`/`length`/`integer`/`email`/`url`/
  * `matches` (its `params.regex`'s `.source`, never a stringified `RegExp`),
  * `oneOf` → `enum`, `notOneOf` → `not.enum`, objects' `fields` and

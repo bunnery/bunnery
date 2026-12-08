@@ -130,7 +130,7 @@ const PROBE_KEEP_RATIO = 0.98;
  * never more than 16 KiB of work. Data that will not shrink — random bytes,
  * a JPEG, something compressed already — is then stored as it is, rather
  * than compressed whole only to be thrown away by the "only if smaller"
- * rule (§3.11): 1 MiB of random bytes cost zstd 319 µs for nothing
+ * rule: 1 MiB of random bytes cost zstd 319 µs for nothing
  * (measured, 2026-11-02). The judgment is the sample's: a payload whose
  * sample does not shrink by 2% is stored uncompressed even if a part the
  * sample missed would have.

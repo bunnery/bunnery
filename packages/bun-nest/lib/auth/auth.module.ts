@@ -1,5 +1,5 @@
 /**
- * `AuthModule`: better-auth on a Nest application (bun-auth plan §6).
+ * `AuthModule`: better-auth on a Nest application.
  */
 import type {
   DynamicModule,

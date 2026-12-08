@@ -281,8 +281,8 @@ export class JobDefaultsChangedError extends JobsError {
  * stay merged under the call's options as before.
  *
  * The first is passed to {@link addDefinedJob} as `definition`, so a
- * definition's `attempts: 5` is a default a queue's stored override beats
- * (decision D3), not an option recorded as explicit.
+ * definition's `attempts: 5` is a default a queue's stored override beats,
+ * not an option recorded as explicit.
  */
 export function splitDefinitionDefaults(defaults: JobOptions): {
   /** The editable options, a layer under the override. */
@@ -1748,7 +1748,7 @@ export class BunQueue<
    * default options, and their `added` events are published on their own
    * queue.
    *
-   * **Job data schemas** (plan bun-validate §4.8.2): once the tree is
+   * **Job data schemas**: once the tree is
    * planned, and before the first write, every node's data is checked
    * against its own name's schema on its own queue, under that queue's
    * enqueue policy: a node on this queue as `add` would check it; a node on

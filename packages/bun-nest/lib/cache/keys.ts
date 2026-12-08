@@ -157,8 +157,7 @@ function placeholderText(
  * Stable means plain objects' keys are sorted, so `{ a, b }` and `{ b, a }`
  * share a key. A `Map` and a `Set` are written in insertion order, which is
  * **not** stable: two equal maps built in different orders get different
- * keys (plan §10.2's documented rule — pass `key` when arguments are
- * objects). A cycle throws.
+ * keys (pass `key` when arguments are objects). A cycle throws.
  */
 export function defaultKey(prefix: string, args: readonly unknown[]): string {
   const hasher = new Bun.CryptoHasher("sha256");

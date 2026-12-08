@@ -1,5 +1,5 @@
 /**
- * What the engine asks of IP intelligence (layers.md L5), apart from how it
+ * What the engine asks of IP intelligence, apart from how it
  * is built: the engine imports only these types, so a policy without
  * country, ASN or class rules costs nothing and the root entry never loads
  * `./intel`.
@@ -36,7 +36,7 @@ export interface IntelLookup {
   readonly provides: () => IntelProvides;
   /**
    * The ranges in use for a class (`crawler:google`), for the crawler
-   * conflict check (layers.md L3.2). Optional: without it, no check.
+   * conflict check. Optional: without it, no check.
    */
   readonly ranges?: (className: string) => readonly string[];
 }

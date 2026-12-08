@@ -1,8 +1,8 @@
 /**
- * Signing and verifying an HTTP envelope (`worker-runtimes/README.md` §5.6).
+ * Signing and verifying an HTTP envelope.
  *
- * The envelope moved to bun-common (`@kingsleyweb/bun-common/envelope`,
- * bun-security plan §15.1, PR-P4), where bun-security's signed requests use
+ * The envelope moved to bun-common (`@kingsleyweb/bun-common/envelope`),
+ * where bun-security's signed requests use
  * the same copy. This module binds it to bun-jobs: the same names, the same
  * wire format, the same checks and messages (`bun-jobs-signature`,
  * `bun-jobs-id`), and bun-jobs' own `ConfigError` for an unusable option.

@@ -1,5 +1,5 @@
 /**
- * A draft's effect on each service under its scope (PR-U4F, ui.md §3): each
+ * A draft's effect on each service under its scope: each
  * affected service's effective policy as published and with the scope's
  * draft in its place, as the differences between the two. Bounded like the
  * impact estimate (at most {@link DRAFT_EFFECT_LIMITS}'s services); each

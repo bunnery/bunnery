@@ -1,12 +1,12 @@
 /**
- * The static side of response contracts (plan §4.4.4): what a declared
+ * The static side of response contracts: what a declared
  * `responses` table lets a handler's `res` send, per status. `BunResponse`'s
  * trailing `TResponses` type parameter holds one of these maps
  * ({@link ResponseTypeMap}), or `undefined` for none, which leaves every
  * method as it was.
  *
  * The server is held to each schema's **wire input**, field by field
- * (`WireInput`, plan §4.12 M1): a `z.date()` field must be a `Date`, a
+ * (`WireInput`): a `z.date()` field must be a `Date`, a
  * `z.coerce.number()` one a `number`.
  *
  * Types only. `ResponseTypeMap`, `AllowedStatus`, `JsonBodyFor`,
@@ -106,7 +106,7 @@ type DeclaredValue<M, P extends "headers" | "cookies", N> =
       : never
     : never;
 
-/** Marks a header a variant declares absent (a discriminant's `null`, plan §4.4.6). */
+/** Marks a header a variant declares absent (a discriminant's `null`). */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- a type-only brand: only its `typeof` is read
 declare const ABSENT: unique symbol;
 
@@ -202,7 +202,7 @@ type MediaClass<K> =
 
 /**
  * A status's content map: `opaque(mediaType)` is that media type, never
- * read; any other bare schema — or a DTO class (AD (b2)) — is a JSON body;
+ * read; any other bare schema — or a DTO class — is a JSON body;
  * `undefined`: unchecked.
  */
 type ContentOf<Sp> = Sp extends null
@@ -229,7 +229,7 @@ interface OpaqueDecl {
   readonly kind: "opaque";
 }
 
-/** A body that streams: what `send()` pipes (plan §4.4.3). */
+/** A body that streams: what `send()` pipes. */
 type StreamBody =
   | ReadableStream
   | Readable
@@ -246,7 +246,7 @@ type StreamSend =
 
 /**
  * What a sender is held to for one declared schema: a DTO class's instance
- * (the handler built it; AD (b2)), a schema's {@link WireInput} otherwise.
+ * (the handler built it), a schema's {@link WireInput} otherwise.
  */
 type WireOf<V> =
   V extends DtoClass<infer T>
@@ -327,7 +327,7 @@ interface PlainSpec<Sp> {
 /**
  * A `responses` declaration's map: status to what a handler may send for it.
  * A status declared with `variants()` is the **union** of its variants'
- * specs, each tagged with its `variant` name (plan §4.4.6): `json()`,
+ * specs, each tagged with its `variant` name: `json()`,
  * `send()`, `set()` and `cookie()` take the union until `res.variant()`
  * narrows it.
  *
@@ -406,7 +406,7 @@ type Flat<T> = { [K in keyof T]: T[K] };
 /**
  * What a handler passes after `.variant()`: every required single-literal
  * field optional, through nested objects and array elements, since the
- * runtime fills them (plan Q-H30).
+ * runtime fills them.
  *
  * @internal
  */
@@ -520,16 +520,16 @@ type Filled<S> = S extends { filledJson: infer J; filledSend: infer D }
 // ---------------------------------------------------------------------------
 
 /**
- * One declared schema's body as a client receives it under media key `K`
- * (typed-client plan §4.1, `other-transports.md` §4): a JSON-classed body
+ * One declared schema's body as a client receives it under media key `K`:
+ * a JSON-classed body
  * after `JSON.parse` (`Jsonify` of what the handler sent — the schema's wire
- * input, or its output when the validator sends bodies `"parsed"`, V13), a
+ * input, or its output when the validator sends bodies `"parsed"`), a
  * text body as sent, a byte body as a `Blob` (how a client reads a
  * download), `opaque()` likewise by its media type (`unknown` under a JSON
  * or wildcard key: never read, so nothing is known of it), and a
  * `chunks()` stream as an `AsyncIterable`: one `Jsonify`'d value per line
  * under `framing: "ndjson"`, the bytes as they arrive under `"raw"`. An
- * `sse()` stream is `unknown` (typed by the SSE client, PR-S1).
+ * `sse()` stream is `unknown` (typed by the SSE client).
  */
 type ReceivedOne<K, V, O> = V extends null
   ? undefined
@@ -570,8 +570,7 @@ type ReceivedBody<Sp, O> =
     : never;
 
 /**
- * A `responses` declaration as a client receives it (typed-client plan §4.1,
- * §8.5): status to body, a `variants()` status the union of its variants'
+ * A `responses` declaration as a client receives it: status to body, a `variants()` status the union of its variants'
  * bodies; `{ 200: unknown }` when nothing is declared. `O` is the
  * validator's own `responseOutput` (a router-wide one is not in the types).
  *
@@ -615,7 +614,7 @@ type SseOf<RS> = {
 }[keyof RS];
 
 /**
- * One event's `data` as a client receives it (`sse.md` §3.1): `undefined`
+ * One event's `data` as a client receives it: `undefined`
  * for a `null` event; under `data: "json"` the `Jsonify` of the schema's
  * wire input (as a JSON body); under `"text"` the string as it arrives, its
  * schema's own type when that is a string (a `z.enum` of names), `string`
@@ -642,7 +641,7 @@ type ReceivedPlainEvent<V, D> = V extends null
 
 /**
  * What a `responses` table adds to a route's entry when a 2xx status is an
- * event stream (typed-client `sse.md` §3.1): `stream: "sse"` and its
+ * event stream: `stream: "sse"` and its
  * `events`, each event's data as {@link ReceivedEvent} gives it, as the
  * client generator writes them from `x-sse-events` and `x-sse-data`. `{}`
  * for a route that does not stream events.

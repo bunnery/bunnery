@@ -1,5 +1,5 @@
 /**
- * The verified crawlers' range files as feeds (layers.md L3.2): one
+ * The verified crawlers' range files as feeds: one
  * `rangeFeed` per allowed crawler that publishes a file, class
  * `crawler:<id>`, fetched daily, the last good copy kept, refused when it
  * holds fewer than the crawler's minimum entries. Give them to `ipIntel()`

@@ -1265,9 +1265,9 @@ export interface ResponseCommit {
   body: unknown;
   /** The `Content-Type` in force, the implicit one Bun adds included; `undefined` for none. */
   contentType: string | undefined;
-  /** Whether an error handler produced it: such a response is only reported, never refused (Q-H2). */
+  /** Whether an error handler produced it: such a response is only reported, never refused. */
   reportOnly: boolean;
-  /** The variant `res.variant()` named (plan §4.4.6); `undefined` when none was. */
+  /** The variant `res.variant()` named; `undefined` when none was. */
   variant: string | undefined;
   /** Whether the handler set the status (`status()`, `statusCode`), so `.variant()` never fills it. */
   statusSet: boolean;
@@ -1277,7 +1277,7 @@ export interface ResponseCommit {
 
 /**
  * A gate's verdict sending an adjusted response in place of the committed
- * one (`res.variant()`'s fills and strips, plan §4.4.6): its status, headers
+ * one (`res.variant()`'s fills and strips): its status, headers
  * and body are adopted by the response.
  *
  * @internal
@@ -1294,7 +1294,7 @@ export interface ResponseReplacement {
 }
 
 /**
- * A streamed body's per-chunk check (plan §4.4.2's chunk gate), which a
+ * A streamed body's per-chunk check (the chunk gate), which a
  * response gate hands back for a body declared `chunks()` or `sse()`. It is
  * called once per chunk, in the order the chunks are sent, and once at the
  * end; `undefined` sends the chunk (or ends the stream), an `Error` cuts the
@@ -1321,7 +1321,7 @@ export interface ResponseStreamCheck {
  * the request (its method, route and headers — a conditional request's
  * freshness, a variant's `when`, a `refine`'s second argument), never the
  * response, so a checker outside the router can drive it with any host that
- * carries one (plan §4.4.2, and V7b's Nest-side checker).
+ * carries one (bun-nest's response checker does).
  */
 export interface ResponseGateRequest {
   /** The request the response answers. */
@@ -1329,7 +1329,7 @@ export interface ResponseGateRequest {
 }
 
 /**
- * A response gate (`validate()`'s `responses`, plan §4.4.2): consulted once,
+ * A response gate (`validate()`'s `responses`): consulted once,
  * as the native `Response` is committed, before transforms, waiters and
  * `finish` (for a `write()` stream, as it opens). `undefined` sends it, an
  * `Error` refuses it (it enters the pipeline's error handlers), a
@@ -2964,7 +2964,7 @@ export class BunResponse<
 
   /**
    * Names the **variant** of a status declared with `variants()` that this
-   * response is (plan §4.4.6). The types narrow to that variant alone (its
+   * response is. The types narrow to that variant alone (its
    * body, headers and cookies, its single-literal body fields optional where
    * its schemas carry `~standard.jsonSchema`), and the response gate checks
    * that variant alone, its `when` still enforced. Once its `when` holds, the
@@ -3722,8 +3722,8 @@ export class BunResponse<
   }
 
   /**
-   * Opens a server-sent events stream and returns its writer
-   * (bun-native-routes plan §16.3): sets `Content-Type: text/event-stream`,
+   * Opens a server-sent events stream and returns its writer:
+   * sets `Content-Type: text/event-stream`,
    * `Cache-Control: no-cache, no-transform` (`no-cache` with `compress:
    * true`) and `X-Accel-Buffering: no` where the handler has not set them,
    * exempts the request from Bun's `idleTimeout`, and sends the writer's

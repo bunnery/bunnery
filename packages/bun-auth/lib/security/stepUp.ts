@@ -1,5 +1,5 @@
 /**
- * `sessionStepUp` (plan §8.2): bun-security's step-up from the better-auth
+ * `sessionStepUp`: bun-security's step-up from the better-auth
  * session's age. A sign-in makes a new session, so a session created within
  * `maxAge` is a recent proof of the user's credentials. With `factors` it
  * also asks which factors made the session: better-auth 1.7 records none

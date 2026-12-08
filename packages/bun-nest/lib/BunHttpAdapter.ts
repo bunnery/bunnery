@@ -4051,7 +4051,7 @@ export class BunHttpAdapter<
    * WebSocket connections are not waited for; they are closed when the
    * server stops. Nothing of the stopped server outlives the returned
    * promise, so a server bound on the same port next can never be answered
-   * by this one (the port-release rule in CLAUDE.md).
+   * by this one (a graceful stop alone leaves open streams and sockets on it).
    */
   public async close() {
     this.#isShuttingDown = true;

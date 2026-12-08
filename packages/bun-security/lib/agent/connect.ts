@@ -102,8 +102,8 @@ export interface AgentEngine {
     listener: (ban: Ban, write: BanWrite) => void,
   ) => () => void;
   /**
-   * The engine's crawler conflicts (layers.md L3.2); the heartbeat carries
-   * them (PR-AN2), checked again at most every 5 minutes or when the bundle
+   * The engine's crawler conflicts; the heartbeat carries
+   * them, checked again at most every 5 minutes or when the bundle
    * or the bans change. Optional for a stand-in engine.
    */
   readonly crawlerConflicts?: () => readonly {
@@ -112,7 +112,7 @@ export interface AgentEngine {
     readonly entryId?: string;
     readonly banId?: string;
   }[];
-  /** The engine's state; its `warnings` go in every heartbeat (PR-CP6). Optional for a stand-in engine. */
+  /** The engine's state; its `warnings` go in every heartbeat. Optional for a stand-in engine. */
   readonly status?: () => {
     readonly warnings?: readonly {
       readonly kind: string;
@@ -208,7 +208,7 @@ export interface ConnectAgentOptions {
    * test). Default `true`.
    */
   readonly start?: boolean;
-  /** Events to send (PR-CP1's ring and recorder); absent, none are sent. */
+  /** Events to send (an event ring and recorder); absent, none are sent. */
   readonly events?: AgentEventSource;
   /** The fetch to use. Default `fetch`. */
   readonly fetch?: (url: string, init: RequestInit) => Promise<Response>;

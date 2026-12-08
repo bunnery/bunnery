@@ -90,7 +90,7 @@ export interface Guard<In, Out> {
   /**
    * Whether a message with this key would be checked at all, so a router or
    * topic table can decide once per key, beside its handler, and skip the
-   * guard where it is `false` (plan Q-C6). `true` for an undeclared key under
+   * guard where it is `false`. `true` for an undeclared key under
    * `undeclaredKey: "report"`; on an unkeyed side it is {@link checks}.
    */
   readonly checksKey: (key: string | number) => boolean;
@@ -450,7 +450,7 @@ function compile(
  * Under `"error"` (the default) a mismatch is a {@link ContractError}. Under
  * `"warn"` it is logged and the raw message handed on, and under `"off"`
  * nothing is checked, so with either (or a policy only known to be a
- * {@link Policy}) the receiver is typed to hand on `unknown` (plan Q-C1).
+ * {@link Policy}) the receiver is typed to hand on `unknown`.
  * A side declaring a key with variants (HTTP's `variants()`) throws a
  * `TypeError` here: the guards do not check variants yet.
  *

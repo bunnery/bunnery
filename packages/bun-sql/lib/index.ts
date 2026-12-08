@@ -1,6 +1,6 @@
 /**
  * `@kingsleyweb/bun-sql`: the SQL layer bun-jobs, bun-cache and bun-security
- * share (bun-security plan, storage.md §4). Every area is also its own
+ * share. Every area is also its own
  * subpath — `./dialect`, `./schema`, `./sync`, `./cursor`, `./connection`,
  * `./mongo` — so a service imports only what it uses; the MongoDB client is
  * loaded only by `./mongo`'s `loadMongoClient`, on first call.

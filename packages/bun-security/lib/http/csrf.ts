@@ -136,7 +136,7 @@ export function csrfDecision(refusal: CsrfRefusal): Decision {
 }
 
 /**
- * The CSRF guard (layers.md L13.2): a middleware that refuses a forged
+ * The CSRF guard: a middleware that refuses a forged
  * state-changing request with `403` problem+json (code `csrf`), and, with
  * `token`, issues and checks a signed double-submit token. `installSecurity`
  * runs it in the route stage; on its own it goes ahead of the routes it

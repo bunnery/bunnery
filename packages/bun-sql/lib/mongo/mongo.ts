@@ -1,7 +1,7 @@
 /**
  * MongoDB's half of a schema sync (`@kingsleyweb/bun-sql/mongo`), lifted from
  * bun-jobs' MongoDB driver (`#syncSchema`) and bun-cache's, which each kept
- * their own (bun-security plan, storage.md §4.2, §7).
+ * their own.
  *
  * MongoDB has no column types, so nothing here can rewrite a collection and
  * `alterColumns` has nothing to mean: every change is safe by construction.
@@ -11,8 +11,7 @@
  *
  * **An index is dropped only when it is on the caller's `retired` list.**
  * MongoDB names an index after its key pattern, so one a driver no longer
- * defines is indistinguishable from one an operator added by hand (CLAUDE.md,
- * "Schema sync"); a broader rule would eventually delete somebody's index.
+ * defines is indistinguishable from one an operator added by hand; a broader rule would eventually delete somebody's index.
  *
  * The types are structural, so nothing here imports `mongodb`: a caller hands
  * in its database. {@link loadMongoClient} loads the optional peer for a

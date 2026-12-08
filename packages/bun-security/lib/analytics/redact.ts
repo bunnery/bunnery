@@ -1,5 +1,5 @@
 /**
- * The one redaction module (README §8.1, the user's rules of 2026-11-17):
+ * The one redaction module (the user's rules of 2026-11-17):
  * what of a request an event may keep. It never keeps a credential.
  *
  * - **Keys.** A header, query or body field whose name contains a
@@ -82,7 +82,7 @@ export const SENSITIVE_PROFILES: readonly string[] = Object.freeze([
   "signup",
 ]);
 
-/** The caps (README §8.1). */
+/** The caps. */
 export const REDACTION_LIMITS = Object.freeze({
   /** Headers kept. */
   headers: 60,

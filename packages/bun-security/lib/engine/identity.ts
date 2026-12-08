@@ -24,7 +24,7 @@ import type {
 } from "./decision";
 import type { RequestFacts } from "./facts";
 
-/** The longest key kept as written; longer ones are keyed by their SHA-256 (layers.md L2.3). */
+/** The longest key kept as written; longer ones are keyed by their SHA-256. */
 export const MAX_KEY_BYTES = 256;
 
 /** The longest service token read; a longer header is not a token. */

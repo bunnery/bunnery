@@ -1,5 +1,5 @@
 /**
- * Server-sent events (bun-native-routes plan §16, PR-sse2), published as
+ * Server-sent events (PR-sse2), published as
  * the browser-safe subpath `@kingsleyweb/bun-common/sse` and re-exported
  * from the package root:
  *
@@ -12,7 +12,7 @@
  *   `sseResponse()` for a standalone `Response`;
  * - the reader: `SseParser` and `readSse` (the HTML standard's parsing
  *   rules, lifted from bun-jobs);
- * - the broadcast channel: `createSseChannel()` (PR-sse2b, §16.14), one
+ * - the broadcast channel: `createSseChannel()` (PR-sse2b), one
  *   event to many streams, with an initial state, replay, topics and a
  *   cross-process transport.
  *

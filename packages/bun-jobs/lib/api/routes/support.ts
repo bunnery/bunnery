@@ -196,8 +196,8 @@ export function toEpoch(value: number | string): number {
 }
 
 /**
- * The management API's own data check for one job write (plan bun-validate
- * §4.8.2): HTTP data never skips the check, so a route runs the name's data
+ * The management API's own data check for one job write:
+ * HTTP data never skips the check, so a route runs the name's data
  * schema under a forced `"error"` policy, whatever the queue's
  * `dataValidation` says, before the queue's own `add` or `update` repeats it
  * under its policy. Throws the `JobDataValidationError` that

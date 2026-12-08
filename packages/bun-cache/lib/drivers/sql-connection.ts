@@ -1,7 +1,6 @@
 /**
- * Connection plumbing for the SQL drivers. Since PR-D0c it is bun-sql's
- * (`@kingsleyweb/bun-sql/connection`, the bun-security plan's storage.md
- * §4): the helpers are re-exported, and the ones that can refuse an argument
+ * Connection plumbing for the SQL drivers. It is bun-sql's
+ * (`@kingsleyweb/bun-sql/connection`): the helpers are re-exported, and the ones that can refuse an argument
  * are thin wrappers passing bun-cache's error seam (`./sql-seam`), so a
  * malformed connection is still a `TypeError` with the same message, and
  * every signature is the one bun-cache had. `__tests__/drivers/sql-connection.test.ts`

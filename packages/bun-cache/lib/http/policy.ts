@@ -29,26 +29,26 @@ const RECOMPUTED = new Set(["content-length", "age"]);
 
 /**
  * Why a response was not stored. Every reason but `"authorization"` marks
- * the key uncacheable for `uncacheableTtl` (hit-for-miss, §9.5).
+ * the key uncacheable for `uncacheableTtl` (hit-for-miss).
  */
 export type Refusal =
   /** The status is not in `statuses`. */
   | "status"
-  /** `Cache-Control: no-store` (§5.2.2.5). */
+  /** `Cache-Control: no-store` (RFC 9111 §5.2.2.5). */
   | "no-store"
-  /** `Cache-Control: private`, unqualified (§5.2.2.7). */
+  /** `Cache-Control: private`, unqualified (RFC 9111 §5.2.2.7). */
   | "private"
   /**
-   * `Cache-Control: no-cache`, unqualified (§5.2.2.4): storable, but every
+   * `Cache-Control: no-cache`, unqualified (RFC 9111 §5.2.2.4): storable, but every
    * reuse needs a conditional revalidation this cache does not make, so it
    * is not stored.
    */
   | "no-cache"
-  /** The request had `Authorization` and nothing allowed a shared cache to store the answer (§3.5). */
+  /** The request had `Authorization` and nothing allowed a shared cache to store the answer. */
   | "authorization"
   /** The handler set a cookie, and `allowSetCookie` is off. */
   | "set-cookie"
-  /** `Vary: *` (§4.1). */
+  /** `Vary: *` (RFC 9111 §4.1). */
   | "vary"
   /**
    * The body was streamed and `streams` is `"skip"`, or it was
@@ -217,8 +217,8 @@ export function headerLines(
  * Decides whether a response is stored, and in what form. The checks follow
  * RFC 9111 §3 for a shared cache, in this order: the status; `no-store`
  * (which `must-understand` overrides for a status the cache stores,
- * §5.2.2.3); `private` and `no-cache`, unqualified (their qualified forms
- * only withhold the fields they name); `Authorization` (§3.5: `public`,
+ * RFC 9111 §5.2.2.3); `private` and `no-cache`, unqualified (their qualified forms
+ * only withhold the fields they name); `Authorization` (`public`,
  * `s-maxage` or `must-revalidate` allow it); a new `Set-Cookie`; `Vary: *`;
  * then the lifetime.
  */

@@ -1,8 +1,7 @@
 /**
  * A response checker for a `ResponseSchemas` declaration, driven **outside
- * the router** (plan `docs/plans/bun-validate/` §4.4, and V7b: Nest's
- * `@Validate` responses): the same engine as the commit gate in
- * `BunResponse` (V3a–V3c — statuses, headers, cookies, media types with
+ * the router** (bun-nest's `@Validate` responses, say): the same engine as
+ * the commit gate in `BunResponse` (statuses, headers, cookies, media types with
  * wildcards, `variants()` with `when`/discriminant/`refine` and the adjust,
  * `chunks()`/`sse()` streams, the value scrub), fed with a plain view of the
  * response instead of a `BunResponse`.
@@ -53,7 +52,7 @@ export interface ResponseCheckerOptions {
   /** Where a `"warn"` mismatch and a failed check are logged. `noopLogger` by default. */
   logger?: LoggerLike;
   /**
-   * What a passing buffered JSON body is sent as (V13): `"parsed"` sends the
+   * What a passing buffered JSON body is sent as: `"parsed"` sends the
    * schema's output (unknown keys the vendor strips, defaults and
    * transforms applied — the check comes back as a replacement);
    * `"as-sent"` (the default) leaves it as given.
@@ -93,7 +92,7 @@ export interface ResponseCheckView {
    * `"redirect"` (status and `location` checked, the generated body exempt),
    * `"status"` (a generated status body, exempt), `"stream"` (a hand-written
    * stream: never buffered — a whole-body schema is skipped with one
-   * warning, as Q-H4 says; a `chunks()`/`sse()` declaration hands back the
+   * warning; a `chunks()`/`sse()` declaration hands back the
    * per-chunk check), or `"empty"`.
    */
   readonly kind:
@@ -123,7 +122,7 @@ export interface ResponseCheckView {
   readonly statusSet?: boolean;
   /** Whether the body's `Content-Type` is only the implicit JSON one, which `.variant()` may replace. Default `kind === "json"`. */
   readonly typeImplicit?: boolean;
-  /** An error handler's response: only reported, never refused (plan Q-H2). Default `false`. */
+  /** An error handler's response: only reported, never refused. Default `false`. */
   readonly reportOnly?: boolean;
 }
 

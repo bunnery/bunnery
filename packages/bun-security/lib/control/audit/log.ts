@@ -1,9 +1,9 @@
 /**
- * The audit log (control-plane.md §6): a hash chain over every control-plane
+ * The audit log: a hash chain over every control-plane
  * change, with signed checkpoints written to the store and to external
  * sinks, `verify`, export and retention.
  *
- * A change is recorded twice (the user's rule, PR-CP3): an **intent** is
+ * A change is recorded twice (the user's rule): an **intent** is
  * appended before it (refused with a `503` and nothing changed when the
  * append fails), and a **done** naming the intent after it (when that one
  * fails, the change stands and the answer says so). `verify` and the list
@@ -38,7 +38,7 @@ import { checkpointValid, signCheckpoint } from "./keys";
 /** A JSON object. */
 type JsonObject = Record<string, unknown>;
 
-/** `SHA-256(prevHash || canonical JSON of entry)`, hex (control-plane.md §6.2). */
+/** `SHA-256(prevHash || canonical JSON of entry)`, hex. */
 export function auditHash(prevHash: string, entry: unknown): string {
   return createHash("sha256")
     .update(prevHash)
@@ -642,7 +642,7 @@ export class AuditLog {
   }
 
   /**
-   * Retention (control-plane.md §6.2; never a route): deletes entries
+   * Retention (never a route): deletes entries
    * older than `before`, only up to the latest checkpoint whose entry is
    * older, so the oldest kept entry stays anchored, in batches; recorded as
    * an intent and a done. How many entries went.

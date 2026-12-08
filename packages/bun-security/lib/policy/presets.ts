@@ -1,6 +1,5 @@
 /**
- * The built-in rules, named presets (plan §17.4, "presets, staged"; layers.md
- * L9.3, L11): limits and counted rules a policy gets without writing them,
+ * The built-in rules, named presets (the README's "Presets"): limits and counted rules a policy gets without writing them,
  * each with an id it can turn on or off (`presets: { "per-ip": false }`) or
  * replace (a limit or counted rule of the policy with the preset's id).
  *
@@ -8,12 +7,12 @@
  *   and the sensitive endpoints' rules, which apply only to requests of
  *   routes the app marked with their profile (`login.*`, `mfa.*`, `otp.*`,
  *   `reset.*`, `signup.*`).
- * - **On, in dry run**: `not_found_per_minute` (the user's decision with
- *   PR-S12, now that a verified crawler's route-not-found answers are not
+ * - **On, in dry run**: `not_found_per_minute` (now that a verified
+ *   crawler's route-not-found answers are not
  *   counted): it records the bans it would make.
  *
- * - **On, in dry run**: `login.failure-rate`, the global failure-rate rule
- *   (layers.md L11.2): a detector rather than a limit or counted rule, so it
+ * - **On, in dry run**: `login.failure-rate`, the global failure-rate rule:
+ * a detector rather than a limit or counted rule, so it
  *   is listed in {@link DETECTOR_PRESETS}; its figures are
  *   `profiles.login.failureRate`.
  *
@@ -55,7 +54,7 @@ function counted(on: boolean, rule: CountedRule): Preset {
 
 /**
  * Every preset, by id, in the order they are added ahead of the policy's own
- * rules. Their figures are layers.md L9.3's and L11.2/L11.6's.
+ * rules.
  */
 export const PRESETS: Readonly<Record<string, Preset>> = Object.freeze({
   // L9.3: generous, because offices share one address.

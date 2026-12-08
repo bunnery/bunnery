@@ -1,6 +1,6 @@
 /**
  * The space-saving algorithm (Metwally, Agrawal and El Abbadi, 2005): the
- * heaviest keys of a stream in bounded memory (README §8.1's top-K). It
+ * heaviest keys of a stream in bounded memory (the analytics' top-K). It
  * holds at most `capacity` keys; a new key past that takes the place of
  * the lightest, inheriting its count as its error. Every key whose true
  * count exceeds the stream's total over `capacity` is held, and a held

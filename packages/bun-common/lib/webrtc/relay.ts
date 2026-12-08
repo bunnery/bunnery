@@ -1,5 +1,5 @@
 /**
- * `signallingRelay` (typed-client plan, `webrtc.md` §3, PR-R1): the server
+ * `signallingRelay`: the server
  * half of a {@link signallingContract} channel. It holds no media and needs
  * no WebRTC: it keeps each room's peers by name and forwards an `offer`,
  * `answer` or `candidate` only to the peer it names, in the sender's room.

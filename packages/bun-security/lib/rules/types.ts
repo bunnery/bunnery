@@ -1,5 +1,5 @@
 /**
- * The request rules' part of the policy format (layers.md L7): rules as
+ * The request rules' part of the policy format: rules as
  * data, a condition over a request's facts and what to do when it holds.
  *
  * ```jsonc
@@ -89,7 +89,7 @@ export interface AddressMatcher {
  * `queryParam` (any value of one parameter), `header` (one header),
  * `anyHeader` (any header's value), `cookie` (whether a cookie is sent:
  * `exists` only), `client` (the address), `contentLength`, `headerCount`,
- * and from IP intelligence (layers.md L5; `createSecurity`'s `intel`):
+ * and from IP intelligence (`createSecurity`'s `intel`):
  * `country` (ISO 3166-1 alpha-2, case folded), `asn` and `class` (any of
  * the address's classes: `tor`, `hosting`, …).
  * Route-stage targets: `routeKey` (the matched route) and the caller's
@@ -131,7 +131,7 @@ export type RuleCondition =
 /** What a rule does when its condition holds. */
 export type RequestRuleAction = "log" | "block" | "challenge" | "ban" | "drop";
 
-/** A request rule (layers.md L7). */
+/** A request rule. */
 export interface RequestRule {
   /** Its id: 1 to 64 letters, digits, `_`, `.` and `-`; the hit's rule is `rule:<id>`. */
   readonly id: string;
@@ -146,7 +146,7 @@ export interface RequestRule {
   readonly action?: RequestRuleAction;
   /**
    * The offence weight a hit adds to the client address's score (the
-   * ladder, layers.md §0.2), from 0 to 100. Default 1, or 0 for `log`.
+   * ladder), from 0 to 100. Default 1, or 0 for `log`.
    */
   readonly weight?: number;
   /** `enforce` (the default), `dryRun` (recorded as what it would do), or `off`. */
@@ -158,7 +158,7 @@ export interface RequestRule {
   /** How long a `ban` lasts; `null` until lifted. Default the ladder's escalating length (1 h without a ladder). */
   readonly duration?: Duration | null;
   /**
-   * Whether a verified crawler (layers.md L3.2, PR-S12) on its allowance's
+   * Whether a verified crawler on its allowance's
    * paths is held to the rule: `apply` (the default for a rule of the
    * policy's own) or `skip` (its hit is logged as `crawler.probe` instead,
    * as the managed probe set's always are).
@@ -166,14 +166,14 @@ export interface RequestRule {
   readonly crawlers?: "apply" | "skip";
   /**
    * Set at a higher scope of the control plane (global or a group): lower
-   * scopes cannot override or disable it (control-plane.md §2.2). The
+   * scopes cannot override or disable it. The
    * engine reads it as data and enforces the rule as written. Default
    * `false`.
    */
   readonly locked?: boolean;
 }
 
-/** The managed probe set's rules, by id (layers.md L7). */
+/** The managed probe set's rules, by id. */
 export type ManagedRuleId =
   | "dotenv"
   | "vcs"
@@ -205,7 +205,7 @@ export interface RequestRulesPolicy {
   /**
    * The managed probe set: `true` (on, in dry run), its settings
    * (`{ mode: "enforce" }` to act), or `false`. Default on, in dry run
-   * (since PR-S12, a verified crawler being exempt from it).
+   * (a verified crawler is exempt from it).
    */
   readonly managed?: boolean | ManagedRulesPolicy;
   /** The most characters a `regex` reads of a target, from 16 to 8,192. Default 1,024. */

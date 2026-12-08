@@ -53,8 +53,7 @@ export function validateCloseDrainTimeout(value: unknown): number {
  * which would also wait for every WebSocket. `stop(true)` then always runs:
  * a graceful stop alone leaves a long-lived response (an SSE stream) and
  * WebSockets served by the old server after it resolves, even once another
- * server is bound on the same port (measured: S3 of
- * `docs/plans/nestjs-12-parity/evidence/lifecycle-spike/`). So a stream that
+ * server is bound on the same port (measured). So a stream that
  * never ends holds this for the whole cap.
  *
  * @param server The server to stop.

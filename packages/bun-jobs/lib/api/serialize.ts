@@ -856,8 +856,8 @@ const HOST_FACT_KEYS: ReadonlySet<string> = new Set(["host", "hostname"]);
 
 /**
  * Whether a summoner's `describe()` fact may be served. The contract says
- * `describe()` is secret-free; this drops what would leak if one were not
- * (plan §9.3): a key with a credential word in it, a value holding a URL
+ * `describe()` is secret-free; this drops what would leak if one were not:
+ * a key with a credential word in it, a value holding a URL
  * with userinfo or another credential shape the redactor knows (`Bearer …`,
  * a JWT), whatever its key, and a `host` or `hostname` fact unless
  * `exposeHosts` is on, as a worker's `host` is.

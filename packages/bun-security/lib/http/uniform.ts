@@ -1,5 +1,5 @@
 /**
- * `uniformAuthResponse()` (layers.md L11.5): a marker among a sign-in (or
+ * `uniformAuthResponse()`: a marker among a sign-in (or
  * reset, signup) route's callbacks that makes `installSecurity`'s response
  * stage answer every failure the same way, whatever the app said: a `401`
  * with one generic problem (OWASP's "Login failed; Invalid user ID or

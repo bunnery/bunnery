@@ -2,7 +2,7 @@ import type { ProviderApiVersions } from "../define";
 import { JobsError } from "../../shared/errors";
 
 /**
- * The conformance report (plugins §12.1): one entry per check, in a fixed
+ * The conformance report: one entry per check, in a fixed
  * order, with ids stable enough to diff two reports by.
  */
 

@@ -1,6 +1,5 @@
 /**
- * `.describe()` metadata (AD (a), plan `docs/plans/api-docs-generation/`
- * §3.2): what a route contributes to the generated documents, and the store
+ * `.describe()` metadata: what a route contributes to the generated documents, and the store
  * it lives in.
  *
  * The store is a module-level `WeakMap` keyed on the route's **terminal
@@ -8,7 +7,7 @@
  * `Route` and a new `callbacks` array, but the callback identities survive
  * (Decision 1, measured in the plan), so a sub-router's routes keep their
  * docs when mounted — and both mounts of a double-mounted sub-router share
- * one doc. Never consulted at request time: the zero-cost story (§3.1) is an
+ * one doc. Never consulted at request time: the zero-cost story is an
  * empty `WeakMap` and one branch in `describe()`.
  *
  * This module is imported by `BunRouter.ts`, so it must not import the
@@ -18,13 +17,13 @@ import type { DtoClass } from "../classDto";
 import type { StandardSchemaV1 } from "../types/standardSchema";
 import type { JsonSchemaLike } from "./convert";
 
-/** One declared response (plan §3.2). */
+/** One declared response. */
 export interface RouteResponseDoc {
   /** Required by OpenAPI. Default: the status's reason phrase. */
   description?: string;
   /**
    * The body schema: any Standard Schema, a raw JSON Schema, or a DTO class
-   * (AD (b2)) — wrapped with `fromDto` for conversion, so a document from a
+   * — wrapped with `fromDto` for conversion, so a document from a
    * DTO needs `useClassDtos` to have run.
    */
   schema?: StandardSchemaV1 | JsonSchemaLike | DtoClass;
@@ -125,11 +124,11 @@ export interface RouteDoc {
     body?: StandardSchemaV1 | JsonSchemaLike | DtoClass;
     /** Request headers. Emitted as `in: "header"` parameters. */
     headers?: StandardSchemaV1 | JsonSchemaLike | DtoClass;
-    /** Request cookies. Emitted as `in: "cookie"` parameters (plan §4.11). */
+    /** Request cookies. Emitted as `in: "cookie"` parameters. */
     cookies?: StandardSchemaV1 | JsonSchemaLike | DtoClass;
     /**
-     * The file fields of a `multipart/form-data` body, by field name
-     * (typed-client plan, `other-transports.md` §3): each documented as a
+     * The file fields of a `multipart/form-data` body, by field name:
+     * each documented as a
      * `{ type: "string", format: "binary" }` property of the multipart
      * body's schema (a list of them when {@link RouteFileDoc.maxCount} is
      * above 1), beside the body's own fields (`request.body`, else the
@@ -163,8 +162,8 @@ export interface RouteDoc {
    *
    * This never reaches the type system and is never checked at runtime — it
    * cannot be, because `.describe()` runs after the handler was already
-   * type-checked (§3.4, spiked). To *enforce* responses, declare them on the
-   * validator instead: `validate(schemas, { responses })` (§3.5). Use this
+   * type-checked (spiked). To *enforce* responses, declare them on the
+   * validator instead: `validate(schemas, { responses })`. Use this
    * form for a route with no validator, or for a status the handler never
    * produces itself (a 401 added by middleware).
    *
@@ -189,7 +188,7 @@ export interface RouteDoc {
   /**
    * The error codes this route answers with (the `code` of its problem+json
    * bodies), emitted as the operation's `x-bun-errors` array in the order
-   * given (typed-client plan §4.3: a client turns them into a `code` union).
+   * given (a client turns them into a `code` union).
    * Documentation only: nothing checks that the handler sends them. `[]`
    * declares "no codes" and is emitted as `[]`. Default: none, and no
    * `x-bun-errors` is emitted. Wins over an `extensions["x-bun-errors"]`
@@ -199,7 +198,7 @@ export interface RouteDoc {
   /**
    * The cache tags this route's response carries and the tags a successful
    * call invalidates, emitted as the operation's `x-bun-cache` object
-   * (typed-client plan §6.4, in bun-cache's vocabulary). A template may name
+   * (in bun-cache's vocabulary). A template may name
    * the route's own path params in braces (`"user:{id}"`); a name the path
    * does not declare is emitted as written, with a warning. It reaches
    * neither the handler's types nor bun-cache's runtime; with

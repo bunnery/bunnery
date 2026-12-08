@@ -1,5 +1,5 @@
 /**
- * `fakeClock` (plan §13.1): a controllable clock for `createCache`'s `now`
+ * `fakeClock`: a controllable clock for `createCache`'s `now`
  * option, so expiry, staleness and the fence are tested without waiting.
  *
  * ```ts

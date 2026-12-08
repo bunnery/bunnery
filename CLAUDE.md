@@ -911,13 +911,23 @@ after.
 
 Guards that fail on a citation, each with a negative control:
 
-- `packages/bun-security/__tests__/messages.test.ts` and
-  `packages/bun-ui/__tests__/messages.test.ts`: runtime strings with the
-  comments stripped, the generated JSON Schema and the OpenAPI document;
+- each package's `__tests__/messages.test.ts` (bun-client's still to
+  come): runtime strings with the comments stripped, and in bun-security,
+  bun-ui and bun-jobs the generated JSON Schema and the OpenAPI (and
+  AsyncAPI) documents;
 - `scripts/__tests__/readmePlanCitations.test.ts`: every package README;
-- still to come: a guard over every package's built `dts/` (#1047), and a
-  check in the site's audit over `site/content/`. Until they land, a
-  review catches these.
+- `scripts/__tests__/dtsPlanCitations.test.ts` (in `bun run test:scripts`):
+  every package's declarations, emitted with its `tsconfig.build.json` into
+  a temporary directory (never the package's `dts/`) and scanned with
+  `DECLARATION_PLAN_CITATION` from `scripts/docsCheck.ts`, which also catches
+  the short forms ("(§3.6)", "(Q-C11)", "(D25)", "CP4's", "(V13)",
+  "(bun-security plan)"). `bun scripts/dtsPlanCitations.ts [<package>…]`
+  lists what it finds. Packages still being cleaned are in its
+  `KNOWN_CITING` list, which fails once one of them is clean;
+- the site's audit (`site/src/audit.ts`): every page's Markdown copy, the
+  reference pages' README text included, with `PLAN_CITATION` from
+  `scripts/docsCheck.ts`, so `bun run build` writes nothing while a page
+  cites a plan.
 
 A new package adds its own `__tests__/messages.test.ts` with its
 packaging recipe (below).

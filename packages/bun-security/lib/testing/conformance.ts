@@ -1,5 +1,5 @@
 /**
- * `runSecurityStoreConformance` (storage.md §9): the contract every security
+ * `runSecurityStoreConformance`: the contract every security
  * store keeps, as a `bun:test` suite. A driver runs it in its own tests:
  *
  * ```ts

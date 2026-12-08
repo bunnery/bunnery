@@ -1,10 +1,8 @@
 /**
- * The Standard Schema → JSON Schema converter (AD phase (b), plan
- * `docs/plans/api-docs-generation/` §4), the OpenAPI 3.1 generator (AD
- * phase (a), §3.2/§3.3), the AsyncAPI 3.0 generator (AD phase (e), §5) and
- * the serving/viewing half (AD phase (c), §7),
+ * The Standard Schema → JSON Schema converter, the OpenAPI 3.1 generator,
+ * the AsyncAPI 3.0 generator and the serving/viewing half,
  * published as `@kingsleyweb/bun-common/lib/docs`. {@link generateOpenApi}
- * builds a document from a router's routes (V12's `listRoutes`) and their
+ * builds a document from a router's routes (`listRoutes`) and their
  * `.describe()` docs; {@link generateAsyncApi} builds one from its WebSocket
  * channels and SSE endpoints (plus `BunWebSocket.wsRoutes()`'s bare routes
  * and their `describeChannel()` docs); {@link toJsonSchema}, {@link liftComponents} and the
@@ -13,13 +11,13 @@
  * ones (`./viewer`), and `"self-hosted"` (`./selfHosted`) — the
  * `@kingsleyweb/bun-ui/docs` bundle served from this origin, an optional
  * peer. {@link typesHash} hashes the documents for a typed client's change
- * detection (typed-client plan §3.0), and {@link devTypes} serves them, with
- * that hash, to a typed client's watcher in development (§3.3, PR-M2). The browser-safe document types are the
- * `./types` entry (plan risk 10) — this index pulls the router in, so it is
+ * detection, and {@link devTypes} serves them, with
+ * that hash, to a typed client's watcher in development. The browser-safe document types are the
+ * `./types` entry — this index pulls the router in, so it is
  * server-side.
  *
  * Nothing here imports a vendor package — the converters are structural
- * (plan risk 1f; `__tests__/docs/packaging.test.ts` proves the import graph).
+ * (the package's tests prove the import graph).
  */
 export {
   type ConversionWarning,

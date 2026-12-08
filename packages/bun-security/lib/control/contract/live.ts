@@ -1,5 +1,5 @@
 /**
- * The live hub's and the analytics reads' contract (ui.md §6, §7, PR-CP5):
+ * The live hub's and the analytics reads' contract:
  * topics, limits, close codes and the messages, browser-safe and free of
  * runtime imports, so the UI and typed clients read the same names.
  */
@@ -20,7 +20,7 @@ export const LIVE_TOPIC_KINDS = /* @__PURE__ */ Object.freeze([
 /** A live topic's kind. */
 export type LiveTopicKind = (typeof LIVE_TOPIC_KINDS)[number];
 
-/** The live hub's bounds (ui.md §6; the user's defaults of 2026-11-17). */
+/** The live hub's bounds (the user's defaults of 2026-11-17). */
 export const LIVE_LIMITS = /* @__PURE__ */ Object.freeze({
   /** Live connections one operator may hold at once. */
   connectionsPerOperator: 5,
@@ -107,9 +107,9 @@ export interface SecurityEventViewDto {
   readonly latencyMs?: number;
   /** On a sampled allow: the share of allows kept (`0.001` by default). */
   readonly sampleRate?: number;
-  /** The client address's offence score after the request, when it added to it (PR-AN). */
+  /** The client address's offence score after the request, when it added to it. */
   readonly score?: number;
-  /** Whether an analyst flagged it a false positive (PR-AN): shown with `events:read` only. */
+  /** Whether an analyst flagged it a false positive: shown with `events:read` only. */
   readonly falsePositive?: boolean;
   /** The answer's status. */
   readonly status?: number;
@@ -198,7 +198,7 @@ export interface LiveGapDto {
   readonly seq: number;
 }
 
-/** A policy, bundle, approval or break-glass event, as CP2 sent it, with its place in the stream. */
+/** A policy, bundle, approval or break-glass event, as the unscoped stream sends it, with its place in the stream. */
 export interface LiveControlMessageDto extends SecurityLiveEventDto {
   /** The topic it was sent for (`policy:<scope>`, `approvals`; absent on the unscoped stream). */
   readonly topic?: string;
@@ -229,7 +229,7 @@ export interface LiveSubscribedDto {
 export interface AnalyticsPointDto {
   /** The bucket's start, epoch milliseconds. */
   readonly at: number;
-  /** The point's service, with `groupBy=service` (PR-AN). */
+  /** The point's service, with `groupBy=service`. */
   readonly service?: string;
   /** The row's dimensions. */
   readonly dims: Readonly<Record<string, string>>;
@@ -237,7 +237,7 @@ export interface AnalyticsPointDto {
   readonly value: number;
 }
 
-/** `GET /analytics/distinct`'s answer (PR-AN). */
+/** `GET /analytics/distinct`'s answer. */
 export interface AnalyticsDistinctDto {
   /** The distinct dimension sets (`refused` with `kind=ip`: refused addresses). */
   readonly count: number;
@@ -245,7 +245,7 @@ export interface AnalyticsDistinctDto {
   readonly other: boolean;
 }
 
-/** One address and its highest offence score in a range (`GET /analytics/scores`, PR-AN). */
+/** One address and its highest offence score in a range (`GET /analytics/scores`). */
 export interface AnalyticsScoreDto {
   /** The address key. */
   readonly subject: string;
@@ -263,7 +263,7 @@ export interface AnalyticsScoresDto {
   readonly truncated: boolean;
 }
 
-/** `POST /events/:id/false-positive`'s answer (PR-AN). */
+/** `POST /events/:id/false-positive`'s answer. */
 export interface FalsePositiveDto {
   /** Whether the event had been flagged already (then nothing was counted again). */
   readonly already: boolean;

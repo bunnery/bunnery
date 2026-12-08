@@ -1,29 +1,28 @@
 /**
- * The management API's constants (control-plane.md §4, §5): browser-safe,
+ * The management API's constants: browser-safe,
  * with no import, for the UI and any client.
  */
 
 /** The management API's protocol version, reported by `GET /meta`. */
 export const SECURITY_API_PROTOCOL_VERSION = 1;
 
-/** A signed bundle's format id (control-plane.md §3.1). */
+/** A signed bundle's format id. */
 export const BUNDLE_FORMAT = "bun-security.bundle/1";
 
 /** The header a mutation carries for the API's CSRF check, unless configured otherwise. */
 export const DEFAULT_SECURITY_CSRF_HEADER = "x-bun-security-csrf";
 
-/** A list's page size when the request names none (ui.md §5). */
+/** A list's page size when the request names none. */
 export const DEFAULT_API_PAGE_LIMIT = 50;
 
-/** The largest page a list answers (ui.md §5). */
+/** The largest page a list answers. */
 export const MAX_API_PAGE_LIMIT = 200;
 
-/** The deepest a group may nest (control-plane.md §2.1). */
+/** The deepest a group may nest. */
 export const MAX_GROUP_DEPTH = 4;
 
 /**
- * Every permission the management API checks, by name (control-plane.md
- * §5.2): a host's `authorize(operator, permission, target)` receives one
+ * Every permission the management API checks, by name: a host's `authorize(operator, permission, target)` receives one
  * of these, and `GET /meta/permissions` answers each.
  */
 export const SECURITY_API_PERMISSIONS = /* @__PURE__ */ Object.freeze([
@@ -57,7 +56,7 @@ export const SECURITY_API_PERMISSIONS = /* @__PURE__ */ Object.freeze([
 /** A permission's name. */
 export type SecurityApiPermission = (typeof SECURITY_API_PERMISSIONS)[number];
 
-/** The built-in roles, least to most (control-plane.md §5.2). */
+/** The built-in roles, least to most. */
 export const SECURITY_ROLES = /* @__PURE__ */ Object.freeze([
   "viewer",
   "analyst",
@@ -71,7 +70,7 @@ export type SecurityRole = (typeof SECURITY_ROLES)[number];
 
 /**
  * What each built-in role may do: a role holds every permission of the
- * roles before it, and these (control-plane.md §5.2; bans, lists, events,
+ * roles before it, and these (bans, lists, events,
  * agents and alerts join with their PRs).
  */
 export const ROLE_PERMISSIONS: Readonly<
@@ -142,7 +141,7 @@ export const SECURITY_API_ERROR_CODES = /* @__PURE__ */ Object.freeze([
 /** A problem code. */
 export type SecurityApiErrorCode = (typeof SECURITY_API_ERROR_CODES)[number];
 
-/** The events `GET /live` streams (CP2's; analytics and bans join with PR-CP5). */
+/** The events `GET /live` streams. */
 export const SECURITY_LIVE_EVENTS = /* @__PURE__ */ Object.freeze([
   "policy.published",
   "bundle.compiled",
@@ -152,7 +151,7 @@ export const SECURITY_LIVE_EVENTS = /* @__PURE__ */ Object.freeze([
   "ban.changed",
 ] as const);
 
-/** The alerts the control plane raises through `onAlert` (README §9.3; channels come with PR-CP6). */
+/** The alerts the control plane raises through `onAlert`. */
 export const SECURITY_ALERT_KINDS = /* @__PURE__ */ Object.freeze([
   "breakGlass.login",
   "breakGlass.locked",

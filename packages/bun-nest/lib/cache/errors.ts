@@ -11,7 +11,7 @@ function describeCache(name: string | undefined): string {
 
 /**
  * A method decorated with `@Cacheable`, `@CachePut` or `@CacheEvict` was
- * called where its cache cannot be found (plan §10.2): before the
+ * called where its cache cannot be found: before the
  * application initialised (`app.init()`, or `listen()`, which calls it), on
  * an instance no initialised application created, after the application
  * closed, or naming a cache no `BunCacheModule` registered. The message says

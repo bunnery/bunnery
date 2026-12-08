@@ -1,5 +1,5 @@
 /**
- * Test a request's wire types (ui.md §4.5, PR-CP7): what `POST /rules/test`
+ * Test a request's wire types: what `POST /rules/test`
  * answers. Browser-safe, with no runtime import.
  *
  * What `POST /rules/test` and `POST /policies/:scope/impact` take and
@@ -9,7 +9,7 @@
  */
 import type { PolicyScopeId } from "./types";
 
-/** An action a decision or a hit takes (layers.md, the engine's `SecurityAction`). */
+/** An action a decision or a hit takes (the engine's `SecurityAction`). */
 export type RuleTestAction =
   "allow" | "log" | "tag" | "delay" | "challenge" | "block" | "ban" | "drop";
 
@@ -291,7 +291,7 @@ export interface RuleImpactDto {
    * Sampled allows: enforcement points keep one allow in `rate`'s share
    * (one in a thousand by default), so a change to allowed traffic is
    * counted over the allows kept, never scaled. `rates` lists the rates
-   * stamped on the allows read (none on allows stored before PR-CP7).
+   * stamped on the allows read (none on allows stored by a version before the stamp).
    */
   readonly sampledAllows: {
     /** Allows read. */

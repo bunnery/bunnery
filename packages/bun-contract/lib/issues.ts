@@ -1,8 +1,8 @@
 /**
  * The one runner (`validateStandard`) and the one issue shape.
  *
- * Every issue the core produces keeps the rule of plan §4.1.6: it never
- * carries the received value. Vendors quote it in their messages (valibot
+ * Every issue the core produces keeps one rule: it never carries the
+ * received value. Vendors quote it in their messages (valibot
  * always, arktype, yup, zod for an unknown key), so a message found to quote
  * a received value is replaced by a generic one; only the path's keys are
  * copied, never a segment's value. The scrub runs only on failure.

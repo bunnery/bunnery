@@ -27,7 +27,7 @@ import {
 } from "./marker";
 
 /**
- * Summon status read from storage alone (plan summon-multi-queue §5.1): what
+ * Summon status read from storage alone: what
  * a process with no controller for a queue — the management API, most often
  * — can show of the queue's marker and of a summon group's entry. Every
  * claim persists its controller's `kind`, budget `limits` and `group` on the
@@ -405,8 +405,8 @@ export interface StoredSharedUnit {
 }
 
 /**
- * Every shared unit with state in the namespace, read from storage alone
- * (plan summon-multi-queue B4, C3): the namespace's group entries listed,
+ * Every shared unit with state in the namespace, read from storage alone:
+ * the namespace's group entries listed,
  * then each read once, and those a shared unit wrote (`isSummonMarker`: only
  * a shared controller writes marker fields into a group's entry) shaped as
  * its status. Left out: an entry a newer bun-jobs wrote, one of a group of
@@ -416,7 +416,7 @@ export interface StoredSharedUnit {
  *
  * The budget's limits are the group's own, which every claim persists
  * (`off` when absent): a stricter `budget` in the unit's policy is known only
- * to its controller (Q6). The circuit is the later of the unit's own and the
+ * to its controller. The circuit is the later of the unit's own and the
  * group's circuit for its kind, as `controller.status()` has it.
  */
 export async function readStoredSharedUnits(

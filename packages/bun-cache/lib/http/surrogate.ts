@@ -1,6 +1,5 @@
 /**
- * Surrogate-key headers for a CDN in front of `cacheResponse()` (plan §9.3,
- * R27): a response carries its entry's tags in the header the CDN reads, so
+ * Surrogate-key headers for a CDN in front of `cacheResponse()`: a response carries its entry's tags in the header the CDN reads, so
  * the CDN can purge by the same tags `cache.invalidateTags()` takes.
  *
  * Two formats, from the CDNs' own documentation:

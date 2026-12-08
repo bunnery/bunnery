@@ -1,5 +1,5 @@
 /**
- * `authSessions` (`docs/plans/bun-security/idle-timeout.md` §5): the hooks
+ * `authSessions`: the hooks
  * bun-security's idle timeout needs (`createSecurityApi`'s `sessions`), from
  * the better-auth instance.
  *
@@ -14,7 +14,7 @@
  *   (`auth.api.verifyTOTP`) on the request's own session, making no new
  *   session.
  *
- * Measured on better-auth 1.7.27 (the plan's evidence, `better-auth.ts`):
+ * Measured on better-auth 1.7.27:
  * a code verified on a signed-in session is accepted twice and its wrong
  * tries lock nothing, so bun-security counts the tries and uses each code
  * once; this module never rate-limits.

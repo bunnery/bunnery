@@ -1,5 +1,5 @@
 /**
- * Globs for request rules (layers.md L7): `*` (any run of characters but
+ * Globs for request rules: `*` (any run of characters but
  * `/`), `**` (any run, `/` included; `**` before a `/` also matches
  * nothing, so the glob `/**\/.env` matches `/.env`) and `?` (one character
  * but `/`); every other

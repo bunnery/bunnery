@@ -570,7 +570,7 @@ export class SecurityService {
   }
 
   /**
-   * The boot self-test's request (plan §3.3, D25): one marked request
+   * The boot self-test's request: one marked request
    * through the adapter's socket-free `fetch()`, which the early stage, the
    * head middleware and the before-write observer must all see. Throws a
    * `ConfigError` naming what missed it.

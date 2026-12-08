@@ -86,7 +86,7 @@ export type JobsApiAction = (typeof JOBS_API_ACTIONS)[number];
  * and are default-on all the same, as `jobs.remove` and `runners.resetStats`
  * are: they write no caller payload and reconfigure nothing.
  * `providers.validate` writes nothing either, but it reaches the platform with
- * the provider's credentials, so a read-only API never has it (plugins §13.2).
+ * the provider's credentials, so a read-only API never has it.
  */
 export const JOBS_API_MUTATIONS: ReadonlySet<JobsApiAction> =
   new Set<JobsApiAction>([

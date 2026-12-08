@@ -1,6 +1,6 @@
 /**
- * `@kingsleyweb/bun-security/analytics`: events and analytics (README §8,
- * PR-CP1).
+ * `@kingsleyweb/bun-security/analytics`: events and analytics (the
+ * README's "Events and analytics").
  *
  * At an enforcement point:
  * - {@link createAnalyticsRecorder}: per-minute counters, exact refusals per
@@ -8,9 +8,9 @@
  * - {@link createEventRing}: the decisions worth an event, sampled and
  *   capped; {@link createRedactor}: what of a request an event may keep;
  * - {@link analyticsHook}: the three on `createSecurity`'s `onDecision`;
- *   {@link analyticsSignalHook}: the recorder on its `onSignal` (PR-AN);
+ *   {@link analyticsSignalHook}: the recorder on its `onSignal`;
  * - {@link AgentEventBatch}: what an agent posts to `/agent/events` (its
- *   batcher is PR-CP4's).
+ *   batcher is the agent's).
  *
  * At the control plane:
  * - {@link decodeEventBatch} and {@link ingestEventBatch}: a posted batch
@@ -96,7 +96,7 @@ export interface AnalyticsHookOptions {
 }
 
 /**
- * `createSecurity({ onSignal })`'s analytics (PR-AN): each signal counted by
+ * `createSecurity({ onSignal })`'s analytics: each signal counted by
  * the recorder (challenge answers, sign-in outcomes, identifier-pattern
  * hits), from the keys the engine resolved.
  */
