@@ -59,7 +59,7 @@ export async function callerOf(
   }
   if (operator.realActor !== undefined && !isRealActor(operator.realActor)) {
     throw new TypeError(
-      "bun-security api: authenticate() returned an operator whose realActor is not { id: string (1 to 200 characters); name?: string }",
+      "@bunnery/security api: authenticate() returned an operator whose realActor is not { id: string (1 to 200 characters); name?: string }",
     );
   }
   return operator;
@@ -215,8 +215,11 @@ export async function auditRefusal(
         ),
     )
     .catch((failure: unknown) =>
-      plane.logger.error("bun-security api: a refusal could not be audited", {
-        error: failure,
-      }),
+      plane.logger.error(
+        "@bunnery/security api: a refusal could not be audited",
+        {
+          error: failure,
+        },
+      ),
     );
 }

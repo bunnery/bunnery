@@ -76,7 +76,7 @@ export function createLimiterCheck(
       }
       const request = req instanceof Request ? req : req.request;
       if (!(req instanceof Request) && getThrottleResults(req) !== undefined) {
-        return "a bun-common throttle()";
+        return "a @bunnery/common throttle()";
       }
       if (probe === undefined) probe = load() ?? null;
       const seen = probe?.(request);

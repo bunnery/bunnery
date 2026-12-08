@@ -188,7 +188,7 @@ describe("one export in a bundle", () => {
     const code = await bundle(copyPackage(MANIFEST.sideEffects), APP);
     expect(code).toContain(SESSION_TEXT);
     expect(code).not.toContain(UNRELATED);
-    expect(code).not.toContain("bun-security");
+    expect(code).not.toContain("@bunnery/security");
     expect(code.length).toBeLessThanOrEqual(BOUND);
   });
 

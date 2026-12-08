@@ -28,7 +28,7 @@ import type { AuthInstance, BunAuthOptions } from "./types";
 
 /** The warning for a body that reached @bunnery/auth without its bytes. */
 const BODY_BYTES_WARNING =
-  "bun-auth: request bodies reach better-auth rebuilt from their parsed " +
+  "@bunnery/auth: request bodies reach better-auth rebuilt from their parsed " +
   "value, not as sent, because the adapter reads them before any " +
   "middleware without keeping their bytes (request: { retainBuffer: false } " +
   "without deferBody). better-auth reads such a JSON or form body " +

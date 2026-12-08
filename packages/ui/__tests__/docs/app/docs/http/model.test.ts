@@ -191,7 +191,7 @@ describe("reading a real generated document", () => {
 
   it("reads the header, and names the component schemas", () => {
     const info = readInfo(doc);
-    expect(info.title).toBe("bun-jobs management API (shop)");
+    expect(info.title).toBe("@bunnery/jobs management API (shop)");
     expect(info.openapi).toBe("3.1.0");
     expect(info.servers).toEqual([
       { url: "/jobs-api", description: undefined },

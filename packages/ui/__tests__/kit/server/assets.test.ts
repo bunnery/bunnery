@@ -66,7 +66,7 @@ describe("the kit's assets, per UI", () => {
     const assets = await load();
     expect(assets.source).toBe("memory");
     expect(events.map((event) => event.message)).toEqual([
-      "bun-ui: no dist/security build, bundling the app in memory (run `bun scripts/build.ts` to prebuild)",
+      "@bunnery/ui: no dist/security build, bundling the app in memory (run `bun scripts/build.ts` to prebuild)",
     ]);
   });
 

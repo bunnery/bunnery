@@ -264,10 +264,13 @@ export async function checkAgentHeaders(
   const doc = await registry.key(agent);
   if (doc === undefined || signature === null) {
     // Not a known agent: the log only, never the chain.
-    logger.info("bun-security agent: refused a request from no known agent", {
-      route,
-      address: req.ip ?? null,
-    });
+    logger.info(
+      "@bunnery/security agent: refused a request from no known agent",
+      {
+        route,
+        address: req.ip ?? null,
+      },
+    );
     await refuse(
       res,
       new ApiProblem(
@@ -316,12 +319,15 @@ export async function checkAgentHeaders(
             ),
         )
         .catch((error: unknown) =>
-          logger.error("bun-security agent: a refusal could not be audited", {
-            error,
-          }),
+          logger.error(
+            "@bunnery/security agent: a refusal could not be audited",
+            {
+              error,
+            },
+          ),
         );
     } else {
-      logger.warn("bun-security agent: refused a known agent's request", {
+      logger.warn("@bunnery/security agent: refused a known agent's request", {
         agent,
         route,
         reason: problem.code,
@@ -357,7 +363,7 @@ export async function checkAgentHeaders(
     const retry = String(
       Math.max(1, Math.ceil(((minute + 1) * 60_000 - plane.now()) / 1000)),
     );
-    logger.warn("bun-security agent: an agent is over its rate limit", {
+    logger.warn("@bunnery/security agent: an agent is over its rate limit", {
       agent,
       route,
     });
@@ -442,7 +448,7 @@ export async function verifyAgentBody(
           new ApiProblem(
             400,
             "invalid_request",
-            "the request's bytes were not kept (bun-common's retainBuffer is off), so its signature cannot be checked",
+            "the request's bytes were not kept (@bunnery/common's retainBuffer is off), so its signature cannot be checked",
           ),
         );
       }
@@ -504,7 +510,7 @@ export async function verifyAgentBody(
         .verified(doc, verdict.keyIndex)
         .catch((error: unknown) =>
           logger.error(
-            "bun-security agent: could not record an agent's contact",
+            "@bunnery/security agent: could not record an agent's contact",
             { error },
           ),
         ),
@@ -873,7 +879,7 @@ export function addAgentEventsRoute(
             );
           } catch (error) {
             context.logger.error(
-              "bun-security agent: the live hub's batch hook threw",
+              "@bunnery/security agent: the live hub's batch hook threw",
               { error },
             );
           }

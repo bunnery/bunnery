@@ -468,19 +468,19 @@ export function connectAgent(options: ConnectAgentOptions): SecurityAgent {
     }
     const out: AgentAlert = { ...input, at: now() };
     if (out.severity === "critical")
-      logger.error(`bun-security agent: ${out.message}`, {
+      logger.error(`@bunnery/security agent: ${out.message}`, {
         kind: out.kind,
         detail: out.detail,
       });
     else
-      logger.warn(`bun-security agent: ${out.message}`, {
+      logger.warn(`@bunnery/security agent: ${out.message}`, {
         kind: out.kind,
         detail: out.detail,
       });
     try {
       options.onAlert?.(out);
     } catch (error) {
-      logger.error("bun-security agent: onAlert threw", { error });
+      logger.error("@bunnery/security agent: onAlert threw", { error });
     }
   };
 
@@ -567,7 +567,7 @@ export function connectAgent(options: ConnectAgentOptions): SecurityAgent {
       await writeState(options.stateFile, state);
     } catch (error) {
       logger.error(
-        "bun-security agent: the last known good could not be written",
+        "@bunnery/security agent: the last known good could not be written",
         { error },
       );
     }
@@ -795,7 +795,7 @@ export function connectAgent(options: ConnectAgentOptions): SecurityAgent {
 
   const ready = start().catch((error: unknown) => {
     logger.error(
-      "bun-security agent: the last known good could not be loaded",
+      "@bunnery/security agent: the last known good could not be loaded",
       { error },
     );
   });
@@ -933,7 +933,7 @@ export function connectAgent(options: ConnectAgentOptions): SecurityAgent {
       // nothing; the agent runs on.
       reporter = undefined;
       logger.warn(
-        "bun-security agent: the engine's bans cannot be watched, so none are reported",
+        "@bunnery/security agent: the engine's bans cannot be watched, so none are reported",
         { error },
       );
     }
@@ -1032,7 +1032,7 @@ export function connectAgent(options: ConnectAgentOptions): SecurityAgent {
       if (error instanceof AnswerRefused && !what.startsWith("reporting")) {
         signatures(what.includes("ban") ? "bans" : "bundle", false, lastError);
       }
-      logger.warn(`bun-security agent: ${what} failed`, { error });
+      logger.warn(`@bunnery/security agent: ${what} failed`, { error });
     }
   };
 
@@ -1075,7 +1075,7 @@ export function connectAgent(options: ConnectAgentOptions): SecurityAgent {
     );
     if (!verdict.ok) {
       logger.warn(
-        "bun-security agent: a nudge with a bad signature was ignored",
+        "@bunnery/security agent: a nudge with a bad signature was ignored",
         { detail: verdict.detail },
       );
       return;
@@ -1139,7 +1139,9 @@ export function connectAgent(options: ConnectAgentOptions): SecurityAgent {
         }
       } catch (error) {
         if (closed) return;
-        logger.debug("bun-security agent: the nudge stream closed", { error });
+        logger.debug("@bunnery/security agent: the nudge stream closed", {
+          error,
+        });
       }
       nudged = false;
       if (closed) return;

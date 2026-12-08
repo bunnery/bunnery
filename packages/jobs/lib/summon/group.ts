@@ -798,7 +798,7 @@ export async function chargeGroup(
     const read = readGroupEntry(await driver.getQueueState!(ref, name), now);
     if (read.newer !== undefined) {
       options.logger?.warn(
-        "the summon group's entry was written by a newer bun-jobs; this controller leaves it alone and summons nothing for the group",
+        "the summon group's entry was written by a newer @bunnery/jobs; this controller leaves it alone and summons nothing for the group",
         { group: group.name, entryVersion: read.newer },
       );
       return { outcome: "newer", version: read.newer };

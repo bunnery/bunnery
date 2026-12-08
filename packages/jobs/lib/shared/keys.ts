@@ -70,7 +70,7 @@ export function assertSegment(value: string, what: string): string {
 
   if (value === RESERVED_QUEUE) {
     throw new ConfigError(
-      `${what} may not be "${RESERVED_QUEUE}": bun-jobs reserves that name for its own state`,
+      `${what} may not be "${RESERVED_QUEUE}": @bunnery/jobs reserves that name for its own state`,
       { value, reserved: RESERVED_QUEUE },
     );
   }

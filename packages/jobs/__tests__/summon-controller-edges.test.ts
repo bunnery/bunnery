@@ -443,7 +443,9 @@ for (const backend of BACKENDS) {
         expect(entry).toEqual({ value: future, version: version! });
         expect(calls).toBe(0);
         expect(
-          events.filter((event) => event.message.includes("newer bun-jobs")),
+          events.filter((event) =>
+            event.message.includes("newer @bunnery/jobs"),
+          ),
         ).toHaveLength(1);
 
         // Inert now: a check answers without touching the driver at all.

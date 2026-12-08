@@ -68,7 +68,7 @@ export function buildReport(
     const lines = [
       `# Conformance: ${subject}`,
       "",
-      "Tested against a fake: passing means the provider behaves correctly against its own fake platform, not that bun-jobs has reviewed it or that the platform behaves as the fake does.",
+      "Tested against a fake: passing means the provider behaves correctly against its own fake platform, not that @bunnery/jobs has reviewed it or that the platform behaves as the fake does.",
       "",
       `API versions: declared ${versions(apiVersion.declared)}; host ${versions(apiVersion.host)}.`,
       "",

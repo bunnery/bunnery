@@ -621,7 +621,7 @@ export function createStepUpHandler(
     const problem = refusalFor(upstream);
     if (problem === undefined) {
       logger.error(
-        `bun-auth: better-auth answered ${upstream.status} to a step-up (${req.method} ${req.path})`,
+        `@bunnery/auth: better-auth answered ${upstream.status} to a step-up (${req.method} ${req.path})`,
         { status: upstream.status, code: upstream.body.code },
       );
       next(

@@ -103,11 +103,14 @@ export function stackScrubber(
   }
   const replace = (context: BeforeWriteContext, text: string) => {
     if (!carriesStack(text)) return undefined;
-    logger.warn("bun-security: a 5xx answer carried a stack trace; scrubbed", {
-      status: context.response.status,
-      method: context.request.method,
-      path: context.req?.path,
-    });
+    logger.warn(
+      "@bunnery/security: a 5xx answer carried a stack trace; scrubbed",
+      {
+        status: context.response.status,
+        method: context.request.method,
+        path: context.req?.path,
+      },
+    );
     discard(context.response);
     return scrubbed(context.response);
   };

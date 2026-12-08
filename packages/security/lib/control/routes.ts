@@ -1533,7 +1533,7 @@ export function routes(
                   // While locked, attempts go to the log only: at most five
                   // failures reach the chain per lock, whoever is trying.
                   plane.logger.warn(
-                    "bun-security: a break-glass login was refused while locked",
+                    "@bunnery/security: a break-glass login was refused while locked",
                     { lockedUntil: attempt.lockedUntil },
                   );
                 } else {
@@ -1544,7 +1544,7 @@ export function routes(
                     })
                     .catch((error: unknown) =>
                       plane.logger.error(
-                        "bun-security: a break-glass failure could not be audited",
+                        "@bunnery/security: a break-glass failure could not be audited",
                         { error },
                       ),
                     );

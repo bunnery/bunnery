@@ -79,7 +79,7 @@ export function authRateLimitStorage(
     typeof (cache as { namespace?: unknown }).namespace !== "function"
   ) {
     throw new ConfigError(
-      `${where}: cache must be a bun-cache Cache (createCache({...}))`,
+      `${where}: cache must be a @bunnery/cache Cache (createCache({...}))`,
       { received: cache === null ? "null" : typeof cache },
     );
   }

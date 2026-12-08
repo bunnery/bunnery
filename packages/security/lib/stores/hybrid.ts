@@ -169,7 +169,7 @@ export function hybridThrottleStore(
     if (at - lastWarn < 10_000) return;
     lastWarn = at;
     logger.warn(
-      `bun-security: the hybrid store's sync to "${shared.name}" failed; its limits run as their onStoreError says until it recovers`,
+      `@bunnery/security: the hybrid store's sync to "${shared.name}" failed; its limits run as their onStoreError says until it recovers`,
       { error },
     );
   };

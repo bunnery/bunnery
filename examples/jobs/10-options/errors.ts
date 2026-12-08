@@ -555,7 +555,7 @@ await checkConfig(
   "a queue-state name under the reserved prefix",
   () =>
     driver.setQueueState!(queue.ref, `${RESERVED_STATE_PREFIX}mine`, 1, null),
-  /reserved by bun-jobs/,
+  /reserved by @bunnery\/jobs/,
 );
 {
   const registry = new BunJobs({ namespace, driver });

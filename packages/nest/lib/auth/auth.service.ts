@@ -116,7 +116,7 @@ export class AuthService {
     assertAuthInstance(options?.auth, where);
     if (!(adapter instanceof BunHttpAdapter)) {
       throw new ConfigError(
-        `${where}: the application must be served by bun-nest's BunHttpAdapter`,
+        `${where}: the application must be served by @bunnery/nest's BunHttpAdapter`,
         { adapter: adapter?.constructor?.name ?? typeof adapter },
       );
     }

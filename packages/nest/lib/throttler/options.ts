@@ -382,7 +382,7 @@ function refuseForeign(given: object, where: string): void {
     setHeaders:
       'setHeaders is spelled headers here: headers: "legacy" sends @nestjs/throttler\'s X-RateLimit-* headers, false none',
     storage:
-      "storage is spelled store here, and takes a bun-common ThrottleStore (memoryThrottleStore(), or cacheThrottleStore(cache) from @bunnery/nest/cache)",
+      "storage is spelled store here, and takes a @bunnery/common ThrottleStore (memoryThrottleStore(), or cacheThrottleStore(cache) from @bunnery/nest/cache)",
   };
   for (const [key, why] of Object.entries(foreign)) {
     if (key in given && (given as Record<string, unknown>)[key] !== undefined) {

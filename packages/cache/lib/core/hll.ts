@@ -119,7 +119,7 @@ export function place(element: string): { index: number; rank: number } {
 /** A stored sketch that is not one. */
 export class SketchFormatError extends TypeError {
   constructor(why: string) {
-    super(`not a bun-cache distinct-count sketch: ${why}`);
+    super(`not a @bunnery/cache distinct-count sketch: ${why}`);
     this.name = "SketchFormatError";
   }
 }

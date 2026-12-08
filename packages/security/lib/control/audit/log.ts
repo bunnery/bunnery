@@ -168,7 +168,7 @@ export class AuditLog {
             hash: appended.entry.hash,
           }).catch((error: unknown) =>
             this.options.logger.error(
-              "bun-security audit: a checkpoint failed",
+              "@bunnery/security audit: a checkpoint failed",
               { error },
             ),
           );
@@ -213,7 +213,7 @@ export class AuditLog {
       return { n: record.n, input };
     } catch (error) {
       this.options.logger.error(
-        "bun-security audit: an intent could not be written; the change is refused",
+        "@bunnery/security audit: an intent could not be written; the change is refused",
         { error },
       );
       throw new ApiProblem(
@@ -246,7 +246,7 @@ export class AuditLog {
     } catch (error) {
       currentAuditContext().incomplete = true;
       this.options.logger.error(
-        "bun-security audit: a change landed but its done entry could not be written; the intent stands for it",
+        "@bunnery/security audit: a change landed but its done entry could not be written; the intent stands for it",
         { error, intent: intent.n, action: intent.input.action },
       );
       return false;
@@ -474,7 +474,7 @@ export class AuditLog {
         readable++;
       } catch (error) {
         this.options.logger.warn(
-          "bun-security audit: a sink could not be read back",
+          "@bunnery/security audit: a sink could not be read back",
           { error, sink: sink.name },
         );
       }

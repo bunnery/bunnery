@@ -445,7 +445,7 @@ async function handle(
     return failure(
       500,
       10000,
-      "the bun-cache Worker has no BUN_CACHE_PROXY_TOKEN secret, so it refuses every request",
+      "the @bunnery/cache Worker has no BUN_CACHE_PROXY_TOKEN secret, so it refuses every request",
     );
   }
   const given = /^Bearer (.+)$/.exec(

@@ -1494,7 +1494,7 @@ export function resolveConfig(config: JobsApiConfig): ResolvedJobsApiConfig {
     typeof config.trustProxy !== "boolean"
   ) {
     throw new ConfigError(
-      "trustProxy must be true, false or unset: to trust particular proxies, set `trustProxy` on the bun-common adapter or router serving the API and leave this unset",
+      "trustProxy must be true, false or unset: to trust particular proxies, set `trustProxy` on the @bunnery/common adapter or router serving the API and leave this unset",
       { trustProxy: config.trustProxy },
     );
   }

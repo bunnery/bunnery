@@ -55,7 +55,7 @@ const NOW = Date.now();
 
 /** What the panel says of summon state the server could not read. */
 const UNREADABLE_TEXT =
-  "This queue's summon state cannot be read: it is not in a shape any version of bun-jobs writes, so its attempts, failures and budget are unknown here.";
+  "This queue's summon state cannot be read: it is not in a shape any version of @bunnery/jobs writes, so its attempts, failures and budget are unknown here.";
 
 /** A summon status at this file's {@link NOW} (see {@link summonStatusFixture}). */
 function statusFixture(

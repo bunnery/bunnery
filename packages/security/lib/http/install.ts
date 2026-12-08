@@ -209,7 +209,7 @@ export async function installSecurity<
     error: unknown,
   ): Response | undefined | Promise<Response> => {
     logger.error(
-      "bun-security: the engine threw; the request was not checked",
+      "@bunnery/security: the engine threw; the request was not checked",
       {
         error,
       },
@@ -432,7 +432,7 @@ async function runSelfTest(
     missing.push("the engine threw while explaining it");
   if (expectThrottle && trace?.throttle !== true) {
     missing.push(
-      "no bun-common throttle ran ahead of the route stage (expectThrottle)",
+      "no @bunnery/common throttle ran ahead of the route stage (expectThrottle)",
     );
   }
   if (missing.length > 0) {

@@ -336,13 +336,14 @@ export function generateOpenApi(
   const document: OpenApiDocument = {
     openapi: "3.1.0",
     info: {
-      title: docs?.title ?? `bun-jobs management API (${config.namespace})`,
+      title:
+        docs?.title ?? `@bunnery/jobs management API (${config.namespace})`,
       version: docs?.version ?? packageVersion(),
       description:
         docs?.description ??
         (hasSecurity
-          ? "Management API for bun-jobs queues and runners."
-          : "Management API for bun-jobs queues and runners. Authorization is enforced by the host application's `authorize` hook; this document declares no security schemes."),
+          ? "Management API for @bunnery/jobs queues and runners."
+          : "Management API for @bunnery/jobs queues and runners. Authorization is enforced by the host application's `authorize` hook; this document declares no security schemes."),
     },
     servers: structuredClone(docs?.servers ?? [{ url: config.basePath }]),
     tags: tags.map((name) => ({

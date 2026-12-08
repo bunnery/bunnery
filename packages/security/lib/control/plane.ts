@@ -301,18 +301,20 @@ export class ControlPlane {
     const out: SecurityAlertDto = { ...alert, at: this.options.now() };
     const fields = { kind: out.kind, detail: out.detail };
     if (out.severity === "critical")
-      this.#logger.error(`bun-security: ${out.message}`, fields);
-    else this.#logger.warn(`bun-security: ${out.message}`, fields);
+      this.#logger.error(`@bunnery/security: ${out.message}`, fields);
+    else this.#logger.warn(`@bunnery/security: ${out.message}`, fields);
     try {
       this.options.onAlert(out);
     } catch (error) {
-      this.#logger.error("bun-security: onAlert threw", { error });
+      this.#logger.error("@bunnery/security: onAlert threw", { error });
     }
     for (const listener of [...this.#alertListeners]) {
       try {
         listener(out);
       } catch (error) {
-        this.#logger.error("bun-security: an alert listener threw", { error });
+        this.#logger.error("@bunnery/security: an alert listener threw", {
+          error,
+        });
       }
     }
   }
@@ -2113,7 +2115,7 @@ export class ControlPlane {
     try {
       liveHooksOf(this).publishBan(ban);
     } catch (error) {
-      this.#logger.error("bun-security: the live hub's ban hook threw", {
+      this.#logger.error("@bunnery/security: the live hub's ban hook threw", {
         error,
       });
     }

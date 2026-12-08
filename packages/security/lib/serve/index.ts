@@ -160,7 +160,7 @@ export function withSecurity<
     server: TServer,
   ): Response | TResult | Promise<Response | TResult> => {
     logger.error(
-      "bun-security: the engine threw; the request was not checked",
+      "@bunnery/security: the engine threw; the request was not checked",
       { error },
     );
     if (options.failClosedOnEngineError) {
@@ -189,7 +189,7 @@ export function withSecurity<
       return option(request, response) === true;
     } catch (error) {
       logger.error(
-        "bun-security: routeNotFound threw; the 404 was not counted as route-not-found",
+        "@bunnery/security: routeNotFound threw; the 404 was not counted as route-not-found",
         { error },
       );
       return false;
@@ -206,7 +206,7 @@ export function withSecurity<
       return await render(decision, request);
     } catch (error) {
       logger.error(
-        "bun-security: renderBlock threw; sent the default refusal",
+        "@bunnery/security: renderBlock threw; sent the default refusal",
         { error },
       );
       return refusalResponse(decision, request);
@@ -250,11 +250,11 @@ export function withSecurity<
         });
         if (isThenable(hits)) {
           Promise.resolve(hits).catch((error: unknown) => {
-            logger.error("bun-security: complete() failed", { error });
+            logger.error("@bunnery/security: complete() failed", { error });
           });
         }
       } catch (error) {
-        logger.error("bun-security: complete() failed", { error });
+        logger.error("@bunnery/security: complete() failed", { error });
       }
     };
     let result: TResult | Promise<TResult>;

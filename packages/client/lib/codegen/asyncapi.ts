@@ -277,7 +277,7 @@ export function readChannels(
                 .at(-1)!;
         warn(
           `${at} message "${name}"`,
-          "not a bun-common envelope ({ type, data }): its whole payload is typed as the data; a custom codec maps it",
+          "not a @bunnery/common envelope ({ type, data }): its whole payload is typed as the data; a custom codec maps it",
         );
         return [name, payload ?? {}];
       }

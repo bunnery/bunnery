@@ -338,7 +338,7 @@ export class BanSync {
     if (now - this.#lastWarn < 10_000) return;
     this.#lastWarn = now;
     this.logger.warn(
-      `bun-security: the shared store "${this.store.name}" failed ${what}; bans keep applying from memory`,
+      `@bunnery/security: the shared store "${this.store.name}" failed ${what}; bans keep applying from memory`,
       { error },
     );
   }
@@ -445,7 +445,7 @@ export class BanSync {
     if (view.size > MAX_VIEW) {
       this.#view = undefined;
       this.logger.warn(
-        `bun-security: the shared store "${this.store.name}" holds more than ${MAX_VIEW} bans; this process writes no snapshot`,
+        `@bunnery/security: the shared store "${this.store.name}" holds more than ${MAX_VIEW} bans; this process writes no snapshot`,
       );
     }
   }
@@ -592,7 +592,7 @@ export class BanSync {
    */
   async #refill(): Promise<void> {
     this.logger.warn(
-      `bun-security: the shared store "${this.store.name}" lost its ban log (flushed or replaced); logging this process's bans again`,
+      `@bunnery/security: the shared store "${this.store.name}" lost its ban log (flushed or replaced); logging this process's bans again`,
     );
     this.#cursor = 0;
     this.#snapgen = 0;

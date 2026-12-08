@@ -385,7 +385,7 @@ describe("the generated document", () => {
     const plain = createJobsApi(apiConfig()).openapi();
     expect(plain.servers).toEqual([{ url: "/admin/jobs" }]);
     expect((plain.info as { title: string }).title).toBe(
-      "bun-jobs management API (api-routes)",
+      "@bunnery/jobs management API (api-routes)",
     );
     expect((plain.info as { version: string }).version).toMatch(
       /^\d+\.\d+\.\d+/,

@@ -977,7 +977,7 @@ export function sqlSecurityStore(
             }
           }
         }
-        createLogger({ name: "bun-security store" }).info(
+        createLogger({ name: "@bunnery/security store" }).info(
           `security store: added the audit table's real_actor column and its index (${tables.audit}), filling it from each entry`,
           { table: tables.audit, column: "real_actor" },
         );

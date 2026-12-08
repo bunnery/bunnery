@@ -261,7 +261,7 @@ export class CloudflareClient {
       options.apiToken || process.env.CLOUDFLARE_API_TOKEN || undefined;
     if (accountId === undefined || apiToken === undefined) {
       throw new TypeError(
-        `${options.caller} needs accountId and apiToken (or CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN) for the REST API, or an endpoint and apiToken for a bun-cache Worker`,
+        `${options.caller} needs accountId and apiToken (or CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN) for the REST API, or an endpoint and apiToken for a @bunnery/cache Worker`,
       );
     }
     this.transport = "rest";

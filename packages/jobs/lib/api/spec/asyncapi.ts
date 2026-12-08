@@ -602,7 +602,7 @@ export function generateAsyncApi(
   const description =
     docs?.description ??
     [
-      "Live events for bun-jobs queues and runners, over one WebSocket.",
+      "Live events for @bunnery/jobs queues and runners, over one WebSocket.",
       "Connect to the server, then `subscribe` by channel name: the channels other than `connection` have no transport address of their own and are multiplexed over the connection. Every event carries a `seq` within an `epoch`; resume after a reconnect with `resume`, and treat a `gap` as a reason to refetch.",
       "Events are invalidation hints, not a log: the notifier hears only what producers publish, and HTTP stays the source of truth.",
       hasSecurity
@@ -616,7 +616,8 @@ export function generateAsyncApi(
   const document: AsyncApiDocument = {
     asyncapi: "3.0.0",
     info: {
-      title: docs?.title ?? `bun-jobs management API (${config.namespace})`,
+      title:
+        docs?.title ?? `@bunnery/jobs management API (${config.namespace})`,
       version: docs?.version ?? packageVersion(),
       description,
     },

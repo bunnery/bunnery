@@ -422,7 +422,7 @@ export class SecurityService {
       const text = bodyText(body);
       if (text !== undefined && carriesStack(text)) {
         this.#logger.warn(
-          "bun-security: a 5xx answer carried a stack trace; scrubbed",
+          "@bunnery/security: a 5xx answer carried a stack trace; scrubbed",
           { status: native.status, method: req.method, path: req.path },
         );
         response = scrubbed(native);
@@ -447,7 +447,7 @@ export class SecurityService {
     error: unknown,
   ): Response | undefined | Promise<Response> {
     this.#logger.error(
-      "bun-security: the engine threw; the request was not checked",
+      "@bunnery/security: the engine threw; the request was not checked",
       { error },
     );
     return this.#settings.failClosedOnEngineError
@@ -531,7 +531,7 @@ export class SecurityService {
       );
     } catch (error) {
       this.#logger.error(
-        "bun-security: the engine threw; the request was not checked",
+        "@bunnery/security: the engine threw; the request was not checked",
         { error },
       );
       if (this.#settings.failClosedOnEngineError) {

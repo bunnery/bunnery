@@ -259,7 +259,7 @@ local function writeFrame(base, ek, frame, sid, exp)
     if exp ~= '' then redis.call('PEXPIREAT', ek, exp) end
   end
 end
-local STAGED_GONE = 'bun-cache: a staged frame was gone before its script ran (its SET failed, or it outlived its ${STAGE_TTL_MS} ms); nothing was written'
+local STAGED_GONE = '@bunnery/cache: a staged frame was gone before its script ran (its SET failed, or it outlived its ${STAGE_TTL_MS} ms); nothing was written'
 `;
 
 /**

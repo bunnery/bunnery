@@ -143,7 +143,7 @@ export function configurationWarnings(
   if (!throwsErrors(auth)) {
     found.push([
       "error-handling",
-      "bun-auth: better-auth answers an internal error with an empty 500 and " +
+      "@bunnery/auth: better-auth answers an internal error with an empty 500 and " +
         "prints it to the console, out of reach of this app's error handlers " +
         "and logger. Set onAPIError: { throw: true } in betterAuth({...}) to " +
         "hand it to them.",
@@ -161,10 +161,10 @@ export function configurationWarnings(
     if (others.length > 0 || headers.length === 0) {
       found.push([
         "client-address",
-        `bun-auth: better-auth reads the client's address from ${others.join(", ") || "no header"}, ` +
+        `@bunnery/auth: better-auth reads the client's address from ${others.join(", ") || "no header"}, ` +
           `which a client can send itself, for its rate limiter and the ` +
-          `session's ipAddress. bun-auth sets ${options.clientIpHeader} to ` +
-          `the address bun-common resolved: set advanced: { ipAddress: { ` +
+          `session's ipAddress. @bunnery/auth sets ${options.clientIpHeader} to ` +
+          `the address @bunnery/common resolved: set advanced: { ipAddress: { ` +
           `ipAddressHeaders: ["${options.clientIpHeader}"] } } in betterAuth({...}).`,
         { ipAddressHeaders: headers, expected: options.clientIpHeader },
       ]);
@@ -174,11 +174,11 @@ export function configurationWarnings(
   if (chain.length > 0) {
     found.push([
       "impersonation-chain",
-      `bun-auth: the admin plugin lets an admin impersonate another admin ` +
+      `@bunnery/auth: the admin plugin lets an admin impersonate another admin ` +
         `(${chain.join("; ")}). In a chained impersonation (admin X ` +
         `impersonates admin Y, then a user) better-auth records only Y as ` +
         `impersonatedBy, so authOperator's realActor names Y and ` +
-        `bun-security's two-person check cannot see X. Leave ` +
+        `@bunnery/security's two-person check cannot see X. Leave ` +
         `allowImpersonatingAdmins off and no role granting ` +
         `impersonate-admins unless you need it.`,
       { allowedBy: chain },
@@ -244,7 +244,7 @@ function impersonationChain(auth: AuthInstance): string[] {
 /** The rate-limit warning: better-auth's limiter and another on the same request. */
 export function rateLimitWarning(other: string): string {
   return (
-    `bun-auth: better-auth's own rate limiter is on, and ${other} also ` +
+    `@bunnery/auth: better-auth's own rate limiter is on, and ${other} also ` +
     `counted this request, so a sign-in is counted twice, by two rules ` +
     `(better-auth's keyed by its own reading of the client). Let one own ` +
     `the limits: set rateLimit: { enabled: false } in betterAuth({...}).`

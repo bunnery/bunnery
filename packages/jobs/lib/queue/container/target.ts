@@ -270,7 +270,8 @@ const REFUSED_KEYS: Readonly<Record<string, string>> = {
   flags:
     "raw engine arguments are refused: every flag comes from a typed option",
   volumes: "use mounts, which are checked; volumes is not an option",
-  entrypoint: "the entrypoint is fixed: bun runs the bun-jobs container entry",
+  entrypoint:
+    "the entrypoint is fixed: bun runs the @bunnery/jobs container entry",
   envFile: "an env file is refused: it copies host values in",
   noNewPrivileges: "no-new-privileges is always set and is not an option",
 };

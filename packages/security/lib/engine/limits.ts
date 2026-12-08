@@ -155,7 +155,7 @@ export class Limiter {
             : this.stores.hybrid;
       if (store === undefined) {
         throw new ConfigError(
-          `bun-security: ${this.what} "${limit.id}" counts in the shared store (state "${state}"), but the engine has ${state === "hybrid" && this.stores.shared !== undefined ? "no hybrid store beside it" : "none"}: give createSecurity a store, such as cacheStore(cache) from @bunnery/security/stores`,
+          `@bunnery/security: ${this.what} "${limit.id}" counts in the shared store (state "${state}"), but the engine has ${state === "hybrid" && this.stores.shared !== undefined ? "no hybrid store beside it" : "none"}: give createSecurity a store, such as cacheStore(cache) from @bunnery/security/stores`,
           { limit: limit.id, state },
         );
       }
@@ -230,7 +230,7 @@ export class Limiter {
     if (now - this.#lastWarn < WARN_EVERY_MS) return;
     this.#lastWarn = now;
     this.logger.warn(
-      `bun-security: the shared store failed counting ${this.what} "${limit.id}"; ${limit.onStoreError === "local" ? "counting at its local share" : limit.onStoreError === "open" ? "letting requests through (onStoreError open)" : "refusing requests (onStoreError closed)"}`,
+      `@bunnery/security: the shared store failed counting ${this.what} "${limit.id}"; ${limit.onStoreError === "local" ? "counting at its local share" : limit.onStoreError === "open" ? "letting requests through (onStoreError open)" : "refusing requests (onStoreError closed)"}`,
       { error },
     );
   }

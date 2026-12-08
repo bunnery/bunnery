@@ -72,7 +72,8 @@ function setup(options: Partial<Parameters<typeof createEventRing>[0]> = {}) {
 
 /** How many `events.capped` warnings were logged. */
 const warnings = (logs: readonly LogEvent[]): number =>
-  logs.filter((log) => log.message === "bun-security: events.capped").length;
+  logs.filter((log) => log.message === "@bunnery/security: events.capped")
+    .length;
 
 describe("caps", () => {
   it("10 a minute per subject and rule; the rest counted; the next minute starts again", () => {

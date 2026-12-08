@@ -41,7 +41,7 @@ export interface DocsPageContext {
 /** The API's title, for the pages. */
 function title(config: ResolvedJobsApiConfig): string {
   const docs = config.docs === false ? undefined : config.docs;
-  return docs?.title ?? `bun-jobs management API (${config.namespace})`;
+  return docs?.title ?? `@bunnery/jobs management API (${config.namespace})`;
 }
 
 /**

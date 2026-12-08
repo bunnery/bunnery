@@ -64,7 +64,7 @@ export function assertWritableStateName(
     name.startsWith(RESERVED_STATE_PREFIX)
   ) {
     throw new ConfigError(
-      `Queue state names beginning with "${RESERVED_STATE_PREFIX}" are reserved by bun-jobs; choose another name`,
+      `Queue state names beginning with "${RESERVED_STATE_PREFIX}" are reserved by @bunnery/jobs; choose another name`,
       { name, reserved: RESERVED_STATE_PREFIX },
     );
   }

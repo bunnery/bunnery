@@ -155,7 +155,7 @@ export async function subjectFacts(
       ...(latest.asn === undefined ? {} : { asn: latest.asn }),
     };
   } catch (error) {
-    logger.warn("bun-security: a ban's country and ASN were not read", {
+    logger.warn("@bunnery/security: a ban's country and ASN were not read", {
       error,
     });
     return {};

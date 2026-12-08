@@ -703,7 +703,7 @@ const SummonLastSchema = s.object({
   missing: s.optional(
     s.array(s.string(), {
       description:
-        "For a shared unit's partial registration (`outcome: registered`, detail `partial:<queues>`): the queues its attempt registered no worker on, in the policy's order, the same ones the detail names. Stored with the outcome, so a status read from storage (`local: false`) has it too. Absent otherwise, and on an outcome an older bun-jobs wrote, whose detail still names them. Only the queues the caller may read; `detail` then names the same ones.",
+        "For a shared unit's partial registration (`outcome: registered`, detail `partial:<queues>`): the queues its attempt registered no worker on, in the policy's order, the same ones the detail names. Stored with the outcome, so a status read from storage (`local: false`) has it too. Absent otherwise, and on an outcome an older @bunnery/jobs wrote, whose detail still names them. Only the queues the caller may read; `detail` then names the same ones.",
     }),
   ),
 });
@@ -874,7 +874,7 @@ export const SummonStatusSchema = s.named(
     {
       configured: s.literal(true, {
         description:
-          "Always `true`: the queue has summoning, from a controller in the API's process or from summon state in storage. What tells this answer of `GET /queues/{queue}/summon` from `SummonNotConfigured` (`configured: false`). An API from bun-jobs 3.2 or earlier sends no `configured` (it answered 409 `SUMMON_NOT_CONFIGURED` instead of the `configured: false` state), so test `configured === false`, never `!configured`.",
+          "Always `true`: the queue has summoning, from a controller in the API's process or from summon state in storage. What tells this answer of `GET /queues/{queue}/summon` from `SummonNotConfigured` (`configured: false`). An API from @bunnery/jobs 3.2 or earlier sends no `configured` (it answered 409 `SUMMON_NOT_CONFIGURED` instead of the `configured: false` state), so test `configured === false`, never `!configured`.",
       }),
       queue: s.string({
         description:
@@ -898,12 +898,12 @@ export const SummonStatusSchema = s.named(
       }),
       inert: s.boolean({
         description:
-          'Whether that controller is inert: it summons nothing, and "summon now" answers `skipped` with reason `inert`. Read from storage (`local: false`), `true` only for summon state this build cannot read: state a newer bun-jobs wrote, or state not in the shape of summon state at all (with nothing pending, no failures and no `budget`).',
+          'Whether that controller is inert: it summons nothing, and "summon now" answers `skipped` with reason `inert`. Read from storage (`local: false`), `true` only for summon state this build cannot read: state a newer @bunnery/jobs wrote, or state not in the shape of summon state at all (with nothing pending, no failures and no `budget`).',
       }),
       inertReason: s.optional(
         s.enum(["summoned-process", "newer-marker", "unreadable-marker"], {
           description:
-            "Why it is inert: `summoned-process` (the API's process was itself summoned, or is a runner child, and the policy has no `fromSummoned`), `newer-marker` (a newer bun-jobs wrote the queue's summon state) or `unreadable-marker` (the queue's summon state cannot be read at all; `GET /summon` leaves such a queue out). Show a reason you do not know as text.",
+            "Why it is inert: `summoned-process` (the API's process was itself summoned, or is a runner child, and the policy has no `fromSummoned`), `newer-marker` (a newer @bunnery/jobs wrote the queue's summon state) or `unreadable-marker` (the queue's summon state cannot be read at all; `GET /summon` leaves such a queue out). Show a reason you do not know as text.",
         }),
       ),
       summoner: s.optional(
@@ -1004,7 +1004,7 @@ export const SummonNotConfiguredSchema = s.named(
     },
     {
       description:
-        'A queue with no summoning: no summon controller for it runs in the API\'s process and it has no summon state in storage (or the API has no driver to read one from), the usual state of a queue nothing summons compute for. A state, not a failure: "summon now" and reset still answer 409 `SUMMON_NOT_CONFIGURED` for it. bun-jobs 3.2 and earlier answered this read 409 `SUMMON_NOT_CONFIGURED` too: a client that may talk to one reads that 409 as this state.',
+        'A queue with no summoning: no summon controller for it runs in the API\'s process and it has no summon state in storage (or the API has no driver to read one from), the usual state of a queue nothing summons compute for. A state, not a failure: "summon now" and reset still answer 409 `SUMMON_NOT_CONFIGURED` for it. @bunnery/jobs 3.2 and earlier answered this read 409 `SUMMON_NOT_CONFIGURED` too: a client that may talk to one reads that 409 as this state.',
     },
   ),
 );
@@ -1109,13 +1109,13 @@ export const SummonListItemSchema = s.object({
   inert: s.optional(
     s.boolean({
       description:
-        "Whether the controller is inert, as `GET /queues/{queue}/summon` has it: it summons nothing, whatever `readiness` says. Read from storage (`local: false`), `true` only for summon state a newer bun-jobs wrote (`inertReason: newer-marker`).",
+        "Whether the controller is inert, as `GET /queues/{queue}/summon` has it: it summons nothing, whatever `readiness` says. Read from storage (`local: false`), `true` only for summon state a newer @bunnery/jobs wrote (`inertReason: newer-marker`).",
     }),
   ),
   inertReason: s.optional(
     s.enum(["summoned-process", "newer-marker", "unreadable-marker"], {
       description:
-        "Why it is inert, as `GET /queues/{queue}/summon` has it: `summoned-process` (the API's process was itself summoned, or is a runner child, and the policy has no `fromSummoned`) or `newer-marker` (a newer bun-jobs wrote the queue's summon state). Never `unreadable-marker` here: the list leaves a queue whose summon state cannot be read out.",
+        "Why it is inert, as `GET /queues/{queue}/summon` has it: `summoned-process` (the API's process was itself summoned, or is a runner child, and the policy has no `fromSummoned`) or `newer-marker` (a newer @bunnery/jobs wrote the queue's summon state). Never `unreadable-marker` here: the list leaves a queue whose summon state cannot be read out.",
     }),
   ),
   circuitOpenUntil: s.optional(
@@ -1531,7 +1531,7 @@ export function applyJobDefaultsBodySchema(maxApplyDefaults: number) {
       s.boolean({
         default: false,
         description:
-          "Also rewrite jobs added before bun-jobs recorded which options were explicit, treating every option of theirs as defaulted.",
+          "Also rewrite jobs added before @bunnery/jobs recorded which options were explicit, treating every option of theirs as defaulted.",
       }),
     ),
   });

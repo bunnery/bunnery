@@ -99,7 +99,7 @@ describe("the rate-limit warning", () => {
     expect(
       events.find((event) => event.fields.warning === "rate-limit")?.fields
         .other,
-    ).toBe("a bun-common throttle()");
+    ).toBe("a @bunnery/common throttle()");
   });
 
   it("is not logged with warn: false, and the app's setting is left as it was", async () => {

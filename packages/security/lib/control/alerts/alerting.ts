@@ -397,7 +397,7 @@ export class Alerting {
         key: `test:${now}`,
         severity: "info",
         scope: "global",
-        title: "bun-security: a test alert",
+        title: "@bunnery/security: a test alert",
         at: now,
         facts: {},
       },

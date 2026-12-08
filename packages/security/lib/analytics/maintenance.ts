@@ -182,9 +182,12 @@ export function analyticsMaintenance(
       const logger = resolveLogger(options.logger);
       timer = setInterval(() => {
         run().catch((error: unknown) => {
-          logger.error("bun-security: an analytics maintenance pass failed", {
-            error,
-          });
+          logger.error(
+            "@bunnery/security: an analytics maintenance pass failed",
+            {
+              error,
+            },
+          );
         });
       }, interval);
       timer.unref?.();

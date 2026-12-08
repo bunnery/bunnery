@@ -1069,7 +1069,7 @@ export class BunJobsExplorer
       }
       if (groups.has(file.queue)) {
         problems.push(
-          `queue "${file.queue}": registerWorker and a @Processor would each claim the other's jobs. A bun-jobs worker claims any job on its queue`,
+          `queue "${file.queue}": registerWorker and a @Processor would each claim the other's jobs. A @bunnery/jobs worker claims any job on its queue`,
         );
       }
     }

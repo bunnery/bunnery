@@ -64,7 +64,7 @@ export class CountedState {
     if (now - this.#lastWarn < WARN_EVERY_MS) return;
     this.#lastWarn = now;
     this.logger.warn(
-      `bun-security: throttle store "${store.name}" failed; counted-rule occurrences are ${then}`,
+      `@bunnery/security: throttle store "${store.name}" failed; counted-rule occurrences are ${then}`,
       { error },
     );
   }

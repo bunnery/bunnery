@@ -724,7 +724,7 @@ describe("installSecurity: the boot self-test", () => {
       expectThrottle: true,
     }).catch((error: unknown) => error);
     expect(String((failure as Error).message)).toContain(
-      "no bun-common throttle ran",
+      "no @bunnery/common throttle ran",
     );
   });
 

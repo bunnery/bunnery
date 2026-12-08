@@ -1049,7 +1049,7 @@ checkEqual(
 step("9. __bunjobs is reserved, and listQueues() never shows it");
 
 const RESERVED =
-  /may not be "__bunjobs": bun-jobs reserves that name for its own state/;
+  /may not be "__bunjobs": @bunnery\/jobs reserves that name for its own state/;
 await checkRejects("a queue named __bunjobs", () => media.queue("__bunjobs"), {
   name: "ConfigError",
   message: RESERVED,

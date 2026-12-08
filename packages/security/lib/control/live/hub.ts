@@ -618,7 +618,7 @@ export class LiveSession {
         );
       } else
         this.#hub.plane.logger.warn(
-          "bun-security api: could not check a live connection's session",
+          "@bunnery/security api: could not check a live connection's session",
           { error },
         );
     }
@@ -647,7 +647,7 @@ export class LiveSession {
     } catch (error) {
       this.#unanswered += 1;
       this.#hub.plane.logger.warn(
-        "bun-security api: could not check who is on a live connection",
+        "@bunnery/security api: could not check who is on a live connection",
         { error, attempt: this.#unanswered },
       );
       if (this.#unanswered >= CALLER_FAILURES) {

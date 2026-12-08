@@ -296,7 +296,7 @@ export class ContainerExecutor {
             reported ??= fail(
               new ProtocolError(
                 "container channel",
-                `the image's bun-jobs speaks protocol ${String(message.protocol)}, this worker ${PROTOCOL_VERSION}`,
+                `the image's @bunnery/jobs speaks protocol ${String(message.protocol)}, this worker ${PROTOCOL_VERSION}`,
                 { runId },
               ),
             );

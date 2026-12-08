@@ -49,7 +49,7 @@ export function mountTagsOf(
 ): UiMountTags {
   const mount = assets.mount;
   if (mount?.js === undefined) {
-    throw new Error("bun-ui: this UI's bundle has no mount module");
+    throw new Error("@bunnery/ui: this UI's bundle has no mount module");
   }
   const tag = (name: string): UiMountTag => ({
     href: `${basePath}${ASSETS_SUBPATH}/${encodeURIComponent(name)}`,

@@ -50,10 +50,10 @@ function raw(document: ReturnType<typeof wsFixture>) {
 describe("readWsDoc on a real document (mode both)", () => {
   it("reads the header, the served server and the subprotocol", () => {
     expect(both.title).toBe(
-      "bun-jobs management API (ui-docs-ws-fixture-both)",
+      "@bunnery/jobs management API (ui-docs-ws-fixture-both)",
     );
     expect(both.version).toBe("0.0.0-fixture");
-    expect(both.description).toContain("Live events for bun-jobs");
+    expect(both.description).toContain("Live events for @bunnery/jobs");
     expect(both.server).toMatchObject({
       host: "localhost",
       hostIsTemplate: false,

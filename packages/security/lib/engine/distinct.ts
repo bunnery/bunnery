@@ -109,7 +109,7 @@ export class DistinctFallbacks {
     this.warn(
       Object.freeze({
         kind: "store.distinct-fallback",
-        message: `bun-security: the shared store "${store}" failed a distinct count, which is ${outcome}: credential-stuffing, spraying and API-key address counts miss what other processes saw while it fails`,
+        message: `@bunnery/security: the shared store "${store}" failed a distinct count, which is ${outcome}: credential-stuffing, spraying and API-key address counts miss what other processes saw while it fails`,
         service: this.service(),
         minutes: Math.round((minute - this.#since) / 60_000) + 1,
         share: Math.min(1, this.#fallbacks / Math.max(1, this.#attempts)),
@@ -171,7 +171,7 @@ export class DistinctCounts {
       if (now - this.#lastWarn >= 10_000) {
         this.#lastWarn = now;
         this.logger.warn(
-          `bun-security: the shared store "${store.name}" failed a distinct count; ${outcome}`,
+          `@bunnery/security: the shared store "${store.name}" failed a distinct count; ${outcome}`,
           { error },
         );
       }

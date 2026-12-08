@@ -125,7 +125,7 @@ export class FailureRateWatch {
       if (now - this.#lastWarn >= 10_000) {
         this.#lastWarn = now;
         this.deps.logger.warn(
-          "bun-security: the shared store failed for the failure-rate rule; counting in this process",
+          "@bunnery/security: the shared store failed for the failure-rate rule; counting in this process",
           { error },
         );
       }
@@ -278,7 +278,7 @@ export class FailureRateWatch {
       })
       .catch((error: unknown) => {
         this.deps.logger.warn(
-          "bun-security: the failure-rate rule could not read its counts",
+          "@bunnery/security: the failure-rate rule could not read its counts",
           { error },
         );
       })

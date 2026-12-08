@@ -390,7 +390,7 @@ function validate(input: unknown): StandardSchemaV1.Result<LocalComputeConfig> {
       };
     } catch {
       issues.push({
-        message: "output.logger is not a logger bun-jobs recognises",
+        message: "output.logger is not a logger @bunnery/jobs recognises",
         path: ["output"],
       });
     }

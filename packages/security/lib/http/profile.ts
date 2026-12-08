@@ -55,7 +55,7 @@ export function securityProfile(
 ): RouterMiddlewareHandler {
   if (typeof name !== "string" || !NAME_RE.test(name)) {
     throw new TypeError(
-      `bun-security: securityProfile(): ${JSON.stringify(name)} is not a profile name (a letter, then letters, digits, "_", "." and "-", at most 64)`,
+      `@bunnery/security: securityProfile(): ${JSON.stringify(name)} is not a profile name (a letter, then letters, digits, "_", "." and "-", at most 64)`,
     );
   }
   const mark: SecurityProfileMark = Object.freeze({

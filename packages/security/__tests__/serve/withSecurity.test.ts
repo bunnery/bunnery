@@ -283,7 +283,7 @@ describe("withSecurity", () => {
     const response = await fetch(`http://127.0.0.1:${server.port}/`);
     expect(await response.text()).toBe("handled");
     expect(errors).toEqual([
-      "bun-security: the engine threw; the request was not checked",
+      "@bunnery/security: the engine threw; the request was not checked",
     ]);
   });
 

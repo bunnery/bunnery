@@ -336,7 +336,7 @@ describe("readChannels", () => {
     expect(channels[0].receives).toEqual([
       ["hello", { type: "object", properties: { who: { type: "string" } } }],
     ]);
-    expect(warnings[0].message).toContain("not a bun-common envelope");
+    expect(warnings[0].message).toContain("not a @bunnery/common envelope");
   });
 
   it("inlines $refs, a recursive one left unchecked with a warning", () => {

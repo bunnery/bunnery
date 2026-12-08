@@ -128,12 +128,12 @@ describe("defineComputeProvider: the definition", () => {
       defineComputeProvider(
         definition({ apiVersion: { core: "1.0", summon: "0.1" } }),
       ),
-    ).toThrow(/core 1\.0.*speaks core 0\.1: upgrade bun-jobs/);
+    ).toThrow(/core 1\.0.*speaks core 0\.1: upgrade @bunnery\/jobs/);
     expect(() =>
       defineComputeProvider(
         definition({ apiVersion: { core: "0.1", summon: "2.3" } }),
       ),
-    ).toThrow(/summon 2\.3.*upgrade bun-jobs/);
+    ).toThrow(/summon 2\.3.*upgrade @bunnery\/jobs/);
     expect(() =>
       defineComputeProvider(
         definition({ apiVersion: { core: "0.1", summon: "x" } }),

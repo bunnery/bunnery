@@ -357,7 +357,7 @@ export function cacheStore(
       try {
         await hybrid.close();
       } catch (error) {
-        logger.warn("bun-security: closing the hybrid store failed", {
+        logger.warn("@bunnery/security: closing the hybrid store failed", {
           error,
         });
       }

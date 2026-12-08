@@ -42,7 +42,7 @@ function load<T>(entry: string, name: string, where: string, peer: string): T {
     loaded = createRequire(import.meta.url)(entry) as Record<string, unknown>;
   } catch (error) {
     throw new ConfigError(
-      `${where} needs ${peer}, an optional peer of @bunnery/auth: install it beside bun-auth`,
+      `${where} needs ${peer}, an optional peer of @bunnery/auth: install it beside @bunnery/auth`,
       { peer, error: error instanceof Error ? error.message : String(error) },
     );
   }

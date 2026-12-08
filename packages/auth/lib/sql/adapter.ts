@@ -236,7 +236,7 @@ function createQueries(
         );
       if (!table) {
         throw new Error(
-          `bun-auth's SQL adapter has no table for the model "${model}": it is not in better-auth's schema`,
+          `@bunnery/auth's SQL adapter has no table for the model "${model}": it is not in better-auth's schema`,
         );
       }
       return table;
@@ -400,7 +400,7 @@ function createQueries(
         const row = await byId(table, id);
         if (!row) {
           throw new Error(
-            `bun-auth's SQL adapter could not read back the row it inserted into "${table.name}"`,
+            `@bunnery/auth's SQL adapter could not read back the row it inserted into "${table.name}"`,
           );
         }
         return row as T;
@@ -859,7 +859,7 @@ export function bunSqlAdapter(options: BunSqlAdapterOptions): BunSqlAdapter {
   const configFor = (authOptions: BetterAuthOptions): AdapterFactoryConfig => {
     const config: AdapterFactoryConfig = {
       adapterId: "bun-sql",
-      adapterName: `bun-sql (${engine})`,
+      adapterName: `@bunnery/sql (${engine})`,
       usePlural: options.usePlural ?? false,
       ...(options.debugLogs === undefined
         ? {}

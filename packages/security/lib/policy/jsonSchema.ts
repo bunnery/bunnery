@@ -152,7 +152,7 @@ const PROFILE = str(
 
 /** One rate limit (layers.md L9). */
 const LIMIT = closed(
-  "a rate limit (see the bun-security README's Rate limits section): at most `limit` requests per `window` for one key; past it, 429",
+  "a rate limit (see the @bunnery/security README's Rate limits section): at most `limit` requests per `window` for one key; past it, 429",
   {
     id: RULE_ID,
     limit: int(
@@ -200,7 +200,7 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
   $schema: "https://json-schema.org/draft/2020-12/schema",
   title: "SecurityPolicy",
   description:
-    "A bun-security policy (see the bun-security README's The policy section): a scope's own is partial, layered over the scopes above it; nothing is required. The shape only: securityPolicySchema checks the rest.",
+    "A @bunnery/security policy (see the @bunnery/security README's The policy section): a scope's own is partial, layered over the scopes above it; nothing is required. The shape only: securityPolicySchema checks the rest.",
   type: "object",
   properties: {
     version: oneOf([1], "the policy format version; default 1"),
@@ -211,7 +211,7 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
     ),
     mode: { ...MODE, description: "the whole policy's mode; default enforce" },
     keys: closed(
-      "how subjects are keyed (see the bun-security README's Who the client is section)",
+      "how subjects are keyed (see the @bunnery/security README's Who the client is section)",
       {
         ipv6Prefix: int(
           "an IPv6 client is keyed by this prefix; default 64",
@@ -222,7 +222,7 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
     ),
     internal: {
       description:
-        "the internal never-block list (see the bun-security README's Lists section): true (default), false, or narrowed to some of its ranges",
+        "the internal never-block list (see the @bunnery/security README's Lists section): true (default), false, or narrowed to some of its ranges",
       anyOf: [
         { type: "boolean" },
         closed("the internal list narrowed", {
@@ -235,10 +235,10 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
     },
     lists: list(
       ref("PolicyListEntry"),
-      "allow and deny entries (see the bun-security README's Lists section), keyed by `id` or their subject",
+      "allow and deny entries (see the @bunnery/security README's Lists section), keyed by `id` or their subject",
     ),
     serviceIdentity: closed(
-      "sibling services allowed to call under their own identity (see the bun-security README's Who the client is section)",
+      "sibling services allowed to call under their own identity (see the @bunnery/security README's Who the client is section)",
       {
         header: str('the header carrying a token; default "x-service-token"'),
         clientIpHeader: str(
@@ -275,7 +275,7 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
     ),
     trustCheck: orFalse(
       closed(
-        "the trust-misconfiguration check (see the bun-security README's Who the client is section); false for none",
+        "the trust-misconfiguration check (see the @bunnery/security README's Who the client is section); false for none",
         {
           threshold: num(
             "the share of a minute's requests that marks it suspicious; default 0.5",
@@ -295,7 +295,7 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
     ),
     concurrency: orFalse(
       closed(
-        "connection and in-flight limits (see the bun-security README's Connection limits and outcomes section); false for none",
+        "connection and in-flight limits (see the @bunnery/security README's Connection limits and outcomes section); false for none",
         {
           perIp: {
             description: "in-flight requests per client address; default 64",
@@ -315,11 +315,11 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
     ),
     limits: list(
       ref("PolicyLimit"),
-      "rate limits (see the bun-security README's Rate limits section), keyed by `id`",
+      "rate limits (see the @bunnery/security README's Rate limits section), keyed by `id`",
     ),
     countedRules: list(
       closed(
-        "a counted rule (see the bun-security README's Counted rules section): `threshold` occurrences of `event` in `window` → `action`",
+        "a counted rule (see the @bunnery/security README's Counted rules section): `threshold` occurrences of `event` in `window` → `action`",
         {
           id: RULE_ID,
           event: str(
@@ -363,9 +363,9 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
           profile: PROFILE,
         },
       ),
-      "counted rules (see the bun-security README's Counted rules section), keyed by `id`",
+      "counted rules (see the @bunnery/security README's Counted rules section), keyed by `id`",
     ),
-    bans: closed("bans (see the bun-security README's Bans section)", {
+    bans: closed("bans (see the @bunnery/security README's Bans section)", {
       code: str('the problem code of a ban\'s refusal; default "banned"'),
       retryAfter: bool("answer Retry-After with a ban's end; default true"),
       maxActive: int("the most bans held; default 100,000", 1),
@@ -373,7 +373,7 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
     }),
     ladder: orFalse(
       closed(
-        "the offence ladder (see the bun-security README's Bans section, The offence score and the ladder); false for none",
+        "the offence ladder (see the @bunnery/security README's Bans section, The offence score and the ladder); false for none",
         {
           halfLife: { ...DURATION, description: "how fast a score decays" },
           steps: list(
@@ -402,7 +402,7 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
     ),
     shape: orFalse(
       closed(
-        "request shape (see the bun-security README's Request shape section); false for none",
+        "request shape (see the @bunnery/security README's Request shape section); false for none",
         {
           caseSensitive: bool("paths compare case-sensitively; default false"),
           maxPathBytes: int("the longest path, bytes", 1),
@@ -445,7 +445,7 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
       ),
     ),
     deception: closed(
-      "deception (see the bun-security README's Deception section)",
+      "deception (see the @bunnery/security README's Deception section)",
       {
         honeypots: {
           description:
@@ -479,7 +479,7 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
       },
     ),
     requestRules: closed(
-      "request rules (see the bun-security README's Request rules section)",
+      "request rules (see the @bunnery/security README's Request rules section)",
       {
         rules: list(
           closed("a request rule", {
@@ -487,7 +487,7 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
             when: {
               type: "object",
               description:
-                "the condition: a matcher, or all / any / not of conditions (see the bun-security README's Request rules section; checked by the validator)",
+                "the condition: a matcher, or all / any / not of conditions (see the @bunnery/security README's Request rules section; checked by the validator)",
             },
             action: str(
               "what a match does (block, challenge, tag, log, ban, drop, delay)",
@@ -525,7 +525,7 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
       },
     ),
     state: closed(
-      "where counters live (see the bun-security README's Shared state across processes section)",
+      "where counters live (see the @bunnery/security README's Shared state across processes section)",
       {
         mode: oneOf(["local", "shared", "hybrid"], "the default for limits"),
         onStoreError: oneOf(
@@ -537,7 +537,7 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
       },
     ),
     messages: closed(
-      "WebSocket message limits (see the bun-security README's WebSocket message limits section)",
+      "WebSocket message limits (see the @bunnery/security README's WebSocket message limits section)",
       {
         perConnection: {
           description: "messages per connection, or false for none",
@@ -561,7 +561,7 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
       },
     ),
     botSignals: closed(
-      "bot signals (see the bun-security README's Challenges section)",
+      "bot signals (see the @bunnery/security README's Challenges section)",
       {
         mode: oneOf(["enforce", "dryRun"], "its mode"),
         weights: {
@@ -583,7 +583,7 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
       false,
     ),
     crawlers: closed(
-      "the verified-crawler allowance (see the bun-security README's Verified crawlers section)",
+      "the verified-crawler allowance (see the @bunnery/security README's Verified crawlers section)",
       {
         mode: MODE,
         allow: list(str("a crawler id (`google`)"), "the crawlers allowed"),
@@ -644,7 +644,7 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
       false,
     ),
     apiKeys: closed(
-      "API-key anomalies (see the bun-security README's API keys section)",
+      "API-key anomalies (see the @bunnery/security README's API keys section)",
       {
         newAsn: {
           description: "a key used from a new autonomous system",
@@ -695,7 +695,7 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
       },
     },
     profiles: closed(
-      "the sensitive endpoints' profiles (see the bun-security README's Sensitive endpoints section)",
+      "the sensitive endpoints' profiles (see the @bunnery/security README's Sensitive endpoints section)",
       {
         login: orFalse(
           closed("the login profile's account defences", {
@@ -755,7 +755,7 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
       },
     ),
     identifiers: closed(
-      "identifier checks (see the bun-security README's Sensitive endpoints section)",
+      "identifier checks (see the @bunnery/security README's Sensitive endpoints section)",
       {
         patterns: list(
           closed("a pattern", {
@@ -821,7 +821,7 @@ export const SECURITY_POLICY_JSON_SCHEMA: PolicyJsonSchema = Object.freeze({
       "a key part",
     ),
     PolicyListEntry: closed(
-      "an allow or deny entry (see the bun-security README's Lists section): exactly one subject and an action",
+      "an allow or deny entry (see the @bunnery/security README's Lists section): exactly one subject and an action",
       {
         id: str("a stable id, unique in the policy; default its subject"),
         ip: str("an IPv4 or IPv6 address or CIDR range"),

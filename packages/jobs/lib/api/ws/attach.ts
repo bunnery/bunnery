@@ -506,7 +506,7 @@ export function createJobsApiWebSocket(
     )._routeHandlers;
     if (!(table instanceof Map)) {
       config.logger.warn(
-        "jobs api could not check for a conflicting WebSocket route: bun-common's route table is not in the expected shape",
+        "jobs api could not check for a conflicting WebSocket route: @bunnery/common's route table is not in the expected shape",
         { path: fullPath },
       );
       return;
@@ -574,7 +574,7 @@ export function createJobsApiWebSocket(
     const found = resolveBunWebSocket(target);
     if (!found) {
       throw new ConfigError(
-        "attach() needs a router with a BunWebSocket — a BunHttpAdapter, its `instance`, or bun-nest's `getInstance()` — and none is attached, so the socket could never upgrade",
+        "attach() needs a router with a BunWebSocket — a BunHttpAdapter, its `instance`, or @bunnery/nest's `getInstance()` — and none is attached, so the socket could never upgrade",
         { path: fullPath },
       );
     }

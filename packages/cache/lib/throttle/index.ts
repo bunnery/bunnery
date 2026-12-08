@@ -206,7 +206,7 @@ export function cacheThrottleStore<
   const driver = cacheDriverOf(cache);
   if (driver !== undefined && lacksAtomicIncrement(driver)) {
     throw new ConfigError(
-      `cacheThrottleStore: the cache's driver "${driver.name}" has no atomic increment, so it cannot count requests (a read-then-write would let concurrent requests through uncounted). Use a driver that has one — redisDriver, postgresDriver, mysqlDriver, mariadbDriver, mongoDriver, sqliteDriver, fileDriver, cloudflareD1Driver, azureBlobDriver, s3Driver with conditional writes, or redundant() over a primary with counters — or, for one process, bun-common's memoryThrottleStore()`,
+      `cacheThrottleStore: the cache's driver "${driver.name}" has no atomic increment, so it cannot count requests (a read-then-write would let concurrent requests through uncounted). Use a driver that has one — redisDriver, postgresDriver, mysqlDriver, mariadbDriver, mongoDriver, sqliteDriver, fileDriver, cloudflareD1Driver, azureBlobDriver, s3Driver with conditional writes, or redundant() over a primary with counters — or, for one process, @bunnery/common's memoryThrottleStore()`,
       { driver: driver.name },
     );
   }

@@ -131,7 +131,7 @@ export function routeOf(
 
 /** Logs and swallows an error of `complete()`. */
 function reportCompleteError(logger: Logger, error: unknown): void {
-  logger.error("bun-security: complete() failed", { error });
+  logger.error("@bunnery/security: complete() failed", { error });
 }
 
 /**
@@ -211,9 +211,12 @@ export function refusalFor(
   const render = options.renderBlock;
   if (render === undefined) return refusalResponse(decision, request);
   const fallback = (error: unknown): Response => {
-    logger.error("bun-security: renderBlock threw; sent the default refusal", {
-      error,
-    });
+    logger.error(
+      "@bunnery/security: renderBlock threw; sent the default refusal",
+      {
+        error,
+      },
+    );
     return refusalResponse(decision, request);
   };
   try {
@@ -355,7 +358,7 @@ export function createRouteStage(
     error: unknown,
   ): unknown => {
     logger.error(
-      "bun-security: the engine threw; the request was not checked",
+      "@bunnery/security: the engine threw; the request was not checked",
       {
         error,
       },

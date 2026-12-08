@@ -691,7 +691,7 @@ describe("overlaps: who else summons for these queues (§4.9, Q9)", () => {
     // Once per queue, with the exact text the examples assert.
     expect(warnings()).toHaveLength(1);
     expect(warnings()[0].message).toBe(
-      `queue "renders" has a summoned worker naming no summon group while group "media"'s shared unit serves the queue: a per-queue controller's unit, a unit from a build older than the group, or one an older bun-jobs summoned while this group served a single queue. Keep one summoning controller per queue`,
+      `queue "renders" has a summoned worker naming no summon group while group "media"'s shared unit serves the queue: a per-queue controller's unit, a unit from a build older than the group, or one an older @bunnery/jobs summoned while this group served a single queue. Keep one summoning controller per queue`,
     );
     expect(warnings()[0].fields).toMatchObject({
       queue: "renders",

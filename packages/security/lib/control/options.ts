@@ -423,7 +423,7 @@ export function resolveOptions(
   }
   if (typeof options.authenticate !== "function") {
     throw new ConfigError(
-      "createSecurityApi(): authenticate is required: bun-security does not own identities",
+      "createSecurityApi(): authenticate is required: @bunnery/security does not own identities",
     );
   }
   if (
@@ -528,7 +528,7 @@ export function resolveOptions(
     basePath,
     csrf,
     docs: {
-      title: options.docs?.title ?? "bun-security management API",
+      title: options.docs?.title ?? "@bunnery/security management API",
       version: options.docs?.version ?? "1",
     },
     now,

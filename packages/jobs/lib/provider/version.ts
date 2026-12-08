@@ -79,7 +79,7 @@ export function checkApiVersions(
   }
   if (facets.execute || "execute" in apiVersion) {
     throw new ConfigError(
-      `Provider ${provider} declares an execute facet, and this bun-jobs has no execute facet: remove it, or use a bun-jobs that speaks it`,
+      `Provider ${provider} declares an execute facet, and this @bunnery/jobs has no execute facet: remove it, or use a @bunnery/jobs that speaks it`,
       { provider },
     );
   }
@@ -116,8 +116,8 @@ function compare(
   if (major !== hostMajor) {
     throw new ConfigError(
       major > hostMajor
-        ? `Provider ${provider} was written for ${facet} ${String(declared)}, and this bun-jobs speaks ${facet} ${host}: upgrade bun-jobs`
-        : `Provider ${provider} was written for ${facet} ${String(declared)}, and this bun-jobs speaks ${facet} ${host}: upgrade the provider`,
+        ? `Provider ${provider} was written for ${facet} ${String(declared)}, and this @bunnery/jobs speaks ${facet} ${host}: upgrade @bunnery/jobs`
+        : `Provider ${provider} was written for ${facet} ${String(declared)}, and this @bunnery/jobs speaks ${facet} ${host}: upgrade the provider`,
       { provider, facet, declared, host },
     );
   }
@@ -247,7 +247,7 @@ export function registerProvider(
     );
     if (minor > hostMinor) {
       logger.warn(
-        `compute provider ${key} was written for ${facet} ${version}; this bun-jobs speaks ${facet} ${COMPUTE_PROVIDER_API[facet]}, so members added since are ignored`,
+        `compute provider ${key} was written for ${facet} ${version}; this @bunnery/jobs speaks ${facet} ${COMPUTE_PROVIDER_API[facet]}, so members added since are ignored`,
         { provider: identity.name, facet, declared: version },
       );
     }

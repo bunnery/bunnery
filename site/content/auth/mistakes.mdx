@@ -11,7 +11,7 @@ Each entry starts with what you see, then says why, then how to fix it.
 ### `better-auth answers an internal error with an empty 500`
 
 ```text
-WARN  [bun-auth] bun-auth: better-auth answers an internal error with an empty 500 and prints it to the console, out of reach of this app's error handlers and logger. Set onAPIError: { throw: true } in betterAuth({...}) to hand it to them.
+WARN  [bun-auth] @bunnery/auth: better-auth answers an internal error with an empty 500 and prints it to the console, out of reach of this app's error handlers and logger. Set onAPIError: { throw: true } in betterAuth({...}) to hand it to them.
 ```
 
 By default, when something breaks inside better-auth, such as a database that is down, better-auth answers an empty `500` and prints the error itself. Your own error handling never hears of it. Add `onAPIError: { throw: true }` to `betterAuth({...})`, as the [quick start](/auth/quick-start/) does.
@@ -19,7 +19,7 @@ By default, when something breaks inside better-auth, such as a database that is
 ### `better-auth reads the client's address from x-forwarded-for`
 
 ```text
-WARN  [bun-auth] bun-auth: better-auth reads the client's address from x-forwarded-for, which a client can send itself, for its rate limiter and the session's ipAddress. bun-auth sets x-bun-auth-client-ip to the address bun-common resolved: set advanced: { ipAddress: { ipAddressHeaders: ["x-bun-auth-client-ip"] } } in betterAuth({...}).
+WARN  [bun-auth] @bunnery/auth: better-auth reads the client's address from x-forwarded-for, which a client can send itself, for its rate limiter and the session's ipAddress. @bunnery/auth sets x-bun-auth-client-ip to the address @bunnery/common resolved: set advanced: { ipAddress: { ipAddressHeaders: ["x-bun-auth-client-ip"] } } in betterAuth({...}).
 ```
 
 better-auth counts sign-in attempts per address, to slow down password guessing. By default it reads the address from a header any visitor can write, so an attacker sends a new address with each guess and is never counted. @bunnery/auth puts the real address in its own header. Tell better-auth to read that one:

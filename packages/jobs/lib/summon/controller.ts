@@ -2008,7 +2008,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
           if (this.#shared && !this.#warnedGroupless.has(reading.queue)) {
             this.#warnedGroupless.add(reading.queue);
             this.#logger.warn(
-              `queue "${reading.queue}" has a summoned worker naming no summon group while group "${own}"'s shared unit serves the queue: a per-queue controller's unit, a unit from a build older than the group, or one an older bun-jobs summoned while this group served a single queue. Keep one summoning controller per queue`,
+              `queue "${reading.queue}" has a summoned worker naming no summon group while group "${own}"'s shared unit serves the queue: a per-queue controller's unit, a unit from a build older than the group, or one an older @bunnery/jobs summoned while this group served a single queue. Keep one summoning controller per queue`,
               { queue: reading.queue, worker: worker.id, id: summon.id },
             );
           }
@@ -2083,7 +2083,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
     if (read.newer !== undefined) {
       this.#inertReason = "newer-marker";
       this.#logger.warn(
-        "the summon marker was written by a newer bun-jobs; this controller leaves it alone and stays inert",
+        "the summon marker was written by a newer @bunnery/jobs; this controller leaves it alone and stays inert",
         { markerVersion: read.newer },
       );
       return { action: "skipped", reason: "inert" };
@@ -2513,7 +2513,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
         if (!this.#warnedGroupNewer) {
           this.#warnedGroupNewer = true;
           this.#logger.warn(
-            "the summon group's entry was written by a newer bun-jobs; this controller summons nothing for the group until it is upgraded",
+            "the summon group's entry was written by a newer @bunnery/jobs; this controller summons nothing for the group until it is upgraded",
             { group: group.name, entryVersion: charge.version },
           );
         }
@@ -4366,7 +4366,7 @@ export class SummonController extends TypedEmitterBase<SummonControllerEvents> {
     if (newer !== undefined && this.#inertReason === undefined) {
       this.#inertReason = "newer-marker";
       this.#logger.warn(
-        "the summon marker was written by a newer bun-jobs; this controller leaves it alone and stays inert",
+        "the summon marker was written by a newer @bunnery/jobs; this controller leaves it alone and stays inert",
         { markerVersion: newer },
       );
     }

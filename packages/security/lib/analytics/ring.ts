@@ -198,7 +198,7 @@ export function createEventRing(options: EventRingOptions): EventRing {
     const start = Math.floor(at / 60_000);
     if (warned.get(cap) !== start) {
       warned.set(cap, start);
-      logger.warn("bun-security: events.capped", { service, cap });
+      logger.warn("@bunnery/security: events.capped", { service, cap });
     }
     return `capped:${cap}`;
   };
