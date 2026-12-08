@@ -27,7 +27,7 @@ The summon facet only: @bunnery/jobs has no execute facet yet.
 2. **Remove `private`** from `package.json`, and **`overrides`**:
    `overrides` points the install at the bunnery repo's own packages, and
    works only inside that repo. Without it, `@bunnery/jobs` comes
-   from npm (3.5.1, on the `latest` tag).
+   from npm (4.0.0, on the `latest` tag).
    To build against an unreleased checkout of bunnery instead, pack the
    packages from it (with `@bunnery/contract`, which @bunnery/common
    depends on, and `@bunnery/sql`, which @bunnery/jobs depends on) and
@@ -44,10 +44,10 @@ The summon facet only: @bunnery/jobs has no execute facet yet.
    ```json
    {
      "overrides": {
-       "@bunnery/jobs": "file:/path/to/tarballs/bunnery-jobs-3.5.1.tgz",
-       "@bunnery/common": "file:/path/to/tarballs/bunnery-common-3.5.1.tgz",
-       "@bunnery/contract": "file:/path/to/tarballs/bunnery-contract-3.5.1.tgz",
-       "@bunnery/sql": "file:/path/to/tarballs/bunnery-sql-3.5.1.tgz"
+       "@bunnery/jobs": "file:/path/to/tarballs/bunnery-jobs-4.0.0.tgz",
+       "@bunnery/common": "file:/path/to/tarballs/bunnery-common-4.0.0.tgz",
+       "@bunnery/contract": "file:/path/to/tarballs/bunnery-contract-4.0.0.tgz",
+       "@bunnery/sql": "file:/path/to/tarballs/bunnery-sql-4.0.0.tgz"
      }
    }
    ```

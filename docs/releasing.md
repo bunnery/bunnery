@@ -283,6 +283,96 @@ npm dist-tag add @kingsleyweb/bun-ui@3.0.0 next
 Check with `npm view @kingsleyweb/<pkg> dist-tags`: `latest` and `next`
 both print `3.0.0`.
 
+## 4.0.0: the move to @bunnery
+
+4.0.0 is 3.5.1 published under the `@bunnery` scope, from the
+`bunnery/bunnery` repository. The flow above is unchanged; this is what is
+different about it.
+
+- **Ten new packages.** None of the `@bunnery/*` names exists on npm before
+  4.0.0, so each upload is its package's first. That needs nothing new:
+  every manifest has `publishConfig.access: "public"` (a scoped package is
+  private on its first publish without it), `publish.ts` passes
+  `--access public` as well, and a name the registry does not know reads
+  as "not published yet" (`npm view` answers `E404`). The npm account that
+  publishes must be able to publish in the `bunnery` organisation.
+- **The tag and the release** are made on the repository `origin` points
+  at, `bunnery/bunnery`, as `v4.0.0`. `publish.ts` reads the repository from
+  `origin` and the names from the manifests, so it has no list to edit.
+- **`next`** is moved to 4.0.0 after the publish, as for any final
+  version:
+
+  ```bash
+  npm dist-tag add @bunnery/contract@4.0.0 next
+  npm dist-tag add @bunnery/client@4.0.0 next
+  npm dist-tag add @bunnery/common@4.0.0 next
+  npm dist-tag add @bunnery/auth@4.0.0 next
+  npm dist-tag add @bunnery/nest@4.0.0 next
+  npm dist-tag add @bunnery/sql@4.0.0 next
+  npm dist-tag add @bunnery/cache@4.0.0 next
+  npm dist-tag add @bunnery/jobs@4.0.0 next
+  npm dist-tag add @bunnery/security@4.0.0 next
+  npm dist-tag add @bunnery/ui@4.0.0 next
+  ```
+
+- **Check from the registry before anything else.** Each of these prints
+  `4.0.0`:
+
+  ```bash
+  npm view @bunnery/contract version
+  npm view @bunnery/client version
+  npm view @bunnery/common version
+  npm view @bunnery/auth version
+  npm view @bunnery/nest version
+  npm view @bunnery/sql version
+  npm view @bunnery/cache version
+  npm view @bunnery/jobs version
+  npm view @bunnery/security version
+  npm view @bunnery/ui version
+  ```
+
+  Then install the ten from the registry in a fresh `bun init` project,
+  import every root, type-check it, and run
+  `bunx @bunnery/client generate --help`.
+- **Only then deprecate the old names**, the ten and the two UIs retired in
+  3.0.0-rc.1, each with a fresh `--otp=<code>`. A name without a version
+  deprecates every version it has.
+
+  ```bash
+  npm deprecate @kingsleyweb/bun-common "renamed to @bunnery/common (4.0.0 is 3.5.1 renamed): bun add @bunnery/common and import from @bunnery/common"
+  npm deprecate @kingsleyweb/bun-contract "renamed to @bunnery/contract (4.0.0 is 3.5.1 renamed): bun add @bunnery/contract and import from @bunnery/contract"
+  npm deprecate @kingsleyweb/bun-nest "renamed to @bunnery/nest (4.0.0 is 3.5.1 renamed): bun add @bunnery/nest and import from @bunnery/nest"
+  npm deprecate @kingsleyweb/bun-jobs "renamed to @bunnery/jobs (4.0.0 is 3.5.1 renamed): bun add @bunnery/jobs and import from @bunnery/jobs"
+  npm deprecate @kingsleyweb/bun-ui "renamed to @bunnery/ui (4.0.0 is 3.5.1 renamed): bun add @bunnery/ui and import from @bunnery/ui"
+  npm deprecate @kingsleyweb/bun-cache "renamed to @bunnery/cache (4.0.0 is 3.5.1 renamed): bun add @bunnery/cache and import from @bunnery/cache"
+  npm deprecate @kingsleyweb/bun-client "renamed to @bunnery/client (4.0.0 is 3.5.1 renamed): bun add @bunnery/client and import from @bunnery/client"
+  npm deprecate @kingsleyweb/bun-security "renamed to @bunnery/security (4.0.0 is 3.5.1 renamed): bun add @bunnery/security and import from @bunnery/security"
+  npm deprecate @kingsleyweb/bun-sql "renamed to @bunnery/sql (4.0.0 is 3.5.1 renamed): bun add @bunnery/sql and import from @bunnery/sql"
+  npm deprecate @kingsleyweb/bun-auth "renamed to @bunnery/auth (4.0.0 is 3.5.1 renamed): bun add @bunnery/auth and import from @bunnery/auth"
+  npm deprecate @kingsleyweb/bun-jobs-ui "moved into @bunnery/ui: import from @bunnery/ui/jobs"
+  npm deprecate @kingsleyweb/bun-api-docs-ui "moved into @bunnery/ui: import from @bunnery/ui/docs"
+  ```
+
+  Check that each took; each prints its message:
+
+  ```bash
+  npm view @kingsleyweb/bun-common deprecated
+  npm view @kingsleyweb/bun-contract deprecated
+  npm view @kingsleyweb/bun-nest deprecated
+  npm view @kingsleyweb/bun-jobs deprecated
+  npm view @kingsleyweb/bun-ui deprecated
+  npm view @kingsleyweb/bun-cache deprecated
+  npm view @kingsleyweb/bun-client deprecated
+  npm view @kingsleyweb/bun-security deprecated
+  npm view @kingsleyweb/bun-sql deprecated
+  npm view @kingsleyweb/bun-auth deprecated
+  npm view @kingsleyweb/bun-jobs-ui deprecated
+  npm view @kingsleyweb/bun-api-docs-ui deprecated
+  ```
+
+- **The `releases/3.0.x` branch keeps the old names**, for security fixes
+  to 3.x only.
+
 ## Retiring a package
 
 A package that leaves the workspace is not unpublished: npm allows that

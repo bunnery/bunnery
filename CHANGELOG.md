@@ -4,6 +4,105 @@ Every package under `packages/` is released together, at one version.
 Newest first. `bun scripts/changelog.ts <version>` writes an entry from the
 commits since the previous tag; `docs/releasing.md` is the whole flow.
 
+## 4.0.0 (2026-12-08)
+
+<!-- changelog: hand-written; scripts/changelog.ts never replaces it -->
+
+**The packages move to the `@bunnery` scope.** 4.0.0 is 3.5.1 under new
+names: all ten packages, at one version, with no API change. 3.5.1 was the
+last release under `@kingsleyweb`, and the old names are deprecated in favour
+of the new ones.
+
+| Until 3.5.1 | From 4.0.0 |
+|---|---|
+| `@kingsleyweb/bun-common` | `@bunnery/common` |
+| `@kingsleyweb/bun-contract` | `@bunnery/contract` |
+| `@kingsleyweb/bun-nest` | `@bunnery/nest` |
+| `@kingsleyweb/bun-jobs` | `@bunnery/jobs` |
+| `@kingsleyweb/bun-ui` | `@bunnery/ui` |
+| `@kingsleyweb/bun-cache` | `@bunnery/cache` |
+| `@kingsleyweb/bun-client` | `@bunnery/client` |
+| `@kingsleyweb/bun-security` | `@bunnery/security` |
+| `@kingsleyweb/bun-sql` | `@bunnery/sql` |
+| `@kingsleyweb/bun-auth` | `@bunnery/auth` |
+
+Subpaths keep their names: `@kingsleyweb/bun-jobs/api/contract` is
+`@bunnery/jobs/api/contract`. The two packages retired in 3.0.0,
+`@kingsleyweb/bun-jobs-ui` and `@kingsleyweb/bun-api-docs-ui`, are
+deprecated again, pointing at `@bunnery/ui/jobs` and `@bunnery/ui/docs`.
+
+**Moving an app.** Install the new names, remove the old ones, and rewrite
+every import and every manifest with one command, run over your source,
+`package.json` files and configuration (GNU `sed` shown):
+
+```sh
+sed -E -i 's#@kingsleyweb/bun-(common|contract|nest|jobs|ui|cache|client|security|sql|auth)([^a-z0-9-]|$)#@bunnery/\1\2#g' <files>
+```
+
+It leaves `@kingsleyweb/bun-jobs-ui` and `@kingsleyweb/bun-api-docs-ui`
+alone, which no 3.x app imports.
+
+What else changes, and what does not:
+
+- **No API change.** Every export, option, route, error class and error code
+  is the one 3.5.1 has. Names on the wire or in storage stay as they are:
+  the `x-bun-*` headers, the `bun-jobs` and `bun-cache` key prefixes, the
+  `bun_jobs_`, `bun_cache_` and `bun_security_` tables, the `BUN_*`
+  environment variables, Nest injection tokens such as
+  `bun-jobs:queue:<name>`, and the `bun-client` command. Data written by
+  3.5.1 is read by 4.0.0 as it is.
+- **The custom export condition** that points a workspace at the packages'
+  TypeScript source is now `@bunnery/source`, in place of
+  `@kingsleyweb/source`. Only a project that set it in `customConditions`
+  needs to change it.
+- **Move every package, and every process, at once.** The `Symbol.for` keys
+  named after the scope (for example `@bunnery/client`,
+  `@bunnery/nest/ws-emit` and `@bunnery/common.throttle`) are new, so a 3.x
+  copy and a 4.0.0 copy in one process no longer recognise each other's
+  marks. An app that keeps one `@kingsleyweb/bun-*` package beside the
+  `@bunnery/*` ones loads two copies of the shared code. Upgrade hosts,
+  container images, remote workers and summoned workers together.
+- **Messages and generated text name the new packages.** Errors, warnings
+  and log lines that began with the old package name now begin with the new
+  one: `bun-security: …` is `@bunnery/security: …`, and the same for
+  `bun-jobs`, `bun-ui`, `bun-auth`, `bun-client` and `bun-cache`. A package
+  named inside a message changes the same way (`upgrade bun-jobs` is
+  `upgrade @bunnery/jobs`). So do a few names and texts that are not
+  messages:
+  - the default titles and descriptions of the jobs and security management
+    APIs' OpenAPI and AsyncAPI documents (`@bunnery/jobs management API`),
+    and the descriptions in the security policy's JSON Schema;
+  - the name of the built-in local compute provider, `@bunnery/jobs:local`,
+    as logs and the management API show it;
+  - the `sdk` a remote executor reports in its handshake,
+    `@bunnery/jobs/remote`;
+  - the better-auth database adapter's display name,
+    `@bunnery/sql (<engine>)` (its id stays `bun-sql`).
+
+  Error classes and error codes are unchanged, so code that matches a class
+  or a code needs nothing; code that matches the text of a message or of one
+  of these names needs the new one.
+- **Compute providers** depend on `@bunnery/jobs` (a peer range such as
+  `>=4.0.0 <4.1.0`) in place of `@kingsleyweb/bun-jobs`. The
+  `bun-jobs-provider-<platform>` package name and the `"bun-jobs"` field of
+  a provider's manifest stay.
+- **New addresses.** The repository is
+  [github.com/bunnery/bunnery](https://github.com/bunnery/bunnery); links to
+  the old one redirect. The documentation site's address is
+  `https://bunnery.kingsleyweb.net`.
+
+Changes since v3.5.1 ([compare](https://github.com/bunnery/bunnery/compare/v3.5.1...v4.0.0)).
+
+### Other
+
+- move packages/bun-<x> to packages/<x> and examples/bun-<x> to examples/<x> ([#1075](https://github.com/bunnery/bunnery/pull/1075))
+- rename the paths to the moved folders ([#1075](https://github.com/bunnery/bunnery/pull/1075))
+- rename @kingsleyweb/bun-<x> to @bunnery/<x> ([#1075](https://github.com/bunnery/bunnery/pull/1075))
+- rename bun-<x> to @bunnery/<x> in prose ([#1076](https://github.com/bunnery/bunnery/pull/1076))
+- rename bun-<x> to @bunnery/<x> in messages ([#1076](https://github.com/bunnery/bunnery/pull/1076))
+- the bunnery brand, repository and site address ([#1076](https://github.com/bunnery/bunnery/pull/1076))
+- a frozen install passes range edits that keep the locked versions; guard bun.lock's ranges ([#1073](https://github.com/bunnery/bunnery/pull/1073))
+
 ## 3.5.1 (2026-12-08)
 
 <!-- changelog: hand-written; scripts/changelog.ts never replaces it -->
