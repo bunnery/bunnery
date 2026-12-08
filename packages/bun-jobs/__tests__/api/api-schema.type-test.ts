@@ -69,6 +69,7 @@ const _TriggerOutcomeSchema = s.union(
       "max-concurrency",
       "queue-full",
       "stopped",
+      "fire-claimed",
     ]),
   }),
 );

@@ -136,16 +136,18 @@ export {
 } from "./api/contract/constants";
 /**
  * Runner configuration from another process: the execution modes, the
- * settings an override may replace and the bounds on the numeric one — the
- * browser-safe contract's, beside `WORKER_CONFIG_KEYS`/`WORKER_CONFIG_BOUNDS`,
- * so a form is built from the very values an owner enforces. Their types are
- * `ExecutionMode` and `RunnerConfigKey`, exported with the drivers and the
- * runner.
+ * settings an override may replace, the schedule scopes and the bounds on
+ * the numeric one — the browser-safe contract's, beside
+ * `WORKER_CONFIG_KEYS`/`WORKER_CONFIG_BOUNDS`, so a form is built from the
+ * very values an owner enforces. Their types are
+ * `ExecutionMode`, `RunnerConfigKey` and `ScheduleScope`, exported with the
+ * drivers and the runner.
  */
 export {
   EXECUTION_MODES,
   RUNNER_CONFIG_BOUNDS,
   RUNNER_CONFIG_KEYS,
+  SCHEDULE_SCOPES,
 } from "./api/contract/constants";
 /**
  * The summon policy keys a status's `policy.explicit` may name, in the order
@@ -792,6 +794,7 @@ export {
   type RunnerHandler,
   type RunnerInfo,
   type RunnerStats,
+  type ScheduleScope,
   type RunnerStatus,
   type RunOutcome,
   type SerializableContext,

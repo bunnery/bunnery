@@ -168,7 +168,11 @@ export interface RunContext<
   driver?: JobsDriver;
 }
 
-/** What a trigger did. */
+/**
+ * What a trigger did. A skip's `reason` says why: `"fire-claimed"` is a
+ * scheduled fire under `scheduleScope: "cluster"` that another process
+ * claimed first, or whose claim could not be checked (it fails closed).
+ */
 export type TriggerOutcome =
   | { outcome: "started"; runId: string }
   | { outcome: "queued"; position: number }
@@ -180,7 +184,8 @@ export type TriggerOutcome =
         | "lock-held"
         | "max-concurrency"
         | "queue-full"
-        | "stopped";
+        | "stopped"
+        | "fire-claimed";
     };
 
 /** A runner's lifetime counters. */
@@ -223,10 +228,12 @@ export interface RunnerInfo {
   queueRuns: boolean;
   /** Concurrency cap in `parallel` mode; `Infinity` when unlimited. */
   maxConcurrency: number;
+  /** Where the schedule fires: once across the cluster, or in each process. */
+  scheduleScope: ScheduleScope;
   /**
-   * The three fields above with their code/override split: what the owner's
-   * options asked for, what a remote override replaced, and whether this
-   * instance adopted it.
+   * The executor, overlap and schedule-scope fields above with their
+   * code/override split: what the owner's options asked for, what a remote
+   * override replaced, and whether this instance adopted it.
    */
   config: RunnerConfigInfo;
   /** This instance's status. */
@@ -261,9 +268,17 @@ export type RunnerStatus = "idle" | "running" | "paused" | "stopped";
  * layer for a union; `__tests__/runner-config.type-test.ts` pins the two
  * together.
  */
-export type RunnerConfigKey = "executionMode" | "runMode" | "maxConcurrency";
+export type RunnerConfigKey =
+  "executionMode" | "runMode" | "maxConcurrency" | "scheduleScope";
 
-/** A runner's executor and overlap settings, as one set of values. */
+/**
+ * Where a runner's schedule fires: `"cluster"`, once per fire across every
+ * process that owns the runner, or `"process"`, in each of them. Restated
+ * from the contract's `SCHEDULE_SCOPES`, as {@link RunnerConfigKey} is.
+ */
+export type ScheduleScope = "cluster" | "process";
+
+/** A runner's executor, overlap and schedule-scope settings, as one set of values. */
 export interface RunnerConfigValues {
   /** Where a run executes. */
   executionMode: ExecutionMode;
@@ -275,6 +290,13 @@ export interface RunnerConfigValues {
    * no override can carry over JSON. Meaningless in `single`.
    */
   maxConcurrency: number | null;
+  /**
+   * Where the schedule fires: `"cluster"`, once per fire across every owning
+   * process, or `"process"`, in each of them. A runner whose code leaves it
+   * out follows its effective `runMode`: `cluster` in `single`, `process` in
+   * `parallel`.
+   */
+  scheduleScope: ScheduleScope;
 }
 
 /**
@@ -310,6 +332,13 @@ export interface RunnerConfigPatch {
         maxConcurrency: number | null;
       }
     | null;
+  /**
+   * Where the schedule fires, from the next fire on: `"cluster"` (once per
+   * fire across every owning process) or `"process"` (in each of them).
+   * `null` clears the override, so the runner goes back to its code's
+   * choice, or, when its code made none, to the default for its `runMode`.
+   */
+  scheduleScope?: ScheduleScope | null;
 }
 
 /**
@@ -323,7 +352,7 @@ export interface RunnerConfigInfo {
   code?: RunnerConfigValues;
   /**
    * Which settings an override is **stored** for, in
-   * `executionMode, runMode, maxConcurrency` order. An override an owner
+   * `executionMode, runMode, maxConcurrency, scheduleScope` order. An override an owner
    * refused is still listed — {@link RunnerConfigInfo.error} says why.
    */
   overridden: RunnerConfigKey[];
@@ -341,7 +370,7 @@ export interface RunnerConfigInfo {
     message: string;
     /**
      * The settings the owner refused, in `executionMode, runMode,
-     * maxConcurrency` order; every other overridden setting was adopted. A
+     * maxConcurrency, scheduleScope` order; every other overridden setting was adopted. A
      * whole-override refusal names every overridden key; `[]` on an error an
      * owner stored before this field existed.
      */
@@ -438,8 +467,14 @@ export interface SharedRunnerInfo<TResult = unknown> {
   /** Concurrency cap in `parallel` mode; `Infinity` when unlimited. */
   maxConcurrency?: number;
   /**
-   * Its executor and overlap configuration, with the code/effective split and
-   * any stored override. Absent when no owner has started since remote
+   * Where its schedule fires: once across the cluster, or in each process.
+   * Absent when its owner last started on a version without the setting,
+   * which fires in every process.
+   */
+  scheduleScope?: ScheduleScope;
+  /**
+   * Its executor, overlap and schedule-scope configuration, with the
+   * code/effective split and any stored override. Absent when no owner has started since remote
    * configuration shipped — treat that as not configurable, because such an
    * owner would store the override and never adopt it.
    */
@@ -853,6 +888,23 @@ export interface BunRunnerOptions<TArgs = unknown> {
    * `maxConcurrency`, with no lock at all.
    */
   runMode?: "parallel" | "single";
+  /**
+   * Where the schedule fires when several processes own this runner (the
+   * same service in N replicas, on one backend):
+   *
+   * - `"cluster"`: each scheduled fire runs once across them. The first
+   *   process to tick claims the fire in the driver; the others skip it with
+   *   `"fire-claimed"`, and do not queue it even with `queueRuns`.
+   * - `"process"`: every process fires the schedule itself, so N processes
+   *   start up to N runs per fire (N exactly with `queueRuns`).
+   *
+   * Defaults to `"cluster"` under `runMode: "single"` and `"process"` under
+   * `"parallel"`, following the effective `runMode` when an override changes
+   * it. Only scheduled fires are claimed: `trigger()` is never deduplicated.
+   * A process on a version before this option fires on its own whatever
+   * this says, so in a fleet mixing versions only the new ones deduplicate.
+   */
+  scheduleScope?: ScheduleScope;
   /** Queue a trigger that cannot start now instead of dropping it. */
   queueRuns?: boolean;
   /** How many triggers may be queued. Defaults to 100. */
@@ -1047,6 +1099,11 @@ export interface ResolvedRunnerOptions<TArgs = unknown> extends Required<
   >
 > {
   /**
+   * Where the schedule fires, as the options gave it; `undefined` follows
+   * the effective `runMode` (`cluster` in `single`, `process` in `parallel`).
+   */
+  scheduleScope: ScheduleScope | undefined;
+  /**
    * Whether this runner subscribes to its `control` events, with `"auto"`
    * already decided against the driver: `true` where its events are pushed
    * (Redis) or local (memory), `false` where they are polled (SQL, MongoDB,
@@ -1125,8 +1182,9 @@ export type BunRunnerEvents<
   /** The single-run lock was lost mid-run. */
   lockLost: (run: RunRecord) => void;
   /**
-   * The runner adopted a configuration change: its executor, overlap policy
-   * or concurrency cap now differs from what it was running with. Emitted
+   * The runner adopted a configuration change: its executor, overlap policy,
+   * concurrency cap or schedule scope now differs from what it was running
+   * with. Emitted
    * only when a value actually changed, so a sync that finds the same
    * override again is silent.
    */

@@ -713,6 +713,23 @@ export const EXECUTION_MODES = [
 ] as const;
 
 /**
+ * Where a runner's schedule fires, in the order a form should show them:
+ *
+ * - `cluster`: each scheduled fire runs once across every process that owns
+ *   the runner. The first process to tick claims the fire in the driver;
+ *   the others skip it (`"fire-claimed"`), even with `queueRuns`.
+ * - `process`: every owning process fires the schedule on its own, so N
+ *   processes start up to N runs per fire.
+ *
+ * A runner whose code does not choose one uses `cluster` under
+ * `runMode: "single"` and `process` under `"parallel"`.
+ */
+export const SCHEDULE_SCOPES = ["cluster", "process"] as const;
+
+/** Where a runner's schedule fires: once across the cluster, or in every process. */
+export type ScheduleScope = (typeof SCHEDULE_SCOPES)[number];
+
+/**
  * The runner settings a remote override may replace, in the order a form
  * should show them. `maxConcurrency` only means anything under
  * `runMode: "parallel"`, so the two are written together.
@@ -721,6 +738,7 @@ export const RUNNER_CONFIG_KEYS = [
   "executionMode",
   "runMode",
   "maxConcurrency",
+  "scheduleScope",
 ] as const;
 
 /** One overridable runner setting. */
@@ -730,8 +748,8 @@ export type RunnerConfigKey = (typeof RUNNER_CONFIG_KEYS)[number];
  * The inclusive bounds a runner config override's numeric settings are
  * validated against. Exported so a UI builds its inputs from the very numbers
  * the API enforces, as it does from `WORKER_CONFIG_BOUNDS`. Only
- * `maxConcurrency` takes a number; the other two settings are enumerations
- * (`EXECUTION_MODES`, and `"single" | "parallel"`).
+ * `maxConcurrency` takes a number; the other settings are enumerations
+ * (`EXECUTION_MODES`, `"single" | "parallel"` and `SCHEDULE_SCOPES`).
  *
  * **The maximum is the API's, not the runner's.** `resolveRunnerOptions`
  * (`lib/runner/options.ts:70`) refuses `maxConcurrency` below `1` and imposes

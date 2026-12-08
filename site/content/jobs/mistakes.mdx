@@ -32,7 +32,7 @@ The same job added twice is two jobs. Give it a `jobId` of your own: [Stop dupli
 
 ### A runner's script ran on every server
 
-A runner's lock stops two copies of a script running at the same time, not each server running it in turn. A short script finishes before the next server's timer fires, and that server runs it again. Start the runner on one server only, or use a [schedule](/jobs/schedules/) on a queue, where each run is one job.
+Each server's runner fires its own timetable. A runner in the default `single` mode claims each scheduled time in its store, so only one server runs it, but only when the servers share a store (a Redis or SQL `driver`, not the default memory one) and all run a version of bun-jobs with that claim: an older server still runs every scheduled time itself. A runner with `runMode: "parallel"` or `scheduleScope: "process"` runs on every server by design; set `scheduleScope: "cluster"` to keep one run per scheduled time. [Runner](/jobs/runner/) shows it.
 
 ### A runner's script reads `undefined` from `process.env`
 

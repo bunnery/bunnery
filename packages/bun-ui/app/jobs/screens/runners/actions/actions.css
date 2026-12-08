@@ -36,6 +36,9 @@
   border-radius: var(--radius-sm);
   background: var(--surface-2);
   font-size: var(--text-sm);
+  /* A note names code (`allowedOverrides.executionModes`) that would
+     otherwise widen the dialog past a phone's width. */
+  overflow-wrap: anywhere;
 }
 
 .runner-note-pending {

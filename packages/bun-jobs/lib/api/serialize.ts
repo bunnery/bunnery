@@ -750,6 +750,7 @@ export function toRunnerInfoDto(
     "queueRuns",
     "maxQueuedRuns",
     "maxConcurrency",
+    "scheduleScope",
     "updatedAt",
   ] as const) {
     const value = info[key];

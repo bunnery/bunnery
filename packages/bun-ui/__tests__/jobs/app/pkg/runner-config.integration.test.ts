@@ -191,12 +191,14 @@ interface ConfigDto {
     executionMode: string;
     runMode: string;
     maxConcurrency: number | null;
+    scheduleScope: string;
   };
   /** What the owner's code asks for. */
   code?: {
     executionMode: string;
     runMode: string;
     maxConcurrency: number | null;
+    scheduleScope: string;
   };
   /** The overridden settings. */
   overridden: string[];
@@ -793,6 +795,7 @@ for (const label of ["memory", "SQLite"]) {
           executionMode: "worker-thread",
           runMode: code.runMode,
           maxConcurrency: code.maxConcurrency,
+          scheduleScope: code.scheduleScope,
         });
         expect(afterNull.appliedSeq).toBe(afterNull.seq);
         const partly = await ui.awaitView(
@@ -967,6 +970,8 @@ for (const label of ["memory", "SQLite"]) {
           executionMode: "worker-thread",
           runMode: "parallel",
           maxConcurrency: 2,
+          // Left out in code, the scope follows the run mode in force.
+          scheduleScope: "process",
         });
 
         // After a redeploy, the runner is built from a driver instance: it

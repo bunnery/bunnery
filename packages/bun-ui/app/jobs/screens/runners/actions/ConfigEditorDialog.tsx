@@ -25,6 +25,8 @@ import {
   hasConfigChanges,
   pendingAdoption,
   RUN_MODES,
+  SCHEDULE_SCOPE_LABELS,
+  SCHEDULE_SCOPES,
   unavailableModes,
   validateConfigForm,
 } from "./config";
@@ -90,6 +92,11 @@ export function ConfigEditorDialog({
   const codeMode = codeValue(config, "executionMode");
   const codeRunMode = codeValue(config, "runMode");
   const codeCap = codeValue(config, "maxConcurrency");
+  const codeScope = codeValue(config, "scheduleScope");
+  const scopeOptions = SCHEDULE_SCOPES.map((scope) => ({
+    value: scope,
+    label: SCHEDULE_SCOPE_LABELS[scope],
+  }));
   const failure = save.error ?? reset.error;
   // The mode in force can be one the code no longer permits; keep it
   // selectable so the picker never silently shows a different runner. A mode
@@ -122,7 +129,7 @@ export function ConfigEditorDialog({
           Settings of <code>{runner.id}</code>
         </>
       }
-      description="Where runs execute and whether they may overlap, for every process running this runner. A setting left to the runner's code follows the code."
+      description="Where runs execute, whether they may overlap and where the schedule fires, for every process running this runner. A setting left to the runner's code follows the code."
       size="md"
       closeOnEscape={!pending}
       closeOnBackdrop={!pending}
@@ -288,6 +295,39 @@ export function ConfigEditorDialog({
               runMode: config.code?.runMode ?? form.runMode,
               maxConcurrency:
                 config.code?.maxConcurrency ?? form.maxConcurrency,
+            })
+          }
+        />
+
+        <Field
+          label="Schedule scope"
+          hint={`When several processes run this runner, whether each scheduled time runs once, in whichever process claims it first, or once in every process. Triggering it by hand is never affected.${
+            codeScope === null
+              ? ""
+              : ` This runner's code asks for ${codeScope}.`
+          }`}
+          error={save.fieldErrors.scheduleScope}
+        >
+          <Select
+            alwaysSet
+            options={scopeOptions}
+            value={form.scheduleScope}
+            onChange={(scheduleScope) =>
+              patch({ scheduleScope, scheduleScopeOverridden: true })
+            }
+            disabled={pending}
+          />
+        </Field>
+        <ConfigSource
+          testId="schedule-scope"
+          overridden={form.scheduleScopeOverridden}
+          label="Schedule scope"
+          canReset={config.code !== undefined}
+          disabled={pending}
+          onReset={() =>
+            patch({
+              scheduleScopeOverridden: false,
+              scheduleScope: config.code?.scheduleScope ?? form.scheduleScope,
             })
           }
         />

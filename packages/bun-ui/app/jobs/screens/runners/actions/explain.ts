@@ -25,6 +25,8 @@ export const SKIP_REASONS: Readonly<Record<SkipReason, string>> = {
   "queue-full":
     "The runner's trigger queue is full (maxQueuedRuns). Try again once some queued runs have started.",
   stopped: "The runner has stopped, so nothing runs.",
+  "fire-claimed":
+    "Another process running this runner took this scheduled time, so it runs there rather than here. If no process took it, the claim could not be checked and the time was skipped to avoid running it twice.",
 };
 
 /** A runner write whose failures get a plain-language explanation. */

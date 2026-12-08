@@ -95,13 +95,13 @@ export const runner = new BunRunner({
 
 ## Several servers
 
-When your app runs on three servers, each one starts the runner. By default a runner holds a **lock** while a run is in progress: a second server whose timetable fires then skips that run, so two copies of the script never run at the same time.
+When your app runs on three servers, each one starts the runner, and each one's timetable fires. By default a runner makes that **one run per scheduled time**: the first server whose timetable fires claims that time in the runner's store and runs the script, and the others skip it. A runner also holds a **lock** while a run is in progress, so two copies of the script never run at the same time, even when you trigger it by hand.
 
-The lock lives in the runner's store, so the servers must share one: give each runner the same `driver`, such as a Redis or Postgres database. The default store is memory, which each program has its own of, so it keeps nothing apart. [Storage](/jobs/storage/) lists the stores.
+The claim and the lock live in the runner's store, so the servers must share one: give each runner the same `driver`, such as a Redis or Postgres database. The default store is memory, which each program has its own of, so it keeps nothing apart. [Storage](/jobs/storage/) lists the stores.
 
-**The lock stops overlap, not repeats.** A script that ends in a second has released the lock by the time a server whose clock is a second slow fires, and that server runs it again. Two runners sharing one SQLite file, both set to run every second, each ran every tick. If the script must run once a night and no more, start its runner on one server only, or make it a [schedule](/jobs/schedules/) on a queue, where each run is one job with its own id.
+**Upgrade every server together.** A server on a version of bun-jobs from before the claim still runs every scheduled time itself; only the new ones skip the times another server took.
 
-`runMode: "parallel"` turns the lock off for scripts that may overlap.
+`runMode: "parallel"` turns the lock off for scripts that may overlap, and then every server runs every scheduled time, as each server's own copy of the work. To keep one run per scheduled time in parallel mode, add `scheduleScope: "cluster"`; to have every server run it in single mode, `scheduleScope: "process"`.
 
 ## Next
 

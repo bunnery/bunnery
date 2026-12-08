@@ -103,7 +103,7 @@ export interface QueueEventPayloadsWire {
 export interface RunnerEventPayloadsWire {
   /**
    * A controller changed the runner's state, queued a trigger, or changed its
-   * executor and overlap configuration (`config`).
+   * executor, overlap or schedule-scope configuration (`config`).
    */
   control: {
     action: "pause" | "resume" | "schedule" | "trigger" | "config";

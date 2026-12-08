@@ -78,6 +78,7 @@ export const unlimited: RunnerConfigValues = {
   executionMode: "child-process",
   runMode: "parallel",
   maxConcurrency: null,
+  scheduleScope: "process",
 };
 
 export const notAMode: RunnerConfigValues = {
@@ -85,6 +86,24 @@ export const notAMode: RunnerConfigValues = {
   executionMode: "threads",
   runMode: "parallel",
   maxConcurrency: 1,
+  scheduleScope: "process",
+};
+
+export const notAScope: RunnerConfigValues = {
+  executionMode: "child-process",
+  runMode: "single",
+  maxConcurrency: null,
+  // @ts-expect-error — only the two schedule scopes.
+  scheduleScope: "everywhere",
+};
+
+export const scopeCleared: RunnerConfigPatch = { scheduleScope: null };
+
+export const scopeOnly: RunnerConfigPatch = { scheduleScope: "cluster" };
+
+export const badScopePatch: RunnerConfigPatch = {
+  // @ts-expect-error — a patch takes a scope or `null`, nothing else.
+  scheduleScope: "cluster-wide",
 };
 
 export const capAlone: RunnerConfigPatch = {

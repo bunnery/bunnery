@@ -8,6 +8,7 @@ import {
   RUN_LOG_STREAMS,
   RUNNER_CONFIG_BOUNDS,
   RUNNER_CONFIG_KEYS,
+  SCHEDULE_SCOPES,
 } from "../contract/constants";
 import { s } from "../schema/builder";
 import { ErrorDtoSchema, PageInfoSchema, TimeInputSchema } from "./common";
@@ -121,8 +122,15 @@ export const RunnerScheduleSchema = s.named(
 /** The overlap policies a runner accepts. */
 const RunModeSchema = s.enum(["parallel", "single"]);
 
+/** Where a runner's schedule fires. Mirrors `ScheduleScope`. */
+const ScheduleScopeSchema = s.enum(SCHEDULE_SCOPES, {
+  description:
+    "Where the schedule fires: `cluster`, once per fire across every process that owns the runner (the first to tick claims it, the others skip it with `fire-claimed`), or `process`, in each of them.",
+});
+
 /**
- * A runner's executor and overlap settings. Mirrors `RunnerConfigValues`.
+ * A runner's executor, overlap and schedule-scope settings. Mirrors
+ * `RunnerConfigValues`.
  *
  * `maxConcurrency` is a plain number rather than a bounded integer: what a
  * runner *reports* is a fact, not a request to validate, and its code may ask
@@ -142,6 +150,7 @@ export const RunnerConfigValuesSchema = s.named(
           "Most concurrent runs in `parallel`, or `null` for unlimited. Meaningless in `single`.",
       }),
     ),
+    scheduleScope: ScheduleScopeSchema,
   }),
 );
 
@@ -252,6 +261,14 @@ export const RunnerConfigBodySchema = s.named(
         ),
       ),
     ),
+    scheduleScope: s.optional(
+      s.nullable(
+        s.enum(SCHEDULE_SCOPES, {
+          description:
+            "Where the schedule fires, from the next fire on: `cluster` (once per fire across every owning process) or `process` (in each of them). `null` clears the override, so the runner's code applies again, or, when its code chose none, the default for its run mode (`cluster` in `single`, `process` in `parallel`). 409 RUNNER_NOT_CONFIGURABLE when the runner's owner was last started by a version without this setting.",
+        }),
+      ),
+    ),
   }),
 );
 
@@ -285,6 +302,7 @@ export const RunnerInfoSchema = s.named(
     queueRuns: s.optional(s.boolean()),
     maxQueuedRuns: s.optional(s.integer({ minimum: 0 })),
     maxConcurrency: s.optional(s.integer({ minimum: 1 })),
+    scheduleScope: s.optional(ScheduleScopeSchema),
     isPaused: s.boolean(),
     isRunning: s.boolean(),
     runningOn: s.optional(
@@ -326,6 +344,7 @@ export const TriggerOutcomeSchema = s.named(
         "max-concurrency",
         "queue-full",
         "stopped",
+        "fire-claimed",
       ]),
     }),
   ),

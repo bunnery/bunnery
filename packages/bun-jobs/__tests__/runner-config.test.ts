@@ -309,6 +309,7 @@ describe("remote runner configuration", () => {
       executionMode: "in-process",
       runMode: "parallel",
       maxConcurrency: 5,
+      scheduleScope: "process",
     });
     // A delete would restart the version at 1 and make an old `appliedSeq`
     // look current, so a reset bumps it like any other write.

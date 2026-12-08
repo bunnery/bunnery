@@ -725,7 +725,7 @@ checkEqual(
 checkEqual(
   "RUNNER_CONFIG_KEYS",
   [...RUNNER_CONFIG_KEYS],
-  ["executionMode", "runMode", "maxConcurrency"],
+  ["executionMode", "runMode", "maxConcurrency", "scheduleScope"],
 );
 checkEqual("RUNNER_CONFIG_BOUNDS", RUNNER_CONFIG_BOUNDS, {
   maxConcurrency: { min: 1, max: 1000 },
@@ -884,7 +884,14 @@ checkEqual(
     remoteView?.allowed?.slice().sort(),
   ],
   [
-    { executionMode: "worker-thread", runMode: "parallel", maxConcurrency: 3 },
+    // A scope the code left out follows the run mode: parallel fires in
+    // every process.
+    {
+      executionMode: "worker-thread",
+      runMode: "parallel",
+      maxConcurrency: 3,
+      scheduleScope: "process",
+    },
     ["executionMode", "maxConcurrency", "runMode"],
     ["in-process", "worker-thread"],
   ],
@@ -926,7 +933,12 @@ checkEqual(
   "resetConfig(): back to the code",
   [resetInfo.effective, resetInfo.overridden],
   [
-    { executionMode: "in-process", runMode: "single", maxConcurrency: null },
+    {
+      executionMode: "in-process",
+      runMode: "single",
+      maxConcurrency: null,
+      scheduleScope: "cluster",
+    },
     [],
   ],
 );
@@ -1061,7 +1073,7 @@ checkEqual(
   [200, ["executionMode"]],
 );
 
-// Every setting overridden, and every one refused: an unusable mode, an
+// Three settings overridden, and every one refused: an unusable mode, an
 // overlap policy that does not exist, a cap out of `RUNNER_CONFIG_BOUNDS`.
 await writeRunnerConfig(driver, namespace, keysKey, {
   [RUNNER_CONFIG_STATE.executionMode]: "worker-thread",
@@ -1087,6 +1099,7 @@ checkEqual(
       executionMode: "in-process",
       runMode: "parallel",
       maxConcurrency: keysRunner.config.code?.maxConcurrency ?? null,
+      scheduleScope: "process",
     },
   ],
 );

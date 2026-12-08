@@ -4,8 +4,13 @@ import type {
   RunnerConfigDto,
   RunnerConfigKey,
   RunnerConfigValues,
+  ScheduleScope,
 } from "../../../api/types";
-import { EXECUTION_MODES, RUNNER_CONFIG_BOUNDS } from "../../../api/contract";
+import {
+  EXECUTION_MODES,
+  RUNNER_CONFIG_BOUNDS,
+  SCHEDULE_SCOPES,
+} from "../../../api/contract";
 import { formatNumber } from "../../../format";
 
 /**
@@ -51,6 +56,19 @@ export const RUN_MODES: readonly {
 ];
 
 /**
+ * Where the schedule fires, in the order the picker offers them: the
+ * contract's own list, so a scope the API gains is a compile error in
+ * `SCHEDULE_SCOPE_LABELS` until it is given words.
+ */
+export { SCHEDULE_SCOPES };
+
+/** What each schedule scope means, for the picker. */
+export const SCHEDULE_SCOPE_LABELS: Readonly<Record<ScheduleScope, string>> = {
+  cluster: "cluster — each scheduled time runs once, in one process",
+  process: "process — every process runs each scheduled time",
+};
+
+/**
  * The inclusive range a concurrency cap **sent from here** must fall in,
  * straight from the contract, so the field's `min`/`max` are the very numbers
  * the route validates against (400 `VALIDATION`).
@@ -72,6 +90,7 @@ export const CONFIG_KEY_LABELS: Readonly<Record<RunnerConfigKey, string>> = {
   executionMode: "Execution mode",
   runMode: "Run mode",
   maxConcurrency: "Max concurrency",
+  scheduleScope: "Schedule scope",
 };
 
 /**
@@ -91,6 +110,10 @@ export interface ConfigForm {
   runMode: RunnerConfigValues["runMode"];
   /** The cap in `parallel`, or `undefined` for unlimited. Meaningless in `single`. */
   maxConcurrency: number | undefined;
+  /** Whether the schedule scope is an override; `false` leaves it to the runner's code. */
+  scheduleScopeOverridden: boolean;
+  /** Where the schedule fires: the override's, or the one in force. */
+  scheduleScope: ScheduleScope;
 }
 
 /** Errors per form field. */
@@ -112,7 +135,22 @@ export function formFromConfig(config: RunnerConfigDto): ConfigForm {
     concurrencyOverridden: isConcurrencyOverridden(config),
     runMode: config.effective.runMode,
     maxConcurrency: config.effective.maxConcurrency ?? undefined,
+    scheduleScopeOverridden: config.overridden.includes("scheduleScope"),
+    // An API from before the setting sends none: such a runner fires in
+    // every process.
+    scheduleScope: config.effective.scheduleScope ?? "process",
   };
+}
+
+/**
+ * The scope a runner whose code chose none uses: `cluster` in single mode,
+ * `process` in parallel mode. The API reports the code's scope already
+ * resolved, so this is for the form's preview when the run mode changes.
+ */
+export function defaultScheduleScope(
+  runMode: RunnerConfigValues["runMode"],
+): ScheduleScope {
+  return runMode === "single" ? "cluster" : "process";
 }
 
 /**
@@ -133,7 +171,31 @@ export function targetValues(
     maxConcurrency: form.concurrencyOverridden
       ? (form.maxConcurrency ?? null)
       : fromCode.maxConcurrency,
+    scheduleScope: form.scheduleScopeOverridden
+      ? form.scheduleScope
+      : codeScheduleScope(
+          fromCode,
+          form.concurrencyOverridden ? form.runMode : fromCode.runMode,
+        ),
   };
+}
+
+/**
+ * The scope a runner runs with when nothing overrides it, under `runMode`.
+ * A runner whose code chose no scope follows its run mode, and the API
+ * reports that code's scope already resolved for the code's own run mode, so
+ * a code scope equal to that default is read as "follows" and moves with
+ * `runMode`. A code that chose the default explicitly is predicted wrongly
+ * here; the summary shows what the owner actually adopted.
+ */
+function codeScheduleScope(
+  code: RunnerConfigValues,
+  runMode: RunnerConfigValues["runMode"],
+): ScheduleScope {
+  const scope = code.scheduleScope ?? "process";
+  return scope === defaultScheduleScope(code.runMode)
+    ? defaultScheduleScope(runMode)
+    : scope;
 }
 
 /** What the runner's own code asks for, when the API said; `null` otherwise. */
@@ -148,6 +210,16 @@ export function codeValue(
     return describeCap(config.code.maxConcurrency);
   }
   return config.code[key];
+}
+
+/**
+ * Where a schedule fires, in words, for the runner's summary. An API or an
+ * owner from before the setting reports none, and fires in every process.
+ */
+export function describeScheduleScope(
+  scope: ScheduleScope | undefined,
+): string {
+  return scope === "cluster" ? "Once across all processes" : "In every process";
 }
 
 /** A cap in words: a number, or "unlimited" for `null`/`undefined`. */
@@ -217,6 +289,15 @@ export function configBody(
             maxConcurrency: form.maxConcurrency ?? null,
           };
   }
+  if (
+    form.scheduleScopeOverridden !== stored.scheduleScopeOverridden ||
+    (form.scheduleScopeOverridden &&
+      form.scheduleScope !== stored.scheduleScope)
+  ) {
+    body.scheduleScope = form.scheduleScopeOverridden
+      ? form.scheduleScope
+      : null;
+  }
   return body;
 }
 
@@ -231,7 +312,12 @@ export function hasConfigChanges(
 /** One thing a change will (or will not) do, shown before it is saved. */
 export interface ConfigWarning {
   /** A stable id, also the note's `data-testid` suffix. */
-  id: "execution-mode" | "to-single" | "lower-concurrency";
+  id:
+    | "execution-mode"
+    | "to-single"
+    | "lower-concurrency"
+    | "to-process-scope"
+    | "to-cluster-scope";
   /** The sentence shown. */
   message: string;
 }
@@ -244,7 +330,9 @@ export interface ConfigWarning {
  *   the mode it started with;
  * - `parallel` → `single` is not immediate across processes, because a
  *   parallel run holds no lock;
- * - a lowered cap gates new runs only.
+ * - a lowered cap gates new runs only;
+ * - a change of schedule scope applies from the next scheduled time, and
+ *   `cluster` deduplicates only among processes new enough to know it.
  */
 export function configWarnings(
   form: ConfigForm,
@@ -273,6 +361,22 @@ export function configWarnings(
       id: "lower-concurrency",
       message: `Lowering the cap from ${describeCap(current.maxConcurrency)} to ${describeCap(target.maxConcurrency)} only gates new runs: runs already in flight keep going.`,
     });
+  }
+  const currentScope = current.scheduleScope ?? "process";
+  if (target.scheduleScope !== currentScope) {
+    warnings.push(
+      target.scheduleScope === "process"
+        ? {
+            id: "to-process-scope",
+            message:
+              "From the next scheduled time, every process running this runner starts its own run, so with several processes each scheduled time runs more than once.",
+          }
+        : {
+            id: "to-cluster-scope",
+            message:
+              "From the next scheduled time, one process runs each scheduled time and the others skip it. Processes on a version of bun-jobs without this setting still run every scheduled time themselves.",
+          },
+    );
   }
   return warnings;
 }

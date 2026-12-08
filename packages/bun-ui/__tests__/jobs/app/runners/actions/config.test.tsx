@@ -6,6 +6,7 @@ import type {
 import {
   EXECUTION_MODES,
   RUNNER_CONFIG_BOUNDS,
+  SCHEDULE_SCOPES,
 } from "@kingsleyweb/bun-jobs/api/contract";
 import { describe, expect, it } from "bun:test";
 import { formatNumber } from "../../../../../app/jobs/format";
@@ -39,11 +40,13 @@ function configFixture(
       executionMode: "worker-thread",
       runMode: "parallel",
       maxConcurrency: 4,
+      scheduleScope: "process",
     },
     code: {
       executionMode: "child-process",
       runMode: "single",
       maxConcurrency: null,
+      scheduleScope: "cluster",
     },
     overridden: ["executionMode", "runMode", "maxConcurrency"],
     seq: 3,
@@ -70,11 +73,13 @@ function unoverridden(
       executionMode: "child-process",
       runMode: "parallel",
       maxConcurrency: 4,
+      scheduleScope: "process",
     },
     code: {
       executionMode: "child-process",
       runMode: "parallel",
       maxConcurrency: 4,
+      scheduleScope: "process",
     },
     overridden: [],
     seq: 0,
@@ -284,6 +289,7 @@ describe("the settings editor: what it shows", () => {
           executionMode: future,
           runMode: "parallel",
           maxConcurrency: 4,
+          scheduleScope: "process",
         },
       }),
     });
@@ -649,6 +655,7 @@ describe("the runner summary's override rows", () => {
               executionMode: "child-process",
               runMode: "single",
               maxConcurrency: 4,
+              scheduleScope: "cluster",
             },
             overridden: ["executionMode", "runMode"],
             seq: 3,
@@ -682,11 +689,13 @@ describe("the runner summary's override rows", () => {
               executionMode: "child-process",
               runMode: "single",
               maxConcurrency: null,
+              scheduleScope: "cluster",
             },
             code: {
               executionMode: "child-process",
               runMode: "single",
               maxConcurrency: null,
+              scheduleScope: "cluster",
             },
             overridden: ["executionMode", "runMode"],
             seq: 3,
@@ -718,6 +727,7 @@ describe("the runner summary's override rows", () => {
               executionMode: "child-process",
               runMode: "single",
               maxConcurrency: 4,
+              scheduleScope: "cluster",
             },
             overridden: ["executionMode", "runMode"],
             seq: 3,
@@ -770,5 +780,123 @@ describe("the runner summary's override rows", () => {
     render(<RunnerSummary runner={runnerFixture()} />);
     expectAbsent(summaryValue("Settings override"));
     expectAbsent(page().queryByTestId("runner-config-override"));
+  });
+});
+
+describe("the settings editor: the schedule scope", () => {
+  /** A runner whose scope is overridden to `cluster` over a code that asks for `process`. */
+  function scopeOverridden(): RunnerInfoDto {
+    return configurable(
+      unoverridden({
+        effective: {
+          executionMode: "child-process",
+          runMode: "parallel",
+          maxConcurrency: 4,
+          scheduleScope: "cluster",
+        },
+        overridden: ["scheduleScope"],
+        seq: 2,
+        appliedSeq: 2,
+      }),
+      { scheduleScope: "cluster" },
+    );
+  }
+
+  it("shows the scope in force, offers both in the contract's order, and says what the code asks for", async () => {
+    const { dialog } = await openSettings();
+    expect(control(dialog, "Schedule scope").value).toBe("process");
+    expect(
+      Array.from(choices(control(dialog, "Schedule scope")), (option) =>
+        option.getAttribute("value"),
+      ),
+    ).toEqual([...SCHEDULE_SCOPES]);
+    const row = field(dialog, "Schedule scope");
+    expect(row.textContent).toContain("whether each scheduled time runs once");
+    expect(row.textContent).toContain(
+      "Triggering it by hand is never affected",
+    );
+    expect(row.textContent).toContain("code asks for cluster");
+    expect(
+      within(dialog).getByTestId("config-source-schedule-scope").textContent,
+    ).toContain("as the runner's code asks");
+  });
+
+  it("sends the scope alone, as a merge patch", async () => {
+    const { calls, dialog } = await openSettings({ handlers: saveHandler() });
+    set(dialog, "Schedule scope", "cluster");
+    expect(
+      within(dialog).getByTestId("config-warning-to-cluster-scope").textContent,
+    ).toContain("one process runs each scheduled time");
+    fireEvent.click(dialogButton(dialog, "Save settings"));
+    await toastSays("Saved the settings of nightly");
+    expect(sentConfig(calls)).toEqual({ scheduleScope: "cluster" });
+  });
+
+  it("sends null when the override goes back to the code's choice, and warns what that does", async () => {
+    const { calls, dialog } = await openSettings({
+      runner: scopeOverridden(),
+      handlers: saveHandler(),
+    });
+    expect(
+      within(dialog).getByTestId("config-source-schedule-scope").textContent,
+    ).toContain("overridden here");
+    fireEvent.click(
+      within(
+        within(dialog).getByTestId("config-source-schedule-scope"),
+      ).getByRole("button", { name: "Use the code default" }),
+    );
+    expect(control(dialog, "Schedule scope").value).toBe("process");
+    expect(
+      within(dialog).getByTestId("config-warning-to-process-scope").textContent,
+    ).toContain("each scheduled time runs more than once");
+    fireEvent.click(dialogButton(dialog, "Save settings"));
+    await toastSays("Saved the settings of nightly");
+    expect(sentConfig(calls)).toEqual({ scheduleScope: null });
+  });
+
+  it("predicts a scope that follows the run mode when only the run mode changes", async () => {
+    // The code asks for single and its scope is single's default, so the
+    // scope follows: switching to single moves it to cluster.
+    const { dialog } = await openSettings({
+      runner: configurable(unoverridden()),
+    });
+    expectAbsent(
+      within(dialog).queryByTestId("config-warning-to-cluster-scope"),
+    );
+    set(dialog, "Run mode", "single");
+    expect(
+      within(dialog).getByTestId("config-warning-to-cluster-scope"),
+    ).toBeTruthy();
+  });
+
+  it("has a summary row saying where the schedule fires, with the override", () => {
+    render(<RunnerSummary runner={scopeOverridden()} />);
+    const row = Array.from(
+      document.querySelectorAll(".runner-summary .kv-row"),
+    ).find(
+      (candidate) =>
+        candidate.querySelector("dt")?.textContent === "Schedule scope",
+    );
+    expect(row?.querySelector("dd")?.textContent).toContain(
+      "Once across all processes",
+    );
+    expect(row?.querySelector("dd")?.textContent).toContain(
+      "Overridden here; its code asks for process",
+    );
+  });
+
+  it("reads a runner that reports no scope as firing in every process", () => {
+    render(<RunnerSummary runner={runnerFixture({})} />);
+    expect(
+      document.querySelector('[data-testid="runner-schedule-scope"]')
+        ?.textContent,
+    ).toBe("In every process");
+  });
+
+  it("has no scope row for a runner with no schedule", () => {
+    render(<RunnerSummary runner={runnerFixture({ schedule: null })} />);
+    expectAbsent(
+      document.querySelector('[data-testid="runner-schedule-scope"]'),
+    );
   });
 });

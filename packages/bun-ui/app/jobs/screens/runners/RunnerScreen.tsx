@@ -22,6 +22,7 @@ import {
   describeAdoption,
   describeOverridden,
   describeOverride,
+  describeScheduleScope,
 } from "./actions/config";
 import { useRunnerLive, useRunnerRefetchInterval } from "./live";
 import {
@@ -164,6 +165,16 @@ export function RunnerSummary({ runner }: RunnerSummaryProps) {
             </span>
           ),
           hint: describeOverride(runner.config, "maxConcurrency"),
+        },
+        runner.schedule !== null && {
+          label: "Schedule scope",
+          key: "scheduleScope",
+          value: (
+            <span data-testid="runner-schedule-scope">
+              {describeScheduleScope(runner.scheduleScope)}
+            </span>
+          ),
+          hint: describeOverride(runner.config, "scheduleScope"),
         },
         runner.config !== undefined && {
           label: "Settings override",

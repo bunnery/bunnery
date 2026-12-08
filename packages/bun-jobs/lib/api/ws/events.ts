@@ -388,7 +388,7 @@ const QUEUE_EVENT_SUMMARIES: Record<QueueEventName, string> = {
 /** One line per runner event, for the documents. */
 const RUNNER_EVENT_SUMMARIES: Record<RunnerEventName, string> = {
   control:
-    "A controller changed the runner's state, queued a trigger, or changed its executor and overlap configuration.",
+    "A controller changed the runner's state, queued a trigger, or changed its executor, overlap or schedule-scope configuration.",
   started: "A run began.",
   succeeded: "A run finished successfully.",
   failed: "A run failed.",
