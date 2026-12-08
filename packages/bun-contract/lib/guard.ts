@@ -65,8 +65,23 @@ export class ContractError extends Error {
  * {@link ContractError} on a mismatch under `"error"`; it never throws one.
  */
 export interface Guard<In, Out> {
-  /** Checks `message`; synchronous when every schema it runs is. */
+  /**
+   * Checks `message`; synchronous when every schema it runs is. The type
+   * cannot tell which schemas those are (Standard Schema types every
+   * `validate` as possibly async), so it is always {@link MaybePromise}:
+   * `await` the call, or use {@link Guard.sync} where every schema is
+   * synchronous.
+   */
   (message: In): MaybePromise<Out | ContractError>;
+  /**
+   * Checks `message` like a call to the guard, typed without the `Promise`:
+   * for a side whose every schema checks synchronously (zod, valibot,
+   * arktype, or none). Throws a `TypeError` when a schema answers with a
+   * `Promise` (yup, an async refinement), abandoning that check: call the
+   * guard and `await` it there instead. Like the call, it returns a
+   * {@link ContractError} on a mismatch, never throws one.
+   */
+  readonly sync: (message: In) => Out | ContractError;
   /**
    * `false` when the side has nothing to check (no schema, or `"off"`): the
    * guard is then the identity, and an adapter may skip the call.
@@ -105,8 +120,15 @@ const INTEGER_KEY = /^(?:0|[1-9]\d*)$/;
 /** The guard of a side with nothing to check: returns its argument, allocates nothing. */
 const identity: Guard<unknown, unknown> = Object.assign(
   (message: unknown): unknown => message,
-  { checks: false, checksKey: (_key: string | number): boolean => false },
+  {
+    checks: false,
+    checksKey: (_key: string | number): boolean => false,
+    sync: (message: unknown): unknown => message,
+  },
 );
+
+/** Takes a rejection off a promise nobody will await, so it is not reported as unhandled. */
+function ignoreRejection(): void {}
 
 /** Each media map's compiled matcher, built on its first message. */
 const MATCHERS = new WeakMap<MediaMap, MediaMatcher<Schema | null>>();
@@ -409,7 +431,15 @@ function compile(
             ? undeclaredKey === "report"
             : plan.length > 0;
         };
-  return Object.assign(guard, { checks: true, checksKey });
+  const sync = (message: unknown): unknown => {
+    const result = guard(message);
+    if (!(result instanceof Promise)) return result;
+    result.then(undefined, ignoreRejection);
+    throw new TypeError(
+      `${transport} ${side}: a schema answered with a Promise, so guard.sync() cannot return its result; call the guard and await it instead`,
+    );
+  };
+  return Object.assign(guard, { checks: true, checksKey, sync });
 }
 
 /**
