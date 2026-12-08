@@ -1,0 +1,132 @@
+---
+title: Log or refuse messages that break a contract
+navTitle: Policies
+description: Decide what bun-contract does with a bad message. Refuse it, log it and let it through, or check nothing, and count the problems as they come.
+---
+
+When you first add a contract to a program that is already running, you may not know how many of today's messages break it. Refusing them all at once could stop real work. bun-contract lets you choose, for each guard, what happens to a bad message: refuse it, log it and let it through, or not check at all. This page shows all three, and how to count the problems.
+
+Think of a new rule at a factory gate. For the first week the guard writes down every lorry without the right paper, and lets it in. Once the drivers know the rule, the guard starts turning them away.
+
+## When you need it
+
+- **You are adding a contract to messages that already flow.** Start with `"warn"`, read the logs, fix the senders, then move to `"error"`.
+- **You want to count bad messages** in your monitoring.
+- **A schema library's messages might show more than you want**, such as the names of your own fields.
+
+## The three policies
+
+Make a folder for this guide, with bun-contract and zod:
+
+```sh title="Terminal"
+mkdir policies
+cd policies
+bun init -y
+bun add @kingsleyweb/bun-contract zod
+```
+
+It uses the contract from [Check messages against a contract in Bun](/contract/quick-start/). Copy its `contract.ts` into the folder, and create `policies.ts` beside it:
+
+```ts title="contract.ts" from="examples/docs/contract/policies/contract.ts"
+import { defineTransport } from "@kingsleyweb/bun-contract";
+import { z } from "zod";
+
+// What an order message carries, in each direction.
+const orders = defineTransport({
+  name: "orders",
+  inbound: { parts: ["data"] },
+  outbound: { parts: ["result"] },
+});
+
+// The rules for each part.
+export const placeOrder = orders.contract({
+  inbound: {
+    data: z.object({
+      item: z.string().min(1),
+      quantity: z.number().int().positive(),
+      deliverOn: z.coerce.date(),
+    }),
+  },
+  outbound: {
+    result: z.object({ orderId: z.string() }),
+  },
+});
+```
+
+```ts title="policies.ts" from="examples/docs/contract/policies/policies.ts"
+import { ContractError, createReceiver } from "@kingsleyweb/bun-contract";
+import { placeOrder } from "./contract";
+
+const bad = {
+  data: { item: "", quantity: 2, deliverOn: "2026-12-24" },
+};
+
+// "error", the default: a bad message is refused.
+const strict = createReceiver(placeOrder, "inbound");
+const refused = await strict(bad);
+console.log("error:", refused instanceof ContractError);
+
+// "warn": logged, then handed on as it came.
+const logger = {
+  warn: (message: string) => console.log("log:", message),
+  error: (message: string) => console.log("log:", message),
+};
+const watch = createReceiver(placeOrder, "inbound", {
+  policy: "warn",
+  logger,
+});
+console.log("warn:", JSON.stringify(await watch(bad)));
+
+// "off": nothing is checked.
+const open = createReceiver(placeOrder, "inbound", {
+  policy: "off",
+});
+console.log("off:", open.checks);
+
+// onIssues: count the problems, whatever the policy.
+let problems = 0;
+const counted = createReceiver(placeOrder, "inbound", {
+  onIssues: (issues) => {
+    problems += issues.length;
+  },
+});
+await counted(bad);
+await counted(bad);
+console.log("Problems so far:", problems);
+
+// messages: "generic" keeps the library's words out.
+const quiet = createReceiver(placeOrder, "inbound", {
+  messages: "generic",
+});
+const answer = await quiet(bad);
+if (answer instanceof ContractError) {
+  console.log("generic:", answer.issues[0]?.message);
+}
+```
+
+```sh title="Terminal"
+bun policies.ts
+```
+
+```text title="You should see"
+error: true
+log: contract mismatch
+warn: {"data":{"item":"","quantity":2,"deliverOn":"2026-12-24"}}
+off: false
+Problems so far: 2
+generic: Invalid value (too_small)
+```
+
+- **`policy: "error"`** is the default. A bad message comes back as a `ContractError`, and your code refuses it.
+- **`policy: "warn"`** writes one line to the logger, without the message's values, and hands on the message exactly as it came. Its fields are not converted, so TypeScript types what it hands on as `unknown`: check it yourself before you use it.
+- **`policy: "off"`** checks nothing. `guard.checks` is `false`, so code that calls a guard on every message can skip the call.
+- **`onIssues`** is called once for each bad message, with its list of problems, under `"warn"` and `"error"`. Use it to count them.
+- **`messages: "generic"`** replaces every message with `Invalid value`, followed by the library's code for the problem, such as `too_small`.
+
+## The logger
+
+Without a `logger`, the lines go to the console. A logger is any object with `warn(message, fields)` and `error(message, fields)` methods, such as `console`, or a function that takes each record. The fields hold the transport, the side and the issues, never the values that were sent.
+
+## Next
+
+[Share one contract between a browser and a Bun server](/contract/share-with-the-server/) uses the same rules on both ends.

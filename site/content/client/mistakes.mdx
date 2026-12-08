@@ -1,0 +1,53 @@
+---
+title: bun-client errors and how to fix them
+navTitle: Common mistakes
+description: The messages bun-client, its generator and TypeScript show when a typed client and its server disagree, what each one means, and the fix.
+---
+
+Each heading below is a message you may see, word for word, from bun-client, from `bun-client generate` or from TypeScript. The names in them, such as `GET /todos/:id`, are your own routes. Search this page for yours with your browser's Find (Ctrl+F, or Cmd+F on a Mac).
+
+## `bun-client generate` prints `Listening on …`
+
+`--module` imports your file, so everything it does when it loads runs, including `listen()`. The command still writes the map and then exits, which stops the server. If the server should not start at all, or the file does other work when it loads, build the app in one file, `app.ts`, which exports it, and start it in another, `server.ts`. Point `--module` at `app.ts`, as [Call your Bun API with a typed client](/client/quick-start/) does.
+
+In bun-client 3.4.0 and earlier the command waited for that server and never ended, so `--check` hung in CI. On those versions, split the file as above.
+
+## `bun-client generate: --module ./app.ts: no export "default" (it exports "app"; pick one with --export)`
+
+The generator looks for a default export unless you name one. Add `--export app`, with the name your file exports.
+
+## `bun-client generate: api.gen.ts is stale (it records typesHash …, the documents hash …); run the same command without --check`
+
+The server changed after the map was generated. Run the same command without `--check` to write the new map, and commit it with the server change. [Keep a typed client in step with your Bun API](/client/generate/) shows the whole round.
+
+## `Argument of type '"/todo/:id"' is not assignable to parameter of type '"/todos/:id"'`
+
+TypeScript found no route with that path in the map. Check the spelling against the server's route. If the route is new, generate the map again.
+
+## `UnexpectedStatusError: POST /todos answered 400, which it does not declare (declared: 201)`
+
+The server answered with a status its route does not declare, so the map has no type for that answer. Here bun-common's `validate()` refused the body, and by default it does not declare its `400`. Pass `onFailure: "respond"` to `validate()` so the route declares it, as in [Check requests in the browser before sending](/client/validation/), or declare the status in `responses`. Then generate the map again.
+
+## `NetworkError: GET /todos/:id: fetch failed`
+
+The client could not reach the server at all: it is not running, or `baseUrl` names another address or port. Start the server, and check `baseUrl`.
+
+## `ClientError: GET /todos/:id: "/todos/1" is relative, and there is no page to resolve it against; give an absolute baseUrl, or a fetch that serves relative requests`
+
+Outside a browser there is no page address to start from. Set `baseUrl` to the whole address, such as `http://localhost:3000`, or pass `fetch: (request) => app.fetch(request)` in a test.
+
+## `TimeoutError: GET /slow timed out after 500 ms`
+
+The answer took longer than the call's `timeout`, which counts every retry and wait as well. Raise `timeout` for that call, or find out why the route is slow.
+
+## `ValidationError: POST /todos request failed validation: body.title: Invalid input`
+
+The client checked the body against the server's rules and did not send it. The message after the colon names the field. Catch the error, and show `error.issues` next to the form's fields.
+
+## A problem only says `Invalid input`
+
+The generated rules use `zod/mini`, which keeps no English messages unless you load them with `z.config(z.locales.en())`. Use `issue.path` to find the field and write your own message, or generate with `--zod-flavour classic`.
+
+## Next
+
+[Handle errors from a typed Bun API client](/client/results-and-errors/) shows each kind of answer in a running example.

@@ -25,6 +25,9 @@ can write guides for different packages at once without meeting.
    text into the page. A file can also show part of an existing program, the
    lines between `// #region <name>` and `// #endregion`:
    `from="examples/bun-security/05-limits/limits-and-counted-rules.ts#<name>"`.
+   A file the page's own command writes, such as `bun-client generate`'s
+   `api.gen.ts`, is kept in the folder so it type-checks, needs no block, and
+   ends in `.gen.ts`; regenerate it with the page's command when it changes.
 3. **What the reader runs, and sees:** a block titled `Terminal`, then one
    titled `You should see` with exactly what it prints. The run check follows
    the page, so write it in the order a reader acts: make the project, write
@@ -102,6 +105,7 @@ Nothing is copied, so a page cannot drift from the README.
 | **Types** | `bun scripts/typecheck.ts`, `bun run snippets` | a file in `examples/docs` that does not compile; a `ts` block with no `from` that does not compile on its own; a `twoslash` block that does not compile (`bun run build`) |
 | **Nothing untested** | `bun run snippets` | a `js` block with no `from`; a file in `examples/docs/<section>/<page>/` that no page shows |
 | **It runs** | `bun run pages` | a command that fails, or prints something other than its `You should see` block |
+| **No internal references** | `bun run build` | a page that cites a plan, the README text of a reference page included: "plan §3.5", "(plan Q8)", "evidence E2", "storage.md §4", a "sub-plan", a PR name such as "PR-C1", or a link into `docs/plans/`. Say what the reference meant, or link a README section or a page here. The pattern is `PLAN_CITATION` in `scripts/docsCheck.ts`, which the READMEs' own test reads too; an RFC's "§" and a hosting "plan" pass |
 
 How the run check reads a page (`src/pages.ts` has the details):
 

@@ -229,7 +229,8 @@ export async function checkSnippets(
 
 /**
  * The files in a page's folder of `examples` (`<section>/<page>/…`, from the
- * repo root) that are not in `shown`, as problems.
+ * repo root) that are not in `shown`, as problems. A generated `.gen.ts` file
+ * is exempt: a command on the page writes it.
  */
 export async function unshown(
   repo: string,
@@ -244,6 +245,9 @@ export async function unshown(
   });
   for await (const name of files) {
     const path = `${examples}/${name}`;
+    // A `.gen.ts` file is what a command on the page writes (bun-client
+    // generate), kept so the folder type-checks; the run check makes it anew.
+    if (name.endsWith(".gen.ts")) continue;
     if (!name.includes("node_modules/") && !shown.has(path))
       problems.push(
         `${path}: no page shows it. Show it with from="${path}", or delete it`,

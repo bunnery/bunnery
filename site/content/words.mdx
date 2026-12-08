@@ -185,3 +185,20 @@ The guides explain each new word where it first appears. This page has them all,
 | NestJS           | A framework that organises a server into modules, controllers and services, and creates each part for you. |
 | Pipe             | A NestJS class that checks or changes a method's arguments before it runs.                                 |
 | Service          | A NestJS class that holds the app's work, handed to the controllers that ask for it.                       |
+
+## Contracts and clients
+
+| Word                  | What it means                                                                                                          |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Client (bun-client)   | What `createClient` makes: an object whose `get`, `post` and other calls take your server's route paths, with types.   |
+| Contract              | The rules each part of a message must follow, one schema per part, written once and checked on both ends.              |
+| `ContractError`       | What a bun-contract guard hands back for a message that breaks its contract, with one issue per problem.               |
+| Guard (bun-contract)  | A function that checks messages against a contract: a receiver or a sender. Not the same as bun-security's guard.      |
+| Issue                 | One problem a check found: the part, the field's path and a message, never the value that was sent.                    |
+| Manifest              | The small object in `api.gen.ts` that the client reads while it runs, such as which statuses each route declares.      |
+| Policy (bun-contract) | What a guard does with a bad message: refuse it (`"error"`), log it (`"warn"`) or not check (`"off"`).                 |
+| Receiver              | A bun-contract guard for what arrives: it checks a message and hands it on with its values converted.                  |
+| Route map             | The file `bun-client generate` writes, `api.gen.ts`: every route of your server with its parameters, body and answers. |
+| Sender                | A bun-contract guard for what leaves: it checks a message and hands back the same message.                             |
+| Side                  | One direction of a transport: `inbound` for what you receive, `outbound` for what you send.                            |
+| Transport             | The way messages travel, such as HTTP or a queue, with the parts each message carries.                                 |

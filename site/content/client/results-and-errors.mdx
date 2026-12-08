@@ -1,0 +1,187 @@
+---
+title: Handle errors from a typed Bun API client
+navTitle: Results and errors
+description: Every answer a bun-client call can give, from a declared 404 to a timeout and a server that is down, and how retries and throwOnError change them.
+---
+
+A call to a server can go wrong in several ways: the server says no, the server is busy, the answer takes too long, or there is no server at all. bun-client gives each its own shape, so your code handles each on purpose. This page calls one server five ways, one for each.
+
+Think of a parcel service. A parcel can come back marked "no such address", the service can try a second time when nobody answers, or it can lose track of the van. Each needs a different letter to the customer.
+
+## The server
+
+Make a project as in [Call your Bun API with a typed client](/client/quick-start/):
+
+```sh title="Terminal"
+mkdir client-errors
+cd client-errors
+bun init -y
+bun add @kingsleyweb/bun-common @kingsleyweb/bun-client zod
+```
+
+Create `app.ts`, with three routes: one that answers `404` for any to-do but the first, one that is busy for its first two calls, and one that takes two seconds:
+
+```ts title="app.ts" from="examples/docs/client/results-and-errors/app.ts"
+import { BunHttpAdapter, validate } from "@kingsleyweb/bun-common";
+import { z } from "zod";
+
+const Todo = z.object({ id: z.number(), title: z.string() });
+const NotFound = z.object({ error: z.string() });
+const Busy = z.object({ error: z.string() });
+
+export const app = new BunHttpAdapter();
+
+app.get(
+  "/todos/:id",
+  validate(
+    { params: z.object({ id: z.coerce.number() }) },
+    { responses: { 200: Todo, 404: NotFound } },
+  ),
+  (req, res) => {
+    if (req.params.id !== 1) {
+      res.status(404).json({ error: "No such to-do" });
+      return;
+    }
+    res.json({ id: 1, title: "Buy bread" });
+  },
+);
+
+// Busy for the first two calls, then fine.
+let calls = 0;
+app.get(
+  "/report",
+  validate({}, { responses: { 200: Todo, 503: Busy } }),
+  (req, res) => {
+    calls += 1;
+    if (calls <= 2) {
+      res.status(503).json({ error: `Busy, call ${calls}` });
+      return;
+    }
+    res.json({ id: 7, title: `Ready on call ${calls}` });
+  },
+);
+
+// Takes two seconds to answer.
+app.get(
+  "/slow",
+  validate({}, { responses: { 200: Todo } }),
+  async (req, res) => {
+    await Bun.sleep(2000);
+    res.json({ id: 8, title: "Finally" });
+  },
+);
+```
+
+And `server.ts`:
+
+```ts title="server.ts" from="examples/docs/client/results-and-errors/server.ts"
+import { app } from "./app";
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+Generate the route map, and start the server:
+
+```sh title="Terminal"
+bunx bun-client generate --module ./app.ts --export app --out api.gen.ts
+```
+
+```text title="You should see"
+bun-client generate: wrote api.gen.ts (typesHash c432569099bd3fc0)
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+## The five answers
+
+Create `client.ts`:
+
+```ts title="client.ts" from="examples/docs/client/results-and-errors/client.ts"
+import {
+  createClient,
+  HttpError,
+  NetworkError,
+  TimeoutError,
+} from "@kingsleyweb/bun-client";
+import { manifest } from "./api.gen";
+import type { Routes } from "./api.gen";
+
+const api = createClient<Routes>({
+  baseUrl: "http://localhost:3000",
+  manifest,
+  // Leave out the notes on each retry.
+  logger: { warn: console.warn, error: console.error, debug() {} },
+});
+
+// 1. A declared error status is an answer, not an exception.
+const missing = await api.get("/todos/:id", { params: { id: 9 } });
+if (!missing.ok) console.log(missing.status, missing.error.error);
+
+// 2. throwOnError: true gives the data, or throws HttpError.
+try {
+  const options = { params: { id: 9 }, throwOnError: true } as const;
+  await api.get("/todos/:id", options);
+} catch (error) {
+  if (error instanceof HttpError) console.log("HttpError", error.status);
+}
+
+// 3. A 503 is tried again, twice by default.
+const report = await api.get("/report");
+if (report.ok) console.log(report.data.title);
+
+// 4. A call that takes too long.
+try {
+  await api.get("/slow", { timeout: 500 });
+} catch (error) {
+  if (error instanceof TimeoutError) console.log(error.message);
+}
+
+// 5. No server at that address.
+const nowhere = createClient<Routes>({
+  baseUrl: "http://localhost:1",
+  manifest,
+  retry: false,
+});
+try {
+  await nowhere.get("/report");
+} catch (error) {
+  if (error instanceof NetworkError) console.log(error.message);
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun client.ts
+```
+
+```text title="You should see"
+404 No such to-do
+HttpError 404
+Ready on call 3
+GET /slow timed out after 500 ms
+GET /report: fetch failed
+```
+
+1. **A status the server declares is an answer.** `missing.ok` is `false`, `missing.status` is `404`, and `missing.error` is the `404` body. Nothing is thrown.
+2. **`throwOnError: true`** turns it the other way: the call gives the data itself, or throws an `HttpError` with the `status` and the `error` body. Set it on one call, as here, or on the whole client.
+3. **A busy server is asked again.** For a `GET`, a `503` and the other "try later" statuses (`408`, `429`, `500`, `502`, `504`) are tried twice more, waiting a little longer each time. The server answered on the third call. A `POST` is never tried again, because it might have been carried out.
+4. **`timeout`** gives up after that many milliseconds, with a `TimeoutError`. The default is 30 seconds.
+5. **No server at all** is a `NetworkError`, after the retries. `retry: false` turns them off.
+
+The client's `logger` writes a note for each retry. This example passes one that leaves those notes out, so the output is the same on every run.
+
+## A status the server does not declare
+
+A route's map lists the statuses the server declares. When a server answers another one, the call throws an `UnexpectedStatusError`, such as `GET /todos/:id answered 500, which it does not declare (declared: 200, 404)`. It is how you find out that the server and the map disagree. Declare the status on the server's route, and generate the map again.
+
+## Next
+
+[Check requests in the browser before sending](/client/validation/) stops a bad body before it leaves the page.

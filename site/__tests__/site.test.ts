@@ -164,6 +164,61 @@ describe("audit", () => {
     },
   );
 
+  test("a page that cites a plan, and prose that only looks like one", async () => {
+    const page = "security/rate-limits.md";
+    const problems = async (line: string) =>
+      (
+        await audit(
+          new Map(built).set(page, `${built.get(page) as string}\n${line}\n`),
+          { production: true },
+        )
+      ).join("\n");
+    // Each line is a whole audit of the site, so they run side by side.
+    const cited = await Promise.all(
+      [
+        "This follows the bun-security plan §3.5.",
+        "It was measured (the plan's evidence E2).",
+        "See [the sub-plan](https://github.com/x/y/blob/develop/docs/plans/a/README.md).",
+        "It landed in PR-C1.",
+      ].map(problems),
+    );
+    for (const found of cited)
+      expect(found).toContain(`${page}: it cites a plan`);
+    // The negative control: an RFC's section and a hosting plan are not plans.
+    const plain = await Promise.all(
+      [
+        "It follows RFC 9111 §5.2.",
+        "The free plan allows 100,000 reads a day.",
+      ].map(problems),
+    );
+    for (const found of plain) expect(found).not.toContain("it cites a plan");
+  }, 30_000);
+
+  test("what looks like a link inside a code block is code", async () => {
+    // Code from a README, as bun-client's validation section has it.
+    const code = "expect(code).not.toMatch(/[\"'](?:node|bun):/);";
+    const html = (built.get(GUIDE) as string).replace(
+      "</main>",
+      `<pre><code>${Bun.escapeHTML(code)}</code></pre></main>`,
+    );
+    const md = (fence: boolean) =>
+      `${built.get("security/rate-limits.md") as string}\n${fence ? "```ts\n" : ""}${code}\n${fence ? "```\n" : ""}`;
+    const problems = async (fence: boolean) =>
+      (
+        await audit(
+          new Map(built)
+            .set(GUIDE, html)
+            .set("security/rate-limits.md", md(fence)),
+          { production: true },
+        )
+      ).join("\n");
+    const fenced = await problems(true);
+    expect(fenced).not.toContain("?:node|bun");
+    expect(fenced).not.toContain("lacks the text");
+    // The negative control: out of a fence, it is a link, and a broken one.
+    expect(await problems(false)).toContain("its link to ?:node|bun");
+  }, 30_000);
+
   test("a page without a link to it, and a lost address", async () => {
     const files = new Map(built);
     for (const [name, content] of built)

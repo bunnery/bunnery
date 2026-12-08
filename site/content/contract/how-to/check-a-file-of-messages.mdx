@@ -1,0 +1,102 @@
+---
+title: Check each line of a JSON Lines file in Bun
+navTitle: Check a file of messages
+description: Import a file of orders with Bun and keep only the lines that follow a contract. bun-contract names each refused line and the fields that were wrong.
+---
+
+Files of records arrive from other systems: an export, a nightly drop, a log. One bad line should not stop the import, and it should not slip in either. In this recipe Bun reads a JSON Lines file, a text file with one JSON object on each line, and checks every line against a contract. Good lines are kept, and each bad one is reported with the fields to fix.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir order-import
+cd order-import
+bun init -y
+bun add @kingsleyweb/bun-contract zod
+```
+
+## 2. The contract and the file
+
+Create `contract.ts`, the order contract from [Check messages against a contract in Bun](/contract/quick-start/):
+
+```ts title="contract.ts" from="examples/docs/contract/how-to/check-a-file-of-messages/contract.ts"
+import { defineTransport } from "@kingsleyweb/bun-contract";
+import { z } from "zod";
+
+// What an order message carries, in each direction.
+const orders = defineTransport({
+  name: "orders",
+  inbound: { parts: ["data"] },
+  outbound: { parts: ["result"] },
+});
+
+// The rules for each part.
+export const placeOrder = orders.contract({
+  inbound: {
+    data: z.object({
+      item: z.string().min(1),
+      quantity: z.number().int().positive(),
+      deliverOn: z.coerce.date(),
+    }),
+  },
+  outbound: {
+    result: z.object({ orderId: z.string() }),
+  },
+});
+```
+
+Then `orders.jsonl`, with two good orders and two bad ones:
+
+```json title="orders.jsonl" from="examples/docs/contract/how-to/check-a-file-of-messages/orders.jsonl"
+{"data":{"item":"bread","quantity":2,"deliverOn":"2026-12-24"}}
+{"data":{"item":"milk","quantity":-1,"deliverOn":"2026-12-24"}}
+{"data":{"item":"eggs","quantity":12,"deliverOn":"soon"}}
+{"data":{"item":"tea","quantity":1,"deliverOn":"2026-12-27"}}
+```
+
+## 3. Import it
+
+Create `import.ts`:
+
+```ts title="import.ts" from="examples/docs/contract/how-to/check-a-file-of-messages/import.ts"
+import { ContractError, createReceiver } from "@kingsleyweb/bun-contract";
+import { placeOrder } from "./contract";
+
+const receive = createReceiver(placeOrder, "inbound");
+const text = await Bun.file("orders.jsonl").text();
+const lines = text.split("\n").filter((line) => line.trim());
+
+let accepted = 0;
+for (const [index, line] of lines.entries()) {
+  const order = await receive(JSON.parse(line));
+  if (order instanceof ContractError) {
+    const fields = order.issues.map((issue) => issue.path);
+    console.log(`Line ${index + 1} refused: ${fields.join(", ")}`);
+    continue;
+  }
+  accepted += 1; // Save order.data here.
+}
+console.log(`${accepted} of ${lines.length} orders accepted`);
+```
+
+```sh title="Terminal"
+bun import.ts
+```
+
+```text title="You should see"
+Line 2 refused: quantity
+Line 3 refused: deliverOn
+2 of 4 orders accepted
+```
+
+- **One receiver checks every line.** Make it once, outside the loop, and call it for each line.
+- **A refused line does not stop the import.** The loop reports it and moves on.
+- **`issue.path`** names the field, so whoever sent the file knows what to fix.
+
+## Lines that are not JSON
+
+`JSON.parse` throws on a line that is not JSON at all, such as a line cut in half. To report those as well, wrap the call in `try` and `catch`, and count the line as refused.
+
+## Next
+
+[Log or refuse messages that break a contract](/contract/policies/) shows how to count the problems with `onIssues`.

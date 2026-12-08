@@ -1,0 +1,159 @@
+---
+title: Check requests in the browser before sending
+navTitle: Validation
+description: Let bun-client check each request with your API's own rules before it leaves the page, and each answer as it arrives, with schemas generated from the server.
+---
+
+TypeScript catches a body with the wrong fields while you write the code. It cannot catch what a visitor types: an empty title, an email without an `@`. bun-client can check each request against the server's rules before sending it, so the page shows the problem at once and the server never sees the bad request. It checks the answers too, and warns when the server sends something the map does not describe.
+
+## When you need it
+
+- **Forms**, so a visitor sees what to fix without a round trip.
+- **While you develop**, to notice at once when the server and the client disagree.
+
+The checks are on in development and off in production by default, where the server still checks every request.
+
+## 1. The server
+
+Make a project as in [Call your Bun API with a typed client](/client/quick-start/):
+
+```sh title="Terminal"
+mkdir client-checks
+cd client-checks
+bun init -y
+bun add @kingsleyweb/bun-common @kingsleyweb/bun-client zod
+```
+
+Create `app.ts`. It is the quick start's API, with one change on `POST /todos`: `onFailure: "respond"` makes the server answer a bad body with `400` and the list of problems, and declare that answer, so the client knows its shape:
+
+```ts title="app.ts" from="examples/docs/client/validation/app.ts"
+import { BunHttpAdapter, validate } from "@kingsleyweb/bun-common";
+import { z } from "zod";
+
+const NewTodo = z.object({ title: z.string().min(1) });
+const Todo = z.object({ id: z.number(), title: z.string() });
+const NotFound = z.object({ error: z.string() });
+
+const todos: z.infer<typeof Todo>[] = [{ id: 1, title: "Buy bread" }];
+
+export const app = new BunHttpAdapter();
+
+app.get(
+  "/todos/:id",
+  validate(
+    { params: z.object({ id: z.coerce.number() }) },
+    { responses: { 200: Todo, 404: NotFound } },
+  ),
+  (req, res) => {
+    const todo = todos.find((one) => one.id === req.params.id);
+    if (!todo) {
+      res.status(404).json({ error: "No such to-do" });
+      return;
+    }
+    res.json(todo);
+  },
+);
+
+app.post(
+  "/todos",
+  validate(
+    { body: NewTodo },
+    { onFailure: "respond", responses: { 201: Todo } },
+  ),
+  (req, res) => {
+    const todo = { id: todos.length + 1, title: req.body.title };
+    todos.push(todo);
+    res.status(201).json(todo);
+  },
+);
+```
+
+And `server.ts`:
+
+```ts title="server.ts" from="examples/docs/client/validation/server.ts"
+import { app } from "./app";
+
+await app.listen(3000);
+console.log(`Listening on ${app.url}`);
+```
+
+## 2. Generate the rules too
+
+`--zod` writes a second file, `api.zod.gen.ts`, with the server's rules as zod schemas the client can run:
+
+```sh title="Terminal"
+bunx bun-client generate --module ./app.ts --export app --out api.gen.ts --zod api.zod.gen.ts
+```
+
+```text title="You should see"
+bun-client generate: wrote api.gen.ts (typesHash 905f8ccf11bf2d1f)
+bun-client generate: wrote api.zod.gen.ts (typesHash 905f8ccf11bf2d1f)
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+Listening on http://127.0.0.1:3000
+```
+
+## 3. Send a bad body
+
+Create `client.ts`:
+
+```ts title="client.ts" from="examples/docs/client/validation/client.ts"
+import { createClient, ValidationError } from "@kingsleyweb/bun-client";
+import { manifest } from "./api.gen";
+import type { Routes } from "./api.gen";
+
+const api = createClient<Routes>({
+  baseUrl: "http://localhost:3000",
+  manifest,
+  // The rules, loaded the first time a call needs them.
+  schemas: () => import("./api.zod.gen"),
+});
+
+try {
+  await api.post("/todos", { body: { title: "" } });
+} catch (error) {
+  if (!(error instanceof ValidationError)) throw error;
+  for (const issue of error.issues) {
+    console.log("Not sent:", issue.path, "-", issue.message);
+  }
+}
+
+// The server checks too: here the client's checks are off.
+const unchecked = await api.post("/todos", {
+  body: { title: "" },
+  validate: false,
+});
+if (unchecked.status === 400) {
+  console.log("Server:", unchecked.error.issues[0]?.message);
+}
+```
+
+Run it in a second terminal:
+
+```sh title="Terminal"
+bun client.ts
+```
+
+```text title="You should see"
+Not sent: title - Invalid input
+Server: Too small: expected string to have >=1 characters
+```
+
+- **`schemas: () => import("./api.zod.gen")`** gives the client the rules. They load the first time a call has something to check, so a page that never checks never downloads them.
+- **The empty title is not sent.** The call throws a `ValidationError` before anything leaves, and `issues` names the field.
+- **`validate: false`** turns the checks off for one call. The server then refuses the body itself, with `400` and its own message.
+
+The client's message says only `Invalid input`. The generated file uses `zod/mini`, a third of the size of full zod, which keeps no English messages unless you load them with `z.config(z.locales.en())`. Show your own message next to the field, found by `issue.path`. To generate full zod instead, add `--zod-flavour classic`.
+
+## What the generated rules leave out
+
+The rules travel through the server's OpenAPI document, which cannot carry everything. A `.refine()` on the server, such as "the end date is after the start date", is not in the document, so the client does not check it. The server still does. Each one is listed under "Warnings" at the top of `api.gen.ts`.
+
+## Next
+
+[bun-client errors and how to fix them](/client/mistakes/) lists the messages you may meet, and the fix for each.

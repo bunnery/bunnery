@@ -15,6 +15,10 @@
  *   way the caller's real files do.
  * - **Headings and links** ({@link slug}, {@link anchorsOf},
  *   {@link linksOf}): GitHub's anchors, and the inline links outside code.
+ * - **Plan citations** ({@link PLAN_CITATION}, {@link planCitations}): public
+ *   text never cites the plans a package was built from. The package READMEs'
+ *   test (`scripts/__tests__/readmePlanCitations.test.ts`) and the site's
+ *   audit (`site/src/audit.ts`) both read this pattern.
  */
 import { resolve } from "node:path";
 import ts from "typescript";
@@ -352,4 +356,22 @@ export function linksOf(markdown: string): MarkdownLink[] {
     }
   });
   return links;
+}
+
+/**
+ * A plan citation in prose: "plan §3.5", "(plan Q8)", "the plan's evidence
+ * E15", "storage.md §4", a link into `docs/plans/`, a "sub-plan", or a PR
+ * name such as "PR-AN". Not "§" alone (READMEs cite RFC sections) and not
+ * "the plan's" alone (a hosting plan's limits).
+ */
+export const PLAN_CITATION =
+  /\bplan §|\bplan [QR]\d|\bevidence E\d|\b[\w-]+\.md §|docs\/plans\/|\bsub-plan\b|\bPR-[A-Z][A-Z0-9]*\b/;
+
+/** The lines of `text` that cite a plan, as `"<line number>: <line>"`, numbered from 1. */
+export function planCitations(text: string): string[] {
+  return text
+    .split("\n")
+    .flatMap((line, index) =>
+      PLAN_CITATION.test(line) ? [`${index + 1}: ${line.trim()}`] : [],
+    );
 }

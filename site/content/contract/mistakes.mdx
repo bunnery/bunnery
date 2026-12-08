@@ -1,0 +1,51 @@
+---
+title: bun-contract errors and how to fix them
+navTitle: Common mistakes
+description: The messages bun-contract and TypeScript show when a contract or a guard is used the wrong way, what each one means, and the fix.
+---
+
+Each heading below is a message you may see, word for word, from bun-contract or from TypeScript. Search this page for yours with your browser's Find (Ctrl+F, or Cmd+F on a Mac).
+
+## Every message is accepted, even a bad one
+
+A guard never throws for a bad message: it hands back a `ContractError`. A `try` and `catch` around the call therefore catches nothing, and code that uses the answer straight away treats the error as a message. Test the answer first, with `if (message instanceof ContractError)`, and refuse the message with its `issues`. [Check messages against a contract in Bun](/contract/quick-start/) shows the whole check.
+
+## `Property 'data' does not exist on type 'ContractError'`
+
+TypeScript says this when you read a part before checking for a `ContractError`. The answer can be either, so check with `instanceof ContractError` first, as above. After that check, TypeScript knows the answer is the message.
+
+## `Property 'data' does not exist on type 'MaybePromise<…>'`
+
+The guard's answer is used without `await`. A schema may check in the background, as yup's do, so TypeScript types every guard's answer as one that may be a promise, even with zod. Put `await` before the call: `const message = await receive(input)`. Or, when every schema checks at once (zod, valibot, arktype), call `.sync` instead: `const message = receive.sync(input)` needs no `await`.
+
+## `TypeError: … a schema answered with a Promise, so guard.sync() cannot return its result; call the guard and await it instead`
+
+`.sync` was called on a guard whose schema checks in the background: a yup schema, or a zod schema with an `async` refinement. Call the guard itself and `await` it.
+
+## `'message' is of type 'unknown'`
+
+The guard's policy is `"warn"` or `"off"`. Under those, it hands on a message even when the schemas did not accept it, so TypeScript cannot promise its shape. Use the default policy, `"error"`, where you read the parts, or check the message yourself. [Log or refuse messages that break a contract](/contract/policies/) explains the policies.
+
+## `TypeError: orders.contract().inbound: "body" is not a part (data)`
+
+The contract names a part its transport does not declare. The list in brackets is the parts the transport has. Use one of them, or add the part to the transport's `parts`.
+
+## `TypeError: orders.contract(): no outbound side`
+
+The contract gives rules for a side the transport does not have. Add the side to `defineTransport`, such as `outbound: { parts: ["result"] }`, or remove it from the contract.
+
+## `TypeError: defineTransport(): "name" must be a non-empty string`
+
+Every transport needs a `name`. It appears in each error and log line, so pick one that says what the messages are, such as `"orders"`.
+
+## `TypeError: createReceiver(): stripProtoKeys must be "nest" or "minimal" (or unset)`
+
+`stripProtoKeys` takes one of two words. `"nest"`, the default, removes the keys `__proto__`, `prototype` and `constructor` at every level of a message before it is checked, because they are used in attacks on JavaScript objects. Leave the option out unless you know you need `"minimal"`.
+
+## A problem says `Invalid value (…)` instead of the library's words
+
+The schema library's message quoted the value that was sent, so bun-contract replaced it. A problem never carries a sent value, so a secret typed into the wrong field cannot reach a log. Use `issue.path` to find the field. To replace every message the same way, pass `messages: "generic"`.
+
+## Next
+
+[Log or refuse messages that break a contract](/contract/policies/) shows every way a guard can treat a bad message.

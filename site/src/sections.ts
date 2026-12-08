@@ -366,8 +366,40 @@ export const sections: Section[] = [
     slug: "client",
     package: "bun-client",
     job: "Talk to my app in the browser",
-    about: "A typed client for your own server.",
-    menu: [],
+    about:
+      "Guides to bun-client, a typed client that calls your own Bun server from a browser page or a script.",
+    menu: [
+      { title: "Start here", pages: ["quick-start"] },
+      {
+        title: "One idea at a time",
+        pages: ["generate", "results-and-errors", "validation"],
+      },
+      {
+        title: "How to",
+        pages: [
+          "how-to/refresh-an-expired-token",
+          "how-to/test-with-the-client",
+        ],
+      },
+      { title: "When it goes wrong", pages: ["mistakes"] },
+      {
+        title: "Reference",
+        pages: [
+          "reference/usage",
+          "reference/generate",
+          "reference/results",
+          "reference/validation",
+          "reference/query",
+          "reference/react",
+          "reference/bodies",
+          "reference/sse",
+          "reference/channels",
+          "reference/graphql",
+          "reference/webrtc",
+          "reference/packaging",
+        ],
+      },
+    ],
   },
   {
     slug: "sql",
@@ -380,7 +412,27 @@ export const sections: Section[] = [
     slug: "contract",
     package: "bun-contract",
     job: "Check every message it gets",
-    about: "Messages both sides can rely on.",
-    menu: [],
+    about:
+      "Guides to bun-contract, which checks the messages a Bun program or a browser sends and receives against rules written once.",
+    menu: [
+      { title: "Start here", pages: ["quick-start"] },
+      {
+        title: "One idea at a time",
+        pages: ["policies", "share-with-the-server"],
+      },
+      {
+        title: "How to",
+        pages: ["how-to/use-valibot", "how-to/check-a-file-of-messages"],
+      },
+      { title: "When it goes wrong", pages: ["mistakes"] },
+      {
+        title: "Reference",
+        pages: [
+          "reference/install",
+          "reference/guard-options",
+          "reference/exports",
+        ],
+      },
+    ],
   },
 ];
