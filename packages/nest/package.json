@@ -1,7 +1,7 @@
 {
   "name": "@bunnery/nest",
   "type": "module",
-  "version": "3.5.1",
+  "version": "4.0.0",
   "private": false,
   "description": "NestJS on Bun: an HTTP adapter matching @nestjs/platform-express, multer-style file upload interceptors, a WebSocket adapter for @WebSocketGateway, and caching modules and decorators over @bunnery/cache, built on @bunnery/common",
   "author": "okafor obinna <kingsloob1@gmail.com>",

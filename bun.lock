@@ -19,7 +19,7 @@
     },
     "packages/auth": {
       "name": "@bunnery/auth",
-      "version": "3.5.1",
+      "version": "4.0.0",
       "dependencies": {
         "@bunnery/common": "workspace:^",
       },
@@ -61,7 +61,7 @@
     },
     "packages/cache": {
       "name": "@bunnery/cache",
-      "version": "3.5.1",
+      "version": "4.0.0",
       "dependencies": {
         "@bunnery/common": "workspace:^",
         "@bunnery/sql": "workspace:^",
@@ -87,7 +87,7 @@
     },
     "packages/client": {
       "name": "@bunnery/client",
-      "version": "3.5.1",
+      "version": "4.0.0",
       "bin": {
         "bun-client": "./lib/codegen/cli.ts",
       },
@@ -139,7 +139,7 @@
     },
     "packages/common": {
       "name": "@bunnery/common",
-      "version": "3.5.1",
+      "version": "4.0.0",
       "dependencies": {
         "@bunnery/contract": "workspace:^",
         "@routejs/router": "^3.0.3",
@@ -188,7 +188,7 @@
     },
     "packages/contract": {
       "name": "@bunnery/contract",
-      "version": "3.5.1",
+      "version": "4.0.0",
       "devDependencies": {
         "@types/bun": "catalog:",
         "arktype": "catalog:",
@@ -210,7 +210,7 @@
     },
     "packages/jobs": {
       "name": "@bunnery/jobs",
-      "version": "3.5.1",
+      "version": "4.0.0",
       "dependencies": {
         "@bunnery/common": "workspace:^",
         "@bunnery/sql": "workspace:^",
@@ -241,7 +241,7 @@
     },
     "packages/nest": {
       "name": "@bunnery/nest",
-      "version": "3.5.1",
+      "version": "4.0.0",
       "dependencies": {
         "@bunnery/common": "workspace:^",
       },
@@ -309,7 +309,7 @@
     },
     "packages/security": {
       "name": "@bunnery/security",
-      "version": "3.5.1",
+      "version": "4.0.0",
       "dependencies": {
         "@bunnery/common": "workspace:^",
         "@bunnery/sql": "workspace:^",
@@ -334,7 +334,7 @@
     },
     "packages/sql": {
       "name": "@bunnery/sql",
-      "version": "3.5.1",
+      "version": "4.0.0",
       "dependencies": {
         "@bunnery/common": "workspace:^",
       },
@@ -357,7 +357,7 @@
     },
     "packages/ui": {
       "name": "@bunnery/ui",
-      "version": "3.5.1",
+      "version": "4.0.0",
       "dependencies": {
         "@bunnery/common": "workspace:^",
         "@bunnery/contract": "workspace:^",

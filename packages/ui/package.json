@@ -1,7 +1,7 @@
 {
   "name": "@bunnery/ui",
   "type": "module",
-  "version": "3.5.1",
+  "version": "4.0.0",
   "private": false,
   "description": "Every bunnery browser UI in one package, one subpath each: the @bunnery/jobs management UI (./jobs, jobsUi()), the @bunnery/security control plane's management UI (./security, securityUi()) and the OpenAPI/AsyncAPI docs viewer (./docs, docsUi()), each served by a @bunnery/common router with a prebuilt React bundle, hash-named immutable assets, SRI and a strict CSP",
   "author": "okafor obinna <kingsloob1@gmail.com>",
