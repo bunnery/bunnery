@@ -1,6 +1,7 @@
 import type { DriverConfig, QueueRef } from "../lib/index";
 import { afterAll, describe, expect, it } from "bun:test";
 import {
+  ConfigError,
   createDriver,
   FileDriver,
   MemoryDriver,
@@ -129,6 +130,62 @@ describe("createDriver: the config surface", () => {
     expect(() =>
       createDriver({ type: "cassandra" } as unknown as DriverConfig),
     ).toThrow(/Unrecognised driver config/);
+  });
+
+  it("names only the type of a config it refuses, never its url or connection (#1048)", () => {
+    const secret = "s3cret-password";
+    const refuse = (config: unknown): ConfigError => {
+      try {
+        createDriver(config as DriverConfig);
+      } catch (error) {
+        return error as ConfigError;
+      }
+      throw new Error("expected a refusal");
+    };
+    /** Everything a logger could print of the error. */
+    const printed = (error: ConfigError): string =>
+      `${error.message}\n${JSON.stringify(error.context ?? null)}\n${Bun.inspect(error)}`;
+
+    const typo = refuse({
+      type: "postgress",
+      url: `postgres://app:${secret}@db.example.com/app`,
+      connection: { password: secret },
+    });
+    expect(typo).toBeInstanceOf(ConfigError);
+    expect(typo.message).toBe('Unrecognised driver config type "postgress"');
+    expect(typo.context).toEqual({ type: "postgress" });
+    expect(printed(typo)).not.toContain(secret);
+
+    const untyped = refuse({ url: `redis://:${secret}@cache:6379` });
+    expect(untyped.message).toBe("Unrecognised driver config: it has no type");
+    expect(printed(untyped)).not.toContain(secret);
+
+    // The negative control: the context as it was, the whole config.
+    const old = new ConfigError("Unrecognised driver config", {
+      config: { type: "postgress", url: `postgres://app:${secret}@h/app` },
+    });
+    expect(printed(old)).toContain(secret);
+  });
+
+  it("refuses a SQL url it cannot place by its scheme alone (#1048)", () => {
+    const secret = "s3cret-password";
+    let error: ConfigError | undefined;
+    try {
+      createDriver({
+        type: "sql",
+        url: `postgress://app:${secret}@db.example.com/app`,
+      } as DriverConfig);
+    } catch (caught) {
+      error = caught as ConfigError;
+    }
+    expect(error).toBeInstanceOf(ConfigError);
+    expect(error!.message).toStartWith(
+      'Cannot tell which SQL engine a "postgress:" URL is for.',
+    );
+    expect(error!.context).toEqual({ scheme: "postgress:" });
+    expect(
+      `${error!.message}${JSON.stringify(error!.context)}${Bun.inspect(error)}`,
+    ).not.toContain(secret);
   });
 });
 

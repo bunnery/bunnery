@@ -128,7 +128,7 @@ describe("bun-jobs' dialect is bun-sql's plus the claim members", () => {
     }
     expect(
       (thrown(() => detectAdapter("oracle://h/db")) as Error).message,
-    ).toBe('Cannot tell which SQL engine "oracle://h/db" is');
+    ).toStartWith('Cannot tell which SQL engine a "oracle:" URL is for.');
     // The negative control: bun-sql without the seam.
     const unseamed = thrown(() => sharedDetect("oracle://h/db"));
     expect(unseamed).toBeInstanceOf(CommonConfigError);
