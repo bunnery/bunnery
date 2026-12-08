@@ -5,12 +5,12 @@
     "": {
       "name": "bun-jobs-provider-example",
       "devDependencies": {
-        "@bunnery/jobs": "~3.5.1",
+        "@bunnery/jobs": "~4.0.0",
         "@types/bun": "^1.4.2",
         "typescript": "^6.0.3",
       },
       "peerDependencies": {
-        "@bunnery/jobs": ">=3.5.1 <3.6.0",
+        "@bunnery/jobs": ">=4.0.0 <4.1.0",
       },
     },
   },
