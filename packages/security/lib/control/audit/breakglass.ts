@@ -131,8 +131,11 @@ export class BreakGlass {
         "breakGlass.totpSecret must be at least 80 bits of base32",
       );
     }
+    // The key's label is fixed: a token another instance minted, on this
+    // version or an earlier one, must verify here. It keeps the package's
+    // name from before the rename for that reason; never reword it.
     this.#tokenKey = createHash("sha256")
-      .update("@bunnery/security break-glass session|")
+      .update("bun-security break-glass session|")
       .update(this.#secret)
       .digest();
   }

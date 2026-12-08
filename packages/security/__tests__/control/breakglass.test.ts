@@ -5,6 +5,7 @@
  * failure audited, a login alerted, streamed and logged critical.
  */
 import { Buffer } from "node:buffer";
+import { createHash, createHmac } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -192,6 +193,28 @@ describe("the break-glass login", () => {
       (await call("GET", "/services", undefined, null, { [HEADER]: token }))
         .status,
     ).toBe(401);
+  });
+
+  it("accepts a token minted under the key every earlier version derived", async () => {
+    // The key is SHA-256 over a fixed label and the TOTP secret; 3.x
+    // minted its tokens under this label, and a control plane upgraded
+    // beside one still running 3.x must accept them.
+    const { call, clock } = breakGlassApi();
+    const key = createHash("sha256")
+      .update("bun-security break-glass session|")
+      .update(base32Decode(SECRET))
+      .digest();
+    const payload = Buffer.from(
+      JSON.stringify({ iat: clock.now(), exp: clock.now() + 60_000, jti: "j" }),
+    ).toString("base64url");
+    const mac = createHmac("sha256", key).update(payload).digest("base64url");
+    expect(
+      (
+        await call("GET", "/services", undefined, null, {
+          [HEADER]: `${payload}.${mac}`,
+        })
+      ).status,
+    ).toBe(200);
   });
 
   it("counts as a fresh step-up for 5 minutes only", async () => {
