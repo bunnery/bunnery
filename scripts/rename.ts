@@ -525,9 +525,27 @@ export function proseText(text: string, file: string): string {
 /** A string literal in `lib/` that begins with `bun-<x>: `. */
 const MESSAGE_RE = new RegExp(`(["'\`])bun-(${P}): `, "g");
 
+/** A `Symbol(` or `Symbol.for(` call whose argument is the literal that follows: a key or a description, never a message. */
+const SYMBOL_CALL_RE = /\bSymbol(?:\.for)?\(\s*$/;
+
 /** The `--messages` pass over one file's text. */
 export function messagesText(text: string, _file: string): string {
-  return perLine(text, (line) => line.replace(MESSAGE_RE, "$1@bunnery/$2: "));
+  const lines = text.split("\n");
+  const frozen = frozenLines(lines);
+  return lines
+    .map((line, i) => {
+      if (frozen[i]) return line;
+      return line.replace(
+        MESSAGE_RE,
+        (m, q: string, name: string, at: number) =>
+          SYMBOL_CALL_RE.test(line.slice(0, at)) ||
+          (line.slice(0, at).trim() === "" &&
+            SYMBOL_CALL_RE.test(lines[i - 1] ?? ""))
+            ? m
+            : `${q}@bunnery/${name}: `,
+      );
+    })
+    .join("\n");
 }
 
 /** Each text pass's function. */

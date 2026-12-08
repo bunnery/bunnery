@@ -313,6 +313,14 @@ describe("--messages", () => {
     ).toBe(
       `throw new Error("@bunnery/security: refused"); const k = "bun-jobs:canary"; \`@bunnery/ui: \${x}\``,
     );
+    expect(
+      messagesText(
+        `const a = Symbol("bun-jobs: data check");\nconst b = Symbol.for(\n  "bun-jobs: FileDriver gate",\n);\nfail("bun-jobs: refused");\n`,
+        "packages/jobs/lib/a.ts",
+      ),
+    ).toBe(
+      `const a = Symbol("bun-jobs: data check");\nconst b = Symbol.for(\n  "bun-jobs: FileDriver gate",\n);\nfail("@bunnery/jobs: refused");\n`,
+    );
     expect(inScope("messages", "packages/security/lib/a.ts")).toBe(true);
     expect(inScope("messages", "packages/security/__tests__/a.test.ts")).toBe(
       false,
