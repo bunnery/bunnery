@@ -63,33 +63,33 @@ function member(name: string, extra: Partial<Manifest> = {}): Manifest {
 
 /** The repo's graph in miniature: the eight packages and how they name each other. */
 const EIGHT: Record<string, Manifest> = {
-  "bun-contract": member("bun-contract", { dependencies: null }),
-  "bun-common": member("bun-common", {
+  contract: member("bun-contract", { dependencies: null }),
+  common: member("bun-common", {
     dependencies: { "@fx/bun-contract": "workspace:^", busboy: "^1.6.0" },
     peerDependencies: { "@fx/bun-api-docs-ui": "workspace:^" },
     peerDependenciesMeta: { "@fx/bun-api-docs-ui": { optional: true } },
   }),
-  "bun-api-docs-ui": member("bun-api-docs-ui", {
+  "api-docs-ui": member("bun-api-docs-ui", {
     dependencies: { "@fx/bun-common": "workspace:^" },
   }),
-  "bun-cache": member("bun-cache", {
+  cache: member("bun-cache", {
     dependencies: { "@fx/bun-common": "workspace:^" },
   }),
-  "bun-jobs": member("bun-jobs", {
+  jobs: member("bun-jobs", {
     dependencies: { "@fx/bun-common": "workspace:^" },
   }),
-  "bun-client": member("bun-client", {
+  client: member("bun-client", {
     dependencies: { "@fx/bun-contract": "workspace:^" },
     peerDependencies: { "@fx/bun-common": "workspace:^" },
     peerDependenciesMeta: { "@fx/bun-common": { optional: true } },
     devDependencies: { "@fx/bun-cache": "workspace:^" },
   }),
-  "bun-nest": member("bun-nest", {
+  nest: member("bun-nest", {
     dependencies: { "@fx/bun-common": "workspace:^" },
     peerDependencies: { "@fx/bun-jobs": "workspace:^" },
     peerDependenciesMeta: { "@fx/bun-jobs": { optional: true } },
   }),
-  "bun-jobs-ui": member("bun-jobs-ui", {
+  "jobs-ui": member("bun-jobs-ui", {
     dependencies: { "@fx/bun-common": "workspace:^" },
     peerDependencies: { "@fx/bun-jobs": "workspace:^" },
     devDependencies: { "@fx/bun-nest": "workspace:^" },
@@ -113,7 +113,7 @@ let fixtures = 0;
 function workspace(
   members: Record<string, Manifest>,
   options: {
-    /** Files to leave out of a member (`"bun-auth/LICENSE"`). */
+    /** Files to leave out of a member (`"auth/LICENSE"`). */
     omit?: string[];
     /** The CHANGELOG.md text; default one with an entry for VERSION. */
     changelog?: string;
@@ -389,7 +389,7 @@ describe("discovery and order", () => {
   it("picks up a ninth package with no code change, in its place in the graph", async () => {
     const nine = {
       ...EIGHT,
-      "bun-auth": member("bun-auth", {
+      auth: member("bun-auth", {
         dependencies: { "@fx/bun-jobs": "workspace:^" },
       }),
     };
@@ -414,7 +414,7 @@ describe("discovery and order", () => {
   it("refuses a new member that lacks what publishing needs, naming each", async () => {
     const nine = {
       ...EIGHT,
-      "bun-auth": {
+      auth: {
         name: "@fx/bun-auth",
         version: "3.0.0-rc.1",
         scripts: { prepack: "echo" },
@@ -426,7 +426,7 @@ describe("discovery and order", () => {
       scratch: { name: "@fx/scratch", private: true },
     };
     const root = workspace(nine, {
-      omit: ["bun-auth/LICENSE", "bun-auth/consumer-check.json"],
+      omit: ["auth/LICENSE", "auth/consumer-check.json"],
     });
     const { io, world } = fakes();
     const reasons = await refusal({ root }, io);
@@ -461,7 +461,7 @@ describe("sideEffects", () => {
   function withNinth(sideEffects: Manifest["sideEffects"]): string {
     const auth = member("bun-auth", { sideEffects });
     if (sideEffects === undefined) delete auth.sideEffects;
-    return workspace({ ...EIGHT, "bun-auth": auth });
+    return workspace({ ...EIGHT, auth });
   }
 
   it("takes false or a list of the modules with an effect", async () => {

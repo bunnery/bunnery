@@ -328,9 +328,7 @@ describe("resolveWorkDir", () => {
 
   it("puts it under <cache>/consumer-check, named for the package", () => {
     const { dir } = resolveWorkDir("/repo/packages/nest", undefined, cache);
-    expect(dir.startsWith(join(cache, "consumer-check", "bun-nest-"))).toBe(
-      true,
-    );
+    expect(dir.startsWith(join(cache, "consumer-check", "nest-"))).toBe(true);
   });
 
   it("uses an explicit --work as given, creates nothing and calls it not ephemeral", () => {
@@ -344,7 +342,7 @@ describe("resolveWorkDir", () => {
     const { dir } = resolveWorkDir("/repo/packages/nest", undefined);
     try {
       expect(dir.startsWith("/tmp/")).toBe(false);
-      expect(dir).toContain("/consumer-check/bun-nest-");
+      expect(dir).toContain("/consumer-check/nest-");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

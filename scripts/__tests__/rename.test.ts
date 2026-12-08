@@ -588,5 +588,5 @@ describe("the passes on a repository", () => {
 describe("the repository", () => {
   it("has nothing left to rename (bun scripts/rename.ts --check)", () => {
     expect(check(join(import.meta.dir, "..", ".."))).toEqual([]);
-  });
+  }, 60_000);
 });

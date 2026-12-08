@@ -127,11 +127,11 @@ function originOf(stack: string): string {
     if (/node_modules\/happy-dom\//.test(frame)) {
       return "happy-dom";
     }
-    const app = /bun-ui\/(app\/[^:)]+:\d+)/.exec(frame);
+    const app = /packages\/ui\/(app\/[^:)]+:\d+)/.exec(frame);
     if (app) {
       return app[1];
     }
-    const test = /bun-ui\/(__tests__\/[^:)]+:\d+)/.exec(frame);
+    const test = /packages\/ui\/(__tests__\/[^:)]+:\d+)/.exec(frame);
     if (test) {
       return `test ${test[1]}`;
     }
