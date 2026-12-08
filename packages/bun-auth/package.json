@@ -188,7 +188,7 @@
     "@kingsleyweb/bun-sql": "workspace:^",
     "@types/bun": ">=1.4.2",
     "better-auth": ">=1.7.8 <2",
-    "typescript": "^5.9.3 || ^6.0.0"
+    "typescript": "^5.9.3 || ^6.0.0 || ^7.0.0"
   },
   "peerDependenciesMeta": {
     "@kingsleyweb/bun-cache": {

@@ -2030,5 +2030,5 @@ Every peer is optional: install the ones the entries you use name.
 | `./webrtc` | the WebRTC helpers | none (in Bun, an `RTCPeerConnection` implementation of your own, [above](#webrtc-webrtc)) |
 | `./codegen` and the `bun-client` bin | the generator and watcher, Bun only | `@kingsleyweb/bun-common`, only for `generate --module` on a router |
 
-`typescript` (`^5.9.3 || ^6.0.0`) and `@types/bun` (`>=1.4.2`) are optional
+`typescript` (`^5.9.3 || ^6.0.0 || ^7.0.0`) and `@types/bun` (`>=1.4.2`) are optional
 peers for type-checking only.
