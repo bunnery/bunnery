@@ -31,8 +31,8 @@ export interface Build {
   assets: { css: string; js: string; search: string };
   /** Whether search engines may list the pages. */
   production: boolean;
-  /** A section's package version, by the section's slug, such as `3.4`. */
-  version: (slug: string) => string;
+  /** A package's version, such as `3.4`. */
+  version: (name: string) => string;
 }
 
 /** The address of the search page. */
@@ -48,7 +48,7 @@ export const pagesOf = (section: Section, build: Build) =>
       const page = build.pages.get(`/${section.slug}/${name}/`);
       if (!page)
         throw new Error(
-          `The menu of ${packageName(section)} names "${name}", which has no page in content/${section.slug}/`,
+          `The menu of ${section.package} names "${name}", which has no page in content/${section.slug}/`,
         );
       return page;
     }),
@@ -57,12 +57,7 @@ export const pagesOf = (section: Section, build: Build) =>
 const crumbsOf = (page: Page): [name: string, url: string][] => [
   [SITE.name, "/"],
   ...(page.section
-    ? [
-        [packageName(page.section), `/${page.section.slug}/`] as [
-          string,
-          string,
-        ],
-      ]
+    ? [[page.section.package, `/${page.section.slug}/`] as [string, string]]
     : []),
   ...((page.section && page.url !== `/${page.section.slug}/`) ||
   (!page.section && page.url !== "/")
@@ -75,7 +70,7 @@ const isArticle = (page: Page) =>
   page.section !== undefined && page.html !== "";
 
 const cardOf = (page: Page) =>
-  `${SITE.url}/cards/${page.section?.slug ?? SITE.name}.png`;
+  `${SITE.url}/cards/${page.section?.package ?? SITE.name}.png`;
 
 /** What the page is, for search engines. */
 function facts(page: Page): object[] {
@@ -176,7 +171,7 @@ function Head({
   const url = SITE.url + page.url;
   const title =
     page.section && page.url !== `/${page.section.slug}/`
-      ? `${page.title} | ${packageName(page.section)}`
+      ? `${page.title} | ${page.section.package}`
       : page.title;
   return (
     <head>
@@ -236,7 +231,7 @@ function Head({
           />
           <meta
             property="og:image:alt"
-            content={`${page.section ? packageName(page.section) : SITE.name}: ${page.section?.job ?? "build a server with Bun"}`}
+            content={`${page.section?.package ?? SITE.name}: ${page.section?.job ?? "build a server with Bun"}`}
           />
           <meta
             name="twitter:card"
@@ -376,15 +371,15 @@ const Menu = ({
 }) => (
   <details className="menu">
     <summary>
-      <span>Menu</span> {packageName(section)}
+      <span>Menu</span> {section.package}
     </summary>
-    <nav aria-label={packageName(section)}>
+    <nav aria-label={section.package}>
       <a
         className="menu-title"
         href={`/${section.slug}/`}
         aria-current={page.url === `/${section.slug}/` ? "page" : undefined}
       >
-        {packageName(section)}
+        {section.package}
       </a>
       {pagesOf(section, build).map((group) => (
         <section key={group.title}>
@@ -437,7 +432,7 @@ const Footer = ({ page, build }: { page?: Page; build: Build }) => (
       <p>
         {page.section && (
           <>
-            For {packageName(page.section)} {build.version(page.section.slug)}
+            For {page.section.package} {build.version(page.section.package)}
             .{" "}
           </>
         )}
@@ -494,7 +489,7 @@ const Jobs = ({ build }: { build: Build }) => (
           <a href={placeOf(section, build)}>
             <strong>{section.job}</strong>
             <span>
-              {packageName(section)}
+              {section.package}
               {build.pages.has(`/${section.slug}/`) ? "" : ", on GitHub"}
             </span>
           </a>
@@ -596,7 +591,7 @@ const Guide = ({ page, build }: { page: Page; build: Build }) => {
               ))}
           </ol>
         </nav>
-        <h1 data-pagefind-meta={`title, package:${packageName(section)}`}>
+        <h1 data-pagefind-meta={`title, package:${section.package}`}>
           {page.heading ?? page.title}
         </h1>
         {page.headings.length > 1 && (
@@ -676,7 +671,7 @@ const Search = ({ page, build }: { page: Page; build: Build }) => (
           aria-labelledby={`all-${section.slug}`}
         >
           <h3 id={`all-${section.slug}`}>
-            <a href={`/${section.slug}/`}>{packageName(section)}</a>
+            <a href={`/${section.slug}/`}>{section.package}</a>
           </h3>
           <ul className="contents">
             {pagesOf(section, build).flatMap((group) =>

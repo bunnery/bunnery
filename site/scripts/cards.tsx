@@ -4,7 +4,7 @@
  */
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
-import { SITE, packageName, sections } from "../src/sections";
+import { SITE, sections } from "../src/sections";
 import { openChrome } from "./chrome";
 
 const folder = join(import.meta.dir, "../public");
@@ -41,26 +41,18 @@ const Mark = () => (
   </svg>
 );
 
-/** Each card: its file's name, the name it shows, and the job it names. */
-const cards: { key: string; title: string; job: string }[] = [
+const cards = [
   {
-    key: SITE.name,
-    title: SITE.name,
+    package: SITE.name as string,
     job: "Build a server with Bun, one step at a time",
   },
-  ...sections
-    .filter(({ menu }) => menu.length > 0)
-    .map((section) => ({
-      key: section.slug,
-      title: packageName(section),
-      job: section.job,
-    })),
+  ...sections.filter(({ menu }) => menu.length > 0),
 ];
 const server = Bun.serve({
   port: 0,
   fetch(request) {
     const { pathname } = new URL(request.url);
-    const card = cards.find((one) => pathname === `/${one.key}`);
+    const card = cards.find((one) => pathname === `/${one.package}`);
     if (pathname === "/")
       return new Response(
         `<meta name="viewport" content="width=180"><body style="margin:0"><img src="/icon.svg" width="180" height="180">`,
@@ -73,7 +65,7 @@ const server = Bun.serve({
         <meta charSet="utf-8" />
         <style>{style}</style>
         <main>
-          <h1>{card.title}</h1>
+          <h1>{card.package}</h1>
           <p>{card.job}</p>
           <footer>
             <Mark />
@@ -111,6 +103,6 @@ async function photograph(
   console.log(`public/${name}`);
 }
 for (const card of cards)
-  await photograph(card.key, `cards/${card.key}.png`, 1200, 630);
+  await photograph(card.package, `cards/${card.package}.png`, 1200, 630);
 await photograph("", "icon.png", 180, 180);
 await server.stop(true);

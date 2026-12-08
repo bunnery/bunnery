@@ -7,7 +7,7 @@ import { Document, SEARCH } from "./layout";
 import type { Rendered } from "./markdown";
 import { plainMarkdown, renderMarkdown } from "./markdown";
 import { referencePages } from "./reference";
-import { SITE, packageFolder, packageName, sections } from "./sections";
+import { SITE, packageFolder, sections } from "./sections";
 
 /** The site: what a server sends for each path, such as `security/index.html`. */
 export type Files = Map<string, string | Uint8Array>;
@@ -168,9 +168,9 @@ async function readPages(
     if (own.length === 0 || pages.has(url)) continue;
     pages.set(url, {
       url,
-      title: `${packageName(section)}: ${section.job.toLowerCase()}`,
-      heading: packageName(section),
-      navTitle: packageName(section),
+      title: `${section.package}: ${section.job.toLowerCase()}`,
+      heading: section.package,
+      navTitle: section.package,
       description: section.about,
       modified: own
         .map((page) => page.modified)
@@ -269,13 +269,13 @@ export async function buildSite(options: BuildOptions = {}): Promise<Files> {
     ).json()) as {
       version: string;
     };
-    versions.set(section.slug, version.replace(/\.\d+$/, ""));
+    versions.set(section.package, version.replace(/\.\d+$/, ""));
   }
   const build: Build = {
     pages,
     assets: await buildAssets(files),
     production: options.production ?? false,
-    version: (slug) => versions.get(slug)!,
+    version: (name) => versions.get(name)!,
   };
   const html = (page?: Page) =>
     `<!doctype html>${renderToStaticMarkup(
