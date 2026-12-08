@@ -18,7 +18,7 @@ import {
   REPO,
   runPath,
 } from "../src/pages";
-import { startRegistry } from "../src/registry";
+import { buildsDist, pack, startRegistry } from "../src/registry";
 
 const root = Bun.env.DOCS_PAGES_DIR ?? defaultRoot(REPO);
 await mkdir(root, { recursive: true });
@@ -284,6 +284,44 @@ test("plain drops colours, carriage returns and trailing space", () => {
 });
 
 describe("the registry", () => {
+  test("builds a package's dist/ before packing it, and leaves the folder as it was", async () => {
+    // A package that ships a built dist/, as bun-ui ships its dashboards.
+    const folder = await mkdtemp(join(scratch, "builds-"));
+    await Bun.write(
+      join(folder, "package.json"),
+      JSON.stringify({
+        name: "builds-dist",
+        version: "1.0.0",
+        files: ["dist", "lib"],
+        scripts: { build: "bun build.ts" },
+      }),
+    );
+    await Bun.write(join(folder, "lib/index.js"), "export const a = 1;\n");
+    await Bun.write(
+      join(folder, "build.ts"),
+      'await Bun.write("dist/app.js", "built");\n',
+    );
+    const listed = async (build: boolean) => {
+      const out = await mkdtemp(join(scratch, "packed-"));
+      const packed = await pack(folder, out, { build });
+      const tar = Bun.spawnSync([
+        "tar",
+        "-tzf",
+        join(out, folder.replace(/^.*\//, ""), packed.file),
+      ]);
+      return tar.stdout.toString();
+    };
+    expect(buildsDist({ scripts: { build: "x" }, files: ["dist/"] })).toBe(
+      true,
+    );
+    expect(buildsDist({ scripts: { test: "x" }, files: ["dist"] })).toBe(false);
+    expect(await listed(true)).toContain("package/dist/app.js");
+    expect(existsSync(join(folder, "dist"))).toBe(false);
+    // The negative control: packed without the build, dist/ is missing, as
+    // it was for bun-ui's jobs dashboard (a 500 on its page).
+    expect(await listed(false)).not.toContain("package/dist/app.js");
+  });
+
   test("installs a package of this checkout, not the one on npm", async () => {
     const dir = await mkdtemp(join(scratch, "registry-"));
     // Upstream is nowhere: nothing may come from npm.
