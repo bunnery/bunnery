@@ -59,6 +59,7 @@ import {
   toFetchResponse,
   validateParseBodyOption,
 } from "./index";
+import { containerListenHint } from "./listenHint";
 import { resolveLogger } from "./logging";
 import { createServeStaticHandler } from "./serveStatic";
 import {
@@ -2162,7 +2163,9 @@ export class BunHttpAdapter<
       port: string | number;
     },
   ): Promise<BunWebSocketServerType<customWebsocketDataType> | undefined> {
-    const hostname = options.hostname || "127.0.0.1";
+    // Empty when absent: `listen()` then binds its default, and knows no
+    // hostname was given.
+    const hostname = options.hostname || "";
     const port = options.port;
 
     const mainServeOptions = omit(options, ["hostname", "port"]);
@@ -2193,6 +2196,11 @@ export class BunHttpAdapter<
    *   handlers (WebSocket ones included) instead of failing with
    *   `EADDRINUSE`: Bun finds the server by its address-derived `id` (the
    *   `server` option's `id`). Port `0` keeps the port it was given.
+   * - Given no hostname in a process that looks like it runs in a container
+   *   (`/.dockerenv`, `/run/.containerenv`, or `KUBERNETES_SERVICE_HOST`
+   *   set), it logs one `info` line, once per process, saying that
+   *   `127.0.0.1` is reachable only from inside the container and that
+   *   `listen(port, "0.0.0.0")` accepts connections from outside it.
    */
   public async listen(
     port: string | number,
@@ -2234,6 +2242,7 @@ export class BunHttpAdapter<
         : () => undefined;
 
     // Anything `Bun.serve` accepts — an IP literal, `"localhost"`, a name.
+    const hostnameGiven = isString(hostname) && hostname !== "";
     hostname = isString(hostname) && hostname ? hostname : "127.0.0.1";
 
     port = Number(port);
@@ -2313,6 +2322,14 @@ export class BunHttpAdapter<
     await this.getListenAddress();
 
     this.isServerListening = true;
+    const hint = containerListenHint(
+      hostnameGiven,
+      hostname,
+      Number(this._listeningPort),
+    );
+    if (hint !== undefined) {
+      this.logger.info(hint, { hostname, port: Number(this._listeningPort) });
+    }
     this.eventEmitter.emit("listening", serverInstance);
 
     await callback(this._serverInstance);

@@ -364,6 +364,12 @@ await app.close(); // lets in-flight requests finish (at most 10 s), then stops 
 `app.listen(0)` asks the OS for a free port; `app.getUrl()` reports it. See
 [`01-quick-start/index.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/nest/01-quick-start/index.ts).
 
+**In a container, pass a hostname.** Unlike Nest on Express, which binds
+every interface, `app.listen(3000)` binds `127.0.0.1`, so inside Docker or
+Kubernetes nothing outside the container can connect. Use
+`app.listen(3000, "0.0.0.0")` (or `"::"`) there. Given no hostname in a
+process that looks containerised, the adapter logs one line saying so.
+
 ### NestJS 12
 
 One build runs on Nest 11 (from 11.1.20) and Nest 12. Your code never names

@@ -207,6 +207,12 @@ await app.close(); // lets in-flight requests finish (10 s at most), then force-
 Runnable version:
 [`examples/common/01-quick-start/index.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/01-quick-start/index.ts).
 
+**In a container, pass a hostname.** `listen(port)` binds `127.0.0.1`, not
+every interface as Express and Node do, so inside Docker or Kubernetes
+nothing outside the container can connect. Use `listen(3000, "0.0.0.0")` (or
+`"::"`) there. Given no hostname in a process that looks containerised, the
+adapter logs one `info` line saying so.
+
 ## Feature guide
 
 ### BunRouter
@@ -785,6 +791,12 @@ Example tours:
   - A second call for the same address (or port `0`) resolves with the
     running server.
   - A call for a different address stops the old server and binds the new one.
+  - Given no hostname, in a process that looks like it runs in a container
+    (`/.dockerenv` or `/run/.containerenv` exists, or `KUBERNETES_SERVICE_HOST`
+    is set), it logs one `info` line through the adapter's logger, once per
+    process: the address it bound, reachable only from inside the container,
+    and that `listen(port, "0.0.0.0")` accepts connections from outside it.
+    A passed hostname, `127.0.0.1` included, is never questioned.
 - `setListenOptions({ port, hostname, ...serveOptions })` merges server options,
   then listens.
 - `close()` drains, then force-stops, then emits `close`:
