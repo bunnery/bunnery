@@ -4,14 +4,28 @@
  * as the load tool.
  *
  *   bun wrk.ts [--targets a,b|all] [--scenarios s,t|all] [--rounds 3]
+ *              [--modes plain,aot,compiled] [--build-dir dir]
+ *              [--max-load N] [--max-wait 300]
  *              [--duration 5] [--warmup 2] [--connections 64] [--threads 2]
  *              [--routes 1000] [--json out.json] [--markdown out.md]
  *
  * Method, chosen so a number means what it says:
  *
- * - One fresh server process per (target, scenario) cell
- *   (`scenarios/servers.ts`, or `hyper-express/scenarios.mjs`), so no cell
- *   inherits another's heap, JIT state or caches.
+ * - One fresh server process per (target, mode, scenario) cell
+ *   (`scenarios/targets/<target>.ts`, or `hyper-express/scenarios.mjs`), so
+ *   no cell inherits another's heap, JIT state or caches.
+ * - Each Bun target runs in every mode asked for (`--modes`): `plain`
+ *   (`bun <entry>`, the control), `aot` (`bun --aot <entry>`: the program
+ *   checked as `bun build --compile` does, then run with built-in objects
+ *   read-only) and `compiled` (an executable from
+ *   `bun build --compile --aot`, built once per target before the rounds, in
+ *   `--build-dir`). A target that fails to build or start in a mode is
+ *   reported with the error, not measured.
+ * - The 1-minute load is recorded at the start and the end of every cell.
+ *   With `--max-load N`, each cell first waits (up to `--max-wait` seconds)
+ *   for the load to fall under N, so another job's burst lands between
+ *   cells rather than inside one; a cell that started over N is counted in
+ *   the report.
  * - The server pinned to CPU 0 and wrk to the others (`taskset`), so the two
  *   never trade cores. `wrk` is native: it is not the bottleneck the way an
  *   in-process JavaScript load generator is.
@@ -25,7 +39,14 @@
  * Needs `wrk` on the PATH. The hyper-express targets need
  * `npm run setup` in `hyper-express/` (they are skipped otherwise).
  */
-import { mkdtempSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import os from "node:os";
 import { join } from "node:path";
 import process from "node:process";
@@ -45,6 +66,7 @@ const ALL_TARGETS = [
 ];
 const ALL_SCENARIOS = [
   "static",
+  "validated",
   "param",
   "wildcard",
   "middleware",
@@ -70,23 +92,54 @@ const UNSUPPORTED: Record<string, Record<string, string>> = {
   express: {
     multipart: "no built-in multipart parser (needs multer)",
     xml: "no built-in XML parser",
+    validated: "no built-in request validation",
   },
   hono: { xml: "no built-in XML parser" },
   elysia: { xml: "no built-in XML parser" },
   elysia2: { xml: "no built-in XML parser" },
   "bun-serve": { xml: "no built-in XML parser" },
-  "hyper-express-node": { xml: "no built-in XML parser" },
-  "hyper-express-bun": { xml: "no built-in XML parser" },
+  "hyper-express-node": {
+    xml: "no built-in XML parser",
+    validated: "no built-in request validation",
+  },
+  "hyper-express-bun": {
+    xml: "no built-in XML parser",
+    validated: "no built-in request validation",
+  },
 };
+
+/** The ways a Bun target can run (`--modes`). */
+const ALL_MODES = ["plain", "aot", "compiled"];
+
+/**
+ * Extra entry points a target's `compiled` build needs, relative to this
+ * directory. @bunnery/common's `BunRouter` loads `@routejs/router`'s
+ * `src/route.mjs` by a path computed at run time (the package's `exports`
+ * hide it), which `bun build --compile --aot` cannot follow; naming the file
+ * as an entry point (with `--compile-in-place`, below) keeps it compiled and
+ * findable.
+ */
+const COMPILE_EXTRA_ENTRIES: Record<string, string[]> = {
+  "bun-common": ["../node_modules/@routejs/router/src/route.mjs"],
+  "bun-nest": ["../node_modules/@routejs/router/src/route.mjs"],
+};
+
+/**
+ * The `compiled` build's flags, the same for every target so no target is
+ * compiled differently from another. `--compile-in-place` keeps modules at
+ * their paths on disk: without it, @bunnery/common's computed `route.mjs`
+ * path does not resolve inside the executable (see above).
+ */
+const COMPILE_FLAGS = ["--compile", "--aot", "--compile-in-place"];
 
 /** How each target is labelled in the report. */
 const LABELS: Record<string, string> = {
   "bun-common": "bun-common (BunHttpAdapter)",
-  "bun-nest": "bun-nest (Nest 11)",
+  "bun-nest": "bun-nest (Nest)",
   express: "Express 5 (on Bun)",
   hono: "Hono",
   elysia: "Elysia 1.4",
-  elysia2: "Elysia 2 (beta)",
+  elysia2: "Elysia 2 (rc)",
   "bun-serve": "Bun.serve routes (floor)",
   "hyper-express-node": "hyper-express (Node.js)",
   "hyper-express-bun": "hyper-express (Bun)",
@@ -97,6 +150,10 @@ const { values } = parseArgs({
     targets: { type: "string", default: "all" },
     scenarios: { type: "string", default: "all" },
     rounds: { type: "string", default: "3" },
+    modes: { type: "string", default: "plain" },
+    "build-dir": { type: "string" },
+    "max-load": { type: "string" },
+    "max-wait": { type: "string", default: "300" },
     duration: { type: "string", default: "5" },
     warmup: { type: "string", default: "2" },
     connections: { type: "string", default: "64" },
@@ -112,6 +169,8 @@ if (values.help) {
   console.log(
     `Usage: bun wrk.ts [--targets ${ALL_TARGETS.join(",")}|all]\n` +
       `                  [--scenarios ${ALL_SCENARIOS.join(",")}|all]\n` +
+      `                  [--modes ${ALL_MODES.join(",")}|all] [--build-dir dir]\n` +
+      "                  [--max-load N] [--max-wait 300]\n" +
       "                  [--rounds 3] [--duration 5] [--warmup 2] [--connections 64]\n" +
       "                  [--threads 2] [--routes 1000] [--json f] [--markdown f]",
   );
@@ -123,6 +182,7 @@ const list = (value: string, all: string[]) =>
   value === "all" ? all : value.split(",").map((v) => v.trim());
 const targets = list(values.targets!, ALL_TARGETS);
 const scenarios = list(values.scenarios!, ALL_SCENARIOS);
+const modes = list(values.modes!, ALL_MODES);
 
 if (spawnSync(["sh", "-c", "command -v wrk"]).exitCode !== 0) {
   console.error("wrk is not installed (e.g. `apt install wrk`).");
@@ -176,13 +236,46 @@ interface Scenario {
   script?: string;
   /** The request the response check sends. */
   check: { path: string; init?: RequestInit; body: (text: string) => boolean };
+  /** Requests the target must refuse with a 4xx, checked before timing. */
+  rejects?: { path: string; init: RequestInit }[];
 }
+
+/** `POST /validated/:id`'s valid body, and what the reply must be. */
+const VALIDATED_BODY = '{"name":"ada","age":36}';
+const validatedPost = (body: string): RequestInit => ({
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body,
+});
 
 const SCENARIOS: Record<string, Scenario> = {
   static: {
     about: "GET /static",
     path: "/static",
     check: { path: "/static", body: (t) => t === "ok" },
+  },
+  validated: {
+    about:
+      "POST /validated/42?limit=10 {name, age}: body and query checked by the framework's own validation, JSON reply",
+    path: "/validated/42?limit=10",
+    script: post("validated", "application/json", `'${VALIDATED_BODY}'`),
+    check: {
+      path: "/validated/42?limit=10",
+      init: validatedPost(VALIDATED_BODY),
+      body: jsonEquals({ id: "42", limit: 10, name: "ada", age: 36 }),
+    },
+    rejects: [
+      { path: "/validated/42?limit=x", init: validatedPost(VALIDATED_BODY) },
+      { path: "/validated/42?limit=101", init: validatedPost(VALIDATED_BODY) },
+      {
+        path: "/validated/42?limit=10",
+        init: validatedPost('{"name":"","age":36}'),
+      },
+      {
+        path: "/validated/42?limit=10",
+        init: validatedPost('{"name":"ada","age":1.5}'),
+      },
+    ],
   },
   param: {
     about: "GET /user/42",
@@ -343,6 +436,12 @@ for (const name of targets) {
     process.exit(1);
   }
 }
+for (const mode of modes) {
+  if (!ALL_MODES.includes(mode)) {
+    console.error(`unknown mode ${mode} (known: ${ALL_MODES.join(", ")})`);
+    process.exit(1);
+  }
+}
 
 const hasTaskset = spawnSync(["sh", "-c", "command -v taskset"]).exitCode === 0;
 const cpus = os.cpus().length;
@@ -359,8 +458,54 @@ for (const [key, value] of Object.entries(process.env)) {
 serverEnv.ROUTES = String(ROUTES);
 serverEnv.NODE_ENV = "production";
 
-/** The command that serves `target`. */
-function serverCommand(target: string): { argv: string[]; cwd: string } {
+/** A target's entry module. */
+const entryOf = (target: string) =>
+  join(import.meta.dir, "scenarios/targets", `${target}.ts`);
+
+/** Where the `compiled` mode's executables go. */
+const buildDir =
+  values["build-dir"] ?? mkdtempSync(join(os.tmpdir(), "bench-wrk-build-"));
+
+/** What each `compiled` build reported: its time, size, or the error. */
+const builds: Record<
+  string,
+  { ok: boolean; seconds: number; bytes?: number; log: string }
+> = {};
+
+/** Builds `target`'s executable with `bun build --compile --aot`. */
+function buildTarget(target: string): void {
+  mkdirSync(buildDir, { recursive: true });
+  const outfile = join(buildDir, target);
+  const started = performance.now();
+  const result = spawnSync(
+    [
+      process.execPath,
+      "build",
+      ...COMPILE_FLAGS,
+      entryOf(target),
+      ...(COMPILE_EXTRA_ENTRIES[target] ?? []).map((entry) =>
+        join(import.meta.dir, entry),
+      ),
+      "--outfile",
+      outfile,
+    ],
+    { cwd: import.meta.dir, env: serverEnv },
+  );
+  const log = `${result.stdout.toString()}${result.stderr.toString()}`;
+  const ok = result.exitCode === 0 && existsSync(outfile);
+  builds[target] = {
+    ok,
+    seconds: (performance.now() - started) / 1000,
+    bytes: ok ? statSync(outfile).size : undefined,
+    log: log.slice(-4000),
+  };
+}
+
+/** The command that serves `target` in `mode`. */
+function serverCommand(
+  target: string,
+  mode: string,
+): { argv: string[]; cwd: string } {
   if (target.startsWith("hyper-express-")) {
     const runtime = target === "hyper-express-node" ? "node" : process.execPath;
     return {
@@ -368,18 +513,21 @@ function serverCommand(target: string): { argv: string[]; cwd: string } {
       cwd: join(import.meta.dir, "hyper-express"),
     };
   }
+  if (mode === "compiled") {
+    return { argv: [join(buildDir, target)], cwd: import.meta.dir };
+  }
   return {
     argv: [
       process.execPath,
-      join(import.meta.dir, "scenarios/servers.ts"),
-      target,
+      ...(mode === "aot" ? ["--aot"] : []),
+      entryOf(target),
     ],
     cwd: import.meta.dir,
   };
 }
 
-/** Starts `target` pinned to CPU 0; throws with the server's own error. */
-async function startTarget(target: string) {
+/** Starts `target` in `mode` pinned to CPU 0; throws with its own error. */
+async function startTarget(target: string, mode: string) {
   if (
     target.startsWith("hyper-express-") &&
     !(await Bun.file(
@@ -393,7 +541,7 @@ async function startTarget(target: string) {
       "not installed: run `npm run setup` in benchmarks/hyper-express",
     );
   }
-  const { argv, cwd } = serverCommand(target);
+  const { argv, cwd } = serverCommand(target, mode);
   const proc = spawn(pin("0", argv), {
     cwd,
     env: serverEnv,
@@ -442,6 +590,16 @@ async function checkResponse(
     if (response.status !== 200 || !scenario.check.body(text)) {
       return `answered ${response.status} ${JSON.stringify(text.slice(0, 60))}`;
     }
+    for (const bad of scenario.rejects ?? []) {
+      const refused = await fetch(
+        `http://127.0.0.1:${port}${bad.path}`,
+        bad.init,
+      );
+      await refused.arrayBuffer();
+      if (refused.status < 400 || refused.status >= 500) {
+        return `accepted an invalid request (${bad.path} ${bad.init.body as string}): ${refused.status}`;
+      }
+    }
     return undefined;
   } catch (error) {
     return `request failed: ${(error as Error).message}`;
@@ -449,6 +607,12 @@ async function checkResponse(
 }
 
 interface WrkResult {
+  /** The 1-minute load average when the cell's server started. */
+  load?: number;
+  /** The 1-minute load average when the measured run ended. */
+  loadEnd?: number;
+  /** Seconds the cell waited for the load to fall under `--max-load`. */
+  waited?: number;
   rps: number;
   p50: number;
   p99: number;
@@ -503,61 +667,167 @@ function wrk(port: number, scenario: Scenario, seconds: string): WrkResult {
   };
 }
 
+/** A target in one mode: the unit the rounds and the report iterate. */
+interface Variant {
+  target: string;
+  mode: string;
+  /** `target@mode`. */
+  id: string;
+}
+const variants: Variant[] = [];
+for (const target of targets) {
+  for (const mode of modes) {
+    // hyper-express is a Node.js addon: it has only the plain mode.
+    if (target.startsWith("hyper-express-") && mode !== "plain") {
+      continue;
+    }
+    variants.push({ target, mode, id: `${target}@${mode}` });
+  }
+}
+const multiMode = modes.length > 1 || modes[0] !== "plain";
+const labelOf = (v: Variant) =>
+  multiMode ? `${LABELS[v.target]} · ${v.mode}` : LABELS[v.target];
+
+const maxLoad =
+  values["max-load"] === undefined ? undefined : Number(values["max-load"]);
+const maxWait = Number(values["max-wait"]);
+
+/**
+ * With `--max-load`, waits (up to `--max-wait` seconds) for the 1-minute
+ * load to fall under it; returns the whole seconds waited.
+ */
+async function waitForQuiet(): Promise<number> {
+  if (maxLoad === undefined) {
+    return 0;
+  }
+  const started = Date.now();
+  while (os.loadavg()[0] >= maxLoad && Date.now() - started < maxWait * 1000) {
+    await Bun.sleep(5000);
+  }
+  return Math.round((Date.now() - started) / 1000);
+}
+
 const runs: Record<string, WrkResult[]> = {};
-/** Why a whole target, or one of its cells, was not measured. */
+/** Why a whole variant, or one of its cells, was not measured. */
 const skipped: Record<string, string> = {};
-const key = (target: string, scenario: string) => `${target}\t${scenario}`;
+const key = (variant: string, scenario: string) => `${variant}\t${scenario}`;
+
+/**
+ * The installed version of a package, from this directory's `node_modules`
+ * or the repository's (where @bunnery/nest's NestJS comes from).
+ */
+function versionOf(name: string): string | undefined {
+  for (const dir of [import.meta.dir, join(import.meta.dir, "..")]) {
+    try {
+      const manifest = JSON.parse(
+        readFileSync(join(dir, "node_modules", name, "package.json"), "utf8"),
+      ) as { version?: string };
+      return manifest.version;
+    } catch {
+      // Not installed here; try the next directory.
+    }
+  }
+  return undefined;
+}
+const versions: Record<string, string> = {};
+for (const name of [
+  "hono",
+  "@hono/zod-validator",
+  "elysia",
+  "elysia2",
+  "zod",
+  "express",
+  "@nestjs/core",
+]) {
+  const version = versionOf(name);
+  if (version !== undefined) {
+    versions[name] = version;
+  }
+}
+const cpuModel = os.cpus()[0]?.model ?? "unknown CPU";
+const loadAtStart = os.loadavg()[0];
 
 console.error(
-  `Scenario benchmark — Bun ${Bun.version} · ${cpus} CPUs · wrk -t${values.threads} -c${values.connections} · ` +
-    `${values.rounds} rounds × ${values.duration}s (warm-up ${values.warmup}s) · ${ROUTES} param routes` +
+  `Scenario benchmark — Bun ${Bun.version}+${Bun.revision.slice(0, 9)} · ${cpus} CPUs (${cpuModel}) · load ${loadAtStart.toFixed(2)} · ` +
+    `wrk -t${values.threads} -c${values.connections} · ` +
+    `${values.rounds} rounds × ${values.duration}s (warm-up ${values.warmup}s) · ${ROUTES} param routes · modes ${modes.join(", ")}` +
     `${hasTaskset && cpus > 1 ? " · server on CPU 0, wrk on the rest" : ""}`,
 );
 
-for (let round = 0; round < Number(values.rounds); round++) {
+if (modes.includes("compiled")) {
   for (const target of targets) {
-    if (skipped[target]) {
+    if (target.startsWith("hyper-express-")) {
+      continue;
+    }
+    buildTarget(target);
+    const build = builds[target];
+    console.error(
+      `build ${target.padEnd(12)} ${build.ok ? `ok in ${build.seconds.toFixed(1)}s, ${((build.bytes ?? 0) / 1e6).toFixed(1)} MB` : "FAILED"}`,
+    );
+    if (!build.ok) {
+      const reason =
+        build.log
+          .split("\n")
+          .map((line) => line.trim())
+          .filter((line) => /error/i.test(line))
+          .at(-1) ?? "the build failed";
+      skipped[`${target}@compiled`] = `failed to build — ${reason}`;
+    }
+  }
+}
+
+for (let round = 0; round < Number(values.rounds); round++) {
+  for (const variant of variants) {
+    const { target, mode, id } = variant;
+    if (skipped[id]) {
       continue;
     }
     for (const name of scenarios) {
-      if (skipped[key(target, name)]) {
+      if (skipped[key(id, name)]) {
         continue;
       }
       const unsupported = UNSUPPORTED[target]?.[name];
       if (unsupported !== undefined) {
-        skipped[key(target, name)] = `not supported — ${unsupported}`;
+        skipped[key(id, name)] = `not supported — ${unsupported}`;
         continue;
       }
       const scenario = SCENARIOS[name];
+      const waited = await waitForQuiet();
+      const load = os.loadavg()[0];
       let server: Awaited<ReturnType<typeof startTarget>>;
       try {
-        server = await startTarget(target);
+        server = await startTarget(target, mode);
       } catch (error) {
-        skipped[target] = `failed to start — ${(error as Error).message}`;
-        console.error(`  ! ${LABELS[target]}: ${skipped[target]}`);
+        skipped[id] = `failed to start — ${(error as Error).message}`;
+        console.error(`  ! ${labelOf(variant)}: ${skipped[id]}`);
         break;
       }
       try {
         if (round === 0) {
           const wrong = await checkResponse(server.port, scenario);
           if (wrong) {
-            skipped[key(target, name)] = wrong;
+            skipped[key(id, name)] = wrong;
             console.error(
-              `  ! ${LABELS[target]} ${name}: ${wrong} — not measured`,
+              `  ! ${labelOf(variant)} ${name}: ${wrong} — not measured`,
             );
             continue;
           }
         }
         wrk(server.port, scenario, values.warmup!);
-        const result = wrk(server.port, scenario, values.duration!);
+        const result = {
+          ...wrk(server.port, scenario, values.duration!),
+          load,
+          loadEnd: os.loadavg()[0],
+          waited,
+        };
         if (result.non2xx || result.errors) {
           console.error(
-            `  ! ${LABELS[target]} ${name}: ${result.non2xx} non-2xx, ${result.errors} socket errors`,
+            `  ! ${labelOf(variant)} ${name}: ${result.non2xx} non-2xx, ${result.errors} socket errors`,
           );
         }
-        (runs[key(target, name)] ??= []).push(result);
+        (runs[key(id, name)] ??= []).push(result);
         console.error(
-          `round ${round + 1}  ${target.padEnd(19)} ${name.padEnd(13)} ${Math.round(result.rps).toLocaleString("en-US").padStart(9)} req/s`,
+          `round ${round + 1}  ${id.padEnd(24)} ${name.padEnd(13)} ${Math.round(result.rps).toLocaleString("en-US").padStart(9)} req/s  (load ${load.toFixed(2)} → ${result.loadEnd.toFixed(2)}${waited ? `, waited ${waited}s` : ""})`,
         );
       } finally {
         server.proc.kill();
@@ -575,22 +845,63 @@ const median = (xs: number[]) => {
   const sorted = [...xs].sort((a, b) => a - b);
   return sorted[Math.floor(sorted.length / 2)];
 };
-const medianOf = (target: string, scenario: string, field: keyof WrkResult) => {
-  const cell = runs[key(target, scenario)];
-  return cell?.length ? median(cell.map((r) => r[field])) : Number.NaN;
+const fieldOf = (variant: string, scenario: string, field: keyof WrkResult) =>
+  (runs[key(variant, scenario)] ?? [])
+    .map((r) => r[field])
+    .filter((n): n is number => typeof n === "number");
+const medianOf = (
+  variant: string,
+  scenario: string,
+  field: keyof WrkResult,
+) => {
+  const xs = fieldOf(variant, scenario, field);
+  return xs.length ? median(xs) : Number.NaN;
+};
+/** (max − min) / median of a cell's req/s, in percent. */
+const spreadOf = (variant: string, scenario: string) => {
+  const xs = fieldOf(variant, scenario, "rps");
+  return xs.length
+    ? ((Math.max(...xs) - Math.min(...xs)) / median(xs)) * 100
+    : Number.NaN;
 };
 const fmt = (n: number) =>
   Number.isFinite(n) ? Math.round(n).toLocaleString("en-US") : "—";
-const measured = targets.filter((t) => !skipped[t]);
+const measured = variants.filter((v) => !skipped[v.id]);
+const allResults = Object.values(runs).flat();
+const loads = allResults
+  .map((r) => r.load)
+  .filter((n): n is number => typeof n === "number");
+const loadEnds = allResults
+  .map((r) => r.loadEnd)
+  .filter((n): n is number => typeof n === "number");
+const overLimit =
+  maxLoad === undefined
+    ? 0
+    : allResults.filter((r) => (r.load ?? 0) >= maxLoad).length;
 
 const lines: string[] = [];
 lines.push(`# Scenario benchmark (wrk)`);
 lines.push("");
+const gateNote =
+  maxLoad === undefined
+    ? ""
+    : `; each cell waited for a load under ${maxLoad} (at most ${maxWait}s), and ${overLimit} of ${allResults.length} started over it`;
+const loadNote = loads.length
+  ? ` · 1-minute load ${loadAtStart.toFixed(2)} at the start of the run, ${Math.min(...loads).toFixed(2)}–${Math.max(...loads).toFixed(2)} at the start of a cell and ${Math.min(...loadEnds).toFixed(2)}–${Math.max(...loadEnds).toFixed(2)} at its end${gateNote}`
+  : "";
+const pinNote =
+  hasTaskset && cpus > 1 ? ", pinned to CPU 0 (wrk on the rest)" : "";
 lines.push(
-  `Bun ${Bun.version} · ${cpus} CPUs · wrk -t${values.threads} -c${values.connections} · ` +
-    `${values.rounds} rounds × ${values.duration}s after a ${values.warmup}s warm-up, medians · ` +
-    `a fresh server process per cell${hasTaskset && cpus > 1 ? ", pinned to CPU 0 (wrk on the rest)" : ""}.`,
+  `Bun ${Bun.version}+${Bun.revision.slice(0, 9)} · ${cpus} CPUs (${cpuModel}) · wrk -t${values.threads} -c${values.connections} · ${values.rounds} rounds × ${values.duration}s after a ${values.warmup}s warm-up, medians · a fresh server process per cell${pinNote} · modes ${modes.join(", ")}${loadNote}.`,
 );
+if (Object.keys(versions).length) {
+  lines.push("");
+  lines.push(
+    `Versions: ${Object.entries(versions)
+      .map(([name, version]) => `${name} ${version}`)
+      .join(" · ")}.`,
+  );
+}
 lines.push("");
 lines.push("| Scenario | What it does |");
 lines.push("|---|---|");
@@ -605,45 +916,89 @@ lines.push(`|---|${scenarios.map(() => "---:").join("|")}|`);
 const best: Record<string, number> = {};
 for (const name of scenarios) {
   best[name] = Math.max(
-    ...measured.map((t) => medianOf(t, name, "rps")).filter(Number.isFinite),
+    ...measured.map((v) => medianOf(v.id, name, "rps")).filter(Number.isFinite),
   );
 }
-for (const target of measured) {
+for (const variant of measured) {
   const cells = scenarios.map((name) => {
-    if (skipped[key(target, name)]) {
+    if (skipped[key(variant.id, name)]) {
       return "✗";
     }
-    const rps = medianOf(target, name, "rps");
+    const rps = medianOf(variant.id, name, "rps");
     return rps === best[name] ? `**${fmt(rps)}**` : fmt(rps);
   });
-  lines.push(`| ${LABELS[target]} | ${cells.join(" | ")} |`);
+  lines.push(`| ${labelOf(variant)} | ${cells.join(" | ")} |`);
+}
+lines.push("");
+lines.push("## Spread across rounds ((max − min) / median)");
+lines.push("");
+lines.push(`| Framework | ${scenarios.join(" | ")} |`);
+lines.push(`|---|${scenarios.map(() => "---:").join("|")}|`);
+for (const variant of measured) {
+  const cells = scenarios.map((name) => {
+    const spread = spreadOf(variant.id, name);
+    return Number.isFinite(spread) ? `${spread.toFixed(1)}%` : "✗";
+  });
+  lines.push(`| ${labelOf(variant)} | ${cells.join(" | ")} |`);
 }
 lines.push("");
 lines.push("## Relative to the fastest in each scenario");
 lines.push("");
 lines.push(`| Framework | ${scenarios.join(" | ")} |`);
 lines.push(`|---|${scenarios.map(() => "---:").join("|")}|`);
-for (const target of measured) {
+for (const variant of measured) {
   const cells = scenarios.map((name) => {
-    const rps = medianOf(target, name, "rps");
+    const rps = medianOf(variant.id, name, "rps");
     return Number.isFinite(rps)
       ? `${Math.round((rps / best[name]) * 100)}%`
       : "✗";
   });
-  lines.push(`| ${LABELS[target]} | ${cells.join(" | ")} |`);
+  lines.push(`| ${labelOf(variant)} | ${cells.join(" | ")} |`);
 }
 lines.push("");
 lines.push("## Latency p50 / p99 (ms, median of rounds)");
 lines.push("");
 lines.push(`| Framework | ${scenarios.join(" | ")} |`);
 lines.push(`|---|${scenarios.map(() => "---:").join("|")}|`);
-for (const target of measured) {
+for (const variant of measured) {
   const cells = scenarios.map((name) => {
-    const p50 = medianOf(target, name, "p50");
-    const p99 = medianOf(target, name, "p99");
+    const p50 = medianOf(variant.id, name, "p50");
+    const p99 = medianOf(variant.id, name, "p99");
     return Number.isFinite(p50) ? `${p50.toFixed(2)} / ${p99.toFixed(2)}` : "✗";
   });
-  lines.push(`| ${LABELS[target]} | ${cells.join(" | ")} |`);
+  lines.push(`| ${labelOf(variant)} | ${cells.join(" | ")} |`);
+}
+lines.push("");
+lines.push(
+  "## 1-minute load at the start → end of each cell (highest across rounds)",
+);
+lines.push("");
+lines.push(`| Framework | ${scenarios.join(" | ")} |`);
+lines.push(`|---|${scenarios.map(() => "---:").join("|")}|`);
+for (const variant of measured) {
+  const cells = scenarios.map((name) => {
+    const starts = fieldOf(variant.id, name, "load");
+    const ends = fieldOf(variant.id, name, "loadEnd");
+    return starts.length
+      ? `${Math.max(...starts).toFixed(1)} → ${Math.max(...ends).toFixed(1)}`
+      : "✗";
+  });
+  lines.push(`| ${labelOf(variant)} | ${cells.join(" | ")} |`);
+}
+const builtTargets = Object.entries(builds);
+if (builtTargets.length) {
+  lines.push("");
+  lines.push(
+    `## Compiled executables (\`bun build ${COMPILE_FLAGS.join(" ")}\`)`,
+  );
+  lines.push("");
+  lines.push("| Target | Build | Size |");
+  lines.push("|---|---:|---:|");
+  for (const [target, build] of builtTargets) {
+    lines.push(
+      `| ${LABELS[target]} | ${build.ok ? `${build.seconds.toFixed(1)} s` : "failed"} | ${build.bytes ? `${(build.bytes / 1e6).toFixed(1)} MB` : "—"} |`,
+    );
+  }
 }
 const notes = Object.entries(skipped);
 if (notes.length) {
@@ -651,9 +1006,10 @@ if (notes.length) {
   lines.push("## Not measured");
   lines.push("");
   for (const [what, why] of notes) {
-    const [target, scenario] = what.split("\t");
+    const [id, scenario] = what.split("\t");
+    const variant = variants.find((v) => v.id === id);
     lines.push(
-      `- ${LABELS[target]}${scenario ? ` · ${scenario}` : ""}: ${why}`,
+      `- ${variant ? labelOf(variant) : id}${scenario ? ` · ${scenario}` : ""}: ${why}`,
     );
   }
 }
@@ -669,13 +1025,27 @@ if (values.json) {
     JSON.stringify(
       {
         bun: Bun.version,
+        bunRevision: Bun.revision,
         cpus,
+        cpuModel,
+        loadAtStart,
+        maxLoad,
+        maxWait: maxLoad === undefined ? undefined : maxWait,
+        versions,
         threads: values.threads,
         connections: values.connections,
         duration: values.duration,
         warmup: values.warmup,
         rounds: values.rounds,
         routes: ROUTES,
+        modes,
+        compileFlags: modes.includes("compiled") ? COMPILE_FLAGS : undefined,
+        builds: Object.fromEntries(
+          builtTargets.map(([target, build]) => [
+            target,
+            { ok: build.ok, seconds: build.seconds, bytes: build.bytes },
+          ]),
+        ),
         runs,
         skipped,
       },

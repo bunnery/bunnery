@@ -1,11 +1,19 @@
 /**
  * The shared route set as a Nest 11 application on @bunnery/nest's adapter, for
- * `servers.ts bun-nest`. The three `/mw` middleware go through Nest's own
+ * `targets/bun-nest.ts`. The three `/mw` middleware go through Nest's own
  * `MiddlewareConsumer`, which is how a Nest app would write them; the
- * thousand `/r<i>/:id` routes are one generated controller each.
+ * thousand `/r<i>/:id` routes are one generated controller each; the
+ * validated route checks its body and query with @bunnery/nest's `@Validate`.
  */
 import type { MiddlewareConsumer, NestMiddleware } from "@nestjs/common";
-import { BunHttpAdapter, FileInterceptor, UploadedFile } from "@bunnery/nest";
+import {
+  BunHttpAdapter,
+  FileInterceptor,
+  UploadedFile,
+  Validate,
+  ValidBody,
+  ValidQuery,
+} from "@bunnery/nest";
 import {
   Body,
   Controller,
@@ -20,6 +28,7 @@ import {
 } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { BENCH_PARSE_BODY } from "./parse-body";
+import { ValidatedBody, ValidatedQuery, validatedReply } from "./shared";
 import "reflect-metadata";
 
 class Bump implements NestMiddleware {
@@ -105,6 +114,17 @@ class BenchController {
     @UploadedFile() file: { size: number } | undefined,
   ) {
     return { field: body.field, size: file?.size };
+  }
+
+  @Post("validated/:id")
+  @HttpCode(200)
+  @Validate({ body: ValidatedBody, query: ValidatedQuery })
+  validated(
+    @Param("id") id: string,
+    @ValidQuery() query: { limit: number },
+    @ValidBody() body: { name: string; age: number },
+  ) {
+    return validatedReply(id, query, body);
   }
 }
 

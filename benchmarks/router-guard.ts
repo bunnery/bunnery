@@ -47,7 +47,11 @@ import { cpus } from "node:os";
 import { join, resolve } from "node:path";
 import process from "node:process";
 import { parseArgs } from "node:util";
-import { Hono } from "hono";
+// Hono 4.12.21, the version `baselines/router.json` was recorded with: the
+// drift correction reads Hono's cells as the machine, so its code must not
+// change under the baseline (the `hono4` alias in package.json; `hono` is the
+// latest, for `wrk.ts`).
+import { Hono } from "hono4";
 
 /* ------------------------------------------------------------------ *
  * Scenarios
