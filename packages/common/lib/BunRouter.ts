@@ -1188,8 +1188,8 @@ interface ActiveWait {
   timer: ReturnType<typeof setTimeout> | undefined;
   /** Stops watching an open stream's end, while one is watched. */
   stopStreamWatch: (() => void) | undefined;
-  /** Set when the `timeout` ended the wait, before anything was sent. */
-  timedOut?: true;
+  /** Whether the `timeout` ended the wait, before anything was sent. */
+  timedOut: boolean;
 }
 
 /**
@@ -1207,6 +1207,35 @@ interface AsyncPipeline {
   settled: boolean;
   /** The wait in progress; `undefined` while layers run. */
   wait: ActiveWait | undefined;
+}
+
+/** Placeholder for {@link PendingPipeline}'s settle functions until its executor runs. */
+function unsettled(): void {}
+
+/**
+ * The {@link AsyncPipeline} a pipeline creates on its first park: every
+ * field is set in the constructor, so each one has the same shape.
+ */
+class PendingPipeline implements AsyncPipeline {
+  /** The pipeline's promise. */
+  promise: Promise<unknown>;
+  /** Resolves {@link promise}; set by its executor, in the constructor. */
+  resolve: (value: unknown) => void = unsettled;
+  /** Rejects {@link promise}; set by its executor, in the constructor. */
+  reject: (error: unknown) => void = unsettled;
+  /** Whether {@link promise} is settled (early, for a stream). */
+  settled = false;
+  /** The wait in progress; `undefined` while layers run. */
+  wait: ActiveWait | undefined = undefined;
+
+  constructor() {
+    // An executor rather than Promise.withResolvers(): a quarter of the cost
+    // on Bun 1.4.2 (18 vs 62 ns).
+    this.promise = new Promise((resolve, reject) => {
+      this.resolve = resolve;
+      this.reject = reject;
+    });
+  }
 }
 
 /** One request's progress through its layers, carried across async layers. */
@@ -10003,16 +10032,7 @@ export class BunRouter<
     if (state.async !== undefined) {
       return state.async;
     }
-    // An executor rather than Promise.withResolvers(): a quarter of the cost
-    // on Bun 1.4.2 (18 vs 62 ns).
-    const pipeline = {
-      settled: false,
-      wait: undefined,
-    } as AsyncPipeline;
-    pipeline.promise = new Promise((resolve, reject) => {
-      pipeline.resolve = resolve;
-      pipeline.reject = reject;
-    });
+    const pipeline = new PendingPipeline();
     state.async = pipeline;
     // A socket-free `fetch()`'s exchange learns of it, so that the caller
     // leaving rejects it (see `SocketFreeExchange.park`). A served request
@@ -10058,6 +10078,7 @@ export class BunRouter<
       step,
       timer: undefined,
       stopStreamWatch: undefined,
+      timedOut: false,
     };
     pipeline.wait = wait;
     if (pending !== undefined) {

@@ -502,6 +502,11 @@ const TEXT_CONTENT_TYPE = "text/plain;charset=utf-8";
 /** The `Content-Type` of a JSON body: what `Response.json` sets. */
 const JSON_CONTENT_TYPE = "application/json;charset=utf-8";
 
+/** Whether `key` is an own enumerable property of `value`: what `Object.assign` copies. */
+function ownEnumerable(value: object, key: PropertyKey): boolean {
+  return Object.prototype.propertyIsEnumerable.call(value, key);
+}
+
 /*
  * `withUtf8Charset` ports Express 5.3's `setCharset(type, "utf-8")` over
  * `content-type` 2.0.0's `parse` and `format`
@@ -1763,6 +1768,11 @@ export class BunResponse<
     }
   }
 
+  /**
+   * The status, reason and headers the response is built with, each present
+   * once it has been set. It is never handed to `new Response()` itself
+   * (see {@link #init}).
+   */
   private options: Writable<ResponseInit> = {};
   /**
    * The headers set so far; `undefined` until the first write (see
@@ -2650,7 +2660,7 @@ export class BunResponse<
     chunk: BunResponseChunk | undefined,
   ): boolean {
     this.options.headers = this.headersObj;
-    const probe = new Response(null, this.options);
+    const probe = new Response(null, this.#init());
     // The opening is this response's one commit: whatever the verdict, the
     // gate is not consulted for it again.
     slot.done = true;
@@ -3052,9 +3062,38 @@ export class BunResponse<
     return this.type(...args);
   }
 
+  /**
+   * Sets the status, reason and headers that `option` names, as
+   * `Object.assign` would: each one `option` holds as an own enumerable
+   * property, `undefined` included. The fields are assigned one by one,
+   * which a compiled build can follow where `Object.assign` hides them.
+   */
   public option(option: ResponseInit): BunResponse {
-    this.options = Object.assign(this.options, option);
+    const options = this.options;
+    if (ownEnumerable(option, "status")) {
+      options.status = option.status;
+    }
+    if (ownEnumerable(option, "statusText")) {
+      options.statusText = option.statusText;
+    }
+    if (ownEnumerable(option, "headers")) {
+      options.headers = option.headers;
+    }
     return this.#self;
+  }
+
+  /**
+   * A fresh init for `new Response()`: the three fields of
+   * {@link options}, copied. The options object itself never reaches the
+   * native constructor, so a compiled build can keep its shape.
+   */
+  #init(): ResponseInit {
+    const options = this.options;
+    return {
+      status: options.status,
+      statusText: options.statusText,
+      headers: options.headers,
+    };
   }
 
   public statusText(text: string): BunResponse {
@@ -3263,7 +3302,7 @@ export class BunResponse<
     }
 
     if (this.#applyFreshnessAndStrip()) {
-      this.response = new Response(null, this.options);
+      this.response = new Response(null, this.#init());
       return this.#self;
     }
 
@@ -3274,7 +3313,7 @@ export class BunResponse<
     if (this.#responseTransforms !== undefined) {
       this.#transformBody = text;
     }
-    this.response = new Response(text, this.options);
+    this.response = new Response(text, this.#init());
     return this.#self;
   }
 
@@ -3462,7 +3501,7 @@ export class BunResponse<
         // Use the already-produced native response when available.
         const peeked = Bun.peek(body.getNativeResponse(0));
         if (!(peeked instanceof Response)) {
-          this.response = new Response(undefined, this.options);
+          this.response = new Response(undefined, this.#init());
           return this.#self;
         }
         response = peeked;
@@ -3501,7 +3540,7 @@ export class BunResponse<
       }
 
       if (this.#applyFreshnessAndStrip()) {
-        this.response = new Response(null, this.options);
+        this.response = new Response(null, this.#init());
         return this.#self;
       }
 
@@ -3513,7 +3552,7 @@ export class BunResponse<
 
       this.response = new Response(
         body as ConstructorParameters<typeof Response>[0],
-        this.options,
+        this.#init(),
       );
       return this.#self;
     }
@@ -3548,7 +3587,7 @@ export class BunResponse<
     // one needs the generated boundary, so never pre-set it); async iterables
     // and `async function*` stream.
     if (this.#applyFreshnessAndStrip() || isNull(body) || isUndefined(body)) {
-      this.response = new Response(null, this.options);
+      this.response = new Response(null, this.#init());
       return this.#self;
     }
 
@@ -3562,7 +3601,7 @@ export class BunResponse<
     }
     this.response = new Response(
       body as ConstructorParameters<typeof Response>[0],
-      this.options,
+      this.#init(),
     );
     return this.#self;
   }
@@ -3656,7 +3695,7 @@ export class BunResponse<
     this._isLongLived = true;
     this.options.headers = this.headersObj;
     const readableStream = this.readableStream;
-    this.response = new Response(readableStream, this.options);
+    this.response = new Response(readableStream, this.#init());
   }
 
   async endLongLivedConnection() {
@@ -4232,7 +4271,7 @@ export class BunResponse<
     this.#tag("redirect");
     this.response = new Response(
       this.req.method === "HEAD" || body === "" ? null : body,
-      this.options,
+      this.#init(),
     );
     return this.#self;
   }
@@ -4287,6 +4326,16 @@ export class BunResponse<
     (this.#views ??= new BunViews()).render(view, opts, finish);
   }
 
+  /**
+   * The status, reason and headers set so far, as the `ResponseInit` the
+   * native `Response` is built with. Only the fields that hold a value are
+   * present: one never set, or cleared, is absent.
+   */
+  /**
+   * The status, reason and headers set so far, as the `ResponseInit` the
+   * native `Response` is built with: the response's own object, each field
+   * present once it has been set.
+   */
   public get nativeResponseOptions(): ResponseInit | undefined {
     return this.options;
   }
@@ -4618,7 +4667,7 @@ export class BunResponse<
     this.options.status = 404;
     this.options.statusText = "Not Found";
     this.#tag("status");
-    this.response = new Response(undefined, this.options);
+    this.response = new Response(undefined, this.#init());
     return this;
   }
 
@@ -4631,7 +4680,7 @@ export class BunResponse<
     this.options.statusText = STATUS_CODES[code] ?? "";
     this.options.headers = this.headersObj;
     this.#tag("status");
-    this.response = new Response(null, this.options);
+    this.response = new Response(null, this.#init());
     return this.#self;
   }
 
@@ -4850,7 +4899,7 @@ export class BunResponse<
       slot.kind = "file";
       slot.file = body;
     }
-    this.response = new Response(body, this.options);
+    this.response = new Response(body, this.#init());
     return this.#self;
   }
 

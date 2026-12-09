@@ -380,6 +380,77 @@ describe("BunResponse: headers", () => {
     expect(res.get("X-Tags")).toBe("a, b");
   });
 
+  describe("option()", () => {
+    it("sets the status, reason and headers the init names", async () => {
+      const res = await makeResponse();
+      expect(res.option({ status: 202, statusText: "Queued" })).toBe(res);
+      res.send("later");
+      const native = await res.getNativeResponse(1000);
+      expect([native.status, native.statusText]).toEqual([202, "Queued"]);
+    });
+
+    it("leaves what the init does not name, as Object.assign does", async () => {
+      const res = await makeResponse();
+      res.status(418);
+      res.option({ statusText: "Teapot" });
+      expect(res.statusCode).toBe(418);
+      expect(res.nativeResponseOptions?.statusText).toBe("Teapot");
+    });
+
+    it("copies an own undefined, and skips inherited and non-enumerable fields", async () => {
+      const res = await makeResponse();
+      res.status(404);
+      res.option({ statusText: "Gone" });
+      const inherited = Object.create({ status: 500 }) as ResponseInit;
+      Object.defineProperty(inherited, "statusText", {
+        value: "Hidden",
+        enumerable: false,
+      });
+      res.option(inherited);
+      expect(res.statusCode).toBe(404);
+      expect(res.nativeResponseOptions?.statusText).toBe("Gone");
+      res.option({ status: undefined });
+      expect(res.nativeResponseOptions?.status).toBeUndefined();
+      expect(res.statusCode).toBe(200);
+    });
+
+    it("passes headers through to the native response", async () => {
+      const res = await makeResponse();
+      res.option({ headers: { "x-from-option": "1" } });
+      expect(res.nativeResponseOptions?.headers).toEqual({
+        "x-from-option": "1",
+      });
+    });
+  });
+
+  describe("nativeResponseOptions", () => {
+    it("holds no key on a fresh response", async () => {
+      const res = await makeResponse();
+      expect(Object.keys(res.nativeResponseOptions ?? {})).toEqual([]);
+    });
+
+    it("holds the fields in the order they were first set, an own undefined kept", async () => {
+      const res = await makeResponse();
+      res.option({ statusText: "Made" });
+      res.status(201);
+      expect(Object.keys(res.nativeResponseOptions ?? {})).toEqual([
+        "statusText",
+        "status",
+      ]);
+      res.option({ status: undefined });
+      const options = res.nativeResponseOptions ?? {};
+      expect(Object.keys(options)).toEqual(["statusText", "status"]);
+      expect(Object.hasOwn(options, "status")).toBe(true);
+      expect(options.status).toBeUndefined();
+    });
+
+    it("is the response's own object, not a copy", async () => {
+      const res = await makeResponse();
+      res.status(202);
+      expect(res.nativeResponseOptions).toBe(res.nativeResponseOptions);
+    });
+  });
+
   it("get('set-cookie') answers every line as an array, as Node's getHeader", async () => {
     const res = await makeResponse();
     expect(res.get("set-cookie")).toBeUndefined();
