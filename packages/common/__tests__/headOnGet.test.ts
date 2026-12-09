@@ -79,16 +79,23 @@ describe("HEAD on a GET route: what it answers", () => {
     adapter.post("/post-only", (_req, res) => res.send("post"));
     const server = await adapter.listen(0);
     try {
-      const cases: [string, number, string, string][] = [
-        ["/text", 200, TEXT, "5"],
-        ["/created", 201, TEXT, "4"],
-        ["/json", 200, JSON_TYPE, "7"],
-        ["/object", 200, JSON_TYPE, "14"],
-        ["/undefined", 200, JSON_TYPE, "0"],
-        ["/number", 200, TEXT, "2"],
-        ["/empty", 200, TEXT, "0"],
+      // `res.json(undefined)` has no body at all (a `null` one). Bun before
+      // 1.4.6 wrote `Content-Length: 0` on a HEAD answer with no body; from
+      // 1.4.6 it writes none (oven-sh/bun#49300: it cannot know what GET
+      // would send, and RFC 9110 §8.6 lets a HEAD answer leave it out).
+      // Express 5 on Node leaves it out for this route too, so both pass:
+      // the users' floor is Bun 1.4.2. A `""` body is still measured, "0".
+      const NO_BODY = ["0", undefined];
+      const cases: [string, number, string, (string | undefined)[]][] = [
+        ["/text", 200, TEXT, ["5"]],
+        ["/created", 201, TEXT, ["4"]],
+        ["/json", 200, JSON_TYPE, ["7"]],
+        ["/object", 200, JSON_TYPE, ["14"]],
+        ["/undefined", 200, JSON_TYPE, NO_BODY],
+        ["/number", 200, TEXT, ["2"]],
+        ["/empty", 200, TEXT, ["0"]],
       ];
-      for (const [path, status, type, length] of cases) {
+      for (const [path, status, type, lengths] of cases) {
         const served = await raw(server.port!, "HEAD", path);
         expect({ path, status: served.status }).toEqual({ path, status });
         expect({ path, type: served.headers["content-type"] }).toEqual({
@@ -96,9 +103,11 @@ describe("HEAD on a GET route: what it answers", () => {
           type,
         });
         // The length of the body GET sends, which HEAD does not.
-        expect({ path, length: served.headers["content-length"] }).toEqual({
+        const length = served.headers["content-length"];
+        expect({ path, length, known: lengths.includes(length) }).toEqual({
           path,
           length,
+          known: true,
         });
         expect(served.body).toBe("");
         const fetched = await answer(

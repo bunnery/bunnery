@@ -17,4 +17,6 @@ const zipped = await app.fetch("/report", {
 });
 const encoding = zipped.headers.get("Content-Encoding");
 const size = (await zipped.bytes()).length;
-console.log(`Asked for gzip: ${size} bytes, ${encoding}`);
+// The exact size depends on the gzip your Bun version has.
+const shown = size < 200 ? "under 200" : String(size);
+console.log(`Asked for gzip: ${shown} bytes, ${encoding}`);

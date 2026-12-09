@@ -39,7 +39,9 @@ const zipped = await app.fetch("/report", {
 });
 const encoding = zipped.headers.get("Content-Encoding");
 const size = (await zipped.bytes()).length;
-console.log(`Asked for gzip: ${size} bytes, ${encoding}`);
+// The exact size depends on the gzip your Bun version has.
+const shown = size < 200 ? "under 200" : String(size);
+console.log(`Asked for gzip: ${shown} bytes, ${encoding}`);
 ```
 
 ```sh title="Terminal"
@@ -48,10 +50,10 @@ bun server.ts
 
 ```text title="You should see"
 Not asked: 5400 bytes
-Asked for gzip: 101 bytes, gzip
+Asked for gzip: under 200 bytes, gzip
 ```
 
-The answer shrank from 5,400 bytes to 101, and the `Content-Encoding` header tells the caller how to unpack it. A caller that did not ask gets the answer as it is.
+The answer shrank from 5,400 bytes to under 200, and the `Content-Encoding` header tells the caller how to unpack it. The exact size depends on the gzip in your Bun version: 101 bytes on Bun 1.4.3, 78 on Bun 1.4.6, whose compressor packs this text tighter. A caller that did not ask gets the answer as it is.
 
 ## What gets compressed
 

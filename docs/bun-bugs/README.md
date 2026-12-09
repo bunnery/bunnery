@@ -28,6 +28,20 @@ it and the test that guards it.
 | [`Bun.WebView#resize()` rejects on a Chrome view that has not navigated](./webview-resize-before-navigate.md) | 1.4.5-canary.1 | [#49900](https://github.com/oven-sh/bun/issues/49900) | @bunnery/ui's responsive e2e (`responsive.e2e.test.ts`) and the security layout e2e (`screens.e2e.test.ts`) |
 | [On a pipe, `process.stdout` reports nothing pending while a write is, so `process.exit()` cuts the output off](./stdout-pipe-pending-write-unseen.md) | 1.4.5-canary.1 | [#46187](https://github.com/oven-sh/bun/issues/46187) (`child.stdin`; our case [commented](https://github.com/oven-sh/bun/issues/46187#issuecomment-7500086855)) | @bunnery/client's `bun-client` bin (`lib/codegen/cli.ts`) |
 
+**On 1.4.6-canary.1+b05d24ecf** (2026-12-09), five reproductions exit 0:
+the duplicate `Host`, the HEAD `Content-Type`, the `idleTimeout` cut, the
+non-enumerable properties and the zstd declared size. Their workarounds stay
+until a stable release has the fix. The webview one was not run. The others
+still exit 1.
+
+Two other changes in that canary are fixes, not bugs, and changed what our
+tests and pages saw: a HEAD answer with no body no longer gets
+`Content-Length: 0` ([#49300](https://github.com/oven-sh/bun/issues/49300)),
+and a streamed response's headers go out when the handler returns, not with
+its first chunk ([#48449](https://github.com/oven-sh/bun/issues/48449)). Its
+DEFLATE encoder is new too ([#49187](https://github.com/oven-sh/bun/pull/49187)), so gzip output sizes differ
+from 1.4.3's.
+
 Found earlier, while planning native routes, and filed upstream; their
 reproductions live with that plan's evidence
 ([`docs/plans/bun-native-routes/evidence/bun-repros/`](../plans/bun-native-routes/evidence/bun-repros/),
