@@ -46,6 +46,7 @@ import {
 } from "./BunResponse";
 import { attachRouteDoc } from "./docs/routeDoc";
 import { resolveLogger } from "./logging";
+import { returnValueHint } from "./returnHint";
 import {
   isStrayReturn,
   returnsValue,
@@ -1184,7 +1185,10 @@ interface LayerStep {
   nextCalled: boolean;
   /** The argument `next()` was called with. */
   nextArg: Parameters<NextFunction>[0];
-  /** The layer's return value, for the debug log only. */
+  /**
+   * The layer's return value (a promise's, once it settles): for the debug
+   * log, and for the return-value hint on a timeout.
+   */
   returned: unknown;
 }
 
@@ -1458,6 +1462,13 @@ export class BunRouter<
    * after middleware throws.
    */
   #lastRoute: Route | null = null;
+
+  /**
+   * The routes (`METHOD path`) that have logged the return-value hint: it is
+   * logged once per route, so a busy route does not repeat it on every
+   * request.
+   */
+  #returnHinted: Set<string> | undefined = undefined;
 
   /**
    * The routes (`METHOD path`) that have logged a `returns()` warning, so
@@ -7048,6 +7059,7 @@ export class BunRouter<
     try {
       switch (outcome.kind) {
         case "timeout":
+          this.#hintReturnValue(state, step);
           throw createRequestTimeoutError();
         case "threw":
           if (this.#settleLayer(state, step, true, outcome.error)) {
@@ -7096,6 +7108,39 @@ export class BunRouter<
     if (result !== PARKED) {
       this.#complete(state, result);
     }
+  }
+
+  /**
+   * On a timeout: when the route handler the pipeline waited on returned a
+   * value (awaited, for a promise), logs once per route that return values
+   * are ignored. Only ever on the timeout path; a middleware, an error
+   * handler, a handler that returned `undefined` and a `returns()` handler
+   * (whose value was sent, or is one it does not send) log nothing.
+   */
+  #hintReturnValue(state: PipelineState, step: LayerStep): void {
+    const layer = state.layers[state.index];
+    if (
+      step.returned === undefined ||
+      layer === undefined ||
+      !layer.isRouteHandler ||
+      layer.isErrorHandler ||
+      returnsValue(layer.callback)
+    ) {
+      return;
+    }
+    const { request, response } = state.options;
+    const method = request.method;
+    const path = layer.matched.path;
+    const key = `${method} ${path}`;
+    this.#returnHinted ??= new Set();
+    if (this.#returnHinted.has(key)) {
+      return;
+    }
+    this.#returnHinted.add(key);
+    this.logger.warn(returnValueHint(method, path, step.returned, response), {
+      method,
+      path,
+    });
   }
 
   /**
