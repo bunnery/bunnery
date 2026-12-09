@@ -359,7 +359,7 @@ describe("authorizeTag on the SSE fallback", () => {
         );
         expect(response.status).toBe(403);
         expect(response.headers.get("content-type")).toBe(
-          "application/problem+json",
+          "application/problem+json; charset=utf-8",
         );
         expect(response.headers.get("cache-control")).toBe("no-store");
         expect(await response.json()).toEqual({

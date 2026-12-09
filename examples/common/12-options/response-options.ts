@@ -32,7 +32,11 @@
  *   `application/json;charset=utf-8`. A type set before `json()` or
  *   `send(object)` is kept, with its charset made `utf-8`, as Express does:
  *   `type("application/problem+json").json(body)` is sent as
- *   `application/problem+json; charset=utf-8`. With no header set, `send(text)` and
+ *   `application/problem+json; charset=utf-8`, and so is a string `send()`
+ *   after any type: `type("text/html").send(html)` is
+ *   `text/html; charset=utf-8`. `type()`, `set("Content-Type", …)` and
+ *   `attachment()` add a type's default charset (`text/csv` becomes
+ *   `text/csv; charset=utf-8`). With no header set, `send(text)` and
  *   `json(value)` build the Response without a Headers object — text then has
  *   no `Content-Type` on the Response itself, which Bun writes on the wire
  *   and `fetch()` adds (see [docs/bun-bugs](../../../docs/bun-bugs/README.md)).
@@ -214,9 +218,10 @@ checkEqual(
   [undefined, false],
 );
 check(
-  "type() / contentType() set Content-Type as given",
+  "type() / contentType() set Content-Type, adding a text type's default charset",
   headerRes.type("application/xml").get("Content-Type") === "application/xml" &&
-    headerRes.contentType("text/csv").get("Content-Type") === "text/csv",
+    headerRes.contentType("text/csv").get("Content-Type") ===
+      "text/csv; charset=utf-8",
 );
 
 const writeHeadRes = await makeRes();
@@ -323,9 +328,9 @@ checkEqual("string: text/plain;charset=utf-8", await sent("hi"), [
   "hi",
 ]);
 checkEqual(
-  "string with a Content-Type already set keeps it",
+  "string with a Content-Type already set keeps it, with charset utf-8",
   await sent("<b/>", (res) => res.type("text/html")),
-  ["text/html", "<b/>"],
+  ["text/html; charset=utf-8", "<b/>"],
 );
 checkEqual("object: JSON", await sent({ a: 1 }), [
   "application/json;charset=utf-8",
@@ -608,7 +613,7 @@ plainJsonp.jsonp({ a: 1 });
 checkEqual(
   "jsonp() without a callback: the JSON type",
   (await native(plainJsonp)).headers.get("Content-Type"),
-  "application/json;charset=utf-8",
+  "application/json; charset=utf-8",
 );
 const withHeader = await makeRes();
 withHeader.set("X-A", "1").send("plain");
@@ -865,8 +870,9 @@ async function formatted(
   ];
 }
 
+// format() sets the type as `res.set` does, with its default charset.
 checkEqual("a full media type key", await formatted("text/html", true), [
-  "text/html",
+  "text/html; charset=utf-8",
   "<p>html</p>",
   "Accept",
   true,
@@ -1055,7 +1061,7 @@ typedRes.type("text/plain").render("card.tpl", { title: "T" });
 checkEqual(
   "a Content-Type set before render() is kept",
   (await native(typedRes)).headers.get("Content-Type"),
-  "text/plain",
+  "text/plain; charset=utf-8",
 );
 const quietRes = await viewRes();
 const viaCallback = await new Promise<[string | null, string | undefined]>(
@@ -1404,7 +1410,7 @@ attachedFile.attachment(join(dir, "report.csv"));
 checkEqual(
   "attachment(path) sets the type from the extension",
   attachedFile.get("Content-Type"),
-  "text/csv",
+  "text/csv; charset=utf-8",
 );
 checkEqual(
   "…and the basename as the filename, a token unquoted",

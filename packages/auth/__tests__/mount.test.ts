@@ -92,7 +92,7 @@ describe.each([...CONFIGS])("mountAuth on the $name", (config) => {
     const anonymous = await app.fetch(`${ORIGIN}/me`);
     expect(anonymous.status).toBe(401);
     expect(anonymous.headers.get("content-type")).toBe(
-      "application/problem+json",
+      "application/problem+json; charset=utf-8",
     );
     expect(await anonymous.json()).toEqual({
       type: "urn:bun-auth:error:UNAUTHORIZED",

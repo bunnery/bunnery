@@ -446,8 +446,11 @@ describe("Express parity: res.json() keeps a Content-Type set before it", () => 
     );
   });
 
+  it("expands a bare name in res.set, as Express does", async () => {
+    expect(await typeFor("json")).toBe("application/json; charset=utf-8");
+  });
+
   it("falls back to JSON's own type for one that is not type/subtype", async () => {
-    expect(await typeFor("json")).toBe("application/json;charset=utf-8");
     expect(await typeFor("application/x;=v")).toBe(
       "application/json;charset=utf-8",
     );

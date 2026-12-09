@@ -233,7 +233,7 @@ describe("unauthorized: the shell", () => {
       });
       expect(response.status).toBe(401);
       expect(response.headers.get("content-type")).toBe(
-        "application/problem+json",
+        "application/problem+json; charset=utf-8",
       );
       expect(response.headers.get("location")).toBeNull();
       await response.text();

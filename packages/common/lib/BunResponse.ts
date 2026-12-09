@@ -78,6 +78,7 @@ import type { Logger } from "./logging";
 import { isLogger } from "./logging";
 import { sseHeaders } from "./sse/response";
 import { SseWriter } from "./sse/writer";
+import { withDefaultCharset } from "./utils/contentType";
 import { mergeUpgradeHeaders } from "./utils/wsUpgrade";
 import { BunViews } from "./views";
 
@@ -557,9 +558,10 @@ function skipToSemicolon(header: string, index: number): number {
 /**
  * `header` with its charset set to `utf-8`, as Express's `res.send` sets it on
  * a string body's existing `Content-Type`; `undefined` for a type or parameter
- * `content-type` cannot write (where Express throws). Express's `res.set`
- * expands a bare `json` into a full type before that, which @bunnery/common's does
- * not, so the caller falls back to JSON's own type rather than fail.
+ * `content-type` cannot write (where Express throws). `res.set()` expands a
+ * bare `json` into a full type before that, as Express's does, but
+ * `setHeader()` does not (nor does Node's), so the caller falls back to
+ * JSON's own type, or keeps the type as set, rather than fail.
  */
 function withUtf8Charset(header: string): string | undefined {
   const typeStart = skipOws(header, 0);
@@ -635,6 +637,24 @@ function withUtf8Charset(header: string): string | undefined {
     }
   }
   return result;
+}
+
+/**
+ * The `Content-Type` Express's `res.set("Content-Type", value)` writes:
+ * `mime-types`' `contentType`, a value without a `/` looked up as an
+ * extension or name (`"html"`, `"csv"`) and kept as given when unknown
+ * (Express writes `false`), then the type's default charset added when it
+ * names none (`text/csv` is `text/csv; charset=utf-8`).
+ */
+function expressContentType(value: string): string {
+  return withDefaultCharset(
+    value.includes("/") ? value : (mime.getType(value) ?? value),
+  );
+}
+
+/** Whether `name` is `Content-Type`, in any letter case. */
+function isContentTypeName(name: string): boolean {
+  return name.length === 12 && name.toLowerCase() === "content-type";
 }
 
 /** A shared, never-written `Headers` that header reads see before any exist. */
@@ -2947,15 +2967,16 @@ export class BunResponse<
   }
 
   /**
-   * Sets a header, as {@link setHeader}. With declared responses, a declared
-   * name (in any letter case) takes its declared value type; any other name
-   * takes any header value.
+   * Sets a header, as {@link set}: a `Content-Type` is completed as Express's
+   * `res.set` completes it. With declared responses, a declared name (in any
+   * letter case) takes its declared value type; any other name takes any
+   * header value.
    */
   public header<N extends string>(
     key: N,
     value: HeaderValueFor<TResponses, N>,
   ) {
-    return this.setHeader(key, value);
+    return this.set(key, value);
   }
 
   /**
@@ -3045,16 +3066,23 @@ export class BunResponse<
   }
 
   /**
-   * Sets `Content-Type`. As in Express, a value containing `/` is used as
-   * given; otherwise it is an extension or name (`"json"`, `".html"`, `"txt"`)
-   * looked up with `mime`, falling back to `application/octet-stream`. Unlike
-   * Express, no `; charset=utf-8` is appended — matching `json()`/`send()`.
+   * Sets `Content-Type`, as Express's `res.type`. A value containing `/` is
+   * used as given; otherwise it is an extension or name (`"json"`, `".html"`,
+   * `"txt"`) looked up with `mime`, falling back to
+   * `application/octet-stream`. A type with a default charset that names
+   * none gets it, as Express adds it: `type("txt")` is
+   * `text/plain; charset=utf-8`, `type("text/csv")` is
+   * `text/csv; charset=utf-8`, and `application/octet-stream` stays as it is.
    */
   public type(type: string): BunResponse {
-    const contentType = type.includes("/")
-      ? type
-      : (mime.getType(type) ?? "application/octet-stream");
-    this.headersObj.set("Content-Type", contentType);
+    this.headersObj.set(
+      "Content-Type",
+      withDefaultCharset(
+        type.includes("/")
+          ? type
+          : (mime.getType(type) ?? "application/octet-stream"),
+      ),
+    );
     return this.#self;
   }
 
@@ -3258,6 +3286,25 @@ export class BunResponse<
   }
 
   /**
+   * Express's `res.send(string)`: a `Content-Type` set earlier gets
+   * `charset=utf-8`, replacing any other charset (`text/csv` is
+   * `text/csv; charset=utf-8`, `application/xml` is
+   * `application/xml; charset=utf-8`). A type `content-type` cannot write,
+   * where Express throws, is kept as set. With none set, nothing is done:
+   * the text's own type is the default.
+   */
+  #setTextCharset(): void {
+    const headers = this.#headers;
+    const type = headers === undefined ? null : headers.get("Content-Type");
+    if (headers !== undefined && type) {
+      const withCharset = withUtf8Charset(type);
+      if (withCharset !== undefined && withCharset !== type) {
+        headers.set("Content-Type", withCharset);
+      }
+    }
+  }
+
+  /**
    * Produces the response for a text body (a string `send()`, `json()`, a
    * number): `ETag` first, then freshness and header stripping, then
    * `text/plain` unless a Content-Type is already set. Synchronous.
@@ -3444,8 +3491,11 @@ export class BunResponse<
    * Every body type `Bun.serve` can write is accepted:
    *
    * - `string` — sent as `text/plain;charset=utf-8` unless a Content-Type is
-   *   already set. With no header set at all, the response is built without
-   *   a `Headers` object (Bun writes that type itself).
+   *   already set, which then gets `charset=utf-8`, as in Express
+   *   (`res.type("application/xml").send(xml)` sends
+   *   `application/xml; charset=utf-8`). With no header set at all, the
+   *   response is built without a `Headers` object (Bun writes that type
+   *   itself).
    * - plain objects / arrays — serialised as `application/json`.
    * - binary: `Buffer`, any typed array, `DataView`, `ArrayBuffer`,
    *   `SharedArrayBuffer` — sent verbatim (only the view's byte window),
@@ -3486,6 +3536,7 @@ export class BunResponse<
     // compiler only knows as a wide union are megamorphic and measured at
     // ~162ns.
     if (typeof body === "string") {
+      this.#setTextCharset();
       return this.#respondWithText(body);
     }
 
@@ -3523,6 +3574,7 @@ export class BunResponse<
     }
 
     if (isNumber(body) || typeof body === "boolean") {
+      this.#setTextCharset();
       return this.#respondWithText(String(body));
     }
 
@@ -5013,16 +5065,27 @@ export class BunResponse<
 
   /**
    * Sets a header, as {@link setHeader}: `replace` (default `true`) replaces
-   * every value of it, `false` appends. With declared responses, a declared
-   * name (in any letter case) takes its declared value type; any other name
-   * takes any header value.
+   * every value of it, `false` appends. A `Content-Type` is completed as
+   * Express's `res.set` completes it: a value without a `/` is looked up as
+   * an extension or name (`"html"`), and a type with a default charset that
+   * names none gets it (`set("Content-Type", "text/csv")` writes
+   * `text/csv; charset=utf-8`). {@link setHeader} writes the value as given,
+   * as Node's does. With declared responses, a declared name (in any letter
+   * case) takes its declared value type; any other name takes any header
+   * value.
    */
   public set<N extends string>(
     name: N,
     value: HeaderValueFor<TResponses, N>,
     replace = true,
   ) {
-    return this.setHeader(name, value, replace);
+    return this.setHeader(
+      name,
+      typeof value === "string" && isContentTypeName(name)
+        ? expressContentType(value)
+        : value,
+      replace,
+    );
   }
 
   /**
@@ -5151,7 +5214,8 @@ export class BunResponse<
     this.vary("Accept");
 
     if (matchedType) {
-      this.setHeader("Content-Type", matchedType);
+      // Express's `res.set`, which adds the type's default charset.
+      this.setHeader("Content-Type", withDefaultCharset(matchedType));
       obj[keyStr](req, this.#self, next);
     } else if (obj.default) {
       obj.default(req, this.#self, next);

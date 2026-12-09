@@ -331,7 +331,7 @@ describe("BunResponse: headers", () => {
   it("type sets the Content-Type header", async () => {
     const res = await makeResponse();
     res.type("text/html");
-    expect(res.getHeader("Content-Type")).toBe("text/html");
+    expect(res.getHeader("Content-Type")).toBe("text/html; charset=utf-8");
   });
 
   it("vary appends to the Vary header", async () => {
@@ -1182,7 +1182,7 @@ describe("BunResponse: Express parity", () => {
     expect(res.getHeader("Content-Disposition")).toBe(
       "attachment; filename=report.csv",
     );
-    expect(res.getHeader("Content-Type")).toBe("text/csv");
+    expect(res.getHeader("Content-Type")).toBe("text/csv; charset=utf-8");
 
     const unicode = await makeResponse();
     unicode.attachment("résumé€.pdf");
@@ -1193,8 +1193,13 @@ describe("BunResponse: Express parity", () => {
 
   it("type() maps a name or extension to a media type", async () => {
     const res = await makeResponse();
-    expect(res.type("json").get("Content-Type")).toBe("application/json");
-    expect(res.type(".html").get("Content-Type")).toBe("text/html");
+    // With the type's default charset, as Express's `type()` adds it.
+    expect(res.type("json").get("Content-Type")).toBe(
+      "application/json; charset=utf-8",
+    );
+    expect(res.type(".html").get("Content-Type")).toBe(
+      "text/html; charset=utf-8",
+    );
     expect(res.type("application/x-custom").get("Content-Type")).toBe(
       "application/x-custom",
     );
@@ -1417,7 +1422,10 @@ describe("BunResponse: Express parity", () => {
   it("jsonp() wraps the body in the callback from the query", async () => {
     const res = await makeResponse({ url: "http://localhost/?callback=cb.fn" });
     const native = await res.jsonp({ a: 1 }).getNativeResponse(0);
-    expect(native.headers.get("Content-Type")).toBe("text/javascript");
+    // Express's `res.send(string)` sets the charset.
+    expect(native.headers.get("Content-Type")).toBe(
+      "text/javascript; charset=utf-8",
+    );
     expect(native.headers.get("X-Content-Type-Options")).toBe("nosniff");
     expect(await native.text()).toBe(
       `/**/ typeof cb.fn === 'function' && cb.fn({"a":1});`,
@@ -1425,8 +1433,9 @@ describe("BunResponse: Express parity", () => {
 
     const plain = await makeResponse();
     const plainNative = await plain.jsonp({ a: 1 }).getNativeResponse(0);
+    // Express 5.3.0 writes it so: `res.set` then `res.send(string)`.
     expect(plainNative.headers.get("Content-Type")).toBe(
-      "application/json;charset=utf-8",
+      "application/json; charset=utf-8",
     );
     expect(await plainNative.text()).toBe('{"a":1}');
   });

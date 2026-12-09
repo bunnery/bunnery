@@ -105,11 +105,11 @@ async function answer(
     status: response.status,
     type,
     code:
-      type === "application/problem+json" && text !== ""
+      type === "application/problem+json; charset=utf-8" && text !== ""
         ? (JSON.parse(text) as { code: string }).code
         : undefined,
     detail:
-      type === "application/problem+json" && text !== ""
+      type === "application/problem+json; charset=utf-8" && text !== ""
         ? (JSON.parse(text) as { detail: string }).detail
         : undefined,
     text,
@@ -560,7 +560,7 @@ const innerMissing = await answer(uiFirst, "/admin/api/nope");
 checkEqual(
   "an unknown API path is the API's 404, not the shell",
   [innerMissing.status, innerMissing.type],
-  [404, "application/problem+json"],
+  [404, "application/problem+json; charset=utf-8"],
 );
 checkEqual("the UI's authorize never saw them", innerAuthorizeCalls, 0);
 const outerShell = await answer(uiFirst, "/admin/queues");
@@ -829,7 +829,7 @@ checkEqual(
   [denied.status, denied.type, denied.code, denied.detail],
   [
     403,
-    "application/problem+json",
+    "application/problem+json; charset=utf-8",
     "FORBIDDEN",
     "Not allowed to open this page",
   ],

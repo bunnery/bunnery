@@ -197,7 +197,10 @@ describe("BunResponse.render (Express res.render)", () => {
     res.setHeader("Content-Type", "text/plain");
     res.render("page");
     const native = await res.getNativeResponse(1000);
-    expect(native.headers.get("content-type")).toBe("text/plain");
+    // Kept, with the charset Express's `res.send(string)` sets.
+    expect(native.headers.get("content-type")).toBe(
+      "text/plain; charset=utf-8",
+    );
   });
 
   it("hands an error to req.next, or answers 500 without a pipeline", async () => {
@@ -436,7 +439,7 @@ describe("Content-Disposition (Express 5.3.0, content-disposition 2.x)", () => {
   it("leaves a token filename unquoted, and quotes one that is not a token", async () => {
     expect(await attached("/var/data/report.csv")).toEqual([
       "attachment; filename=report.csv",
-      "text/csv",
+      "text/csv; charset=utf-8",
     ]);
     expect(await attached("x.tar.gz")).toEqual([
       "attachment; filename=x.tar.gz",
@@ -457,7 +460,7 @@ describe("Content-Disposition (Express 5.3.0, content-disposition 2.x)", () => {
     // sent `filename="café.txt"` alone.
     expect(await attached("café.txt")).toEqual([
       "attachment; filename=\"caf?.txt\"; filename*=UTF-8''caf%C3%A9.txt",
-      "text/plain",
+      "text/plain; charset=utf-8",
     ]);
     expect((await attached("l'été (1).txt"))[0]).toBe(
       "attachment; filename=\"l'?t? (1).txt\"; filename*=UTF-8''l%27%C3%A9t%C3%A9%20%281%29.txt",

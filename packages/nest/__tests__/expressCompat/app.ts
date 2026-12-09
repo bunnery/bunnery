@@ -101,6 +101,7 @@ interface CompatResponse {
   end: (body?: unknown) => unknown;
   write: (chunk: string) => unknown;
   setHeader: (name: string, value: string) => unknown;
+  set: (name: string, value: string) => CompatResponse;
   type: (type: string) => CompatResponse;
   render: (
     view: string,
@@ -491,6 +492,33 @@ export class ResponseController {
   @Get("res-type-json")
   resTypeJson(@Res() res: CompatResponse) {
     res.type("json").send('{"a":1}');
+  }
+
+  @Get("res-type-txt")
+  resTypeTxt(@Res() res: CompatResponse) {
+    res.type("txt").send("x");
+  }
+
+  @Get("res-type-xml")
+  resTypeXml(@Res() res: CompatResponse) {
+    res.type("application/xml").send("<a/>");
+  }
+
+  @Get("res-set-csv")
+  resSetCsv(@Res() res: CompatResponse) {
+    res.set("Content-Type", "text/csv").send("a,b");
+  }
+
+  @Get("res-type-txt-buffer")
+  resTypeTxtBuffer(@Res() res: CompatResponse) {
+    res.type("txt").send(Buffer.from("x"));
+  }
+
+  @Get("res-setheader-problem")
+  resSetHeaderProblem(@Res() res: CompatResponse) {
+    res.status(404);
+    res.setHeader("Content-Type", "application/problem+json");
+    res.send('{"status":404}');
   }
 
   @Get("res-send-obj")

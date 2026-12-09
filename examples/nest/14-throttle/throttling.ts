@@ -338,7 +338,7 @@ const problem = await front.fetch("/health");
 checkEqual(
   "bun-common's problem document, not Nest's body",
   problem.headers.get("content-type"),
-  "application/problem+json",
+  "application/problem+json; charset=utf-8",
 );
 await frontApp.close();
 

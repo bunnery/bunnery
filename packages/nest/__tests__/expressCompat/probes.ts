@@ -344,6 +344,14 @@ export const GROUPS: ProbeGroup[] = [
       { name: "res.cookie / clearCookie", path: "/res-cookie" },
       { name: "res.type(html)", path: "/res-type" },
       { name: "res.type(json).send(string)", path: "/res-type-json" },
+      { name: "res.type(txt).send(string)", path: "/res-type-txt" },
+      { name: "res.type(xml).send(string)", path: "/res-type-xml" },
+      { name: "res.set(text/csv).send(string)", path: "/res-set-csv" },
+      { name: "res.type(txt).send(Buffer)", path: "/res-type-txt-buffer" },
+      {
+        name: "res.setHeader(problem+json).send(string)",
+        path: "/res-setheader-problem",
+      },
       {
         name: "res.type(problem+json).json(object)",
         path: "/res-type-problem-json",
@@ -1043,10 +1051,22 @@ const EXPRESS_REPLY_CHECKS_REPLY_STATUS = (() => {
   return forced;
 })();
 
+/**
+ * Whether the installed `@nestjs/platform-express` sets
+ * `text/plain; charset=utf-8` before a failed StreamableFile's
+ * `errorHandler` runs (its `handleStreamError`: 11.2.12, not 11.2.7 nor
+ * 12.4.2). @bunnery/nest keeps the file's type, as 12 does, so on those
+ * releases the two source-fails probes differ in their type. No capability
+ * exposes it, so the method is read.
+ */
+const EXPRESS_TYPES_STREAM_ERROR = /text\/plain; charset=utf-8/.test(
+  String(Reflect.get(ExpressAdapter.prototype, "handleStreamError") ?? ""),
+);
+
+const STREAM_ERROR_TYPE =
+  "this platform-express answers a StreamableFile whose source fails first as text/plain; this adapter keeps the file's type, as platform-express 12 does";
 export const TEXT_DEFAULT =
   "a string body defaults to text/plain here, text/html on Express";
-export const TEXT_CHARSET =
-  "Express appends `; charset=utf-8` to a type set before a string body";
 export const BODY_CHANGES = ["body", "content-length", "etag"];
 export const STATIC_VARY = "the static handler adds `Vary: Accept-Encoding`";
 const CORS_VARY =
@@ -1082,17 +1102,6 @@ export const KNOWN: Record<string, KnownDifference> = {
     fields: ["content-type", "set-cookie"],
     reason: `${TEXT_DEFAULT}; cookies default to SameSite=Lax and order their attributes differently`,
   },
-  "compat/res.type(html)": { fields: ["content-type"], reason: TEXT_CHARSET },
-  "compat/res.type(json).send(string)": {
-    fields: ["content-type"],
-    reason: TEXT_CHARSET,
-  },
-  "compat/res.attachment": EXPRESS_OLDER_THAN_BUN_COMMON
-    ? {
-        fields: ["content-type", "content-disposition"],
-        reason: `${TEXT_CHARSET}; ${OLDER_EXPRESS}`,
-      }
-    : { fields: ["content-type"], reason: TEXT_CHARSET },
   // Where Express predates the release @bunnery/common copies (5.2.1 under Nest
   // 11 and 12.0-12.1.3, once @bunnery/common copies 5.3.0).
   ...(EXPRESS_OLDER_THAN_BUN_COMMON
@@ -1105,12 +1114,12 @@ export const KNOWN: Record<string, KnownDifference> = {
           fields: ["content-disposition"],
           reason: OLDER_EXPRESS,
         },
+        "compat/res.attachment": {
+          fields: ["content-disposition"],
+          reason: OLDER_EXPRESS,
+        },
       }
     : {}),
-  "compat/res.format default Accept": {
-    fields: ["content-type"],
-    reason: TEXT_CHARSET,
-  },
   "compat/return Buffer": {
     fields: ["content-type", ...BODY_CHANGES],
     reason:
@@ -1263,14 +1272,6 @@ export const KNOWN: Record<string, KnownDifference> = {
     fields: ["content-type"],
     reason: TEXT_DEFAULT,
   },
-  "compat/StreamableFile, source fails first": {
-    fields: ["content-type"],
-    reason: TEXT_CHARSET,
-  },
-  "compat/StreamableFile, source fails, custom handler": {
-    fields: ["content-type"],
-    reason: TEXT_CHARSET,
-  },
   // Probed on platform-express 12.2.0 only (it hangs before). It answers
   // with the file's default `errorHandler` before applying the file's
   // headers, both adapters alike, so the string body takes each one's
@@ -1280,6 +1281,18 @@ export const KNOWN: Record<string, KnownDifference> = {
         "compat/StreamableFile, source failed before reply": {
           fields: ["content-type"],
           reason: TEXT_DEFAULT,
+        },
+      }
+    : {}),
+  ...(EXPRESS_TYPES_STREAM_ERROR
+    ? {
+        "compat/StreamableFile, source fails first": {
+          fields: ["content-type"],
+          reason: STREAM_ERROR_TYPE,
+        },
+        "compat/StreamableFile, source fails, custom handler": {
+          fields: ["content-type"],
+          reason: STREAM_ERROR_TYPE,
         },
       }
     : {}),

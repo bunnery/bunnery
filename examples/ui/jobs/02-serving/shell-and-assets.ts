@@ -484,7 +484,7 @@ for (const path of [
   checkEqual(
     `${path} → 404 problem+json`,
     [response.status, response.headers.get("content-type"), body.code],
-    [404, "application/problem+json", "NOT_FOUND"],
+    [404, "application/problem+json; charset=utf-8", "NOT_FOUND"],
   );
 }
 const problem = await (await app.fetch("/admin/jobs/assets/nope.js")).json();

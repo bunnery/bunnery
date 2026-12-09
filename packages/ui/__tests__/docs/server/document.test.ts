@@ -86,7 +86,7 @@ describe("the document route", () => {
     const response = await ui.router.fetch(DOCUMENT_SUBPATH);
     expect(response.status).toBe(404);
     expect(response.headers.get("content-type")).toBe(
-      "application/problem+json",
+      "application/problem+json; charset=utf-8",
     );
     expect(await response.json()).toMatchObject({ code: "NOT_FOUND" });
   });

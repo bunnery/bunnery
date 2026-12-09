@@ -299,7 +299,7 @@ describe("the §3.3 mapping", () => {
       const { response, text, body } = await answer(testCase.error());
       expect(response.status).toBe(testCase.status);
       expect(response.headers.get("content-type")).toBe(
-        "application/problem+json",
+        "application/problem+json; charset=utf-8",
       );
       expect(body.status).toBe(testCase.status);
       expect(body.code).toBe(testCase.code);
@@ -551,7 +551,7 @@ describe("the error handler and catch-all", () => {
     const response = await router.fetch("/nowhere?x=1", { method: "POST" });
     expect(response.status).toBe(404);
     expect(response.headers.get("content-type")).toBe(
-      "application/problem+json",
+      "application/problem+json; charset=utf-8",
     );
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(await response.json()).toEqual({

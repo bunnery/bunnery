@@ -69,7 +69,7 @@ describe("mounting", () => {
     const missing = await root.fetch("/admin/jobs/nowhere");
     expect(missing.status).toBe(404);
     expect(missing.headers.get("content-type")).toBe(
-      "application/problem+json",
+      "application/problem+json; charset=utf-8",
     );
     expect(await missing.json()).toMatchObject({ code: "ROUTE_NOT_FOUND" });
     // Outside the base path the API's catch-all never answers.
@@ -427,7 +427,7 @@ describe("the per-route pipeline", () => {
       const response = await root.fetch("/admin/jobs/wrong-body");
       expect(response.status).toBe(500);
       expect(response.headers.get("content-type")).toBe(
-        "application/problem+json",
+        "application/problem+json; charset=utf-8",
       );
       const body = (await response.json()) as Record<string, unknown>;
       expect(body).toMatchObject({ code: "INTERNAL", status: 500 });

@@ -242,7 +242,9 @@ describe("GET /queues/{queue}/demand: the JSON body", () => {
     const before = Date.now();
     const read = await h.call("GET", "/queues/a/demand");
     expect(read.status).toBe(200);
-    expect(read.headers.get("content-type")).toBe("application/json");
+    expect(read.headers.get("content-type")).toBe(
+      "application/json; charset=utf-8",
+    );
     expect(read.headers.get("vary")).toBe("Accept");
     expect(read.headers.get("cache-control")).toBe("no-store");
     expect(read.body).toEqual({
@@ -289,7 +291,7 @@ describe("GET /queues/{queue}/demand: the JSON body", () => {
     const missing = await raw(h, "/queues/nope/demand?format=prometheus");
     expect(missing.status).toBe(404);
     expect(missing.headers.get("content-type")).toBe(
-      "application/problem+json",
+      "application/problem+json; charset=utf-8",
     );
     expect(await missing.json()).toMatchObject({ code: "QUEUE_NOT_FOUND" });
     const bad = await h.call("GET", "/queues/a%20b/demand");
@@ -467,7 +469,7 @@ describe("the Prometheus exposition", () => {
         type:
           expected === "text"
             ? "text/plain; version=0.0.4; charset=utf-8"
-            : "application/json",
+            : "application/json; charset=utf-8",
       });
     }
   });
@@ -506,7 +508,7 @@ describe("authorization and visibility", () => {
     const refused = await raw(h, "/queues/a/demand?format=prometheus");
     expect(refused.status).toBe(403);
     expect(refused.headers.get("content-type")).toBe(
-      "application/problem+json",
+      "application/problem+json; charset=utf-8",
     );
 
     const open = harness({ jobs });
