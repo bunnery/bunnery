@@ -123,8 +123,16 @@ const TEXT_PASSES: readonly Pass[] = ["paths", "names", "prose", "messages"];
 /** The rename plan's folder: a record of the old names, never rewritten. */
 export const PLAN_DIR = "docs/plans/rename-bunnery/";
 
-/** This script and its test, which must name the old spellings. */
-export const SELF = ["scripts/rename.ts", "scripts/__tests__/rename.test.ts"];
+/**
+ * Files that must name the old spellings: this script and its test, and the
+ * agent skill's guard and its test, which refuse them.
+ */
+export const SELF = [
+  "scripts/rename.ts",
+  "scripts/__tests__/rename.test.ts",
+  "scripts/skillCheck.ts",
+  "scripts/__tests__/skill.test.ts",
+];
 
 /** The line that starts a region no pass touches. */
 const FREEZE_BEGIN = "rename-map:begin";

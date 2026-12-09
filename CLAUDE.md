@@ -949,6 +949,22 @@ port 4321 and reloads as you save.
   `packages/*/README.md` runs `cd site && bun install --frozen-lockfile &&
   bun run build` (#1031 broke develop's build; #1034 fixed it). A change in
   behaviour also updates the `site/content/` pages that state the old one.
+- **The agent skill reads the site too.** The bunnery skill
+  (`plugins/bunnery/`, a Claude Code plugin in the Agent Skills format) has
+  one reference file per package, `plugins/bunnery/skills/bunnery/references/<package>.md`.
+  Their generated parts come from:
+  - each package's README and `exports`;
+  - `site/content/*/reference.json`, which picks the README sections and page
+    links;
+  - `site/published.json`, which says which pages are live.
+
+  So a change to `reference.json`, `published.json`, a package README or a
+  package's exports means running **`bun scripts/build-skill.ts`** from the
+  root, and committing the rewritten reference files in the same PR.
+  Otherwise `scripts/__tests__/skill.test.ts` (in `bun run test:scripts`)
+  fails with each stale file and that command, and `--check` reports the
+  same. The hand-written part between the markers (How it works, Pitfalls,
+  Testing) is kept: edit it by hand.
 
 ## No internal references in public documentation
 

@@ -1,0 +1,23 @@
+{
+  "name": "bunnery",
+  "displayName": "bunnery",
+  "version": "4.0.0",
+  "description": "Build Bun apps with the @bunnery packages: HTTP routes with Express 5 semantics and typed validation, NestJS on Bun, background jobs, caching, request defence, better-auth sign-in and typed clients",
+  "author": {
+    "name": "Okafor Obinna",
+    "url": "https://github.com/bunnery"
+  },
+  "homepage": "https://bunnery.kingsleyweb.net",
+  "repository": "https://github.com/bunnery/bunnery",
+  "license": "MIT",
+  "keywords": [
+    "bun",
+    "bunnery",
+    "http",
+    "nestjs",
+    "jobs",
+    "cache",
+    "security",
+    "better-auth"
+  ]
+}
