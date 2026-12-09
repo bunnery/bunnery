@@ -58,7 +58,7 @@ export const sections: Section[] = [
       "A dry run before anything is refused",
     ],
     menu: [
-      { title: "Start here", pages: ["quick-start"] },
+      { title: "Start here", pages: ["quick-start", "ai-agents"] },
       {
         title: "The course",
         pages: [
@@ -136,7 +136,7 @@ export const sections: Section[] = [
       "Kept in memory, files, Redis or SQL",
     ],
     menu: [
-      { title: "Start here", pages: ["quick-start"] },
+      { title: "Start here", pages: ["quick-start", "ai-agents"] },
       {
         title: "One idea at a time",
         pages: [
@@ -199,7 +199,7 @@ export const sections: Section[] = [
       "Uploads, WebSockets, server-sent events and OpenAPI",
     ],
     menu: [
-      { title: "Start here", pages: ["quick-start"] },
+      { title: "Start here", pages: ["quick-start", "ai-agents"] },
       {
         title: "One idea at a time",
         pages: [
@@ -263,7 +263,7 @@ export const sections: Section[] = [
       "A typed client for its routes",
     ],
     menu: [
-      { title: "Start here", pages: ["quick-start"] },
+      { title: "Start here", pages: ["quick-start", "ai-agents"] },
       {
         title: "One idea at a time",
         pages: [
@@ -316,7 +316,7 @@ export const sections: Section[] = [
       "Tags, tiers and encryption",
     ],
     menu: [
-      { title: "Start here", pages: ["quick-start"] },
+      { title: "Start here", pages: ["quick-start", "ai-agents"] },
       {
         title: "One idea at a time",
         pages: [
@@ -371,7 +371,7 @@ export const sections: Section[] = [
       "Modules for jobs, cache, security and sign-in",
     ],
     menu: [
-      { title: "Start here", pages: ["quick-start"] },
+      { title: "Start here", pages: ["quick-start", "ai-agents"] },
       {
         title: "One idea at a time",
         pages: [
@@ -429,7 +429,7 @@ export const sections: Section[] = [
       "Mounted inside your own app, light or dark",
     ],
     menu: [
-      { title: "Start here", pages: ["quick-start"] },
+      { title: "Start here", pages: ["quick-start", "ai-agents"] },
       {
         title: "One idea at a time",
         pages: ["docs-viewer", "themes-and-layout"],
@@ -464,7 +464,7 @@ export const sections: Section[] = [
       "Server-sent events, channels, WebRTC and GraphQL",
     ],
     menu: [
-      { title: "Start here", pages: ["quick-start"] },
+      { title: "Start here", pages: ["quick-start", "ai-agents"] },
       {
         title: "One idea at a time",
         pages: ["generate", "results-and-errors", "validation"],
@@ -510,7 +510,7 @@ export const sections: Section[] = [
       "Cursors for paging through long tables",
     ],
     menu: [
-      { title: "Start here", pages: ["quick-start"] },
+      { title: "Start here", pages: ["quick-start", "ai-agents"] },
       {
         title: "One idea at a time",
         pages: ["schema-sync", "cursors", "connections"],
@@ -549,7 +549,7 @@ export const sections: Section[] = [
       "Any Standard Schema library",
     ],
     menu: [
-      { title: "Start here", pages: ["quick-start"] },
+      { title: "Start here", pages: ["quick-start", "ai-agents"] },
       {
         title: "One idea at a time",
         pages: ["policies", "share-with-the-server"],

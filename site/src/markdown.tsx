@@ -227,7 +227,8 @@ function Code(props: { html: string; title: string; lang: string }) {
   return (
     <figure className={`code ${kind}`.trim()}>
       <figcaption>
-        <span>{props.title || props.lang}</span>
+        {/* Plain text with no title, such as commands typed in an agent's chat, needs no label. */}
+        <span>{props.title || (props.lang === "text" ? "" : props.lang)}</span>
         {kind !== "result" && (
           <button
             type="button"

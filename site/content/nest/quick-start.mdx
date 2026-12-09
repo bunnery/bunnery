@@ -244,7 +244,14 @@ Every answer is the one NestJS gives on Express: `201` for a `POST`, a `404` fro
 
 ## Before you go live
 
-1. **Listen on every network address.** `app.listen(3000)` answers only on your own computer (`127.0.0.1`). In a container or on a server, write `app.listen(3000, "0.0.0.0")`, or visitors cannot reach it. Express listens everywhere by default, so this one catches people moving an app.
+1. **Listen on every network address.** `app.listen(3000)` binds `127.0.0.1`, so it answers only on your own computer. On a server, or in Docker or Kubernetes, write `app.listen(3000, "0.0.0.0")`, or visitors cannot reach it. Express listens everywhere by default, so this one catches people moving an app.
+
+   If you forget, the server tells you. In a process that looks like it runs in Docker or Kubernetes, a `listen()` with no hostname logs this once:
+
+   ```text
+   Listening on 127.0.0.1:3000, which only this container can reach: listen() binds 127.0.0.1 when given no hostname. To accept connections from outside the container, pass one: listen(3000, "0.0.0.0").
+   ```
+
 2. **Read the port from the host.** Most hosts say which port to use in the `PORT` environment variable: `app.listen(Number(Bun.env.PORT ?? 3000), "0.0.0.0")`.
 3. **Cap the size of a request body.** Express refuses bodies over 100 KB by itself; @bunnery/nest has no such default. [Configure the NestJS HTTP adapter for Bun](/nest/adapter/) shows the one option to set.
 4. **Stop gently.** Call `app.enableShutdownHooks()` before `listen()`, so that when your host stops the app, requests in progress finish first.

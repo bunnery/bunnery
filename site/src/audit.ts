@@ -1,7 +1,7 @@
 /** Reads a built site as a search engine and a reader would, and lists what is wrong. */
 import { planCitations } from "../../scripts/docsCheck";
 import type { Files } from "./build";
-import { SITE } from "./sections";
+import { SITE, sections } from "./sections";
 
 /** Script each page may load, in bytes after gzip. Search comes later, and is not counted. */
 const SCRIPT_LIMIT = 2048;
@@ -357,8 +357,9 @@ export async function audit(
     if (name.endsWith(".md"))
       for (const line of planCitations(text(name)))
         problems.push(`${name}: it cites a plan, line ${line}`);
+  problems.push(...llmsProblems(files));
   for (const name of files.keys())
-    if (/\.md$|^llms\.txt$/.test(name))
+    if (/\.md$|(?:^|\/)llms(?:-full)?\.txt$/.test(name))
       for (const [, href] of withoutCode(text(name)).matchAll(
         /\]\(([^)\s]+)\)/g,
       )) {
@@ -367,6 +368,91 @@ export async function audit(
           problems.push(`${name}: its link to ${href} ${problem}`);
       }
   return problems;
+}
+
+/** The page a Markdown copy belongs to: `index.md` is `/`, `common/routing.md` is `/common/routing/`. */
+const pageOfCopy = (name: string) =>
+  name === "index.md" ? "/" : `/${name.slice(0, -".md".length)}/`;
+
+/**
+ * What is wrong with the files for AI assistants: every page with a Markdown
+ * copy is in `llms.txt` and `llms-full.txt`, and in its package's two files,
+ * and none of them cites a plan.
+ */
+export function llmsProblems(files: Files): string[] {
+  const problems: string[] = [];
+  const text = (name: string) => {
+    const content = files.get(name);
+    return typeof content === "string" ? content : undefined;
+  };
+  const copies = [...files.keys()].filter((name) => name.endsWith(".md"));
+  const check = (list: string, full: string, names: string[]) => {
+    const listed = text(list);
+    const all = text(full);
+    if (listed === undefined || all === undefined) {
+      for (const name of [list, full])
+        if (text(name) === undefined) problems.push(`${name}: it is missing`);
+      return;
+    }
+    const addresses = new Set(
+      [...all.matchAll(/^URL: (\S+)$/gm)].map(([, url]) => url),
+    );
+    for (const name of names) {
+      if (!listed.includes(`](${SITE.url}/${name})`))
+        problems.push(`${list}: it does not list ${name}`);
+      if (!addresses.has(SITE.url + pageOfCopy(name)))
+        problems.push(`${full}: it does not hold ${name}`);
+    }
+    if (addresses.size !== names.length)
+      problems.push(
+        `${full}: it holds ${addresses.size} pages, not the ${names.length} with a Markdown copy`,
+      );
+  };
+  check("llms.txt", "llms-full.txt", copies);
+  for (const { slug } of sections) {
+    const own = copies.filter(
+      (name) => name === `${slug}.md` || name.startsWith(`${slug}/`),
+    );
+    if (own.length > 0) {
+      check(`${slug}/llms.txt`, `${slug}/llms-full.txt`, own);
+      if (!text("llms.txt")?.includes(`](${SITE.url}/${slug}/llms.txt)`))
+        problems.push(`llms.txt: it does not link ${slug}/llms.txt`);
+    }
+  }
+  for (const name of files.keys())
+    if (/(?:^|\/)llms(?:-full)?\.txt$/.test(name))
+      for (const line of planCitations(text(name) ?? ""))
+        problems.push(`${name}: it cites a plan, line ${line}`);
+  return problems;
+}
+
+/** Above this many bytes, a file for AI assistants gets a note: many cannot read one that long in one go. */
+export const LLMS_NOTE_BYTES = 1024 * 1024;
+
+/** A size in kilobytes, or in megabytes from one up. */
+const size = (bytes: number) =>
+  bytes >= 1024 * 1024
+    ? `${(bytes / 1024 / 1024).toFixed(1)} MB`
+    : `${Math.round(bytes / 1024).toLocaleString("en")} KB`;
+
+/** The size of each file for AI assistants, largest first, to print after a build. Reported, never refused. */
+export function llmsSizes(files: Files): string[] {
+  return [...files]
+    .filter(([name]) => /(?:^|\/)llms(?:-full)?\.txt$/.test(name))
+    .map(
+      ([name, content]) =>
+        [
+          name,
+          typeof content === "string"
+            ? new TextEncoder().encode(content).length
+            : content.length,
+        ] as const,
+    )
+    .sort((a, b) => b[1] - a[1])
+    .map(
+      ([name, bytes]) =>
+        `${name}: ${size(bytes)}, about ${Math.round(bytes / 4000).toLocaleString("en")}k tokens${bytes > LLMS_NOTE_BYTES ? `, over ${size(LLMS_NOTE_BYTES)}: many assistants cannot read it in one go` : ""}`,
+    );
 }
 
 /** Markdown with its fenced code blocks taken out: what looks like a link in code is code. */

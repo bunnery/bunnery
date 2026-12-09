@@ -12,7 +12,12 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { $ } from "bun";
-import { audit, REDIRECT_RULES_LIMIT } from "../src/audit";
+import {
+  audit,
+  LLMS_NOTE_BYTES,
+  llmsSizes,
+  REDIRECT_RULES_LIMIT,
+} from "../src/audit";
 import type { Files } from "../src/build";
 import { buildSite, changes, closeSearch } from "../src/build";
 import { plainMarkdown, renderMarkdown, webpSize } from "../src/markdown";
@@ -21,7 +26,10 @@ import {
   describe as describePlan,
   liveChecks,
   plan,
+  COMMIT_TOGETHER,
   publishedAfter,
+  recordPublished,
+  SKILL_BUILD,
   sitemapPages,
 } from "../scripts/deploy";
 import { defaultRoot, REPO } from "../src/pages";
@@ -170,6 +178,48 @@ describe("audit", () => {
     ["robots.txt", "Sitemap", "Map", "does not name the sitemap"],
     ["llms.txt", "rate-limits.md", "rate-limit.md", "goes to no page"],
     [
+      "llms.txt",
+      "/security/rate-limits.md)",
+      "/security/rate-limits/)",
+      "llms.txt: it does not list security/rate-limits.md",
+    ],
+    [
+      "llms-full.txt",
+      `URL: ${SITE.url}/security/rate-limits/\n`,
+      "",
+      "llms-full.txt: it does not hold security/rate-limits.md",
+    ],
+    [
+      "llms.txt",
+      "/security/llms.txt)",
+      "/security/)",
+      "llms.txt: it does not link security/llms.txt",
+    ],
+    [
+      "security/llms.txt",
+      "/security/rate-limits.md)",
+      "/security/rate-limits/)",
+      "security/llms.txt: it does not list security/rate-limits.md",
+    ],
+    [
+      "security/llms-full.txt",
+      `URL: ${SITE.url}/security/rate-limits/\n`,
+      "",
+      "security/llms-full.txt: it does not hold security/rate-limits.md",
+    ],
+    [
+      "common/llms.txt",
+      "/common/routing.md)",
+      "/common/routes.md)",
+      "common/llms.txt: its link to https://bunnery.kingsleyweb.net/common/routes.md goes to no page",
+    ],
+    [
+      "jobs/llms-full.txt",
+      /$/,
+      "\nSee the plan's evidence E2.\n",
+      "jobs/llms-full.txt: it cites a plan",
+    ],
+    [
       "security/quick-start.md",
       "/security/rate-limits/",
       "/security/limits/",
@@ -268,6 +318,76 @@ describe("audit", () => {
     );
     expect(await audit(await buildSite())).toEqual([]);
   }, 30_000);
+});
+
+describe("the files for AI assistants", () => {
+  const text = (name: string) => built.get(name) as string;
+  const addresses = (name: string) =>
+    [...text(name).matchAll(/^URL: (\S+)$/gm)].map(([, url]) =>
+      url.replace(SITE.url, ""),
+    );
+
+  test("llms-full.txt holds every page, in the menus' order, each under its title and address", () => {
+    const copies = [...built.keys()].filter((name) => name.endsWith(".md"));
+    const order = addresses("llms-full.txt");
+    expect(order).toHaveLength(copies.length);
+    expect(order.slice(0, 5)).toEqual([
+      "/",
+      "/ai-agents/",
+      "/start/",
+      "/words/",
+      "/security/",
+    ]);
+    expect(order.indexOf("/common/quick-start/")).toBeLessThan(
+      order.indexOf("/common/routing/"),
+    );
+    expect(text("llms-full.txt")).toContain(
+      `# Routes and URL parameters in Bun\n\nURL: ${SITE.url}/common/routing/\n\nA server gets requests`,
+    );
+  });
+
+  test("each package has its own two files, which llms.txt links", () => {
+    expect(addresses("common/llms-full.txt")[0]).toBe("/common/");
+    expect(
+      addresses("common/llms-full.txt").every((url) =>
+        url.startsWith("/common/"),
+      ),
+    ).toBe(true);
+    // Its list follows the menu's groups.
+    const groups = [...text("common/llms.txt").matchAll(/^## (.+)$/gm)].map(
+      ([, title]) => title,
+    );
+    expect(groups.slice(0, 3)).toEqual([
+      "Overview",
+      "Start here",
+      "One idea at a time",
+    ]);
+    expect(text("llms.txt")).toContain(`(${SITE.url}/common/llms-full.txt)`);
+  });
+
+  test("a package's missing file is a problem", async () => {
+    const files = new Map(built);
+    files.delete("common/llms-full.txt");
+    expect((await audit(files, { production: true })).join("\n")).toContain(
+      "common/llms-full.txt: it is missing",
+    );
+  });
+
+  test("their sizes are reported, and a long one only gets a note", async () => {
+    const sizes = llmsSizes(built);
+    expect(sizes[0]).toStartWith("llms-full.txt: ");
+    expect(sizes).toHaveLength(
+      [...built.keys()].filter((name) => name.endsWith("llms.txt")).length * 2,
+    );
+    const long = new Map(built).set(
+      "sql/llms-full.txt",
+      `${text("sql/llms-full.txt")}${"x".repeat(LLMS_NOTE_BYTES)}`,
+    );
+    expect(llmsSizes(long).join("\n")).toMatch(
+      /sql\/llms-full\.txt: [\d.]+ MB, about \d+k tokens, over 1\.0 MB/,
+    );
+    expect(await audit(long, { production: true })).toEqual([]);
+  });
 });
 
 describe("a plain web server", () => {
@@ -810,6 +930,74 @@ describe("deploy", () => {
         ),
       ).toEqual(["/", "/common/", "/security/old/", "/start/"]);
     });
+
+    /** A site folder holding `published.json`, and a build whose sitemap lists `live`. */
+    const setUp = async (before: string[], live: string[]) => {
+      const folder = await mkdtemp(join(scratch, "published-"));
+      await Bun.write(
+        join(folder, "published.json"),
+        `${JSON.stringify(before, null, 2)}\n`,
+      );
+      await Bun.write(
+        join(folder, "dist/sitemap.xml"),
+        live.map((url) => `<url><loc>${SITE.url}${url}</loc></url>`).join(""),
+      );
+      const runs: { command: string[]; cwd: string }[] = [];
+      const options = {
+        home: folder,
+        repo: "/the/repo",
+        dist: join(folder, "dist"),
+        run: async (command: string[], cwd: string) => {
+          runs.push({ command, cwd });
+        },
+      };
+      const read = async () =>
+        (await Bun.file(join(folder, "published.json")).json()) as string[];
+      return { options, runs, read };
+    };
+
+    test("a deploy that puts a page live rebuilds the skill, and says to commit both", async () => {
+      const { options, runs, read } = await setUp(["/"], ["/", "/ai-agents/"]);
+      const lines = await recordPublished(options);
+      expect(await read()).toEqual(["/", "/ai-agents/"]);
+      expect(runs).toEqual([{ command: SKILL_BUILD, cwd: "/the/repo" }]);
+      expect(lines.at(-1)).toBe(COMMIT_TOGETHER);
+      expect(COMMIT_TOGETHER).toBe(
+        "commit site/published.json and plugins/bunnery/skills/bunnery/references together",
+      );
+    });
+
+    test("one that puts nothing new live touches neither", async () => {
+      const { options, runs, read } = await setUp(["/", "/start/"], ["/"]);
+      expect(await recordPublished(options)).toEqual([]);
+      expect(runs).toEqual([]);
+      expect(await read()).toEqual(["/", "/start/"]);
+    });
+
+    test("a skill build that fails stops the deploy with an error", async () => {
+      const { options } = await setUp([], ["/"]);
+      await expect(
+        recordPublished({
+          ...options,
+          run: () =>
+            Promise.reject(new Error("bun scripts/build-skill.ts failed")),
+        }),
+      ).rejects.toThrow("build-skill.ts failed");
+    });
+
+    test("the command it runs is the skill's own, and the skill is fresh now", async () => {
+      expect(SKILL_BUILD.slice(1)).toEqual(["scripts/build-skill.ts"]);
+      const check = Bun.spawnSync(["bun", ...SKILL_BUILD.slice(1), "--check"], {
+        cwd: REPO,
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      // On a failure, its own words say which file is stale.
+      expect(
+        check.exitCode,
+        `${check.stdout.toString()}${check.stderr.toString()}`,
+      ).toBe(0);
+    }, 60_000);
   });
 
   describe("the build", () => {

@@ -10,8 +10,37 @@ Putting it live is one command, `bun scripts/deploy.ts --to cloudflare`
 holds the hosts' files; the build never reads it.
 
 A deploy to the site's own address adds the pages it put live to
-`published.json`: commit it. From then on, a build that loses one of those
-pages fails until `redirects.json` says where it went.
+`published.json`, and then rebuilds the agent skill's reference files, which
+list every live page (`bun scripts/build-skill.ts` from the root): commit the
+two together. From then on, a build that loses one of those pages fails until
+`redirects.json` says where it went.
+
+## For AI assistants
+
+Every written page has a Markdown copy beside it (`/common/routing.md` for
+`/common/routing/`), and a "Copy page as Markdown" button with a "View as
+Markdown" link under its heading. The build makes, from those copies
+(`src/llms.ts`):
+
+- `/llms.txt`, the list of every page by package, following
+  [llms.txt](https://llmstxt.org), and `/llms-full.txt`, every page in one file
+  in the menus' order, each under its title and `URL:`;
+- the same two files for each package, such as `/common/llms.txt` and
+  `/common/llms-full.txt`, which `/llms.txt` links.
+
+Each package's "AI agents" page (`/<slug>/ai-agents/`) is made by the build
+from the bunnery agent skill in `plugins/bunnery/skills/bunnery/`
+(`src/agents.ts`): its check list is the `## Pitfalls` section of the skill's
+`references/<slug>.md`, read on every build, so a change to the skill reaches
+the site with no copying. The build fails when that file or section is gone,
+and when the check list on `/ai-agents/` (`content/ai-agents.mdx`) no longer
+names the skill's top pitfalls (SKILL.md's "Pitfalls that cost the most"), in
+order.
+
+A new page reaches all of them through the menu in `src/sections.ts`. The audit
+fails a page missing from any of them, a broken link and a plan citation; their
+sizes are printed after `bun run build`, with a note on any file over 1 MB, and
+never fail it.
 
 ## How to add a guide
 

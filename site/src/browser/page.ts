@@ -41,6 +41,39 @@ const copy = async (button: HTMLElement) => {
   setTimeout(() => (button.textContent = "Copy"), 2000);
 };
 
+/** Copies the page's Markdown copy. The link beside the button is the way without it. */
+const copyPage = async (button: HTMLElement) => {
+  if (button.dataset.state) return;
+  const label = button.textContent;
+  // Shorter words must not move the link beside it.
+  button.style.minWidth = `${button.getBoundingClientRect().width}px`;
+  const show = (state: string, text: string) => {
+    button.dataset.state = state;
+    button.textContent = text;
+  };
+  show("working", "Copying…");
+  const markdown = fetch(button.dataset.copyPage!).then(async (answer) => {
+    if (!answer.ok) throw new Error(answer.statusText);
+    return new Blob([await answer.text()], { type: "text/plain" });
+  });
+  markdown.catch(() => {});
+  try {
+    // A ClipboardItem takes the text still on its way, so Safari keeps the click's permission.
+    await (typeof ClipboardItem == "function"
+      ? navigator.clipboard.write([
+          new ClipboardItem({ "text/plain": markdown }),
+        ])
+      : navigator.clipboard.writeText(await (await markdown).text()));
+    show("done", "Copied");
+  } catch {
+    show("failed", "Could not copy. Try again");
+  }
+  setTimeout(() => {
+    delete button.dataset.state;
+    button.textContent = label;
+  }, 2500);
+};
+
 const theme = () => {
   const now =
     root.dataset.theme ??
@@ -72,6 +105,7 @@ addEventListener("click", ({ target }) => {
     (target as Element).closest<HTMLElement>(selector);
   const button = at("button");
   if (at("[data-copy]")) void copy(button!);
+  if (at("[data-copy-page]")) void copyPage(button!);
   if (at("[data-theme-button]")) theme();
   if (at("[role=tab]")) {
     selectTab(button!);

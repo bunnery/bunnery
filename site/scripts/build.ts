@@ -6,7 +6,7 @@
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
-import { audit } from "../src/audit";
+import { audit, llmsSizes } from "../src/audit";
 import { buildSite, closeSearch } from "../src/build";
 
 const home = join(import.meta.dir, "..");
@@ -32,4 +32,9 @@ const pages = [...files.keys()].filter((name) =>
 ).length;
 console.log(
   `${pages} pages, ${files.size} files in dist/, no problems, ${Math.round(performance.now() - start)} ms`,
+);
+// Reported, not refused: how much an AI assistant has to read.
+const sizes = llmsSizes(files);
+console.log(
+  `Files for AI assistants, largest first:\n  ${sizes.slice(0, 4).join("\n  ")}\n  and ${sizes.length - 4} more under them`,
 );

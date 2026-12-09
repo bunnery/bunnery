@@ -13,7 +13,10 @@
  * Once the site's own address passes the checks, the pages just put live are
  * added to `published.json`, which the build reads: from then on a page that
  * disappears fails the build until `redirects.json` says where it went.
- * Commit the file after a deploy that changed it.
+ * The agent skill's reference files list every live page from that file, so
+ * a deploy that changed it also runs `bun scripts/build-skill.ts` from the
+ * repository's root. Commit `site/published.json` and the skill's
+ * `references/` together.
  */
 import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -383,6 +386,53 @@ export function publishedAfter(before: string[], live: string[]): string[] {
   return [...new Set([...before, ...live])].sort();
 }
 
+/** What the skill's reference files are made by, run from the repository's root. */
+export const SKILL_BUILD = ["bun", "scripts/build-skill.ts"];
+
+/** What to commit after a deploy that changed `published.json`. */
+export const COMMIT_TOGETHER =
+  "commit site/published.json and plugins/bunnery/skills/bunnery/references together";
+
+/** Where {@link recordPublished} reads and writes, and how it rebuilds the skill. */
+export interface RecordOptions {
+  /** The site's folder, which holds `published.json`. */
+  home: string;
+  /** The repository's root, where the skill is rebuilt. */
+  repo: string;
+  /** The deployed build, whose `sitemap.xml` lists the pages now live. */
+  dist: string;
+  /** Runs a command in a folder, and throws when it fails. Spawns it by default. */
+  run?: (command: string[], cwd: string) => Promise<void>;
+}
+
+/**
+ * After a deploy to the site's own address: adds the pages now live to
+ * `published.json`, and, when that changed it, rebuilds the agent skill's
+ * reference files, which list every live page from that file. Returns the
+ * lines to print; empty when nothing changed.
+ */
+export async function recordPublished(
+  options: RecordOptions,
+): Promise<string[]> {
+  const file = join(options.home, "published.json");
+  const before = (await Bun.file(file).json()) as string[];
+  const after = publishedAfter(
+    before,
+    sitemapPages(await Bun.file(join(options.dist, "sitemap.xml")).text()),
+  );
+  if (after.length === before.length) return [];
+  await Bun.write(file, `${JSON.stringify(after, null, 2)}\n`);
+  await (options.run ?? spawnIn)(SKILL_BUILD, options.repo);
+  return [
+    `published.json now lists ${after.length} live addresses (${after.length - before.length} new), and the skill's reference files list them too.`,
+    COMMIT_TOGETHER,
+  ];
+}
+
+async function spawnIn(command: string[], cwd: string) {
+  await run({ command, cwd });
+}
+
 /** The GitHub upload, which needs each command's answer for the next. */
 async function pushPages(p: Plan) {
   const [add, write, commit, push] = p.upload;
@@ -465,17 +515,12 @@ async function main() {
 
   // Only the site's own address: a copy elsewhere was never public.
   if (p.url !== SITE.url) return;
-  const file = join(home, "published.json");
-  const before = (await Bun.file(file).json()) as string[];
-  const after = publishedAfter(
-    before,
-    sitemapPages(await Bun.file(join(p.dist, "sitemap.xml")).text()),
-  );
-  if (after.length === before.length) return;
-  await Bun.write(file, `${JSON.stringify(after, null, 2)}\n`);
-  console.log(
-    `published.json now lists ${after.length} live addresses (${after.length - before.length} new): commit it, so a build that loses one fails.`,
-  );
+  for (const line of await recordPublished({
+    home,
+    repo: join(home, ".."),
+    dist: p.dist,
+  }))
+    console.log(line);
 }
 
 if (import.meta.main) await main();

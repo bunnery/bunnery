@@ -108,7 +108,14 @@ Each line is a status code, then the body your server sent. `200` means "here yo
 
 ## Before you go live
 
-1. **Listen on every network, not only your computer.** `listen(3000)` accepts connections from your own machine alone. On a server or in a container, write `app.listen(3000, "0.0.0.0")` so other machines can reach it.
+1. **Listen on every network, not only your computer.** `listen(3000)` binds `127.0.0.1`, so it accepts connections from your own machine alone. On a server, or in Docker or Kubernetes, write `app.listen(3000, "0.0.0.0")` so other machines can reach it.
+
+   If you forget, the server tells you. In a process that looks like it runs in Docker or Kubernetes, a `listen()` with no hostname logs this once:
+
+   ```text
+   Listening on 127.0.0.1:3000, which only this container can reach: listen() binds 127.0.0.1 when given no hostname. To accept connections from outside the container, pass one: listen(3000, "0.0.0.0").
+   ```
+
 2. **Take the port from the host.** Most hosts tell your app which port to use in the `PORT` variable: `app.listen(Number(process.env.PORT ?? 3000), "0.0.0.0")`.
 3. **Say which proxy you are behind.** Most hosts put a proxy, a server that passes requests on, in front of your app. [Find the visitor's real IP address in Bun](/common/behind-a-proxy/) shows the one setting that makes `req.ip` the visitor's address again.
 4. **Check what callers send.** The `if (!title)` above catches one mistake. [Validate a request body in Bun](/common/validation/) checks every field at once and types `req.body` for you.
