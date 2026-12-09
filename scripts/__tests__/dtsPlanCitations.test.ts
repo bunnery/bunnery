@@ -127,7 +127,9 @@ describe("the scan of an emitted project (negative control)", () => {
     expect(scan.citations).toEqual([
       "index.d.ts:1: /** The answer (plan §3.5), and RFC 9111 §5.2 is fine. */",
     ]);
-  });
+    // scanProject runs tsc: about 2 s on an idle machine, over bun:test's
+    // 5 s default at a load of 25 (failed twice so), so it gets a minute.
+  }, 60_000);
 
   it("never leaves a dts/ behind in the project", async () => {
     expect(await Bun.file(join(dir, "dts/index.d.ts")).exists()).toBe(false);
