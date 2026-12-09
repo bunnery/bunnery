@@ -1,5 +1,5 @@
 /**
- * `AuthService`: better-auth on @bunnery/nest's adapter (@bunnery/auth plan §6). It
+ * `AuthService`: better-auth on @bunnery/nest's adapter. It
  * mounts the app's `betterAuth()` instance on the adapter's router, looks up
  * the session of a WebSocket handshake there, and answers the session of an
  * HTTP request or a gateway's client for `AuthGuard` and the parameter

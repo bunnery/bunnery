@@ -31,6 +31,7 @@ the package's source.
   - [BunRouter](#bunrouter)
     - [Path syntax](#path-syntax)
     - [Pipeline semantics](#pipeline-semantics)
+    - [Sending a handler's return value: `returns()`](#sending-a-handlers-return-value-returns)
     - [Route ordering and specificity](#route-ordering-and-specificity)
     - [Router options](#router-options)
     - [Sub-routers, groups and domains](#sub-routers-groups-and-domains)
@@ -315,7 +316,8 @@ Matching ignores case unless `caseSensitive: true` (see
     stream's response goes out as soon as it opens.
 
   A layer that never finishes leaves the request **hanging** until the
-  adapter's request timeout fires. A return value is ignored.
+  adapter's request timeout fires. A return value is ignored, unless the
+  handler is marked with [`returns()`](#sending-a-handlers-return-value-returns).
 
   The wait is cheap: a pipeline that goes asynchronous creates one promise
   in all, however many layers wait, and continues a microtask after the
@@ -378,6 +380,68 @@ router.use(((error, _req, res, _next) => {
 Examples:
 [`middleware-and-errors.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/middleware-and-errors.ts),
 [`verbs-and-params.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/verbs-and-params.ts).
+
+#### Sending a handler's return value: `returns()`
+
+A handler's return value is ignored, as in Express:
+`app.get("/obj", () => ({ hello: "world" }))` never answers, and its request
+waits until the adapter's request timeout fails it. `returns(handler)` opts
+one handler in: what it returns, or what its promise resolves to, is sent
+when the handler sent nothing itself.
+
+```ts
+import { returns } from "@bunnery/common";
+
+app.get("/users/:id", returns(async (req) => db.user(req.params.id)));
+app.post("/users", validate({ body: NewUser }), returns(async (req, res) => {
+  res.status(201);
+  return db.insert(req.body);
+}));
+```
+
+| Returned (a promise's value, once it settles) | Sent |
+|---|---|
+| an object, an array, a class instance with `toJSON`, a number, a boolean | `res.json(value)` |
+| a string | `res.send(value)`: `text/plain;charset=utf-8`, or the type set before |
+| a `Response` | as it is, with headers set on `res` added where it lacks them |
+| bytes, a `Blob`, a `ReadableStream`, a Node stream, `FormData`, `URLSearchParams` | `res.send(value)` |
+| an `Error` | nothing: it goes to the error handlers, as if it had been thrown |
+| `undefined`, `null`, or `res` itself | nothing: the request waits as it would without `returns()` |
+| a function, a symbol, a bigint | nothing, and one warning per route |
+
+- **The status** is the one the handler set (`res.status(201)` above),
+  `200` otherwise.
+- **Once the handler responded**, its value is not sent. `return res.json(…)`
+  returns `res`, so it sends once; any other value but `null`
+  returned after responding logs one warning per route. A value that
+  resolves after the request timed out is dropped silently: the timeout
+  is reported already.
+- **After `next()`**, the value is dropped silently and the next layer
+  answers: `return next()` is ordinary.
+- **An open stream** (`res.write()`) is left to finish; the value is not
+  sent.
+- **Error handlers** may be marked too, so an error handler can return its
+  answer. Middleware registered with `use()` is never converted.
+- **A value JSON cannot encode** (a circular object) goes to the error
+  handlers, as `res.json()` would throw.
+- **`HEAD`** gets the `GET` route's answer without its body, as for any
+  response.
+- `returns()` gives back the same function with a marker set, not a
+  wrapper: its type, its parameter count (which tells an error handler
+  apart) and its identity are unchanged, so the route's typing reaches it
+  (`req.params.id` above is typed from the path). A function shared between
+  routes is marked for every one.
+- A route without `returns()` costs one check of the marker when its
+  handler returns; the value is read only where the router already waits
+  on a handler that has not responded.
+
+The warnings, word for word:
+
+- `GET /x: the returns() handler returned a function, which cannot be sent as a response body; nothing was sent.`
+- `GET /x: the returns() handler returned an object after it had already responded; the value was ignored.`
+
+Example:
+[`return-values.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/return-values.ts).
 
 #### Route ordering and specificity
 
@@ -5133,6 +5197,7 @@ Each file is a standalone script whose opening comment says what it shows.
 | `02-routing` | [`fetch-testing.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/fetch-testing.ts) | Every `fetch()` input form, router versus adapter `fetch`, parity with a served request |
 | `02-routing` | [`route-cache.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/route-cache.ts) | The route cache and `routeCacheMax`, named routes, `RouteClass`, `toNativeRequest` |
 | `02-routing` | [`define-routes.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/define-routes.ts) | `defineRoutes()`: named routes as data, mounted as an ordinary sub-router |
+| `02-routing` | [`return-values.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/return-values.ts) | `returns()`: a handler's return value sent as the response, a returned `Error` handled, what is never sent twice |
 | `02-routing` | [`fetch-aborts.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/fetch-aborts.ts) | The caller leaving: `req.signal`, a cancelled streamed body, an aborting caller signal, served and through `router.fetch()` |
 | `02-routing` | [`serving-async.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/serving-async.ts) | An asynchronous pipeline: handlers that await, stream, respond early or never finish, and `router.serveRequest()` |
 | `02-routing` | [`synchronous-dispatch.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/synchronous-dispatch.ts) | A request with nothing asynchronous in it served without a promise: `BunRequest.init()` and `BunRouter.dispatch()` |

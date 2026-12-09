@@ -2,18 +2,19 @@
 
 **Status:**
 - Written on 2026-12-09 against `develop` at `e403cb78`, at the user's request
-  ("plan opt-in"). **Nothing is built.**
+  ("plan opt-in"). PR-R1 is being built on `feat/returns-r1`.
 - **The user decided the first version's questions** on 2026-12-09,
   accepting every recommendation ([§9](#9-decisions-the-user-2026-12-09)),
   and asked for two additions: typing a handler that answers with several
   statuses ([§6.2](#62-several-statuses-what-a-plain-return-type-cannot-say)
   to [§6.7](#67-type-test-sketches)), and response variants of every kind
-  ([§7](#7-response-variants)). The questions those raise are in
-  [§11](#11-open-questions) and wait for the user.
+  ([§7](#7-response-variants)). The user accepted every recommendation for
+  the questions those raised too ([§11](#11-decisions-on-the-later-questions-the-user-2026-12-09)). Nothing is open.
 - The hint that comes first is built separately, on
   `feat/return-value-hint`: a route handler that returns a value and then
   times out logs one `warn` for its route (see [§1](#1-today)). It changes no
-  answer and adds no option. This plan builds on it.
+  answer and adds no option. PR-R1 does not depend on it; once both have
+  landed, the hint's text names `returns()` (decision 12).
 
 ## In plain words
 
@@ -63,7 +64,7 @@ app.get("/obj", returns(() => ({ hello: "world" })));   // 200, JSON
 8. [Speed](#8-speed)
 9. [Decisions (the user, 2026-12-09)](#9-decisions-the-user-2026-12-09)
 10. [The PRs](#10-the-prs)
-11. [Open questions](#11-open-questions)
+11. [Decisions on the later questions (the user, 2026-12-09)](#11-decisions-on-the-later-questions-the-user-2026-12-09)
 
 ## 1. Today
 
@@ -403,7 +404,7 @@ The rule:
 The useful case, a route's own typed "not found", is `reply(404, body)`,
 not an error class; returning a `PayloadTooLargeError` from a handler is
 rare. A general HTTP error class for handlers would be a new public name
-([§11](#11-open-questions), question 2).
+([§11](#11-decisions-on-the-later-questions-the-user-2026-12-09), decision 2).
 
 ### 6.5 `returns(table, handler)`: a schema per status
 
@@ -435,10 +436,10 @@ r.get("/:id", validate({ params: IdParams }),
   value against `200`'s.
 - **At run time** the table installs the response gate a validator's table
   installs (`installResponseGate`), so the router's `responseValidation`
-  setting decides whether a sent body is checked ([§11](#11-open-questions),
-  question 1).
+  setting decides whether a sent body is checked ([§11](#11-decisions-on-the-later-questions-the-user-2026-12-09),
+  decision 1).
 - **One table per route.** With a validator's `responses` as well, the two
-  must not both declare a status ([§11](#11-open-questions), question 3).
+  must not both declare a status ([§11](#11-decisions-on-the-later-questions-the-user-2026-12-09), decision 3).
 - **`returns(handler)` without a table** after a validator that declares
   `responses` is checked against the validator's table
   ([§6.6](#66-the-compile-errors)).
@@ -602,8 +603,8 @@ returns({ 200: z.discriminatedUnion("kind", [UserView, TeamView]) }, (req) =>
   for inline members (the spec reads the tag's value as the member); a
   `mapping` to each `$ref` for named components. Added for every body the
   writer emits, request and response, and for `variants()`' own `oneOf`
-  when each variant's body has such a tag ([§11](#11-open-questions),
-  question 5). It is additive: a document gains a keyword, loses nothing.
+  when each variant's body has such a tag ([§11](#11-decisions-on-the-later-questions-the-user-2026-12-09),
+  decision 5). It is additive: a document gains a keyword, loses nothing.
 - **Typed client:** the members' `const` tags are literal types already,
   so `if (r.data.kind === "team") r.data.name` narrows today; the generated
   zod and arktype modules gain a discriminated union when the document has
@@ -644,8 +645,8 @@ returns({ 200: { content: { "application/json": Report, "text/csv": z.string() }
 
 - **Choosing.** The handler negotiates with what exists: `req.accepts()`
   (Express's), and `res.format()` for a handler that responds itself. No
-  return-value helper for negotiation is proposed ([§11](#11-open-questions),
-  question 7): one `req.accepts()` and one `reply(…, { type })` read as
+  return-value helper for negotiation is proposed ([§11](#11-decisions-on-the-later-questions-the-user-2026-12-09),
+  decision 7): one `req.accepts()` and one `reply(…, { type })` read as
   plainly, and a helper would be one more name.
 - **`reply(status, body, { type })`** sets the media type before sending
   (`res.type(type)`), so `text/csv` with a string body is sent as text with
@@ -658,7 +659,7 @@ returns({ 200: { content: { "application/json": Report, "text/csv": z.string() }
   literal, so the table check pairs each body with its own media type.
 - **OpenAPI:** one `content` entry per media type, as today. Nothing new.
 - **Typed client:** today a status's media types are one union, read by the
-  arriving `Content-Type`. Proposed for a later PR (PR-R7, question 8): a
+  arriving `Content-Type`. Proposed for a later PR (PR-R7, §11 decision 8): a
   call option `accept` typed as the route's declared media types, which
   sends `Accept` and narrows `data` to that media type's body
   (`client.get("/report", { accept: "text/csv" })` gives `data: string`).
@@ -705,7 +706,7 @@ returns({ 201: { headers: z.object({ location: z.string() }), content: { "applic
   (types do not reach the document, as in §6.2).
 - **Typed client: not today.** The client checks declared headers on
   arrival but exposes only `r.response.headers`, untyped. Proposed for
-  PR-R7 (question 6): a result's `headers`, a plain object of the status's
+  PR-R7 (§11 decision 6): a result's `headers`, a plain object of the status's
   declared headers by lower-case name, typed by `responseHeaders`
   (`if (r.ok && r.status === 201) r.headers.location`).
 
@@ -743,8 +744,8 @@ if (made.ok && made.status === 201) { type _h2 = Expect<Equal<typeof made.header
   status's `headers.location` schema checks `L` where it can (a template
   literal type against a literal location; any `string` otherwise, checked
   at run time by the gate). Documented as the status with its `Location`
-  header when the table declares it. A new name ([§11](#11-open-questions),
-  question 4).
+  header when the table declares it. A new name ([§11](#11-decisions-on-the-later-questions-the-user-2026-12-09),
+  decision 4).
 
 ```ts
 // @ts-expect-error a 204 has no body
@@ -820,7 +821,8 @@ to [§6.7](#67-type-test-sketches)) and response variants
 8. **`next()` and a value together:** the value is dropped silently.
 9. **`returns(schema, handler)`:** the first version asked "document only,
    or also check the value before sending?" without a recommendation, so it
-   is not decided; it is asked again, with one, as §11's question 1.
+   is not decided there; it was asked again, with one, and decided as §11's
+   decision 1.
 10. **@bunnery/nest** stays out: Nest sends its handlers' values itself, and
     with no router option there is nothing to pass through.
 11. **Speed:** PR-R1 may run the router-guard A/B of §8.
@@ -836,8 +838,8 @@ to [§6.7](#67-type-test-sketches)) and response variants
 | PR-R3 | one-status typing (§6.1): the phantom, `RoutesOf`, type tests, a typed-client test over a `defineRoutes()` registry | R1 |
 | PR-R3b | multi-status (§6.2 to §6.7): `reply(status, body)` and `Reply` (runtime and types), the inferred status table in `RoutesOf`, returned errors' literal statuses (`ServeStaticError` made generic), `returns(table, handler)` with its response gate and its `returns(schema, handler)` shorthand, the compile errors with the overload spike, the type tests and runtime tests of §6.7, a client narrowing test | R3 |
 | PR-R4 | OpenAPI for tables: `generateOpenApi` over `returns()` tables, a `bun-client generate` round trip compared with `RoutesOf` | R3b |
-| PR-R6 | variants on the server (§7.1 to §7.5): `reply()`'s options (`type`, `headers`, `variant`), `reply.redirect`, bodiless statuses, `RoutesOf`'s `responseHeaders`, the `sse()` refusal; the OpenAPI `discriminator` (question 5) | R3b (R4 for the documents) |
-| PR-R7 | variants in @bunnery/client (questions 6, 8): a result's typed `headers`; the `accept` call option and `responseMedia` in the generator and in `RoutesOf`; discriminated unions in the generated zod and arktype modules | R6 |
+| PR-R6 | variants on the server (§7.1 to §7.5): `reply()`'s options (`type`, `headers`, `variant`), `reply.redirect`, bodiless statuses, `RoutesOf`'s `responseHeaders`, the `sse()` refusal; the OpenAPI `discriminator` (§11 decision 5) | R3b (R4 for the documents) |
+| PR-R7 | variants in @bunnery/client (§11 decisions 6, 8): a result's typed `headers`; the `accept` call option and `responseMedia` in the generator and in `RoutesOf`; discriminated unions in the generated zod and arktype modules | R6 |
 | PR-R5 | examples (`examples/common`), and what the site's guide should say, handed to the docs agent | R1 (each later PR adds its part) |
 
 Each PR runs @bunnery/common's gate and @bunnery/nest's suite (to show Nest
@@ -846,39 +848,29 @@ unchanged), plus the Nest matrix's per-PR columns for R1. PR-R7 runs
 `check:client` (the UIs' committed route maps are generated, so a generator
 change regenerates them in the same PR).
 
-## 11. Open questions
+## 11. Decisions on the later questions (the user, 2026-12-09)
 
-New, raised by §6.2 to §7. Each has a recommendation.
+The questions raised by §6.2 to §7. The user accepted every recommendation.
 
 1. **`returns(table, handler)`'s run-time check** (the first version's
-   question 9, re-asked). Recommended: a table always documents, and checks
-   a sent body exactly as a validator's table does, under the router's
-   `responseValidation` setting, with no new option.
-2. **A general HTTP error class for handlers** (a counterpart to
-   `http-errors`' `createError`, with a literal `status`)? Recommended: no.
-   `reply(404, body)` is the typed way to answer with an error status;
-   only `ServeStaticError` gains a literal status (§6.4), which adds no
-   name. A class would also sit beside @bunnery/client's `HttpError`,
-   which means something else.
-3. **A validator's `responses` and a `returns()` table on one route.**
-   Recommended: one table per route; both declaring the same status is a
-   compile error, and a `ConfigError` at registration when the overlap is
-   visible there. The alternative is to merge them per status, as
-   `commonResponses` merges.
-4. **The new names:** `reply`, `Reply` and `reply.redirect`, all exported
-   from the package root. Recommended: yes, those names. `Reply` is
-   exported as the class, so a test can check a handler's result with
-   `instanceof`.
-5. **The OpenAPI `discriminator`** (§7.1), for every body the writer emits,
-   not only `returns()` tables. Recommended: yes, for every body, when every
-   member carries a distinct `const` tag on one required property. It
-   changes generated documents for routes that exist today, additively.
-6. **@bunnery/client: a result's typed `headers`** (§7.3). Recommended:
-   yes, in PR-R7: a plain object of the status's declared headers, by
-   lower-case name, beside `response`, which stays.
-7. **A return-value helper for content negotiation** (§7.2). Recommended:
-   no. `req.accepts()` and `reply(…, { type })` cover it.
+   question 9): a table always documents, and checks a sent body exactly as
+   a validator's table does, under the router's `responseValidation`
+   setting, with no new option.
+2. **No general HTTP error class for handlers.** `reply(404, body)` is the
+   typed way to answer with an error status; only `ServeStaticError` gains
+   a literal status (§6.4), which adds no name.
+3. **One table per route.** A validator's `responses` and a `returns()`
+   table both declaring a status is a compile error, and a `ConfigError` at
+   registration when the overlap is visible there.
+4. **The names `reply`, `Reply` and `reply.redirect`**, exported from the
+   package root; `Reply` as the class, so a test can check a handler's
+   result with `instanceof`.
+5. **The OpenAPI `discriminator`** for every body the writer emits, when
+   every member carries a distinct `const` tag on one required property.
+6. **@bunnery/client: a result's typed `headers`**, in PR-R7: a plain
+   object of the status's declared headers, by lower-case name, beside
+   `response`, which stays.
+7. **No return-value helper for content negotiation**: `req.accepts()` and
+   `reply(…, { type })` cover it.
 8. **@bunnery/client: an `accept` call option** narrowing `data` to one
-   media type's body (§7.2), with `responseMedia` in the route map.
-   Recommended: yes, in PR-R7. Without it, a status with several media
-   types stays one union, read by the arriving `Content-Type`, as today.
+   media type's body, with `responseMedia` in the route map, in PR-R7.
