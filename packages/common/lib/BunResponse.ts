@@ -3138,10 +3138,15 @@ export class BunResponse<
     const kind = typeof body;
     // `JSON.stringify` gives `undefined` for `undefined`, a function or a
     // symbol: an empty body then, as the text path sends one.
-    this.response =
-      kind === "undefined" || kind === "function" || kind === "symbol"
-        ? new Response(undefined, this.#initWithoutHeaders())
-        : Response.json(body, this.#initWithoutHeaders());
+    if (kind === "undefined" || kind === "function" || kind === "symbol") {
+      // A response with no body carries no implicit type: set JSON's, as
+      // Express's `res.json(undefined)` sends it and the HEAD does.
+      const response = new Response(undefined, this.#initWithoutHeaders());
+      response.headers.set("Content-Type", JSON_CONTENT_TYPE);
+      this.response = response;
+    } else {
+      this.response = Response.json(body, this.#initWithoutHeaders());
+    }
     return this.#self;
   }
 
@@ -3228,6 +3233,12 @@ export class BunResponse<
       if (code !== 204 && code !== 205 && code !== 304) {
         this.#implicitContentType = TEXT_CONTENT_TYPE;
         const response = new Response(text, this.#initWithoutHeaders());
+        if (text === "") {
+          // Bun writes no type for an empty string body (oven-sh/bun#50326;
+          // docs/bun-bugs/empty-string-response-no-content-type.md), so the
+          // GET would lack the type its HEAD carries.
+          response.headers.set("Content-Type", TEXT_CONTENT_TYPE);
+        }
         if (
           (this.req.request as SocketFreeRequest)[SOCKET_FREE] !== undefined
         ) {
