@@ -285,7 +285,8 @@ with `Object.assign`; copy with a function naming the fields, not
 where it joins your own objects; use `await`, not `.then()` chains. Each is
 at least as fast under the JIT. `bun check --aot --explain ./index.ts` lists
 the slow lines, worst first. Item 12 of the pitfalls in
-[references/common.md](references/common.md) has more.
+[references/common.md](references/common.md) has more, and the guide with
+measured figures is https://bunnery.kingsleyweb.net/common/fast-under-aot.md.
 
 ## Pitfalls that cost the most
 

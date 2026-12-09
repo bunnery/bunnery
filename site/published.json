@@ -80,6 +80,7 @@
   "/common/api-docs/",
   "/common/behind-a-proxy/",
   "/common/errors/",
+  "/common/fast-under-aot/",
   "/common/how-to/compress-responses/",
   "/common/how-to/enable-cors/",
   "/common/how-to/serve-static-files/",
