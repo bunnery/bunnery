@@ -81,7 +81,9 @@ describe("BunResponse: status & body", () => {
     res.sendStatus(404);
     const native = await res.getNativeResponse(1000);
     expect(native.status).toBe(404);
-    expect(native.headers.get("Content-Type")).toBe("text/plain");
+    expect(native.headers.get("Content-Type")).toBe(
+      "text/plain; charset=utf-8",
+    );
     expect(await native.text()).toBe("Not Found");
   });
 });

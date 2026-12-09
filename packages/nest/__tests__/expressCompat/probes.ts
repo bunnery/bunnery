@@ -1111,10 +1111,6 @@ export const KNOWN: Record<string, KnownDifference> = {
     fields: ["content-type"],
     reason: TEXT_CHARSET,
   },
-  "compat/res.sendStatus(418)": {
-    fields: ["content-type"],
-    reason: TEXT_CHARSET,
-  },
   "compat/return Buffer": {
     fields: ["content-type", ...BODY_CHANGES],
     reason:
