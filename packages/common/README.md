@@ -414,7 +414,7 @@ app.post("/users", validate({ body: NewUser }), returns(async (req, res) => {
 | Returned (a promise's value, once it settles) | Sent |
 |---|---|
 | an object, an array, a class instance with `toJSON`, a number, a boolean | `res.json(value)` |
-| a string | `res.send(value)`: `text/plain;charset=utf-8`, or the type set before |
+| a string | `res.send(value)`: `text/plain;charset=utf-8`, or the type set before with `charset=utf-8` |
 | a `Response` | as it is, with headers set on `res` added where it lacks them |
 | bytes, a `Blob`, a `ReadableStream`, a Node stream, `FormData`, `URLSearchParams` | `res.send(value)` |
 | an `Error` | nothing: it goes to the error handlers, as if it had been thrown |
@@ -2023,14 +2023,22 @@ Example:
 | Method | Behaviour |
 |---|---|
 | `status(code)`, `statusText(text)`, `sendStatus(code)` | Set the status; `sendStatus` also sends the reason phrase as text. |
-| `send(body)` | Accepts a string (`text/plain;charset=utf-8` unless a type is set), a plain object or array (JSON), a `Buffer` / typed array / `ArrayBuffer` (`application/octet-stream`), a `Blob` or `BunFile`, `FormData`, `URLSearchParams`, a `ReadableStream`, a Node `Readable`, an async iterable or `async function*`, or a `Response` / `BunResponse` (passed through). A number or boolean is sent as a string, where Express 5 sends JSON. |
+| `send(body)` | Accepts a string (`text/plain;charset=utf-8`; a type set before is kept with its charset made `utf-8`, as Express does: `type("application/xml")` sends `application/xml; charset=utf-8`), a plain object or array (JSON), a `Buffer` / typed array / `ArrayBuffer` (`application/octet-stream`), a `Blob` or `BunFile`, `FormData`, `URLSearchParams`, a `ReadableStream`, a Node `Readable`, an async iterable or `async function*`, or a `Response` / `BunResponse` (passed through). A number or boolean is sent as a string, where Express 5 sends JSON. |
 | `json(body)` | `application/json;charset=utf-8`, or a type set earlier, kept with its charset made `utf-8` (`application/vnd.api+json; charset=utf-8`), as Express does; the same for `send(object)`. Use `json<Dto>(body)` to check the body's shape. |
-| `jsonp(body)` | Wraps the body in `?callback=` as `text/javascript`, with Express's sanitising and `nosniff`. |
-| `type(t)` / `contentType(t)`, `attachment(filename?)`, `location(url)`, `links(map)`, `vary(fields)` | Header helpers with Express semantics. |
+| `jsonp(body)` | Wraps the body in `?callback=` as `text/javascript; charset=utf-8`, with Express's sanitising and `nosniff`. |
+| `type(t)` / `contentType(t)`, `attachment(filename?)`, `location(url)`, `links(map)`, `vary(fields)` | Header helpers with Express semantics. `type()`, `attachment()`, `format()` and `set("Content-Type", t)` (or `header()`) add a type's default charset when it names none, as Express does: `text/*` and `application/json` get `utf-8`, so `type("txt")` is `text/plain; charset=utf-8`, and `set("Content-Type", "html")` expands to `text/html; charset=utf-8`. `setHeader()` writes the value as given, as Node's does. |
 | `setEtag(option?)`, `etag` | How **this** response is tagged with an `ETag`, overruling the adapter's `etag` option for it alone: `false` (none), `true`/`"strong"`, `"weak"`, or a function `(body) => string \| undefined` that gets a text body as a string and a binary one as bytes. `setEtag()` alone means `true`; `res.etag` reads it back or sets it. A tag set by hand (`res.set("ETag", …)`) always wins, a matching `If-None-Match` (weak or strong) becomes a 304, and `sendFile` uses its weak size-and-mtime tag whenever this is not `false`. |
 | `getBody()`, `headersSent` | Inspection. |
 | `locals` | Request-scoped values for later layers, as Express's `res.locals`: a null-prototype object, created on first read and fresh per request; assignable. |
 | `onceResponded(fn)`, `whenResponded(fn)` | Call `fn` with the native `Response` once one is produced (at once if it already is). `onceResponded` returns an unsubscribe function; `whenResponded` builds none and returns whether it called `fn` at once. |
+
+A string sent after any `Content-Type` gets `charset=utf-8`, whichever
+method set the type, so the problem responses the packages send themselves
+(the throttle's `429`, the live tags' `403`, a UI's or the docs viewer's
+errors, the jobs API's and the security control API's problems) carry
+`application/problem+json; charset=utf-8`, as an Express app sending the
+same body does. A client should match the media type with its parameters
+ignored.
 
 One answer per request: once a response is sent (`headersSent`), a later
 `send()`, `json()`, `jsonp()`, `sendStatus()` or `redirect()` does nothing, in

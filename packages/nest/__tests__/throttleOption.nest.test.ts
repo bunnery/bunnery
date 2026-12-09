@@ -94,7 +94,7 @@ describe("BunHttpAdapter's throttle option", () => {
     const refused = await adapter.fetch("/a");
     expect(refused.status).toBe(429);
     expect(refused.headers.get("content-type")).toBe(
-      "application/problem+json",
+      "application/problem+json; charset=utf-8",
     );
     expect(refused.headers.get("retry-after")).toMatch(/^\d+$/);
     expect(((await refused.json()) as { code: string }).code).toBe(

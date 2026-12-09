@@ -249,7 +249,9 @@ describe("the in-memory fallback", () => {
 
     const first = await ui.router.fetch("/");
     expect(first.status).toBe(500);
-    expect(first.headers.get("content-type")).toBe("application/problem+json");
+    expect(first.headers.get("content-type")).toBe(
+      "application/problem+json; charset=utf-8",
+    );
     expect(await first.json()).toMatchObject({ code: "INTERNAL", status: 500 });
     expect(
       events.filter((event) => event.level === "error").length,
@@ -353,7 +355,7 @@ describe("serving assets", () => {
       const response = await ui.router.fetch(path);
       expect(response.status).toBe(404);
       expect(response.headers.get("content-type")).toBe(
-        "application/problem+json",
+        "application/problem+json; charset=utf-8",
       );
       expect(response.headers.get("cache-control")).toBe("no-store");
       expect(await response.json()).toMatchObject({

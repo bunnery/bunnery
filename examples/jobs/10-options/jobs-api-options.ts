@@ -948,7 +948,7 @@ checkEqual(
 checkEqual(
   "served as application/problem+json",
   notFound.headers.get("content-type"),
-  "application/problem+json",
+  "application/problem+json; charset=utf-8",
 );
 checkEqual(
   "and never cached",
@@ -2193,7 +2193,7 @@ const problem = rejected.body as { code?: string; id?: unknown };
 checkEqual(
   '"error": the response is refused, answered 500 INTERNAL',
   [rejected.status, rejected.headers.get("content-type"), problem.code],
-  [500, "application/problem+json", "INTERNAL"],
+  [500, "application/problem+json; charset=utf-8", "INTERNAL"],
 );
 check(
   "before anything of the job was sent",

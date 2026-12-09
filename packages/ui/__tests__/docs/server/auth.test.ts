@@ -10,7 +10,9 @@ import { fetchShell, fixtureDocsUi } from "./helpers";
 
 /** The problem body of a response, asserting its headers on the way. */
 async function problemOf(response: Response): Promise<Record<string, unknown>> {
-  expect(response.headers.get("content-type")).toBe("application/problem+json");
+  expect(response.headers.get("content-type")).toBe(
+    "application/problem+json; charset=utf-8",
+  );
   expect(response.headers.get("cache-control")).toBe("no-store");
   return (await response.json()) as Record<string, unknown>;
 }

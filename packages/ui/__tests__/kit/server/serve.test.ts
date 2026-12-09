@@ -135,7 +135,9 @@ describe("the kit's router, for a third UI", () => {
     for (const path of ["/assets/nope.js", "/assets", "/assets/a/b.js"]) {
       const res = await router.fetch(path);
       expect(res.status).toBe(404);
-      expect(res.headers.get("content-type")).toBe("application/problem+json");
+      expect(res.headers.get("content-type")).toBe(
+        "application/problem+json; charset=utf-8",
+      );
       expect(await res.json()).toEqual({
         type: "urn:test-ui:error:NOT_FOUND",
         title: "Not found",

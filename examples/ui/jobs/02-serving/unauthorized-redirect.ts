@@ -152,7 +152,7 @@ for (const [label, path, headers] of [
   checkEqual(
     `${label}: the problem, not a redirect`,
     [response.headers.get("content-type"), response.headers.get("location")],
-    ["application/problem+json", null],
+    ["application/problem+json; charset=utf-8", null],
   );
   await response.text();
 }

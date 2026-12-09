@@ -1459,11 +1459,12 @@ headers and body from each, on every Nest version
 [tested](#compatibility-nest-11-and-12), except for what is listed here.
 
 - A string, number or boolean response body defaults to `text/plain` (Express:
-  `text/html`), and a type set before a string body gets no `; charset=utf-8`
-  beyond what `@Header()` adds (`text/*`, JSON; see
-  [Responses](#responses-redirect-streamablefile-render)), where Express's
-  `res.send` adds it to any type. `Content-Type` parameters are written without the space
-  (`application/json;charset=utf-8`).
+  `text/html`). The default types are written without the space before
+  `charset` (`text/plain;charset=utf-8`, `application/json;charset=utf-8`).
+- A `StreamableFile` whose source fails before its first chunk is answered
+  with the file's type plus `; charset=utf-8`, as Express's `res.send` and
+  platform-express 12 answer it. The platform-express of some Nest 11 releases
+  (11.2.12; not 11.2.7) answers it as `text/plain; charset=utf-8` instead.
 - A returned `Buffer` is sent as its bytes (`application/octet-stream`); Nest
   on Express sends it as JSON (`{"type":"Buffer","data":[…]}`).
 - Nest's default body parsing parses every body type; on Express only JSON and

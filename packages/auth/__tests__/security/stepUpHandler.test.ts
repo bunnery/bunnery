@@ -315,7 +315,7 @@ describe("stepUpHandler: the password step", () => {
     const before = await h.current(b);
     const r = await b.password("not the password");
     expect(r.status).toBe(401);
-    expect(r.type).toBe("application/problem+json");
+    expect(r.type).toBe("application/problem+json; charset=utf-8");
     expect(r.json).toMatchObject({
       type: "urn:bun-auth:error:INVALID_CREDENTIALS",
       status: 401,

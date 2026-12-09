@@ -349,7 +349,7 @@ describe("connecting", () => {
     });
     expect(refused).toMatchObject({
       status: 403,
-      contentType: "application/problem+json",
+      contentType: "application/problem+json; charset=utf-8",
       body: { code: "ORIGIN_REJECTED", status: 403 },
     });
     expect(h.api.websocket!.sessions).toBe(0);

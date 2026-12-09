@@ -310,7 +310,7 @@ describe("the pages", () => {
       const response = await denied.fetch(path);
       expect(response.status).toBe(403);
       expect(response.headers.get("content-type")).toBe(
-        "application/problem+json",
+        "application/problem+json; charset=utf-8",
       );
       expect(await response.json()).toMatchObject({ code: "FORBIDDEN" });
     }

@@ -84,7 +84,7 @@ describe("beside createJobsApi on a BunHttpAdapter", () => {
     expect((await app.fetch("/admin/jobs-api/nope")).status).toBe(404);
     expect(
       (await app.fetch("/admin/jobs-api/nope")).headers.get("content-type"),
-    ).toBe("application/problem+json");
+    ).toBe("application/problem+json; charset=utf-8");
     expect((await app.fetch("/elsewhere")).status).toBe(404);
   });
 
@@ -126,7 +126,7 @@ describe("beside createJobsApi on a BunHttpAdapter", () => {
     const missing = await app.fetch("/admin/api/nope");
     expect(missing.status).toBe(404);
     expect(missing.headers.get("content-type")).toBe(
-      "application/problem+json",
+      "application/problem+json; charset=utf-8",
     );
     // And the UI still has everything else under it.
     expect((await app.fetch("/admin/queues")).headers.get("content-type")).toBe(

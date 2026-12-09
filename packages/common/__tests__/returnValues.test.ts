@@ -69,7 +69,8 @@ const CASES: Record<string, Case> = {
       res.type("text/csv");
       return "a,b";
     },
-    sends: { status: 200, type: "text/csv", body: "a,b" },
+    // Express's `type()` adds the charset of a `text/*` type.
+    sends: { status: 200, type: "text/csv; charset=utf-8", body: "a,b" },
   },
   number: {
     handler: () => 42,
