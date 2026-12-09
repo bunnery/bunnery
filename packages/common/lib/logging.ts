@@ -266,10 +266,19 @@ function buildEvent(
   name: string | undefined,
   time: number,
 ): LogEvent {
+  // An `Error` under `fields.error` is lifted out by copying the fields
+  // again without it, rather than deleting it from the copy: a `delete`
+  // changes the copy's shape, which a compiled build then reads by name.
+  let copy: LogFields = fields ? { ...fields } : {};
+  const candidate = copy.error;
+  if (candidate instanceof Error) {
+    copy = withoutError(copy);
+  }
+
   const event: LogEvent = {
     level,
     message: "",
-    fields: fields ? { ...fields } : {},
+    fields: copy,
     bindings,
     time,
   };
@@ -285,13 +294,28 @@ function buildEvent(
     event.message = message;
   }
 
-  const candidate = event.fields.error;
   if (candidate instanceof Error) {
     event.error ??= candidate;
-    delete event.fields.error;
   }
 
   return event;
+}
+
+/** A copy of `fields` without its `error` key, in the same key order. */
+function withoutError(fields: LogFields): LogFields {
+  const copy: LogFields = {};
+  for (const key of Object.keys(fields)) {
+    if (key !== "error") copy[key] = fields[key];
+  }
+  // The spread that made `fields` copied symbol keys too; keep them.
+  for (const key of Object.getOwnPropertySymbols(fields)) {
+    if (Object.prototype.propertyIsEnumerable.call(fields, key)) {
+      (copy as Record<symbol, unknown>)[key] = (
+        fields as Record<symbol, unknown>
+      )[key];
+    }
+  }
+  return copy;
 }
 
 /** Creates a logger writing to `sink` (the console by default). */
