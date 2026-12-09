@@ -1,7 +1,7 @@
 /**
- * The decorators of `@bunnery/nest/auth` (@bunnery/auth plan §6): the
- * session and the user as handler parameters, what `AuthGuard` lets
- * through, and the instance's injection.
+ * The decorators of `@bunnery/nest/auth`: the session and the user as
+ * handler parameters, what `AuthGuard` lets through, and the instance's
+ * injection.
  */
 import type { ExecutionContext } from "@nestjs/common";
 import { createParamDecorator, Inject, SetMetadata } from "@nestjs/common";

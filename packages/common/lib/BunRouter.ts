@@ -46,6 +46,12 @@ import {
 } from "./BunResponse";
 import { attachRouteDoc } from "./docs/routeDoc";
 import { resolveLogger } from "./logging";
+import {
+  isStrayReturn,
+  returnsValue,
+  returnValueWarning,
+  sendReturnValue,
+} from "./returnValues";
 import { checkMaxForwardedHops, compileTrustProxy } from "./trustProxy";
 import { responseBindingOf, toOutboundDef } from "./responseValidation";
 import {
@@ -1127,6 +1133,8 @@ interface ActiveWait {
   timer: ReturnType<typeof setTimeout> | undefined;
   /** Stops watching an open stream's end, while one is watched. */
   stopStreamWatch: (() => void) | undefined;
+  /** Set when the `timeout` ended the wait, before anything was sent. */
+  timedOut?: true;
 }
 
 /**
@@ -1450,6 +1458,12 @@ export class BunRouter<
    * after middleware throws.
    */
   #lastRoute: Route | null = null;
+
+  /**
+   * The routes (`METHOD path`) that have logged a `returns()` warning, so
+   * each logs it once rather than on every request.
+   */
+  #returnWarned: Set<string> | undefined = undefined;
 
   /** {@link views}, once given or read. */
   #views: BunViews | undefined;
@@ -6817,16 +6831,37 @@ export class BunRouter<
         const pending = invoked as PromiseLike<unknown>;
         if (layerFinished(step, response)) {
           this.#watchLateRejection(state, pending);
+          if (returnsValue(layer.callback)) {
+            this.#watchStrayReturn(state, layer, step, pending);
+          }
         } else {
           return this.#park(state, step, pending);
         }
       } else {
         step.returned = invoked;
-        // The layer has not finished: park until it calls next(), responds,
-        // or its stream ends, as Express waits for a `next` handed to a
-        // callback.
         if (!layerFinished(step, response)) {
-          return this.#park(state, step, undefined);
+          // A `returns()` handler's value is sent here, where the pipeline
+          // would otherwise park: a handler that responds never gets here.
+          if (invoked !== undefined && returnsValue(layer.callback)) {
+            const failed = this.#sendReturned(state, layer, invoked);
+            if (failed !== undefined) {
+              if (this.#settleLayer(state, step, true, failed.error)) {
+                return this.#finishPipeline(state);
+              }
+              continue;
+            }
+          }
+          // The layer has not finished: park until it calls next(), responds,
+          // or its stream ends, as Express waits for a `next` handed to a
+          // callback.
+          if (!layerFinished(step, response)) {
+            return this.#park(state, step, undefined);
+          }
+        } else if (
+          returnsValue(layer.callback) &&
+          isStrayReturn(invoked, response, step.nextCalled)
+        ) {
+          this.#warnReturn(state, layer, invoked, "after-send");
         }
       }
 
@@ -6907,11 +6942,20 @@ export class BunRouter<
     };
     pipeline.wait = wait;
     if (pending !== undefined) {
+      const layer = state.layers[state.index];
       pending.then(
         (value) => {
           // Already in a microtask: go on directly.
           if (this.#claim(state, wait)) {
             this.#resume(state, wait, { kind: "settled", value });
+          } else if (
+            !wait.timedOut &&
+            returnsValue(layer.callback) &&
+            isStrayReturn(value, response, step.nextCalled)
+          ) {
+            // Settled after the handler responded: not sent. One that
+            // settles after the request timed out is the timeout's to report.
+            this.#warnReturn(state, layer, value, "after-send");
           }
         },
         (error: unknown) => {
@@ -6930,6 +6974,7 @@ export class BunRouter<
     } else if (timeout !== undefined && timeout > 0) {
       wait.timer = setTimeout(() => {
         if (!response.headersSent) {
+          wait.timedOut = true;
           this.#wake(state, wait, TIMED_OUT);
         }
       }, timeout);
@@ -7014,6 +7059,23 @@ export class BunRouter<
           break;
         case "settled":
           step.returned = outcome.value;
+          if (!layerFinished(step, response) && !streamEnded(response)) {
+            // A `returns()` handler's value, sent now that it settled.
+            const layer = state.layers[state.index];
+            const failed =
+              outcome.value !== undefined && returnsValue(layer.callback)
+                ? this.#sendReturned(state, layer, outcome.value)
+                : undefined;
+            if (failed !== undefined) {
+              if (this.#settleLayer(state, step, true, failed.error)) {
+                result = this.#finishPipeline(state);
+              } else {
+                state.index++;
+                result = this.#run(state);
+              }
+              break;
+            }
+          }
           // Resolved without finishing: keep waiting for next(), a response
           // or the stream's end, as for a synchronous layer.
           if (!layerFinished(step, response) && !streamEnded(response)) {
@@ -7034,6 +7096,90 @@ export class BunRouter<
     if (result !== PARKED) {
       this.#complete(state, result);
     }
+  }
+
+  /**
+   * Sends a `returns()` handler's `value` on the response, which has sent
+   * nothing complete yet. Answers `{ error }` when the layer is to be
+   * handled as having thrown `error` (an `Error` was returned, or sending
+   * failed), and `undefined` otherwise: sent, nothing to send, or an open
+   * stream. Middleware is never converted, only route and error handlers.
+   */
+  #sendReturned(
+    state: PipelineState,
+    layer: MatchedLayer,
+    value: unknown,
+  ): { error: unknown } | undefined {
+    const { response } = state.options;
+    if (
+      response.headersSent ||
+      !(layer.isRouteHandler || layer.isErrorHandler)
+    ) {
+      return undefined;
+    }
+    let outcome;
+    try {
+      outcome = sendReturnValue(value, response);
+    } catch (error) {
+      // Sending failed (a value JSON cannot encode, a refused response):
+      // handled as the handler's own throw.
+      return { error };
+    }
+    if (outcome === "error") {
+      return { error: value };
+    }
+    if (outcome === "unsendable") {
+      this.#warnReturn(state, layer, value, "unsendable");
+    }
+    return undefined;
+  }
+
+  /**
+   * Watches an async `returns()` handler that responded before its promise
+   * settled: a value it then resolves to is not sent, and warns.
+   */
+  #watchStrayReturn(
+    state: PipelineState,
+    layer: MatchedLayer,
+    step: LayerStep,
+    pending: PromiseLike<unknown>,
+  ): void {
+    const { response } = state.options;
+    const check = (value: unknown): void => {
+      if (isStrayReturn(value, response, step.nextCalled)) {
+        this.#warnReturn(state, layer, value, "after-send");
+      }
+    };
+    if (pending instanceof Promise) {
+      const status = Bun.peek.status(pending);
+      if (status === "fulfilled") {
+        check(Bun.peek(pending));
+        return;
+      }
+      if (status === "rejected") {
+        return;
+      }
+    }
+    pending.then(check, () => {});
+  }
+
+  /** Logs a `returns()` warning, once per route. */
+  #warnReturn(
+    state: PipelineState,
+    layer: MatchedLayer,
+    value: unknown,
+    reason: "unsendable" | "after-send",
+  ): void {
+    const route = `${state.options.request.method} ${layer.matched.path}`;
+    this.#returnWarned ??= new Set();
+    if (this.#returnWarned.has(route)) {
+      return;
+    }
+    this.#returnWarned.add(route);
+    this.logger.warn(returnValueWarning(route, value, reason), {
+      method: state.options.request.method,
+      path: layer.matched.path,
+    });
   }
 
   /** Applies a finished layer and runs the rest of the pipeline. */

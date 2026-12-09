@@ -319,8 +319,7 @@ blindly.
   sending its handler's return value (an object as JSON, a string as text, a
   `Response` as it is), with `reply()` for several statuses, response
   variants, and the typing that feeds `defineRoutes()`, the typed client
-  and OpenAPI (plan only, written 2026-12-09; the first questions decided
-  the same day, eight new ones open).
+  and OpenAPI (written and decided 2026-12-09; PR-R1 being built).
 - **[`bun-ui/`](bun-ui/README.md)** — `@bunnery/ui` (approved
   2026-11-08, all open questions answered as recommended; BU-1, BU-2, BU-3 and BU-5
   merged, #666 and #708 to #710, and released in 3.0.0-rc.1; BU-4, the

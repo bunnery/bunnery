@@ -12,7 +12,8 @@
  *   default, exactly like Express. `routeSpecificity: true` (or a comparator)
  *   opts in to "most specific first"; middleware never moves either way.
  * - A route handler must respond or call `next()`. Only `next()` moves on — a
- *   handler's return value is ignored.
+ *   handler's return value is ignored, unless it is marked with `returns()`
+ *   (see `return-values.ts`).
  * - `HEAD` runs a route's GET handler when the route has no HEAD handler of
  *   its own, as in Express: the served response carries the GET's status and
  *   headers (`Content-Length` included) and no body, and so does `fetch()`.

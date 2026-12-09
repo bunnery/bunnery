@@ -1,6 +1,7 @@
 /**
  * `AuthGuard`: a better-auth session required on a Nest route or gateway
- * message (@bunnery/auth plan §6).
+ * message, refused with a `401` without one and a `403` without a role
+ * `@RequireRoles()` asks for, unless the handler is `@AllowAnonymous()`.
  */
 import type { CanActivate, ExecutionContext } from "@nestjs/common";
 import type { SessionRefusal } from "@bunnery/auth/lib/session";
