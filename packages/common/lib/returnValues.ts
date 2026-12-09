@@ -9,8 +9,39 @@
  * the marker.
  */
 import type { BunResponse } from "./BunResponse";
+import type { DtoClass } from "./classDto";
+import type {
+  OutboundDef,
+  ResponseBinding,
+  ResponseSchemas,
+  RouterResponseSettings,
+} from "./responseValidation";
+import type { InferResponses } from "./types/responseTyping";
+import type {
+  ReturnFor,
+  TableOf,
+  UndeclaredErrorStatuses,
+} from "./types/returnTyping";
+import type { StandardSchemaV1 } from "./types/standardSchema";
+import { installResponseGate } from "./BunResponse";
+import { isDtoClass } from "./classDto";
+import { httpTransport } from "./contract/http";
+import {
+  attachContract,
+  getContract,
+  isSchema,
+  makeContract,
+} from "./contract/transport";
+import { aliasRouteDoc } from "./docs/routeDoc";
+import { Reply } from "./reply";
+import {
+  declaresVariants,
+  mergeOutboundDefs,
+  RESPONSE_BINDING,
+  ResponseContractGate,
+  toOutboundDef,
+} from "./responseValidation";
 import { isNodeReadableStream } from "./utils/general";
-import type { Jsonify } from "./utils/native";
 import {
   isAsyncGeneratorFunction,
   isAsyncIterable,
@@ -20,10 +51,22 @@ import {
 /** The property {@link returns} sets on a handler. */
 const RETURNS_VALUE: unique symbol = Symbol("bunnery.returns");
 
+/** The property `returns(table, handler)` keeps the table under. */
+const RETURNS_TABLE: unique symbol = Symbol("bunnery.returnsTable");
+
+/** On the wrapper that checks a `returns()` table: the handler it wraps. */
+const RETURNS_HANDLER: unique symbol = Symbol("bunnery.returnsHandler");
+
 /** A function {@link returns} has marked. */
 interface MarkedHandler {
   /** Set by {@link returns}. */
   [RETURNS_VALUE]?: true;
+  /** The table `returns(table, handler)` declared, in contract form. */
+  [RETURNS_TABLE]?: OutboundDef;
+  /** How the router binds the table to its settings. */
+  [RESPONSE_BINDING]?: ResponseBinding;
+  /** On the wrapper that checks the table: the handler it wraps. */
+  [RETURNS_HANDLER]?: (...args: never[]) => unknown;
 }
 
 /** Any route or error handler {@link returns} can mark. */
@@ -45,15 +88,18 @@ type AnyHandler = (...args: never[]) => unknown;
  *   type was set);
  * - a `Response` as it is, and bytes, a `Blob`, a stream, `FormData` or
  *   `URLSearchParams` through `res.send()`;
+ * - a `reply(status, body)` with its status, then its body the same way
+ *   (no body for `undefined` or `null`);
  * - an `Error` goes to the error handlers, as if it had been thrown;
  * - `undefined`, `null` and the response object itself send nothing, and
  *   the request waits as it would without `returns()`.
  *
  * The status is whatever the handler set (`res.status(201); return user`
- * sends `201`), `200` otherwise. A value returned after the handler
- * responded, or a function, symbol or bigint, is not sent and logs one
- * warning per route. A value is never sent once the handler called
- * `next()`. Middleware registered with `use()` is never converted.
+ * sends `201`), `200` otherwise; a `reply()`'s own status wins. A value
+ * returned after the handler responded, or a function, symbol or bigint, is
+ * not sent and logs one warning per route. A value is never sent once the
+ * handler called `next()`. Middleware registered with `use()` is never
+ * converted.
  *
  * Returns `handler` itself, with a marker property set: not a wrapper, so
  * its parameter count (which tells an error handler apart) and its identity
@@ -63,8 +109,9 @@ type AnyHandler = (...args: never[]) => unknown;
  * Its type is the handler's own, plus a compile-time-only `__returns`
  * property carrying what the handler returns (a promise's value, awaited).
  * In a `defineRoutes()` registry, `RoutesOf` reads it: a route that declares
- * no `responses` gets the returned type as its `200`, and a route that does
- * declare them is held to its declared `200`.
+ * no `responses` gets the table its return type shows
+ * (`ResponsesOfReturn`), and a route that does declare them is held to
+ * them.
  *
  * @param handler The route handler, or error handler, to opt in.
  * @returns `handler`.
@@ -77,53 +124,233 @@ export function returns<THandler extends AnyHandler>(
    * by `RoutesOf`; never present at run time.
    */
   readonly __returns?: Awaited<ReturnType<THandler>>;
-} {
-  (handler as MarkedHandler)[RETURNS_VALUE] = true;
-  return handler;
+};
+/**
+ * Marks a route handler as {@link returns}`(handler)` does, and declares its
+ * responses, one schema per status: the same table, with the same shapes,
+ * as `validate()`'s `responses` option (a schema as shorthand for its JSON
+ * body, the full `{ headers, cookies, content }` form, `null` for no body,
+ * `variants()`). A single schema is shorthand for `{ 200: schema }`.
+ *
+ * ```ts
+ * app.get("/users/:id", returns({ 200: User, 404: NotFound }, async (req) => {
+ *   const user = await db.user(req.params.id);
+ *   if (!user) return reply(404, { code: "NOT_FOUND" });
+ *   return user;
+ * }));
+ * ```
+ *
+ * - **The types** hold the handler to the table: each `reply(S, body)` must
+ *   name a declared status and give what `res.send()` takes for it, a plain
+ *   value what it takes for `200` (so a table without `200` takes none),
+ *   and a returned error whose `status` type is a literal must be declared.
+ *   `RoutesOf` reads the route's responses from the table.
+ * - **At run time** the table checks what the route sends, as a
+ *   validator's table does, under the router's `responseValidation`
+ *   setting, with the router's `commonResponses` merged under it.
+ * - **One table per route**: with a validator that declares `responses` as
+ *   well, the two are checked as one, and a status both declare is a
+ *   `ConfigError` when the route is registered.
+ *
+ * Returns `handler` with the marker and the table set. Where the router
+ * checks responses, the route registers a wrapper that installs the check
+ * before calling `handler`, with `handler`'s parameter count.
+ *
+ * @param table   The responses, by status, or one schema for the `200`.
+ * @param handler The route handler, or error handler, to opt in.
+ * @returns `handler`.
+ * @throws TypeError when `table` is not a valid responses table, or
+ *   `handler` is not a function.
+ */
+export function returns<
+  const T extends ReturnsTable,
+  A extends unknown[],
+  R extends ReturnFor<T> | PromiseLike<ReturnFor<T>>,
+>(
+  table: T,
+  handler: ((...args: A) => R) & DeclaredErrorsOnly<R, T>,
+): TableChecked<R, T, A>;
+export function returns(
+  tableOrHandler: unknown,
+  handler?: unknown,
+): (...args: never[]) => unknown {
+  if (handler === undefined) {
+    if (typeof tableOrHandler !== "function") {
+      throw new TypeError("returns(): expected a handler function");
+    }
+    (tableOrHandler as MarkedHandler)[RETURNS_VALUE] = true;
+    return tableOrHandler as (...args: never[]) => unknown;
+  }
+  if (typeof handler !== "function") {
+    throw new TypeError(
+      "returns(): expected a handler function after the responses table",
+    );
+  }
+  const table = toOutboundDef(
+    isSchema(tableOrHandler) || isDtoClass(tableOrHandler)
+      ? { 200: tableOrHandler }
+      : (tableOrHandler as ResponseSchemas),
+    "returns(): the responses table",
+  );
+  const marked = handler as MarkedHandler & ((...args: never[]) => unknown);
+  marked[RETURNS_VALUE] = true;
+  marked[RETURNS_TABLE] = table;
+  marked[RESPONSE_BINDING] = tableBinding(marked, table);
+  // The table is the route's documented responses, as a validator's is.
+  attachContract(
+    marked,
+    makeContract(httpTransport.spec, { outbound: table }, {}),
+  );
+  return marked;
 }
 
-/** Whether `T` is a `BunResponse`, of any type arguments: what `return res.status(201)` returns. */
-type IsBunResponse<T> =
-  T extends BunResponse<infer _Ws, infer _Responses> ? true : false;
+/**
+ * A `returns()` table as given: a status table (`validate()`'s `responses`
+ * form), or one schema for the `200`.
+ */
+type ReturnsTable = ResponseSchemas | StandardSchemaV1 | DtoClass;
 
 /**
- * What a `returns()` handler's return type `R` can send as a body: `R` without
- * what sends nothing (`undefined`, `null`, `void`, the response object) and
- * without errors, which go to the error handlers. An error is recognised by
- * its shape, as TypeScript sees it: any object type with a string `name` and
- * `message` counts as one.
- *
- * @internal
+ * Refuses a handler that can return an error whose literal status the table
+ * does not declare: `unknown` when there is none, else a property the
+ * handler lacks, named for the problem, holding the statuses.
  */
-export type ReturnedBody<R> = R extends undefined | null | void
-  ? never
-  : R extends Error
-    ? never
-    : IsBunResponse<R> extends true
-      ? never
-      : R;
-
-/**
- * One returned body `B` as a client receives it: a `Response` is opaque
- * (`unknown`); bytes, a `Blob` or a stream arrive as a `Blob`; a string as
- * the text it is; `FormData`, `URLSearchParams`, an async iterable or a generator
- * function as `unknown`; anything else after JSON (`Jsonify`).
- *
- * @internal
- */
-export type ReceivedReturn<B> = B extends Response
+type DeclaredErrorsOnly<R, T> = [
+  UndeclaredErrorStatuses<Awaited<R>, InferResponses<TableOf<T>>>,
+] extends [never]
   ? unknown
-  : B extends Blob | ArrayBufferView | ArrayBufferLike | ReadableStream
-    ? Blob
-    : B extends string
-      ? B
-      : B extends
-            | FormData
-            | URLSearchParams
-            | AsyncIterable<unknown>
-            | ((...args: never[]) => unknown)
-        ? unknown
-        : Jsonify<B>;
+  : {
+      /** The statuses to add to the table, or not to return. */
+      readonly "returns(): the handler can return an error whose status the table does not declare": UndeclaredErrorStatuses<
+        Awaited<R>,
+        InferResponses<TableOf<T>>
+      >;
+    };
+
+/**
+ * What `returns(table, handler)` gives back: the handler, with what it
+ * returns and the table as phantoms for `RoutesOf`.
+ */
+type TableChecked<R, T, A extends unknown[]> = ((...args: A) => R) & {
+  /**
+   * What the handler returns, its promise's value awaited. A phantom read
+   * by `RoutesOf`; never present at run time.
+   */
+  readonly __returns?: Awaited<R>;
+  /**
+   * The declared responses, `{ 200: schema }` for a single schema. A
+   * phantom read by `RoutesOf`; never present at run time.
+   */
+  readonly __responses?: TableOf<T>;
+};
+
+/**
+ * The binding a `returns()` table gives its handler: the router calls it
+ * when it registers the route, with the router's `responseValidation`,
+ * `responseOutput` and `commonResponses`. With nothing to check it answers
+ * the handler itself; otherwise a wrapper with the handler's parameter
+ * count that installs the table's check on the response, then calls the
+ * handler.
+ */
+function tableBinding(
+  handler: MarkedHandler & ((...args: never[]) => unknown),
+  table: OutboundDef,
+): ResponseBinding {
+  const binding: ResponseBinding = {
+    responses: table,
+    bind: (settings: RouterResponseSettings) => {
+      const mode = settings.mode ?? "off";
+      const output = settings.output ?? "as-sent";
+      const merged =
+        settings.common.length === 0
+          ? table
+          : mergeOutboundDefs([...settings.common, table]);
+      if (mode === "off" && !declaresVariants(merged) && output !== "parsed") {
+        return handler;
+      }
+      const gate = new ResponseContractGate(
+        merged,
+        mode,
+        settings.logger,
+        undefined,
+        output,
+      );
+      return gatedHandler(handler, table, gate, binding);
+    },
+  };
+  return binding;
+}
+
+/**
+ * A wrapper of `handler`, with its parameter count, marker and table, that
+ * installs `gate` on the response before calling it. Its route doc, if
+ * `describe()` records one, is the handler's.
+ */
+function gatedHandler(
+  handler: MarkedHandler & ((...args: never[]) => unknown),
+  table: OutboundDef,
+  gate: ResponseContractGate,
+  binding: ResponseBinding,
+): (...args: never[]) => unknown {
+  const call = handler as (...args: unknown[]) => unknown;
+  const bound =
+    handler.length === 4
+      ? function returnsTableErrorHandler(
+          this: unknown,
+          error: unknown,
+          req: unknown,
+          res: BunResponse,
+          next: unknown,
+        ): unknown {
+          installResponseGate(res, gate);
+          return call.call(this, error, req, res, next);
+        }
+      : function returnsTableHandler(
+          this: unknown,
+          req: unknown,
+          res: BunResponse,
+          next: unknown,
+        ): unknown {
+          installResponseGate(res, gate);
+          return call.call(this, req, res, next);
+        };
+  Object.defineProperty(bound, "length", { value: handler.length });
+  Object.defineProperty(bound, "name", { value: handler.name });
+  const marked = bound as MarkedHandler & typeof bound;
+  marked[RETURNS_VALUE] = true;
+  marked[RETURNS_TABLE] = table;
+  // An outer router binds the route again, from the handler as written.
+  marked[RESPONSE_BINDING] = binding;
+  marked[RETURNS_HANDLER] = handler;
+  aliasRouteDoc(bound, handler);
+  const contract = getContract(handler);
+  if (contract !== undefined) attachContract(bound, contract);
+  return bound;
+}
+
+/**
+ * The handler as `returns(table, handler)` gave it, for a callback that may
+ * be the wrapper that checks its table; any other callback as it is.
+ *
+ * @internal
+ */
+export function unwrapReturnsHandler(callback: unknown): unknown {
+  return typeof callback === "function"
+    ? ((callback as MarkedHandler)[RETURNS_HANDLER] ?? callback)
+    : callback;
+}
+
+/**
+ * The table `returns(table, handler)` declared on `callback`, in contract
+ * form; `undefined` for any other callback.
+ *
+ * @internal
+ */
+export function returnsTableOf(callback: unknown): OutboundDef | undefined {
+  return typeof callback === "function"
+    ? (callback as MarkedHandler)[RETURNS_TABLE]
+    : undefined;
+}
 
 /**
  * Whether {@link returns} marked `callback`.
@@ -162,8 +389,12 @@ function isNativeBody(value: object): boolean {
 
 /**
  * Sends a marked handler's return `value` on `response`, which has sent
- * nothing yet.
+ * nothing yet. A {@link Reply} sets its status first, then sends its body
+ * the same way, or ends the response with no body for `undefined` or
+ * `null`.
  *
+ * @throws TypeError naming the route when a `Reply` holds a `Response`;
+ *   the error a `Reply` holds as its body, to be handled as a thrown one.
  * @internal
  */
 export function sendReturnValue(
@@ -171,8 +402,63 @@ export function sendReturnValue(
   value: unknown,
   /** The request's response. */
   response: BunResponse,
+  /** The request's method, for an error's message. */
+  method: string,
+  /** The route's path as registered, for an error's message. */
+  path: string,
 ): ReturnOutcome {
   if (value === undefined || value === null || value === response) {
+    return "none";
+  }
+  if (value instanceof Reply) {
+    return sendReply(value, response, method, path);
+  }
+  return sendBody(value, response);
+}
+
+/** Sends a {@link Reply}: its status, then its body or none. */
+function sendReply(
+  answer: Reply<number, unknown>,
+  response: BunResponse,
+  method: string,
+  path: string,
+): ReturnOutcome {
+  const body = answer.body;
+  if (body instanceof Response) {
+    throw new TypeError(
+      `${method} ${path}: reply() cannot send a Response as its body; return the Response itself, which carries its own status.`,
+    );
+  }
+  if (body instanceof Error) {
+    throw body;
+  }
+  if (body !== undefined && body !== null && !isSendable(body)) {
+    return "unsendable";
+  }
+  response.status(answer.status);
+  if (body === undefined || body === null) {
+    void response.end();
+    return "sent";
+  }
+  return sendBody(body, response);
+}
+
+/** Whether `value` can be a body: not a function (an async generator function aside), a symbol or a bigint. */
+function isSendable(value: unknown): boolean {
+  switch (typeof value) {
+    case "function":
+      return isAsyncGeneratorFunction(value);
+    case "symbol":
+    case "bigint":
+      return false;
+    default:
+      return true;
+  }
+}
+
+/** Sends one returned value (not `undefined`, `null`, a `Reply` or the response) by its kind. */
+function sendBody(value: unknown, response: BunResponse): ReturnOutcome {
+  if (value === null) {
     return "none";
   }
   switch (typeof value) {
@@ -206,6 +492,12 @@ export function sendReturnValue(
 
 /** A returned value, described for a warning. */
 function describeValue(value: unknown): string {
+  if (value instanceof Reply) {
+    const body: unknown = value.body;
+    return body === undefined || body === null || isSendable(body)
+      ? `a reply(${value.status})`
+      : `a reply(${value.status}) holding ${describeValue(body)}`;
+  }
   if (Array.isArray(value)) {
     return "an array";
   }

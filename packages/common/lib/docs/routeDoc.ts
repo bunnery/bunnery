@@ -240,16 +240,30 @@ export interface RouteDoc {
 const routeDocs = new WeakMap<object, RouteDoc>();
 
 /**
+ * A wrapper the router registers in a callback's place → that callback, so
+ * a doc recorded against either is one doc (a `returns()` table's response
+ * check wraps its handler).
+ */
+const docAliases = new WeakMap<object, object>();
+
+/**
  * Records `doc` against a route's terminal callback; called by
  * `BunRouter.describe()`. Calling it twice for one route merges, last write
  * winning per (top-level) key.
  */
 export function attachRouteDoc(callback: object, doc: RouteDoc): void {
-  const existing = routeDocs.get(callback);
-  routeDocs.set(
-    callback,
-    existing === undefined ? doc : { ...existing, ...doc },
-  );
+  const target = docAliases.get(callback) ?? callback;
+  const existing = routeDocs.get(target);
+  routeDocs.set(target, existing === undefined ? doc : { ...existing, ...doc });
+}
+
+/**
+ * Makes `wrapper` share `original`'s route doc: `describe()` on a route whose
+ * terminal callback is `wrapper` records the doc against `original`, and
+ * {@link routeDocFor} reads `original`'s for `wrapper`.
+ */
+export function aliasRouteDoc(wrapper: object, original: object): void {
+  docAliases.set(wrapper, docAliases.get(original) ?? original);
 }
 
 /**
@@ -288,8 +302,9 @@ export function routeDocFor(callback: unknown): RouteDoc | undefined {
   ) {
     return undefined;
   }
-  const stored = routeDocs.get(callback);
-  const meta = reflectMeta.getMetadata?.(ROUTE_DOC_METADATA, callback);
+  const target = docAliases.get(callback) ?? callback;
+  const stored = routeDocs.get(target);
+  const meta = reflectMeta.getMetadata?.(ROUTE_DOC_METADATA, target);
   if (typeof meta !== "object" || meta === null) return stored;
   const written: RouteDoc = meta;
   return stored === undefined ? written : { ...written, ...stored };

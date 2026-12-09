@@ -898,3 +898,29 @@ describe("createServeStaticHandler: precompressed siblings and on-the-fly compre
     ).toBe(true);
   });
 });
+
+describe("ServeStaticError", () => {
+  it("is a class named ServeStaticError, an Error, told apart with instanceof", () => {
+    const error: unknown = new ServeStaticError(403);
+    expect(error).toBeInstanceOf(ServeStaticError);
+    expect(error).toBeInstanceOf(Error);
+    expect(ServeStaticError.name).toBe("ServeStaticError");
+    expect((error as Error).constructor).toBe(ServeStaticError);
+    expect(error).toMatchObject({
+      status: 403,
+      statusCode: 403,
+      expose: true,
+      message: "Forbidden",
+      name: "ForbiddenError",
+    });
+    expect(new Error("x")).not.toBeInstanceOf(ServeStaticError);
+  });
+
+  it("can be subclassed", () => {
+    class Missing extends ServeStaticError<404> {}
+    const error = new Missing(404);
+    expect(error).toBeInstanceOf(ServeStaticError);
+    expect(error).toBeInstanceOf(Missing);
+    expect(error.status).toBe(404);
+  });
+});

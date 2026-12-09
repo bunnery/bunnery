@@ -192,33 +192,75 @@ function safeSegments(pathname: string): string[] | 400 | 403 | 404 {
   return segments;
 }
 
+/** The statuses a {@link ServeStaticError} carries. */
+type ServeStaticStatus = 400 | 403 | 404;
+
 /**
  * An `http-errors`-shaped client error, what `send` hands `serve-static` and
  * `serve-static` forwards with `next(err)` when `fallthrough` is `false`.
+ *
+ * Its `status` is typed `400 | 403 | 404`, and `new ServeStaticError(404)`
+ * gives an error whose `status` is `404`, so a `returns()` handler that
+ * returns one lists that status among its route's responses. Narrowed with
+ * `instanceof`, an error is a `ServeStaticError` with the three statuses
+ * (never `any`).
  */
-export class ServeStaticError extends Error {
+export interface ServeStaticError extends Error {
   /** The HTTP status: 400, 403 or 404. */
-  public readonly status: number;
-  /** Alias of {@link status}, as `http-errors` sets both. */
-  public readonly statusCode: number;
+  readonly status: ServeStaticStatus;
+  /** Alias of {@link ServeStaticError.status | status}, as `http-errors` sets both. */
+  readonly statusCode: ServeStaticStatus;
   /** Always `true`: a client error's message is safe to show. */
-  public readonly expose = true;
-
-  constructor(
-    /** The HTTP status the error carries. */
-    status: 400 | 403 | 404,
-  ) {
-    super(STATUS_CODES[status]);
-    this.name =
-      status === 400
-        ? "BadRequestError"
-        : status === 403
-          ? "ForbiddenError"
-          : "NotFoundError";
-    this.status = status;
-    this.statusCode = status;
-  }
+  readonly expose: true;
 }
+
+/**
+ * The {@link ServeStaticError} class, typed as `lib.d.ts` types `Error` and
+ * `Map`: a generic constructor over a non-generic instance type, so a
+ * constructed error keeps its literal status while `instanceof` narrows to
+ * the instance type.
+ */
+export interface ServeStaticErrorConstructor {
+  /**
+   * @param status The HTTP status the error carries: 400, 403 or 404.
+   */
+  new <S extends ServeStaticStatus>(
+    status: S,
+  ): ServeStaticError & { readonly status: S; readonly statusCode: S };
+  /** The instances' prototype. */
+  readonly prototype: ServeStaticError;
+}
+
+/**
+ * An `http-errors`-shaped client error, what `send` hands `serve-static` and
+ * `serve-static` forwards with `next(err)` when `fallthrough` is `false`.
+ * `new ServeStaticError(404)` has `status` (and `statusCode`) `404`.
+ */
+// eslint-disable-next-line @typescript-eslint/no-redeclare -- a value and an instance type of one name, as lib.d.ts declares Error
+export const ServeStaticError: ServeStaticErrorConstructor =
+  class ServeStaticError extends Error {
+    /** The HTTP status: 400, 403 or 404. */
+    public readonly status: ServeStaticStatus;
+    /** Alias of {@link status}, as `http-errors` sets both. */
+    public readonly statusCode: ServeStaticStatus;
+    /** Always `true`: a client error's message is safe to show. */
+    public readonly expose = true as const;
+
+    constructor(
+      /** The HTTP status the error carries. */
+      status: ServeStaticStatus,
+    ) {
+      super(STATUS_CODES[status]);
+      this.name =
+        status === 400
+          ? "BadRequestError"
+          : status === 403
+            ? "ForbiddenError"
+            : "NotFoundError";
+      this.status = status;
+      this.statusCode = status;
+    }
+  } as ServeStaticErrorConstructor;
 
 /** Normalises the `index` option into the list of filenames to try. */
 function resolveIndexNames(index: ServeStaticOptions["index"]): string[] {

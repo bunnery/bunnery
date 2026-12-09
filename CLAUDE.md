@@ -1909,6 +1909,17 @@ Three constraints discovered while building this, all verified by spike:
 - Preceding positions are typed `RouterHandler`, not a union — a union gives
   TypeScript no single signature to contextually type an inline arrow against,
   and its parameters land on implicit `any`.
+- The plain `(path, handler)` overload names `EmptyShape` directly, with no
+  `TShape` type parameter: an uninferred type parameter there makes
+  TypeScript type an arrow inside a generic call in the handler position
+  (`returns(table, (req) => …)`) with `req: never` (TS 6 and 7). That is why
+  the verbs' implementation signatures take any function
+  (`AnyRouteFunction`): `RouterCallback` would make the resolved overload
+  incompatible (TS2394).
+- The untyped overloads take `WithoutReturns<…>` callbacks, so a
+  `returns()`-marked handler is checked by a typed overload or refused
+  (a marked 4-argument error handler on a verb, or one after 10 or more
+  callbacks; the README documents both).
 
 ### Validation libraries
 
