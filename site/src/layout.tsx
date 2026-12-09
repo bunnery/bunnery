@@ -2,7 +2,7 @@
 import type { ReactNode } from "react";
 import { Fragment } from "react";
 import type { Heading } from "./markdown";
-import type { PerformanceResults } from "./performance";
+import type { PerformanceResults, Scenario } from "./performance";
 import { PERFORMANCE, PERFORMANCE_AFTER } from "./performance";
 import type { Section } from "./sections";
 import { AREAS, SITE, packageFolder, packageName, sections } from "./sections";
@@ -532,6 +532,53 @@ const Jobs = ({ build }: { build: Build }) => (
 const share = (value: number, best: number, higherIsBetter: boolean) =>
   higherIsBetter ? value / best : best / value;
 
+/** Text with its `backticked` parts, such as commands, set as code. */
+export const withCode = (text: string) =>
+  text
+    .split("`")
+    .map((piece, index) =>
+      index % 2 === 1 ? <code key={index}>{piece}</code> : piece,
+    );
+
+/** One chart: a bar for each framework, as long as its share of the best figure. */
+const Bars = ({ scenario }: { scenario: Scenario }) => {
+  const values = scenario.results.map(({ value }) => value);
+  const best = scenario.higherIsBetter
+    ? Math.max(...values)
+    : Math.min(...values);
+  return (
+    <figure className="bars">
+      <figcaption>
+        {scenario.name}, in {scenario.unit}
+        {scenario.higherIsBetter ? " (more is better)" : " (less is better)"}
+      </figcaption>
+      <dl>
+        {scenario.results.map((one) => (
+          <div
+            key={one.name}
+            className={one.ours ? "ours" : undefined}
+          >
+            <dt>{withCode(one.name)}</dt>
+            <dd>
+              <span className="track">
+                <span
+                  className="bar"
+                  style={{
+                    inlineSize: `${(share(one.value, best, scenario.higherIsBetter) * 100).toFixed(1)}%`,
+                  }}
+                />
+              </span>
+              <span className="figure">
+                {one.value.toLocaleString("en-GB")}
+              </span>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </figure>
+  );
+};
+
 /** The speed section, drawn from {@link PerformanceResults}. */
 export const Performance = ({ results }: { results: PerformanceResults }) => (
   <section
@@ -542,51 +589,31 @@ export const Performance = ({ results }: { results: PerformanceResults }) => (
       <h2 id="speed">{results.heading}</h2>
     </div>
     <div className="prose">
-      <p>{results.intro}</p>
-      {results.scenarios.map((scenario) => {
-        const values = scenario.results.map(({ value }) => value);
-        const best = results.higherIsBetter
-          ? Math.max(...values)
-          : Math.min(...values);
-        return (
-          <figure
-            key={scenario.name}
-            className="bars"
-          >
-            <figcaption>
-              {scenario.name}, in {results.unit}
-              {results.higherIsBetter
-                ? " (more is better)"
-                : " (less is better)"}
-            </figcaption>
-            <dl>
-              {scenario.results.map((one) => (
-                <div
-                  key={one.name}
-                  className={one.ours ? "ours" : undefined}
-                >
-                  <dt>{one.name}</dt>
-                  <dd>
-                    <span className="track">
-                      <span
-                        className="bar"
-                        style={{
-                          inlineSize: `${(share(one.value, best, results.higherIsBetter) * 100).toFixed(1)}%`,
-                        }}
-                      />
-                    </span>
-                    <span className="figure">
-                      {one.value.toLocaleString("en-GB")}
-                    </span>
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </figure>
-        );
-      })}
+      <p>{withCode(results.intro)}</p>
+      {results.groups.map((group) => (
+        <Fragment key={group.heading}>
+          <h3>{group.heading}</h3>
+          <p>{withCode(group.intro)}</p>
+          {group.scenarios.map((scenario) => (
+            <Bars
+              key={scenario.name}
+              scenario={scenario}
+            />
+          ))}
+        </Fragment>
+      ))}
+      {results.limits.length > 0 && (
+        <>
+          <h3>Where it is slower, and what did not help</h3>
+          <ul className="limits">
+            {results.limits.map((limit) => (
+              <li key={limit}>{withCode(limit)}</li>
+            ))}
+          </ul>
+        </>
+      )}
       <p className="method">
-        Measured on {longDate(results.measured)}. {results.method}
+        Measured on {longDate(results.measured)}. {withCode(results.method)}
         {results.source && (
           <>
             {" "}
