@@ -28,8 +28,11 @@
  *   source frame, to stderr for each cut over a socket: the
  *   `ResponseValidationError` traces in the output are expected (they carry
  *   the issues, never the value).
- * - **A piped stream whose first chunk fails** is cut before Bun has written
- *   the headers: a socket client gets no response at all, not even a 500.
+ * - **A piped stream whose first chunk fails** is cut at that chunk, and no
+ *   500 can be sent. Up to Bun 1.4.5 Bun writes a stream's headers only with
+ *   its first chunk, so a socket client gets no response at all; from Bun
+ *   1.4.6 the headers go out when the handler returns, so it gets the 200
+ *   and then a body that fails. Either way, never the bad chunk.
  * - `"warn"` sends everything and logs a stream's first mismatch, once per
  *   stream.
  * - **A stream is never buffered.** Against a whole-body schema its body is
@@ -580,7 +583,7 @@ checkEqual(
 );
 
 /* ------------------------------------------------------------------ */
-step("A piped stream's bad first chunk: the connection resets, no response");
+step("A piped stream's bad first chunk: cut before any byte of it");
 
 const piped = await bothWays((router) => {
   router.get(
@@ -630,10 +633,14 @@ checkEqual(
 );
 piped.events.length = 0;
 const reset = await call(piped.socket, "/piped/bad-first");
-checkEqual(
-  "over a socket: the request fails with no response at all (not even a 500)",
-  [reset.status, reset.text],
-  ["reset", ""],
+// Up to Bun 1.4.5 the headers wait for the first chunk, so the connection
+// resets before any response; from 1.4.6 they go out when the handler
+// returns, so the status arrives and the body fails. Both are a cut.
+check(
+  "over a socket: no response at all (Bun 1.4.5 and earlier), or a 200 whose body fails (1.4.6 and later); never a 500 or the bad chunk",
+  (reset.status === "reset" && reset.text === "") ||
+    (reset.status === 200 && reset.text === "" && reset.end === "error"),
+  seen(reset),
 );
 show("the socket client's error", String(reset.error));
 check(

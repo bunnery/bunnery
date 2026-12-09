@@ -2717,12 +2717,15 @@ the one completing a bad line or event) is not sent, the stream is destroyed
 `error`; a client reading over a socket sees the connection reset, one reading
 `router.fetch()`'s body a `ResponseValidationError`. **A piped stream whose
 first chunk fails** (a `ReadableStream`, `Readable`, async iterable or
-`async function*` handed to `send()`) is cut before Bun has written its
-headers: a client over a socket sees the connection reset with no response at
-all (no status, no `500`), and the issues are logged at `error`. Bun's
-`fetch()` retries an idempotent request (a `GET`) once when a kept-alive
-connection resets before any response, so such a handler can run and log
-twice; Bun's server also prints each cut's error (with no value from the
+`async function*` handed to `send()`) is cut at that chunk, and the issues
+are logged at `error`; no `500` can be sent. What a client over a socket
+sees depends on the Bun version. Up to Bun 1.4.5, Bun writes a stream's
+headers only with its first chunk, so the connection resets with no response
+at all, and Bun's `fetch()` retries an idempotent request (a `GET`) once when
+a kept-alive connection resets before any response, so such a handler can
+run and log twice. From Bun 1.4.6, Bun writes the headers as soon as the
+handler returns, so the client gets the status and headers, then a body that
+fails. Bun's server also prints each cut's error (with no value from the
 response) to stderr. A `write()`
 stream's bad first chunk is still a clean `500`, since its opening is checked
 before anything goes out. `"warn"` sends everything and logs a stream's first mismatch
