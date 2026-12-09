@@ -1,11 +1,12 @@
-/** The home page: every package on it, its types as TypeScript gives them, and the speed section that waits for real numbers. */
+/** The home page: every package on it, its types as TypeScript gives them, and the speed section with its losses. */
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { createElement, Fragment } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { Files } from "../src/build";
 import { buildSite, closeSearch } from "../src/build";
 import { shortTip } from "../src/code";
 import type { Build, Page } from "../src/layout";
-import { Home } from "../src/layout";
+import { Home, withCode } from "../src/layout";
 import type { PerformanceResults } from "../src/performance";
 import { PERFORMANCE, PERFORMANCE_AFTER } from "../src/performance";
 import { AREAS, sections } from "../src/sections";
@@ -48,12 +49,34 @@ describe("the home page", () => {
     expect(shown.join("\n")).not.toContain("Prettify");
   });
 
-  test("makes no claim about speed until there are numbers", () => {
-    expect(PERFORMANCE).toBeUndefined();
-    expect(home).not.toContain('class="speed"');
-    expect(home).not.toMatch(/faster|requests per second/i);
-    // The heading the section will follow is there for when they come.
-    expect(home).toContain(`id="${PERFORMANCE_AFTER}"`);
+  test("shows the speed figures after their heading, with where bunnery is slower", () => {
+    if (PERFORMANCE === undefined) throw new Error("no speed figures");
+    const at = (text: string) => home.indexOf(text);
+    expect(at('class="speed"')).toBeGreaterThan(
+      at(`id="${PERFORMANCE_AFTER}"`),
+    );
+    // Every chart is drawn, the machine and Bun's build are named, and each
+    // loss is listed: a figure where bunnery is behind is never left out.
+    for (const group of PERFORMANCE.groups) {
+      expect(home).toContain(`<h3>${group.heading}</h3>`);
+      for (const scenario of group.scenarios)
+        expect(home).toContain(`<figcaption>${scenario.name}, in `);
+    }
+    const losses = PERFORMANCE.groups
+      .flatMap(({ scenarios }) => scenarios)
+      .filter(({ results, higherIsBetter }) => {
+        const ours = results.find((one) => one.ours)?.value ?? 0;
+        return results.some((one) =>
+          higherIsBetter ? one.value > ours : one.value < ours,
+        );
+      });
+    expect(losses.length).toBeGreaterThan(0);
+    expect(PERFORMANCE.limits.length).toBeGreaterThan(0);
+    for (const limit of PERFORMANCE.limits)
+      expect(home).toContain(
+        renderToStaticMarkup(createElement(Fragment, null, ...withCode(limit))),
+      );
+    expect(home).toContain("Bun 1.4.6-canary.1+b05d24ecf");
   });
 });
 
@@ -61,16 +84,23 @@ describe("the speed section", () => {
   const results: PerformanceResults = {
     heading: "How fast it answers",
     intro: "Three frameworks, one machine.",
-    unit: "requests per second",
-    higherIsBetter: true,
     measured: "2026-12-01",
     method: "On one machine.",
-    scenarios: [
+    limits: ["Slower at one thing."],
+    groups: [
       {
-        name: "Plain text",
-        results: [
-          { name: "A", value: 200, ours: true },
-          { name: "B", value: 100 },
+        heading: "On one runtime",
+        intro: "Two frameworks.",
+        scenarios: [
+          {
+            name: "Plain text",
+            unit: "requests per second",
+            higherIsBetter: true,
+            results: [
+              { name: "A", value: 200, ours: true },
+              { name: "B", value: 100 },
+            ],
+          },
         ],
       },
     ],
@@ -115,7 +145,16 @@ describe("the speed section", () => {
       Home({
         page: page(part(PERFORMANCE_AFTER)),
         build,
-        speed: { ...results, higherIsBetter: false },
+        speed: {
+          ...results,
+          groups: results.groups.map((group) => ({
+            ...group,
+            scenarios: group.scenarios.map((scenario) => ({
+              ...scenario,
+              higherIsBetter: false,
+            })),
+          })),
+        },
       }),
     );
     expect(fewer).toMatch(

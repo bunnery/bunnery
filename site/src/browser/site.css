@@ -759,6 +759,10 @@ mark {
   color: var(--muted);
   font-size: 1rem;
 }
+/* A command in the speed section stays on one line: it is copied whole. */
+.speed code {
+  white-space: nowrap;
+}
 
 /* ── Guides: menu, text, and what is on the page ──────────────────────── */
 .frame {
