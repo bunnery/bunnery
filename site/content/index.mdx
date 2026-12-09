@@ -1,11 +1,56 @@
 ---
-title: "bunnery: build a server with Bun, step by step"
-heading: What do you want your server to do?
+title: "bunnery: typed packages for building servers with Bun"
+heading: Everything your Bun server needs
 navTitle: Home
-description: Ten packages for building servers with Bun, and guides for complete beginners. Copy one file, run it, and see what it should print.
+description: Routes, NestJS, background jobs, caching, sign-in, security, SQL and a typed client for Bun, with every request typed from your code.
 ---
 
-bunnery is ten packages for building servers with [Bun](https://bun.com/docs/installation). Every guide ends the way this one does: you run a command, and the page shows what it should print.
+bunnery is ten packages for building servers with [Bun](https://bun.com/docs/installation): routes the Express way, NestJS, background jobs, caching, sign-in, security, database tables, a typed client and dashboards. Your editor knows what every request holds, from the path and the schemas you already wrote.
+
+```ts title="server.ts" from="examples/docs/home/hero/server.ts" twoslash
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import { z } from "zod";
+
+const NewTodo = z.object({
+  title: z.string().min(1),
+  due: z.coerce.date(),
+});
+const checkTodo = validate({ body: NewTodo });
+
+const app = new BunHttpAdapter();
+
+app.post("/lists/:list/todos", checkTodo, (req, res) => {
+  // req.params is { list: string }
+  // req.body is { title: string; due: Date }
+  const todo = { list: req.params.list, ...req.body };
+  res.status(201).json(todo);
+});
+
+await app.listen(3000);
+```
+
+Point at `req.params` or `req.body` in the code to see the type your editor shows.
+
+## Typed from the path to the client
+
+Types come from code you write anyway, so there is nothing to keep in step by hand:
+
+1. **The path** types `req.params`. `/lists/:list` gives `{ list: string }`, and `/files/*path` gives `{ path: string[] }`.
+2. **A schema** types `req.query`, `req.body`, the headers and the cookies, after its conversions. `z.coerce.date()` gives your route a `Date`, not text.
+3. **The answers you declare** type `res`. A route that declares `404` with `{ error: string }` accepts only that body for it.
+4. **A typed client** reads your routes, so a caller who sends text where you want a number gets a type error before anything runs.
+
+Every package ships its own type declarations, with a description on each option, so your editor explains them as you type. [Type-safe routes in Bun, from path to client](/common/typed-routes/) builds an API this way, step by step.
+
+## Keep your schema library
+
+zod, valibot, arktype and yup schemas go into `validate()` as they are, because each one follows [Standard Schema](https://standardschema.dev), a shared format for checking data. superstruct needs one wrapper, and class-validator classes one call at start-up. Whichever you use, a bad request gets the same answer: `400`, with every problem listed by field.
+
+[Use zod, valibot, arktype or yup in Bun](/common/validation-libraries/) writes one rule in each library, side by side. In a NestJS app, the same schemas work through `SchemaDto`.
+
+## You always know if it worked
+
+Every guide starts from an empty folder. You copy whole files, and after each command the page shows what it should print, so you can tell at once whether it worked. A program follows each guide the same way, in an empty folder, and compares what it prints with the page.
 
 ```sh title="Terminal" from="site/content/security/quick-start.mdx"
 bun try.ts
@@ -19,16 +64,16 @@ Attempt 4: 429 Too Many Requests
 Attempt 5: 429 Too Many Requests
 ```
 
-## Not sure where to start?
+That output is the end of [Limit login attempts in Bun](/security/quick-start/), where a server starts to refuse someone guessing passwords. It takes about five minutes.
 
-[Which bunnery package do I need?](/start/) asks what your server should do, and points you to one package. Most apps need one or two.
+## Coming from Express or NestJS
 
-## You always know if it worked
-
-Every guide starts from an empty folder. You copy whole files, and after each command the page shows what it should print, so you can tell at once whether it worked.
-
-The output above is the end of the first guide, where a server starts to refuse someone guessing passwords. It takes about five minutes, and [Limit login attempts in Bun](/security/quick-start/) starts at the beginning.
+- **From Express**, the names are the ones you know: `app.get`, `req.params`, `res.json` and `next()`. Middleware and error handlers run in the order Express 5 runs them, on Bun's own server. [Build a REST API in Bun the Express way](/common/quick-start/) starts there.
+- **From NestJS**, your controllers, pipes and guards stay as they are. @bunnery/nest swaps the server underneath for Bun's, on NestJS 11 or 12. [Run a NestJS app on Bun](/nest/quick-start/) takes about five minutes.
+- **Tests need no server.** `app.fetch()` sends a request through your whole app and gives back the answer, with no port to open or close: [Test a Bun API with bun test, no server needed](/common/how-to/test-without-a-server/).
 
 ## New to servers?
+
+[Which bunnery package do I need?](/start/) asks what your server should do, and points you to one package. Most apps need one or two.
 
 The guides explain each new word where it first appears. [Every word the guides use](/words/) has them all in one place, from "proxy" to "rate limit", one sentence each.

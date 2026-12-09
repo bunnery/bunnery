@@ -20,9 +20,28 @@ export interface Section {
   job: string;
   /** One sentence for the section's own page and for search engines. */
   about: string;
+  /** Which of the home page's {@link AREAS} the package sits in. */
+  area: Area["id"];
+  /** What it gives you, for the home page: two or three short phrases. */
+  gives: string[];
   /** The menu, in reading order. A page is named by its address after `/<slug>/`. */
   menu: { title: string; pages: string[] }[];
 }
+
+/** A group of packages on the home page, by the kind of work they do. */
+export interface Area {
+  id: "requests" | "door" | "work" | "callers";
+  /** Its heading. */
+  title: string;
+}
+
+/** The home page's groups, in the order it shows them. */
+export const AREAS: readonly Area[] = [
+  { id: "requests", title: "Build the API" },
+  { id: "door", title: "Guard the door" },
+  { id: "work", title: "Work later, keep data" },
+  { id: "callers", title: "Call it and watch it" },
+];
 
 /** Every package. One with an empty menu has no guides yet, and links to its README. */
 export const sections: Section[] = [
@@ -32,6 +51,12 @@ export const sections: Section[] = [
     job: "Refuse bots and password guessing",
     about:
       "Guides to @bunnery/security, which refuses password guessing, bots and floods of requests before they reach your Bun server's code.",
+    area: "door",
+    gives: [
+      "Rate limits, bans, allow and deny lists",
+      "Checks for bots, crawlers and sign-in guessing",
+      "A dry run before anything is refused",
+    ],
     menu: [
       { title: "Start here", pages: ["quick-start"] },
       {
@@ -104,6 +129,12 @@ export const sections: Section[] = [
     package: "@bunnery/jobs",
     job: "Run work later, or every night",
     about: "Queues, schedules and workers for Bun.",
+    area: "work",
+    gives: [
+      "Queues, workers, retries and flows",
+      "Schedules, such as every night at two",
+      "Kept in memory, files, Redis or SQL",
+    ],
     menu: [
       { title: "Start here", pages: ["quick-start"] },
       {
@@ -161,6 +192,12 @@ export const sections: Section[] = [
     job: "Answer requests, the Express way",
     about:
       "Guides to @bunnery/common, which gives Bun's own server Express-style routes, middleware, req and res, with uploads, WebSockets and validation.",
+    area: "requests",
+    gives: [
+      "Express 5 routes and middleware on Bun.serve",
+      "Typed params, query, body and headers",
+      "Uploads, WebSockets, server-sent events and OpenAPI",
+    ],
     menu: [
       { title: "Start here", pages: ["quick-start"] },
       {
@@ -172,6 +209,8 @@ export const sections: Section[] = [
           "responses",
           "errors",
           "validation",
+          "validation-libraries",
+          "typed-routes",
           "uploads",
           "websockets",
           "live-updates",
@@ -217,6 +256,12 @@ export const sections: Section[] = [
     package: "@bunnery/auth",
     job: "Let people sign in",
     about: "Sessions, roles and passwords on Bun.",
+    area: "door",
+    gives: [
+      "better-auth, mounted on your Bun app",
+      "Sessions, roles and Bun.password hashing",
+      "A typed client for its routes",
+    ],
     menu: [
       { title: "Start here", pages: ["quick-start"] },
       {
@@ -264,6 +309,12 @@ export const sections: Section[] = [
     package: "@bunnery/cache",
     job: "Remember slow results",
     about: "One cache for memory, files, Redis and SQL.",
+    area: "work",
+    gives: [
+      "Memory, files, Redis and SQL behind one API",
+      "Slow work runs once, however many visitors ask",
+      "Tags, tiers and encryption",
+    ],
     menu: [
       { title: "Start here", pages: ["quick-start"] },
       {
@@ -313,6 +364,12 @@ export const sections: Section[] = [
     package: "@bunnery/nest",
     job: "Run a NestJS app on Bun",
     about: "NestJS on Bun's own server.",
+    area: "requests",
+    gives: [
+      "NestJS 11 and 12 on Bun's own server",
+      "Controllers, pipes and guards as they are",
+      "Modules for jobs, cache, security and sign-in",
+    ],
     menu: [
       { title: "Start here", pages: ["quick-start"] },
       {
@@ -365,6 +422,12 @@ export const sections: Section[] = [
     job: "Show it all on a dashboard",
     about:
       "Guides to @bunnery/ui, the ready-made dashboards for background jobs, request security and API documentation.",
+    area: "callers",
+    gives: [
+      "Dashboards for jobs and security",
+      "A viewer for OpenAPI and AsyncAPI documents",
+      "Mounted inside your own app, light or dark",
+    ],
     menu: [
       { title: "Start here", pages: ["quick-start"] },
       {
@@ -394,6 +457,12 @@ export const sections: Section[] = [
     job: "Talk to my app in the browser",
     about:
       "Guides to @bunnery/client, a typed client that calls your own Bun server from a browser page or a script.",
+    area: "callers",
+    gives: [
+      "Route types from your OpenAPI document or your routes",
+      "Runs in the browser and in Bun",
+      "Server-sent events, channels, WebRTC and GraphQL",
+    ],
     menu: [
       { title: "Start here", pages: ["quick-start"] },
       {
@@ -434,6 +503,12 @@ export const sections: Section[] = [
     job: "Keep database tables up to date",
     about:
       "Guides to @bunnery/sql, which describes tables once and keeps them in step on SQLite, Postgres, MySQL and MariaDB.",
+    area: "work",
+    gives: [
+      "One table definition for SQLite, Postgres, MySQL and MariaDB",
+      "Schema sync for tables that already hold data",
+      "Cursors for paging through long tables",
+    ],
     menu: [
       { title: "Start here", pages: ["quick-start"] },
       {
@@ -467,6 +542,12 @@ export const sections: Section[] = [
     job: "Check every message it gets",
     about:
       "Guides to @bunnery/contract, which checks the messages a Bun program or a browser sends and receives against rules written once.",
+    area: "callers",
+    gives: [
+      "Checks messages in both directions",
+      "One set of rules for browser and server",
+      "Any Standard Schema library",
+    ],
     menu: [
       { title: "Start here", pages: ["quick-start"] },
       {

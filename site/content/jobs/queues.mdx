@@ -97,11 +97,11 @@ flowchart LR
   B[delayed] --> A
   C --> D[completed]
   C --> E[failed]
-  E -- tries left --> B
+  E -- tries left, after a wait --> C
   E -- no tries left --> F[dead]
 ```
 
-A job waits, a worker takes it and makes it `active`, and it ends `completed` or `failed`. A failed job with tries left waits a little and goes round again. One with no tries left is `dead`. [Retries](/jobs/retries/) explains how to set the number of tries.
+A job waits, a worker takes it and makes it `active`, and it ends `completed` or `failed`. A `failed` job still has tries left: it waits a little, then a worker takes it again. One with no tries left is `dead`. [Retries](/jobs/retries/) explains how to set the number of tries.
 
 ## Options you will use most
 

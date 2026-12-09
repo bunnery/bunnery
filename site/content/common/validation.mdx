@@ -14,7 +14,7 @@ Validate every route that reads `req.body` or `req.query`. A route that reads no
 
 - A **schema** describes the data you accept: which fields, of which type, within which limits. This page writes them with [zod](https://zod.dev), a popular schema library.
 - **`validate()`** turns schemas into **middleware**, a function that runs before your route. It checks the request and, if every part passes, lets your route run.
-- @bunnery/common accepts any library that follows [Standard Schema](https://standardschema.dev), a shared format that zod, valibot, arktype and yup all speak. Nothing in this page is specific to zod except the schemas.
+- @bunnery/common accepts any library that follows [Standard Schema](https://standardschema.dev), a shared format that zod, valibot, arktype and yup all speak. Nothing in this page is specific to zod except the schemas: [Use zod, valibot, arktype or yup in Bun](/common/validation-libraries/) writes them in each library.
 
 ## Try it
 
@@ -150,5 +150,7 @@ To hear about such fields, or refuse them, pass `unknownKeys`:
 ## Next
 
 [Upload files to a Bun server](/common/uploads/) checks a different kind of body: files sent from a form.
+
+To see how far the types reach, from the path to a typed client, read [Type-safe routes in Bun, from path to client](/common/typed-routes/).
 
 For every option, read [Request and response validation options](/common/reference/validation/).

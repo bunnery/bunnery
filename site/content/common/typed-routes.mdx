@@ -1,0 +1,231 @@
+---
+title: Type-safe routes in Bun, from path to client
+navTitle: Typed routes
+description: Get req.params, req.query, req.body and headers typed from the path and your schemas, then call the routes from a typed client. No types written by hand.
+---
+
+In most servers, `req.params.id` is "some text" and `req.body` is "anything", so you write the types yourself and hope they match. @bunnery/common works the types out for you. The path `/files/:owner` gives `req.params.owner`. A schema gives `req.query`, `req.body` and the headers their types, after its checks and conversions have run. In this page you build a small to-do API where no type is written by hand, then call it from a client that knows every route.
+
+Think of a printed form. The boxes are already on the paper, so whoever fills it in knows what goes where, and whoever reads it knows what to expect.
+
+## When you need it
+
+- **You use TypeScript**, and want your editor to tell you when a route reads a field that does not exist.
+- **Your server and its callers change together.** A typed client turns a renamed field into an error in the caller's code, before anything runs.
+
+Plain JavaScript gets the same checks at run time, without the editor's help.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir typed-api
+cd typed-api
+bun init -y
+bun add @bunnery/common @bunnery/client zod
+```
+
+## 2. Types from the path
+
+Create `paths.ts`. Point at `req.params` in the code below to see what TypeScript sees:
+
+```ts title="paths.ts" from="examples/docs/common/typed-routes/paths.ts" twoslash
+import { BunRouter } from "@bunnery/common";
+
+export const paths = new BunRouter();
+
+// req.params is { owner: string; path: string[] }
+paths.get("/files/:owner/*path", (req, res) => {
+  res.json({ owner: req.params.owner, parts: req.params.path });
+});
+
+// req.params is { lang?: string }
+paths.get("/help{/:lang}", (req, res) => {
+  res.send(`Help in ${req.params.lang ?? "en"}`);
+});
+```
+
+Each part of a path gives `req.params` a key:
+
+| In the path      | Matches                   | `req.params`                                |
+| ---------------- | ------------------------- | ------------------------------------------- |
+| `/users/:id`     | `/users/42`               | `{ id: string }`                            |
+| `/files/*path`   | `/files/a/b.txt`          | `{ path: string[] }`, here `["a", "b.txt"]` |
+| `/help{/:lang}`  | `/help` and `/help/fr`    | `{ lang?: string }`                         |
+| `/files{/*path}` | `/files` and `/files/a/b` | `{ path?: string[] }`                       |
+
+A path is always text, so `:id` is a `string`. The next step turns it into a number.
+
+## 3. Types from the schemas
+
+Create `todos.ts`. Each route has a `validate()` in front of it, and the schemas in it decide the types its handler sees:
+
+```ts title="todos.ts" from="examples/docs/common/typed-routes/todos.ts" twoslash
+import { defineRoutes, validate } from "@bunnery/common";
+import { z } from "zod";
+
+const Todo = z.object({
+  id: z.number(),
+  title: z.string(),
+  due: z.iso.date().optional(),
+});
+const Missing = z.object({ error: z.string() });
+
+const list = [{ id: 1, title: "Buy bread" }];
+
+export const todos = defineRoutes("/todos", (r) => ({
+  listTodos: r.get(
+    "/",
+    validate({
+      query: z.object({
+        limit: z.coerce.number().int().min(1).default(10),
+      }),
+    }),
+    (req, res) => {
+      // req.query is { limit: number }
+      res.json(list.slice(0, req.query.limit));
+    },
+  ),
+
+  getTodo: r.get(
+    "/:id",
+    validate(
+      { params: z.object({ id: z.coerce.number().int() }) },
+      {
+        onFailure: "respond",
+        responses: { 200: Todo, 404: Missing },
+      },
+    ),
+    (req, res) => {
+      // req.params is { id: number }
+      const todo = list.find((one) => one.id === req.params.id);
+      if (!todo) return res.status(404).json({ error: "No such todo" });
+      res.json(todo);
+    },
+  ),
+
+  addTodo: r.post(
+    "/",
+    validate(
+      {
+        headers: z.object({ "x-user": z.string().min(1) }),
+        body: z.object({
+          title: z.string().min(1),
+          due: z.iso.date().optional(),
+        }),
+      },
+      { responses: { 201: Todo } },
+    ),
+    (req, res) => {
+      // req.body is { title: string; due?: string }
+      // req.valid.headers is { "x-user": string }
+      const todo = { id: list.length + 1, ...req.body };
+      list.push(todo);
+      console.log(`${req.valid.headers["x-user"]} added a todo`);
+      res.status(201).json(todo);
+    },
+  ),
+}));
+```
+
+Then `app.ts` puts both files on one app:
+
+```ts title="app.ts" from="examples/docs/common/typed-routes/app.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import { paths } from "./paths";
+import { todos } from "./todos";
+
+export const app = new BunHttpAdapter();
+app.use(paths);
+app.use(todos.mount, todos.router);
+```
+
+## 4. Call it from a typed client
+
+Create `try.ts`. `createClient` from @bunnery/client reads every route of `todos` from its type, so `api.get("/todos/:id", …)` knows its parameters and its answers. Here the client hands each request straight to `app.fetch()`, so you need no server running:
+
+```ts title="try.ts" from="examples/docs/common/typed-routes/try.ts"
+import { createClient } from "@bunnery/client";
+import type { RoutesOf } from "@bunnery/common";
+import { app } from "./app";
+import type { todos } from "./todos";
+
+const api = createClient<RoutesOf<typeof todos>>({
+  baseUrl: "http://localhost",
+  fetch: (request) => app.fetch(request),
+});
+
+const files = await app.fetch("/files/ada/2026/notes.txt");
+console.log(await files.text());
+const help = await app.fetch("/help/fr");
+console.log(await help.text());
+
+const added = await api.post("/todos/", {
+  headers: { "x-user": "ada" },
+  body: { title: "Water the plants", due: "2026-12-24" },
+});
+if (added.ok) console.log(added.status, added.data.title);
+
+const one = await api.get("/todos/:id", { params: { id: 2 } });
+if (one.ok) console.log(one.status, one.data.due);
+
+const none = await api.get("/todos/:id", { params: { id: 9 } });
+if (!none.ok && none.status === 404) {
+  console.log(none.status, none.error.error);
+}
+
+// @ts-expect-error: id is a number, so TypeScript refuses "two"
+const wrong = await api.get("/todos/:id", { params: { id: "two" } });
+console.log(wrong.status);
+```
+
+Run it:
+
+```sh title="Terminal"
+bun try.ts
+```
+
+```text title="You should see"
+{"owner":"ada","parts":["2026","notes.txt"]}
+Help in fr
+ada added a todo
+201 Water the plants
+200 2026-12-24
+404 No such todo
+400
+```
+
+The last request sends `"two"` as an id on purpose. TypeScript refuses it: take away the `// @ts-expect-error` line above it, and your editor underlines `id`. The server refuses it too, with `400`, so a caller in plain JavaScript is stopped as well.
+
+## What the code does
+
+- **The schema's output is what your handler gets.** `z.coerce.number()` turns the text `"2"` from the path into the number `2`, so `req.params.id` is a `number`. A `.default(10)` makes `req.query.limit` always present.
+- **`validate()` covers every part of a request**: `params`, `query`, `body`, `headers`, `cookies` and `signedCookies`. Headers are read from `req.valid.headers`, keyed by their lower-case names; the others replace `req.params`, `req.query`, `req.body` and the cookies.
+- **`responses` types what you send.** In `getTodo`, `res.status(404)` accepts only `{ error: string }`, and `res.status(500)` does not compile, because the route does not declare it. Add `responseValidation: "error"` to check each answer while the app runs, too.
+- **`onFailure` decides what a bad request gets.** `"respond"` answers `400` with every problem listed. The default, `"next"`, hands a `ValidationError` to your error handler instead, as `addTodo` does. [Handle errors in a Bun API](/common/errors/) shows how to answer it.
+- **`defineRoutes` names each route.** `RoutesOf<typeof todos>` is a type only, so the client imports nothing from the server's code. The same names become each route's `operationId` in the [API documents](/common/api-docs/).
+
+## Sub-routers keep their types
+
+A router you mount under a path can see that path's parameters. Name the path when you make the router, and `use()` checks that you mount it there:
+
+```ts
+import { BunHttpAdapter, BunRouter } from "@bunnery/common";
+
+const posts = new BunRouter<"/users/:id">();
+
+// req.params is { id: string; postId: string }
+posts.get("/posts/:postId", (req, res) => {
+  res.json(req.params);
+});
+
+const app = new BunHttpAdapter();
+app.use("/users/:id", posts);
+```
+
+Mounting `posts` at `/accounts/:id` instead is a type error, so a moved route cannot leave its handlers reading a parameter that is gone.
+
+## Next
+
+[Use zod, valibot, arktype or yup in Bun](/common/validation-libraries/) writes the same schema in each library, so you can keep the one you know.
+
+To call the server from a browser page or another program, read [Call your Bun API with a typed client](/client/quick-start/).

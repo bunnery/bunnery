@@ -10,6 +10,8 @@ const PAGES = [
   "/security/",
   "/security/quick-start/",
   "/security/rate-limits/",
+  "/common/typed-routes/",
+  "/common/validation-libraries/",
   "/search/",
   "/nothing/",
 ];

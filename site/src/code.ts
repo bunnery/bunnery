@@ -30,6 +30,28 @@ const load = () =>
 let twoslasher: ReturnType<typeof createTwoslasher> | undefined;
 let hovers = 0;
 
+/**
+ * A tip without what the reader did not point at: the kind (`(property)`),
+ * and the type a member belongs to when that type has type arguments.
+ * `BunRequest<…six types…>.params: { id: string }` becomes `params: { id:
+ * string }`; `LimitRule.limit: number` stays. The owner is everything before
+ * the first `.` outside its `<…>`.
+ */
+export function shortTip(text: string): string {
+  const tip = text.replace(/^\(\w+\) /, "");
+  let depth = 0;
+  for (let at = 0; at < tip.length; at++) {
+    const char = tip[at];
+    if (char === "<") depth++;
+    else if (char === ">" && tip[at - 1] !== "=") depth--;
+    else if (depth === 0 && /[\s:(]/.test(char)) return tip;
+    else if (depth === 0 && char === ".")
+      // A plain owner (`LimitRule.limit`) says which type; keep it.
+      return tip.slice(0, at).includes("<") ? tip.slice(at + 1) : tip;
+  }
+  return tip;
+}
+
 /** Marks each name in a block, with its type in a tip that CSS alone opens. */
 function types(source: string): DecorationItem[] {
   twoslasher ??= createTwoslasher({
@@ -55,9 +77,7 @@ function types(source: string): DecorationItem[] {
           type: "element",
           tagName: "span",
           properties: { class: "tip", role: "tooltip", id },
-          children: [
-            { type: "text", value: node.text.replace(/^\(\w+\) /, "") },
-          ],
+          children: [{ type: "text", value: shortTip(node.text) }],
         });
         return element;
       },
