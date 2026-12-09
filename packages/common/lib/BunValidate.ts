@@ -486,9 +486,11 @@ function issueFormat(
     throw new TypeError(`validate(): redactPaths must be a boolean`);
   }
   if (messages === undefined && redactPaths === undefined) return undefined;
+  // Both named, set or not: one shape for every validator. Readers test
+  // the values (`format?.messages === "generic"`), never the keys.
   return {
-    ...(messages === undefined ? {} : { messages }),
-    ...(redactPaths === undefined ? {} : { redactPaths }),
+    messages,
+    redactPaths,
   };
 }
 
@@ -748,13 +750,24 @@ export class BunValidate<
     }
 
     // `??`, not a spread under the defaults: an option given as `undefined`
-    // keeps its default rather than replacing it.
+    // keeps its default rather than replacing it. Every option is named, so
+    // the object has one fixed shape whatever the caller passed (a spread
+    // gives a compiled build a shape per call site).
     this.#options = {
-      ...options,
+      schemas: options.schemas,
       onFailure: options.onFailure ?? "next",
       status: options.status ?? 400,
       abortEarly: options.abortEarly ?? false,
       replace: options.replace ?? true,
+      hooks: options.hooks,
+      formatError: options.formatError,
+      responses: options.responses,
+      responseValidation: options.responseValidation,
+      responseOutput: options.responseOutput,
+      messages: options.messages,
+      redactPaths: options.redactPaths,
+      stripProtoKeys: options.stripProtoKeys,
+      unknownKeys: options.unknownKeys,
     };
 
     this.#targets = VALIDATION_TARGETS.filter(
@@ -815,7 +828,11 @@ export class BunValidate<
     const rule = checkProtoKeyRule("validate()", options.stripProtoKeys);
     // The request targets always strip, by Nest 12's rule unless told
     // otherwise: `validateStandard` strips only when given a rule.
-    this.#requestFormat = { ...this.#format, stripProtoKeys: rule ?? "nest" };
+    this.#requestFormat = {
+      messages: this.#format?.messages,
+      redactPaths: this.#format?.redactPaths,
+      stripProtoKeys: rule ?? "nest",
+    };
     this.#responses =
       options.responses === undefined
         ? undefined

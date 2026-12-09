@@ -151,6 +151,28 @@ describe("logging: createLogger", () => {
     expect(events[0]?.fields).toEqual({ attempt: 2 });
   });
 
+  it("keeps the other fields' order and symbol keys when it lifts an Error", () => {
+    const { logger, events } = createTestLogger();
+    const tag = Symbol("tag");
+    const fields = { first: 1, error: new Error("x"), last: 3, [tag]: "t" };
+
+    logger.error("failed", fields);
+
+    const copy = events[0]?.fields as Record<PropertyKey, unknown>;
+    expect(Object.keys(copy)).toEqual(["first", "last"]);
+    expect(copy[tag]).toBe("t");
+    expect(Object.hasOwn(copy, "error")).toBe(false);
+  });
+
+  it("leaves a fields.error that is not an Error in the fields", () => {
+    const { logger, events } = createTestLogger();
+
+    logger.error("failed", { error: "timeout", attempt: 1 });
+
+    expect(events[0]?.error).toBeUndefined();
+    expect(Object.keys(events[0]?.fields ?? {})).toEqual(["error", "attempt"]);
+  });
+
   it("does not mutate the caller's fields object", () => {
     const { logger } = createTestLogger();
     const fields = { error: new Error("x"), keep: true };

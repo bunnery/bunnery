@@ -65,6 +65,10 @@ interface BusboyUtils {
 // keeps parameter and charset decoding identical by construction. A static
 // import, not a computed `createRequire`, so `bun build --compile` embeds them.
 const utils = busboyUtils as BusboyUtils;
+// Read once at load: `utils` is busboy's module object, whose fields a
+// compiled build cannot see, so each read in a parse is a lookup by name.
+const { basename, convertToUTF8, getDecoder, parseContentType } = utils;
+const parseDispositionSlow = utils.parseDisposition;
 
 /** The busboy options the buffered parse honours, as busboy reads them. */
 export interface BufferedMultipartConfig {
@@ -202,7 +206,7 @@ function boundaryFor(contentType: string): string | undefined {
   if (simple !== null) {
     return simple[1];
   }
-  const conType = utils.parseContentType(contentType);
+  const conType = parseContentType(contentType);
   return conType &&
     conType.type === "multipart" &&
     conType.subtype === "form-data" &&
@@ -272,22 +276,20 @@ function parseDisposition(
 ): ReturnType<BusboyUtils["parseDisposition"]> {
   const simple = SIMPLE_DISPOSITION.exec(value);
   if (simple === null) {
-    return utils.parseDisposition(value, decoder);
+    return parseDispositionSlow(value, decoder);
   }
-  const params: Record<string, string> = Object.create(null);
   const name = decoder(simple[1], 2);
   if (name === undefined) {
     return undefined;
   }
-  params.name = name;
-  if (simple[2] !== undefined) {
-    const filename = decoder(simple[2], 2);
-    if (filename === undefined) {
-      return undefined;
-    }
-    params.filename = filename;
+  if (simple[2] === undefined) {
+    return { type: "form-data", params: { name } };
   }
-  return { type: "form-data", params };
+  const filename = decoder(simple[2], 2);
+  if (filename === undefined) {
+    return undefined;
+  }
+  return { type: "form-data", params: { name, filename } };
 }
 
 /**
@@ -309,7 +311,7 @@ export function parseBufferedMultipart(
   }
 
   const paramDecoder = config.defParamCharset
-    ? utils.getDecoder(config.defParamCharset)
+    ? getDecoder(config.defParamCharset)
     : nullDecoder;
   const defCharset = config.defCharset || "utf8";
   const limits = config.limits;
@@ -414,7 +416,7 @@ export function parseBufferedMultipart(
         if (decodedFilename) {
           filename = config.preservePath
             ? decodedFilename
-            : utils.basename(decodedFilename);
+            : basename(decodedFilename);
         }
         if (common[3] !== undefined) {
           partType = `${common[3].toLowerCase()}/${common[4].toLowerCase()}`;
@@ -443,12 +445,12 @@ export function parseBufferedMultipart(
             filename = disp.params.filename;
           }
           if (filename !== undefined && !config.preservePath) {
-            filename = utils.basename(filename);
+            filename = basename(filename);
           }
         }
         const type = header["content-type"];
         if (type) {
-          const parsed = utils.parseContentType(type[0]);
+          const parsed = parseContentType(type[0]);
           if (parsed) {
             partType = `${parsed.type}/${parsed.subtype}`;
             if (parsed.params && typeof parsed.params.charset === "string") {
@@ -491,7 +493,7 @@ export function parseBufferedMultipart(
               ? ""
               : partCharset === "utf8" || partCharset === "utf-8"
                 ? body.toString("utf8", contentStart, next)
-                : utils.convertToUTF8(
+                : convertToUTF8(
                     body.subarray(contentStart, next),
                     partCharset,
                     0,
