@@ -4946,10 +4946,11 @@ export class BunResponse<
   }
 
   /**
-   * Sets the status and sends its standard reason phrase as a `text/plain`
-   * body (`404` → `"Not Found"`; an unknown code → the code itself), as
-   * Express's `res.sendStatus`. Answers `undefined` once headers are sent,
-   * warning once as a second {@link send} does.
+   * Sets the status and sends its standard reason phrase as a
+   * `text/plain; charset=utf-8` body (`404` → `"Not Found"`; an unknown code
+   * → the code itself), as Express's `res.sendStatus`, type spelling
+   * included; a type set earlier is replaced. Answers `undefined` once
+   * headers are sent, warning once as a second {@link send} does.
    */
   public sendStatus(status: number): BunResponse | undefined {
     if (this.headersSent) {
@@ -4958,7 +4959,8 @@ export class BunResponse<
     }
 
     this.#setStatus(status);
-    this.type("txt");
+    // Express's `type("txt")` then `send(string)`, which adds the charset.
+    this.setHeader("Content-Type", "text/plain; charset=utf-8");
     this.#tag("status");
     return this.#send(STATUS_CODES[status] ?? String(status));
   }
