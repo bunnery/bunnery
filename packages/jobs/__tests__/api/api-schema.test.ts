@@ -64,6 +64,18 @@ describe("schema builder", () => {
     expect(Object.isFrozen(schema.json.properties!.tags.items)).toBe(true);
   });
 
+  it("leaves unset options out of a node, in the order the keywords are written", () => {
+    expect(Object.keys(s.string().json)).toEqual(["type"]);
+    expect(
+      Object.keys(s.string({ minLength: 1, description: "d" }).json),
+    ).toEqual(["type", "minLength", "description"]);
+    expect(Object.keys(s.integer({ minimum: 0 }).json)).toEqual([
+      "type",
+      "minimum",
+    ]);
+    expect(Object.isFrozen(s.string().json)).toBe(true);
+  });
+
   it("implements Standard Schema V1", () => {
     const schema = s.string();
     expect(schema["~standard"].version).toBe(1);
