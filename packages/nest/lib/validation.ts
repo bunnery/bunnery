@@ -41,7 +41,6 @@ import type {
   Provider,
 } from "@nestjs/common";
 import type { Observable } from "rxjs";
-import { createRequire } from "node:module";
 import {
   ResponseValidationError,
   validateStandard,
@@ -558,13 +557,6 @@ interface NestSocketModule {
   };
 }
 
-/**
- * `require` from this file, for the optional `@nestjs/websockets` and
- * `@nestjs/microservices` (see {@link emitWsException} and
- * {@link rpcUnknownError}).
- */
-const requireFromHere = createRequire(import.meta.url);
-
 /** What the filter answers: its body, and the status. */
 interface Answer {
   /** The status: the error's own. */
@@ -631,9 +623,8 @@ function rpcUnknownError(
 ): Observable<never> {
   let microservices: NestMicroservices | undefined;
   try {
-    microservices = requireFromHere(
-      "@nestjs/microservices",
-    ) as NestMicroservices;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    microservices = require("@nestjs/microservices") as NestMicroservices;
   } catch {
     microservices = undefined;
   }
@@ -783,9 +774,18 @@ export class ValidationExceptionFilter implements ExceptionFilter<Error> {
  * gateway is running and it is therefore installed.
  */
 function emitWsException(client: unknown, payload: object): void {
-  const { BaseWsExceptionFilter, WsException } = requireFromHere(
-    "@nestjs/websockets",
-  ) as NestWebSockets;
+  let websockets: NestWebSockets;
+  // A constant `require` in a `try`: `bun build` bundles it where the package
+  // is installed and still builds an app without it, which a `require`
+  // outside a `try` fails. The catch only rethrows, on purpose.
+  // eslint-disable-next-line no-useless-catch
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    websockets = require("@nestjs/websockets") as NestWebSockets;
+  } catch (error) {
+    throw error;
+  }
+  const { BaseWsExceptionFilter, WsException } = websockets;
   new BaseWsExceptionFilter().handleError(client, new WsException(payload));
 }
 
@@ -818,9 +818,9 @@ function readGlobalPipesReachGateways(): boolean {
   if (globalPipesReachGateways === undefined) {
     let socket: NestSocketModule | undefined;
     try {
-      socket = requireFromHere(
-        "@nestjs/websockets/socket-module.js",
-      ) as NestSocketModule;
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const loaded: unknown = require("@nestjs/websockets/socket-module.js");
+      socket = loaded as NestSocketModule;
     } catch {
       socket = undefined;
     }

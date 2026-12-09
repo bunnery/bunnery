@@ -2,7 +2,6 @@
  * `AuthGuard`: a better-auth session required on a Nest route or gateway
  * message (@bunnery/auth plan §6).
  */
-import { createRequire } from "node:module";
 import type { CanActivate, ExecutionContext } from "@nestjs/common";
 import type { SessionRefusal } from "@bunnery/auth/lib/session";
 import { sessionRefusal } from "@bunnery/auth/lib/session";
@@ -19,14 +18,20 @@ import {
 } from "./auth.constants";
 import { AuthService } from "./auth.service";
 
-/** `require` from this file, for `@nestjs/websockets`, an optional peer only a gateway needs. */
-const requireFromHere = createRequire(import.meta.url);
-
 /** The refusal of a gateway's message: `@nestjs/websockets`' `WsException`, loaded once a gateway runs. */
 function wsRefusal(refusal: SessionRefusal): Error {
-  const { WsException } = requireFromHere("@nestjs/websockets") as {
-    WsException: new (error: object) => Error;
-  };
+  let websockets: { WsException: new (error: object) => Error };
+  // A constant `require` in a `try`: `bun build` bundles it where the package
+  // is installed and still builds an app without it, which a `require`
+  // outside a `try` fails. The catch only rethrows, on purpose.
+  // eslint-disable-next-line no-useless-catch
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    websockets = require("@nestjs/websockets") as typeof websockets;
+  } catch (error) {
+    throw error;
+  }
+  const { WsException } = websockets;
   return new WsException({
     status: refusal.status,
     code: refusal.code,

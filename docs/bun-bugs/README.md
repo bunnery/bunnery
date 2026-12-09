@@ -27,6 +27,7 @@ it and the test that guards it.
 | [`Request#credentials` always reads `"include"`, ignoring the init and the `same-origin` default](./request-credentials-ignored.md) | 1.2.2 to 1.4.5-canary.1 | [#49880](https://github.com/oven-sh/bun/issues/49880) (first reported as [#17052](https://github.com/oven-sh/bun/issues/17052)) | @bunnery/auth's `./client` credentials test |
 | [`Bun.WebView#resize()` rejects on a Chrome view that has not navigated](./webview-resize-before-navigate.md) | 1.4.5-canary.1 | [#49900](https://github.com/oven-sh/bun/issues/49900) | @bunnery/ui's responsive e2e (`responsive.e2e.test.ts`) and the security layout e2e (`screens.e2e.test.ts`) |
 | [On a pipe, `process.stdout` reports nothing pending while a write is, so `process.exit()` cuts the output off](./stdout-pipe-pending-write-unseen.md) | 1.4.5-canary.1 | [#46187](https://github.com/oven-sh/bun/issues/46187) (`child.stdin`; our case [commented](https://github.com/oven-sh/bun/issues/46187#issuecomment-7500086855)) | @bunnery/client's `bun-client` bin (`lib/codegen/cli.ts`) |
+| [`bun build` leaves `import.meta.require()` with a constant path unbundled, so a `--compile` executable cannot find the file](./import-meta-require-not-bundled.md) | 1.4.6-canary.1 | [#50327](https://github.com/oven-sh/bun/issues/50327) | @bunnery/jobs' `packageVersion()` (`lib/api/spec/openapi.ts`, `asyncapi.ts`) |
 
 **On 1.4.6-canary.1+b05d24ecf** (2026-12-09), five reproductions exit 0:
 the duplicate `Host`, the HEAD `Content-Type`, the `idleTimeout` cut, the

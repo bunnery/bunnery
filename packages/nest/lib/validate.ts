@@ -56,7 +56,6 @@ import type {
   VariantNames,
 } from "@bunnery/common";
 import type { BunBeforeWriteContext, BunHttpAdapter } from "./BunHttpAdapter";
-import { createRequire } from "node:module";
 import {
   createParamDecorator,
   HttpException,
@@ -295,12 +294,6 @@ interface GlobalPipes {
   }[];
 }
 
-/**
- * `require` from this file, for reading Nest 12's own schema pipe off the
- * installed `@nestjs/common` (the capability the skip rule gates on).
- */
-const requireFromHere = createRequire(import.meta.url);
-
 /** The read of {@link nestSchemaPipe}, done once: `undefined` until then. */
 let schemaPipeClass: { current: unknown } | undefined;
 
@@ -312,7 +305,8 @@ let schemaPipeClass: { current: unknown } | undefined;
 function nestSchemaPipe(): unknown {
   if (schemaPipeClass === undefined) {
     schemaPipeClass = {
-      current: (requireFromHere("@nestjs/common") as Record<string, unknown>)
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      current: (require("@nestjs/common") as Record<string, unknown>)
         .StandardSchemaValidationPipe,
     };
   }

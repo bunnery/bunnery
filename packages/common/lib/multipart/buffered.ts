@@ -18,7 +18,9 @@
  * anyway.
  */
 import { Buffer } from "node:buffer";
-import { createRequire } from "node:module";
+// busboy ships no types for its helpers (`BusboyUtils` below describes them).
+// @ts-expect-error TS7016: no declaration file for `busboy/lib/utils.js`.
+import busboyUtils from "busboy/lib/utils.js";
 
 /** The helpers busboy's own parser uses, from `busboy/lib/utils.js`. */
 interface BusboyUtils {
@@ -60,10 +62,9 @@ interface BusboyUtils {
 }
 
 // busboy has no `exports` map, so its own helpers are reachable; reusing them
-// keeps parameter and charset decoding identical by construction.
-const utils = createRequire(import.meta.url)(
-  "busboy/lib/utils.js",
-) as BusboyUtils;
+// keeps parameter and charset decoding identical by construction. A static
+// import, not a computed `createRequire`, so `bun build --compile` embeds them.
+const utils = busboyUtils as BusboyUtils;
 
 /** The busboy options the buffered parse honours, as busboy reads them. */
 export interface BufferedMultipartConfig {

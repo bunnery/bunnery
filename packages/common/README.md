@@ -478,8 +478,12 @@ constant time. On a 1,000-route table a miss costs a few microseconds, so a
 (no cache) is reasonable for very high-cardinality traffic.
 `clearRouteCache()` empties the cache.
 
-`RouteClass`, `routeModulePath` and `toNativeRequest` are also exported, for
-advanced integration.
+`RouteClass` (routejs's `Route` class) and `toNativeRequest` are also
+exported, for advanced integration. `routeModulePath`, the path of the file
+`RouteClass` once came from, is deprecated: nothing reads it any more, and it
+is an empty string in an executable built with `bun build --compile` run
+away from any `node_modules`. An app built on @bunnery/common runs as such an
+executable, with or without `--aot`.
 
 Example:
 [`route-cache.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/route-cache.ts).

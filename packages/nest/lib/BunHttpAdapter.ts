@@ -50,7 +50,6 @@ import type {
 } from "./BunWebSocketAdapter";
 import { EventEmitter } from "node:events";
 import { STATUS_CODES } from "node:http";
-import { createRequire } from "node:module";
 import { promisify } from "node:util";
 import {
   assertExpressPath,
@@ -150,9 +149,6 @@ type ApplyVersionFilterParameters = Parameters<
   AbstractHttpAdapter["applyVersionFilter"]
 >;
 
-/** `require` from this file, for the capability probes that load a module. */
-const requireFromHere = createRequire(import.meta.url);
-
 /**
  * Whether the installed `@nestjs/core` scopes the not-found handler to the
  * global prefix, as `@nestjs/platform-express` does from Nest 12 (nestjs/nest
@@ -203,9 +199,10 @@ function coreIsAtLeast12_5(): boolean {
     return false;
   }
   try {
-    const helpers = requireFromHere(
-      "@nestjs/core/helpers/assert-enhancer.js",
-    ) as { assertEnhancer?: unknown };
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const helpers = require("@nestjs/core/helpers/assert-enhancer.js") as {
+      assertEnhancer?: unknown;
+    };
     return typeof helpers.assertEnhancer === "function";
   } catch {
     return false;
@@ -228,9 +225,9 @@ function coreIsAtLeast12_5(): boolean {
 function core11HidesRepliedErrors(): boolean {
   let routesResolver: { RoutesResolver?: { prototype?: object } };
   try {
-    routesResolver = requireFromHere(
-      "@nestjs/core/router/routes-resolver.js",
-    ) as typeof routesResolver;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const loaded: unknown = require("@nestjs/core/router/routes-resolver.js");
+    routesResolver = loaded as typeof routesResolver;
   } catch {
     return false;
   }
@@ -1114,7 +1111,8 @@ function isThenable(value: unknown): value is PromiseLike<unknown> {
  */
 function coreUnquotesMediaTypeVersion(): boolean {
   try {
-    const internal = requireFromHere("@nestjs/core/internal") as {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const internal = require("@nestjs/core/internal") as {
       isRejectedByPipes?: unknown;
     };
     return typeof internal.isRejectedByPipes === "function";
