@@ -589,7 +589,7 @@ is not.
 
 The repo's own tooling in the root `scripts/` (`typecheck.ts`,
 `setup-databases.ts`, `consumer-check.ts`, `nest-matrix.ts`,
-`better-auth-matrix.ts`, `reformat.ts`,
+`better-auth-matrix.ts`, `reformat.ts`, `aot-explain.ts`,
 the release's `publish.ts`, `pack-guard.ts` and `changelog.ts`, and the heavy-run
 wrapper `heavy-run.sh`, `heavy-queue.sh` and `install-heavy-run.ts`) belongs to
 no package, so it has its own lint config and its own tests; after touching one,
@@ -1240,6 +1240,17 @@ recorded under the baseline's `failed`, not as a figure, and a row that
 moved is re-measured in fresh processes (twice at most) before it fails.
 Like any benchmark run here, it goes through the heavy-run wrapper,
 exclusive.
+
+**The AOT counts are recorded, not guarded.** `bun scripts/aot-explain.ts
+[<package>…]` runs `bun check --aot --explain` (text and `=json`) on every
+package's `lib/index.ts` and @bunnery/ui's `lib/jobs`, `lib/security` and
+`lib/docs`, and writes `baselines/aot-explain.json`: the share of property
+accesses at full speed (our code, and packages), our code's warnings with
+their places, notes and places by cause, the `TS1000xx` build diagnostics by
+code, and `bun --revision`. `--compare` reports what moved and never fails on
+it, since the counts change with Bun's canaries. A whole run is heavy (about
+20 s and 3 cores per large entry): through the wrapper. `--raw <dir>` keeps
+the outputs; `--from <dir>` reads them back without running.
 
 **Router speed stays the same or improves** (the user's rule, 2026-10-17).
 Its guard is `benchmarks/router-guard.ts` against `baselines/router.json`

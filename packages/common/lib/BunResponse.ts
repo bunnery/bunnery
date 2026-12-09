@@ -4327,14 +4327,11 @@ export class BunResponse<
   }
 
   /**
-   * The status, reason and headers set so far, as the `ResponseInit` the
-   * native `Response` is built with. Only the fields that hold a value are
-   * present: one never set, or cleared, is absent.
-   */
-  /**
-   * The status, reason and headers set so far, as the `ResponseInit` the
-   * native `Response` is built with: the response's own object, each field
-   * present once it has been set.
+   * The status, reason and headers set so far: the response's own options
+   * object, live, so a later write shows through it. Each field is present
+   * once it has been set (to `undefined` too, through `option()`), its keys
+   * in the order they were first written. The native `Response` is built
+   * from a copy of its three fields.
    */
   public get nativeResponseOptions(): ResponseInit | undefined {
     return this.options;

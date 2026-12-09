@@ -249,23 +249,37 @@ export interface RouteConstructorOption {
  * Where routejs's `route.mjs` is on disk, resolved from this module's
  * directory; an empty string where the package cannot be resolved there (in
  * an executable built with `bun build --compile`, run away from any
- * `node_modules`).
+ * `node_modules`), and a path inside the executable's own file system with
+ * `--aot`, which bundles the package.
  *
  * @deprecated No longer used internally: {@link RouteClass} is taken from
  * routejs's own `Router`, with no path, so the class loads in a compiled
  * executable too. Kept for code that read it; it will be removed in a major
  * release.
  */
-export const routeModulePath: string = (() => {
+export const routeModulePath: string = routeModuleFrom(
+  "@routejs/router",
+  import.meta.dir,
+);
+
+/**
+ * `src/route.mjs` beside the package `specifier` resolves to from `dir`, or
+ * `""` where it does not resolve. The specifier is a parameter, not a literal
+ * at the call, so `bun build --compile` (and `bun check --aot`) do not try
+ * to follow it into the executable and warn that the file is missing: the
+ * path is only ever a string here, never loaded, and an executable resolves
+ * it as it did with the literal.
+ */
+function routeModuleFrom(specifier: string, dir: string): string {
   try {
     return path.join(
-      path.dirname(Bun.resolveSync("@routejs/router", import.meta.dir)),
+      path.dirname(Bun.resolveSync(specifier, dir)),
       "./src/route.mjs",
     );
   } catch {
     return "";
   }
-})();
+}
 
 /** The constructor of routejs's `Route`, which its `Router` builds routes with. */
 type RouteConstructor = new (options: RouteConstructorOption) => Route;

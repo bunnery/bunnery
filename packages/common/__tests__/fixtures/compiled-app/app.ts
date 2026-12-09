@@ -2,12 +2,13 @@
  * A small app for `compile.test.ts`, built with `bun build --compile` (and
  * `--aot`) and run away from any `node_modules`: it serves a route and a
  * multipart upload on port 0, calls both over loopback and prints what came
- * back as one JSON line.
+ * back as one JSON line, with the deprecated `routeModulePath`.
  */
 import process from "node:process";
 import {
   BunHttpAdapter,
   handleMultipartSingleFile,
+  routeModulePath,
   transformUploadOptions,
 } from "../../../lib/index";
 
@@ -30,6 +31,6 @@ form.set("file", new File(["x".repeat(1024)], "a.bin"));
 const upload: unknown = await (
   await fetch(`${base}/upload`, { method: "POST", body: form })
 ).json();
-console.log(JSON.stringify({ hello, upload }));
+console.log(JSON.stringify({ hello, upload, routeModulePath }));
 await adapter.close();
 process.exit(0);
