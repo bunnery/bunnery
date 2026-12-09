@@ -202,7 +202,15 @@ export async function checkRequest(
     );
     if (!result.ok) issues.push(...builtinIssues(result.issues, false));
   }
-  const out = { ...values };
+  // Every part named, so the copy has one shape whichever parts are given;
+  // the caller reads the parts by value.
+  const out: Partial<Record<RequestPart, unknown>> = {
+    params: values.params,
+    query: values.query,
+    body: values.body,
+    headers: values.headers,
+    files: values.files,
+  };
   for (const part of parts) {
     const custom = plans[part]!.custom;
     if (custom === undefined) continue;
@@ -420,7 +428,9 @@ const offState = (): PartState => ({
 function applyPart(state: PartState, entry: PartValidation | undefined): void {
   if (entry === undefined) return;
   if (entry === false) {
-    Object.assign(state, offState());
+    state.enabled = false;
+    state.custom = undefined;
+    state.replace = false;
     return;
   }
   if (entry === true) {
