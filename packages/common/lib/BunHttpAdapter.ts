@@ -1609,9 +1609,13 @@ export class BunHttpAdapter<
         this.#syncingTrust = false;
       }
     }
-    const result: ResolvedBunRequestOptions = { ...merged };
-    delete result.trustProxy;
-    delete result.clientIpHeader;
+    // The trust settings are left out by destructuring, not `delete`, so no
+    // object changes shape after it is built.
+    const {
+      trustProxy: _trustProxy,
+      clientIpHeader: _clientIpHeader,
+      ...result
+    }: ResolvedBunRequestOptions = merged;
     return { ...result, ...this.proxyTrustRequestOptions() };
   }
 

@@ -355,14 +355,19 @@ bun wrk.ts --modes plain,aot,compiled --build-dir ~/.cache/<session>/aot-build
 **Modes** (`--modes`, default `plain`): `plain` runs `bun <entry>`; `aot`
 runs `bun --aot <entry>` (the program checked as `bun build --compile`
 checks it, then run with built-in objects read-only); `compiled` runs an
-executable that `bun build --compile --aot --compile-in-place` built once per
-target before the rounds, in `--build-dir`. Every target is compiled with the
-same flags. `--compile-in-place` (the executable runs only on the machine that
-built it) and `@routejs/router`'s `src/route.mjs` as a second entry point are
-what @bunnery/common needs today: its router loads that file by a computed
-path, which an `--aot` executable cannot follow otherwise
-(bunnery/bunnery#1081, oven-sh/bun#50315). A target that fails to build or
-start in a mode is listed under **Not measured** with its error.
+executable that `bun build --compile --aot` built once per target before the
+rounds, in `--build-dir`; `ordered` runs the same executable rebuilt with
+`--aot-order`. For `ordered`, each target is first built with
+`--aot-record-order`, served for 2 seconds of `wrk` per scenario of the run
+with `BUN_AOT_ORDER_OUT` set, and stopped with SIGTERM (`serve()` in
+`scenarios/shared.ts` then exits normally, which is when the order file is
+written); the rebuild reads that file. Every target is compiled with the same
+flags. A target that fails to build or start in a mode is listed under
+**Not measured** with its error.
+
+**Memory.** Each cell records its server's peak resident memory (`VmHWM`,
+from `/proc`) after the measured run, so the warm-up and the run, and the
+report has a table of their medians.
 
 **Load.** The 1-minute load is recorded at the start and the end of every
 cell, and reported per cell. `--max-load N` makes each cell wait (up to
@@ -392,9 +397,24 @@ a kind is listed under **Not measured** with the reason, not given a
 third-party one: Express has none for multipart or XML, and only @bunnery/common
 and @bunnery/nest parse XML.
 
+## Start-up benchmark (`coldstart.ts`)
+
+How soon each target answers and what it holds at rest, per mode, on fresh
+processes: the time from spawning the server to its first `200`, the latency
+of the first request and the mean of the first 10 and 100 (one at a time, one
+keep-alive connection, no warm-up), and the idle RSS one second after it
+listens, before any request. Its `compiled` and `ordered` modes run the
+executables a `wrk.ts` run built into the same `--build-dir`. Same pinning,
+load gate and load recording as `wrk.ts`.
+
+```bash
+bun wrk.ts --modes plain,aot,compiled,ordered --build-dir <dir> --max-load 6
+bun coldstart.ts --build-dir <dir> --runs 10 --max-load 6 --json out.json
+```
+
 Results are in `results/`: `scenarios-wrk.md` for the routing scenarios,
 `body-scenarios-wrk.md` for the bodies, `aot-frameworks.md` for @bunnery/common,
-Elysia and Hono in the three modes.
+Elysia and Hono in the four modes, with their start-up and memory.
 
 ## What it measures
 

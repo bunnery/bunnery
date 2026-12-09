@@ -4,7 +4,7 @@
  * as the load tool.
  *
  *   bun wrk.ts [--targets a,b|all] [--scenarios s,t|all] [--rounds 3]
- *              [--modes plain,aot,compiled] [--build-dir dir]
+ *              [--modes plain,aot,compiled,ordered] [--build-dir dir]
  *              [--max-load N] [--max-wait 300]
  *              [--duration 5] [--warmup 2] [--connections 64] [--threads 2]
  *              [--routes 1000] [--json out.json] [--markdown out.md]
@@ -17,9 +17,11 @@
  * - Each Bun target runs in every mode asked for (`--modes`): `plain`
  *   (`bun <entry>`, the control), `aot` (`bun --aot <entry>`: the program
  *   checked as `bun build --compile` does, then run with built-in objects
- *   read-only) and `compiled` (an executable from
+ *   read-only), `compiled` (an executable from
  *   `bun build --compile --aot`, built once per target before the rounds, in
- *   `--build-dir`). A target that fails to build or start in a mode is
+ *   `--build-dir`) and `ordered` (that executable rebuilt with `--aot-order`
+ *   from an order file a `--aot-record-order` build wrote under a short
+ *   load of the run's scenarios). A target that fails to build or start in a mode is
  *   reported with the error, not measured.
  * - The 1-minute load is recorded at the start and the end of every cell.
  *   With `--max-load N`, each cell first waits (up to `--max-wait` seconds)
@@ -44,6 +46,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -108,29 +111,22 @@ const UNSUPPORTED: Record<string, Record<string, string>> = {
   },
 };
 
-/** The ways a Bun target can run (`--modes`). */
-const ALL_MODES = ["plain", "aot", "compiled"];
-
 /**
- * Extra entry points a target's `compiled` build needs, relative to this
- * directory. @bunnery/common's `BunRouter` loads `@routejs/router`'s
- * `src/route.mjs` by a path computed at run time (the package's `exports`
- * hide it), which `bun build --compile --aot` cannot follow; naming the file
- * as an entry point (with `--compile-in-place`, below) keeps it compiled and
- * findable.
+ * The ways a Bun target can run (`--modes`): `plain` (`bun <entry>`), `aot`
+ * (`bun --aot <entry>`), `compiled` (a `bun build --compile --aot`
+ * executable) and `ordered` (the same, rebuilt with `--aot-order` from an
+ * order file its `--aot-record-order` build wrote under a short load).
  */
-const COMPILE_EXTRA_ENTRIES: Record<string, string[]> = {
-  "bun-common": ["../node_modules/@routejs/router/src/route.mjs"],
-  "bun-nest": ["../node_modules/@routejs/router/src/route.mjs"],
-};
+const ALL_MODES = ["plain", "aot", "compiled", "ordered"];
 
 /**
  * The `compiled` build's flags, the same for every target so no target is
- * compiled differently from another. `--compile-in-place` keeps modules at
- * their paths on disk: without it, @bunnery/common's computed `route.mjs`
- * path does not resolve inside the executable (see above).
+ * compiled differently from another.
  */
-const COMPILE_FLAGS = ["--compile", "--aot", "--compile-in-place"];
+const COMPILE_FLAGS = ["--compile", "--aot"];
+
+/** Seconds of wrk per scenario while an `ordered` target records its order. */
+const RECORD_SECONDS = "2";
 
 /** How each target is labelled in the report. */
 const LABELS: Record<string, string> = {
@@ -472,20 +468,25 @@ const builds: Record<
   { ok: boolean; seconds: number; bytes?: number; log: string }
 > = {};
 
-/** Builds `target`'s executable with `bun build --compile --aot`. */
-function buildTarget(target: string): void {
+/**
+ * Builds `target`'s executable with `bun build --compile --aot` and `extra`
+ * flags into `buildDir/<name>`, recording the build under `name`.
+ */
+function buildExecutable(
+  target: string,
+  name: string,
+  extra: string[] = [],
+): boolean {
   mkdirSync(buildDir, { recursive: true });
-  const outfile = join(buildDir, target);
+  const outfile = join(buildDir, name);
   const started = performance.now();
   const result = spawnSync(
     [
       process.execPath,
       "build",
       ...COMPILE_FLAGS,
+      ...extra,
       entryOf(target),
-      ...(COMPILE_EXTRA_ENTRIES[target] ?? []).map((entry) =>
-        join(import.meta.dir, entry),
-      ),
       "--outfile",
       outfile,
     ],
@@ -493,12 +494,61 @@ function buildTarget(target: string): void {
   );
   const log = `${result.stdout.toString()}${result.stderr.toString()}`;
   const ok = result.exitCode === 0 && existsSync(outfile);
-  builds[target] = {
+  builds[name] = {
     ok,
     seconds: (performance.now() - started) / 1000,
     bytes: ok ? statSync(outfile).size : undefined,
     log: log.slice(-4000),
   };
+  return ok;
+}
+
+/** Builds `target`'s `compiled` executable. */
+function buildTarget(target: string): void {
+  buildExecutable(target, target);
+}
+
+/**
+ * Builds `target`'s `ordered` executable: a `--aot-record-order` build is
+ * served under `RECORD_SECONDS` of wrk per scenario (the scenarios this run
+ * measures, each checked first), stopped with SIGTERM so it writes its
+ * order file, then `target` is rebuilt with `--aot-order` from that file.
+ * Throws with the reason when a step fails.
+ */
+async function buildOrdered(target: string): Promise<void> {
+  const recorder = `${target}-record`;
+  if (!buildExecutable(target, recorder, ["--aot-record-order"])) {
+    throw new Error("the --aot-record-order build failed");
+  }
+  const orderFile = join(buildDir, `${target}.aot-order`);
+  rmSync(orderFile, { force: true });
+  const server = await startCommand(
+    [join(buildDir, recorder)],
+    import.meta.dir,
+    { ...serverEnv, BUN_AOT_ORDER_OUT: orderFile },
+  );
+  try {
+    for (const name of scenarios) {
+      if (UNSUPPORTED[target]?.[name] !== undefined) {
+        continue;
+      }
+      const scenario = SCENARIOS[name];
+      if ((await checkResponse(server.port, scenario)) === undefined) {
+        wrk(server.port, scenario, RECORD_SECONDS);
+      }
+    }
+  } finally {
+    server.proc.kill("SIGTERM");
+    await server.proc.exited;
+  }
+  if (!existsSync(orderFile)) {
+    throw new Error("the recording run wrote no order file");
+  }
+  if (
+    !buildExecutable(target, `${target}-ordered`, [`--aot-order=${orderFile}`])
+  ) {
+    throw new Error("the --aot-order build failed");
+  }
 }
 
 /** The command that serves `target` in `mode`. */
@@ -515,6 +565,12 @@ function serverCommand(
   }
   if (mode === "compiled") {
     return { argv: [join(buildDir, target)], cwd: import.meta.dir };
+  }
+  if (mode === "ordered") {
+    return {
+      argv: [join(buildDir, `${target}-ordered`)],
+      cwd: import.meta.dir,
+    };
   }
   return {
     argv: [
@@ -542,9 +598,18 @@ async function startTarget(target: string, mode: string) {
     );
   }
   const { argv, cwd } = serverCommand(target, mode);
+  return await startCommand(argv, cwd, serverEnv);
+}
+
+/** Starts `argv` pinned to CPU 0 and waits for its `READY <port>` line. */
+async function startCommand(
+  argv: string[],
+  cwd: string,
+  env: Record<string, string>,
+) {
   const proc = spawn(pin("0", argv), {
     cwd,
-    env: serverEnv,
+    env,
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -613,11 +678,28 @@ interface WrkResult {
   loadEnd?: number;
   /** Seconds the cell waited for the load to fall under `--max-load`. */
   waited?: number;
+  /** Peak resident memory of the server process (VmHWM) after the run, in MB. */
+  rssPeakMb?: number;
   rps: number;
   p50: number;
   p99: number;
   non2xx: number;
   errors: number;
+}
+
+/**
+ * A process's peak resident set (`VmHWM` in `/proc/<pid>/status`) in MB, or
+ * `undefined` where there is no `/proc`. The server runs under `taskset`,
+ * which execs it, so the pid is the server's.
+ */
+function peakRssMb(pid: number): number | undefined {
+  try {
+    const status = readFileSync(`/proc/${pid}/status`, "utf8");
+    const kb = /VmHWM:\s+(\d+) kB/.exec(status)?.[1];
+    return kb === undefined ? undefined : Number(kb) / 1024;
+  } catch {
+    return undefined;
+  }
 }
 
 /** wrk's `--latency` figure in ms. */
@@ -776,6 +858,26 @@ if (modes.includes("compiled")) {
   }
 }
 
+if (modes.includes("ordered")) {
+  for (const target of targets) {
+    if (target.startsWith("hyper-express-")) {
+      continue;
+    }
+    try {
+      await buildOrdered(target);
+      const build = builds[`${target}-ordered`];
+      console.error(
+        `build ${`${target}-ordered`.padEnd(20)} ok in ${build.seconds.toFixed(1)}s, ${((build.bytes ?? 0) / 1e6).toFixed(1)} MB`,
+      );
+    } catch (error) {
+      skipped[`${target}@ordered`] = (error as Error).message;
+      console.error(
+        `build ${target}-ordered FAILED: ${(error as Error).message}`,
+      );
+    }
+  }
+}
+
 for (let round = 0; round < Number(values.rounds); round++) {
   for (const variant of variants) {
     const { target, mode, id } = variant;
@@ -819,6 +921,7 @@ for (let round = 0; round < Number(values.rounds); round++) {
           load,
           loadEnd: os.loadavg()[0],
           waited,
+          rssPeakMb: peakRssMb(server.proc.pid),
         };
         if (result.non2xx || result.errors) {
           console.error(
@@ -969,6 +1072,22 @@ for (const variant of measured) {
   lines.push(`| ${labelOf(variant)} | ${cells.join(" | ")} |`);
 }
 lines.push("");
+lines.push("## Peak RSS under load (MB, median of rounds)");
+lines.push("");
+lines.push(
+  "The server process's peak resident memory (`VmHWM`) at the end of its cell: the warm-up and the measured run.",
+);
+lines.push("");
+lines.push(`| Framework | ${scenarios.join(" | ")} |`);
+lines.push(`|---|${scenarios.map(() => "---:").join("|")}|`);
+for (const variant of measured) {
+  const cells = scenarios.map((name) => {
+    const mb = medianOf(variant.id, name, "rssPeakMb");
+    return Number.isFinite(mb) ? mb.toFixed(1) : "✗";
+  });
+  lines.push(`| ${labelOf(variant)} | ${cells.join(" | ")} |`);
+}
+lines.push("");
 lines.push(
   "## 1-minute load at the start → end of each cell (highest across rounds)",
 );
@@ -992,11 +1111,17 @@ if (builtTargets.length) {
     `## Compiled executables (\`bun build ${COMPILE_FLAGS.join(" ")}\`)`,
   );
   lines.push("");
-  lines.push("| Target | Build | Size |");
+  lines.push(
+    "`-record` is the `--aot-record-order` build an `ordered` target's order file came from; `-ordered` is the rebuild with `--aot-order`.",
+  );
+  lines.push("");
+  lines.push("| Executable | Build | Size |");
   lines.push("|---|---:|---:|");
-  for (const [target, build] of builtTargets) {
+  for (const [name, build] of builtTargets) {
+    const target = name.replace(/-(record|ordered)$/u, "");
+    const suffix = name.slice(target.length);
     lines.push(
-      `| ${LABELS[target]} | ${build.ok ? `${build.seconds.toFixed(1)} s` : "failed"} | ${build.bytes ? `${(build.bytes / 1e6).toFixed(1)} MB` : "—"} |`,
+      `| ${LABELS[target] ?? target}${suffix} | ${build.ok ? `${build.seconds.toFixed(1)} s` : "failed"} | ${build.bytes ? `${(build.bytes / 1e6).toFixed(1)} MB` : "—"} |`,
     );
   }
 }
@@ -1039,7 +1164,10 @@ if (values.json) {
         rounds: values.rounds,
         routes: ROUTES,
         modes,
-        compileFlags: modes.includes("compiled") ? COMPILE_FLAGS : undefined,
+        compileFlags:
+          modes.includes("compiled") || modes.includes("ordered")
+            ? COMPILE_FLAGS
+            : undefined,
         builds: Object.fromEntries(
           builtTargets.map(([target, build]) => [
             target,
