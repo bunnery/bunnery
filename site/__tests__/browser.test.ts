@@ -12,6 +12,8 @@ const PAGES = [
   "/security/rate-limits/",
   "/common/typed-routes/",
   "/common/validation-libraries/",
+  "/ai-agents/",
+  "/common/ai-agents/",
   "/search/",
   "/nothing/",
 ];
@@ -22,13 +24,16 @@ describe.skipIf(!chromePath)("in Chrome", () => {
   let server: ReturnType<typeof Bun.serve>;
   /** When set, the search index cannot be fetched. */
   let offline = false;
+  /** When set, no page's Markdown copy can be fetched. */
+  let noMarkdown = false;
 
   beforeAll(async () => {
     files = await buildSite();
     server = Bun.serve({
       port: 0,
       fetch: (request) =>
-        offline && request.url.includes("/pagefind/")
+        (offline && request.url.includes("/pagefind/")) ||
+        (noMarkdown && new URL(request.url).pathname.endsWith(".md"))
           ? new Response(null, { status: 503 })
           : answer(files, request),
     });
@@ -349,6 +354,53 @@ describe.skipIf(!chromePath)("in Chrome", () => {
     expect(await moving("reduce")).toBe(0);
   });
 
+  test("Copy page as Markdown copies the page's copy, from the keyboard too, and says when it cannot", async () => {
+    await visit("/common/routing/", 390, async (view) => {
+      await view.cdp("Browser.grantPermissions", {
+        origin: server.url.origin,
+        permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"],
+      });
+      const button = `$("[data-copy-page]")`;
+      const settles = (state: string) =>
+        run<string>(
+          view,
+          `return await until(() => ${button}.dataset.state === ${JSON.stringify(state)} && ${button}.textContent)`,
+        );
+      const width = `return ${button}.getBoundingClientRect().width`;
+      const before = await run<number>(view, width);
+      await run(view, `${button}.focus()`);
+      await view.press("Enter");
+      expect(await settles("done")).toBe("Copied");
+      expect(
+        await run<string>(view, `return navigator.clipboard.readText()`),
+      ).toBe(files.get("common/routing.md") as string);
+      // Shorter words keep the button's width, so the link beside it stays put.
+      expect(await run<number>(view, width)).toBe(before);
+      expect(
+        await run<string>(
+          view,
+          `return await until(() => !${button}.dataset.state && ${button}.textContent)`,
+        ),
+      ).toBe("Copy page as Markdown");
+
+      noMarkdown = true;
+      try {
+        await run(view, `${button}.click()`);
+        expect(await settles("failed")).toBe("Could not copy. Try again");
+      } finally {
+        noMarkdown = false;
+      }
+      // It says so in words, to a screen reader too, and can be tried again.
+      expect(
+        await run<string>(view, `return ${button}.getAttribute("aria-live")`),
+      ).toBe("polite");
+      await run(view, `await until(() => !${button}.dataset.state)`);
+      await run(view, `${button}.click()`);
+      expect(await settles("done")).toBe("Copied");
+    });
+    // Each message stays 2.5 s before the label comes back.
+  }, 20_000);
+
   test("without JavaScript, every word is there, search is a form and the menu still opens", async () => {
     await visit(
       "/security/rate-limits/",
@@ -373,6 +425,12 @@ describe.skipIf(!chromePath)("in Chrome", () => {
         ])
           expect(seen).toContain(words);
         expect(seen).not.toContain("Copy");
+        // The page's Markdown is still one link away.
+        expect(
+          await ask(
+            `[...document.querySelectorAll(".page-tools > *")].filter((one) => one.checkVisibility()).map((one) => one.getAttribute("href"))`,
+          ),
+        ).toEqual(["/security/rate-limits.md"]);
         expect(
           await ask(`document.querySelector("#find").form.action`),
         ).toEndWith("/search/");

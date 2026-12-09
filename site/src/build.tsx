@@ -6,6 +6,8 @@ import type { Build, Page } from "./layout";
 import { Document, SEARCH } from "./layout";
 import type { Rendered } from "./markdown";
 import { plainMarkdown, renderMarkdown } from "./markdown";
+import { agentsPages, checkTopPitfalls, SKILL_DIR } from "./agents";
+import { llmsFiles, markdownAddress } from "./llms";
 import { referencePages } from "./reference";
 import { SITE, packageFolder, sections } from "./sections";
 
@@ -80,10 +82,11 @@ async function readPages(
 ) {
   const pages = new Map<string, Page>();
   const reference = await referencePages(content, repo);
-  const changed = await changes(
-    repo,
-    reference.flatMap((page) => page.files),
-  );
+  const agents = await agentsPages(sections, repo);
+  const changed = await changes(repo, [
+    ...reference.flatMap((page) => page.files),
+    ...agents.flatMap((page) => page.files),
+  ]);
   const names = await Array.fromAsync(new Bun.Glob("**/*.mdx").scan(content));
   for (const name of names.sort()) {
     const raw = await Bun.file(join(content, name)).text();
@@ -120,6 +123,7 @@ async function readPages(
       url,
       section,
       source,
+      markdown: markdownAddress(url),
       modified: [
         source,
         // The files it shows, and the pages it shows a block of.
@@ -132,7 +136,7 @@ async function readPages(
         .at(-1)!,
     });
     files.set(
-      url === "/" ? "index.md" : `${url.slice(1, -1)}.md`,
+      markdownAddress(url).slice(1),
       `# ${front.heading ?? front.title}\n\n${plainMarkdown(text, SITE.url, planned).trim()}\n`,
     );
   }
@@ -151,12 +155,46 @@ async function readPages(
       ...page,
       ...rendered,
       section: sections.find(({ slug }) => page.url.startsWith(`/${slug}/`)),
+      markdown: markdownAddress(page.url),
       modified: read.map(changed).sort().at(-1)!,
     });
     files.set(
-      `${page.url.slice(1, -1)}.md`,
+      markdownAddress(page.url).slice(1),
       `# ${page.title}\n\n${plainMarkdown(markdown, SITE.url, planned).trim()}\n`,
     );
+  }
+  // Made from the agent skill: plain Markdown, like the reference pages.
+  for (const { files: read, markdown, ...page } of agents) {
+    if (pages.has(page.url))
+      throw new Error(
+        `${page.url} is both a page in content/ and a package's AI agents page`,
+      );
+    let rendered = cache.get(markdown);
+    if (!rendered) {
+      rendered = await renderMarkdown(markdown, planned, "md");
+      cache.set(markdown, rendered);
+    }
+    pages.set(page.url, {
+      ...page,
+      ...rendered,
+      section: sections.find(({ slug }) => page.url.startsWith(`/${slug}/`)),
+      markdown: markdownAddress(page.url),
+      modified: read.map(changed).sort().at(-1)!,
+    });
+    files.set(
+      markdownAddress(page.url).slice(1),
+      `# ${page.title}\n\n${plainMarkdown(markdown, SITE.url, planned).trim()}\n`,
+    );
+  }
+  // The general page's check list follows the skill's top pitfalls.
+  const general = join(content, "ai-agents.mdx");
+  if (await Bun.file(general).exists()) {
+    const drift = checkTopPitfalls(
+      await Bun.file(general).text(),
+      await Bun.file(join(repo, SKILL_DIR, "SKILL.md")).text(),
+    );
+    if (drift.length > 0)
+      throw new Error(`content/ai-agents.mdx: ${drift.join("; ")}`);
   }
   for (const url of planned)
     if (pages.has(url))
@@ -306,16 +344,7 @@ export async function buildSite(options: BuildOptions = {}): Promise<Files> {
     "robots.txt",
     `User-agent: *\nAllow: /\n\nSitemap: ${SITE.url}/sitemap.xml\n`,
   );
-  files.set(
-    "llms.txt",
-    `# ${SITE.name}\n\n> ${pages.get("/")?.description}\n\n${all
-      .filter((page) => page.source)
-      .map(
-        (page) =>
-          `- [${page.title}](${SITE.url}${page.url === "/" ? "/index" : page.url.slice(0, -1)}.md): ${page.description}\n`,
-      )
-      .join("")}`,
-  );
+  for (const [name, text] of llmsFiles(pages, files)) files.set(name, text);
   const rules: string[] = [];
   for (const [from, to] of Object.entries(redirects)) {
     files.set(`${from.slice(1)}index.html`, moved(to));

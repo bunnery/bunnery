@@ -1,0 +1,63 @@
+---
+title: Build with bunnery using an AI coding agent
+navTitle: AI agents
+description: Install the bunnery skill in Claude Code or any agent that reads skills, point the agent at the docs as Markdown, and check what it writes.
+---
+
+An AI coding agent, such as Claude Code, writes better bunnery code when it has read how the packages work. The bunnery skill gives it that: a short guide it loads when a task uses a `@bunnery/*` package. The documentation also comes as plain Markdown, for any agent and any chat.
+
+Think of a new colleague on their first day. They can code, but they have not read your team's notes yet, so you hand them the notes first.
+
+## Install the skill in Claude Code
+
+Type these two commands in a Claude Code session. The first adds the bunnery repository as a place to install plugins from, and the second installs the skill from it.
+
+```text
+/plugin marketplace add bunnery/bunnery
+/plugin install bunnery@bunnery
+```
+
+From now on the skill loads by itself whenever a task uses a `@bunnery/*` package. To call it by name, type `/bunnery:bunnery`. To get a newer version later, run `/plugin marketplace update bunnery`.
+
+## What the skill teaches
+
+- **Which package does which job**, so the agent installs the one your task needs.
+- **The core patterns**, each with a small working example: a validated route, class DTOs, tests without a port, NestJS on Bun, jobs, caching, security, sign-in and the typed client.
+- **The pitfalls**, with the silent ones first: the mistakes that compile and run, and only show up later.
+- **One reference per package**: how it works, a worked example with its test, its pitfalls, every name each entry exports, and links to its pages here. Each package's "AI agents" page, such as [Build with @bunnery/common using an AI agent](/common/ai-agents/), lists what its reference holds.
+
+## Use it with another agent
+
+The skill is written in the open [Agent Skills](https://agentskills.io) format: a folder with a `SKILL.md` file and a `references` folder. Any agent that reads that format can use it. In the bunnery repository the folder is `plugins/bunnery/skills/bunnery`. Copy it to wherever your agent reads skills from. For Claude Code without the plugin, that is `~/.claude/skills/bunnery`, or `.claude/skills/bunnery` inside one project:
+
+```text
+git clone --depth 1 https://github.com/bunnery/bunnery.git
+cp -r bunnery/plugins/bunnery/skills/bunnery ~/.claude/skills/bunnery
+```
+
+## Give any agent the documentation
+
+Every page of this site has a Markdown copy, which an agent reads more easily than HTML. Take the page's address and replace its last `/` with `.md`: [/jobs/retries/](/jobs/retries/) is at [/jobs/retries.md](/jobs/retries.md).
+
+| File                                                                | What it holds                                                                    |
+| ------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| [/llms.txt](/llms.txt)                                              | Every page, by package, each as a link to its Markdown copy                      |
+| [/llms-full.txt](/llms-full.txt)                                    | Every page in one file. It is large, so give an agent one package's file instead |
+| [/common/llms.txt](/common/llms.txt), and one per package           | One package's pages, as links                                                    |
+| [/common/llms-full.txt](/common/llms-full.txt), and one per package | One package's pages in one file                                                  |
+
+To paste a single page into a chat, use the **Copy page as Markdown** button under the page's heading.
+
+## Check what the agent wrote
+
+The skill lists the mistakes that cost the most. Read your agent's code for these, the silent ones first:
+
+1. **Typing lost.** A middleware between `validate()` and the handler leaves `req.query` and `req.body` untyped. Put `validate()` directly before the handler.
+2. **Cache bypassed silently.** When the cache's backend is down, every read becomes a miss after a wait, and nothing is logged. Set a `timeout` and listen for `error`.
+3. **Security fails open.** An `identify` function that throws lets requests through, and behind a proxy without `trustProxy`, every visitor looks like the proxy.
+4. **No job retries by default.** A job gets one try unless it sets `attempts`.
+5. **Decorators from the working directory.** Started from the wrong folder, a NestJS app skips its DTO checks.
+6. **`listen()` binds 127.0.0.1**, so a server in a container answers nothing from outside until it listens on `0.0.0.0`.
+7. **Imports from the wrong entry.** Some names live under a subpath, such as `docsRouter` in `@bunnery/common/lib/docs`.
+
+Each package's "AI agents" page lists its own pitfalls in full.

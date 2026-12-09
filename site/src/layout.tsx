@@ -25,6 +25,8 @@ export interface Page {
   headings: Heading[];
   /** Its source, for "Edit this page". */
   source?: string;
+  /** The address of its Markdown copy, such as `/common/routing.md`. Pages made by the build have none. */
+  markdown?: string;
 }
 
 /** What every page of one build shares. */
@@ -244,11 +246,11 @@ function Head({
           />
         </>
       )}
-      {page.source && (
+      {page.markdown && (
         <link
           rel="alternate"
           type="text/markdown"
-          href={page.url === "/" ? "/index.md" : `${page.url.slice(0, -1)}.md`}
+          href={page.markdown}
         />
       )}
       <meta
@@ -626,6 +628,32 @@ export const Performance = ({ results }: { results: PerformanceResults }) => (
   </section>
 );
 
+/**
+ * The page for an AI assistant: a button that copies its Markdown copy, and
+ * a link to that copy, which is all a reader without JavaScript gets.
+ */
+export const PageTools = ({ page }: { page: Page }) =>
+  page.markdown ? (
+    <p
+      className="page-tools"
+      data-pagefind-ignore=""
+    >
+      <button
+        type="button"
+        data-copy-page={page.markdown}
+        aria-live="polite"
+      >
+        Copy page as Markdown
+      </button>
+      <a
+        href={page.markdown}
+        type="text/markdown"
+      >
+        View as Markdown
+      </a>
+    </p>
+  ) : null;
+
 const FIRST_GUIDE = "/common/quick-start/";
 
 /** One part of the home page's text, from its `h2` to the next: the heading beside the words. */
@@ -693,6 +721,7 @@ export const Home = ({
               Which package do I need?
             </a>
           </p>
+          <PageTools page={page} />
         </div>
         <div
           className="hero-code"
@@ -771,6 +800,7 @@ const Guide = ({ page, build }: { page: Page; build: Build }) => {
         <h1 data-pagefind-meta={`title, package:${section.package}`}>
           {page.heading ?? page.title}
         </h1>
+        <PageTools page={page} />
         {page.headings.length > 1 && (
           <details
             className="toc"
@@ -814,6 +844,7 @@ const SitePage = ({ page }: { page: Page }) => (
     data-pagefind-body=""
   >
     <h1 data-pagefind-meta="title">{page.heading ?? page.title}</h1>
+    <PageTools page={page} />
     <div
       className="prose"
       dangerouslySetInnerHTML={{ __html: page.html }}

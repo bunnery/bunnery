@@ -222,11 +222,15 @@ it. On Cloudflare the address is attached in the dashboard, not in the config.
 
 A fix to a page can go out between releases: the same command.
 
-**Commit `site/published.json` after a deploy that changed it.** Once the
-site's own address passes the live checks, the command adds every page it put
-live to that file, and says so. The build reads it: a page that was live once
-and is gone fails the build until `redirects.json` says where it went. A
-deploy checked at another address (`--url`) leaves the file alone.
+**Commit `site/published.json` after a deploy that changed it, with the
+skill's reference files.** Once the site's own address passes the live checks,
+the command adds every page it put live to that file. The build reads it: a
+page that was live once and is gone fails the build until `redirects.json`
+says where it went. The agent skill's reference files list every live page
+from it too, so when the file changed the command also runs
+`bun scripts/build-skill.ts` from the root, and ends with "commit
+site/published.json and plugins/bunnery/skills/bunnery/references together".
+A deploy checked at another address (`--url`) leaves both alone.
 
 **What only the maintainer can do**, before going live:
 

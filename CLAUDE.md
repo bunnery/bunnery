@@ -916,7 +916,8 @@ port 4321 and reloads as you save.
 - **A link to a page nobody has written yet** goes in `planned.json`, and renders as
   plain text. Remove the entry with the page that fills it: the build fails if it stays.
 - **A page that moves** gets a line in `redirects.json`. A page that was live once
-  (`published.json`, which a deploy to the site's own address fills; commit it)
+  (`published.json`, which a deploy to the site's own address fills, then
+  rebuilding the skill's references from it; commit them together)
   fails the build if it goes without one.
 - **`/search/` is generated**: search as a plain form, and every guide listed
   under it for a reader without JavaScript. The look is `src/browser/site.css`,
