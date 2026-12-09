@@ -299,16 +299,21 @@ export function themeContrastProblems(
   for (const scheme of SCHEMES) {
     const overrides = colors[scheme];
     if (Object.keys(overrides).length === 0) continue;
-    const palette: UiPalette = { ...DEFAULT_PALETTES[scheme], ...overrides };
+    // Each token's colour read through, rather than a merged copy of the
+    // palette: a spread of the overrides gives a compiled build a shape per
+    // theme. The overrides hold only colours that are set.
+    const defaults = DEFAULT_PALETTES[scheme];
+    const colour = (token: UiColorToken): string =>
+      overrides[token] ?? defaults[token];
     for (const pair of CONTRAST_PAIRS) {
       const fg = tokenOfCss(pair.fg);
       const bg = tokenOfCss(pair.bg);
       if (fg === undefined || bg === undefined) continue;
       if (overrides[fg] === undefined && overrides[bg] === undefined) continue;
-      const ratio = contrastRatio(palette[fg], palette[bg]);
+      const ratio = contrastRatio(colour(fg), colour(bg));
       if (ratio < pair.min) {
         problems.push(
-          `${what}.${scheme}: ${fg} ${palette[fg]} on ${bg} ${palette[bg]} is ${ratio.toFixed(2)}:1, below ${pair.min}:1 (${pair.use})`,
+          `${what}.${scheme}: ${fg} ${colour(fg)} on ${bg} ${colour(bg)} is ${ratio.toFixed(2)}:1, below ${pair.min}:1 (${pair.use})`,
         );
       }
     }
