@@ -3,13 +3,40 @@
 **Status:**
 - Written on 2026-12-09 against `develop` at `e403cb78`, at the user's request
   ("plan opt-in"). PR-R1 merged as #1099, the hint as #1106.
-- PR-R3 (§6.1) built on `feat/returns-r3`, approved by the user on
-  2026-12-09 with PR-R3b straight after. Two choices made while building
+- PR-R3 (§6.1) merged as #1107 (develop `cf392145`), approved by the user
+  on 2026-12-09 with PR-R3b straight after. Two choices made while building
   it: a returned value is held to the declared `200`'s `send()` body (a
   JSON media type's wire input, a text one's string, a `Response`), not
   `json()`'s alone, since a returned string is sent with `res.send()`; and
   an error is recognised by its shape in the types (any object type with
   `name` and `message`), the only test TypeScript has.
+- PR-R3b (§6.2 to §6.7) built on `feat/returns-r3b` over `cf392145`. The
+  maintainer's choices while it was built (popups relayed by the
+  coordinator, 2026-12-09):
+  - **The wide verb overloads refuse a `returns()`-marked handler** (option
+    A): `WithoutReturns<…>` on every untyped `(path, ...callbacks)` and
+    `(...callbacks)` overload of `BunRouter` and the Nest adapter, so a
+    marked handler is checked by a typed overload or does not compile. Two
+    shapes have no typed overload and are refused, each documented with its
+    workaround in the package README: a marked 4-argument error handler on a
+    verb route, and a marked handler after **10 or more** callbacks (nine
+    still compile: a plain callback fills the validator's place).
+  - **`ServeStaticError`** is a generic constructor over a non-generic
+    instance type, as `lib.d.ts` types `Error` and `Map`:
+    `new ServeStaticError(404)` has `status: 404`, `instanceof` narrows to
+    `400 | 403 | 404` (a generic class narrowed by `instanceof` is
+    `ServeStaticError<any>`, measured), and `class X extends
+    ServeStaticError<403>` works. The run-time class is unchanged. This
+    replaced an earlier answer (a non-generic class with the plain union),
+    which the maintainer changed the same day.
+- A TypeScript limitation met in PR-R3b, measured on TypeScript 6.0 and 7: a
+  generic call written in the argument position of an overload with an
+  uninferred type parameter (the plain `(path, handler)` overload's
+  `TShape = EmptyShape`) types its context-sensitive arrow with `never`, so
+  `app.get("/:id", returns(table, (req) => …))` had `req: never`. The
+  generated `(path, handler)` overload now names `EmptyShape` directly, and
+  the verbs' implementation signatures take any function
+  (`AnyRouteFunction`, local) so that overload stays compatible with them.
 - **The user decided the first version's questions** on 2026-12-09,
   accepting every recommendation ([§9](#9-decisions-the-user-2026-12-09)),
   and asked for two additions: typing a handler that answers with several

@@ -14,15 +14,22 @@ import type { BunResponse } from "../lib/BunResponse";
 import type {
   NextFunction,
   RouterErrorMiddlewareHandler,
+  RouterHandler,
 } from "../lib/types/general";
+import type { ResponsesOfReturn } from "../lib/types/returnTyping";
+import type { ParamsDictionary } from "../lib/types/routeParams";
 import { z } from "zod";
 import { BunHttpAdapter } from "../lib/BunHttpAdapter";
+import { PayloadTooLargeError } from "../lib/BunRequest";
 import { BunRouter } from "../lib/BunRouter";
 import { validate } from "../lib/BunValidate";
 import type { RoutesOf } from "../lib/defineRoutes";
 import { defineRoutes } from "../lib/defineRoutes";
 import type { Jsonify } from "../lib/utils/native";
+import type { Reply } from "../lib/reply";
+import { reply } from "../lib/reply";
 import { returns } from "../lib/returnValues";
+import { ServeStaticError } from "../lib/serveStatic";
 
 type Equal<X, Y> =
   (<T>() => T extends X ? 1 : 2) extends <T>() => T extends Y ? 1 : 2
@@ -279,3 +286,348 @@ type _declared404 = Expect<
 type _declaredText = Expect<
   Equal<Declared["GET /d/text"]["receive"][200], string>
 >;
+
+/* --- reply(): a status per outcome ----------------------------------- */
+
+const Account = z.object({ id: z.string(), born: z.date() });
+const NotFound = z.object({ code: z.literal("NOT_FOUND") });
+interface AccountRow {
+  id: string;
+  born: Date;
+}
+declare const account: AccountRow;
+declare function pick(): boolean;
+
+// The literal status and body are kept, readonly removed.
+export const notFound = reply(404, { code: "NOT_FOUND" });
+type _replyType = Expect<
+  Equal<typeof notFound, Reply<404, { code: "NOT_FOUND" }>>
+>;
+type _bodiless = Expect<Equal<ReturnType<typeof reply<204>>, Reply<204>>>;
+// @ts-expect-error a Response carries its own status
+reply(200, new Response("x"));
+
+// ResponsesOfReturn: each reply's status, a plain value's 200; two replies
+// with one status join.
+type Mixed =
+  | Reply<404, { code: "NOT_FOUND" }>
+  | Reply<404, { code: "GONE_AWAY" }>
+  | Reply<204>
+  | AccountRow
+  | undefined;
+type _mixed = Expect<
+  Equal<
+    ResponsesOfReturn<Mixed>,
+    {
+      200: AccountRow;
+      404: { code: "NOT_FOUND" } | { code: "GONE_AWAY" };
+      204: undefined;
+    }
+  >
+>;
+type _nothing = Expect<Equal<ResponsesOfReturn<undefined>, { 200: unknown }>>;
+type _onlyReply = Expect<
+  Equal<ResponsesOfReturn<Reply<201, { id: "x" }>>, { 201: { id: "x" } }>
+>;
+
+/* --- RoutesOf over reply(), returned errors and tables ---------------- */
+
+export const replies = defineRoutes("/r", (r) => ({
+  many: r.get(
+    "/:id",
+    returns(async () =>
+      pick()
+        ? reply(404, { code: "NOT_FOUND" as const })
+        : pick()
+          ? reply(404, { code: "GONE_AWAY" as const })
+          : pick()
+            ? reply(204)
+            : account,
+    ),
+  ),
+  // A returned error with a literal status joins the table, its body unknown.
+  errs: r.post(
+    "/",
+    returns(() => (pick() ? new PayloadTooLargeError(10) : account)),
+  ),
+  // A constructed ServeStaticError keeps its literal; a union adds each.
+  statics: r.put(
+    "/",
+    returns(() =>
+      pick()
+        ? new ServeStaticError(404)
+        : pick()
+          ? new ServeStaticError(pick() ? 400 : 403)
+          : account,
+    ),
+  ),
+  // A thrown one does not: TypeScript has no checked exceptions.
+  thrown: r.patch(
+    "/",
+    returns(() => {
+      if (pick()) throw new PayloadTooLargeError(10);
+      return account;
+    }),
+  ),
+  // A plain Error has no status: it adds nothing.
+  plainError: r.delete(
+    "/",
+    returns(() => (pick() ? new Error("x") : account)),
+  ),
+}));
+type Replies = RoutesOf<typeof replies>;
+type Many = Replies["GET /r/:id"];
+type _many = Expect<
+  Equal<
+    Many["responses"],
+    {
+      200: AccountRow;
+      404: { code: "NOT_FOUND" } | { code: "GONE_AWAY" };
+      204: undefined;
+    }
+  >
+>;
+// A Date field arrives a string; a bodiless status is undefined.
+type _many200 = Expect<Equal<Many["receive"][200], Jsonify<AccountRow>>>;
+type _many204 = Expect<Equal<Many["receive"][204], undefined>>;
+type _manyNotFound = Expect<
+  Equal<Many["receive"][404], { code: "NOT_FOUND" } | { code: "GONE_AWAY" }>
+>;
+type _errs = Expect<Equal<keyof Replies["POST /r/"]["responses"], 200 | 413>>;
+type _errsBody = Expect<Equal<Replies["POST /r/"]["responses"][413], unknown>>;
+type _statics = Expect<
+  Equal<keyof Replies["PUT /r/"]["responses"], 200 | 400 | 403 | 404>
+>;
+type _thrown = Expect<Equal<keyof Replies["PATCH /r/"]["responses"], 200>>;
+type _plainError = Expect<
+  Equal<Replies["DELETE /r/"]["responses"], { 200: AccountRow }>
+>;
+type _manyControl = Expect<
+  // @ts-expect-error the 404 bodies are the replies', not a string
+  Equal<Many["responses"][404], string>
+>;
+
+export const tabled = defineRoutes("/t", (r) => ({
+  // The table is the route's responses, with req typed from the path.
+  one: r.get(
+    "/:id",
+    returns({ 200: Account, 404: NotFound }, (req) =>
+      req.params.id === "x" ? reply(404, { code: "NOT_FOUND" }) : account,
+    ),
+  ),
+  // With a validator's table: both, joined.
+  both: r.post(
+    "/:id",
+    validate({}, { responses: { 400: NotFound } }),
+    returns({ 200: Account }, () => account),
+  ),
+  // A table-less returns() after a validator's table is held to it.
+  held: r.put(
+    "/:id",
+    validate({}, { responses: { 200: Account, 404: NotFound } }),
+    returns(() => (pick() ? reply(404, { code: "NOT_FOUND" }) : account)),
+  ),
+}));
+type Tabled = RoutesOf<typeof tabled>;
+type _tabledKeys = Expect<
+  Equal<keyof Tabled["GET /t/:id"]["receive"], 200 | 404>
+>;
+type _tabled404 = Expect<
+  Equal<Tabled["GET /t/:id"]["receive"][404], { code: "NOT_FOUND" }>
+>;
+type _tabled200 = Expect<
+  Equal<Tabled["GET /t/:id"]["receive"][200], { id: string; born: string }>
+>;
+type _bothKeys = Expect<
+  Equal<keyof Tabled["POST /t/:id"]["receive"], 200 | 400>
+>;
+type _heldKeys = Expect<
+  Equal<keyof Tabled["PUT /t/:id"]["receive"], 200 | 404>
+>;
+
+defineRoutes("/x", (r) => ({
+  overlap: r.post(
+    "/",
+    validate({}, { responses: { 200: Account } }),
+    // @ts-expect-error a status both tables declare
+    returns({ 200: Account }, () => account),
+  ),
+  undeclared: r.put(
+    "/",
+    validate({}, { responses: { 200: Account } }),
+    // @ts-expect-error a reply whose status the validator does not declare
+    returns(() => reply(410)),
+  ),
+  error: r.patch(
+    "/",
+    validate({}, { responses: { 200: Account } }),
+    // @ts-expect-error an error whose status the validator does not declare
+    returns(() => new PayloadTooLargeError(1)),
+  ),
+}));
+
+/* --- returns(table, handler) checks the handler ----------------------- */
+
+export const tableOk = returns({ 200: Account, 404: NotFound }, () =>
+  pick() ? reply(404, { code: "NOT_FOUND" }) : account,
+);
+export const shorthand = returns(Account, () => account);
+export const declaredError = returns({ 200: Account, 413: null }, () =>
+  pick() ? new PayloadTooLargeError(1) : account,
+);
+export const noPlainValue = returns({ 404: NotFound }, () =>
+  reply(404, { code: "NOT_FOUND" }),
+);
+// @ts-expect-error 410 is not in the table
+returns({ 200: Account, 404: NotFound }, () => reply(410));
+// @ts-expect-error the 404 body is not NotFound's input
+returns({ 200: Account, 404: NotFound }, () => reply(404, { code: "NOPE" }));
+// @ts-expect-error no 200 is declared, so a plain value is refused
+returns({ 404: NotFound }, () => account);
+// @ts-expect-error 413 is not declared
+returns({ 200: Account }, () => new PayloadTooLargeError(10));
+// @ts-expect-error the 200 drifts from the schema
+returns(Account, () => ({ id: 1, born: new Date() }));
+
+/* --- Statement routes: the verb overloads check a returns() handler -- */
+
+const routes = new BunRouter();
+// A validator's table holds a table-less returns() handler.
+routes.get(
+  "/a/:id",
+  validate(
+    { query: z.object({ n: z.coerce.number() }) },
+    { responses: { 200: Account, 404: NotFound } },
+  ),
+  returns((req) => {
+    const n: number = req.query.n;
+    if (n === 0) return reply(404, { code: "NOT_FOUND" });
+    return { id: req.params.id, born: new Date() };
+  }),
+);
+routes.get(
+  "/b",
+  validate({}, { responses: { 200: Account } }),
+  // @ts-expect-error the returned body drifts from the declared 200
+  returns(() => ({ id: 1 })),
+);
+routes.get(
+  "/c",
+  validate({}, { responses: { 200: Account } }),
+  // @ts-expect-error a reply whose status the validator does not declare
+  returns(() => reply(404, { code: "NOT_FOUND" })),
+);
+routes.get(
+  "/d",
+  validate({}, { responses: { 200: Account } }),
+  // @ts-expect-error a status both tables declare
+  returns({ 200: Account }, () => account),
+);
+// What must still compile: no responses declared, no validator, a plain
+// handler before, a table with req typed from the path, a spread.
+routes.get(
+  "/e",
+  validate({}),
+  returns(() => ({ id: 1 })),
+);
+routes.get(
+  "/f",
+  returns(() => ({ id: 1 })),
+);
+routes.get(
+  "/g",
+  (_req, _res, next) => next(),
+  returns(() => 1),
+);
+routes.get(
+  "/h/:id",
+  returns({ 200: Account, 404: NotFound }, (req) =>
+    req.params.id === "x" ? reply(404, { code: "NOT_FOUND" }) : account,
+  ),
+);
+routes.get(
+  "/i/:id",
+  validate({ query: z.object({ n: z.coerce.number() }) }),
+  returns({ 200: Account }, async (req) => ({
+    id: `${req.params.id}${req.query.n}`,
+    born: new Date(),
+  })),
+);
+const middleware: RouterHandler = (_req, _res, next) => next();
+const stack: RouterHandler[] = [middleware, middleware];
+routes.get("/j", ...stack);
+// Nine callbacks before a marked handler still compile (a plain one fills
+// the validator's place).
+routes.get(
+  "/k",
+  middleware,
+  middleware,
+  middleware,
+  middleware,
+  middleware,
+  middleware,
+  middleware,
+  middleware,
+  middleware,
+  returns(() => 1),
+);
+// The refused shapes, each with its workaround.
+routes.get(
+  "/l",
+  // @ts-expect-error a marked 4-argument error handler on a verb route
+  returns((_err: unknown, _req: unknown, _res: unknown, _next: unknown) => 1),
+);
+routes.use(
+  "/l",
+  returns((_err: unknown, _req: unknown, _res: unknown, _next: unknown) => 1),
+);
+routes.get(
+  "/m",
+  middleware,
+  middleware,
+  middleware,
+  middleware,
+  middleware,
+  middleware,
+  middleware,
+  middleware,
+  middleware,
+  middleware,
+  // @ts-expect-error ten callbacks before a marked handler
+  returns(() => 1),
+);
+routes.get(
+  "/m",
+  middleware,
+  middleware,
+  middleware,
+  middleware,
+  middleware,
+  middleware,
+  middleware,
+  middleware,
+  middleware,
+  middleware,
+  returns(() => 1) as RouterHandler,
+);
+
+// A plain middleware before the handler: the handler is typed as the untyped
+// overloads type it, as before returns() checks existed.
+routes.get(
+  "/n/:id",
+  (_req, _res, next) => next(),
+  (req, res) => {
+    type _params = Expect<Equal<typeof req.params, ParamsDictionary>>;
+    type _paramsControl = Expect<
+      // @ts-expect-error not the path's params after a plain middleware
+      Equal<typeof req.params, { id: string }>
+    >;
+    void res.end();
+  },
+);
+// Explicit type arguments still type a handler with no validator.
+routes.post<"/o/:id", { body: { reason: string } }>("/o/:id", (req, res) => {
+  type _body = Expect<Equal<typeof req.body, { reason: string }>>;
+  type _id = Expect<Equal<typeof req.params, { id: string }>>;
+  void res.end();
+});

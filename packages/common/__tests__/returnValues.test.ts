@@ -8,6 +8,7 @@ import type {
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { BunHttpAdapter } from "../lib/BunHttpAdapter";
 import { createTestLogger } from "../lib/logging";
+import { Reply, reply } from "../lib/reply";
 import { returns } from "../lib/returnValues";
 
 /**
@@ -119,6 +120,40 @@ const CASES: Record<string, Case> = {
   "an async string": {
     handler: async () => "later",
     sends: { status: 200, type: TEXT, body: "later" },
+  },
+  "reply() with an object": {
+    handler: () => reply(404, { code: "NOT_FOUND" }),
+    sends: { status: 404, type: JSON_TYPE, body: '{"code":"NOT_FOUND"}' },
+  },
+  "reply() with a string": {
+    handler: () => reply(202, "accepted"),
+    sends: { status: 202, type: TEXT, body: "accepted" },
+  },
+  "reply() with bytes": {
+    handler: () => reply(206, encoder.encode("part")),
+    sends: { status: 206, type: BYTES, body: "part" },
+  },
+  "reply() with no body": {
+    handler: () => reply(204),
+    sends: { status: 204, type: null, body: "" },
+  },
+  "reply() with a null body": {
+    handler: () => reply(410, null),
+    sends: { status: 410, type: null, body: "" },
+  },
+  "reply()'s status over the one the handler set": {
+    handler: (_req, res) => {
+      res.status(201);
+      return reply(404, { code: "NOT_FOUND" });
+    },
+    sends: { status: 404, type: JSON_TYPE, body: '{"code":"NOT_FOUND"}' },
+  },
+  "an async reply()": {
+    handler: async () => {
+      await Bun.sleep(1);
+      return reply(201, { created: true });
+    },
+    sends: { status: 201, type: JSON_TYPE, body: '{"created":true}' },
   },
 };
 
@@ -477,5 +512,141 @@ describe("returns(): with the rest of the pipeline", () => {
       _next: NextFunction,
     ) => {};
     expect(returns(handler).length).toBe(4);
+  });
+});
+
+describe("reply()", () => {
+  it("checks its status when called: an integer from 100 to 599", () => {
+    for (const status of [99, 600, 200.5, Number.NaN, -1]) {
+      expect(() => reply(status)).toThrow(
+        new RangeError(
+          `reply(): the status must be an integer from 100 to 599, got ${String(status)}`,
+        ),
+      );
+    }
+    expect(reply(100).status).toBe(100);
+    expect(reply(599).status).toBe(599);
+  });
+
+  it("is a frozen Reply holding its status and body", () => {
+    const answer = reply(404, { code: "NOT_FOUND" });
+    expect(answer).toBeInstanceOf(Reply);
+    expect(Object.isFrozen(answer)).toBe(true);
+    expect(answer.status).toBe(404);
+    expect(answer.body).toEqual({ code: "NOT_FOUND" });
+    expect(reply(204).body).toBeUndefined();
+  });
+
+  it("a plain { status, body } object is not a reply: it is sent as JSON, with status 200 (negative control)", async () => {
+    const { app } = adapter();
+    app.get(
+      "/x",
+      returns(() => ({ status: 404, body: "no" })),
+    );
+    const response = await app.fetch("/x");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ status: 404, body: "no" });
+  });
+
+  it("keeps the headers and cookies set on the response", async () => {
+    const { app } = adapter();
+    app.get(
+      "/x",
+      returns((_req, res) => {
+        res.set("x-kept", "yes");
+        res.cookie("kept", "1");
+        return reply(404, { code: "NOT_FOUND" });
+      }),
+    );
+    const response = await app.fetch("/x");
+    expect(response.status).toBe(404);
+    expect(response.headers.get("x-kept")).toBe("yes");
+    expect(response.headers.get("set-cookie")).toContain("kept=1");
+  });
+
+  it("sends its status with no body for undefined, where a plain undefined waits", async () => {
+    const { app } = adapter();
+    app.get(
+      "/reply",
+      returns(() => reply(204)),
+    );
+    app.get(
+      "/plain",
+      returns(() => undefined),
+    );
+    expect((await app.fetch("/reply")).status).toBe(204);
+    expect(await read(await app.fetch("/plain"))).toEqual(timedOut);
+  });
+
+  it("a Response as its body fails with a TypeError naming the route, through the error handlers", async () => {
+    const { app } = adapter();
+    app.get(
+      "/users/:id",
+      // A cast past the types, which refuse a Response body.
+      returns(() => reply(200, new Response("x") as unknown as string)),
+    );
+    app.use(errorHandler);
+    const response = await app.fetch("/users/1");
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({
+      handled:
+        "GET /users/:id: reply() cannot send a Response as its body; return the Response itself, which carries its own status.",
+    });
+  });
+
+  it("an Error as its body goes to the error handlers", async () => {
+    const { app } = adapter();
+    app.get(
+      "/x",
+      returns(() => reply(409, new Error("held"))),
+    );
+    app.use(errorHandler);
+    expect(await (await app.fetch("/x")).json()).toEqual({ handled: "held" });
+  });
+
+  it("a function as its body is not sent, and warns once per route", async () => {
+    const { app, events } = adapter();
+    app.get(
+      "/fn",
+      returns(() => reply(200, () => 1)),
+    );
+    expect(await read(await app.fetch("/fn"))).toEqual(timedOut);
+    expect(await read(await app.fetch("/fn"))).toEqual(timedOut);
+    expect(warnings(events)).toEqual([
+      "GET /fn: the returns() handler returned a reply(200) holding a function, which cannot be sent as a response body; nothing was sent.",
+    ]);
+  });
+
+  it("returned after the handler responded, it is ignored with a warning", async () => {
+    const { app, events } = adapter();
+    app.get(
+      "/x",
+      returns((_req, res) => {
+        res.status(200).send("first");
+        return reply(404, { code: "NOT_FOUND" });
+      }),
+    );
+    const response = await app.fetch("/x");
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe("first");
+    expect(warnings(events)).toEqual([
+      "GET /x: the returns() handler returned a reply(404) after it had already responded; the value was ignored.",
+    ]);
+  });
+
+  it("works from a marked error handler", async () => {
+    const { app } = adapter();
+    app.get("/x", () => {
+      throw new Error("thrown");
+    });
+    app.use(
+      returns(((err: unknown, _req, _res, _next) =>
+        reply(503, {
+          caught: (err as Error).message,
+        })) satisfies RouterErrorMiddlewareHandler),
+    );
+    const response = await app.fetch("/x");
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ caught: "thrown" });
   });
 });

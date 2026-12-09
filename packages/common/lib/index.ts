@@ -751,7 +751,9 @@ export type {
   ValidationShape,
 } from "./types/routeTyping";
 export { defineRoutes, type RouteDef, type RoutesOf } from "./defineRoutes";
+export { reply, Reply } from "./reply";
 export { returns } from "./returnValues";
+export type { ResponsesOfReturn } from "./types/returnTyping";
 export {
   acceptUndecodableBody,
   awaitPipelineOrStream,

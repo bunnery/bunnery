@@ -899,6 +899,7 @@ export class BunValidate<
     // validator's own mode wins, then the innermost router's.
     const contract = this.#contract;
     const binding: ResponseBinding = {
+      responses,
       bind: (settings: RouterResponseSettings) => {
         if (responses === undefined) {
           // Only `unknownKeys: "warn"` binds: to the router's logger.

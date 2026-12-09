@@ -3683,6 +3683,12 @@ export interface RouterResponseSettings {
 /** A validator's binding: builds its handler for one route's router settings. */
 export interface ResponseBinding {
   /**
+   * The response table the callback declares, in contract form; `undefined`
+   * when it declares none. A route that also holds a `returns()` table
+   * reads it to refuse a status declared twice.
+   */
+  readonly responses?: OutboundDef;
+  /**
    * The validator's handler for a route registered with `settings`: the
    * validator's own `responseValidation` wins over the router's, and its
    * `responses` over the routers' `commonResponses` (per status and part).

@@ -32,6 +32,9 @@ the package's source.
     - [Path syntax](#path-syntax)
     - [Pipeline semantics](#pipeline-semantics)
     - [Sending a handler's return value: `returns()`](#sending-a-handlers-return-value-returns)
+      - [A status per outcome: `reply()`](#a-status-per-outcome-reply)
+      - [Declaring the responses: `returns(table, handler)`](#declaring-the-responses-returnstable-handler)
+      - [Where a `returns()` handler does not compile](#where-a-returns-handler-does-not-compile)
     - [Route ordering and specificity](#route-ordering-and-specificity)
     - [Router options](#router-options)
     - [Sub-routers, groups and domains](#sub-routers-groups-and-domains)
@@ -419,7 +422,8 @@ app.post("/users", validate({ body: NewUser }), returns(async (req, res) => {
 | a function, a symbol, a bigint | nothing, and one warning per route |
 
 - **The status** is the one the handler set (`res.status(201)` above),
-  `200` otherwise.
+  `200` otherwise; a returned [`reply()`](#a-status-per-outcome-reply)'s
+  own status wins over both.
 - **Once the handler responded**, its value is not sent. `return res.json(…)`
   returns `res`, so it sends once; any other value but `null`
   returned after responding logs one warning per route. A value that
@@ -437,7 +441,9 @@ app.post("/users", validate({ body: NewUser }), returns(async (req, res) => {
   response.
 - `returns()` gives back the same function with a marker set, not a
   wrapper: its parameter count (which tells an error handler apart) and its
-  identity are unchanged, and so is its type but for one compile-time-only
+  identity are unchanged (a route whose `returns(table, handler)` must be
+  checked at run time wraps it when the route is registered, keeping its
+  parameter count), and so is its type but for one compile-time-only
   property, `__returns`, which carries what it returns (see below). The
   route's typing reaches it (`req.params.id` above is typed from the path).
   A function shared between routes is marked for every one.
@@ -474,23 +480,124 @@ if (r.ok) r.data.name; // typed from the handler
   is not in its type, and the same for a union that holds one. A handler
   that returns no body type keeps `{ 200: unknown }`, as does an unmarked
   one.
-- **The status is always `200` in the types.** `res.status(201); return
-  user` sends `201`, but a `res.status()` call is not visible to types, so
-  the type is still filed under `200`.
+- **A plain value is filed under `200`.** `res.status(201); return user`
+  sends `201`, but a `res.status()` call is not visible to types, so the
+  type is still filed under `200`. Return
+  [`reply(201, user)`](#a-status-per-outcome-reply) to type the status
+  too. A returned error whose `status` is a literal type
+  (`PayloadTooLargeError`'s `413`, a constructed `ServeStaticError`'s) adds
+  that status, its body `unknown`; a thrown one adds nothing, since a
+  thrown type is not part of a function's type.
 - **With declared `responses`, the declaration wins**, and the handler is
   held to it: what it returns must be what the declared `200` takes (what
   `res.send()` takes for it: a JSON body's wire input, a text body's string,
   or a `Response`), or the call does not compile. With no `200` declared,
   only what sends no body compiles. An unmarked handler is held by its
   `res` only, as before.
-- **Statement routes** (`app.get(path, returns(h))`) have no registry type
-  to feed, so nothing changes for them. Types do not reach run time either:
-  the generated OpenAPI document does not see a return type.
+- **Statement routes** (`app.get(path, validate(…), returns(h))`) are held
+  to a validator's `responses` the same way; they have no registry type to
+  feed. Types do not reach run time: the generated OpenAPI document does not
+  see a return type, only a [`returns(table, handler)`](#declaring-the-responses-returnstable-handler)
+  table.
 
-The warnings, word for word:
+##### A status per outcome: `reply()`
+
+`reply(status, body?)` is a value a `returns()` handler returns to send a
+status other than `200`, typed with that status:
+
+```ts
+import { reply, returns } from "@bunnery/common";
+
+const users = defineRoutes("/users", (r) => ({
+  getUser: r.get("/:id", returns(async (req) => {
+    const user = await db.user(req.params.id);
+    if (!user) return reply(404, { code: "NOT_FOUND" as const });
+    if (user.deleted) return reply(410);
+    return user;
+  })),
+}));
+type Get = RoutesOf<typeof users>["GET /users/:id"];
+// Get["responses"]: { 200: User; 404: { code: "NOT_FOUND" }; 410: undefined }
+
+const r = await api.get("/users/:id", { params: { id: "7" } });
+if (!r.ok && r.status === 404) r.error.code; // "NOT_FOUND"
+```
+
+- **It is sent** as `res.status(status)` then the body, by the rules of the
+  table above; with no body, `null` or `undefined`, as `res.end()`. Headers
+  and cookies set on `res` before are kept.
+- **A `Reply`** is a frozen instance of the exported class, with `status`
+  and `body`. A plain `{ status, body }` object is not one: it is sent as
+  JSON. The status must be an integer from 100 to 599, or `reply()` throws a
+  `RangeError`.
+- **Its body cannot be a `Response`**, which carries its own status: the
+  types refuse it, and at run time the route fails with a `TypeError`.
+  Return the `Response` itself. An `Error` body is thrown to the error
+  handlers.
+- **`ResponsesOfReturn<R>`** is the status table a return type gives: each
+  `reply()`'s status with its body (two with one status join), the rest
+  under `200`, an error with a literal `status` under it as `unknown`.
+  `RoutesOf` uses it; it is exported for a type of your own.
+
+##### Declaring the responses: `returns(table, handler)`
+
+`returns(table, handler)` declares the route's responses beside its handler,
+as a validator's `responses` does, and holds the handler to them:
+
+```ts
+const NotFound = z.object({ code: z.literal("NOT_FOUND") });
+
+app.get("/users/:id", returns({ 200: User, 404: NotFound, 410: null }, async (req) => {
+  const user = await db.user(req.params.id);
+  if (!user) return reply(404, { code: "NOT_FOUND" });
+  return user;
+}));
+app.get("/me", returns(User, (req) => req.user)); // shorthand for { 200: User }
+```
+
+- **The table** takes what a validator's `responses` takes (a schema, a
+  DTO class or `null` per status, `variants()`), and a single schema or DTO
+  class is shorthand for `{ 200: … }`.
+- **At compile time**, the handler may return what each declared status
+  takes: a plain value for `200`, `reply(status, body)` for the others, and
+  an error only if its literal status is declared. Anything else does not
+  compile, naming the status.
+- **At run time**, it is checked as a validator's `responses` are: under the
+  router's `responseValidation` (`"off"` by default, so not checked), with
+  its `commonResponses` merged under it. Each `reply()` is checked against
+  its own status, and a status the table does not declare is refused under
+  `"error"`.
+- **In the generated documents** (OpenAPI, `listRoutes()`) the route lists
+  every status of the table, so a client generated from the document has
+  the same statuses as one built on `RoutesOf`.
+- **Beside a validator's `responses`**, both tables apply as one, each
+  status declared in one of them. A status both declare does not compile,
+  and registering the route throws a `ConfigError`.
+
+##### Where a `returns()` handler does not compile
+
+A route's verb methods (`get`, `post`, …) check a `returns()` handler in
+their typed overloads. Two shapes have none, so they refuse a marked
+handler rather than let it through unchecked:
+
+- **A marked 4-argument error handler on a verb route**
+  (`app.get("/x", returns((err, req, res, next) => …))`). Register it with
+  `app.use(returns(handler))`, where it answers every route's errors, or
+  give it a table, or cast it to `RouterHandler`.
+- **A marked handler after 10 or more callbacks.** Group the middleware
+  into fewer callbacks, or cast the marked handler to `RouterHandler`.
+
+A cast skips the compile-time checks; the run-time behaviour is the same.
+
+The warnings and errors, word for word:
 
 - `GET /x: the returns() handler returned a function, which cannot be sent as a response body; nothing was sent.`
 - `GET /x: the returns() handler returned an object after it had already responded; the value was ignored.`
+- `GET /x: the returns() handler returned a reply(200) holding a function, which cannot be sent as a response body; nothing was sent.`
+- `GET /x: reply() cannot send a Response as its body; return the Response itself, which carries its own status.` (a `TypeError`)
+- `reply(): the status must be an integer from 100 to 599, got 600` (a `RangeError`)
+- `returns(): expected a handler function` and `returns(): expected a handler function after the responses table` (a `TypeError`, when `returns()` is given something else)
+- `POST /x: returns() and validate() both declare responses for 200; a route takes one table, so declare each status in one of them.` (a `ConfigError`)
 
 Example:
 [`return-values.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/return-values.ts).
@@ -3940,7 +4047,7 @@ compression.
 | `index` | `"index.html"` | Directory index file(s). `false` disables them. |
 | `extensions` | `[]` (none) | Fallback extensions for a path that is not a file or directory, tried in order (`["html", "htm"]`: `/about` tries `/about.html`, then `/about.htm`). A leading dot is optional. |
 | `dotfiles` | `"ignore"` | `"ignore"` treats a dotfile as a 404 miss, `"deny"` as a 403 error, and `"allow"` serves it. |
-| `fallthrough` | `true` | As `serve-static`. With `true`, a client error (a 404 miss, a 403 denied dotfile or traversal, a 400 malformed path) and any method other than `GET`/`HEAD` call `next()`. With `false`, a client error calls `next(err)` with a `ServeStaticError` (`status`, `statusCode`, `expose: true`), and another method gets `405` with `Allow: GET, HEAD`. |
+| `fallthrough` | `true` | As `serve-static`. With `true`, a client error (a 404 miss, a 403 denied dotfile or traversal, a 400 malformed path) and any method other than `GET`/`HEAD` call `next()`. With `false`, a client error calls `next(err)` with a `ServeStaticError` (`status`, `statusCode`, typed `400 \| 403 \| 404` under `instanceof`, `expose: true`), and another method gets `405` with `Allow: GET, HEAD`. |
 | `redirect` | `true` | A directory requested without its trailing slash is a 301 to the slashed path, keeping the query string. |
 | `etag` | `true` | Weak `ETag` from size and mtime. |
 | `lastModified` | `true` | `Last-Modified` header. |

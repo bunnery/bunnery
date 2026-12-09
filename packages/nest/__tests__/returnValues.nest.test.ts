@@ -12,7 +12,14 @@ import type { BunRouter, LogEvent } from "@bunnery/common";
 import { createTestLogger, returns } from "@bunnery/common";
 import { Controller, Get, HttpCode, Module, Res } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
-import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from "bun:test";
 import { BunHttpAdapter } from "../lib";
 import "reflect-metadata";
 
@@ -63,6 +70,12 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await close();
+});
+
+// Each test reads only its own warnings: a control's warning logged by an
+// earlier test (under --randomize) must not reach a later "silent" check.
+beforeEach(() => {
+  events.length = 0;
 });
 
 const warnings = () => events.filter((event) => event.level === "warn");

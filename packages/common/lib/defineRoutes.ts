@@ -30,15 +30,24 @@
  * ({@link RouteDef.describe}): `r.get(…).describe({ summary, errors, cache })`.
  */
 import type { ValidatorMiddleware } from "./BunValidate";
-import type { BunResponse } from "./BunResponse";
 import { BunRouter } from "./BunRouter";
 import type { DtoClass } from "./classDto";
 import type { WireInput } from "./contract/model";
 import type { RouteDoc } from "./docs/routeDoc";
-import type { ReceivedReturn, ReturnedBody } from "./returnValues";
+import type {
+  Marked,
+  ReceivedOfReturn,
+  ResponsesOfReturn,
+  ReturnsChecked,
+  Tabled,
+} from "./types/returnTyping";
 import { attachRouteDoc } from "./docs/routeDoc";
 import type { RouterHandler } from "./types/general";
-import type { ReceivedResponses, ReceivedStream } from "./types/responseTyping";
+import type {
+  InferResponses,
+  ReceivedResponses,
+  ReceivedStream,
+} from "./types/responseTyping";
 import type { ExtractRouteParams } from "./types/routeParams";
 import type {
   EmptyShape,
@@ -71,6 +80,9 @@ import { isArray, isFunction, isObject } from "./utils/native";
  *   the sender's view); `unknown` when the definition declares no validator.
  * @typeParam TReturns What the handler returns, when `returns()` marked it
  *   (its `__returns` phantom, awaited); `never` when it is not marked.
+ * @typeParam TTable The responses table `returns(table, handler)` declared
+ *   (its `__responses` phantom); `undefined` when it declared none (a
+ *   definition always says which; the default only matches any).
  */
 export interface RouteDef<
   TMethod extends string = string,
@@ -78,6 +90,7 @@ export interface RouteDef<
   TShape = EmptyShape,
   TSchemas = unknown,
   TReturns = unknown,
+  TTable = unknown,
 > {
   /** The HTTP method, upper-case; `"ALL"` for an `all()` definition. */
   readonly method: TMethod;
@@ -98,6 +111,12 @@ export interface RouteDef<
    * `responses`; never present at runtime.
    */
   readonly __returns?: TReturns;
+  /**
+   * Phantom carrier of the responses table `returns(table, handler)`
+   * declared, from which {@link RoutesOf} reads the route's responses;
+   * never present at runtime.
+   */
+  readonly __table?: TTable;
   /**
    * Documents this route, chainably — `BunRouter.describe()` for a
    * definition, taking the same {@link RouteDoc} (`summary`, `description`,
@@ -200,18 +219,13 @@ type ReturningHandler<
   TPath extends string,
   TShape,
   TReturns,
+  TTable,
 > = MountedHandler<TMount, EmptyShape, TPath, TShape> & {
   /** What a `returns()` handler returns (`returns()`'s phantom); never present at runtime. */
   readonly __returns?: TReturns;
+  /** The table `returns(table, handler)` declared (its phantom); never present at runtime. */
+  readonly __responses?: TTable;
 };
-
-/**
- * The `TReturns` a verb records: `never` for a handler `returns()` did not
- * mark. An unmarked inline handler can leave the phantom inferred as
- * `unknown`, and a marked one returning `unknown` says nothing more, so
- * both read as unmarked.
- */
-type Marked<TReturns> = unknown extends TReturns ? never : TReturns;
 
 /**
  * One verb on the builder {@link defineRoutes} hands to `build`. The two
@@ -222,65 +236,48 @@ type Marked<TReturns> = unknown extends TReturns ? never : TReturns;
  * from the validator.
  *
  * A `returns()` handler's return type is read into the definition
- * (`TReturns`, `never` for a handler `returns()` did not mark). Where the
- * validator declares `responses`, it must be what the declared `200` takes
- * ({@link ReturnsAllowedBy}), or the call does not compile.
+ * (`TReturns`, `never` for a handler `returns()` did not mark), and so is
+ * the table `returns(table, handler)` declared (`TTable`). Where the
+ * validator declares `responses`, a table-less `returns()` handler must
+ * return what they allow ({@link ReturnsAllowedBy}), and a table must not
+ * declare a status they declare, or the call does not compile
+ * ({@link ReturnsChecked}).
  */
 interface DefineVerb<TMount extends string, TMethod extends string> {
-  <TPath extends string, TShape = EmptyShape, TReturns = never>(
+  <TPath extends string, TShape = EmptyShape, TReturns = never, TTable = never>(
     path: TPath,
-    handler: ReturningHandler<TMount, TPath, TShape, TReturns>,
-  ): RouteDef<TMethod, `${TMount}${TPath}`, TShape, unknown, Marked<TReturns>>;
+    handler: ReturningHandler<TMount, TPath, TShape, TReturns, TTable>,
+  ): RouteDef<
+    TMethod,
+    `${TMount}${TPath}`,
+    TShape,
+    unknown,
+    Marked<TReturns>,
+    Tabled<TTable>
+  >;
   <
     TPath extends string,
     TShape = EmptyShape,
     TSchemas = unknown,
     TReturns = never,
+    TTable = never,
   >(
     path: TPath,
     validator: ValidatorMiddleware<TShape> & {
       /** The validator's schemas (`validate()`'s phantom); never present at runtime. */
       readonly __schemas?: TSchemas;
     },
-    handler: ReturningHandler<TMount, TPath, TShape, TReturns> &
-      CheckReturns<TShape, TReturns>,
-  ): RouteDef<TMethod, `${TMount}${TPath}`, TShape, TSchemas, Marked<TReturns>>;
+    handler: ReturningHandler<TMount, TPath, TShape, TReturns, TTable> &
+      ReturnsChecked<TShape, TReturns, TTable>,
+  ): RouteDef<
+    TMethod,
+    `${TMount}${TPath}`,
+    TShape,
+    TSchemas,
+    Marked<TReturns>,
+    Tabled<TTable>
+  >;
 }
-
-/**
- * Holds a `returns()` handler to the validator's declared `200`: nothing
- * (`unknown`) when the handler is unmarked or what it returns is allowed
- * ({@link ReturnsAllowedBy}); otherwise a phantom of the allowed type, which
- * the handler's own phantom does not satisfy, so the call fails to compile
- * on the handler.
- */
-type CheckReturns<TShape, TReturns> = [Marked<TReturns>] extends [never]
-  ? unknown
-  : [Marked<TReturns>] extends [ReturnsAllowedBy<TShape>]
-    ? unknown
-    : {
-        /** What a `returns()` handler may return after this validator; never present at runtime. */
-        readonly __returns?: ReturnsAllowedBy<TShape>;
-      };
-
-/**
- * What a `returns()` handler may return after a validator with shape `S`:
- * anything when `S` declares no `responses`; otherwise what the declared
- * `200` takes (its `send()` body: a JSON media type's wire input, a text
- * one's string, a byte one's bytes, or a `Response`), plus what sends
- * nothing or goes to the error handlers (`undefined`, `null`, the response
- * object, an `Error`). With no `200` declared, only the latter.
- */
-type ReturnsAllowedBy<S> = S extends { responses: infer M }
-  ? | (M extends { 200: infer Spec }
-        ? (Spec extends { send: infer B } ? B : never) | Response
-        : never)
-    | undefined
-    | null
-    | void
-    | Error
-    | BunResponse<unknown, never>
-  : unknown;
 
 /**
  * The builder `build` receives: the six common verbs, each registering on the
@@ -478,49 +475,57 @@ type RouteKeyOf<D> =
 
 /** One entry of the flat map; `never` for a property that is not a definition. */
 type RouteEntryOf<D> =
-  D extends RouteDef<string, infer P, infer S, infer X, infer Rt>
+  D extends RouteDef<string, infer P, infer S, infer X, infer Rt, infer Tb>
     ? WithStream<
         {
           params: ResolveParams<P, S>;
           query: ResolveQuery<S>;
           body: S extends { body: infer B } ? B : undefined;
-          responses: S extends { responses: infer R }
-            ? R
-            : ReturnedResponses<Rt>;
+          responses: [DeclaredOf<X>] extends [undefined]
+            ? [Tb] extends [undefined]
+              ? ResponsesOfReturn<Rt>
+              : InferResponses<Tb>
+            : S extends { responses: infer R }
+              ? [Tb] extends [undefined]
+                ? R
+                : Joined<R, InferResponses<Tb>>
+              : never;
           send: SendView<P, RequestSchemasOf<X>>;
-          receive: X extends {
-            responses: infer RS;
-            responseOutput: infer O;
-          }
-            ? [RS] extends [undefined]
-              ? ReturnedReceive<Rt>
-              : ReceivedResponses<RS, O>
-            : ReturnedReceive<Rt>;
+          receive: [Declared<X, Tb>] extends [undefined]
+            ? ReceivedOfReturn<Rt>
+            : ReceivedResponses<Declared<X, Tb>, OutputOf<X>>;
         },
-        X extends { responses: infer RS } ? ReceivedStream<RS> : EmptyShape
+        [Declared<X, Tb>] extends [undefined]
+          ? EmptyShape
+          : ReceivedStream<Declared<X, Tb>>
       >
     : never;
 
-/**
- * The `responses` of a route that declares none: `{ 200: B }`, `B` what its
- * `returns()` handler returns that is a body ({@link ReturnedBody}); `{ 200:
- * unknown }` for a handler `returns()` did not mark, or one whose return
- * type sends no body.
- */
-type ReturnedResponses<Rt> =
-  ReturnedBody<Rt> extends infer B
-    ? [B] extends [never]
-      ? { 200: unknown }
-      : unknown extends B
-        ? { 200: unknown }
-        : { 200: B }
-    : never;
+/** The `responses` schemas a validator's `__schemas` declare; `undefined` for none. */
+type DeclaredOf<X> = X extends { responses: infer RS } ? RS : undefined;
 
-/** The `receive` view of a route that declares no `responses`: its returned body as a client receives it ({@link ReceivedReturn}). */
-type ReturnedReceive<Rt> =
-  ReturnedResponses<Rt> extends { 200: infer B }
-    ? { 200: unknown extends B ? unknown : ReceivedReturn<B> }
-    : never;
+/** The validator's `responseOutput`; `undefined` when it sets none or there is no validator. */
+type OutputOf<X> = X extends { responseOutput: infer O } ? O : undefined;
+
+/**
+ * A route's declared response schemas: the validator's and the `returns()`
+ * table's, joined (they declare no status in common); `undefined` when
+ * neither declares any.
+ */
+type Declared<X, Tb> = [DeclaredOf<X>] extends [undefined]
+  ? Tb
+  : [Tb] extends [undefined]
+    ? DeclaredOf<X>
+    : Joined<DeclaredOf<X>, Tb>;
+
+/** Two tables with no key in common, as one object type. */
+type Joined<A, B> = {
+  [K in keyof A | keyof B]: K extends keyof A
+    ? A[K]
+    : K extends keyof B
+      ? B[K]
+      : never;
+};
 
 /**
  * An entry with an event stream's `stream` and `events` added when its 2xx
