@@ -317,7 +317,14 @@ Matching ignores case unless `caseSensitive: true` (see
 
   A layer that never finishes leaves the request **hanging** until the
   adapter's request timeout fires. A return value is ignored, unless the
-  handler is marked with [`returns()`](#sending-a-handlers-return-value-returns).
+  handler is marked with [`returns()`](#sending-a-handlers-return-value-returns):
+  `app.get("/obj", () => ({ hello: "world" }))` never answers. When a route
+  handler not marked with `returns()` returned a value (a promise's, once it
+  settles) and its request then times out with nothing sent, the router
+  logs one `warn` for that route, naming the method, the path and what was
+  returned, and pointing at `returns()`; the answer is the same timeout
+  `500` either way. With no request timeout (`0`, the default) the request
+  waits and nothing is logged.
 
   The wait is cheap: a pipeline that goes asynchronous creates one promise
   in all, however many layers wait, and continues a microtask after the
@@ -385,7 +392,9 @@ Examples:
 
 A handler's return value is ignored, as in Express:
 `app.get("/obj", () => ({ hello: "world" }))` never answers, and its request
-waits until the adapter's request timeout fails it. `returns(handler)` opts
+waits until the adapter's request timeout fails it. When it does, the router
+logs one warning for the route that names what was returned and points
+here. `returns(handler)` opts
 one handler in: what it returns, or what its promise resolves to, is sent
 when the handler sent nothing itself.
 

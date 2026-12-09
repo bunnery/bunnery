@@ -8,7 +8,9 @@
  *
  * - By default a handler's return value is ignored, as in Express: a handler
  *   that only returns `{ hello: "world" }` never answers, and its request
- *   waits until the adapter's request timeout fails it with a `500`.
+ *   waits until the adapter's request timeout fails it with a `500`. The
+ *   router then logs one warning for the route, naming what was returned and
+ *   pointing at `returns()`.
  * - `returns(handler)` opts one handler in. What it returns, or what its
  *   promise resolves to, is sent: an object, an array, a number or a boolean
  *   as JSON, a string as text, a `Response` as it is, bytes, a `Blob` or a
@@ -25,7 +27,7 @@
  */
 import type { RouterErrorMiddlewareHandler } from "@bunnery/common";
 import { BunHttpAdapter, createTestLogger, returns } from "@bunnery/common";
-import { check, checkEqual, summary } from "../shared/check";
+import { checkEqual, summary } from "../shared/check";
 import { show, step, title } from "../shared/console";
 
 title("Return values");
@@ -43,6 +45,19 @@ app.get("/ignored", () => ({ hello: "world" }));
 const ignored = await app.fetch("/ignored");
 show("GET /ignored", ignored.status);
 checkEqual("the request times out with a 500", ignored.status, 500);
+/** The warnings logged so far for `route` (`METHOD path`). */
+const warningsFor = (route: string) =>
+  events
+    .filter(
+      (event) =>
+        event.level === "warn" && event.message.startsWith(`${route}:`),
+    )
+    .map((event) => event.message);
+const hint = warningsFor("GET /ignored");
+show("the hint", hint[0]);
+checkEqual("…and the router logs one hint naming returns()", hint, [
+  "GET /ignored: the handler returned an object and sent no response before the request timed out. @bunnery/common ignores a handler's return value: respond with res.json(), res.send() or res.end(), or mark the handler with returns().",
+]);
 
 /* ------------------------------------------------------------------ */
 step("With returns(): the value is the response");
@@ -153,14 +168,10 @@ checkEqual(
   await (await app.fetch("/late")).json(),
   { sent: "first" },
 );
-const warned = events.filter((event) => event.level === "warn");
-show("the warning", warned[0]?.message);
-check(
-  "…and warns once for the route",
-  warned.length === 1 &&
-    warned[0].message ===
-      "GET /late: the returns() handler returned an object after it had already responded; the value was ignored.",
-  warned.map((event) => event.message),
-);
+const warned = warningsFor("GET /late");
+show("the warning", warned[0]);
+checkEqual("…and warns once for the route", warned, [
+  "GET /late: the returns() handler returned an object after it had already responded; the value was ignored.",
+]);
 
 summary();
