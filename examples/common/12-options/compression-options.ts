@@ -25,6 +25,7 @@ import {
   constants,
   createGunzip,
   gunzipSync,
+  gzipSync,
   inflateSync,
   zstdDecompressSync,
 } from "node:zlib";
@@ -57,12 +58,21 @@ const TEXT = JSON.stringify(
   })),
 );
 
-/** A router answering `GET /data` (TEXT) and `GET /tiny` through compression(options). */
+/**
+ * TEXT eight times over, about 100 KB: a body long enough to span several
+ * DEFLATE blocks, where `memLevel` shows on every Bun version.
+ */
+const LONG_TEXT = TEXT.repeat(8);
+
+/** A router answering `GET /data` (TEXT), `GET /long` (LONG_TEXT) and `GET /tiny` through compression(options). */
 function app(options?: CompressionOptions): BunRouter {
   const router = new BunRouter();
   router.use(compression(options));
   router.all("/data", (_req, res) => {
     res.type("json").send(TEXT);
+  });
+  router.get("/long", (_req, res) => {
+    res.type("json").send(LONG_TEXT);
   });
   router.get("/tiny", (_req, res) => {
     res.json({ ok: true });
@@ -121,8 +131,12 @@ async function encodingFor(router: BunRouter, accept: string | null) {
 }
 
 /** Wire size of `/data` for `accept` through compression(options). */
-async function sizeWith(options: CompressionOptions, accept: string) {
-  return (await get(app(options), "/data", accept)).bytes.length;
+async function sizeWith(
+  options: CompressionOptions,
+  accept: string,
+  path = "/data",
+) {
+  return (await get(app(options), path, accept)).bytes.length;
 }
 
 /* ------------------------------------------------------------------ */
@@ -298,9 +312,25 @@ step("zlib options: level, memLevel, strategy, windowBits, chunkSize");
     (await sizeWith({ strategy: constants.Z_HUFFMAN_ONLY }, "gzip")) >
       (await sizeWith({}, "gzip")),
   );
+  // From Bun 1.4.6, memLevel sets only the encoder's block and buffer
+  // length: a 13 KB body comes out byte for byte the same, so this reads a
+  // body several blocks long. Both answers are node:zlib's own bytes.
+  const longDefault = await get(app(), "/long", "gzip");
+  const longMemLevel1 = await get(app({ memLevel: 1 }), "/long", "gzip");
   check(
-    "memLevel: 1 changes the output",
-    (await sizeWith({ memLevel: 1 }, "gzip")) !== (await sizeWith({}, "gzip")),
+    "memLevel: 1 changes the output of a 100 KB body",
+    !longMemLevel1.bytes.equals(longDefault.bytes),
+  );
+  check(
+    "…to node:zlib's bytes for memLevel: 1",
+    longMemLevel1.bytes.equals(
+      gzipSync(Buffer.from(LONG_TEXT), { memLevel: 1 }),
+    ),
+  );
+  checkEqual(
+    "…which still decode",
+    decode(longMemLevel1.encoding, longMemLevel1.bytes),
+    LONG_TEXT,
   );
   checkEqual(
     "windowBits: 9 still decodes",
@@ -319,9 +349,12 @@ step("zlib options: level, memLevel, strategy, windowBits, chunkSize");
 step("brotli and zstd");
 {
   const quality = constants.BROTLI_PARAM_QUALITY;
+  // Quality trades speed for size, and only the ends of the range are
+  // ordered on every Bun: from 1.4.6, qualities 0 and 1 use the encoder of 2
+  // to 9, and can come out smaller than 4.
   check(
-    "brotli params: quality 0 is larger than the default quality 4",
-    (await sizeWith({ brotli: { params: { [quality]: 0 } } }, "br")) >
+    "brotli params: quality 11 is smaller than the default quality 4",
+    (await sizeWith({ brotli: { params: { [quality]: 11 } } }, "br")) <
       (await sizeWith({}, "br")),
   );
   checkEqual(
