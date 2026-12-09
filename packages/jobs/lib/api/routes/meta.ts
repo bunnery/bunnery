@@ -289,10 +289,35 @@ export function servedFeatures(
 ): MetaDto["features"] {
   let routed = routedCache.get(config);
   if (!routed) {
+    // Every field named (each is required, so a new one fails to compile
+    // until it is listed here): a spread gives a compiled build a shape of
+    // its own.
     const permitted: ResolvedJobsApiConfig = {
-      ...config,
+      jobs: config.jobs,
+      namespace: config.namespace,
+      driver: config.driver,
+      queues: config.queues,
+      runners: config.runners,
+      mode: config.mode,
+      basePath: config.basePath,
       readOnly: false,
+      listQueues: config.listQueues,
+      authorize: config.authorize,
+      allowUnauthenticated: config.allowUnauthenticated,
+      actions: config.actions,
       enabledActions: new Set(JOBS_API_ACTIONS),
+      middleware: config.middleware,
+      cors: config.cors,
+      csrf: config.csrf,
+      trustProxy: config.trustProxy,
+      docs: config.docs,
+      websocket: config.websocket,
+      limits: config.limits,
+      logger: config.logger,
+      serialize: config.serialize,
+      runnerTriggerArgs: config.runnerTriggerArgs,
+      addableNames: config.addableNames,
+      validateResponses: config.validateResponses,
     };
     const served = new Set(
       builtInRoutes(config)

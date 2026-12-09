@@ -256,14 +256,20 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
-/** Drops `undefined` entries, so an unset option never appears as a keyword. */
+/**
+ * A copy without the `undefined` entries, so an unset option never appears
+ * as a keyword; the keys keep their order. A copy rather than `delete`, which
+ * changes the node's shape for a compiled build.
+ */
 function compact(node: Record<string, unknown>): JsonSchema {
+  const out: Record<string, unknown> = {};
   for (const key of Object.keys(node)) {
-    if (node[key] === undefined) {
-      delete node[key];
+    const value = node[key];
+    if (value !== undefined) {
+      out[key] = value;
     }
   }
-  return node;
+  return out;
 }
 
 /** Checks a numeric bound given to a builder is a finite number. */
