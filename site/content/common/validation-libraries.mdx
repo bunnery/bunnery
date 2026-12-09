@@ -1,0 +1,403 @@
+---
+title: Use zod, valibot, arktype or yup in Bun
+navTitle: Validation libraries
+description: Validate Bun requests with the schema library you know. zod, valibot, arktype and yup work as they are, superstruct with one wrapper, class-validator too.
+---
+
+You may already know a schema library, or your team may have chosen one. @bunnery/common does not make you switch. `validate()` takes a schema from zod, valibot, arktype or yup as it is, and your route's `req.body` gets its type from that schema. In this page you write the same rule in each library, and see that every one answers a bad request in the same shape.
+
+Think of a plug adapter. Your lamp keeps its own plug, and the adapter fits it to the wall. Here the adapter is already built in for most libraries.
+
+## How it works
+
+These libraries all follow [Standard Schema](https://standardschema.dev), a shared format for "check this value and tell me what is wrong". @bunnery/common reads that format, not any one library, so it imports none of them. You install only the one you use.
+
+| Library                                                                        | Works with `validate()`              |
+| ------------------------------------------------------------------------------ | ------------------------------------ |
+| [zod](https://zod.dev) 4                                                       | as it is                             |
+| [valibot](https://valibot.dev) 1                                               | as it is                             |
+| [arktype](https://arktype.io) 2                                                | as it is                             |
+| [yup](https://github.com/jquense/yup) 1.7                                      | as it is                             |
+| [superstruct](https://docs.superstructjs.org) 2, or a check you write yourself | wrapped once with `toStandardSchema` |
+| [class-validator](https://github.com/typestack/class-validator) classes        | after one call to `useClassDtos`     |
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir any-schema
+cd any-schema
+bun init -y
+bun add @bunnery/common
+```
+
+## 2. Write the rule in your library
+
+Each tab installs one major version, such as `arktype@2`, so the messages you see match the page. The rule is the same in every tab: a to-do needs a `title` with at least one character, and a `priority`, a whole number from 1 to 5. The file sends two to-dos to the app without starting a server: a good one, and one with an empty title and no priority.
+
+<Tabs>
+<Tab title="zod">
+
+zod chains its rules: `z.string().min(1)`.
+
+```sh title="Terminal"
+bun add zod@4
+```
+
+```ts title="server.ts" from="examples/docs/common/validation-libraries/zod/server.ts"
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import { z } from "zod";
+
+const NewTodo = z.object({
+  title: z.string().min(1),
+  priority: z.number().int().min(1).max(5),
+});
+
+const app = new BunHttpAdapter();
+const respond = { onFailure: "respond" } as const;
+
+app.post("/todos", validate({ body: NewTodo }, respond), (req, res) => {
+  // req.body is { title: string; priority: number }
+  res.status(201).json(req.body);
+});
+
+const tries = [{ title: "Buy bread", priority: 2 }, { title: "" }];
+for (const body of tries) {
+  const response = await app.fetch("/todos", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  console.log(response.status, await response.text());
+}
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+201 {"title":"Buy bread","priority":2}
+400 {"error":"Validation failed","issues":[{"target":"body","message":"Too small: expected string to have >=1 characters","path":"title"},{"target":"body","message":"Invalid input: expected number, received undefined","path":"priority"}]}
+```
+
+</Tab>
+<Tab title="valibot">
+
+valibot puts each rule in a `v.pipe()`. Each rule is a function of its own, so a browser bundle carries only the rules you import.
+
+```sh title="Terminal"
+bun add valibot@1
+```
+
+```ts title="server.ts" from="examples/docs/common/validation-libraries/valibot/server.ts"
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import * as v from "valibot";
+
+const NewTodo = v.object({
+  title: v.pipe(v.string(), v.minLength(1)),
+  priority: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(5)),
+});
+
+const app = new BunHttpAdapter();
+const respond = { onFailure: "respond" } as const;
+
+app.post("/todos", validate({ body: NewTodo }, respond), (req, res) => {
+  // req.body is { title: string; priority: number }
+  res.status(201).json(req.body);
+});
+
+const tries = [{ title: "Buy bread", priority: 2 }, { title: "" }];
+for (const body of tries) {
+  const response = await app.fetch("/todos", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  console.log(response.status, await response.text());
+}
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+201 {"title":"Buy bread","priority":2}
+400 {"error":"Validation failed","issues":[{"target":"body","message":"Invalid length: Expected >=1 but received 0","path":"title"},{"target":"body","message":"Invalid value (object)","path":"priority"}]}
+```
+
+</Tab>
+<Tab title="arktype">
+
+arktype writes a rule the way TypeScript writes a type: `"string >= 1"` is a string with at least one character.
+
+```sh title="Terminal"
+bun add arktype@2
+```
+
+```ts title="server.ts" from="examples/docs/common/validation-libraries/arktype/server.ts"
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import { type } from "arktype";
+
+const NewTodo = type({
+  title: "string >= 1",
+  priority: "1 <= number.integer <= 5",
+});
+
+const app = new BunHttpAdapter();
+const respond = { onFailure: "respond" } as const;
+
+app.post("/todos", validate({ body: NewTodo }, respond), (req, res) => {
+  // req.body is { title: string; priority: number }
+  res.status(201).json(req.body);
+});
+
+const tries = [{ title: "Buy bread", priority: 2 }, { title: "" }];
+for (const body of tries) {
+  const response = await app.fetch("/todos", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  console.log(response.status, await response.text());
+}
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+201 {"title":"Buy bread","priority":2}
+400 {"error":"Validation failed","issues":[{"target":"body","message":"priority must be a number (was missing)","path":"priority"},{"target":"body","message":"title must be non-empty","path":"title"}]}
+```
+
+</Tab>
+<Tab title="yup">
+
+yup writes rules like zod, and makes every field optional until you add `.required()`.
+
+```sh title="Terminal"
+bun add yup@1
+```
+
+```ts title="server.ts" from="examples/docs/common/validation-libraries/yup/server.ts"
+import { BunHttpAdapter, validate } from "@bunnery/common";
+import * as yup from "yup";
+
+const NewTodo = yup.object({
+  title: yup.string().required().min(1),
+  priority: yup.number().required().integer().min(1).max(5),
+});
+
+const app = new BunHttpAdapter();
+const respond = { onFailure: "respond" } as const;
+
+app.post("/todos", validate({ body: NewTodo }, respond), (req, res) => {
+  // req.body is { title: string; priority: number }
+  res.status(201).json(req.body);
+});
+
+const tries = [{ title: "Buy bread", priority: 2 }, { title: "" }];
+for (const body of tries) {
+  const response = await app.fetch("/todos", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  console.log(response.status, await response.text());
+}
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+201 {"title":"Buy bread","priority":2}
+400 {"error":"Validation failed","issues":[{"target":"body","message":"title is a required field","path":"title"},{"target":"body","message":"title must be at least 1 characters","path":"title"},{"target":"body","message":"priority is a required field","path":"priority"}]}
+```
+
+</Tab>
+<Tab title="superstruct">
+
+superstruct does not speak Standard Schema, so `toStandardSchema` wraps its check once. After that, `validate()` takes it like any other.
+
+```sh title="Terminal"
+bun add superstruct@2
+```
+
+```ts title="server.ts" from="examples/docs/common/validation-libraries/superstruct/server.ts"
+import { BunHttpAdapter, toStandardSchema, validate } from "@bunnery/common";
+import * as s from "superstruct";
+
+const Todo = s.object({
+  title: s.size(s.string(), 1, Infinity),
+  priority: s.size(s.integer(), 1, 5),
+});
+
+// superstruct has no Standard Schema of its own: wrap it once.
+const NewTodo = toStandardSchema<s.Infer<typeof Todo>>(
+  (input) => {
+    const [error, value] = s.validate(input, Todo);
+    if (!error) return { value };
+    const issues = error.failures().map((failure) => ({
+      message: failure.message,
+      path: failure.path,
+    }));
+    return { issues };
+  },
+  { vendor: "superstruct" },
+);
+
+const app = new BunHttpAdapter();
+const respond = { onFailure: "respond" } as const;
+
+app.post("/todos", validate({ body: NewTodo }, respond), (req, res) => {
+  // req.body is { title: string; priority: number }
+  res.status(201).json(req.body);
+});
+
+const tries = [{ title: "Buy bread", priority: 2 }, { title: "" }];
+for (const body of tries) {
+  const response = await app.fetch("/todos", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  console.log(response.status, await response.text());
+}
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+201 {"title":"Buy bread","priority":2}
+400 {"error":"Validation failed","issues":[{"target":"body","message":"Expected a string with a length between `1` and `Infinity` but received one with a length of `0`","path":"title"},{"target":"body","message":"Expected an integer, but received: undefined","path":"priority"}]}
+```
+
+</Tab>
+</Tabs>
+
+The good to-do comes back with `201` in every library, and `req.body` has the same type: `{ title: string; priority: number }`. The bad one gets `400` and the same answer shape everywhere: `target` says which part of the request was wrong, `path` which field, and `message` is the library's own words.
+
+One message differs. valibot's message for the missing `priority` quoted the field's name, and @bunnery/common withholds any message that quotes a key or a value from the request. It shows the library's code for the problem instead, `Invalid value (object)`. The same rule keeps a password typed into the wrong field out of every answer and every log.
+
+## Mix them
+
+Each part of a request can use a different library, in one call. That helps while you move from one library to another:
+
+```ts
+import { BunRouter, validate } from "@bunnery/common";
+import * as v from "valibot";
+import { z } from "zod";
+
+const app = new BunRouter();
+
+app.put(
+  "/todos/:id",
+  validate({
+    params: v.object({ id: v.string() }),
+    body: z.object({ title: z.string().min(1) }),
+  }),
+  (req, res) => {
+    res.json({ id: req.params.id, title: req.body.title });
+  },
+);
+```
+
+## Classes with class-validator
+
+If your team writes data as classes with decorators, the way NestJS apps often do, `validate()` takes the class too. `useClassDtos` hands @bunnery/common the two libraries that check a class, once, at start-up:
+
+```sh title="Terminal"
+bun add class-validator class-transformer reflect-metadata
+```
+
+Decorators need two settings. Replace `tsconfig.json` with:
+
+```json title="tsconfig.json" from="examples/docs/nest/quick-start/tsconfig.reader.json"
+{
+  "compilerOptions": {
+    "lib": ["ESNext"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "types": ["bun"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true
+  }
+}
+```
+
+```ts title="server.ts" from="examples/docs/common/validation-libraries/class-dto/server.ts"
+import "reflect-metadata";
+import { BunHttpAdapter, useClassDtos, validate } from "@bunnery/common";
+import { plainToInstance } from "class-transformer";
+import {
+  IsInt,
+  IsString,
+  Max,
+  Min,
+  MinLength,
+  validate as check,
+} from "class-validator";
+
+// Once, before any route that uses a class.
+useClassDtos({ plainToInstance, validate: check });
+
+class NewTodo {
+  @IsString()
+  @MinLength(1)
+  title!: string;
+
+  @IsInt()
+  @Min(1)
+  @Max(5)
+  priority!: number;
+}
+
+const app = new BunHttpAdapter();
+const respond = { onFailure: "respond" } as const;
+
+app.post("/todos", validate({ body: NewTodo }, respond), (req, res) => {
+  // req.body is a NewTodo
+  res.status(201).json(req.body);
+});
+
+const tries = [{ title: "Buy bread", priority: 2 }, { title: "" }];
+for (const body of tries) {
+  const response = await app.fetch("/todos", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  console.log(response.status, await response.text());
+}
+```
+
+```sh title="Terminal"
+bun server.ts
+```
+
+```text title="You should see"
+201 {"title":"Buy bread","priority":2}
+400 {"error":"Validation failed","issues":[{"target":"body","message":"title must be longer than or equal to 1 characters","path":"title"},{"target":"body","message":"priority must not be greater than 5","path":"priority"},{"target":"body","message":"priority must not be less than 1","path":"priority"},{"target":"body","message":"priority must be an integer number","path":"priority"}]}
+```
+
+`req.body` is a real `NewTodo` here, made from the request by class-transformer. class-validator reports one message for each rule a field breaks, so `priority` gets three.
+
+- **`import "reflect-metadata"` comes first**, before any class with decorators. Without it the request fails with `Reflect.getMetadata is not a function`.
+- **Start the app from the folder that holds `tsconfig.json`.** Bun reads the decorator settings from there, and without them class-validator fails before the server starts.
+- **A class's check always waits on a promise**, so a class cannot check a WebSocket's opening request or a `defineChannel` message, which need an answer at once. A schema can.
+
+## Next
+
+[Type-safe routes in Bun, from path to client](/common/typed-routes/) shows how far those types reach: the path, the headers, what you send back and a typed client.
+
+In a NestJS app, `SchemaDto` turns any of these schemas into the class NestJS expects: read [Validate NestJS request bodies with zod](/nest/validation/).

@@ -85,7 +85,7 @@ Try 3: charged
 
 `max` caps the wait, and `jitter` makes each wait a little random, so a thousand jobs that failed together do not all retry in the same second. The default has both.
 
-While it waits, a job is `delayed`, and any worker can take its next try.
+While it waits for its next try, a job stays `failed`: in bunnery, `failed` means another try is due, and `dead` means there are none left. When the wait ends, any worker can take the next try.
 
 ## When trying again cannot help
 

@@ -45,9 +45,12 @@ type NoParams = Record<never, never>;
 
 /**
  * Flattens an intersection into a single object literal for readable hovers.
- * Homomorphic, so `?` modifiers on optional params survive.
+ * Homomorphic, so `?` modifiers on optional params survive. The `& {}` is
+ * what makes an editor show the object: without it TypeScript keeps the
+ * alias, and `req.params` reads `Prettify<{ … } & {} & {}>`
+ * (`__tests__/paramsHover.test.ts`).
  */
-type Prettify<T> = { [K in keyof T]: T[K] };
+type Prettify<T> = { [K in keyof T]: T[K] } & {};
 
 /** Positional keys routejs assigns to bare wildcards and groups, in order of appearance. */
 type WildcardKeys = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];

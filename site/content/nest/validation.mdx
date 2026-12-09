@@ -12,7 +12,7 @@ Think of a form at a bank counter. The clerk checks every box before the form go
 
 Every route that reads a body, a query or parameters needs it. Without validation, a typing mistake from a caller becomes a crash or bad data in your database.
 
-On Express, NestJS apps often use `ValidationPipe` with class-validator. That works on @bunnery/nest too. This page shows the other way @bunnery/nest offers: a schema from zod, valibot, arktype or yup, whose type your code reuses, so you never write the fields twice.
+On Express, NestJS apps often use `ValidationPipe` with class-validator. That works on @bunnery/nest too. This page shows the other way @bunnery/nest offers: a schema from zod, valibot, arktype or yup, whose type your code reuses, so you never write the fields twice. [Use zod, valibot, arktype or yup in Bun](/common/validation-libraries/) shows the same rule in each library, and any of those schemas goes into `SchemaDto` below.
 
 ## Try it
 

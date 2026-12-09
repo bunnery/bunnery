@@ -1,8 +1,11 @@
 /** The frame around every page: head, header, menus and footer. */
 import type { ReactNode } from "react";
+import { Fragment } from "react";
 import type { Heading } from "./markdown";
+import type { PerformanceResults } from "./performance";
+import { PERFORMANCE, PERFORMANCE_AFTER } from "./performance";
 import type { Section } from "./sections";
-import { SITE, packageFolder, packageName, sections } from "./sections";
+import { AREAS, SITE, packageFolder, packageName, sections } from "./sections";
 
 /** Everything the frame needs to know about a page. */
 export interface Page {
@@ -478,35 +481,168 @@ const placeOf = (section: Section, build: Build) =>
     ? `/${section.slug}/`
     : `${SITE.repo}/tree/develop/${packageFolder(section)}#readme`;
 
-/** The home page's answers: one row for each package. */
+/** The home page's answers: every package, grouped by the kind of work it does. */
 const Jobs = ({ build }: { build: Build }) => (
   <section
     className="jobs"
     aria-labelledby="jobs"
   >
     <h2 id="jobs">Pick a job</h2>
-    <ul>
-      {sections.map((section) => (
-        <li key={section.slug}>
-          <a href={placeOf(section, build)}>
-            <strong>{section.job}</strong>
-            <span>
-              {section.package}
-              {build.pages.has(`/${section.slug}/`) ? "" : ", on GitHub"}
-            </span>
-          </a>
-        </li>
+    <p className="jobs-lede">
+      Ten packages that fit together. Install the ones you need: each brings the
+      packages it is built on.
+    </p>
+    <div className="areas">
+      {AREAS.map((area) => (
+        <section
+          key={area.id}
+          className="area"
+          aria-labelledby={`area-${area.id}`}
+        >
+          <h3 id={`area-${area.id}`}>{area.title}</h3>
+          <ul>
+            {sections
+              .filter((section) => section.area === area.id)
+              .map((section) => (
+                <li key={section.slug}>
+                  <a href={placeOf(section, build)}>
+                    <strong>{section.job}</strong>
+                    <span>
+                      {section.package}
+                      {build.pages.has(`/${section.slug}/`)
+                        ? ""
+                        : ", on GitHub"}
+                    </span>
+                  </a>
+                  <ul className="gives">
+                    {section.gives.map((thing) => (
+                      <li key={thing}>{thing}</li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
+          </ul>
+        </section>
       ))}
-    </ul>
+    </div>
   </section>
 );
 
-const FIRST_GUIDE = "/security/quick-start/";
+/** The shorter of two figures, as a share of the longer: how long a bar is. */
+const share = (value: number, best: number, higherIsBetter: boolean) =>
+  higherIsBetter ? value / best : best / value;
 
-const Home = ({ page, build }: { page: Page; build: Build }) => {
-  // Everything before the first heading belongs to the question.
+/** The speed section, drawn from {@link PerformanceResults}. */
+export const Performance = ({ results }: { results: PerformanceResults }) => (
+  <section
+    className="speed"
+    aria-labelledby="speed"
+  >
+    <div className="part-head">
+      <h2 id="speed">{results.heading}</h2>
+    </div>
+    <div className="prose">
+      <p>{results.intro}</p>
+      {results.scenarios.map((scenario) => {
+        const values = scenario.results.map(({ value }) => value);
+        const best = results.higherIsBetter
+          ? Math.max(...values)
+          : Math.min(...values);
+        return (
+          <figure
+            key={scenario.name}
+            className="bars"
+          >
+            <figcaption>
+              {scenario.name}, in {results.unit}
+              {results.higherIsBetter
+                ? " (more is better)"
+                : " (less is better)"}
+            </figcaption>
+            <dl>
+              {scenario.results.map((one) => (
+                <div
+                  key={one.name}
+                  className={one.ours ? "ours" : undefined}
+                >
+                  <dt>{one.name}</dt>
+                  <dd>
+                    <span className="track">
+                      <span
+                        className="bar"
+                        style={{
+                          inlineSize: `${(share(one.value, best, results.higherIsBetter) * 100).toFixed(1)}%`,
+                        }}
+                      />
+                    </span>
+                    <span className="figure">
+                      {one.value.toLocaleString("en-GB")}
+                    </span>
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </figure>
+        );
+      })}
+      <p className="method">
+        Measured on {longDate(results.measured)}. {results.method}
+        {results.source && (
+          <>
+            {" "}
+            <a href={results.source}>The benchmark&rsquo;s code</a> runs it
+            again on your machine.
+          </>
+        )}
+      </p>
+    </div>
+  </section>
+);
+
+const FIRST_GUIDE = "/common/quick-start/";
+
+/** One part of the home page's text, from its `h2` to the next: the heading beside the words. */
+const Part = ({ html }: { html: string }) => {
+  const close = html.indexOf("</h2>") + "</h2>".length;
+  const id = /<h2 id="([^"]+)"/.exec(html)?.[1];
+  return (
+    <section
+      className="part"
+      aria-labelledby={id}
+    >
+      <div
+        className="part-head"
+        dangerouslySetInnerHTML={{ __html: html.slice(0, close) }}
+      />
+      <div
+        className="prose"
+        dangerouslySetInnerHTML={{ __html: html.slice(close) }}
+      />
+    </section>
+  );
+};
+
+export const Home = ({
+  page,
+  build,
+  speed = PERFORMANCE,
+}: {
+  page: Page;
+  build: Build;
+  /** The speed section's numbers; the site's own unless a test gives others. */
+  speed?: PerformanceResults;
+}) => {
+  // Everything before the first heading belongs to the hero.
   const cut = page.html.indexOf("<h2");
   const [lede, ...example] = page.html.slice(0, cut).split(/(?=<figure)/);
+  const parts = page.html.slice(cut).split(/(?=<h2 )/);
+  if (
+    speed &&
+    !parts.some((part) => part.includes(`id="${PERFORMANCE_AFTER}"`))
+  )
+    throw new Error(
+      `The home page has speed results but no "${PERFORMANCE_AFTER}" heading to show them after (src/performance.ts)`,
+    );
   return (
     <main
       id="main"
@@ -516,12 +652,20 @@ const Home = ({ page, build }: { page: Page; build: Build }) => {
         <h1>{page.heading}</h1>
         <div className="hero-lede">
           <div dangerouslySetInnerHTML={{ __html: lede }} />
-          <a
-            className="button"
-            href={FIRST_GUIDE}
-          >
-            Start the first guide
-          </a>
+          <p className="actions">
+            <a
+              className="button"
+              href={FIRST_GUIDE}
+            >
+              Build your first API
+            </a>
+            <a
+              className="button quiet"
+              href="/start/"
+            >
+              Which package do I need?
+            </a>
+          </p>
         </div>
         <div
           className="hero-code"
@@ -529,10 +673,14 @@ const Home = ({ page, build }: { page: Page; build: Build }) => {
         />
       </section>
       <Jobs build={build} />
-      <div
-        className="prose"
-        dangerouslySetInnerHTML={{ __html: page.html.slice(cut) }}
-      />
+      {parts.map((html) => (
+        <Fragment key={html.slice(0, 80)}>
+          <Part html={html} />
+          {speed && html.includes(`id="${PERFORMANCE_AFTER}"`) && (
+            <Performance results={speed} />
+          )}
+        </Fragment>
+      ))}
     </main>
   );
 };
