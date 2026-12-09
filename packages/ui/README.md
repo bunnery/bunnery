@@ -251,11 +251,12 @@ guide.
 
 ## Serving the viewer from `docsRouter`: `/docs/hosted`
 
-@bunnery/common's `docsRouter` can serve this viewer instead of a CDN one, from
-your own origin, once `@bunnery/ui` is installed:
+@bunnery/common's `docsRouter` (from `@bunnery/common/lib/docs`) can serve
+this viewer instead of a CDN one, from your own origin, once `@bunnery/ui` is
+installed:
 
 ```ts
-import { docsRouter } from "@bunnery/common";
+import { docsRouter } from "@bunnery/common/lib/docs";
 
 app.use("/docs", docsRouter({
   openapi: document,

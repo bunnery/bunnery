@@ -15,6 +15,10 @@
  *   way the caller's real files do.
  * - **Headings and links** ({@link slug}, {@link anchorsOf},
  *   {@link linksOf}): GitHub's anchors, and the inline links outside code.
+ * - **Imports** ({@link importsOf}, {@link missingImports}): every name a
+ *   text's code imports from a package exists in the entry it names (#1082).
+ *   The package READMEs' test (`scripts/__tests__/readmeImports.test.ts`)
+ *   reads them.
  * - **Plan citations** ({@link PLAN_CITATION}, {@link planCitations},
  *   {@link DECLARATION_PLAN_CITATION}): public text never cites the plans a
  *   package was built from. The package READMEs' test
@@ -401,4 +405,206 @@ export function planCitations(
     .flatMap((line, index) =>
       pattern.test(line) ? [`${index + 1}: ${line.trim()}`] : [],
     );
+}
+
+/** One static import, or `export … from`, a Markdown text's code shows. */
+export interface MarkdownImport {
+  /** The file the import is in, as the caller names it. */
+  file: string;
+  /** The line it is on in that file, 1-based. */
+  line: number;
+  /** The module it names, e.g. `@bunnery/common/lib/docs`. */
+  from: string;
+  /**
+   * The names it takes from that module: each export's own name, not a local
+   * alias, and `default` for a default import. Empty for a namespace import,
+   * `export * from` or a bare `import "…"`.
+   */
+  names: string[];
+}
+
+/** The languages whose blocks {@link importsOf} reads, with the script kind each is parsed as. */
+const SCRIPT_KINDS: Readonly<Record<string, ts.ScriptKind>> = {
+  ts: ts.ScriptKind.TS,
+  typescript: ts.ScriptKind.TS,
+  mts: ts.ScriptKind.TS,
+  tsx: ts.ScriptKind.TSX,
+  js: ts.ScriptKind.JS,
+  javascript: ts.ScriptKind.JS,
+  mjs: ts.ScriptKind.JS,
+  jsx: ts.ScriptKind.JSX,
+};
+
+/** An inline code span that is a whole import statement: `` `import { s } from "x"` ``. */
+const INLINE_IMPORT =
+  /`((?:import|export)\s[^`]*?\bfrom\s*["'][^"'`]+["'];?)`/g;
+
+/** The imports and re-exports of one piece of code, `line` being the Markdown line its first line is on. */
+function importsInCode(
+  file: string,
+  line: number,
+  code: string,
+  kind: ts.ScriptKind,
+): MarkdownImport[] {
+  const source = ts.createSourceFile(
+    "snippet",
+    code,
+    ts.ScriptTarget.Latest,
+    true,
+    kind,
+  );
+  const found: MarkdownImport[] = [];
+  for (const statement of source.statements) {
+    let from: ts.Expression | undefined;
+    let names: string[] = [];
+    if (ts.isImportDeclaration(statement)) {
+      from = statement.moduleSpecifier;
+      const clause = statement.importClause;
+      if (clause?.name !== undefined) {
+        names.push("default");
+      }
+      const bindings = clause?.namedBindings;
+      if (bindings !== undefined && ts.isNamedImports(bindings)) {
+        names.push(
+          ...bindings.elements.map((element) =>
+            (element.propertyName ?? element.name).getText(source),
+          ),
+        );
+      }
+    } else if (
+      ts.isExportDeclaration(statement) &&
+      statement.moduleSpecifier !== undefined
+    ) {
+      from = statement.moduleSpecifier;
+      const clause = statement.exportClause;
+      names =
+        clause !== undefined && ts.isNamedExports(clause)
+          ? clause.elements.map((element) =>
+              (element.propertyName ?? element.name).getText(source),
+            )
+          : [];
+    }
+    if (from === undefined || !ts.isStringLiteral(from)) {
+      continue;
+    }
+    found.push({
+      file,
+      line:
+        line +
+        source.getLineAndCharacterOfPosition(statement.getStart(source)).line,
+      from: from.text,
+      names,
+    });
+  }
+  return found;
+}
+
+/**
+ * The static imports and `export … from` re-exports a Markdown or MDX text
+ * shows: in its TypeScript and JavaScript blocks, and in the inline code
+ * spans that are a whole statement (`` `import { s } from "x"` ``), in order.
+ * Dynamic `import()` is not read.
+ */
+export function importsOf(file: string, markdown: string): MarkdownImport[] {
+  const found: MarkdownImport[] = [];
+  for (const block of codeBlocks(file, markdown)) {
+    const kind = SCRIPT_KINDS[block.lang];
+    if (kind !== undefined) {
+      found.push(...importsInCode(file, block.line + 1, block.code, kind));
+    }
+  }
+  let fenced = false;
+  markdown.split("\n").forEach((text, index) => {
+    if (/^\s*```/.test(text)) {
+      fenced = !fenced;
+      return;
+    }
+    if (fenced) {
+      return;
+    }
+    for (const match of text.matchAll(INLINE_IMPORT)) {
+      found.push(...importsInCode(file, index + 1, match[1], ts.ScriptKind.TS));
+    }
+  });
+  return found.sort((a, b) => a.line - b.line);
+}
+
+/** A stylesheet's specifier, which {@link missingImports} skips. */
+const STYLESHEET = /\.(?:css|scss|sass|less)$/;
+
+/** How {@link missingImports} resolves. */
+export interface ImportCheckOptions {
+  /** The compiler options modules are resolved and read with, e.g. a project's parsed `tsconfig.json`. */
+  options: ts.CompilerOptions;
+  /** The folder the imports are resolved from, as if written in a file there. */
+  dir: string;
+  /** Which modules to check, by specifier; the rest are skipped. Default: every one. */
+  only?: (specifier: string) => boolean;
+}
+
+/**
+ * What is wrong with `imports`, one line each, as `file:line: …`: a module
+ * that does not resolve, and a name its module does not export (as a value
+ * or a type, directly or through `export *`). A stylesheet import is
+ * skipped. Reads the modules with
+ * TypeScript's checker, in one program.
+ */
+export function missingImports(
+  imports: readonly MarkdownImport[],
+  { options, dir, only = () => true }: ImportCheckOptions,
+): string[] {
+  // A stylesheet is not a module TypeScript resolves, and imports no names.
+  const checked = imports.filter(
+    (use) => only(use.from) && !STYLESHEET.test(use.from),
+  );
+  const containing = resolve(dir, "__imports__.ts");
+  const resolved = new Map<string, string | undefined>();
+  for (const { from } of checked) {
+    if (!resolved.has(from)) {
+      resolved.set(
+        from,
+        ts.resolveModuleName(from, containing, options, ts.sys).resolvedModule
+          ?.resolvedFileName,
+      );
+    }
+  }
+  const files = [...new Set(resolved.values())].filter(
+    (path): path is string => path !== undefined,
+  );
+  const program = ts.createProgram({
+    rootNames: files,
+    options: { ...options, noEmit: true },
+  });
+  const checker = program.getTypeChecker();
+  const exportsOf = new Map<string, Set<string>>();
+  for (const path of files) {
+    const source = program.getSourceFile(path);
+    const symbol =
+      source === undefined ? undefined : checker.getSymbolAtLocation(source);
+    exportsOf.set(
+      path,
+      new Set(
+        symbol === undefined
+          ? []
+          : checker.getExportsOfModule(symbol).map((exported) => exported.name),
+      ),
+    );
+  }
+  const problems: string[] = [];
+  for (const use of checked) {
+    const path = resolved.get(use.from);
+    if (path === undefined) {
+      problems.push(`${use.file}:${use.line}: "${use.from}" does not resolve`);
+      continue;
+    }
+    const exported = exportsOf.get(path)!;
+    for (const name of use.names) {
+      if (!exported.has(name)) {
+        problems.push(
+          `${use.file}:${use.line}: "${use.from}" does not export ${name}`,
+        );
+      }
+    }
+  }
+  return problems;
 }

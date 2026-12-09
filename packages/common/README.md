@@ -4732,7 +4732,8 @@ the channel, its types and its documents are the inline form's).
   whose chain runs a validator gets `ws.data.valid` the same way), and
   `handler<TCustom>()` types `ws.data.custom` (what the `onUpgrade` hook
   returns as `custom`). `ChannelSocket<typeof spec, TCustom>` names it for a
-  helper.
+  helper
+  (`import type { ChannelSocket } from "@bunnery/common"`).
 - **The error frame is a declared outbound message** (`type: "error"`) added
   to `sends` when not declared, so `describeContract` and a generated document
   see it. It is the one frame outside the envelope: flat, with no `data`, and
