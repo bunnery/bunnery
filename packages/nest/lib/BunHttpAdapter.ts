@@ -98,6 +98,7 @@ import {
   VERSION_NEUTRAL,
   VersioningType,
 } from "@nestjs/common";
+import { containerListenHint } from "@bunnery/common/lib/listenHint";
 import { AbstractHttpAdapter } from "@nestjs/core/adapters/http-adapter.js";
 import { BaseExceptionFilter } from "@nestjs/core/exceptions/base-exception-filter.js";
 import { MiddlewareModule } from "@nestjs/core/middleware/middleware-module.js";
@@ -3086,7 +3087,9 @@ export class BunHttpAdapter<
       port: string | number;
     },
   ): Promise<BunWebSocketServerType<customWebsocketDataType> | undefined> {
-    const hostname = options.hostname || "127.0.0.1";
+    // Empty when absent: `listen()` then binds its default, and knows no
+    // hostname was given.
+    const hostname = options.hostname || "";
     const port = options.port;
 
     const mainServeOptions = omit(options, ["hostname", "port"]);
@@ -3123,6 +3126,12 @@ export class BunHttpAdapter<
    * port or socket path reloads the running server with its handlers instead
    * of failing with `EADDRINUSE`: Bun finds the server by its
    * address-derived `id` (the `server` option's `id`).
+   *
+   * Given no hostname in a process that looks like it runs in a container
+   * (`/.dockerenv`, `/run/.containerenv`, or `KUBERNETES_SERVICE_HOST` set),
+   * it logs one line, once per process, saying that `127.0.0.1` is reachable
+   * only from inside the container and that `app.listen(port, "0.0.0.0")`
+   * accepts connections from outside it.
    */
   public async listen(
     port: string | number,
@@ -3158,6 +3167,7 @@ export class BunHttpAdapter<
     // Anything `Bun.serve` accepts — an IP literal, `"localhost"`, a name —
     // is bound as given; only an absent hostname defaults to 127.0.0.1.
     const host = isString(hostname) && hostname ? hostname : "127.0.0.1";
+    const hostnameGiven = isString(hostname) && hostname !== "";
 
     const portNumber = socketPath === undefined ? Number(port) : 0;
     if (!Number.isInteger(portNumber) || portNumber < 0 || portNumber > 65535) {
@@ -3246,6 +3256,13 @@ export class BunHttpAdapter<
     this.isServerListening = true;
     // Listening again after a close: no longer shutting down.
     this.#isShuttingDown = false;
+    const hint =
+      socketPath === undefined
+        ? containerListenHint(hostnameGiven, host, Number(this._listeningPort))
+        : undefined;
+    if (hint !== undefined) {
+      this.logger.log(hint);
+    }
     this.eventEmitter.emit("listening", this._serverInstance);
 
     await done(this._serverInstance);
