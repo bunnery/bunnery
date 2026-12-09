@@ -1,0 +1,4057 @@
+{
+  "revision": "1.4.6-canary.1+b05d24ecf",
+  "cpu": "0",
+  "runs": 5,
+  "variants": [
+    {
+      "pattern": "array-callback",
+      "name": "some",
+      "current": true,
+      "summary": "`list.some((entry) => matches(origin, entry))`."
+    },
+    {
+      "pattern": "array-callback",
+      "name": "for-of",
+      "current": false,
+      "summary": "a `for…of` loop."
+    },
+    {
+      "pattern": "array-map",
+      "name": "map",
+      "current": true,
+      "summary": "`routes.map((r) => summary(r))`."
+    },
+    {
+      "pattern": "array-map",
+      "name": "push-loop",
+      "current": false,
+      "summary": "push into a new array in a `for…of` loop."
+    },
+    {
+      "pattern": "assign-update",
+      "name": "object-assign",
+      "current": true,
+      "summary": "`this.options = Object.assign(this.options, patch)`."
+    },
+    {
+      "pattern": "assign-update",
+      "name": "per-field-in",
+      "current": false,
+      "summary": "assign each known field the patch names (`in`)."
+    },
+    {
+      "pattern": "assign-update",
+      "name": "per-field-own",
+      "current": false,
+      "summary": "assign each known field the patch has as its own property."
+    },
+    {
+      "pattern": "clone",
+      "name": "structured",
+      "current": true,
+      "summary": "`structuredClone(entry)`."
+    },
+    {
+      "pattern": "clone",
+      "name": "explicit",
+      "current": false,
+      "summary": "a copy function naming every field."
+    },
+    {
+      "pattern": "delete-field",
+      "name": "delete",
+      "current": true,
+      "summary": "`delete session.token`."
+    },
+    {
+      "pattern": "delete-field",
+      "name": "assign-undefined",
+      "current": false,
+      "summary": "`session.token = undefined`."
+    },
+    {
+      "pattern": "expose-builtin",
+      "name": "pass-own",
+      "current": true,
+      "summary": "`new Response(body, this.options)`, the object itself."
+    },
+    {
+      "pattern": "expose-builtin",
+      "name": "pass-copy",
+      "current": false,
+      "summary": "hand `new Response()` a fresh literal of the fields."
+    },
+    {
+      "pattern": "freeze-once",
+      "name": "frozen",
+      "current": true,
+      "summary": "`Object.freeze()` the configuration once."
+    },
+    {
+      "pattern": "freeze-once",
+      "name": "plain",
+      "current": false,
+      "summary": "the same objects, not frozen (readonly in the type only)."
+    },
+    {
+      "pattern": "freeze-per-op",
+      "name": "spread-freeze",
+      "current": true,
+      "summary": "`Object.freeze({ ...winner, ...overrides })`."
+    },
+    {
+      "pattern": "freeze-per-op",
+      "name": "literal-freeze",
+      "current": false,
+      "summary": "an explicit literal, still frozen."
+    },
+    {
+      "pattern": "freeze-per-op",
+      "name": "literal",
+      "current": false,
+      "summary": "an explicit literal, not frozen (readonly in the type)."
+    },
+    {
+      "pattern": "int32",
+      "name": "number",
+      "current": true,
+      "summary": "`number` fields."
+    },
+    {
+      "pattern": "int32",
+      "name": "int32",
+      "current": false,
+      "summary": "`int32` fields from \"bun\", with `| 0` on each store."
+    },
+    {
+      "pattern": "json-boundary",
+      "name": "direct",
+      "current": true,
+      "summary": "parse each body and use what `JSON.parse` returned."
+    },
+    {
+      "pattern": "json-boundary",
+      "name": "copied",
+      "current": false,
+      "summary": "parse, copy into the program's own objects once, then use."
+    },
+    {
+      "pattern": "json-once",
+      "name": "direct",
+      "current": true,
+      "summary": "bodies parsed once, the parsed objects read on every call."
+    },
+    {
+      "pattern": "json-once",
+      "name": "copied",
+      "current": false,
+      "summary": "bodies parsed once and copied once into one shape."
+    },
+    {
+      "pattern": "late-fields",
+      "name": "empty-literal",
+      "current": true,
+      "summary": "`options = {}`, fields added when first set."
+    },
+    {
+      "pattern": "late-fields",
+      "name": "declared",
+      "current": false,
+      "summary": "every field declared up front, as undefined."
+    },
+    {
+      "pattern": "merge-options",
+      "name": "spread",
+      "current": true,
+      "summary": "`{ ...DEFAULTS, ...options }` on every call."
+    },
+    {
+      "pattern": "merge-options",
+      "name": "assign",
+      "current": false,
+      "summary": "`Object.assign({}, DEFAULTS, options)` on every call."
+    },
+    {
+      "pattern": "merge-options",
+      "name": "class",
+      "current": false,
+      "summary": "a class whose constructor assigns every field."
+    },
+    {
+      "pattern": "merge-options",
+      "name": "literal",
+      "current": false,
+      "summary": "an explicit literal naming every field."
+    },
+    {
+      "pattern": "mono-helper",
+      "name": "shared-helper",
+      "current": true,
+      "summary": "one helper over a structural type, called with every kind."
+    },
+    {
+      "pattern": "mono-helper",
+      "name": "per-type",
+      "current": false,
+      "summary": "one helper per kind (each call site sees one shape)."
+    },
+    {
+      "pattern": "mono-helper",
+      "name": "read-then-share",
+      "current": false,
+      "summary": "read the two fields where the kind is known, share only the arithmetic."
+    },
+    {
+      "pattern": "options-once",
+      "name": "stored-spread",
+      "current": true,
+      "summary": "keep `{ ...DEFAULTS, ...options }` and read it per call."
+    },
+    {
+      "pattern": "options-once",
+      "name": "normalised-fields",
+      "current": false,
+      "summary": "copy each option into a field of the class, once."
+    },
+    {
+      "pattern": "options-once",
+      "name": "normalised-literal",
+      "current": false,
+      "summary": "one fixed-shape internal object, built once from a literal."
+    },
+    {
+      "pattern": "options-once",
+      "name": "stored-user",
+      "current": false,
+      "summary": "Keep the caller's own object and apply defaults at each read."
+    },
+    {
+      "pattern": "record-map",
+      "name": "record",
+      "current": true,
+      "summary": "`Record<string, Entry>` filled with computed keys."
+    },
+    {
+      "pattern": "record-map",
+      "name": "map",
+      "current": false,
+      "summary": "`Map<string, Entry>`."
+    },
+    {
+      "pattern": "record-map",
+      "name": "null-proto",
+      "current": false,
+      "summary": "`Object.create(null)` as the record, as header and parameter maps are."
+    },
+    {
+      "pattern": "rest-destructure",
+      "name": "rest",
+      "current": true,
+      "summary": "`const { inflate, detectFileType, ...parserOptions } = options`."
+    },
+    {
+      "pattern": "rest-destructure",
+      "name": "named",
+      "current": false,
+      "summary": "name the parser's fields in a literal."
+    },
+    {
+      "pattern": "then-await",
+      "name": "then-param",
+      "current": true,
+      "summary": "`.then((c) => …)`, the context arriving as the callback's argument."
+    },
+    {
+      "pattern": "then-await",
+      "name": "await",
+      "current": false,
+      "summary": "`async`/`await`."
+    },
+    {
+      "pattern": "then-await",
+      "name": "then-closure",
+      "current": false,
+      "summary": "`.then(() => …)`, the context taken from the closure."
+    },
+    {
+      "pattern": "builtin-string",
+      "name": "direct",
+      "current": true,
+      "summary": "read `request.url` and use it as the string it is."
+    },
+    {
+      "pattern": "builtin-string",
+      "name": "converted",
+      "current": false,
+      "summary": "`String(request.url)` once, where it is read."
+    },
+    {
+      "pattern": "pool-define",
+      "name": "define-property",
+      "current": true,
+      "summary": "`Object.defineProperty` a hidden field onto some instances."
+    },
+    {
+      "pattern": "pool-define",
+      "name": "declared-field",
+      "current": false,
+      "summary": "declare the field on the class and assign it."
+    },
+    {
+      "pattern": "pool-define",
+      "name": "weakmap",
+      "current": false,
+      "summary": "keep the side value in a `WeakMap` keyed by the instance."
+    },
+    {
+      "pattern": "pool-mixed",
+      "name": "mixed-cast",
+      "current": true,
+      "summary": "a parsed value cast to the type and mixed with the program's own objects."
+    },
+    {
+      "pattern": "pool-mixed",
+      "name": "boundary-copy",
+      "current": false,
+      "summary": "copy the parsed value into an object of the program's own where it enters."
+    }
+  ],
+  "explains": {
+    "array-callback/some": {
+      "free": 6,
+      "tested": 0,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 2,
+      "causes": {
+        "property-read": 2
+      }
+    },
+    "array-callback/for-of": {
+      "free": 7,
+      "tested": 0,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 2,
+      "causes": {
+        "property-read": 2
+      }
+    },
+    "array-map/map": {
+      "free": 9,
+      "tested": 0,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 2,
+      "causes": {
+        "property-read": 2
+      }
+    },
+    "array-map/push-loop": {
+      "free": 10,
+      "tested": 0,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 2,
+      "causes": {
+        "property-read": 2
+      }
+    },
+    "assign-update/object-assign": {
+      "free": 8,
+      "tested": 0,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 2,
+      "causes": {
+        "property-read": 2
+      }
+    },
+    "assign-update/per-field-in": {
+      "free": 19,
+      "tested": 0,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 2,
+      "causes": {
+        "property-read": 2
+      }
+    },
+    "assign-update/per-field-own": {
+      "free": 16,
+      "tested": 0,
+      "byName": 5,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 5,
+      "causes": {
+        "(unranked)": 3,
+        "property-read": 2
+      }
+    },
+    "clone/structured": {
+      "free": 9,
+      "tested": 0,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 3,
+      "causes": {
+        "checked-result": 0,
+        "property-read": 2
+      }
+    },
+    "clone/explicit": {
+      "free": 14,
+      "tested": 0,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 2,
+      "causes": {
+        "property-read": 2
+      }
+    },
+    "delete-field/delete": {
+      "free": 8,
+      "tested": 0,
+      "byName": 3,
+      "needNoFix": 2,
+      "warnings": 1,
+      "notes": 2,
+      "causes": {
+        "changed-shape": 1,
+        "property-read": 2
+      }
+    },
+    "delete-field/assign-undefined": {
+      "free": 9,
+      "tested": 0,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 2,
+      "causes": {
+        "property-read": 2
+      }
+    },
+    "expose-builtin/pass-own": {
+      "free": 7,
+      "tested": 7,
+      "byName": 2,
+      "needNoFix": 3,
+      "warnings": 1,
+      "notes": 6,
+      "causes": {
+        "exposed-object": 4,
+        "(unranked)": 3,
+        "call-result": 0,
+        "property-read": 2
+      }
+    },
+    "expose-builtin/pass-copy": {
+      "free": 8,
+      "tested": 10,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 14,
+      "causes": {
+        "(unranked)": 2,
+        "call-result": 0,
+        "property-read": 2,
+        "exposed-object": 4,
+        "missing-field": 4
+      }
+    },
+    "freeze-once/frozen": {
+      "free": 8,
+      "tested": 0,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 2,
+      "causes": {
+        "property-read": 2
+      }
+    },
+    "freeze-once/plain": {
+      "free": 8,
+      "tested": 0,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 2,
+      "causes": {
+        "property-read": 2
+      }
+    },
+    "freeze-per-op/spread-freeze": {
+      "free": 18,
+      "tested": 5,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 1,
+      "notes": 3,
+      "causes": {
+        "changed-shape": 4,
+        "checked-keys": 1,
+        "property-read": 2
+      }
+    },
+    "freeze-per-op/literal-freeze": {
+      "free": 17,
+      "tested": 0,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 2,
+      "causes": {
+        "property-read": 2
+      }
+    },
+    "freeze-per-op/literal": {
+      "free": 17,
+      "tested": 0,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 2,
+      "causes": {
+        "property-read": 2
+      }
+    },
+    "int32/number": {
+      "free": 13,
+      "tested": 0,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 2,
+      "causes": {
+        "property-read": 2
+      }
+    },
+    "int32/int32": {
+      "free": 13,
+      "tested": 0,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 2,
+      "causes": {
+        "property-read": 2
+      }
+    },
+    "json-boundary/direct": {
+      "free": 10,
+      "tested": 7,
+      "byName": 3,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 4,
+      "causes": {
+        "builtin-result": 8,
+        "call-result": 0,
+        "property-read": 2
+      }
+    },
+    "json-boundary/copied": {
+      "free": 17,
+      "tested": 14,
+      "byName": 4,
+      "needNoFix": 8,
+      "warnings": 0,
+      "notes": 5,
+      "causes": {
+        "builtin-result": 14,
+        "call-result": 0,
+        "exposed-object": 2,
+        "property-read": 2
+      }
+    },
+    "json-once/direct": {
+      "free": 11,
+      "tested": 7,
+      "byName": 3,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 4,
+      "causes": {
+        "builtin-result": 8,
+        "call-result": 0,
+        "property-read": 2
+      }
+    },
+    "json-once/copied": {
+      "free": 18,
+      "tested": 14,
+      "byName": 4,
+      "needNoFix": 8,
+      "warnings": 0,
+      "notes": 5,
+      "causes": {
+        "builtin-result": 14,
+        "call-result": 0,
+        "exposed-object": 2,
+        "property-read": 2
+      }
+    },
+    "late-fields/empty-literal": {
+      "free": 8,
+      "tested": 0,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 2,
+      "causes": {
+        "property-read": 2
+      }
+    },
+    "late-fields/declared": {
+      "free": 7,
+      "tested": 0,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 2,
+      "causes": {
+        "property-read": 2
+      }
+    },
+    "merge-options/spread": {
+      "free": 8,
+      "tested": 1,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 3,
+      "causes": {
+        "checked-keys": 1,
+        "property-read": 2
+      }
+    },
+    "merge-options/assign": {
+      "free": 8,
+      "tested": 2,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 1,
+      "notes": 4,
+      "causes": {
+        "changed-shape": 1,
+        "checked-keys": 1,
+        "(unranked)": 0,
+        "property-read": 2
+      }
+    },
+    "merge-options/class": {
+      "free": 15,
+      "tested": 0,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 2,
+      "causes": {
+        "property-read": 2
+      }
+    },
+    "merge-options/literal": {
+      "free": 16,
+      "tested": 0,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 2,
+      "causes": {
+        "property-read": 2
+      }
+    },
+    "mono-helper/shared-helper": {
+      "free": 9,
+      "tested": 0,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 2,
+      "causes": {
+        "property-read": 2
+      }
+    },
+    "mono-helper/per-type": {
+      "free": 15,
+      "tested": 0,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 2,
+      "causes": {
+        "property-read": 2
+      }
+    },
+    "mono-helper/read-then-share": {
+      "free": 15,
+      "tested": 0,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 2,
+      "causes": {
+        "property-read": 2
+      }
+    },
+    "options-once/stored-spread": {
+      "free": 10,
+      "tested": 1,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 3,
+      "causes": {
+        "checked-keys": 1,
+        "property-read": 2
+      }
+    },
+    "options-once/normalised-fields": {
+      "free": 15,
+      "tested": 0,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 2,
+      "causes": {
+        "property-read": 2
+      }
+    },
+    "options-once/normalised-literal": {
+      "free": 18,
+      "tested": 0,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 2,
+      "causes": {
+        "property-read": 2
+      }
+    },
+    "options-once/stored-user": {
+      "free": 12,
+      "tested": 0,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 2,
+      "causes": {
+        "property-read": 2
+      }
+    },
+    "record-map/record": {
+      "free": 8,
+      "tested": 0,
+      "byName": 4,
+      "needNoFix": 2,
+      "warnings": 1,
+      "notes": 4,
+      "causes": {
+        "exposed-object": 0,
+        "computed-name": 2,
+        "property-read": 2
+      }
+    },
+    "record-map/map": {
+      "free": 7,
+      "tested": 0,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 2,
+      "causes": {
+        "property-read": 2
+      }
+    },
+    "record-map/null-proto": {
+      "free": 8,
+      "tested": 0,
+      "byName": 4,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 7,
+      "causes": {
+        "builtin-result": 1,
+        "call-result": 0,
+        "property-read": 2,
+        "computed-name": 1
+      }
+    },
+    "rest-destructure/rest": {
+      "free": 9,
+      "tested": 0,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 2,
+      "causes": {
+        "property-read": 2
+      }
+    },
+    "rest-destructure/named": {
+      "free": 12,
+      "tested": 0,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 2,
+      "causes": {
+        "property-read": 2
+      }
+    },
+    "then-await/then-param": {
+      "free": 9,
+      "tested": 0,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 3,
+      "causes": {
+        "property-read": 2
+      }
+    },
+    "then-await/await": {
+      "free": 9,
+      "tested": 0,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 3,
+      "causes": {
+        "call-result": 0,
+        "property-read": 2
+      }
+    },
+    "then-await/then-closure": {
+      "free": 8,
+      "tested": 6,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 5,
+      "causes": {
+        "exposed-object": 6,
+        "(unranked)": 0,
+        "property-read": 2
+      }
+    },
+    "builtin-string/direct": {
+      "free": 6,
+      "tested": 0,
+      "byName": 9,
+      "needNoFix": 9,
+      "warnings": 0,
+      "notes": 15,
+      "causes": {
+        "call-result": 0,
+        "builtin-property": 7,
+        "property-read": 2
+      }
+    },
+    "builtin-string/converted": {
+      "free": 6,
+      "tested": 0,
+      "byName": 3,
+      "needNoFix": 3,
+      "warnings": 0,
+      "notes": 3,
+      "causes": {
+        "builtin-property": 1,
+        "property-read": 2
+      }
+    },
+    "pool-define/define-property": {
+      "free": 8,
+      "tested": 2,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 3,
+      "causes": {
+        "changed-shape": 2,
+        "property-read": 2
+      }
+    },
+    "pool-define/declared-field": {
+      "free": 9,
+      "tested": 0,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 2,
+      "causes": {
+        "property-read": 2
+      }
+    },
+    "pool-define/weakmap": {
+      "free": 7,
+      "tested": 0,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 2,
+      "causes": {
+        "property-read": 2
+      }
+    },
+    "pool-mixed/mixed-cast": {
+      "free": 10,
+      "tested": 4,
+      "byName": 2,
+      "needNoFix": 2,
+      "warnings": 0,
+      "notes": 5,
+      "causes": {
+        "builtin-result": 4,
+        "checked-result": 0,
+        "property-read": 2
+      }
+    },
+    "pool-mixed/boundary-copy": {
+      "free": 8,
+      "tested": 0,
+      "byName": 6,
+      "needNoFix": 6,
+      "warnings": 0,
+      "notes": 3,
+      "causes": {
+        "builtin-result": 4,
+        "property-read": 2
+      }
+    }
+  },
+  "cells": {
+    "array-callback/some@plain": {
+      "medians": [
+        25412565,
+        15761900,
+        33858047,
+        33726777,
+        34942288
+      ],
+      "bests": [
+        32642901,
+        22391514,
+        34255594,
+        33917537,
+        35085687
+      ],
+      "sinks": [
+        "50002500",
+        "50002500",
+        "50002500",
+        "50002500",
+        "50002500"
+      ],
+      "loads": [
+        17.55,
+        8.53,
+        3.64,
+        2.74,
+        2.38
+      ]
+    },
+    "array-callback/some@compiled": {
+      "medians": [
+        85250575,
+        38168044,
+        86765305,
+        86708065,
+        84889440
+      ],
+      "bests": [
+        87745015,
+        40432915,
+        88873847,
+        87594264,
+        87067321
+      ],
+      "sinks": [
+        "50002500",
+        "50002500",
+        "50002500",
+        "50002500",
+        "50002500"
+      ],
+      "loads": [
+        16.47,
+        9.37,
+        3.64,
+        2.74,
+        2.35
+      ]
+    },
+    "array-callback/for-of@plain": {
+      "medians": [
+        41782613,
+        24457238,
+        40627872,
+        47823123,
+        44138776
+      ],
+      "bests": [
+        47465278,
+        35687964,
+        59634710,
+        63344558,
+        62524162
+      ],
+      "sinks": [
+        "50002500",
+        "50002500",
+        "50002500",
+        "50002500",
+        "50002500"
+      ],
+      "loads": [
+        16.47,
+        9.37,
+        3.51,
+        2.74,
+        2.35
+      ]
+    },
+    "array-callback/for-of@compiled": {
+      "medians": [
+        36370389,
+        75070855,
+        76038066,
+        76004551,
+        76331544
+      ],
+      "bests": [
+        44186278,
+        75735363,
+        76340091,
+        76479077,
+        76714822
+      ],
+      "sinks": [
+        "50002500",
+        "50002500",
+        "50002500",
+        "50002500",
+        "50002500"
+      ],
+      "loads": [
+        16.43,
+        10.06,
+        3.51,
+        2.68,
+        2.35
+      ]
+    },
+    "array-map/map@plain": {
+      "medians": [
+        6398635,
+        17513304,
+        17580467,
+        17405598,
+        16651280
+      ],
+      "bests": [
+        8259137,
+        18187066,
+        17879784,
+        18024572,
+        17836449
+      ],
+      "sinks": [
+        "50605000",
+        "50605000",
+        "50605000",
+        "50605000",
+        "50605000"
+      ],
+      "loads": [
+        16.43,
+        10.06,
+        3.39,
+        2.68,
+        2.32
+      ]
+    },
+    "array-map/map@compiled": {
+      "medians": [
+        8415194,
+        21098755,
+        20930735,
+        21126098,
+        20995550
+      ],
+      "bests": [
+        8554455,
+        21201391,
+        21114357,
+        21198433,
+        21097062
+      ],
+      "sinks": [
+        "50605000",
+        "50605000",
+        "50605000",
+        "50605000",
+        "50605000"
+      ],
+      "loads": [
+        16.64,
+        9.42,
+        3.39,
+        2.63,
+        2.32
+      ]
+    },
+    "array-map/push-loop@plain": {
+      "medians": [
+        6499622,
+        17386628,
+        16583328,
+        17059834,
+        16831058
+      ],
+      "bests": [
+        7288134,
+        17609992,
+        16673032,
+        17663802,
+        17585922
+      ],
+      "sinks": [
+        "50605000",
+        "50605000",
+        "50605000",
+        "50605000",
+        "50605000"
+      ],
+      "loads": [
+        16.64,
+        9.42,
+        3.28,
+        2.63,
+        2.3
+      ]
+    },
+    "array-map/push-loop@compiled": {
+      "medians": [
+        4406635,
+        17045023,
+        16814260,
+        17074155,
+        16912837
+      ],
+      "bests": [
+        6238858,
+        17252139,
+        16958742,
+        17282979,
+        16970585
+      ],
+      "sinks": [
+        "50605000",
+        "50605000",
+        "50605000",
+        "50605000",
+        "50605000"
+      ],
+      "loads": [
+        16.64,
+        9.42,
+        3.28,
+        2.58,
+        2.3
+      ]
+    },
+    "assign-update/object-assign@plain": {
+      "medians": [
+        3925909,
+        20768318,
+        20339172,
+        20632799,
+        20404592
+      ],
+      "bests": [
+        4181198,
+        20861663,
+        20450144,
+        20754490,
+        20862989
+      ],
+      "sinks": [
+        "52550000",
+        "52550000",
+        "52550000",
+        "52550000",
+        "52550000"
+      ],
+      "loads": [
+        16.99,
+        8.82,
+        3.18,
+        2.58,
+        2.27
+      ]
+    },
+    "assign-update/object-assign@compiled": {
+      "medians": [
+        3488774,
+        20297855,
+        19714477,
+        20097540,
+        20397749
+      ],
+      "bests": [
+        4568355,
+        20495154,
+        19815173,
+        20321371,
+        20438919
+      ],
+      "sinks": [
+        "52550000",
+        "52550000",
+        "52550000",
+        "52550000",
+        "52550000"
+      ],
+      "loads": [
+        16.99,
+        8.82,
+        3.18,
+        2.53,
+        2.27
+      ]
+    },
+    "assign-update/per-field-in@plain": {
+      "medians": [
+        28122820,
+        169068412,
+        141259695,
+        158971706,
+        160148687
+      ],
+      "bests": [
+        30207956,
+        174252694,
+        142887353,
+        162912444,
+        170250015
+      ],
+      "sinks": [
+        "52550000",
+        "52550000",
+        "52550000",
+        "52550000",
+        "52550000"
+      ],
+      "loads": [
+        16.11,
+        8.28,
+        3.08,
+        2.53,
+        2.25
+      ]
+    },
+    "assign-update/per-field-in@compiled": {
+      "medians": [
+        26756882,
+        138839749,
+        142341740,
+        143615442,
+        144780693
+      ],
+      "bests": [
+        30783793,
+        142207383,
+        144540172,
+        145026764,
+        145137572
+      ],
+      "sinks": [
+        "52550000",
+        "52550000",
+        "52550000",
+        "52550000",
+        "52550000"
+      ],
+      "loads": [
+        16.11,
+        8.28,
+        3.08,
+        2.49,
+        2.25
+      ]
+    },
+    "assign-update/per-field-own@plain": {
+      "medians": [
+        7239083,
+        92674642,
+        96855291,
+        99288510,
+        110533701
+      ],
+      "bests": [
+        9522301,
+        94971932,
+        114926207,
+        100440549,
+        114378475
+      ],
+      "sinks": [
+        "52550000",
+        "52550000",
+        "52550000",
+        "52550000",
+        "52550000"
+      ],
+      "loads": [
+        15.62,
+        7.78,
+        3.08,
+        2.49,
+        2.23
+      ]
+    },
+    "assign-update/per-field-own@compiled": {
+      "medians": [
+        8489239,
+        134865565,
+        136302179,
+        134891062,
+        137548267
+      ],
+      "bests": [
+        15748809,
+        138076892,
+        137228775,
+        137323984,
+        138169110
+      ],
+      "sinks": [
+        "52550000",
+        "52550000",
+        "52550000",
+        "52550000",
+        "52550000"
+      ],
+      "loads": [
+        15.62,
+        7.78,
+        3,
+        2.69,
+        2.23
+      ]
+    },
+    "clone/structured@plain": {
+      "medians": [
+        175006,
+        529522,
+        535116,
+        540128,
+        547688
+      ],
+      "bests": [
+        181548,
+        539146,
+        546536,
+        546626,
+        551860
+      ],
+      "sinks": [
+        "337500",
+        "337500",
+        "337500",
+        "337500",
+        "337500"
+      ],
+      "loads": [
+        18.05,
+        7.31,
+        3,
+        2.69,
+        2.21
+      ]
+    },
+    "clone/structured@compiled": {
+      "medians": [
+        141738,
+        527436,
+        528437,
+        534404,
+        527061
+      ],
+      "bests": [
+        170052,
+        529335,
+        538720,
+        536498,
+        530476
+      ],
+      "sinks": [
+        "337500",
+        "337500",
+        "337500",
+        "337500",
+        "337500"
+      ],
+      "loads": [
+        18.05,
+        7.31,
+        2.92,
+        2.69,
+        2.21
+      ]
+    },
+    "clone/explicit@plain": {
+      "medians": [
+        5588337,
+        39919112,
+        40505870,
+        20912153,
+        38110738
+      ],
+      "bests": [
+        6275748,
+        40252694,
+        40663814,
+        21049007,
+        40122435
+      ],
+      "sinks": [
+        "337500",
+        "337500",
+        "337500",
+        "337500",
+        "337500"
+      ],
+      "loads": [
+        18.77,
+        6.89,
+        2.92,
+        2.63,
+        2.21
+      ]
+    },
+    "clone/explicit@compiled": {
+      "medians": [
+        38936217,
+        118761165,
+        117806192,
+        116587140,
+        118494367
+      ],
+      "bests": [
+        42672234,
+        118837518,
+        118976263,
+        117958741,
+        119444619
+      ],
+      "sinks": [
+        "337500",
+        "337500",
+        "337500",
+        "337500",
+        "337500"
+      ],
+      "loads": [
+        18.77,
+        6.89,
+        2.84,
+        2.63,
+        2.2
+      ]
+    },
+    "delete-field/delete@plain": {
+      "medians": [
+        36595246,
+        107363950,
+        88598644,
+        107171561,
+        108741749
+      ],
+      "bests": [
+        45899984,
+        108279966,
+        108152342,
+        107446093,
+        110268066
+      ],
+      "sinks": [
+        "100377500",
+        "100377500",
+        "100377500",
+        "100377500",
+        "100377500"
+      ],
+      "loads": [
+        20.55,
+        6.5,
+        2.84,
+        2.58,
+        2.2
+      ]
+    },
+    "delete-field/delete@compiled": {
+      "medians": [
+        35665959,
+        89919352,
+        93877893,
+        94037266,
+        93972074
+      ],
+      "bests": [
+        46537253,
+        94130377,
+        95000398,
+        94492286,
+        94653690
+      ],
+      "sinks": [
+        "100377500",
+        "100377500",
+        "100377500",
+        "100377500",
+        "100377500"
+      ],
+      "loads": [
+        20.55,
+        6.5,
+        2.86,
+        2.58,
+        2.18
+      ]
+    },
+    "delete-field/assign-undefined@plain": {
+      "medians": [
+        93313261,
+        207671277,
+        211317898,
+        210025652,
+        195012938
+      ],
+      "bests": [
+        143339733,
+        212187157,
+        212240027,
+        212828332,
+        216021504
+      ],
+      "sinks": [
+        "100377500",
+        "100377500",
+        "100377500",
+        "100377500",
+        "100377500"
+      ],
+      "loads": [
+        20.27,
+        6.5,
+        2.86,
+        2.54,
+        2.18
+      ]
+    },
+    "delete-field/assign-undefined@compiled": {
+      "medians": [
+        85949130,
+        131169187,
+        131154856,
+        130549333,
+        130870618
+      ],
+      "bests": [
+        95907909,
+        131304768,
+        131937226,
+        131859054,
+        131326923
+      ],
+      "sinks": [
+        "100377500",
+        "100377500",
+        "100377500",
+        "100377500",
+        "100377500"
+      ],
+      "loads": [
+        20.27,
+        6.46,
+        2.79,
+        2.54,
+        2.17
+      ]
+    },
+    "expose-builtin/pass-own@plain": {
+      "medians": [
+        2966666,
+        7470418,
+        7542058,
+        7455050,
+        7570717
+      ],
+      "bests": [
+        5280454,
+        7632488,
+        7656734,
+        7489424,
+        7604864
+      ],
+      "sinks": [
+        "54025000",
+        "54025000",
+        "54025000",
+        "54025000",
+        "54025000"
+      ],
+      "loads": [
+        19.04,
+        6.46,
+        2.79,
+        2.49,
+        2.17
+      ]
+    },
+    "expose-builtin/pass-own@compiled": {
+      "medians": [
+        3581722,
+        7864164,
+        7887748,
+        7563407,
+        7956597
+      ],
+      "bests": [
+        4367694,
+        7918281,
+        8009047,
+        7665010,
+        8034222
+      ],
+      "sinks": [
+        "54025000",
+        "54025000",
+        "54025000",
+        "54025000",
+        "54025000"
+      ],
+      "loads": [
+        19.04,
+        6.18,
+        2.73,
+        2.49,
+        2.15
+      ]
+    },
+    "expose-builtin/pass-copy@plain": {
+      "medians": [
+        4436103,
+        4392448,
+        7525942,
+        7512928,
+        7535775
+      ],
+      "bests": [
+        5680577,
+        4874737,
+        7708896,
+        7607764,
+        7729722
+      ],
+      "sinks": [
+        "54025000",
+        "54025000",
+        "54025000",
+        "54025000",
+        "54025000"
+      ],
+      "loads": [
+        18.56,
+        6.18,
+        2.73,
+        2.46,
+        2.15
+      ]
+    },
+    "expose-builtin/pass-copy@compiled": {
+      "medians": [
+        13508287,
+        9372046,
+        9519438,
+        14674025,
+        14761092
+      ],
+      "bests": [
+        13829151,
+        10949576,
+        14748834,
+        14698432,
+        14806159
+      ],
+      "sinks": [
+        "54025000",
+        "54025000",
+        "54025000",
+        "54025000",
+        "54025000"
+      ],
+      "loads": [
+        18.56,
+        6.01,
+        2.73,
+        2.46,
+        2.14
+      ]
+    },
+    "freeze-once/frozen@plain": {
+      "medians": [
+        256725538,
+        253540835,
+        282131908,
+        282823210,
+        281308162
+      ],
+      "bests": [
+        281718974,
+        271758441,
+        283673424,
+        283968365,
+        283227002
+      ],
+      "sinks": [
+        "51995000",
+        "51995000",
+        "51995000",
+        "51995000",
+        "51995000"
+      ],
+      "loads": [
+        18.56,
+        6.01,
+        2.67,
+        2.42,
+        2.14
+      ]
+    },
+    "freeze-once/frozen@compiled": {
+      "medians": [
+        128006212,
+        121171552,
+        130185528,
+        130676472,
+        130564447
+      ],
+      "bests": [
+        129002159,
+        122901224,
+        130898181,
+        131907782,
+        130856947
+      ],
+      "sinks": [
+        "51995000",
+        "51995000",
+        "51995000",
+        "51995000",
+        "51995000"
+      ],
+      "loads": [
+        17.31,
+        6.57,
+        2.67,
+        2.42,
+        2.13
+      ]
+    },
+    "freeze-once/plain@plain": {
+      "medians": [
+        273759381,
+        282378883,
+        279727639,
+        281873508,
+        282176989
+      ],
+      "bests": [
+        282107265,
+        283272301,
+        282808297,
+        283950469,
+        283760185
+      ],
+      "sinks": [
+        "51995000",
+        "51995000",
+        "51995000",
+        "51995000",
+        "51995000"
+      ],
+      "loads": [
+        17.31,
+        6.57,
+        2.61,
+        2.42,
+        2.13
+      ]
+    },
+    "freeze-once/plain@compiled": {
+      "medians": [
+        129531623,
+        75318831,
+        130634761,
+        131648612,
+        130546350
+      ],
+      "bests": [
+        131273462,
+        111903794,
+        131613890,
+        131721360,
+        131148209
+      ],
+      "sinks": [
+        "51995000",
+        "51995000",
+        "51995000",
+        "51995000",
+        "51995000"
+      ],
+      "loads": [
+        16.17,
+        6.2,
+        2.61,
+        2.39,
+        2.13
+      ]
+    },
+    "freeze-per-op/spread-freeze@plain": {
+      "medians": [
+        18875663,
+        12272185,
+        24103363,
+        24839947,
+        24982279
+      ],
+      "bests": [
+        21560526,
+        13556554,
+        24194881,
+        25126668,
+        25270658
+      ],
+      "sinks": [
+        "945000",
+        "945000",
+        "945000",
+        "945000",
+        "945000"
+      ],
+      "loads": [
+        16.17,
+        6.2,
+        2.65,
+        2.39,
+        2.12
+      ]
+    },
+    "freeze-per-op/spread-freeze@compiled": {
+      "medians": [
+        45614165,
+        17701704,
+        54514272,
+        54222861,
+        54289335
+      ],
+      "bests": [
+        48471618,
+        33033042,
+        55009119,
+        54460622,
+        54508449
+      ],
+      "sinks": [
+        "945000",
+        "945000",
+        "945000",
+        "945000",
+        "945000"
+      ],
+      "loads": [
+        15.11,
+        6.34,
+        2.65,
+        2.36,
+        2.12
+      ]
+    },
+    "freeze-per-op/literal-freeze@plain": {
+      "medians": [
+        8274248,
+        4738132,
+        24665555,
+        35530811,
+        36228490
+      ],
+      "bests": [
+        8362817,
+        6149833,
+        30121367,
+        35638461,
+        36394617
+      ],
+      "sinks": [
+        "945000",
+        "945000",
+        "945000",
+        "945000",
+        "945000"
+      ],
+      "loads": [
+        15.11,
+        6.34,
+        2.59,
+        2.36,
+        2.19
+      ]
+    },
+    "freeze-per-op/literal-freeze@compiled": {
+      "medians": [
+        17822945,
+        12976666,
+        44315317,
+        77277068,
+        77885613
+      ],
+      "bests": [
+        17902065,
+        15214297,
+        58950958,
+        77801246,
+        78393708
+      ],
+      "sinks": [
+        "945000",
+        "945000",
+        "945000",
+        "945000",
+        "945000"
+      ],
+      "loads": [
+        14.14,
+        6.8,
+        2.59,
+        2.33,
+        2.19
+      ]
+    },
+    "freeze-per-op/literal@plain": {
+      "medians": [
+        39946294,
+        26885099,
+        172392096,
+        174353653,
+        174347128
+      ],
+      "bests": [
+        40102568,
+        31913017,
+        175018184,
+        176170781,
+        176775003
+      ],
+      "sinks": [
+        "945000",
+        "945000",
+        "945000",
+        "945000",
+        "945000"
+      ],
+      "loads": [
+        14.14,
+        6.8,
+        3.35,
+        2.33,
+        2.17
+      ]
+    },
+    "freeze-per-op/literal@compiled": {
+      "medians": [
+        24843839,
+        24717286,
+        89219276,
+        108024750,
+        109090252
+      ],
+      "bests": [
+        24941025,
+        25017676,
+        94682489,
+        109062643,
+        109259105
+      ],
+      "sinks": [
+        "945000",
+        "945000",
+        "945000",
+        "945000",
+        "945000"
+      ],
+      "loads": [
+        13.33,
+        6.8,
+        3.35,
+        2.3,
+        2.17
+      ]
+    },
+    "int32/number@plain": {
+      "medians": [
+        2794982,
+        2334134,
+        11903708,
+        18121456,
+        12174058
+      ],
+      "bests": [
+        2810074,
+        2465718,
+        12873990,
+        18324741,
+        12291473
+      ],
+      "sinks": [
+        "100525000",
+        "100525000",
+        "100525000",
+        "100525000",
+        "100525000"
+      ],
+      "loads": [
+        13.33,
+        6.65,
+        3.96,
+        2.3,
+        2.16
+      ]
+    },
+    "int32/number@compiled": {
+      "medians": [
+        3293177,
+        2822925,
+        13892302,
+        14053605,
+        14077019
+      ],
+      "bests": [
+        8604788,
+        3285160,
+        14238072,
+        14260028,
+        14217716
+      ],
+      "sinks": [
+        "100525000",
+        "100525000",
+        "100525000",
+        "100525000",
+        "100525000"
+      ],
+      "loads": [
+        12.5,
+        6.65,
+        3.96,
+        2.28,
+        2.16
+      ]
+    },
+    "int32/int32@plain": {
+      "medians": [
+        12366635,
+        2174704,
+        11556680,
+        12722337,
+        12531729
+      ],
+      "bests": [
+        13035678,
+        2176572,
+        13551687,
+        14775712,
+        12739344
+      ],
+      "sinks": [
+        "100525000",
+        "100525000",
+        "100525000",
+        "100525000",
+        "100525000"
+      ],
+      "loads": [
+        12.5,
+        7,
+        3.96,
+        2.28,
+        2.15
+      ]
+    },
+    "int32/int32@compiled": {
+      "medians": [
+        17826638,
+        12710846,
+        9835913,
+        19181915,
+        19119925
+      ],
+      "bests": [
+        18209735,
+        15619575,
+        12320219,
+        19227619,
+        19220416
+      ],
+      "sinks": [
+        "100525000",
+        "100525000",
+        "100525000",
+        "100525000",
+        "100525000"
+      ],
+      "loads": [
+        11.66,
+        7,
+        3.8,
+        2.25,
+        2.15
+      ]
+    },
+    "json-boundary/direct@plain": {
+      "medians": [
+        2627755,
+        2952330,
+        1500918,
+        3002223,
+        2999043
+      ],
+      "bests": [
+        2759686,
+        2963155,
+        3005021,
+        3033640,
+        3020453
+      ],
+      "sinks": [
+        "446250",
+        "446250",
+        "446250",
+        "446250",
+        "446250"
+      ],
+      "loads": [
+        11.66,
+        7,
+        3.8,
+        2.25,
+        2.14
+      ]
+    },
+    "json-boundary/direct@compiled": {
+      "medians": [
+        3847260,
+        4156483,
+        4196907,
+        4135803,
+        4110135
+      ],
+      "bests": [
+        4102785,
+        4239795,
+        4215806,
+        4231715,
+        4163716
+      ],
+      "sinks": [
+        "446250",
+        "446250",
+        "446250",
+        "446250",
+        "446250"
+      ],
+      "loads": [
+        11.66,
+        7,
+        4.78,
+        2.25,
+        2.14
+      ]
+    },
+    "json-boundary/copied@plain": {
+      "medians": [
+        1925321,
+        1826478,
+        2733065,
+        2673092,
+        2750457
+      ],
+      "bests": [
+        2723666,
+        2072208,
+        2770666,
+        2677262,
+        2780315
+      ],
+      "sinks": [
+        "446250",
+        "446250",
+        "446250",
+        "446250",
+        "446250"
+      ],
+      "loads": [
+        10.97,
+        6.6,
+        4.78,
+        2.23,
+        2.14
+      ]
+    },
+    "json-boundary/copied@compiled": {
+      "medians": [
+        3468759,
+        2456076,
+        1359784,
+        3327964,
+        3577149
+      ],
+      "bests": [
+        3485708,
+        2539383,
+        2598280,
+        3513559,
+        3598407
+      ],
+      "sinks": [
+        "446250",
+        "446250",
+        "446250",
+        "446250",
+        "446250"
+      ],
+      "loads": [
+        10.97,
+        6.6,
+        4.56,
+        2.23,
+        2.13
+      ]
+    },
+    "json-once/direct@plain": {
+      "medians": [
+        27083271,
+        19897428,
+        6327751,
+        28210539,
+        28442689
+      ],
+      "bests": [
+        27327353,
+        26488715,
+        6541027,
+        28385036,
+        28599384
+      ],
+      "sinks": [
+        "446250",
+        "446250",
+        "446250",
+        "446250",
+        "446250"
+      ],
+      "loads": [
+        10.49,
+        6.72,
+        4.56,
+        2.22,
+        2.13
+      ]
+    },
+    "json-once/direct@compiled": {
+      "medians": [
+        46910479,
+        34147620,
+        10761835,
+        47837648,
+        48791273
+      ],
+      "bests": [
+        47456395,
+        35717467,
+        10839189,
+        48543460,
+        48992057
+      ],
+      "sinks": [
+        "446250",
+        "446250",
+        "446250",
+        "446250",
+        "446250"
+      ],
+      "loads": [
+        10.49,
+        6.72,
+        4.43,
+        2.22,
+        2.12
+      ]
+    },
+    "json-once/copied@plain": {
+      "medians": [
+        47028960,
+        47349572,
+        11436247,
+        48293304,
+        50413286
+      ],
+      "bests": [
+        49702317,
+        49089801,
+        11533477,
+        49567542,
+        50513299
+      ],
+      "sinks": [
+        "446250",
+        "446250",
+        "446250",
+        "446250",
+        "446250"
+      ],
+      "loads": [
+        9.89,
+        6.9,
+        4.43,
+        2.2,
+        2.12
+      ]
+    },
+    "json-once/copied@compiled": {
+      "medians": [
+        46326735,
+        43496474,
+        7972838,
+        47574293,
+        47578179
+      ],
+      "bests": [
+        46489953,
+        46131245,
+        9900636,
+        47880713,
+        47910962
+      ],
+      "sinks": [
+        "446250",
+        "446250",
+        "446250",
+        "446250",
+        "446250"
+      ],
+      "loads": [
+        9.89,
+        6.9,
+        4.32,
+        2.2,
+        2.11
+      ]
+    },
+    "late-fields/empty-literal@plain": {
+      "medians": [
+        76460164,
+        136138128,
+        29168680,
+        115049223,
+        107935310
+      ],
+      "bests": [
+        134316158,
+        140192064,
+        29944504,
+        136629593,
+        108643102
+      ],
+      "sinks": [
+        "52035000",
+        "52035000",
+        "52035000",
+        "52035000",
+        "52035000"
+      ],
+      "loads": [
+        9.26,
+        6.9,
+        4.32,
+        2.18,
+        2.11
+      ]
+    },
+    "late-fields/empty-literal@compiled": {
+      "medians": [
+        92491835,
+        89934519,
+        57458113,
+        100800749,
+        100058830
+      ],
+      "bests": [
+        96452933,
+        92903610,
+        60995366,
+        101437521,
+        101311770
+      ],
+      "sinks": [
+        "52035000",
+        "52035000",
+        "52035000",
+        "52035000",
+        "52035000"
+      ],
+      "loads": [
+        9.26,
+        6.51,
+        4.21,
+        2.18,
+        2.18
+      ]
+    },
+    "late-fields/declared@plain": {
+      "medians": [
+        275897095,
+        262004213,
+        195167809,
+        274730523,
+        268015394
+      ],
+      "bests": [
+        281820827,
+        264372106,
+        257927186,
+        276888115,
+        272006667
+      ],
+      "sinks": [
+        "52035000",
+        "52035000",
+        "52035000",
+        "52035000",
+        "52035000"
+      ],
+      "loads": [
+        9.08,
+        6.51,
+        4.21,
+        2.17,
+        2.18
+      ]
+    },
+    "late-fields/declared@compiled": {
+      "medians": [
+        155498466,
+        163296172,
+        125009954,
+        214719022,
+        211497229
+      ],
+      "bests": [
+        183085819,
+        189720693,
+        140494708,
+        216742772,
+        213128667
+      ],
+      "sinks": [
+        "52035000",
+        "52035000",
+        "52035000",
+        "52035000",
+        "52035000"
+      ],
+      "loads": [
+        9.08,
+        6.47,
+        5.32,
+        2.17,
+        2.49
+      ]
+    },
+    "merge-options/spread@plain": {
+      "medians": [
+        16333457,
+        17424754,
+        9577393,
+        16063849,
+        16847686
+      ],
+      "bests": [
+        16912503,
+        17527426,
+        13501598,
+        16601666,
+        17293121
+      ],
+      "sinks": [
+        "54765000",
+        "54765000",
+        "54765000",
+        "54765000",
+        "54765000"
+      ],
+      "loads": [
+        9.15,
+        6.47,
+        5.32,
+        2.16,
+        2.49
+      ]
+    },
+    "merge-options/spread@compiled": {
+      "medians": [
+        33473762,
+        34261515,
+        34749258,
+        33263064,
+        35105720
+      ],
+      "bests": [
+        34257025,
+        34575795,
+        34996921,
+        33547990,
+        35231750
+      ],
+      "sinks": [
+        "54765000",
+        "54765000",
+        "54765000",
+        "54765000",
+        "54765000"
+      ],
+      "loads": [
+        9.15,
+        6.11,
+        5.32,
+        2.16,
+        2.45
+      ]
+    },
+    "merge-options/assign@plain": {
+      "medians": [
+        9511380,
+        9456099,
+        9820237,
+        9935452,
+        9855144
+      ],
+      "bests": [
+        9795965,
+        9787228,
+        9923611,
+        10018523,
+        10015353
+      ],
+      "sinks": [
+        "54765000",
+        "54765000",
+        "54765000",
+        "54765000",
+        "54765000"
+      ],
+      "loads": [
+        9.15,
+        6.11,
+        5.05,
+        2.16,
+        2.45
+      ]
+    },
+    "merge-options/assign@compiled": {
+      "medians": [
+        110857315,
+        116809555,
+        115967421,
+        117006010,
+        116797054
+      ],
+      "bests": [
+        113173207,
+        117882761,
+        116503614,
+        117715287,
+        117486143
+      ],
+      "sinks": [
+        "54765000",
+        "54765000",
+        "54765000",
+        "54765000",
+        "54765000"
+      ],
+      "loads": [
+        8.74,
+        5.78,
+        5.05,
+        2.14,
+        2.45
+      ]
+    },
+    "merge-options/class@plain": {
+      "medians": [
+        29328680,
+        114331373,
+        131641492,
+        123823683,
+        130794240
+      ],
+      "bests": [
+        29806096,
+        122044829,
+        133708557,
+        125653706,
+        131565440
+      ],
+      "sinks": [
+        "54765000",
+        "54765000",
+        "54765000",
+        "54765000",
+        "54765000"
+      ],
+      "loads": [
+        8.74,
+        5.78,
+        4.81,
+        2.14,
+        2.33
+      ]
+    },
+    "merge-options/class@compiled": {
+      "medians": [
+        19866247,
+        51187944,
+        97564132,
+        96886893,
+        97543150
+      ],
+      "bests": [
+        19911772,
+        80289098,
+        98571362,
+        97811512,
+        98124628
+      ],
+      "sinks": [
+        "54765000",
+        "54765000",
+        "54765000",
+        "54765000",
+        "54765000"
+      ],
+      "loads": [
+        8.36,
+        5.56,
+        4.81,
+        2.13,
+        2.33
+      ]
+    },
+    "merge-options/literal@plain": {
+      "medians": [
+        28165513,
+        30467987,
+        127617472,
+        133987592,
+        126315762
+      ],
+      "bests": [
+        28413158,
+        30596902,
+        130131293,
+        134718828,
+        129360446
+      ],
+      "sinks": [
+        "54765000",
+        "54765000",
+        "54765000",
+        "54765000",
+        "54765000"
+      ],
+      "loads": [
+        8.36,
+        5.56,
+        4.58,
+        2.13,
+        2.47
+      ]
+    },
+    "merge-options/literal@compiled": {
+      "medians": [
+        25071872,
+        23057010,
+        110053129,
+        109523973,
+        109441406
+      ],
+      "bests": [
+        25151705,
+        24687363,
+        110533825,
+        110050815,
+        109587609
+      ],
+      "sinks": [
+        "54765000",
+        "54765000",
+        "54765000",
+        "54765000",
+        "54765000"
+      ],
+      "loads": [
+        8.09,
+        5.35,
+        4.58,
+        2.12,
+        2.47
+      ]
+    },
+    "mono-helper/shared-helper@plain": {
+      "medians": [
+        26836582,
+        22106533,
+        116568225,
+        116468197,
+        104165691
+      ],
+      "bests": [
+        27134547,
+        24165699,
+        117091288,
+        116753668,
+        104882227
+      ],
+      "sinks": [
+        "50505000",
+        "50505000",
+        "50505000",
+        "50505000",
+        "50505000"
+      ],
+      "loads": [
+        8.09,
+        5.35,
+        4.38,
+        2.12,
+        2.43
+      ]
+    },
+    "mono-helper/shared-helper@compiled": {
+      "medians": [
+        24904620,
+        25226273,
+        109091544,
+        105611165,
+        110142132
+      ],
+      "bests": [
+        25312048,
+        25341859,
+        110225075,
+        105977151,
+        110526760
+      ],
+      "sinks": [
+        "50505000",
+        "50505000",
+        "50505000",
+        "50505000",
+        "50505000"
+      ],
+      "loads": [
+        7.69,
+        5.89,
+        4.38,
+        2.11,
+        2.43
+      ]
+    },
+    "mono-helper/per-type@plain": {
+      "medians": [
+        108770897,
+        26833537,
+        116993631,
+        108613621,
+        117850547
+      ],
+      "bests": [
+        111902402,
+        27095155,
+        118034078,
+        110721985,
+        118748999
+      ],
+      "sinks": [
+        "50505000",
+        "50505000",
+        "50505000",
+        "50505000",
+        "50505000"
+      ],
+      "loads": [
+        7.69,
+        5.89,
+        4.19,
+        2.11,
+        2.39
+      ]
+    },
+    "mono-helper/per-type@compiled": {
+      "medians": [
+        107124767,
+        105289938,
+        109104953,
+        106857348,
+        109895702
+      ],
+      "bests": [
+        107449102,
+        106577207,
+        109793606,
+        107062406,
+        110311454
+      ],
+      "sinks": [
+        "50505000",
+        "50505000",
+        "50505000",
+        "50505000",
+        "50505000"
+      ],
+      "loads": [
+        7.31,
+        5.89,
+        4.19,
+        2.26,
+        2.39
+      ]
+    },
+    "mono-helper/read-then-share@plain": {
+      "medians": [
+        112870456,
+        111164572,
+        116274834,
+        112889790,
+        116850873
+      ],
+      "bests": [
+        115748072,
+        113938557,
+        117128907,
+        114279298,
+        117258192
+      ],
+      "sinks": [
+        "50505000",
+        "50505000",
+        "50505000",
+        "50505000",
+        "50505000"
+      ],
+      "loads": [
+        7.31,
+        5.65,
+        4.01,
+        2.26,
+        2.36
+      ]
+    },
+    "mono-helper/read-then-share@compiled": {
+      "medians": [
+        108436444,
+        105108619,
+        109186409,
+        107516965,
+        110185746
+      ],
+      "bests": [
+        109737424,
+        105997056,
+        109900787,
+        108575320,
+        110476490
+      ],
+      "sinks": [
+        "50505000",
+        "50505000",
+        "50505000",
+        "50505000",
+        "50505000"
+      ],
+      "loads": [
+        6.97,
+        5.65,
+        4.01,
+        2.32,
+        2.36
+      ]
+    },
+    "options-once/stored-spread@plain": {
+      "medians": [
+        220478558,
+        218608495,
+        221750063,
+        220702469,
+        223409654
+      ],
+      "bests": [
+        222492121,
+        221886442,
+        223819647,
+        222282445,
+        224016114
+      ],
+      "sinks": [
+        "54765000",
+        "54765000",
+        "54765000",
+        "54765000",
+        "54765000"
+      ],
+      "loads": [
+        6.97,
+        5.44,
+        4.01,
+        2.32,
+        2.33
+      ]
+    },
+    "options-once/stored-spread@compiled": {
+      "medians": [
+        282309056,
+        281291006,
+        281434539,
+        282034267,
+        283412831
+      ],
+      "bests": [
+        284302028,
+        282860868,
+        283965956,
+        282755754,
+        284102673
+      ],
+      "sinks": [
+        "54765000",
+        "54765000",
+        "54765000",
+        "54765000",
+        "54765000"
+      ],
+      "loads": [
+        6.57,
+        5.44,
+        3.85,
+        2.32,
+        2.33
+      ]
+    },
+    "options-once/normalised-fields@plain": {
+      "medians": [
+        245624457,
+        232879696,
+        244678655,
+        244578147,
+        244093057
+      ],
+      "bests": [
+        246423719,
+        254031984,
+        253535266,
+        250857373,
+        245575529
+      ],
+      "sinks": [
+        "54765000",
+        "54765000",
+        "54765000",
+        "54765000",
+        "54765000"
+      ],
+      "loads": [
+        6.57,
+        5.17,
+        3.85,
+        2.3,
+        2.33
+      ]
+    },
+    "options-once/normalised-fields@compiled": {
+      "medians": [
+        280336580,
+        272724958,
+        280176402,
+        281235210,
+        283835872
+      ],
+      "bests": [
+        283482699,
+        277683269,
+        282967455,
+        283796714,
+        284240827
+      ],
+      "sinks": [
+        "54765000",
+        "54765000",
+        "54765000",
+        "54765000",
+        "54765000"
+      ],
+      "loads": [
+        6.57,
+        5.17,
+        3.7,
+        2.3,
+        2.31
+      ]
+    },
+    "options-once/normalised-literal@plain": {
+      "medians": [
+        209222876,
+        216806396,
+        222749291,
+        221177872,
+        223345941
+      ],
+      "bests": [
+        213422508,
+        219252187,
+        223317004,
+        222837939,
+        223395736
+      ],
+      "sinks": [
+        "54765000",
+        "54765000",
+        "54765000",
+        "54765000",
+        "54765000"
+      ],
+      "loads": [
+        6.2,
+        5.39,
+        3.7,
+        2.51,
+        2.31
+      ]
+    },
+    "options-once/normalised-literal@compiled": {
+      "medians": [
+        247615333,
+        267833165,
+        280177060,
+        281420929,
+        282478933
+      ],
+      "bests": [
+        281111962,
+        282437934,
+        281380246,
+        283048986,
+        284507898
+      ],
+      "sinks": [
+        "54765000",
+        "54765000",
+        "54765000",
+        "54765000",
+        "54765000"
+      ],
+      "loads": [
+        6.2,
+        5.39,
+        3.57,
+        2.51,
+        2.28
+      ]
+    },
+    "options-once/stored-user@plain": {
+      "medians": [
+        80395323,
+        120016344,
+        126519675,
+        131391502,
+        125871901
+      ],
+      "bests": [
+        91753740,
+        121243050,
+        129212813,
+        132768822,
+        126322388
+      ],
+      "sinks": [
+        "54765000",
+        "54765000",
+        "54765000",
+        "54765000",
+        "54765000"
+      ],
+      "loads": [
+        6.03,
+        5.2,
+        3.57,
+        2.63,
+        2.28
+      ]
+    },
+    "options-once/stored-user@compiled": {
+      "medians": [
+        105077911,
+        130742804,
+        130747128,
+        130488737,
+        131669890
+      ],
+      "bests": [
+        110049993,
+        131107021,
+        131443279,
+        131488258,
+        131890976
+      ],
+      "sinks": [
+        "54765000",
+        "54765000",
+        "54765000",
+        "54765000",
+        "54765000"
+      ],
+      "loads": [
+        6.03,
+        5.2,
+        3.44,
+        2.63,
+        2.5
+      ]
+    },
+    "record-map/record@plain": {
+      "medians": [
+        26003668,
+        39739079,
+        40586440,
+        39931589,
+        38738143
+      ],
+      "bests": [
+        26835603,
+        40225903,
+        40690876,
+        40095822,
+        39915189
+      ],
+      "sinks": [
+        "595000",
+        "595000",
+        "595000",
+        "595000",
+        "595000"
+      ],
+      "loads": [
+        7.47,
+        4.95,
+        3.44,
+        2.58,
+        2.5
+      ]
+    },
+    "record-map/record@compiled": {
+      "medians": [
+        39187927,
+        39265098,
+        37977513,
+        39249288,
+        38206087
+      ],
+      "bests": [
+        39477628,
+        39349458,
+        38260665,
+        39611224,
+        38476376
+      ],
+      "sinks": [
+        "595000",
+        "595000",
+        "595000",
+        "595000",
+        "595000"
+      ],
+      "loads": [
+        7.47,
+        4.95,
+        3.33,
+        2.58,
+        3.1
+      ]
+    },
+    "record-map/map@plain": {
+      "medians": [
+        26514251,
+        44974013,
+        45110893,
+        44154537,
+        45273968
+      ],
+      "bests": [
+        35687499,
+        45287583,
+        45513306,
+        44494284,
+        45487802
+      ],
+      "sinks": [
+        "595000",
+        "595000",
+        "595000",
+        "595000",
+        "595000"
+      ],
+      "loads": [
+        7.03,
+        4.95,
+        3.33,
+        2.54,
+        3.1
+      ]
+    },
+    "record-map/map@compiled": {
+      "medians": [
+        16573079,
+        36231227,
+        37108965,
+        37008099,
+        34921860
+      ],
+      "bests": [
+        21978004,
+        36725135,
+        37163564,
+        37424043,
+        37137830
+      ],
+      "sinks": [
+        "595000",
+        "595000",
+        "595000",
+        "595000",
+        "595000"
+      ],
+      "loads": [
+        7.03,
+        4.71,
+        3.22,
+        2.54,
+        3.01
+      ]
+    },
+    "record-map/null-proto@plain": {
+      "medians": [
+        8787542,
+        40056690,
+        39977236,
+        40066849,
+        39830153
+      ],
+      "bests": [
+        12209423,
+        40880818,
+        40392953,
+        40278812,
+        40266974
+      ],
+      "sinks": [
+        "595000",
+        "595000",
+        "595000",
+        "595000",
+        "595000"
+      ],
+      "loads": [
+        7.99,
+        4.71,
+        3.22,
+        2.57,
+        3.01
+      ]
+    },
+    "record-map/null-proto@compiled": {
+      "medians": [
+        5325632,
+        32942350,
+        40029962,
+        35366521,
+        40321268
+      ],
+      "bests": [
+        6234987,
+        39197777,
+        40612282,
+        35528317,
+        40516435
+      ],
+      "sinks": [
+        "595000",
+        "595000",
+        "595000",
+        "595000",
+        "595000"
+      ],
+      "loads": [
+        7.99,
+        4.49,
+        3.22,
+        2.57,
+        2.93
+      ]
+    },
+    "rest-destructure/rest@plain": {
+      "medians": [
+        1555337,
+        13393478,
+        13691823,
+        14015849,
+        13679701
+      ],
+      "bests": [
+        1973289,
+        13679740,
+        13764611,
+        14197699,
+        13716960
+      ],
+      "sinks": [
+        "65440000",
+        "65440000",
+        "65440000",
+        "65440000",
+        "65440000"
+      ],
+      "loads": [
+        8.71,
+        4.49,
+        3.12,
+        2.57,
+        2.93
+      ]
+    },
+    "rest-destructure/rest@compiled": {
+      "medians": [
+        15239814,
+        98506314,
+        98954848,
+        99452442,
+        99218132
+      ],
+      "bests": [
+        18925591,
+        99169677,
+        99690648,
+        99781203,
+        99663718
+      ],
+      "sinks": [
+        "65440000",
+        "65440000",
+        "65440000",
+        "65440000",
+        "65440000"
+      ],
+      "loads": [
+        8.71,
+        4.29,
+        3.12,
+        2.53,
+        2.93
+      ]
+    },
+    "rest-destructure/named@plain": {
+      "medians": [
+        30226640,
+        211678053,
+        220529027,
+        219599118,
+        213195624
+      ],
+      "bests": [
+        37906458,
+        214680931,
+        220991028,
+        221080418,
+        213694169
+      ],
+      "sinks": [
+        "65440000",
+        "65440000",
+        "65440000",
+        "65440000",
+        "65440000"
+      ],
+      "loads": [
+        8.57,
+        4.29,
+        3.03,
+        2.53,
+        2.94
+      ]
+    },
+    "rest-destructure/named@compiled": {
+      "medians": [
+        29415090,
+        130806883,
+        130813999,
+        130837854,
+        131425086
+      ],
+      "bests": [
+        29451012,
+        132106344,
+        130996154,
+        131233634,
+        131763248
+      ],
+      "sinks": [
+        "65440000",
+        "65440000",
+        "65440000",
+        "65440000",
+        "65440000"
+      ],
+      "loads": [
+        8.57,
+        4.11,
+        3.03,
+        2.49,
+        2.94
+      ]
+    },
+    "then-await/then-param@plain": {
+      "medians": [
+        593079,
+        6126917,
+        6230416,
+        6080367,
+        6196998
+      ],
+      "bests": [
+        710085,
+        6136309,
+        6254180,
+        6109314,
+        6226874
+      ],
+      "sinks": [
+        "2512000",
+        "2512000",
+        "2512000",
+        "2512000",
+        "2512000"
+      ],
+      "loads": [
+        8.57,
+        4.11,
+        2.95,
+        2.49,
+        2.86
+      ]
+    },
+    "then-await/then-param@compiled": {
+      "medians": [
+        5647496,
+        11638700,
+        11865413,
+        11797775,
+        11143544
+      ],
+      "bests": [
+        5948504,
+        11793509,
+        12034551,
+        11943172,
+        11899850
+      ],
+      "sinks": [
+        "2512000",
+        "2512000",
+        "2512000",
+        "2512000",
+        "2512000"
+      ],
+      "loads": [
+        8.85,
+        3.94,
+        2.95,
+        2.45,
+        2.86
+      ]
+    },
+    "then-await/await@plain": {
+      "medians": [
+        3739958,
+        6670534,
+        6224160,
+        6233090,
+        6343696
+      ],
+      "bests": [
+        5617264,
+        6685996,
+        6248766,
+        6362164,
+        6445520
+      ],
+      "sinks": [
+        "2512000",
+        "2512000",
+        "2512000",
+        "2512000",
+        "2512000"
+      ],
+      "loads": [
+        8.85,
+        3.94,
+        2.87,
+        2.45,
+        2.88
+      ]
+    },
+    "then-await/await@compiled": {
+      "medians": [
+        37642074,
+        62004911,
+        62084369,
+        61291315,
+        61917030
+      ],
+      "bests": [
+        50044306,
+        62229128,
+        62447576,
+        62087172,
+        62470613
+      ],
+      "sinks": [
+        "2512000",
+        "2512000",
+        "2512000",
+        "2512000",
+        "2512000"
+      ],
+      "loads": [
+        9.1,
+        3.79,
+        2.87,
+        2.41,
+        2.88
+      ]
+    },
+    "then-await/then-closure@plain": {
+      "medians": [
+        4664357,
+        5487326,
+        5410302,
+        5386437,
+        5541600
+      ],
+      "bests": [
+        5363975,
+        5549438,
+        5483898,
+        5497163,
+        5551046
+      ],
+      "sinks": [
+        "2512000",
+        "2512000",
+        "2512000",
+        "2512000",
+        "2512000"
+      ],
+      "loads": [
+        9.1,
+        3.79,
+        2.8,
+        2.41,
+        2.81
+      ]
+    },
+    "then-await/then-closure@compiled": {
+      "medians": [
+        5292928,
+        11536878,
+        11618118,
+        11608650,
+        11735257
+      ],
+      "bests": [
+        6109410,
+        11761030,
+        11811796,
+        11709031,
+        11784656
+      ],
+      "sinks": [
+        "2512000",
+        "2512000",
+        "2512000",
+        "2512000",
+        "2512000"
+      ],
+      "loads": [
+        8.53,
+        3.79,
+        2.8,
+        2.38,
+        2.81
+      ]
+    },
+    "builtin-string/direct@plain": {
+      "medians": [
+        33035572,
+        35300141,
+        35810747,
+        35876824,
+        35496549
+      ],
+      "bests": [
+        35404039,
+        35876824,
+        36011364,
+        36109286,
+        35988550
+      ],
+      "sinks": [
+        "218005000",
+        "218005000",
+        "218005000",
+        "218005000",
+        "218005000"
+      ],
+      "loads": [
+        48.33,
+        29.16,
+        18.58,
+        11.25,
+        7.6
+      ]
+    },
+    "builtin-string/direct@compiled": {
+      "medians": [
+        24873932,
+        25221516,
+        25293344,
+        25231461,
+        25096611
+      ],
+      "bests": [
+        25186727,
+        25290917,
+        25475862,
+        25355292,
+        25397519
+      ],
+      "sinks": [
+        "218005000",
+        "218005000",
+        "218005000",
+        "218005000",
+        "218005000"
+      ],
+      "loads": [
+        44.62,
+        29.16,
+        17.25,
+        11.25,
+        7.6
+      ]
+    },
+    "builtin-string/converted@plain": {
+      "medians": [
+        35361562,
+        35856921,
+        34486374,
+        35034452,
+        35401594
+      ],
+      "bests": [
+        35902539,
+        36017729,
+        34945998,
+        35358257,
+        35960400
+      ],
+      "sinks": [
+        "218005000",
+        "218005000",
+        "218005000",
+        "218005000",
+        "218005000"
+      ],
+      "loads": [
+        44.62,
+        27.06,
+        17.25,
+        11.25,
+        7.15
+      ]
+    },
+    "builtin-string/converted@compiled": {
+      "medians": [
+        43486021,
+        40955374,
+        43049446,
+        43365271,
+        42688419
+      ],
+      "bests": [
+        43624042,
+        41114701,
+        43488894,
+        43558949,
+        43238826
+      ],
+      "sinks": [
+        "218005000",
+        "218005000",
+        "218005000",
+        "218005000",
+        "218005000"
+      ],
+      "loads": [
+        44.62,
+        27.06,
+        17.25,
+        10.5,
+        7.15
+      ]
+    },
+    "pool-define/define-property@plain": {
+      "medians": [
+        82007657,
+        81464480,
+        80958545,
+        83917016,
+        82587613
+      ],
+      "bests": [
+        83964531,
+        82647247,
+        83371334,
+        84105237,
+        82665757
+      ],
+      "sinks": [
+        "52125000",
+        "52125000",
+        "52125000",
+        "52125000",
+        "52125000"
+      ],
+      "loads": [
+        41.61,
+        27.06,
+        16.03,
+        10.5,
+        6.74
+      ]
+    },
+    "pool-define/define-property@compiled": {
+      "medians": [
+        22046218,
+        94772659,
+        94585567,
+        90444306,
+        95214610
+      ],
+      "bests": [
+        22212385,
+        95490319,
+        95281159,
+        90715236,
+        95377063
+      ],
+      "sinks": [
+        "52125000",
+        "52125000",
+        "52125000",
+        "52125000",
+        "52125000"
+      ],
+      "loads": [
+        41.61,
+        25.06,
+        16.03,
+        9.82,
+        6.74
+      ]
+    },
+    "pool-define/declared-field@plain": {
+      "medians": [
+        65024351,
+        281886346,
+        280602885,
+        281642070,
+        280924670
+      ],
+      "bests": [
+        65189747,
+        283505896,
+        283700179,
+        283077706,
+        284080619
+      ],
+      "sinks": [
+        "52125000",
+        "52125000",
+        "52125000",
+        "52125000",
+        "52125000"
+      ],
+      "loads": [
+        38.44,
+        25.06,
+        14.91,
+        9.82,
+        6.36
+      ]
+    },
+    "pool-define/declared-field@compiled": {
+      "medians": [
+        29528464,
+        129089715,
+        131563903,
+        131076094,
+        130754363
+      ],
+      "bests": [
+        29634888,
+        131412055,
+        132226450,
+        132131844,
+        131783226
+      ],
+      "sinks": [
+        "52125000",
+        "52125000",
+        "52125000",
+        "52125000",
+        "52125000"
+      ],
+      "loads": [
+        38.44,
+        23.21,
+        14.91,
+        9.2,
+        6.36
+      ]
+    },
+    "pool-define/weakmap@plain": {
+      "medians": [
+        5675017,
+        36096183,
+        36182810,
+        35982123,
+        36128042
+      ],
+      "bests": [
+        6455054,
+        36516486,
+        36528425,
+        36299275,
+        36249680
+      ],
+      "sinks": [
+        "52125000",
+        "52125000",
+        "52125000",
+        "52125000",
+        "52125000"
+      ],
+      "loads": [
+        36.8,
+        23.21,
+        13.88,
+        9.2,
+        6.01
+      ]
+    },
+    "pool-define/weakmap@compiled": {
+      "medians": [
+        6749576,
+        29932043,
+        30483669,
+        30491435,
+        30548721
+      ],
+      "bests": [
+        6984904,
+        30323621,
+        30912814,
+        30869288,
+        30641212
+      ],
+      "sinks": [
+        "52125000",
+        "52125000",
+        "52125000",
+        "52125000",
+        "52125000"
+      ],
+      "loads": [
+        36.8,
+        21.59,
+        13.88,
+        8.62,
+        6.01
+      ]
+    },
+    "pool-mixed/mixed-cast@plain": {
+      "medians": [
+        29888227,
+        174197710,
+        181605019,
+        178400987,
+        181160016
+      ],
+      "bests": [
+        37323514,
+        176376195,
+        182591884,
+        179071083,
+        182145358
+      ],
+      "sinks": [
+        "50306250",
+        "50306250",
+        "50306250",
+        "50306250",
+        "50306250"
+      ],
+      "loads": [
+        34.09,
+        21.59,
+        12.92,
+        8.62,
+        5.69
+      ]
+    },
+    "pool-mixed/mixed-cast@compiled": {
+      "medians": [
+        95729126,
+        95701765,
+        96068694,
+        96471101,
+        95682538
+      ],
+      "bests": [
+        96072165,
+        96134520,
+        96587640,
+        96652475,
+        96531593
+      ],
+      "sinks": [
+        "50306250",
+        "50306250",
+        "50306250",
+        "50306250",
+        "50306250"
+      ],
+      "loads": [
+        34.09,
+        20.02,
+        12.92,
+        8.09,
+        5.69
+      ]
+    },
+    "pool-mixed/boundary-copy@plain": {
+      "medians": [
+        194495931,
+        194423393,
+        194699912,
+        193156666,
+        194168036
+      ],
+      "bests": [
+        265578710,
+        195386064,
+        241090975,
+        226384274,
+        198713878
+      ],
+      "sinks": [
+        "50306250",
+        "50306250",
+        "50306250",
+        "50306250",
+        "50306250"
+      ],
+      "loads": [
+        31.52,
+        20.02,
+        12.05,
+        8.09,
+        5.4
+      ]
+    },
+    "pool-mixed/boundary-copy@compiled": {
+      "medians": [
+        128700133,
+        128535759,
+        128713477,
+        128699480,
+        128028950
+      ],
+      "bests": [
+        129358912,
+        129463214,
+        129221783,
+        128993422,
+        129554761
+      ],
+      "sinks": [
+        "50306250",
+        "50306250",
+        "50306250",
+        "50306250",
+        "50306250"
+      ],
+      "loads": [
+        31.52,
+        18.58,
+        12.05,
+        7.6,
+        5.4
+      ]
+    }
+  }
+}

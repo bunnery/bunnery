@@ -11,6 +11,11 @@
   "compilerOptions": {
     "typeRoots": ["./node_modules/@types", "../node_modules/@types"]
   },
-  "include": ["./*.ts", "./pages/**/*.ts", "./scenarios/**/*.ts"],
+  "include": [
+    "./*.ts",
+    "./pages/**/*.ts",
+    "./scenarios/**/*.ts",
+    "./aot-patterns/**/*.ts"
+  ],
   "exclude": ["node_modules"]
 }

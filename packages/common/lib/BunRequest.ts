@@ -568,6 +568,17 @@ const EMPTY_BODY_BUFFER = Buffer.alloc(0);
 /** What `#configuredCookieSecrets` returns when no secret is configured; never mutated. */
 const EMPTY_SECRETS: string[] = [];
 
+/**
+ * The parser options {@link DEFAULT_PARSE_QUERY_OPTS} hands picoquery: what
+ * {@link parseSearchString} passes it for the defaults, built once.
+ */
+const DEFAULT_PICOQUERY_OPTS = Object.freeze({
+  nesting: DEFAULT_PARSE_QUERY_OPTS?.nesting,
+  nestingSyntax: DEFAULT_PARSE_QUERY_OPTS?.nestingSyntax,
+  arrayRepeat: DEFAULT_PARSE_QUERY_OPTS?.arrayRepeat,
+  arrayRepeatSyntax: DEFAULT_PARSE_QUERY_OPTS?.arrayRepeatSyntax,
+});
+
 /** Merges query-parser options over {@link DEFAULT_PARSE_QUERY_OPTS}. */
 function withDefaultQueryOpts(opts?: QueryParserOpts): QueryParserOpts {
   return { ...DEFAULT_PARSE_QUERY_OPTS, ...opts };
@@ -5059,9 +5070,15 @@ export class BunRequest<
     }
 
     // The parser returns the untyped shape; `TQuery` is the caller's view of it.
-    this.query = parseSearchString(
-      search,
-      withDefaultQueryOpts(given),
+    // With no options of its own, the defaults' parser options are a constant:
+    // no merge, no split, one parse (what parseSearchString does for them).
+    this.query = (
+      given === undefined
+        ? parseQueryString(
+            decodeNestingBrackets(stripQueryPrefix(search)),
+            DEFAULT_PICOQUERY_OPTS,
+          )
+        : parseSearchString(search, withDefaultQueryOpts(given))
     ) as TQuery;
     return this.query;
   }
@@ -5686,7 +5703,9 @@ export class BunRequest<
       return cached;
     }
 
-    const url = this.request.url;
+    // Converted once: a compiled build then knows it is a string, so the
+    // reads below are direct. Free on the JIT (it is one already).
+    const url = String(this.request.url);
     // `http://` and `https://` — every URL Bun gives a served or built
     // request — by their colon; anything else by searching for the scheme.
     let hostStart: number;
