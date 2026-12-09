@@ -488,6 +488,9 @@ export function createClient(
     number: number,
     checkHeaders: ((request: Request) => Promise<void>) | undefined,
   ): Promise<{ response: Response; generation: number }> => {
+    // Every field named, `duplex` included, so each attempt builds one
+    // shape: a field added after the literal, or a spread, gives a compiled
+    // build a shape per path. `fetch` reads an `undefined` member as unset.
     const init: RequestInit & { duplex?: "half" } = {
       method: ctxBase.method,
       credentials: config.credentials ?? "same-origin",
@@ -497,14 +500,17 @@ export function createClient(
         payload.type === undefined
           ? undefined
           : { "content-type": payload.type },
+      duplex:
+        typeof ReadableStream !== "undefined" &&
+        payload.body instanceof ReadableStream
+          ? "half"
+          : undefined,
     };
-    if (
-      typeof ReadableStream !== "undefined" &&
-      payload.body instanceof ReadableStream
-    )
-      init.duplex = "half";
     const ctx: RequestContext = {
-      ...ctxBase,
+      key: ctxBase.key,
+      method: ctxBase.method,
+      path: ctxBase.path,
+      options: ctxBase.options,
       attempt: number,
       request: new Request(url, init),
     };
