@@ -120,5 +120,8 @@ export function registerExpressStyle(
 export async function serve(
   start: () => number | Promise<number>,
 ): Promise<void> {
+  // Exit normally on SIGTERM, so an executable built with
+  // `--aot-record-order` writes its order file (it does so on exit).
+  process.on("SIGTERM", () => process.exit(0));
   console.log(`READY ${await start()}`);
 }

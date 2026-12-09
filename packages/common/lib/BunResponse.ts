@@ -2820,8 +2820,10 @@ export class BunResponse<
       }
     }
     this.#implicitContentType = undefined;
-    delete this.options.status;
-    delete this.options.statusText;
+    // Cleared by assignment, not `delete`: `new Response()` reads an
+    // `undefined` status or reason as absent, and the options keep one shape.
+    this.options.status = undefined;
+    this.options.statusText = undefined;
     this.#sentBody = undefined;
     this.#transformBody = undefined;
     const next = this.req.next;

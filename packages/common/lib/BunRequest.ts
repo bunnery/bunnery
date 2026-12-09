@@ -637,11 +637,12 @@ function trimmedSlice(text: string, start: number, end: number): string {
  * walk, which skips what it cannot read, and takes the first of a repeated name.
  */
 function charsetOf(contentType: string): string | undefined {
-  if (!/charset/iu.test(contentType)) {
+  // No parameters (`application/json`, the usual value): nothing to walk.
+  let index = contentType.indexOf(";");
+  if (index === -1 || !/charset/iu.test(contentType)) {
     return undefined;
   }
   const { length } = contentType;
-  let index = contentType.indexOf(";");
   while (index !== -1 && index < length) {
     const keyStart = skipWhitespace(contentType, index + 1);
     let at = keyStart;
@@ -4716,8 +4717,10 @@ export class BunRequest<
    * handle it, or `undefined` for an unrecognized media type.
    */
   private detectParserKind(contentType: string): ContentParserType | undefined {
-    if (PARSER_KINDS.has(contentType)) {
-      return PARSER_KINDS.get(contentType);
+    // One lookup for a known value; `has` only for one cached as `undefined`.
+    const known = PARSER_KINDS.get(contentType);
+    if (known !== undefined || PARSER_KINDS.has(contentType)) {
+      return known;
     }
     const kind = detectParserKindOf(contentType);
     // Not a multipart type: its boundary makes every client's value unique.
