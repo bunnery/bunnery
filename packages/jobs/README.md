@@ -1615,7 +1615,8 @@ whether or not the types would also have caught it.
 
 A definition, a queue or a worker can check job data, and results, with any
 [Standard Schema](https://standardschema.dev) — zod, valibot, arktype, yup,
-or @bunnery/jobs' own `s`:
+or @bunnery/jobs' own `s`, the schema builder its management API is written
+with (`import { s } from "@bunnery/jobs/lib/api"`):
 
 ```ts
 import { z } from "zod";

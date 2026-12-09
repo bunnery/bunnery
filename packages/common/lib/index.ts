@@ -543,6 +543,7 @@ export {
   type Channel,
   type ChannelHandlers,
   type ChannelSendTypes,
+  type ChannelSocket,
   defineChannel,
 } from "./channel";
 export {
