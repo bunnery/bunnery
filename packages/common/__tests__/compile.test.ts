@@ -6,7 +6,9 @@
  *
  * The negative control builds the computed `require` @bunnery/common used
  * before (`fixtures/compiled-app/control.ts`) the same way, and it must fail.
- * About 10 s in all, most of it the `--aot` build.
+ * `bun check --aot` reports no file the executable would miss
+ * (`TS100099`) for the app, and does for the control.
+ * About 15 s in all, most of it the `--aot` build.
  */
 import { afterAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
@@ -76,12 +78,16 @@ describe("a compiled app", () => {
 
     test(`${mode}: starts, serves a route and a multipart upload`, () => {
       const { exitCode, out } = run(build("app", aot));
-      expect(out.trim()).toBe(
-        JSON.stringify({
-          hello: "hello ada",
-          upload: { field: "v", size: 1024 },
-        }),
-      );
+      expect(JSON.parse(out.trim())).toEqual({
+        hello: "hello ada",
+        upload: { field: "v", size: 1024 },
+        // The deprecated path loads without throwing: unresolved (`""`) in a
+        // plain executable, a path inside the executable's own file system
+        // with `--aot`, which bundles the package.
+        routeModulePath: aot
+          ? expect.stringMatching(/\$bunfs.*route\.mjs$/)
+          : "",
+      });
       expect(exitCode).toBe(0);
     }, 120_000);
 
@@ -91,4 +97,37 @@ describe("a compiled app", () => {
       expect(out).toMatch(/Cannot (find|load) module|Cannot load/);
     }, 120_000);
   }
+});
+
+/** `bun check --aot` on `fixture`: the `TS100099` lines it prints. */
+function missingFileWarnings(fixture: string): string[] {
+  const env = { ...process.env };
+  // These switch the checker's output to a format for agents.
+  delete env.AGENT;
+  delete env.CLAUDECODE;
+  delete env.REPL_ID;
+  const result = Bun.spawnSync(
+    [
+      process.execPath,
+      "check",
+      "--aot",
+      join("__tests__", "fixtures", "compiled-app", `${fixture}.ts`),
+    ],
+    { cwd: join(import.meta.dir, ".."), env, stdout: "pipe", stderr: "pipe" },
+  );
+  return `${result.stdout.toString()}${result.stderr.toString()}`
+    .split("\n")
+    .filter((line) => line.includes("TS100099"));
+}
+
+describe("bun check --aot", () => {
+  test("names no file the executable would miss", () => {
+    expect(missingFileWarnings("app")).toEqual([]);
+  }, 60_000);
+
+  test("negative control: the computed path of route.mjs is named", () => {
+    expect(missingFileWarnings("control")).toEqual([
+      expect.stringContaining("TS100099"),
+    ]);
+  }, 60_000);
 });

@@ -2,7 +2,7 @@
 /**
  * @bunnery/common's request path without a socket, for comparing the JIT with
  * a `bun build --compile --aot` executable of the same code: the wrk
- * benchmark's bun-common app (`scenarios/targets/bun-common.ts`), each request
+ * benchmark's @bunnery/common app (`scenarios/targets/bun-common.ts`), each request
  * sent through `adapter.fetch()`, which runs the production
  * `handleNativeRequest`, and its body read.
  *
