@@ -49,8 +49,11 @@ const SUCCESS_DESCRIPTIONS: Record<number, string> = {
 
 /** The @bunnery/jobs package version, the default `info.version`. */
 function packageVersion(): string {
-  return (import.meta.require("../../../package.json") as { version: string })
-    .version;
+  // `require`, not `import.meta.require`: `bun build --compile` bundles a
+  // constant `require` and leaves `import.meta.require` to run time, where
+  // the file is not found (oven-sh/bun#50327).
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  return (require("../../../package.json") as { version: string }).version;
 }
 
 /** Converts an Express path to an OpenAPI template, returning the parameter names. */

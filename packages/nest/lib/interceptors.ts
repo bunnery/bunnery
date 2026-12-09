@@ -25,7 +25,6 @@ import type {
 import type { HttpArgumentsHost } from "@nestjs/common/interfaces/index.js";
 import type { Observable } from "rxjs";
 import type { MulterModuleOptions, NonMultipartPolicy } from "./MulterModule";
-import { createRequire } from "node:module";
 import { isString, UPLOAD_ERROR_MESSAGES, UploadError } from "@bunnery/common";
 import {
   removeStorageFiles,
@@ -326,9 +325,6 @@ function nestMergesLimits(): boolean {
   );
 }
 
-/** `require` from this file, for the capability probes below. */
-const requireFromHere = createRequire(import.meta.url);
-
 /** Whether the installed Nest drops a route's nil upload options; read once. */
 let dropsNilUploadOptions: boolean | undefined;
 
@@ -346,9 +342,10 @@ let dropsNilUploadOptions: boolean | undefined;
 export function nestDropsNilUploadOptions(): boolean {
   if (dropsNilUploadOptions === undefined) {
     try {
-      const helpers = requireFromHere(
-        "@nestjs/core/helpers/assert-enhancer.js",
-      ) as { assertEnhancer?: unknown };
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const helpers = require("@nestjs/core/helpers/assert-enhancer.js") as {
+        assertEnhancer?: unknown;
+      };
       dropsNilUploadOptions = typeof helpers.assertEnhancer === "function";
     } catch {
       dropsNilUploadOptions = false;
@@ -369,20 +366,38 @@ function withoutNil<T extends object>(options: T): Partial<T> {
 /** The installed Nest's `isRejectedByPipes`; `null` once known to be absent. */
 let rejectedByPipes: ((request: unknown) => boolean) | null | undefined;
 
-/**
- * Loads `specifier` and answers its `isRejectedByPipes`, if it has one. A failed
- * lookup is an answer, not an error: the module does not exist on that Nest.
- */
-function isRejectedByPipesIn(
-  specifier: string,
+/** A module's `isRejectedByPipes`, if it has one. */
+function isRejectedByPipesOf(
+  module_: unknown,
 ): ((request: unknown) => boolean) | undefined {
+  const found = (module_ as { isRejectedByPipes?: unknown } | undefined)
+    ?.isRejectedByPipes;
+  return typeof found === "function"
+    ? (found as (request: unknown) => boolean)
+    : undefined;
+}
+
+// Each probe below is a constant `require` written inside its own `try`:
+// `bun build` bundles it where the module exists and, where it does not (it
+// is missing from some Nest releases), still builds, which it does only for
+// a `require` lexically inside a `try`. A failed lookup is an answer, not an
+// error: the module does not exist on that Nest.
+
+/** `@nestjs/core/internal` (Nest 12.2 and later), or `undefined`. */
+function coreInternal(): unknown {
   try {
-    const module_ = requireFromHere(specifier) as {
-      isRejectedByPipes?: unknown;
-    };
-    return typeof module_.isRejectedByPipes === "function"
-      ? (module_.isRejectedByPipes as (request: unknown) => boolean)
-      : undefined;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require("@nestjs/core/internal");
+  } catch {
+    return undefined;
+  }
+}
+
+/** `@nestjs/core/router/rejected-by-pipes.js` (Nest 11.2.8 and later 11), or `undefined`. */
+function coreRejectedByPipes(): unknown {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require("@nestjs/core/router/rejected-by-pipes.js");
   } catch {
     return undefined;
   }
@@ -400,8 +415,8 @@ export function nestIsRejectedByPipes():
   ((request: unknown) => boolean) | undefined {
   if (rejectedByPipes === undefined) {
     rejectedByPipes =
-      isRejectedByPipesIn("@nestjs/core/internal") ??
-      isRejectedByPipesIn("@nestjs/core/router/rejected-by-pipes.js") ??
+      isRejectedByPipesOf(coreInternal()) ??
+      isRejectedByPipesOf(coreRejectedByPipes()) ??
       null;
   }
   return rejectedByPipes ?? undefined;
@@ -415,7 +430,7 @@ export function nestIsRejectedByPipes():
  * which 11.2.8 did not backport with the behaviour above.
  */
 export function nestRouteDestReplacesStorage(): boolean {
-  return isRejectedByPipesIn("@nestjs/core/internal") !== undefined;
+  return isRejectedByPipesOf(coreInternal()) !== undefined;
 }
 
 /**

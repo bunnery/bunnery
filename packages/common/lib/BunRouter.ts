@@ -231,26 +231,45 @@ export interface RouteConstructorOption {
 }
 
 /**
- * Where routejs's `route.mjs` is. Resolved from this module's directory, not
- * the working directory: from the cwd it found the package only where the cwd
- * sat inside a tree with the dependency, and failed ("Cannot find module
- * '@routejs/router'") in an app whose cwd has no `node_modules` above it (or an
- * empty one, such as `devTypes()`'s `node_modules/.cache` creates under
- * `bun --hot`).
+ * Where routejs's `route.mjs` is on disk, resolved from this module's
+ * directory; an empty string where the package cannot be resolved there (in
+ * an executable built with `bun build --compile`, run away from any
+ * `node_modules`).
+ *
+ * @deprecated No longer used internally: {@link RouteClass} is taken from
+ * routejs's own `Router`, with no path, so the class loads in a compiled
+ * executable too. Kept for code that read it; it will be removed in a major
+ * release.
  */
-export const routeModulePath = path.join(
-  path.dirname(Bun.resolveSync("@routejs/router", import.meta.dir)),
-  "./src/route.mjs",
-);
+export const routeModulePath: string = (() => {
+  try {
+    return path.join(
+      path.dirname(Bun.resolveSync("@routejs/router", import.meta.dir)),
+      "./src/route.mjs",
+    );
+  } catch {
+    return "";
+  }
+})();
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const RouteModule = require(routeModulePath) as {
-  default: {
-    new (options: RouteConstructorOption): Route;
-  };
-};
+/** The constructor of routejs's `Route`, which its `Router` builds routes with. */
+type RouteConstructor = new (options: RouteConstructorOption) => Route;
 
-export const RouteClass = RouteModule.default;
+/**
+ * routejs's `Route` class. Its package `exports` do not expose the file it
+ * lives in, so it is read off a route a throwaway `Router` creates: no file
+ * path is computed, which a `bun build --compile` executable (with or
+ * without `--aot`) could not follow, and the class is by construction the
+ * one routejs itself uses.
+ */
+function routejsRouteClass(): RouteConstructor {
+  const probe = new Router();
+  probe.get("/", () => undefined);
+  const [route] = probe.routes();
+  return route.constructor as RouteConstructor;
+}
+
+export const RouteClass: RouteConstructor = routejsRouteClass();
 
 /**
  * The path routejs is given for a route whose regex is compiled here
