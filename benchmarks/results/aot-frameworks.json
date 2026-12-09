@@ -1,0 +1,4743 @@
+{
+  "bun": "1.4.6",
+  "bunRevision": "b05d24ecfe2b2e7e80b80746d173f9dbf7e11564",
+  "cpus": 16,
+  "cpuModel": "11th Gen Intel(R) Core(TM) i9-11900H @ 2.50GHz",
+  "loadAtStart": 26.26,
+  "maxLoad": 6,
+  "maxWait": 600,
+  "versions": {
+    "hono": "5.0.0",
+    "@hono/zod-validator": "0.9.1",
+    "elysia": "1.4.32",
+    "elysia2": "2.0.0-rc.7",
+    "zod": "4.6.7",
+    "express": "5.2.1"
+  },
+  "threads": "2",
+  "connections": "64",
+  "duration": "5",
+  "warmup": "2",
+  "rounds": "5",
+  "routes": 1000,
+  "modes": [
+    "plain",
+    "aot",
+    "compiled"
+  ],
+  "compileFlags": [
+    "--compile",
+    "--aot",
+    "--compile-in-place"
+  ],
+  "builds": {
+    "bun-common": {
+      "ok": true,
+      "seconds": 2.7029120289999997,
+      "bytes": 87161568
+    },
+    "hono": {
+      "ok": true,
+      "seconds": 0.8768150839999999,
+      "bytes": 77298400
+    },
+    "elysia": {
+      "ok": true,
+      "seconds": 1.5910122460000002,
+      "bytes": 83114720
+    },
+    "bun-nest": {
+      "ok": true,
+      "seconds": 2.7623303429999995,
+      "bytes": 98425504
+    },
+    "bun-serve": {
+      "ok": true,
+      "seconds": 0.532216695,
+      "bytes": 76974880
+    }
+  },
+  "runs": {
+    "bun-common@plain\tstatic": [
+      {
+        "rps": 120030.64,
+        "p50": 0.509,
+        "p99": 1.06,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 5.9,
+        "loadEnd": 5.61,
+        "waited": 100
+      },
+      {
+        "rps": 122449.65,
+        "p50": 0.502,
+        "p99": 0.98,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.98,
+        "loadEnd": 2.91,
+        "waited": 0
+      },
+      {
+        "rps": 121199.07,
+        "p50": 0.51,
+        "p99": 0.93,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.14,
+        "loadEnd": 3.19,
+        "waited": 0
+      },
+      {
+        "rps": 122672.69,
+        "p50": 0.502,
+        "p99": 0.94,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.18,
+        "loadEnd": 3.17,
+        "waited": 0
+      },
+      {
+        "rps": 115824.07,
+        "p50": 0.515,
+        "p99": 0.99,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.75,
+        "loadEnd": 2.77,
+        "waited": 0
+      }
+    ],
+    "bun-common@plain\tparam": [
+      {
+        "rps": 118327.41,
+        "p50": 0.515,
+        "p99": 1.02,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 5.61,
+        "loadEnd": 5.4,
+        "waited": 0
+      },
+      {
+        "rps": 122639.29,
+        "p50": 0.501,
+        "p99": 0.95,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.91,
+        "loadEnd": 3,
+        "waited": 0
+      },
+      {
+        "rps": 123504.36,
+        "p50": 0.498,
+        "p99": 0.95,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.19,
+        "loadEnd": 3.18,
+        "waited": 0
+      },
+      {
+        "rps": 122746.78,
+        "p50": 0.5,
+        "p99": 1.02,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.17,
+        "loadEnd": 3.07,
+        "waited": 0
+      },
+      {
+        "rps": 121874.15,
+        "p50": 0.506,
+        "p99": 1,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.77,
+        "loadEnd": 2.81,
+        "waited": 0
+      }
+    ],
+    "bun-common@plain\troutes-1000": [
+      {
+        "rps": 118172.08,
+        "p50": 0.522,
+        "p99": 0.95,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 5.4,
+        "loadEnd": 5.1,
+        "waited": 0
+      },
+      {
+        "rps": 119558.12,
+        "p50": 0.516,
+        "p99": 0.95,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3,
+        "loadEnd": 3,
+        "waited": 0
+      },
+      {
+        "rps": 119477.02,
+        "p50": 0.513,
+        "p99": 1.02,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.18,
+        "loadEnd": 3.07,
+        "waited": 0
+      },
+      {
+        "rps": 116279.84,
+        "p50": 0.529,
+        "p99": 0.97,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.07,
+        "loadEnd": 3.06,
+        "waited": 0
+      },
+      {
+        "rps": 106187.04,
+        "p50": 0.548,
+        "p99": 1.07,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.81,
+        "loadEnd": 2.83,
+        "waited": 0
+      }
+    ],
+    "bun-common@plain\tmiddleware": [
+      {
+        "rps": 102968.55,
+        "p50": 0.55,
+        "p99": 1.55,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 5.1,
+        "loadEnd": 5.1,
+        "waited": 0
+      },
+      {
+        "rps": 117044.48,
+        "p50": 0.525,
+        "p99": 1.01,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3,
+        "loadEnd": 3,
+        "waited": 0
+      },
+      {
+        "rps": 116518.07,
+        "p50": 0.528,
+        "p99": 1.05,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.07,
+        "loadEnd": 3.14,
+        "waited": 0
+      },
+      {
+        "rps": 116170.54,
+        "p50": 0.529,
+        "p99": 1,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.06,
+        "loadEnd": 2.98,
+        "waited": 0
+      },
+      {
+        "rps": 112963.73,
+        "p50": 0.541,
+        "p99": 1.02,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.83,
+        "loadEnd": 2.93,
+        "waited": 0
+      }
+    ],
+    "bun-common@plain\tjson": [
+      {
+        "rps": 57379.28,
+        "p50": 1.03,
+        "p99": 3.3,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 5.1,
+        "loadEnd": 5.24,
+        "waited": 0
+      },
+      {
+        "rps": 79758.19,
+        "p50": 0.77,
+        "p99": 1.48,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3,
+        "loadEnd": 3.08,
+        "waited": 0
+      },
+      {
+        "rps": 79107,
+        "p50": 0.777,
+        "p99": 1.51,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.14,
+        "loadEnd": 3.04,
+        "waited": 0
+      },
+      {
+        "rps": 79715.4,
+        "p50": 0.77,
+        "p99": 1.32,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.98,
+        "loadEnd": 3.05,
+        "waited": 0
+      },
+      {
+        "rps": 81036.89,
+        "p50": 0.763,
+        "p99": 1.24,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.93,
+        "loadEnd": 2.93,
+        "waited": 0
+      }
+    ],
+    "bun-common@plain\tvalidated": [
+      {
+        "rps": 61864.49,
+        "p50": 1,
+        "p99": 1.75,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 5.24,
+        "loadEnd": 5.06,
+        "waited": 0
+      },
+      {
+        "rps": 62330.78,
+        "p50": 0.98,
+        "p99": 1.91,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.08,
+        "loadEnd": 3,
+        "waited": 0
+      },
+      {
+        "rps": 59965.91,
+        "p50": 0.98,
+        "p99": 1.85,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.04,
+        "loadEnd": 3.2,
+        "waited": 0
+      },
+      {
+        "rps": 63658.64,
+        "p50": 0.96,
+        "p99": 1.71,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.05,
+        "loadEnd": 2.97,
+        "waited": 0
+      },
+      {
+        "rps": 63602.21,
+        "p50": 0.97,
+        "p99": 1.59,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.93,
+        "loadEnd": 2.86,
+        "waited": 0
+      }
+    ],
+    "bun-common@aot\tstatic": [
+      {
+        "rps": 124459.67,
+        "p50": 0.495,
+        "p99": 0.97,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 5.06,
+        "loadEnd": 4.6,
+        "waited": 0
+      },
+      {
+        "rps": 124623.97,
+        "p50": 0.494,
+        "p99": 0.92,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3,
+        "loadEnd": 3.07,
+        "waited": 0
+      },
+      {
+        "rps": 115582.36,
+        "p50": 0.52,
+        "p99": 1.02,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.2,
+        "loadEnd": 3.16,
+        "waited": 0
+      },
+      {
+        "rps": 120776.53,
+        "p50": 0.507,
+        "p99": 0.99,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.97,
+        "loadEnd": 2.98,
+        "waited": 0
+      },
+      {
+        "rps": 121132.55,
+        "p50": 0.509,
+        "p99": 0.95,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.86,
+        "loadEnd": 2.89,
+        "waited": 0
+      }
+    ],
+    "bun-common@aot\tparam": [
+      {
+        "rps": 117755.16,
+        "p50": 0.513,
+        "p99": 0.99,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 4.6,
+        "loadEnd": 4.25,
+        "waited": 0
+      },
+      {
+        "rps": 123055.87,
+        "p50": 0.497,
+        "p99": 1.03,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.07,
+        "loadEnd": 3.05,
+        "waited": 0
+      },
+      {
+        "rps": 123356.53,
+        "p50": 0.5,
+        "p99": 0.98,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.16,
+        "loadEnd": 3.04,
+        "waited": 0
+      },
+      {
+        "rps": 115387.43,
+        "p50": 0.513,
+        "p99": 1.05,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.98,
+        "loadEnd": 2.98,
+        "waited": 0
+      },
+      {
+        "rps": 120602.8,
+        "p50": 0.51,
+        "p99": 0.95,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.89,
+        "loadEnd": 3,
+        "waited": 0
+      }
+    ],
+    "bun-common@aot\troutes-1000": [
+      {
+        "rps": 116110.42,
+        "p50": 0.516,
+        "p99": 1.03,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 4.25,
+        "loadEnd": 4.12,
+        "waited": 0
+      },
+      {
+        "rps": 120034.65,
+        "p50": 0.512,
+        "p99": 1.03,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.05,
+        "loadEnd": 3.19,
+        "waited": 0
+      },
+      {
+        "rps": 117210.32,
+        "p50": 0.526,
+        "p99": 0.93,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.04,
+        "loadEnd": 3.03,
+        "waited": 0
+      },
+      {
+        "rps": 117462.73,
+        "p50": 0.524,
+        "p99": 0.97,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.98,
+        "loadEnd": 3.22,
+        "waited": 0
+      },
+      {
+        "rps": 120378.54,
+        "p50": 0.513,
+        "p99": 0.93,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3,
+        "loadEnd": 3.13,
+        "waited": 0
+      }
+    ],
+    "bun-common@aot\tmiddleware": [
+      {
+        "rps": 116337.25,
+        "p50": 0.526,
+        "p99": 0.99,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 4.12,
+        "loadEnd": 4.03,
+        "waited": 0
+      },
+      {
+        "rps": 107455.9,
+        "p50": 0.542,
+        "p99": 1.11,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.19,
+        "loadEnd": 3.15,
+        "waited": 0
+      },
+      {
+        "rps": 117341.79,
+        "p50": 0.527,
+        "p99": 0.95,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.03,
+        "loadEnd": 3.03,
+        "waited": 0
+      },
+      {
+        "rps": 114518.28,
+        "p50": 0.534,
+        "p99": 1.1,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.22,
+        "loadEnd": 3.17,
+        "waited": 0
+      },
+      {
+        "rps": 116192.43,
+        "p50": 0.529,
+        "p99": 0.97,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.13,
+        "loadEnd": 3.11,
+        "waited": 0
+      }
+    ],
+    "bun-common@aot\tjson": [
+      {
+        "rps": 79831.08,
+        "p50": 0.764,
+        "p99": 1.35,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 4.03,
+        "loadEnd": 3.99,
+        "waited": 0
+      },
+      {
+        "rps": 79841.32,
+        "p50": 0.768,
+        "p99": 1.47,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.15,
+        "loadEnd": 3.04,
+        "waited": 0
+      },
+      {
+        "rps": 81029.28,
+        "p50": 0.763,
+        "p99": 1.28,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.03,
+        "loadEnd": 3.17,
+        "waited": 0
+      },
+      {
+        "rps": 80497.63,
+        "p50": 0.762,
+        "p99": 1.54,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.17,
+        "loadEnd": 3.15,
+        "waited": 0
+      },
+      {
+        "rps": 78627.81,
+        "p50": 0.778,
+        "p99": 1.3,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.11,
+        "loadEnd": 3.09,
+        "waited": 0
+      }
+    ],
+    "bun-common@aot\tvalidated": [
+      {
+        "rps": 59483.87,
+        "p50": 1,
+        "p99": 1.77,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.99,
+        "loadEnd": 3.96,
+        "waited": 0
+      },
+      {
+        "rps": 64263.41,
+        "p50": 0.96,
+        "p99": 1.56,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.04,
+        "loadEnd": 2.95,
+        "waited": 0
+      },
+      {
+        "rps": 64065.98,
+        "p50": 0.96,
+        "p99": 1.61,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.17,
+        "loadEnd": 3.13,
+        "waited": 0
+      },
+      {
+        "rps": 61038.5,
+        "p50": 0.98,
+        "p99": 1.83,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.15,
+        "loadEnd": 3.12,
+        "waited": 0
+      },
+      {
+        "rps": 63796.19,
+        "p50": 0.96,
+        "p99": 1.96,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.09,
+        "loadEnd": 3.07,
+        "waited": 0
+      }
+    ],
+    "bun-common@compiled\tstatic": [
+      {
+        "rps": 94712.95,
+        "p50": 0.599,
+        "p99": 1.3,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.96,
+        "loadEnd": 3.82,
+        "waited": 0
+      },
+      {
+        "rps": 105962.41,
+        "p50": 0.583,
+        "p99": 1.04,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.95,
+        "loadEnd": 2.95,
+        "waited": 0
+      },
+      {
+        "rps": 105053.92,
+        "p50": 0.584,
+        "p99": 1.21,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.13,
+        "loadEnd": 3.12,
+        "waited": 0
+      },
+      {
+        "rps": 104690.98,
+        "p50": 0.589,
+        "p99": 1.14,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.12,
+        "loadEnd": 3.25,
+        "waited": 0
+      },
+      {
+        "rps": 105168.26,
+        "p50": 0.586,
+        "p99": 1.11,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.07,
+        "loadEnd": 3.06,
+        "waited": 0
+      }
+    ],
+    "bun-common@compiled\tparam": [
+      {
+        "rps": 90371.24,
+        "p50": 0.625,
+        "p99": 1.28,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.82,
+        "loadEnd": 3.75,
+        "waited": 0
+      },
+      {
+        "rps": 105202.9,
+        "p50": 0.583,
+        "p99": 1.21,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.95,
+        "loadEnd": 3.11,
+        "waited": 0
+      },
+      {
+        "rps": 103788.3,
+        "p50": 0.591,
+        "p99": 1.23,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.12,
+        "loadEnd": 3.03,
+        "waited": 0
+      },
+      {
+        "rps": 104342.7,
+        "p50": 0.589,
+        "p99": 1.16,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.25,
+        "loadEnd": 3.15,
+        "waited": 0
+      },
+      {
+        "rps": 105283.98,
+        "p50": 0.586,
+        "p99": 1.1,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.06,
+        "loadEnd": 3.06,
+        "waited": 0
+      }
+    ],
+    "bun-common@compiled\troutes-1000": [
+      {
+        "rps": 104933.09,
+        "p50": 0.587,
+        "p99": 1.11,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.75,
+        "loadEnd": 3.77,
+        "waited": 0
+      },
+      {
+        "rps": 103281.31,
+        "p50": 0.594,
+        "p99": 1.23,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.11,
+        "loadEnd": 3.18,
+        "waited": 0
+      },
+      {
+        "rps": 100179.48,
+        "p50": 0.599,
+        "p99": 1.25,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.03,
+        "loadEnd": 2.95,
+        "waited": 0
+      },
+      {
+        "rps": 103665.39,
+        "p50": 0.594,
+        "p99": 1.14,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.15,
+        "loadEnd": 3.13,
+        "waited": 0
+      },
+      {
+        "rps": 104815.59,
+        "p50": 0.588,
+        "p99": 1.09,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.06,
+        "loadEnd": 2.97,
+        "waited": 0
+      }
+    ],
+    "bun-common@compiled\tmiddleware": [
+      {
+        "rps": 97960.69,
+        "p50": 0.61,
+        "p99": 1.22,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.77,
+        "loadEnd": 3.57,
+        "waited": 0
+      },
+      {
+        "rps": 99578.3,
+        "p50": 0.619,
+        "p99": 1.24,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.18,
+        "loadEnd": 3.15,
+        "waited": 0
+      },
+      {
+        "rps": 102151.3,
+        "p50": 0.602,
+        "p99": 1.2,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.95,
+        "loadEnd": 3.12,
+        "waited": 0
+      },
+      {
+        "rps": 101619.19,
+        "p50": 0.605,
+        "p99": 1.16,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.13,
+        "loadEnd": 3.11,
+        "waited": 0
+      },
+      {
+        "rps": 99270.19,
+        "p50": 0.622,
+        "p99": 1.15,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.97,
+        "loadEnd": 2.98,
+        "waited": 0
+      }
+    ],
+    "bun-common@compiled\tjson": [
+      {
+        "rps": 61093.64,
+        "p50": 0.98,
+        "p99": 1.78,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.57,
+        "loadEnd": 3.53,
+        "waited": 0
+      },
+      {
+        "rps": 64724.26,
+        "p50": 0.95,
+        "p99": 1.71,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.15,
+        "loadEnd": 3.14,
+        "waited": 0
+      },
+      {
+        "rps": 63579.44,
+        "p50": 0.97,
+        "p99": 1.75,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.12,
+        "loadEnd": 3.03,
+        "waited": 0
+      },
+      {
+        "rps": 64877.47,
+        "p50": 0.96,
+        "p99": 1.52,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.11,
+        "loadEnd": 3.11,
+        "waited": 0
+      },
+      {
+        "rps": 63422.56,
+        "p50": 0.98,
+        "p99": 1.53,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.98,
+        "loadEnd": 2.98,
+        "waited": 0
+      }
+    ],
+    "bun-common@compiled\tvalidated": [
+      {
+        "rps": 46105.16,
+        "p50": 1.31,
+        "p99": 2.33,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.53,
+        "loadEnd": 3.44,
+        "waited": 0
+      },
+      {
+        "rps": 47426.08,
+        "p50": 1.3,
+        "p99": 2.2,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.14,
+        "loadEnd": 3.21,
+        "waited": 0
+      },
+      {
+        "rps": 47817.5,
+        "p50": 1.29,
+        "p99": 2.15,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.03,
+        "loadEnd": 2.94,
+        "waited": 0
+      },
+      {
+        "rps": 46247.36,
+        "p50": 1.32,
+        "p99": 2.26,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.11,
+        "loadEnd": 3.02,
+        "waited": 0
+      },
+      {
+        "rps": 47852.43,
+        "p50": 1.29,
+        "p99": 1.99,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.98,
+        "loadEnd": 2.9,
+        "waited": 0
+      }
+    ],
+    "hono@plain\tstatic": [
+      {
+        "rps": 120444.6,
+        "p50": 0.488,
+        "p99": 1.15,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.44,
+        "loadEnd": 3.73,
+        "waited": 0
+      },
+      {
+        "rps": 132659.74,
+        "p50": 0.462,
+        "p99": 0.98,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.21,
+        "loadEnd": 3.18,
+        "waited": 0
+      },
+      {
+        "rps": 113017,
+        "p50": 0.605,
+        "p99": 1.02,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.94,
+        "loadEnd": 2.95,
+        "waited": 0
+      },
+      {
+        "rps": 131962.06,
+        "p50": 0.459,
+        "p99": 1.46,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.02,
+        "loadEnd": 3.1,
+        "waited": 0
+      },
+      {
+        "rps": 133269.2,
+        "p50": 0.462,
+        "p99": 0.92,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.9,
+        "loadEnd": 2.91,
+        "waited": 0
+      }
+    ],
+    "hono@plain\tparam": [
+      {
+        "rps": 70566.95,
+        "p50": 0.846,
+        "p99": 1.69,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.73,
+        "loadEnd": 3.69,
+        "waited": 0
+      },
+      {
+        "rps": 74352.87,
+        "p50": 0.805,
+        "p99": 1.55,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.18,
+        "loadEnd": 3.16,
+        "waited": 0
+      },
+      {
+        "rps": 74005.07,
+        "p50": 0.812,
+        "p99": 1.44,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.95,
+        "loadEnd": 2.95,
+        "waited": 0
+      },
+      {
+        "rps": 74280.73,
+        "p50": 0.806,
+        "p99": 1.51,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.1,
+        "loadEnd": 3.32,
+        "waited": 0
+      },
+      {
+        "rps": 74517.98,
+        "p50": 0.803,
+        "p99": 1.46,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.91,
+        "loadEnd": 2.85,
+        "waited": 0
+      }
+    ],
+    "hono@plain\troutes-1000": [
+      {
+        "rps": 71810.44,
+        "p50": 0.835,
+        "p99": 1.55,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.69,
+        "loadEnd": 3.71,
+        "waited": 0
+      },
+      {
+        "rps": 73295.27,
+        "p50": 0.815,
+        "p99": 1.58,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.16,
+        "loadEnd": 3.14,
+        "waited": 0
+      },
+      {
+        "rps": 73526.88,
+        "p50": 0.818,
+        "p99": 1.44,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.95,
+        "loadEnd": 3.04,
+        "waited": 0
+      },
+      {
+        "rps": 72394.51,
+        "p50": 0.82,
+        "p99": 1.64,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.32,
+        "loadEnd": 3.29,
+        "waited": 0
+      },
+      {
+        "rps": 72897.05,
+        "p50": 0.815,
+        "p99": 1.54,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.85,
+        "loadEnd": 2.86,
+        "waited": 0
+      }
+    ],
+    "hono@plain\tmiddleware": [
+      {
+        "rps": 86704.82,
+        "p50": 0.694,
+        "p99": 1.33,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.71,
+        "loadEnd": 3.74,
+        "waited": 0
+      },
+      {
+        "rps": 96542.95,
+        "p50": 0.634,
+        "p99": 1.22,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.14,
+        "loadEnd": 3.13,
+        "waited": 0
+      },
+      {
+        "rps": 98687.69,
+        "p50": 0.622,
+        "p99": 1.12,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.04,
+        "loadEnd": 3.04,
+        "waited": 0
+      },
+      {
+        "rps": 90378.32,
+        "p50": 0.639,
+        "p99": 1.31,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.29,
+        "loadEnd": 3.27,
+        "waited": 0
+      },
+      {
+        "rps": 96432.39,
+        "p50": 0.632,
+        "p99": 1.18,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.86,
+        "loadEnd": 2.88,
+        "waited": 0
+      }
+    ],
+    "hono@plain\tjson": [
+      {
+        "rps": 51690.45,
+        "p50": 0.9,
+        "p99": 4.83,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.74,
+        "loadEnd": 3.71,
+        "waited": 0
+      },
+      {
+        "rps": 83254.26,
+        "p50": 0.738,
+        "p99": 1.37,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.13,
+        "loadEnd": 3.11,
+        "waited": 0
+      },
+      {
+        "rps": 83438.99,
+        "p50": 0.74,
+        "p99": 1.22,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.04,
+        "loadEnd": 2.96,
+        "waited": 0
+      },
+      {
+        "rps": 77669.41,
+        "p50": 0.755,
+        "p99": 2.17,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.27,
+        "loadEnd": 3.23,
+        "waited": 0
+      },
+      {
+        "rps": 82897.74,
+        "p50": 0.743,
+        "p99": 1.3,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.88,
+        "loadEnd": 2.97,
+        "waited": 0
+      }
+    ],
+    "hono@plain\tvalidated": [
+      {
+        "rps": 12657.21,
+        "p50": 4.84,
+        "p99": 9.08,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.71,
+        "loadEnd": 3.73,
+        "waited": 0
+      },
+      {
+        "rps": 56560.55,
+        "p50": 1.08,
+        "p99": 1.91,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.11,
+        "loadEnd": 3.1,
+        "waited": 0
+      },
+      {
+        "rps": 57381.2,
+        "p50": 1.07,
+        "p99": 1.82,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.96,
+        "loadEnd": 2.88,
+        "waited": 0
+      },
+      {
+        "rps": 55321.45,
+        "p50": 1.11,
+        "p99": 2.03,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.23,
+        "loadEnd": 3.13,
+        "waited": 0
+      },
+      {
+        "rps": 56009.71,
+        "p50": 1.09,
+        "p99": 1.79,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.97,
+        "loadEnd": 2.89,
+        "waited": 0
+      }
+    ],
+    "hono@aot\tstatic": [
+      {
+        "rps": 76560.85,
+        "p50": 0.557,
+        "p99": 2.71,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.73,
+        "loadEnd": 3.85,
+        "waited": 0
+      },
+      {
+        "rps": 132621.89,
+        "p50": 0.465,
+        "p99": 0.91,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.1,
+        "loadEnd": 3.09,
+        "waited": 0
+      },
+      {
+        "rps": 128452.91,
+        "p50": 0.48,
+        "p99": 0.91,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.88,
+        "loadEnd": 2.9,
+        "waited": 0
+      },
+      {
+        "rps": 135436.05,
+        "p50": 0.455,
+        "p99": 0.96,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.13,
+        "loadEnd": 3.11,
+        "waited": 0
+      },
+      {
+        "rps": 131005.44,
+        "p50": 0.466,
+        "p99": 0.96,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.89,
+        "loadEnd": 2.91,
+        "waited": 0
+      }
+    ],
+    "hono@aot\tparam": [
+      {
+        "rps": 71798.88,
+        "p50": 0.828,
+        "p99": 1.73,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.85,
+        "loadEnd": 3.79,
+        "waited": 0
+      },
+      {
+        "rps": 74773.06,
+        "p50": 0.8,
+        "p99": 1.51,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.09,
+        "loadEnd": 3,
+        "waited": 0
+      },
+      {
+        "rps": 74602.27,
+        "p50": 0.802,
+        "p99": 1.44,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.9,
+        "loadEnd": 2.91,
+        "waited": 0
+      },
+      {
+        "rps": 73817.23,
+        "p50": 0.808,
+        "p99": 1.54,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.11,
+        "loadEnd": 3.1,
+        "waited": 0
+      },
+      {
+        "rps": 74617.79,
+        "p50": 0.8,
+        "p99": 1.49,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.91,
+        "loadEnd": 2.93,
+        "waited": 0
+      }
+    ],
+    "hono@aot\troutes-1000": [
+      {
+        "rps": 66451.36,
+        "p50": 0.88,
+        "p99": 1.79,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.79,
+        "loadEnd": 3.66,
+        "waited": 0
+      },
+      {
+        "rps": 73800.45,
+        "p50": 0.811,
+        "p99": 1.47,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3,
+        "loadEnd": 3.08,
+        "waited": 0
+      },
+      {
+        "rps": 73672.87,
+        "p50": 0.813,
+        "p99": 1.49,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.91,
+        "loadEnd": 2.92,
+        "waited": 0
+      },
+      {
+        "rps": 73508.77,
+        "p50": 0.816,
+        "p99": 1.56,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.1,
+        "loadEnd": 3.23,
+        "waited": 0
+      },
+      {
+        "rps": 67094.76,
+        "p50": 0.92,
+        "p99": 1.61,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.93,
+        "loadEnd": 2.93,
+        "waited": 0
+      }
+    ],
+    "hono@aot\tmiddleware": [
+      {
+        "rps": 90758.63,
+        "p50": 0.661,
+        "p99": 1.39,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.66,
+        "loadEnd": 3.77,
+        "waited": 0
+      },
+      {
+        "rps": 96384.92,
+        "p50": 0.636,
+        "p99": 1.13,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.08,
+        "loadEnd": 3.07,
+        "waited": 0
+      },
+      {
+        "rps": 96241.43,
+        "p50": 0.636,
+        "p99": 1.16,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.92,
+        "loadEnd": 2.85,
+        "waited": 0
+      },
+      {
+        "rps": 96017.62,
+        "p50": 0.631,
+        "p99": 1.29,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.23,
+        "loadEnd": 3.2,
+        "waited": 0
+      },
+      {
+        "rps": 97999.34,
+        "p50": 0.62,
+        "p99": 1.18,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.93,
+        "loadEnd": 2.87,
+        "waited": 0
+      }
+    ],
+    "hono@aot\tjson": [
+      {
+        "rps": 80287.29,
+        "p50": 0.763,
+        "p99": 1.48,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.77,
+        "loadEnd": 3.81,
+        "waited": 0
+      },
+      {
+        "rps": 83282.39,
+        "p50": 0.739,
+        "p99": 1.29,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.07,
+        "loadEnd": 3.06,
+        "waited": 0
+      },
+      {
+        "rps": 83337.98,
+        "p50": 0.742,
+        "p99": 1.23,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.85,
+        "loadEnd": 2.95,
+        "waited": 0
+      },
+      {
+        "rps": 82842.84,
+        "p50": 0.747,
+        "p99": 1.22,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.2,
+        "loadEnd": 3.1,
+        "waited": 0
+      },
+      {
+        "rps": 84023.33,
+        "p50": 0.734,
+        "p99": 1.29,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.87,
+        "loadEnd": 2.8,
+        "waited": 0
+      }
+    ],
+    "hono@aot\tvalidated": [
+      {
+        "rps": 53256.63,
+        "p50": 1.13,
+        "p99": 2.16,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.81,
+        "loadEnd": 3.9,
+        "waited": 0
+      },
+      {
+        "rps": 54573.63,
+        "p50": 1.1,
+        "p99": 1.93,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.06,
+        "loadEnd": 2.89,
+        "waited": 0
+      },
+      {
+        "rps": 55383.25,
+        "p50": 1.1,
+        "p99": 1.94,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.95,
+        "loadEnd": 2.96,
+        "waited": 0
+      },
+      {
+        "rps": 53407.84,
+        "p50": 1.09,
+        "p99": 2.04,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.1,
+        "loadEnd": 3.09,
+        "waited": 0
+      },
+      {
+        "rps": 55167.5,
+        "p50": 1.09,
+        "p99": 1.92,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.8,
+        "loadEnd": 2.75,
+        "waited": 0
+      }
+    ],
+    "hono@compiled\tstatic": [
+      {
+        "rps": 39819.8,
+        "p50": 2.03,
+        "p99": 3.95,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.9,
+        "loadEnd": 4.39,
+        "waited": 0
+      },
+      {
+        "rps": 126311.5,
+        "p50": 0.489,
+        "p99": 0.86,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.89,
+        "loadEnd": 2.9,
+        "waited": 0
+      },
+      {
+        "rps": 122470.09,
+        "p50": 0.498,
+        "p99": 0.97,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.96,
+        "loadEnd": 2.96,
+        "waited": 0
+      },
+      {
+        "rps": 127075.19,
+        "p50": 0.488,
+        "p99": 0.87,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.09,
+        "loadEnd": 3.09,
+        "waited": 0
+      },
+      {
+        "rps": 126524.73,
+        "p50": 0.491,
+        "p99": 0.85,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.75,
+        "loadEnd": 2.77,
+        "waited": 0
+      }
+    ],
+    "hono@compiled\tparam": [
+      {
+        "rps": 16205.91,
+        "p50": 3.75,
+        "p99": 6.2,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 4.39,
+        "loadEnd": 4.68,
+        "waited": 0
+      },
+      {
+        "rps": 70898.47,
+        "p50": 0.86,
+        "p99": 1.42,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.9,
+        "loadEnd": 2.83,
+        "waited": 0
+      },
+      {
+        "rps": 71022.54,
+        "p50": 0.86,
+        "p99": 1.46,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.96,
+        "loadEnd": 2.89,
+        "waited": 0
+      },
+      {
+        "rps": 72233.99,
+        "p50": 0.843,
+        "p99": 1.4,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.09,
+        "loadEnd": 3.07,
+        "waited": 0
+      },
+      {
+        "rps": 71675.57,
+        "p50": 0.842,
+        "p99": 1.47,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.77,
+        "loadEnd": 2.74,
+        "waited": 0
+      }
+    ],
+    "hono@compiled\troutes-1000": [
+      {
+        "rps": 57628.09,
+        "p50": 1,
+        "p99": 2.8,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 4.68,
+        "loadEnd": 4.57,
+        "waited": 0
+      },
+      {
+        "rps": 68963.09,
+        "p50": 0.87,
+        "p99": 1.58,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.83,
+        "loadEnd": 2.78,
+        "waited": 0
+      },
+      {
+        "rps": 69232.79,
+        "p50": 0.88,
+        "p99": 1.44,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.89,
+        "loadEnd": 2.9,
+        "waited": 0
+      },
+      {
+        "rps": 70715.97,
+        "p50": 0.86,
+        "p99": 1.46,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.07,
+        "loadEnd": 2.99,
+        "waited": 0
+      },
+      {
+        "rps": 70502.51,
+        "p50": 0.86,
+        "p99": 1.48,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.74,
+        "loadEnd": 2.68,
+        "waited": 0
+      }
+    ],
+    "hono@compiled\tmiddleware": [
+      {
+        "rps": 83509.14,
+        "p50": 0.742,
+        "p99": 1.24,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 4.57,
+        "loadEnd": 4.52,
+        "waited": 0
+      },
+      {
+        "rps": 89876.93,
+        "p50": 0.689,
+        "p99": 1.13,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.78,
+        "loadEnd": 2.8,
+        "waited": 0
+      },
+      {
+        "rps": 91684.38,
+        "p50": 0.677,
+        "p99": 1.16,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.9,
+        "loadEnd": 2.91,
+        "waited": 0
+      },
+      {
+        "rps": 91267.37,
+        "p50": 0.682,
+        "p99": 1.1,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.99,
+        "loadEnd": 2.99,
+        "waited": 0
+      },
+      {
+        "rps": 92945.38,
+        "p50": 0.666,
+        "p99": 1.15,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.68,
+        "loadEnd": 2.89,
+        "waited": 0
+      }
+    ],
+    "hono@compiled\tjson": [
+      {
+        "rps": 70506.78,
+        "p50": 0.87,
+        "p99": 1.5,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 4.52,
+        "loadEnd": 4.53,
+        "waited": 0
+      },
+      {
+        "rps": 76624.54,
+        "p50": 0.792,
+        "p99": 1.28,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.8,
+        "loadEnd": 2.76,
+        "waited": 0
+      },
+      {
+        "rps": 77550.18,
+        "p50": 0.8,
+        "p99": 1.33,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.91,
+        "loadEnd": 2.85,
+        "waited": 0
+      },
+      {
+        "rps": 79399.15,
+        "p50": 0.784,
+        "p99": 1.22,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.99,
+        "loadEnd": 2.91,
+        "waited": 0
+      },
+      {
+        "rps": 78542.19,
+        "p50": 0.789,
+        "p99": 1.33,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.89,
+        "loadEnd": 2.82,
+        "waited": 0
+      }
+    ],
+    "hono@compiled\tvalidated": [
+      {
+        "rps": 45467.81,
+        "p50": 1.35,
+        "p99": 2.07,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 4.53,
+        "loadEnd": 4.33,
+        "waited": 0
+      },
+      {
+        "rps": 46914.19,
+        "p50": 1.32,
+        "p99": 2.02,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.76,
+        "loadEnd": 2.7,
+        "waited": 0
+      },
+      {
+        "rps": 45581,
+        "p50": 1.33,
+        "p99": 1.97,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.85,
+        "loadEnd": 2.79,
+        "waited": 0
+      },
+      {
+        "rps": 47154.13,
+        "p50": 1.32,
+        "p99": 1.94,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.91,
+        "loadEnd": 2.84,
+        "waited": 0
+      },
+      {
+        "rps": 46664.65,
+        "p50": 1.33,
+        "p99": 2.05,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.82,
+        "loadEnd": 2.75,
+        "waited": 0
+      }
+    ],
+    "elysia@plain\tstatic": [
+      {
+        "rps": 36683.37,
+        "p50": 2.01,
+        "p99": 4.28,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 4.33,
+        "loadEnd": 4.22,
+        "waited": 0
+      },
+      {
+        "rps": 109809.86,
+        "p50": 0.562,
+        "p99": 0.96,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.7,
+        "loadEnd": 2.72,
+        "waited": 0
+      },
+      {
+        "rps": 110086.13,
+        "p50": 0.565,
+        "p99": 0.97,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.79,
+        "loadEnd": 2.82,
+        "waited": 0
+      },
+      {
+        "rps": 109776.19,
+        "p50": 0.567,
+        "p99": 0.98,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.84,
+        "loadEnd": 2.86,
+        "waited": 0
+      },
+      {
+        "rps": 109306.44,
+        "p50": 0.568,
+        "p99": 1.07,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.75,
+        "loadEnd": 2.86,
+        "waited": 0
+      }
+    ],
+    "elysia@plain\tparam": [
+      {
+        "rps": 18801.18,
+        "p50": 3.2,
+        "p99": 5.95,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 4.22,
+        "loadEnd": 4.72,
+        "waited": 0
+      },
+      {
+        "rps": 74310.1,
+        "p50": 0.93,
+        "p99": 1.37,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.72,
+        "loadEnd": 3,
+        "waited": 0
+      },
+      {
+        "rps": 87773.9,
+        "p50": 0.71,
+        "p99": 1.12,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.82,
+        "loadEnd": 2.84,
+        "waited": 0
+      },
+      {
+        "rps": 83856.27,
+        "p50": 0.722,
+        "p99": 1.28,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.86,
+        "loadEnd": 2.88,
+        "waited": 0
+      },
+      {
+        "rps": 87105.95,
+        "p50": 0.717,
+        "p99": 1.17,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.86,
+        "loadEnd": 2.88,
+        "waited": 0
+      }
+    ],
+    "elysia@plain\troutes-1000": [
+      {
+        "rps": 56408.79,
+        "p50": 1.02,
+        "p99": 2,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 4.72,
+        "loadEnd": 4.5,
+        "waited": 0
+      },
+      {
+        "rps": 65705.21,
+        "p50": 0.95,
+        "p99": 1.46,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3,
+        "loadEnd": 2.92,
+        "waited": 0
+      },
+      {
+        "rps": 66012.4,
+        "p50": 0.95,
+        "p99": 1.39,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.84,
+        "loadEnd": 2.77,
+        "waited": 0
+      },
+      {
+        "rps": 65454.82,
+        "p50": 0.95,
+        "p99": 1.46,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.88,
+        "loadEnd": 3.12,
+        "waited": 0
+      },
+      {
+        "rps": 65437.43,
+        "p50": 0.95,
+        "p99": 1.43,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.88,
+        "loadEnd": 2.9,
+        "waited": 0
+      }
+    ],
+    "elysia@plain\tmiddleware": [
+      {
+        "rps": 72721.07,
+        "p50": 0.85,
+        "p99": 1.56,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 4.5,
+        "loadEnd": 4.5,
+        "waited": 0
+      },
+      {
+        "rps": 78711.25,
+        "p50": 0.778,
+        "p99": 1.35,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.92,
+        "loadEnd": 2.94,
+        "waited": 0
+      },
+      {
+        "rps": 80160.12,
+        "p50": 0.769,
+        "p99": 1.3,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.77,
+        "loadEnd": 2.72,
+        "waited": 0
+      },
+      {
+        "rps": 80239.89,
+        "p50": 0.76,
+        "p99": 1.42,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.12,
+        "loadEnd": 3.11,
+        "waited": 0
+      },
+      {
+        "rps": 81795.82,
+        "p50": 0.76,
+        "p99": 1.23,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.9,
+        "loadEnd": 2.91,
+        "waited": 0
+      }
+    ],
+    "elysia@plain\tjson": [
+      {
+        "rps": 80112.46,
+        "p50": 0.738,
+        "p99": 1.48,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 4.5,
+        "loadEnd": 4.38,
+        "waited": 0
+      },
+      {
+        "rps": 86696.56,
+        "p50": 0.715,
+        "p99": 1.17,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.94,
+        "loadEnd": 2.94,
+        "waited": 0
+      },
+      {
+        "rps": 87408.4,
+        "p50": 0.706,
+        "p99": 1.2,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.72,
+        "loadEnd": 2.83,
+        "waited": 0
+      },
+      {
+        "rps": 86593.49,
+        "p50": 0.717,
+        "p99": 1.14,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.11,
+        "loadEnd": 3.09,
+        "waited": 0
+      },
+      {
+        "rps": 86963.15,
+        "p50": 0.71,
+        "p99": 1.2,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.91,
+        "loadEnd": 2.92,
+        "waited": 0
+      }
+    ],
+    "elysia@plain\tvalidated": [
+      {
+        "rps": 31187.82,
+        "p50": 1.83,
+        "p99": 3.48,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 4.38,
+        "loadEnd": 4.69,
+        "waited": 0
+      },
+      {
+        "rps": 33908.09,
+        "p50": 1.92,
+        "p99": 2.66,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.94,
+        "loadEnd": 2.8,
+        "waited": 0
+      },
+      {
+        "rps": 36643.04,
+        "p50": 1.68,
+        "p99": 2.55,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.83,
+        "loadEnd": 2.86,
+        "waited": 0
+      },
+      {
+        "rps": 36883.78,
+        "p50": 1.68,
+        "p99": 2.41,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.09,
+        "loadEnd": 3.08,
+        "waited": 0
+      },
+      {
+        "rps": 37234.66,
+        "p50": 1.66,
+        "p99": 2.42,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.92,
+        "loadEnd": 2.85,
+        "waited": 0
+      }
+    ],
+    "elysia@aot\tstatic": [
+      {
+        "rps": 96860.44,
+        "p50": 0.637,
+        "p99": 1.15,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 4.69,
+        "loadEnd": 5.99,
+        "waited": 0
+      },
+      {
+        "rps": 109097.79,
+        "p50": 0.569,
+        "p99": 0.99,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.8,
+        "loadEnd": 2.75,
+        "waited": 0
+      },
+      {
+        "rps": 108852.64,
+        "p50": 0.569,
+        "p99": 1,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.86,
+        "loadEnd": 2.88,
+        "waited": 0
+      },
+      {
+        "rps": 98733.84,
+        "p50": 0.588,
+        "p99": 1.11,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.08,
+        "loadEnd": 3.07,
+        "waited": 0
+      },
+      {
+        "rps": 108765.7,
+        "p50": 0.569,
+        "p99": 1.01,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.85,
+        "loadEnd": 2.87,
+        "waited": 0
+      }
+    ],
+    "elysia@aot\tparam": [
+      {
+        "rps": 86041.91,
+        "p50": 0.721,
+        "p99": 1.17,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 5.99,
+        "loadEnd": 5.39,
+        "waited": 0
+      },
+      {
+        "rps": 83983.73,
+        "p50": 0.719,
+        "p99": 1.24,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.75,
+        "loadEnd": 2.71,
+        "waited": 0
+      },
+      {
+        "rps": 85714.06,
+        "p50": 0.72,
+        "p99": 1.17,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.88,
+        "loadEnd": 2.82,
+        "waited": 0
+      },
+      {
+        "rps": 86297.37,
+        "p50": 0.723,
+        "p99": 1.14,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.07,
+        "loadEnd": 2.98,
+        "waited": 0
+      },
+      {
+        "rps": 86049.14,
+        "p50": 0.722,
+        "p99": 1.14,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.87,
+        "loadEnd": 3.05,
+        "waited": 0
+      }
+    ],
+    "elysia@aot\troutes-1000": [
+      {
+        "rps": 63752.91,
+        "p50": 0.96,
+        "p99": 1.73,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 5.39,
+        "loadEnd": 5.73,
+        "waited": 0
+      },
+      {
+        "rps": 65307.98,
+        "p50": 0.95,
+        "p99": 1.54,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.71,
+        "loadEnd": 2.78,
+        "waited": 0
+      },
+      {
+        "rps": 63492.8,
+        "p50": 0.96,
+        "p99": 1.65,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.82,
+        "loadEnd": 2.71,
+        "waited": 0
+      },
+      {
+        "rps": 65709.56,
+        "p50": 0.95,
+        "p99": 1.39,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.98,
+        "loadEnd": 2.99,
+        "waited": 0
+      },
+      {
+        "rps": 65364.09,
+        "p50": 0.95,
+        "p99": 1.43,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.05,
+        "loadEnd": 3.04,
+        "waited": 0
+      }
+    ],
+    "elysia@aot\tmiddleware": [
+      {
+        "rps": 67588.34,
+        "p50": 0.804,
+        "p99": 1.77,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 5.73,
+        "loadEnd": 5.3,
+        "waited": 0
+      },
+      {
+        "rps": 78406.06,
+        "p50": 0.765,
+        "p99": 1.39,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.78,
+        "loadEnd": 2.81,
+        "waited": 0
+      },
+      {
+        "rps": 80288.63,
+        "p50": 0.768,
+        "p99": 1.49,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.71,
+        "loadEnd": 2.67,
+        "waited": 0
+      },
+      {
+        "rps": 80620.67,
+        "p50": 0.77,
+        "p99": 1.24,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.99,
+        "loadEnd": 2.91,
+        "waited": 0
+      },
+      {
+        "rps": 82893.45,
+        "p50": 0.746,
+        "p99": 1.25,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.04,
+        "loadEnd": 3.11,
+        "waited": 0
+      }
+    ],
+    "elysia@aot\tjson": [
+      {
+        "rps": 70636.8,
+        "p50": 0.794,
+        "p99": 1.82,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 5.3,
+        "loadEnd": 5.36,
+        "waited": 0
+      },
+      {
+        "rps": 86273.14,
+        "p50": 0.713,
+        "p99": 1.28,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.81,
+        "loadEnd": 2.84,
+        "waited": 0
+      },
+      {
+        "rps": 86879.99,
+        "p50": 0.715,
+        "p99": 1.16,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.67,
+        "loadEnd": 2.75,
+        "waited": 0
+      },
+      {
+        "rps": 87275.28,
+        "p50": 0.71,
+        "p99": 1.26,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.91,
+        "loadEnd": 2.93,
+        "waited": 0
+      },
+      {
+        "rps": 87048.76,
+        "p50": 0.711,
+        "p99": 1.18,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.11,
+        "loadEnd": 3.09,
+        "waited": 0
+      }
+    ],
+    "elysia@aot\tvalidated": [
+      {
+        "rps": 34116.21,
+        "p50": 1.76,
+        "p99": 3.15,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 5.36,
+        "loadEnd": 4.81,
+        "waited": 0
+      },
+      {
+        "rps": 36931.82,
+        "p50": 1.68,
+        "p99": 2.45,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.84,
+        "loadEnd": 3.08,
+        "waited": 0
+      },
+      {
+        "rps": 36188.98,
+        "p50": 1.69,
+        "p99": 2.54,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.75,
+        "loadEnd": 2.79,
+        "waited": 0
+      },
+      {
+        "rps": 35967.37,
+        "p50": 1.71,
+        "p99": 2.53,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.93,
+        "loadEnd": 2.86,
+        "waited": 0
+      },
+      {
+        "rps": 37206.26,
+        "p50": 1.67,
+        "p99": 2.36,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.09,
+        "loadEnd": 3.07,
+        "waited": 0
+      }
+    ],
+    "elysia@compiled\tstatic": [
+      {
+        "rps": 105920.13,
+        "p50": 0.587,
+        "p99": 0.99,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 4.81,
+        "loadEnd": 4.67,
+        "waited": 0
+      },
+      {
+        "rps": 105444.29,
+        "p50": 0.588,
+        "p99": 1.01,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.08,
+        "loadEnd": 3.07,
+        "waited": 0
+      },
+      {
+        "rps": 104615.85,
+        "p50": 0.592,
+        "p99": 1.04,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.79,
+        "loadEnd": 2.8,
+        "waited": 0
+      },
+      {
+        "rps": 106782.6,
+        "p50": 0.585,
+        "p99": 0.95,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.86,
+        "loadEnd": 2.87,
+        "waited": 0
+      },
+      {
+        "rps": 106711.82,
+        "p50": 0.583,
+        "p99": 0.99,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.07,
+        "loadEnd": 3.06,
+        "waited": 0
+      }
+    ],
+    "elysia@compiled\tparam": [
+      {
+        "rps": 82804.4,
+        "p50": 0.747,
+        "p99": 1.25,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 4.67,
+        "loadEnd": 4.41,
+        "waited": 0
+      },
+      {
+        "rps": 76830.92,
+        "p50": 0.765,
+        "p99": 1.3,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.07,
+        "loadEnd": 3.06,
+        "waited": 0
+      },
+      {
+        "rps": 82468.12,
+        "p50": 0.751,
+        "p99": 1.24,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.8,
+        "loadEnd": 2.91,
+        "waited": 0
+      },
+      {
+        "rps": 85153.51,
+        "p50": 0.733,
+        "p99": 1.13,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.87,
+        "loadEnd": 2.9,
+        "waited": 0
+      },
+      {
+        "rps": 83568.97,
+        "p50": 0.747,
+        "p99": 1.14,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.06,
+        "loadEnd": 3.22,
+        "waited": 0
+      }
+    ],
+    "elysia@compiled\troutes-1000": [
+      {
+        "rps": 62411.07,
+        "p50": 0.99,
+        "p99": 1.65,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 4.41,
+        "loadEnd": 4.3,
+        "waited": 0
+      },
+      {
+        "rps": 57485.71,
+        "p50": 1.01,
+        "p99": 1.63,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.06,
+        "loadEnd": 3.06,
+        "waited": 0
+      },
+      {
+        "rps": 63346.08,
+        "p50": 0.98,
+        "p99": 1.56,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.91,
+        "loadEnd": 2.92,
+        "waited": 0
+      },
+      {
+        "rps": 63062.05,
+        "p50": 0.99,
+        "p99": 1.45,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.9,
+        "loadEnd": 2.9,
+        "waited": 0
+      },
+      {
+        "rps": 63195.15,
+        "p50": 0.98,
+        "p99": 1.59,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.22,
+        "loadEnd": 3.2,
+        "waited": 0
+      }
+    ],
+    "elysia@compiled\tmiddleware": [
+      {
+        "rps": 52565.55,
+        "p50": 1.09,
+        "p99": 2.28,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 4.3,
+        "loadEnd": 4.35,
+        "waited": 0
+      },
+      {
+        "rps": 59669.17,
+        "p50": 1.04,
+        "p99": 1.53,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.06,
+        "loadEnd": 3.05,
+        "waited": 0
+      },
+      {
+        "rps": 58656.61,
+        "p50": 1.05,
+        "p99": 1.69,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.92,
+        "loadEnd": 2.85,
+        "waited": 0
+      },
+      {
+        "rps": 59961.72,
+        "p50": 1.03,
+        "p99": 1.55,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.9,
+        "loadEnd": 2.77,
+        "waited": 0
+      },
+      {
+        "rps": 58434.84,
+        "p50": 1.04,
+        "p99": 1.77,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.2,
+        "loadEnd": 3.17,
+        "waited": 0
+      }
+    ],
+    "elysia@compiled\tjson": [
+      {
+        "rps": 45444.4,
+        "p50": 0.93,
+        "p99": 33.48,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 4.35,
+        "loadEnd": 5.52,
+        "waited": 0
+      },
+      {
+        "rps": 81924.81,
+        "p50": 0.76,
+        "p99": 1.19,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.05,
+        "loadEnd": 2.97,
+        "waited": 0
+      },
+      {
+        "rps": 79417.12,
+        "p50": 0.772,
+        "p99": 1.27,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.85,
+        "loadEnd": 2.78,
+        "waited": 0
+      },
+      {
+        "rps": 81672.27,
+        "p50": 0.761,
+        "p99": 1.22,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.77,
+        "loadEnd": 2.79,
+        "waited": 0
+      },
+      {
+        "rps": 79786.28,
+        "p50": 0.771,
+        "p99": 1.32,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.17,
+        "loadEnd": 3.16,
+        "waited": 0
+      }
+    ],
+    "elysia@compiled\tvalidated": [
+      {
+        "rps": 9101.04,
+        "p50": 5.92,
+        "p99": 81.35,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 5.52,
+        "loadEnd": 6.16,
+        "waited": 0
+      },
+      {
+        "rps": 31977.35,
+        "p50": 1.94,
+        "p99": 2.74,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.97,
+        "loadEnd": 2.89,
+        "waited": 0
+      },
+      {
+        "rps": 32155.38,
+        "p50": 1.93,
+        "p99": 2.64,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.78,
+        "loadEnd": 2.72,
+        "waited": 0
+      },
+      {
+        "rps": 32205.5,
+        "p50": 1.93,
+        "p99": 2.65,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.79,
+        "loadEnd": 2.74,
+        "waited": 0
+      },
+      {
+        "rps": 31729.51,
+        "p50": 1.95,
+        "p99": 2.81,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.16,
+        "loadEnd": 2.98,
+        "waited": 0
+      }
+    ],
+    "bun-nest@plain\tstatic": [
+      {
+        "rps": 68464.17,
+        "p50": 0.848,
+        "p99": 2.17,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 5.74,
+        "loadEnd": 5.7,
+        "waited": 10
+      },
+      {
+        "rps": 82112.8,
+        "p50": 0.744,
+        "p99": 1.82,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.89,
+        "loadEnd": 2.99,
+        "waited": 0
+      },
+      {
+        "rps": 79448.9,
+        "p50": 0.745,
+        "p99": 1.85,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.72,
+        "loadEnd": 2.84,
+        "waited": 0
+      },
+      {
+        "rps": 83079.54,
+        "p50": 0.734,
+        "p99": 1.79,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.74,
+        "loadEnd": 2.68,
+        "waited": 0
+      },
+      {
+        "rps": 82779.61,
+        "p50": 0.738,
+        "p99": 1.8,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.98,
+        "loadEnd": 2.9,
+        "waited": 0
+      }
+    ],
+    "bun-nest@plain\tparam": [
+      {
+        "rps": 75972.81,
+        "p50": 0.798,
+        "p99": 1.95,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 5.7,
+        "loadEnd": 5.56,
+        "waited": 0
+      },
+      {
+        "rps": 83986.66,
+        "p50": 0.726,
+        "p99": 1.79,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.99,
+        "loadEnd": 2.99,
+        "waited": 0
+      },
+      {
+        "rps": 83609.42,
+        "p50": 0.731,
+        "p99": 1.78,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.84,
+        "loadEnd": 2.86,
+        "waited": 0
+      },
+      {
+        "rps": 82679.79,
+        "p50": 0.732,
+        "p99": 1.81,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.68,
+        "loadEnd": 2.66,
+        "waited": 0
+      },
+      {
+        "rps": 83103.3,
+        "p50": 0.734,
+        "p99": 1.79,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.9,
+        "loadEnd": 2.92,
+        "waited": 0
+      }
+    ],
+    "bun-nest@plain\troutes-1000": [
+      {
+        "rps": 40353.36,
+        "p50": 1.64,
+        "p99": 4.27,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 5.56,
+        "loadEnd": 5.72,
+        "waited": 0
+      },
+      {
+        "rps": 81138.13,
+        "p50": 0.753,
+        "p99": 1.8,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.99,
+        "loadEnd": 2.91,
+        "waited": 0
+      },
+      {
+        "rps": 79507.87,
+        "p50": 0.761,
+        "p99": 1.83,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.86,
+        "loadEnd": 2.65,
+        "waited": 0
+      },
+      {
+        "rps": 76045.51,
+        "p50": 0.753,
+        "p99": 2.01,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.66,
+        "loadEnd": 2.6,
+        "waited": 0
+      },
+      {
+        "rps": 80700.33,
+        "p50": 0.759,
+        "p99": 1.82,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.92,
+        "loadEnd": 2.84,
+        "waited": 0
+      }
+    ],
+    "bun-nest@plain\tmiddleware": [
+      {
+        "rps": 40580.09,
+        "p50": 1.63,
+        "p99": 4.02,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 5.72,
+        "loadEnd": 5.98,
+        "waited": 0
+      },
+      {
+        "rps": 75553.65,
+        "p50": 0.802,
+        "p99": 2.21,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.91,
+        "loadEnd": 2.92,
+        "waited": 0
+      },
+      {
+        "rps": 74625.42,
+        "p50": 0.815,
+        "p99": 2.23,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.65,
+        "loadEnd": 2.55,
+        "waited": 0
+      },
+      {
+        "rps": 75863.48,
+        "p50": 0.794,
+        "p99": 2.2,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.6,
+        "loadEnd": 2.59,
+        "waited": 0
+      },
+      {
+        "rps": 74158.58,
+        "p50": 0.819,
+        "p99": 2.23,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.84,
+        "loadEnd": 2.94,
+        "waited": 0
+      }
+    ],
+    "bun-nest@plain\tjson": [
+      {
+        "rps": 24028.99,
+        "p50": 1.93,
+        "p99": 9.15,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 5.98,
+        "loadEnd": 6.05,
+        "waited": 0
+      },
+      {
+        "rps": 54022.65,
+        "p50": 1.14,
+        "p99": 2.28,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.92,
+        "loadEnd": 2.85,
+        "waited": 0
+      },
+      {
+        "rps": 53819.6,
+        "p50": 1.14,
+        "p99": 2.29,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.55,
+        "loadEnd": 2.5,
+        "waited": 0
+      },
+      {
+        "rps": 54148.56,
+        "p50": 1.13,
+        "p99": 2.34,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.59,
+        "loadEnd": 2.62,
+        "waited": 0
+      },
+      {
+        "rps": 54136.34,
+        "p50": 1.13,
+        "p99": 2.34,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.94,
+        "loadEnd": 2.86,
+        "waited": 0
+      }
+    ],
+    "bun-nest@plain\tvalidated": [
+      {
+        "rps": 15924.82,
+        "p50": 2.92,
+        "p99": 31.05,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 5.73,
+        "loadEnd": 6.19,
+        "waited": 5
+      },
+      {
+        "rps": 27435.69,
+        "p50": 2.22,
+        "p99": 4.01,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.85,
+        "loadEnd": 2.79,
+        "waited": 0
+      },
+      {
+        "rps": 27548.54,
+        "p50": 2.2,
+        "p99": 4.24,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.5,
+        "loadEnd": 2.51,
+        "waited": 0
+      },
+      {
+        "rps": 27363.72,
+        "p50": 2.21,
+        "p99": 4.02,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.62,
+        "loadEnd": 2.6,
+        "waited": 0
+      },
+      {
+        "rps": 27020.38,
+        "p50": 2.25,
+        "p99": 4.08,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.86,
+        "loadEnd": 2.8,
+        "waited": 0
+      }
+    ],
+    "bun-nest@aot\tstatic": [
+      {
+        "rps": 82641.97,
+        "p50": 0.729,
+        "p99": 1.84,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 5.94,
+        "loadEnd": 5.61,
+        "waited": 5
+      },
+      {
+        "rps": 82682.55,
+        "p50": 0.736,
+        "p99": 1.84,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.79,
+        "loadEnd": 2.93,
+        "waited": 0
+      },
+      {
+        "rps": 82993.61,
+        "p50": 0.734,
+        "p99": 1.8,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.51,
+        "loadEnd": 2.61,
+        "waited": 0
+      },
+      {
+        "rps": 82195.2,
+        "p50": 0.743,
+        "p99": 1.81,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.6,
+        "loadEnd": 2.72,
+        "waited": 0
+      },
+      {
+        "rps": 83390.98,
+        "p50": 0.733,
+        "p99": 1.82,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.8,
+        "loadEnd": 2.79,
+        "waited": 0
+      }
+    ],
+    "bun-nest@aot\tparam": [
+      {
+        "rps": 81742,
+        "p50": 0.743,
+        "p99": 1.85,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 5.61,
+        "loadEnd": 5.7,
+        "waited": 0
+      },
+      {
+        "rps": 82190.5,
+        "p50": 0.742,
+        "p99": 1.83,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.93,
+        "loadEnd": 2.93,
+        "waited": 0
+      },
+      {
+        "rps": 80481.25,
+        "p50": 0.746,
+        "p99": 1.83,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.61,
+        "loadEnd": 2.78,
+        "waited": 0
+      },
+      {
+        "rps": 81583.03,
+        "p50": 0.745,
+        "p99": 1.83,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.72,
+        "loadEnd": 2.8,
+        "waited": 0
+      },
+      {
+        "rps": 83355.02,
+        "p50": 0.733,
+        "p99": 1.82,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.79,
+        "loadEnd": 2.69,
+        "waited": 0
+      }
+    ],
+    "bun-nest@aot\troutes-1000": [
+      {
+        "rps": 79708.44,
+        "p50": 0.762,
+        "p99": 1.85,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 5.7,
+        "loadEnd": 5.18,
+        "waited": 0
+      },
+      {
+        "rps": 81644.61,
+        "p50": 0.748,
+        "p99": 1.82,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.93,
+        "loadEnd": 3.02,
+        "waited": 0
+      },
+      {
+        "rps": 79826.84,
+        "p50": 0.761,
+        "p99": 1.83,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.78,
+        "loadEnd": 2.98,
+        "waited": 0
+      },
+      {
+        "rps": 80432.25,
+        "p50": 0.752,
+        "p99": 1.83,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.8,
+        "loadEnd": 2.7,
+        "waited": 0
+      },
+      {
+        "rps": 80240.13,
+        "p50": 0.758,
+        "p99": 1.89,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.69,
+        "loadEnd": 2.71,
+        "waited": 0
+      }
+    ],
+    "bun-nest@aot\tmiddleware": [
+      {
+        "rps": 75550.93,
+        "p50": 0.804,
+        "p99": 2.22,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 5.18,
+        "loadEnd": 4.64,
+        "waited": 0
+      },
+      {
+        "rps": 75174.58,
+        "p50": 0.809,
+        "p99": 2.21,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.02,
+        "loadEnd": 3.26,
+        "waited": 0
+      },
+      {
+        "rps": 74343.2,
+        "p50": 0.81,
+        "p99": 2.23,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.98,
+        "loadEnd": 2.99,
+        "waited": 0
+      },
+      {
+        "rps": 74022.17,
+        "p50": 0.813,
+        "p99": 2.23,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.7,
+        "loadEnd": 2.85,
+        "waited": 0
+      },
+      {
+        "rps": 73960.88,
+        "p50": 0.816,
+        "p99": 2.27,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.71,
+        "loadEnd": 2.86,
+        "waited": 0
+      }
+    ],
+    "bun-nest@aot\tjson": [
+      {
+        "rps": 55489.28,
+        "p50": 1.11,
+        "p99": 2.3,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 4.64,
+        "loadEnd": 3.91,
+        "waited": 0
+      },
+      {
+        "rps": 52667.01,
+        "p50": 1.13,
+        "p99": 2.47,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.26,
+        "loadEnd": 3.11,
+        "waited": 0
+      },
+      {
+        "rps": 52892.48,
+        "p50": 1.15,
+        "p99": 2.38,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.99,
+        "loadEnd": 2.91,
+        "waited": 0
+      },
+      {
+        "rps": 53172.62,
+        "p50": 1.14,
+        "p99": 2.45,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.85,
+        "loadEnd": 2.87,
+        "waited": 0
+      },
+      {
+        "rps": 54706.77,
+        "p50": 1.12,
+        "p99": 2.31,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.86,
+        "loadEnd": 2.88,
+        "waited": 0
+      }
+    ],
+    "bun-nest@aot\tvalidated": [
+      {
+        "rps": 27903.8,
+        "p50": 2.19,
+        "p99": 3.74,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.91,
+        "loadEnd": 3.65,
+        "waited": 0
+      },
+      {
+        "rps": 27842.68,
+        "p50": 2.19,
+        "p99": 3.83,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.11,
+        "loadEnd": 3.15,
+        "waited": 0
+      },
+      {
+        "rps": 26980.01,
+        "p50": 2.23,
+        "p99": 4.22,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.91,
+        "loadEnd": 2.94,
+        "waited": 0
+      },
+      {
+        "rps": 27073.16,
+        "p50": 2.23,
+        "p99": 4.18,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.96,
+        "loadEnd": 2.96,
+        "waited": 0
+      },
+      {
+        "rps": 28123.24,
+        "p50": 2.15,
+        "p99": 3.98,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.88,
+        "loadEnd": 2.91,
+        "waited": 0
+      }
+    ],
+    "bun-nest@compiled\tstatic": [
+      {
+        "rps": 72073.52,
+        "p50": 0.86,
+        "p99": 1.57,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.65,
+        "loadEnd": 3.52,
+        "waited": 0
+      },
+      {
+        "rps": 71632.26,
+        "p50": 0.86,
+        "p99": 1.61,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.15,
+        "loadEnd": 3.14,
+        "waited": 0
+      },
+      {
+        "rps": 71390.01,
+        "p50": 0.86,
+        "p99": 1.59,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.94,
+        "loadEnd": 2.8,
+        "waited": 0
+      },
+      {
+        "rps": 69060.49,
+        "p50": 0.87,
+        "p99": 1.82,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.96,
+        "loadEnd": 2.89,
+        "waited": 0
+      },
+      {
+        "rps": 72789.18,
+        "p50": 0.848,
+        "p99": 1.58,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.91,
+        "loadEnd": 2.85,
+        "waited": 0
+      }
+    ],
+    "bun-nest@compiled\tparam": [
+      {
+        "rps": 70854.21,
+        "p50": 0.87,
+        "p99": 1.65,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.52,
+        "loadEnd": 3.36,
+        "waited": 0
+      },
+      {
+        "rps": 69928.97,
+        "p50": 0.88,
+        "p99": 1.61,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.14,
+        "loadEnd": 3.19,
+        "waited": 0
+      },
+      {
+        "rps": 68515.85,
+        "p50": 0.89,
+        "p99": 1.85,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.8,
+        "loadEnd": 2.81,
+        "waited": 0
+      },
+      {
+        "rps": 69443.59,
+        "p50": 0.88,
+        "p99": 1.72,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.89,
+        "loadEnd": 2.82,
+        "waited": 0
+      },
+      {
+        "rps": 69454.82,
+        "p50": 0.89,
+        "p99": 1.63,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.85,
+        "loadEnd": 2.87,
+        "waited": 0
+      }
+    ],
+    "bun-nest@compiled\troutes-1000": [
+      {
+        "rps": 68221.92,
+        "p50": 0.9,
+        "p99": 1.73,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.36,
+        "loadEnd": 3.25,
+        "waited": 0
+      },
+      {
+        "rps": 67637.58,
+        "p50": 0.91,
+        "p99": 1.86,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.19,
+        "loadEnd": 3.09,
+        "waited": 0
+      },
+      {
+        "rps": 67368.64,
+        "p50": 0.91,
+        "p99": 1.89,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.81,
+        "loadEnd": 2.83,
+        "waited": 0
+      },
+      {
+        "rps": 67193.34,
+        "p50": 0.91,
+        "p99": 1.71,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.82,
+        "loadEnd": 2.77,
+        "waited": 0
+      },
+      {
+        "rps": 68231.69,
+        "p50": 0.91,
+        "p99": 1.63,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.87,
+        "loadEnd": 2.89,
+        "waited": 0
+      }
+    ],
+    "bun-nest@compiled\tmiddleware": [
+      {
+        "rps": 64117.83,
+        "p50": 0.95,
+        "p99": 2,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.25,
+        "loadEnd": 3.14,
+        "waited": 0
+      },
+      {
+        "rps": 62396.56,
+        "p50": 0.98,
+        "p99": 2.09,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.09,
+        "loadEnd": 3.01,
+        "waited": 0
+      },
+      {
+        "rps": 62085.63,
+        "p50": 0.98,
+        "p99": 2.05,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.83,
+        "loadEnd": 2.86,
+        "waited": 0
+      },
+      {
+        "rps": 63641.91,
+        "p50": 0.96,
+        "p99": 2.02,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.77,
+        "loadEnd": 2.79,
+        "waited": 0
+      },
+      {
+        "rps": 63324.1,
+        "p50": 0.97,
+        "p99": 1.97,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.89,
+        "loadEnd": 2.9,
+        "waited": 0
+      }
+    ],
+    "bun-nest@compiled\tjson": [
+      {
+        "rps": 40517.17,
+        "p50": 1.52,
+        "p99": 2.38,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.14,
+        "loadEnd": 3.05,
+        "waited": 0
+      },
+      {
+        "rps": 39860.63,
+        "p50": 1.54,
+        "p99": 2.49,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.01,
+        "loadEnd": 2.93,
+        "waited": 0
+      },
+      {
+        "rps": 40292.08,
+        "p50": 1.53,
+        "p99": 2.47,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.86,
+        "loadEnd": 2.87,
+        "waited": 0
+      },
+      {
+        "rps": 40575.67,
+        "p50": 1.52,
+        "p99": 2.4,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.79,
+        "loadEnd": 2.67,
+        "waited": 0
+      },
+      {
+        "rps": 40601.39,
+        "p50": 1.52,
+        "p99": 2.38,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.9,
+        "loadEnd": 2.84,
+        "waited": 0
+      }
+    ],
+    "bun-nest@compiled\tvalidated": [
+      {
+        "rps": 17340.1,
+        "p50": 3.55,
+        "p99": 5.07,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.05,
+        "loadEnd": 2.97,
+        "waited": 0
+      },
+      {
+        "rps": 17081.87,
+        "p50": 3.58,
+        "p99": 5.41,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.93,
+        "loadEnd": 2.94,
+        "waited": 0
+      },
+      {
+        "rps": 17075.58,
+        "p50": 3.58,
+        "p99": 5.22,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.87,
+        "loadEnd": 2.73,
+        "waited": 0
+      },
+      {
+        "rps": 17255.73,
+        "p50": 3.57,
+        "p99": 5.06,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.67,
+        "loadEnd": 2.61,
+        "waited": 0
+      },
+      {
+        "rps": 17264.95,
+        "p50": 3.58,
+        "p99": 5,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.84,
+        "loadEnd": 2.85,
+        "waited": 0
+      }
+    ],
+    "bun-serve@plain\tstatic": [
+      {
+        "rps": 142844.01,
+        "p50": 0.43,
+        "p99": 0.86,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.97,
+        "loadEnd": 3.13,
+        "waited": 0
+      },
+      {
+        "rps": 146637.71,
+        "p50": 0.414,
+        "p99": 0.85,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.94,
+        "loadEnd": 2.94,
+        "waited": 0
+      },
+      {
+        "rps": 136586.7,
+        "p50": 0.426,
+        "p99": 0.88,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.73,
+        "loadEnd": 2.76,
+        "waited": 0
+      },
+      {
+        "rps": 146342.48,
+        "p50": 0.419,
+        "p99": 0.846,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.61,
+        "loadEnd": 2.56,
+        "waited": 0
+      },
+      {
+        "rps": 147516.4,
+        "p50": 0.418,
+        "p99": 0.839,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.85,
+        "loadEnd": 2.87,
+        "waited": 0
+      }
+    ],
+    "bun-serve@plain\tparam": [
+      {
+        "rps": 143683.18,
+        "p50": 0.424,
+        "p99": 0.89,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.13,
+        "loadEnd": 3.04,
+        "waited": 0
+      },
+      {
+        "rps": 143453.32,
+        "p50": 0.424,
+        "p99": 0.86,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.94,
+        "loadEnd": 2.95,
+        "waited": 0
+      },
+      {
+        "rps": 145952.46,
+        "p50": 0.422,
+        "p99": 0.847,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.76,
+        "loadEnd": 2.8,
+        "waited": 0
+      },
+      {
+        "rps": 142681.87,
+        "p50": 0.433,
+        "p99": 0.86,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.56,
+        "loadEnd": 2.63,
+        "waited": 0
+      },
+      {
+        "rps": 145594.99,
+        "p50": 0.422,
+        "p99": 0.85,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.87,
+        "loadEnd": 2.89,
+        "waited": 0
+      }
+    ],
+    "bun-serve@plain\troutes-1000": [
+      {
+        "rps": 86445.45,
+        "p50": 0.719,
+        "p99": 1.2,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.04,
+        "loadEnd": 3.04,
+        "waited": 0
+      },
+      {
+        "rps": 86354.02,
+        "p50": 0.72,
+        "p99": 1.14,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.95,
+        "loadEnd": 2.96,
+        "waited": 0
+      },
+      {
+        "rps": 86978.74,
+        "p50": 0.718,
+        "p99": 1.14,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.8,
+        "loadEnd": 2.81,
+        "waited": 0
+      },
+      {
+        "rps": 86992.88,
+        "p50": 0.716,
+        "p99": 1.15,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.63,
+        "loadEnd": 2.66,
+        "waited": 0
+      },
+      {
+        "rps": 86541.2,
+        "p50": 0.722,
+        "p99": 1.15,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.89,
+        "loadEnd": 2.9,
+        "waited": 0
+      }
+    ],
+    "bun-serve@plain\tmiddleware": [
+      {
+        "rps": 139617.69,
+        "p50": 0.443,
+        "p99": 0.87,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.04,
+        "loadEnd": 3.03,
+        "waited": 0
+      },
+      {
+        "rps": 146362.66,
+        "p50": 0.418,
+        "p99": 0.849,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.96,
+        "loadEnd": 2.96,
+        "waited": 0
+      },
+      {
+        "rps": 145520.78,
+        "p50": 0.422,
+        "p99": 0.86,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.81,
+        "loadEnd": 2.83,
+        "waited": 0
+      },
+      {
+        "rps": 147255.58,
+        "p50": 0.416,
+        "p99": 0.849,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.66,
+        "loadEnd": 2.71,
+        "waited": 0
+      },
+      {
+        "rps": 146142.31,
+        "p50": 0.419,
+        "p99": 0.85,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.9,
+        "loadEnd": 2.99,
+        "waited": 0
+      }
+    ],
+    "bun-serve@plain\tjson": [
+      {
+        "rps": 98764.27,
+        "p50": 0.619,
+        "p99": 1.08,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.03,
+        "loadEnd": 3.03,
+        "waited": 0
+      },
+      {
+        "rps": 99867.66,
+        "p50": 0.619,
+        "p99": 1.04,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.96,
+        "loadEnd": 3.04,
+        "waited": 0
+      },
+      {
+        "rps": 101385.07,
+        "p50": 0.613,
+        "p99": 1.01,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.83,
+        "loadEnd": 2.78,
+        "waited": 0
+      },
+      {
+        "rps": 100872.11,
+        "p50": 0.614,
+        "p99": 1.1,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.71,
+        "loadEnd": 2.73,
+        "waited": 0
+      },
+      {
+        "rps": 100766.46,
+        "p50": 0.614,
+        "p99": 1.06,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.99,
+        "loadEnd": 2.99,
+        "waited": 0
+      }
+    ],
+    "bun-serve@plain\tvalidated": [
+      {
+        "rps": 77986.16,
+        "p50": 0.795,
+        "p99": 1.23,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.03,
+        "loadEnd": 3.11,
+        "waited": 0
+      },
+      {
+        "rps": 76816.99,
+        "p50": 0.798,
+        "p99": 1.33,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.04,
+        "loadEnd": 3.03,
+        "waited": 0
+      },
+      {
+        "rps": 76931.7,
+        "p50": 0.804,
+        "p99": 1.25,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.78,
+        "loadEnd": 2.8,
+        "waited": 0
+      },
+      {
+        "rps": 76863.07,
+        "p50": 0.804,
+        "p99": 1.38,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.73,
+        "loadEnd": 2.7,
+        "waited": 0
+      },
+      {
+        "rps": 79113.65,
+        "p50": 0.783,
+        "p99": 1.28,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.99,
+        "loadEnd": 2.91,
+        "waited": 0
+      }
+    ],
+    "bun-serve@aot\tstatic": [
+      {
+        "rps": 148237.78,
+        "p50": 0.414,
+        "p99": 0.837,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.11,
+        "loadEnd": 3.09,
+        "waited": 0
+      },
+      {
+        "rps": 143275.1,
+        "p50": 0.43,
+        "p99": 0.846,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.03,
+        "loadEnd": 3.1,
+        "waited": 0
+      },
+      {
+        "rps": 137162.4,
+        "p50": 0.433,
+        "p99": 0.89,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.8,
+        "loadEnd": 2.76,
+        "waited": 0
+      },
+      {
+        "rps": 146046.87,
+        "p50": 0.416,
+        "p99": 0.86,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.7,
+        "loadEnd": 2.72,
+        "waited": 0
+      },
+      {
+        "rps": 146434.25,
+        "p50": 0.419,
+        "p99": 0.849,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.91,
+        "loadEnd": 3.08,
+        "waited": 0
+      }
+    ],
+    "bun-serve@aot\tparam": [
+      {
+        "rps": 140051.12,
+        "p50": 0.437,
+        "p99": 0.87,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.09,
+        "loadEnd": 3.16,
+        "waited": 0
+      },
+      {
+        "rps": 142400.72,
+        "p50": 0.431,
+        "p99": 0.86,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.1,
+        "loadEnd": 3.09,
+        "waited": 0
+      },
+      {
+        "rps": 140979.54,
+        "p50": 0.439,
+        "p99": 0.86,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.76,
+        "loadEnd": 2.8,
+        "waited": 0
+      },
+      {
+        "rps": 144651.31,
+        "p50": 0.424,
+        "p99": 0.86,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.72,
+        "loadEnd": 2.77,
+        "waited": 0
+      },
+      {
+        "rps": 144264.24,
+        "p50": 0.426,
+        "p99": 0.85,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.08,
+        "loadEnd": 3.07,
+        "waited": 0
+      }
+    ],
+    "bun-serve@aot\troutes-1000": [
+      {
+        "rps": 87221.97,
+        "p50": 0.717,
+        "p99": 1.12,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.16,
+        "loadEnd": 3.06,
+        "waited": 0
+      },
+      {
+        "rps": 86652.86,
+        "p50": 0.722,
+        "p99": 1.1,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.09,
+        "loadEnd": 3,
+        "waited": 0
+      },
+      {
+        "rps": 86264.23,
+        "p50": 0.724,
+        "p99": 1.13,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.8,
+        "loadEnd": 2.81,
+        "waited": 0
+      },
+      {
+        "rps": 86114.32,
+        "p50": 0.726,
+        "p99": 1.13,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.77,
+        "loadEnd": 2.79,
+        "waited": 0
+      },
+      {
+        "rps": 87108.36,
+        "p50": 0.718,
+        "p99": 1.11,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.07,
+        "loadEnd": 3.06,
+        "waited": 0
+      }
+    ],
+    "bun-serve@aot\tmiddleware": [
+      {
+        "rps": 142410.98,
+        "p50": 0.423,
+        "p99": 0.91,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.06,
+        "loadEnd": 3.05,
+        "waited": 0
+      },
+      {
+        "rps": 145412.52,
+        "p50": 0.423,
+        "p99": 0.85,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3,
+        "loadEnd": 3.16,
+        "waited": 0
+      },
+      {
+        "rps": 144607.4,
+        "p50": 0.422,
+        "p99": 0.86,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.81,
+        "loadEnd": 2.92,
+        "waited": 0
+      },
+      {
+        "rps": 147533.36,
+        "p50": 0.419,
+        "p99": 0.83,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.79,
+        "loadEnd": 2.82,
+        "waited": 0
+      },
+      {
+        "rps": 147982.22,
+        "p50": 0.413,
+        "p99": 0.843,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.06,
+        "loadEnd": 2.98,
+        "waited": 0
+      }
+    ],
+    "bun-serve@aot\tjson": [
+      {
+        "rps": 101148.79,
+        "p50": 0.612,
+        "p99": 1.06,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.05,
+        "loadEnd": 3.05,
+        "waited": 0
+      },
+      {
+        "rps": 102273.61,
+        "p50": 0.609,
+        "p99": 1.01,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.16,
+        "loadEnd": 3.15,
+        "waited": 0
+      },
+      {
+        "rps": 100755.39,
+        "p50": 0.617,
+        "p99": 1.03,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.92,
+        "loadEnd": 2.92,
+        "waited": 0
+      },
+      {
+        "rps": 92870.47,
+        "p50": 0.627,
+        "p99": 1.14,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.82,
+        "loadEnd": 2.85,
+        "waited": 0
+      },
+      {
+        "rps": 95359.46,
+        "p50": 0.615,
+        "p99": 1.11,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.98,
+        "loadEnd": 2.91,
+        "waited": 0
+      }
+    ],
+    "bun-serve@aot\tvalidated": [
+      {
+        "rps": 77097.27,
+        "p50": 0.796,
+        "p99": 1.43,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.05,
+        "loadEnd": 2.89,
+        "waited": 0
+      },
+      {
+        "rps": 76925.66,
+        "p50": 0.805,
+        "p99": 1.26,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.15,
+        "loadEnd": 3.21,
+        "waited": 0
+      },
+      {
+        "rps": 76700.91,
+        "p50": 0.807,
+        "p99": 1.28,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.92,
+        "loadEnd": 3.02,
+        "waited": 0
+      },
+      {
+        "rps": 77987.67,
+        "p50": 0.791,
+        "p99": 1.27,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.85,
+        "loadEnd": 2.86,
+        "waited": 0
+      },
+      {
+        "rps": 77647.58,
+        "p50": 0.794,
+        "p99": 1.37,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.91,
+        "loadEnd": 2.92,
+        "waited": 0
+      }
+    ],
+    "bun-serve@compiled\tstatic": [
+      {
+        "rps": 147975.93,
+        "p50": 0.412,
+        "p99": 0.841,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.89,
+        "loadEnd": 2.9,
+        "waited": 0
+      },
+      {
+        "rps": 140497.51,
+        "p50": 0.439,
+        "p99": 0.85,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.21,
+        "loadEnd": 3.27,
+        "waited": 0
+      },
+      {
+        "rps": 37305.24,
+        "p50": 1.85,
+        "p99": 3.64,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.02,
+        "loadEnd": 3.02,
+        "waited": 0
+      },
+      {
+        "rps": 149891.99,
+        "p50": 0.41,
+        "p99": 0.818,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.86,
+        "loadEnd": 2.81,
+        "waited": 0
+      },
+      {
+        "rps": 148063,
+        "p50": 0.416,
+        "p99": 0.829,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.92,
+        "loadEnd": 3.24,
+        "waited": 0
+      }
+    ],
+    "bun-serve@compiled\tparam": [
+      {
+        "rps": 144663.3,
+        "p50": 0.422,
+        "p99": 0.87,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.9,
+        "loadEnd": 3.21,
+        "waited": 0
+      },
+      {
+        "rps": 145907.31,
+        "p50": 0.425,
+        "p99": 0.831,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.27,
+        "loadEnd": 3.31,
+        "waited": 0
+      },
+      {
+        "rps": 52653.77,
+        "p50": 1.06,
+        "p99": 3.6,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.02,
+        "loadEnd": 3.09,
+        "waited": 0
+      },
+      {
+        "rps": 142308.85,
+        "p50": 0.437,
+        "p99": 0.835,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.81,
+        "loadEnd": 2.83,
+        "waited": 0
+      },
+      {
+        "rps": 145156.42,
+        "p50": 0.42,
+        "p99": 0.85,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.24,
+        "loadEnd": 3.38,
+        "waited": 0
+      }
+    ],
+    "bun-serve@compiled\troutes-1000": [
+      {
+        "rps": 86368.77,
+        "p50": 0.72,
+        "p99": 1.2,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.21,
+        "loadEnd": 3.19,
+        "waited": 0
+      },
+      {
+        "rps": 87023.95,
+        "p50": 0.719,
+        "p99": 1.11,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.31,
+        "loadEnd": 3.29,
+        "waited": 0
+      },
+      {
+        "rps": 87197.85,
+        "p50": 0.718,
+        "p99": 1.1,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.09,
+        "loadEnd": 3.08,
+        "waited": 0
+      },
+      {
+        "rps": 86909.87,
+        "p50": 0.718,
+        "p99": 1.15,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.83,
+        "loadEnd": 2.77,
+        "waited": 0
+      },
+      {
+        "rps": 87622.46,
+        "p50": 0.712,
+        "p99": 1.17,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.38,
+        "loadEnd": 3.51,
+        "waited": 0
+      }
+    ],
+    "bun-serve@compiled\tmiddleware": [
+      {
+        "rps": 138442.99,
+        "p50": 0.445,
+        "p99": 0.88,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.19,
+        "loadEnd": 3.17,
+        "waited": 0
+      },
+      {
+        "rps": 142543.25,
+        "p50": 0.435,
+        "p99": 0.849,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.29,
+        "loadEnd": 3.16,
+        "waited": 0
+      },
+      {
+        "rps": 138057.34,
+        "p50": 0.45,
+        "p99": 0.835,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.08,
+        "loadEnd": 3.23,
+        "waited": 0
+      },
+      {
+        "rps": 131080,
+        "p50": 0.451,
+        "p99": 0.86,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.77,
+        "loadEnd": 2.79,
+        "waited": 0
+      },
+      {
+        "rps": 142899.07,
+        "p50": 0.433,
+        "p99": 0.85,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.51,
+        "loadEnd": 3.58,
+        "waited": 0
+      }
+    ],
+    "bun-serve@compiled\tjson": [
+      {
+        "rps": 99082.21,
+        "p50": 0.625,
+        "p99": 1.09,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.17,
+        "loadEnd": 3.07,
+        "waited": 0
+      },
+      {
+        "rps": 99937.57,
+        "p50": 0.622,
+        "p99": 1.04,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.16,
+        "loadEnd": 3.15,
+        "waited": 0
+      },
+      {
+        "rps": 100339.31,
+        "p50": 0.621,
+        "p99": 1.01,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.23,
+        "loadEnd": 3.21,
+        "waited": 0
+      },
+      {
+        "rps": 96881.64,
+        "p50": 0.629,
+        "p99": 1.05,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.79,
+        "loadEnd": 2.89,
+        "waited": 0
+      },
+      {
+        "rps": 97915.79,
+        "p50": 0.636,
+        "p99": 1.07,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.58,
+        "loadEnd": 3.61,
+        "waited": 0
+      }
+    ],
+    "bun-serve@compiled\tvalidated": [
+      {
+        "rps": 68180.97,
+        "p50": 0.91,
+        "p99": 1.45,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.07,
+        "loadEnd": 2.98,
+        "waited": 0
+      },
+      {
+        "rps": 67603.25,
+        "p50": 0.92,
+        "p99": 1.44,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.15,
+        "loadEnd": 3.14,
+        "waited": 0
+      },
+      {
+        "rps": 68267.48,
+        "p50": 0.91,
+        "p99": 1.37,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.21,
+        "loadEnd": 3.18,
+        "waited": 0
+      },
+      {
+        "rps": 67304.08,
+        "p50": 0.92,
+        "p99": 1.39,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 2.89,
+        "loadEnd": 2.75,
+        "waited": 0
+      },
+      {
+        "rps": 67457.2,
+        "p50": 0.92,
+        "p99": 1.45,
+        "non2xx": 0,
+        "errors": 0,
+        "load": 3.61,
+        "loadEnd": 3.67,
+        "waited": 0
+      }
+    ]
+  },
+  "skipped": {}
+}

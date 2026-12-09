@@ -1,7 +1,7 @@
 # Router benchmarks
 
 Throughput comparison of **BunRouter** (`@bunnery/common`) against
-**Express 5**, **Bun.serve** native routes, **Elysia 1.4**, **Elysia 2** (beta, the `elysia2` alias),
+**Express 5**, **Bun.serve** native routes, **Elysia 1.4**, **Elysia 2** (release candidate, the `elysia2` alias),
 **Hono** and **hyper-express** (uWebSockets.js, in its own process under Node.js
 and under Bun — see [`hyper-express/README.md`](hyper-express/README.md); it does
 not load under Bun).
@@ -141,8 +141,10 @@ three, before any drift correction:
 @bunnery/jobs' 35% because nothing here crosses a process boundary or touches a
 database. What it is for is a factor: the controls below.
 
-**Machine drift.** Hono's code never changes here (this directory's lockfile
-pins it), so its cells measure the machine. Their median now/was is the
+**Machine drift.** Hono's code never changes here (the guard imports the
+`hono4` alias, pinned at 4.12.21, the version the baseline was recorded with;
+`hono` itself follows the latest for `wrk.ts`), so its cells measure the
+machine. Their median now/was is the
 run's drift, per level: `fetch` and `served` take it from Hono's cells at
 their own level, and `match` and `route`, where Hono has no cell, from all of
 them. Our cells are judged net of their level's drift, and Hono's cells are
@@ -337,20 +339,41 @@ scenarios do).
 
 `bench.ts` drives load from JavaScript in the same process, which caps it
 near 70k req/s. `wrk.ts` drives every framework with the native `wrk`, one
-fresh server process per (framework, scenario) cell (`scenarios/servers.ts`,
-the Nest app in `scenarios/nest-app.ts`), pinned to CPU 0 with `wrk` on the
+fresh server process per (framework, mode, scenario) cell
+(`scenarios/targets/<target>.ts`, each importing only its own framework; the
+Nest app in `scenarios/nest-app.ts`), pinned to CPU 0 with `wrk` on the
 other cores. It checks each response before timing it, interleaves rounds and
-reports medians.
+reports medians and each cell's spread.
 
 ```bash
 bun wrk.ts                                        # every target and scenario, 3 rounds
 bun wrk.ts --targets bun-common,elysia2 --scenarios json,multipart
 bun wrk.ts --rounds 5 --markdown out.md --json out.json
+bun wrk.ts --modes plain,aot,compiled --build-dir ~/.cache/<session>/aot-build
 ```
+
+**Modes** (`--modes`, default `plain`): `plain` runs `bun <entry>`; `aot`
+runs `bun --aot <entry>` (the program checked as `bun build --compile`
+checks it, then run with built-in objects read-only); `compiled` runs an
+executable that `bun build --compile --aot --compile-in-place` built once per
+target before the rounds, in `--build-dir`. Every target is compiled with the
+same flags. `--compile-in-place` (the executable runs only on the machine that
+built it) and `@routejs/router`'s `src/route.mjs` as a second entry point are
+what @bunnery/common needs today: its router loads that file by a computed
+path, which an `--aot` executable cannot follow otherwise
+(bunnery/bunnery#1081, oven-sh/bun#50315). A target that fails to build or
+start in a mode is listed under **Not measured** with its error.
+
+**Load.** The 1-minute load is recorded at the start and the end of every
+cell, and reported per cell. `--max-load N` makes each cell wait (up to
+`--max-wait` seconds, 300 by default) for the load to fall under N first, so
+another session's burst lands between cells rather than inside one; the
+server and `wrk` themselves account for about 3 on a 16-core machine.
 
 | Scenario | Request |
 |---|---|
 | `static`, `param`, `wildcard` | `GET /static`, `GET /user/42`, `GET /assets/css/app.css` |
+| `validated` | `POST /validated/42?limit=10 {"name":"ada","age":36}`: the body and the query checked by the framework's own validation (zod through @bunnery/common's `validate()`, @bunnery/nest's `@Validate` and `@hono/zod-validator`; Elysia's `t`), JSON back. Four invalid requests must be refused with a 4xx before it is timed |
 | `middleware` | `GET /mw/hit` through three middleware |
 | `routes-1000`, `param-random` | `GET /r999/42` among 1,000 param routes; the same with a fresh id per request |
 | `async`, `headers` | an `async` handler; three response headers set |
@@ -370,7 +393,8 @@ third-party one: Express has none for multipart or XML, and only @bunnery/common
 and @bunnery/nest parse XML.
 
 Results are in `results/`: `scenarios-wrk.md` for the routing scenarios,
-`body-scenarios-wrk.md` for the bodies.
+`body-scenarios-wrk.md` for the bodies, `aot-frameworks.md` for @bunnery/common,
+Elysia and Hono in the three modes.
 
 ## What it measures
 
