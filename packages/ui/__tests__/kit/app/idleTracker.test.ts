@@ -42,12 +42,28 @@ function track(
   return { server, tracker };
 }
 
-/** Moves the fake clock by `ms`, letting answers settle every `step`. */
-async function advance(ms: number, step = 250): Promise<void> {
-  for (let left = ms; left > 0; left -= step) {
-    jest.advanceTimersByTime(Math.min(step, left));
+/**
+ * Moves the fake clock by `ms`, one timer at a time, letting answers settle
+ * after each, so an answer is applied at the time its call was made, as it
+ * would be with a fast server. One `advanceTimersByTime` over several timers
+ * runs no promise reactions between them (Bun's fake timers, like Jest's), so
+ * an answer would be applied only at the end of the step, late by up to the
+ * step. A timer at the target marks the end; one due at the target itself
+ * runs too, as `advanceTimersByTime` would run it.
+ */
+async function advance(ms: number): Promise<void> {
+  const target = Date.now() + ms;
+  const end = setTimeout(() => {}, ms);
+  for (let steps = 0; Date.now() < target; steps++) {
+    if (steps > 100_000) {
+      clearTimeout(end);
+      throw new Error(`advance(${ms}): more than 100000 timers, a loop?`);
+    }
+    jest.advanceTimersToNextTimer();
     await settle();
   }
+  jest.advanceTimersByTime(0);
+  await settle();
 }
 
 /** The phase `tracker` is in now, then every one it passes through, in order, without repeats. */
@@ -89,7 +105,7 @@ describe("the idle tracker, fake timers", () => {
   it("background time never extends the session: nothing is reported without a person", async () => {
     const { server, tracker } = track();
     await settle();
-    await advance(13 * MINUTE + 50_000, 5_000);
+    await advance(13 * MINUTE + 50_000);
     expect(server.named("activity")).toEqual([]);
     // Only the first question so far: no polling of its own either.
     expect(server.named("state")).toHaveLength(1);
@@ -162,7 +178,7 @@ describe("the idle tracker, fake timers", () => {
   it("asks before showing the popup, then counts down by the second", async () => {
     const { server, tracker } = track();
     await settle();
-    await advance(14 * MINUTE - 2_000, 1_000);
+    await advance(14 * MINUTE - 2_000);
     expect(server.named("state")).toHaveLength(2);
     expect(tracker.getSnapshot().phase).toBe("active");
     await advance(2_000);
@@ -177,9 +193,9 @@ describe("the idle tracker, fake timers", () => {
   it("does not open the popup when the server says another tab kept the session going", async () => {
     const { server, tracker } = track();
     await settle();
-    await advance(10 * MINUTE, 5_000);
+    await advance(10 * MINUTE);
     server.endsAt = Date.now() + 15 * MINUTE; // activity elsewhere
-    await advance(4 * MINUTE, 1_000);
+    await advance(4 * MINUTE);
     expect(tracker.getSnapshot().phase).toBe("active");
     expect(tracker.getSnapshot().deadline).toBe(server.endsAt);
   });
@@ -187,7 +203,7 @@ describe("the idle tracker, fake timers", () => {
   it("in the window, moving the mouse does nothing; Stay signed in confirms", async () => {
     const { server, tracker } = track();
     await settle();
-    await advance(14 * MINUTE + 5_000, 5_000);
+    await advance(14 * MINUTE + 5_000);
     expect(tracker.getSnapshot().phase).toBe("warning");
     person("pointermove");
     person("keydown");
@@ -206,11 +222,24 @@ describe("the idle tracker, fake timers", () => {
     expect(snapshot.deadline).toBe(Date.now() + 15 * MINUTE);
   });
 
+  it("the clock helper applies each answer when its call was made: the deadline stays the server's", async () => {
+    const { server, tracker } = track();
+    await settle();
+    // Across the question before the window: answered at once, so the
+    // deadline is the server's to the millisecond, not the end of a step.
+    await advance(14 * MINUTE + 5_000);
+    expect(server.named("state").length).toBeGreaterThan(1);
+    const snapshot = tracker.getSnapshot();
+    expect(snapshot.phase).toBe("warning");
+    expect(snapshot.deadline).toBe(server.endsAt);
+    expect(snapshot.secondsLeft).toBe(55);
+  });
+
   it("at zero covers the page first, then the server decides: signed out, the host's cookies cleared", async () => {
     let signedOut = 0;
     const { server, tracker } = track({}, { onSignedOut: () => signedOut++ });
     await settle();
-    await advance(15 * MINUTE - 250, 5_000);
+    await advance(15 * MINUTE - 250);
     expect(tracker.getSnapshot().phase).toBe("warning");
     const seen = phases(tracker);
     await advance(250);
@@ -223,7 +252,7 @@ describe("the idle tracker, fake timers", () => {
   it("at zero with lock: locked, then a wrong try says the tries left and the right one reopens", async () => {
     const { server, tracker } = track({ onExpire: "lock" });
     await settle();
-    await advance(15 * MINUTE, 5_000);
+    await advance(15 * MINUTE);
     let snapshot = tracker.getSnapshot();
     expect(snapshot.phase).toBe("locked");
     expect(snapshot.unlockWith).toBe("password");
@@ -250,7 +279,7 @@ describe("the idle tracker, fake timers", () => {
   it("the fifth wrong try signs out", async () => {
     const { server, tracker } = track({ onExpire: "lock" });
     await settle();
-    await advance(15 * MINUTE, 5_000);
+    await advance(15 * MINUTE);
     for (let i = 0; i < 5; i++) await tracker.unlock({ password: "nope" });
     await settle();
     expect(tracker.getSnapshot().phase).toBe("signedOut");
@@ -261,18 +290,18 @@ describe("the idle tracker, fake timers", () => {
     const { server, tracker } = track();
     await settle();
     server.unreachable = true;
-    await advance(14 * MINUTE, 5_000);
+    await advance(14 * MINUTE);
     let snapshot = tracker.getSnapshot();
     expect(snapshot.phase).toBe("warning");
     expect(snapshot.unreachable).toBe(true);
-    await advance(MINUTE, 1_000);
+    await advance(MINUTE);
     expect(tracker.getSnapshot().phase).toBe("covered");
     const asked = server.named("state").length;
-    await advance(30_000, 1_000);
+    await advance(30_000);
     expect(server.named("state").length).toBeGreaterThan(asked);
     expect(tracker.getSnapshot().phase).toBe("covered");
     server.unreachable = false;
-    await advance(15_000, 1_000);
+    await advance(15_000);
     snapshot = tracker.getSnapshot();
     expect(snapshot.phase).toBe("signedOut");
     expect(snapshot.unreachable).toBe(false);
@@ -281,7 +310,7 @@ describe("the idle tracker, fake timers", () => {
   it("Stay signed in that cannot reach the server is retried while the popup shows", async () => {
     const { server, tracker } = track();
     await settle();
-    await advance(14 * MINUTE + 5_000, 5_000);
+    await advance(14 * MINUTE + 5_000);
     server.unreachable = true;
     tracker.confirm();
     await settle();
@@ -324,7 +353,7 @@ describe("the idle tracker, fake timers", () => {
       { onIdentityChange: () => changed++ },
     );
     await settle();
-    await advance(15 * MINUTE, 5_000);
+    await advance(15 * MINUTE);
     expect(tracker.getSnapshot().phase).toBe("locked");
     server.operatorId = "op-bob";
     await tracker.unlock({ password: "correct horse" });
@@ -354,7 +383,7 @@ describe("the idle tracker, fake timers", () => {
   it("Sign out now ends the session, and a late answer never brings the page back", async () => {
     const { server, tracker } = track();
     await settle();
-    await advance(14 * MINUTE + 5_000, 5_000);
+    await advance(14 * MINUTE + 5_000);
     server.hold = (call) => call.name === "state";
     document.dispatchEvent(new Event("visibilitychange")); // a check in flight
     tracker.signOut();
