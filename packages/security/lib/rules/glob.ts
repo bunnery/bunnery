@@ -5,8 +5,7 @@
  * but `/`); every other
  * character is literal. Compiled to a matcher, never to a regular
  * expression, so its cost is bounded whatever the pattern: at most the
- * input's length times the number of wildcards, one table of the pattern's
- * tokens per call, no backtracking.
+ * input's length times the number of tokens, no backtracking.
  */
 
 /** The longest glob accepted. */
@@ -75,21 +74,107 @@ function tokenize(pattern: string, ignoreCase: boolean): Token[] {
   return tokens;
 }
 
+/** Whether `input`, from `start` to its end, holds no `/`. */
+function noSlashFrom(input: string, start: number): boolean {
+  return !input.includes("/", start);
+}
+
+/**
+ * A matcher for the glob shapes that need no table: a literal, a literal
+ * then `*` or `**`, `*`, `**` or `**` + `/` then a literal, and a lone
+ * wildcard. `undefined` for every other shape.
+ */
+function literalMatcher(
+  tokens: readonly Token[],
+  ignoreCase: boolean,
+): GlobMatcher | undefined {
+  const fold = (raw: string) => (ignoreCase ? raw.toLowerCase() : raw);
+  const [first, second] = tokens;
+  if (first === undefined || tokens.length > 2) return undefined;
+  if (second === undefined) {
+    switch (first.kind) {
+      case "text": {
+        const text = first.text;
+        return (raw) => fold(raw) === text;
+      }
+      case "star":
+        return (raw) => noSlashFrom(fold(raw), 0);
+      case "globstar":
+        return () => true;
+      case "globstarSlash":
+        return (raw) => {
+          const input = fold(raw);
+          return input === "" || input.endsWith("/");
+        };
+      case "one":
+        // Folded first: lower-casing can change the length ("İ" is two).
+        return (raw) => {
+          const input = fold(raw);
+          return input.length === 1 && input !== "/";
+        };
+    }
+  }
+  if (first.kind === "text" && second.kind === "globstar") {
+    const prefix = first.text;
+    return (raw) => fold(raw).startsWith(prefix);
+  }
+  if (first.kind === "text" && second.kind === "star") {
+    const prefix = first.text;
+    return (raw) => {
+      const input = fold(raw);
+      return input.startsWith(prefix) && noSlashFrom(input, prefix.length);
+    };
+  }
+  if (second.kind === "text" && first.kind === "globstar") {
+    const suffix = second.text;
+    return (raw) => fold(raw).endsWith(suffix);
+  }
+  if (second.kind === "text" && first.kind === "star") {
+    const suffix = second.text;
+    return (raw) => {
+      const input = fold(raw);
+      const start = input.length - suffix.length;
+      // `lastIndexOf` reads a negative start as 0, so an empty run is
+      // checked apart.
+      return (
+        input.endsWith(suffix) &&
+        (start === 0 || input.lastIndexOf("/", start - 1) === -1)
+      );
+    };
+  }
+  if (second.kind === "text" && first.kind === "globstarSlash") {
+    const suffix = second.text;
+    return (raw) => {
+      const input = fold(raw);
+      const start = input.length - suffix.length;
+      return (
+        input.endsWith(suffix) &&
+        (start === 0 || input.charCodeAt(start - 1) === 0x2f) /* / */
+      );
+    };
+  }
+  return undefined;
+}
+
 /**
  * Compiles a glob (see the module's description); throws a `TypeError` for
  * one {@link globRefusal} refuses. With `ignoreCase` both sides are folded
  * to lower case.
  *
- * The match runs over the input once per token, keeping the set of input
- * positions each prefix of the pattern can reach (a bit per position), so
- * it never backtracks: three globstars against a long path cost the same
- * steps as any other three-wildcard glob.
+ * A glob that is a literal, or a literal with one wildcard before or after
+ * it, compiles to a string comparison. Any other runs over the input once
+ * per token, keeping the set of input positions each prefix of the pattern
+ * can reach (a byte per position), so it never backtracks: three
+ * globstars against a long path cost the same steps as any other
+ * three-wildcard glob.
  */
 export function compileGlob(pattern: string, ignoreCase = false): GlobMatcher {
   const refusal = globRefusal(pattern);
   if (refusal !== undefined)
     throw new TypeError(`glob ${JSON.stringify(pattern)}: ${refusal}`);
   const tokens = tokenize(pattern, ignoreCase);
+  const literal = literalMatcher(tokens, ignoreCase);
+  if (literal !== undefined) return literal;
   return (raw) => {
     const input = ignoreCase ? raw.toLowerCase() : raw;
     const length = input.length;
