@@ -218,6 +218,7 @@ export const sections: Section[] = [
           "rate-limits",
           "logging",
           "api-docs",
+          "fast-under-aot",
         ],
       },
       {
