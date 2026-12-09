@@ -273,6 +273,20 @@ declared error status is a result, not a throw.
 bunx bun-client generate --module ./src/app.ts --export app --out src/api.gen.ts
 ```
 
+## Fast under `--aot`
+
+An app shipped with `bun build --compile --aot` is compiled before it runs,
+and only fixed shapes compile to fast property reads. In app code: build
+options as a literal naming every field, once at start-up, not
+`{ ...DEFAULTS, ...options }` per call; declare every field up front and
+clear with `= undefined`, not `delete`; update known fields one by one, not
+with `Object.assign`; copy with a function naming the fields, not
+`structuredClone` or `...rest`; copy request data into your own type only
+where it joins your own objects; use `await`, not `.then()` chains. Each is
+at least as fast under the JIT. `bun check --aot --explain ./index.ts` lists
+the slow lines, worst first. Item 12 of the pitfalls in
+[references/common.md](references/common.md) has more.
+
 ## Pitfalls that cost the most
 
 Silent first. Each reference has the full list.

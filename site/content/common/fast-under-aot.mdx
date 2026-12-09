@@ -1,0 +1,376 @@
+---
+title: Speed up a Bun app compiled ahead of time
+navTitle: Fast under --aot
+description: Write handlers, options and request data so a Bun app built with bun build --compile --aot keeps a fixed shape, with measured figures for each pattern.
+---
+
+`bun build --compile --aot` turns your app into one executable that is compiled before it runs. Some everyday code patterns make that compiled code look up every property by name at run time, which is slow. This page shows those patterns, what to write instead, and what each change measured under `bun` and in the compiled executable. Every change on it is at least as fast under the JIT (the compiler Bun uses when you run `bun server.ts`, which learns your program while it runs).
+
+Think of a cook. A cook who learns the kitchen while cooking soon knows where every pan is. A cook who has only the written recipe has to look for each pan the recipe does not name. The ahead-of-time compiler is that second cook, and an object's shape (which fields it has, in which order) is where the pans are.
+
+## When you need this
+
+You need it when you ship your app with `bun build --compile --aot`. Under plain `bun server.ts`, the JIT learns shapes as the app runs, so most of these patterns cost much less there. Ahead-of-time compilation is still experimental in Bun, and its speed changes from release to release.
+
+The figures on this page are operations per second, measured with Bun 1.4.6-canary.1+b05d24ecf on an Intel i9-11900H, one core, as the median of 5 runs. Each one is a small program that repeats one operation, so it shows the size of an effect, not what your app will gain. Measure your own app as well.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir fast-app
+cd fast-app
+bun init -y
+bun add @bunnery/common
+```
+
+## 2. Find the slow lines
+
+Bun lists the lines that slow down compiled code, worst first, with a fix for each. Run it on your app's entry file:
+
+```sh
+bun check --aot --explain ./index.ts
+bun check --aot --explain=json ./index.ts
+```
+
+- **Fix the first `warn:` entry, then run the report again.** One fix often clears several entries.
+- **Look at the line the entry names.** It is where a value lost its shape, such as a spread, a `delete` or a `JSON.parse`, which can be far from the slow read.
+- **Read the totals as a trend.** The first line of `--explain=json` counts the accesses at full speed (`free`), with an extra check (`tested`), and looked up by name (`byName`).
+- **Profile before you change code.** The compiler cannot tell which loop runs most. Run the executable with `BUN_OPTIONS="--cpu-prof-md"` to see the hot functions. The profiler slows compiled code a great deal, so use it to find places, not to time them.
+
+Bun's own guide, [Find the lines that slow your program down](https://bun.com/docs/compiler/explain), explains every kind of entry.
+
+## 3. Give options a fixed shape
+
+Create `options.ts`. It builds options from defaults by naming every field, once, when the app starts:
+
+```ts title="options.ts" from="examples/docs/common/fast-under-aot/options.ts"
+// Options with defaults, in a shape the compiler can prove.
+interface SendOptions {
+  retries: number;
+  timeout: number;
+  compress: boolean;
+}
+
+const DEFAULTS: SendOptions = {
+  retries: 3,
+  timeout: 5_000,
+  compress: true,
+};
+
+// Name every field once, instead of spreading.
+function resolve(given: Partial<SendOptions>): SendOptions {
+  return {
+    retries: given.retries ?? DEFAULTS.retries,
+    timeout: given.timeout ?? DEFAULTS.timeout,
+    compress: given.compress ?? DEFAULTS.compress,
+  };
+}
+
+// Resolve when the app starts, then read per request.
+const options = resolve({ timeout: 1_000 });
+
+function describe(body: string): string {
+  const { retries, timeout } = options;
+  return `${body}: ${retries} tries, ${timeout} ms`;
+}
+
+console.log(describe("order 42"));
+console.log(resolve({ compress: false }));
+```
+
+```sh title="Terminal"
+bun options.ts
+```
+
+```text title="You should see"
+order 42: 3 tries, 1000 ms
+{
+  retries: 3,
+  timeout: 5000,
+  compress: false,
+}
+```
+
+The usual way, `{ ...DEFAULTS, ...options }` on every call, makes a new shape for each set of keys a caller passes:
+
+| Merging options on every call          |     JIT | Compiled |
+| -------------------------------------- | ------: | -------: |
+| `{ ...DEFAULTS, ...options }`          |  16.3 M |   34.3 M |
+| `Object.assign({}, DEFAULTS, options)` |   9.8 M |  116.8 M |
+| A literal that names every field       | 126.3 M |  109.4 M |
+
+- **Resolve options once.** Merging at start-up and reading the result per request ran at full speed in both modes, however the result was built. Keeping the caller's own object and applying defaults at each read was 43% slower under the JIT and 54% slower compiled.
+- **Freeze configuration once, or not at all.** A frozen object costs nothing to read. Freezing a new object on every request does: an explicit literal ran at 172.4 M / 89.2 M, and the same literal frozen at 24.7 M / 44.3 M (JIT / compiled). A `readonly` type keeps the object unchanged at no cost.
+- **`??` treats `null` as missing.** If a caller may pass `null` on purpose, test `=== undefined` instead.
+
+## 4. Declare every field up front
+
+Create `session.ts`. The class declares every field in its body, changes only the fields a patch names, and clears a field with `undefined`:
+
+```ts title="session.ts" from="examples/docs/common/fast-under-aot/session.ts"
+// Every field is declared, so the shape never changes.
+class Session {
+  user: string;
+  token: string | undefined = undefined;
+  expiresAt: number | undefined = undefined;
+
+  constructor(user: string) {
+    this.user = user;
+  }
+
+  // Update the fields the patch names, one by one.
+  update(patch: Partial<Session>): void {
+    if ("token" in patch) this.token = patch.token;
+    if ("expiresAt" in patch) {
+      this.expiresAt = patch.expiresAt;
+    }
+  }
+
+  // Clear a field with undefined, not delete.
+  signOut(): void {
+    this.token = undefined;
+    this.expiresAt = undefined;
+  }
+}
+
+const session = new Session("ada");
+session.update({ token: "t-1", expiresAt: 60_000 });
+console.log(session.token, session.expiresAt);
+session.signOut();
+console.log(session.token, Object.keys(session));
+```
+
+```sh title="Terminal"
+bun session.ts
+```
+
+```text title="You should see"
+t-1 60000
+undefined [ "user", "token", "expiresAt" ]
+```
+
+| Pattern                                       |     JIT | Compiled |
+| --------------------------------------------- | ------: | -------: |
+| Start from `{}` and add fields when first set | 107.9 M |   92.5 M |
+| Declare every field up front                  | 268.0 M |  163.3 M |
+| `delete session.token`                        | 107.2 M |   93.9 M |
+| `session.token = undefined`                   | 207.7 M |  130.9 M |
+| `Object.assign(target, patch)`                |  20.4 M |   20.1 M |
+| Each field the patch names, tested with `in`  | 159.0 M |  142.3 M |
+| `Object.defineProperty` on some instances     |  82.0 M |   94.6 M |
+| A field declared on the class                 | 280.9 M |  130.8 M |
+
+- **A cleared key stays.** After `= undefined`, `Object.keys()` still lists the field, as the output shows. Test the value, not the key.
+- **`in` also finds inherited fields**, which `Object.assign` skips. Where that matters, `Object.hasOwn` matches `Object.assign` exactly, and still ran at 96.9 M / 134.9 M.
+- **A class or a literal works equally well.** What matters is that every object of a kind gets the same fields in the same order.
+
+## 5. Copy by naming the fields
+
+Create `copy.ts`. It copies an entry with a function that names each field, and passes on options by naming them rather than collecting the rest:
+
+```ts title="copy.ts" from="examples/docs/common/fast-under-aot/copy.ts"
+// Copy with a function that names the fields.
+interface Entry {
+  id: number;
+  name: string;
+  tags: string[];
+}
+
+function copyEntry(entry: Entry): Entry {
+  return {
+    id: entry.id,
+    name: entry.name,
+    tags: entry.tags.slice(),
+  };
+}
+
+const first: Entry = { id: 1, name: "ada", tags: ["a"] };
+const second = copyEntry(first);
+second.tags.push("b");
+console.log(first.tags, second.tags);
+
+// Name the fields you pass on, instead of `...rest`.
+interface ParseOptions {
+  limit: number;
+  encoding: string;
+  inflate: boolean;
+}
+
+function parserOptions(options: ParseOptions) {
+  return {
+    limit: options.limit,
+    encoding: options.encoding,
+  };
+}
+
+const parse = parserOptions({
+  limit: 1_024,
+  encoding: "utf8",
+  inflate: true,
+});
+console.log(parse);
+```
+
+```sh title="Terminal"
+bun copy.ts
+```
+
+```text title="You should see"
+[ "a" ] [ "a", "b" ]
+{
+  limit: 1024,
+  encoding: "utf8",
+}
+```
+
+| Pattern                                |     JIT | Compiled |
+| -------------------------------------- | ------: | -------: |
+| `structuredClone(entry)`               |   535 k |    527 k |
+| A copy function naming every field     |  38.1 M |  117.8 M |
+| `const { inflate, ...rest } = options` |  13.7 M |   99.0 M |
+| A literal naming the fields to pass on | 213.2 M |  130.8 M |
+
+`structuredClone` copies values of any shape, so keep it for data whose shape you do not know.
+
+## 6. Copy request data that joins your own objects
+
+`req.body`, `JSON.parse()` and a validator's output are ordinary objects with no fixed shape. Create `orders.ts`. Its route copies each new order into an `Order` where it enters, because the order goes into the same list as the orders the app made itself:
+
+```ts title="orders.ts" from="examples/docs/common/fast-under-aot/orders.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+
+interface Order {
+  id: number;
+  customer: string;
+  total: number;
+}
+
+// Orders the app creates itself.
+const first: Order = { id: 1, customer: "ada", total: 12 };
+const orders: Order[] = [first];
+
+const app = new BunHttpAdapter();
+
+app.post("/orders", (req, res) => {
+  const raw = (req.body ?? {}) as Record<string, unknown>;
+  // Copy the parsed body into an Order where it enters,
+  // because it joins the orders the app made itself.
+  const order: Order = {
+    id: orders.length + 1,
+    customer: String(raw.customer),
+    total: Number(raw.total),
+  };
+  orders.push(order);
+  res.status(201).json(order);
+});
+
+app.get("/orders/total", (_req, res) => {
+  let total = 0;
+  for (const order of orders) total += order.total;
+  res.json({ count: orders.length, total });
+});
+
+await app.fetch("/orders", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ customer: "bob", total: "30" }),
+});
+const response = await app.fetch("/orders/total");
+console.log(await response.json());
+```
+
+```sh title="Terminal"
+bun orders.ts
+```
+
+```text title="You should see"
+{
+  count: 2,
+  total: 42,
+}
+```
+
+The client sent `"total": "30"`, a string. `Number()` turned it into the number `30`, so the total adds up. The copy is also a check.
+
+| Pattern                                             |     JIT | Compiled |
+| --------------------------------------------------- | ------: | -------: |
+| A parsed order pushed among the app's own, as it is | 178.4 M |   95.7 M |
+| The same order copied into an `Order` first         | 194.4 M |  128.7 M |
+| A body read once, used as it is                     |   3.0 M |    4.1 M |
+| A body read once, copied first                      |   2.7 M |    3.3 M |
+
+- **Copy only when the data joins your own objects**, in the same list or through the same function. A body that a route reads once and drops is faster used as it is: copying it first cost 9% under the JIT and 20% compiled.
+- **Query, cookies, params and headers stay records.** Their keys come from the client, so every read is a lookup in both modes. Read a value into a variable once if the route uses it more than once.
+
+## 7. Write fetch handlers for the compiler
+
+Create `handler.ts`. It is a `Bun.serve` fetch handler that converts the URL once, awaits instead of chaining, and gives `new Response()` a fresh init:
+
+```ts title="handler.ts" from="examples/docs/common/fast-under-aot/handler.ts"
+// A fetch handler written for a compiled build.
+const state = { status: 200, type: "text/plain" };
+
+async function handle(request: Request): Promise<Response> {
+  // Convert Bun's string once, where it is read.
+  const url = String(request.url);
+  const path = url.slice(url.indexOf("/", 8));
+  // Await, rather than chain .then().
+  const text = `you asked for ${path}`;
+  const body = await Promise.resolve(text);
+  // Hand Response a fresh init, not an object you keep.
+  return new Response(body, {
+    status: state.status,
+    headers: { "content-type": state.type },
+  });
+}
+
+const request = new Request("http://localhost/orders/42");
+const response = await handle(request);
+console.log(response.status, await response.text());
+```
+
+```sh title="Terminal"
+bun handler.ts
+```
+
+```text title="You should see"
+200 you asked for /orders/42
+```
+
+| Pattern                                        |    JIT | Compiled |
+| ---------------------------------------------- | -----: | -------: |
+| `request.url` used as it is                    | 35.5 M |   25.2 M |
+| `String(request.url)` once, where it is read   | 35.4 M |   43.0 M |
+| `new Response(body, init)`, an object you keep |  7.5 M |    7.9 M |
+| `new Response(body, { status, headers })`      |  7.5 M |   13.5 M |
+| `.then((context) => …)` for three steps        |  6.1 M |   11.6 M |
+| `async` and `await` for the same steps         |  6.2 M |   61.9 M |
+
+- **`String(request.url)` helps only the compiled build.** The compiler cannot tell that a value from Bun's own objects is a string, and the conversion tells it. Under the JIT it costs nothing.
+- **A fresh init helps only the compiled build too.** Once you hand an object to a Bun or Node.js function and keep it, the compiler assumes the function may change it. Under the JIT the two forms run at the same speed.
+- **`await` is five times faster compiled**, and the same under the JIT. A `.then()` callback that reads its context from the surrounding function is the slowest form: 12% slower under the JIT.
+
+## What made little difference
+
+These are listed so you can leave them alone:
+
+- **Integer fields.** Bun's `int32` type (`import type { int32 } from "bun"`) with `| 0` on each store ran at 12.4 M / 17.8 M against 11.9 M / 13.9 M for `number`. It is worth it in a counter or parser loop only.
+- **A `Map` instead of a record.** 45.0 M / 36.2 M against 39.7 M / 39.2 M: faster under the JIT, slower compiled. Choose by the API you want.
+- **`for…of` instead of `array.some()`.** 41.8 M / 76.0 M against 33.7 M / 85.3 M. Keep whichever reads better.
+- **A loop of `push` instead of `array.map()`.** Slower in both modes: keep `map`.
+
+## What @bunnery/common already does
+
+@bunnery/common's own request path follows this page, so your handlers start from fixed shapes:
+
+- `BunRequest` converts `request.url` to a string once, and parses `req.query` with one fixed set of options when you have not set your own.
+- `res.option()` sets each field it is given, and `BunResponse` gives `new Response()` a fresh init.
+- The router tracks a request that waits, on an `async` handler, a stream or a timeout, in objects of one class with every field declared.
+
+Measured through `adapter.fetch()`, before and after these changes, the compiled build gained 0.2% to 3.6% across six kinds of route, and the JIT stayed within its noise.
+
+Compiled code still runs slower than warm JIT code on the same fixed shape: in the figures above, 0.47 to 0.9 times its JIT speed. Bun tracks this as [oven-sh/bun#50336](https://github.com/oven-sh/bun/issues/50336), and no pattern on this page closes it.
+
+## Next
+
+[Test a Bun API with bun test, no server needed](/common/how-to/test-without-a-server/) shows how to call your routes with `app.fetch()`, which is how to compare your own routes before and after a change.

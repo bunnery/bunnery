@@ -256,6 +256,15 @@ The silent ones come first, then the loud ones.
     `generateOpenApi` are only in `@bunnery/common/lib/docs`.
 11. **No error logs in tests.** `bun test` sets `NODE_ENV=test`, and under it
     the adapter does not log unhandled errors, so assert on the response.
+12. **Slow under `bun build --compile --aot`.** Code that changes an
+    object's shape compiles to lookups by name: options merged with spreads
+    on every request, fields added late or removed with `delete`,
+    `Object.assign` updates, `structuredClone` and `...rest` copies, `.then()`
+    chains, a parsed body pushed among the app's own objects. Name every
+    field in a literal or class, clear with `= undefined`, copy request data
+    into your own type where it joins your objects, and use `await`. Each
+    change is at least as fast under the JIT. `bun check --aot --explain`
+    lists the slow lines.
 
 ## Testing
 
