@@ -2,7 +2,14 @@
 
 **Status:**
 - Written on 2026-12-09 against `develop` at `e403cb78`, at the user's request
-  ("plan opt-in"). PR-R1 is being built on `feat/returns-r1`.
+  ("plan opt-in"). PR-R1 merged as #1099, the hint as #1106.
+- PR-R3 (§6.1) built on `feat/returns-r3`, approved by the user on
+  2026-12-09 with PR-R3b straight after. Two choices made while building
+  it: a returned value is held to the declared `200`'s `send()` body (a
+  JSON media type's wire input, a text one's string, a `Response`), not
+  `json()`'s alone, since a returned string is sent with `res.send()`; and
+  an error is recognised by its shape in the types (any object type with
+  `name` and `message`), the only test TypeScript has.
 - **The user decided the first version's questions** on 2026-12-09,
   accepting every recommendation ([§9](#9-decisions-the-user-2026-12-09)),
   and asked for two additions: typing a handler that answers with several

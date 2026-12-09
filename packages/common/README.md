@@ -436,13 +436,56 @@ app.post("/users", validate({ body: NewUser }), returns(async (req, res) => {
 - **`HEAD`** gets the `GET` route's answer without its body, as for any
   response.
 - `returns()` gives back the same function with a marker set, not a
-  wrapper: its type, its parameter count (which tells an error handler
-  apart) and its identity are unchanged, so the route's typing reaches it
-  (`req.params.id` above is typed from the path). A function shared between
-  routes is marked for every one.
+  wrapper: its parameter count (which tells an error handler apart) and its
+  identity are unchanged, and so is its type but for one compile-time-only
+  property, `__returns`, which carries what it returns (see below). The
+  route's typing reaches it (`req.params.id` above is typed from the path).
+  A function shared between routes is marked for every one.
 - A route without `returns()` costs one check of the marker when its
   handler returns; the value is read only where the router already waits
   on a handler that has not responded.
+
+**In a `defineRoutes()` registry, the return type is the route's `200`.**
+A route whose validator declares no `responses` takes what its `returns()`
+handler returns as its `200`, so `RoutesOf`, and a typed client built over
+it, read the response type from the handler, with no declaration:
+
+```ts
+const users = defineRoutes("/users", (r) => ({
+  getUser: r.get("/:id", returns(async (req): Promise<User> => db.user(req.params.id))),
+}));
+type Get = RoutesOf<typeof users>["GET /users/:id"];
+// Get["responses"]: { 200: User }
+// Get["receive"]:   { 200: Jsonify<User> }, so a Date field is a string
+
+const api = createClient<RoutesOf<typeof users>>({ baseUrl });
+const r = await api.get("/users/:id", { params: { id: "7" } });
+if (r.ok) r.data.name; // typed from the handler
+```
+
+- **What counts:** the return type, a promise's value awaited, without
+  what sends nothing (`undefined`, `null`, `void`, `res`) and without
+  errors, which the error handlers answer. TypeScript tells an error by its
+  shape, so any object type with a string `name` and `message` is left out
+  too.
+- **What a client receives** (`receive`): an object, an array, a number or
+  a boolean after JSON (`Jsonify`); a string as the string it is; bytes, a
+  `Blob` or a stream as a `Blob`; a `Response` as `unknown`, since its body
+  is not in its type, and the same for a union that holds one. A handler
+  that returns no body type keeps `{ 200: unknown }`, as does an unmarked
+  one.
+- **The status is always `200` in the types.** `res.status(201); return
+  user` sends `201`, but a `res.status()` call is not visible to types, so
+  the type is still filed under `200`.
+- **With declared `responses`, the declaration wins**, and the handler is
+  held to it: what it returns must be what the declared `200` takes (what
+  `res.send()` takes for it: a JSON body's wire input, a text body's string,
+  or a `Response`), or the call does not compile. With no `200` declared,
+  only what sends no body compiles. An unmarked handler is held by its
+  `res` only, as before.
+- **Statement routes** (`app.get(path, returns(h))`) have no registry type
+  to feed, so nothing changes for them. Types do not reach run time either:
+  the generated OpenAPI document does not see a return type.
 
 The warnings, word for word:
 
@@ -673,9 +716,14 @@ type Receive = Api["GET /users/:id"]["receive"]; // { 200: …; 404: … }
   `Jsonify` of what the handler sends (the schema's wire input: a `Date`
   arrives as a `string`), or of the schema's **output** when the validator sets
   `responseOutput: "parsed"`; a text body its wire value; a status declared
-  `null` is `undefined`; a byte body, `opaque()`, `chunks()` and `sse()` are
-  `unknown`; nothing declared is `{ 200: unknown }`. Only the validator's own
-  `responseOutput` reaches the types: a router-wide one does not.
+  `null` is `undefined`; a byte body, and `opaque()` under a non-JSON media
+  type, a `Blob`; a `chunks()` stream an `AsyncIterable` (of each NDJSON
+  line's JSON, or of the raw bytes); `opaque()` under a JSON media type and
+  `sse()` `unknown`; nothing declared is `{ 200: unknown }`, unless the handler is
+  marked with `returns()`, whose return type is then the `200`
+  ([Sending a handler's return value](#sending-a-handlers-return-value-returns)).
+  Only the validator's own `responseOutput` reaches the types: a router-wide
+  one does not.
 
 Example:
 [`define-routes.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/define-routes.ts).

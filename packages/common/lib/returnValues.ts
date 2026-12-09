@@ -10,6 +10,7 @@
  */
 import type { BunResponse } from "./BunResponse";
 import { isNodeReadableStream } from "./utils/general";
+import type { Jsonify } from "./utils/native";
 import {
   isAsyncGeneratorFunction,
   isAsyncIterable,
@@ -55,19 +56,74 @@ type AnyHandler = (...args: never[]) => unknown;
  * `next()`. Middleware registered with `use()` is never converted.
  *
  * Returns `handler` itself, with a marker property set: not a wrapper, so
- * its type, its parameter count (which tells an error handler apart) and
- * its identity are unchanged. A function shared between routes is marked
- * for every one of them.
+ * its parameter count (which tells an error handler apart) and its identity
+ * are unchanged. A function shared between routes is marked for every one
+ * of them.
+ *
+ * Its type is the handler's own, plus a compile-time-only `__returns`
+ * property carrying what the handler returns (a promise's value, awaited).
+ * In a `defineRoutes()` registry, `RoutesOf` reads it: a route that declares
+ * no `responses` gets the returned type as its `200`, and a route that does
+ * declare them is held to its declared `200`.
  *
  * @param handler The route handler, or error handler, to opt in.
  * @returns `handler`.
  */
 export function returns<THandler extends AnyHandler>(
   handler: THandler,
-): THandler {
+): THandler & {
+  /**
+   * What the handler returns, its promise's value awaited. A phantom read
+   * by `RoutesOf`; never present at run time.
+   */
+  readonly __returns?: Awaited<ReturnType<THandler>>;
+} {
   (handler as MarkedHandler)[RETURNS_VALUE] = true;
   return handler;
 }
+
+/** Whether `T` is a `BunResponse`, of any type arguments: what `return res.status(201)` returns. */
+type IsBunResponse<T> =
+  T extends BunResponse<infer _Ws, infer _Responses> ? true : false;
+
+/**
+ * What a `returns()` handler's return type `R` can send as a body: `R` without
+ * what sends nothing (`undefined`, `null`, `void`, the response object) and
+ * without errors, which go to the error handlers. An error is recognised by
+ * its shape, as TypeScript sees it: any object type with a string `name` and
+ * `message` counts as one.
+ *
+ * @internal
+ */
+export type ReturnedBody<R> = R extends undefined | null | void
+  ? never
+  : R extends Error
+    ? never
+    : IsBunResponse<R> extends true
+      ? never
+      : R;
+
+/**
+ * One returned body `B` as a client receives it: a `Response` is opaque
+ * (`unknown`); bytes, a `Blob` or a stream arrive as a `Blob`; a string as
+ * the text it is; `FormData`, `URLSearchParams`, an async iterable or a generator
+ * function as `unknown`; anything else after JSON (`Jsonify`).
+ *
+ * @internal
+ */
+export type ReceivedReturn<B> = B extends Response
+  ? unknown
+  : B extends Blob | ArrayBufferView | ArrayBufferLike | ReadableStream
+    ? Blob
+    : B extends string
+      ? B
+      : B extends
+            | FormData
+            | URLSearchParams
+            | AsyncIterable<unknown>
+            | ((...args: never[]) => unknown)
+        ? unknown
+        : Jsonify<B>;
 
 /**
  * Whether {@link returns} marked `callback`.
