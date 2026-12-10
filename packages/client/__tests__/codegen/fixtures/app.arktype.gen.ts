@@ -6,7 +6,7 @@
  *
  * Written for arktype 2 or 3.
  *
- * typesHash: e6d401fb390f94c1
+ * typesHash: 13396fee7a64475f
  *
  * Not checked:
  * - POST /api/users/:id/avatar files.avatar: a file's size and media types are not checked by the arktype module

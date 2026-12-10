@@ -4,15 +4,14 @@
  * (`fixtures/returns.gen.ts`) against the map @bunnery/common's `RoutesOf`
  * infers from the same registry. A table is a route's declared responses,
  * so both sides read the same schemas: the statuses agree everywhere, and
- * each status's body as a client receives it agrees too.
+ * each status's body as a client receives it agrees too, and so do the
+ * declared response headers (`responseHeaders`).
  *
  * Pinned differences, each on purpose:
  *
  * - **A table-less `returns()`** has its statuses in its types alone; a
  *   document cannot see a type, so the generated map has the placeholder
  *   `{ 200: unknown }` where `RoutesOf` has `{ 200: Item; 404: NotFound }`.
- * - **`responseHeaders`** is the generated map's alone: `RoutesOf` has no
- *   such view.
  *
  * Each `@ts-expect-error` is a negative control. Checked by `bun run check`.
  */
@@ -124,12 +123,26 @@ type _untabledGenerated = Expect<
 >;
 type _untabledInferred = Expect<Mutual<keyof InfReceive<Untabled>, 200 | 404>>;
 
-// Pinned: the declared response headers are the generated map's alone.
-type _headersGenerated = Expect<
+// The declared response headers agree, and only routes that declare some
+// have them.
+/** An entry's `responseHeaders`, `never` when it has none. */
+type HeadersAt<M, K> = K extends keyof M
+  ? M[K] extends { responseHeaders: infer H }
+    ? H
+    : never
+  : never;
+type HeaderParity = {
+  [K in Key]: Mutual<HeadersAt<Generated, K>, HeadersAt<Inferred, K>>;
+};
+type _headerParity = Expect<Equal<HeaderParity[Key], true>>;
+type _headers = Expect<
   Equal<
-    Generated["POST /r/items"]["responseHeaders"],
+    Inferred["POST /r/items"]["responseHeaders"],
     { 201: { location: string } }
   >
+>;
+type _noHeaders = Expect<
+  Equal<"responseHeaders" extends keyof Inferred["GET /r/first"] ? 1 : 0, 0>
 >;
 
 // Negative controls: the comparisons can fail.
@@ -151,3 +164,9 @@ type MediaAsJson = Mutual<
 >;
 // @ts-expect-error -- the text/csv body is part of the 200
 type _mediaAsJson = Expect<MediaAsJson>;
+type HeadersCrossed = Mutual<
+  HeadersAt<Generated, "POST /r/items">,
+  { 201: { location: string; etag: string } }
+>;
+// @ts-expect-error -- a header the route does not declare
+type _headersCrossed = Expect<HeadersCrossed>;

@@ -43,6 +43,28 @@
   `returns()` route is `{ 200: unknown }` in the generated map (its statuses
   are in its types alone), and `responseHeaders` exist in the generated map
   only until PR-R6 gives `RoutesOf` the view.
+- PR-R6 built on `feat/returns-r6` over develop `610a3604`. Choices made
+  while building it, for the coordinator to confirm:
+  - **A plain value, or a `reply()` naming no `type`,** is held to the
+    status's JSON media types' input when it declares one, else to any of
+    its media types' (§7.2's "a plain value is the table's
+    `application/json`"); with several non-JSON media types and no JSON one,
+    any of them, as R3b had it.
+  - **Declared response headers are exact for a plain status**: each
+    required one must be given and one the status does not declare is
+    refused (a named compile error); a status that declares none takes any
+    headers, and a `variants()` status takes its variant's headers, each
+    optional, since the router fills the discriminant.
+  - **A `reply()` to an `sse()` status, or a plain value under one,** is
+    refused with a named compile error that says to answer with
+    `res.sse()`; `undefined` stays allowed.
+  - **`RoutesOf`'s `responseHeaders`** leaves a `variants()` status out, as
+    the OpenAPI writer does, and is present on an entry only when some
+    status has headers, as the generator writes it.
+  - **The discriminator** is added in a pass over the finished document
+    (`lib/docs/discriminator.ts`): every request and response body and
+    every named component. It changes the `typesHash` of any document with
+    a qualifying union (the client's fixture goldens were regenerated).
 - A TypeScript limitation met in PR-R3b, measured on TypeScript 6.0 and 7: a
   generic call written in the argument position of an overload with an
   uninferred type parameter (the plain `(path, handler)` overload's

@@ -539,6 +539,48 @@ if (!r.ok && r.status === 404) r.error.code; // "NOT_FOUND"
   under `200`, an error with a literal `status` under it as `unknown`.
   `RoutesOf` uses it; it is exported for a type of your own.
 
+**The rest of the response: `reply(status, body, options)`.** The options
+are set after the status and before the body:
+
+```ts
+return reply(201, user, { headers: { location: `/users/${user.id}` } });
+return reply(200, toCsv(report), { type: "text/csv" });
+return reply(200, adminView, { variant: "admin" });
+return reply(429, undefined, { headers: { "retry-after": "30" } });
+```
+
+- **`headers`**: each one set with `res.set()`, a string or a list of
+  strings, by name in any letter case (the `Reply` keeps them lower-cased).
+- **`type`**: the media type the body is sent as (`res.type()`, so
+  `"text/csv"` or an extension such as `"csv"`), after the headers, so it
+  wins over a `content-type` given there. A string is then sent as that
+  type rather than `text/plain`; an object as JSON with that type
+  (`application/problem+json`).
+- **`variant`**: the name of the [`variants()`](#response-variants-variants-and-resvariant)
+  variant the response is, as `res.variant()` names it.
+- A `Reply` carries them as `headers`, `type` and `variant`, each
+  `undefined` when not given, and its type records them, so a route's types
+  see them.
+- Their type is `ReplyOptions`, exported from the package root, for a
+  helper that builds them.
+
+**A redirect: `reply.redirect(location, status = 302)`.** It answers as
+`res.redirect(status, location)` does (the `Location` header URL-encoded,
+Express's short body for the request's `Accept`, none for `HEAD`), with
+`301`, `302`, `303`, `307` or `308`; the types refuse another status, and
+at run time it throws a `RangeError`. Its type is
+`Reply<S, undefined, { location: L }>`, so a table that declares the
+status's `location` header checks the location, a template literal schema
+(`z.templateLiteral(["/u/", z.string()])`) against the literal given.
+
+**Statuses without a body.** `204`, `205`, `304` and the `1xx` statuses
+take no body: `reply(204, body)` does not compile (with no table too), and
+a body given past the types is not sent. `reply(204)` and `reply(304, null,
+{ headers: { etag } })` answer with the status alone. An automatic `304`
+(a fresh request answered by `res.json()`'s `ETag`) is not a returned
+status and stays out of the types; a route that wants it typed declares
+`304: null`.
+
 ##### Declaring the responses: `returns(table, handler)`
 
 `returns(table, handler)` declares the route's responses beside its handler,
@@ -562,6 +604,20 @@ app.get("/me", returns(User, (req) => req.user)); // shorthand for { 200: User }
   takes: a plain value for `200`, `reply(status, body)` for the others, and
   an error only if its literal status is declared. Anything else does not
   compile, naming the status.
+- **A status with several media types** takes a `reply()` per media type:
+  `reply(200, csv, { type: "text/csv" })` must name a declared media type,
+  with that media type's body. A plain value, or a `reply()` that names no
+  type, is held to the status's JSON media type when it declares one (a
+  string would be sent as `text/plain`, not the declared `text/csv`), and
+  to any of its media types otherwise.
+- **Declared response headers** must be given: `reply(201, user, { headers:
+  { location } })` when `201` declares `location`, and a header the status
+  does not declare is refused where it declares some. A status that
+  declares none takes any. A `variants()` status takes the variant's body
+  for `options.variant`, and its headers optional (the router sets the
+  discriminant).
+- **A status declared with `sse()`** takes no returned value: an event
+  stream is answered with `res.sse()`, and the handler returns nothing.
 - **At run time**, it is checked as a validator's `responses` are: under the
   router's `responseValidation` (`"off"` by default, so not checked), with
   its `commonResponses` merged under it. Each `reply()` is checked against
@@ -598,6 +654,8 @@ The warnings and errors, word for word:
 - `reply(): the status must be an integer from 100 to 599, got 600` (a `RangeError`)
 - `returns(): expected a handler function` and `returns(): expected a handler function after the responses table` (a `TypeError`, when `returns()` is given something else)
 - `POST /x: returns() and validate() both declare responses for 200; a route takes one table, so declare each status in one of them.` (a `ConfigError`)
+- `reply(): the options must be an object`, `reply(): options.type must be a non-empty string`, `reply(): options.variant must be a non-empty string`, `reply(): options.headers must be an object of header names to strings` and `reply(): options.headers["retry-after"] must be a string or an array of strings` (a `TypeError`)
+- `reply.redirect(): the status must be 301, 302, 303, 307 or 308, got 200` (a `RangeError`) and `reply.redirect(): the location must be a non-empty string` (a `TypeError`)
 
 Example:
 [`return-values.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/return-values.ts).
@@ -831,6 +889,17 @@ type Receive = Api["GET /users/:id"]["receive"]; // { 200: …; 404: … }
   ([Sending a handler's return value](#sending-a-handlers-return-value-returns)).
   Only the validator's own `responseOutput` reaches the types: a router-wide
   one does not.
+- **`responseHeaders`**, on an entry whose responses declare headers, is
+  each such status's headers by lower-case name, as a client receives them
+  (`{ 201: { location: string } }`): from the validator's or the
+  `returns()` table's `headers` (a value is its schema's type where that is
+  a string type, such as an enum, and `string` otherwise, since a header
+  arrives as text), or, with no declared responses, from what
+  the `returns()` handler's `reply()`s give in `headers` (each a `string`,
+  optional when only some answers with that status give it) and a
+  `reply.redirect()`'s `location`. A `variants()` status is left out, as
+  the generated documents leave it out. An entry with none has no
+  `responseHeaders`, as a generated one has none.
 
 Example:
 [`define-routes.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/define-routes.ts).
@@ -3630,6 +3699,17 @@ It returns `{ document, warnings }`: the document (fresh objects, yours to
 change) and everything `"lenient"` mode let through. `toOpenApiPath(path)`
 converts one Express path to OpenAPI's template, and `openApiSecurity()`
 builds the security fields alone.
+
+**Tagged unions get a `discriminator`.** A request or response body, or a
+named component, whose schema is a `oneOf` or `anyOf` (a
+`z.discriminatedUnion()`, a `z.union()`, a `variants()` status) gets
+`discriminator: { propertyName }` when every member is an object with one
+required property, of the same name, whose schema is a `const` string, with
+the values distinct (`kind: z.literal("user")`, `kind: z.literal("team")`).
+A member written as a `$ref` to a named component is listed in its
+`mapping`; an inline member needs none, since the tag's value names it. A
+union whose members repeat a value, or lack the tag, or carry it optional,
+gets none.
 
 **`generateAsyncApi(source, options)`** builds an AsyncAPI 3.0 document from
 the realtime half: every `defineChannel` channel (its upgrade request, its

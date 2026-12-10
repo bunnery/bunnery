@@ -78,7 +78,7 @@ export const items = defineRoutes("/r", (r) => ({
       (req) =>
         req.body.name === "taken"
           ? reply(409, { code: "CONFLICT", existing: "1" })
-          : reply(201, item("2")),
+          : reply(201, item("2"), { headers: { location: "/r/items/2" } }),
     ),
   ),
   // Two media types under one status.

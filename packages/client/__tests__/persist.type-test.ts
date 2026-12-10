@@ -44,7 +44,7 @@ export function probe(): void {
     maxAge: 60_000,
   } satisfies PersistQueryClientOptions;
   void persistQueryClient(options);
-  type _buster = Expect<Equal<typeof typesHash, "e6d401fb390f94c1">>;
+  type _buster = Expect<Equal<typeof typesHash, "13396fee7a64475f">>;
 
   // The options are optional, one by one and together.
   idbPersister();

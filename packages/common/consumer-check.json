@@ -76,6 +76,7 @@
         "createRemoteNonceCache"
       ],
       "types": [
+        "ReplyOptions",
         "RouteDoc",
         "RouteFileDoc",
         "RouteResponseDoc",

@@ -108,6 +108,8 @@ describe("the lib/docs import graph (plan risk 1f)", () => {
       "lib/docs/converters.ts",
       // typed-client PR-M2: the dev type sync.
       "lib/docs/devTypes.ts",
+      // The OpenAPI discriminator of a tagged union (imports nothing).
+      "lib/docs/discriminator.ts",
       // typed-client PR-M1: typesHash (imports nothing).
       "lib/docs/hash.ts",
       "lib/docs/index.ts",
