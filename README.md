@@ -94,14 +94,14 @@ bun add @bunnery/nest @nestjs/common @nestjs/core rxjs reflect-metadata
 bun add @bunnery/jobs
 ```
 
-**4.0.0** is on npm's `latest` tag, all ten packages at one version, so
-the commands above install it. 4.0.0 is 3.5.1 published under new names:
-coming from 3.x, read the 4.0.0 entry of [`CHANGELOG.md`](CHANGELOG.md),
-which maps the old names to the new and has the one command that moves your
-imports, and upgrade every package and every process at once. Coming from
-2.2.0, read its 3.0.0 entry first: 3.0.0 is a major release, and its entry
-starts with the change that can silently stop an authentication middleware
-from guarding a path.
+**4.1.0** is on npm's `latest` tag, all ten packages at one version, so
+the commands above install it. Coming from 3.x, read the 4.0.0 entry of
+[`CHANGELOG.md`](CHANGELOG.md) first: 4.0.0 is 3.5.1 published under new
+names, and its entry maps the old names to the new and has the one command
+that moves your imports. Upgrade every package and every process at once.
+Coming from 2.2.0, read its 3.0.0 entry first: 3.0.0 is a major release, and
+its entry starts with the change that can silently stop an authentication
+middleware from guarding a path.
 
 [`docs/releasing.md`](docs/releasing.md) is how a release is cut: the
 version bump and its `CHANGELOG.md` entry in a PR, then `npm login`,

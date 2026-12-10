@@ -4,6 +4,164 @@ Every package under `packages/` is released together, at one version.
 Newest first. `bun scripts/changelog.ts <version>` writes an entry from the
 commits since the previous tag; `docs/releasing.md` is the whole flow.
 
+## 4.1.0 (2026-12-10)
+
+<!-- changelog: hand-written; scripts/changelog.ts never replaces it -->
+
+Changes since v4.0.0 ([compare](https://github.com/bunnery/bunnery/compare/v4.0.0...v4.1.0)).
+
+A minor release. Nothing is removed and no API changes incompatibly, so a
+4.0.0 app upgrades by moving every `@bunnery/*` package to 4.1.0 at once.
+Some responses, log lines and screens do change: read the next section
+before you upgrade.
+
+### Changes you can see
+
+- **`Content-Type` charsets follow Express 5** (@bunnery/common, and every
+  package that answers through it;
+  [#1114](https://github.com/bunnery/bunnery/pull/1114),
+  [#1104](https://github.com/bunnery/bunnery/pull/1104),
+  [#1095](https://github.com/bunnery/bunnery/pull/1095)).
+  - Every problem response the packages send now carries
+    `application/problem+json; charset=utf-8`, where it was
+    `application/problem+json`. That covers the jobs API, the security
+    control API, the throttle's `429`, the UIs and the docs viewer. A client
+    or test that compares the whole header must compare the media type
+    alone, with its parameters ignored.
+  - A string sent after a type was set gets `charset=utf-8`:
+    `res.type("application/xml").send("<a/>")` sends
+    `application/xml; charset=utf-8`.
+  - `type()`, `attachment()`, `format()` and `set("Content-Type", …)` add the
+    type's default charset when it names none (`type("txt")` is
+    `text/plain; charset=utf-8`), and `set("Content-Type", "html")` expands
+    the bare extension. `setHeader()` still writes the value as given.
+  - `res.sendStatus()` sends `text/plain; charset=utf-8`, where it sent
+    `text/plain` with no charset.
+  - An empty `GET` body now has a type, as its `HEAD` already did. `json()`
+    and `json(undefined)` send `application/json;charset=utf-8`, and
+    `send("")` and `end("")` send `text/plain;charset=utf-8`. `send()`,
+    `send(null)` and `end()` still send none.
+- **Two new log lines** (@bunnery/common, @bunnery/nest).
+  - A route handler that returns a value and never responds still ends in a
+    `500` at the request timeout. It now also logs one `warn` per route,
+    naming what was returned and pointing at `res.json()`, `res.send()`,
+    `res.end()` or `returns()`
+    ([#1106](https://github.com/bunnery/bunnery/pull/1106)).
+  - `listen()` with no hostname still binds `127.0.0.1`. Inside a container
+    (`/.dockerenv`, `/run/.containerenv` or `KUBERNETES_SERVICE_HOST`), it
+    now logs once, at `info`, that nothing outside the container can reach
+    that address, and how to bind `0.0.0.0`
+    ([#1091](https://github.com/bunnery/bunnery/pull/1091)).
+- **The typed client checks statuses with several media types**
+  (@bunnery/client, [#1130](https://github.com/bunnery/bunnery/pull/1130)).
+  Such a status used to go unchecked. Now a route map that gives it a
+  `responseMedia` entry checks each body against the schema for the
+  `Content-Type` that arrives, and the zod and arktype modules
+  `bun-client generate` writes give one. So after you regenerate a client, a
+  body that does not match its schema fails validation where it passed
+  before.
+- **Apps built with `bun build --compile` start**
+  ([#1094](https://github.com/bunnery/bunnery/pull/1094)), and @bunnery/nest's
+  `@Validate` routes no longer answer `500` in them. `routeModulePath`,
+  exported by @bunnery/common, is deprecated: nothing reads it any more, and
+  it is `""` in a compiled app run away from any `node_modules`.
+- **The browser UIs fade between loading and content** (@bunnery/ui,
+  [#1132](https://github.com/bunnery/bunnery/pull/1132)). A loading state
+  gives way to its content with a short fade, in every UI. A spinner appears
+  only after 150 ms, so a quick load never flashes it, and with reduced
+  motion the change is instant. While the security UI's service form loads
+  its groups, it now shows a spinner, or an error with Retry, where it said
+  "No group yet." ([#1126](https://github.com/bunnery/bunnery/pull/1126)).
+- **On Bun 1.4.6, two answers differ because Bun itself changed**
+  ([#1087](https://github.com/bunnery/bunnery/pull/1087)). A `HEAD` with a
+  null body has no `Content-Length: 0`, as Express 5 on Node sends none. A
+  piped stream that fails at its first chunk answers `200` with a failing
+  body, where it reset the connection.
+
+### Features
+
+- a bunnery agent skill, installable as an agent plugin ([#1090](https://github.com/bunnery/bunnery/pull/1090))
+- **@bunnery/client**
+  - typed response headers, an accept option and discriminated unions ([#1124](https://github.com/bunnery/bunnery/pull/1124))
+  - check each media type's body under a mixed-media status ([#1130](https://github.com/bunnery/bunnery/pull/1130))
+- **@bunnery/common**
+  - say when listen() binds 127.0.0.1 inside a container ([#1091](https://github.com/bunnery/bunnery/pull/1091))
+  - returns() sends a marked route handler's return value ([#1099](https://github.com/bunnery/bunnery/pull/1099))
+  - warn when a handler returns a value and never responds ([#1106](https://github.com/bunnery/bunnery/pull/1106))
+  - a returns() handler's return type is its route's 200 in defineRoutes() ([#1107](https://github.com/bunnery/bunnery/pull/1107))
+  - reply(status, body) and status tables for returns() handlers ([#1108](https://github.com/bunnery/bunnery/pull/1108))
+  - response variants for returned values ([#1122](https://github.com/bunnery/bunnery/pull/1122))
+- **scripts**
+  - record each package's --aot explain counts; no TS100099 from BunRouter ([#1111](https://github.com/bunnery/bunnery/pull/1111))
+- **site**
+  - one site-wide menu, a drawer on phones and a sidebar on wide screens ([#1123](https://github.com/bunnery/bunnery/pull/1123))
+
+### Fixes
+
+- accept Bun 1.4.6's HEAD, streaming and gzip changes ([#1087](https://github.com/bunnery/bunnery/pull/1087))
+- apps built with bun build --compile start ([#1094](https://github.com/bunnery/bunnery/pull/1094))
+- **@bunnery/common**
+  - an empty GET body carries a Content-Type, as its HEAD does ([#1095](https://github.com/bunnery/bunnery/pull/1095))
+  - res.sendStatus() sends Express's text/plain; charset=utf-8 ([#1104](https://github.com/bunnery/bunnery/pull/1104))
+  - set Content-Type charsets as Express 5 does ([#1114](https://github.com/bunnery/bunnery/pull/1114))
+- **@bunnery/ui**
+  - fade content in and the loading state out, in the kit ([#1132](https://github.com/bunnery/bunnery/pull/1132))
+- **examples**
+  - compression-options checks that hold on Bun 1.4.6 ([#1092](https://github.com/bunnery/bunnery/pull/1092))
+- **site**
+  - report a live check with no answer, and send slashless addresses on for good ([#1079](https://github.com/bunnery/bunnery/pull/1079))
+
+### Performance
+
+- **@bunnery/client**
+  - fixed request init and context shapes ([#1118](https://github.com/bunnery/bunnery/pull/1118))
+- **@bunnery/common**
+  - fewer shape changes on the request path; --aot benchmark modes, start-up and memory ([#1100](https://github.com/bunnery/bunnery/pull/1100))
+  - keep the request path on fixed shapes under --aot ([#1109](https://github.com/bunnery/bunnery/pull/1109))
+  - fixed shapes in BunValidate, logging and multipart setup ([#1117](https://github.com/bunnery/bunnery/pull/1117))
+- **@bunnery/jobs**
+  - schema builder and meta without delete or open shapes ([#1120](https://github.com/bunnery/bunnery/pull/1120))
+- **@bunnery/security**
+  - compare literal globs directly instead of running the matcher ([#1115](https://github.com/bunnery/bunnery/pull/1115))
+- **@bunnery/ui**
+  - read theme colours without merging a palette ([#1119](https://github.com/bunnery/bunnery/pull/1119))
+
+### Docs
+
+- link every package and the README to bunnery.kingsleyweb.net ([#1080](https://github.com/bunnery/bunnery/pull/1080))
+- import every README name from an entry that exports it ([#1088](https://github.com/bunnery/bunnery/pull/1088))
+- **examples**
+  - returned values, their tables and variants, and the typed client over them ([#1125](https://github.com/bunnery/bunnery/pull/1125))
+- **plans**
+  - opt-in return values for @bunnery/common route handlers ([#1098](https://github.com/bunnery/bunnery/pull/1098))
+- **site**
+  - a home page for all of bunnery, typed-routes and validation-libraries guides ([#1084](https://github.com/bunnery/bunnery/pull/1084))
+  - the home page's speed section, from the --aot benchmark ([#1101](https://github.com/bunnery/bunnery/pull/1101))
+  - files for AI assistants, Copy page as Markdown, and AI agents pages ([#1103](https://github.com/bunnery/bunnery/pull/1103))
+  - speed up a Bun app compiled ahead of time ([#1112](https://github.com/bunnery/bunnery/pull/1112))
+  - record /common/fast-under-aot/ as live; link it from the skill ([#1113](https://github.com/bunnery/bunnery/pull/1113))
+  - return a value instead of res.json() ([#1128](https://github.com/bunnery/bunnery/pull/1128))
+  - record /common/how-to/return-values/ as live ([#1129](https://github.com/bunnery/bunnery/pull/1129))
+  - a status with two media types on the client validation page ([#1131](https://github.com/bunnery/bunnery/pull/1131))
+
+### Other
+
+- measure @bunnery/common, Hono 5 and Elysia 1.4 under bun --aot ([#1089](https://github.com/bunnery/bunnery/pull/1089))
+- hold the suites under load; fix two bugs they found ([#1126](https://github.com/bunnery/bunnery/pull/1126))
+- **@bunnery/common, @bunnery/client**
+  - document returns() tables in OpenAPI and check the generated client against RoutesOf ([#1121](https://github.com/bunnery/bunnery/pull/1121))
+- **@bunnery/ui**
+  - clear sessionStorage between DOM tests, and give the embed e2e cases a Chrome-sized timeout ([#1078](https://github.com/bunnery/bunnery/pull/1078))
+  - step the idle tracker's fake clock timer by timer ([#1116](https://github.com/bunnery/bunnery/pull/1116))
+- **scripts**
+  - give dtsPlanCitations' tsc-backed negative control a minute ([#1093](https://github.com/bunnery/bunnery/pull/1093))
+- **site**
+  - record the 255 pages the first deploy put live ([#1080](https://github.com/bunnery/bunnery/pull/1080))
+  - serve Naver's and Yandex's ownership files ([#1133](https://github.com/bunnery/bunnery/pull/1133))
+  - serve the docs only at their own address, not at workers.dev ([#1080](https://github.com/bunnery/bunnery/pull/1080))
+  - record the two pages #1084 put live ([#1085](https://github.com/bunnery/bunnery/pull/1085))
+  - published.json after the deploy of e5e7e941 ([#1105](https://github.com/bunnery/bunnery/pull/1105))
+
 ## 4.0.0 (2026-12-08)
 
 <!-- changelog: hand-written; scripts/changelog.ts never replaces it -->
