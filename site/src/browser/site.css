@@ -236,7 +236,12 @@ html:not(.js) :is([data-copy], [data-theme-button], .tablist, .find kbd) {
   height: var(--bar);
   padding: 0 var(--gutter);
   border-bottom: 1px solid var(--line);
-  background: var(--paper);
+  /* It stays in view at every width, so the menu's toggle is always in reach. */
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: color-mix(in srgb, var(--paper) 88%, transparent);
+  backdrop-filter: blur(14px);
   view-transition-name: top;
 }
 .top .brand {
@@ -814,44 +819,10 @@ summary::after {
   rotate: 225deg;
   margin-top: 0.25rem;
 }
-.menu {
-  max-width: 42rem;
-  margin-top: 1rem;
-  border: 1px solid var(--line);
-  border-radius: 1rem;
-  view-transition-name: menu;
-}
-.menu summary span {
-  color: var(--muted);
-  font-weight: 400;
-}
-.menu nav {
-  padding: 0 1.25rem 1.25rem;
-}
-.menu-title {
-  display: inline-block;
-  padding: 0.25rem 0;
-  font-size: 1.25rem;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  text-decoration: none;
-}
-.menu-title[aria-current="page"] {
-  text-decoration: underline 4px var(--mark);
-  text-underline-offset: 0.3em;
-}
-.menu h2 {
-  margin: 1.4rem 0 0.4rem;
-  color: var(--muted);
-  font-size: 1rem;
-  font-weight: 700;
-}
-.menu ul,
 .toc ul {
   margin: 0;
   border-left: 1px solid var(--line);
 }
-.menu li a,
 .toc a {
   display: flex;
   align-items: center;
@@ -866,22 +837,194 @@ summary::after {
     color var(--quick),
     border-color var(--quick);
 }
-.menu li a:hover,
 .toc a:hover {
   color: var(--ink);
   border-left-color: var(--line);
 }
-.menu li [aria-current="page"],
 .toc a:target-current {
   border-left-color: var(--mark);
   color: var(--ink);
   font-weight: 800;
 }
-.menu-home {
-  display: inline-flex;
+
+/*
+ * ── The site's menu ─────────────────────────────────────────────────────
+ * One tree on every page. Below 60rem it is a popover: a drawer that slides
+ * over the page from the side of its toggle. From 60rem it stands beside a
+ * guide as its sidebar (see "Widths"). Without popover support it is never a
+ * drawer: the header links to the search page, which lists every guide.
+ */
+.site-menu {
+  display: none;
+}
+.site-menu-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  height: var(--bar);
+  padding: 0 0.75rem 0 1.25rem;
+  background: var(--band);
+  color: var(--band-ink);
+  font-weight: 800;
+  font-size: 1.25rem;
+  letter-spacing: -0.03em;
+}
+.site-menu-head .tool {
+  color: inherit;
+}
+.site-menu-head .tool:hover {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+.site-menu-tree {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: 0.75rem 0.75rem 2rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: 1rem;
+  line-height: 1.35;
+}
+.site-menu ul {
+  margin: 0;
+}
+.site-menu a,
+.site-menu summary {
+  display: flex;
   align-items: center;
   min-height: 2.75rem;
-  margin-top: 1.25rem;
+  padding: 0.35rem 0.75rem;
+  border-left: 4px solid transparent;
+  border-radius: 0 0.6rem 0.6rem 0;
+  color: var(--ink);
+  text-decoration: none;
+  transition: background-color var(--quick);
+}
+.site-menu a:hover,
+.site-menu summary:hover {
+  background: var(--soft);
+}
+.site-menu summary {
+  gap: 0.75rem;
+  font-weight: 700;
+}
+.site-menu summary::after {
+  flex: none;
+}
+.site-menu .entry {
+  display: grid;
+  gap: 0.1rem;
+}
+.site-menu small {
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+/* A branch's pages hang from a rule, as in the page's contents. */
+.site-menu details ul {
+  margin: 0.15rem 0 0.35rem 1.1rem;
+  border-left: 1px solid var(--line);
+}
+.site-menu details a,
+.site-menu details details summary {
+  margin-left: -1px;
+  color: var(--muted);
+}
+.site-menu details details summary {
+  font-weight: 600;
+}
+.site-menu details a:hover,
+.site-menu details details summary:hover {
+  color: var(--ink);
+}
+/* The page itself, and the branches that hold it. */
+.site-menu [aria-current="page"] {
+  border-left-color: var(--mark);
+  color: var(--ink);
+  font-weight: 800;
+}
+.site-menu details:has([aria-current="page"]) > summary {
+  color: var(--ink);
+  font-weight: 800;
+}
+.site-menu .caption {
+  display: block;
+  margin: 1.5rem 0.75rem 0.35rem 1rem;
+  color: var(--muted);
+  font-weight: 700;
+}
+.menu-toggle,
+.menu-link span {
+  display: none;
+}
+.menu-link span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@supports selector(:popover-open) {
+  .menu-toggle {
+    display: inline-flex;
+  }
+  .menu-link {
+    display: none;
+  }
+  .site-menu {
+    position: fixed;
+    inset: 0 0 0 auto;
+    flex-direction: column;
+    width: min(24rem, calc(100vw - 3rem));
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-left: 1px solid var(--line);
+    background: var(--paper);
+    color: var(--ink);
+    overflow: hidden;
+    translate: 100% 0;
+    opacity: 0.6;
+    transition:
+      translate 0.22s var(--ease),
+      opacity 0.22s var(--ease),
+      overlay 0.22s allow-discrete,
+      display 0.22s allow-discrete;
+  }
+  .site-menu:popover-open {
+    display: flex;
+    translate: 0;
+    opacity: 1;
+  }
+  @starting-style {
+    .site-menu:popover-open {
+      translate: 100% 0;
+      opacity: 0.6;
+    }
+  }
+  .site-menu::backdrop {
+    background: transparent;
+    transition:
+      background-color 0.22s var(--ease),
+      overlay 0.22s allow-discrete,
+      display 0.22s allow-discrete;
+  }
+  .site-menu:popover-open::backdrop {
+    background: color-mix(in srgb, #0a0a24 45%, transparent);
+  }
+  @starting-style {
+    .site-menu:popover-open::backdrop {
+      background: transparent;
+    }
+  }
+  /* The page behind holds still while the menu is open. */
+  html:has(.site-menu:popover-open) {
+    overflow: hidden;
+  }
 }
 .toc {
   margin: 0 0 2rem;
@@ -1065,6 +1208,12 @@ html:not(.js) .page-tools button {
   max-width: calc(44rem + 2 * 1.25rem);
   margin-inline: auto;
   padding: 2rem 1.25rem 0;
+}
+/* Beside the site's menu, one of the site's own pages lines up as a guide does. */
+.frame .page {
+  max-width: none;
+  margin-inline: 0;
+  padding-inline: 0;
 }
 .page .find {
   display: grid;
@@ -1269,13 +1418,6 @@ td a {
   }
 }
 @media (min-width: 60rem) {
-  .top {
-    position: sticky;
-    top: 0;
-    z-index: 3;
-    background: color-mix(in srgb, var(--paper) 88%, transparent);
-    backdrop-filter: blur(14px);
-  }
   .hero {
     grid-template-columns: minmax(0, 4fr) minmax(0, 6fr);
   }
@@ -1299,34 +1441,37 @@ td a {
     align-self: start;
   }
   .frame {
-    grid-template-columns: 14rem minmax(0, 1fr);
+    grid-template-columns: 16rem minmax(0, 1fr);
     column-gap: clamp(2.5rem, 4vw, 4rem);
   }
   .frame main {
     padding-top: 2.5rem;
   }
-  .menu {
+  /* Beside a guide the menu is a sidebar: always open, in view, scrolling on its own. */
+  .frame > .site-menu {
     position: sticky;
-    top: var(--bar);
+    inset: var(--bar) auto auto;
+    display: flex;
+    flex-direction: column;
     align-self: start;
-    max-width: none;
-    max-height: calc(100dvh - var(--bar));
-    margin: 0;
-    padding: 2.5rem 0 2rem;
-    overflow-y: auto;
-    overscroll-behavior: contain;
+    width: auto;
+    height: calc(100dvh - var(--bar));
+    margin: 0 0 0 -0.75rem;
     border: 0;
-    border-radius: 0;
+    background: none;
+    translate: none;
+    opacity: 1;
+    transition: none;
+    view-transition-name: menu;
   }
-  .menu > summary {
+  .frame > .site-menu .site-menu-head {
     display: none;
   }
-  .menu::details-content {
-    block-size: auto;
-    content-visibility: visible;
+  .frame > .site-menu .site-menu-tree {
+    padding: 2rem 0.75rem 2rem 0;
   }
-  .menu nav {
-    padding: 0;
+  .sided {
+    display: none !important;
   }
 }
 @media (max-width: 59.99rem) {

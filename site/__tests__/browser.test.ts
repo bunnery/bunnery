@@ -126,7 +126,7 @@ describe.skipIf(!chromePath)("in Chrome", () => {
                   if ((a + 0.05) / (b + 0.05) < 4.5) faint.add(node.outerHTML.slice(0, 80));
                 }
                 const { height } = node.getBoundingClientRect();
-                if (node.matches("button, summary, .menu li a, .jobs a, .foot li a") && height < 40) small.add(node.outerHTML.slice(0, 80));
+                if (node.matches("button, summary, .site-menu a, .jobs a, .foot li a") && height < 40) small.add(node.outerHTML.slice(0, 80));
               }
               const shift = await new Promise((done) => {
                 let sum = 0;
@@ -154,46 +154,227 @@ describe.skipIf(!chromePath)("in Chrome", () => {
     60_000,
   );
 
-  test("the phone's menu and the page's contents open and close", async () => {
-    await visit("/security/quick-start/", 390, async (view) => {
-      // A details element animates open and shut, so each check waits for it to settle.
-      const shown = (what: string, open: boolean) =>
-        run(
+  test("the page's contents open on a phone, and a heading it links to lands below the header", async () => {
+    await visit(
+      "/security/quick-start/",
+      390,
+      async (view) => {
+        await run(view, `await until(() => !$(".toc nav").checkVisibility())`);
+        await run(
           view,
-          `await until(() => $("${what} nav").checkVisibility() === ${open})`,
+          `$(".toc summary").click(); await until(() => $(".toc nav").checkVisibility()); $(".toc a").click()`,
         );
-      await shown(".menu", false);
-      await run(view, `$(".menu summary").click()`);
-      await shown(".menu", true);
-      await run(view, `$(".menu summary").click()`);
-      await shown(".menu", false);
-      await shown(".toc", false);
-      await run(
-        view,
-        `$(".toc summary").click(); await until(() => $(".toc nav").checkVisibility()); $(".toc a").click()`,
-      );
-      expect(await run<string>(view, `return location.hash`)).toBe(
-        "#1-make-a-project",
-      );
-    });
-  });
+        expect(await run<string>(view, `return location.hash`)).toBe(
+          "#1-make-a-project",
+        );
+        // The header stays in view, with the menu's toggle, and the heading is not under it.
+        expect(
+          await run<unknown[]>(
+            view,
+            `const bar = () => $(".top").getBoundingClientRect();
+           const heading = () => document.getElementById(location.hash.slice(1)).getBoundingClientRect();
+           // With less motion asked for, the page jumps rather than scrolling smoothly.
+           await until(() => scrollY > 0);
+           return [bar().top, heading().top >= bar().bottom, heading().top < bar().bottom + 60, $(".menu-toggle").checkVisibility()]`,
+          ),
+        ).toEqual([0, true, true, true]);
+      },
+      { "prefers-reduced-motion": "reduce" },
+    );
+  }, 20_000);
 
-  test("on a wide screen the menu and the contents are always open", async () => {
+  /** Waits until the menu is open, or shut, and its animation has ended. */
+  const settled = (view: Bun.WebView, open: boolean) =>
+    run(
+      view,
+      `await until(() => $("#site-menu").matches(":popover-open") === ${open} && !document.getAnimations().length)`,
+    );
+
+  test.each([390, 768])(
+    "at %i px the menu is a drawer over the page: it opens on the page's branch and closes every way",
+    async (width) => {
+      await visit("/security/course/bans/", width, async (view) => {
+        const focused = `return document.activeElement.getAttribute("aria-label") ?? document.activeElement.textContent`;
+        // Closed, the toggle is the way in, in reach at the bottom of the page too.
+        await run(
+          view,
+          `scrollTo({ top: document.body.scrollHeight, behavior: "instant" })`,
+        );
+        expect(
+          await run(
+            view,
+            `await new Promise((done) => setTimeout(done, 100));
+             const toggle = $(".menu-toggle").getBoundingClientRect();
+             return [$("#site-menu").checkVisibility(), toggle.top >= 0 && toggle.bottom <= innerHeight, toggle.height >= 44, $(".menu-link").checkVisibility()]`,
+          ),
+        ).toEqual([false, true, true, false]);
+        const open = async () => {
+          await run(view, `$(".menu-toggle").focus()`);
+          await view.press("Enter");
+          await settled(view, true);
+        };
+        await open();
+        // It lies over the page from the side, above a backdrop; the page behind holds still.
+        expect(
+          await run(
+            view,
+            `const box = $("#site-menu").getBoundingClientRect();
+             return [box.right, box.top, box.height === innerHeight, box.width < innerWidth, getComputedStyle($("#site-menu"), "::backdrop").backgroundColor !== "rgba(0, 0, 0, 0)", getComputedStyle(document.documentElement).overflow]`,
+          ),
+        ).toEqual([width, 0, true, true, true, "hidden"]);
+        // Focus moves in, onto the close button; the page's branch is open and its entry in view.
+        expect(await run<string>(view, focused)).toBe("Close the menu");
+        expect(
+          await run(
+            view,
+            `const here = $("#site-menu [aria-current=page]");
+             const box = $(".site-menu-tree").getBoundingClientRect(), at = here.getBoundingClientRect();
+             return [here.textContent, at.top >= box.top && at.bottom <= box.bottom,
+               [...document.querySelectorAll("#site-menu details[open] > summary")].map((one) => one.textContent)]`,
+          ),
+        ).toEqual([
+          "5. Bans",
+          true,
+          ["@bunnery/securityRefuse bots and password guessing", "The course"],
+        ]);
+        // Another branch opens and closes.
+        await run(
+          view,
+          `const auth = [...document.querySelectorAll("#site-menu summary")].find((one) => one.textContent.startsWith("@bunnery/auth"));
+           auth.click(); await until(() => auth.parentElement.querySelector("a").checkVisibility());
+           auth.click(); await until(() => !auth.parentElement.querySelector("a").checkVisibility())`,
+        );
+        // Tab stays inside it, both ways round.
+        await view.press("Tab", { modifiers: ["Shift"] });
+        expect(await run<string>(view, focused)).toBe("npm");
+        await view.press("Tab");
+        expect(await run<string>(view, focused)).toBe("Close the menu");
+        // Escape closes it, focus goes back to the toggle, and the page scrolls again.
+        await view.press("Escape");
+        await settled(view, false);
+        expect(await run<string>(view, focused)).toBe("Menu");
+        expect(
+          await run<string>(
+            view,
+            `return getComputedStyle(document.documentElement).overflow`,
+          ),
+        ).toBe("visible");
+        // So does the close button, then the toggle.
+        await open();
+        await view.press("Enter");
+        await settled(view, false);
+        expect(await run<string>(view, focused)).toBe("Menu");
+        await open();
+        await run(view, `$(".menu-toggle").click()`);
+        await settled(view, false);
+        // And a tap on the backdrop, beside the drawer.
+        await open();
+        await view.click(10, 400);
+        await settled(view, false);
+        // Following a link closes it and goes there.
+        await open();
+        const next = new Promise<string>((done) => (view.onNavigated = done));
+        expect(
+          await run<boolean>(
+            view,
+            `$('#site-menu a[href="/security/course/try-it-safely/"]').click(); return $("#site-menu").matches(":popover-open")`,
+          ),
+        ).toBe(false);
+        expect(await next).toEndWith("/security/course/try-it-safely/");
+        // The new page may still be loading: wait for its menu.
+        expect(
+          await run<string>(
+            view,
+            `return await until(() => location.pathname.endsWith("/try-it-safely/") && $("#site-menu [aria-current=page]")?.textContent)`,
+          ),
+        ).toBe("6. Try it safely");
+      });
+    },
+    30_000,
+  );
+
+  test("on a wide screen the menu is a sidebar beside the page and its contents, in view and scrolling on its own", async () => {
     await visit("/security/quick-start/", 1440, async (view) => {
       expect(
         await run<boolean[]>(
           view,
-          `return [".menu nav", ".toc nav"].map((one) => $(one).checkVisibility())`,
+          `return ["#site-menu", ".toc nav", ".menu-toggle", ".menu-link"].map((one) => $(one).checkVisibility())`,
         ),
-      ).toEqual([true, true]);
+      ).toEqual([true, true, false, false]);
       expect(
         await run<string>(
           view,
-          `return $(".menu [aria-current=page]").textContent`,
+          `return $("#site-menu [aria-current=page]").textContent`,
         ),
       ).toBe("Quick start");
+      expect(
+        await run(
+          view,
+          `const tree = $(".site-menu-tree");
+           const before = $("#site-menu").getBoundingClientRect().top;
+           // Half way down: at the very end the sidebar leaves with the end of its column, as a sticky one does.
+           scrollTo({ top: $(".frame").offsetHeight / 2, behavior: "instant" }); await new Promise((done) => setTimeout(done, 100));
+           return [scrollY > 0, tree.scrollHeight > tree.clientHeight, $("#site-menu").getBoundingClientRect().top === before, before === $(".top").getBoundingClientRect().bottom, $(".toc nav").checkVisibility()]`,
+        ),
+      ).toEqual([true, true, true, true, true]);
     });
-  });
+    // Far down the list, the page's entry is scrolled into view.
+    await visit("/security/reference/control-plane/", 1440, async (view) => {
+      expect(
+        await run<boolean>(
+          view,
+          `const box = $(".site-menu-tree").getBoundingClientRect(), at = $("#site-menu [aria-current=page]").getBoundingClientRect();
+           return $(".site-menu-tree").scrollTop > 0 && at.top >= box.top && at.bottom <= box.bottom`,
+        ),
+      ).toBe(true);
+    });
+  }, 20_000);
+
+  test("home and search keep their width, and open the menu from the header on a wide screen too", async () => {
+    for (const path of ["/", "/search/"])
+      await visit(path, 1440, async (view) => {
+        expect(
+          await run(
+            view,
+            `return [$("#site-menu").checkVisibility(), $(".menu-toggle").checkVisibility()]`,
+          ),
+        ).toEqual([false, true]);
+        await run(view, `$(".menu-toggle").click()`);
+        await settled(view, true);
+        expect(
+          await run(
+            view,
+            `return [document.querySelectorAll("#site-menu [aria-current=page]").length, $("#site-menu").getBoundingClientRect().width < 400]`,
+          ),
+        ).toEqual([path === "/" ? 1 : 1, true]);
+      });
+  }, 20_000);
+
+  test("without popovers, the toggle is a link to every guide, and the sidebar still shows on a wide screen", async () => {
+    // Chrome has popovers, so the style sheet is read the way a browser without them reads it.
+    const without = (view: Bun.WebView, has: string) =>
+      run(
+        view,
+        `const link = $("link[rel=stylesheet], style[data-sheet]");
+         window.sheet ??= await (await fetch(link.href)).text();
+         const style = document.createElement("style");
+         style.dataset.sheet = "";
+         style.textContent = window.sheet.replaceAll("selector(:popover-open)", ${JSON.stringify(has)});
+         link.replaceWith(style); await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))`,
+      );
+    const seen = `return [$(".menu-toggle").checkVisibility(), $(".menu-link").checkVisibility(), $(".menu-link").getAttribute("href"), $("#site-menu").checkVisibility()]`;
+    await visit("/security/quick-start/", 390, async (view) => {
+      // The control: the same steps, with the check the browser passes left as it is.
+      await without(view, "selector(:popover-open)");
+      expect(await run(view, seen)).toEqual([true, false, "/search/", false]);
+      await without(view, "selector(:no-such-thing)");
+      expect(await run(view, seen)).toEqual([false, true, "/search/", false]);
+    });
+    await visit("/security/quick-start/", 1440, async (view) => {
+      await without(view, "selector(:no-such-thing)");
+      expect(await run(view, seen)).toEqual([false, false, "/search/", true]);
+    });
+  }, 20_000);
 
   test("tabs work with the arrow keys, and the choice is kept", async () => {
     await visit("/security/rate-limits/", 1440, async (view) => {
@@ -345,7 +526,7 @@ describe.skipIf(!chromePath)("in Chrome", () => {
         (view) =>
           run<number>(
             view,
-            `$(".menu summary").click();
+            `$(".menu-toggle").click();
              return document.getAnimations().length + [...document.querySelectorAll("*")].filter((node) => getComputedStyle(node).transitionDuration.split(", ").some((time) => time !== "0s")).length`,
           ),
         { "prefers-reduced-motion": motion },
@@ -401,7 +582,7 @@ describe.skipIf(!chromePath)("in Chrome", () => {
     // Each message stays 2.5 s before the label comes back.
   }, 20_000);
 
-  test("without JavaScript, every word is there, search is a form and the menu still opens", async () => {
+  test("without JavaScript, every word is there, search is a form and the menu still opens and closes", async () => {
     await visit(
       "/security/rate-limits/",
       390,
@@ -434,10 +615,11 @@ describe.skipIf(!chromePath)("in Chrome", () => {
         expect(
           await ask(`document.querySelector("#find").form.action`),
         ).toEndWith("/search/");
-        const menu = `document.querySelector(".menu nav").checkVisibility()`;
+        // The menu is a popover, which opens and closes with no script.
+        const menu = `document.querySelector("#site-menu").checkVisibility()`;
         expect(await ask(menu)).toBe(false);
         const [x, y] = (await ask(
-          `(({ x, y, width, height }) => [x + width / 2, y + height / 2])(document.querySelector(".menu summary").getBoundingClientRect())`,
+          `(({ x, y, width, height }) => [x + width / 2, y + height / 2])(document.querySelector(".menu-toggle").getBoundingClientRect())`,
         )) as [number, number];
         for (const type of ["mousePressed", "mouseReleased"])
           await view.cdp("Input.dispatchMouseEvent", {
@@ -447,13 +629,18 @@ describe.skipIf(!chromePath)("in Chrome", () => {
             button: "left",
             clickCount: 1,
           });
-        // It animates open: ask again for up to two seconds.
-        let open = false;
-        for (let turn = 0; turn < 40 && !open; turn++) {
+        expect(await ask(menu)).toBe(true);
+        expect(
+          await ask(`document.activeElement.getAttribute("aria-label")`),
+        ).toBe("Close the menu");
+        await view.press("Escape");
+        // It animates shut: ask again for up to two seconds.
+        let open = true;
+        for (let turn = 0; turn < 40 && open; turn++) {
           open = (await ask(menu)) as boolean;
-          if (!open) await Bun.sleep(50);
+          if (open) await Bun.sleep(50);
         }
-        expect(open).toBe(true);
+        expect(open).toBe(false);
       },
       {},
       false,
