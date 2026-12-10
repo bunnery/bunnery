@@ -657,8 +657,11 @@ The warnings and errors, word for word:
 - `reply(): the options must be an object`, `reply(): options.type must be a non-empty string`, `reply(): options.variant must be a non-empty string`, `reply(): options.headers must be an object of header names to strings` and `reply(): options.headers["retry-after"] must be a string or an array of strings` (a `TypeError`)
 - `reply.redirect(): the status must be 301, 302, 303, 307 or 308, got 200` (a `RangeError`) and `reply.redirect(): the location must be a non-empty string` (a `TypeError`)
 
-Example:
-[`return-values.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/return-values.ts).
+Examples:
+[`return-values.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/return-values.ts),
+[`return-tables.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/return-tables.ts) (`reply()`, a table checked and documented),
+[`return-variants.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/return-variants.ts) (`reply()`'s options, `reply.redirect()`, bodiless statuses, the `discriminator`),
+[`returns-client.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/14-typed-client/returns-client.ts) (a typed client over them).
 
 #### Route ordering and specificity
 
@@ -5457,6 +5460,8 @@ Each file is a standalone script whose opening comment says what it shows.
 | `02-routing` | [`route-cache.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/route-cache.ts) | The route cache and `routeCacheMax`, named routes, `RouteClass`, `toNativeRequest` |
 | `02-routing` | [`define-routes.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/define-routes.ts) | `defineRoutes()`: named routes as data, mounted as an ordinary sub-router |
 | `02-routing` | [`return-values.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/return-values.ts) | `returns()`: a handler's return value sent as the response, a returned `Error` handled, what is never sent twice |
+| `02-routing` | [`return-tables.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/return-tables.ts) | `reply(status, body)` and the statuses `RoutesOf` reads from it; `returns(table, handler)` checked under `responseValidation` and documented by `generateOpenApi()`; what a table refuses at compile time |
+| `02-routing` | [`return-variants.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/return-variants.ts) | `reply()`'s `headers`, `type` and `variant`, `reply.redirect()`, `204`/`304` without a body, `RoutesOf`'s `responseHeaders`, the OpenAPI `discriminator` of a tagged union |
 | `02-routing` | [`fetch-aborts.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/fetch-aborts.ts) | The caller leaving: `req.signal`, a cancelled streamed body, an aborting caller signal, served and through `router.fetch()` |
 | `02-routing` | [`serving-async.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/serving-async.ts) | An asynchronous pipeline: handlers that await, stream, respond early or never finish, and `router.serveRequest()` |
 | `02-routing` | [`synchronous-dispatch.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/synchronous-dispatch.ts) | A request with nothing asynchronous in it served without a promise: `BunRequest.init()` and `BunRouter.dispatch()` |
@@ -5524,6 +5529,7 @@ Each file is a standalone script whose opening comment says what it shows.
 | `13-api-docs` | [`serving-and-viewing.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/13-api-docs/serving-and-viewing.ts) | `docsRouter()`: the JSON, the viewer pages and their options |
 | `13-api-docs` | [`class-dtos.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/13-api-docs/class-dtos.ts) | class-validator DTOs through `useClassDtos()` |
 | `14-typed-client` | [`http-client.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/14-typed-client/http-client.ts) | A typed client over a `defineRoutes` registry, with `RoutesOf` and no generated file |
+| `14-typed-client` | [`returns-client.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/14-typed-client/returns-client.ts) | A typed client over `returns()` handlers: statuses from the return type, a result's `headers`, `accept`, a tagged union narrowed |
 | `14-typed-client` | [`generate-client.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/14-typed-client/generate-client.ts) | `bun-client generate` from the server's OpenAPI document |
 | `14-typed-client` | [`query-layer.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/14-typed-client/query-layer.ts) | The route map on TanStack Query: keys, cache tags, `ETag` revalidation, invalidation |
 | `14-typed-client` | [`live-invalidation.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/14-typed-client/live-invalidation.ts) | `liveInvalidation()` on the server, `live()` on the client |

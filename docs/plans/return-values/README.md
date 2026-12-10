@@ -79,6 +79,11 @@
     (checked: the issue names the tagged member's field), so its module keeps
     the plain union; zod gets `z.discriminatedUnion` when each member is an
     object requiring the tag as a distinct string `const`.
+- PR-R5 built on `feat/returns-r5` over develop `a24ceff0` with PR-R7's
+  diff applied: `examples/common/02-routing/return-tables.ts` (R3, R3b, R4),
+  `return-variants.ts` (R6) and `14-typed-client/returns-client.ts` (R3,
+  R3b, R7), beside R1's `return-values.ts`; the site guide's content handed
+  to the docs agent.
 - A TypeScript limitation met in PR-R3b, measured on TypeScript 6.0 and 7: a
   generic call written in the argument position of an overload with an
   uninferred type parameter (the plain `(path, handler)` overload's
