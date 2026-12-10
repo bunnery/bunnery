@@ -4,7 +4,7 @@
  * lazily: `createClient<Routes>({ schemas: () => import("<this module>") })`.
  * Do not edit; regenerate it, and run the same command with `--check` in CI.
  *
- * typesHash: e6d401fb390f94c1
+ * typesHash: 13396fee7a64475f
  */
 import { schemasFromZod } from "@bunnery/client/zod";
 import { z } from "zod";

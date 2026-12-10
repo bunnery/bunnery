@@ -37,6 +37,8 @@ import type { RouteDoc } from "./docs/routeDoc";
 import type {
   Marked,
   ReceivedOfReturn,
+  ResponseHeadersOfReturn,
+  ResponseHeadersOfTable,
   ResponsesOfReturn,
   ReturnsChecked,
   Tabled,
@@ -455,6 +457,10 @@ function makeVerb<TMount extends string, TMethod extends string>(
  *   `string` otherwise), so a typed client's `sse()` reads the route. The
  *   status's `receive` body stays `unknown` (the client reads no body for
  *   it).
+ * - `responseHeaders`, when a status declares response headers: each such
+ *   status's headers by lower-case name, from the declared `headers` (a
+ *   `variants()` status's left out), or with no declared responses from a
+ *   `returns()` handler's `reply()` headers, each a `string`.
  *
  * The reserved `mount` and `router` properties of the registry contribute no
  * entry.
@@ -495,11 +501,32 @@ type RouteEntryOf<D> =
             ? ReceivedOfReturn<Rt>
             : ReceivedResponses<Declared<X, Tb>, OutputOf<X>>;
         },
-        [Declared<X, Tb>] extends [undefined]
+        ([Declared<X, Tb>] extends [undefined]
           ? EmptyShape
-          : ReceivedStream<Declared<X, Tb>>
+          : ReceivedStream<Declared<X, Tb>>) &
+          WithResponseHeaders<
+            [Declared<X, Tb>] extends [undefined]
+              ? ResponseHeadersOfReturn<Rt>
+              : ResponseHeadersOfTable<Declared<X, Tb>>
+          >
       >
     : never;
+
+/**
+ * `{ responseHeaders: H }` when `H` names a status, `{}` otherwise: an entry
+ * carries response headers only when some status has them, as the client
+ * generator writes them.
+ */
+type WithResponseHeaders<H> = [keyof H] extends [never]
+  ? EmptyShape
+  : {
+      /**
+       * The response headers each status declares (or, with no declared
+       * responses, its `reply()`s give), by lower-case name: what a client
+       * reads on arrival.
+       */
+      responseHeaders: H;
+    };
 
 /** The `responses` schemas a validator's `__schemas` declare; `undefined` for none. */
 type DeclaredOf<X> = X extends { responses: infer RS } ? RS : undefined;

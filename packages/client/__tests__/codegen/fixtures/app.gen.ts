@@ -4,7 +4,7 @@
  * `manifest` it takes. Do not edit; regenerate it, and run the same command
  * with `--check` in CI.
  *
- * typesHash: e6d401fb390f94c1
+ * typesHash: 13396fee7a64475f
  *
  * Warnings:
  * - GET /api/health: no responses declared (neither the validator nor .describe() declares any); a placeholder `default` was emitted — strict mode rejects this
@@ -18,7 +18,7 @@ import type { RouteManifest } from "@bunnery/client";
  * The documents' hash, as the header records it: the `buster` of a
  * persisted query cache (`@bunnery/client/persist`).
  */
-export const typesHash = "e6d401fb390f94c1";
+export const typesHash = "13396fee7a64475f";
 
 /** Where a user lives. */
 export interface Address {

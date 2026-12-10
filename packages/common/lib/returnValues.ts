@@ -18,6 +18,7 @@ import type {
 } from "./responseValidation";
 import type { InferResponses } from "./types/responseTyping";
 import type {
+  ReplyProblems,
   ReturnFor,
   TableOf,
   UndeclaredErrorStatuses,
@@ -33,7 +34,7 @@ import {
   makeContract,
 } from "./contract/transport";
 import { aliasRouteDoc } from "./docs/routeDoc";
-import { Reply } from "./reply";
+import { isRedirectReply, Reply } from "./reply";
 import {
   declaresVariants,
   mergeOutboundDefs,
@@ -88,8 +89,9 @@ type AnyHandler = (...args: never[]) => unknown;
  *   type was set);
  * - a `Response` as it is, and bytes, a `Blob`, a stream, `FormData` or
  *   `URLSearchParams` through `res.send()`;
- * - a `reply(status, body)` with its status, then its body the same way
- *   (no body for `undefined` or `null`);
+ * - a `reply(status, body, options)` with its status, its headers, media
+ *   type and variant, then its body the same way (no body for `undefined`
+ *   or `null`); a `reply.redirect(location)` as `res.redirect()`;
  * - an `Error` goes to the error handlers, as if it had been thrown;
  * - `undefined`, `null` and the response object itself send nothing, and
  *   the request waits as it would without `returns()`.
@@ -212,13 +214,15 @@ type ReturnsTable = ResponseSchemas | StandardSchemaV1 | DtoClass;
 
 /**
  * Refuses a handler that can return an error whose literal status the table
- * does not declare: `unknown` when there is none, else a property the
- * handler lacks, named for the problem, holding the statuses.
+ * does not declare, a `reply()` header its status does not declare, or an
+ * answer to a status declared with `sse()`: `unknown` when there is none,
+ * else a property the handler lacks, named for the problem, holding the
+ * statuses or names.
  */
 type DeclaredErrorsOnly<R, T> = [
   UndeclaredErrorStatuses<Awaited<R>, InferResponses<TableOf<T>>>,
 ] extends [never]
-  ? unknown
+  ? ReplyProblems<Awaited<R>, InferResponses<TableOf<T>>>
   : {
       /** The statuses to add to the table, or not to return. */
       readonly "returns(): the handler can return an error whose status the table does not declare": UndeclaredErrorStatuses<
@@ -416,9 +420,22 @@ export function sendReturnValue(
   return sendBody(value, response);
 }
 
-/** Sends a {@link Reply}: its status, then its body or none. */
+/** Any {@link Reply}, whatever its body, headers, media type and variant. */
+type AnyReply = Reply<
+  number,
+  unknown,
+  unknown,
+  string | undefined,
+  string | undefined
+>;
+
+/**
+ * Sends a {@link Reply}: its status, its headers, media type and variant,
+ * then its body or none. A `reply.redirect()` is sent with
+ * `res.redirect()`.
+ */
 function sendReply(
-  answer: Reply<number, unknown>,
+  answer: AnyReply,
   response: BunResponse,
   method: string,
   path: string,
@@ -435,7 +452,20 @@ function sendReply(
   if (body !== undefined && body !== null && !isSendable(body)) {
     return "unsendable";
   }
+  const headers = answer.headers as
+    Readonly<Record<string, string | readonly string[]>> | undefined;
+  if (isRedirectReply(answer)) {
+    response.redirect(answer.status, String(headers?.location));
+    return "sent";
+  }
   response.status(answer.status);
+  if (headers !== undefined) {
+    for (const name of Object.keys(headers)) {
+      response.set(name, headers[name] as string | string[]);
+    }
+  }
+  if (answer.type !== undefined) response.type(answer.type);
+  if (answer.variant !== undefined) response.variant(answer.variant);
   if (body === undefined || body === null) {
     void response.end();
     return "sent";

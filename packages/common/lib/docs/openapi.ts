@@ -60,6 +60,7 @@ import type { RouteDoc, RouteResponseDoc } from "./routeDoc";
 import type { OpenApiSecurityScheme } from "./security";
 import type { OpenApiDocument } from "./types";
 import { toJsonSchema } from "./convert";
+import { addDiscriminators } from "./discriminator";
 import { liftComponents } from "./lift";
 import { danglingRefs, pruneSchemaComponents } from "./refs";
 import { routeDocFor } from "./routeDoc";
@@ -1678,6 +1679,7 @@ export function generateOpenApi(
   pruneSchemaComponents(
     document as unknown as Parameters<typeof pruneSchemaComponents>[0],
   );
+  addDiscriminators(document);
   const dangling = danglingRefs(document);
   if (dangling.length > 0) {
     warn(

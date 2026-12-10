@@ -312,6 +312,32 @@ type CookiesOf<Sp> = Sp extends {
     }
   : EmptyShape;
 
+/** Each media key of a content map, as written, to what `send()` takes for it. */
+type MediaOf<C> = C extends null
+  ? Record<never, never>
+  : C extends undefined
+    ? Record<string, BunResponseBody>
+    : { [K in keyof C & string]: SendOne<K, C[K]> };
+
+/** The JSON media keys of a content map. */
+type JsonKeys<C> = {
+  [K in keyof C]: MediaClass<K> extends "json" ? K : never;
+}[keyof C];
+
+/**
+ * What a returned value (a plain value, or a `reply()` with no `type`) may
+ * be for a content map: the JSON media types' bodies when it declares one,
+ * since such a value is sent as JSON or plain text, else every media
+ * type's.
+ */
+type PlainOf<C> = C extends null
+  ? null | undefined
+  : C extends undefined
+    ? BunResponseBody
+    : [JsonKeys<C>] extends [never]
+      ? SendOf<C>
+      : { [K in JsonKeys<C>]: SendOne<K, C[K]> }[JsonKeys<C>];
+
 /** One plain status's (or one variant's) spec. */
 interface PlainSpec<Sp> {
   /** What `json()` takes. */
@@ -322,7 +348,44 @@ interface PlainSpec<Sp> {
   headers: HeadersOf<Sp>;
   /** The declared cookies. */
   cookies: CookiesOf<Sp>;
+  /** Each declared media type, as written, to what `send()` takes for it. */
+  media: MediaOf<ContentOf<Sp>>;
+  /** What a returned value with no media type named may be ({@link PlainOf}). */
+  plain: PlainOf<ContentOf<Sp>>;
+  /** Whether one of its media types is an `sse()` event stream. */
+  sse: [SseIn<Sp>] extends [never] ? false : true;
 }
+
+/**
+ * A `responses` declaration's declared response headers: each plain status
+ * that declares `headers` to their wire type, by lower-case name. A
+ * `variants()` status is left out, as the documents leave it out.
+ * A value is its schema's type where that is a string type (an enum of
+ * names), `string` otherwise: a header arrives as text (a
+ * `z.coerce.number()` header too), as the client generator types it.
+ *
+ * @internal
+ */
+export type DeclaredResponseHeaders<RS> = {
+  -readonly [
+    K in keyof RS as RS[K] extends ResponseVariants<
+      infer _T,
+      infer _B,
+      infer _V
+    >
+      ? never
+      : RS[K] extends { headers: StandardSchemaV1 | DtoClass }
+        ? K
+        : never
+  ]: ReceivedHeaders<HeadersOf<RS[K]>>;
+};
+
+/** Declared headers as they arrive: each value its string type, or `string`. */
+type ReceivedHeaders<H> = {
+  [N in keyof H]: [Extract<H[N], string>] extends [never]
+    ? string
+    : Extract<H[N], string>;
+};
 
 /**
  * A `responses` declaration's map: status to what a handler may send for it.
@@ -461,6 +524,12 @@ type VariantTypeSpec<Sp, B, N extends string> =
           json: S["json"];
           /** What `send()` takes on the union. */
           send: S["send"];
+          /** Each of the variant's media types to what `send()` takes for it. */
+          media: S["media"];
+          /** What a returned value with no media type named may be. */
+          plain: S["plain"];
+          /** Whether the variant is an `sse()` event stream. */
+          sse: S["sse"];
           /** The variant's headers, the discriminant pinned to its value. */
           headers: WithDiscHeader<S["headers"], B, N>;
           /** The variant's cookies, the discriminant pinned to its value. */

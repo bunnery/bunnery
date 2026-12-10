@@ -10,8 +10,21 @@ import type { BunResponse } from "../BunResponse";
 import type { DtoClass } from "../classDto";
 import type { Reply } from "../reply";
 import type { Jsonify } from "../utils/native";
-import type { InferResponses } from "./responseTyping";
+import type { DeclaredResponseHeaders, InferResponses } from "./responseTyping";
 import type { StandardSchemaV1 } from "./standardSchema";
+
+/**
+ * Any `Reply`, whatever its status, body, headers, media type and variant.
+ *
+ * @internal
+ */
+export type AnyReply = Reply<
+  number,
+  unknown,
+  unknown,
+  string | undefined,
+  string | undefined
+>;
 
 /** Whether `T` is a `BunResponse`, of any type arguments: what `return res.status(201)` returns. */
 type IsBunResponse<T> =
@@ -29,7 +42,7 @@ type IsBunResponse<T> =
  */
 export type ReturnedBody<R> = R extends undefined | null | void
   ? never
-  : R extends Reply<number, unknown>
+  : R extends AnyReply
     ? never
     : R extends Error
       ? never
@@ -67,11 +80,29 @@ type LiteralStatus<S> = number extends S ? never : S;
 
 /** The statuses `R`'s `reply()`s answer with, where they are literals. */
 type ReplyStatuses<R> =
-  R extends Reply<infer S, unknown> ? LiteralStatus<S> : never;
+  R extends Reply<
+    infer S,
+    unknown,
+    unknown,
+    string | undefined,
+    string | undefined
+  >
+    ? LiteralStatus<S>
+    : never;
 
 /** The bodies of `R`'s `reply()`s with status `S`, as a union. */
 type ReplyBodies<R, S> =
-  R extends Reply<infer RS, infer B> ? (RS extends S ? B : never) : never;
+  R extends Reply<
+    infer RS,
+    infer B,
+    unknown,
+    string | undefined,
+    string | undefined
+  >
+    ? RS extends S
+      ? B
+      : never
+    : never;
 
 /**
  * The statuses of the errors among `R` whose `status` type is a literal (or
@@ -158,11 +189,13 @@ type StatusOfKey<K> = K extends number
  * (`InferResponses`' form, as a validator's `responses` or a `returns()`
  * table gives it):
  *
- * - a `reply(S, body)` for each status `S` the map declares, its body what
- *   `res.send()` takes for `S` (a JSON media type's wire input, a text
- *   one's string, nothing for a status declared `null`);
- * - a plain value, what `res.send()` takes for `200`, or a `Response`, when
- *   `200` is declared;
+ * - a `reply(S, body, options)` for each status `S` the map declares
+ *   ({@link RepliesFor}): its body what `res.send()` takes for `S` (a JSON
+ *   media type's wire input, a text one's string, nothing for a status
+ *   declared `null`), held to the media type `options.type` names, the
+ *   variant `options.variant` names and the status's declared headers;
+ * - a plain value, what the declared `200` takes with no media type named
+ *   (its JSON media types' input when it declares one), or a `Response`;
  * - what sends nothing: `undefined`, `null`, `void`, the response object;
  * - an error: one whose `status` is a literal is held to the map by
  *   {@link UndeclaredErrorStatuses}, which a union cannot express.
@@ -170,19 +203,208 @@ type StatusOfKey<K> = K extends number
  * @internal
  */
 export type ReturnForMap<M> =
-  | {
-      [K in keyof M]: M[K] extends { send: infer B }
-        ? Reply<StatusOfKey<K>, B>
-        : never;
-    }[keyof M]
+  | { [K in keyof M]: RepliesFor<StatusOfKey<K>, M[K]> }[keyof M]
   | (M extends { 200: infer Spec }
-      ? (Spec extends { send: infer B } ? B : never) | Response
+      ? (Spec extends { plain: infer B } ? B : never) | Response
       : never)
   | undefined
   | null
   | void
   | Error
   | BunResponse<unknown, never>;
+
+/** The variant names a `reply()` to spec `Sp` may give: its own, or none. */
+type VariantFor<Sp> = Sp extends { variant: infer N extends string }
+  ? N | undefined
+  : undefined;
+
+/**
+ * The headers a `reply()` to spec `Sp` may give: any (or none) when the
+ * status declares none; its declared headers' wire type otherwise, so a
+ * required one must be given (one it does not declare is refused by
+ * {@link ReturnProblems}); a `variants()` status's, each optional, since
+ * the variant's discriminant is set by the router.
+ */
+type HeadersFor<Sp> = Sp extends { headers: infer D }
+  ? [keyof D] extends [never]
+    ? Readonly<Record<string, string | readonly string[]>> | undefined
+    : Sp extends { variant: string }
+      ? Partial<D> | undefined
+      : D
+  : undefined;
+
+/**
+ * The `reply()`s a declared status `S` with spec `Sp` takes: with no `type`,
+ * a body its returned values may be (`plain`); with a `type`, one of its
+ * media types as written and that media type's body. A `variants()` status
+ * is the union of each variant's.
+ *
+ * @internal
+ */
+export type RepliesFor<S extends number, Sp> = Sp extends {
+  plain: infer P;
+  media: infer Media;
+}
+  ? | Reply<S, P, HeadersFor<Sp>, undefined, VariantFor<Sp>>
+    | {
+        [T in keyof Media & string]: Reply<
+          S,
+          Media[T],
+          HeadersFor<Sp>,
+          T,
+          VariantFor<Sp>
+        >;
+      }[keyof Media & string]
+  : never;
+
+/** The members of `R` that are replies with status `S`. */
+type RepliesAt<R, S> =
+  R extends Reply<
+    infer RS,
+    unknown,
+    unknown,
+    string | undefined,
+    string | undefined
+  >
+    ? RS extends S
+      ? R
+      : never
+    : never;
+
+/**
+ * The header names `R`'s replies give that the map `M` does not declare for
+ * their status, where it declares headers; `never` when there is none.
+ *
+ * @internal
+ */
+export type UndeclaredReplyHeaders<R, M> = {
+  [K in keyof M]: M[K] extends { headers: infer D; variant?: undefined }
+    ? [keyof D] extends [never]
+      ? never
+      : RepliesAt<R, StatusOfKey<K>> extends infer Answer
+        ? Answer extends { readonly headers: infer H }
+          ? H extends object
+            ? Exclude<keyof H, keyof D>
+            : never
+          : never
+        : never
+    : never;
+}[keyof M];
+
+/**
+ * The statuses `R` answers that the map `M` declares with an `sse()` event
+ * stream: a returned value cannot open one.
+ *
+ * @internal
+ */
+export type SseStatusesAnswered<R, M> = {
+  [K in keyof M]: M[K] extends { sse: true }
+    ? [RepliesAt<R, StatusOfKey<K>>] extends [never]
+      ? StatusOfKey<K> extends 200
+        ? [ReturnedBody<R>] extends [never]
+          ? never
+          : 200
+        : never
+      : StatusOfKey<K>
+    : never;
+}[keyof M];
+
+/**
+ * What the map `M` refuses in a handler's `reply()`s that a union of
+ * allowed values cannot express: `unknown` when nothing, else a property
+ * per problem, named for it, holding the names or statuses at fault, which
+ * the handler lacks, so the call fails to compile on the handler:
+ *
+ * - a `reply()` header the status does not declare, where it declares some;
+ * - an answer to a status declared with `sse()`.
+ *
+ * @internal
+ */
+export type ReplyProblems<R, M> = ([UndeclaredReplyHeaders<R, M>] extends [
+  never,
+]
+  ? unknown
+  : {
+      /** The header names to declare, or not to give. */
+      readonly "returns(): a reply() gives a header its status does not declare": UndeclaredReplyHeaders<
+        R,
+        M
+      >;
+    }) &
+  ([SseStatusesAnswered<R, M>] extends [never]
+    ? unknown
+    : {
+        /** The statuses to answer with res.sse() instead. */
+        readonly "returns(): a status declared with sse() is answered with res.sse(), not a returned value": SseStatusesAnswered<
+          R,
+          M
+        >;
+      });
+
+/** The statuses `R`'s replies give headers for. */
+type ReplyHeaderStatuses<R> =
+  R extends Reply<
+    infer S,
+    unknown,
+    infer H,
+    string | undefined,
+    string | undefined
+  >
+    ? H extends object
+      ? LiteralStatus<S>
+      : never
+    : never;
+
+/** The headers of the answers `R` gives with status `S`, each a string as a client receives it (`{}` for none). */
+type HeadersAt<R, S> =
+  R extends Reply<
+    infer RS,
+    unknown,
+    infer H,
+    string | undefined,
+    string | undefined
+  >
+    ? RS extends S
+      ? H extends object
+        ? { [K in keyof H]: string }
+        : Record<never, never>
+      : never
+    : S extends 200
+      ? [ReturnedBody<R>] extends [never]
+        ? never
+        : Record<never, never>
+      : never;
+
+/** Every key of a union's members. */
+type AllKeys<U> = U extends unknown ? keyof U : never;
+
+/** A union of header objects as one: a name every member gives is required, any other optional. */
+type MergedHeaders<U> = {
+  [K in keyof U & AllKeys<U>]: string;
+} & { [K in Exclude<AllKeys<U>, keyof U>]?: string } extends infer O
+  ? { [K in keyof O]: O[K] }
+  : never;
+
+/**
+ * The response headers a `returns()` handler's return type `R` shows,
+ * status to headers by lower-case name, each a string as a client receives
+ * it: what its `reply()`s give in `options.headers` (and a
+ * `reply.redirect()`'s `location`). A name only some answers with that
+ * status give is optional. `{}` when none gives any.
+ *
+ * @internal
+ */
+export type ResponseHeadersOfReturn<R> = {
+  [S in ReplyHeaderStatuses<R>]: MergedHeaders<HeadersAt<R, S>>;
+};
+
+/**
+ * The response headers a route's declared responses `RS` show: each plain
+ * status that declares `headers`, to their wire type by lower-case name.
+ *
+ * @internal
+ */
+export type ResponseHeadersOfTable<RS> = DeclaredResponseHeaders<RS>;
 
 /**
  * What a `returns(table, handler)` handler may return: {@link ReturnForMap}
@@ -253,7 +475,7 @@ type CheckReturns<TShape, TReturns, TTable> = TShape extends {
       ? unknown
       : [Marked<TReturns>] extends [ReturnsAllowedBy<TShape>]
         ? [UndeclaredErrorStatuses<Marked<TReturns>, M>] extends [never]
-          ? unknown
+          ? ReplyProblems<Marked<TReturns>, M>
           : {
               /** The statuses of returned errors the validator's `responses` do not declare; never present at runtime. */
               readonly "returns(): the handler can return an error whose status the validator's responses do not declare": UndeclaredErrorStatuses<
