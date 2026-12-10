@@ -373,9 +373,11 @@ if (env.BEFORE_EXIT !== undefined) {
 
 // `runSummoned` installs its signal handlers synchronously, before it
 // returns its promise: "booting" is printed after that, so a test that
-// signals on seeing it never races the installation.
+// signals on seeing it never races the installation. It carries the
+// deadline itself, which was set from `startedAt`, well before "booting" on a
+// busy machine: a bound measured from "booting" would start late.
 const summoned = runSummoned(worker, options);
-report("booting", { pid: process.pid });
+report("booting", { pid: process.pid, deadline: options.deadline });
 const result = await summoned;
 report("result", { ...result });
 

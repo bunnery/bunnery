@@ -16,7 +16,7 @@
  *
  * Each with its negative control.
  */
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import Ajv2020 from "ajv/dist/2020";
 import { danglingRefs } from "@bunnery/common/lib/docs";
 import {
@@ -428,6 +428,15 @@ function keyDisagreements(schema: Node): string[] {
   return out;
 }
 
+/**
+ * The deadline of a test that compiles the schema with ajv. One compile is
+ * about 0.2 s of CPU on a quiet machine; a test compiling two took 5.7 s at
+ * a load of 20 on 16 cores, past bun:test's 5 s, and 9.8 s beside 30 busy
+ * processes (once the inline form no longer cost half a second). Several
+ * times the loaded figure.
+ */
+const AJV_COMPILE_MS = 30_000;
+
 /** An ajv validator for `schema`. */
 function ajvFor(schema: Node) {
   const ajv = new Ajv2020({ allErrors: true, strict: false });
@@ -466,44 +475,56 @@ describe("the policy's JSON Schema", () => {
     ]);
   });
 
-  it("takes every policy the validator takes: the everything-policy and partial layers", () => {
-    const check = ajvFor(SECURITY_POLICY_JSON_SCHEMA);
-    const inline = ajvFor(inlinePolicyJsonSchema());
-    const layers = [
-      EVERYTHING,
-      {},
-      { limits: [{ id: "per-route", mode: "off" }] },
-      { lists: [{ id: "office", locked: true }] },
-      { trustCheck: false, concurrency: false, ladder: false, shape: false },
-      { internal: false, crawlers: { mode: "off", limit: false } },
-      { profiles: { login: false } },
-    ];
-    for (const layer of layers) {
-      expect([check(layer), check.errors ?? []]).toEqual([true, []]);
-      expect(inline(layer)).toBe(true);
-    }
-  });
+  it(
+    "takes every policy the validator takes: the everything-policy and partial layers",
+    () => {
+      const check = ajvFor(SECURITY_POLICY_JSON_SCHEMA);
+      const inline = ajvFor(inlinePolicyJsonSchema());
+      const layers = [
+        EVERYTHING,
+        {},
+        { limits: [{ id: "per-route", mode: "off" }] },
+        { lists: [{ id: "office", locked: true }] },
+        { trustCheck: false, concurrency: false, ladder: false, shape: false },
+        { internal: false, crawlers: { mode: "off", limit: false } },
+        { profiles: { login: false } },
+      ];
+      for (const layer of layers) {
+        expect([check(layer), check.errors ?? []]).toEqual([true, []]);
+        expect(inline(layer)).toBe(true);
+      }
+    },
+    AJV_COMPILE_MS,
+  );
 
-  it("negative control: a typo, a wrong type and a bad enum are refused by both", () => {
-    const check = ajvFor(SECURITY_POLICY_JSON_SCHEMA);
-    for (const bad of [
-      { limitz: [] },
-      { bans: { maxActive: "lots" } },
-      { mode: "always" },
-      { limits: [{ id: "x", algorithm: "leaky-bucket" }] },
-    ]) {
-      expect(check(bad)).toBe(false);
-      expect(validatePolicy(bad).length).toBeGreaterThan(0);
-    }
-  });
+  it(
+    "negative control: a typo, a wrong type and a bad enum are refused by both",
+    () => {
+      const check = ajvFor(SECURITY_POLICY_JSON_SCHEMA);
+      for (const bad of [
+        { limitz: [] },
+        { bans: { maxActive: "lots" } },
+        { mode: "always" },
+        { limits: [{ id: "x", algorithm: "leaky-bucket" }] },
+      ]) {
+        expect(check(bad)).toBe(false);
+        expect(validatePolicy(bad).length).toBeGreaterThan(0);
+      }
+    },
+    AJV_COMPILE_MS,
+  );
 
-  it("negative control: without a key the schema refuses the everything-policy", () => {
-    const missing = structuredClone(SECURITY_POLICY_JSON_SCHEMA) as Node;
-    delete (
-      (missing.properties as Record<string, Node>).crawlers.properties as Node
-    ).spoofed;
-    expect(ajvFor(missing)(EVERYTHING)).toBe(false);
-  });
+  it(
+    "negative control: without a key the schema refuses the everything-policy",
+    () => {
+      const missing = structuredClone(SECURITY_POLICY_JSON_SCHEMA) as Node;
+      delete (
+        (missing.properties as Record<string, Node>).crawlers.properties as Node
+      ).spoofed;
+      expect(ajvFor(missing)(EVERYTHING)).toBe(false);
+    },
+    AJV_COMPILE_MS,
+  );
 
   it("the inline form has no reference left and keeps the title", () => {
     const inline = inlinePolicyJsonSchema();
@@ -511,32 +532,61 @@ describe("the policy's JSON Schema", () => {
     expect(inline.$defs).toBeUndefined();
     expect(inline.title).toBe("SecurityPolicy");
   });
+
+  it("the inline form reads each node once, not once per level above it", () => {
+    /** The objects in `node`, arrays walked through. */
+    const objects = (node: unknown): number =>
+      Array.isArray(node)
+        ? node.reduce((sum: number, item) => sum + objects(item), 0)
+        : typeof node === "object" && node !== null
+          ? 1 + objects(Object.values(node))
+          : 0;
+    const entries = spyOn(Object, "entries");
+    let reads: number;
+    let inline: Node;
+    try {
+      inline = inlinePolicyJsonSchema();
+      reads = entries.mock.calls.length;
+    } finally {
+      entries.mockRestore();
+    }
+    // One read per object it returns, plus one per reference merged into
+    // its referrer: 787 for 732 objects. Resolving each child a second time
+    // for the sibling pass read them 2^depth times: 1,367,386 reads, about
+    // half a second, at every load of the control plane's schemas.
+    expect(objects(inline)).toBeGreaterThan(500);
+    expect(reads).toBeLessThanOrEqual(2 * objects(inline));
+  });
 });
 
 describe("the policy in the OpenAPI document", () => {
-  it("is one component, referenced wherever a policy appears, with no dangling reference", async () => {
-    const t = testApi();
-    const document = (await t.call("GET", "/openapi.json")).body;
-    const text = JSON.stringify(document);
-    expect(document.components.schemas.SecurityPolicy.title).toBe(
-      "SecurityPolicy",
-    );
-    expect(text.split('"title":"SecurityPolicy"')).toHaveLength(2);
-    const draft =
-      document.paths["/policies/{scope}/draft"].put.requestBody.content[
-        "application/json"
-      ].schema;
-    const body =
-      draft.$ref === undefined
-        ? draft
-        : document.components.schemas[draft.$ref.split("/").pop()];
-    expect(body.properties.policy).toEqual({
-      $ref: "#/components/schemas/SecurityPolicy",
-    });
-    expect(danglingRefs(document)).toEqual([]);
-    // The component validates as a schema and takes the everything-policy.
-    expect(ajvFor(document.components.schemas.SecurityPolicy)(EVERYTHING)).toBe(
-      true,
-    );
-  });
+  it(
+    "is one component, referenced wherever a policy appears, with no dangling reference",
+    async () => {
+      const t = testApi();
+      const document = (await t.call("GET", "/openapi.json")).body;
+      const text = JSON.stringify(document);
+      expect(document.components.schemas.SecurityPolicy.title).toBe(
+        "SecurityPolicy",
+      );
+      expect(text.split('"title":"SecurityPolicy"')).toHaveLength(2);
+      const draft =
+        document.paths["/policies/{scope}/draft"].put.requestBody.content[
+          "application/json"
+        ].schema;
+      const body =
+        draft.$ref === undefined
+          ? draft
+          : document.components.schemas[draft.$ref.split("/").pop()];
+      expect(body.properties.policy).toEqual({
+        $ref: "#/components/schemas/SecurityPolicy",
+      });
+      expect(danglingRefs(document)).toEqual([]);
+      // The component validates as a schema and takes the everything-policy.
+      expect(
+        ajvFor(document.components.schemas.SecurityPolicy)(EVERYTHING),
+      ).toBe(true);
+    },
+    AJV_COMPILE_MS,
+  );
 });

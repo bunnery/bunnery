@@ -456,10 +456,13 @@ describe("runSummoned, in a real process", () => {
 
     expect(code).toBe(0);
     expect(closing.fields?.reason).toBe("deadline");
-    // Not before deadline − shutdownBuffer (~1 s after start), and gone
-    // before the deadline itself.
-    expect(closing.at - booting.at).toBeGreaterThanOrEqual(1_000 - EARLY);
-    expect(at - booting.at).toBeLessThan(2_500 + SLACK);
+    // Not before deadline − shutdownBuffer, and gone before the deadline
+    // itself. Both against the deadline the fixture set, not against
+    // "booting": on a loaded machine the fixture printed that 380 ms after
+    // setting the deadline, and a close on time read as 620 ms after it.
+    const deadline = booting.deadline as number;
+    expect(closing.at).toBeGreaterThanOrEqual(deadline - 1_500 - EARLY);
+    expect(at).toBeLessThan(deadline + SLACK);
     // The budget is the deadline less the backstop margin: ~1.25 s left.
     expect(closing.fields?.budget as number).toBeLessThanOrEqual(1_250 + EARLY);
   }, 30_000);

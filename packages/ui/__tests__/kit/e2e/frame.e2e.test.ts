@@ -262,8 +262,20 @@ const DETAIL_STATE = `
   };
 `;
 
-/** Page-side: waits two frames and the drawer's 160 ms slide. */
-const SETTLE = `new Promise((resolve) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))), 220))`;
+/**
+ * Page-side: waits two frames, so the click's render has started its
+ * transitions, then for every finite animation to end (the drawer's 160 ms
+ * slide). A fixed 220 ms could end mid-slide on a loaded machine; an endless
+ * animation (a spinner) is not waited for.
+ */
+const SETTLE = `(async () => {
+  const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+  await frame();
+  await frame();
+  const finite = document.getAnimations().filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity);
+  await Promise.all(finite.map((animation) => animation.finished.catch(() => undefined)));
+  return true;
+})()`;
 
 describe.skipIf(chromePath === undefined)(
   `the kit's frame in Chrome${chromePath === undefined ? " — SKIPPED: no Chrome found (set BUN_CHROME_PATH)" : ""}`,

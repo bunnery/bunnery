@@ -149,14 +149,24 @@ describe.skipIf(chromePath === undefined)(
     /**
      * Opens the nav drawer when the frame has one (below 768 px: the menu
      * button is shown), so the nav check sees its links; resolves whether
-     * it did.
+     * it did. It waits for the drawer to be rendered open and for its
+     * slide-in to end: a fixed 250 ms read the links mid-slide on a loaded
+     * machine, partly off the screen, and failed every one of them.
      */
     async function openDrawer(): Promise<boolean> {
       return host.evaluate<boolean>(`(async () => {
         const menu = document.querySelector(".app-menu-button");
         if (!menu || getComputedStyle(menu).display === "none") return false;
         if (menu.getAttribute("aria-expanded") !== "true") menu.click();
-        await new Promise((resolve) => setTimeout(resolve, 250));
+        const nav = document.querySelector(".app-nav");
+        const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+        const deadline = Date.now() + 10000;
+        while (nav.dataset.open !== "true") {
+          if (Date.now() > deadline) throw new Error("the nav drawer did not open within 10 s");
+          await frame();
+        }
+        await frame();
+        await Promise.all(nav.getAnimations().map((animation) => animation.finished.catch(() => undefined)));
         return true;
       })()`);
     }

@@ -874,18 +874,23 @@ export function inlinePolicyJsonSchema(): Record<string, unknown> {
     if (Array.isArray(node)) return node.map(resolve);
     if (typeof node !== "object" || node === null) return node;
     const out: Record<string, unknown> = {};
+    // Each child is resolved once and kept for the second pass: resolving it
+    // again there doubled the work at every level, which made this
+    // exponential in the schema's depth (about half a second per call, and
+    // one call runs when the control plane's schemas load).
+    const siblings: [string, unknown][] = [];
     for (const [key, value] of Object.entries(node)) {
       if (key === "$ref" && typeof value === "string") {
         const name = value.slice("#/$defs/".length);
         Object.assign(out, resolve(defs[name]));
         continue;
       }
-      out[key] = resolve(value);
+      const resolved = resolve(value);
+      out[key] = resolved;
+      if (key !== "$ref") siblings.push([key, resolved]);
     }
     // A sibling of the reference (its own description) wins over the def's.
-    for (const [key, value] of Object.entries(node)) {
-      if (key !== "$ref") out[key] = resolve(value);
-    }
+    for (const [key, resolved] of siblings) out[key] = resolved;
     return out;
   };
   const {

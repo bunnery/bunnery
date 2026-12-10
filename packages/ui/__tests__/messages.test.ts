@@ -17,6 +17,15 @@ const PLAN_REFERENCE = /§|\(R\d+\b|\bR\d+\)|\bPR-[A-Z0-9]+\b|\b[\w-]+\.md\b/;
 const ts = new Bun.Transpiler({ loader: "ts" });
 const tsx = new Bun.Transpiler({ loader: "tsx" });
 
+/** Whether `source` can hold a plan reference once transpiled: its text matches, or it has an escape (`\u`, `\x`) that may print as one. */
+function couldCite(source: string): boolean {
+  return (
+    PLAN_REFERENCE.test(source) ||
+    source.includes("\\u") ||
+    source.includes("\\x")
+  );
+}
+
 /** The lines of `source`, comments stripped, that cite a plan. */
 function planReferences(source: string, jsx: boolean): string[] {
   return (jsx ? tsx : ts)
@@ -36,6 +45,16 @@ describe("user-facing strings (#1010)", () => {
       'export const ok = "see the bun-security README\'s Rate limits section";',
     ].join("\n");
     expect(planReferences(source, true)).toHaveLength(2);
+    expect(couldCite(source)).toBe(true);
+  });
+
+  test("a file passed over unread cannot cite a plan: one written in escapes is still read (negative control)", () => {
+    // `§` and `\x50` print as "§" and "P" once transpiled.
+    const escaped = 'export const hint = "see \\u00a7 3 and \\x50R-C1";';
+    expect(PLAN_REFERENCE.test(escaped)).toBe(false);
+    expect(planReferences(escaped, false)).toHaveLength(1);
+    expect(couldCite(escaped)).toBe(true);
+    expect(couldCite('export const ok = "a plain message";')).toBe(false);
   });
 
   test("no module in lib/ or app/ ships a plan reference", async () => {
@@ -43,6 +62,11 @@ describe("user-facing strings (#1010)", () => {
     for (const dir of ["lib", "app"]) {
       for await (const file of new Glob("**/*.{ts,tsx}").scan(ROOT + dir)) {
         const source = await Bun.file(`${ROOT}${dir}/${file}`).text();
+        // Only a file that could cite a plan is transpiled: one whose text
+        // matches, or that writes an escape the transpiler may print as the
+        // character itself. That is about 150 of 540 files, a third of the
+        // work (0.1 s quiet in all, but over 5 s in a loaded serial run).
+        if (!couldCite(source)) continue;
         for (const line of planReferences(source, file.endsWith(".tsx"))) {
           found.push(`${dir}/${file}: ${line}`);
         }

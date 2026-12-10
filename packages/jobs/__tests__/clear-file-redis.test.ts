@@ -88,6 +88,21 @@ function run(runId: string, startedAt: number): RunRecord {
   };
 }
 
+/** Races run side by side in one wave. */
+const WAVE = 10;
+/** The tests the 160 races are split into. */
+const RACE_PARTS = 4;
+/** Races per test: four waves. */
+const RACES_PER_PART = 160 / RACE_PARTS;
+
+/**
+ * The deadline of a test that is one long chain of file operations under
+ * contention: about 0.2 s quiet, and past bun:test's 5 s in a seeded run at
+ * a load of 40 on 16 cores, where each step waits for a turn on a CPU. Several
+ * times that loaded figure.
+ */
+const CONTENTION_MS = 30_000;
+
 const BACKENDS: {
   name: string;
   skip: boolean;
@@ -101,103 +116,114 @@ for (const backend of BACKENDS) {
   describe.skipIf(backend.skip)(
     `clear actions under contention: ${backend.name}${backend.skip ? " (set BUN_JOBS_TEST_REDIS_URL)" : ""}`,
     () => {
-      it("a clear racing a claim never removes a line the worker could see", async () => {
-        const driver = await backend.make();
-        const ns = space(driver, "claim");
-        const outcomes = { active: 0, cleared: 0 };
-        /** What the worker writes, one line at a time, once it has the job. */
-        const WORKER_LINES = ["w1", "w2"];
-        /** How many clears race each claim, each with its own head start. */
-        const CLEARS = 6;
+      // 160 races in 16 waves of 10, as four tests of four waves: each is a
+      // long chain of file operations whose every step waits its turn on a
+      // busy machine, and the 16 waves as one test passed bun:test's 5 s at a
+      // load of 40 (0.15 s quiet).
+      for (let part = 0; part < RACE_PARTS; part++) {
+        it(`a clear racing a claim never removes a line the worker could see (races ${part * RACES_PER_PART + 1}-${(part + 1) * RACES_PER_PART})`, async () => {
+          const driver = await backend.make();
+          const ns = space(driver, `claim-${part}`);
+          const outcomes = { active: 0, cleared: 0 };
+          /** What the worker writes, one line at a time, once it has the job. */
+          const WORKER_LINES = ["w1", "w2"];
+          /** How many clears race each claim, each with its own head start. */
+          const CLEARS = 6;
 
-        /** Waits `turns` turns of the event loop. */
-        const pause = async (turns: number): Promise<void> => {
-          for (let turn = 0; turn < turns; turn++) {
-            await new Promise<void>((resolve) => setImmediate(resolve));
-          }
-        };
-
-        /**
-         * One race, on a queue of its own so the claim can only take this
-         * job. The worker reads the log the moment it has the job, then
-         * writes; several clears run alongside, staggered in event-loop turns
-         * — a timer's millisecond is coarser than the window, and would only
-         * ever order the two sides, never interleave them.
-         *
-         * What makes a violation visible is the worker's read. A line it saw
-         * after claiming was in an active job's log, so a clear that removed
-         * it cleared an active job: every clear must then have answered
-         * `active`. And nothing the worker saw or wrote may be missing at the
-         * end.
-         */
-        async function race(index: number): Promise<void> {
-          const q: QueueRef = { ns, queue: `race-${index}` };
-          const id = `job-${index}`;
-          await driver.addJob(q, makeJob({ id, runAt: Date.now() }));
-          expect(await driver.addJobLog!(q, id, "old", 0)).toBe(1);
-
-          const worker = (async (): Promise<string[]> => {
-            await pause(index % 3);
-            // A clear holding the job can make a claim come back empty on the
-            // file driver; the job is still there, so ask again.
-            for (let attempt = 0; attempt < 500; attempt++) {
-              const claimed = await driver.claimJob(q, {
-                workerId: `w${index}`,
-                token: newToken(),
-                lockMs: 60_000,
-                now: Date.now(),
-              });
-              if (claimed) {
-                expect(claimed.id).toBe(id);
-                const seen = (await driver.getJobLogs!(q, id, ALL)).logs;
-                for (const line of WORKER_LINES) {
-                  await driver.addJobLog!(q, id, line, 0);
-                }
-                return seen;
-              }
-              await pause(1);
+          /** Waits `turns` turns of the event loop. */
+          const pause = async (turns: number): Promise<void> => {
+            for (let turn = 0; turn < turns; turn++) {
+              await new Promise<void>((resolve) => setImmediate(resolve));
             }
-            throw new Error(`job ${id} was never claimed`);
-          })();
+          };
 
-          const clears = Array.from({ length: CLEARS }, async (_u, i) => {
-            await pause(i * (1 + (index % 6)) + (index % 5));
-            return await driver.clearJobLogs!(q, id);
-          });
+          /**
+           * One race, on a queue of its own so the claim can only take this
+           * job. The worker reads the log the moment it has the job, then
+           * writes; several clears run alongside, staggered in event-loop turns
+           * — a timer's millisecond is coarser than the window, and would only
+           * ever order the two sides, never interleave them.
+           *
+           * What makes a violation visible is the worker's read. A line it saw
+           * after claiming was in an active job's log, so a clear that removed
+           * it cleared an active job: every clear must then have answered
+           * `active`. And nothing the worker saw or wrote may be missing at the
+           * end.
+           */
+          async function race(index: number): Promise<void> {
+            const q: QueueRef = { ns, queue: `race-${index}` };
+            const id = `job-${index}`;
+            await driver.addJob(q, makeJob({ id, runAt: Date.now() }));
+            expect(await driver.addJobLog!(q, id, "old", 0)).toBe(1);
 
-          const [seen, ...results] = await Promise.all([worker, ...clears]);
-          const log = await driver.getJobLogs!(q, id, ALL);
+            const worker = (async (): Promise<string[]> => {
+              await pause(index % 3);
+              // A clear holding the job can make a claim come back empty on the
+              // file driver; the job is still there, so ask again.
+              for (let attempt = 0; attempt < 500; attempt++) {
+                const claimed = await driver.claimJob(q, {
+                  workerId: `w${index}`,
+                  token: newToken(),
+                  lockMs: 60_000,
+                  now: Date.now(),
+                });
+                if (claimed) {
+                  expect(claimed.id).toBe(id);
+                  const seen = (await driver.getJobLogs!(q, id, ALL)).logs;
+                  for (const line of WORKER_LINES) {
+                    await driver.addJobLog!(q, id, line, 0);
+                  }
+                  return seen;
+                }
+                await pause(1);
+              }
+              throw new Error(`job ${id} was never claimed`);
+            })();
 
-          if (seen.includes("old")) {
-            outcomes.active++;
-            expect(results).toEqual(
-              Array.from({ length: CLEARS }, () => ({ status: "active" })),
-            );
-          } else {
-            outcomes.cleared++;
-            // Exactly one clear took the old line; any other that got in
-            // before the claim found nothing, and the rest were refused.
-            const removed = results.map((result) =>
-              result.status === "cleared" ? result.removed : 0,
-            );
-            expect(removed.reduce((sum, n) => sum + n, 0)).toBe(1);
+            const clears = Array.from({ length: CLEARS }, async (_u, i) => {
+              await pause(i * (1 + (index % 6)) + (index % 5));
+              return await driver.clearJobLogs!(q, id);
+            });
+
+            const [seen, ...results] = await Promise.all([worker, ...clears]);
+            const log = await driver.getJobLogs!(q, id, ALL);
+
+            if (seen.includes("old")) {
+              outcomes.active++;
+              expect(results).toEqual(
+                Array.from({ length: CLEARS }, () => ({ status: "active" })),
+              );
+            } else {
+              outcomes.cleared++;
+              // Exactly one clear took the old line; any other that got in
+              // before the claim found nothing, and the rest were refused.
+              const removed = results.map((result) =>
+                result.status === "cleared" ? result.removed : 0,
+              );
+              expect(removed.reduce((sum, n) => sum + n, 0)).toBe(1);
+            }
+
+            expect(log).toEqual({
+              logs: [...seen, ...WORKER_LINES],
+              count: seen.length + WORKER_LINES.length,
+            });
           }
 
-          expect(log).toEqual({
-            logs: [...seen, ...WORKER_LINES],
-            count: seen.length + WORKER_LINES.length,
-          });
-        }
+          // In waves, so the races genuinely overlap each other too.
+          const firstWave = (part * RACES_PER_PART) / WAVE;
+          for (
+            let wave = firstWave;
+            wave < firstWave + RACES_PER_PART / WAVE;
+            wave++
+          ) {
+            await Promise.all(
+              Array.from({ length: WAVE }, (_u, i) => race(wave * WAVE + i)),
+            );
+          }
 
-        // In waves, so the races genuinely overlap each other too.
-        for (let wave = 0; wave < 16; wave++) {
-          await Promise.all(
-            Array.from({ length: 10 }, (_u, i) => race(wave * 10 + i)),
-          );
-        }
-
-        expect(outcomes.active + outcomes.cleared).toBe(160);
-      });
+          expect(outcomes.active + outcomes.cleared).toBe(RACES_PER_PART);
+        });
+      }
 
       it("a clear arriving once the job is claimed refuses however the claim got there", async () => {
         const driver = await backend.make();
@@ -262,104 +288,118 @@ for (const backend of BACKENDS) {
         }
       });
 
-      it("an unnamed run keeps every line and every record written while named runs are removed", async () => {
-        const driver = await backend.make();
-        const ns = space(driver, "inflight");
-        const key = runnerKey("inflight");
-        const caps = { maxLines: 0, maxBytes: 0, keepRuns: 0 };
+      // One run's log over 24 rounds, so not split like the races: its
+      // deadline instead (see CONTENTION_MS).
+      it(
+        "an unnamed run keeps every line and every record written while named runs are removed",
+        async () => {
+          const driver = await backend.make();
+          const ns = space(driver, "inflight");
+          const key = runnerKey("inflight");
+          const caps = { maxLines: 0, maxBytes: 0, keepRuns: 0 };
 
-        await driver.appendHistory(
-          ns,
-          key,
-          { ...run("live", 500), status: "running" },
-          0,
-        );
-        await driver.appendRunLog!(
-          ns,
-          key,
-          "live",
-          [{ stream: "stdout", at: 500, text: "live 0" }],
-          caps,
-        );
+          await driver.appendHistory(
+            ns,
+            key,
+            { ...run("live", 500), status: "running" },
+            0,
+          );
+          await driver.appendRunLog!(
+            ns,
+            key,
+            "live",
+            [{ stream: "stdout", at: 500, text: "live 0" }],
+            caps,
+          );
 
-        /** Finished runs, each with a record and a log, to be removed. */
-        async function finished(round: number): Promise<string[]> {
-          const names = [`done-${round}-a`, `done-${round}-b`];
-          for (const runId of names) {
-            await driver.appendHistory(ns, key, run(runId, 1_000 + round), 0);
-            await driver.appendRunLog!(
-              ns,
-              key,
-              runId,
-              [{ stream: "stdout", at: 1_000 + round, text: runId }],
-              caps,
-            );
+          /** Finished runs, each with a record and a log, to be removed. */
+          async function finished(round: number): Promise<string[]> {
+            const names = [`done-${round}-a`, `done-${round}-b`];
+            for (const runId of names) {
+              await driver.appendHistory(ns, key, run(runId, 1_000 + round), 0);
+              await driver.appendRunLog!(
+                ns,
+                key,
+                runId,
+                [{ stream: "stdout", at: 1_000 + round, text: runId }],
+                caps,
+              );
+            }
+            return names;
           }
-          return names;
-        }
 
-        const ROUNDS = 24;
-        let appended = 1;
-        const newcomers: string[] = [];
+          const ROUNDS = 24;
+          let appended = 1;
+          const newcomers: string[] = [];
 
-        for (let round = 0; round < ROUNDS; round++) {
-          const names = await finished(round);
-          const newcomer = `new-${round}`;
-          newcomers.push(newcomer);
+          for (let round = 0; round < ROUNDS; round++) {
+            const names = await finished(round);
+            const newcomer = `new-${round}`;
+            newcomers.push(newcomer);
 
-          // The live run logs, and a run that started after the caller
-          // looked is recorded, while the finished ones are removed.
-          const [removed] = await Promise.all([
-            driver.removeRuns!(ns, key, names),
-            driver.appendRunLog!(
-              ns,
-              key,
-              "live",
-              [
-                { stream: "stdout", at: 2_000 + round, text: `live ${round}a` },
-                { stream: "stdout", at: 2_000 + round, text: `live ${round}b` },
-              ],
-              caps,
-            ),
-            // Staggered in event-loop turns, so over the rounds the record
-            // lands at every point of the removal's read and write.
-            turns(round % 8).then(
-              async () =>
-                await driver.appendHistory(
-                  ns,
-                  key,
-                  run(newcomer, 3_000 + round),
-                  0,
-                ),
-            ),
-          ]);
-          appended += 2;
+            // The live run logs, and a run that started after the caller
+            // looked is recorded, while the finished ones are removed.
+            const [removed] = await Promise.all([
+              driver.removeRuns!(ns, key, names),
+              driver.appendRunLog!(
+                ns,
+                key,
+                "live",
+                [
+                  {
+                    stream: "stdout",
+                    at: 2_000 + round,
+                    text: `live ${round}a`,
+                  },
+                  {
+                    stream: "stdout",
+                    at: 2_000 + round,
+                    text: `live ${round}b`,
+                  },
+                ],
+                caps,
+              ),
+              // Staggered in event-loop turns, so over the rounds the record
+              // lands at every point of the removal's read and write.
+              turns(round % 8).then(
+                async () =>
+                  await driver.appendHistory(
+                    ns,
+                    key,
+                    run(newcomer, 3_000 + round),
+                    0,
+                  ),
+              ),
+            ]);
+            appended += 2;
 
-          expect(removed).toBe(2);
-        }
+            expect(removed).toBe(2);
+          }
 
-        const page = await driver.getRunLog!(ns, key, "live", { ...ALL });
-        expect(page.count).toBe(appended);
-        expect(page.lastSeq).toBe(appended);
-        expect(page.dropped).toBe(0);
-        expect(page.lines.map((line) => line.seq)).toEqual(
-          Array.from({ length: appended }, (_u, i) => i + 1),
-        );
+          const page = await driver.getRunLog!(ns, key, "live", { ...ALL });
+          expect(page.count).toBe(appended);
+          expect(page.lastSeq).toBe(appended);
+          expect(page.dropped).toBe(0);
+          expect(page.lines.map((line) => line.seq)).toEqual(
+            Array.from({ length: appended }, (_u, i) => i + 1),
+          );
 
-        const left = (await driver.listHistory(ns, key))
-          .map((entry) => entry.runId)
-          .sort();
-        expect(left).toEqual(["live", ...newcomers].sort());
+          const left = (await driver.listHistory(ns, key))
+            .map((entry) => entry.runId)
+            .sort();
+          expect(left).toEqual(["live", ...newcomers].sort());
 
-        // And it settles as if nothing had happened around it.
-        expect(
-          await driver.updateHistory(ns, key, "live", {
-            status: "success",
-            finishedAt: 4_000,
-            durationMs: 3_500,
-          }),
-        ).toBe(true);
-      });
+          // And it settles as if nothing had happened around it.
+          expect(
+            await driver.updateHistory(ns, key, "live", {
+              status: "success",
+              finishedAt: 4_000,
+              durationMs: 3_500,
+            }),
+          ).toBe(true);
+        },
+        CONTENTION_MS,
+      );
     },
   );
 }

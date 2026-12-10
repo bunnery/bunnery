@@ -195,7 +195,11 @@ beforeAll(async () => {
       },
       {
         concurrency: 1,
-        reportInterval: 200,
+        // A record is stale once 1.5 intervals pass with no report, and the
+        // row then says the worker stopped reporting. This process renders
+        // the page too, so on a busy machine a 200 ms interval's report came
+        // late and a live worker read as gone.
+        reportInterval: 1_000,
         pollInterval: 10,
         waitToExit: false,
         logger: noopLogger,

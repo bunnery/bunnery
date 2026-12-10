@@ -206,9 +206,12 @@ describe("a service", () => {
     fireEvent.change(page().getByTestId("service-name"), {
       target: { value: "Web" },
     });
+    // The groups are a read of their own, which may land after the form.
     fireEvent.click(
-      within(page().getByTestId("service-groups")).getByLabelText(
+      await within(page().getByTestId("service-groups")).findByLabelText(
         "cards (cards)",
+        {},
+        LOADED,
       ),
     );
     fireEvent.change(page().getByTestId("service-hosts"), {
@@ -271,6 +274,74 @@ describe("a service", () => {
         "revision",
       ),
     ).toBe("4");
+  });
+
+  it("says its groups are loading while they are, not that there are none", async () => {
+    let answer: (reply: MockReply) => void = () => {};
+    renderApp({
+      path: "/services/new?scope=global",
+      routes: {
+        ...routes(),
+        "GET /groups": () =>
+          new Promise<MockReply>((resolve) => {
+            answer = resolve;
+          }),
+      },
+    });
+    await page().findByTestId("service-form", {}, LOADED);
+    const fieldset = page().getByTestId("service-groups");
+    expect(within(fieldset).getByRole("status").textContent).toBe(
+      "Loading the groups",
+    );
+    expectAbsent(
+      within(fieldset).queryByText(/^No group yet\./),
+      "the empty state",
+    );
+    answer({ body: { items: [group("cards")] } });
+    expect(
+      await within(fieldset).findByLabelText("cards (cards)", {}, LOADED),
+    ).toBeTruthy();
+  });
+
+  it("says its groups could not be read, and reads them again on Retry", async () => {
+    let failing = true;
+    renderApp({
+      path: "/services/new?scope=global",
+      routes: {
+        ...routes(),
+        "GET /groups": () =>
+          failing
+            ? problem(503, "unavailable")
+            : { body: { items: [group("cards")] } },
+      },
+    });
+    const fieldset = await page().findByTestId("service-groups", {}, LOADED);
+    const alert = await within(fieldset).findByRole("alert", {}, LOADED);
+    expect(alert.textContent).toContain("The groups could not be read");
+    expectAbsent(
+      within(fieldset).queryByText(/^No group yet\./),
+      "the empty state",
+    );
+    failing = false;
+    fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+    expect(
+      await within(fieldset).findByLabelText("cards (cards)", {}, LOADED),
+    ).toBeTruthy();
+  });
+
+  it("says there is no group yet once the groups are read and there are none", async () => {
+    renderApp({
+      path: "/services/new?scope=global",
+      routes: { ...routes(), "GET /groups": { body: { items: [] } } },
+    });
+    const fieldset = await page().findByTestId("service-groups", {}, LOADED);
+    expect(
+      await within(fieldset).findByText(
+        "No group yet. Make one on the Groups screen to give several services a shared policy layer.",
+        {},
+        LOADED,
+      ),
+    ).toBeTruthy();
   });
 });
 

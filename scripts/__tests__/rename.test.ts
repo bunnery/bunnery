@@ -480,6 +480,14 @@ const BEFORE: Record<string, string> = {
   "CHANGELOG.md": "## 3.5.0\n\n- @kingsleyweb/bun-jobs: packages/bun-jobs\n",
 };
 
+/**
+ * The deadline of a test that builds and rebases a repository. Each runs git
+ * as a process 15 to 70 times (the rebase recipe 67), about 10 ms each on a
+ * quiet machine; under load a process start costs far more, and the rebase
+ * test passed bun:test's 5 s (0.6 s quiet). Several times the loaded figure.
+ */
+const GIT_REPOSITORY_MS = 30_000;
+
 /** A repository at `name` with {@link BEFORE} committed on `develop`. */
 function repo(name: string): string {
   const root = join(scratch, name);
@@ -522,228 +530,251 @@ function renameDevelop(
 }
 
 describe("the passes on a repository", () => {
-  it("moves folders as exact renames, then renames paths and names, idempotently", () => {
-    const root = repo("passes");
-    renameDevelop(root);
-    expect(existsSync(join(root, "packages/bun-jobs"))).toBe(false);
-    expect(read(root, "packages/jobs/lib/index.ts")).toContain(
-      `from "@bunnery/common"`,
-    );
-    expect(read(root, "packages/common/package.json")).toContain(
-      `"@bunnery/source"`,
-    );
-    expect(read(root, "package.json")).toContain(`"packages/jobs"`);
-    expect(read(root, "packages/jobs/README.md")).toBe(
-      [
-        "# @bunnery/jobs",
-        "",
-        "Built on [`@bunnery/common`](../common/README.md); see",
-        "[the API](#bunneryjobsapi).",
-        "",
-        "## `@bunnery/jobs/api`",
-        "",
-        "The API.",
-        "",
-      ].join("\n"),
-    );
-    // Plans get paths and names, but their prose stays; records stay whole.
-    expect(read(root, "docs/plans/thing/README.md")).toBe(
-      "The plan reads packages/jobs/lib/index.ts and @bunnery/jobs. bun-jobs stays here.\n",
-    );
-    expect(read(root, "docs/plans/thing/evidence/run.sh")).toBe(
-      BEFORE["docs/plans/thing/evidence/run.sh"] ?? "",
-    );
-    expect(read(root, "CHANGELOG.md")).toBe(BEFORE["CHANGELOG.md"] ?? "");
-    // Running everything again changes nothing.
-    expect(quiet(["--root", root])).toBe(0);
-    expect(git(root, "status", "--porcelain")).toBe("");
-    expect(check(root)).toEqual([]);
-  });
+  it(
+    "moves folders as exact renames, then renames paths and names, idempotently",
+    () => {
+      const root = repo("passes");
+      renameDevelop(root);
+      expect(existsSync(join(root, "packages/bun-jobs"))).toBe(false);
+      expect(read(root, "packages/jobs/lib/index.ts")).toContain(
+        `from "@bunnery/common"`,
+      );
+      expect(read(root, "packages/common/package.json")).toContain(
+        `"@bunnery/source"`,
+      );
+      expect(read(root, "package.json")).toContain(`"packages/jobs"`);
+      expect(read(root, "packages/jobs/README.md")).toBe(
+        [
+          "# @bunnery/jobs",
+          "",
+          "Built on [`@bunnery/common`](../common/README.md); see",
+          "[the API](#bunneryjobsapi).",
+          "",
+          "## `@bunnery/jobs/api`",
+          "",
+          "The API.",
+          "",
+        ].join("\n"),
+      );
+      // Plans get paths and names, but their prose stays; records stay whole.
+      expect(read(root, "docs/plans/thing/README.md")).toBe(
+        "The plan reads packages/jobs/lib/index.ts and @bunnery/jobs. bun-jobs stays here.\n",
+      );
+      expect(read(root, "docs/plans/thing/evidence/run.sh")).toBe(
+        BEFORE["docs/plans/thing/evidence/run.sh"] ?? "",
+      );
+      expect(read(root, "CHANGELOG.md")).toBe(BEFORE["CHANGELOG.md"] ?? "");
+      // Running everything again changes nothing.
+      expect(quiet(["--root", root])).toBe(0);
+      expect(git(root, "status", "--porcelain")).toBe("");
+      expect(check(root)).toEqual([]);
+    },
+    GIT_REPOSITORY_MS,
+  );
 
-  it("--check finds what is left (negative controls)", () => {
-    const root = repo("check");
-    renameDevelop(root);
-    write(
-      root,
-      "packages/jobs/lib/late.ts",
-      `import "@kingsleyweb/bun-common";\n`,
-    );
-    write(root, "packages/jobs/lib/bad.ts", `import "@bunnery/bun-common";\n`);
-    write(root, "examples/jobs/README.md", "Run packages/bun-jobs/x.\n");
-    git(root, "add", "-A");
-    const found = check(root);
-    expect(found).toEqual([
-      "examples/jobs/README.md:1: Run packages/bun-jobs/x. (old path)",
-      `packages/jobs/lib/bad.ts:1: import "@bunnery/bun-common"; (@bunnery/bun-)`,
-      `packages/jobs/lib/late.ts:1: import "@kingsleyweb/bun-common"; (old scope)`,
-    ]);
-    expect(quiet(["--root", root, "--check"])).toBe(1);
-    // Prose is checked when asked, or once the blame list names the prose pass (R2).
-    expect(
-      check(root, { prose: true }).some((l) => l.endsWith("(prose)")),
-    ).toBe(false);
-    write(root, "packages/jobs/README.md", "Uses bun-common.\n");
-    expect(check(root, { prose: true })).toContain(
-      "packages/jobs/README.md:1: Uses bun-common. (prose)",
-    );
-    expect(check(root).some((l) => l.endsWith("(prose)"))).toBe(false);
-    const head = git(root, "rev-parse", "HEAD").trim();
-    write(
-      root,
-      ".git-blame-ignore-revs",
-      `${read(root, ".git-blame-ignore-revs")}# rename: --prose\n${head}\n# rename: --messages\n${head}\n`,
-    );
-    expect(check(root)).toContain(
-      "packages/jobs/README.md:1: Uses bun-common. (prose)",
-    );
-    // A README's former-name note is a record: no pass and no check touches it.
-    write(
-      root,
-      "packages/jobs/README.md",
-      "# @bunnery/jobs\n\n> Formerly `@kingsleyweb/bun-jobs` (3.x and earlier).\n",
-    );
-    expect(
-      check(root).filter((l) => l.startsWith("packages/jobs/README.md")),
-    ).toEqual([]);
-    expect(
-      applyPasses(
-        read(root, "packages/jobs/README.md"),
+  it(
+    "--check finds what is left (negative controls)",
+    () => {
+      const root = repo("check");
+      renameDevelop(root);
+      write(
+        root,
+        "packages/jobs/lib/late.ts",
+        `import "@kingsleyweb/bun-common";\n`,
+      );
+      write(
+        root,
+        "packages/jobs/lib/bad.ts",
+        `import "@bunnery/bun-common";\n`,
+      );
+      write(root, "examples/jobs/README.md", "Run packages/bun-jobs/x.\n");
+      git(root, "add", "-A");
+      const found = check(root);
+      expect(found).toEqual([
+        "examples/jobs/README.md:1: Run packages/bun-jobs/x. (old path)",
+        `packages/jobs/lib/bad.ts:1: import "@bunnery/bun-common"; (@bunnery/bun-)`,
+        `packages/jobs/lib/late.ts:1: import "@kingsleyweb/bun-common"; (old scope)`,
+      ]);
+      expect(quiet(["--root", root, "--check"])).toBe(1);
+      // Prose is checked when asked, or once the blame list names the prose pass (R2).
+      expect(
+        check(root, { prose: true }).some((l) => l.endsWith("(prose)")),
+      ).toBe(false);
+      write(root, "packages/jobs/README.md", "Uses bun-common.\n");
+      expect(check(root, { prose: true })).toContain(
+        "packages/jobs/README.md:1: Uses bun-common. (prose)",
+      );
+      expect(check(root).some((l) => l.endsWith("(prose)"))).toBe(false);
+      const head = git(root, "rev-parse", "HEAD").trim();
+      write(
+        root,
+        ".git-blame-ignore-revs",
+        `${read(root, ".git-blame-ignore-revs")}# rename: --prose\n${head}\n# rename: --messages\n${head}\n`,
+      );
+      expect(check(root)).toContain(
+        "packages/jobs/README.md:1: Uses bun-common. (prose)",
+      );
+      // A README's former-name note is a record: no pass and no check touches it.
+      write(
+        root,
         "packages/jobs/README.md",
-        ["paths", "names", "prose"],
-      ),
-    ).toBe(read(root, "packages/jobs/README.md"));
-    write(
-      root,
-      "packages/jobs/README.md",
-      "Formerly `@kingsleyweb/bun-jobs`, and more.\n",
-    );
-    expect(check(root)).toContain(
-      "packages/jobs/README.md:1: Formerly `@kingsleyweb/bun-jobs`, and more. (old scope)",
-    );
-    write(root, "packages/jobs/README.md", "Uses bun-common.\n");
-    expect(check(root, { prose: false })).not.toContain(
-      "packages/jobs/README.md:1: Uses bun-common. (prose)",
-    );
-  });
+        "# @bunnery/jobs\n\n> Formerly `@kingsleyweb/bun-jobs` (3.x and earlier).\n",
+      );
+      expect(
+        check(root).filter((l) => l.startsWith("packages/jobs/README.md")),
+      ).toEqual([]);
+      expect(
+        applyPasses(
+          read(root, "packages/jobs/README.md"),
+          "packages/jobs/README.md",
+          ["paths", "names", "prose"],
+        ),
+      ).toBe(read(root, "packages/jobs/README.md"));
+      write(
+        root,
+        "packages/jobs/README.md",
+        "Formerly `@kingsleyweb/bun-jobs`, and more.\n",
+      );
+      expect(check(root)).toContain(
+        "packages/jobs/README.md:1: Formerly `@kingsleyweb/bun-jobs`, and more. (old scope)",
+      );
+      write(root, "packages/jobs/README.md", "Uses bun-common.\n");
+      expect(check(root, { prose: false })).not.toContain(
+        "packages/jobs/README.md:1: Uses bun-common. (prose)",
+      );
+    },
+    GIT_REPOSITORY_MS,
+  );
 
-  it("rebases a branch written before the rename with the recipe", () => {
-    const root = repo("rebase");
-    const base = git(root, "rev-parse", "HEAD").trim();
+  it(
+    "rebases a branch written before the rename with the recipe",
+    () => {
+      const root = repo("rebase");
+      const base = git(root, "rev-parse", "HEAD").trim();
 
-    // A branch written before the rename.
-    git(root, "checkout", "-q", "-b", "feat");
-    // 1. Edits a file that moves.
-    write(
-      root,
-      "packages/bun-jobs/lib/index.ts",
-      `${BEFORE["packages/bun-jobs/lib/index.ts"]}\nexport const added = 3;\n`,
-    );
-    // 2. Adds a file in a moved folder, with an old import.
-    write(
-      root,
-      "packages/bun-jobs/lib/new.ts",
-      `import { other } from "@kingsleyweb/bun-common";\n\nexport const fresh = other;\n`,
-    );
-    // 3. Adds a README line naming the old package.
-    write(
-      root,
-      "packages/bun-jobs/README.md",
-      `${BEFORE["packages/bun-jobs/README.md"]}Install @kingsleyweb/bun-jobs.\n`,
-    );
-    git(root, "add", "-A");
-    git(root, "commit", "-q", "-m", "feature");
-    // 4. Changes a line the names commit also changes.
-    write(
-      root,
-      "packages/bun-jobs/lib/index.ts",
-      read(root, "packages/bun-jobs/lib/index.ts").replace(
-        "import { common } from",
-        "import { common, other } from",
-      ),
-    );
-    git(root, "commit", "-qam", "use other");
+      // A branch written before the rename.
+      git(root, "checkout", "-q", "-b", "feat");
+      // 1. Edits a file that moves.
+      write(
+        root,
+        "packages/bun-jobs/lib/index.ts",
+        `${BEFORE["packages/bun-jobs/lib/index.ts"]}\nexport const added = 3;\n`,
+      );
+      // 2. Adds a file in a moved folder, with an old import.
+      write(
+        root,
+        "packages/bun-jobs/lib/new.ts",
+        `import { other } from "@kingsleyweb/bun-common";\n\nexport const fresh = other;\n`,
+      );
+      // 3. Adds a README line naming the old package.
+      write(
+        root,
+        "packages/bun-jobs/README.md",
+        `${BEFORE["packages/bun-jobs/README.md"]}Install @kingsleyweb/bun-jobs.\n`,
+      );
+      git(root, "add", "-A");
+      git(root, "commit", "-q", "-m", "feature");
+      // 4. Changes a line the names commit also changes.
+      write(
+        root,
+        "packages/bun-jobs/lib/index.ts",
+        read(root, "packages/bun-jobs/lib/index.ts").replace(
+          "import { common } from",
+          "import { common, other } from",
+        ),
+      );
+      git(root, "commit", "-qam", "use other");
 
-    // develop renames, then moves on with a hand edit in the same file.
-    git(root, "checkout", "-q", "develop");
-    const revs = renameDevelop(root);
-    write(
-      root,
-      "packages/jobs/lib/index.ts",
-      read(root, "packages/jobs/lib/index.ts").replace(`"jobs"`, `"the jobs"`),
-    );
-    git(root, "commit", "-qam", "a later change on develop");
+      // develop renames, then moves on with a hand edit in the same file.
+      git(root, "checkout", "-q", "develop");
+      const revs = renameDevelop(root);
+      write(
+        root,
+        "packages/jobs/lib/index.ts",
+        read(root, "packages/jobs/lib/index.ts").replace(
+          `"jobs"`,
+          `"the jobs"`,
+        ),
+      );
+      git(root, "commit", "-qam", "a later change on develop");
 
-    git(root, "checkout", "-q", "feat");
-    // Step 1: onto the commit before the folders (here, the base itself).
-    git(root, "rebase", `${revs.folders}^`);
-    expect(git(root, "rev-parse", `${revs.folders}^`).trim()).toBe(base);
+      git(root, "checkout", "-q", "feat");
+      // Step 1: onto the commit before the folders (here, the base itself).
+      git(root, "rebase", `${revs.folders}^`);
+      expect(git(root, "rev-parse", `${revs.folders}^`).trim()).toBe(base);
 
-    // Step 2: onto the folders commit; the new file stops once.
-    const out = git(root, "rebase", revs.folders);
-    expect(out).toContain("CONFLICT (file location)");
-    const r1 = resolveConflicts(root, "develop");
-    expect(r1.passes).toEqual(["folders"]);
-    expect(r1.resolved).toEqual(["packages/jobs/lib/new.ts"]);
-    expect(r1.left).toEqual([]);
-    git(root, "rebase", "--continue");
-    expect(existsSync(join(root, "packages/bun-jobs"))).toBe(false);
+      // Step 2: onto the folders commit; the new file stops once.
+      const out = git(root, "rebase", revs.folders);
+      expect(out).toContain("CONFLICT (file location)");
+      const r1 = resolveConflicts(root, "develop");
+      expect(r1.passes).toEqual(["folders"]);
+      expect(r1.resolved).toEqual(["packages/jobs/lib/new.ts"]);
+      expect(r1.left).toEqual([]);
+      git(root, "rebase", "--continue");
+      expect(existsSync(join(root, "packages/bun-jobs"))).toBe(false);
 
-    // Step 3: onto develop, resolving at each stop.
-    let step = git(root, "rebase", "develop");
-    let stops = 0;
-    while (step.includes("CONFLICT")) {
-      stops++;
-      const r = resolveConflicts(root, "develop");
-      expect(r.passes).toEqual(["folders", "paths", "names"]);
-      expect(r.left).toEqual([]);
-      step = git(root, "rebase", "--continue");
-    }
-    expect(stops).toBe(1);
+      // Step 3: onto develop, resolving at each stop.
+      let step = git(root, "rebase", "develop");
+      let stops = 0;
+      while (step.includes("CONFLICT")) {
+        stops++;
+        const r = resolveConflicts(root, "develop");
+        expect(r.passes).toEqual(["folders", "paths", "names"]);
+        expect(r.left).toEqual([]);
+        step = git(root, "rebase", "--continue");
+      }
+      expect(stops).toBe(1);
 
-    // Step 4: convert the lines the branch added, check, commit.
-    expect(quiet(["--root", root])).toBe(0);
-    expect(check(root)).toEqual([]);
-    git(root, "commit", "-qam", "chore: rename to @bunnery");
+      // Step 4: convert the lines the branch added, check, commit.
+      expect(quiet(["--root", root])).toBe(0);
+      expect(check(root)).toEqual([]);
+      git(root, "commit", "-qam", "chore: rename to @bunnery");
 
-    expect(read(root, "packages/jobs/lib/index.ts")).toBe(
-      `import { common, other } from "@bunnery/common";\n\nexport const jobs = common + 1;\n\nexport const label = "the jobs";\n\nexport const more = 2;\n\nexport const added = 3;\n`,
-    );
-    expect(read(root, "packages/jobs/lib/new.ts")).toBe(
-      `import { other } from "@bunnery/common";\n\nexport const fresh = other;\n`,
-    );
-    expect(read(root, "packages/jobs/README.md")).toEndWith(
-      "Install @bunnery/jobs.\n",
-    );
-    // History follows the move.
-    const log = git(
-      root,
-      "log",
-      "--follow",
-      "--format=%s",
-      "--",
-      "packages/jobs/lib/index.ts",
-    );
-    expect(log).toContain("feature");
-    expect(log).toContain("base");
-    expect(git(root, "status", "--porcelain")).toBe("");
-  });
+      expect(read(root, "packages/jobs/lib/index.ts")).toBe(
+        `import { common, other } from "@bunnery/common";\n\nexport const jobs = common + 1;\n\nexport const label = "the jobs";\n\nexport const more = 2;\n\nexport const added = 3;\n`,
+      );
+      expect(read(root, "packages/jobs/lib/new.ts")).toBe(
+        `import { other } from "@bunnery/common";\n\nexport const fresh = other;\n`,
+      );
+      expect(read(root, "packages/jobs/README.md")).toEndWith(
+        "Install @bunnery/jobs.\n",
+      );
+      // History follows the move.
+      const log = git(
+        root,
+        "log",
+        "--follow",
+        "--format=%s",
+        "--",
+        "packages/jobs/lib/index.ts",
+      );
+      expect(log).toContain("feature");
+      expect(log).toContain("base");
+      expect(git(root, "status", "--porcelain")).toBe("");
+    },
+    GIT_REPOSITORY_MS,
+  );
 
-  it("--resolve refuses a rebase that is not over the rename", () => {
-    const root = repo("refuse");
-    git(root, "checkout", "-q", "-b", "feat");
-    write(root, "packages/bun-jobs/lib/index.ts", "export const jobs = 0;\n");
-    git(root, "commit", "-qam", "feat");
-    git(root, "checkout", "-q", "develop");
-    write(root, "packages/bun-jobs/lib/index.ts", "export const jobs = 9;\n");
-    git(root, "commit", "-qam", "dev");
-    git(root, "checkout", "-q", "feat");
-    expect(git(root, "rebase", "develop")).toContain("CONFLICT");
-    expect(() => resolveConflicts(root, "develop")).toThrow(
-      /holds no rename commit/,
-    );
-    expect(passesAt(root, "develop", [])).toEqual([]);
-    git(root, "rebase", "--abort");
-  });
+  it(
+    "--resolve refuses a rebase that is not over the rename",
+    () => {
+      const root = repo("refuse");
+      git(root, "checkout", "-q", "-b", "feat");
+      write(root, "packages/bun-jobs/lib/index.ts", "export const jobs = 0;\n");
+      git(root, "commit", "-qam", "feat");
+      git(root, "checkout", "-q", "develop");
+      write(root, "packages/bun-jobs/lib/index.ts", "export const jobs = 9;\n");
+      git(root, "commit", "-qam", "dev");
+      git(root, "checkout", "-q", "feat");
+      expect(git(root, "rebase", "develop")).toContain("CONFLICT");
+      expect(() => resolveConflicts(root, "develop")).toThrow(
+        /holds no rename commit/,
+      );
+      expect(passesAt(root, "develop", [])).toEqual([]);
+      git(root, "rebase", "--abort");
+    },
+    GIT_REPOSITORY_MS,
+  );
 });
 
 describe("the repository", () => {

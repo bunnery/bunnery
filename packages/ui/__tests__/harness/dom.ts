@@ -1,6 +1,12 @@
 import { dirname, join } from "node:path";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { afterAll, afterEach, beforeAll, beforeEach } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  setDefaultTimeout,
+} from "bun:test";
 import { registerDom } from "./register-dom";
 
 /**
@@ -100,15 +106,29 @@ export interface SetupDomOptions {
 }
 
 /**
- * Installs the DOM for the calling test file: registered at `options.url`
- * before its tests, cleaned between them (rendered trees, `localStorage` and
- * `sessionStorage`, URL, theme), unregistered after them, so happy-dom's
+ * The deadline of each test in a DOM test file (bun:test's default is five
+ * seconds; this is per file). A test must outlast its own waits, each up to
+ * {@link LOADED}'s five seconds, so that a wait that runs out fails with its
+ * own error, the page printed, rather than the test being cut off at the
+ * same moment with none. Most tests render a whole UI with React's
+ * development build in happy-dom: 0.3 to 0.6 s quiet, but 5.9 s at a load of
+ * 62 and 6.5 s in a serial `--randomize` run beside other heavy jobs, where
+ * the five-second default timed a test out.
+ */
+const DOM_TEST_MS = 30_000;
+
+/**
+ * Installs the DOM for the calling test file: its tests' deadline set to
+ * {@link DOM_TEST_MS}, the DOM registered at `options.url` before its tests,
+ * cleaned between them (rendered trees, `localStorage` and `sessionStorage`,
+ * URL, theme), unregistered after them, so happy-dom's
  * `fetch`/`Request`/`Response` never leak into server tests sharing the
  * process. A UI's
  * `dom.ts` binds it; each DOM test file calls that once at the top level.
  */
 export function setupDom(options: SetupDomOptions): void {
   const { url, preload } = options;
+  setDefaultTimeout(DOM_TEST_MS);
   beforeAll(async () => {
     registerDom(url);
     await preload?.();
