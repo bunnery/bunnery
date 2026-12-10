@@ -55,6 +55,7 @@ describe("the generated module is formatted", () => {
   it.skipIf(!hasFmt)("bun fmt leaves the golden files unchanged", () => {
     const result = fmtCheck(FIXTURES, [
       "app.gen.ts",
+      "returns.gen.ts",
       "corpus.gen.ts",
       "thirdParty.gen.ts",
       "app.zod-mini.gen.ts",
