@@ -150,6 +150,75 @@ Server: Too small: expected string to have >=1 characters
 
 The client's message says only `Invalid input`. The generated file uses `zod/mini`, a third of the size of full zod, which keeps no English messages unless you load them with `z.config(z.locales.en())`. Show your own message next to the field, found by `issue.path`. To generate full zod instead, add `--zod-flavour classic`.
 
+## A status with two media types
+
+A route can answer one status in more than one media type, such as JSON or CSV by the call's `accept`. The client checks that body with the schema of the media type its `Content-Type` names, ignoring parameters such as `charset`. Create `report.ts`, a server and its client in one file, whose JSON has drifted from what the client expects:
+
+```ts title="report.ts" from="examples/docs/client/validation/report.ts"
+import { BunHttpAdapter } from "@bunnery/common";
+import { createClient } from "@bunnery/client";
+import { schemasFromZod } from "@bunnery/client/zod";
+import { z } from "zod";
+
+// A server that answers JSON or CSV. Its JSON has drifted: total is text now.
+const reports = new BunHttpAdapter();
+reports.get("/report", (req, res) => {
+  if (req.accepts(["json", "csv"]) === "csv") {
+    res.type("text/csv").send("id,total\nr1,3");
+    return;
+  }
+  res.json({ id: "r1", total: "3" });
+});
+
+interface Routes {
+  "GET /report": {
+    responseMedia: {
+      200: {
+        "application/json": { id: string; total: number };
+        "text/csv": string;
+      };
+    };
+  };
+}
+
+// The 200's body for each media type it can arrive as.
+const schemas = schemasFromZod<Routes>({
+  "GET /report": {
+    responseMedia: {
+      200: {
+        "application/json": z.object({ id: z.string(), total: z.number() }),
+        "text/csv": z.string(),
+      },
+    },
+  },
+});
+
+const api = createClient<Routes>({
+  baseUrl: "http://localhost",
+  schemas: () => Promise.resolve({ schemas }),
+  fetch: (request) => reports.fetch(request),
+});
+
+const json = await api.get("/report", { accept: "application/json" });
+if (json.ok) console.log("JSON total:", json.data.total);
+const csv = await api.get("/report", { accept: "text/csv" });
+if (csv.ok) console.log("CSV:", csv.data.split("\n")[1]);
+```
+
+```sh title="Terminal"
+bun report.ts
+```
+
+```text title="You should see"
+GET /report response 200 failed validation: response.total: Invalid input: expected number, received string
+JSON total: 3
+CSV: r1,3
+```
+
+- **The drifted JSON is reported** with the field's path, `response.total`. A response that fails its check is logged as a warning and still returned as it arrived.
+- **The CSV is checked as text**, so it passes. A media type the route does not list, such as a binary download, is not checked at all.
+- **`responseMedia`** holds the status's schemas by media type, written by hand here. If the entry also gives `responses` for that status, `responses` wins. `bun-client generate` writes `responseMedia` for you from the server's declarations: see [Two media types, and kinds of body](/client/generate/#two-media-types-and-kinds-of-body).
+
 ## What the generated rules leave out
 
 The rules travel through the server's OpenAPI document, which cannot carry everything. A `.refine()` on the server, such as "the end date is after the start date", is not in the document, so the client does not check it. The server still does. Each one is listed under "Warnings" at the top of `api.gen.ts`.
