@@ -29,6 +29,20 @@
     ServeStaticError<403>` works. The run-time class is unchanged. This
     replaced an earlier answer (a non-generic class with the plain union),
     which the maintainer changed the same day.
+- PR-R4 built on `feat/returns-r4` over develop `bf7168bf`. It needed no
+  library change: `generateOpenApi` already documented a `returns()` table
+  as the route's declared responses. It adds the proof: every kind of table
+  is documented exactly as the same table given to a validator's
+  `responses` (`packages/common/__tests__/returnsOpenApi.test.ts`, with
+  `listRoutes()`), and a `bun-client generate` round trip, a committed golden
+  generated from a registry of `returns()` tables
+  (`packages/client/__tests__/codegen/fixtures/returns.ts`), whose statuses
+  and received bodies equal `RoutesOf`'s route by route
+  (`returnsParity.type-test.ts`), and which drives a client through the
+  registry's router. Two differences are pinned, not fixed: a table-less
+  `returns()` route is `{ 200: unknown }` in the generated map (its statuses
+  are in its types alone), and `responseHeaders` exist in the generated map
+  only until PR-R6 gives `RoutesOf` the view.
 - A TypeScript limitation met in PR-R3b, measured on TypeScript 6.0 and 7: a
   generic call written in the argument position of an overload with an
   uninferred type parameter (the plain `(path, handler)` overload's
