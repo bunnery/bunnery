@@ -11,6 +11,17 @@ import { z } from "zod/mini";
 import type { Routes } from "./media.gen";
 
 export const schemas = schemasFromZod<Routes>({
+  "GET /counts": {
+    responseMedia: {
+      200: {
+        "application/json": z.looseObject({
+          books: z.number(),
+          films: z.number(),
+        }),
+        "text/csv": z.string(),
+      },
+    },
+  },
   "GET /items/:id": {
     params: z.looseObject({
       id: z.string(),

@@ -68,6 +68,12 @@ export function schemasFromZod<R>(schemas: {
     readonly files?: $ZodType;
     /** Response bodies by status (an NDJSON stream's: one line); `null`: no body. */
     readonly responses?: { readonly [status: number]: $ZodType | null };
+    /** Response bodies by status and media type, for a status with bodies of several kinds; `null`: that media type has no body. */
+    readonly responseMedia?: {
+      readonly [status: number]: {
+        readonly [mediaType: string]: $ZodType | null;
+      };
+    };
     /** Response headers by status: an object of them, by lower-case name, each a string. */
     readonly responseHeaders?: { readonly [status: number]: $ZodType };
     /** An event stream's events: each event's data by name; `null`: it carries none. */
@@ -94,6 +100,19 @@ export function schemasFromZod<R>(schemas: {
         throw new TypeError(
           `schemasFromZod(): ${key} response ${status} is not a zod 4 schema (or null)`,
         );
+    }
+    const media = (route.responseMedia ?? {}) as Record<string, unknown>;
+    for (const [status, byType] of Object.entries(media)) {
+      if (typeof byType !== "object" || byType === null)
+        throw new TypeError(
+          `schemasFromZod(): ${key} response ${status} media is not an object of schemas by media type`,
+        );
+      for (const [type, schema] of Object.entries(byType)) {
+        if (schema !== null && !isZodSchema(schema))
+          throw new TypeError(
+            `schemasFromZod(): ${key} response ${status} "${type}" is not a zod 4 schema (or null)`,
+          );
+      }
     }
     const headers = (route.responseHeaders ?? {}) as Record<string, unknown>;
     for (const [status, schema] of Object.entries(headers)) {

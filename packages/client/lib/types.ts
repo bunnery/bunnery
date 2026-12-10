@@ -953,9 +953,25 @@ export interface RouteSchemas {
    * Response bodies by status, after JSON; `null`: no body. For a streamed
    * NDJSON status, the schema of one line (a @bunnery/common `chunks()`
    * declaration is read as its chunk schema). A status not listed is not
-   * checked.
+   * checked, unless {@link RouteSchemas.responseMedia} lists it.
    */
   readonly responses?: { readonly [status: number]: StandardSchemaV1 | null };
+  /**
+   * Response bodies by status and media type, for a status that declares
+   * bodies of several kinds (JSON and CSV, say), as the route map's
+   * `responseMedia` types them. The body, as the client read it (JSON
+   * parsed, text as a string), is checked against the schema of the media
+   * type its `Content-Type` names, lower-case and without parameters
+   * (`"application/json"`, `"text/csv"`); `null`: that media type has no
+   * body. A media type not listed (a binary one, say) is not checked, and
+   * a status listed in `responses` is checked by that schema instead.
+   * Default: none.
+   */
+  readonly responseMedia?: {
+    readonly [status: number]: {
+      readonly [mediaType: string]: StandardSchemaV1 | null;
+    };
+  };
   /**
    * Response headers by status: an object of the headers as they
    * arrived, by lower-case name, each a string (a repeated header joined

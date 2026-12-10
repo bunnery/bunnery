@@ -737,6 +737,22 @@ cross-origin response shows a page only the headers its
 `Access-Control-Expose-Headers` names, and never `Set-Cookie`: a required
 header it hides reads as missing.
 
+An entry may also give `responseMedia`, for a status that declares bodies
+of several kinds, such as JSON or CSV by the call's `accept`: one schema per
+media type, by its lower-case name without parameters.
+
+```ts
+"GET /report": {
+  responseMedia: { 200: { "application/json": Report, "text/csv": z.string() } },
+},
+```
+
+The body is checked against the schema of the media type its
+`Content-Type` names (`application/json; charset=utf-8` reads as
+`application/json`); `null` says that media type has no body. A media type
+the entry does not list, such as a binary one, is not checked. A status in
+`responses` is checked by that schema, whatever arrives.
+
 ### Configuring it
 
 `validate` takes the same shape at every level (`createClient`,
@@ -887,9 +903,10 @@ export const schemas = schemasFromZod<Routes>({
   `email`, `uuid` (zod's lenient `guid`), `date-time` (offsets allowed),
   `date` and `uri`; number ranges and `multipleOf`; array lengths. Per route:
   `params`, `query` and `headers` from the documented parameters, a JSON body,
-  each status's JSON body (`z.string()` for text, `null` for none), and
-  `responseHeaders`, each status's declared headers (`Content-Type` and
-  `Set-Cookie` left out).
+  each status's JSON body (`z.string()` for text, `null` for none), a
+  status whose bodies are of several kinds as `responseMedia`, each JSON
+  or text media type's (a binary one left out), and `responseHeaders`, each
+  status's declared headers (`Content-Type` and `Set-Cookie` left out).
 - **Headers cross as strings**, request and response alike: a header whose
   schema describes strings is checked by it, and any other (a server's
   `z.coerce.number()` documents `integer`) as `z.string()`. The route map

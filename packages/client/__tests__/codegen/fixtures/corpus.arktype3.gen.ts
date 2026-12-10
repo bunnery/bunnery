@@ -131,6 +131,11 @@ export const schemas = schemasFromArktype<Routes>({
     params: type.raw({
       path: "string",
     }),
+    responseMedia: {
+      200: {
+        "text/plain": type.raw("string"),
+      },
+    },
   },
   "POST /forms": {
     body: type.raw({}),

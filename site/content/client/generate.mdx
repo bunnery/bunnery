@@ -279,7 +279,7 @@ Emma
 98 minutes
 ```
 
-- **`responseMedia`** is what the map adds for `/counts`: its `200`'s body for each media type. It is written only for a route where some status has two or more. A call's `accept` picks one, so `csv.data` is a `string` and `json.data` has `books` and `films`.
+- **`responseMedia`** is what the map adds for `/counts`: its `200`'s body for each media type. It is written only for a route where some status has two or more. A call's `accept` picks one, so `csv.data` is a `string` and `json.data` has `books` and `films`. `media.zod.gen.ts` writes a schema for each of its media types too, and the client checks the body by the `Content-Type` it arrives with.
 - **A `discriminator`**, the field the API document says tells the kinds apart, becomes `z.discriminatedUnion("kind", …)` in `media.zod.gen.ts`. zod checks `kind` first, then only the matching kind. With `--arktype` instead, the module writes a plain union, because arktype finds the field by itself.
 - **TypeScript narrows on the field too.** After `item.data.kind === "book"`, `item.data.title` is a `string`. In the `else` branch, `item.data` is the film.
 

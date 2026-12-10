@@ -124,6 +124,11 @@ export const schemas = schemasFromZod<Routes>({
     params: z.looseObject({
       path: z.string(),
     }),
+    responseMedia: {
+      200: {
+        "text/plain": z.string(),
+      },
+    },
   },
   "POST /forms": {
     body: z.looseObject({}),

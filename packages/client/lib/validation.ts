@@ -263,8 +263,24 @@ export async function checkResponse(
 ): Promise<Checked<unknown>> {
   const issues: ValidationErrorIssue[] = [];
   let parsed: { ok: true; value: unknown } | undefined;
+  // A status with bodies of several kinds (`responseMedia`) is checked by
+  // the schema of the media type that arrived, without its parameters, so
+  // the guard is per type; `responses` wins over it.
+  const media =
+    route?.responseMedia &&
+    (input.headers?.["content-type"] ?? "").split(";")[0].trim().toLowerCase();
+  const schemaOf = (code: number): StandardSchemaV1 | null | undefined => {
+    const declared = route?.responses?.[code];
+    const byMedia = route?.responseMedia?.[code];
+    return declared === undefined &&
+      media &&
+      byMedia &&
+      Object.hasOwn(byMedia, media)
+      ? byMedia[media]
+      : declared;
+  };
   const body =
-    input.checkBody && plan.builtin && route?.responses?.[status] !== undefined;
+    input.checkBody && plan.builtin && schemaOf(status) !== undefined;
   const headers =
     input.headers !== undefined &&
     plan.headers &&
@@ -272,10 +288,12 @@ export async function checkResponse(
   if (route !== undefined && (body || headers)) {
     const guard = cached(
       route,
-      `response:${body ? "body" : ""}:${headers ? "headers" : ""}`,
+      `response:${body ? "body" : ""}:${headers ? "headers" : ""}:${media}`,
       () => {
         const statuses = new Set([
-          ...(body ? Object.keys(route.responses ?? {}) : []),
+          ...(body
+            ? Object.keys({ ...route.responses, ...route.responseMedia })
+            : []),
           ...(headers ? Object.keys(route.responseHeaders ?? {}) : []),
         ]);
         return createReceiver(
@@ -285,7 +303,7 @@ export async function checkResponse(
                 const parts: Record<string, unknown> = {};
                 const declared = route.responseHeaders?.[Number(code)];
                 if (headers && declared !== undefined) parts.headers = declared;
-                const schema = route.responses?.[Number(code)];
+                const schema = schemaOf(Number(code));
                 if (body && schema !== undefined)
                   parts.body = bodySchema(schema);
                 return [code, parts];
