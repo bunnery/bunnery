@@ -17,7 +17,8 @@ import {
  * group and settled at once.
  *
  * Prints one JSON line per `onSummonFailed` (`{ alert }`) and then one for
- * the check (`{ action, reason, outcome, ms }`).
+ * the check (`{ action, reason, outcome, ms }`). With `SUMMON_TEST_GO_FILE`,
+ * it first prints `{ ready }` and waits for that file before the check.
  */
 
 const driver = createDriver(
@@ -43,6 +44,16 @@ const controller = new SummonController({
   circuit: { failures: 1_000 },
   logger: noopLogger,
 });
+// With `SUMMON_TEST_GO_FILE`, it prints `{ ready }` once it is up and checks
+// only when that file exists: for a test that must act just before the check,
+// whatever the process took to start.
+const goFile = process.env.SUMMON_TEST_GO_FILE;
+if (goFile !== undefined) {
+  process.stdout.write(`${JSON.stringify({ ready: true })}\n`);
+  while (!(await Bun.file(goFile).exists())) {
+    await Bun.sleep(10);
+  }
+}
 const started = performance.now();
 const result = await controller.check();
 const ms = Math.round(performance.now() - started);

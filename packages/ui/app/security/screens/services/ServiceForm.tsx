@@ -275,12 +275,26 @@ function ServiceFormView({
               />
             </Field>
             <fieldset
-              className="form-grid-wide"
+              className="form-grid-wide services-groups"
               data-testid="service-groups"
             >
               <legend>Groups</legend>
-              {allGroups.length === 0 ? (
-                <p className="muted">No group yet.</p>
+              {groups.isPending ? (
+                <Spinner
+                  label="Loading the groups"
+                  showLabel
+                />
+              ) : groups.isError ? (
+                <ErrorView
+                  error={groups.error}
+                  title="The groups could not be read"
+                  onRetry={() => void groups.refetch()}
+                />
+              ) : allGroups.length === 0 ? (
+                <p className="field-hint">
+                  No group yet. Make one on the Groups screen to give several
+                  services a shared policy layer.
+                </p>
               ) : (
                 allGroups.map((group) => (
                   <Checkbox

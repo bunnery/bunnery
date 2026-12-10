@@ -8,10 +8,10 @@ import {
   readGroup,
   resolveSummonGroup,
 } from "../lib/summon/group";
-import { testNamespace } from "./helpers";
 import { crossProcessBackends } from "./helpers/backends";
 import { withinOneHour } from "./helpers/budgetWindow";
-import { runBun } from "./helpers/spawnBun";
+import { makeTmpDir, testNamespace } from "./helpers";
+import { runBun, spawnBun } from "./helpers/spawnBun";
 
 /**
  * A summon group's refusal is believed once nothing of this queue's is in
@@ -62,18 +62,53 @@ interface MemberLine {
   ms?: number;
 }
 
-/** One check of `queue` in group `media`, in a process of its own. */
+/**
+ * One check of `queue` in group `media`, in a process of its own. With
+ * `before`, the process is started and up first, then `before` runs, then it
+ * checks: a process takes seconds to start on a busy machine, and a charge
+ * made before that would be older than a charge in flight can be when the
+ * check reads it.
+ */
 async function member(
   backend: { config: unknown },
   namespace: string,
   queue: string,
+  before?: () => Promise<void>,
 ): Promise<{ check: MemberLine | undefined; alerts: string[] }> {
-  const run = await runBun<MemberLine>(MEMBER, {
+  const env = {
     SUMMON_TEST_DRIVER: JSON.stringify(backend.config),
     SUMMON_TEST_NAMESPACE: namespace,
     SUMMON_TEST_QUEUE: queue,
     SUMMON_TEST_PER_HOUR: "1",
-  });
+  };
+  let run: { lines: MemberLine[]; exitCode: number; stderr: string };
+  if (before === undefined) {
+    run = await runBun<MemberLine>(MEMBER, env);
+  } else {
+    const tmp = await makeTmpDir("summon-group-go");
+    cleanups.push(tmp.cleanup);
+    const go = join(tmp.path, "go");
+    const spawned = spawnBun(MEMBER, { ...env, SUMMON_TEST_GO_FILE: go });
+    // Up before the charge; if it never gets there, its exit says why.
+    const up = await spawned.printed('"ready"');
+    if (!up) {
+      throw new Error(
+        `the member exited before it was ready: ${await spawned.errors}`,
+      );
+    }
+    await before();
+    await Bun.write(go, "");
+    const [stdout, stderr, exitCode] = await Promise.all([
+      spawned.output,
+      spawned.errors,
+      spawned.exited,
+    ]);
+    const lines = stdout
+      .split("\n")
+      .filter((line) => line.startsWith("{"))
+      .map((line) => JSON.parse(line) as MemberLine);
+    run = { lines, exitCode, stderr };
+  }
   expect(run.exitCode, run.stderr).toBe(0);
   return {
     check: run.lines.find((line) => line.action !== undefined),
@@ -143,18 +178,27 @@ for (const backend of BACKENDS) {
         );
         await withinOneHour(CASE_SPAN_MS);
         // A replica's charge for this queue, made against the marker the
-        // check will read (none yet), whose claim has not landed.
-        const charge = await chargeGroup(
-          driver,
+        // check will read (none yet), whose claim has not landed. Made once
+        // the checking process is up: a charge in flight counts as one for
+        // a few seconds, and starting a process took longer than that in a
+        // loaded run.
+        const check = await member(
+          backend,
           namespace,
-          resolveSummonGroup({
-            name: "media",
-            budget: { perHour: 1, perDay: 10 },
-          })!,
-          { queue: "remote-builds", against: null },
+          "remote-builds",
+          async () => {
+            const charge = await chargeGroup(
+              driver,
+              namespace,
+              resolveSummonGroup({
+                name: "media",
+                budget: { perHour: 1, perDay: 10 },
+              })!,
+              { queue: "remote-builds", against: null },
+            );
+            expect(charge.outcome).toBe("charged");
+          },
         );
-        expect(charge.outcome).toBe("charged");
-        const check = await member(backend, namespace, "remote-builds");
         expect({
           action: check.check?.action,
           reason: check.check?.reason,

@@ -83,99 +83,127 @@ describe("rotating Tor exits", () => {
   });
 });
 
+/**
+ * The deadline of a flood test: 3,000 requests through the whole request
+ * path (6,000 for the test that runs a reference app first), each one
+ * decided by the engine. About 0.1 to 0.45 s quiet; 6.2 s at a load of 15
+ * on 16 cores, past bun:test's 5 s. Several times that loaded figure.
+ */
+const FLOOD_MS = 30_000;
+
 describe("T-L9-2: a key-cardinality flood, 3,000 addresses probing /.env once each", () => {
   // A distributed scan: each address probes once, so each gets an offence
   // score (the probe's weight, below the ladder's ban) and the scores
   // table must hold 3,000 keys.
   const attack = paced(keyCardinalityFlood({ count: 3000, path: "/.env" }), 2);
 
-  it("keeps the scores within maxKeys, counts the evictions, warns once, and still refuses every probe", async () => {
-    const clock = fakeClock();
-    const app = await attackedApp({ engine: { maxKeys: 500 }, clock });
-    const result = await app.run(attack);
-    expect(result.refused).toBe(3000);
-    expect(result.codes).toEqual({ not_found: 3000 });
-    const state = app.security!.status().state;
-    expect(state.scores).toBe(500);
-    expect(state.evictions).toBe(2500);
-    expect(
-      app.warnings.filter((warning) => warning.kind === "state.evictions"),
-    ).toHaveLength(1);
-    // In force for 5 minutes in status(), what an agent's heartbeat reports (PR-CP6).
-    const kinds = () =>
-      app.security!.status().warnings.map((warning) => warning.kind);
-    expect(kinds()).toContain("state.evictions");
-    clock.advance(4 * 60_000);
-    expect(kinds()).toContain("state.evictions");
-    clock.advance(2 * 60_000);
-    expect(kinds()).not.toContain("state.evictions");
-  });
+  it(
+    "keeps the scores within maxKeys, counts the evictions, warns once, and still refuses every probe",
+    async () => {
+      const clock = fakeClock();
+      const app = await attackedApp({ engine: { maxKeys: 500 }, clock });
+      const result = await app.run(attack);
+      expect(result.refused).toBe(3000);
+      expect(result.codes).toEqual({ not_found: 3000 });
+      const state = app.security!.status().state;
+      expect(state.scores).toBe(500);
+      expect(state.evictions).toBe(2500);
+      expect(
+        app.warnings.filter((warning) => warning.kind === "state.evictions"),
+      ).toHaveLength(1);
+      // In force for 5 minutes in status(), what an agent's heartbeat reports (PR-CP6).
+      const kinds = () =>
+        app.security!.status().warnings.map((warning) => warning.kind);
+      expect(kinds()).toContain("state.evictions");
+      clock.advance(4 * 60_000);
+      expect(kinds()).toContain("state.evictions");
+      clock.advance(2 * 60_000);
+      expect(kinds()).not.toContain("state.evictions");
+    },
+    FLOOD_MS,
+  );
 
-  it("negative control: under the default bound nothing is evicted and nothing warns", async () => {
-    const app = await attackedApp();
-    const result = await app.run(attack);
-    expect(result.refused).toBe(3000);
-    const state = app.security!.status().state;
-    expect(state.scores).toBe(3000);
-    expect(state.evictions).toBe(0);
-    expect(app.warnings).toEqual([]);
-    expect(app.security!.status().warnings).toEqual([]);
-  });
+  it(
+    "negative control: under the default bound nothing is evicted and nothing warns",
+    async () => {
+      const app = await attackedApp();
+      const result = await app.run(attack);
+      expect(result.refused).toBe(3000);
+      const state = app.security!.status().state;
+      expect(state.scores).toBe(3000);
+      expect(state.evictions).toBe(0);
+      expect(app.warnings).toEqual([]);
+      expect(app.security!.status().warnings).toEqual([]);
+    },
+    FLOOD_MS,
+  );
 
-  it("plain traffic from 3,000 addresses: the default store's counters stay within maxKeys, each drop counted and warned of once, no one refused", async () => {
-    // Nothing scores here: each address only counts in the limits' store,
-    // whose drops at maxKeys the engine now counts (@bunnery/common #821). The
-    // same run on a store of the app's own (below) gives the exact figure:
-    // its `evictions` counts its "cap" drops.
-    const flood = paced(keyCardinalityFlood({ count: 3000 }), 2);
-    const own = memoryThrottleStore({ maxKeys: 500, now: fakeClock().now });
-    const reference = await attackedApp({
-      clock: fakeClock(),
-      engine: { maxKeys: 500, throttleStore: own },
-    });
-    await reference.run(flood);
-    expect(own.evictions).toBeGreaterThan(2000);
+  it(
+    "plain traffic from 3,000 addresses: the default store's counters stay within maxKeys, each drop counted and warned of once, no one refused",
+    async () => {
+      // Nothing scores here: each address only counts in the limits' store,
+      // whose drops at maxKeys the engine now counts (@bunnery/common #821). The
+      // same run on a store of the app's own (below) gives the exact figure:
+      // its `evictions` counts its "cap" drops.
+      const flood = paced(keyCardinalityFlood({ count: 3000 }), 2);
+      const own = memoryThrottleStore({ maxKeys: 500, now: fakeClock().now });
+      const reference = await attackedApp({
+        clock: fakeClock(),
+        engine: { maxKeys: 500, throttleStore: own },
+      });
+      await reference.run(flood);
+      expect(own.evictions).toBeGreaterThan(2000);
 
-    const app = await attackedApp({
-      clock: fakeClock(),
-      engine: { maxKeys: 500 },
-    });
-    const result = await app.run(flood);
-    expect(result.byStatus).toEqual({ "200": 3000 });
-    const state = app.security!.status().state;
-    expect(state.evictions).toBe(own.evictions);
-    expect(state.warning?.message).toContain("rate-limit counters");
-    expect(
-      app.warnings.filter((warning) => warning.kind === "state.evictions"),
-    ).toHaveLength(1);
-  });
+      const app = await attackedApp({
+        clock: fakeClock(),
+        engine: { maxKeys: 500 },
+      });
+      const result = await app.run(flood);
+      expect(result.byStatus).toEqual({ "200": 3000 });
+      const state = app.security!.status().state;
+      expect(state.evictions).toBe(own.evictions);
+      expect(state.warning?.message).toContain("rate-limit counters");
+      expect(
+        app.warnings.filter((warning) => warning.kind === "state.evictions"),
+      ).toHaveLength(1);
+    },
+    FLOOD_MS,
+  );
 
-  it("control: a throttleStore the app passes is its own, and the engine counts none of its drops", async () => {
-    const clock = fakeClock();
-    const counters = memoryThrottleStore({ maxKeys: 500, now: clock.now });
-    const app = await attackedApp({
-      clock,
-      engine: { maxKeys: 500, throttleStore: counters },
-    });
-    const result = await app.run(
-      paced(keyCardinalityFlood({ count: 3000 }), 2),
-    );
-    expect(result.byStatus).toEqual({ "200": 3000 });
-    expect(counters.size).toBeLessThanOrEqual(500);
-    expect(counters.evictions).toBeGreaterThan(0);
-    expect(app.security!.status().state.evictions).toBe(0);
-    expect(app.warnings).toEqual([]);
-  });
+  it(
+    "control: a throttleStore the app passes is its own, and the engine counts none of its drops",
+    async () => {
+      const clock = fakeClock();
+      const counters = memoryThrottleStore({ maxKeys: 500, now: clock.now });
+      const app = await attackedApp({
+        clock,
+        engine: { maxKeys: 500, throttleStore: counters },
+      });
+      const result = await app.run(
+        paced(keyCardinalityFlood({ count: 3000 }), 2),
+      );
+      expect(result.byStatus).toEqual({ "200": 3000 });
+      expect(counters.size).toBeLessThanOrEqual(500);
+      expect(counters.evictions).toBeGreaterThan(0);
+      expect(app.security!.status().state.evictions).toBe(0);
+      expect(app.warnings).toEqual([]);
+    },
+    FLOOD_MS,
+  );
 
-  it("control: under the default bound the same traffic evicts nothing and warns of nothing", async () => {
-    const app = await attackedApp({ clock: fakeClock() });
-    const result = await app.run(
-      paced(keyCardinalityFlood({ count: 3000 }), 2),
-    );
-    expect(result.byStatus).toEqual({ "200": 3000 });
-    expect(app.security!.status().state.evictions).toBe(0);
-    expect(app.warnings).toEqual([]);
-  });
+  it(
+    "control: under the default bound the same traffic evicts nothing and warns of nothing",
+    async () => {
+      const app = await attackedApp({ clock: fakeClock() });
+      const result = await app.run(
+        paced(keyCardinalityFlood({ count: 3000 }), 2),
+      );
+      expect(result.byStatus).toEqual({ "200": 3000 });
+      expect(app.security!.status().state.evictions).toBe(0);
+      expect(app.warnings).toEqual([]);
+    },
+    FLOOD_MS,
+  );
 });
 
 describe("a burst of 150 requests in one instant", () => {

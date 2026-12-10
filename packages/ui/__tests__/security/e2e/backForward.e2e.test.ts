@@ -86,9 +86,16 @@ describe.skipIf(chromePath === undefined)(
         }),
         "ban",
       );
+      // Delivered: the page has the id of the last message the ban published
+      // (the hub's sequence once the POST answers). Any id is not enough:
+      // the stream's `subscribed` frame carries one too, so the page can
+      // read as caught up before the ban reaches it, and the restored page
+      // then rightly resumes from a later id than the one read here.
+      const { epoch, seq } = host.api.live.hub;
+      const banned = `${epoch}:${seq}`;
       await until(
         "the stream delivers the ban",
-        async () => (await host.evaluate<string>("window.__lastId")) !== "",
+        async () => (await host.evaluate<string>("window.__lastId")) === banned,
         10_000,
       );
       const seen = await host.evaluate<string>("window.__lastId");

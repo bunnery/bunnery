@@ -187,6 +187,13 @@ function matching(routes: Route[], path: string): number[] {
 }
 
 const SEEDS = 400;
+/**
+ * Seeds per differential test. The 400 seeds run as eight tests rather than
+ * one, so each has bun:test's whole deadline for an eighth of the work: as
+ * one test it took about 0.8 s on a quiet machine and timed out at 5 s on
+ * a loaded one.
+ */
+const SEEDS_PER_TEST = 50;
 
 describe("RouteTree over random tables", () => {
   /** `[index, captures]` for every route whose own regex matches `path`. */
@@ -200,33 +207,37 @@ describe("RouteTree over random tables", () => {
     return found.indices.map((index, k) => [index, [...found.captures[k]]]);
   };
 
-  it("finds exactly the routes whose regex matches, with their captures (differential)", () => {
-    const misses: string[] = [];
-    let probes = 0;
-    let matches = 0;
-    for (let seed = 1; seed <= SEEDS; seed++) {
-      for (const caseSensitive of [false, true]) {
-        const { router, paths } = randomTable(seed, caseSensitive);
-        const routes = router.routes();
-        const tree = new RouteTree();
-        for (const path of paths) {
-          const actual = JSON.stringify(viaTree(tree, routes, path));
-          const expected = JSON.stringify(viaRegex(routes, path));
-          if (actual !== expected) {
-            misses.push(
-              `seed ${seed} cs=${caseSensitive} ${path}: ${actual} vs ${expected}`,
-            );
+  for (let first = 1; first <= SEEDS; first += SEEDS_PER_TEST) {
+    const last = first + SEEDS_PER_TEST - 1;
+    it(`finds exactly the routes whose regex matches, with their captures (differential, seeds ${first}-${last})`, () => {
+      const misses: string[] = [];
+      let probes = 0;
+      let matches = 0;
+      for (let seed = first; seed <= last; seed++) {
+        for (const caseSensitive of [false, true]) {
+          const { router, paths } = randomTable(seed, caseSensitive);
+          const routes = router.routes();
+          const tree = new RouteTree();
+          for (const path of paths) {
+            const actual = JSON.stringify(viaTree(tree, routes, path));
+            const answers = viaRegex(routes, path);
+            const expected = JSON.stringify(answers);
+            if (actual !== expected) {
+              misses.push(
+                `seed ${seed} cs=${caseSensitive} ${path}: ${actual} vs ${expected}`,
+              );
+            }
+            probes++;
+            matches += answers.length;
           }
-          probes++;
-          matches += matching(routes, path).length;
         }
       }
-    }
-    expect(misses.slice(0, 10)).toEqual([]);
-    expect(probes).toBe(SEEDS * 2 * 60);
-    // The tables exercise real matches, not only misses.
-    expect(matches).toBeGreaterThan(probes);
-  });
+      expect(misses.slice(0, 10)).toEqual([]);
+      expect(probes).toBe(SEEDS_PER_TEST * 2 * 60);
+      // The tables exercise real matches, not only misses.
+      expect(matches).toBeGreaterThan(probes);
+    });
+  }
 
   it("negative control: the differential catches a tree that drops a match", () => {
     // The same check against answers with every wildcard route removed: if
@@ -437,19 +448,32 @@ describe("FifoCache", () => {
   });
 
   it("evicts in constant time at a large cap", () => {
-    // The Map-based eviction this replaces took ~18 µs per insert at 50,000;
-    // O(1) eviction keeps a full cache's inserts in the sub-microsecond range.
-    const cache = new FifoCache<number>(50_000);
-    for (let i = 0; i < 50_000; i++) {
-      cache.set(`warm${i}`, i);
-    }
-    const start = Bun.nanoseconds();
-    for (let i = 0; i < 50_000; i++) {
-      cache.set(`k${i}`, i);
-    }
-    const perInsert = (Bun.nanoseconds() - start) / 50_000;
-    expect(perInsert).toBeLessThan(5_000);
-    expect(cache.size).toBe(50_000);
+    // The Map-based eviction this replaces took ~18 µs per insert at 50,000.
+    // Measured against the same cache at a small cap, not against a fixed
+    // budget: a busy machine slows both alike, where it pushed a fixed 5 µs
+    // budget over. Each figure is the best of five runs, so a run the
+    // scheduler interrupted does not count. Quiet, the ratio is about 1.3
+    // here; evicting the Map's first key instead gives about 14.
+    /** The best per-insert time, in ns, of a full cache of `cap` taking new keys. */
+    const perInsert = (cap: number): number => {
+      let best = Number.POSITIVE_INFINITY;
+      for (let run = 0; run < 5; run++) {
+        const cache = new FifoCache<number>(cap);
+        for (let i = 0; i < cap; i++) {
+          cache.set(`warm${i}`, i);
+        }
+        const start = Bun.nanoseconds();
+        for (let i = 0; i < 20_000; i++) {
+          cache.set(`k${run}-${i}`, i);
+        }
+        best = Math.min(best, (Bun.nanoseconds() - start) / 20_000);
+        expect(cache.size).toBe(cap);
+      }
+      return best;
+    };
+    const small = perInsert(500);
+    const large = perInsert(50_000);
+    expect(large / small).toBeLessThan(4);
   });
 });
 

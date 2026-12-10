@@ -1,5 +1,5 @@
 import type { FetchLike } from "../../../../../app/jobs/api/client";
-import { fireEvent, page, visit, waitFor, within } from "../../dom";
+import { fireEvent, LOADED, page, visit, waitFor, within } from "../../dom";
 import { renderApp } from "../../renderApp";
 
 /**
@@ -71,7 +71,7 @@ export async function mountHttpDocs(
         if (!title?.textContent?.includes(operationId)) {
           throw new Error(`${operationId} not shown`);
         }
-      });
+      }, LOADED);
     },
     fill: (name, value) => {
       const field = within(panel())
@@ -104,7 +104,7 @@ export async function mountHttpDocs(
         ) {
           throw new Error("neither a confirmation nor a result yet");
         }
-      });
+      }, LOADED);
       const dialog = document.querySelector<HTMLElement>("dialog[open]");
       if (dialog) {
         const typed = within(dialog).queryByLabelText(/to confirm/);

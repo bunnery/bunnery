@@ -135,94 +135,118 @@ afterAll(async () => {
   await jobs.close();
 });
 
+/**
+ * The deadline of each test here: it renders the whole served reference
+ * (React's development build in happy-dom) and sends through it. About 0.15
+ * to 0.55 s quiet; 5.4 s in a full parallel run at a load of 50, and 7.1 s
+ * beside 30 busy processes, past bun:test's 5 s. Several times that loaded
+ * figure.
+ */
+const RENDER_MS = 30_000;
+
 describe("the HTTP reference against a real API", () => {
-  it("renders the served document, reads getMeta, and really pauses a queue", async () => {
-    const screen = await load<ScreenModule>(
-      ["..", "docs", "http", "realApiScreen"].join("/"),
-    );
-    const ui = await screen.mountHttpDocs(fetchShim, CSRF);
+  it(
+    "renders the served document, reads getMeta, and really pauses a queue",
+    async () => {
+      const screen = await load<ScreenModule>(
+        ["..", "docs", "http", "realApiScreen"].join("/"),
+      );
+      const ui = await screen.mountHttpDocs(fetchShim, CSRF);
 
-    // The sidebar is the served document's operations.
-    const ids = ui.operations();
-    expect(ids).toContain("getMeta");
-    expect(ids).toContain("pauseQueue");
-    expect(seen.some((call) => call.path === `${BASE}/openapi.json`)).toBe(
-      true,
-    );
+      // The sidebar is the served document's operations.
+      const ids = ui.operations();
+      expect(ids).toContain("getMeta");
+      expect(ids).toContain("pauseQueue");
+      expect(seen.some((call) => call.path === `${BASE}/openapi.json`)).toBe(
+        true,
+      );
 
-    await ui.openOperation("getMeta");
-    const meta = await ui.send();
-    expect(meta.status).toBe("200");
-    expect(meta.text).toContain("ui-docs-http-integration");
+      await ui.openOperation("getMeta");
+      const meta = await ui.send();
+      expect(meta.status).toBe("200");
+      expect(meta.text).toContain("ui-docs-http-integration");
 
-    expect(await jobs.queue(QUEUE).isPaused()).toBe(false);
-    await ui.openOperation("pauseQueue");
-    ui.fill("queue", QUEUE);
-    const paused = await ui.send();
-    expect(paused.status).toBe("200");
-    expect(paused.text).toContain("paused");
-    expect(await jobs.queue(QUEUE).isPaused()).toBe(true);
+      expect(await jobs.queue(QUEUE).isPaused()).toBe(false);
+      await ui.openOperation("pauseQueue");
+      ui.fill("queue", QUEUE);
+      const paused = await ui.send();
+      expect(paused.status).toBe("200");
+      expect(paused.text).toContain("paused");
+      expect(await jobs.queue(QUEUE).isPaused()).toBe(true);
 
-    const post = seen.find(
-      (call) =>
-        call.method === "POST" && call.path === `${BASE}/queues/${QUEUE}/pause`,
-    )!;
-    expect(post.headers.get(CSRF)).toBe("1");
-    expect(post.headers.get("content-type")).toBe("application/json");
-  });
+      const post = seen.find(
+        (call) =>
+          call.method === "POST" &&
+          call.path === `${BASE}/queues/${QUEUE}/pause`,
+      )!;
+      expect(post.headers.get(CSRF)).toBe("1");
+      expect(post.headers.get("content-type")).toBe("application/json");
+    },
+    RENDER_MS,
+  );
 
-  it("shows the real status and headers: 201 for an added job, 204 for a removed one", async () => {
-    const screen = await load<ScreenModule>(
-      ["..", "docs", "http", "realApiScreen"].join("/"),
-    );
-    const ui = await screen.mountHttpDocs(fetchShim, CSRF);
+  it(
+    "shows the real status and headers: 201 for an added job, 204 for a removed one",
+    async () => {
+      const screen = await load<ScreenModule>(
+        ["..", "docs", "http", "realApiScreen"].join("/"),
+      );
+      const ui = await screen.mountHttpDocs(fetchShim, CSRF);
 
-    await ui.openOperation("addJob");
-    ui.fill("queue", QUEUE);
-    ui.setBody(JSON.stringify({ name: "send", data: { to: "c@example.com" } }));
-    const added = await ui.send();
-    expect(added.status).toBe("201");
-    expect(added.text).toContain("added");
-    expect(added.headers["content-type"]).toContain("application/json");
-    expect((await jobs.queue(QUEUE).count()).waiting).toBe(3);
+      await ui.openOperation("addJob");
+      ui.fill("queue", QUEUE);
+      ui.setBody(
+        JSON.stringify({ name: "send", data: { to: "c@example.com" } }),
+      );
+      const added = await ui.send();
+      expect(added.status).toBe("201");
+      expect(added.text).toContain("added");
+      expect(added.headers["content-type"]).toContain("application/json");
+      expect((await jobs.queue(QUEUE).count()).waiting).toBe(3);
 
-    expect(await jobs.queue(QUEUE).getJob(removable)).toBeTruthy();
-    await ui.openOperation("removeJob");
-    ui.fill("queue", QUEUE);
-    ui.fill("id", removable);
-    const removed = await ui.send();
-    expect(removed.status).toBe("204");
-    expect(removed.text).toContain("No body.");
-    expect(await jobs.queue(QUEUE).getJob(removable)).toBeFalsy();
-  });
+      expect(await jobs.queue(QUEUE).getJob(removable)).toBeTruthy();
+      await ui.openOperation("removeJob");
+      ui.fill("queue", QUEUE);
+      ui.fill("id", removable);
+      const removed = await ui.send();
+      expect(removed.status).toBe("204");
+      expect(removed.text).toContain("No body.");
+      expect(await jobs.queue(QUEUE).getJob(removable)).toBeFalsy();
+    },
+    RENDER_MS,
+  );
 
-  it("lists the 2.12 routes, and really fails a job from failJob's try-it", async () => {
-    const screen = await load<ScreenModule>(
-      ["..", "docs", "http", "realApiScreen"].join("/"),
-    );
-    const ui = await screen.mountHttpDocs(fetchShim, CSRF);
-    const ids = ui.operations();
-    expect(ids).toContain("failJob");
-    expect(ids).toContain("disableRepeatable");
-    expect(ids).toContain("enableRepeatable");
+  it(
+    "lists the 2.12 routes, and really fails a job from failJob's try-it",
+    async () => {
+      const screen = await load<ScreenModule>(
+        ["..", "docs", "http", "realApiScreen"].join("/"),
+      );
+      const ui = await screen.mountHttpDocs(fetchShim, CSRF);
+      const ids = ui.operations();
+      expect(ids).toContain("failJob");
+      expect(ids).toContain("disableRepeatable");
+      expect(ids).toContain("enableRepeatable");
 
-    const doomed = (
-      await jobs.queue(QUEUE).add("send", { to: "d@example.com" })
-    ).id;
-    await ui.openOperation("failJob");
-    ui.fill("queue", QUEUE);
-    ui.fill("id", doomed);
-    ui.setBody(JSON.stringify({ reason: "from the docs" }));
-    const failed = await ui.send();
-    expect(failed.status).toBe("200");
-    expect(failed.text).toContain("failed");
-    const job = await jobs.queue(QUEUE).getJob(doomed);
-    expect(job?.state).toBe("dead");
-    expect(job?.failedReason?.message).toBe("from the docs");
+      const doomed = (
+        await jobs.queue(QUEUE).add("send", { to: "d@example.com" })
+      ).id;
+      await ui.openOperation("failJob");
+      ui.fill("queue", QUEUE);
+      ui.fill("id", doomed);
+      ui.setBody(JSON.stringify({ reason: "from the docs" }));
+      const failed = await ui.send();
+      expect(failed.status).toBe("200");
+      expect(failed.text).toContain("failed");
+      const job = await jobs.queue(QUEUE).getJob(doomed);
+      expect(job?.state).toBe("dead");
+      expect(job?.failedReason?.message).toBe("from the docs");
 
-    // A finished job is refused, and the panel shows the real problem.
-    const again = await ui.send();
-    expect(again.status).toBe("409");
-    expect(again.text).toContain("JOB_STATE_CONFLICT");
-  });
+      // A finished job is refused, and the panel shows the real problem.
+      const again = await ui.send();
+      expect(again.status).toBe("409");
+      expect(again.text).toContain("JOB_STATE_CONFLICT");
+    },
+    RENDER_MS,
+  );
 });
