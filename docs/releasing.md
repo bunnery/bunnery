@@ -36,12 +36,14 @@ the tarball with npm.
    A final version such as 3.0.0 is published to `latest` for every package;
    then point `next` at it too, so `@next` does not install an older
    candidate. For a candidate, move `latest` where it supersedes one.
-8. **Deploy the docs site** ([Deploying the docs site](#deploying-the-docs-site)).
-   Not yet: the site goes live once, at its new address, with the rename.
+8. **Deploy the docs site** ([Deploying the docs site](#deploying-the-docs-site)),
+   so its pages match the release.
 
 ## The version-bump PR
 
-1. Set `version` in every `packages/*/package.json` and in `lerna.json`.
+1. Set `version` in every `packages/*/package.json`, in `lerna.json` and in
+   the agent plugin's `plugins/bunnery/.claude-plugin/plugin.json`
+   (`scripts/__tests__/skill.test.ts` fails until it equals `lerna.json`'s).
    Do it by hand, not with `lerna version`: lerna 10 skips the template and
    `JOBS_VERSION`, and rewrites `bun.lock` wholesale (tried on 3.0.0-rc.0 →
    3.0.0). The internal ranges need no edit: they are `workspace:^`.
@@ -179,11 +181,8 @@ verbatim.
 
 ## Deploying the docs site
 
-> **Not at its address yet.** The rename is done and 4.0.0 is published. The
-> site was uploaded once (2026-12-08) and answers at the Worker's
-> `workers.dev` address, but `bunnery.kingsleyweb.net` is not attached to it
-> yet: the maintainer's steps at the end of this section. Until it is, the live
-> checks fail with `ENOTFOUND`. `--dry-run` is safe to run at any time.
+The site is live at `bunnery.kingsleyweb.net` (first deployed 2026-12-08).
+`--dry-run` is safe to run at any time.
 
 The site (`site/`) is static files. One command builds them with
 `--production`, audits them, uploads them and then asks the live site four
