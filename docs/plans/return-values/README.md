@@ -65,6 +65,20 @@
     (`lib/docs/discriminator.ts`): every request and response body and
     every named component. It changes the `typesHash` of any document with
     a qualifying union (the client's fixture goldens were regenerated).
+- PR-R7 built on `feat/returns-r7` over develop `a24ceff0` (PR-R6 merged as
+  #1122). Choices made while building it, for the coordinator to confirm:
+  - **A result's `headers` holds every response header**, by lower-case
+    name (`Object.fromEntries(response.headers)`), typed by the status's
+    declared ones over `Record<string, string | undefined>`: a client over
+    `RoutesOf` has no manifest to name the declared ones at run time.
+  - **`responseMedia` is written only for a route where some status declares
+    two or more media types** (generator and `RoutesOf` alike), and then for
+    every status with a body. `accept` takes those media types, or any string
+    on a route without `responseMedia`, and is not threaded into `./query`.
+  - **arktype needs no change**: it finds a union's discriminant itself
+    (checked: the issue names the tagged member's field), so its module keeps
+    the plain union; zod gets `z.discriminatedUnion` when each member is an
+    object requiring the tag as a distinct string `const`.
 - A TypeScript limitation met in PR-R3b, measured on TypeScript 6.0 and 7: a
   generic call written in the argument position of an overload with an
   uninferred type parameter (the plain `(path, handler)` overload's

@@ -295,3 +295,82 @@ type _arrived = Expect<
     { 200: { "x-count": string; "x-mode": "a" | "b"; "x-note"?: string } }
   >
 >;
+
+// ---------------------------------------------------------------------------
+// responseMedia: each status's bodies by media type, when some status
+// declares two or more.
+// ---------------------------------------------------------------------------
+
+const AdminBody = z.object({ id: z.string(), secret: z.string() });
+export const mediaRegistry = defineRoutes("/m", (r) => ({
+  report: r.get(
+    "/report",
+    returns(
+      {
+        200: {
+          content: {
+            "application/json": z.object({ when: z.date() }),
+            "text/csv": z.string(),
+          },
+        },
+        404: z.object({ title: z.string() }),
+        204: null,
+      },
+      () => reply(200, "a", { type: "text/csv" }),
+    ),
+  ),
+  view: r.get(
+    "/view",
+    returns(
+      {
+        200: variants({
+          admin: {
+            content: { "application/json": AdminBody, "text/csv": z.string() },
+          },
+          user: {
+            content: { "application/json": z.object({ id: z.string() }) },
+          },
+        }),
+      },
+      () => reply(200, { id: "1" }, { variant: "user" }),
+    ),
+  ),
+  single: r.get(
+    "/single",
+    returns({ 200: z.object({ id: z.string() }) }, () => ({ id: "1" })),
+  ),
+}));
+type MediaRoutes = RoutesOf<typeof mediaRegistry>;
+// A JSON body as it arrives (a Date as a string), a bodiless status left out.
+type _media = Expect<
+  Equal<
+    MediaRoutes["GET /m/report"]["responseMedia"],
+    {
+      200: { "application/json": { when: string }; "text/csv": string };
+      404: { "application/json": { title: string } };
+    }
+  >
+>;
+// A variants() status: each media type its variants declare, the union of
+// their bodies under it.
+type _variantMedia = Expect<
+  Equal<
+    MediaRoutes["GET /m/view"]["responseMedia"],
+    {
+      200: {
+        "application/json": { id: string; secret: string } | { id: string };
+        "text/csv": string;
+      };
+    }
+  >
+>;
+// One media type per status: no responseMedia, as the generator writes none.
+type _singleMedia = Expect<
+  Equal<"responseMedia" extends keyof MediaRoutes["GET /m/single"] ? 1 : 0, 0>
+>;
+type MediaCrossed = Equal<
+  MediaRoutes["GET /m/report"]["responseMedia"][200]["application/json"],
+  string
+>;
+// @ts-expect-error -- the JSON body is not the text one
+type _mediaCrossed = Expect<MediaCrossed>;

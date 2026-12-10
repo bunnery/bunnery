@@ -131,6 +131,12 @@ export interface Routes {
     responses: {
       200: ReturnsItem | string;
     };
+    responseMedia: {
+      200: {
+        "application/json": ReturnsItem;
+        "text/csv": string;
+      };
+    };
   };
   "GET /r/untabled/:id": {
     operationId: "untabled";

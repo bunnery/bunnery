@@ -657,6 +657,72 @@ export type ReceivedResponses<RS, O = undefined> = [RS] extends [undefined]
         : ReceivedBody<RS[K], O>;
     };
 
+/** One status's bodies by media type, as a client receives each; `never` for a status with no body. */
+type MediaBodiesOf<Sp, O> =
+  ContentOf<Sp> extends infer C
+    ? C extends object
+      ? { -readonly [K in keyof C]: ReceivedOne<K, C[K], O> }
+      : never
+    : never;
+
+/** Every key of a union of objects. */
+type KeysOfUnion<U> = U extends unknown ? keyof U : never;
+
+/** A union of media maps as one: each media type the union of the bodies under it. */
+type MergedMedia<U> = {
+  [K in KeysOfUnion<U>]: U extends unknown
+    ? K extends keyof U
+      ? U[K]
+      : never
+    : never;
+};
+
+/** `true` when a map has two or more keys; `never` otherwise. */
+type SeveralKeys<M> = OtherKeys<keyof M, keyof M>;
+
+/** `true` when some key of `K` leaves others in `All`; `never` otherwise. */
+type OtherKeys<K, All> = K extends unknown
+  ? [Exclude<All, K>] extends [never]
+    ? never
+    : true
+  : never;
+
+/**
+ * A `responses` declaration's bodies per status and media type, as a client
+ * receives each: `{ 200: { "application/json": Report; "text/csv": string } }`.
+ * A `variants()` status lists each media type its variants declare, the
+ * union of their bodies under it; a status with no body is left out.
+ *
+ * @internal
+ */
+export type ReceivedMedia<RS, O = undefined> = {
+  -readonly [
+    K in keyof RS as [MediaOfStatus<RS[K], O>] extends [never] ? never : K
+  ]: MediaOfStatus<RS[K], O>;
+};
+
+/** One status's bodies by media type ({@link ReceivedMedia}). */
+type MediaOfStatus<Sp, O> =
+  Sp extends ResponseVariants<infer T, infer _B, infer _V>
+    ? [
+        { [N in keyof T & string]: MediaBodiesOf<T[N], O> }[keyof T & string],
+      ] extends [never]
+      ? never
+      : MergedMedia<
+          { [N in keyof T & string]: MediaBodiesOf<T[N], O> }[keyof T & string]
+        >
+    : MediaBodiesOf<Sp, O>;
+
+/**
+ * Whether some status of a {@link ReceivedMedia} map declares two or more
+ * media types: `true`, or `never`.
+ *
+ * @internal
+ */
+export type HasSeveralMedia<RM> = {
+  [K in keyof RM]: SeveralKeys<RM[K]>;
+}[keyof RM];
+
 /** An `sse()` declaration, structurally (`sse/declaration.ts`'s `SseEvents`): its events and how their data decodes. */
 interface SseDecl {
   /** Always `"sse"`. */

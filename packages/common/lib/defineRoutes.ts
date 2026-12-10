@@ -47,6 +47,8 @@ import { attachRouteDoc } from "./docs/routeDoc";
 import type { RouterHandler } from "./types/general";
 import type {
   InferResponses,
+  HasSeveralMedia,
+  ReceivedMedia,
   ReceivedResponses,
   ReceivedStream,
 } from "./types/responseTyping";
@@ -461,6 +463,8 @@ function makeVerb<TMount extends string, TMethod extends string>(
  *   status's headers by lower-case name, from the declared `headers` (a
  *   `variants()` status's left out), or with no declared responses from a
  *   `returns()` handler's `reply()` headers, each a `string`.
+ * - `responseMedia`, when some declared status has two or more media types:
+ *   each status's bodies by media type, as `receive` types each.
  *
  * The reserved `mount` and `router` properties of the registry contribute no
  * entry.
@@ -508,7 +512,10 @@ type RouteEntryOf<D> =
             [Declared<X, Tb>] extends [undefined]
               ? ResponseHeadersOfReturn<Rt>
               : ResponseHeadersOfTable<Declared<X, Tb>>
-          >
+          > &
+          ([Declared<X, Tb>] extends [undefined]
+            ? EmptyShape
+            : WithResponseMedia<ReceivedMedia<Declared<X, Tb>, OutputOf<X>>>)
       >
     : never;
 
@@ -526,6 +533,20 @@ type WithResponseHeaders<H> = [keyof H] extends [never]
        * reads on arrival.
        */
       responseHeaders: H;
+    };
+
+/**
+ * `{ responseMedia: M }` when some status declares two or more media types,
+ * `{}` otherwise, as the client generator writes it.
+ */
+type WithResponseMedia<M> = [HasSeveralMedia<M>] extends [never]
+  ? EmptyShape
+  : {
+      /**
+       * Each status's bodies by media type, as a client receives each: what
+       * a typed client's `accept` option narrows a body to.
+       */
+      responseMedia: M;
     };
 
 /** The `responses` schemas a validator's `__schemas` declare; `undefined` for none. */

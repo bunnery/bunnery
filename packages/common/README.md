@@ -900,6 +900,13 @@ type Receive = Api["GET /users/:id"]["receive"]; // { 200: …; 404: … }
   `reply.redirect()`'s `location`. A `variants()` status is left out, as
   the generated documents leave it out. An entry with none has no
   `responseHeaders`, as a generated one has none.
+- **`responseMedia`**, on an entry where some declared status has two or
+  more media types, is each status's bodies by media type, as `receive`
+  types each (`{ 200: { "application/json": Report; "text/csv": string } }`;
+  a `variants()` status lists the media types its variants declare, each
+  the union of their bodies). A typed client's `accept` call option narrows
+  a body to one of them. An entry with one media type per status has none,
+  as a generated one has none.
 
 Example:
 [`define-routes.ts`](https://github.com/bunnery/bunnery/blob/develop/examples/common/02-routing/define-routes.ts).

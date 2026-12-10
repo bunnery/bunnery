@@ -154,6 +154,15 @@
  * eager 12,143 bytes minified, 5,103 gzipped (12,074 and 5,086 on develop
  * 5a8c331e: a call's `undefined` header dropped, a number sent as its
  * string), 17 bytes under the gzip limit. No limit changed.
+ *
+ * A result's `headers` and the `accept` call option (2026-12-10, Bun
+ * 1.4.6-canary.1+b05d24ecf): eager 12,280 bytes minified, 5,137 gzipped,
+ * against 12,184 and 5,111 on develop a24ceff0 (9 bytes under the 5 KiB
+ * limit). Every result carries its response's headers as a plain object,
+ * and `accept` is sent as a last header level; trimmed from 5,251 to 5,137,
+ * the rest is the two features. The gzip limit was raised deliberately from
+ * 5 to 5.25 KiB for them (the maintainer's decision); the minified one is
+ * unchanged.
  */
 import { join } from "node:path";
 import { describe, expect, it } from "bun:test";
@@ -161,7 +170,8 @@ import { describe, expect, it } from "bun:test";
 /**
  * Byte limits for the `.` entry's eager code.
  *
- * - Gzipped: the plan's 5 KB (§10.3), "without the guards". Measured above.
+ * - Gzipped: the plan's 5 KB (§10.3), "without the guards", raised to
+ *   5.25 KiB for a result's `headers` and `accept`. Measured above.
  * - Minified: about 5% above the measured figure (C1's 10% until PR-C9,
  *   whose growth it absorbed), so a growth the gzip limit still absorbs is
  *   noticed early.
@@ -174,7 +184,7 @@ const BUNDLE_BUDGET = {
   /** The entry, minified, in bytes. */
   minifiedBytes: 12.5 * 1024,
   /** The entry gzipped (`Bun.gzipSync`, default level), in bytes. */
-  gzipBytes: 5 * 1024,
+  gzipBytes: 5.25 * 1024,
 } as const;
 
 /**

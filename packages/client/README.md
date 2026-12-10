@@ -441,8 +441,15 @@ export const manifest = {
   `responseHeaders: { 200: { "x-total-count": string } }`, by lower-case
   name, optional unless `required`; a header whose schema is not a string's
   is typed `string`, since that is what arrives. `Content-Type` and
-  `Set-Cookie` are left out. Read them from `r.response.headers`; the
-  client checks them (below).
+  `Set-Cookie` are left out. They type the result's `headers`
+  ([Results and errors](#results-and-errors)); the client checks them
+  (below).
+- **Several media types under one status** (`content: { "application/json":
+  …, "text/csv": … }`) make the status's body the union of theirs, and give
+  the entry `responseMedia: { 200: { "application/json": Report; "text/csv":
+  string } }`, each status's bodies by media type, written only for a route
+  where some status declares two or more. A call's `accept` narrows to one
+  of them (below).
 - **`x-bun-cache`** becomes `cache: { tags; invalidates }`, as literal tuples,
   in the entry and in the manifest, for the query layer
   ([below](#the-query-layer-query)).
@@ -533,9 +540,9 @@ const { code, hash } = generateRoutes(openapi, { asyncapi, documentWarnings: war
 
 | What happened | Default | With `throwOnError: true` |
 | --- | --- | --- |
-| A declared 2xx | `{ ok: true, status, data, response }` | `data` |
-| A declared error status | `{ ok: false, status, error, response }` | throws `HttpError` (`status`, `error`, `response`) |
-| A status the manifest does not list | throws `UnexpectedStatusError` (body unread); with `undeclaredStatus: "result"`, `{ ok: false, status: number, error: unknown }` | throws `UnexpectedStatusError` |
+| A declared 2xx | `{ ok: true, status, data, headers, response }` | `data` |
+| A declared error status | `{ ok: false, status, error, headers, response }` | throws `HttpError` (`status`, `error`, `response`) |
+| A status the manifest does not list | throws `UnexpectedStatusError` (body unread); with `undeclaredStatus: "result"`, `{ ok: false, status: number, error: unknown, headers, response }` | throws `UnexpectedStatusError` |
 | `fetch` failed | throws `NetworkError` (after the retries) | the same |
 | `timeout` ran out | throws `TimeoutError` | the same |
 | A request part fails validation | throws `ValidationError` before sending ([below](#validation)) | the same |
@@ -547,6 +554,34 @@ Every error the client raises extends `ClientError`, which carries the route
 string; no body gives `undefined`; `text/event-stream` is left unread on
 `response.body`; anything else becomes a `Blob`. A body typed `Blob` stays a
 `Blob` in the result's type; everything else is read through `Jsonify`.
+
+**A result's `headers`** are the response's headers as a plain object, by
+lower-case name (a header sent several times arrives joined with `", "`, as
+`Headers.get` joins it; read `Set-Cookie` with
+`response.headers.getSetCookie()`). The ones the route declares for the
+status are typed from the entry's `responseHeaders`, so they narrow with the
+status; any other reads as `string | undefined`:
+
+```ts
+const made = await api.post("/users", { body });
+if (made.ok && made.status === 201) made.headers.location; // string
+if (!made.ok && made.status === 429) made.headers["retry-after"]; // string
+```
+
+**`accept`** asks for one media type: it is sent as the `Accept` header (over
+one the call's `headers` set) and, where the status declares that media type
+in the entry's `responseMedia`, the body is typed as its body. On a route with
+`responseMedia` it takes only the media types it lists; on any other route it
+takes any media type and narrows nothing. The body is still read by the
+`Content-Type` that arrives, so a server that answers another media type
+than the one asked for is not caught by the types:
+
+```ts
+const csv = await api.get("/report", { accept: "text/csv" });
+if (csv.ok) csv.data; // string
+const json = await api.get("/report", { accept: "application/json" });
+if (json.ok) json.data; // Report
+```
 
 `throwOnError` and `undeclaredStatus` change a call's return type, so when the
 client sets them, its second type argument says so too. The configuration and
@@ -845,7 +880,10 @@ export const schemas = schemasFromZod<Routes>({
   server's extra field never fails a check, and the server is the authority
   on unknown keys.
 - **Checked**: types, `enum` and `const`, required keys, arrays and tuples,
-  `oneOf`/`anyOf`/`allOf`, nullable; string lengths and `pattern`; the formats
+  `oneOf`/`anyOf`/`allOf` (a union the document marks with a
+  `discriminator` as `z.discriminatedUnion`, which checks the tag first and
+  then that member alone, when each member is an object requiring the tag as
+  a distinct string `const`), nullable; string lengths and `pattern`; the formats
   `email`, `uuid` (zod's lenient `guid`), `date-time` (offsets allowed),
   `date` and `uri`; number ranges and `multipleOf`; array lengths. Per route:
   `params`, `query` and `headers` from the documented parameters, a JSON body,
@@ -936,7 +974,9 @@ Give it to the client as the zod module is given:
   checked" in the header); `date-time` and `date` are both
   `string.date.iso`, which takes either; and a `multipleOf` that is not a
   whole number, or a bound written as an exponent (`1e-7`), is not checked
-  (warned).
+  (warned). A union of objects that each carry a distinct literal tag is
+  checked by that tag first, then that member alone: arktype finds the
+  discriminant itself, so the module writes a plain union.
 - **Components** are exported constants, each after those it uses.
   Components that refer to each other, or one to itself, are defined together
   in a `scope` and exported from it.
