@@ -70,6 +70,12 @@ export function schemasFromArktype<R>(schemas: {
     readonly responses?: {
       readonly [status: number]: StandardSchemaV1 | null;
     };
+    /** Response bodies by status and media type, for a status with bodies of several kinds; `null`: that media type has no body. */
+    readonly responseMedia?: {
+      readonly [status: number]: {
+        readonly [mediaType: string]: StandardSchemaV1 | null;
+      };
+    };
     /** Response headers by status: an object of them, by lower-case name, each a string. */
     readonly responseHeaders?: { readonly [status: number]: StandardSchemaV1 };
     /** An event stream's events: each event's data by name; `null`: it carries none. */
@@ -96,6 +102,19 @@ export function schemasFromArktype<R>(schemas: {
         throw new TypeError(
           `schemasFromArktype(): ${key} response ${status} is not an arktype schema (or null)`,
         );
+    }
+    const media = (route.responseMedia ?? {}) as Record<string, unknown>;
+    for (const [status, byType] of Object.entries(media)) {
+      if (typeof byType !== "object" || byType === null)
+        throw new TypeError(
+          `schemasFromArktype(): ${key} response ${status} media is not an object of schemas by media type`,
+        );
+      for (const [type, schema] of Object.entries(byType)) {
+        if (schema !== null && !isArktypeSchema(schema))
+          throw new TypeError(
+            `schemasFromArktype(): ${key} response ${status} "${type}" is not an arktype schema (or null)`,
+          );
+      }
     }
     const headers = (route.responseHeaders ?? {}) as Record<string, unknown>;
     for (const [status, schema] of Object.entries(headers)) {

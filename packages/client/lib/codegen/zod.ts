@@ -1105,6 +1105,7 @@ function routeSchemas(
   /* responses: by numeric status, JSON or text bodies, or none. */
   const raw = isRecord(operation.responses) ? operation.responses : {};
   const responses: (readonly [number, Expr])[] = [];
+  const responseMedia: (readonly [number, Expr])[] = [];
   let events: (readonly [string, Expr])[] | undefined;
   for (const status of Object.keys(raw)
     .filter((code) => /^[1-5]\d\d$/.test(code))
@@ -1176,7 +1177,36 @@ function routeSchemas(
           });
       continue;
     }
-    if (kinds.size !== 1) continue;
+    if (kinds.size !== 1) {
+      // Bodies of several kinds: a schema per media type, by its
+      // lower-case name without parameters, the one the client picks by the
+      // response's `Content-Type`; a binary or form body is left out.
+      const byType = new Map<string, Expr[]>();
+      for (const [declared, entry] of media) {
+        const type = declared.split(";")[0].trim().toLowerCase();
+        const kind = mediaKind(type);
+        if (kind !== "json" && kind !== "text") continue;
+        const expr =
+          kind === "text"
+            ? z("string")
+            : isRecord(entry) && "schema" in entry
+              ? convert(entry.schema, walk, `${key} response ${status} ${type}`)
+              : UNKNOWN_SCHEMA;
+        byType.set(type, [...(byType.get(type) ?? []), expr]);
+      }
+      if (byType.size > 0)
+        responseMedia.push([
+          status,
+          {
+            kind: "object",
+            members: [...byType].map(([type, exprs]) => [
+              type,
+              exprs.length === 1 ? exprs[0] : unionOf(exprs),
+            ]),
+          },
+        ]);
+      continue;
+    }
     if (kinds.has("text")) responses.push([status, z("string")]);
     else if (kinds.has("json"))
       responses.push([
@@ -1192,6 +1222,8 @@ function routeSchemas(
   }
   if (responses.length > 0)
     members.push(["responses", { kind: "object", members: responses }]);
+  if (responseMedia.length > 0)
+    members.push(["responseMedia", { kind: "object", members: responseMedia }]);
   if (events !== undefined && events.length > 0)
     members.push(["events", { kind: "object", members: events }]);
 
