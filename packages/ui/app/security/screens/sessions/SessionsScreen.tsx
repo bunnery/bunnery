@@ -27,6 +27,7 @@ import { Field } from "../../../kit/components/Field";
 import { Checkbox, Select, TextInput } from "../../../kit/components/inputs";
 import { PageHeader } from "../../../kit/components/PageHeader";
 import { ProblemBanner } from "../../../kit/components/ProblemBanner";
+import { revealOnLeave } from "../../../kit/components/reveal";
 import { useToast } from "../../../kit/components/toast";
 import { useIdleTracker } from "../../../kit/idle/context";
 import { dataOf } from "../../api/client";
@@ -96,6 +97,7 @@ export function SessionsScreen() {
 function SessionsSkeleton() {
   return (
     <div
+      ref={revealOnLeave}
       className="card sessions-skeleton"
       data-testid="sessions-skeleton"
       aria-busy="true"

@@ -123,8 +123,45 @@ export const CHECK_STRUCTURE = `(() => {
   return out;
 })()`;
 
-/** Page-side: the contrast check of every visible text against what it sits on. */
-export const CHECK_CONTRAST = `(() => {
+/**
+ * Page-side: waits until the page has drawn two frames with no finite
+ * animation running, three seconds at most. A screen's content fades in
+ * where its loading state stood (the kit's `data-enter`), and content can
+ * arrive while an earlier fade ends, so it waits again until a pass finds
+ * none. A check that reads colours or stacking mid-fade measures the fade,
+ * not the screen.
+ */
+export const SETTLE_ANIMATIONS = `(async () => {
+  const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+  const deadline = performance.now() + 3000;
+  for (;;) {
+    await frame();
+    await frame();
+    const finite = document.getAnimations().filter((animation) => animation.playState === "running" && animation.effect?.getComputedTiming().endTime !== Infinity);
+    const left = deadline - performance.now();
+    if (finite.length === 0 || left <= 0) return true;
+    await Promise.race([
+      Promise.all(finite.map((animation) => animation.finished.catch(() => undefined))),
+      new Promise((resolve) => setTimeout(resolve, left)),
+    ]);
+  }
+})()`;
+
+/**
+ * Page-side: ends at once any kit fade (`kit-enter`, `kit-leave`) still
+ * running: one that started after {@link SETTLE_ANIMATIONS} returned, in the
+ * microtasks before the check, when React committed content that had just
+ * arrived. The scoped names (`bun-ui-<ui>-kit-enter`) end the same way.
+ */
+const FINISH_KIT_FADES = `for (const animation of document.getAnimations()) {
+    if (/kit-(?:enter|leave)$/.test(animation.animationName ?? "")) animation.finish();
+  }`;
+
+/** Page-side: the contrast check of every visible text against what it sits on, once the page's animations have ended. */
+export const CHECK_CONTRAST = `(async () => {
+  await ${SETTLE_ANIMATIONS};
+  ${FINISH_KIT_FADES}
+  return (() => {
   const describe = ${DESCRIBE};
   const visible = ${VISIBLE};
   const parse = (value) => {
@@ -188,6 +225,7 @@ export const CHECK_CONTRAST = `(() => {
     if (got + 0.005 < need) out.push("contrast: " + got.toFixed(2) + ":1 (want " + need + ":1) " + style.color + " on rgb(" + [under.r, under.g, under.b].map(Math.round).join(", ") + "): " + describe(el));
   }
   return out;
+  })();
 })()`;
 
 /** Page-side: the focused element's description, and whether it shows a visible focus indicator. */
