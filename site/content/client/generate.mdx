@@ -175,6 +175,114 @@ Start it with `bun --watch dev-server.ts`, which restarts the server when you sa
 
 It finds the running server by itself, writes the map, and writes it again whenever a route changes, with one line each time, such as `bun-client watch: wrote api.gen.ts (typesHash …, 16 ms)`. Stop it with Ctrl-C.
 
+## Two media types, and kinds of body
+
+Two kinds of answer change what the map says: a status that can be sent in two media types, such as JSON or CSV, and a status whose body comes in several kinds, told apart by one field. Create `media.ts`, a second app with one route of each:
+
+```ts title="media.ts" from="examples/docs/client/generate/media.ts"
+import { BunHttpAdapter, reply, returns } from "@bunnery/common";
+import { z } from "zod";
+
+const Book = z.object({ kind: z.literal("book"), title: z.string() });
+const Film = z.object({ kind: z.literal("film"), minutes: z.number() });
+const Counts = z.object({ books: z.number(), films: z.number() });
+
+export const shop = new BunHttpAdapter();
+
+// One status, two media types: JSON or CSV.
+shop.get(
+  "/counts",
+  returns(
+    {
+      200: {
+        content: {
+          "application/json": Counts,
+          "text/csv": z.string(),
+        },
+      },
+    },
+    (req) => {
+      if (req.accepts(["json", "csv"]) === "csv") {
+        const csv = "books,films\n1,1";
+        return reply(200, csv, { type: "text/csv" });
+      }
+      return { books: 1, films: 1 };
+    },
+  ),
+);
+
+// One status, two kinds of body, told apart by "kind".
+const Item = z.discriminatedUnion("kind", [Book, Film]);
+shop.get(
+  "/items/:id",
+  returns({ 200: Item }, (req) => {
+    if (req.params.id === "1") {
+      return { kind: "book" as const, title: "Emma" };
+    }
+    return { kind: "film" as const, minutes: 98 };
+  }),
+);
+```
+
+Its routes return their answers with `returns()`, as [Return a value instead of res.json() in Bun](/common/how-to/return-values/) shows. Generate its map, with the zod checks beside it:
+
+```sh title="Terminal"
+bunx bun-client generate --module ./media.ts --export shop --out media.gen.ts --zod media.zod.gen.ts
+```
+
+```text title="You should see"
+bun-client generate: wrote media.gen.ts (typesHash 7f92629b208b9fcb)
+bun-client generate: wrote media.zod.gen.ts (typesHash 7f92629b208b9fcb)
+```
+
+Create `media-client.ts`. It calls the app in the same process, so you need no server:
+
+```ts title="media-client.ts" from="examples/docs/client/generate/media-client.ts"
+import { createClient } from "@bunnery/client";
+import { shop } from "./media";
+import { manifest } from "./media.gen";
+import type { Routes } from "./media.gen";
+
+const api = createClient<Routes>({
+  baseUrl: "http://localhost",
+  manifest,
+  schemas: () => import("./media.zod.gen"),
+  // Calls the app in this process, with no server to start.
+  fetch: (request) => shop.fetch(request),
+});
+
+// accept picks the media type, and with it the body's type.
+const csv = await api.get("/counts", { accept: "text/csv" });
+if (csv.ok) console.log(csv.data.split("\n")[0]);
+const json = await api.get("/counts", {
+  accept: "application/json",
+});
+if (json.ok) console.log(json.data.books + json.data.films);
+
+// kind tells TypeScript which body arrived.
+for (const id of ["1", "2"]) {
+  const item = await api.get("/items/:id", { params: { id } });
+  if (!item.ok) continue;
+  if (item.data.kind === "book") console.log(item.data.title);
+  else console.log(item.data.minutes, "minutes");
+}
+```
+
+```sh title="Terminal"
+bun media-client.ts
+```
+
+```text title="You should see"
+books,films
+2
+Emma
+98 minutes
+```
+
+- **`responseMedia`** is what the map adds for `/counts`: its `200`'s body for each media type. It is written only for a route where some status has two or more. A call's `accept` picks one, so `csv.data` is a `string` and `json.data` has `books` and `films`.
+- **A `discriminator`**, the field the API document says tells the kinds apart, becomes `z.discriminatedUnion("kind", …)` in `media.zod.gen.ts`. zod checks `kind` first, then only the matching kind. With `--arktype` instead, the module writes a plain union, because arktype finds the field by itself.
+- **TypeScript narrows on the field too.** After `item.data.kind === "book"`, `item.data.title` is a `string`. In the `else` branch, `item.data` is the film.
+
 ## Other ways to read the API
 
 `--module` imports your app. Two other sources need no import:

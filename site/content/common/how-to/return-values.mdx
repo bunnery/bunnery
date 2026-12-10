@@ -1,0 +1,561 @@
+---
+title: Return a value instead of res.json() in Bun
+navTitle: Return values
+description: Send what a Bun route handler returns with @bunnery/common's returns(), give each status its own body with reply(), and let TypeScript and the docs check it.
+---
+
+In Express, a route answers by calling `res.json()` or `res.send()`, and anything it returns is thrown away. Many people write `return user` anyway, and the request then waits for an answer that never comes. In this guide you mark a handler with `returns()`, so what it returns is the answer. Then you give each status its own body, and let TypeScript, the server and the API docs all check it.
+
+## When you need it
+
+- **Your handlers already compute a value**, and you want them to return it rather than pass it to `res`.
+- **A route answers with several statuses**, such as a book or a `404`, and you want a typed client to know the body of each.
+
+`res.json()` and `res.send()` keep working everywhere. A route that uses them needs nothing from this page.
+
+## 1. Make a project
+
+```sh title="Terminal"
+mkdir return-values
+cd return-values
+bun init -y
+bun add @bunnery/common @bunnery/client zod
+```
+
+## 2. See what happens without it
+
+Create `ignored.ts`. Its route returns an object, as you might in a framework that sends return values:
+
+```ts title="ignored.ts" from="examples/docs/common/how-to/return-values/ignored.ts"
+import { BunHttpAdapter, createLogger } from "@bunnery/common";
+
+// Prints each log record's level and message, and no more.
+const logger = createLogger({
+  sink: (event) => console.log(event.level, event.message),
+});
+
+// A request may wait one second for an answer, then fails.
+const app = new BunHttpAdapter(1000, { logger });
+
+app.get("/hello", () => {
+  return { hello: "world" };
+});
+
+const response = await app.fetch("/hello");
+console.log("GET /hello:", response.status);
+```
+
+```sh title="Terminal"
+bun ignored.ts
+```
+
+```text title="You should see"
+warn GET /hello: the handler returned an object and sent no response before the request timed out. @bunnery/common ignores a handler's return value: respond with res.json(), res.send() or res.end(), or mark the handler with returns().
+error Unhandled error while handling a request
+GET /hello: 500
+```
+
+The returned object is ignored, as in Express. The request waits until the app's time limit, the `1000` milliseconds given to `BunHttpAdapter`, and then fails with `500`. The app also logs one warning for the route, naming `returns()`. Without a time limit, the request would wait for ever.
+
+`app.fetch()` runs a request through the app without starting a server, so each file in this guide prints its own results.
+
+## 3. Send the returned value with returns()
+
+Wrap a handler in `returns()`, and what it returns is sent. Create `returned.ts`:
+
+```ts title="returned.ts" from="examples/docs/common/how-to/return-values/returned.ts"
+import type { RouterErrorMiddlewareHandler } from "@bunnery/common";
+import { BunHttpAdapter, createLogger, returns } from "@bunnery/common";
+
+const logger = createLogger({
+  sink: (event) => console.log(event.level, event.message),
+});
+const app = new BunHttpAdapter(1000, { logger });
+
+const books = new Map([["1", { id: "1", title: "Emma" }]]);
+// Stands in for a database, which answers later.
+const findBook = (id: string) => Promise.resolve(books.get(id));
+
+// An object is sent as JSON.
+app.get(
+  "/hello",
+  returns(() => ({ hello: "world" })),
+);
+
+// An async handler's value is sent once it resolves.
+// A returned Error goes to the error handler.
+app.get(
+  "/books/:id",
+  returns(async (req) => {
+    const book = await findBook(req.params.id);
+    return book ?? new Error(`No book ${req.params.id}`);
+  }),
+);
+
+// A string is sent as text.
+app.get(
+  "/text",
+  returns(() => "Plain text"),
+);
+
+// The status the handler set is kept.
+app.post(
+  "/books",
+  returns((req, res) => {
+    res.status(201);
+    return { id: "2", title: "Persuasion" };
+  }),
+);
+
+// A Response is sent as it is.
+app.get(
+  "/teapot",
+  returns(() => new Response("I am a teapot", { status: 418 })),
+);
+
+// `return res.json(…)` returns res, which sends nothing more.
+app.get(
+  "/once",
+  returns((req, res) => res.json({ sent: "once" })),
+);
+
+// A value returned after the handler responded is not sent.
+app.get(
+  "/late",
+  returns((req, res) => {
+    res.json({ sent: "first" });
+    return { sent: "second" };
+  }),
+);
+
+// This app's only error is a missing book.
+app.use(((error, req, res, _next) => {
+  res.status(404).json({ error: String(error) });
+}) satisfies RouterErrorMiddlewareHandler);
+
+const tries = [
+  ["GET", "/hello"],
+  ["GET", "/books/1"],
+  ["GET", "/books/9"],
+  ["GET", "/text"],
+  ["POST", "/books"],
+  ["GET", "/teapot"],
+  ["GET", "/once"],
+  ["GET", "/late"],
+];
+for (const [method, path] of tries) {
+  const response = await app.fetch(path, { method });
+  const body = await response.text();
+  console.log(`${method} ${path}: ${response.status} ${body}`);
+}
+```
+
+```sh title="Terminal"
+bun returned.ts
+```
+
+```text title="You should see"
+GET /hello: 200 {"hello":"world"}
+GET /books/1: 200 {"id":"1","title":"Emma"}
+GET /books/9: 404 {"error":"Error: No book 9"}
+GET /text: 200 Plain text
+POST /books: 201 {"id":"2","title":"Persuasion"}
+GET /teapot: 418 I am a teapot
+GET /once: 200 {"sent":"once"}
+warn GET /late: the returns() handler returned an object after it had already responded; the value was ignored.
+GET /late: 200 {"sent":"first"}
+```
+
+What a `returns()` handler returns decides what is sent:
+
+| It returns                                 | What is sent                             |
+| ------------------------------------------ | ---------------------------------------- |
+| an object, an array, a number or a boolean | JSON, as `res.json()` sends it           |
+| a string                                   | text, as `res.send()` sends it           |
+| a `Response`                               | that response, as it is                  |
+| bytes, a `Blob` or a stream                | the bytes, as `res.send()` sends them    |
+| an `Error`                                 | nothing: it goes to your error handlers  |
+| `undefined`, `null` or `res`               | nothing more: answer with `res` yourself |
+
+- **The status** is the one the handler set with `res.status()`, and `200` otherwise.
+- **`return res.json(…)` sends once.** `res.json()` returns `res`, and a returned `res` sends nothing more.
+- **A value returned after the handler responded is not sent**, and the app warns once for the route, as for `/late`. A value returned after `next()` is not sent either: the next handler answers.
+- **`returns()` changes nothing else.** It gives back the same function, so `req.params.id` is still typed from the path.
+
+## 4. Answer with another status: reply()
+
+A `404` needs a status as well as a body. Return `reply(status, body)` for it. Create `statuses.ts`, which also calls the routes from a typed client made with @bunnery/client:
+
+```ts title="statuses.ts" from="examples/docs/common/how-to/return-values/statuses.ts"
+import { createClient } from "@bunnery/client";
+import type { RoutesOf } from "@bunnery/common";
+import { BunHttpAdapter, defineRoutes, reply, returns } from "@bunnery/common";
+
+const books = new Map([["1", { id: "1", title: "Emma" }]]);
+
+export const routes = defineRoutes("/books", (r) => ({
+  getBook: r.get(
+    "/:id",
+    returns((req) => {
+      const book = books.get(req.params.id);
+      if (!book) return reply(404, { error: "No such book" });
+      return book;
+    }),
+  ),
+  removeBook: r.delete(
+    "/:id",
+    returns((req) => {
+      books.delete(req.params.id);
+      return reply(204);
+    }),
+  ),
+}));
+
+const app = new BunHttpAdapter();
+app.use(routes.mount, routes.router);
+
+// A typed client that reads every status from the handlers.
+const api = createClient<RoutesOf<typeof routes>>({
+  baseUrl: "http://localhost",
+  fetch: (request) => app.fetch(request),
+});
+
+const found = await api.get("/books/:id", { params: { id: "1" } });
+if (found.ok) console.log(found.status, found.data.title);
+
+const missing = await api.get("/books/:id", {
+  params: { id: "9" },
+});
+if (!missing.ok && missing.status === 404) {
+  console.log(missing.status, missing.error.error);
+}
+
+const removed = await api.delete("/books/:id", {
+  params: { id: "1" },
+});
+console.log(removed.status, removed.ok);
+```
+
+```sh title="Terminal"
+bun statuses.ts
+```
+
+```text title="You should see"
+200 Emma
+404 No such book
+204 true
+```
+
+Nobody wrote the client's types. `RoutesOf<typeof routes>` reads them from what each handler returns: the book is the `200`, and each `reply()` adds its status with its body. So after `missing.status === 404`, TypeScript knows `missing.error` is `{ error: string }`.
+
+`reply(204)` has no body. Leave the body out for a status that has none.
+
+## 5. Declare each status in a table
+
+The types in step 4 come from the handler, so they change whenever the handler does. To fix the answers first and hold the handler to them, give `returns()` a table, one schema per status. Create `table.ts`:
+
+```ts title="table.ts" from="examples/docs/common/how-to/return-values/table.ts"
+import type { RouterErrorMiddlewareHandler } from "@bunnery/common";
+import { BunHttpAdapter, reply, returns } from "@bunnery/common";
+import { generateOpenApi } from "@bunnery/common/lib/docs";
+import { z } from "zod";
+
+const Book = z.object({ id: z.string(), title: z.string() });
+const Problem = z.object({ error: z.string() });
+
+const books = new Map([["1", { id: "1", title: "Emma" }]]);
+// Read from a file, and wrongly said to be a book.
+const text = '{ "id": 2, "title": "Lady Susan" }';
+const old = JSON.parse(text) as z.infer<typeof Book>;
+
+// "error": a body the table refuses is not sent.
+const app = new BunHttpAdapter(0, { responseValidation: "error" });
+
+app.get(
+  "/books/:id",
+  returns({ 200: Book, 404: Problem }, (req) => {
+    if (req.params.id === "2") return old;
+    const book = books.get(req.params.id);
+    if (!book) return reply(404, { error: "No such book" });
+    return book;
+  }),
+);
+
+app.use(((error, req, res, _next) => {
+  res.status(500).json({ refused: String(error) });
+}) satisfies RouterErrorMiddlewareHandler);
+
+for (const id of ["1", "9", "2"]) {
+  const response = await app.fetch(`/books/${id}`);
+  const body = await response.text();
+  console.log(`GET /books/${id}: ${response.status} ${body}`);
+}
+
+const info = { title: "Books", version: "1.0.0" };
+const { document } = generateOpenApi(app, info);
+/** The part of the document this file reads. */
+type Paths = Record<string, { get: { responses: object } }>;
+const paths = document.paths as Paths;
+const { responses } = paths["/books/{id}"].get;
+console.log("Documented:", Object.keys(responses).join(", "));
+```
+
+```sh title="Terminal"
+bun table.ts
+```
+
+```text title="You should see"
+GET /books/1: 200 {"id":"1","title":"Emma"}
+GET /books/9: 404 {"error":"No such book"}
+GET /books/2: 500 {"refused":"ResponseValidationError: Response validation failed (status 200) — body.id: Invalid input: expected string, received number"}
+Documented: 200, 404
+```
+
+The table does three jobs:
+
+- **TypeScript holds the handler to it.** The handler may return a `Book` for `200`, and `reply(404, …)` with a `Problem`. Anything else does not compile, as the next file shows.
+- **The server checks each body it sends**, when the app's `responseValidation` is `"error"`. Book `2` was read from a file and only said to be a book: its `id` is a number. TypeScript believed the `as`, but the server did not, and the body went to the error handler instead of the caller. The default, `"off"`, checks nothing while the app runs, and `"warn"` logs the problem and sends the body.
+- **The API document lists each status** with its schema, so the docs and a generated client know the `404` too.
+
+`returns(Book, handler)` is short for `returns({ 200: Book }, handler)`.
+
+Create `mistake.ts` to see TypeScript refuse a body:
+
+```ts title="mistake.ts" from="examples/docs/common/how-to/return-values/mistake.ts"
+import { reply, returns } from "@bunnery/common";
+import { z } from "zod";
+
+const Book = z.object({ id: z.string(), title: z.string() });
+const Problem = z.object({ error: z.string() });
+
+export const getBook = returns(
+  { 200: Book, 404: Problem },
+  // @ts-expect-error: the 404 declares "error", not "message"
+  () => reply(404, { message: "No such book" }),
+);
+```
+
+`// @ts-expect-error` tells TypeScript that the next line has an error. Take it away, and your editor underlines the handler. The last line of TypeScript's message says what is wrong:
+
+```text
+Property 'error' is missing in type '{ message: "No such book"; }' but required in type 'WireMembers<{ error: string; }, { error: string; }>'.
+```
+
+A status the table does not declare, such as `reply(410)`, is refused the same way.
+
+<Note>
+  A route has one table. If its `validate()` also declares `responses`, the two
+  are joined, and each status must be declared in only one of them. A status
+  declared in both does not compile, and adding the route throws a `ConfigError`
+  that names the status.
+</Note>
+
+## 6. Set headers and the media type
+
+`reply()` takes a third argument for the rest of the response: `headers`, the `type` the body is sent as, and the `variant` it is. Create `options.ts`:
+
+```ts title="options.ts" from="examples/docs/common/how-to/return-values/options.ts"
+import { BunHttpAdapter, reply, returns, variants } from "@bunnery/common";
+import { z } from "zod";
+
+const Book = z.object({ id: z.string(), title: z.string() });
+const Sales = z.object({ book: z.string(), sold: z.number() });
+const Admin = Book.extend({ cost: z.number() });
+
+const app = new BunHttpAdapter(0, { responseValidation: "error" });
+
+// headers: the 201 declares a location, so the reply gives it.
+app.post(
+  "/books",
+  returns(
+    {
+      201: {
+        headers: z.object({ location: z.string() }),
+        content: { "application/json": Book },
+      },
+    },
+    () => {
+      const book = { id: "2", title: "Persuasion" };
+      const location = `/books/${book.id}`;
+      return reply(201, book, { headers: { location } });
+    },
+  ),
+);
+
+// type: the 200 is JSON or CSV, and the caller chooses.
+app.get(
+  "/sales",
+  returns(
+    {
+      200: {
+        content: {
+          "application/json": Sales,
+          "text/csv": z.string(),
+        },
+      },
+    },
+    (req) => {
+      if (req.accepts(["json", "csv"]) === "csv") {
+        const csv = "book,sold\nEmma,12";
+        return reply(200, csv, { type: "text/csv" });
+      }
+      return { book: "Emma", sold: 12 };
+    },
+  ),
+);
+
+// variant: the 200 is one of two whole answers.
+app.get(
+  "/books/:id",
+  returns(
+    {
+      200: variants({
+        admin: { content: { "application/json": Admin } },
+        reader: { content: { "application/json": Book } },
+      }),
+    },
+    (req) => {
+      const book = { id: req.params.id, title: "Emma" };
+      if (req.get("x-role") === "admin") {
+        const full = { ...book, cost: 4 };
+        return reply(200, full, { variant: "admin" });
+      }
+      return reply(200, book, { variant: "reader" });
+    },
+  ),
+);
+
+const made = await app.fetch("/books", { method: "POST" });
+console.log(made.status, made.headers.get("location"));
+
+const csv = await app.fetch("/sales", {
+  headers: { accept: "text/csv" },
+});
+console.log(csv.headers.get("content-type"));
+console.log(await csv.text());
+const sales = await app.fetch("/sales");
+console.log(await sales.text());
+
+const admin = await app.fetch("/books/1", {
+  headers: { "x-role": "admin" },
+});
+console.log(await admin.text());
+const reader = await app.fetch("/books/1");
+console.log(await reader.text());
+```
+
+```sh title="Terminal"
+bun options.ts
+```
+
+```text title="You should see"
+201 /books/2
+text/csv; charset=utf-8
+book,sold
+Emma,12
+{"book":"Emma","sold":12}
+{"id":"1","title":"Emma","cost":4}
+{"id":"1","title":"Emma"}
+```
+
+- **`headers`** sets each header. When the table declares headers for a status, the reply must give each one: leave out `location` above, and the handler does not compile. A header the status does not declare is refused too.
+- **`type`** is the media type the body is sent as. Without it, the CSV string would go out as `text/plain`. With a table, the type must be one the status declares, with that media type's body. A plain returned value is held to the JSON one.
+- **`variant`** names which of the `variants()` answers this is, so the server checks the body against that one.
+
+@bunnery/common has no helper that picks the media type for you. Ask `req.accepts()` which one the caller prefers, as `/sales` does, and reply with that `type`.
+
+## 7. Redirects and statuses without a body
+
+Create `redirects.ts`:
+
+```ts title="redirects.ts" from="examples/docs/common/how-to/return-values/redirects.ts"
+import { BunHttpAdapter, reply, returns } from "@bunnery/common";
+import { z } from "zod";
+
+const Book = z.object({ id: z.string(), title: z.string() });
+
+const app = new BunHttpAdapter();
+
+// A redirect: 302 unless you name 301, 303, 307 or 308.
+app.get(
+  "/old-books/:id",
+  returns((req) => {
+    const location = `/books/${req.params.id}`;
+    return reply.redirect(location, 301);
+  }),
+);
+
+// 304 has no body: declare it to type it.
+app.get(
+  "/books/:id",
+  returns({ 200: Book, 304: null }, (req) => {
+    const etag = '"v1"';
+    if (req.get("if-none-match") === etag) {
+      return reply(304, null, { headers: { etag } });
+    }
+    const book = { id: req.params.id, title: "Emma" };
+    return reply(200, book, { headers: { etag } });
+  }),
+);
+
+// 204 has no body either.
+app.delete(
+  "/books/:id",
+  returns(() => reply(204)),
+);
+
+const tries: [string, string, Record<string, string>][] = [
+  ["GET", "/old-books/1", {}],
+  ["HEAD", "/old-books/1", {}],
+  ["GET", "/books/1", {}],
+  ["GET", "/books/1", { "if-none-match": '"v1"' }],
+  ["DELETE", "/books/1", {}],
+];
+for (const [method, path, headers] of tries) {
+  const response = await app.fetch(path, { method, headers });
+  console.log(`${method} ${path}: ${response.status}`);
+  const location = response.headers.get("location");
+  if (location) console.log(`  location: ${location}`);
+  const body = await response.text();
+  if (body) console.log(`  body: ${body}`);
+}
+```
+
+```sh title="Terminal"
+bun redirects.ts
+```
+
+```text title="You should see"
+GET /old-books/1: 301
+  location: /books/1
+  body: Moved Permanently. Redirecting to /books/1
+HEAD /old-books/1: 301
+  location: /books/1
+GET /books/1: 200
+  body: {"id":"1","title":"Emma"}
+GET /books/1: 304
+DELETE /books/1: 204
+```
+
+- **`reply.redirect(location, status)`** sends the caller to another address, with `302`, a move for now, unless you name `301`, `303`, `307` or `308`. Any other status does not compile. A `HEAD` request gets the same answer without the body.
+- **`204`, `205`, `304` and the `1xx` statuses have no body.** `reply(204, { ok: true })` does not compile. Give no body, or `null` where you also pass options, as the `304` does to send its `etag`.
+- **A `304` you send yourself is in the types; an automatic one is not.** `res.json()` also answers `304` by itself when the caller already has the same body. That one is not a returned value, so a typed client does not expect it. Declare `304: null`, as here, to type it.
+
+## Server-sent events stay with res.sse()
+
+A route that streams events to the caller answers with `res.sse()`, and its handler returns nothing. A status declared with `sse()` in a `returns()` table takes no returned value, and the compile error says so: `a status declared with sse() is answered with res.sse(), not a returned value`. [Live updates with server-sent events in Bun](/common/live-updates/) shows `res.sse()`.
+
+## Where a returns() handler does not compile
+
+Two shapes of route refuse a `returns()` handler, because TypeScript cannot check it there:
+
+- **An error handler, the four-parameter kind, on one route** (`app.get("/x", returns((error, req, res, next) => …))`). Add it with `app.use(returns(handler))` instead, where it answers every route's errors.
+- **A handler after ten or more other functions in one route.** Group the middleware into fewer functions.
+
+In both, casting the handler to `RouterHandler` also compiles, but skips the checks.
+
+## Next
+
+[Call your Bun API with a typed client](/client/quick-start/) calls your server from another program with a client like the one in step 4, its types written from the server for you.
+
+Every rule of `returns()` and `reply()`, with each warning word for word, is in [BunRouter paths, pipeline and router options](/common/reference/router/).
