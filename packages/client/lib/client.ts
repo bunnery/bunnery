@@ -109,6 +109,8 @@ interface RuntimeOptions extends CallConfig {
   body?: unknown;
   /** A multipart body's files, by field. */
   files?: FilesInput;
+  /** The media type to ask for, sent as `Accept`. */
+  accept?: string;
 }
 
 /** The body one call sends, encoded once for every attempt. */
@@ -450,7 +452,13 @@ export function createClient(
       throwOnError: call.throwOnError ?? config.throwOnError ?? false,
       undeclaredStatus:
         call.undeclaredStatus ?? config.undeclaredStatus ?? "throw",
-      headers: [config.headers, route.headers, call.headers],
+      // The call's `accept` last, so it wins over an `Accept` they set.
+      headers: [
+        config.headers,
+        route.headers,
+        call.headers,
+        call.accept ? { accept: call.accept } : undefined,
+      ],
       middleware: [
         ...(config.middleware ?? []),
         ...(route.middleware ?? []),
@@ -636,13 +644,15 @@ export function createClient(
     as: RuntimeOptions["as"],
   ): Promise<unknown> => {
     const status = response.status;
+    // By lower-case name; a repeated header arrives joined, as `get` joins it.
+    const headers = Object.fromEntries(response.headers);
     const facts = manifest[key];
     const declared = facts?.statuses;
     if (declared && !declared.includes(status)) {
       if (resolved.throwOnError || resolved.undeclaredStatus === "throw")
         throw new UnexpectedStatusError(response, declared, key);
       const error = (await readBody(response, method, key, as)).value;
-      return { ok: false, status, error, response };
+      return { ok: false, status, error, headers, response };
     }
     // A streamed body is read as it is iterated, an NDJSON line checked as
     // the status's response (other-transports.md §4); an unread one is not
@@ -679,9 +689,10 @@ export function createClient(
           status,
           data: body,
           ...(filename === undefined ? {} : { filename }),
+          headers,
           response,
         }
-      : { ok, status, error: body, response };
+      : { ok, status, error: body, headers, response };
   };
 
   /**

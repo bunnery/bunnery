@@ -145,7 +145,57 @@ type _noHeaders = Expect<
   Equal<"responseHeaders" extends keyof Inferred["GET /r/first"] ? 1 : 0, 0>
 >;
 
+// The media types agree: only a route whose status declares several has
+// `responseMedia`, and a call's `accept` narrows both maps' body alike.
+/** An entry's `responseMedia`, `never` when it has none. */
+type MediaAt<M, K> = K extends keyof M
+  ? M[K] extends { responseMedia: object }
+    ? keyof M[K]["responseMedia"]
+    : never
+  : never;
+type MediaParity = {
+  [K in Key]: Mutual<MediaAt<Generated, K>, MediaAt<Inferred, K>>;
+};
+type _mediaParity = Expect<Equal<MediaParity[Key], true>>;
+/** The 200's body under `accept: A`. */
+type Accepted<E, A extends string> =
+  Extract<
+    Result<E, "throw", undefined, undefined, A>,
+    { status: 200 }
+  > extends {
+    data: infer D;
+  }
+    ? D
+    : never;
+type _csvGenerated = Expect<
+  Equal<Accepted<Generated["GET /r/report"], "text/csv">, string>
+>;
+type _csvInferred = Expect<
+  Equal<Accepted<Inferred["GET /r/report"], "text/csv">, string>
+>;
+type _jsonAccepted = Expect<
+  Mutual<
+    Accepted<Generated["GET /r/report"], "application/json">,
+    Accepted<Inferred["GET /r/report"], "application/json">
+  >
+>;
+type _jsonShape = Expect<
+  Mutual<
+    Accepted<Inferred["GET /r/report"], "application/json">,
+    { id: string; name: string; tags: string[] }
+  >
+>;
+type _noMedia = Expect<
+  Equal<"responseMedia" extends keyof Inferred["GET /r/first"] ? 1 : 0, 0>
+>;
+
 // Negative controls: the comparisons can fail.
+type CsvAsJson = Equal<
+  Accepted<Inferred["GET /r/report"], "application/json">,
+  string
+>;
+// @ts-expect-error -- `accept` narrows to that media type's body alone
+type _csvAsJson = Expect<CsvAsJson>;
 type Crossed = Mutual<
   GenReceive<"GET /r/items/:id">,
   InfReceive<"GET /r/invoice">

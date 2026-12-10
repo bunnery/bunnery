@@ -2105,6 +2105,27 @@ export interface Routes {
         code: "FORBIDDEN" | "UNAUTHORIZED" | "VALIDATION";
       };
     };
+    responseMedia: {
+      200: {
+        "application/json": QueueDemandList;
+        "text/plain; version=0.0.4": string;
+      };
+      400: {
+        "application/problem+json": Omit<Problem, "code"> & {
+          code: "FORBIDDEN" | "UNAUTHORIZED" | "VALIDATION";
+        };
+      };
+      401: {
+        "application/problem+json": Omit<Problem, "code"> & {
+          code: "FORBIDDEN" | "UNAUTHORIZED" | "VALIDATION";
+        };
+      };
+      403: {
+        "application/problem+json": Omit<Problem, "code"> & {
+          code: "FORBIDDEN" | "UNAUTHORIZED" | "VALIDATION";
+        };
+      };
+    };
   };
   /** What this API exposes and what its backend supports */
   "GET /meta": {
@@ -2821,6 +2842,52 @@ export interface Routes {
           | "QUEUE_NOT_FOUND"
           | "UNAUTHORIZED"
           | "VALIDATION";
+      };
+    };
+    responseMedia: {
+      200: {
+        "application/json": QueueDemand;
+        "text/plain; version=0.0.4": string;
+      };
+      400: {
+        "application/problem+json": Omit<Problem, "code"> & {
+          code:
+            | "FORBIDDEN"
+            | "INVALID_NAME"
+            | "QUEUE_NOT_FOUND"
+            | "UNAUTHORIZED"
+            | "VALIDATION";
+        };
+      };
+      401: {
+        "application/problem+json": Omit<Problem, "code"> & {
+          code:
+            | "FORBIDDEN"
+            | "INVALID_NAME"
+            | "QUEUE_NOT_FOUND"
+            | "UNAUTHORIZED"
+            | "VALIDATION";
+        };
+      };
+      403: {
+        "application/problem+json": Omit<Problem, "code"> & {
+          code:
+            | "FORBIDDEN"
+            | "INVALID_NAME"
+            | "QUEUE_NOT_FOUND"
+            | "UNAUTHORIZED"
+            | "VALIDATION";
+        };
+      };
+      404: {
+        "application/problem+json": Omit<Problem, "code"> & {
+          code:
+            | "FORBIDDEN"
+            | "INVALID_NAME"
+            | "QUEUE_NOT_FOUND"
+            | "UNAUTHORIZED"
+            | "VALIDATION";
+        };
       };
     };
   };

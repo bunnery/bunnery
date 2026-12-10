@@ -22,7 +22,10 @@
  * `stream: "sse"` with its `events` by name; under
  * `x-sse-data: "text"` each event's data is the text as it arrives (its
  * schema's type when that describes strings, `string` otherwise), and the
- * manifest's `sseData: "text"` tells `sse()` to deliver it undecoded.
+ * manifest's `sseData: "text"` tells `sse()` to deliver it undecoded. A
+ * route where some status declares two or more media types also gets
+ * `responseMedia`, each status's bodies by media type, which a call's
+ * `accept` narrows to.
  *
  * The output is deterministic: routes sorted by path then method, components
  * by name, statuses numerically, events by name; properties keep the
@@ -896,6 +899,12 @@ function buildEntry(
   /* responses, events, error codes; the headers they declare. */
   const responses = buildResponses(operation, context, key, warn);
   members.push({ name: "responses", optional: false, type: responses.type });
+  if (responses.media !== undefined)
+    members.push({
+      name: "responseMedia",
+      optional: false,
+      type: responses.media,
+    });
   const responseHeaders = buildResponseHeaders(operation, context, key);
   if (responseHeaders !== undefined)
     members.push({
@@ -1122,6 +1131,12 @@ interface BuiltResponses {
   readonly sseData?: "text";
   /** The statuses whose body streams, by framing, for the manifest. */
   readonly chunks?: readonly (readonly [number, "ndjson" | "raw"])[];
+  /**
+   * `{ 200: { "application/json": Report; "text/csv": string } }`: each
+   * status's bodies by media type, when some status declares two or more;
+   * absent otherwise.
+   */
+  readonly media?: TsType;
 }
 
 /** The operation's responses, by status, with `x-bun-errors` applied to the error bodies. */
@@ -1146,6 +1161,8 @@ function buildResponses(
   const statuses: number[] = [];
   const members: TsMember[] = [];
   const chunks: [number, "ndjson" | "raw"][] = [];
+  const mediaMembers: TsMember[] = [];
+  let several = false;
   let stream = false;
   let events: TsType | undefined;
   let sseData: "text" | undefined;
@@ -1180,12 +1197,32 @@ function buildResponses(
       sseData = read.sseData;
     }
     if (read.stream && status >= 200 && status < 300) stream = true;
-    if (codes.length > 0 && (status < 200 || status >= 300)) {
+    const errorStatus = status < 200 || status >= 300;
+    if (codes.length > 0 && errorStatus) {
       const result = withCodes(type, read.schema, codes, context);
       if (result !== undefined) {
         type = result;
         narrowed = true;
       }
+    }
+    if (read.media !== undefined && read.media.length > 0) {
+      if (read.media.length > 1) several = true;
+      mediaMembers.push({
+        name: status,
+        optional: false,
+        type: {
+          kind: "object",
+          members: read.media.map((body) => ({
+            name: body.mediaType,
+            optional: false,
+            type:
+              codes.length > 0 && errorStatus && body.schema !== undefined
+                ? (withCodes(body.type, body.schema, codes, context) ??
+                  body.type)
+                : body.type,
+          })),
+        },
+      });
     }
     statuses.push(status);
     members.push({ name: status, optional: false, type });
@@ -1225,6 +1262,7 @@ function buildResponses(
     ...(events === undefined ? {} : { events }),
     ...(sseData === undefined ? {} : { sseData }),
     ...(chunks.length === 0 ? {} : { chunks }),
+    ...(several ? { media: { kind: "object", members: mediaMembers } } : {}),
   };
 }
 
@@ -1275,10 +1313,22 @@ function buildResponseHeaders(
     : { kind: "object", members: statuses };
 }
 
+/** One media type of a response: its body's type, and its schema when it is JSON. */
+interface MediaBody {
+  /** The media type, as the document names it. */
+  readonly mediaType: string;
+  /** Its body's type as the client returns it. */
+  readonly type: TsType;
+  /** The JSON body's schema, for `x-bun-errors`; absent for any other. */
+  readonly schema?: unknown;
+}
+
 /** What one response's body reads as. */
 interface ReadResponse {
   /** The body's type as the client returns it. */
   readonly type: TsType;
+  /** Each media type's body, in the document's order; absent with no content. */
+  readonly media?: readonly MediaBody[];
   /** The JSON body's schema, for `x-bun-errors`. */
   readonly schema?: unknown;
   /** Whether it is an event stream. */
@@ -1309,6 +1359,7 @@ function responseType(
     return { type: keyword("undefined"), stream: false };
 
   const types: TsType[] = [];
+  const bodies: MediaBody[] = [];
   let schema: unknown;
   let stream = false;
   let events: TsType | undefined;
@@ -1322,6 +1373,7 @@ function responseType(
       // A streamed body (`other-transports.md` §4): the client iterates it,
       // one value per NDJSON line or the raw bytes.
       framing = cut;
+      const before = types.length;
       types.push({
         kind: "ref",
         name: "AsyncIterable",
@@ -1333,6 +1385,7 @@ function responseType(
               : schemaToType(mediaSchema, context, at),
         ],
       });
+      bodies.push({ mediaType, type: types[before] });
       continue;
     }
     const declared =
@@ -1345,6 +1398,7 @@ function responseType(
       // entry's.
       stream = true;
       types.push(keyword("undefined"));
+      bodies.push({ mediaType, type: keyword("undefined") });
       // How each event's data decodes (@bunnery/common's `sse({ … }, { data })`):
       // as text, an event arrives as the string sent, so a schema that
       // describes strings types it and any other is `string`, as a header's.
@@ -1378,19 +1432,23 @@ function responseType(
         };
     } else if (kind === "json") {
       schema = mediaSchema;
-      types.push(
+      const type =
         mediaSchema === undefined
           ? UNKNOWN
-          : schemaToType(mediaSchema, context, at),
-      );
+          : schemaToType(mediaSchema, context, at);
+      types.push(type);
+      bodies.push({ mediaType, type, schema: mediaSchema });
     } else if (kind === "text") {
       types.push(keyword("string"));
+      bodies.push({ mediaType, type: keyword("string") });
     } else {
       types.push({ kind: "ref", name: "Blob" });
+      bodies.push({ mediaType, type: { kind: "ref", name: "Blob" } });
     }
   }
   return {
     type: union(types),
+    media: bodies,
     stream,
     ...(schema === undefined ? {} : { schema }),
     ...(events === undefined ? {} : { events }),

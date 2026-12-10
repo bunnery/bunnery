@@ -27,6 +27,8 @@ export type UndeclaredStatus = "throw" | "result";
  * - `responses`: the body type per status; left out, `{ 200: unknown }`. A
  *   download is `Blob`, a streamed body `AsyncIterable` of its values.
  * - `responseHeaders`: the headers each status declares, by lower-case name.
+ * - `responseMedia`: each status's bodies by media type, for a route whose
+ *   status declares several; what the `accept` call option narrows to.
  * - `send`/`receive`: the sender and receiver views of @bunnery/common's
  *   `RoutesOf`; when present they win over the fields above.
  */
@@ -56,10 +58,17 @@ export interface RouteEntry {
   /**
    * Response headers the route declares, by status, then by lower-case
    * name: what the client checks on arrival, each value a string as
-   * it arrives. Read them from the result's `response.headers`. Default:
-   * undeclared.
+   * it arrives. They type the result's `headers`. Default: undeclared.
    */
   responseHeaders?: object;
+  /**
+   * Each status's bodies by media type, written for a route where some
+   * status declares two or more (`{ 200: { "application/json": Report;
+   * "text/csv": string } }`): the call's `accept` takes one of the media
+   * types and narrows the body to it. Default: undeclared, so `accept`
+   * takes any media type and narrows nothing.
+   */
+  responseMedia?: object;
   /** The sender view (`RoutesOf`): `params`, `query`, `headers`, `body`. */
   send?: object;
   /** The receiver view (`RoutesOf`): response bodies by status. */
@@ -232,11 +241,21 @@ export type CallOptions<
   U extends UndeclaredStatus | undefined = undefined,
   A extends DownloadAs | undefined = undefined,
   V extends ValidationConfig["response"] = undefined,
+  M extends string | undefined = undefined,
 > = Omit<
   CallConfig,
   "headers" | "throwOnError" | "undeclaredStatus" | "as" | "validate"
 > &
   CallParts<E> & {
+    /**
+     * The media type to ask for: sent as the `Accept` header (over one the
+     * headers set), and, where a status declares it, the body is typed as
+     * that media type's ({@link RouteEntry.responseMedia}). One of the
+     * route's declared media types when it has `responseMedia`, any media
+     * type otherwise. The body is still read by the `Content-Type` that
+     * arrives. Default: no `Accept` of the client's own.
+     */
+    accept?: M;
     /** This call's `throwOnError`. Default: the client's. */
     throwOnError?: T;
     /** This call's `undeclaredStatus`. Default: the client's. */
@@ -265,9 +284,10 @@ export type CallArgs<
   U extends UndeclaredStatus | undefined = undefined,
   A extends DownloadAs | undefined = undefined,
   V extends ValidationConfig["response"] = undefined,
+  M extends string | undefined = undefined,
 > = [RequiredKeys<CallParts<E>>] extends [never]
-  ? [options?: CallOptions<E, T, U, A, V>]
-  : [options: CallOptions<E, T, U, A, V>];
+  ? [options?: CallOptions<E, T, U, A, V, M>]
+  : [options: CallOptions<E, T, U, A, V, M>];
 
 /** A response map's key as a status number (`"404"` and `404` alike). */
 type ToStatus<K> = K extends number
@@ -296,6 +316,34 @@ export type ResponsesOf<E> = E extends { receive: infer R extends object }
   : E extends { responses: infer R extends object }
     ? { [K in keyof R as ToStatus<K>]: BodyOfSpec<R[K]> }
     : { 200: unknown };
+
+/** An entry's `responseMedia`, numerically keyed; `{}` when it has none. */
+type MediaOf<E> = E extends { responseMedia: infer R extends object }
+  ? { [K in keyof R as ToStatus<K>]: R[K] }
+  : Record<never, never>;
+
+/**
+ * The media types a call's `accept` takes: every one the entry's
+ * `responseMedia` names, or any string when it has none.
+ */
+export type AcceptOf<E> = [keyof MediaOf<E>] extends [never]
+  ? string
+  : {
+      [S in keyof MediaOf<E>]: keyof MediaOf<E>[S] & string;
+    }[keyof MediaOf<E>];
+
+/**
+ * The headers of a result with status `S`: the ones the entry declares for
+ * it, by lower-case name, over every other header that arrived.
+ */
+type HeadersAt<E, S> = Readonly<
+  (E extends { responseHeaders: infer H extends object }
+    ? S extends keyof { [K in keyof H as ToStatus<K>]: H[K] }
+      ? { [K in keyof H as ToStatus<K>]: H[K] }[S]
+      : unknown
+    : unknown) &
+    Record<string, string | undefined>
+>;
 
 /** Every status the entry declares. */
 export type StatusOf<E> = keyof ResponsesOf<E> & number;
@@ -377,20 +425,39 @@ type CustomBody<T, O, A> =
       ? never
       : AsyncIterable<O>);
 
-/** The declared body of status `S`, before the client reads it. */
-type RawAt<E, S> = S extends keyof ResponsesOf<E> ? ResponsesOf<E>[S] : never;
+/**
+ * The declared body of status `S`, before the client reads it: under the
+ * call's `accept` (`M`), the body of that media type where the status
+ * declares it.
+ */
+type RawAt<E, S, M = undefined> = S extends keyof ResponsesOf<E>
+  ? [M] extends [string]
+    ? S extends keyof MediaOf<E>
+      ? M extends keyof MediaOf<E>[S]
+        ? MediaOf<E>[S][M]
+        : ResponsesOf<E>[S]
+      : ResponsesOf<E>[S]
+    : ResponsesOf<E>[S]
+  : never;
 
 /**
  * The body of status `S`, as the client returns it under the call's `as`
  * (`A`): the wire body after JSON, or, where the call's `validate.response`
- * (`V`) sets a BYO schema for the status, that schema's output. Distributes over
- * a union of statuses.
+ * (`V`) sets a BYO schema for the status, that schema's output; under the
+ * call's `accept` (`M`), the media type's body where the status declares
+ * it. Distributes over a union of statuses.
  */
-type BodyAt<E, S, A = undefined, V = undefined> = S extends unknown
+type BodyAt<
+  E,
+  S,
+  A = undefined,
+  V = undefined,
+  M = undefined,
+> = S extends unknown
   ? [CustomAt<V, S>] extends [never]
-    ? WireBody<RawAt<E, S>, A>
+    ? WireBody<RawAt<E, S, M>, A>
     : CustomAt<V, S> extends { schema: infer C extends StandardSchemaV1 }
-      ? CustomBody<RawAt<E, S>, StandardSchemaV1.InferOutput<C>, A>
+      ? CustomBody<RawAt<E, S, M>, StandardSchemaV1.InferOutput<C>, A>
       : never
   : never;
 
@@ -409,12 +476,15 @@ type BodyAt<E, S, A = undefined, V = undefined> = S extends unknown
  * @typeParam A The call's `as`: how a download is delivered.
  * @typeParam V The call's `validate.response`: a BYO schema set there for a
  *   status types its body as the schema's output.
+ * @typeParam M The call's `accept`: a status that declares that media type
+ *   types its body as that media type's.
  */
 export type Result<
   E,
   U extends UndeclaredStatus = "throw",
   A extends DownloadAs | undefined = undefined,
   V extends ValidationConfig["response"] = undefined,
+  M extends string | undefined = undefined,
 > =
   | {
       [S in SuccessStatus<E>]: {
@@ -423,7 +493,7 @@ export type Result<
         /** The status. */
         status: S;
         /** The parsed body (a download as `as` asks; a stream to iterate). */
-        data: BodyAt<E, S, A, V>;
+        data: BodyAt<E, S, A, V, M>;
         /** Absent on success. */
         error?: undefined;
         /**
@@ -432,6 +502,13 @@ export type Result<
          * it named none.
          */
         filename?: string;
+        /**
+         * The response's headers, by lower-case name (a header sent several
+         * times joined with `", "`, as `Headers.get` joins it), typed by the
+         * ones the route declares for the status. Read `Set-Cookie` with
+         * `response.headers.getSetCookie()`.
+         */
+        headers: HeadersAt<E, S>;
         /** The response, its body already read (a stream's still open). */
         response: Response;
       };
@@ -445,7 +522,9 @@ export type Result<
         /** Absent on failure. */
         data?: undefined;
         /** The parsed body (problem+json, by the plan's convention). */
-        error: BodyAt<E, S, A, V>;
+        error: BodyAt<E, S, A, V, M>;
+        /** The response's headers, as a success's `headers`. */
+        headers: HeadersAt<E, S>;
         /** The response, its body already read. */
         response: Response;
       };
@@ -460,6 +539,8 @@ export type Result<
           data?: undefined;
           /** The parsed body, whatever it is. */
           error: unknown;
+          /** The response's headers, by lower-case name. */
+          headers: Readonly<Record<string, string | undefined>>;
           /** The response, its body already read. */
           response: Response;
         }
@@ -474,7 +555,8 @@ export type SuccessData<
   E,
   A extends DownloadAs | undefined = undefined,
   V extends ValidationConfig["response"] = undefined,
-> = BodyAt<E, SuccessStatus<E>, A, V>;
+  M extends string | undefined = undefined,
+> = BodyAt<E, SuccessStatus<E>, A, V, M>;
 
 /** The type-level part of the client's configuration: what decides a call's return type. */
 export interface ClientFlags {
@@ -520,15 +602,22 @@ export type FlagConfig<F> = ([GlobalThrow<F>] extends [false]
         undeclaredStatus: GlobalUndeclared<F>;
       });
 
-/** What a call to entry `E` resolves to, given the call's `T`/`U`/`A`/`V` and the client's flags `F`. */
-export type CallReturn<E, T, U, F, A = undefined, V = undefined> = (
-  [T] extends [boolean] ? T : GlobalThrow<F>
-) extends infer Throw
+/** What a call to entry `E` resolves to, given the call's `T`/`U`/`A`/`V`/`M` and the client's flags `F`. */
+export type CallReturn<
+  E,
+  T,
+  U,
+  F,
+  A = undefined,
+  V = undefined,
+  M = undefined,
+> = ([T] extends [boolean] ? T : GlobalThrow<F>) extends infer Throw
   ? Throw extends true
     ? SuccessData<
         E,
         A & (DownloadAs | undefined),
-        V & ValidationConfig["response"]
+        V & ValidationConfig["response"],
+        M & (string | undefined)
       >
     : Result<
         E,
@@ -536,7 +625,8 @@ export type CallReturn<E, T, U, F, A = undefined, V = undefined> = (
           ? U
           : GlobalUndeclared<F> & UndeclaredStatus,
         A & (DownloadAs | undefined),
-        V & ValidationConfig["response"]
+        V & ValidationConfig["response"],
+        M & (string | undefined)
       >
   : never;
 
@@ -546,9 +636,10 @@ export type Call<E, F> = <
   U extends UndeclaredStatus | undefined = undefined,
   A extends DownloadAs | undefined = undefined,
   V extends ValidationConfig["response"] = undefined,
+  M extends AcceptOf<E> | undefined = undefined,
 >(
-  ...args: CallArgs<E, T, U, A, V>
-) => Promise<CallReturn<E, T, U, F, A, V>>;
+  ...args: CallArgs<E, T, U, A, V, M>
+) => Promise<CallReturn<E, T, U, F, A, V, M>>;
 
 /** A verb method: the path as a literal of the map's paths for that method. */
 export type Verb<R, M extends string, F> = <
@@ -557,10 +648,11 @@ export type Verb<R, M extends string, F> = <
   U extends UndeclaredStatus | undefined = undefined,
   A extends DownloadAs | undefined = undefined,
   V extends ValidationConfig["response"] = undefined,
+  Ac extends AcceptOf<EntryAt<R, `${M} ${P}`>> | undefined = undefined,
 >(
   path: P,
-  ...args: CallArgs<EntryAt<R, `${M} ${P}`>, T, U, A, V>
-) => Promise<CallReturn<EntryAt<R, `${M} ${P}`>, T, U, F, A, V>>;
+  ...args: CallArgs<EntryAt<R, `${M} ${P}`>, T, U, A, V, Ac>
+) => Promise<CallReturn<EntryAt<R, `${M} ${P}`>, T, U, F, A, V, Ac>>;
 
 /** An entry's `operationId` as a literal; `never` when it has none. */
 type OperationIdOf<E> = E extends { operationId: infer O extends string }
@@ -1023,10 +1115,11 @@ export interface Client<R, F extends ClientFlags = Record<never, never>> {
     U extends UndeclaredStatus | undefined = undefined,
     A extends DownloadAs | undefined = undefined,
     V extends ValidationConfig["response"] = undefined,
+    M extends AcceptOf<R[K]> | undefined = undefined,
   >(
     key: K,
-    ...args: CallArgs<R[K], T, U, A, V>
-  ) => Promise<CallReturn<R[K], T, U, F, A, V>>;
+    ...args: CallArgs<R[K], T, U, A, V, M>
+  ) => Promise<CallReturn<R[K], T, U, F, A, V, M>>;
   /** The URL a call would request, `baseUrl` included; sends nothing. */
   url: <P extends AnyPathOf<R>>(path: P, ...args: UrlArgs<R, P>) => string;
   /** Calls by `operationId`: `api.op.getUser(opts)` is `api.get("/users/:id", opts)`. Needs {@link ClientConfig.manifest}. */

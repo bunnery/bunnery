@@ -17,7 +17,10 @@
  *   (`z.lazy(lazyName)`, a function declaration after them), so nothing is
  *   used before it is defined (`no-use-before-define`).
  * - **What is checked**: types, `enum`/`const`, objects and their required
- *   keys, arrays and tuples, unions (`oneOf`/`anyOf`), `allOf`, `nullable`;
+ *   keys, arrays and tuples, unions (`oneOf`/`anyOf`; a union the document
+ *   marks with a `discriminator` as `z.discriminatedUnion` when each member
+ *   is an object requiring the tag as a distinct string `const`), `allOf`,
+ *   `nullable`;
  *   string lengths and `pattern` (a regular-expression literal), the formats
  *   `email`, `uuid` (as zod's lenient `guid`), `date-time` (offsets
  *   allowed), `date` and `uri`; number ranges and `multipleOf`; array
@@ -324,18 +327,77 @@ function convert(schema: unknown, walk: Walk, at: string): Expr {
   }
   for (const name of ["oneOf", "anyOf"] as const) {
     const members = schema[name];
-    if (Array.isArray(members))
-      parts.push(
-        unionOf(
-          members.map((member, index) =>
-            convert(member, walk, `${at} ${name}[${index}]`),
-          ),
-        ),
-      );
+    if (!Array.isArray(members)) continue;
+    const converted = members.map((member, index) =>
+      convert(member, walk, `${at} ${name}[${index}]`),
+    );
+    const tag = discriminatorOf(schema, members, converted, walk);
+    parts.push(
+      tag === undefined
+        ? unionOf(converted)
+        : z("discriminatedUnion", str(tag), {
+            kind: "array",
+            elements: converted,
+          }),
+    );
   }
   let expr = intersectionOf(parts);
   if (schema.nullable === true && !isUnknown(expr)) expr = z("nullable", expr);
   return expr;
+}
+
+/** The object constructors a member of `z.discriminatedUnion` may be written with. */
+const OBJECT_CALLEES = new Set(["z.looseObject", "z.object", "z.strictObject"]);
+
+/**
+ * The tag of a union the document marks with a `discriminator`, when zod can
+ * check it as `z.discriminatedUnion`: two or more members, each an object
+ * (inline, or a component already defined) whose `properties` require the
+ * tag as a string `const`, the values distinct. `undefined` otherwise, so
+ * the union is a plain `z.union`, which accepts the same values.
+ */
+function discriminatorOf(
+  schema: Record<string, unknown>,
+  members: readonly unknown[],
+  converted: readonly Expr[],
+  walk: Walk,
+): string | undefined {
+  const discriminator = schema.discriminator;
+  if (!isRecord(discriminator)) return undefined;
+  const tag = discriminator.propertyName;
+  if (typeof tag !== "string" || members.length < 2) return undefined;
+  const seen = new Set<string>();
+  for (const [index, member] of members.entries()) {
+    const expr = converted[index];
+    const shaped =
+      (expr.kind === "call" && OBJECT_CALLEES.has(expr.callee)) ||
+      (expr.kind === "check" && OBJECT_CALLEES.has(expr.base.callee)) ||
+      (expr.kind === "atom" && expr.arrow !== true);
+    if (!shaped) return undefined;
+    const target =
+      isRecord(member) && typeof member.$ref === "string"
+        ? resolvePointer(walk.context.document, member.$ref)
+        : member;
+    if (
+      !isRecord(target) ||
+      !isRecord(target.properties) ||
+      ["$ref", "allOf", "oneOf", "anyOf", "nullable"].some(
+        (keyword) => keyword in target,
+      )
+    )
+      return undefined;
+    const property = target.properties[tag];
+    if (
+      !Array.isArray(target.required) ||
+      !target.required.includes(tag) ||
+      !isRecord(property) ||
+      typeof property.const !== "string" ||
+      seen.has(property.const)
+    )
+      return undefined;
+    seen.add(property.const);
+  }
+  return tag;
 }
 
 /** Whether `expr` is `z.looseObject({})`, what `{ type: "object" }` alone converts to. */

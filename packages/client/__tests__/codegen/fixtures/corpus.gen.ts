@@ -140,6 +140,12 @@ export interface Routes {
     responses: {
       200: string | Blob;
     };
+    responseMedia: {
+      200: {
+        "text/plain": string;
+        "image/png": Blob;
+      };
+    };
   };
   /**
    * A form post.

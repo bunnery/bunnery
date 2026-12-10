@@ -68,7 +68,7 @@ export const schemas = schemasFromZod<Routes>({
     },
   },
   "POST /api/shapes": {
-    body: z.union([
+    body: z.discriminatedUnion("kind", [
       z.looseObject({
         kind: z.literal("circle"),
         radius: z.number(),
@@ -79,7 +79,7 @@ export const schemas = schemasFromZod<Routes>({
       }),
     ]),
     responses: {
-      200: z.union([
+      200: z.discriminatedUnion("kind", [
         z.looseObject({
           kind: z.literal("circle"),
           radius: z.number(),
