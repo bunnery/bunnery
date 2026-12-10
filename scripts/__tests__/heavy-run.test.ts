@@ -17,27 +17,44 @@ import {
   chmodSync,
   closeSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   openSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   readSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { describe, expect, it } from "bun:test";
 import {
   installHeavyRun,
+  LEGACY_SHIMS,
+  mergeLines,
   parseArgs,
   PREVIOUS_WRAPPER,
+  shimText,
+  stateNames,
 } from "../install-heavy-run";
 
 const HEAVY_RUN = join(import.meta.dir, "..", "heavy-run.sh");
 const HEAVY_QUEUE = join(import.meta.dir, "..", "heavy-queue.sh");
+
+/**
+ * The wrapper as it was installed before the checkout was renamed: this one
+ * with its state under the old `bun-node-heavy*` names.
+ */
+function legacyWrapperText(): string {
+  return readFileSync(HEAVY_RUN, "utf8").replaceAll(
+    "bunnery-heavy",
+    "bun-node-heavy",
+  );
+}
 
 /** A case that takes a few seconds; the bound is far above what it needs. */
 const SLOW = 60_000;
@@ -182,7 +199,7 @@ class Box {
   readonly log = join(this.dir, "jobs.log");
   readonly job = join(this.dir, "job.sh");
   readonly hold = join(this.dir, "hold.sh");
-  readonly history = join(this.dir, "bun-node-heavy-history.tsv");
+  readonly history = join(this.dir, "bunnery-heavy-history.tsv");
   private readonly pids: number[] = [];
   private holds = 0;
 
@@ -333,7 +350,7 @@ class Box {
 
   /** The phase a wrapper recorded (`pid-<pid>.state`), or undefined. */
   phase(run: Run): string | undefined {
-    const file = join(this.dir, "bun-node-heavy-jobs", `pid-${run.pid}.state`);
+    const file = join(this.dir, "bunnery-heavy-jobs", `pid-${run.pid}.state`);
     try {
       return readFileSync(file, "utf8").split(" ")[0];
     } catch {
@@ -498,7 +515,7 @@ describe("heavy-run.sh: slots and exit status", () => {
   scenario(
     "the wait limit: no slot within HEAVY_WAIT exits 75 [slow, ~3 s]",
     async (box) => {
-      const release = await box.holdLock(box.lock("bun-node-heavy.lock"));
+      const release = await box.holdLock(box.lock("bunnery-heavy.lock"));
       const began = Date.now();
       const run = box.runJob("never", 0, {
         env: { HEAVY_MAX_LOAD: "0", HEAVY_WAIT: "3" },
@@ -589,10 +606,10 @@ describe("heavy-run.sh: exclusive jobs", () => {
   // E2 where O should be.
   async function race(box: Box, script?: string): Promise<string[]> {
     const exclusive = { env: { HEAVY_EXCLUSIVE: "1" }, script };
-    const releaseSlot2 = await box.holdLock(box.lock("bun-node-heavy.2.lock"));
+    const releaseSlot2 = await box.holdLock(box.lock("bunnery-heavy.2.lock"));
     const e1 = box.runJob("e1", 1, exclusive);
     await box.phaseIs(e1, "waiting-slots");
-    const slot1 = box.lock("bun-node-heavy.lock");
+    const slot1 = box.lock("bunnery-heavy.lock");
     await until("E1 to hold slot 1", () => held(slot1));
     const o = box.runJob("o", 1, { script });
     await box.phaseIs(o, "head");
@@ -601,7 +618,7 @@ describe("heavy-run.sh: exclusive jobs", () => {
     const blocked = () => childOf(e2, "flock");
     await until("E2 to block on the reserve", blocked);
     const releaseStreak = await box.holdLock(
-      box.lock("bun-node-heavy.streak.lock"),
+      box.lock("bunnery-heavy.streak.lock"),
     );
     await releaseSlot2();
     await sleep(1500);
@@ -638,8 +655,8 @@ describe("heavy-run.sh: waiting in the kernel", () => {
   scenario(
     "with six jobs waiting, at most one polls; the rest block at the turnstile [slow, ~5 s]",
     async (box) => {
-      const release1 = await box.holdLock(box.lock("bun-node-heavy.lock"));
-      const release2 = await box.holdLock(box.lock("bun-node-heavy.2.lock"));
+      const release1 = await box.holdLock(box.lock("bunnery-heavy.lock"));
+      const release2 = await box.holdLock(box.lock("bunnery-heavy.2.lock"));
       const runs = Array.from({ length: 6 }, (_, i) => box.runJob(`w${i}`, 0));
       // Each records "in-line" before the turnstile and "head" once past it.
       await until("one head and five in line", () => {
@@ -683,7 +700,7 @@ describe("heavy-run.sh: tickets", () => {
       expect((await box.runJob("t", 0, { status: 3, env }).done).code).toBe(3);
       expect(box.starts("t")).toBe(1);
       const status = readFileSync(
-        join(box.dir, "bun-node-heavy-jobs", "t-1.status"),
+        join(box.dir, "bunnery-heavy-jobs", "t-1.status"),
         "utf8",
       );
       expect(status).toMatch(/^done 3 /);
@@ -717,7 +734,7 @@ describe("heavy-run.sh: tickets", () => {
     "a second call while the ticket's job is queued attaches: one run, both get its status [slow, ~3 s]",
     async (box) => {
       const env = { HEAVY_TICKET: "t-attach", HEAVY_MAX_LOAD: "0" };
-      const release = await box.holdLock(box.lock("bun-node-heavy.lock"));
+      const release = await box.holdLock(box.lock("bunnery-heavy.lock"));
       const first = box.runJob("t", 0, { status: 5, env });
       await box.phaseIs(first, "head");
       const second = box.runJob("t", 0, { status: 5, env });
@@ -734,7 +751,7 @@ describe("heavy-run.sh: tickets", () => {
     "SIGKILL of a queued wrapper frees its ticket and the turnstile at once [slow, ~3 s]",
     async (box) => {
       const env = { HEAVY_TICKET: "t-kill", HEAVY_MAX_LOAD: "0" };
-      const release = await box.holdLock(box.lock("bun-node-heavy.lock"));
+      const release = await box.holdLock(box.lock("bunnery-heavy.lock"));
       const victim = box.runJob("t", 0, { env });
       await box.phaseIs(victim, "head");
       const behind = box.runJob("behind", 0, { env: { HEAVY_MAX_LOAD: "0" } });
@@ -745,7 +762,7 @@ describe("heavy-run.sh: tickets", () => {
       process.kill(victim.pid, "SIGKILL");
       await victim.done;
 
-      const ticketLock = join(box.dir, "bun-node-heavy-jobs", "t-kill.lock");
+      const ticketLock = join(box.dir, "bunnery-heavy-jobs", "t-kill.lock");
       await until(
         "the ticket to be free",
         async () => !(await held(ticketLock)),
@@ -772,7 +789,7 @@ describe("heavy-run.sh: tickets", () => {
 
 describe("heavy-run.sh: history and keys", () => {
   function history(box: Box): string[][] {
-    const file = join(box.dir, "bun-node-heavy-history.tsv");
+    const file = join(box.dir, "bunnery-heavy-history.tsv");
     if (!existsSync(file)) return [];
     return readFileSync(file, "utf8")
       .split("\n")
@@ -884,10 +901,7 @@ describe("heavy-run.sh: history and keys", () => {
         [key, 7, 124],
         ["elsewhere: bash ./long.sh", 10, 0],
       ].map(([k, s, rc]) => `${now}\t${k}\t${s}\t${rc}\n`);
-      writeFileSync(
-        join(box.dir, "bun-node-heavy-history.tsv"),
-        lines.join(""),
-      );
+      writeFileSync(join(box.dir, "bunnery-heavy-history.tsv"), lines.join(""));
 
       queue = await box.queue();
       // Median of 340..390 is (360 + 365) / 2, rounded down: 6m02s.
@@ -896,12 +910,12 @@ describe("heavy-run.sh: history and keys", () => {
 
       // Past the median, it says by how much.
       writeFileSync(
-        join(box.dir, "bun-node-heavy-history.tsv"),
+        join(box.dir, "bunnery-heavy-history.tsv"),
         `${now}\t${key}\t1\t0\n`,
       );
       await until("the job to run past 1 s", () => {
         const since = readFileSync(
-          join(box.dir, "bun-node-heavy-jobs", `pid-${running.pid}.state`),
+          join(box.dir, "bunnery-heavy-jobs", `pid-${running.pid}.state`),
           "utf8",
         ).split(" ")[1];
         return Date.now() / 1000 - Number(since) >= 3;
@@ -1108,7 +1122,7 @@ describe("heavy-run.sh: history and keys", () => {
     async (box) => {
       const gone = Bun.spawn(["true"]);
       await gone.exited;
-      const jobs = join(box.dir, "bun-node-heavy-jobs");
+      const jobs = join(box.dir, "bunnery-heavy-jobs");
       mkdirSync(jobs, { recursive: true });
       const stale = join(jobs, `pid-${gone.pid}.state`);
       writeFileSync(stale, `running ${Math.floor(Date.now() / 1000)}\n`);
@@ -1260,8 +1274,8 @@ describe("heavy-run.sh: adaptive mode (HEAVY_MODE=auto, the default)", () => {
     "light history runs at once, with both slots held by other jobs",
     async (box) => {
       await box.seed(jobCommand("light", 0), LIGHT);
-      const release1 = await box.holdLock(box.lock("bun-node-heavy.lock"));
-      const release2 = await box.holdLock(box.lock("bun-node-heavy.2.lock"));
+      const release1 = await box.holdLock(box.lock("bunnery-heavy.lock"));
+      const release2 = await box.holdLock(box.lock("bunnery-heavy.2.lock"));
       // Both slots stay held throughout: a job that waited for one would
       // never end, and the case would time out.
       const result = await box.runJob("light", 0).done;
@@ -1313,8 +1327,8 @@ describe("heavy-run.sh: adaptive mode (HEAVY_MODE=auto, the default)", () => {
       expect(box.jobs().get("mid")!.slot).toBe("1");
 
       // No slot free, a load of 1 and 4 cores of its own, under 8: it fits.
-      const release1 = await box.holdLock(box.lock("bun-node-heavy.lock"));
-      const release2 = await box.holdLock(box.lock("bun-node-heavy.2.lock"));
+      const release1 = await box.holdLock(box.lock("bunnery-heavy.lock"));
+      const release2 = await box.holdLock(box.lock("bunnery-heavy.2.lock"));
       const env = { ...box.fixedLoad(1), HEAVY_MAX_LOAD: "8" };
       const fits = await box.runJob("mid", 0, { env }).done;
       expect(fits.stderr).toContain(
@@ -1331,8 +1345,8 @@ describe("heavy-run.sh: adaptive mode (HEAVY_MODE=auto, the default)", () => {
     async (box) => {
       const command = jobCommand("mid", "@mid-done");
       await box.seed(command, MID);
-      const release1 = await box.holdLock(box.lock("bun-node-heavy.lock"));
-      const release2 = await box.holdLock(box.lock("bun-node-heavy.2.lock"));
+      const release1 = await box.holdLock(box.lock("bunnery-heavy.lock"));
+      const release2 = await box.holdLock(box.lock("bunnery-heavy.2.lock"));
       // 1 + 4 < 8 for the first; 1 + 4 (the first, too new for the load to
       // show) + 4 is not, so the second waits at the head of the line.
       const env = { ...box.fixedLoad(1), HEAVY_MAX_LOAD: "8" };
@@ -1358,10 +1372,10 @@ describe("heavy-run.sh: adaptive mode (HEAVY_MODE=auto, the default)", () => {
     "fits never jumps an exclusive job holding the reserve [slow, ~3 s]",
     async (box) => {
       await box.seed(jobCommand("mid", 0), MID);
-      const release1 = await box.holdLock(box.lock("bun-node-heavy.lock"));
-      const release2 = await box.holdLock(box.lock("bun-node-heavy.2.lock"));
+      const release1 = await box.holdLock(box.lock("bunnery-heavy.lock"));
+      const release2 = await box.holdLock(box.lock("bunnery-heavy.2.lock"));
       const reserve = await box.holdLock(
-        box.lock("bun-node-heavy.reserve.lock"),
+        box.lock("bunnery-heavy.reserve.lock"),
       );
       const run = box.runJob("mid", 0, { env: box.fixedLoad(1) });
       await box.phaseIs(run, "head");
@@ -1415,8 +1429,8 @@ describe("heavy-run.sh: adaptive mode (HEAVY_MODE=auto, the default)", () => {
     "HEAVY_MODE=slot wins over light history: it waits for a slot [slow, ~3 s]",
     async (box) => {
       await box.seed(jobCommand("light", 0), LIGHT);
-      const release1 = await box.holdLock(box.lock("bun-node-heavy.lock"));
-      const release2 = await box.holdLock(box.lock("bun-node-heavy.2.lock"));
+      const release1 = await box.holdLock(box.lock("bunnery-heavy.lock"));
+      const release2 = await box.holdLock(box.lock("bunnery-heavy.2.lock"));
       const env = { ...box.fixedLoad(0), HEAVY_MODE: "slot" };
       const run = box.runJob("light", 0, { env });
       await box.phaseIs(run, "head");
@@ -1434,8 +1448,8 @@ describe("heavy-run.sh: adaptive mode (HEAVY_MODE=auto, the default)", () => {
   scenario(
     "HEAVY_MODE=direct runs at once with no history; an unknown mode exits 64",
     async (box) => {
-      const release1 = await box.holdLock(box.lock("bun-node-heavy.lock"));
-      const release2 = await box.holdLock(box.lock("bun-node-heavy.2.lock"));
+      const release1 = await box.holdLock(box.lock("bunnery-heavy.lock"));
+      const release2 = await box.holdLock(box.lock("bunnery-heavy.2.lock"));
       const env = { HEAVY_MODE: "direct" };
       const result = await box.runJob("now", 0, { env }).done;
       expect(result.stderr).toContain("direct (HEAVY_MODE=direct)");
@@ -1459,7 +1473,7 @@ describe("heavy-run.sh: adaptive mode (HEAVY_MODE=auto, the default)", () => {
       const env = { HEAVY_TICKET: "t-direct" };
       const run = box.runJob("d", "@d-done", { status: 3, env });
       await box.phaseIs(run, "direct");
-      const status = join(box.dir, "bun-node-heavy-jobs", "t-direct.status");
+      const status = join(box.dir, "bunnery-heavy-jobs", "t-direct.status");
       expect(readFileSync(status, "utf8")).toMatch(/^running direct /);
       box.finish("d-done");
       expect((await run.done).code).toBe(3);
@@ -1517,7 +1531,7 @@ describe("install-heavy-run.ts", () => {
     }
   }
 
-  it("installs both scripts atomically, executable, into a new directory", () => {
+  it("installs both scripts atomically, executable, into a new directory, with shims at the old names", () => {
     withDir((base) => {
       const dir = join(base, "claude-1000");
       const steps = installHeavyRun({ dir });
@@ -1525,10 +1539,12 @@ describe("install-heavy-run.ts", () => {
         "create-dir",
         "install",
         "install",
+        "shim",
+        "shim",
       ]);
       for (const [source, target] of [
-        [HEAVY_RUN, "bun-node-heavy-run.sh"],
-        [HEAVY_QUEUE, "bun-node-heavy-queue.sh"],
+        [HEAVY_RUN, "bunnery-heavy-run.sh"],
+        [HEAVY_QUEUE, "bunnery-heavy-queue.sh"],
       ] as const) {
         const installed = join(dir, target);
         expect(readFileSync(installed, "utf8")).toBe(
@@ -1536,17 +1552,25 @@ describe("install-heavy-run.ts", () => {
         );
         expect(statSync(installed).mode & 0o111).toBe(0o111);
       }
-      // No temporary file left behind, and no .prev with nothing to keep.
+      for (const { legacy, target } of LEGACY_SHIMS) {
+        const shim = join(dir, legacy);
+        expect(readFileSync(shim, "utf8")).toBe(shimText(join(dir, target)));
+        expect(statSync(shim).mode & 0o111).toBe(0o111);
+      }
+      // No temporary file left behind, no .prev with nothing to keep, and no
+      // state linked or moved with no old state there.
       expect(readdirSync(dir).sort()).toEqual([
         "bun-node-heavy-queue.sh",
         "bun-node-heavy-run.sh",
+        "bunnery-heavy-queue.sh",
+        "bunnery-heavy-run.sh",
       ]);
     });
   });
 
   it("keeps the replaced wrapper as .prev, and a job's open copy is untouched", () => {
     withDir((dir) => {
-      const wrapper = join(dir, "bun-node-heavy-run.sh");
+      const wrapper = join(dir, "bunnery-heavy-run.sh");
       writeFileSync(wrapper, "#!/bin/bash\n# the old wrapper\n");
       chmodSync(wrapper, 0o755);
       const before = statSync(wrapper).ino;
@@ -1558,6 +1582,8 @@ describe("install-heavy-run.ts", () => {
           "keep-previous",
           "install",
           "install",
+          "shim",
+          "shim",
         ]);
         expect(readFileSync(join(dir, PREVIOUS_WRAPPER), "utf8")).toContain(
           "the old wrapper",
@@ -1589,20 +1615,211 @@ describe("install-heavy-run.ts", () => {
         "create-dir",
         "install",
         "install",
+        "shim",
+        "shim",
       ]);
       expect(existsSync(fresh)).toBe(false);
 
-      writeFileSync(join(base, "bun-node-heavy-run.sh"), "old\n");
+      writeFileSync(join(base, "bunnery-heavy-run.sh"), "old\n");
       const replace = installHeavyRun({ dir: base, dryRun: true });
       expect(replace.map((s) => s.action)).toEqual([
         "keep-previous",
         "install",
         "install",
+        "shim",
+        "shim",
       ]);
-      expect(readdirSync(base)).toEqual(["bun-node-heavy-run.sh"]);
-      expect(readFileSync(join(base, "bun-node-heavy-run.sh"), "utf8")).toBe(
+      expect(readdirSync(base)).toEqual(["bunnery-heavy-run.sh"]);
+      expect(readFileSync(join(base, "bunnery-heavy-run.sh"), "utf8")).toBe(
         "old\n",
       );
+    });
+  });
+
+  it("--dry-run over the old names plans the link, the shims and the move, and writes nothing", () => {
+    withDir((dir) => {
+      writeFileSync(join(dir, "bun-node-heavy-run.sh"), legacyWrapperText());
+      writeFileSync(join(dir, "bun-node-heavy.lock"), "");
+      writeFileSync(join(dir, "bun-node-heavy-history.tsv"), "1\tk\t5\t0\n");
+      const before = readdirSync(dir).sort();
+      const plan = installHeavyRun({ dir, dryRun: true });
+      const of = (action: string) =>
+        plan.filter((s) => s.action === action).map((s) => basename(s.path));
+      expect(of("link")).toContain("bunnery-heavy.lock");
+      expect(of("link")).toContain("bunnery-heavy-history.tsv");
+      expect(of("install")).toEqual([
+        "bunnery-heavy-run.sh",
+        "bunnery-heavy-queue.sh",
+      ]);
+      expect(of("shim")).toEqual([
+        "bun-node-heavy-run.sh",
+        "bun-node-heavy-queue.sh",
+      ]);
+      expect(readdirSync(dir).sort()).toEqual(before);
+    });
+  });
+
+  it("with no old wrapper running, moves the old state to the new names: history, tickets and sessions carried over", () => {
+    withDir((dir) => {
+      writeFileSync(join(dir, "bun-node-heavy-run.sh"), legacyWrapperText());
+      const history = "100\tscripts: bun test\t5\t0\n200\tx: y\t7\t0\n";
+      writeFileSync(join(dir, "bun-node-heavy-history.tsv"), history);
+      writeFileSync(join(dir, "bun-node-heavy.lock"), "");
+      const lockInode = statSync(join(dir, "bun-node-heavy.lock")).ino;
+      mkdirSync(join(dir, "bun-node-heavy-jobs"));
+      writeFileSync(
+        join(dir, "bun-node-heavy-jobs", "t-1.status"),
+        "done 0 100 abc 1\n",
+      );
+      writeFileSync(join(dir, "bun-node-sessions"), "4242 bun-node-aa\n");
+      writeFileSync(join(dir, "bun-node-heavy.9.lock"), "");
+
+      const steps = installHeavyRun({ dir, legacyRunning: () => [] });
+      const moved = steps
+        .filter((s) => s.action === "move")
+        .map((s) => basename(s.path));
+      expect(moved).toEqual(
+        expect.arrayContaining([
+          "bunnery-heavy.lock",
+          "bunnery-heavy-history.tsv",
+          "bunnery-heavy-jobs",
+          "bunnery-sessions",
+          "bunnery-heavy.9.lock",
+        ]),
+      );
+      expect(steps.some((s) => s.action === "legacy-running")).toBe(false);
+
+      expect(readFileSync(join(dir, "bunnery-heavy-history.tsv"), "utf8")).toBe(
+        history,
+      );
+      expect(lstatSync(join(dir, "bunnery-heavy-history.tsv")).isFile()).toBe(
+        true,
+      );
+      // The lock is the same inode under its new name.
+      expect(statSync(join(dir, "bunnery-heavy.lock")).ino).toBe(lockInode);
+      expect(lstatSync(join(dir, "bunnery-heavy-jobs")).isDirectory()).toBe(
+        true,
+      );
+      expect(
+        readFileSync(join(dir, "bunnery-heavy-jobs", "t-1.status"), "utf8"),
+      ).toBe("done 0 100 abc 1\n");
+      expect(readFileSync(join(dir, "bunnery-sessions"), "utf8")).toBe(
+        "4242 bun-node-aa\n",
+      );
+      // Only the shims are left under the old names.
+      expect(
+        readdirSync(dir)
+          .filter((entry) => entry.startsWith("bun-node"))
+          .sort(),
+      ).toEqual(["bun-node-heavy-queue.sh", "bun-node-heavy-run.sh"]);
+
+      // A second install has nothing left to do.
+      const again = installHeavyRun({ dir, legacyRunning: () => [] });
+      expect(again.map((s) => s.action)).toEqual(["unchanged", "unchanged"]);
+    });
+  });
+
+  it("while an old wrapper runs, links the new names to the old state and moves it on a later install", () => {
+    withDir((dir) => {
+      writeFileSync(join(dir, "bun-node-heavy-run.sh"), legacyWrapperText());
+      writeFileSync(join(dir, "bun-node-heavy-history.tsv"), "100\tk\t5\t0\n");
+      writeFileSync(join(dir, "bun-node-heavy.lock"), "");
+
+      const steps = installHeavyRun({ dir, legacyRunning: () => [4242] });
+      expect(steps.at(-1)).toEqual({
+        action: "legacy-running",
+        path: join(dir, "bun-node-heavy-run.sh"),
+        pids: [4242],
+      });
+      expect(steps.some((s) => s.action === "move")).toBe(false);
+      for (const name of [
+        "bunnery-heavy.lock",
+        "bunnery-heavy.2.lock",
+        "bunnery-heavy.reserve.lock",
+        "bunnery-heavy.waiting.lock",
+        "bunnery-heavy.turnstile.lock",
+        "bunnery-heavy.exclusive.lock",
+        "bunnery-heavy.streak",
+        "bunnery-heavy.streak.lock",
+        "bunnery-heavy-history.tsv",
+        "bunnery-heavy-jobs",
+        "bunnery-sessions",
+      ]) {
+        expect(lstatSync(join(dir, name)).isSymbolicLink()).toBe(true);
+        expect(readlinkSync(join(dir, name))).toBe(
+          name
+            .replace("bunnery-heavy", "bun-node-heavy")
+            .replace("bunnery-sessions", "bun-node-sessions"),
+        );
+      }
+      // The jobs directory exists behind its link, so `mkdir -p` passes.
+      expect(statSync(join(dir, "bunnery-heavy-jobs")).isDirectory()).toBe(
+        true,
+      );
+
+      // The same install again changes nothing while it still runs.
+      const again = installHeavyRun({ dir, legacyRunning: () => [4242] });
+      expect(again.map((s) => s.action)).toEqual([
+        "unchanged",
+        "unchanged",
+        "legacy-running",
+      ]);
+
+      // Once it has ended, the state moves, the dangling slot links included.
+      const later = installHeavyRun({ dir, legacyRunning: () => [] });
+      expect(later.filter((s) => s.action === "move").length).toBeGreaterThan(
+        10,
+      );
+      for (const entry of readdirSync(dir))
+        expect(lstatSync(join(dir, entry)).isSymbolicLink()).toBe(false);
+      expect(readFileSync(join(dir, "bunnery-heavy-history.tsv"), "utf8")).toBe(
+        "100\tk\t5\t0\n",
+      );
+    });
+  });
+
+  it("merges a history the new wrapper wrote before the install into the old one, in time order", () => {
+    withDir((dir) => {
+      writeFileSync(join(dir, "bun-node-heavy-run.sh"), legacyWrapperText());
+      writeFileSync(
+        join(dir, "bun-node-heavy-history.tsv"),
+        "100\told-a\t5\t0\n300\told-b\t5\t0\n",
+      );
+      writeFileSync(
+        join(dir, "bunnery-heavy-history.tsv"),
+        "200\tnew-a\t5\t0\n",
+      );
+      const steps = installHeavyRun({ dir, legacyRunning: () => [4242] });
+      expect(
+        steps.find((s) => basename(s.path) === "bunnery-heavy-history.tsv")
+          ?.action,
+      ).toBe("relink");
+      expect(readFileSync(join(dir, "bunnery-heavy-history.tsv"), "utf8")).toBe(
+        "100\told-a\t5\t0\n200\tnew-a\t5\t0\n300\told-b\t5\t0\n",
+      );
+    });
+  });
+
+  it("merges history lines in time order, stable, and other files' lines once each", () => {
+    expect(
+      mergeLines("3\ta\n1\tb\n", "2\tc\n1\td\n", "history").split("\n"),
+    ).toEqual(["1\tb", "1\td", "2\tc", "3\ta", ""]);
+    expect(mergeLines("1 a\n2 b\n", "2 b\n3 c\n", "lines")).toBe(
+      "1 a\n2 b\n3 c\n",
+    );
+    expect(mergeLines("", "", "history")).toBe("");
+  });
+
+  it("names every old state file, a slot beyond the default ones included", () => {
+    withDir((dir) => {
+      writeFileSync(join(dir, "bun-node-heavy.12.lock"), "");
+      writeFileSync(join(dir, "bun-node-heavy-run.prev.sh"), "");
+      writeFileSync(join(dir, "bun-node-heavy.lock.tmp-1"), "");
+      const names = stateNames(dir).map((n) => n.legacy);
+      expect(names).toContain("bun-node-heavy.12.lock");
+      expect(names).toContain("bun-node-heavy.8.lock");
+      expect(names).not.toContain("bun-node-heavy-run.prev.sh");
+      expect(names).not.toContain("bun-node-heavy.lock.tmp-1");
     });
   });
 
@@ -1618,4 +1835,123 @@ describe("install-heavy-run.ts", () => {
       error: "unknown argument: --nope",
     });
   });
+});
+
+describe("install-heavy-run.ts: old and new wrappers side by side", () => {
+  /** Writes the wrapper as it was under its old name into the box. */
+  function legacyWrapper(box: Box): string {
+    const path = join(box.dir, "bun-node-heavy-run.sh");
+    writeFileSync(path, legacyWrapperText());
+    chmodSync(path, 0o755);
+    return path;
+  }
+
+  scenario(
+    "an old wrapper running at install shares slot 1 with the new one, and the old path runs the new wrapper [slow, ~5 s]",
+    async (box) => {
+      const old = legacyWrapper(box);
+      writeFileSync(
+        join(box.dir, "bun-node-heavy-history.tsv"),
+        "100\tseeded: before the rename\t5\t0\n",
+      );
+      const env = { HEAVY_SLOTS: "1", HEAVY_MODE: "slot" };
+      const legacy = box.runJob("old", "@old-done", { script: old, env });
+      await until("the old job to start", () => box.starts("old") === 1);
+      expect(await held(box.lock("bun-node-heavy.lock"))).toBe(true);
+
+      const steps = installHeavyRun({ dir: box.dir });
+      expect(steps.at(-1)?.action).toBe("legacy-running");
+      expect(steps.at(-1)?.pids).toContain(legacy.pid);
+      expect(readlinkSync(box.lock("bunnery-heavy.lock"))).toBe(
+        "bun-node-heavy.lock",
+      );
+      // The old job's lock is the new name's too.
+      expect(await held(box.lock("bunnery-heavy.lock"))).toBe(true);
+
+      // A command written the old way runs the new wrapper (its messages
+      // carry the new name), and finds slot 1 taken.
+      const blocked = await box.runJob("new", 0, {
+        script: old,
+        env: { ...env, HEAVY_WAIT: "3" },
+      }).done;
+      expect(blocked.code).toBe(75);
+      expect(blocked.stderr).toContain("bunnery-heavy-run: no slot after 3s");
+      expect(box.starts("new")).toBe(0);
+
+      // The queue lists the old wrapper's job beside the new one's.
+      expect(row(await box.queue(), "job.sh old")).toContain("RUNNING");
+
+      box.finish("old-done");
+      expect((await legacy.done).code).toBe(0);
+      // The old job's history line reached the new name, after the seeded one.
+      const keys = box.lines().map((fields) => fields[1]);
+      expect(keys[0]).toBe("seeded: before the rename");
+      expect(keys.at(-1)).toContain("job.sh old @old-done");
+
+      // With it gone, the next install moves the state, keeping the lines.
+      const moved = installHeavyRun({ dir: box.dir });
+      expect(moved.some((s) => s.action === "legacy-running")).toBe(false);
+      expect(lstatSync(box.lock("bunnery-heavy.lock")).isSymbolicLink()).toBe(
+        false,
+      );
+      expect(existsSync(box.lock("bun-node-heavy.lock"))).toBe(false);
+      expect(box.lines().map((fields) => fields[1])).toEqual(keys);
+      const after = await box.runJob("after", 0, { script: old, env }).done;
+      expect(after.code).toBe(0);
+      expect(box.lines().at(-1)?.[1]).toContain("job.sh after 0");
+    },
+    SLOW,
+  );
+
+  scenario(
+    "control: with no link, an old and a new wrapper each take a slot 1 of their own",
+    async (box) => {
+      const old = legacyWrapper(box);
+      const env = { HEAVY_SLOTS: "1", HEAVY_MODE: "slot" };
+      const legacy = box.runJob("old", "@old-done", { script: old, env });
+      await until("the old job to start", () => box.starts("old") === 1);
+      // The new wrapper straight from the repository, never installed: the
+      // shared lock above is the link's doing, not the wrapper's.
+      const fresh = await box.runJob("new", 0, {
+        env: { ...env, HEAVY_WAIT: "3" },
+      }).done;
+      expect(fresh.code).toBe(0);
+      expect(box.starts("new")).toBe(1);
+      box.finish("old-done");
+      await legacy.done;
+    },
+    SLOW,
+  );
+
+  scenario(
+    "a lock taken through the link stays held when the state moves [slow, ~4 s]",
+    async (box) => {
+      legacyWrapper(box);
+      // Linked only, as if an old wrapper still ran.
+      installHeavyRun({ dir: box.dir, legacyRunning: () => [4242] });
+      expect(readlinkSync(box.lock("bunnery-heavy.lock"))).toBe(
+        "bun-node-heavy.lock",
+      );
+      const env = { HEAVY_SLOTS: "1", HEAVY_MODE: "slot" };
+      const first = box.runJob("first", "@first-done", { env });
+      await until("the first job to start", () => box.starts("first") === 1);
+      // A plain flock on the old name meets the same lock.
+      expect(await held(box.lock("bun-node-heavy.lock"))).toBe(true);
+
+      installHeavyRun({ dir: box.dir, legacyRunning: () => [] });
+      expect(lstatSync(box.lock("bunnery-heavy.lock")).isSymbolicLink()).toBe(
+        false,
+      );
+      expect(await held(box.lock("bunnery-heavy.lock"))).toBe(true);
+      const second = await box.runJob("second", 0, {
+        env: { ...env, HEAVY_WAIT: "3" },
+      }).done;
+      expect(second.code).toBe(75);
+      expect(box.starts("second")).toBe(0);
+
+      box.finish("first-done");
+      expect((await first.done).code).toBe(0);
+    },
+    SLOW,
+  );
 });

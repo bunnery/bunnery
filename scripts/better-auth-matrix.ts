@@ -35,7 +35,7 @@
  * failure. It is a heavy run, consumer-check above all: through the wrapper,
  * in the background.
  *
- * The base is `<checkout>/../_scratch/bun-node/better-auth-matrix`, beside
+ * The base is `<checkout>/../_scratch/bunnery/better-auth-matrix`, beside
  * the checkout (`--dir` or `BETTER_AUTH_MATRIX_DIR` override it), with no dot
  * segment, as the Nest matrix's.
  */
@@ -271,7 +271,7 @@ export const USAGE = `usage: bun scripts/better-auth-matrix.ts [--prepare <versi
                   bun-auth, bun-nest's ./auth tests (when the base has them),
                   consumer-check packages/auth (--work <base>/cc-<v>)
   --dir <base>    where the copies live (or BETTER_AUTH_MATRIX_DIR); default
-                  <checkout>/../_scratch/bun-node/better-auth-matrix. No
+                  <checkout>/../_scratch/bunnery/better-auth-matrix. No
                   segment may start with "."
   --only <list>   run a subset of the checks
   --fresh         delete a copy before preparing it
@@ -279,7 +279,7 @@ export const USAGE = `usage: bun scripts/better-auth-matrix.ts [--prepare <versi
   --list          print the copies prepared under the base
 
 Prepare directly (it installs). Run through the heavy-run wrapper:
-  HEAVY_TICKET=<session>-better-auth-matrix /tmp/claude-1000/bun-node-heavy-run.sh \\
+  HEAVY_TICKET=<session>-better-auth-matrix /tmp/claude-1000/bunnery-heavy-run.sh \\
     nice -n 10 timeout 1800 bun scripts/better-auth-matrix.ts --run 1.7.8 > <log> 2>&1
 
 Several versions in one --run run in turn.
@@ -288,7 +288,7 @@ Exit: 0 every check passed, 1 a check or assertion failed, 2 bad usage.`;
 
 /**
  * The base directory: `--dir`, else `BETTER_AUTH_MATRIX_DIR`, else
- * `<checkout>/../_scratch/bun-node/better-auth-matrix`, beside the checkout.
+ * `<checkout>/../_scratch/bunnery/better-auth-matrix`, beside the checkout.
  */
 export function baseDir(
   dir: string | undefined,
@@ -299,7 +299,7 @@ export function baseDir(
   return resolve(
     dir ??
       env.BETTER_AUTH_MATRIX_DIR ??
-      join(root, "..", "_scratch", "bun-node", "better-auth-matrix"),
+      join(root, "..", "_scratch", "bunnery", "better-auth-matrix"),
   );
 }
 

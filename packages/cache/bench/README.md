@@ -65,7 +65,7 @@ heavy-run wrapper, exclusive (it shares the database servers with the test
 suites and asserts nothing about them, but they slow each other):
 
 ```bash
-HEAVY_TICKET=<session>-bench HEAVY_EXCLUSIVE=1 /tmp/claude-1000/bun-node-heavy-run.sh \
+HEAVY_TICKET=<session>-bench HEAVY_EXCLUSIVE=1 /tmp/claude-1000/bunnery-heavy-run.sh \
   nice -n 10 timeout 3600 bun cache.ts --compare > <log> 2>&1
 ```
 

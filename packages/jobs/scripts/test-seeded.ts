@@ -65,7 +65,7 @@
  * `timeout N` does), never `kill -9` or `timeout -k`.
  *
  * Each shard's output goes to its own log file — under
- * `~/.cache/bun-node/test-seeded/` unless `--log-dir` says otherwise, the
+ * `~/.cache/bunnery/test-seeded/` unless `--log-dir` says otherwise, the
  * newest 20 runs kept; the summary gives every
  * shard's counts, wall time and the command that reproduces it serially. The
  * exit status is 1 when any shard failed or crashed.
@@ -427,14 +427,14 @@ const KEPT_RUNS = 20;
 
 /**
  * A fresh directory for this run's logs under the user's cache
- * (`$XDG_CACHE_HOME`, else `~/.cache`), `bun-node/test-seeded/<seed>-<time>`.
+ * (`$XDG_CACHE_HOME`, else `~/.cache`), `bunnery/test-seeded/<seed>-<time>`.
  * Not the OS temp directory: nothing removes these, and /tmp has run out of
  * inodes on this machine before. The oldest runs past {@link KEPT_RUNS} go.
  */
 function defaultLogDir(seed: number): string {
   const parent = join(
     process.env.XDG_CACHE_HOME || join(homedir(), ".cache"),
-    "bun-node",
+    "bunnery",
     "test-seeded",
   );
   mkdirSync(parent, { recursive: true });

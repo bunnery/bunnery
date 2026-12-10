@@ -2,7 +2,7 @@
  * `bun-client generate --arktype --arktype-precompile` against a real
  * `@ark/aot` and the arktype it pins, installed outside the workspace (the
  * workspace's arktype is 2): a scratch app beside the checkout,
- * `../_scratch/bun-node/bun-client-ark-aot/`, with `@ark/aot` 3.0.4 and
+ * `../_scratch/bunnery/bun-client-ark-aot/`, with `@ark/aot` 3.0.4 and
  * arktype 3.0.4, and this package linked in as `@bunnery/client`.
  *
  * - the compiled module needs `arktype/runtime` only, and names the two
@@ -31,7 +31,7 @@ const APP = resolve(
   CHECKOUT,
   "..",
   "_scratch",
-  "bun-node",
+  "bunnery",
   "bun-client-ark-aot",
 );
 const FIXTURES = join(import.meta.dir, "fixtures");

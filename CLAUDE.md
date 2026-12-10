@@ -4,8 +4,8 @@ Project knowledge for Claude Code and contributors. Auto-loaded each session.
 
 ## What this repo is
 
-bunnery (`github.com/bunnery/bunnery`; the checkout and its worktrees keep
-their `bun-node` folder names) is a Bun-first monorepo (Bun workspaces +
+bunnery (`github.com/bunnery/bunnery`; the checkout is the `bunnery` folder
+and its worktrees `../bunnery-<purpose>`) is a Bun-first monorepo (Bun workspaces +
 lerna + nx) with ten published packages under `packages/`, all in the
 `@bunnery` scope since 4.0.0 ("The bunnery rename" below maps their 3.x
 names):
@@ -328,7 +328,7 @@ So plain `bun test` is still the one-process run, as is
   `--with-databases` keeps them). So it takes an ordinary slot, not the whole
   machine — run it through the heavy-run wrapper with a ticket, like any
   full suite:
-  `HEAVY_TICKET=<session>-seeded /tmp/claude-1000/bun-node-heavy-run.sh nice -n 10 timeout 2400 bun run test:seeded > <log> 2>&1`.
+  `HEAVY_TICKET=<session>-seeded /tmp/claude-1000/bunnery-heavy-run.sh nice -n 10 timeout 2400 bun run test:seeded > <log> 2>&1`.
   Measured with seeds 1–3, 5m10s–6m20s at 1.1–1.9 cores, 5309 pass, 579
   skip, 0 fail each, against 21m36s for the same serial run unsharded and
   about 24 min serial with all five URLs. It type-checks once
@@ -394,12 +394,12 @@ So plain `bun test` is still the one-process run, as is
   unwrapped suites running at once (load 24–88), which the wrapper now
   prevents. Its serial `--randomize` seeds stay in the gate.
 - **Heavy runs take a slot.** Several sessions share this machine, so a
-  heavy job runs through `/tmp/claude-1000/bun-node-heavy-run.sh <command>`,
+  heavy job runs through `/tmp/claude-1000/bunnery-heavy-run.sh <command>`,
   installed from this repo's `scripts/heavy-run.sh` (below):
   two slots, the second open only while the 1-minute load is under the core
   count, so two heavy jobs run together on an idle machine and one at a time
-  on a busy one. Slot 1 is the old `/tmp/claude-1000/bun-node-heavy.lock`, so
-  a plain `flock` on it still counts. The command's exit status is passed
+  on a busy one. Slot 1 is the old single lock, `/tmp/claude-1000/bunnery-heavy.lock`,
+  so a plain `flock` on it still counts. The command's exit status is passed
   through; giving up after `HEAVY_WAIT` (default 90 min) exits 75.
   - **@bunnery/jobs' full suite with database URLs runs alone**: `bun run test`
     and, once per merge window, its serial `--randomize` run. Prefix
@@ -422,7 +422,7 @@ So plain `bun test` is still the one-process run, as is
     ticket, then stop: the completion notification says when it ended. No
     `sleep`, polling, `tail` or "still waiting" turns, in agents above all.
     ```bash
-    HEAVY_TICKET=<session>-<task> /tmp/claude-1000/bun-node-heavy-run.sh \
+    HEAVY_TICKET=<session>-<task> /tmp/claude-1000/bunnery-heavy-run.sh \
       timeout 2400 bun run-all.ts > <log> 2>&1
     ```
   - **A ticket survives a usage limit.** Re-issuing the same command with
@@ -455,9 +455,9 @@ So plain `bun test` is still the one-process run, as is
     cannot see the five database servers, so the @bunnery/jobs DB suite is still
     marked `HEAVY_EXCLUSIVE=1` by hand. A job run at once keeps its ticket,
     records its history and is listed. The wrapper says what it decided on
-    stderr as it starts: `bun-node-heavy-run: auto → slot (median 6m10s, 3.2
+    stderr as it starts: `bunnery-heavy-run: auto → slot (median 6m10s, 3.2
     cores, n=4)`.
-  - `/tmp/claude-1000/bun-node-heavy-queue.sh` lists every job holding or
+  - `/tmp/claude-1000/bunnery-heavy-queue.sh` lists every job holding or
     waiting for a slot: its state, how long it has waited, an **EST** of its
     run, its session and ticket. The state is the phase each wrapper records
     for itself (in line, head of the line, stepping back, for the reserve, for
@@ -467,7 +467,7 @@ So plain `bun test` is still the one-process run, as is
     runs of the same kind of job and the median cores they used,
     `~6m10s, 3.2 cores (n=4)`, plus `~2m left` or
     `overrun +1m` for a running one, or `unknown` with no history. It comes
-    from `/tmp/claude-1000/bun-node-heavy-history.tsv`, one line per finished
+    from `/tmp/claude-1000/bunnery-heavy-history.tsv`, one line per finished
     job (epoch, key, seconds, exit status, then CPU seconds of the job's
     process tree, cores, the load at start and at end, where it ran and the
     mode asked; lines from before 2026-10-07 have the first four, and still
@@ -477,18 +477,26 @@ So plain `bun test` is still the one-process run, as is
     and output paths such as `--log-dir <path>` anywhere, so every seed of a
     suite shares one estimate, wherever it logs; older history
     lines are read the same way), and `[exclusive]` and `EXAMPLE_DRIVER` when
-    set, so a run in any worktree counts (`bun-node-heavy-run.sh --key
+    set, so a run in any worktree counts (`bunnery-heavy-run.sh --key
     <command>` prints it). The queue's COMMAND column is the whole command
     line, quoted so it can be pasted back. Session names
-    come from `/tmp/claude-1000/bun-node-sessions`.
+    come from `/tmp/claude-1000/bunnery-sessions`.
   - **The source is the repo**: `scripts/heavy-run.sh` and
     `scripts/heavy-queue.sh`, tested by `scripts/__tests__/heavy-run.test.ts`.
     `bun scripts/install-heavy-run.ts` installs them into `/tmp/claude-1000`
     (`--dry-run` for the plan, `--dir` elsewhere): an atomic rename, so a
     running job keeps the copy it started with, and the replaced wrapper
-    stays as `bun-node-heavy-run.prev.sh`. Run it after any change to those
+    stays as `bunnery-heavy-run.prev.sh`. Run it after any change to those
     scripts, once merged, and again after a reboot clears `/tmp`. Never edit
     the installed copies.
+  - **The old names still work.** Until the checkout was renamed, everything
+    above was `bun-node-heavy*` (and `bun-node-sessions`). The install makes
+    `bun-node-heavy-run.sh` and `bun-node-heavy-queue.sh` shims that run the
+    new scripts. While a wrapper started under the old name still runs, it
+    links each new state name to the old file (one inode, so slot 1 is one
+    lock for both), and once none runs it moves the old files to the new
+    names, the history and tickets with them; it says `still run` and the
+    pids until then, and a later install finishes the move.
   - Wrap the heavy command, not a script that also installs or sleeps, and
     give it a `timeout`. Never `flock -o` on these locks: on this machine it
     drops the lock while the command runs.
@@ -549,7 +557,7 @@ a second Azurite, `bun-cache-azurite-oauth`, on 10100 (always docker; HTTPS
 with `--oauth basic`, which checks a token's claims, not its signature; the
 URL has no `scheme`, so the driver speaks HTTPS). `setup-databases.ts
 --only=azure-oauth` makes its self-signed certificate once with `openssl` in
-`../_scratch/bun-node/test-certs/azure-oauth/certs`, beside the checkout (`BUN_NODE_TEST_CERTS` moves it;
+`../_scratch/bunnery/test-certs/azure-oauth/certs`, beside the checkout (`BUN_NODE_TEST_CERTS` moves it;
 outside the repository, and not under a dot-directory, which snap Docker cannot
 read; never commit it), creates the container with `docker create`, copies the
 directory in with `tar | docker cp -` and starts it. An existing container is
@@ -765,11 +773,11 @@ written in those types).
 
 ```bash
 bun scripts/nest-matrix.ts --prepare 11.2.7      # direct: copy, pin, install, assert
-HEAVY_TICKET=<session>-nest-matrix /tmp/claude-1000/bun-node-heavy-run.sh \
+HEAVY_TICKET=<session>-nest-matrix /tmp/claude-1000/bunnery-heavy-run.sh \
   nice -n 10 timeout 1800 bun scripts/nest-matrix.ts --run 11.2.7 > <log> 2>&1
 ```
 
-A copy lives at `../_scratch/bun-node/nest-matrix/<version>/`, beside the
+A copy lives at `../_scratch/bunnery/nest-matrix/<version>/`, beside the
 checkout and not in `$HOME`, where a file indexer would crawl it (`--dir` or
 `NEST_MATRIX_DIR`), never under a dot segment such as `~/.cache`: Express's
 `send` refuses every file there, failing two expressCompat probes on both
@@ -812,11 +820,11 @@ better-auth versions other than the lock's run as columns of
 
 ```bash
 bun scripts/better-auth-matrix.ts --prepare 1.7.8     # direct: copy, pin, install, assert
-HEAVY_TICKET=<session>-better-auth-matrix /tmp/claude-1000/bun-node-heavy-run.sh \
+HEAVY_TICKET=<session>-better-auth-matrix /tmp/claude-1000/bunnery-heavy-run.sh \
   nice -n 10 timeout 1800 bun scripts/better-auth-matrix.ts --run 1.7.8 > <log> 2>&1
 ```
 
-A copy lives at `../_scratch/bun-node/better-auth-matrix/<version>/`, beside
+A copy lives at `../_scratch/bunnery/better-auth-matrix/<version>/`, beside
 the checkout (`--dir` or `BETTER_AUTH_MATRIX_DIR`, never under a dot segment).
 `--prepare` pins `better-auth` and every `@better-auth/*` package (released
 in lockstep) in every manifest that names one, widens their peer ranges for
@@ -933,7 +941,7 @@ port 4321 and reloads as you save.
   its file (`--write` copies the files in), a `ts` block that does not compile,
   a `js` block and a file no page shows; `bun run test` runs it too. `bun run
   pages [<section>/<page>]` follows each page as a reader would, in a fresh
-  folder beside the checkout (`../_scratch/bun-node/docs-pages/`, removed after),
+  folder beside the checkout (`../_scratch/bunnery/docs-pages/`, removed after),
   and fails a command that does not print its "You should see" block.
   `bun add @bunnery/…` there installs this checkout's packages, from a
   registry on 127.0.0.1 that passes the rest to npm. The parsing is shared with

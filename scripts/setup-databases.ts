@@ -239,7 +239,7 @@ export const AZURE_OAUTH_CONTAINER = "bun-cache-azurite-oauth";
 
 /**
  * Where the `azure-oauth` certificate and key live:
- * `<checkout>/../_scratch/bun-node/test-certs/azure-oauth`, beside the checkout,
+ * `<checkout>/../_scratch/bunnery/test-certs/azure-oauth`, beside the checkout,
  * or `$BUN_NODE_TEST_CERTS/azure-oauth`. Never inside the repository (a key
  * is never committed) and never under a dot-directory such as `~/.cache`,
  * which snap Docker cannot read.
@@ -251,7 +251,7 @@ export function azureOauthCertDir(
 ): string {
   const base =
     env.BUN_NODE_TEST_CERTS ||
-    resolve(root, "..", "_scratch", "bun-node", "test-certs");
+    resolve(root, "..", "_scratch", "bunnery", "test-certs");
   return `${base}/azure-oauth`;
 }
 

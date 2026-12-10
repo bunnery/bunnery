@@ -1,15 +1,21 @@
 #!/bin/bash
-# bun-node-heavy-queue: list every job holding or waiting for the heavy-run
+# bunnery-heavy-queue: list every job holding or waiting for the heavy-run
 # slots, with how long it has waited or run, and the Claude session it
 # belongs to.
 #
-#   /tmp/claude-1000/bun-node-heavy-queue.sh
+#   /tmp/claude-1000/bunnery-heavy-queue.sh
 #
-# Sessions are named from /tmp/claude-1000/bun-node-sessions (lines of
-# `<claude pid> <name>`); a job whose ancestors include none of them is
-# "detached" (started by a script that outlived its session, or by hand).
+# Sessions are named from /tmp/claude-1000/bunnery-sessions (lines of
+# `<claude pid> <name>`), and from bun-node-sessions, its name until the
+# checkout was renamed, for a pid the first does not name; a job whose
+# ancestors include none of them is "detached" (started by a script that
+# outlived its session, or by hand).
 #
-# STATE is the phase each wrapper records in bun-node-heavy-jobs/pid-<pid>.state;
+# Wrappers started under the old name, $HEAVY_DIR/bun-node-heavy-run.sh, are
+# listed as well: install-heavy-run.ts links their state to this one's while
+# any of them still runs (see that script).
+#
+# STATE is the phase each wrapper records in bunnery-heavy-jobs/pid-<pid>.state;
 # for a wrapper that records none (an older copy still running) it is guessed
 # from the wrapper's child processes. A state file whose wrapper is gone is
 # ignored and deleted. A job running without a slot reads "RUNNING (direct)".
@@ -18,9 +24,9 @@
 # wrapper decided from the job's history (HEAVY_MODE=auto, the default).
 #
 # EST is the median duration of the last 10 successful runs (exit 0) of the
-# same kind of job, from bun-node-heavy-history.tsv, which the wrapper appends
+# same kind of job, from bunnery-heavy-history.tsv, which the wrapper appends
 # to as each job ends, and the median cores they used when recorded:
-# "~6m10s, 3.2 cores (n=4)". The kind is the key `bun-node-heavy-run.sh --key`
+# "~6m10s, 3.2 cores (n=4)". The kind is the key `bunnery-heavy-run.sh --key`
 # prints, and the figures are what `--stats` prints, the same ones the wrapper
 # decides from. A running job also shows what is left of it, or how far past
 # the median it is. With no successful run on record it reads "unknown".
@@ -32,15 +38,21 @@
 # led by EXAMPLE_DRIVER=<driver> when the job set one, so it can be pasted back.
 #
 #   HEAVY_DIR      where the locks live (default /tmp/claude-1000; for tests)
-#   HEAVY_WRAPPER  the wrapper whose jobs to list (default $HEAVY_DIR/bun-node-heavy-run.sh)
+#   HEAVY_WRAPPER  the wrapper whose jobs to list (default $HEAVY_DIR/bunnery-heavy-run.sh)
+#   HEAVY_LEGACY_WRAPPER  the wrapper's old name, whose jobs are listed too
+#                  (default $HEAVY_DIR/bun-node-heavy-run.sh)
 set -u
 DIR=${HEAVY_DIR:-/tmp/claude-1000}
-WRAPPER=${HEAVY_WRAPPER:-$DIR/bun-node-heavy-run.sh}
-JOBS="$DIR/bun-node-heavy-jobs"
+WRAPPER=${HEAVY_WRAPPER:-$DIR/bunnery-heavy-run.sh}
+LEGACY_WRAPPER=${HEAVY_LEGACY_WRAPPER:-$DIR/bun-node-heavy-run.sh}
+JOBS="$DIR/bunnery-heavy-jobs"
 declare -A NAME=()
-if [ -f "$DIR/bun-node-sessions" ]; then
-  while read -r pid name; do [ -n "${pid:-}" ] && NAME[$pid]=$name; done <"$DIR/bun-node-sessions"
-fi
+for sessions in "$DIR/bunnery-sessions" "$DIR/bun-node-sessions"; do
+  [ -f "$sessions" ] || continue
+  while read -r pid name; do
+    [ -n "${pid:-}" ] && [ -z "${NAME[$pid]:-}" ] && NAME[$pid]=$name
+  done <"$sessions"
+done
 
 owner() {
   local p=$1
@@ -113,7 +125,7 @@ done
 
 rows=()
 # Wrapper jobs: what each is doing, read from its children.
-for w in $(ps -eo pid=,args= | awk -v h="$WRAPPER" '$3 == h { print $1 }'); do
+for w in $(ps -eo pid=,args= | awk -v h="$WRAPPER" -v l="$LEGACY_WRAPPER" '$3 == h || $3 == l { print $1 }'); do
   wdir=$(envof "$w" HEAVY_DIR)
   [ "${wdir:-/tmp/claude-1000}" = "$DIR" ] || continue
   age=$(ps -o etimes= -p "$w" | tr -d ' ')
@@ -167,11 +179,12 @@ for w in $(ps -eo pid=,args= | awk -v h="$WRAPPER" '$3 == h { print $1 }'); do
   fi
   rows+=("$key"$'\t'"$state"$'\t'"$est"$'\t'"$(owner "$w")"$'\t'"${ticket:--}"$'\t'"$(where "$w")"$'\t'"$cmd")
 done
-# Plain `flock` jobs on the old lock file (slot 1), not started by the wrapper.
-for p in $(lslocks -n -o PID,PATH 2>/dev/null | awk -v f="$DIR/bun-node-heavy.lock" '$2 == f { print $1 }' | sort -u); do
+# Plain `flock` jobs on the slot 1 lock file, not started by the wrapper. While
+# the old name is linked to it, lslocks may report either name.
+for p in $(lslocks -n -o PID,PATH 2>/dev/null | awk -v f="$DIR/bunnery-heavy.lock" -v l="$DIR/bun-node-heavy.lock" '$2 == f || $2 == l { print $1 }' | sort -u); do
   [ "$(ps -o comm= -p "$p" 2>/dev/null)" = flock ] || continue
   parent=$(ps -o ppid= -p "$p" | tr -d ' ')
-  [ "$(ps -o args= -p "$parent" | awk '{ print $2 }')" = "$WRAPPER" ] && continue
+  case "$(ps -o args= -p "$parent" | awk '{ print $2 }')" in "$WRAPPER" | "$LEGACY_WRAPPER") continue ;; esac
   age=$(ps -o etimes= -p "$p" | tr -d ' ')
   kid=$(pgrep -P "$p" | head -1)
   ran=""
@@ -203,4 +216,4 @@ else
   } | column -t -s$'\t'
 fi
 echo
-echo "load $(cut -d' ' -f1-3 /proc/loadavg)   streak $(cat "$DIR/bun-node-heavy.streak" 2>/dev/null || echo 0)"
+echo "load $(cut -d' ' -f1-3 /proc/loadavg)   streak $(cat "$DIR/bunnery-heavy.streak" 2>/dev/null || echo 0)"

@@ -56,7 +56,7 @@ never polled:
 
 ```bash
 HEAVY_EXCLUSIVE=1 HEAVY_TICKET=<session>-router-guard \
-  /tmp/claude-1000/bun-node-heavy-run.sh nice -n 10 timeout 2400 \
+  /tmp/claude-1000/bunnery-heavy-run.sh nice -n 10 timeout 2400 \
   bun router-guard.ts --roots base=<base worktree>,pr=<PR worktree> --max-wait 60 \
   --json ~/.cache/<session>/router-ab.json > ~/.cache/<session>/router-ab.log 2>&1
 ```

@@ -24,7 +24,7 @@
  * Separate invocations may run at once (@bunnery/nest's suite binds only port 0);
  * the wrapper decides how many.
  *
- * The base is `<checkout>/../_scratch/bun-node/nest-matrix`, a sibling of the
+ * The base is `<checkout>/../_scratch/bunnery/nest-matrix`, a sibling of the
  * checkout (`--dir` or `NEST_MATRIX_DIR` override it), so the copies sit beside
  * the project, where a folder-level indexer exclusion covers them, not in
  * `$HOME`. It must have **no dot segment**: Express's `send` refuses
@@ -282,7 +282,7 @@ export const USAGE = `usage: bun scripts/nest-matrix.ts [--prepare <version…>]
                   bun-nest, examples/nest \`run-all.ts\`, bun-ui's jobs
                   nest.nest.test.ts, consumer-check (--work <base>/cc-<v>)
   --dir <base>    where the copies live (or NEST_MATRIX_DIR); default
-                  <checkout>/../_scratch/bun-node/nest-matrix. No segment
+                  <checkout>/../_scratch/bunnery/nest-matrix. No segment
                   may start with "."
   --only <list>   run a subset of the checks
   --fresh         delete a copy before preparing it
@@ -290,7 +290,7 @@ export const USAGE = `usage: bun scripts/nest-matrix.ts [--prepare <version…>]
   --list          print the copies prepared under the base
 
 Prepare directly (it installs). Run through the heavy-run wrapper:
-  HEAVY_TICKET=<session>-nest-matrix /tmp/claude-1000/bun-node-heavy-run.sh \\
+  HEAVY_TICKET=<session>-nest-matrix /tmp/claude-1000/bunnery-heavy-run.sh \\
     nice -n 10 timeout 1800 bun scripts/nest-matrix.ts --run 11.2.7 > <log> 2>&1
 
 Several versions in one --run run in turn. Separate invocations may run at
@@ -300,7 +300,7 @@ Exit: 0 every check passed, 1 a check or assertion failed, 2 bad usage.`;
 
 /**
  * The base directory: `--dir`, else `NEST_MATRIX_DIR`, else
- * `<checkout>/../_scratch/bun-node/nest-matrix`, beside the checkout rather than
+ * `<checkout>/../_scratch/bunnery/nest-matrix`, beside the checkout rather than
  * in `$HOME`.
  */
 export function baseDir(
@@ -312,7 +312,7 @@ export function baseDir(
   return resolve(
     dir ??
       env.NEST_MATRIX_DIR ??
-      join(root, "..", "_scratch", "bun-node", "nest-matrix"),
+      join(root, "..", "_scratch", "bunnery", "nest-matrix"),
   );
 }
 

@@ -454,7 +454,7 @@ edited or committed, including edits the user made and asked you to commit.
   never a `LIKE` sweep. Redis databases: 13 for examples, 15 for tests, 14
   for benchmarks.
 - **Keep scratch you need after a crash outside `/tmp`**, which a reboot
-  empties. Progress files, logs and copies go in `../_scratch/bun-node/`
+  empties. Progress files, logs and copies go in `../_scratch/bunnery/`
   beside the checkout, which the desktop file indexer skips. Only a tool's
   own cache belongs under `~/.cache/`.
 - Docker is a snap and cannot write `/tmp`: pipe captured docker output
@@ -472,7 +472,7 @@ edited or committed, including edits the user made and asked you to commit.
 
 ## The agents
 
-Each session holds one or more **roles**: one package to own, and plans to lead (below). Session names (`bun-node-c0`, `bun-node-3a`, …)
+Each session holds one or more **roles**: one package to own, and plans to lead (below). Session names (`bun-node-c0`, `bun-node-3a`, … before the checkout was renamed to `bunnery`)
 change whenever a session restarts, so address peers by the name `ListAgents`
 shows today, and think in roles.
 
@@ -709,7 +709,7 @@ bullets below return unchanged the moment a second session works on the
 repository.
 
 - **Work in your own `git worktree`**, never by switching the main checkout:
-  `git worktree add -b <branch> ../bun-node-<topic>-<suffix> origin/develop`.
+  `git worktree add -b <branch> ../bunnery-<topic>-<suffix> origin/develop`.
   The main checkout may hold the user's own uncommitted work.
 - **A fresh worktree path for every check.** Reusing a path gave deterministic
   false failures.
@@ -794,9 +794,9 @@ machine and one on a busy one (agreed by all sessions and their users on
 2026-10-06; `CLAUDE.md` has the detail):
 
 ```bash
-HEAVY_TICKET=13-ui-runall /tmp/claude-1000/bun-node-heavy-run.sh \
+HEAVY_TICKET=13-ui-runall /tmp/claude-1000/bunnery-heavy-run.sh \
   timeout 2400 bun run-all.ts > run-all.log 2>&1
-HEAVY_TICKET=c0-db-suite HEAVY_EXCLUSIVE=1 /tmp/claude-1000/bun-node-heavy-run.sh \
+HEAVY_TICKET=c0-db-suite HEAVY_EXCLUSIVE=1 /tmp/claude-1000/bunnery-heavy-run.sh \
   timeout 1800 bun run test > suite.log 2>&1
 ```
 
@@ -807,7 +807,7 @@ HEAVY_TICKET=c0-db-suite HEAVY_EXCLUSIVE=1 /tmp/claude-1000/bun-node-heavy-run.s
 - **After a usage limit**, re-issue the exact command with the same
   `HEAVY_TICKET`: you get its result, or you attach to it in the line,
   instead of a new place at the back. Its state is in
-  `/tmp/claude-1000/bun-node-heavy-jobs/<ticket>.status`.
+  `/tmp/claude-1000/bunnery-heavy-jobs/<ticket>.status`.
 
 - **Exclusive** (`HEAVY_EXCLUSIVE=1`): @bunnery/jobs' full suite with database
   URLs, and its serial `--randomize` run with them, once per merge window.
@@ -840,12 +840,12 @@ HEAVY_TICKET=c0-db-suite HEAVY_EXCLUSIVE=1 /tmp/claude-1000/bun-node-heavy-run.s
   `direct`) always win. CPU history cannot see the database servers, so the
   @bunnery/jobs DB suite still needs `HEAVY_EXCLUSIVE=1`. The wrapper prints its
   decision on stderr as it starts, e.g.
-  `bun-node-heavy-run: auto → slot (median 6m10s, 3.2 cores, n=4)`. A job run
+  `bunnery-heavy-run: auto → slot (median 6m10s, 3.2 cores, n=4)`. A job run
   at once keeps its ticket, records its history and is listed by the queue.
-- To see the queue: `/tmp/claude-1000/bun-node-heavy-queue.sh` — every job
+- To see the queue: `/tmp/claude-1000/bunnery-heavy-queue.sh` — every job
   holding or waiting for a slot, its phase (each wrapper records its own),
   how long it has waited, an **EST** column, its session and ticket. Keep
-  `/tmp/claude-1000/bun-node-sessions` (`<claude pid> <name>`) current when
+  `/tmp/claude-1000/bunnery-sessions` (`<claude pid> <name>`) current when
   sessions change. A job running with no slot reads `RUNNING (direct)`, and
   each state ends with how the job runs: `[auto→slot]`, `[auto→direct]`,
   `[auto→exclusive]`, or the mode its caller set.
@@ -854,7 +854,7 @@ HEAVY_TICKET=c0-db-suite HEAVY_EXCLUSIVE=1 /tmp/claude-1000/bun-node-heavy-run.s
   waits, `~6m10s, 3.2 cores, ~2m left` or `~6m10s, 3.2 cores, overrun +1m`
   while it runs, `unknown` with no history, and no cores figure while none of
   those runs recorded CPU. Every finished job appends a line to
-  `/tmp/claude-1000/bun-node-heavy-history.tsv`: epoch, key, seconds, exit
+  `/tmp/claude-1000/bunnery-heavy-history.tsv`: epoch, key, seconds, exit
   status, then CPU seconds of the job's whole process tree, cores (CPU over
   wall), the 1-minute load at start and at end, where it ran (`direct`, a slot
   number or `all`) and the mode asked; lines from before 2026-10-07 have the
@@ -864,7 +864,7 @@ HEAVY_TICKET=c0-db-suite HEAVY_EXCLUSIVE=1 /tmp/claude-1000/bun-node-heavy-run.s
   `--randomize` and output paths such as `--log-dir <path>` anywhere, so every
   seed of a suite shares one estimate, wherever it logs), and
   `[exclusive]` and `EXAMPLE_DRIVER` when set, so runs in different worktrees
-  share an estimate; `bun-node-heavy-run.sh --key <command>` prints it. The
+  share an estimate; `bunnery-heavy-run.sh --key <command>` prints it. The
   queue shows each job's whole command, quoted so it can be pasted back.
 
 #### Where the wrapper comes from
@@ -879,7 +879,11 @@ bun scripts/install-heavy-run.ts            # --dry-run to see the plan first
 ```
 
 It renames each file into place, so a job already running keeps the copy it
-started with, and keeps the replaced wrapper as `bun-node-heavy-run.prev.sh`.
+started with, and keeps the replaced wrapper as `bunnery-heavy-run.prev.sh`.
+Its old name, `bun-node-heavy-run.sh` (and the queue's), is a shim that runs
+the new one; while a wrapper started under the old name still runs, the
+state stays linked to its old `bun-node-heavy*` files, and a later install
+moves it (CLAUDE.md, "The old names still work").
 Run it after any change to those scripts (once merged), and after a reboot
 clears `/tmp`. Never edit the installed copies: the next install overwrites
 them.
@@ -930,7 +934,7 @@ A session stays responsive by handing long work to subagents.
 ## Memory
 
 Each session has a file-based memory under
-`~/.claude/projects/-home-kingsloob1-Desktop-projects-mine-bun-node/memory/`,
+`~/.claude/projects/-home-kingsloob1-Desktop-projects-mine-bunnery/memory/`,
 shared by every session on this project, indexed by `MEMORY.md`. Save there
 what the repo cannot tell a future session: user decisions and preferences,
 agreements between sessions, measured gotchas, pointers to external issues.

@@ -1,11 +1,15 @@
 #!/bin/bash
-# bun-node-heavy-run: run a heavy job in one of a few machine-wide slots.
+# bunnery-heavy-run: run a heavy job in one of a few machine-wide slots.
 #
-#   /tmp/claude-1000/bun-node-heavy-run.sh <command> [args...]
-#   HEAVY_EXCLUSIVE=1 /tmp/claude-1000/bun-node-heavy-run.sh <command> [args...]
+#   /tmp/claude-1000/bunnery-heavy-run.sh <command> [args...]
+#   HEAVY_EXCLUSIVE=1 /tmp/claude-1000/bunnery-heavy-run.sh <command> [args...]
 #
-# Slot 1 is the original single lock (/tmp/claude-1000/bun-node-heavy.lock), so
+# Slot 1 is the original single lock (/tmp/claude-1000/bunnery-heavy.lock), so
 # jobs still queued with a plain `flock` on it share slot 1 with this script.
+# Until the checkout was renamed, every file here was named bun-node-heavy*
+# (the lock bun-node-heavy.lock); install-heavy-run.ts links the old names to
+# these while a wrapper started under the old name still runs, so both agree
+# on every lock, and moves them over once none does.
 # Slots 2..N open only while the 1-minute load is under HEAVY_MAX_LOAD, so two
 # heavy jobs run together on an idle machine and one at a time on a busy one.
 #
@@ -57,9 +61,9 @@
 # once without running anything (HEAVY_RERUN=1 runs it again; a different
 # command or directory under the same ticket also runs fresh). If the job died
 # without a result, the next call runs it. Its state is in
-# $DIR/bun-node-heavy-jobs/<ticket>.status: queued, running, done or gave-up.
+# $DIR/bunnery-heavy-jobs/<ticket>.status: queued, running, done or gave-up.
 #
-# Every job that runs appends one line to $DIR/bun-node-heavy-history.tsv when
+# Every job that runs appends one line to $DIR/bunnery-heavy-history.tsv when
 # it ends, tab-separated, one write per line so concurrent jobs never
 # interleave:
 #   <epoch> <key> <seconds> <exit status> <cpu seconds> <cores> <load at start>
@@ -79,7 +83,7 @@
 # <n> <median cores, or -> <n with cores>, or nothing. The queue script asks
 # them, so both are computed in this one place.
 #
-# Each wrapper records what it is doing in $DIR/bun-node-heavy-jobs/pid-<pid>.state
+# Each wrapper records what it is doing in $DIR/bunnery-heavy-jobs/pid-<pid>.state
 # (<phase> <epoch> <mode> <median cores in hundredths, or ->, replaced whole,
 # removed on exit) for the queue script. The phase is in-line, head,
 # stepping-back, waiting-reserve, waiting-slots, attached, running or direct;
@@ -87,7 +91,7 @@
 # direct, auto>slot, auto>exclusive or auto>direct. The queue ignores the file
 # of a wrapper that died without removing it.
 #
-# The source of these scripts is the bun-node repository (scripts/heavy-run.sh
+# The source of these scripts is the bunnery repository (scripts/heavy-run.sh
 # and scripts/heavy-queue.sh), and `bun scripts/install-heavy-run.ts` installs
 # them here: change them there and reinstall, never edit the installed copy.
 #
@@ -127,7 +131,7 @@ done < <(env -0)
 unset heavy_var_
 
 DIR=${HEAVY_DIR:-/tmp/claude-1000}
-HISTORY="$DIR/bun-node-heavy-history.tsv"
+HISTORY="$DIR/bunnery-heavy-history.tsv"
 
 # A key with what does not change how long a job takes taken out, as an awk
 # function: `norm("<dir>: <command> [markers]")`. Used on a new key and on
@@ -225,19 +229,19 @@ STREAK_MAX=${HEAVY_EXCLUSIVE_STREAK:-1}
 GAVE_UP=75
 start=$(date +%s)
 
-slot_file() { if [ "$1" -eq 1 ]; then echo "$DIR/bun-node-heavy.lock"; else echo "$DIR/bun-node-heavy.$1.lock"; fi; }
-RESERVE="$DIR/bun-node-heavy.reserve.lock"
-WAITING="$DIR/bun-node-heavy.waiting.lock"
-TURNSTILE="$DIR/bun-node-heavy.turnstile.lock"
-STREAK="$DIR/bun-node-heavy.streak"
+slot_file() { if [ "$1" -eq 1 ]; then echo "$DIR/bunnery-heavy.lock"; else echo "$DIR/bunnery-heavy.$1.lock"; fi; }
+RESERVE="$DIR/bunnery-heavy.reserve.lock"
+WAITING="$DIR/bunnery-heavy.waiting.lock"
+TURNSTILE="$DIR/bunnery-heavy.turnstile.lock"
+STREAK="$DIR/bunnery-heavy.streak"
 # Held shared by every exclusive job from its decision until it exits, so an
 # ordinary job can tell one is waiting or running (the reserve is let go once
 # an exclusive job holds every slot).
-PRESENT="$DIR/bun-node-heavy.exclusive.lock"
+PRESENT="$DIR/bunnery-heavy.exclusive.lock"
 load_ok() { awk -v max="$MAX_LOAD" '{ exit !($1 < max) }' "$LOADAVG"; }
 left() { local l=$(( WAIT - ($(date +%s) - start) )); if [ "$l" -gt 0 ]; then echo "$l"; else echo 0; fi; }
-give_up() { record gave-up "$GAVE_UP"; echo "bun-node-heavy-run: no slot after ${WAIT}s, giving up" >&2; exit "$GAVE_UP"; }
-say() { echo "bun-node-heavy-run: $*" >&2; }
+give_up() { record gave-up "$GAVE_UP"; echo "bunnery-heavy-run: no slot after ${WAIT}s, giving up" >&2; exit "$GAVE_UP"; }
+say() { echo "bunnery-heavy-run: $*" >&2; }
 
 # A decimal (the load, a number of cores) in hundredths, into the variable $1,
 # without forking and whatever the locale: "6.5" is 650, "12" is 1200.
@@ -254,7 +258,7 @@ mins() { printf '%dm%02ds' $(($1 / 60)) $(($1 % 60)); }
 # Tickets (see the header): the job's state, written whole so a reader never
 # sees half a line: <state> <exit status or -> <epoch> <command sum> <pid>.
 TICKET=${HEAVY_TICKET:-}
-JOBS="$DIR/bun-node-heavy-jobs"
+JOBS="$DIR/bunnery-heavy-jobs"
 record() {
   [ -n "$TICKET" ] || return 0
   printf '%s %s %s %s %s\n' "$1" "${2:--}" "$(date +%s)" "$CMDSUM" "$$" >"$TSTATUS.tmp.$$"
