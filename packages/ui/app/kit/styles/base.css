@@ -860,11 +860,16 @@ code {
   font-size: var(--text-sm);
 }
 
+/*
+ * The spinner waits 150 ms before it fades in, so a quick load never flashes
+ * it. The pause is not motion, so reduced motion keeps it.
+ */
 .spinner-wrap {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
   color: var(--text-muted);
+  animation: kit-appear 150ms ease-out 150ms backwards;
 }
 
 .spinner {
@@ -879,6 +884,49 @@ code {
 @keyframes spin {
   to {
     transform: rotate(360deg);
+  }
+}
+
+@keyframes kit-appear {
+  from {
+    opacity: 0;
+  }
+}
+
+/*
+ * Loading to content (app/kit/components/reveal.ts). The content that takes
+ * a loading state's place fades in, and a copy of the loading state, laid
+ * over the place it left, fades out: opacity only, so nothing moves and the
+ * layout is never shifted. The copy falls fast (ease-out) while the content
+ * starts slow (ease-in), so the two barely overlap: the old text is nearly
+ * gone before the new one shows, and nothing waits on a delay. The marks are added only when React swaps a
+ * loading state for content, never on a background refetch. Under reduced
+ * motion reveal.ts adds neither, and the rule below makes any animation
+ * instant.
+ */
+[data-enter] {
+  animation: kit-enter 200ms ease-in backwards;
+}
+
+@keyframes kit-enter {
+  from {
+    opacity: 0;
+  }
+}
+
+[data-leave] {
+  z-index: 1;
+  pointer-events: none;
+  animation: kit-leave 150ms ease-out forwards;
+}
+
+@keyframes kit-leave {
+  from {
+    opacity: var(--leave-from, 1);
+  }
+
+  to {
+    opacity: 0;
   }
 }
 

@@ -31,7 +31,12 @@ import type { Host } from "./harness";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { securityUiMountTags } from "../../../lib/security/securityUi";
-import { CHECK_CONTRAST, CHECK_STRUCTURE, CHECK_WIDTH } from "./a11yChecks";
+import {
+  CHECK_CONTRAST,
+  CHECK_STRUCTURE,
+  CHECK_WIDTH,
+  SETTLE_ANIMATIONS,
+} from "./a11yChecks";
 import { chromePath, startHost, suiteName } from "./harness";
 
 /** Where to save the screenshots, when asked. */
@@ -588,6 +593,9 @@ window.__ui = mod.mountSecurityUi(document.getElementById("content"), { ...${JSO
         // With the timeout off, the page is not covered: the first answer
         // takes away the "Checking your session" cover within its fade.
         await host.waitGone(".idle-overlay", 3_000);
+        // The screen's content fades in where its skeleton stood; mid-fade
+        // it is its own stacking context, which would lift the header's.
+        await host.evaluate(SETTLE_ANIMATIONS);
         // The cover, fading out over the page that came back, shows its whole
         // card: above the sticky header and the action bar, in the viewport.
         expect(await host.evaluate<string[]>(LEAVING_CARD(false))).toEqual([]);

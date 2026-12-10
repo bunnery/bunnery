@@ -1,4 +1,5 @@
 import { cx } from "./classNames";
+import { revealOnLeave } from "./reveal";
 
 /** Props of {@link Spinner}. */
 export interface SpinnerProps {
@@ -10,7 +11,11 @@ export interface SpinnerProps {
   className?: string;
 }
 
-/** A loading indicator with a live `status` role. */
+/**
+ * A loading indicator with a live `status` role. It fades in after a short
+ * pause, so a quick load never flashes it, and when it is removed the content
+ * that replaced it fades in while it fades out ({@link revealOnLeave}).
+ */
 export function Spinner({
   label = "Loading",
   showLabel = false,
@@ -18,6 +23,7 @@ export function Spinner({
 }: SpinnerProps) {
   return (
     <span
+      ref={revealOnLeave}
       className={cx("spinner-wrap", className)}
       role="status"
     >

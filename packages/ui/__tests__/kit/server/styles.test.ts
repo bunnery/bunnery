@@ -24,9 +24,14 @@ const APP = join(import.meta.dir, "..", "..", "..", "app");
 /**
  * The custom properties the kit sets from script and does not declare in CSS
  * (`--content-max-width`, which `app/kit/layout.ts` also sets, has its default
- * in `tokens.css`).
+ * in `tokens.css`; `--leave-from`, which `app/kit/components/reveal.ts` sets
+ * on a leaving copy, has its fallback where base.css reads it).
  */
-const SET_BY_SCRIPT = new Set([MOUNT_REM_PROPERTY]);
+const SET_BY_SCRIPT = new Set([
+  MOUNT_REM_PROPERTY,
+  // reveal.ts's LEAVE_FROM_PROPERTY; that module is DOM code, not imported here.
+  "--leave-from",
+]);
 
 /** The `<h1>` classes a page title may carry. */
 const TITLE_CLASSES = ["screen-title", "bootstrap-title", "error-view-title"];
